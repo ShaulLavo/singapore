@@ -11,6 +11,7 @@ import { runTreeSitter } from './tree-sitter-cli.mjs'
 type NativeGrammarSpec = {
   readonly id: string
   readonly subpath?: string
+  readonly patchFile?: string
   readonly licenseFile: string
   readonly queryFiles?: readonly string[]
 }
@@ -27,6 +28,7 @@ type LockEntry = {
   readonly revision: string
   readonly archiveSha256: string
   readonly parserSha256: string
+  readonly patchSha256?: string
   readonly parserABI: number
   readonly compiler: string
   readonly cliVersion: string
@@ -46,6 +48,11 @@ const NATIVE_GRAMMARS: readonly NativeGrammarSpec[] = [
   { id: 'jsonc', licenseFile: 'LICENSE', queryFiles: ['queries/highlights.scm'] },
   { id: 'latex', licenseFile: 'LICENSE' },
   { id: 'nix', licenseFile: 'LICENSE', queryFiles: ['queries/highlights.scm'] },
+  {
+    id: 'objective-cpp',
+    patchFile: 'patches/objcpp-scanner-c.patch',
+    licenseFile: 'LICENSE',
+  },
   { id: 'prisma', licenseFile: 'LICENSE', queryFiles: ['queries/highlights.scm'] },
   { id: 'swift', licenseFile: 'LICENSE', queryFiles: ['queries/highlights.scm'] },
   { id: 'typst', licenseFile: 'LICENSE', queryFiles: ['queries/typst/highlights.scm'] },
@@ -86,6 +93,57 @@ const run = (command: string, args: readonly string[], cwd: string): void => {
   assert.equal(result.status, 0, `${command} ${args.join(' ')}: ${result.stderr}`)
 }
 
+const applyOptionalPatch = async (
+  spec: NativeGrammarSpec,
+  workDir: string,
+): Promise<string | undefined> => {
+  if (!spec.patchFile) return undefined
+  const patchBytes = await readFile(resolve(root, spec.patchFile))
+  const patchTarget = resolve(workDir, 'local.patch')
+  await writeFile(patchTarget, patchBytes)
+  run('patch', ['-p1', '-i', patchTarget], workDir)
+  return hash(patchBytes)
+}
+
+const extractOptionalQueries = async (spec: NativeGrammarSpec, workDir: string): Promise<void> => {
+  if (!extractQueriesDir || !spec.queryFiles) return
+  await mkdir(extractQueriesDir, { recursive: true })
+  for (const rel of spec.queryFiles) {
+    const content = await readFile(resolve(workDir, rel), 'utf8')
+    const outName = `${spec.id}__${rel.replaceAll('/', '__')}`
+    await writeFile(resolve(extractQueriesDir, outName), content)
+  }
+}
+
+const writeOrCheckArtifact = async (
+  spec: NativeGrammarSpec,
+  wasm: Buffer,
+  license: Buffer,
+  abi: number,
+): Promise<void> => {
+  const wasmDest = resolve(root, `src/grammars/tree-sitter-${spec.id}.wasm`)
+  const noticeDest = resolve(root, `notices/${spec.id}.txt`)
+  if (isCheck) {
+    assert.deepEqual(await readFile(wasmDest), wasm, `WASM differs: ${spec.id}`)
+    assert.deepEqual(await readFile(noticeDest), license, `Notice differs: ${spec.id}`)
+    return
+  }
+  await writeFile(wasmDest, wasm)
+  await writeFile(noticeDest, license)
+  console.log(`Built ${spec.id} (ABI ${abi}, ${(wasm.length / 1024).toFixed(0)} KB)`)
+}
+
+const writeOrCheckLock = async (locks: readonly LockEntry[]): Promise<void> => {
+  if (onlyId) return
+  const lockPath = resolve(root, 'native-grammars-build.lock.json')
+  const lockText = JSON.stringify({ schemaVersion: 1, grammars: locks }, null, 2) + '\n'
+  if (isCheck) {
+    assert.equal(await readFile(lockPath, 'utf8'), lockText, 'Native build lock differs')
+    return
+  }
+  await writeFile(lockPath, lockText)
+}
+
 const buildOne = async (
   spec: NativeGrammarSpec,
   scratchRoot: string,
@@ -101,6 +159,7 @@ const buildOne = async (
   await writeFile(resolve(workDir, 'source.tar.gz'), archive)
   run('tar', ['xf', 'source.tar.gz', '--strip-components=1'], workDir)
 
+  const patchSha256 = await applyOptionalPatch(spec, workDir)
   const buildDir = spec.subpath ? resolve(workDir, spec.subpath) : workDir
   if (!existsSync(resolve(buildDir, 'src/parser.c'))) {
     runTreeSitter(['generate'], buildDir)
@@ -112,15 +171,7 @@ const buildOne = async (
   const wasm = await readFile(wasmPath)
   const rawLicense = await readFile(resolve(workDir, spec.licenseFile), 'utf8')
   const license = Buffer.from(rawLicense.replaceAll('\r\n', '\n'))
-
-  if (extractQueriesDir && spec.queryFiles) {
-    await mkdir(extractQueriesDir, { recursive: true })
-    for (const rel of spec.queryFiles) {
-      const content = await readFile(resolve(workDir, rel), 'utf8')
-      const outName = `${spec.id}__${rel.replaceAll('/', '__')}`
-      await writeFile(resolve(extractQueriesDir, outName), content)
-    }
-  }
+  await extractOptionalQueries(spec, workDir)
 
   return {
     wasm,
@@ -131,6 +182,7 @@ const buildOne = async (
       revision: source.revision,
       archiveSha256: hash(archive),
       parserSha256: hash(parser),
+      ...(patchSha256 ? { patchSha256 } : {}),
       parserABI: Number(parser.toString().match(/#define LANGUAGE_VERSION (\d+)/)?.[1]),
       compiler: source.compiler,
       cliVersion,
@@ -155,27 +207,9 @@ const main = async (): Promise<void> => {
     for (const spec of selected) {
       const { lock, wasm, license } = await buildOne(spec, scratch, cliVersion)
       locks.push(lock)
-      const wasmDest = resolve(root, `src/grammars/tree-sitter-${spec.id}.wasm`)
-      const noticeDest = resolve(root, `notices/${spec.id}.txt`)
-      if (isCheck) {
-        assert.deepEqual(await readFile(wasmDest), wasm, `WASM differs: ${spec.id}`)
-        assert.deepEqual(await readFile(noticeDest), license, `Notice differs: ${spec.id}`)
-        continue
-      }
-      await writeFile(wasmDest, wasm)
-      await writeFile(noticeDest, license)
-      console.log(`Built ${spec.id} (ABI ${lock.parserABI}, ${(wasm.length / 1024).toFixed(0)} KB)`)
+      await writeOrCheckArtifact(spec, wasm, license, lock.parserABI)
     }
-
-    if (!onlyId) {
-      const lockPath = resolve(root, 'native-grammars-build.lock.json')
-      const lockText = JSON.stringify({ schemaVersion: 1, grammars: locks }, null, 2) + '\n'
-      if (isCheck) {
-        assert.equal(await readFile(lockPath, 'utf8'), lockText, 'Native build lock differs')
-      } else {
-        await writeFile(lockPath, lockText)
-      }
-    }
+    await writeOrCheckLock(locks)
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }

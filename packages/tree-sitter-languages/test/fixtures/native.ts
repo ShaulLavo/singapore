@@ -139,6 +139,11 @@ export const NATIVE_FIXTURES = [
     captures: ['keyword.function', 'function', 'string', 'number', 'comment'],
   },
   {
+    id: 'fsharp-signature',
+    text: '// 🪐\nmodule Demo\nval greet: name: string -> string\n',
+    captures: ['keyword', 'namespace', 'type.builtin', 'variable.parameter', 'comment'],
+  },
+  {
     id: 'gleam',
     text: '// 🪐\npub fn greet() -> String { "hello" }\n',
     captures: ['keyword', 'function', 'type', 'string', 'comment'],
@@ -194,9 +199,19 @@ export const NATIVE_FIXTURES = [
     captures: ['keyword', 'type', 'function.method', 'comment'],
   },
   {
+    id: 'objective-cpp',
+    text: '// 🪐\nnamespace demo {\n  template <typename T>\n  class Holder { T value; };\n}\n@interface Box : NSObject\n- (int)count;\n@end\n',
+    captures: ['keyword', 'namespace', 'type.definition', 'function.method', 'comment'],
+  },
+  {
     id: 'ocaml',
     text: '(* 🪐 *)\nlet greet name = "hello"\nlet count = 42\n',
     captures: ['keyword', 'string', 'number', 'comment'],
+  },
+  {
+    id: 'ocaml-interface',
+    text: '(* 🪐 *)\nval greet : string -> string\n',
+    captures: ['keyword', 'type', 'comment'],
   },
   {
     id: 'powershell',

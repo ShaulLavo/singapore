@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "f7716d0a1a67f90dd3323339517868d140502570cee8819b25deef90f9a56786",
+  "manifestHash": "3cd9170a33b2061b66b623cc194e71330483d8114f5b11e1a6675a9acf376ab6",
   "languages": [
     {
       "id": "javascript",
@@ -2567,6 +2567,58 @@
       ]
     },
     {
+      "id": "fsharp-signature",
+      "parserABI": 15,
+      "source": {
+        "package": "tree-sitter-fsharp",
+        "version": "0.3.13",
+        "repository": {
+          "url": "git+https://github.com/ionide/tree-sitter-fsharp.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "12ed86cfef3ed8c7106a6e599dafe5de911d01b3",
+        "queryRevision": "12ed86cfef3ed8c7106a6e599dafe5de911d01b3",
+        "integrity": "sha512-7vE64bv6a5JrUAiUuioju3GruePM1Yy2NRumrG5BRecNTVZV8hX+istxHDneyyGBqqrD+dbJg4IoxZS+NXBkWA==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-fsharp/-/tree-sitter-fsharp-0.3.13.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "common/scanner.h",
+          "sha256": "aa01f3680c006adc2df08fe16c5c015f746204595daea3e5bf8b0fb070054e4c"
+        },
+        {
+          "file": "package.json",
+          "sha256": "475448ff48e2412c095a614757effa5f46c121b59e1b690228c6f9b222007232"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-fsharp/tree-sitter-fsharp_signature.wasm",
+          "sha256": "372dc5ca0541b71a8ff7c4b66acbd96ec7219585867e7f7ea1f55328bbd48296"
+        },
+        {
+          "file": "tree-sitter-fsharp/fsharp_signature/queries/highlights.scm",
+          "sha256": "ebf11de587aa5843057bc2e0cf8e511d27c247557b4e5373af47b37b1f42ceef"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "7524701225604283c1a390a6b89946c5a7b5c168ac90b0e4e43b9dfeb15567b8"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
       "id": "gleam",
       "parserABI": 15,
       "source": {
@@ -3203,6 +3255,46 @@
       ]
     },
     {
+      "id": "objective-cpp",
+      "parserABI": 13,
+      "source": {
+        "repository": "https://github.com/panicinc/tree-sitter-objcpp",
+        "revision": "af4901aa56d459b33487c307f4951068a2365b1e",
+        "queryRevision": "af4901aa56d459b33487c307f4951068a2365b1e",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-objective-cpp.wasm",
+          "sha256": "d7d2cbea9bb3fe6906c4aac3a1975aaae5ddb4c509e55608b974b965001eab8a"
+        },
+        {
+          "file": "tree-sitter-c/queries/highlights.scm",
+          "sha256": "3378d854dda695b2b282b9468247524ed4271ef74af691033d2e36883379409c"
+        },
+        {
+          "file": "./queries/objective-cpp-highlights.scm",
+          "sha256": "925f8043e04cd9f3b2f76a5fce6902a7b4b0a31c5a494afbb01379fd65c5719f"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "49d4ffa3e773d6f55d5ff529049de8478c7c2b46d1f5c9575c3374d61df3dff2"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
       "id": "ocaml",
       "parserABI": 14,
       "source": {
@@ -3243,6 +3335,58 @@
         {
           "kind": "highlights",
           "sha256": "5c3ccadce5a6f489114bf0d2349cb5c9e2132bad55c37ffc5f8ea03c352aa6ec"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "ocaml-interface",
+      "parserABI": 14,
+      "source": {
+        "package": "tree-sitter-ocaml",
+        "version": "0.24.2",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter/tree-sitter-ocaml.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "0cc270ff90ca09c29d0f2f9dec69ddfef55a3eff",
+        "queryRevision": "0cc270ff90ca09c29d0f2f9dec69ddfef55a3eff",
+        "integrity": "sha512-H0RAeCepIyXyTPCQra6yMd7Bn5ZBYkIaddzdLNwVZpM9mCe2e8av+3O6Ojl7Z8YHrV/kYsfHvI2y+Hh7qzcYQQ==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-ocaml/-/tree-sitter-ocaml-0.24.2.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "common/scanner.h",
+          "sha256": "e4934793536f53c076b24b16de2f6a48a125c632e6cce58c80c02d6d65f8dbed"
+        },
+        {
+          "file": "package.json",
+          "sha256": "15a35a248c3f7968e2022be40e71e5177511b8a00e9e7a1581996396191eeec9"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-ocaml/tree-sitter-ocaml_interface.wasm",
+          "sha256": "c065e8da9052899592bd68c820ffda076e23394129de14c0bd2c46b189415ea9"
+        },
+        {
+          "file": "./queries/ocaml-interface-highlights.scm",
+          "sha256": "21af16fa2d492f83de5f06064d8d670e1ffb4f779c1a20d272fdd38169a6a11e"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "fc3da850a3d351a3f83c38f32911937b46a4af038e4aecebe4e808e28e31ee4b"
         },
         {
           "kind": "folds",
@@ -3808,7 +3952,7 @@
         },
         {
           "file": "./queries/vue-injections.scm",
-          "sha256": "2c5e86ac8eaa53b7ac3ec928d0532bbd2dca3cd01e174217701f1c12cd905eb3"
+          "sha256": "915ce64718aacffa19ec414442c3b834bfe09c963cc3fa415ddce490ddf873be"
         }
       ],
       "queries": [
@@ -3822,7 +3966,7 @@
         },
         {
           "kind": "injections",
-          "sha256": "2c5e86ac8eaa53b7ac3ec928d0532bbd2dca3cd01e174217701f1c12cd905eb3"
+          "sha256": "915ce64718aacffa19ec414442c3b834bfe09c963cc3fa415ddce490ddf873be"
         }
       ]
     },

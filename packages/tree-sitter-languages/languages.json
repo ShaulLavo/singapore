@@ -664,12 +664,32 @@
     },
     {
       "id": "fsharp",
-      "extensions": [".fs", ".fsi", ".fsscript", ".fsx"],
+      "extensions": [".fs", ".fsscript", ".fsx"],
       "filenames": [],
       "aliases": ["f#", "fs"],
       "wasm": "tree-sitter-fsharp/tree-sitter-fsharp.wasm",
       "queries": {
         "highlights": ["tree-sitter-fsharp/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-fsharp",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "fsharp-signature",
+      "extensions": [".fsi"],
+      "filenames": [],
+      "aliases": ["fsi"],
+      "wasm": "tree-sitter-fsharp/tree-sitter-fsharp_signature.wasm",
+      "queries": {
+        "highlights": ["tree-sitter-fsharp/fsharp_signature/queries/highlights.scm"],
         "folds": [],
         "injections": []
       },
@@ -884,9 +904,9 @@
     },
     {
       "id": "objective-c",
-      "extensions": [".m", ".mm", ".objc", ".objcpp"],
+      "extensions": [".m", ".objc"],
       "filenames": [],
-      "aliases": ["objc", "objective-cpp", "objcpp"],
+      "aliases": ["objc"],
       "wasm": "tree-sitter-objc/tree-sitter-objc.wasm",
       "queries": {
         "highlights": [
@@ -906,13 +926,56 @@
       }
     },
     {
+      "id": "objective-cpp",
+      "extensions": [".mm", ".objcpp"],
+      "filenames": [],
+      "aliases": ["objcpp"],
+      "wasm": "./grammars/tree-sitter-objective-cpp.wasm",
+      "queries": {
+        "highlights": [
+          "tree-sitter-c/queries/highlights.scm",
+          "./queries/objective-cpp-highlights.scm"
+        ],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "objective-cpp",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
       "id": "ocaml",
-      "extensions": [".ml", ".mli"],
+      "extensions": [".ml"],
       "filenames": [],
       "aliases": [],
       "wasm": "tree-sitter-ocaml/tree-sitter-ocaml.wasm",
       "queries": {
         "highlights": ["tree-sitter-ocaml/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-ocaml",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "ocaml-interface",
+      "extensions": [".mli"],
+      "filenames": [],
+      "aliases": ["mli"],
+      "wasm": "tree-sitter-ocaml/tree-sitter-ocaml_interface.wasm",
+      "queries": {
+        "highlights": ["./queries/ocaml-interface-highlights.scm"],
         "folds": [],
         "injections": []
       },
@@ -1679,6 +1742,13 @@
       "repository": "https://github.com/nix-community/tree-sitter-nix",
       "revision": "1633dacf24b23a966b5d136120360cf0c74bf895",
       "queryRevision": "1633dacf24b23a966b5d136120360cf0c74bf895",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "objective-cpp": {
+      "repository": "https://github.com/panicinc/tree-sitter-objcpp",
+      "revision": "af4901aa56d459b33487c307f4951068a2365b1e",
+      "queryRevision": "af4901aa56d459b33487c307f4951068a2365b1e",
       "license": "MIT",
       "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
     },

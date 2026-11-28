@@ -134,6 +134,19 @@
       "licenseSha256": "c1b72e50266464ec5118d26200e17bf1f472d142e62ab637e1ffc23986657a78"
     },
     {
+      "id": "objective-cpp",
+      "repository": "https://github.com/panicinc/tree-sitter-objcpp",
+      "revision": "af4901aa56d459b33487c307f4951068a2365b1e",
+      "archiveSha256": "c38caea567ac4be3886b645f5fff1b827037ad91bfb45a5fe0888371f8d4b350",
+      "parserSha256": "d3019c321576aa006f276f695d07d960ad3652cca9164beda3074151dc317c36",
+      "patchSha256": "a98e474b71ca0a4a3b6acba884b58509c7c778537bc6af29dbbb1cc5ab94da98",
+      "parserABI": 13,
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0",
+      "cliVersion": "tree-sitter 0.27.0",
+      "wasmSha256": "d7d2cbea9bb3fe6906c4aac3a1975aaae5ddb4c509e55608b974b965001eab8a",
+      "licenseSha256": "664c9e38c6b2d2d9beacae8ae2a287d894cc7aa28dc26f245f0e9f3367426148"
+    },
+    {
       "id": "prisma",
       "repository": "https://github.com/victorhqc/tree-sitter-prisma",
       "revision": "3556b2c1f20ec9ac91e92d32c43d9d2a0ca3cc49",

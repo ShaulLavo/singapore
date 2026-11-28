@@ -4,7 +4,7 @@ import { mapQueryCaptures } from '../query-captures'
 import { captureMappings } from './capture-mappings.generated'
 export const ocamlContribution: TreeSitterLanguageContribution = {
   id: 'ocaml',
-  extensions: ['.ml', '.mli'],
+  extensions: ['.ml'],
   filenames: [],
   aliases: [],
   injectionDependencies: [],

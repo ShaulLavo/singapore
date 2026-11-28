@@ -395,9 +395,22 @@ export const TREE_SITTER_LANGUAGE_METADATA = [
   },
   {
     id: 'fsharp',
-    extensions: ['.fs', '.fsi', '.fsscript', '.fsx'],
+    extensions: ['.fs', '.fsscript', '.fsx'],
     filenames: [],
     aliases: ['f#', 'fs'],
+    injectionDependencies: [],
+    capabilities: {
+      highlighting: 'partial',
+      injections: 'none',
+      detection: 'verified',
+      folds: 'none',
+    },
+  },
+  {
+    id: 'fsharp-signature',
+    extensions: ['.fsi'],
+    filenames: [],
+    aliases: ['fsi'],
     injectionDependencies: [],
     capabilities: {
       highlighting: 'partial',
@@ -538,9 +551,22 @@ export const TREE_SITTER_LANGUAGE_METADATA = [
   },
   {
     id: 'objective-c',
-    extensions: ['.m', '.mm', '.objc', '.objcpp'],
+    extensions: ['.m', '.objc'],
     filenames: [],
-    aliases: ['objc', 'objective-cpp', 'objcpp'],
+    aliases: ['objc'],
+    injectionDependencies: [],
+    capabilities: {
+      highlighting: 'partial',
+      injections: 'none',
+      detection: 'verified',
+      folds: 'none',
+    },
+  },
+  {
+    id: 'objective-cpp',
+    extensions: ['.mm', '.objcpp'],
+    filenames: [],
+    aliases: ['objcpp'],
     injectionDependencies: [],
     capabilities: {
       highlighting: 'partial',
@@ -551,9 +577,22 @@ export const TREE_SITTER_LANGUAGE_METADATA = [
   },
   {
     id: 'ocaml',
-    extensions: ['.ml', '.mli'],
+    extensions: ['.ml'],
     filenames: [],
     aliases: [],
+    injectionDependencies: [],
+    capabilities: {
+      highlighting: 'partial',
+      injections: 'none',
+      detection: 'verified',
+      folds: 'none',
+    },
+  },
+  {
+    id: 'ocaml-interface',
+    extensions: ['.mli'],
+    filenames: [],
+    aliases: ['mli'],
     injectionDependencies: [],
     capabilities: {
       highlighting: 'partial',

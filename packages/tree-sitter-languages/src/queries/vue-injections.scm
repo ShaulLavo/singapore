@@ -3,30 +3,36 @@
 ((style_element
   (start_tag) @_start
   (raw_text) @injection.content)
-  (#not-match? @_start "lang\\s*=")
+  (#not-match? @_start "(?:^|[\\s/])lang\\s*=")
   (#set! injection.language "css"))
 
 ((style_element
   (start_tag
     (attribute
       (attribute_name) @_lang
-      (quoted_attribute_value
-        (attribute_value) @injection.language)))
+      [
+        (quoted_attribute_value
+          (attribute_value) @injection.language)
+        (attribute_value) @injection.language
+      ]))
   (raw_text) @injection.content)
   (#eq? @_lang "lang"))
 
 ((script_element
   (start_tag) @_start
   (raw_text) @injection.content)
-  (#not-match? @_start "lang\\s*=")
+  (#not-match? @_start "(?:^|[\\s/])lang\\s*=")
   (#set! injection.language "javascript"))
 
 ((script_element
   (start_tag
     (attribute
       (attribute_name) @_lang
-      (quoted_attribute_value
-        (attribute_value) @_js)))
+      [
+        (quoted_attribute_value
+          (attribute_value) @_js)
+        (attribute_value) @_js
+      ]))
   (raw_text) @injection.content)
   (#eq? @_lang "lang")
   (#any-of? @_js "js" "javascript" "jsx")
@@ -36,8 +42,11 @@
   (start_tag
     (attribute
       (attribute_name) @_lang
-      (quoted_attribute_value
-        (attribute_value) @_ts)))
+      [
+        (quoted_attribute_value
+          (attribute_value) @_ts)
+        (attribute_value) @_ts
+      ]))
   (raw_text) @injection.content)
   (#eq? @_lang "lang")
   (#any-of? @_ts "ts" "typescript")
@@ -47,8 +56,11 @@
   (start_tag
     (attribute
       (attribute_name) @_lang
-      (quoted_attribute_value
-        (attribute_value) @_tsx)))
+      [
+        (quoted_attribute_value
+          (attribute_value) @_tsx)
+        (attribute_value) @_tsx
+      ]))
   (raw_text) @injection.content)
   (#eq? @_lang "lang")
   (#eq? @_tsx "tsx")

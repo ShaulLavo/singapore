@@ -32,6 +32,7 @@ import { diffContribution } from './languages/diff.generated'
 import { dockerfileContribution } from './languages/dockerfile.generated'
 import { elixirContribution } from './languages/elixir.generated'
 import { fsharpContribution } from './languages/fsharp.generated'
+import { fsharp_signatureContribution } from './languages/fsharp-signature.generated'
 import { gleamContribution } from './languages/gleam.generated'
 import { graphqlContribution } from './languages/graphql.generated'
 import { haskellContribution } from './languages/haskell.generated'
@@ -43,7 +44,9 @@ import { latexContribution } from './languages/latex.generated'
 import { makefileContribution } from './languages/makefile.generated'
 import { nixContribution } from './languages/nix.generated'
 import { objective_cContribution } from './languages/objective-c.generated'
+import { objective_cppContribution } from './languages/objective-cpp.generated'
 import { ocamlContribution } from './languages/ocaml.generated'
+import { ocaml_interfaceContribution } from './languages/ocaml-interface.generated'
 import { powershellContribution } from './languages/powershell.generated'
 import { prismaContribution } from './languages/prisma.generated'
 import { rContribution } from './languages/r.generated'
@@ -88,6 +91,7 @@ export const TREE_SITTER_LANGUAGE_CONTRIBUTIONS: readonly TreeSitterLanguageCont
   dockerfileContribution,
   elixirContribution,
   fsharpContribution,
+  fsharp_signatureContribution,
   gleamContribution,
   graphqlContribution,
   haskellContribution,
@@ -99,7 +103,9 @@ export const TREE_SITTER_LANGUAGE_CONTRIBUTIONS: readonly TreeSitterLanguageCont
   makefileContribution,
   nixContribution,
   objective_cContribution,
+  objective_cppContribution,
   ocamlContribution,
+  ocaml_interfaceContribution,
   powershellContribution,
   prismaContribution,
   rContribution,

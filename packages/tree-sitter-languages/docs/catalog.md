@@ -31,12 +31,16 @@ commands acquire `tree-sitter-cli@0.27.0` through `bun x --package tree-sitter-c
 Bun caches the CLI for later grammar builds. Each command checks the CLI version before
 fetching source. Install wasi-sdk 34 and set `WASI_SDK_PATH` to its directory for WASM builds.
 
-The 55 parser entries include Markdown's internal inline parser, `jsdoc`, `regex`, and the full
-Fregat file-map language set (with `objective-cpp` aliased to `objective-c`). Every entry is lazy-loaded
-in its own generated chunk so unused grammars add zero bytes to an app's base bundle. Every user-facing
-entry has a curated capture fixture and a browser-worker edit comparison. These establish partial
-support, not complete language parity. `bun scripts/syntax-coverage-diff.ts` compares this catalog with
-the installed Shiki release and Fregat's file map.
+The 58 parser entries include Markdown's internal inline parser, `jsdoc`, `regex`, dedicated
+signature parsers (`ocaml-interface` for `.mli` and `fsharp-signature` for `.fsi`), and the full
+Fregat file-map language set (including a dedicated `objective-cpp` parser compiled from
+`panicinc/tree-sitter-objcpp` with `patches/objcpp-scanner-c.patch` porting its raw-string scanner
+to C for WASI). Every entry's WASM and query payloads are lazy-loaded in its own generated chunk so
+unused grammars add zero WASM or query bytes to an app's base bundle (only the small metadata and
+catalog wrapper descriptors are listed eagerly). Every user-facing entry has a curated capture
+fixture and a browser-worker edit comparison. These establish partial support, not complete
+language parity. `bun scripts/syntax-coverage-diff.ts` compares this catalog with the installed
+Shiki release and Fregat's file map.
 
 ## query policy and patches
 

@@ -666,6 +666,8 @@ const languageForDocumentExtension = (
   const extension = extensionForDocumentId(documentId)
   if (languageId === 'typescript' && extension === '.tsx') return 'tsx'
   if (languageId === 'javascript' && extension === '.jsx') return 'jsx'
+  if (languageId === 'ocaml' && extension === '.mli') return 'ocaml-interface'
+  if (languageId === 'fsharp' && extension === '.fsi') return 'fsharp-signature'
   return null
 }
 

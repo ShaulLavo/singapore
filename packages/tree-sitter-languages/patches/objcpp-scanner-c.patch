@@ -1,0 +1,222 @@
+diff -ruN a/src/scanner.c b/src/scanner.c
+--- a/src/scanner.c	1970-01-01 02:00:00.000000000 +0200
++++ b/src/scanner.c	2026-11-28 17:05:25.147795005 +0200
+@@ -0,0 +1,95 @@
++#include <tree_sitter/parser.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <wctype.h>
++
++enum TokenType {
++  RAW_STRING_LITERAL,
++};
++
++#define MAX_DELIMITER 64
++
++void *tree_sitter_objcpp_external_scanner_create(void) {
++  return NULL;
++}
++
++void tree_sitter_objcpp_external_scanner_destroy(void *payload) {
++  (void)payload;
++}
++
++unsigned tree_sitter_objcpp_external_scanner_serialize(void *payload, char *buffer) {
++  (void)payload;
++  (void)buffer;
++  return 0;
++}
++
++void tree_sitter_objcpp_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
++  (void)payload;
++  (void)buffer;
++  (void)length;
++}
++
++bool tree_sitter_objcpp_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
++  (void)payload;
++  if (!valid_symbols[RAW_STRING_LITERAL]) return false;
++
++  while (iswspace((wint_t)lexer->lookahead)) {
++    lexer->advance(lexer, true);
++  }
++
++  lexer->result_symbol = RAW_STRING_LITERAL;
++
++  if (lexer->lookahead == 'L' || lexer->lookahead == 'U') {
++    lexer->advance(lexer, false);
++    if (lexer->lookahead != 'R') return false;
++  } else if (lexer->lookahead == 'u') {
++    lexer->advance(lexer, false);
++    if (lexer->lookahead == '8') {
++      lexer->advance(lexer, false);
++    }
++    if (lexer->lookahead != 'R') return false;
++  } else if (lexer->lookahead != 'R') {
++    return false;
++  }
++  lexer->advance(lexer, false);
++
++  if (lexer->lookahead != '"') return false;
++  lexer->advance(lexer, false);
++
++  int32_t delimiter[MAX_DELIMITER];
++  unsigned delimiter_len = 0;
++  for (;;) {
++    if (lexer->lookahead == 0 || lexer->lookahead == '\\' || iswspace((wint_t)lexer->lookahead)) {
++      return false;
++    }
++    if (lexer->lookahead == '(') {
++      lexer->advance(lexer, false);
++      break;
++    }
++    if (delimiter_len >= MAX_DELIMITER) return false;
++    delimiter[delimiter_len++] = lexer->lookahead;
++    lexer->advance(lexer, false);
++  }
++
++  int delimiter_index = -1;
++  for (;;) {
++    if (lexer->lookahead == 0) return false;
++    if (delimiter_index >= 0) {
++      if ((unsigned)delimiter_index == delimiter_len) {
++        if (lexer->lookahead == '"') {
++          lexer->advance(lexer, false);
++          return true;
++        }
++        delimiter_index = -1;
++      } else if (lexer->lookahead == delimiter[delimiter_index]) {
++        delimiter_index++;
++      } else {
++        delimiter_index = -1;
++      }
++    }
++    if (delimiter_index == -1 && lexer->lookahead == ')') {
++      delimiter_index = 0;
++    }
++    lexer->advance(lexer, false);
++  }
++}
+diff -ruN a/src/scanner.cc b/src/scanner.cc
+--- a/src/scanner.cc	2023-05-16 19:20:58.000000000 +0300
++++ b/src/scanner.cc	1970-01-01 02:00:00.000000000 +0200
+@@ -1,119 +0,0 @@
+-#include <tree_sitter/parser.h>
+-#include <string>
+-#include <cwctype>
+-
+-namespace {
+-
+-using std::wstring;
+-using std::iswspace;
+-
+-enum TokenType {
+-  RAW_STRING_LITERAL,
+-};
+-
+-struct Scanner {
+-  bool scan(TSLexer *lexer, const bool *valid_symbols) {
+-    while (iswspace(lexer->lookahead)) {
+-      lexer->advance(lexer, true);
+-    }
+-
+-    lexer->result_symbol = RAW_STRING_LITERAL;
+-
+-    // Raw string literals can start with: R, LR, uR, UR, u8R
+-    // Consume 'R'
+-    if (lexer->lookahead == 'L' || lexer->lookahead == 'U') {
+-      lexer->advance(lexer, false);
+-      if (lexer->lookahead != 'R') {
+-        return false;
+-      }
+-    } else if (lexer->lookahead == 'u') {
+-      lexer->advance(lexer, false);
+-      if (lexer->lookahead == '8') {
+-        lexer->advance(lexer, false);
+-        if (lexer->lookahead != 'R') {
+-          return false;
+-        }
+-      } else if (lexer->lookahead != 'R') {
+-        return false;
+-      }
+-    } else if (lexer->lookahead != 'R') {
+-      return false;
+-    }
+-    lexer->advance(lexer, false);
+-
+-    // Consume '"'
+-    if (lexer->lookahead != '"') return false;
+-    lexer->advance(lexer, false);
+-
+-    // Consume '(', delimiter
+-    wstring delimiter;
+-    for (;;) {
+-      if (lexer->lookahead == 0 || lexer->lookahead == '\\' || iswspace(lexer->lookahead)) {
+-        return false;
+-      }
+-      if (lexer->lookahead == '(') {
+-        lexer->advance(lexer, false);
+-        break;
+-      }
+-      delimiter += lexer->lookahead;
+-      lexer->advance(lexer, false);
+-    }
+-
+-    // Consume content, delimiter, ')', '"'
+-    int delimiter_index = -1;
+-    for (;;) {
+-      if (lexer->lookahead == 0) return false;
+-
+-      if (delimiter_index >= 0) {
+-        if (static_cast<unsigned>(delimiter_index) == delimiter.size()) {
+-          if (lexer->lookahead == '"') {
+-            lexer->advance(lexer, false);
+-            return true;
+-          } else {
+-            delimiter_index = -1;
+-          }
+-        } else {
+-          if (lexer->lookahead == delimiter[delimiter_index]) {
+-            delimiter_index++;
+-          } else {
+-            delimiter_index = -1;
+-          }
+-        }
+-      }
+-
+-      if (delimiter_index == -1 && lexer->lookahead == ')') {
+-        delimiter_index = 0;
+-      }
+-
+-      lexer->advance(lexer, false);
+-    }
+-  }
+-};
+-
+-}
+-
+-extern "C" {
+-
+-void *tree_sitter_objcpp_external_scanner_create() {
+-  return new Scanner();
+-}
+-
+-bool tree_sitter_objcpp_external_scanner_scan(void *payload, TSLexer *lexer,
+-                                            const bool *valid_symbols) {
+-  Scanner *scanner = static_cast<Scanner *>(payload);
+-  return scanner->scan(lexer, valid_symbols);
+-}
+-
+-unsigned tree_sitter_objcpp_external_scanner_serialize(void *payload, char *buffer) {
+-  return 0;
+-}
+-
+-void tree_sitter_objcpp_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
+-}
+-
+-void tree_sitter_objcpp_external_scanner_destroy(void *payload) {
+-  Scanner *scanner = static_cast<Scanner *>(payload);
+-  delete scanner;
+-}
+-
+-}

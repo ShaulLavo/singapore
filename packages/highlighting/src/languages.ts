@@ -16,9 +16,9 @@ const PACK_ALIAS_OVERRIDES: ReadonlyMap<string, string> = new Map([
   ['typescriptreact', 'tsx'],
 ])
 
-// JavaScript and TypeScript stay out of the document map: `.jsx`/`.tsx` inference runs only when
-// the map has no entry for the id.
-const EXTENSION_INFERRED_LANGUAGES = new Set(['javascript', 'typescript'])
+// Languages whose dialect or signature parser depends on the document extension stay out of the
+// document map: `.jsx`/`.tsx`/`.mli`/`.fsi` inference runs only when the map has no entry for the id.
+const EXTENSION_INFERRED_LANGUAGES = new Set(['javascript', 'typescript', 'ocaml', 'fsharp'])
 
 /** The Tree-sitter grammar or scope-pack id for an editor language id or alias; null when unsupported. */
 export function highlightingGrammar(language: string): string | null {

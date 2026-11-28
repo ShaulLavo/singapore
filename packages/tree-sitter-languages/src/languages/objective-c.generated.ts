@@ -4,9 +4,9 @@ import { mapQueryCaptures } from '../query-captures'
 import { captureMappings } from './capture-mappings.generated'
 export const objective_cContribution: TreeSitterLanguageContribution = {
   id: 'objective-c',
-  extensions: ['.m', '.mm', '.objc', '.objcpp'],
+  extensions: ['.m', '.objc'],
   filenames: [],
-  aliases: ['objc', 'objective-cpp', 'objcpp'],
+  aliases: ['objc'],
   injectionDependencies: [],
   async load() {
     const assets = await import('./objective-c.assets.generated')

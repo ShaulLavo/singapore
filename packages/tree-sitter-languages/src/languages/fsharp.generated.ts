@@ -4,7 +4,7 @@ import { mapQueryCaptures } from '../query-captures'
 import { captureMappings } from './capture-mappings.generated'
 export const fsharpContribution: TreeSitterLanguageContribution = {
   id: 'fsharp',
-  extensions: ['.fs', '.fsi', '.fsscript', '.fsx'],
+  extensions: ['.fs', '.fsscript', '.fsx'],
   filenames: [],
   aliases: ['f#', 'fs'],
   injectionDependencies: [],
