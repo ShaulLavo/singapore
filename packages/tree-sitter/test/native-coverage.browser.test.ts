@@ -652,7 +652,7 @@ browserTest.each([
 )
 
 browserTest(
-  'captures SCSS pseudo-elements, @for loop bounds, flags, @extend, with-clauses, compact maps, URLs, and module boundaries without errors',
+  'captures SCSS pseudo-elements, @for/@if/@while, flags, @extend, with-clauses, compact maps, URLs, quiet comments, and module boundaries without errors',
   async () => {
     const backend = new TreeSitterWorkerClient()
     const text = [
@@ -664,6 +664,9 @@ browserTest(
       '@forward "theme" hide $accent;',
       'theme.$accent: red;',
       '$colors: (primary:1, secondary:#fff);',
+      '@if $x and $y { .a { opacity: 1; } }',
+      '@if not $x { .b { opacity: 0; } }',
+      '@while $n > 0 and not $done { $n: $n - 1; }',
       '@for $i from 1 to 3 { .col { width: math.div(8px, 2); } }',
       '@for $i from 1 through 3 { a::before { content: "ok"; } }',
       '.card {',
@@ -680,10 +683,17 @@ browserTest(
       '  @include theme.reset(',
       '    red,',
       '  );',
-      '  background: url(images/foo.svg);',
-      '  mask-image: url(image.min.svg);',
+      '  background: url(/assets/icon.svg);',
+      '  mask-image: url(icon.svg#mask);',
+      '  border-image: url(#{$asset}/icon.svg);',
+      '  cursor: url(//cdn.example.com/icon.svg), auto;',
+      '  content: url(data:image/svg+xml,%3Csvg%3E);',
+      '  list-style-image: url(images/foo.svg);',
+      '  background-image: url(image.min.svg);',
+      '  color: red// a quiet comment',
+      '  ;',
       '  border-color: color.adjust(red, $lightness: -10%);',
-      '  color: design-tokens.$accent;',
+      '  outline-color: design-tokens.$accent;',
       '}',
       '',
     ].join('\n')
@@ -706,6 +716,19 @@ browserTest(
 
       const aliasStart = text.indexOf('as math;') + 'as '.length
       expect(capturesAt(aliasStart, 'math'.length)).toContain('variable')
+
+      const andStart = text.indexOf('$x and $y') + '$x '.length
+      expect(capturesAt(andStart, 'and'.length)).toContain('operator')
+
+      const notStart = text.indexOf('@if not $x') + '@if '.length
+      expect(capturesAt(notStart, 'not'.length)).toContain('operator')
+
+      const whileAndStart = text.indexOf('0 and not $done') + '0 '.length
+      expect(capturesAt(whileAndStart, 'and'.length)).toContain('operator')
+      expect(capturesAt(whileAndStart + 'and '.length, 'not'.length)).toContain('operator')
+
+      const quietCommentStart = text.indexOf('// a quiet comment')
+      expect(capturesAt(quietCommentStart, '// a quiet comment'.length)).toContain('comment')
 
       const reassignStart = text.indexOf('theme.$accent: red;')
       expect(capturesAt(reassignStart, 'theme'.length)).toContain('variable')

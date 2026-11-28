@@ -240,11 +240,12 @@ export const NATIVE_FIXTURES = [
   },
   {
     id: 'scss',
-    text: '// 🪐\n@use "sass:math" as math;\n@use "theme" with ($accent: red,);\n@use "fonts" with ($font: Arial sans-serif);\n@forward "theme" with ($colors: (primary:1, secondary:#fff));\n@forward "theme" hide $accent;\ntheme.$accent: red;\n$colors: (primary:1, secondary:#fff);\n$accent: #3b82f6 !default;\n@mixin pill($pad: 8px) {\n  padding: $pad;\n}\n@for $i from 1 to 3 {\n  .col-#{$i} { width: math.div(8px, 2); }\n}\n@for $i from 1 through 3 {\n  .row-#{$i} { margin: $i * 4px; }\n}\n.card {\n  @extend %base !optional;\n  @extend .one, .two !optional;\n  @include pill(12px);\n  @include theme.reset( );\n  @include theme.reset(\n    red,\n  );\n  background: url(images/foo.svg);\n  mask-image: url(image.min.svg);\n  border-color: color.adjust(red, $lightness: -10%);\n  a::before { content: "hi"; }\n  color: design-tokens.$accent;\n}\n',
+    text: '// 🪐\n@use "sass:math" as math;\n@use "theme" with ($accent: red,);\n@use "fonts" with ($font: Arial sans-serif);\n@forward "theme" with ($colors: (primary:1, secondary:#fff));\n@forward "theme" hide $accent;\ntheme.$accent: red;\n$colors: (primary:1, secondary:#fff);\n$accent: #3b82f6 !default;\n@mixin pill($pad: 8px) {\n  padding: $pad;\n}\n@if $x and not $y {\n  @while $n > 0 and not $done { $n: $n - 1; }\n}\n@for $i from 1 to 3 {\n  .col-#{$i} { width: math.div(8px, 2); }\n}\n@for $i from 1 through 3 {\n  .row-#{$i} { margin: $i * 4px; }\n}\n#hero, .card {\n  @extend %base !optional;\n  @extend .one, .two !optional;\n  @include pill(12px);\n  @include theme.reset( );\n  @include theme.reset(\n    red,\n  );\n  background: url(/assets/icon.svg);\n  mask-image: url(icon.svg#mask);\n  border-image: url(#{$asset}/icon.svg);\n  cursor: url(//cdn.example.com/icon.svg), auto;\n  list-style-image: url(data:image/svg+xml,%3Csvg%3E);\n  border-color: color.adjust(red, $lightness: -10%);\n  a::before { content: "hi"; }\n  color: red// quiet\n  ;\n  outline-color: design-tokens.$accent;\n}\n',
     captures: [
       'comment',
       'variable',
       'keyword',
+      'operator',
       'function',
       'function.builtin',
       'property',

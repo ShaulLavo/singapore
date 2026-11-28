@@ -1,15 +1,22 @@
 --- a/grammar.js
 +++ b/grammar.js
-@@ -5,7 +5,7 @@
+@@ -3,9 +3,13 @@
  
-   externals: ($) => [$._descendant_operator],
+   extras: ($) => [/\s/, $.comment, $.single_line_comment],
+ 
+-  externals: ($) => [$._descendant_operator],
++  externals: ($) => [$._descendant_operator, $._url_unquoted_value],
  
 -  conflicts: ($) => [[$._selector, $.declaration]],
-+  conflicts: ($) => [[$._selector, $.declaration], [$._selector, $.namespaced_variable]],
++  conflicts: ($) => [
++    [$._selector, $.declaration],
++    [$._selector, $.namespaced_variable],
++    [$._selector, $.namespaced_variable, $.call_expression],
++  ],
  
    inline: ($) => [$._top_level_item, $._block_item],
  
-@@ -73,18 +73,34 @@
+@@ -73,18 +77,34 @@
  
      at_rule: ($) => seq($.at_keyword, sep(",", $._query), choice(";", $.block)),
  
@@ -48,7 +55,7 @@
        ),
  
      mixin_statement: ($) =>
-@@ -93,6 +109,7 @@
+@@ -93,6 +113,7 @@
      include_statement: ($) =>
        seq(
          "@include",
@@ -56,7 +63,7 @@
          $.identifier,
          optional(alias($.include_arguments, $.arguments)),
          choice($.block, ";")
-@@ -101,19 +118,24 @@
+@@ -101,19 +122,24 @@
      include_arguments: ($) =>
        seq(
          token.immediate("("),
@@ -85,7 +92,7 @@
  
      if_statement: ($) => seq($.if_clause, repeat($.else_if_clause), optional($.else_clause)),
  
-@@ -139,7 +161,7 @@
+@@ -139,7 +165,7 @@
          alias($.variable_identifier, $.variable),
          "from",
          alias($._value, $.from),
@@ -94,7 +101,7 @@
          alias($._value, $.through),
          $.block
        ),
-@@ -257,7 +279,11 @@
+@@ -257,7 +283,11 @@
  
      declaration: ($) =>
        seq(
@@ -107,7 +114,7 @@
          ":",
          $._value,
          repeat(seq(optional(","), $._value)),
-@@ -269,7 +295,11 @@
+@@ -269,7 +299,11 @@
        prec(
          1,
          seq(
@@ -120,7 +127,7 @@
            ":",
            $._value,
            repeat(seq(optional(","), $._value)),
-@@ -277,7 +307,7 @@
+@@ -277,7 +311,7 @@
          )
        ),
  
@@ -129,18 +136,21 @@
  
      // Media queries
  
-@@ -309,8 +339,10 @@
+@@ -309,19 +343,28 @@
          -1,
          choice(
            alias($.identifier, $.plain_value),
 +          $.namespaced_variable,
            alias($.variable_identifier, $.variable_value),
            $.plain_value,
-+          alias($.qualified_plain_value, $.plain_value),
            $.color_value,
            $.integer_value,
            $.float_value,
-@@ -321,7 +353,14 @@
+           $.string_value,
++          $.unary_expression,
+           $.binary_expression,
+           $.parenthesized_value,
+           $.call_expression
          )
        ),
  
@@ -156,7 +166,7 @@
  
      color_value: ($) => seq("#", token.immediate(/[0-9a-fA-F]{3,8}/)),
  
-@@ -348,19 +387,42 @@
+@@ -348,19 +391,54 @@
  
      unit: ($) => token.immediate(/[a-zA-Z%]+/),
  
@@ -168,19 +178,33 @@
 +        alias($.variable_identifier, $.variable_value)
 +      ),
 +
-+    qualified_plain_value: ($) =>
-+      prec(-2, seq($.identifier, repeat1(seq(".", $.identifier)))),
++    url_arguments: ($) =>
++      seq(
++        token.immediate("("),
++        optional(choice($.string_value, alias($._url_unquoted_value, $.plain_value))),
++        ")"
++      ),
 +
 +    call_expression: ($) =>
-+      seq(
-+        optional(seq(alias($.identifier, $.module_namespace), alias(".", $.module_access))),
-+        alias($.identifier, $.function_name),
-+        $.arguments
++      choice(
++        prec(2, seq(alias(token(prec(1, /url/i)), $.function_name), alias($.url_arguments, $.arguments))),
++        seq(
++          optional(seq(alias($.identifier, $.module_namespace), alias(".", $.module_access))),
++          alias($.identifier, $.function_name),
++          $.arguments
++        )
 +      ),
++
++    unary_expression: ($) => prec(5, seq("not", $._value)),
  
      binary_expression: ($) =>
-       prec.left(
-         seq($._value, choice("+", "-", "*", "/", "==", "<", ">", "!=", "<=", ">="), $._value)
+-      prec.left(
+-        seq($._value, choice("+", "-", "*", "/", "==", "<", ">", "!=", "<=", ">="), $._value)
++      choice(
++        prec.left(1, seq($._value, "or", $._value)),
++        prec.left(2, seq($._value, "and", $._value)),
++        prec.left(3, seq($._value, choice("==", "!=", "<", ">", "<=", ">="), $._value)),
++        prec.left(4, seq($._value, choice("+", "-", "*", "/"), $._value))
        ),
  
 -    arguments: ($) => seq(token.immediate("("), sep(choice(",", ";"), repeat1($._value)), ")"),
@@ -202,7 +226,7 @@
  
      at_keyword: ($) => /@[a-zA-Z-_]+/,
  
-@@ -370,18 +432,23 @@
+@@ -370,19 +448,12 @@
  
      plain_value: ($) =>
        token(
@@ -218,23 +242,87 @@
 -            choice(
 -              /[^/\s,;!{}()\[\]]/, // Not a slash, not a delimiter character
 -              /\/[^\*\s,;!{}()\[\]]/ // Slash not followed by a '*' (which would be a comment)
+-            )
 +        choice(
 +          /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s,;!{}()\[\]]+/,
-+          /data:[^\s,;!{}()\[\]]+/,
-+          /(?:\.\.?\/|[a-zA-Z_-][a-zA-Z0-9_-]*\/)[^\*\/\s,;!{}()\[\]:$][^\s,;!{}()\[\]:$]*/,
 +          seq(
-+            repeat(
-+              choice(
-+                /[-_]/,
-+                /\/[^\*\s,;!{}()\[\]:$]/ // Slash not followed by a '*' (which would be a comment)
-+              )
-+            ),
++            repeat(/[-_]/),
 +            /[a-zA-Z]/,
-+            repeat(
-+              choice(
-+                /[^.:/\s,;!{}()\[\]$]/, // Not a dot, colon, slash, $, or delimiter character
-+                /\/[^\*.:\s,;!{}()\[\]$]/ // Slash not followed by a '*' (which would be a comment)
-+              )
-             )
++            repeat(/[^.:/\s,;!{}()\[\]$]/)
            )
          )
+       ),
+--- a/src/scanner.c
++++ b/src/scanner.c
+@@ -3,6 +3,7 @@
+ 
+ enum TokenType {
+   DESCENDANT_OP,
++  URL_UNQUOTED_VALUE,
+ };
+ 
+ void *tree_sitter_scss_external_scanner_create() { return NULL; }
+@@ -12,6 +13,63 @@
+ void tree_sitter_scss_external_scanner_deserialize(void *p, const char *b, unsigned n) {}
+ 
+ bool tree_sitter_scss_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
++  if (valid_symbols[URL_UNQUOTED_VALUE] && !valid_symbols[DESCENDANT_OP]) {
++    while (iswspace(lexer->lookahead)) {
++      lexer->advance(lexer, true);
++    }
++    if (
++      lexer->eof(lexer) ||
++      lexer->lookahead == '"' ||
++      lexer->lookahead == '\'' ||
++      lexer->lookahead == ')'
++    ) {
++      return false;
++    }
++    bool has_content = false;
++    unsigned interpolation_depth = 0;
++    while (!lexer->eof(lexer)) {
++      if (interpolation_depth > 0) {
++        if (lexer->lookahead == '}') {
++          interpolation_depth--;
++        } else if (lexer->lookahead == '{') {
++          interpolation_depth++;
++        }
++        lexer->advance(lexer, false);
++        has_content = true;
++        continue;
++      }
++      if (iswspace(lexer->lookahead) || lexer->lookahead == ')') {
++        break;
++      }
++      if (lexer->lookahead == '"' || lexer->lookahead == '\'') {
++        return false;
++      }
++      if (lexer->lookahead == '\\') {
++        lexer->advance(lexer, false);
++        if (!lexer->eof(lexer)) {
++          lexer->advance(lexer, false);
++        }
++        has_content = true;
++        continue;
++      }
++      if (lexer->lookahead == '#') {
++        lexer->advance(lexer, false);
++        has_content = true;
++        if (lexer->lookahead == '{') {
++          interpolation_depth = 1;
++          lexer->advance(lexer, false);
++        }
++        continue;
++      }
++      lexer->advance(lexer, false);
++      has_content = true;
++    }
++    if (!has_content) return false;
++    lexer->mark_end(lexer);
++    lexer->result_symbol = URL_UNQUOTED_VALUE;
++    return true;
++  }
++
+   if (iswspace(lexer->lookahead) && valid_symbols[DESCENDANT_OP]) {
+     lexer->result_symbol = DESCENDANT_OP;
+ 

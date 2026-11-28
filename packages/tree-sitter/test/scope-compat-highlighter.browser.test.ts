@@ -1147,10 +1147,12 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     }
 
     // Verify a theme targeting VS Code's exact SCSS scopes (`source.css.scss variable.scss`,
+    // `entity.other.attribute-name.class.css`, `entity.other.attribute-name.id.css`,
     // `punctuation.access.module.scss`, `support.function.misc.scss`, `entity.name.function.scss`,
-    // and `support.type.property-name.css`) colors import aliases, variable reassignments,
-    // declarations, references, function calls, mixin names, module boundaries, and properties
-    // in both standalone `.scss` documents and `<style lang="scss">` injections.
+    // `keyword.operator.logical.scss`, `comment.line.scss`, and `support.type.property-name.css`)
+    // colors selectors, import aliases, variable reassignments, declarations, references, function
+    // calls, mixin names, module boundaries, boolean operators, quiet comments, and properties in
+    // both standalone `.scss` documents and `<style lang="scss">` injections.
     const exactScopeTheme: VscodeThemeRegistration = {
       name: 'scss-exact-scope',
       type: 'dark',
@@ -1158,9 +1160,13 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       tokenColors: [
         { scope: ['variable.scss'], settings: { foreground: '#FFAA00' } },
         { scope: ['source.css.scss variable.scss'], settings: { foreground: '#FF55AA' } },
+        { scope: ['entity.other.attribute-name.class.css'], settings: { foreground: '#FF9933' } },
+        { scope: ['entity.other.attribute-name.id.css'], settings: { foreground: '#44EEBB' } },
         { scope: ['punctuation.access.module.scss'], settings: { foreground: '#AAFF44' } },
         { scope: ['support.function.misc.scss'], settings: { foreground: '#33DDAA' } },
         { scope: ['entity.name.function.scss'], settings: { foreground: '#CC88FF' } },
+        { scope: ['keyword.operator.logical.scss'], settings: { foreground: '#FF6666' } },
+        { scope: ['comment.line.scss'], settings: { foreground: '#8899AA' } },
         { scope: ['support.type.property-name.css'], settings: { foreground: '#55CCFF' } },
       ],
     }
@@ -1176,12 +1182,15 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       'theme.$accent: red;',
       '$color: #3b82f6;',
       '@mixin pill($pad: 8px) { padding: $pad; }',
+      '@if $x and not $y { #hero { opacity: 1; } }',
       '.card {',
       '  @extend %base !optional;',
       '  @include pill(12px);',
       '  @include theme.reset();',
       '  width: math.div(8px, 2);',
-      '  color: $color;',
+      '  background: url(//cdn.example.com/icon.svg);',
+      '  color: $color// quiet comment',
+      '  ;',
       '  border-color: design-tokens.$accent;',
       '}',
       '',
@@ -1209,6 +1218,19 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(
       tokenColorAt(exactScssText, exactTokens, '$color', exactScssText.indexOf('color:')),
     ).toBe('#FF55AA')
+    expect(tokenColorAt(exactScssText, exactTokens, 'and', exactScssText.indexOf('@if'))).toBe(
+      '#FF6666',
+    )
+    expect(tokenColorAt(exactScssText, exactTokens, 'not', exactScssText.indexOf('@if'))).toBe(
+      '#FF6666',
+    )
+    expect(tokenColorAt(exactScssText, exactTokens, 'hero', exactScssText.indexOf('#hero'))).toBe(
+      '#44EEBB',
+    )
+    expect(tokenColorAt(exactScssText, exactTokens, 'card', exactScssText.indexOf('.card'))).toBe(
+      '#FF9933',
+    )
+    expect(tokenColorAt(exactScssText, exactTokens, '// quiet comment', 0)).toBe('#8899AA')
     expect(tokenColorAt(exactScssText, exactTokens, 'pill', exactScssText.indexOf('@mixin'))).toBe(
       '#CC88FF',
     )

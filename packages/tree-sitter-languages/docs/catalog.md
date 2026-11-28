@@ -36,8 +36,9 @@ signature parsers (`ocaml-interface` for `.mli` and `fsharp-signature` for `.fsi
 Fregat file-map language set (including a dedicated `objective-cpp` parser compiled from
 `panicinc/tree-sitter-objcpp` with `patches/objcpp-scanner-c.patch` porting its raw-string scanner
 to C for WASI, and `scss` compiled from `serenadeai/tree-sitter-scss` with
-`patches/scss-modern-syntax.patch` adding `@use ... as/with`, `@forward`, `@for ... to`,
-namespaced function/mixin calls, and `!default`/`!global`/`!optional` flags). Every entry's WASM and query payloads are lazy-loaded in its own generated chunk so
+`patches/scss-modern-syntax.patch` adding a `url()` external scanner, boolean `and`/`or`/`not`
+expressions, `@use ... as/with`, `@forward`, compact Sass maps, `@for ... to`, `@extend` lists,
+namespaced module members/reassignments, and `!default`/`!global`/`!optional` flags). Every entry's WASM and query payloads are lazy-loaded in its own generated chunk so
 unused grammars add zero WASM or query bytes to an app's base bundle (only the small metadata and
 catalog wrapper descriptors are listed eagerly). Every user-facing entry has a curated capture
 fixture and a browser-worker edit comparison. These establish partial support, not complete

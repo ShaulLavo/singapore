@@ -3784,7 +3784,7 @@
       "files": [
         {
           "file": "./grammars/tree-sitter-scss.wasm",
-          "sha256": "eb46c96cc5fee5914b2fd0d6887c430e89d7031dfbe4517d7f8889bfaaf39942"
+          "sha256": "d8d49c06508ece590c810007c143b6074856f69adbbc2b589d698e618507bea9"
         },
         {
           "file": "./queries/scss-highlights.scm",

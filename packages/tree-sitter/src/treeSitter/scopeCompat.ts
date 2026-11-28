@@ -31,6 +31,7 @@ import typescriptCommonPackQuery from '@shaulavo/tree-sitter-scope-compat/packs/
 import typescriptPackQuery from '@shaulavo/tree-sitter-scope-compat/packs/typescript/typescript.scm?raw'
 import tsxPackQuery from '@shaulavo/tree-sitter-scope-compat/packs/tsx/tsx.scm?raw'
 import yamlPackQuery from '@shaulavo/tree-sitter-scope-compat/packs/yaml/yaml.scm?raw'
+import scssPackQuery from './packs/scss.scm?raw'
 import {
   Edit,
   TextBuffer,
@@ -69,11 +70,28 @@ const PACK_QUERY_SOURCES: Readonly<Record<string, string>> = {
   jsx: `${javascriptCommonPackQuery}\n${jsxPackQuery}`,
   python: pythonPackQuery,
   rust: rustPackQuery,
+  scss: scssPackQuery,
   shellscript: shellscriptPackQuery,
   toml: tomlPackQuery,
   tsx: `${typescriptCommonPackQuery}\n${tsxPackQuery}`,
   typescript: `${typescriptCommonPackQuery}\n${typescriptPackQuery}`,
   yaml: yamlPackQuery,
+}
+
+type LocalPackMetadata = {
+  readonly languageId: string
+  readonly rootScope: string
+  readonly scopeSuffix: string
+  readonly localInvalidation: boolean
+}
+
+const LOCAL_PACK_METADATA: Readonly<Record<string, LocalPackMetadata>> = {
+  scss: {
+    languageId: 'scss',
+    rootScope: 'source.css.scss',
+    scopeSuffix: '',
+    localInvalidation: true,
+  },
 }
 
 const FALLBACK_SCOPE_INFO: Readonly<
@@ -126,27 +144,6 @@ const FALLBACK_SCOPE_INFO: Readonly<
   vue: { rootScope: 'text.html.vue', scopeSuffix: '.vue' },
   xml: { rootScope: 'text.xml', scopeSuffix: '.xml' },
   zig: { rootScope: 'source.zig', scopeSuffix: '.zig' },
-}
-
-const FALLBACK_SCOPE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  scss: {
-    'variable.other.readwrite.scss': 'variable.scss',
-    'variable.other.property.scss': 'support.type.property-name.css',
-    'punctuation.scss': 'punctuation.access.module.scss',
-    'support.function.scss': 'support.function.misc.scss',
-  },
-}
-
-const remapFallbackScope = (languageId: string, scope: string): string => {
-  if (!Object.hasOwn(FALLBACK_SCOPE_OVERRIDES, languageId)) return scope
-  const overrides = FALLBACK_SCOPE_OVERRIDES[languageId]!
-  return Object.hasOwn(overrides, scope) ? overrides[scope]! : scope
-}
-
-const normalizeFallbackScopeResult = (languageId: string, result: ScopeResult): ScopeResult => {
-  if (!Object.hasOwn(FALLBACK_SCOPE_OVERRIDES, languageId)) return result
-  const scopes = Object.freeze(result.scopes.map((scope) => remapFallbackScope(languageId, scope)))
-  return Object.freeze({ ...result, scopes })
 }
 
 type MaskedLine = {
@@ -314,19 +311,27 @@ export const ensureScopeCompat = async (): Promise<ScopeCompat> => {
   return pending
 }
 
+const lookupPackMetadata = (languageId: string): LocalPackMetadata | null => {
+  const builtin = getBuiltinPack(languageId)
+  if (builtin && Object.hasOwn(PACK_QUERY_SOURCES, builtin.languageId)) {
+    return builtin
+  }
+  const normalized = languageId.trim().toLowerCase()
+  if (Object.hasOwn(LOCAL_PACK_METADATA, normalized)) {
+    return LOCAL_PACK_METADATA[normalized]!
+  }
+  return null
+}
+
 export const resolveScopePackId = (
   languageId: TreeSitterLanguageId,
   packLanguageId?: string,
 ): string | null => {
   if (packLanguageId) {
-    const requested = getBuiltinPack(packLanguageId)
-    if (requested && Object.hasOwn(PACK_QUERY_SOURCES, requested.languageId)) {
-      return requested.languageId
-    }
+    const requested = lookupPackMetadata(packLanguageId)
+    if (requested) return requested.languageId
   }
-  const builtin = getBuiltinPack(languageId)
-  if (!builtin || !Object.hasOwn(PACK_QUERY_SOURCES, builtin.languageId)) return null
-  return builtin.languageId
+  return lookupPackMetadata(languageId)?.languageId ?? null
 }
 
 const releaseCompiledPackIfUnused = (entry: CompiledPackEntry): void => {
@@ -348,7 +353,7 @@ const getCompiledPack = (
     existing.retired = true
     releaseCompiledPackIfUnused(existing)
   }
-  const metadata = BUILTIN_PACKS[packId]!
+  const metadata = BUILTIN_PACKS[packId] ?? LOCAL_PACK_METADATA[packId]!
   const query = PACK_QUERY_SOURCES[packId]!
   const pack = compat.compilePack(language, {
     languageId: metadata.languageId,
@@ -699,13 +704,10 @@ const buildSingleLayerFallbackState = (
   if (!tree) throw new Error(`Tree-sitter failed to parse ${input.languageId}`)
   try {
     const scopeInfo = fallbackScopeInfo(input.languageId)
-    const scopeResult = normalizeFallbackScopeResult(
-      input.languageId,
-      highlightTreeWithFallback(runtime.highlightQuery!, tree, sanitized.text, {
-        rootScope: scopeInfo.rootScope,
-        scopeSuffix: scopeInfo.scopeSuffix,
-      }),
-    )
+    const scopeResult = highlightTreeWithFallback(runtime.highlightQuery!, tree, sanitized.text, {
+      rootScope: scopeInfo.rootScope,
+      scopeSuffix: scopeInfo.scopeSuffix,
+    })
     return createFallbackState(input, sanitized, scopeResult)
   } finally {
     tree.delete()
@@ -1081,9 +1083,7 @@ const appendFallbackCaptureSpans = (
     const suffix = capture.languageId
       ? fallbackScopeInfo(capture.languageId).scopeSuffix
       : defaultSuffix
-    const resolved = resolveZedPlusScopes(capture.captureName, suffix).map((scope) =>
-      capture.languageId ? remapFallbackScope(capture.languageId, scope) : scope,
-    )
+    const resolved = resolveZedPlusScopes(capture.captureName, suffix)
     if (resolved.length === 0) continue
     const ids = resolved.map((scope) => internScope(scope, scopes, scopeIds))
     spans.push({
