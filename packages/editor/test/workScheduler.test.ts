@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { EditorWorkScheduler, type EditorWorkEvent } from '../src/editor/workScheduler'
+import { EditorWorkScheduler, type EditorWorkEvent } from '../src/runtime/workScheduler'
 
 type Deferred<T> = {
   readonly promise: Promise<T>

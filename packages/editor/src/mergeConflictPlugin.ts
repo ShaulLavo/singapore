@@ -1,4 +1,4 @@
-import type { TextReadSnapshot } from './documentTextSnapshot'
+import type { TextReadSnapshot } from './document/model/documentTextSnapshot'
 import {
   carryMergeConflicts,
   parseMergeConflicts,
@@ -20,12 +20,12 @@ import type {
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from './plugins'
-import type { EditorDisposable } from './editor/disposables'
+import type { EditorDisposable } from './runtime/disposables'
 import { createEditorCapabilityToken, EDITOR_MINIMAP_FEATURE } from './plugins'
 import type { TextEdit } from './tokens'
-import type { DocumentChangesSinceSyncPoint, DocumentSyncPoint } from './editor/editChain'
+import type { DocumentChangesSinceSyncPoint, DocumentSyncPoint } from './document/model/editChain'
 import type { VirtualizedTextRowDecoration } from './virtualization'
-import type { EditorSetSelectionOptions } from './editor/selectionReveal'
+import type { EditorSetSelectionOptions } from './editor/view/selectionReveal'
 
 export const EDITOR_MERGE_CONFLICT_FEATURE_ID = 'editor.mergeConflicts'
 

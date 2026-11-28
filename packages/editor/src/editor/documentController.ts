@@ -1,9 +1,12 @@
-import { createEditorDocumentSession, type DocumentSession } from '../documentSession'
+import {
+  createEditorDocumentSession,
+  type DocumentSession,
+} from '../document/model/documentSession'
 import {
   createStringTextSnapshot,
   type DocumentTextSnapshot,
   type TextSnapshot,
-} from '../documentTextSnapshot'
+} from '../document/model/documentTextSnapshot'
 import {
   normalizeEditorDocumentMode,
   normalizeEditorEditability,

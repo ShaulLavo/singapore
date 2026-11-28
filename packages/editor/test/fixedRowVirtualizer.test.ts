@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { EditorWorkScheduler } from '../src/editor/workScheduler'
+import { EditorWorkScheduler } from '../src/runtime/workScheduler'
 import {
   computeFixedRowTotalSize,
   computeFixedRowVirtualItems,
   computeFixedRowVisibleRange,
   FixedRowVirtualizer,
-} from '../src/virtualization/fixedRowVirtualizer'
+} from '../src/virtualization/viewport/fixedRowVirtualizer'
 
 describe('fixed row virtualizer', () => {
   it('computes total scroll height from count and row height', () => {

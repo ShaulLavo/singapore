@@ -1,7 +1,7 @@
-import type { TextContent } from '../textContent'
-import type { SelectionAffinity } from '../selections'
-import { containsRTL, isSimpleRowText } from '../textCharacters'
-import type { MeasuredText } from '../textMeasurements'
+import type { TextContent } from '../text/textContent'
+import type { SelectionAffinity } from '../text/selections'
+import { containsRTL, isSimpleRowText } from '../text/textCharacters'
+import type { MeasuredText } from '../text/textMeasurements'
 import type { VirtualizedBidiRun } from './virtualizedTextViewTypes'
 
 type BidiClassifierMemo = {

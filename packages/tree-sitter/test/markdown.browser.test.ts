@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Kind } from 'tree-sitter-md'
-import { createEditorTextBuffer, createEditorBufferSession } from '../../editor/src/documentSession'
+import {
+  createEditorTextBuffer,
+  createEditorBufferSession,
+} from '../../editor/src/document/model/documentSession'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import { resolveTreeSitterLanguageContribution } from '../src'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
-import { DocumentDelivery, type DocumentRead } from '../../editor/src/editor/documentDelivery'
+import {
+  DocumentDelivery,
+  type DocumentRead,
+} from '../../editor/src/document/analysis/documentDelivery'
 import type { DocumentWorkerReadReference } from '@singapore-editor/core/internal/document-worker'
 import { createTreeSitterEditPayload } from '../src/session'
 import type { TreeSitterParseResult } from '../src/treeSitter/types'

@@ -1,5 +1,5 @@
-import { createEditorStructuralOperation } from '../../src/editor/syntaxOperations'
-import type { EditorStructuralOperationContext } from '../../src/document/operations'
+import { createEditorStructuralOperation } from '../../src/editor/language/syntaxOperations'
+import type { EditorStructuralOperationContext } from '../../src/document/analysis/operations'
 import type { EditorPlugin } from '../../src/plugins'
 
 import { createEmptySyntaxResult, type EditorSyntaxRuntime } from '../../src/syntax/session'

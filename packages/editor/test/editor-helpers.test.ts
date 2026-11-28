@@ -4,31 +4,37 @@ import {
   childContainingNode,
   childNodeIndex,
   elementBoundaryToTextOffset,
-} from '../src/editor/domBoundary'
-import { EditorFoldState } from '../src/editor/foldState'
+} from '../src/editor/input/domBoundary'
+import { EditorFoldState } from '../src/editor/folding/foldState'
 import {
   FULL_DISPLAY_PROJECTION_INVALIDATION,
   NO_DISPLAY_PROJECTION_DISPOSAL,
   type EditorDisplayProjection,
-} from '../src/editor/displayProjectionRegistry'
+} from '../src/editor/view/displayProjectionRegistry'
 import {
   foldMarkerFromRange,
   foldRangeKey,
   foldRangesEqual,
   projectSyntaxFoldsThroughEdit,
   rejectCrossingFoldRanges,
-} from '../src/editor/folds'
-import { mouseSelectionAutoScrollDelta } from '../src/editor/mouseSelection'
-import { nextWordOffset, previousWordOffset } from '../src/textRanges'
-import { lineRangeAtOffset, wordRangeAtOffset } from '../src/editor/textRanges'
+} from '../src/editor/folding/folds'
+import { mouseSelectionAutoScrollDelta } from '../src/editor/input/mouseSelection'
+import { nextWordOffset, previousWordOffset } from '../src/text/textRanges'
+import { lineRangeAtOffset, wordRangeAtOffset } from '../src/editor/editing/textRanges'
 import { appendTiming, eventStartMs, mergeChangeTimings } from '../src/editor/timing'
-import { createDocumentSession, type DocumentSessionChange } from '../src/documentSession'
+import {
+  createDocumentSession,
+  type DocumentSessionChange,
+} from '../src/document/model/documentSession'
 import {
   projectTokensThroughEdit,
   tokenProjectionLiveRangeStatus,
-} from '../src/editor/tokenProjection'
+} from '../src/syntax/tokenProjection'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
-import { createStringTextSnapshot, type TextSnapshot } from '../src/documentTextSnapshot'
+import {
+  createStringTextSnapshot,
+  type TextSnapshot,
+} from '../src/document/model/documentTextSnapshot'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 import type { FoldRange } from '../src/syntax'
 import type { EditorToken } from '../src/tokens'

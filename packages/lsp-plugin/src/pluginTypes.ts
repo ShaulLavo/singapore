@@ -1,5 +1,5 @@
 import type { LspLineStarts, LspTextSnapshot } from '@singapore-editor/lsp'
-import type { LspWebSocketFactoryOptions } from './lspConnection'
+import type { LspWebSocketFactoryOptions } from './connection/lspConnection'
 import type * as lsp from 'vscode-languageserver-protocol'
 
 import type {

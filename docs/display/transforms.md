@@ -134,7 +134,7 @@ Typed ranges: `InvalidatedRange<T>` with `start`, `end`, `lineCountDelta`.
 - **Empty ranges:** no-op, layer absorbed the edit
 
 FoldMap implements this protocol with `InvalidatedRange<FoldPoint>` records. Shared transform
-primitives now live in `packages/editor/src/displayTransforms.ts`, including typed invalidations,
+primitives now live in `packages/editor/src/text/displayTransforms.ts`, including typed invalidations,
 the common layer shape, tab column conversion, and wrap rows.
 
 ---
@@ -191,8 +191,8 @@ FoldMap hides whole rows. InlineMap hides and substitutes _within_ a row: the pr
 live-preview view needs to paint `**bold**` as bold, `# Title` as a heading, and `![](img.png)` as an
 image, while the buffer keeps holding plain markdown text.
 
-Implementation: `packages/editor/src/inlineMap.ts` (anchored state, invalidation) and the inline
-section of `packages/editor/src/displayTransforms.ts` (stateless row and column math), matching how
+Implementation: `packages/editor/src/text/inlineMap.ts` (anchored state, invalidation) and the inline
+section of `packages/editor/src/text/displayTransforms.ts` (stateless row and column math), matching how
 FoldMap's state lives apart from the shared wrap/tab primitives.
 
 ### Shape

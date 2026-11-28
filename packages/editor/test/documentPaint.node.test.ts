@@ -5,7 +5,7 @@ import {
   DOCUMENT_PAINT_LIMITS,
   safePaintLink,
   type SavedDocumentPaint,
-} from '../src/editor/documentPaint'
+} from '../src/paint/documentPaint'
 
 const style = {
   color: 'rgb(20, 30, 40)',

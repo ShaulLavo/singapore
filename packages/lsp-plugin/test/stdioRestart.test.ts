@@ -8,7 +8,7 @@ import {
 } from '@singapore-editor/lsp'
 import { describe, expect, it, vi } from 'vitest'
 
-import { LspConnection } from '../src/lspConnection'
+import { LspConnection } from '../src/connection/lspConnection'
 
 type Message = { readonly id?: number; readonly method?: string; readonly params?: unknown }
 

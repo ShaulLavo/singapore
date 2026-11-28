@@ -1,21 +1,21 @@
 import type { HighlightOverlay } from './highlightOverlay'
-import type { TextContent } from '../textContent'
+import type { TextContent } from '../text/textContent'
 import type {
   EditorGutterContribution,
   EditorGutterWidthContext,
   EditorMountedChunkPaintJSON,
   EditorVisibleGutterLayoutJSON,
 } from '../plugins'
-import type { SelectionAffinity } from '../selections'
+import type { SelectionAffinity } from '../text/selections'
 import type { EditorTokenStyle } from '../tokens'
-import type { DisplayTextRowSource, InjectedTextRow } from '../displayTransforms'
+import type { DisplayTextRowSource, InjectedTextRow } from '../text/displayTransforms'
 import type { BrowserTextMetrics } from './browserMetrics'
 import type { RowInlineMapping } from './virtualizedTextViewInlineMapping'
-import type { FixedRowVisibleRange } from './fixedRowVirtualizer'
-import type { MeasuredText } from '../textMeasurements'
-import type { WrapBreak } from './displayProjectionTypes'
-import type { EditorSizing } from '../editor/editorHeight'
-import type { EditorWorkScheduler } from '../editor/workScheduler'
+import type { FixedRowVisibleRange } from './viewport/fixedRowVirtualizer'
+import type { MeasuredText } from '../text/textMeasurements'
+import type { WrapBreak } from './projection/displayProjectionTypes'
+import type { EditorSizing } from './viewport/editorHeight'
+import type { EditorWorkScheduler } from '../runtime/workScheduler'
 import type { EditorTheme } from '../theme'
 
 type CaretPositionResult = {

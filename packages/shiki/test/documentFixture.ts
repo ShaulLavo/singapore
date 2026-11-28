@@ -4,7 +4,7 @@ import {
   type TextEdit,
 } from '@singapore-editor/core/document'
 import { DocumentDelivery } from '@singapore-editor/core/internal/document-worker'
-import { completeDocumentCleanup } from '../../editor/src/editor/documentCleanup'
+import { completeDocumentCleanup } from '../../editor/src/document/analysis/documentCleanup'
 import {
   createShikiDocumentOperation,
   type ShikiWorkerOwner,

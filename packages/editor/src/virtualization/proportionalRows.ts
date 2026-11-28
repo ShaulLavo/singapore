@@ -1,6 +1,6 @@
-import { tabAdvance } from './tabAdvance'
-import type { TextContent } from '../textContent'
-import type { GlyphAdvances } from './glyphAdvances'
+import { tabAdvance } from './projection/tabAdvance'
+import type { TextContent } from '../text/textContent'
+import type { GlyphAdvances } from './projection/glyphAdvances'
 
 /**
  * Pixel positions along one long row in a proportional face, for the parts of the view that place a

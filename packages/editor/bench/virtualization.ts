@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks'
 import assert from 'node:assert/strict'
 import { generateFixture } from '../../../examples/stress/src/fixtures'
-import { createDocumentTextSnapshot } from '../src/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import { createPieceTableSnapshot, insertIntoPieceTable } from '../src/public/document'
 import { captureSourceReads, counterDelta } from './projectionDiagnostics'
 import { Window } from 'happy-dom'

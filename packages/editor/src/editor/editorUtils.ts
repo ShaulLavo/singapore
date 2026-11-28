@@ -1,7 +1,7 @@
-import type { DocumentSessionChange } from '../documentSession'
+import type { DocumentSessionChange } from '../document/model/documentSession'
 import type { EditorViewContributionUpdateKind } from '../plugins'
-import type { SelectionAffinity } from '../selections'
-import type { EditorSetSelectionOptions } from './selectionReveal'
+import type { SelectionAffinity } from '../text/selections'
+import type { EditorSetSelectionOptions } from './view/selectionReveal'
 
 export type SessionChangeOptions = {
   readonly syncDomSelection?: boolean

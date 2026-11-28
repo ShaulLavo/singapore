@@ -6,7 +6,6 @@ export {
   createPackedEditorTokenWriter,
   createSyntaxLanguageConfiguration,
   createSyntaxProjectionTag,
-  createSnippetDocument,
   createSyntaxSnapshotTag,
   EditorTokenStore,
   finishPackedEditorTokenWriter,
@@ -19,6 +18,7 @@ export {
   unpackEditorTokens,
   writePackedEditorToken,
 } from '../syntax'
+export { createSnippetDocument } from '../document/model/snippetDocument'
 export type {
   EditorTokenInput,
   EditorTokenStoreOrigin,

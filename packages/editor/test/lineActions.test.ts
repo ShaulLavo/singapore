@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createStringTextSnapshot } from '../src/documentTextSnapshot'
+import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import {
   editActionForCommand as editActionForSnapshot,
   isEditorEditActionCommand,
@@ -8,10 +8,14 @@ import {
   trimTrailingWhitespaceAction,
   type EditorEditActionCommandId,
   type EditorEditActionOptions,
-} from '../src/editor/editActions'
+} from '../src/editor/editing/editActions'
 import { defaultKeyBindings, commandCategory } from './factories/keymap'
 import { registerEditorLanguageConfiguration } from '../src/editor/languageConfiguration'
-import { SelectionGoal, type ResolvedSelection, type SelectionAffinity } from '../src/selections'
+import {
+  SelectionGoal,
+  type ResolvedSelection,
+  type SelectionAffinity,
+} from '../src/text/selections'
 import type { EditorSyntaxInjection } from '../src/syntax/session'
 
 /** A resolved selection over [start, end); collapsed when they match. */

@@ -1,17 +1,29 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Editor } from '../src/editor/Editor'
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import { createPieceTableSnapshot } from '../src/public/document'
-import { DisplayProjection } from '../src/virtualization/displayProjection'
+import { DisplayProjection } from '../src/virtualization/projection/displayProjection'
 import { VirtualizedTextView } from '../src/virtualization/virtualizedTextView'
+import { captureIdleCallbacks } from './factories/idleCallbacks'
 
 const releases: (() => void)[] = []
+const idleRestores: (() => void)[] = []
 const newText = 'new0\nnew1\nnew2\nnew3\nnew4\nnew5'
 
 afterEach(() => {
-  for (const release of releases.splice(0)) release()
-  vi.restoreAllMocks()
+  try {
+    for (const release of releases.splice(0)) release()
+  } finally {
+    for (const restore of idleRestores.splice(0)) restore()
+    vi.restoreAllMocks()
+  }
 })
+
+function pendingWidthMeasurements(): ReadonlyMap<number, () => void> {
+  const idle = captureIdleCallbacks()
+  idleRestores.push(idle.restore)
+  return idle.pending
+}
 
 function container(): HTMLDivElement {
   const host = document.createElement('div')
@@ -31,6 +43,7 @@ function projection(view: VirtualizedTextView): DisplayProjection {
 it.each(['content-height', 'gutter-width', 'gutter-create', 'gutter-update'])(
   'ends row rendering when disposed from %s',
   (site) => {
+    const pending = pendingWidthMeasurements()
     const host = container()
     let view: VirtualizedTextView
     let armed = false
@@ -83,7 +96,7 @@ it.each(['content-height', 'gutter-width', 'gutter-create', 'gutter-update'])(
     expect(reads.mock.calls.length).toBe(readsAtDisposal)
     expect(view.getState().mountedRows).toEqual([])
     expect(host.contains(view.scrollElement)).toBe(false)
-    expect(Reflect.get(view, 'cancelContentWidthMeasurement')).toBeNull()
+    expect(pending.size).toBe(0)
     expect(view.isRenderingAtomically).toBe(false)
     expect(viewport).not.toHaveBeenCalled()
     view.dispose()
@@ -92,6 +105,7 @@ it.each(['content-height', 'gutter-width', 'gutter-create', 'gutter-update'])(
 )
 
 it('completes a live atomic render before ordinary disposal', () => {
+  const pending = pendingWidthMeasurements()
   const host = container()
   const viewport = vi.fn()
   const view = new VirtualizedTextView(host, {
@@ -113,7 +127,7 @@ it('completes a live atomic render before ordinary disposal', () => {
   expect(view.isRenderingAtomically).toBe(false)
   view.dispose()
   expect(view.getState().mountedRows).toEqual([])
-  expect(Reflect.get(view, 'cancelContentWidthMeasurement')).toBeNull()
+  expect(pending.size).toBe(0)
 })
 
 it('ends Editor height notifications and contribution delivery at disposal', () => {
@@ -194,6 +208,7 @@ it('ends a same-line gutter update before changing the disposed row', () => {
 it.each([false, true])(
   'releases a returned inline widget once when disposal inside render is %s',
   (disposeInside) => {
+    const pending = pendingWidthMeasurements()
     const host = container()
     const view = new VirtualizedTextView(host, { rowHeight: 20, overscan: 0 })
     releases.push(() => view.dispose())
@@ -235,7 +250,7 @@ it.each([false, true])(
     expect(returned[0]?.parentNode).toBeNull()
     if (disposeInside) expect(row.textContent).toBe(terminalText)
     expect(view.getState().mountedRows).toEqual([])
-    expect(Reflect.get(view, 'cancelContentWidthMeasurement')).toBeNull()
+    expect(pending.size).toBe(0)
     expect(view.isRenderingAtomically).toBe(false)
   },
 )

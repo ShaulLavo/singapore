@@ -1,10 +1,13 @@
 import { beforeAll, expect, test } from 'vitest'
 import { init, MarkdownDocument } from 'tree-sitter-md'
 import { markdownInlineReplacements } from '../../markdown/src/replacements'
-import { createDocumentTextSnapshot, createStringTextSnapshot } from '../src/documentTextSnapshot'
+import {
+  createDocumentTextSnapshot,
+  createStringTextSnapshot,
+} from '../src/document/model/documentTextSnapshot'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
-import { createInlineMap } from '../src/inlineMap'
-import { DisplayProjection } from '../src/virtualization/displayProjection'
+import { createInlineMap } from '../src/text/inlineMap'
+import { DisplayProjection } from '../src/virtualization/projection/displayProjection'
 
 beforeAll(() => init())
 

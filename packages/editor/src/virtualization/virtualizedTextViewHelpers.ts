@@ -1,11 +1,14 @@
 import { isElementNode } from '../dom'
-import type { TextContent } from '../textContent'
+import type { TextContent } from '../text/textContent'
 import type { FoldMap } from '../foldMap'
-import type { InlineMap } from '../inlineMap'
+import type { InlineMap } from '../text/inlineMap'
 import type { RowInlineMapping } from './virtualizedTextViewInlineMapping'
 import type { EditorTokenStyle } from '../tokens'
 import { clamp } from '../style-utils'
-import type { FixedRowVirtualizerOptions, FixedRowVirtualizerSnapshot } from './fixedRowVirtualizer'
+import type {
+  FixedRowVirtualizerOptions,
+  FixedRowVirtualizerSnapshot,
+} from './viewport/fixedRowVirtualizer'
 import type {
   EditorInputKind,
   EditorInputRoute,

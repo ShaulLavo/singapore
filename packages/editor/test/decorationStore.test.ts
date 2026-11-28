@@ -5,7 +5,7 @@ import {
   projectDecorationRangeThroughEdits,
   type EditorDecoration,
   type EditorDecorationRange,
-} from '../src/editor/decorationStore'
+} from '../src/editor/view/decorationStore'
 import {
   anchorAt,
   type AnchorBias,

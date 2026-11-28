@@ -19,8 +19,8 @@ export type {
   EditorSuspiciousCharactersOptions,
   SuspiciousCharacterKind,
   SuspiciousCharacterRange,
-} from './unicodeHighlight'
-export { suspiciousCharacterRanges } from './suspiciousCharacterRanges'
+} from './text/unicodeHighlight'
+export { suspiciousCharacterRanges } from './text/suspiciousCharacterRanges'
 export {
   createMergeConflictPlugin,
   EDITOR_MERGE_CONFLICT_FEATURE,
@@ -28,11 +28,11 @@ export {
 } from './mergeConflictPlugin'
 export type { EditorFindFeature } from './editor/findFeature'
 export { Editor } from './editor/Editor'
-export { EditorWorkScheduler } from './editor/workScheduler'
-export type { EditorWorkSchedulerOptions } from './editor/workScheduler'
+export { EditorWorkScheduler } from './runtime/workScheduler'
+export type { EditorWorkSchedulerOptions } from './runtime/workScheduler'
 // Here, not in `./paint`: that entry shows saved paint without loading the editor.
 export { createPaintSnapshotPlugin } from './paintSnapshotPlugin'
-export { EDITOR_PAINT_SNAPSHOT_FEATURE_ID } from './editor/paintSnapshotSupport'
+export { EDITOR_PAINT_SNAPSHOT_FEATURE_ID } from './editor/view/paintSnapshotSupport'
 export { createEditorPreparedDocument } from './editor/preparedDocument'
 export type {
   CreateEditorPreparedDocumentOptions,
@@ -59,7 +59,7 @@ export {
 } from './logging'
 export { createMergeConflictDocumentText } from './mergeConflictDocument'
 export { parseMergeConflicts, resolveMergeConflict } from './mergeConflicts'
-export type { EditorSetSelectionOptions } from './editor/selectionReveal'
+export type { EditorSetSelectionOptions } from './editor/view/selectionReveal'
 export type {
   EditorChangeHandler,
   EditorDocumentMode,
@@ -191,7 +191,7 @@ export type {
   EditorVisibleSnapshot,
   EditorVisibleSnapshotJSON,
 } from './plugins'
-export type { EditorDisposable } from './editor/disposables'
+export type { EditorDisposable } from './runtime/disposables'
 export type {
   EditorHighlightResult,
   EditorHighlighterProvider,
@@ -201,7 +201,7 @@ export type {
 
 export type { JumpCause } from './editor/jumpHistory'
 
-export { createEditorDocumentAnalysis } from './editor/documentAnalysis'
+export { createEditorDocumentAnalysis } from './document/analysis/documentAnalysis'
 export type {
   EditorDocumentAnalysis,
   EditorDocumentContributions,
@@ -214,27 +214,30 @@ export type {
   EditorRetainedHighlighterSession,
   EditorAnalysisDisplayDemand,
   EditorAnalysisRangeInterest,
-} from './editor/documentAnalysis'
+} from './document/analysis/documentAnalysis'
 
 export { editorCommandMutates } from './editor/commandCatalog'
 export { editorCommandDeclaration } from './editor/commandText'
 
-export type { DocumentRead, DocumentRevision } from './editor/documentDelivery'
-export type { EditorStructuralOperation, EditorHighlighterOperation } from './document/operations'
+export type { DocumentRead, DocumentRevision } from './document/analysis/documentDelivery'
+export type {
+  EditorStructuralOperation,
+  EditorHighlighterOperation,
+} from './document/analysis/operations'
 export {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-} from './editor/syntaxOperations'
+} from './editor/language/syntaxOperations'
 export type {
   EditorStructuralOperationContext,
   EditorHighlighterOperationContext,
-} from './document/operations'
+} from './document/analysis/operations'
 
 export type {
   DocumentOperation,
   DocumentOperationOptions,
   DocumentContributionLease,
-} from './editor/contributionOperation'
+} from './document/analysis/contributionOperation'
 
 export type {
   DocumentContributionAudience,
@@ -242,4 +245,4 @@ export type {
   DocumentContributionDemand,
   DocumentContributionTask,
   DocumentContributionOutcome,
-} from './editor/contributionDemand'
+} from './document/analysis/contributionDemand'

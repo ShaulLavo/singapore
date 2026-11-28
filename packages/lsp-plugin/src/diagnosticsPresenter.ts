@@ -34,7 +34,7 @@ import type {
   LanguageServerDiagnosticsFreshness,
 } from './types'
 
-export { viewDocumentSnapshot } from './viewDocumentSnapshot'
+export { viewDocumentSnapshot } from './document/viewDocumentSnapshot'
 
 const LSP_DIAGNOSTIC_ERROR = 1
 const LSP_DIAGNOSTIC_WARNING = 2

@@ -1,4 +1,4 @@
-import type { EditorDisposable } from './disposables'
+import type { EditorDisposable } from '../runtime/disposables'
 
 /**
  * Per-language editing rules, as data.

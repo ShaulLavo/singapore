@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '../src/editor'
 import { createDocumentSession } from '../src/public/document'
 import { setHighlightRegistry } from '../src/public/testing'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 
 // The clipboard is reached through events the browser fires, never through the editor's own API,
 // so every case here dispatches copy/cut/paste at the element the keystroke would land on.

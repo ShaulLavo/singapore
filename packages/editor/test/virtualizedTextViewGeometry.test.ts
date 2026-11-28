@@ -1,6 +1,6 @@
-import { isSimpleRowText } from '../src/textCharacters'
+import { isSimpleRowText } from '../src/text/textCharacters'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import { createPieceTableSnapshot } from '../src/public/document'
 import { VirtualizedTextView } from '../src/virtualization'
 import {

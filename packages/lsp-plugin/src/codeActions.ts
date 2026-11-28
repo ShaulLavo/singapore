@@ -11,11 +11,11 @@ import type * as lsp from 'vscode-languageserver-protocol'
 
 import type { OffsetRange } from '@singapore-editor/plugin-ui/offset-range'
 import type { ActiveDocument } from './pluginTypes'
-import { characterAt, rowBounds } from './sourceText'
+import { characterAt, rowBounds } from './document/sourceText'
 import {
   type LanguageServerCodeActionProvenance,
   type LanguageServerCodeActionRouter,
-} from './serverSet'
+} from './connection/serverSet'
 import type { ApplyWorkspaceEditResult } from './types'
 import { parseWorkspaceEdit } from './workspaceEdit'
 import { currentWorkspaceEditOrigin } from './workspaceEditProvenance'

@@ -1,18 +1,18 @@
-import { waitForDocumentWork } from '../src/editor/documentWork'
-import { createEditorHighlighterOperation } from '../src/editor/syntaxOperations'
+import { waitForDocumentWork } from '../src/document/analysis/documentWork'
+import { createEditorHighlighterOperation } from '../src/editor/language/syntaxOperations'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
   type DocumentSessionChange,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import type { Editor, EditorOptions } from '../src/editor'
 import type { EditorHighlightResult } from '../src/syntax/highlighter'
 import {
   recordEditorPerformanceDiagnostic,
   type EditorPerformanceDiagnostic,
-} from '../src/editor/performanceDiagnostics'
+} from '../src/runtime/performanceDiagnostics'
 import { setHighlightRegistry } from '../src/public/testing'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
 import { createVisibleEditor } from './factories/visibleEditor'

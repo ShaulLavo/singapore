@@ -25,14 +25,14 @@ export {
   inlineRowForBufferRow,
   revealInlineMap,
   updateInlineMapForEdit,
-} from '../inlineMap'
+} from '../text/inlineMap'
 export type {
   InlineMap,
   InlineMapUpdate,
   InlineReplacementRange,
   InlineReplacementReveal,
   InlineReplacementSpec,
-} from '../inlineMap'
+} from '../text/inlineMap'
 export type {
   InlineColumnRange,
   InlineCursorStops,
@@ -41,8 +41,8 @@ export type {
   InlineRow,
   InlineRowSegment,
   MaterializedInlineRow,
-} from '../displayTransforms'
-export type { RangeText, TextContent } from '../textContent'
+} from '../text/displayTransforms'
+export type { RangeText, TextContent } from '../text/textContent'
 export type { EditorSyntaxTheme, EditorSyntaxThemeColor, EditorTheme } from '../theme'
 export { EDITOR_SYNTAX_COLOR_VARIABLES } from '../theme'
 export {
@@ -66,4 +66,4 @@ export type {
   VirtualizedTextHighlightStyle,
   VirtualizedTextRowDecoration,
 } from '../virtualization'
-export { scheduleFrame, type ScheduledFrame } from '../editor/scheduleFrame'
+export { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'

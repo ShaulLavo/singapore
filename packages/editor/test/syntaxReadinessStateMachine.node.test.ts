@@ -3,18 +3,18 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type EditorTextBuffer,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import {
   createEditorDocumentAnalysis,
   retainedSyntaxCanWarm,
   setRetainedSyntaxDisplayDemand,
   type EditorDocumentAnalysis,
-} from '../src/editor/documentAnalysis'
-import { EditorSyntaxController } from '../src/editor/syntaxController'
-import { EditorPlainSyntax } from '../src/editor/syntaxPipeline'
-import { compactSyntaxRangeTokens } from '../src/editor/syntaxRangeProjection'
-import { createEditorStructuralOperation } from '../src/editor/syntaxOperations'
-import { projectTokensThroughEdit } from '../src/editor/tokenProjection'
+} from '../src/document/analysis/documentAnalysis'
+import { EditorSyntaxController } from '../src/editor/language/syntaxController'
+import { EditorPlainSyntax } from '../src/editor/language/syntaxPipeline'
+import { compactSyntaxRangeTokens } from '../src/editor/language/syntaxRangeProjection'
+import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
 import { EditorPluginHost } from '../src/plugins'
 import type { EditorHighlighterProvider } from '../src/syntax/highlighter'
 import {

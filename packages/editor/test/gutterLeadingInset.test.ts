@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '../src/editor/Editor'
-import { decodePaintSnapshot } from '../src/editor/paintSnapshot'
+import { decodePaintSnapshot } from '../src/paint/paintSnapshot'
 import { createPaintSnapshotPlugin, paintSnapshotSupport } from '../src/paintSnapshotPlugin'
 import type { EditorGutterContribution, EditorPlugin } from '../src/plugins'
 import { createEditorLoggingPlugin } from '../src/logging'

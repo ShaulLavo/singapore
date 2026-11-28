@@ -1,12 +1,12 @@
 import type { LspClient, LspWorkspace } from '@singapore-editor/lsp'
 import { describe, expect, it, vi } from 'vitest'
 
-import { acquireLanguageServerLane } from '../src/lane'
+import { acquireLanguageServerLane } from '../src/connection/lane'
 import type {
   LspConnectionCallbacks,
   LspConnectionOptions,
   LspConnectionProvider,
-} from '../src/lspConnection'
+} from '../src/connection/lspConnection'
 
 describe('language-server lane acquisition', () => {
   it('composes the exact WorkspaceEdit capability only for a lane with the host callback', () => {

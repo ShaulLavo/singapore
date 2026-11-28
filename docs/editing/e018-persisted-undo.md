@@ -4,7 +4,7 @@ Closing a file
 keeps its undo graph; reopening the same content restores it, branches included.
 
 Editor: `buffer.serializeHistory()` and `buffer.restoreHistory(data)` in
-[historySerialization.ts](../../packages/editor/src/historySerialization.ts). A node stores its edit
+[historySerialization.ts](../../packages/editor/src/document/model/historySerialization.ts). A node stores its edit
 script against its parent, never document text. Selections are offsets. Restoring refuses text of
 another length or version, a buffer that already has history, and edits that do not fit the text.
 [selections-and-undo.md](selections-and-undo.md) describes the format.

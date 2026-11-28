@@ -1,4 +1,4 @@
-import type { TextContent } from '../textContent'
+import type { TextContent } from '../text/textContent'
 import {
   type DisplayRow,
   type InlineRow,
@@ -6,7 +6,7 @@ import {
   inlineColumnToSourceColumn,
   isDocumentTextDisplayRow,
   sourceColumnToInlineColumn,
-} from '../displayTransforms'
+} from '../text/displayTransforms'
 
 /**
  * What a mounted row needs to convert between buffer offsets and indices into its own rendered text.

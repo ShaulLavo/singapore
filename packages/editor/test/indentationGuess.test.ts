@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
-import { createStringTextSnapshot } from '../src/documentTextSnapshot'
-import { guessedTabSize } from '../src/editor/indentationGuess'
+import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import { guessedTabSize } from '../src/editor/editing/indentationGuess'
 import { createDocumentSession } from '../src/public/document'
 import type { EditorPlugin, EditorViewSnapshot } from '../src/public/extensions'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'

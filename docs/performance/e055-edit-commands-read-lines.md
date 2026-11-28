@@ -14,8 +14,8 @@ What each command reads:
   text.
 - Word deletes and the word under a caret for Ctrl+D read the caret's row, with the break on each
   side, in a window that grows until the scan stops at least 4,096 units (the widest grapheme
-  search) inside it ([rowWindow.ts](../../packages/editor/src/editor/rowWindow.ts)).
-- Occurrence search ([occurrences.ts](../../packages/editor/src/editor/occurrences.ts)) reads
+  search) inside it ([rowWindow.ts](../../packages/editor/src/editor/view/rowWindow.ts)).
+- Occurrence search ([occurrences.ts](../../packages/editor/src/editor/editing/occurrences.ts)) reads
   windows forward from the selection, 1,024 units first and doubling to 262,144, then wraps once
   from the start. Each read runs `query.length + 1` units past its window, so a match that starts
   in it is found whole along with the code point after it. A whole-word search reads two units
@@ -26,7 +26,7 @@ What each command reads:
 - Trim trailing whitespace walks `forEachTextChunk` and carries a run of spaces and tabs across a
   chunk seam.
 - Reindent scans for strings and comments from offset 0 to the end of the last row it rewrites,
-  through 16K pages ([textCursor.ts](../../packages/editor/src/editor/textCursor.ts)) that jump
+  through 16K pages ([textCursor.ts](../../packages/editor/src/editor/editing/textCursor.ts)) that jump
   from one possible opening unit to the next. It keeps the literal ranges it finds, masks only
   the rows it reads, and reads rows by index, finding each next row from the end of the one
   before. A literal that opens before the limit may be read past it, the way it always was. This

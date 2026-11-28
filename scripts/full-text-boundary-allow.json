@@ -1,6 +1,6 @@
 [
   {
-    "file": "packages/editor/src/editor/viewSnapshot.ts",
+    "file": "packages/editor/src/editor/view/viewSnapshot.ts",
     "function": "serializeEditorViewSnapshot",
     "reason": "Explicit full-view serialization of the revision the snapshot captured; the caller owns the string."
   },

@@ -3,7 +3,7 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import type { Editor } from '../src/editor'
 import { setHighlightRegistry } from '../src/public/testing'
 import { createVisibleEditor } from './factories/visibleEditor'

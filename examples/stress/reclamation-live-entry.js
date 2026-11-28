@@ -7,7 +7,7 @@ import {
   createEditorBufferSession,
   readPieceTableTextRange,
 } from '@singapore-editor/core/document'
-import { measureTextSnapshotRange } from '../../packages/editor/dist/documentTextSnapshot.js'
+import { measureTextSnapshotRange } from '../../packages/editor/dist/document/model/documentTextSnapshot.js'
 import { bufferStoreExtent } from '../../packages/textbuffer/dist/buffers.js'
 import '@singapore-editor/core/style.css'
 

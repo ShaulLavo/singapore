@@ -14,7 +14,7 @@ import {
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/dist/catalog.generated.js'
 import type { EditorHighlighterProvider } from '@singapore-editor/core/extensions'
 import type { EditorInitialPaintEvent } from '@singapore-editor/core/extensions'
-import type { EditorPerformanceDiagnostic } from '../../editor/src/editor/performanceDiagnostics'
+import type { EditorPerformanceDiagnostic } from '../../editor/src/runtime/performanceDiagnostics'
 import '@singapore-editor/core/style.css'
 
 test.each(['typescript', 'markdown'] as const)(

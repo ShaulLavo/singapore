@@ -1,11 +1,12 @@
+import { captureIdleCallbacks } from './factories/idleCallbacks'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createFoldGutterContribution,
   createLineGutterContribution,
 } from '../../gutters/src/index.ts'
-import { projectTokensThroughEdit } from '../src/editor/tokenProjection'
-import { EditorFoldState } from '../src/editor/foldState'
-import { IndentationFoldIndex } from '../src/editor/indentationFoldIndex'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
+import { EditorFoldState } from '../src/editor/folding/foldState'
+import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex'
 import {
   applyBatchToPieceTable,
   createDocumentTextSnapshot,
@@ -17,14 +18,14 @@ import { treeSitterCapturesToEditorTokens } from '../src/public/syntax'
 import type { VirtualizedFoldMarker } from '../src/public/rendering'
 import type { EditorGutterRowContext } from '../src/public/extensions'
 import { createFoldMap } from '../src/foldMap'
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
 import {
   clearBrowserTextMetricsCache,
   measureBrowserTextMetrics,
 } from '../src/virtualization/browserMetrics'
 import { type VirtualizedTextHighlightRegistry, VirtualizedTextView } from '../src/virtualization'
-import { ScrollViewport } from '../src/virtualization/scrollViewport'
+import { ScrollViewport } from '../src/virtualization/viewport/scrollViewport'
 import type { VirtualizedTextViewInternal } from '../src/virtualization/virtualizedTextViewInternals'
 
 const highlightsMap = new Map<string, Highlight>()
@@ -3685,7 +3686,7 @@ describe('VirtualizedTextView', () => {
 
       expect(idle.pending.size).toBe(1)
     } finally {
-      idle.restore()
+      disposeViewBeforeRestoringIdleCallbacks(view, idle)
     }
   })
 
@@ -3703,7 +3704,7 @@ describe('VirtualizedTextView', () => {
 
       view = new VirtualizedTextView(container, { rowHeight: 20, overscan: 2 })
     } finally {
-      idle.restore()
+      disposeViewBeforeRestoringIdleCallbacks(view, idle)
     }
   })
 
@@ -3720,7 +3721,7 @@ describe('VirtualizedTextView', () => {
       view.setScrollMetrics(0, 40, 240)
       expect(idle.pending.size).toBe(1)
     } finally {
-      idle.restore()
+      disposeViewBeforeRestoringIdleCallbacks(view, idle)
     }
   })
 
@@ -3742,50 +3743,24 @@ describe('VirtualizedTextView', () => {
 
       expect(snapshots).not.toHaveBeenCalled()
     } finally {
-      idle.restore()
+      disposeViewBeforeRestoringIdleCallbacks(view, idle)
     }
   })
 })
 
+function disposeViewBeforeRestoringIdleCallbacks(
+  view: VirtualizedTextView,
+  idle: ReturnType<typeof captureIdleCallbacks>,
+): void {
+  try {
+    view.dispose()
+  } finally {
+    idle.restore()
+  }
+}
+
 function createLines(count: number): string {
   return Array.from({ length: count }, (_, index) => `line ${index}`).join('\n')
-}
-
-type IdleWindow = {
-  requestIdleCallback?: unknown
-  cancelIdleCallback?: unknown
-}
-
-/** The idle queue, held open so what is waiting in it can be counted and run on demand. */
-function captureIdleCallbacks(): {
-  readonly pending: ReadonlyMap<number, () => void>
-  readonly restore: () => void
-} {
-  const pending = new Map<number, () => void>()
-  const win = window as unknown as IdleWindow
-  const request = win.requestIdleCallback
-  const cancel = win.cancelIdleCallback
-  let nextHandle = 1
-
-  win.requestIdleCallback = (callback: () => void) => {
-    const handle = nextHandle
-    nextHandle += 1
-    pending.set(handle, callback)
-    return handle
-  }
-  win.cancelIdleCallback = (handle: number) => {
-    pending.delete(handle)
-  }
-
-  return {
-    pending,
-    restore: () => {
-      win.requestIdleCallback = request
-      // A view disposed after the queue is handed back still reaches for the canceller it was
-      // scheduled with, so that half stays until the environment has one of its own.
-      if (typeof cancel === 'function') win.cancelIdleCallback = cancel
-    },
-  }
 }
 
 function createFoldGutterTestView(

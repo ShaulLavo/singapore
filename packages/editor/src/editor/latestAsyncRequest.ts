@@ -5,8 +5,8 @@ import {
   type EditorWorkPriority,
   type EditorWorkTags,
   type EditorWorkTaskClass,
-} from './workScheduler'
-import { nowMs } from './timing'
+} from '../runtime/workScheduler'
+import { nowMs } from '../runtime/clock'
 
 export type LatestAsyncRequestOptions<T> = {
   readonly delayMs?: number

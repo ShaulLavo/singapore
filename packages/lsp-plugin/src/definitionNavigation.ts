@@ -8,8 +8,8 @@ import type { EditorSetSelectionOptions } from '@singapore-editor/core/editor'
 import type * as lsp from 'vscode-languageserver-protocol'
 
 import { documentUriToFileName, sameFileUri } from './paths'
-import { rangeAroundOffset } from './sourceText'
-import type { LanguageServerFeatureRouter } from './serverSet'
+import { rangeAroundOffset } from './document/sourceText'
+import type { LanguageServerFeatureRouter } from './connection/serverSet'
 import type { LanguageServerDefinitionTarget, LanguageServerNavigationKind } from './types'
 
 /**

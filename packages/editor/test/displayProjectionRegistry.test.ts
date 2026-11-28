@@ -5,7 +5,7 @@ import {
   FULL_DISPLAY_PROJECTION_INVALIDATION,
   NO_DISPLAY_PROJECTION_DISPOSAL,
   type EditorDisplayProjectionSource,
-} from '../src/editor/displayProjectionRegistry'
+} from '../src/editor/view/displayProjectionRegistry'
 import type { FoldRange } from '../src/syntax'
 
 const source: EditorDisplayProjectionSource = {

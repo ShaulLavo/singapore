@@ -3,7 +3,7 @@ import {
   appendWordWrapText,
   createWordWrapLine,
   finishWordWrapLine,
-} from '../src/virtualization/wordWrap'
+} from '../src/virtualization/projection/wordWrap'
 
 test('rechecks an oversized word after moving it to a fresh row', () => {
   const text = ' bbb'

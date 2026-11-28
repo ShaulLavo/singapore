@@ -1,4 +1,4 @@
-import { createInlineMap, type InlineReplacementSpec } from '../src/inlineMap'
+import { createInlineMap, type InlineReplacementSpec } from '../src/text/inlineMap'
 import { createPieceTableSnapshot } from '../src/public/document'
 import { VirtualizedTextView } from '../src/virtualization'
 import { clearBrowserTextMetricsCache } from '../src/virtualization/browserMetrics'

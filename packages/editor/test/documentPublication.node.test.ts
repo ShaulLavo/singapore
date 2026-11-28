@@ -6,7 +6,7 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type EditorTextBufferChange,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 
 describe('committed document publication', () => {
   it('delivers captured revisions and source snapshots through a nested commit', () => {

@@ -281,7 +281,7 @@
         {
           "kind": "type",
           "name": "EditorCollapsedRegion",
-          "source": "packages/editor/src/viewFolds.ts",
+          "source": "packages/editor/src/document/model/viewFolds.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
@@ -725,7 +725,7 @@
         {
           "kind": "type",
           "name": "EditorManualFold",
-          "source": "packages/editor/src/viewFolds.ts",
+          "source": "packages/editor/src/document/model/viewFolds.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
@@ -1259,7 +1259,7 @@
         {
           "kind": "type",
           "name": "EditorViewFoldState",
-          "source": "packages/editor/src/viewFolds.ts",
+          "source": "packages/editor/src/document/model/viewFolds.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
@@ -1415,31 +1415,31 @@
         {
           "kind": "type",
           "name": "HistoryComparison",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
           "kind": "type",
           "name": "HistoryComparisonSide",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
           "kind": "type",
           "name": "HistoryGraphLayout",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
           "kind": "type",
           "name": "HistoryGraphLayoutEdge",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
           "kind": "type",
           "name": "HistoryGraphLayoutNode",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
@@ -1451,19 +1451,19 @@
         {
           "kind": "type",
           "name": "HistoryViewer",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
           "kind": "type",
           "name": "HistoryViewerOptions",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
           "kind": "type",
           "name": "HistoryViewerState",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
@@ -1661,19 +1661,19 @@
         {
           "kind": "type",
           "name": "SerializedEditorHistory",
-          "source": "packages/editor/src/historySerialization.ts",
+          "source": "packages/editor/src/document/model/historySerialization.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
           "kind": "type",
           "name": "SerializedEditorHistoryNode",
-          "source": "packages/editor/src/historySerialization.ts",
+          "source": "packages/editor/src/document/model/historySerialization.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
           "kind": "type",
           "name": "SerializedEditorHistorySelection",
-          "source": "packages/editor/src/historySerialization.ts",
+          "source": "packages/editor/src/document/model/historySerialization.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
@@ -1979,7 +1979,7 @@
         {
           "kind": "unknown",
           "name": "createHistoryViewer",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
@@ -2243,7 +2243,7 @@
         {
           "kind": "unknown",
           "name": "layoutHistoryGraph",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
@@ -2429,7 +2429,7 @@
         {
           "kind": "unknown",
           "name": "SERIALIZED_EDITOR_HISTORY_VERSION",
-          "source": "packages/editor/src/historySerialization.ts",
+          "source": "packages/editor/src/document/model/historySerialization.ts",
           "via": "packages/editor/src/index.ts"
         },
         {
@@ -2651,7 +2651,7 @@
         {
           "kind": "unknown",
           "name": "getPieceTreeSnapshot",
-          "source": "packages/editor/src/documentTextSnapshot.ts",
+          "source": "packages/editor/src/document/model/documentTextSnapshot.ts",
           "via": "packages/editor/src/debug.ts"
         },
         {
@@ -2669,7 +2669,7 @@
         {
           "kind": "type",
           "name": "AcquireDocumentMutationLeaseResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -2687,121 +2687,121 @@
         {
           "kind": "type",
           "name": "AnchorSelection",
-          "source": "packages/editor/src/selections.ts",
+          "source": "packages/editor/src/text/selections.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "BeginReverseDocumentTransactionSequenceResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "CompletePreparedDocumentSequenceResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "CompleteReverseDocumentTransactionSequenceResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentChangesSinceSyncPoint",
-          "source": "packages/editor/src/editor/editChain.ts",
+          "source": "packages/editor/src/document/model/editChain.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentLogicalRevisionScope",
-          "source": "packages/editor/src/editor/editChain.ts",
+          "source": "packages/editor/src/document/model/editChain.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentMutationLease",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentMutationLeaseState",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentMutationLeaseStateListener",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSession",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSessionApplyEditsOptions",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSessionChange",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSessionChangeKind",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSessionEditHistoryMode",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSessionEditSelection",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSessionReconcileOptions",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSessionSelectionOptions",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSessionSelectionRange",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSyncPoint",
-          "source": "packages/editor/src/editor/editChain.ts",
+          "source": "packages/editor/src/document/model/editChain.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSyncSegment",
-          "source": "packages/editor/src/editor/editChain.ts",
+          "source": "packages/editor/src/document/model/editChain.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -2819,67 +2819,67 @@
         {
           "kind": "type",
           "name": "DocumentTextSnapshot",
-          "source": "packages/editor/src/documentTextSnapshot.ts",
+          "source": "packages/editor/src/document/model/documentTextSnapshot.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentTransaction",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentTransactionCommitOptions",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentTransactionCommitTarget",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentTransactionHistory",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentTransactionMetadata",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentTransactionReceipt",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentTransactionSequenceReverseCursor",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentTransactionSequenceSegmentInput",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorBufferSession",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorCollapsedRegion",
-          "source": "packages/editor/src/viewFolds.ts",
+          "source": "packages/editor/src/document/model/viewFolds.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -2891,145 +2891,145 @@
         {
           "kind": "type",
           "name": "EditorHistoryBarrier",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorHistoryGraph",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorHistoryGraphNode",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorManualFold",
-          "source": "packages/editor/src/viewFolds.ts",
+          "source": "packages/editor/src/document/model/viewFolds.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorTextBuffer",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorTextBufferChange",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorTextBufferChangeListener",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorTextBufferOptions",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorTextOrigin",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorTextTransaction",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorTimingMeasurement",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorViewFoldState",
-          "source": "packages/editor/src/viewFolds.ts",
+          "source": "packages/editor/src/document/model/viewFolds.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorViewMetadataValue",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorViewScrollPosition",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "EditorViewSession",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "HistoryComparison",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "HistoryComparisonSide",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "HistoryGraphLayout",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "HistoryGraphLayoutEdge",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "HistoryGraphLayoutNode",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "HistoryNodeId",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "HistoryViewer",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "HistoryViewerOptions",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "HistoryViewerState",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3077,37 +3077,37 @@
         {
           "kind": "type",
           "name": "PreparedDocumentCommitResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "PreparedDocumentSequenceSegmentCommitResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "PreparedDocumentTransaction",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "PreparedDocumentTransactionSequence",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "ReleaseDocumentMutationLeaseResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "ReleaseDocumentTransactionResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3119,61 +3119,61 @@
         {
           "kind": "type",
           "name": "ReverseDocumentTransactionResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "ReverseDocumentTransactionSequenceSegmentResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "RotateDocumentSyncSegmentResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "SealDocumentTransactionResult",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "SelectionAffinity",
-          "source": "packages/editor/src/selections.ts",
+          "source": "packages/editor/src/text/selections.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "SelectionSet",
-          "source": "packages/editor/src/selections.ts",
+          "source": "packages/editor/src/text/selections.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "SerializedEditorHistory",
-          "source": "packages/editor/src/historySerialization.ts",
+          "source": "packages/editor/src/document/model/historySerialization.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "SerializedEditorHistoryNode",
-          "source": "packages/editor/src/historySerialization.ts",
+          "source": "packages/editor/src/document/model/historySerialization.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "SerializedEditorHistorySelection",
-          "source": "packages/editor/src/historySerialization.ts",
+          "source": "packages/editor/src/document/model/historySerialization.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "TextCharacterClass",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3185,37 +3185,37 @@
         {
           "kind": "type",
           "name": "TextLineRange",
-          "source": "packages/editor/src/documentTextSnapshot.ts",
+          "source": "packages/editor/src/document/model/documentTextSnapshot.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "TextOffsetRange",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "TextReadSnapshot",
-          "source": "packages/editor/src/documentTextSnapshot.ts",
+          "source": "packages/editor/src/document/model/documentTextSnapshot.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "TextSnapshot",
-          "source": "packages/editor/src/documentTextSnapshot.ts",
+          "source": "packages/editor/src/document/model/documentTextSnapshot.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "TextStorageMaintenanceStats",
-          "source": "packages/editor/src/textStorageMaintenance.ts",
+          "source": "packages/editor/src/document/model/textStorageMaintenance.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "acquireDocumentMutationLease",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3251,109 +3251,109 @@
         {
           "kind": "unknown",
           "name": "beginReverseDocumentTransactionSequence",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "characterClassAt",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "clampTextOffset",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "clampTextOffsetRange",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "codePointSizeAt",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "commitPreparedDocumentTransaction",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "commitPreparedDocumentTransactionSequenceSegment",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "compareTextOffsetRanges",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "completePreparedDocumentTransactionSequence",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "completeReverseDocumentTransactionSequence",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "createAnchorSelection",
-          "source": "packages/editor/src/selections.ts",
+          "source": "packages/editor/src/text/selections.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "createDocumentLogicalRevisionScope",
-          "source": "packages/editor/src/editor/editChain.ts",
+          "source": "packages/editor/src/document/model/editChain.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "createDocumentSession",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "createDocumentTextSnapshot",
-          "source": "packages/editor/src/documentTextSnapshot.ts",
+          "source": "packages/editor/src/document/model/documentTextSnapshot.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "createEditorBufferSession",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "createEditorTextBuffer",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "createEditorViewSession",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "createHistoryViewer",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3371,19 +3371,19 @@
         {
           "kind": "unknown",
           "name": "createSelectionSet",
-          "source": "packages/editor/src/selections.ts",
+          "source": "packages/editor/src/text/selections.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "createStaticDocumentSession",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "createStringTextSnapshot",
-          "source": "packages/editor/src/documentTextSnapshot.ts",
+          "source": "packages/editor/src/document/model/documentTextSnapshot.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3401,7 +3401,7 @@
         {
           "kind": "unknown",
           "name": "documentSessionChangeTextSnapshot",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3413,7 +3413,7 @@
         {
           "kind": "unknown",
           "name": "getDocumentMutationLeaseState",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3437,31 +3437,31 @@
         {
           "kind": "unknown",
           "name": "isWholeWordRange",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "isWordCodePointAt",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "isWordCodePointBefore",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "layoutHistoryGraph",
-          "source": "packages/editor/src/historyViewer.ts",
+          "source": "packages/editor/src/document/model/historyViewer.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "lineRangeAtOffset",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3473,13 +3473,13 @@
         {
           "kind": "unknown",
           "name": "nextCodePointOffset",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "nextWordOffset",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3491,13 +3491,13 @@
         {
           "kind": "unknown",
           "name": "normalizeSelectionSet",
-          "source": "packages/editor/src/selections.ts",
+          "source": "packages/editor/src/text/selections.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "normalizeTextOffsetRanges",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3533,31 +3533,31 @@
         {
           "kind": "unknown",
           "name": "prepareDocumentTransaction",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "prepareDocumentTransactionSequence",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "previousCodePointOffset",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "previousCodePointStart",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "previousWordOffset",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3569,13 +3569,13 @@
         {
           "kind": "unknown",
           "name": "releaseDocumentMutationLease",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "releaseDocumentTransactionReceipt",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3587,37 +3587,37 @@
         {
           "kind": "unknown",
           "name": "resolveSelection",
-          "source": "packages/editor/src/selections.ts",
+          "source": "packages/editor/src/text/selections.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "reverseDocumentTransaction",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "reverseNextDocumentTransactionSequenceSegment",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "rotateDocumentSyncSegment",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "sealDocumentTransactionReceipt",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "SERIALIZED_EDITOR_HISTORY_VERSION",
-          "source": "packages/editor/src/historySerialization.ts",
+          "source": "packages/editor/src/document/model/historySerialization.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
@@ -3635,19 +3635,19 @@
         {
           "kind": "unknown",
           "name": "subscribeDocumentMutationLeaseState",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "TextBlockReader",
-          "source": "packages/editor/src/textWindows.ts",
+          "source": "packages/editor/src/text/textWindows.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {
           "kind": "unknown",
           "name": "wordRangeAtOffset",
-          "source": "packages/editor/src/textRanges.ts",
+          "source": "packages/editor/src/text/textRanges.ts",
           "via": "packages/editor/src/public/document.ts"
         }
       ],
@@ -3689,91 +3689,91 @@
         {
           "kind": "type",
           "name": "DocumentContributionAudience",
-          "source": "packages/editor/src/editor/contributionDemand.ts",
+          "source": "packages/editor/src/document/analysis/contributionDemand.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "DocumentContributionDemand",
-          "source": "packages/editor/src/editor/contributionDemand.ts",
+          "source": "packages/editor/src/document/analysis/contributionDemand.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "DocumentContributionLease",
-          "source": "packages/editor/src/editor/contributionOperation.ts",
+          "source": "packages/editor/src/document/analysis/contributionOperation.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "DocumentContributionOutcome",
-          "source": "packages/editor/src/editor/contributionDemand.ts",
+          "source": "packages/editor/src/document/analysis/contributionDemand.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "DocumentContributionOwner",
-          "source": "packages/editor/src/editor/contributionDemand.ts",
+          "source": "packages/editor/src/document/analysis/contributionDemand.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "DocumentContributionTask",
-          "source": "packages/editor/src/editor/contributionDemand.ts",
+          "source": "packages/editor/src/document/analysis/contributionDemand.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "DocumentOperation",
-          "source": "packages/editor/src/editor/contributionOperation.ts",
+          "source": "packages/editor/src/document/analysis/contributionOperation.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "DocumentOperationOptions",
-          "source": "packages/editor/src/editor/contributionOperation.ts",
+          "source": "packages/editor/src/document/analysis/contributionOperation.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "DocumentRead",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "DocumentRevision",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorAnalysisDisplayDemand",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorAnalysisHighlighterRequest",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorAnalysisRangeInterest",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorAnalysisRead",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorAnalysisStructuralRequest",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -3875,19 +3875,19 @@
         {
           "kind": "type",
           "name": "EditorDisposable",
-          "source": "packages/editor/src/editor/disposables.ts",
+          "source": "packages/editor/src/runtime/disposables.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorDocumentAnalysis",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorDocumentContributions",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -3989,19 +3989,19 @@
         {
           "kind": "type",
           "name": "EditorHighlighterContributionRequest",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorHighlighterOperation",
-          "source": "packages/editor/src/document/operations.ts",
+          "source": "packages/editor/src/document/analysis/operations.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorHighlighterOperationContext",
-          "source": "packages/editor/src/document/operations.ts",
+          "source": "packages/editor/src/document/analysis/operations.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4289,13 +4289,13 @@
         {
           "kind": "type",
           "name": "EditorRetainedHighlighterSession",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorRetainedSyntaxSession",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4337,7 +4337,7 @@
         {
           "kind": "type",
           "name": "EditorSetSelectionOptions",
-          "source": "packages/editor/src/editor/selectionReveal.ts",
+          "source": "packages/editor/src/editor/view/selectionReveal.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4355,25 +4355,25 @@
         {
           "kind": "type",
           "name": "EditorStructuralContributionRequest",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorStructuralOperation",
-          "source": "packages/editor/src/document/operations.ts",
+          "source": "packages/editor/src/document/analysis/operations.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorStructuralOperationContext",
-          "source": "packages/editor/src/document/operations.ts",
+          "source": "packages/editor/src/document/analysis/operations.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "EditorSuspiciousCharactersOptions",
-          "source": "packages/editor/src/unicodeHighlight.ts",
+          "source": "packages/editor/src/text/unicodeHighlight.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4565,7 +4565,7 @@
         {
           "kind": "type",
           "name": "EditorWorkSchedulerOptions",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4613,13 +4613,13 @@
         {
           "kind": "type",
           "name": "SuspiciousCharacterKind",
-          "source": "packages/editor/src/unicodeHighlight.ts",
+          "source": "packages/editor/src/text/unicodeHighlight.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "type",
           "name": "SuspiciousCharacterRange",
-          "source": "packages/editor/src/unicodeHighlight.ts",
+          "source": "packages/editor/src/text/unicodeHighlight.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4673,13 +4673,13 @@
         {
           "kind": "unknown",
           "name": "createEditorDocumentAnalysis",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
           "kind": "unknown",
           "name": "createEditorHighlighterOperation",
-          "source": "packages/editor/src/editor/syntaxOperations.ts",
+          "source": "packages/editor/src/editor/language/syntaxOperations.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4697,7 +4697,7 @@
         {
           "kind": "unknown",
           "name": "createEditorStructuralOperation",
-          "source": "packages/editor/src/editor/syntaxOperations.ts",
+          "source": "packages/editor/src/editor/language/syntaxOperations.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4763,7 +4763,7 @@
         {
           "kind": "unknown",
           "name": "EDITOR_PAINT_SNAPSHOT_FEATURE_ID",
-          "source": "packages/editor/src/editor/paintSnapshotSupport.ts",
+          "source": "packages/editor/src/editor/view/paintSnapshotSupport.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4787,7 +4787,7 @@
         {
           "kind": "unknown",
           "name": "EditorWorkScheduler",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4847,7 +4847,7 @@
         {
           "kind": "unknown",
           "name": "suspiciousCharacterRanges",
-          "source": "packages/editor/src/suspiciousCharacterRanges.ts",
+          "source": "packages/editor/src/text/suspiciousCharacterRanges.ts",
           "via": "packages/editor/src/editor.ts"
         },
         {
@@ -4925,19 +4925,19 @@
         {
           "kind": "type",
           "name": "DocumentEditAuthor",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSessionApplyEditsOptions",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSessionReconcileOptions",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5039,7 +5039,7 @@
         {
           "kind": "type",
           "name": "EditorDecoration",
-          "source": "packages/editor/src/editor/decorationStore.ts",
+          "source": "packages/editor/src/editor/view/decorationStore.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5063,25 +5063,25 @@
         {
           "kind": "type",
           "name": "EditorDecorationRange",
-          "source": "packages/editor/src/editor/decorationStore.ts",
+          "source": "packages/editor/src/editor/view/decorationStore.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "type",
           "name": "EditorDecorationSpec",
-          "source": "packages/editor/src/editor/decorationStore.ts",
+          "source": "packages/editor/src/editor/view/decorationStore.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "type",
           "name": "EditorDecorationSurface",
-          "source": "packages/editor/src/editor/decorationStore.ts",
+          "source": "packages/editor/src/editor/view/decorationStore.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "type",
           "name": "EditorDisposable",
-          "source": "packages/editor/src/editor/disposables.ts",
+          "source": "packages/editor/src/runtime/disposables.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5411,7 +5411,7 @@
         {
           "kind": "type",
           "name": "EditorReindentOptions",
-          "source": "packages/editor/src/editor/reindent.ts",
+          "source": "packages/editor/src/editor/editing/reindent.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5459,13 +5459,13 @@
         {
           "kind": "type",
           "name": "EditorSnippetTokensFeature",
-          "source": "packages/editor/src/editor/snippetTokensFeature.ts",
+          "source": "packages/editor/src/editor/language/snippetTokensFeature.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "type",
           "name": "EditorSnippetTokenSource",
-          "source": "packages/editor/src/editor/snippetTokensFeature.ts",
+          "source": "packages/editor/src/editor/language/snippetTokensFeature.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5477,13 +5477,13 @@
         {
           "kind": "type",
           "name": "EditorTextOrigin",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "type",
           "name": "EditorTextTransaction",
-          "source": "packages/editor/src/documentSession.ts",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5669,7 +5669,7 @@
         {
           "kind": "type",
           "name": "ParsedSnippet",
-          "source": "packages/editor/src/editor/snippet.ts",
+          "source": "packages/editor/src/editor/editing/snippet.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5705,13 +5705,13 @@
         {
           "kind": "type",
           "name": "SnippetRange",
-          "source": "packages/editor/src/editor/snippet.ts",
+          "source": "packages/editor/src/editor/editing/snippet.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "type",
           "name": "TextReadSnapshot",
-          "source": "packages/editor/src/documentTextSnapshot.ts",
+          "source": "packages/editor/src/document/model/documentTextSnapshot.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5801,19 +5801,19 @@
         {
           "kind": "unknown",
           "name": "EDITOR_SNIPPET_TOKENS_FEATURE_ID",
-          "source": "packages/editor/src/editor/snippetTokensFeature.ts",
+          "source": "packages/editor/src/editor/language/snippetTokensFeature.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "unknown",
           "name": "EDITOR_SNIPPET_TOKENS_FEATURE",
-          "source": "packages/editor/src/editor/snippetTokensFeature.ts",
+          "source": "packages/editor/src/editor/language/snippetTokensFeature.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "unknown",
           "name": "EditorDecorationStore",
-          "source": "packages/editor/src/editor/decorationStore.ts",
+          "source": "packages/editor/src/editor/view/decorationStore.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5825,13 +5825,13 @@
         {
           "kind": "unknown",
           "name": "parseSnippet",
-          "source": "packages/editor/src/editor/snippet.ts",
+          "source": "packages/editor/src/editor/editing/snippet.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "unknown",
           "name": "projectDecorationRangeThroughEdits",
-          "source": "packages/editor/src/editor/decorationStore.ts",
+          "source": "packages/editor/src/editor/view/decorationStore.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5849,13 +5849,13 @@
         {
           "kind": "unknown",
           "name": "registerWheelScrollTarget",
-          "source": "packages/editor/src/virtualization/wheelScrollTarget.ts",
+          "source": "packages/editor/src/virtualization/viewport/wheelScrollTarget.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "unknown",
           "name": "reindentEditsForRanges",
-          "source": "packages/editor/src/editor/reindent.ts",
+          "source": "packages/editor/src/editor/editing/reindent.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5891,13 +5891,13 @@
         {
           "kind": "unknown",
           "name": "serializeEditorViewSnapshot",
-          "source": "packages/editor/src/editor/viewSnapshot.ts",
+          "source": "packages/editor/src/editor/view/viewSnapshot.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
           "kind": "unknown",
           "name": "snippetInitialSelection",
-          "source": "packages/editor/src/editor/snippet.ts",
+          "source": "packages/editor/src/editor/editing/snippet.ts",
           "via": "packages/editor/src/public/extensions.ts"
         },
         {
@@ -5939,104 +5939,104 @@
         {
           "kind": "type",
           "name": "DocumentContributionSource",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentOperationContext",
-          "source": "packages/editor/src/editor/operationDefinitions.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/operationDefinitions.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentOperationRuntime",
-          "source": "packages/editor/src/editor/operationDefinitions.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/operationDefinitions.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentProjectionConnection",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentProjectionEndpoint",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentProjectionReceipt",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentProjectionUpdate",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentRead",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentRevision",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSourceConnection",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentSourceEndpoint",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentWorkerIdentity",
-          "source": "packages/editor/src/document/workerReader.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/workerReader.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentWorkerPoint",
-          "source": "packages/editor/src/document/workerReader.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/workerReader.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentWorkerRead",
-          "source": "packages/editor/src/document/workerReader.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/workerReader.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentWorkerReadReference",
-          "source": "packages/editor/src/document/workerReader.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/workerReader.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentWorkerSourceCommand",
-          "source": "packages/editor/src/document/workerReader.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/workerReader.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "DocumentWorkerSourceResult",
-          "source": "packages/editor/src/document/workerReader.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/workerReader.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
@@ -6047,86 +6047,86 @@
         {
           "kind": "type",
           "name": "HighlighterOperationContext",
-          "source": "packages/editor/src/editor/operationDefinitions.ts",
+          "source": "packages/editor/src/document/analysis/operationDefinitions.ts",
           "via": "packages/editor/src/document/workerEntry.ts"
         },
         {
           "kind": "type",
           "name": "HighlighterOperationContext",
-          "source": "packages/editor/src/editor/operationDefinitions.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/operationDefinitions.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "PreparedDocumentWorkerRead",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "type",
           "name": "StructuralOperationContext",
-          "source": "packages/editor/src/editor/operationDefinitions.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/operationDefinitions.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "unknown",
           "name": "acquireEditorDocumentAnalysis",
-          "source": "packages/editor/src/editor/documentAnalysis.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentAnalysis.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "unknown",
           "name": "createEditorSnapshotBuffer",
-          "source": "packages/editor/src/documentSession.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/model/documentSession.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "unknown",
           "name": "defineDocumentOperation",
-          "source": "packages/editor/src/editor/operationDefinitions.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/operationDefinitions.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "unknown",
           "name": "defineHighlighterOperation",
-          "source": "packages/editor/src/editor/syntaxOperations.ts",
+          "source": "packages/editor/src/editor/language/syntaxOperations.ts",
           "via": "packages/editor/src/document/workerEntry.ts"
         },
         {
           "kind": "unknown",
           "name": "defineStructuralOperation",
-          "source": "packages/editor/src/editor/syntaxOperations.ts",
+          "source": "packages/editor/src/editor/language/syntaxOperations.ts",
           "via": "packages/editor/src/document/workerEntry.ts"
         },
         {
           "kind": "unknown",
           "name": "DocumentDelivery",
-          "source": "packages/editor/src/editor/documentDelivery.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentDelivery.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "unknown",
           "name": "waitForDocumentWork",
-          "source": "packages/editor/src/editor/documentWork.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/documentWork.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "value",
           "name": "decodeDocumentWorkerReply",
-          "source": "packages/editor/src/document/workerReader.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/workerReader.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "value",
           "name": "documentWorkerPointsEqual",
-          "source": "packages/editor/src/document/workerReader.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/workerReader.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         },
         {
           "kind": "value",
           "name": "DocumentWorkerReader",
-          "source": "packages/editor/src/document/workerReader.ts",
-          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/workerReader.ts"
+          "source": "packages/editor/src/document/analysis/workerReader.ts",
+          "via": "packages/editor/src/document/workerEntry.ts -> packages/editor/src/document/analysis/workerReader.ts"
         }
       ],
       "source": "packages/editor/src/document/workerEntry.ts",
@@ -6479,37 +6479,37 @@
         {
           "kind": "type",
           "name": "ActivatedPaintSnapshotHighlights",
-          "source": "packages/editor/src/virtualization/documentPaintHighlights.ts",
+          "source": "packages/editor/src/virtualization/paint/documentPaintHighlights.ts",
           "via": "packages/editor/src/paint.ts"
         },
         {
           "kind": "type",
           "name": "DocumentPaintCapture",
-          "source": "packages/editor/src/editor/documentPaint.ts",
+          "source": "packages/editor/src/paint/documentPaint.ts",
           "via": "packages/editor/src/paint.ts"
         },
         {
           "kind": "type",
           "name": "MountedPaintSnapshot",
-          "source": "packages/editor/src/virtualization/documentPaintRows.ts",
+          "source": "packages/editor/src/virtualization/paint/documentPaintRows.ts",
           "via": "packages/editor/src/paint.ts"
         },
         {
           "kind": "type",
           "name": "PaintSnapshot",
-          "source": "packages/editor/src/editor/documentPaint.ts",
+          "source": "packages/editor/src/paint/documentPaint.ts",
           "via": "packages/editor/src/paint.ts"
         },
         {
           "kind": "type",
           "name": "SavedDocumentPaint",
-          "source": "packages/editor/src/editor/documentPaint.ts",
+          "source": "packages/editor/src/paint/documentPaint.ts",
           "via": "packages/editor/src/paint.ts"
         },
         {
           "kind": "unknown",
           "name": "decodePaintSnapshot",
-          "source": "packages/editor/src/editor/documentPaint.ts",
+          "source": "packages/editor/src/paint/documentPaint.ts",
           "via": "packages/editor/src/paint.ts"
         },
         {
@@ -6611,85 +6611,85 @@
         {
           "kind": "type",
           "name": "InlineColumnRange",
-          "source": "packages/editor/src/displayTransforms.ts",
+          "source": "packages/editor/src/text/displayTransforms.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "InlineCursorStops",
-          "source": "packages/editor/src/displayTransforms.ts",
+          "source": "packages/editor/src/text/displayTransforms.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "InlineMap",
-          "source": "packages/editor/src/inlineMap.ts",
+          "source": "packages/editor/src/text/inlineMap.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "InlineMapUpdate",
-          "source": "packages/editor/src/inlineMap.ts",
+          "source": "packages/editor/src/text/inlineMap.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "InlineReplacement",
-          "source": "packages/editor/src/displayTransforms.ts",
+          "source": "packages/editor/src/text/displayTransforms.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "InlineReplacementRange",
-          "source": "packages/editor/src/inlineMap.ts",
+          "source": "packages/editor/src/text/inlineMap.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "InlineReplacementRender",
-          "source": "packages/editor/src/displayTransforms.ts",
+          "source": "packages/editor/src/text/displayTransforms.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "InlineReplacementReveal",
-          "source": "packages/editor/src/inlineMap.ts",
+          "source": "packages/editor/src/text/inlineMap.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "InlineReplacementSpec",
-          "source": "packages/editor/src/inlineMap.ts",
+          "source": "packages/editor/src/text/inlineMap.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "InlineRow",
-          "source": "packages/editor/src/displayTransforms.ts",
+          "source": "packages/editor/src/text/displayTransforms.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "InlineRowSegment",
-          "source": "packages/editor/src/displayTransforms.ts",
+          "source": "packages/editor/src/text/displayTransforms.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "MaterializedInlineRow",
-          "source": "packages/editor/src/displayTransforms.ts",
+          "source": "packages/editor/src/text/displayTransforms.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "RangeText",
-          "source": "packages/editor/src/textContent.ts",
+          "source": "packages/editor/src/text/textContent.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "type",
           "name": "TextContent",
-          "source": "packages/editor/src/textContent.ts",
+          "source": "packages/editor/src/text/textContent.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
@@ -6755,7 +6755,7 @@
         {
           "kind": "unknown",
           "name": "createInlineMap",
-          "source": "packages/editor/src/inlineMap.ts",
+          "source": "packages/editor/src/text/inlineMap.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
@@ -6815,13 +6815,13 @@
         {
           "kind": "unknown",
           "name": "inlineReplacementsForBufferRow",
-          "source": "packages/editor/src/inlineMap.ts",
+          "source": "packages/editor/src/text/inlineMap.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "unknown",
           "name": "inlineRowForBufferRow",
-          "source": "packages/editor/src/inlineMap.ts",
+          "source": "packages/editor/src/text/inlineMap.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
@@ -6851,19 +6851,19 @@
         {
           "kind": "unknown",
           "name": "revealInlineMap",
-          "source": "packages/editor/src/inlineMap.ts",
+          "source": "packages/editor/src/text/inlineMap.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "unknown",
           "name": "ScheduledFrame",
-          "source": "packages/editor/src/editor/scheduleFrame.ts",
+          "source": "packages/editor/src/runtime/scheduleFrame.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
           "kind": "unknown",
           "name": "scheduleFrame",
-          "source": "packages/editor/src/editor/scheduleFrame.ts",
+          "source": "packages/editor/src/runtime/scheduleFrame.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
@@ -6875,7 +6875,7 @@
         {
           "kind": "unknown",
           "name": "updateInlineMapForEdit",
-          "source": "packages/editor/src/inlineMap.ts",
+          "source": "packages/editor/src/text/inlineMap.ts",
           "via": "packages/editor/src/public/rendering.ts"
         },
         {
@@ -6893,13 +6893,13 @@
         {
           "kind": "type",
           "name": "EditorSecondaryScheduledWorkHandle",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/public/secondaryViews.ts"
         },
         {
           "kind": "type",
           "name": "EditorSecondaryScheduleWorkOptions",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/public/secondaryViews.ts"
         },
         {
@@ -6959,49 +6959,49 @@
         {
           "kind": "type",
           "name": "EditorSecondaryWorkContext",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/public/secondaryViews.ts"
         },
         {
           "kind": "type",
           "name": "EditorSecondaryWorkEvent",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/public/secondaryViews.ts"
         },
         {
           "kind": "type",
           "name": "EditorSecondaryWorkEventType",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/public/secondaryViews.ts"
         },
         {
           "kind": "type",
           "name": "EditorSecondaryWorkPriority",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/public/secondaryViews.ts"
         },
         {
           "kind": "type",
           "name": "EditorSecondaryWorkSchedulerOptions",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/public/secondaryViews.ts"
         },
         {
           "kind": "type",
           "name": "EditorSecondaryWorkTags",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/public/secondaryViews.ts"
         },
         {
           "kind": "type",
           "name": "EditorSecondaryWorkTaskClass",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/public/secondaryViews.ts"
         },
         {
           "kind": "unknown",
           "name": "EditorSecondaryViewScheduler",
-          "source": "packages/editor/src/editor/workScheduler.ts",
+          "source": "packages/editor/src/runtime/workScheduler.ts",
           "via": "packages/editor/src/public/secondaryViews.ts"
         },
         {
@@ -7300,7 +7300,7 @@
         {
           "kind": "unknown",
           "name": "createSnippetDocument",
-          "source": "packages/editor/src/syntax/index.ts",
+          "source": "packages/editor/src/document/model/snippetDocument.ts",
           "via": "packages/editor/src/public/syntax.ts"
         },
         {

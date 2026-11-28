@@ -14,7 +14,7 @@ import {
 } from '../src/definitionLinkController'
 import { createLanguageServerHoverParticipant } from '../src/hoverParticipant'
 import type { ActiveDocument } from '../src/pluginTypes'
-import type { LanguageServerHoverUpdate } from '../src/serverSet'
+import type { LanguageServerHoverUpdate } from '../src/connection/serverSet'
 import {
   createHoverController,
   createTooltipController,

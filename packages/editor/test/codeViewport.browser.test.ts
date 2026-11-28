@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 import { VirtualizedTextView } from '../src/virtualization'
-import { ScrollViewport } from '../src/virtualization/scrollViewport'
+import { ScrollViewport } from '../src/virtualization/viewport/scrollViewport'
 import { Editor } from '../src/editor/Editor'
 import { createEditorBufferSession, createEditorTextBuffer } from '../src/public/document'
 import type { EditorViewContributionContext } from '../src/plugins'

@@ -2,7 +2,7 @@ import {
   EditorDecorationStore,
   type EditorDecorationSpec,
   type EditorDecorationTextSurface,
-} from './editor/decorationStore'
+} from './editor/view/decorationStore'
 import { occurrenceHighlightRanges, type OccurrenceHighlightRange } from './occurrenceHighlights'
 import { createPlugin, derive, selectionInput, visibleRowsInput } from './createPlugin'
 import type { EditorPlugin } from './plugins'

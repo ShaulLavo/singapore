@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { INVISIBLE_CODE_POINT_DATA } from '../src/unicodeHighlightData'
-import { BIDI_CONTROL_CODE_POINTS, containsRTL } from '../src/textCharacters'
+import { INVISIBLE_CODE_POINT_DATA } from '../src/text/unicodeHighlightData'
+import { BIDI_CONTROL_CODE_POINTS, containsRTL } from '../src/text/textCharacters'
 import {
   bidiVisualRunIndexAt,
   memoizedContainsRTL,

@@ -1,4 +1,4 @@
-import { createEditorStructuralOperation } from '../src/editor/syntaxOperations'
+import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Kind } from 'tree-sitter-md'
 
@@ -10,7 +10,7 @@ import {
   createEditorTextBuffer,
   createEditorViewSession,
   type EditorTextBuffer,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import type { Editor } from '../src/editor'
 import { createMergeConflictPlugin } from '../src/mergeConflictPlugin'
 import type { EditorPlugin, EditorViewSnapshot } from '../src/plugins'

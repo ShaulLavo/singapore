@@ -4,7 +4,7 @@ import {
   clearGlyphAdvancesCache,
   glyphAdvancesFor,
   type GlyphAdvances,
-} from '../src/virtualization/glyphAdvances'
+} from '../src/virtualization/projection/glyphAdvances'
 import { VirtualizedTextView } from '../src/virtualization'
 import '../src/style.css'
 import { columnAtPixels, pixelsBeforeColumn } from '../src/virtualization/proportionalRows'

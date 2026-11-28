@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Editor } from '../src/editor'
-import { createEditorStructuralOperation } from '../src/editor/syntaxOperations'
+import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
 import { createEmptySyntaxResult, type EditorSyntaxRuntime } from '../src/syntax/session'
 import {
   EditorSecondaryWorkScheduler,

@@ -1,4 +1,4 @@
-import type { TextReadSnapshot } from '../documentTextSnapshot'
+import type { TextReadSnapshot } from '../document/model/documentTextSnapshot'
 import type {
   EditorLineStartsView,
   EditorResolvedSelection,
@@ -16,7 +16,7 @@ import {
   type VirtualizedTextViewOptions,
 } from '../virtualization'
 
-export { EditorWorkScheduler as EditorSecondaryViewScheduler } from '../editor/workScheduler'
+export { EditorWorkScheduler as EditorSecondaryViewScheduler } from '../runtime/workScheduler'
 export type {
   EditorScheduleWorkOptions as EditorSecondaryScheduleWorkOptions,
   EditorScheduledWorkHandle as EditorSecondaryScheduledWorkHandle,
@@ -27,7 +27,7 @@ export type {
   EditorWorkSchedulerOptions as EditorSecondaryWorkSchedulerOptions,
   EditorWorkTags as EditorSecondaryWorkTags,
   EditorWorkTaskClass as EditorSecondaryWorkTaskClass,
-} from '../editor/workScheduler'
+} from '../runtime/workScheduler'
 
 export type EditorSecondaryTextViewOptions = Omit<
   VirtualizedTextViewOptions,

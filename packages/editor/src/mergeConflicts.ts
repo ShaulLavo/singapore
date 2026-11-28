@@ -1,6 +1,6 @@
-import type { TextReadSnapshot } from './documentTextSnapshot'
+import type { TextReadSnapshot } from './document/model/documentTextSnapshot'
 import type { TextEdit } from './tokens'
-import { recordEditorPerformanceDiagnostic } from './editor/performanceDiagnostics'
+import { recordEditorPerformanceDiagnostic } from './runtime/performanceDiagnostics'
 
 export type TextOffsetRange = {
   readonly start: number

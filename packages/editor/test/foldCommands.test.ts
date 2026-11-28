@@ -8,7 +8,7 @@ import {
 import type { Editor } from '../src/editor'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { EDITOR_FOLD_LEVELS, type EditorCommandId } from '../src/editor/commands'
-import { foldNesting, isEditorFoldCommand } from '../src/editor/foldOperations'
+import { foldNesting, isEditorFoldCommand } from '../src/editor/folding/foldOperations'
 import {
   defaultKeyBindings,
   commandCategory,

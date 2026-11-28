@@ -1,6 +1,9 @@
 import { afterEach, expect, test } from 'vitest'
 
-import { glyphAdvancesFor, PROPORTIONAL_WRAP_MARGIN_PX } from '../src/virtualization/glyphAdvances'
+import {
+  glyphAdvancesFor,
+  PROPORTIONAL_WRAP_MARGIN_PX,
+} from '../src/virtualization/projection/glyphAdvances'
 import prose from '../../../docs/display/transforms.md?raw'
 import source from '../src/editor/Editor.ts?raw'
 

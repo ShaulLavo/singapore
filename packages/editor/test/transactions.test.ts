@@ -13,7 +13,7 @@ import {
   pieceTableDocumentText,
   type EditorTextTransaction,
 } from '../src/public/document'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 import { applyBatchToPieceTable, applyCharIdEdit, charIdAt } from '@singapore-editor/textbuffer'
 import { setHighlightRegistry } from '../src/public/testing'
 

@@ -10,14 +10,14 @@ import { projectDiagnosticsInSnapshot } from './diagnosticProjection'
 import type { LanguageServerDocumentUriTransition } from './documentSyncController'
 import { pathOrUriToDocumentUri, sameFileUri } from './paths'
 import type { ActiveDocument, DocumentDescriptor } from './pluginTypes'
-import { viewDocumentSnapshot } from './viewDocumentSnapshot'
+import { viewDocumentSnapshot } from './document/viewDocumentSnapshot'
 import {
   observeLanguageServerSource,
   retainLanguageServerSource,
   type LanguageServerSourceConnection,
   type LanguageServerSourceOwner,
   type LanguageServerSourcePublication,
-} from './retainedSource'
+} from './document/retainedSource'
 
 export type DocumentSyncSummaryKind = 'result' | 'reset'
 export type DocumentSyncDiagnosticsPresenter = {

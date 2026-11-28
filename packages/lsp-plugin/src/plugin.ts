@@ -1,4 +1,4 @@
-import { LanguageServerDocument, type DocumentLanguageServerLane } from './document'
+import { LanguageServerDocument, type DocumentLanguageServerLane } from './document/document'
 import type { LanguageServerDocumentPluginOptions } from './types'
 import type { EditorCommandId } from '@singapore-editor/core/editor'
 import type {
@@ -71,20 +71,23 @@ import {
   offsetToLspPositionInSnapshot,
   type LspTextDocumentSnapshot,
 } from '@singapore-editor/lsp'
-import { rangeAroundOffset } from './sourceText'
+import { rangeAroundOffset } from './document/sourceText'
 import type {
   LspConnectionProvider,
   LspConnectionTransportFactory,
   LspReconnectOptions,
-} from './lspConnection'
-import { resolveLanguageServerLaneOptions, type LanguageServerResolvedLaneOptions } from './lane'
+} from './connection/lspConnection'
+import {
+  resolveLanguageServerLaneOptions,
+  type LanguageServerResolvedLaneOptions,
+} from './connection/lane'
 import {
   allLanguageServerFeatures,
   captureWorkspaceEditOriginGuard,
   LanguageServerSet,
   rankedLanguageServerLanes,
   type LanguageServerSetLane,
-} from './serverSet'
+} from './connection/serverSet'
 import type {
   ActiveDocument,
   DiagnosticMarkerDirection,

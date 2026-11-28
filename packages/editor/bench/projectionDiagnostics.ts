@@ -1,4 +1,4 @@
-import type { EditorPerformanceDiagnostic } from '../src/editor/performanceDiagnostics'
+import type { EditorPerformanceDiagnostic } from '../src/runtime/performanceDiagnostics'
 
 export type SourceReadCounters = {
   sourceIndexBytesRead: number

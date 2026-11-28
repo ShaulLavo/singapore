@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { createDocumentTextSnapshot } from '../src/documentTextSnapshot.ts'
-import { IndentationFoldIndex } from '../src/editor/indentationFoldIndex.ts'
+import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot.ts'
+import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex.ts'
 import { createError } from '../src/logging/evlog.ts'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 

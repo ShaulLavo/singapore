@@ -15,6 +15,7 @@ import type { TreeSitterLanguageDescriptor } from '../src/treeSitter/registry'
 import type { TreeSitterCapture } from '../src/treeSitter/types'
 import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitter.worker.ts'
 import workerSource from '../src/treeSitter/treeSitter.worker.ts?raw'
+import sliceQuerySource from '../src/treeSitter/sliceQueryPolicy.ts?raw'
 import capturesSource from '../../editor/src/syntax/captures.ts?raw'
 import frameworksMarkdown from '../../../site/src/content/docs/docs/guides/frameworks.md?raw'
 import designMarkdown from '../../textbuffer/docs/design.md?raw'
@@ -82,9 +83,9 @@ const referenceRangeCaptures = (
 describe('range highlight captures', () => {
   it.each([
     {
-      name: 'TypeScript worker source',
+      name: 'TypeScript worker and slice query source',
       languageId: 'typescript',
-      text: workerSource,
+      text: workerSource.concat('\n', sliceQuerySource),
       injected: ['jsdoc', 'regex'],
     },
     {

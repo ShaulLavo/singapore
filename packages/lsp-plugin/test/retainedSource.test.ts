@@ -14,9 +14,9 @@ import {
   type LspWorkspaceSyncTarget,
 } from '@singapore-editor/lsp'
 import { describe, expect, it } from 'vitest'
-import { retainLanguageServerSource } from '../src/retainedSource'
-import type { LanguageServerSourceConnection } from '../src/retainedSource'
-import { captureWorkspaceEditOriginGuard } from '../src/serverSet'
+import { retainLanguageServerSource } from '../src/document/retainedSource'
+import type { LanguageServerSourceConnection } from '../src/document/retainedSource'
+import { captureWorkspaceEditOriginGuard } from '../src/connection/serverSet'
 import { prepareWorkspaceTextReplay } from '../src/workspaceTextEdits'
 
 describe('retained language-server source', () => {

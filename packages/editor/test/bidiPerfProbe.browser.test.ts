@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import '../src/style.css'
 
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import { createPieceTableSnapshot } from '../src/public/document'
 import { VirtualizedTextView } from '../src/virtualization'
 import {

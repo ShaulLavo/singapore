@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { createSnippetDocument } from '../src/syntax/snippetDocument'
+import { createSnippetDocument } from '../src/document/model/snippetDocument'
 import type { EditorToken } from '../src/tokens'
 
 const STYLE = { color: '#ff0000' }

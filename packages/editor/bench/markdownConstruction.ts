@@ -6,7 +6,7 @@ import {
   createDocumentTextSnapshot,
 } from '@singapore-editor/core/document'
 import { createInlineMap } from '@singapore-editor/core/rendering'
-import { DisplayProjection } from '../src/virtualization/displayProjection'
+import { DisplayProjection } from '../src/virtualization/projection/displayProjection'
 import { markdownInlineReplacements } from '../../markdown/src/replacements'
 
 await init()

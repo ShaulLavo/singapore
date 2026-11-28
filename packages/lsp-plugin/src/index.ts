@@ -2,7 +2,7 @@ export {
   createLanguageServerDocument,
   LanguageServerDocument,
   type LanguageServerDocumentOptions,
-} from './document'
+} from './document/document'
 export type { LanguageServerDocumentPluginOptions, LanguageServerDocumentSnapshot } from './types'
 export {
   createLanguageServerAdapterPlugin,
@@ -18,7 +18,7 @@ export {
   acquireLanguageServerLane,
   type AcquiredLanguageServerLane,
   type LanguageServerLaneCallbacks,
-} from './lane'
+} from './connection/lane'
 export {
   allLanguageServerFeatures,
   LanguageServerSet,
@@ -29,12 +29,12 @@ export {
   type LanguageServerCodeActionRouter,
   type LanguageServerLaneResult,
   type LanguageServerSetLane,
-} from './serverSet'
+} from './connection/serverSet'
 export {
   LspConnectionPool,
   type LspConnectionPoolEvent,
   type LspConnectionPoolOptions,
-} from './lspConnectionPool'
+} from './connection/lspConnectionPool'
 export {
   createWebSocketLspTransportFactory,
   createWorkerLspTransportFactory,
@@ -46,7 +46,7 @@ export {
   type LspReconnectOptions,
   type LspConnectionTransportFactory,
   type LspWebSocketFactoryOptions,
-} from './lspConnection'
+} from './connection/lspConnection'
 export {
   LanguageServerDocumentSyncController,
   type LanguageServerDocumentSyncControllerRegistration,
@@ -60,7 +60,7 @@ export {
   type LanguageServerDiagnosticHighlightLayer,
   type LanguageServerDiagnosticSeverity,
 } from './diagnostics'
-export { viewDocumentSnapshot } from './viewDocumentSnapshot'
+export { viewDocumentSnapshot } from './document/viewDocumentSnapshot'
 export {
   SemanticTokenLayerOwner,
   type LanguageServerSemanticTokensFactory,

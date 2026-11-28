@@ -48,15 +48,19 @@ export {
   rotateDocumentSyncSegment,
   sealDocumentTransactionReceipt,
   subscribeDocumentMutationLeaseState,
-} from '../documentSession'
-export { createHistoryViewer, layoutHistoryGraph } from '../historyViewer'
-export { SERIALIZED_EDITOR_HISTORY_VERSION } from '../historySerialization'
+} from '../document/model/documentSession'
+export { createHistoryViewer, layoutHistoryGraph } from '../document/model/historyViewer'
+export { SERIALIZED_EDITOR_HISTORY_VERSION } from '../document/model/historySerialization'
 export type {
   SerializedEditorHistory,
   SerializedEditorHistoryNode,
   SerializedEditorHistorySelection,
-} from '../historySerialization'
-export type { EditorCollapsedRegion, EditorManualFold, EditorViewFoldState } from '../viewFolds'
+} from '../document/model/historySerialization'
+export type {
+  EditorCollapsedRegion,
+  EditorManualFold,
+  EditorViewFoldState,
+} from '../document/model/viewFolds'
 export type {
   HistoryComparison,
   HistoryComparisonSide,
@@ -66,11 +70,14 @@ export type {
   HistoryViewer,
   HistoryViewerOptions,
   HistoryViewerState,
-} from '../historyViewer'
-export { createDocumentLogicalRevisionScope } from '../editor/editChain'
+} from '../document/model/historyViewer'
+export { createDocumentLogicalRevisionScope } from '../document/model/editChain'
 export { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internal/lineEndings'
-export { createDocumentTextSnapshot, createStringTextSnapshot } from '../documentTextSnapshot'
-export { TextBlockReader } from '../textWindows'
+export {
+  createDocumentTextSnapshot,
+  createStringTextSnapshot,
+} from '../document/model/documentTextSnapshot'
+export { TextBlockReader } from '../text/textWindows'
 export {
   characterClassAt,
   clampTextOffset,
@@ -88,7 +95,7 @@ export {
   previousCodePointStart,
   previousWordOffset,
   wordRangeAtOffset,
-} from '../textRanges'
+} from '../text/textRanges'
 export type {
   AnchorBias,
   AnchorLiveness,
@@ -151,13 +158,13 @@ export type {
   ReverseDocumentTransactionSequenceSegmentResult,
   RotateDocumentSyncSegmentResult,
   SealDocumentTransactionResult,
-} from '../documentSession'
+} from '../document/model/documentSession'
 export type {
   DocumentChangesSinceSyncPoint,
   DocumentLogicalRevisionScope,
   DocumentSyncPoint,
   DocumentSyncSegment,
-} from '../editor/editChain'
+} from '../document/model/editChain'
 export type {
   DocumentTextRoundTripIssue,
   DocumentTextRoundTripStatus,
@@ -167,17 +174,17 @@ export type {
   TextLineRange,
   TextReadSnapshot,
   TextSnapshot,
-} from '../documentTextSnapshot'
-export type { SelectionAffinity } from '../selections'
+} from '../document/model/documentTextSnapshot'
+export type { SelectionAffinity } from '../text/selections'
 export type { EditorDocument, TextEdit } from '../tokens'
-export type { TextCharacterClass, TextOffsetRange } from '../textRanges'
+export type { TextCharacterClass, TextOffsetRange } from '../text/textRanges'
 
-export type { TextStorageMaintenanceStats } from '../textStorageMaintenance'
+export type { TextStorageMaintenanceStats } from '../document/model/textStorageMaintenance'
 export {
   createAnchorSelection,
   createSelectionSet,
   normalizeSelectionSet,
   resolveSelection,
-} from '../selections'
-export type { AnchorSelection, SelectionSet } from '../selections'
-export { documentSessionChangeTextSnapshot } from '../documentSession'
+} from '../text/selections'
+export type { AnchorSelection, SelectionSet } from '../text/selections'
+export { documentSessionChangeTextSnapshot } from '../document/model/documentSession'

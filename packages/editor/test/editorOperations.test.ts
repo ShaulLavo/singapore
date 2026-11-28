@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createStringTextSnapshot } from '../src/documentTextSnapshot'
+import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import { readAll } from './factories/snapshotText'
 
 import { Editor } from '../src/editor'
-import { InputSelectionController } from '../src/editor/inputSelectionController'
+import { InputSelectionController } from '../src/editor/input/inputSelectionController'
 import { VirtualizedTextView } from '../src/virtualization'
 import { resetEditorInstanceCount } from '../src/public/testing'
 import {
@@ -18,7 +18,7 @@ import type {
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
 } from '../src/public/extensions'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 
 // Non-ASCII forces the measured geometry path, where a row is measured one
 // grapheme at a time against its own rect.

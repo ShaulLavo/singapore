@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createDocumentTextSnapshot, type TextSnapshot } from '../src/documentTextSnapshot'
+import {
+  createDocumentTextSnapshot,
+  type TextSnapshot,
+} from '../src/document/model/documentTextSnapshot'
 import type { EditorCommandId } from '../src/editor/commands'
 import {
   createNavigationLineReader,
@@ -10,8 +13,12 @@ import {
   type NavigationTarget,
 } from '../src/editor/navigationTargets'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
-import { SelectionGoal, type ResolvedSelection, type SelectionAffinity } from '../src/selections'
-import { lineRangeAtOffset, wordSeparatorsForLanguage } from '../src/textRanges'
+import {
+  SelectionGoal,
+  type ResolvedSelection,
+  type SelectionAffinity,
+} from '../src/text/selections'
+import { lineRangeAtOffset, wordSeparatorsForLanguage } from '../src/text/textRanges'
 
 /** A resolved selection over [anchor, head]; collapsed when they match. */
 function selection(

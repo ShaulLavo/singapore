@@ -3,9 +3,12 @@ import { commands, page } from 'vitest/browser'
 
 import { init, MarkdownDocument } from 'tree-sitter-md'
 import { markdownInlineReplacements } from '../../markdown/src/replacements'
-import { createStringTextSnapshot } from '../src/documentTextSnapshot'
+import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import { Editor } from '../src/editor/Editor'
-import { glyphAdvancesFor, PROPORTIONAL_WRAP_MARGIN_PX } from '../src/virtualization/glyphAdvances'
+import {
+  glyphAdvancesFor,
+  PROPORTIONAL_WRAP_MARGIN_PX,
+} from '../src/virtualization/projection/glyphAdvances'
 import { clearBrowserTextMetricsCache } from '../src/virtualization/browserMetrics'
 import { decodePaintSnapshot, mountPaintSnapshot } from '../src/paint'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'

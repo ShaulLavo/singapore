@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { createEditorTextBuffer } from '@singapore-editor/core/document'
 import { arrayLspLineStarts } from '@singapore-editor/lsp'
-import { acquireResolvedLanguageServerLane } from '../src/lane'
-import { LanguageServerSet } from '../src/serverSet'
+import { acquireResolvedLanguageServerLane } from '../src/connection/lane'
+import { LanguageServerSet } from '../src/connection/serverSet'
 
 async function laneFixture(id: string) {
   const handlers = new Set<(frame: string) => void>()

@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { createEditorBufferSession, createEditorTextBuffer } from '../src/documentSession'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+} from '../src/document/model/documentSession'
 import { Editor } from '../src/editor'
 import { LatestAsyncRequest } from '../src/editor/latestAsyncRequest'
 import { EditorSecondaryWorkScheduler } from '../src/editor/secondaryWorkScheduler'
-import { createEditorStructuralOperation } from '../src/editor/syntaxOperations'
-import { EditorWorkScheduler, type EditorWorkEvent } from '../src/editor/workScheduler'
+import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
+import { EditorWorkScheduler, type EditorWorkEvent } from '../src/runtime/workScheduler'
 import { createEmptySyntaxResult, type EditorSyntaxRuntime } from '../src/syntax/session'
 import { resetEditorInstanceCount } from '../src/public/testing'
 

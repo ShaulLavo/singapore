@@ -8,9 +8,9 @@ import {
   prepareDocumentTransaction,
   commitPreparedDocumentTransaction,
 } from '@singapore-editor/core/document'
-import { createLanguageServerDocument } from '../src/document'
+import { createLanguageServerDocument } from '../src/document/document'
 import { LanguageServerDocumentSyncController } from '../src/documentSyncController'
-import { LspConnectionPool } from '../src/lspConnectionPool'
+import { LspConnectionPool } from '../src/connection/lspConnectionPool'
 
 class ProtocolSocket extends EventTarget {
   static instances: ProtocolSocket[] = []

@@ -1,6 +1,6 @@
-import { createDocumentLogicalRevisionScope } from '../src/editor/editChain'
-import { createEditorDocumentAnalysis } from '../src/editor/documentAnalysis'
-import { defineHighlighterOperation } from '../src/editor/operationDefinitions'
+import { createDocumentLogicalRevisionScope } from '../src/document/model/editChain'
+import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
+import { defineHighlighterOperation } from '../src/document/analysis/operationDefinitions'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
 import { expect, it } from 'vitest'
 import {
@@ -8,18 +8,18 @@ import {
   createEditorTextBuffer,
   commitPreparedDocumentTransaction,
   prepareDocumentTransaction,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import {
   DocumentDelivery,
   type DocumentSourceConnection,
   type DocumentSourceEndpoint,
   type DocumentProjectionEndpoint,
   type DocumentProjectionUpdate,
-} from '../src/editor/documentDelivery'
+} from '../src/document/analysis/documentDelivery'
 import {
   DocumentWorkerReader,
   type DocumentWorkerSourceCommand,
-} from '../src/document/workerReader'
+} from '../src/document/analysis/workerReader'
 
 function ownedHighlighter(
   source: ReturnType<typeof endpoint>,

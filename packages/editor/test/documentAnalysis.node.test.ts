@@ -1,15 +1,18 @@
-import type { DocumentRead } from '../src/editor/documentDelivery'
+import type { DocumentRead } from '../src/document/analysis/documentDelivery'
 import {
   createEditorHighlighterOperation,
   createEditorStructuralOperation,
-} from '../src/editor/operationDefinitions'
+} from '../src/document/analysis/operationDefinitions'
 import { describe, expect, it, vi } from 'vitest'
-import { createEditorBufferSession, createEditorTextBuffer } from '../src/documentSession'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+} from '../src/document/model/documentSession'
 import {
   createEditorDocumentAnalysis,
   retainedSyntaxCanWarm,
   setRetainedSyntaxDisplayDemand,
-} from '../src/editor/documentAnalysis'
+} from '../src/document/analysis/documentAnalysis'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
 import type { EditorHighlighterProvider } from '../src/syntax/highlighter'
 import {
@@ -1890,10 +1893,10 @@ function provider(initial?: Promise<EditorSyntaxResult>, canQueryRange?: () => b
   )
   const started = deferred<void>()
   const transitions = vi.fn(
-    (_change: import('../src/editor/editChain').DocumentChangesSinceSyncPoint | null) => {},
+    (_change: import('../src/document/model/editChain').DocumentChangesSinceSyncPoint | null) => {},
   )
   const create = vi.fn(
-    (context: import('../src/document/operations').EditorStructuralOperationContext) => {
+    (context: import('../src/document/analysis/operations').EditorStructuralOperationContext) => {
       let initialized = false
       let previous: DocumentRead | null = null
       return {

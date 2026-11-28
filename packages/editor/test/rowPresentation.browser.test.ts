@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VirtualizedTextView } from '../src/virtualization'
-import type { SavedPaint } from '../src/editor/paintSnapshot'
+import type { SavedPaint } from '../src/paint/paintSnapshot'
 import { paintSnapshotSupport } from '../src/paintSnapshotPlugin'
 import '../src/style.css'
 import { Editor } from '../src/editor'

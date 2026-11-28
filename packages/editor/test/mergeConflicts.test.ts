@@ -7,7 +7,7 @@ import {
   type MergeConflictRegion,
   type MergeConflictResolution,
 } from '../src/editor'
-import { createStringTextSnapshot } from '../src/documentTextSnapshot'
+import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import { createDocumentSession } from '../src/public/document'
 
 describe('merge conflict document text', () => {

@@ -1,4 +1,4 @@
-import type { TextReadSnapshot } from '../documentTextSnapshot'
+import type { TextReadSnapshot } from '../document/model/documentTextSnapshot'
 
 export class LineStartsView {
   private materialized: readonly number[] | null = null

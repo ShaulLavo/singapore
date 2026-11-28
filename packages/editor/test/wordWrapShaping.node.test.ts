@@ -3,7 +3,7 @@ import {
   appendWordWrapText,
   createWordWrapLine,
   finishWordWrapLine,
-} from '../src/virtualization/wordWrap'
+} from '../src/virtualization/projection/wordWrap'
 
 const measure = (text: string) => text.length - (text.match(/ii/g)?.length ?? 0) * 0.4
 

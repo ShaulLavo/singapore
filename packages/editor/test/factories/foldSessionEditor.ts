@@ -1,4 +1,4 @@
-import type { DocumentSession } from '../../src/documentSession'
+import type { DocumentSession } from '../../src/document/model/documentSession'
 import type { EditorViewSnapshot } from '../../src/public/extensions'
 import type { EditorSessionOptions } from '../../src/editor/types'
 import { createVisibleEditor } from './visibleEditor'

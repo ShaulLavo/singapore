@@ -1,11 +1,11 @@
-import { projectDecorationRangeThroughEdits } from './editor/decorationStore'
+import { projectDecorationRangeThroughEdits } from './editor/view/decorationStore'
 import type {
   EditorTrackedRanges,
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from './plugins'
-import type { EditorDisposable } from './editor/disposables'
+import type { EditorDisposable } from './runtime/disposables'
 import {
   createSemanticTokenStyles,
   type SemanticTokenDropReason,

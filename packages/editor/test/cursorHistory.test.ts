@@ -4,7 +4,7 @@ import { Editor } from '../src/editor'
 import { defaultKeyBindings, commandCategory } from './factories/keymap'
 import { createDocumentSession, type DocumentSession } from '../src/public/document'
 import { resetEditorInstanceCount } from '../src/public/testing'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 
 const LONG_TEXT = Array.from({ length: 500 }, (_value, index) => `line ${index}`).join('\n')
 

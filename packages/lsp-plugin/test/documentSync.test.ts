@@ -3,7 +3,7 @@ import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-ed
 import { createDocumentLogicalRevisionScope } from '@singapore-editor/core/document'
 import { LspWorkspace } from '@singapore-editor/lsp'
 import { DocumentSync, activeDocumentForSnapshot } from '../src/documentSync'
-import { bufferDocumentSnapshot } from '../src/documentSnapshot'
+import { bufferDocumentSnapshot } from '../src/document/documentSnapshot'
 import type { LanguageServerDocumentSyncOptions } from '../src/types'
 
 const fixtures: { readonly sync: DocumentSync }[] = []

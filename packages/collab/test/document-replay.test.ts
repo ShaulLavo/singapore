@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { CollaborationDocument } from '../../collaboration/src/document'
-import { createEditorSnapshotBuffer } from '../../editor/src/documentSession'
+import { createEditorSnapshotBuffer } from '../../editor/src/document/model/documentSession'
 import { materializePieceTableFullText } from '@singapore-editor/textbuffer'
 
 const options = { document: 'test', epoch: '1', text: '' }

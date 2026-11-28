@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { scheduleFrame } from '../src/editor/scheduleFrame'
+import { scheduleFrame } from '../src/runtime/scheduleFrame'
 
 afterEach(() => {
   vi.useRealTimers()

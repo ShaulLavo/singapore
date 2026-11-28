@@ -5,7 +5,7 @@ The 500,000-line stress harness fixture retains 52 display rows and 2,152 bytes 
 text. The projection stores plain lines in one sequence entry. A top-of-file newline changes one
 entry and reads only the new viewport's text, with no unchanged suffix row replacements.
 
-[`DisplayProjection`](../../packages/editor/src/virtualization/displayProjection.ts) owns each
+[`DisplayProjection`](../../packages/editor/src/virtualization/projection/displayProjection.ts) owns each
 view's immutable snapshot and layout revision. Source-relative plain runs and compact wrap blocks
 provide indexed geometry. Edits splice affected source ranges through the `{ before, after, edits }`
 transition. Rendering materializes bounded row windows from that same revision. The

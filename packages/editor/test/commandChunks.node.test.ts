@@ -1,20 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
-import { createStringTextSnapshot, type TextReadSnapshot } from '../src/documentTextSnapshot'
-import { trimTrailingWhitespaceAction } from '../src/editor/editActions'
+import {
+  createStringTextSnapshot,
+  type TextReadSnapshot,
+} from '../src/document/model/documentTextSnapshot'
+import { trimTrailingWhitespaceAction } from '../src/editor/editing/editActions'
 import {
   findAllExactOccurrences,
   findNextExactOccurrenceFromRange,
   occurrenceQueryForSelection,
   type ExactOccurrenceRange,
   type OccurrenceScanWindows,
-} from '../src/editor/occurrences'
-import { documentSelectionEditForCommand } from '../src/editor/reindent'
-import { CURSOR_PAGE, TextCursor } from '../src/editor/textCursor'
+} from '../src/editor/editing/occurrences'
+import { documentSelectionEditForCommand } from '../src/editor/editing/reindent'
+import { CURSOR_PAGE, TextCursor } from '../src/editor/editing/textCursor'
 import { createDocumentSession } from '../src/public/document'
-import { SelectionGoal, type ResolvedSelection } from '../src/selections'
+import { SelectionGoal, type ResolvedSelection } from '../src/text/selections'
 import type { TextEdit } from '../src/tokens'
-import { isWholeWordRange, wordRangeAtOffset } from '../src/textRanges'
+import { isWholeWordRange, wordRangeAtOffset } from '../src/text/textRanges'
 import { readAll } from './factories/snapshotText'
 
 /**

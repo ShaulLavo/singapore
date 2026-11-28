@@ -4,7 +4,7 @@ Status: Approved. Follow-up to PR 141, scheduled after it merges.
 
 ## Problem
 
-In range mode the syntax controller paints the tokens of each range answer into one token store. It removes the tokens of answers it drops only while that store is made of range answers alone (`rangeTokenOwner` in `packages/editor/src/editor/syntaxController.ts`). That stops holding after:
+In range mode the syntax controller paints the tokens of each range answer into one token store. It removes the tokens of answers it drops only while that store is made of range answers alone (`rangeTokenOwner` in `packages/editor/src/editor/language/syntaxController.ts`). That stops holding after:
 
 - any edit, because the editor adopts the tokens it moved through the edit;
 - a newer analysis replacing the painted answers, which is every large file since PR 141, where the complete parse replaces the early preview;

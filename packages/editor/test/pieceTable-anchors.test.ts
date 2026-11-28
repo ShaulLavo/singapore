@@ -22,7 +22,7 @@ import {
   createEditorHistory,
   redoEditorHistory,
   undoEditorHistory,
-} from '../src/history.ts'
+} from '../src/document/model/history.ts'
 
 const expectIndexedMatchesLinear = (
   snapshot: PieceTableSnapshot,

@@ -1,14 +1,17 @@
-import { createEditorHighlighterOperation } from '../src/editor/syntaxOperations'
+import { createEditorHighlighterOperation } from '../src/editor/language/syntaxOperations'
 import { describe, expect, it, vi } from 'vitest'
-import { createEditorBufferSession, createEditorTextBuffer } from '../src/documentSession'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+} from '../src/document/model/documentSession'
 import {
   createEditorDocumentAnalysis,
   readRetainedHighlighterResult,
-} from '../src/editor/documentAnalysis'
+} from '../src/document/analysis/documentAnalysis'
 import { captureThemeCohort, loadOrderedHighlighterTheme } from '../src/syntax/providerTheme'
 import type { EditorHighlighterProvider } from '../src/syntax/highlighter'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
-import { EditorSyntaxController } from '../src/editor/syntaxController'
+import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { EditorPluginHost } from '../src/plugins'
 
 describe('retained provider theme admission', () => {

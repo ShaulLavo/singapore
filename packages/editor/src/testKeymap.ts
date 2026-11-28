@@ -2,7 +2,7 @@ import { createBrowserDispatcher, type CommandHandler } from '@shaulavo/hotkeys'
 import { EDITOR_COMMAND_IDS } from './editor/commandCatalog'
 import type { EditorAnyCommandId } from './editor/commandCatalog'
 import type { EditorCommandHandler } from './plugins'
-import type { EditorDisposable } from './editor/disposables'
+import type { EditorDisposable } from './runtime/disposables'
 import type { EditorKeymapNodeOptions } from './editor/hotkeys'
 import { editorKeymapBindings } from './keymap/presets'
 

@@ -1,4 +1,4 @@
-import type { TextEditBatch } from '../textEditBatch'
+import type { TextEditBatch } from '../document/model/textEditBatch'
 import type { VirtualizedTextRowDecoration } from './virtualizedTextViewTypes'
 
 export function projectRowDecorationMapThroughEdits(

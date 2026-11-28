@@ -4,8 +4,8 @@ import {
   createNativeCarets,
   PROPORTIONAL_INTACT_NODE_CEILING,
 } from '../src/virtualization/nativeCarets'
-import type { EditorPerformanceDiagnostic } from '../src/editor/performanceDiagnostics'
-import { RangeText } from '../src/textContent'
+import type { EditorPerformanceDiagnostic } from '../src/runtime/performanceDiagnostics'
+import { RangeText } from '../src/text/textContent'
 import { BIDI_LINE_MEASUREMENT_CEILING } from '../src/virtualization/virtualizedTextViewRows'
 import { loadFreeSans } from './fixtures/freefont/load'
 import '../src/style.css'

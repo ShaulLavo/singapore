@@ -1,4 +1,7 @@
-import { createStringTextSnapshot, type TextReadSnapshot } from '../../src/documentTextSnapshot'
+import {
+  createStringTextSnapshot,
+  type TextReadSnapshot,
+} from '../../src/document/model/documentTextSnapshot'
 import type { EditorViewSnapshot } from '../../src/plugins'
 import { LineStartsView } from '../../src/virtualization/lineStartIndex'
 

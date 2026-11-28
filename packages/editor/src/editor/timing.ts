@@ -2,11 +2,8 @@ import {
   withDocumentSessionChangeTimings,
   type DocumentSessionChange,
   type EditorTimingMeasurement,
-} from '../documentSession'
-
-export function nowMs(): number {
-  return globalThis.performance?.now() ?? Date.now()
-}
+} from '../document/model/documentSession'
+import { nowMs } from '../runtime/clock'
 
 export function eventStartMs(event: Event): number {
   const start = event.timeStamp

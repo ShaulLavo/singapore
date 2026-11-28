@@ -10,9 +10,9 @@ import {
   CompositeDiagnosticsPresenter,
   type CompositeDiagnosticsLanePresenter,
 } from '../src/diagnosticsPresenter'
-import type { AcquiredLanguageServerLane } from '../src/lane'
+import type { AcquiredLanguageServerLane } from '../src/connection/lane'
 import { createLanguageServerSetPlugin } from '../src/plugin'
-import { LanguageServerSet, type LanguageServerSetLane } from '../src/serverSet'
+import { LanguageServerSet, type LanguageServerSetLane } from '../src/connection/serverSet'
 import { snapshotDocument } from './snapshotDocument'
 
 describe('LanguageServerSet', () => {

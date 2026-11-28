@@ -1,14 +1,14 @@
 import { detectPlatform } from '@shaulavo/hotkeys'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { createStringTextSnapshot } from '../src/documentTextSnapshot'
+import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import type { EditorCommandId } from '../src/editor/commands'
 import {
   documentSelectionEditForCommand,
   isEditorDocumentSelectionEditCommand,
   reindentEditsForRanges,
   type EditorDocumentSelectionEditCommandId,
-} from '../src/editor/reindent'
+} from '../src/editor/editing/reindent'
 import type { TextEdit } from '../src/tokens'
 import { Editor } from '../src/editor/Editor'
 import {
@@ -19,7 +19,7 @@ import {
 } from './factories/keymap'
 import { registerEditorLanguageConfiguration } from '../src/editor/languageConfiguration'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
-import type { ResolvedSelection } from '../src/selections'
+import type { ResolvedSelection } from '../src/text/selections'
 import { editorElement } from './editorElement'
 
 /**

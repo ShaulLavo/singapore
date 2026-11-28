@@ -129,7 +129,7 @@ now depend on the tree alone: 1 ms and 34 steps.
 
 ## In the editor
 
-[Buffer maintenance](../../packages/editor/src/textStorageMaintenance.ts) compacts the current
+[Buffer maintenance](../../packages/editor/src/document/model/textStorageMaintenance.ts) compacts the current
 snapshot's tombstones and then reclaims text, in the same sliced quiet-time job. A pass is due
 after 128 Ki deleted code units, as before, or once the current tree has grown by 4,096 pieces
 and by a quarter since the last pass. The second trigger exists because backspacing makes a

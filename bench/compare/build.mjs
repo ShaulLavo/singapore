@@ -13,13 +13,7 @@ export const output = resolve(root, 'dist')
 
 async function aliases() {
   const result = []
-  for (const folder of [
-    'editor',
-    'textbuffer',
-    'tree-sitter',
-    'tree-sitter-languages',
-    '../../hotkeys/packages/hotkeys',
-  ]) {
+  for (const folder of ['editor', 'textbuffer', 'tree-sitter', 'tree-sitter-languages']) {
     const directory = resolve(root, '../../packages', folder)
     const manifest = JSON.parse(await readFile(resolve(directory, 'package.json'), 'utf8'))
     for (const [key, target] of Object.entries(manifest.exports)) {

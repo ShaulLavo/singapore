@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projectTokensThroughEdit } from '../src/editor/tokenProjection'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
 import { packEditorTokens } from '../src/syntax/packedTokens'
 import { EditorTokenStore, toEditorTokenStore } from '../src/syntax/tokenStore'
 import type { EditorToken, TextEdit } from '../src/tokens'

@@ -1,4 +1,4 @@
-import { DocumentEditChain } from '../src/editor/editChain'
+import { DocumentEditChain } from '../src/document/model/editChain'
 
 const samples = 7
 const iterations = 25_600

@@ -22,8 +22,8 @@ import {
   type FileTransitionPluginOptions,
   type FileEditAnimationPluginOptions,
 } from '../src/index'
-import { RangeText } from '../../editor/dist/textContent'
-import { measureString } from '../../editor/dist/textMeasurements'
+import { RangeText } from '../../editor/dist/text/textContent'
+import { measureString } from '../../editor/dist/text/textMeasurements'
 import {
   createTestPluginContext,
   createTestViewContributionContext,

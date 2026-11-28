@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Editor } from '../src/editor/Editor'
 import type { EditorOptions } from '../src/editor/types'
-import type { InlineReplacementSpec } from '../src/inlineMap'
+import type { InlineReplacementSpec } from '../src/text/inlineMap'
 import type { EditorInlineReplacementContext, EditorPlugin } from '../src/plugins'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import { VirtualizedTextView } from '../src/virtualization'

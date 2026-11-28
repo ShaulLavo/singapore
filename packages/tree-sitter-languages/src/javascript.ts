@@ -3,7 +3,7 @@ import type { TreeSitterLanguagePluginOptions } from '@singapore-editor/tree-sit
 import {
   javascriptContribution,
   javascriptInjectionDependencies,
-} from './languages/javascript.generated'
+} from './languages/dependency-wasm/javascript/javascript.generated'
 import { createLanguagePlugin } from './plugin'
 
 export const JAVASCRIPT_TREE_SITTER_LANGUAGE = javascriptContribution

@@ -1,14 +1,14 @@
 import type { EditorCommandHandler } from '../plugins'
-import type { EditorDisposable } from './disposables'
+import type { EditorDisposable } from '../runtime/disposables'
 import type { EditorCommandContext, EditorCommandId } from './commands'
 import { isEditorCommandId, type EditorAnyCommandId } from './commandCatalog'
 import {
   isEditorDocumentSelectionEditCommand,
   type EditorDocumentSelectionEditCommandId,
-} from './reindent'
-import { isEditorEditActionCommand, type EditorEditActionCommandId } from './editActions'
-import { isEditorFoldCommand, type EditorFoldCommandId } from './foldOperations'
-import { isEditorInlineSuggestCommand, type EditorInlineSuggestCommandId } from './ghostText'
+} from './editing/reindent'
+import { isEditorEditActionCommand, type EditorEditActionCommandId } from './editing/editActions'
+import { isEditorFoldCommand, type EditorFoldCommandId } from './folding/foldOperations'
+import { isEditorInlineSuggestCommand, type EditorInlineSuggestCommandId } from './view/ghostText'
 
 export type EditorCommandRouterHandlers = {
   newline(context: EditorCommandContext): boolean

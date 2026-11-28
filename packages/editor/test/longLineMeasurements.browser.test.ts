@@ -5,14 +5,14 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type DocumentSessionChange,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import { VirtualizedTextView } from '../src/virtualization'
 import {
   estimatedDisplayCellForColumn,
   offsetToX,
   xToOffset,
 } from '../src/virtualization/virtualizedTextViewGeometry'
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import type { VirtualizedTextViewInternal } from '../src/virtualization/virtualizedTextViewInternals'
 
 const mounted: { host: HTMLElement; view: VirtualizedTextView }[] = []

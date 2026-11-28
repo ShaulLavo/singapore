@@ -1,6 +1,9 @@
 import type { EditorPlugin } from '@singapore-editor/core/extensions'
 import type { TreeSitterLanguagePluginOptions } from '@singapore-editor/tree-sitter'
-import { htmlContribution, htmlInjectionDependencies } from './languages/html.generated'
+import {
+  htmlContribution,
+  htmlInjectionDependencies,
+} from './languages/dependency-wasm/html/html.generated'
 import { createLanguagePlugin } from './plugin'
 
 export const HTML_TREE_SITTER_LANGUAGE = htmlContribution

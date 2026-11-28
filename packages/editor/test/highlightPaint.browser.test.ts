@@ -1,6 +1,6 @@
 import { afterEach, assert, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import { createPieceTableSnapshot } from '../src/public/document'
 import {
   createDomRangeForChunkRange,

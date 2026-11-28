@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
-import { createDocumentTextSnapshot } from '../src/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import { createFoldMap } from '../src/foldMap'
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import { applyBatchToPieceTable, createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 import { VirtualizedTextView } from '../src/virtualization/virtualizedTextView'
 

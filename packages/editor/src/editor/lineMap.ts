@@ -1,5 +1,5 @@
-import type { TextReadSnapshot } from '../documentTextSnapshot'
-import type { ResolvedSelection } from '../selections'
+import type { TextReadSnapshot } from '../document/model/documentTextSnapshot'
+import type { ResolvedSelection } from '../text/selections'
 import { clamp } from '../style-utils'
 import type { TextEdit } from '../tokens'
 

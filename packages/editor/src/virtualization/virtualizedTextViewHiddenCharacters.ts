@@ -1,6 +1,6 @@
-import { isSimpleRowText } from '../textCharacters'
+import { isSimpleRowText } from '../text/textCharacters'
 import type { EditorMarkerHit } from '../pointQueries'
-import type { TextContent } from '../textContent'
+import type { TextContent } from '../text/textContent'
 import { measureWhitespaceDotGlyph, type WhitespaceDotGlyph } from './browserMetrics'
 import { setStyleValue } from './virtualizedTextViewHelpers'
 import { rangeSegments, unitRectForOffset } from './virtualizedTextViewGeometry'
@@ -14,7 +14,7 @@ import {
   type SuspiciousCharacterKind,
   type SuspiciousCharacterRange,
   suspiciousCharactersEnabled,
-} from '../unicodeHighlight'
+} from '../text/unicodeHighlight'
 import type {
   VirtualizedStoredSelection,
   VirtualizedTextViewInternal,

@@ -10,7 +10,7 @@ import {
   resolveAnchor,
   type ResolvedAnchor,
 } from '@singapore-editor/textbuffer'
-import type { InvalidatedRange } from './displayTransforms'
+import type { InvalidatedRange } from './text/displayTransforms'
 
 import type { FoldRange } from './syntax/session'
 

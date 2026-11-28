@@ -1,4 +1,7 @@
-import { createStringTextSnapshot, type TextReadSnapshot } from './documentTextSnapshot'
+import {
+  createStringTextSnapshot,
+  type TextReadSnapshot,
+} from './document/model/documentTextSnapshot'
 import { createError } from './logging/errors'
 import { LineStartsView } from './virtualization/lineStartIndex'
 import type {
@@ -9,7 +12,7 @@ import type {
   EditorInternalViewContributionContext,
   EditorViewSnapshot,
 } from './plugins'
-import type { EditorDisposable } from './editor/disposables'
+import type { EditorDisposable } from './runtime/disposables'
 
 // The hand-written contexts every test double is built from. Each default object is typed as the
 // whole context, so a member added to a context fails to compile here instead of in every test.

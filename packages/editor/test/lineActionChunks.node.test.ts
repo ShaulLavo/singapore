@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { createStringTextSnapshot, type TextReadSnapshot } from '../src/documentTextSnapshot'
+import {
+  createStringTextSnapshot,
+  type TextReadSnapshot,
+} from '../src/document/model/documentTextSnapshot'
 import {
   editActionForCommand,
   type EditorBoundedEditActionCommandId,
-} from '../src/editor/editActions'
+} from '../src/editor/editing/editActions'
 import { createDocumentSession } from '../src/public/document'
-import { SelectionGoal, type ResolvedSelection } from '../src/selections'
+import { SelectionGoal, type ResolvedSelection } from '../src/text/selections'
 import {
   nextCodePointOffset,
   nextWordOffset,
@@ -16,7 +19,7 @@ import {
   previousWordEndOffset,
   previousWordOffset,
   previousWordPartOffset,
-} from '../src/textRanges'
+} from '../src/text/textRanges'
 import { readAll } from './factories/snapshotText'
 
 /**

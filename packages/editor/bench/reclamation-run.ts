@@ -11,7 +11,7 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import { generateFixture } from '../../../examples/stress/src/fixtures'
 import { anchorRemovalProbe, branchIdentityProbe, storageExtent } from './reclamation'
 

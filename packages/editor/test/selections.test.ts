@@ -15,18 +15,18 @@ import {
   normalizeSelectionSet,
   resolveSelection,
   SelectionGoal,
-} from '../src/selections'
+} from '../src/text/selections'
 import {
   applyTextToSelections,
   backspaceSelections,
   deleteSelections,
-} from '../src/documentSelectionEdits'
+} from '../src/document/model/documentSelectionEdits'
 import {
   commitEditorHistory,
   createEditorHistory,
   redoEditorHistory,
   undoEditorHistory,
-} from '../src/history'
+} from '../src/document/model/history'
 
 const backspaceEditReads = vi.hoisted(() => ({ coordinates: 0, enabled: false }))
 

@@ -4,7 +4,7 @@ import {
   createWordWrapLine,
   finishWordWrapLine,
   type LineBreakRules,
-} from '../src/virtualization/wordWrap'
+} from '../src/virtualization/projection/wordWrap'
 
 const rules: LineBreakRules = { width: 4, tabSize: 4, words: true, advance: null }
 
@@ -66,10 +66,11 @@ test('never splits a grapheme even when a joined emoji is wider than the row', (
 test.each([4095, 16383])(
   'keeps projection row ends whole around storage offset %s',
   async (prefixLength) => {
-    const { DisplayProjection } = await import('../src/virtualization/displayProjection')
-    const { createDocumentTextSnapshot } = await import('../src/documentTextSnapshot')
+    const { DisplayProjection } = await import('../src/virtualization/projection/displayProjection')
+    const { createDocumentTextSnapshot } =
+      await import('../src/document/model/documentTextSnapshot')
     const { createPieceTableSnapshot } = await import('@singapore-editor/textbuffer')
-    const { createInlineMap } = await import('../src/inlineMap')
+    const { createInlineMap } = await import('../src/text/inlineMap')
     const text = `${'a'.repeat(prefixLength)}😀bbbb`
     const snapshot = createPieceTableSnapshot(text)
     for (const inline of [false, true]) {

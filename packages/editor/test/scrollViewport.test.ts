@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { ScrollViewport } from '../src/virtualization/scrollViewport'
+import { ScrollViewport } from '../src/virtualization/viewport/scrollViewport'
 
 it('retries unmeasurable geometry and caches only a successfully measured native cap', () => {
   const nativeDocument = document.implementation.createHTMLDocument()
@@ -34,13 +34,14 @@ it('writes --editor-gutter-scroll-left only when the gutter scroll offset change
   viewport.setScrollPosition(48, 240)
   expect(setPropertySpy).not.toHaveBeenCalledWith('--editor-gutter-scroll-left', expect.any(String))
 
-  viewport.gutterScroll = 'content'
+  expect(viewport.setGutterScroll('content')).toBe(true)
   viewport.setScrollPosition(48, 240)
   viewport.setScrollPosition(48, 360)
   expect(setPropertySpy).toHaveBeenCalledTimes(1)
   expect(setPropertySpy).toHaveBeenLastCalledWith('--editor-gutter-scroll-left', '48px')
 
-  viewport.gutterScroll = 'fixed'
+  expect(viewport.setGutterScroll('content')).toBe(false)
+  expect(viewport.setGutterScroll('fixed')).toBe(true)
   viewport.setScrollPosition(48, 480)
   expect(setPropertySpy).toHaveBeenCalledTimes(2)
   expect(setPropertySpy).toHaveBeenLastCalledWith('--editor-gutter-scroll-left', '0px')

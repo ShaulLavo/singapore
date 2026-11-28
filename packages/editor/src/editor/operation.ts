@@ -1,6 +1,9 @@
-import { withDocumentSessionChangeTimings, type DocumentSessionChange } from '../documentSession'
+import {
+  withDocumentSessionChangeTimings,
+  type DocumentSessionChange,
+} from '../document/model/documentSession'
 import type { EditorViewContributionUpdateKind } from '../plugins'
-import type { TextSnapshot } from '../documentTextSnapshot'
+import type { TextSnapshot } from '../document/model/documentTextSnapshot'
 import { viewContributionKindForChange, type SessionChangeOptions } from './editorUtils'
 
 type EditorOperationChange = {

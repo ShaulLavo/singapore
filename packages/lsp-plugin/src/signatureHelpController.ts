@@ -11,7 +11,7 @@ import { offsetToLspPositionInSnapshot } from '@singapore-editor/lsp'
 
 import type { ActiveDocument } from './pluginTypes'
 import type { SignatureHelpKeyCommand } from './keyCommands'
-import type { LanguageServerFeatureRouter } from './serverSet'
+import type { LanguageServerFeatureRouter } from './connection/serverSet'
 import {
   formatSignatureHelp,
   nextSignatureIndex,

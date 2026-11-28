@@ -1,5 +1,5 @@
 import type { TooltipAction } from '@singapore-editor/plugin-ui/tooltip'
-import type { LanguageServerDocument } from './document'
+import type { LanguageServerDocument } from './document/document'
 import type { DocumentLogicalRevisionScope } from '@singapore-editor/core/document'
 import type {
   EditorDisposable,
@@ -14,16 +14,16 @@ import type {
 } from '@singapore-editor/lsp'
 import type * as lsp from 'vscode-languageserver-protocol'
 
-import type { LanguageServerConnectionContext } from './connectionContext'
+import type { LanguageServerConnectionContext } from './connection/connectionContext'
 import type { LanguageServerDocumentSyncController } from './documentSyncController'
 import type {
   LspConnectionProvider,
   LspReconnectOptions,
   LspWebSocketFactoryOptions,
-} from './lspConnection'
+} from './connection/lspConnection'
 import type { ParsedWorkspaceEdit } from './workspaceEdit'
 import type { WorkspaceTextDocumentProvenance } from './workspaceTextEdits'
-export type { LanguageServerConnectionContext } from './connectionContext'
+export type { LanguageServerConnectionContext } from './connection/connectionContext'
 import type {
   LanguageServerSemanticTokensFactory,
   LanguageServerSemanticTokensOptions,

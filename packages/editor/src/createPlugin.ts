@@ -4,7 +4,7 @@ import {
   type EditorContributedCommandDeclaration,
 } from './editor/commandCatalog'
 import type { Editor } from './editor/Editor'
-import { EditorDisposableStore } from './editor/disposables'
+import { EditorDisposableStore } from './runtime/disposables'
 import { createError } from './logging/errors'
 import type {
   EditorCommandHandler,
@@ -22,17 +22,17 @@ import type {
   EditorViewSnapshot,
   EditorVisibleRowSnapshot,
 } from './plugins'
-import type { EditorDisposable } from './editor/disposables'
+import type { EditorDisposable } from './runtime/disposables'
 import type { EditorTheme } from './theme'
 import type { EditorTokenStore } from './syntax/tokenStore'
-import type { TextReadSnapshot } from './documentTextSnapshot'
+import type { TextReadSnapshot } from './document/model/documentTextSnapshot'
 import type { TextEdit } from './tokens'
 import type {
   DocumentSessionApplyEditsOptions,
   DocumentSessionReconcileOptions,
   DocumentEditAuthor,
   EditorTextTransaction,
-} from './documentSession'
+} from './document/model/documentSession'
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 
 /**

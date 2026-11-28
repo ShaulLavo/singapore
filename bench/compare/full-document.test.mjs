@@ -5,22 +5,26 @@ import { fullDocumentTransform, verifyFullDocumentRow } from './full-document.mj
 import { fixture } from './fixture.mjs'
 
 for (const file of [
-  'editor/src/editor/syntaxController.ts',
+  'editor/src/editor/language/syntaxController.ts',
   'tree-sitter/src/session.ts',
   'tree-sitter/src/treeSitter/treeSitter.worker.ts',
+  'tree-sitter/src/treeSitter/workerLanguageRuntime.ts',
 ]) {
   test(`full-document probe targets current ${file}`, async () => {
     const source = await readFile(new URL(`../../packages/${file}`, import.meta.url), 'utf8')
     const transformed = fullDocumentTransform(source, `/packages/${file}`)
     assert.notEqual(transformed, source)
-    if (file.endsWith('treeSitter.worker.ts')) {
+    if (file.endsWith('workerLanguageRuntime.ts')) {
       assert.ok(transformed.includes("['matches', 'captures', 'captureRanges']"))
       assert.ok(transformed.includes("if (typeof original !== 'function') continue"))
+    }
+    if (file.endsWith('treeSitter.worker.ts')) {
+      assert.ok(transformed.includes('...compareQueryStatistics()'))
     }
     if (file.endsWith('session.ts')) {
       assert.ok(
         transformed.includes(
-          "this.syntaxMode === 'range' && this.result.projection.analysis?.kind !== 'cancelled' &&",
+          "this.syntaxMode === 'range' && this.baseResult.projection.analysis?.kind !== 'cancelled' &&",
         ),
       )
     }
@@ -33,7 +37,7 @@ for (const file of [
 
 test('probe fails when source targets drift and leaves unrelated modules unchanged', () => {
   assert.throws(
-    () => fullDocumentTransform('', '/packages/editor/src/editor/syntaxController.ts'),
+    () => fullDocumentTransform('', '/packages/editor/src/editor/language/syntaxController.ts'),
     /target changed/,
   )
   assert.equal(fullDocumentTransform('unchanged', '/other.ts'), undefined)

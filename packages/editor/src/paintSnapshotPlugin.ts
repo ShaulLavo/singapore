@@ -1,14 +1,17 @@
-import { decodeSnapshot } from './editor/documentPaint'
-import { encodePaintSnapshot } from './editor/paintSnapshot'
+import { decodeSnapshot } from './paint/documentPaint'
+import { encodePaintSnapshot } from './paint/paintSnapshot'
 import {
   EDITOR_PAINT_SNAPSHOT_FEATURE,
   EDITOR_PAINT_SNAPSHOT_FEATURE_ID,
   type EditorPaintSnapshotSupport,
-} from './editor/paintSnapshotSupport'
+} from './editor/view/paintSnapshotSupport'
 import type { EditorPlugin } from './plugins'
-import { captureDocumentPaint } from './virtualization/documentPaintCapture'
-import { mountDocumentPaint } from './virtualization/documentPaintRows'
-import { captureGutterPaint, paintProvisionalRows } from './virtualization/provisionalPaintRows'
+import { captureDocumentPaint } from './virtualization/paint/documentPaintCapture'
+import { mountDocumentPaint } from './virtualization/paint/documentPaintRows'
+import {
+  captureGutterPaint,
+  paintProvisionalRows,
+} from './virtualization/paint/provisionalPaintRows'
 
 /** What the plugin registers; tests that drive a bare view pass it to `restorePaint`. */
 export const paintSnapshotSupport: EditorPaintSnapshotSupport = {

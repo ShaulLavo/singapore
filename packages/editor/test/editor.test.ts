@@ -1,14 +1,14 @@
-import type { DocumentChangesSinceSyncPoint } from '../src/editor/editChain'
-import type { DocumentRead } from '../src/editor/documentDelivery'
+import type { DocumentChangesSinceSyncPoint } from '../src/document/model/editChain'
+import type { DocumentRead } from '../src/document/analysis/documentDelivery'
 import type { EditorHighlighterRuntime } from '../src/syntax/highlighter'
 import {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-} from '../src/editor/syntaxOperations'
+} from '../src/editor/language/syntaxOperations'
 import type {
   EditorStructuralOperationContext,
   EditorHighlighterOperationContext,
-} from '../src/document/operations'
+} from '../src/document/analysis/operations'
 import { defaultKeyBindings, keyboardEvent } from './factories/keymap'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectPlatform, parseHotkey } from '@shaulavo/hotkeys'
@@ -29,9 +29,9 @@ import {
 import {
   createEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
-} from '../src/editor/documentAnalysis'
+} from '../src/document/analysis/documentAnalysis'
 import { EDITOR_OPTION_DESCRIPTORS } from '../src/editor/optionDescriptors'
-import { EditorSyntaxController } from '../src/editor/syntaxController'
+import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
 import {
   acquireDocumentMutationLease,
@@ -65,11 +65,11 @@ import type {
 } from '../src/public/extensions'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import { createFoldMap } from '../src/foldMap'
-import { SelectionGoal, resolveSelection } from '../src/selections'
+import { SelectionGoal, resolveSelection } from '../src/text/selections'
 import type { VirtualizedTextView } from '../src/virtualization'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { readAll } from './factories/snapshotText'
-import { createStringTextSnapshot } from '../src/documentTextSnapshot'
+import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
 
 // Mock HighlightRegistry backed by a Map, used to assert highlight state.
 const highlightsMap = new Map<string, Highlight>()
@@ -1081,7 +1081,7 @@ describe('Editor', () => {
       // Plugin activation resolves async: tree-sitter registers ~seconds after
       // a StrictMode editor was already torn down, and the provider-changed
       // callback then resurrected a session nothing ever disposed.
-      const { EditorSyntaxController } = await import('../src/editor/syntaxController')
+      const { EditorSyntaxController } = await import('../src/editor/language/syntaxController')
       const getSession = vi.fn()
       const controller = new EditorSyntaxController({
         getSession,
