@@ -652,7 +652,7 @@ browserTest.each([
 )
 
 browserTest(
-  'captures SCSS pseudo-elements, @for/@if/@while, flags, @extend, with-clauses, compact maps, URLs, quiet comments, and module boundaries without errors',
+  'captures SCSS pseudo-elements, @for/@if/@while, flags, @extend, with-clauses, compact maps, URLs, custom properties, quiet comments, and module boundaries without errors',
   async () => {
     const backend = new TreeSitterWorkerClient()
     const text = [
@@ -683,6 +683,10 @@ browserTest(
       '  @include theme.reset(',
       '    red,',
       '  );',
+      '  --icon: sprite.png;',
+      '  --namespace: a:b;',
+      '  --width: math.div(8px, 2);',
+      '  --accent: theme.$accent;',
       '  background: url(/assets/icon.svg);',
       '  mask-image: url(icon.svg#mask);',
       '  border-image: url(#{$asset}/icon.svg);',
@@ -690,6 +694,8 @@ browserTest(
       '  content: url(data:image/svg+xml,%3Csvg%3E);',
       '  list-style-image: url(images/foo.svg);',
       '  background-image: url(image.min.svg);',
+      '  --dyn-url: url($path);',
+      '  src: url($path + "/font.woff2");',
       '  color: red// a quiet comment',
       '  ;',
       '  border-color: color.adjust(red, $lightness: -10%);',
@@ -729,6 +735,35 @@ browserTest(
 
       const quietCommentStart = text.indexOf('// a quiet comment')
       expect(capturesAt(quietCommentStart, '// a quiet comment'.length)).toContain('comment')
+
+      const iconPropStart = text.indexOf('--icon:')
+      expect(capturesAt(iconPropStart, '--icon'.length)).toContain('variable')
+
+      const nsPropStart = text.indexOf('--namespace: a:b;')
+      expect(capturesAt(nsPropStart, '--namespace'.length)).toContain('variable')
+      const nsValBStart = text.indexOf(':b;', nsPropStart) + 1
+      expect(capturesAt(nsValBStart, 1)).not.toContain('attribute')
+
+      const cpMathStart = text.indexOf('math.div', text.indexOf('--width:'))
+      expect(capturesAt(cpMathStart, 'math'.length)).toContain('variable')
+      expect(capturesAt(cpMathStart + 'math.'.length, 'div'.length)).toContain('function.builtin')
+
+      const cpNsVarStart = text.indexOf('theme.$accent', text.indexOf('--accent:'))
+      expect(capturesAt(cpNsVarStart, 'theme'.length)).toContain('variable')
+      expect(capturesAt(cpNsVarStart + 'theme.'.length, '$accent'.length)).toContain('variable')
+
+      const urlVarStart = text.indexOf('url($path)') + 'url('.length
+      expect(capturesAt(urlVarStart, '$path'.length)).toContain('variable')
+
+      const urlExprStart = text.indexOf('url($path + "/font.woff2")')
+      expect(capturesAt(urlExprStart + 'url('.length, '$path'.length)).toContain('variable')
+      expect(capturesAt(urlExprStart + 'url($path '.length, 1)).toContain('operator')
+      expect(capturesAt(urlExprStart + 'url($path + '.length, '"/font.woff2"'.length)).toContain(
+        'string',
+      )
+
+      const literalUrlStart = text.indexOf('url(/assets/icon.svg)') + 'url('.length
+      expect(capturesAt(literalUrlStart, '/assets/icon.svg'.length)).toContain('string.special')
 
       const reassignStart = text.indexOf('theme.$accent: red;')
       expect(capturesAt(reassignStart, 'theme'.length)).toContain('variable')
@@ -777,6 +812,60 @@ browserTest(
       )
       expect(capturesAt(namespacedVarStart + 'design-tokens.'.length, '$accent'.length)).toContain(
         'variable',
+      )
+    } finally {
+      session.dispose()
+      await backend.dispose()
+    }
+  },
+)
+
+browserTest(
+  'keeps SCSS error recovery inside the current rule when deleting a url() closing parenthesis',
+  async () => {
+    const backend = new TreeSitterWorkerClient()
+    const initial = '.a{background:url(/a.svg);}.b{color:red;}.c{background:url(/c.svg);}\n'
+    const document = createDocumentSession(initial)
+    const session = createTreeDocument({
+      documentId: 'url-recovery.scss',
+      languageId: 'scss',
+      languageResolver: registry([]),
+      backend,
+      syntaxMode: 'full',
+      text: initial,
+    })
+    try {
+      const clean = await session.run()
+      expect(clean.degraded).toBeNull()
+      expect(clean.errors).toEqual([])
+
+      const closeParenIndex = initial.indexOf(')')
+      const change = document.applyEdits([
+        { from: closeParenIndex, to: closeParenIndex + 1, text: '' },
+      ])
+      const editedText = initial.slice(0, closeParenIndex) + initial.slice(closeParenIndex + 1)
+      const updated = await session.edit(change.edits)
+      expect(updated.degraded).toBeNull()
+      expect(updated.errors.length).toBeGreaterThan(0)
+
+      const capturesAt = (start: number, length: number) =>
+        updated.captures
+          .filter((capture) => capture.startIndex === start && capture.endIndex === start + length)
+          .map((capture) => capture.captureName)
+
+      const bRuleStart = editedText.indexOf('.b{')
+      expect(capturesAt(bRuleStart + 1, 1)).toContain('attribute')
+      expect(capturesAt(editedText.indexOf('color', bRuleStart), 'color'.length)).toContain(
+        'property',
+      )
+
+      const cRuleStart = editedText.indexOf('.c{')
+      expect(capturesAt(cRuleStart + 1, 1)).toContain('attribute')
+      expect(
+        capturesAt(editedText.indexOf('background', cRuleStart), 'background'.length),
+      ).toContain('property')
+      expect(capturesAt(editedText.indexOf('/c.svg', cRuleStart), '/c.svg'.length)).toContain(
+        'string.special',
       )
     } finally {
       session.dispose()

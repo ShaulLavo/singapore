@@ -1164,6 +1164,8 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         { scope: ['entity.other.attribute-name.id.css'], settings: { foreground: '#44EEBB' } },
         { scope: ['punctuation.access.module.scss'], settings: { foreground: '#AAFF44' } },
         { scope: ['support.function.misc.scss'], settings: { foreground: '#33DDAA' } },
+        { scope: ['variable.parameter.url.scss'], settings: { foreground: '#DDBB44' } },
+        { scope: ['string.quoted.double.scss'], settings: { foreground: '#77EE77' } },
         { scope: ['entity.name.function.scss'], settings: { foreground: '#CC88FF' } },
         { scope: ['keyword.operator.logical.scss'], settings: { foreground: '#FF6666' } },
         { scope: ['comment.line.scss'], settings: { foreground: '#8899AA' } },
@@ -1187,8 +1189,12 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       '  @extend %base !optional;',
       '  @include pill(12px);',
       '  @include theme.reset();',
+      '  --icon: sprite.png;',
+      '  --namespace: a:b;',
       '  width: math.div(8px, 2);',
-      '  background: url(//cdn.example.com/icon.svg);',
+      '  background: url(icons/star.svg);',
+      '  mask-image: url($path);',
+      '  src: url($path + "/font.woff2");',
       '  color: $color// quiet comment',
       '  ;',
       '  border-color: design-tokens.$accent;',
@@ -1242,6 +1248,19 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(tokenColorAt(exactScssText, exactTokens, 'math', mathIdx)).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, '.', mathIdx)).toBe('#AAFF44')
     expect(tokenColorAt(exactScssText, exactTokens, 'div', mathIdx)).toBe('#33DDAA')
+    const literalUrlIdx = exactScssText.indexOf('url(icons/star.svg)')
+    expect(tokenColorAt(exactScssText, exactTokens, 'url', literalUrlIdx)).toBe('#33DDAA')
+    expect(tokenColorAt(exactScssText, exactTokens, 'icons/star.svg', literalUrlIdx)).toBe(
+      '#DDBB44',
+    )
+    const varUrlIdx = exactScssText.indexOf('url($path)')
+    expect(tokenColorAt(exactScssText, exactTokens, 'url', varUrlIdx)).toBe('#33DDAA')
+    expect(tokenColorAt(exactScssText, exactTokens, '$path', varUrlIdx)).toBe('#FF55AA')
+    const exprUrlIdx = exactScssText.indexOf('url($path + "/font.woff2")')
+    expect(tokenColorAt(exactScssText, exactTokens, '$path', exprUrlIdx)).toBe('#FF55AA')
+    expect(tokenColorAt(exactScssText, exactTokens, '"/font.woff2"', exprUrlIdx)).toBe('#77EE77')
+    expect(tokenColorAt(exactScssText, exactTokens, '--icon', 0)).toBe('#FF55AA')
+    expect(tokenColorAt(exactScssText, exactTokens, '--namespace', 0)).toBe('#FF55AA')
     const modVarIdx = exactScssText.indexOf('design-tokens.$accent')
     expect(tokenColorAt(exactScssText, exactTokens, 'design-tokens', modVarIdx)).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, '.', modVarIdx)).toBe('#AAFF44')
@@ -1249,6 +1268,38 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(tokenColorAt(exactScssText, exactTokens, 'color', exactScssText.indexOf('.card'))).toBe(
       '#55CCFF',
     )
+
+    // Deleting the closing `)` of a literal `url(...)` must keep following rules highlighted.
+    const urlRecoveryInitial =
+      '.a{background:url(/a.svg);}.b{color:red;}.c{background:url(/c.svg);}\n'
+    const recoveryBuf = createEditorTextBuffer(urlRecoveryInitial)
+    const recoveryView = createEditorBufferSession(recoveryBuf)
+    const recoveryAnalysis = createEditorDocumentAnalysis({
+      buffer: recoveryBuf,
+      documentId: 'url-recovery.scss',
+    })
+    cleanups.push(() => recoveryAnalysis.dispose())
+    const recoverySession = recoveryAnalysis.borrowHighlighter({
+      provider: exactProvider,
+      languageId: 'scss',
+    })!
+    cleanups.push(() => recoverySession.dispose())
+    await recoverySession.refresh(recoveryBuf.getTextSnapshot())
+    const firstCloseParen = urlRecoveryInitial.indexOf(')')
+    recoveryView.applyEdits([{ from: firstCloseParen, to: firstCloseParen + 1, text: '' }])
+    const recoveredSnapshot = recoveryBuf.getTextSnapshot()
+    const recoveredText =
+      urlRecoveryInitial.slice(0, firstCloseParen) + urlRecoveryInitial.slice(firstCloseParen + 1)
+    const recoveredResult = await recoverySession.refresh(recoveredSnapshot)
+    const recoveredTokens = recoveredResult.tokens.toTokens()
+    const bIdx = recoveredText.indexOf('.b{')
+    expect(tokenColorAt(recoveredText, recoveredTokens, 'b', bIdx)).toBe('#FF9933')
+    expect(tokenColorAt(recoveredText, recoveredTokens, 'color', bIdx)).toBe('#55CCFF')
+    const cIdx = recoveredText.indexOf('.c{')
+    expect(tokenColorAt(recoveredText, recoveredTokens, 'c', cIdx)).toBe('#FF9933')
+    expect(tokenColorAt(recoveredText, recoveredTokens, 'background', cIdx)).toBe('#55CCFF')
+    expect(tokenColorAt(recoveredText, recoveredTokens, 'url', cIdx)).toBe('#33DDAA')
+    expect(tokenColorAt(recoveredText, recoveredTokens, '/c.svg', cIdx)).toBe('#DDBB44')
 
     // Verify <style lang="scss"> injection under VS Code themes for Astro, Svelte, and Vue.
     const embeddedSamples = [
