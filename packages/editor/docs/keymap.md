@@ -54,6 +54,8 @@ const editor = new Editor(container, {
 
 `editor.getHotkeysHost()` exposes the dispatcher and Editor node. `editor.registerKeymapNode()` attaches a child widget element and its command handlers. Plugins use the same method through `EditorViewContributionContext`; contribution disposal removes its nodes. Editor disposal removes its node and listeners and leaves a host dispatcher running.
 
+Importing `@shaulavo/hotkeys` from host code requires adding it as a direct dependency. It declares optional `react` and `react-dom` peers at `>=19.2.0`, so npm rejects a direct install when `react` or `react-dom` is 19.0 or 19.1 and accepts 19.2 or newer. Apps that only install `@singapore-editor/react` keep `@shaulavo/hotkeys` transitive and stay on the adapter's `>=19.0.0` peer range, so React 19.0 and 19.1 still install.
+
 ## Context and command policy
 
 The Editor node always identifies as `Editor`. It samples `writable`, `hasSelection`, `tabFocusMode`, and `inlineSuggestionVisible` on each dispatch capture. Plugins contribute identifiers through `registerKeymapContextKey`: Find supplies `findVisible`, Markdown supplies `markdown`, and LSP supplies `suggestWidgetVisible`, `parameterHintsVisible`, and `parameterHintsMultipleSignatures`. Metadata values are `mode` (`full`, `single_line`, or `diff`) and `extension`; an explicit extension takes precedence over the document filename.
