@@ -733,6 +733,18 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         token: 'color',
       },
       {
+        id: 'vue',
+        file: 'QuotedLangInAttr.vue',
+        text: '<script data-note="mention lang=ts here">const n = 1</script>\n',
+        token: 'const',
+      },
+      {
+        id: 'vue',
+        file: 'QuotedLangInStyleAttr.vue',
+        text: '<style data-note="mention lang=scss here">h1 { color: red }</style>\n',
+        token: 'color',
+      },
+      {
         id: 'jsonc',
         file: 'bun.lock',
         text: '{\n  // note\n  "name": "app",\n}\n',

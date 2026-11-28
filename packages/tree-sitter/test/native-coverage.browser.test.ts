@@ -10,10 +10,13 @@ import { expect, it } from 'vitest'
 import { styleForTreeSitterCapture, type EditorSyntaxResult } from '@singapore-editor/core/syntax'
 import {
   createDocumentSession,
+  createEditorTextBuffer,
   createPieceTableSnapshot,
   createDocumentTextSnapshot,
   createStringTextSnapshot,
 } from '@singapore-editor/core/document'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import { createTreeSitterSyntaxProvider, createTreeSitterWorkerOwner } from '../src/index'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { TreeSitterSyntaxSession } from '../src/session'
@@ -600,3 +603,48 @@ browserTest('reports unsupported style preprocessors without treating them as CS
 function tokenValues(result: EditorSyntaxResult) {
   return 'toTokens' in result.tokens ? result.tokens.toTokens() : result.tokens
 }
+
+browserTest.each([
+  {
+    documentId: 'demo.mli',
+    languageId: 'ocaml',
+    expectedGrammar: 'ocaml-interface',
+    text: 'val greet : string -> string\n',
+  },
+  {
+    documentId: 'demo.fsi',
+    languageId: 'fsharp',
+    expectedGrammar: 'fsharp-signature',
+    text: 'module Demo\nval greet: name: string -> string\n',
+  },
+] as const)(
+  'routes $documentId through $expectedGrammar on the built-in syntax provider',
+  async ({ documentId, languageId, expectedGrammar, text }) => {
+    const owner = createTreeSitterWorkerOwner()
+    const loads: string[] = []
+    const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+    for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS) {
+      provider.registerLanguage({
+        ...contribution,
+        async load() {
+          loads.push(contribution.id)
+          return contribution.load!()
+        },
+      })
+    }
+    const buffer = createEditorTextBuffer(text)
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId })
+    const lease = analysis.borrowStructural({ provider, languageId, includeHighlights: true })!
+    try {
+      const result = await lease.refresh(buffer.getTextSnapshot())
+      expect(result.degraded).toBeNull()
+      expect(result.errors).toEqual([])
+      expect(loads).toEqual([expectedGrammar])
+      expect(result.captures.some((capture) => capture.captureName === 'keyword')).toBe(true)
+    } finally {
+      lease.dispose()
+      analysis.dispose()
+      owner.dispose()
+    }
+  },
+)

@@ -23,6 +23,8 @@ import {
 import { retainDefaultTreeSitterOwner, type DefaultTreeSitterOwnerLease } from './defaultProvider'
 import { createTreeSitterInputEdits } from './treeSitter/edits'
 import {
+  extensionForDocumentId,
+  inferSignatureLanguageForDocument,
   resolveTreeSitterLanguageAlias,
   resolveTreeSitterLanguageClosure,
   type TreeSitterLanguageDescriptor,
@@ -663,18 +665,10 @@ const languageForDocumentExtension = (
   documentId: string,
   languageId: EditorSyntaxLanguageId,
 ): string | null => {
+  const signature = inferSignatureLanguageForDocument(documentId, languageId)
+  if (signature) return signature
   const extension = extensionForDocumentId(documentId)
   if (languageId === 'typescript' && extension === '.tsx') return 'tsx'
   if (languageId === 'javascript' && extension === '.jsx') return 'jsx'
-  if (languageId === 'ocaml' && extension === '.mli') return 'ocaml-interface'
-  if (languageId === 'fsharp' && extension === '.fsi') return 'fsharp-signature'
   return null
-}
-
-const extensionForDocumentId = (documentId: string): string | null => {
-  const path = documentId.split(/[?#]/, 1)[0] ?? documentId
-  const slashIndex = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
-  const dotIndex = path.lastIndexOf('.')
-  if (dotIndex <= slashIndex) return null
-  return path.slice(dotIndex).toLowerCase()
 }
