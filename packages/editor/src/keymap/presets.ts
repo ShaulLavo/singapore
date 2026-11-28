@@ -1,14 +1,14 @@
 import type {
   Binding,
-  KeyChord,
+  HotkeySequence,
   KeymapEntry,
-  KeymapPlatform,
+  Platform,
   RawHotkey,
   RawModifiers,
 } from '@shaulavo/hotkeys'
 import type { EditorAnyCommandId } from '../editor/commandCatalog'
 
-export type EditorKeymapPack = Readonly<Record<KeymapPlatform, readonly Binding[]>>
+export type EditorKeymapPack = Readonly<Record<Platform, readonly Binding[]>>
 export type EditorKeymapOptions = {
   readonly packs?: readonly EditorKeymapPack[]
   readonly bindings?: readonly KeymapEntry[]
@@ -25,7 +25,7 @@ export type EditorKeymapOptions = {
  * this table the largest module in the editor bundle.
  */
 type KeymapRow = readonly [
-  keys: string | KeyChord,
+  keys: string | HotkeySequence,
   command: EditorAnyCommandId,
   options?: {
     /** The context, when it is not the pack's. */
@@ -60,10 +60,10 @@ type RowOptionsOf<Row extends KeymapRow> = Row extends readonly [unknown, unknow
   ? Options
   : object
 
-type RowOnPlatform<Options, Platform extends KeymapPlatform> = Options extends {
+type RowOnPlatform<Options, Target extends Platform> = Options extends {
   readonly on: infer Platforms extends string
 }
-  ? Platforms extends `${string}${Platform}${string}`
+  ? Platforms extends `${string}${Target}${string}`
     ? true
     : false
   : true
@@ -82,17 +82,17 @@ type BindingOf<Row extends KeymapRow, Context extends string, Source extends Key
 /** Built with an accumulator so the recursion stays in tail position on the longest packs. */
 type PlatformBindingsOf<
   Rows extends readonly KeymapRow[],
-  Platform extends KeymapPlatform,
+  Target extends Platform,
   Context extends string,
   Source extends KeymapSource,
   Bindings extends readonly unknown[] = [],
 > = Rows extends readonly [infer Row extends KeymapRow, ...infer Rest extends readonly KeymapRow[]]
   ? PlatformBindingsOf<
       Rest,
-      Platform,
+      Target,
       Context,
       Source,
-      RowOnPlatform<RowOptionsOf<Row>, Platform> extends true
+      RowOnPlatform<RowOptionsOf<Row>, Target> extends true
         ? [...Bindings, FlatBinding<BindingOf<Row, Context, Source>>]
         : Bindings
     >
@@ -105,7 +105,7 @@ type PackOf<
   Context extends string,
   Source extends KeymapSource,
 > = {
-  readonly [Platform in KeymapPlatform]: PlatformBindingsOf<Rows, Platform, Context, Source>
+  readonly [Target in Platform]: PlatformBindingsOf<Rows, Target, Context, Source>
 }
 
 const EDITOR = 'Editor && !EditorWidget'
@@ -124,9 +124,8 @@ function stroke(spec: string): RawHotkey {
   return hotkey
 }
 
-function chord(spec: string): KeyChord {
-  const [first, ...rest] = spec.split(' ').map(stroke)
-  return [first!, ...rest]
+function chord(spec: string): HotkeySequence {
+  return spec.split(' ').map(stroke)
 }
 
 function binding(
@@ -155,7 +154,7 @@ function pack<
   const Source extends KeymapSource,
   const Rows extends readonly KeymapRow[],
 >(context: Context, source: Source, rows: Rows): PackOf<Rows, Context, Source> {
-  const platformRows = (platform: KeymapPlatform) =>
+  const platformRows = (platform: Platform) =>
     rows
       .filter(([, , options]: KeymapRow) => options?.on?.includes(platform) ?? true)
       .map((row) => binding(row, context, source))
@@ -520,7 +519,7 @@ export const defaultEditorPacks: readonly EditorKeymapPack[] = [
 
 export function editorKeymapBindings(
   options: EditorKeymapOptions = {},
-  platform: KeymapPlatform,
+  platform: Platform,
 ): readonly KeymapEntry[] {
   const base: readonly KeymapEntry[] = baseEditorKeymap[platform]
   return base.concat(

@@ -23,7 +23,7 @@ import type {
   EditorWrapBreak,
 } from '../virtualization/virtualizedTextViewTypes'
 import type { EditorKeymapOptions } from '../keymap/presets'
-import type { BrowserDispatcher, FocusNode } from '@shaulavo/hotkeys'
+import type { HostedBrowserDispatcher, HostedFocusNode } from '@shaulavo/hotkeys'
 import type { EditorKeymapMetadata } from './hotkeys'
 import type { EditorAutoClosingPair } from './languageConfiguration'
 import type { EditorSuspiciousCharactersOptions } from '../unicodeHighlight'
@@ -148,8 +148,8 @@ export type EditorOptions = {
   readonly onInitialPaint?: (event: EditorInitialPaintEvent) => void
   readonly plugins?: readonly EditorPlugin[]
   readonly keymap?: EditorKeymapOptions
-  readonly hotkeys?: BrowserDispatcher
-  readonly hotkeysParent?: FocusNode<KeyboardEvent>
+  readonly hotkeys?: HostedBrowserDispatcher
+  readonly hotkeysParent?: HostedFocusNode
   readonly keymapContext?: EditorKeymapMetadata
   readonly cursorLineHighlight?: EditorCursorLineHighlightOptions
   readonly hiddenCharacters?: HiddenCharactersMode

@@ -46,13 +46,15 @@ hotkeys.setKeymap([
   { keys: 'Mod+B', command: 'sidebar.toggle', context: 'Workspace' },
 ])
 const editor = new Editor(container, {
-  hotkeys,
+  hotkeys: hotkeys.asHosted(),
   hotkeysParent: windowNode,
   keymapContext: { mode: 'full', extension: 'ts' },
 })
 ```
 
 `editor.getHotkeysHost()` exposes the dispatcher and Editor node. `editor.registerKeymapNode()` attaches a child widget element and its command handlers. Plugins use the same method through `EditorViewContributionContext`; contribution disposal removes its nodes. Editor disposal removes its node and listeners and leaves a host dispatcher running.
+
+Importing `@shaulavo/hotkeys` from host code requires adding it as a direct dependency. It declares optional `react` and `react-dom` peers at `>=19.2.0`, so npm rejects a direct install when `react` or `react-dom` is 19.0 or 19.1 and accepts 19.2 or newer. Apps that only install `@singapore-editor/react` keep `@shaulavo/hotkeys` transitive and stay on the adapter's `>=19.0.0` peer range, so React 19.0 and 19.1 still install.
 
 ## Context and command policy
 

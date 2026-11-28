@@ -1,4 +1,4 @@
-import { detectPlatform } from '@shaulavo/hotkeys'
+import { detectPlatform, parseHotkey } from '@shaulavo/hotkeys'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
@@ -141,10 +141,13 @@ describe('tab-focus mode', () => {
       const hotkey = defaultKeyBindings(platform).find(
         (binding) => binding.command === 'editor.action.toggleTabFocusMode',
       )?.keys[0]
-      expect(hotkey, platform).toEqual({
+      const stroke = hotkey === undefined ? undefined : parseHotkey(hotkey, platform)
+      expect(stroke, platform).toMatchObject({
         key: 'M',
         ctrl: true,
-        ...(platform === 'mac' ? { shift: true } : {}),
+        shift: platform === 'mac',
+        alt: false,
+        meta: false,
       })
     }
   })
@@ -196,15 +199,15 @@ describe('tab-focus mode', () => {
     const platform = detectPlatform()
     const hotkey = defaultKeyBindings(platform).find((binding) => binding.command === command)
       ?.keys[0]
-    if (hotkey === undefined || typeof hotkey === 'string' || hotkey.key === undefined) {
-      throw new Error(`${command} has no default chord on ${platform}`)
-    }
+    if (hotkey === undefined) throw new Error(`${command} has no default chord on ${platform}`)
+    const stroke = parseHotkey(hotkey, platform)
+    if (stroke.key === undefined) throw new Error(`${command} has a physical-code chord`)
 
-    return pressKey(hotkey.key, {
-      altKey: hotkey.alt === true,
-      ctrlKey: hotkey.ctrl === true || (hotkey.mod === true && platform !== 'mac'),
-      metaKey: hotkey.meta === true || (hotkey.mod === true && platform === 'mac'),
-      shiftKey: hotkey.shift === true,
+    return pressKey(stroke.key, {
+      altKey: stroke.alt,
+      ctrlKey: stroke.ctrl,
+      metaKey: stroke.meta,
+      shiftKey: stroke.shift,
     })
   }
 
