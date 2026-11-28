@@ -22,7 +22,14 @@ export function highlightingGrammar(language: string): string | null {
   return PACK_ALIAS_OVERRIDES.get(key) ?? GRAMMAR_BY_ALIAS.get(key) ?? null
 }
 
+// Languages whose dialect or signature parser depends on the document extension stay out of the
+// explicit override map; their default aliases live in `@singapore-editor/tree-sitter`'s
+// `DEFAULT_LANGUAGE_MAP` so custom resolvers still resolve them without blocking extension checks.
+const EXTENSION_INFERRED_LANGUAGES = new Set(['javascript', 'typescript', 'ocaml', 'fsharp'])
+
 /** Every editor language id Tree-sitter can color, for the document highlighter's language map. */
 export const HIGHLIGHTING_DOCUMENT_LANGUAGES: TreeSitterHighlightLanguageMap = Object.fromEntries(
-  Array.from(GRAMMAR_BY_ALIAS).concat(Array.from(PACK_ALIAS_OVERRIDES)),
+  Array.from(GRAMMAR_BY_ALIAS)
+    .filter(([, grammar]) => !EXTENSION_INFERRED_LANGUAGES.has(grammar))
+    .concat(Array.from(PACK_ALIAS_OVERRIDES)),
 )

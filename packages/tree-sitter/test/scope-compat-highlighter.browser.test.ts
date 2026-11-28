@@ -895,43 +895,96 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     const mliResult = await mliSession.refresh(mliBuffer.getTextSnapshot())
     expect(mliResult.tokens.toTokens().length).toBeGreaterThan(0)
 
-    // Verify `treeSitterHighlightLanguageForDocument` handles aliases with or without
-    // `resolveLanguageAlias`, infers signature/dialect parsers, and preserves custom overrides.
+    // Verify `treeSitterHighlightLanguageForDocument` preserves explicit overrides while applying
+    // extension inference to default aliases (with fallback when sibling grammars are unavailable).
     const fullRegistry = makeRegistry()
     expect(
       treeSitterHighlightLanguageForDocument(
         { documentId: 'demo.fsi', languageId: 'fs' },
         undefined,
         fullRegistry,
-      )?.languageId,
-    ).toBe('fsharp-signature')
+      ),
+    ).toEqual({ languageId: 'fsharp-signature', fallbackLanguageId: 'fsharp' })
     expect(
       treeSitterHighlightLanguageForDocument(
         { documentId: 'demo.fsi', languageId: 'f#' },
-        { 'f#': 'fsharp' },
+        undefined,
         fullRegistry,
-      )?.languageId,
-    ).toBe('fsharp-signature')
+      ),
+    ).toEqual({ languageId: 'fsharp-signature', fallbackLanguageId: 'fsharp' })
     expect(
       treeSitterHighlightLanguageForDocument(
         { documentId: 'demo.fsi', languageId: 'fs' },
-        { fs: 'custom-fsharp' },
+        { fs: 'fsharp' },
         fullRegistry,
-      )?.languageId,
-    ).toBe('custom-fsharp')
-    expect(
-      treeSitterHighlightLanguageForDocument(
-        { documentId: 'demo.mli', languageId: 'ocaml' },
-        { ocaml: 'ocaml' },
-        ocamlOnlyRegistry,
-      )?.languageId,
-    ).toBe('ocaml')
+      ),
+    ).toEqual({ languageId: 'fsharp' })
 
-    // A custom resolver implementing only exact-ID `resolveTreeSitterLanguage` (no `resolveLanguageAlias`)
-    // must still highlight aliases (`js`, `ts`, `node`) when given the document language map.
+    // Explicit grammar mapping (`custom -> typescript`) on `sample.tsx` must stay `typescript`
+    // even when only `typescript` is registered (no filename override to `tsx`).
+    const tsOnlyRegistry = createTreeSitterLanguageRegistry()
+    tsOnlyRegistry.registerLanguage(
+      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'typescript')!,
+    )
+    const explicitOverrideProvider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: tsOnlyRegistry,
+      languages: { custom: 'typescript' },
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+    const tsxOverrideBuf = createEditorTextBuffer('const answer: number = 42\n')
+    const tsxOverrideAnalysis = createEditorDocumentAnalysis({
+      buffer: tsxOverrideBuf,
+      documentId: 'sample.tsx',
+    })
+    cleanups.push(() => tsxOverrideAnalysis.dispose())
+    const tsxOverrideSession = tsxOverrideAnalysis.borrowHighlighter({
+      provider: explicitOverrideProvider,
+      languageId: 'custom',
+    })!
+    cleanups.push(() => tsxOverrideSession.dispose())
+    const tsxOverrideResult = await tsxOverrideSession.refresh(tsxOverrideBuf.getTextSnapshot())
+    expect(tsxOverrideResult.tokens.toTokens().length).toBeGreaterThan(0)
+
+    // A custom resolver whose `resolveLanguageAlias` returns null for canonical IDs must still load
+    // `fsharp-signature` for `sample.fsi` through `resolveTreeSitterLanguage`.
+    const fsharpResolvedIds: string[] = []
     const canonicalById = new Map(
       TREE_SITTER_LANGUAGE_CONTRIBUTIONS.map((entry) => [entry.id, entry]),
     )
+    const nullCanonicalAliasResolver = {
+      resolveLanguageAlias: (alias: string | null | undefined) =>
+        alias === 'fs' ? 'fsharp' : null,
+      resolveTreeSitterLanguage: async (languageId: string) => {
+        fsharpResolvedIds.push(languageId)
+        const contribution = canonicalById.get(languageId)
+        return contribution ? fullRegistry.resolveTreeSitterLanguage(contribution.id) : null
+      },
+    }
+    const fsiProvider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: nullCanonicalAliasResolver,
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+    const fsiBuf = createEditorTextBuffer('module Demo\nval greet: name: string -> string\n')
+    const fsiAnalysis = createEditorDocumentAnalysis({
+      buffer: fsiBuf,
+      documentId: 'sample.fsi',
+    })
+    cleanups.push(() => fsiAnalysis.dispose())
+    const fsiSession = fsiAnalysis.borrowHighlighter({
+      provider: fsiProvider,
+      languageId: 'fsharp',
+    })!
+    cleanups.push(() => fsiSession.dispose())
+    const fsiResult = await fsiSession.refresh(fsiBuf.getTextSnapshot())
+    expect(fsiResult.tokens.toTokens().length).toBeGreaterThan(0)
+    expect(fsharpResolvedIds).toContain('fsharp-signature')
+
+    // A custom resolver implementing only exact-ID `resolveTreeSitterLanguage` (no `resolveLanguageAlias`)
+    // must still highlight default aliases (`js`, `ts`, `node`) without needing them in `languages`.
     const asyncOnlyResolver = {
       resolveTreeSitterLanguage: async (languageId: string) => {
         const contribution = canonicalById.get(languageId)
@@ -941,12 +994,6 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     const asyncOnlyProvider = createTreeSitterHighlighterProvider({
       workerOwner: owner,
       languageResolver: asyncOnlyResolver,
-      languages: {
-        js: 'javascript',
-        node: 'javascript',
-        ts: 'typescript',
-        fs: 'fsharp',
-      },
       theme: 'github-dark',
       resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
     })

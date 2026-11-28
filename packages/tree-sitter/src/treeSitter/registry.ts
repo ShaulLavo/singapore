@@ -312,20 +312,3 @@ export const inferSignatureLanguageForDocument = (
   if (languageId === 'fsharp' && extension === '.fsi') return 'fsharp-signature'
   return null
 }
-
-export const resolveSignatureLanguageForDocument = (
-  documentId: string,
-  languageId: string,
-  resolver?: TreeSitterLanguageResolver,
-): {
-  readonly canonical: TreeSitterLanguageId
-  readonly signature: TreeSitterLanguageId | null
-} => {
-  const canonical = resolver?.resolveLanguageAlias?.(languageId) ?? languageId
-  const inferred = inferSignatureLanguageForDocument(documentId, canonical)
-  if (!inferred) return { canonical, signature: null }
-  if (resolver?.resolveLanguageAlias) {
-    return { canonical, signature: resolver.resolveLanguageAlias(inferred) }
-  }
-  return { canonical, signature: inferred }
-}

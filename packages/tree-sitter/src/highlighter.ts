@@ -24,7 +24,7 @@ import { retainDefaultTreeSitterOwner, type DefaultTreeSitterOwnerLease } from '
 import { createTreeSitterInputEdits } from './treeSitter/edits'
 import {
   extensionForDocumentId,
-  resolveSignatureLanguageForDocument,
+  inferSignatureLanguageForDocument,
   resolveTreeSitterLanguageAlias,
   resolveTreeSitterLanguageClosure,
   type TreeSitterLanguageDescriptor,
@@ -68,10 +68,17 @@ const DEFAULT_THEME = 'github-dark'
 
 const DEFAULT_LANGUAGE_MAP: TreeSitterHighlightLanguageMap = {
   css: 'css',
+  'f#': 'fsharp',
+  fs: 'fsharp',
+  fsharp: 'fsharp',
   html: 'html',
   javascriptreact: 'jsx',
   javascript: 'javascript',
+  js: 'javascript',
   json: 'json',
+  node: 'javascript',
+  ocaml: 'ocaml',
+  ts: 'typescript',
   tsx: 'tsx',
   typescriptreact: 'tsx',
   typescript: 'typescript',
@@ -183,30 +190,39 @@ export const treeSitterHighlightLanguageForDocument = (
 ): ResolvedTreeSitterHighlightLanguage | null => {
   if (!options.languageId) return null
 
-  const raw =
-    ownLanguageEntry(languages, options.languageId) ??
-    ownLanguageEntry(DEFAULT_LANGUAGE_MAP, options.languageId) ??
-    options.languageId
-
-  if (raw === 'jsx' || raw === 'javascriptreact' || raw === 'tsx' || raw === 'typescriptreact') {
-    return resolvePackOrCanonicalLanguage(raw, languageResolver)
+  const configured = ownLanguageEntry(languages, options.languageId)
+  if (configured !== undefined) {
+    return resolvePackOrCanonicalLanguage(configured, languageResolver)
   }
 
-  const { canonical, signature } = resolveSignatureLanguageForDocument(
-    options.documentId,
-    raw,
-    languageResolver,
-  )
+  if (
+    options.languageId === 'jsx' ||
+    options.languageId === 'javascriptreact' ||
+    options.languageId === 'tsx' ||
+    options.languageId === 'typescriptreact'
+  ) {
+    return resolvePackOrCanonicalLanguage(options.languageId, languageResolver)
+  }
+
+  const canonical =
+    languageResolver?.resolveLanguageAlias?.(options.languageId) ??
+    ownLanguageEntry(DEFAULT_LANGUAGE_MAP, options.languageId) ??
+    resolveTreeSitterLanguageAlias(options.languageId) ??
+    options.languageId
+
+  const signature = inferSignatureLanguageForDocument(options.documentId, canonical)
   if (signature) {
-    return {
-      languageId: signature,
-      ...(signature !== canonical ? { fallbackLanguageId: canonical } : {}),
-    }
+    return { languageId: signature, fallbackLanguageId: canonical }
   }
 
   const dialect = languageForDocumentExtension(options.documentId, canonical)
-  if (dialect) return resolvePackOrCanonicalLanguage(dialect, languageResolver)
-  return resolvePackOrCanonicalLanguage(canonical, languageResolver)
+  if (dialect === 'tsx') {
+    return { languageId: 'tsx', packLanguageId: 'tsx', fallbackLanguageId: canonical }
+  }
+  if (dialect === 'jsx') {
+    return { languageId: 'javascript', packLanguageId: 'jsx' }
+  }
+  return { languageId: canonical }
 }
 
 type ThemeResolverCache = {
@@ -300,6 +316,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
   private readonly fallbackLanguageId: TreeSitterLanguageId | undefined
   private resolvedLanguageId: TreeSitterLanguageId
   private readonly packLanguageId: string | undefined
+  private activePackLanguageId: string | undefined
   public readonly onDidChangeTheme: TreeSitterHighlighterProviderOptions['onThemeChanged']
   private themeRevision: string
   private themeRegistration: Promise<VscodeThemeRegistration>
@@ -323,6 +340,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
     this.fallbackLanguageId = init.fallbackLanguageId
     this.resolvedLanguageId = init.languageId
     this.packLanguageId = init.packLanguageId
+    this.activePackLanguageId = init.packLanguageId
     this.onDidChangeTheme = init.options.onThemeChanged
     this.themeRevision = configuredThemeName(init.options)
     this.themeRegistration = init.themeCache.resolve(this.themeRevision)
@@ -443,7 +461,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
           documentId: this.documentId,
           runtimeSessionId: this.runtimeSessionId,
           languageId: this.resolvedLanguageId,
-          packLanguageId: this.packLanguageId,
+          packLanguageId: this.activePackLanguageId,
           themeRevision: this.themeRevision,
           themeRegistration,
           maxLineLength,
@@ -504,7 +522,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
           documentId: this.documentId,
           runtimeSessionId: this.runtimeSessionId,
           languageId: this.resolvedLanguageId,
-          packLanguageId: this.packLanguageId,
+          packLanguageId: this.activePackLanguageId,
           themeRevision: this.themeRevision,
           themeRegistration,
           maxLineLength,
@@ -525,7 +543,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
         documentId: this.documentId,
         runtimeSessionId: this.runtimeSessionId,
         languageId: this.resolvedLanguageId,
-        packLanguageId: this.packLanguageId,
+        packLanguageId: this.activePackLanguageId,
         themeRevision: this.themeRevision,
         themeRegistration,
         maxLineLength,
@@ -593,6 +611,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
       return this.languageSupported
     }
 
+    this.activePackLanguageId = this.packLanguageId
     let descriptors = await waitForDocumentWork(
       resolveTreeSitterLanguageClosure(resolver, this.languageId),
       signal,
@@ -602,6 +621,9 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
         resolveTreeSitterLanguageClosure(resolver, this.fallbackLanguageId),
         signal,
       )
+      if (descriptors.length > 0) {
+        this.activePackLanguageId = undefined
+      }
     }
     if (descriptors.length === 0) {
       this.languageSupported = false
