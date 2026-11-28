@@ -722,6 +722,11 @@ browserTest.each([
     text: '<template><li v-for="item of items" v-slot:header="{ a = 1 }" #default="{ a = 1 }" @click="emit(&quot;done&quot;)" :value=42 v-pre :title="this is literal"><span>{{ this is literal }}</span></li></template><script lang="ts">const n = 1</script><style>h1 { color: red }</style>\n',
     expected: ['typescript', 'css'],
   },
+  {
+    name: 'nested script/style tags inside custom blocks left uninjected',
+    text: '<docs><script>{"message":"hello"}</script><style>some text</style></docs><script lang="ts">const n = 1</script><style>h1 { color: red }</style>\n',
+    expected: ['typescript', 'css'],
+  },
 ] as const)('injects expected Vue languages for $name', async ({ text, expected }) => {
   const backend = new TreeSitterWorkerClient()
   const session = createTreeDocument({
