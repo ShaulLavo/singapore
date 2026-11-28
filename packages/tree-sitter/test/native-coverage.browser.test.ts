@@ -655,6 +655,52 @@ browserTest.each([
   },
 )
 
+browserTest(
+  'routes .mli through a custom signature grammar registered via alias on the built-in syntax provider',
+  async () => {
+    const owner = createTreeSitterWorkerOwner()
+    const loads: string[] = []
+    const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+    const ocaml = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'ocaml')!
+    const ocamlInterface = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
+      (entry) => entry.id === 'ocaml-interface',
+    )!
+    provider.registerLanguage({
+      ...ocaml,
+      async load() {
+        loads.push(ocaml.id)
+        return ocaml.load!()
+      },
+    })
+    provider.registerLanguage({
+      ...ocamlInterface,
+      id: 'custom-ocaml-interface',
+      aliases: ['ocaml-interface'],
+      async load() {
+        loads.push('custom-ocaml-interface')
+        return ocamlInterface.load!()
+      },
+    })
+    const buffer = createEditorTextBuffer('val greet : string -> string\n')
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'repro.mli' })
+    const lease = analysis.borrowStructural({
+      provider,
+      languageId: 'ocaml',
+      includeHighlights: true,
+    })!
+    try {
+      const result = await lease.refresh(buffer.getTextSnapshot())
+      expect(result.degraded).toBeNull()
+      expect(result.errors).toEqual([])
+      expect(loads).toEqual(['custom-ocaml-interface'])
+    } finally {
+      lease.dispose()
+      analysis.dispose()
+      owner.dispose()
+    }
+  },
+)
+
 browserTest.each([
   {
     name: 'unquoted lang=ts',

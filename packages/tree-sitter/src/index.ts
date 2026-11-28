@@ -161,7 +161,8 @@ export const createTreeSitterSyntaxProvider = (
       const canonical =
         registry.resolveLanguageAlias(sessionOptions.languageId) ?? sessionOptions.languageId
       const signature = inferSignatureLanguageForDocument(sessionOptions.documentId, canonical)
-      const languageId = signature && registry.hasLanguage(signature) ? signature : canonical
+      const resolvedSignature = signature ? registry.resolveLanguageAlias(signature) : null
+      const languageId = resolvedSignature ?? canonical
       return new TreeSitterSyntaxSession({
         ...sessionOptions,
         languageId,
