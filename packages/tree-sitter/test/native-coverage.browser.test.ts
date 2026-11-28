@@ -722,6 +722,11 @@ browserTest.each([
     text: '<template><input :value=42 /><input :value="42" /></template>\n',
     expected: ['typescript', 'typescript'],
   },
+  {
+    name: 'v-for, v-slot, and HTML-entity directives without TypeScript syntax errors',
+    text: '<template><li v-for="item of items" v-slot:header="{ a = 1 }" #default="{ a = 1 }" @click="emit(&quot;done&quot;)" v-if="ok">{{ count + 1 }}</li></template>\n',
+    expected: ['typescript', 'typescript'],
+  },
 ] as const)('injects expected Vue languages for $name', async ({ text, expected }) => {
   const backend = new TreeSitterWorkerClient()
   const session = createTreeDocument({
@@ -735,6 +740,7 @@ browserTest.each([
   try {
     const result = await session.run()
     expect(result.degraded).toBeNull()
+    expect(result.errors).toEqual([])
     expect(result.injections.map((injection) => injection.languageId)).toEqual(expected)
   } finally {
     session.dispose()

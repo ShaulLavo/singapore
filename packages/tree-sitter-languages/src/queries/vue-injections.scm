@@ -69,12 +69,27 @@
 
 ((interpolation
   (raw_text) @injection.content)
+  (#not-match? @injection.content "&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);")
   (#set! injection.language "typescript"))
 
 ((directive_attribute
+  (directive_name) @_directive
   [
     (quoted_attribute_value
       (attribute_value) @injection.content)
     (attribute_value) @injection.content
   ])
+  (#not-any-of? @_directive "v-for" "v-slot")
+  (#not-match? @injection.content "&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);")
+  (#set! injection.language "typescript"))
+
+((directive_attribute
+  .
+  [":" "." "@"]
+  [
+    (quoted_attribute_value
+      (attribute_value) @injection.content)
+    (attribute_value) @injection.content
+  ])
+  (#not-match? @injection.content "&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);")
   (#set! injection.language "typescript"))

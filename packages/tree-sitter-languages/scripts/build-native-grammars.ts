@@ -133,9 +133,37 @@ const writeOrCheckArtifact = async (
   console.log(`Built ${spec.id} (ABI ${abi}, ${(wasm.length / 1024).toFixed(0)} KB)`)
 }
 
+type NativeBuildLockFile = {
+  readonly schemaVersion: 1
+  readonly grammars: readonly LockEntry[]
+}
+
+const mergeLockEntries = (
+  existing: readonly LockEntry[],
+  updated: readonly LockEntry[],
+): readonly LockEntry[] => {
+  const byId = new Map(existing.map((entry) => [entry.id, entry]))
+  for (const entry of updated) byId.set(entry.id, entry)
+  return NATIVE_GRAMMARS.map((spec) => byId.get(spec.id)).filter(
+    (entry): entry is LockEntry => entry !== undefined,
+  )
+}
+
 const writeOrCheckLock = async (locks: readonly LockEntry[]): Promise<void> => {
-  if (onlyId) return
   const lockPath = resolve(root, 'native-grammars-build.lock.json')
+  if (onlyId) {
+    const existing = JSON.parse(await readFile(lockPath, 'utf8')) as NativeBuildLockFile
+    const entry = locks[0]!
+    if (isCheck) {
+      const recorded = existing.grammars.find((candidate) => candidate.id === entry.id)
+      assert.deepEqual(recorded, entry, `Native build lock differs: ${entry.id}`)
+      return
+    }
+    const merged = mergeLockEntries(existing.grammars, locks)
+    const lockText = JSON.stringify({ schemaVersion: 1, grammars: merged }, null, 2) + '\n'
+    await writeFile(lockPath, lockText)
+    return
+  }
   const lockText = JSON.stringify({ schemaVersion: 1, grammars: locks }, null, 2) + '\n'
   if (isCheck) {
     assert.equal(await readFile(lockPath, 'utf8'), lockText, 'Native build lock differs')
