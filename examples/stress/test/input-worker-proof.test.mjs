@@ -342,6 +342,27 @@ test('identical domain session names in different workers stay independent', () 
   expect([...page.__inputWorkerSources.values()][0].kind).toBe('treeSitter')
 })
 
+test.each(['patch', 'unrecognized'])(
+  'cannot replay a projected minimap %s without a reset',
+  (kind) => {
+    const entry = {
+      message: {
+        type: 'projectSource',
+        identity,
+        base: null,
+        target: point,
+        projection: {
+          kind,
+          summary: { lines: [], textLength: 0, startLine: 0, deleteCount: 0 },
+        },
+      },
+      expectedBase: null,
+      receipt: { kind: 'applied', identity, base: null, target: point },
+    }
+    expect(replayMinimapLines([entry])).toBeNull()
+  },
+)
+
 test('projected minimap needs full source ACK and matching rendered receipt', () => {
   const page = proofPage()
   const worker = new page.Worker('minimap.worker.js')

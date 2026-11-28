@@ -13,55 +13,7 @@ const results: unknown[] = []
 test('confirmed batches on a 100k-line TypeScript file, experiment, shared machine', async () => {
   for (const retained of [100, 8192]) {
     for (const authors of [2, 4, 8]) {
-      const fixture = await syntaxFixture()
-      try {
-        const { prefix, batch, confirmed } = workload(authors, retained)
-        const ids = batch.map((edit) => edit.id)
-        const expectedPairs = batch.reduce(
-          (count, edit, index) =>
-            count +
-            batch.slice(index + 1).filter((other) => other.id.actor !== edit.id.actor).length,
-          0,
-        )
-        await fixture.syntax(confirmed.buffer, [])
-        const samples = { 'query-only': [] as number[], 'complete-detector': [] as number[] }
-        for (let sample = -10; sample < 30; sample++) {
-          for (const mode of [
-            'query-only',
-            'complete-detector',
-            'complete-detector',
-            'query-only',
-          ] as const) {
-            const window = new ConfirmedWindow(prefix)
-            fixture.resetQueries()
-            const before = performance.now()
-            window.append(batch)
-            const result =
-              mode === 'query-only'
-                ? window.pairs(ids)
-                : await fixture.detector.detect(window, confirmed, ids)
-            const elapsed = performance.now() - before
-            if (!('status' in result)) {
-              expect(result).toHaveLength(expectedPairs)
-            } else {
-              expect(result.status).toBe('complete')
-              expect(result.marks).toHaveLength(0)
-            }
-            if (sample >= 0) samples[mode].push(elapsed)
-          }
-        }
-        for (const [mode, values] of Object.entries(samples))
-          results.push({
-            authors,
-            retained,
-            mode,
-            medianMs: percentile(values, 0.5),
-            p95Ms: percentile(values, 0.95),
-            samplesMs: values,
-          })
-      } finally {
-        fixture.dispose()
-      }
+      await measureDetector(authors, retained)
     }
   }
   const evidence = {
@@ -92,3 +44,58 @@ test('confirmed batches on a 100k-line TypeScript file, experiment, shared machi
     ),
   )
 })
+
+async function measureDetector(authors: number, retained: number) {
+  const fixture = await syntaxFixture()
+  try {
+    const { prefix, batch, confirmed } = workload(authors, retained)
+    const ids = batch.map((edit) => edit.id)
+    const expectedPairs = batch.reduce(
+      (count, edit, index) =>
+        count + batch.slice(index + 1).filter((other) => other.id.actor !== edit.id.actor).length,
+      0,
+    )
+    await fixture.syntax(confirmed.buffer, [])
+    const samples = { 'query-only': [] as number[], 'complete-detector': [] as number[] }
+    async function measurePass(sample: number) {
+      for (const mode of [
+        'query-only',
+        'complete-detector',
+        'complete-detector',
+        'query-only',
+      ] as const) {
+        const window = new ConfirmedWindow(prefix)
+        fixture.resetQueries()
+        const before = performance.now()
+        window.append(batch)
+        const result =
+          mode === 'query-only'
+            ? window.pairs(ids)
+            : await fixture.detector.detect(window, confirmed, ids)
+        const elapsed = performance.now() - before
+        if (!('status' in result)) {
+          expect(result).toHaveLength(expectedPairs)
+        } else {
+          expect(result.status).toBe('complete')
+          expect(result.marks).toHaveLength(0)
+        }
+        if (sample >= 0) samples[mode].push(elapsed)
+      }
+    }
+
+    for (let sample = -10; sample < 30; sample++) {
+      await measurePass(sample)
+    }
+    for (const [mode, values] of Object.entries(samples))
+      results.push({
+        authors,
+        retained,
+        mode,
+        medianMs: percentile(values, 0.5),
+        p95Ms: percentile(values, 0.95),
+        samplesMs: values,
+      })
+  } finally {
+    fixture.dispose()
+  }
+}

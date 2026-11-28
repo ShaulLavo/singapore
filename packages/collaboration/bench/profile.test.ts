@@ -96,7 +96,7 @@ test('profile a retained 100k-line / 100-edit batch, experiment, shared machine'
     await post('Profiler.enable')
     await post('Profiler.setSamplingInterval', { interval: 100 })
     const cpu: Record<string, number> = {}
-    for (let sample = 0; sample < 40; sample++) {
+    async function profilePass() {
       for (const mode of ['pairs', 'detector', 'detector', 'pairs'] as const) {
         const window = new ConfirmedWindow(prefix)
         fixture.resetQueries()
@@ -122,6 +122,10 @@ test('profile a retained 100k-line / 100-edit batch, experiment, shared machine'
           expect(result.marks).toHaveLength(0)
         }
       }
+    }
+
+    for (let sample = 0; sample < 40; sample++) {
+      await profilePass()
     }
     const measured = Object.entries(cpu).filter(([key]) => !key.startsWith('outside-timer:'))
     const batches = detector.length

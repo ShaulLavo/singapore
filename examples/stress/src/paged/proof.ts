@@ -165,23 +165,8 @@ async function traverse() {
   const doc = documentSource!
   const view = doc.createView()
   const start = performance.now()
-  let pieces = 0
-  let through = 0
   try {
-    let window = await view.first(PAGED_PROOF_OPTIONS.maxWindowRows)
-    while (true) {
-      for (const piece of window.fragments) {
-        if (
-          piece.start.byteOffset !== through ||
-          (piece.lineBreak && piece.text + piece.lineBreak !== TILE)
-        )
-          throw new Error('Traversal differs from the virtual source')
-        through = piece.end.byteOffset
-        pieces++
-      }
-      if (!window.next) break
-      window = await view.next(window.next, PAGED_PROOF_OPTIONS.maxWindowRows)
-    }
+    const { pieces, through } = await traverseWindows(view)
     return { ms: performance.now() - start, pieces, through, stats: doc.stats }
   } finally {
     view.dispose()
@@ -218,3 +203,23 @@ declare global {
   var __paged: typeof proof
 }
 globalThis.__paged = proof
+
+async function traverseWindows(view: ReturnType<NonNullable<typeof documentSource>['createView']>) {
+  let pieces = 0
+  let through = 0
+  let window = await view.first(PAGED_PROOF_OPTIONS.maxWindowRows)
+  while (true) {
+    for (const piece of window.fragments) {
+      if (
+        piece.start.byteOffset !== through ||
+        (piece.lineBreak && piece.text + piece.lineBreak !== TILE)
+      )
+        throw new Error('Traversal differs from the virtual source')
+      through = piece.end.byteOffset
+      pieces++
+    }
+    if (!window.next) break
+    window = await view.next(window.next, PAGED_PROOF_OPTIONS.maxWindowRows)
+  }
+  return { pieces, through }
+}

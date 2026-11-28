@@ -99,9 +99,12 @@ test.each([1, 17, 43, 91, 120])(
         for (const { packet } of delivery) sessions[packet.to]!.receive(packet.message)
       }
     }
-    try {
+    function connectPeers() {
       for (const session of sessions)
         for (const other of sessions) if (session !== other) session.connect(other.peer)
+    }
+    try {
+      connectPeers()
       advance(0, 60)
       expect(new Set(sessions.map((session) => session.host)).size).toBe(1)
       const authored = documents.map((document, index) =>

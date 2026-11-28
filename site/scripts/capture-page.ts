@@ -1,4 +1,8 @@
-import { decodePaintSnapshot, mountPaintSnapshot } from '@singapore-editor/core/paint'
+import {
+  decodePaintSnapshot,
+  mountPaintSnapshot,
+  type SavedDocumentPaint,
+} from '@singapore-editor/core/paint'
 import { mountExample } from '../src/manual/example-editor'
 import '../src/manual/example-styles'
 import '../src/styles/manual.css'
@@ -30,23 +34,7 @@ Object.assign(window, {
         for (const row of mounted.element.querySelectorAll<HTMLElement>(
           '[data-editor-document-paint-row]',
         )) {
-          const index = Number(row.dataset.editorDocumentPaintSourceRow)
-          const start = Number(row.dataset.editorDocumentPaintStart)
-          const end = start + row.textContent!.length
-          let offset = 0
-          const fragments: HTMLElement[] = []
-          for (const run of paint.rows[index]!.runs) {
-            const stop = offset + run.text.length
-            if (stop > start && offset < end) {
-              const span = document.createElement('span')
-              span.textContent = run.text.slice(Math.max(0, start - offset), end - offset)
-              span.style.color = run.style.color
-              span.style.textDecoration = run.style.textDecoration
-              fragments.push(span)
-            }
-            offset = stop
-          }
-          row.replaceChildren(...fragments)
+          materializeRow(row, paint.rows)
         }
         html[width] = mounted.element.outerHTML
         mounted.dispose()
@@ -58,3 +46,23 @@ Object.assign(window, {
     }
   },
 })
+
+function materializeRow(row: HTMLElement, rows: SavedDocumentPaint['rows']) {
+  const index = Number(row.dataset.editorDocumentPaintSourceRow)
+  const start = Number(row.dataset.editorDocumentPaintStart)
+  const end = start + row.textContent!.length
+  let offset = 0
+  const fragments: HTMLElement[] = []
+  for (const run of rows[index]!.runs) {
+    const stop = offset + run.text.length
+    if (stop > start && offset < end) {
+      const span = document.createElement('span')
+      span.textContent = run.text.slice(Math.max(0, start - offset), end - offset)
+      span.style.color = run.style.color
+      span.style.textDecoration = run.style.textDecoration
+      fragments.push(span)
+    }
+    offset = stop
+  }
+  row.replaceChildren(...fragments)
+}

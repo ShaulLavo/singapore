@@ -74,63 +74,7 @@ export function profileMarkdown(report) {
   for (const row of report.workloads) {
     lines.push(`## ${row.name}`, '', `${row.operations} logical operations per replay.`, '')
     for (const [engine, modes] of Object.entries(row.engines)) {
-      lines.push(`### ${engine}`, '')
-      if (modes.cpu) {
-        const cpu = modes.cpu.cpu
-        lines.push(
-          `CPU: ${cpu.samples} in-workload samples; ${cpu.ignoredSamples} excluded. ${cpu.warning ?? ''}`,
-          '',
-        )
-        lines.push('| Exclusive CPU category | Samples | Share |', '| --- | ---: | ---: |')
-        for (const item of cpu.categories)
-          lines.push(
-            `| ${item.name} | ${item.value} | ${((100 * item.value) / (cpu.samples || 1)).toFixed(1)}% |`,
-          )
-        lines.push('', 'Inclusive hot stacks (not additive):', '')
-        for (const item of cpu.inclusive
-          .filter((item) => !item.name.includes('/bench/'))
-          .slice(0, 6))
-          lines.push(
-            `- \`${item.name}\`: ${((100 * item.value) / (cpu.samples || 1)).toFixed(1)}% of in-workload samples.`,
-          )
-        lines.push('')
-      }
-      if (modes.heap) {
-        const heap = modes.heap.heap
-        lines.push(
-          `Sampled JS-heap allocation estimate: ${Math.round(heap.sampledBytes / modes.heap.repeats).toLocaleString('en-US')} bytes/replay.`,
-          '',
-        )
-        for (const item of heap.self.slice(0, 5))
-          lines.push(
-            `- \`${item.name}\`: ${Math.round(item.value / modes.heap.repeats).toLocaleString('en-US')} estimated bytes/replay.`,
-          )
-        lines.push('')
-      }
-      if (modes.gc)
-        lines.push(
-          `GC-only pass: ${modes.gc.gc.events} events across ${modes.gc.repeats} replays; median observed GC duration ${modes.gc.gc.durationMs.median.toFixed(3)} ms/replay.`,
-          '',
-        )
-      if (modes.counters) {
-        const epoch = modes.counters.epochs[0]
-        lines.push(
-          `Structure after workload: ${JSON.stringify(epoch.structure)}.`,
-          '',
-          '| Work counter (first replay) | Count | Per logical operation |',
-          '| --- | ---: | ---: |',
-        )
-        for (const [name, value] of Object.entries(epoch.counters).filter(([name]) =>
-          isStructuralCounter(name),
-        ))
-          lines.push(`| ${name} | ${value} | ${(value / row.operations).toFixed(2)} |`)
-        if (epoch.warmQueryCounters)
-          lines.push(
-            '',
-            'A second same-buffer query pass is recorded separately in JSON to expose cache warming.',
-          )
-        lines.push('')
-      }
+      appendEngineMarkdown(lines, row, engine, modes)
     }
   }
   lines.push(
@@ -210,52 +154,55 @@ export async function main(args = process.argv.slice(2)) {
     },
     workloads: [],
   }
+  function profileFixture(fixture, index) {
+    const serialized = JSON.stringify(fixture)
+    const hash = sha256(serialized)
+    const filename = path.join(temporary, fixture.name + '.json')
+    writeFileSync(filename, serialized)
+    const row = {
+      name: fixture.name,
+      operations: Math.max(1, fixture.operations.length),
+      fixtureSha256: hash,
+      engines: {},
+    }
+    const alternatingEngines = index % 2 ? ['vscode', 'singapore'] : ['singapore', 'vscode']
+    const engines = fixture.category === 'singapore-only' ? ['singapore'] : alternatingEngines
+    for (const engine of engines) {
+      row.engines[engine] = {}
+      for (const mode of options.modes) {
+        const repeats = mode === 'counters' ? 1 : options.repeats
+        const destination = path.join(output, fixture.name, engine, mode)
+        const json = execFileSync(
+          process.execPath,
+          [
+            '--expose-gc',
+            path.join(benchRoot, 'profile-worker.mjs'),
+            engine,
+            filename,
+            hash,
+            mode,
+            String(repeats),
+            destination,
+            rootsFile,
+            String(profiles[options.profile].warmups),
+            options.retention,
+          ],
+          { cwd: packageRoot, encoding: 'utf8', timeout: 120000, maxBuffer: 32 * 1024 * 1024 },
+        )
+        const result = JSON.parse(json)
+        assert.equal(result.fixtureSha256, hash)
+        assert(result.epochs.every((epoch) => epoch.correctness === 'passed'))
+        row.engines[engine][mode] = result
+        console.log(`${fixture.name} / ${engine} / ${mode}: validated ${repeats} replay(s)`)
+      }
+    }
+    report.workloads.push(row)
+    writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
+  }
+
   try {
     for (let index = 0; index < fixtures.length; index += 1) {
-      const fixture = fixtures[index]
-      const serialized = JSON.stringify(fixture)
-      const hash = sha256(serialized)
-      const filename = path.join(temporary, fixture.name + '.json')
-      writeFileSync(filename, serialized)
-      const row = {
-        name: fixture.name,
-        operations: Math.max(1, fixture.operations.length),
-        fixtureSha256: hash,
-        engines: {},
-      }
-      const alternatingEngines = index % 2 ? ['vscode', 'singapore'] : ['singapore', 'vscode']
-      const engines = fixture.category === 'singapore-only' ? ['singapore'] : alternatingEngines
-      for (const engine of engines) {
-        row.engines[engine] = {}
-        for (const mode of options.modes) {
-          const repeats = mode === 'counters' ? 1 : options.repeats
-          const destination = path.join(output, fixture.name, engine, mode)
-          const json = execFileSync(
-            process.execPath,
-            [
-              '--expose-gc',
-              path.join(benchRoot, 'profile-worker.mjs'),
-              engine,
-              filename,
-              hash,
-              mode,
-              String(repeats),
-              destination,
-              rootsFile,
-              String(profiles[options.profile].warmups),
-              options.retention,
-            ],
-            { cwd: packageRoot, encoding: 'utf8', timeout: 120000, maxBuffer: 32 * 1024 * 1024 },
-          )
-          const result = JSON.parse(json)
-          assert.equal(result.fixtureSha256, hash)
-          assert(result.epochs.every((epoch) => epoch.correctness === 'passed'))
-          row.engines[engine][mode] = result
-          console.log(`${fixture.name} / ${engine} / ${mode}: validated ${repeats} replay(s)`)
-        }
-      }
-      report.workloads.push(row)
-      writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
+      profileFixture(fixtures[index], index)
     }
     assert.deepEqual(identity(), before, 'Profiling changed production source/build or harness')
     report.status = 'complete'
@@ -270,3 +217,61 @@ export async function main(args = process.argv.slice(2)) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href)
   await main()
+
+function appendEngineMarkdown(lines, row, engine, modes) {
+  lines.push(`### ${engine}`, '')
+  if (modes.cpu) {
+    const cpu = modes.cpu.cpu
+    lines.push(
+      `CPU: ${cpu.samples} in-workload samples; ${cpu.ignoredSamples} excluded. ${cpu.warning ?? ''}`,
+      '',
+    )
+    lines.push('| Exclusive CPU category | Samples | Share |', '| --- | ---: | ---: |')
+    for (const item of cpu.categories)
+      lines.push(
+        `| ${item.name} | ${item.value} | ${((100 * item.value) / (cpu.samples || 1)).toFixed(1)}% |`,
+      )
+    lines.push('', 'Inclusive hot stacks (not additive):', '')
+    for (const item of cpu.inclusive.filter((item) => !item.name.includes('/bench/')).slice(0, 6))
+      lines.push(
+        `- \`${item.name}\`: ${((100 * item.value) / (cpu.samples || 1)).toFixed(1)}% of in-workload samples.`,
+      )
+    lines.push('')
+  }
+  if (modes.heap) {
+    const heap = modes.heap.heap
+    lines.push(
+      `Sampled JS-heap allocation estimate: ${Math.round(heap.sampledBytes / modes.heap.repeats).toLocaleString('en-US')} bytes/replay.`,
+      '',
+    )
+    for (const item of heap.self.slice(0, 5))
+      lines.push(
+        `- \`${item.name}\`: ${Math.round(item.value / modes.heap.repeats).toLocaleString('en-US')} estimated bytes/replay.`,
+      )
+    lines.push('')
+  }
+  if (modes.gc)
+    lines.push(
+      `GC-only pass: ${modes.gc.gc.events} events across ${modes.gc.repeats} replays; median observed GC duration ${modes.gc.gc.durationMs.median.toFixed(3)} ms/replay.`,
+      '',
+    )
+  if (modes.counters) {
+    const epoch = modes.counters.epochs[0]
+    lines.push(
+      `Structure after workload: ${JSON.stringify(epoch.structure)}.`,
+      '',
+      '| Work counter (first replay) | Count | Per logical operation |',
+      '| --- | ---: | ---: |',
+    )
+    for (const [name, value] of Object.entries(epoch.counters).filter(([name]) =>
+      isStructuralCounter(name),
+    ))
+      lines.push(`| ${name} | ${value} | ${(value / row.operations).toFixed(2)} |`)
+    if (epoch.warmQueryCounters)
+      lines.push(
+        '',
+        'A second same-buffer query pass is recorded separately in JSON to expose cache warming.',
+      )
+    lines.push('')
+  }
+}

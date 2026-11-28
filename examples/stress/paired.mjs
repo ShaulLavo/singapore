@@ -133,26 +133,10 @@ try {
   await mkdir(dirname(resolve(values.output)), { recursive: true })
   let sensitivity = await readSensitivity(cachePath, instrument.measurementHash)
   if (!sensitivity) {
-    const controls = {}
-    for (const stage of ['input', 'frame']) {
-      const check = await collect(
-        { browser, manifest, instrument },
-        'native',
-        stage === 'input' ? 20 : 0,
-        {
-          baseline: runtimes.candidate,
-          candidate: runtimes.candidate,
-        },
-        stage === 'frame' ? 20 : 0,
-      )
-      await writeInputArtifact(
-        resolve(dirname(values.output), `sensitivity-${stage}.json.gz`),
-        check,
-      )
-      if (stage === 'input' && !sensitivityPassed(check.comparison, stage))
-        fail(`Injected 20 ms ${stage}-stage delay did not reject every blocking key in that stage`)
-      controls[stage] = check
-    }
+    const controls = await collectSensitivityControls(
+      { browser, manifest, instrument },
+      runtimes.candidate,
+    )
     const frameDetectionFloor = await collectFrameDetectionFloor(
       { browser, manifest, instrument },
       runtimes.candidate,
@@ -373,4 +357,25 @@ async function freezeFixtures(directory, stress) {
     resolve(directory, 'manifest.json'),
     JSON.stringify({ schemaVersion: 1, generatorVersion: 1, seed: defaultSeed, fixtures }),
   )
+}
+
+async function collectSensitivityControls(context, candidate) {
+  const controls = {}
+  for (const stage of ['input', 'frame']) {
+    const check = await collect(
+      context,
+      'native',
+      stage === 'input' ? 20 : 0,
+      {
+        baseline: candidate,
+        candidate: candidate,
+      },
+      stage === 'frame' ? 20 : 0,
+    )
+    await writeInputArtifact(resolve(dirname(values.output), `sensitivity-${stage}.json.gz`), check)
+    if (stage === 'input' && !sensitivityPassed(check.comparison, stage))
+      fail(`Injected 20 ms ${stage}-stage delay did not reject every blocking key in that stage`)
+    controls[stage] = check
+  }
+  return controls
 }

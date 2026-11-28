@@ -181,84 +181,86 @@ async function main() {
     codemirror,
     workloads: [],
   }
+  function runFixture(fixture, workloadIndex) {
+    const encoded = JSON.stringify(fixture)
+    const hash = sha256(encoded)
+    const filename = path.join(temporary, fixture.name + '.json')
+    writeFileSync(filename, encoded)
+    const samples = Object.fromEntries(comparisonEngines.map((engine) => [engine, []]))
+    for (let sample = 0; sample < options.samples; sample += 1) {
+      let engines = engineOrder(sample, workloadIndex)
+      if (fixture.category === 'singapore-only') engines = ['singapore']
+      for (const engine of engines) {
+        const output = execFileSync(
+          process.execPath,
+          [
+            '--expose-gc',
+            path.join(benchRoot, 'worker.mjs'),
+            engine,
+            filename,
+            hash,
+            String(options.warmups),
+            options.retention,
+          ],
+          {
+            cwd: packageRoot,
+            encoding: 'utf8',
+            timeout: 120000,
+            maxBuffer: 8 * 1024 * 1024,
+          },
+        )
+        const result = JSON.parse(output)
+        assert.equal(result.correctness, 'passed')
+        assert.equal(result.fixtureSha256, hash)
+        assert(Number.isFinite(result.elapsedMs) && result.elapsedMs >= 0)
+        samples[engine].push(Object.assign({ sample, order: engines.indexOf(engine) }, result))
+      }
+    }
+    const engines = {}
+    for (const [name, values] of Object.entries(samples))
+      if (values.length) {
+        engines[name] = {
+          timeMs: statistics(values.map((value) => value.elapsedMs)),
+          retainedBytes: Object.fromEntries(
+            ['heapUsed', 'external', 'arrayBuffers', 'rss'].map((key) => [
+              key,
+              statistics(values.map((value) => value.retainedBytes[key])),
+            ]),
+          ),
+          samples: values,
+        }
+      }
+    for (const values of Object.values(samples))
+      for (const value of values)
+        assert.equal(samples.singapore[0].checksum, value.checksum, 'shared result checksum')
+    const row = {
+      name: fixture.name,
+      category: fixture.category,
+      fixtureSha256: hash,
+      inputCodeUnits: fixture.initial.length,
+      inputUtf8Bytes: Buffer.byteLength(fixture.initial),
+      operations: fixture.operations.length || 1,
+      setupOperations: fixture.setup.length,
+      primitiveEdits: fixture.operations.reduce((total, operation) => {
+        if (operation.kind === 'batch') return total + operation.edits.length
+        if (operation.kind === 'edit') return total + 1
+        return total
+      }, 0),
+      engines,
+      ratio: engines.vscode ? engines.singapore.timeMs.median / engines.vscode.timeMs.median : null,
+      codemirrorRatio: engines.codemirror
+        ? engines.singapore.timeMs.median / engines.codemirror.timeMs.median
+        : null,
+    }
+    report.workloads.push(row)
+    console.log(
+      `${row.name}: Singapore ${engines.singapore.timeMs.median.toFixed(3)} ms${engines.vscode ? `; VS Code ${engines.vscode.timeMs.median.toFixed(3)} ms; S / VS Code ${row.ratio.toFixed(2)}x; CodeMirror ${engines.codemirror.timeMs.median.toFixed(3)} ms; S / CodeMirror ${row.codemirrorRatio.toFixed(2)}x` : '; separate capability lane'}`,
+    )
+  }
+
   try {
     for (const [workloadIndex, fixture] of fixtures.entries()) {
-      const encoded = JSON.stringify(fixture)
-      const hash = sha256(encoded)
-      const filename = path.join(temporary, fixture.name + '.json')
-      writeFileSync(filename, encoded)
-      const samples = Object.fromEntries(comparisonEngines.map((engine) => [engine, []]))
-      for (let sample = 0; sample < options.samples; sample += 1) {
-        let engines = engineOrder(sample, workloadIndex)
-        if (fixture.category === 'singapore-only') engines = ['singapore']
-        for (const engine of engines) {
-          const output = execFileSync(
-            process.execPath,
-            [
-              '--expose-gc',
-              path.join(benchRoot, 'worker.mjs'),
-              engine,
-              filename,
-              hash,
-              String(options.warmups),
-              options.retention,
-            ],
-            {
-              cwd: packageRoot,
-              encoding: 'utf8',
-              timeout: 120000,
-              maxBuffer: 8 * 1024 * 1024,
-            },
-          )
-          const result = JSON.parse(output)
-          assert.equal(result.correctness, 'passed')
-          assert.equal(result.fixtureSha256, hash)
-          assert(Number.isFinite(result.elapsedMs) && result.elapsedMs >= 0)
-          samples[engine].push(Object.assign({ sample, order: engines.indexOf(engine) }, result))
-        }
-      }
-      const engines = {}
-      for (const [name, values] of Object.entries(samples))
-        if (values.length) {
-          engines[name] = {
-            timeMs: statistics(values.map((value) => value.elapsedMs)),
-            retainedBytes: Object.fromEntries(
-              ['heapUsed', 'external', 'arrayBuffers', 'rss'].map((key) => [
-                key,
-                statistics(values.map((value) => value.retainedBytes[key])),
-              ]),
-            ),
-            samples: values,
-          }
-        }
-      for (const values of Object.values(samples))
-        for (const value of values)
-          assert.equal(samples.singapore[0].checksum, value.checksum, 'shared result checksum')
-      const row = {
-        name: fixture.name,
-        category: fixture.category,
-        fixtureSha256: hash,
-        inputCodeUnits: fixture.initial.length,
-        inputUtf8Bytes: Buffer.byteLength(fixture.initial),
-        operations: fixture.operations.length || 1,
-        setupOperations: fixture.setup.length,
-        primitiveEdits: fixture.operations.reduce((total, operation) => {
-          if (operation.kind === 'batch') return total + operation.edits.length
-          if (operation.kind === 'edit') return total + 1
-          return total
-        }, 0),
-        engines,
-        ratio: engines.vscode
-          ? engines.singapore.timeMs.median / engines.vscode.timeMs.median
-          : null,
-        codemirrorRatio: engines.codemirror
-          ? engines.singapore.timeMs.median / engines.codemirror.timeMs.median
-          : null,
-      }
-      report.workloads.push(row)
-      console.log(
-        `${row.name}: Singapore ${engines.singapore.timeMs.median.toFixed(3)} ms${engines.vscode ? `; VS Code ${engines.vscode.timeMs.median.toFixed(3)} ms; S / VS Code ${row.ratio.toFixed(2)}x; CodeMirror ${engines.codemirror.timeMs.median.toFixed(3)} ms; S / CodeMirror ${row.codemirrorRatio.toFixed(2)}x` : '; separate capability lane'}`,
-      )
+      runFixture(fixture, workloadIndex)
     }
     assert.deepEqual(sourceIdentity(), identity, 'Source or build changed during benchmark')
     // Keep the consumer visible even if all selected workloads are edits.

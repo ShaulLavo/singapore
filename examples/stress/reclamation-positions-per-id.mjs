@@ -66,12 +66,7 @@ function bytesPerId(runs, compacted) {
 if (process.argv[2] === '--sample') {
   console.log(JSON.stringify(sample(Number(process.argv[3]), process.argv[4] === '1')))
 } else {
-  const runs = []
-  for (let round = 0; round < 3; round++) {
-    for (const compacted of [true, false]) {
-      for (const cycles of [20000, 100000]) runs.push(isolated(cycles, compacted))
-    }
-  }
+  const runs = sampleRuns()
   console.log(
     JSON.stringify(
       {
@@ -88,4 +83,14 @@ if (process.argv[2] === '--sample') {
       2,
     ),
   )
+}
+
+function sampleRuns() {
+  const runs = []
+  for (let round = 0; round < 3; round++) {
+    for (const compacted of [true, false]) {
+      runs.push(isolated(20000, compacted), isolated(100000, compacted))
+    }
+  }
+  return runs
 }

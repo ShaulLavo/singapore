@@ -82,13 +82,7 @@ try {
   assert(!interrupted, 'Interrupted')
   browser = await chromium.launch({ headless: true, env: { ...process.env, TMPDIR: directory } })
   assert(!interrupted, 'Interrupted')
-  const samples = []
-  for (const size of sizes) {
-    for (const mode of modes) {
-      if (mode !== 'highlighted') samples.push(await sample(browser, { mode, size }))
-    }
-  }
-  if (modes.includes('highlighted')) samples.push(await sample(browser, { mode: 'highlighted' }))
+  const samples = await collectSamples(browser, sizes, modes)
   await writeFile(
     values.output,
     JSON.stringify(
@@ -110,6 +104,16 @@ try {
   await rm(directory, { recursive: true, force: true })
   process.removeListener('SIGINT', interrupt)
   process.removeListener('SIGTERM', interrupt)
+}
+
+async function collectSamples(browser: Browser, sizes: readonly number[], modes: readonly Mode[]) {
+  const samples = []
+  const sizedModes = modes.filter((mode) => mode !== 'highlighted')
+  for (const size of sizes) {
+    for (const mode of sizedModes) samples.push(await sample(browser, { mode, size }))
+  }
+  if (modes.includes('highlighted')) samples.push(await sample(browser, { mode: 'highlighted' }))
+  return samples
 }
 
 async function asset(route: Route) {

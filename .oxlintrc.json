@@ -12,24 +12,6 @@
     {
       // Legacy max-depth baseline: shrink this list when touching a listed file; never add new files.
       "files": [
-        "examples/stress/input-worker-proof.mjs",
-        "examples/stress/paged.ts",
-        "examples/stress/paired.mjs",
-        "examples/stress/reclamation-positions-per-id.mjs",
-        "examples/stress/runtime-graph.mjs",
-        "examples/stress/src/paged/proof.ts",
-        "packages/collab/test/concurrency.test.ts",
-        "packages/collab/test/ported/fixtures/fugue-max-oracle.ts",
-        "packages/collab/test/ported/yjs-scheduler.test.ts",
-        "packages/collab/test/review-regressions.test.ts",
-        "packages/collaboration/bench/detector.test.ts",
-        "packages/collaboration/bench/profile.test.ts",
-        "packages/collaboration/bench/runtime.browser.test.ts",
-        "packages/collaboration/bench/tail.test.ts",
-        "packages/collaboration/src/merge-review.ts",
-        "packages/collaboration/test/history.test.ts",
-        "packages/collaboration/test/merge-review-simulation.test.ts",
-        "packages/collaboration/test/network.ts",
         "packages/diff/test/diffSyntaxProjection.test.ts",
         "packages/editor/src/editor/documentAnalysis.ts",
         "packages/editor/src/editor/inputSelectionController.ts",
@@ -48,18 +30,11 @@
         "packages/markdown/src/linkRender.ts",
         "packages/markdown/src/replacements.ts",
         "packages/minimap/test/documentSource.test.ts",
-        "packages/textbuffer/bench/identity.mjs",
-        "packages/textbuffer/bench/profile.mjs",
-        "packages/textbuffer/bench/profile.spec.mjs",
-        "packages/textbuffer/bench/run.mjs",
-        "packages/textbuffer/bench/worker.mjs",
         "packages/tree-sitter/src/mergeReview.ts",
         "packages/tree-sitter/src/treeSitter/mergeUnits.ts",
         "packages/tree-sitter/test/cursor-seek.test.ts",
         "packages/tree-sitter/test/range-query-profile.browser.test.ts",
-        "packages/typescript-lsp/src/worker/libraries.ts",
-        "site/scripts/capture-page.ts",
-        "site/tests/manual.browser.ts"
+        "packages/typescript-lsp/src/worker/libraries.ts"
       ],
       "rules": {
         "max-depth": "off"

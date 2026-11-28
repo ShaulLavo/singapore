@@ -104,25 +104,7 @@ export async function verifyRuntimeGraph({
       (['.js', '.mjs'].includes(extname(path)) && !mapped.has(path)),
   )
   if (emitted.length) {
-    const sizes = new Map()
-    for (const path of emitted) sizes.set((await stat(path)).size, [])
-    for (const root of [frozen].concat(roots)) {
-      for (const path of await files(root)) {
-        const real = await realpath(path)
-        if (!allowed(real)) continue
-        const size = (await stat(path)).size
-        if (sizes.has(size)) sizes.get(size).push(path)
-      }
-    }
-    for (const path of emitted) {
-      const hash = await sha256(path)
-      const candidates = sizes.get((await stat(path)).size)
-      let source = null
-      for (const candidate of candidates)
-        if ((await sha256(candidate)) === hash) source ??= candidate
-      assets.push({ file: relative(outDir, path), sha256: hash, source })
-      if (!source) escaped.push(`asset ${relative(outDir, path)}`)
-    }
+    await traceAssets(emitted, [frozen].concat(roots), allowed, outDir, assets, escaped)
   }
   const receiptPackagesUsed = await Promise.all(
     Array.from(
@@ -131,4 +113,25 @@ export async function verifyRuntimeGraph({
     ),
   )
   return { modules, receiptPackagesUsed: receiptPackagesUsed.sort(), assets, escaped }
+}
+
+async function traceAssets(emitted, roots, allowed, outDir, assets, escaped) {
+  const sizes = new Map()
+  for (const path of emitted) sizes.set((await stat(path)).size, [])
+  for (const root of roots) {
+    for (const path of await files(root)) {
+      const real = await realpath(path)
+      if (!allowed(real)) continue
+      const size = (await stat(path)).size
+      if (sizes.has(size)) sizes.get(size).push(path)
+    }
+  }
+  for (const path of emitted) {
+    const hash = await sha256(path)
+    const candidates = sizes.get((await stat(path)).size)
+    let source = null
+    for (const candidate of candidates) if ((await sha256(candidate)) === hash) source ??= candidate
+    assets.push({ file: relative(outDir, path), sha256: hash, source })
+    if (!source) escaped.push(`asset ${relative(outDir, path)}`)
+  }
 }

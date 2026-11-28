@@ -55,8 +55,7 @@ function transfer(
   sessions[0]!.tick(0)
   sessions[0]!.connect('b')
   sessions[1]!.connect('a')
-  for (let tick = 1; tick <= 80; tick++) {
-    for (const session of sessions) session.tick(tick * 30)
+  function deliverQueuedBatches() {
     let batches = 0
     while (queue.length) {
       expect(++batches).toBeLessThan(100_000)
@@ -80,6 +79,11 @@ function transfer(
         transferredRecords += message.payload.records.length
       }
     }
+  }
+
+  for (let tick = 1; tick <= 80; tick++) {
+    for (const session of sessions) session.tick(tick * 30)
+    deliverQueuedBatches()
   }
   return {
     records,
