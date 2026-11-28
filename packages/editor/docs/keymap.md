@@ -46,7 +46,7 @@ hotkeys.setKeymap([
   { keys: 'Mod+B', command: 'sidebar.toggle', context: 'Workspace' },
 ])
 const editor = new Editor(container, {
-  hotkeys,
+  hotkeys: hotkeys.asHosted(),
   hotkeysParent: windowNode,
   keymapContext: { mode: 'full', extension: 'ts' },
 })

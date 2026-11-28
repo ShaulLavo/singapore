@@ -6,6 +6,8 @@ import {
   type BrowserDispatcher,
   type CommandHandler,
   type FocusNode,
+  type HostedBrowserDispatcher,
+  type HostedFocusNode,
   type KeyContextInit,
 } from '@shaulavo/hotkeys'
 import type { EditorAnyCommandId } from './commandCatalog'
@@ -25,7 +27,7 @@ export type EditorKeymapMetadata = {
 }
 
 export type EditorHotkeysHost = {
-  readonly dispatcher: BrowserDispatcher
+  readonly dispatcher: HostedBrowserDispatcher
   readonly node: FocusNode<KeyboardEvent>
 }
 
@@ -43,7 +45,7 @@ type EditorKeymapGroup = {
 
 export class EditorHotkeys {
   readonly host: EditorHotkeysHost
-  readonly #ownDispatcher: boolean
+  readonly #ownedDispatcher: BrowserDispatcher | null = null
   private readonly detach: () => void
   private readonly handlers = new Map<EditorAnyCommandId, () => void>()
   private readonly groups = new Map<Element, EditorKeymapGroup>()
@@ -52,8 +54,8 @@ export class EditorHotkeys {
   constructor(
     private readonly options: {
       readonly target: HTMLElement
-      readonly hotkeys?: BrowserDispatcher
-      readonly parent?: FocusNode<KeyboardEvent>
+      readonly hotkeys?: HostedBrowserDispatcher
+      readonly parent?: HostedFocusNode
       readonly keymap?: EditorKeymapOptions
       readonly readContext: () => KeyContextInit
       readonly commands: readonly EditorAnyCommandId[]
@@ -61,8 +63,8 @@ export class EditorHotkeys {
     },
   ) {
     const dispatcher =
-      options.hotkeys ?? createBrowserDispatcher({ root: options.target.ownerDocument })
-    this.#ownDispatcher = !options.hotkeys
+      options.hotkeys ??
+      (this.#ownedDispatcher = createBrowserDispatcher({ root: options.target.ownerDocument }))
     const node = dispatcher.createNode({ parent: options.parent, readContext: options.readContext })
     this.host = { dispatcher, node }
     this.detach = dispatcher.attachElement(node, options.target)
@@ -92,8 +94,7 @@ export class EditorHotkeys {
     const signature = JSON.stringify(options ?? null)
     if (signature === this.signature) return false
     this.signature = signature
-    if (this.#ownDispatcher)
-      this.host.dispatcher.setKeymap(editorKeymapBindings(options, detectPlatform()))
+    this.#ownedDispatcher?.setKeymap(editorKeymapBindings(options, detectPlatform()))
     return true
   }
 
@@ -145,7 +146,7 @@ export class EditorHotkeys {
     this.host.node.remove()
     for (const remove of this.handlers.values()) remove()
     this.handlers.clear()
-    if (this.#ownDispatcher) this.host.dispatcher.dispose()
+    this.#ownedDispatcher?.dispose()
   }
 }
 

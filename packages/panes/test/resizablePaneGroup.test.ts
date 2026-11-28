@@ -1,5 +1,6 @@
+import { createBrowserDispatcher } from '@shaulavo/hotkeys'
 import { describe, expect, it, vi } from 'vitest'
-import { ResizablePaneGroup, type ResizablePaneLayout } from '../src'
+import { paneHandlePack, ResizablePaneGroup, type ResizablePaneLayout } from '../src'
 
 describe('ResizablePaneGroup', () => {
   it('creates equal default layouts for two and three panes', () => {
@@ -38,6 +39,29 @@ describe('ResizablePaneGroup', () => {
     expect(handle.getAttribute('aria-valuenow')).toBe('55')
     expect(handle.getAttribute('aria-valuemin')).toBe('20')
     expect(handle.getAttribute('aria-valuemax')).toBe('80')
+  })
+
+  it('uses a typed host keymap and leaves the host running when disposed', () => {
+    type Commands = Record<(typeof paneHandlePack)[number]['command'], void>
+    const dispatcher = createBrowserDispatcher<Commands>({
+      root: document,
+      keymap: [{ keys: 'ArrowRight', command: 'panes.resizeSmaller', context: 'Workspace' }],
+    })
+    const parent = dispatcher.createNode({ context: 'Workspace' })
+    const { container, group, handle } = createGroup(['left', 'right'], {
+      hotkeys: dispatcher.asHosted(),
+      hotkeysParent: parent,
+    })
+    try {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+      expect(group.getLayout()).toEqual({ left: 45, right: 55 })
+      group.dispose()
+      expect(dispatcher.hasNode(parent)).toBe(true)
+    } finally {
+      group.dispose()
+      dispatcher.dispose()
+      container.remove()
+    }
   })
 
   it('separates live and committed layout callbacks while dragging', () => {
@@ -101,6 +125,8 @@ describe('ResizablePaneGroup', () => {
 })
 
 type CreateGroupOptions = {
+  readonly hotkeys?: ConstructorParameters<typeof ResizablePaneGroup>[1]['hotkeys']
+  readonly hotkeysParent?: ConstructorParameters<typeof ResizablePaneGroup>[1]['hotkeysParent']
   readonly minSize?: ResizablePaneLayout
   readonly maxSize?: ResizablePaneLayout
   readonly createHandle?: ConstructorParameters<typeof ResizablePaneGroup>[1]['createHandle']
@@ -124,6 +150,8 @@ function createGroup(ids: readonly string[], options: CreateGroupOptions = {}) {
   })
   const group = new ResizablePaneGroup(container, {
     panes,
+    hotkeys: options.hotkeys,
+    hotkeysParent: options.hotkeysParent,
     createHandle: options.createHandle,
     onLayoutChange: options.onLayoutChange,
     onLayoutChanged: options.onLayoutChanged,
