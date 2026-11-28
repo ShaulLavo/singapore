@@ -1,7 +1,8 @@
 import {
   createBrowserDispatcher,
   type BrowserDispatcher,
-  type FocusNode,
+  type HostedBrowserDispatcher,
+  type HostedFocusNode,
   type Binding,
 } from '@shaulavo/hotkeys'
 import './style.css'
@@ -32,8 +33,8 @@ export type ResizablePaneHandleContext = {
 export type ResizablePaneHandleFactory = (context: ResizablePaneHandleContext) => HTMLElement
 
 export type ResizablePaneGroupOptions = {
-  readonly hotkeys?: BrowserDispatcher
-  readonly hotkeysParent?: FocusNode<KeyboardEvent>
+  readonly hotkeys?: HostedBrowserDispatcher
+  readonly hotkeysParent?: HostedFocusNode
   readonly id?: string
   readonly orientation?: ResizablePaneOrientation
   readonly panes: readonly ResizablePane[]
@@ -122,9 +123,9 @@ export class ResizablePaneGroup {
   private readonly disabled: boolean
   private readonly panes: readonly NormalizedPane[]
   private readonly handles: MountedHandle[] = []
-  private readonly hotkeys: BrowserDispatcher
-  private readonly hotkeysParent?: FocusNode<KeyboardEvent>
-  private readonly ownHotkeys: boolean
+  private readonly hotkeys: HostedBrowserDispatcher
+  private readonly hotkeysParent?: HostedFocusNode
+  private readonly ownedHotkeys: BrowserDispatcher | null = null
   private readonly onDocumentPointerMove = (event: PointerEvent): void => {
     this.handleDocumentPointerMove(event)
   }
@@ -139,10 +140,10 @@ export class ResizablePaneGroup {
 
   public constructor(container: HTMLElement, options: ResizablePaneGroupOptions) {
     this.container = container
-    this.hotkeys = options.hotkeys ?? createBrowserDispatcher({ root: container })
+    this.hotkeys =
+      options.hotkeys ??
+      (this.ownedHotkeys = createBrowserDispatcher({ root: container, keymap: paneHandlePack }))
     this.hotkeysParent = options.hotkeysParent
-    this.ownHotkeys = !options.hotkeys
-    if (this.ownHotkeys) this.hotkeys.setKeymap(paneHandlePack)
     this.document = container.ownerDocument
     this.groupId = options.id ?? `editor-pane-group-${nextPaneGroupId++}`
     this.orientation = options.orientation ?? 'horizontal'
@@ -177,7 +178,7 @@ export class ResizablePaneGroup {
     this.uninstallDocumentDragListeners()
     for (const handle of this.handles) disposeHandle(handle)
     this.handles.length = 0
-    if (this.ownHotkeys) this.hotkeys.dispose()
+    this.ownedHotkeys?.dispose()
     for (const pane of this.panes) unmountPane(pane)
     unmountContainer(this.container)
   }

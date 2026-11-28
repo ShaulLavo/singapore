@@ -7,7 +7,7 @@ import { setHighlightRegistry } from '../src/public/testing'
 import { createVisibleEditor } from './factories/visibleEditor'
 
 const editors: Editor[] = []
-const dispatchers: BrowserDispatcher[] = []
+const dispatchers: Pick<BrowserDispatcher, 'dispose'>[] = []
 beforeEach(() => {
   vi.stubGlobal('Highlight', class extends Set<Range> {})
   setHighlightRegistry(new Map())
@@ -53,7 +53,7 @@ test('Markdown shortcuts are opt-in on the simple text path and setKeymap update
   expect(bold).toHaveBeenCalledOnce()
 })
 test('hosted editor contributes live context and commands without installing bindings', () => {
-  const dispatcher = createBrowserDispatcher({
+  const dispatcher = createBrowserDispatcher<{ sidebar: void; selectAll: void }>({
     root: document,
     platform: 'linux',
     keymap: [
@@ -72,7 +72,7 @@ test('hosted editor contributes live context and commands without installing bin
   dispatcher.attachElement(parent, document.body)
   const keymap = vi.spyOn(dispatcher, 'setKeymap')
   const editor = create({
-    hotkeys: dispatcher,
+    hotkeys: dispatcher.asHosted(),
     hotkeysParent: parent,
     keymapContext: { extension: 'md' },
   })

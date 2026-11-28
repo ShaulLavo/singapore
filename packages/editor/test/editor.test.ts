@@ -11,7 +11,7 @@ import type {
 } from '../src/document/operations'
 import { defaultKeyBindings, keyboardEvent } from './factories/keymap'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { detectPlatform, parseHotkey, rawHotkeyToParsedHotkey } from '@shaulavo/hotkeys'
+import { detectPlatform, parseHotkey } from '@shaulavo/hotkeys'
 import { createEditorFindPlugin } from '../../find/src/index.ts'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '../../gutters/src/index.ts'
 import {
@@ -624,10 +624,7 @@ function dispatchDefaultKey(command: EditorCommandId): KeyboardEvent {
   const chord = defaultKeyBindings(platform).find((binding) => binding.command === command)?.keys
   if (!chord) throw new Error(`${command} has no default chord on ${platform}`)
   const events = chord.map((hotkey) => {
-    const parsed =
-      typeof hotkey === 'string'
-        ? parseHotkey(hotkey, platform)
-        : rawHotkeyToParsedHotkey(hotkey, platform)
+    const parsed = parseHotkey(hotkey, platform)
     if (parsed.key === undefined) throw new Error(`${command} has a physical-code chord`)
     const init = {
       altKey: parsed.alt,

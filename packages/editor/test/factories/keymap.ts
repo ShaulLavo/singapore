@@ -1,14 +1,9 @@
-import {
-  compileKeymap,
-  detectPlatform,
-  type KeymapPlatform,
-  type KeymapEntry,
-} from '@shaulavo/hotkeys'
+import { compileKeymap, detectPlatform, type Platform, type KeymapEntry } from '@shaulavo/hotkeys'
 import { baseEditorKeymap, defaultEditorPacks } from '../../src/keymap/presets'
 import { isEditorCommandId } from '../../src/editor/commandCatalog'
 import { editorCommandDeclaration } from '../../src/editor/commandText'
 
-export function defaultKeyBindings(platform: KeymapPlatform = detectPlatform()) {
+export function defaultKeyBindings(platform: Platform = detectPlatform()) {
   const base: readonly KeymapEntry[] = baseEditorKeymap[platform]
   const entries = base.concat(defaultEditorPacks.flatMap((pack) => pack[platform]))
   return compileKeymap(entries, platform).bindings.map((binding) => ({
@@ -20,7 +15,7 @@ export function defaultKeyBindings(platform: KeymapPlatform = detectPlatform()) 
 export function commandCategory(command: string) {
   return isEditorCommandId(command) ? editorCommandDeclaration(command).category : undefined
 }
-export function readonlyCommands(platform: KeymapPlatform): readonly string[] {
+export function readonlyCommands(platform: Platform): readonly string[] {
   return defaultKeyBindings(platform)
     .filter(
       (binding) =>
