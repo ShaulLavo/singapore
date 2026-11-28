@@ -240,13 +240,14 @@ export const NATIVE_FIXTURES = [
   },
   {
     id: 'scss',
-    text: '// 🪐\n$accent: #3b82f6;\n@mixin pill($pad: 8px) {\n  padding: $pad;\n}\n.card {\n  @include pill(12px);\n  color: $accent;\n  &:hover { content: "hi"; }\n}\n',
+    text: '// 🪐\n@use "sass:math" as math;\n$accent: #3b82f6 !default;\n@mixin pill($pad: 8px) {\n  padding: $pad;\n}\n@for $i from 1 to 3 {\n  .col-#{$i} { width: math.div(8px, 2); }\n}\n@for $i from 1 through 3 {\n  .row-#{$i} { margin: $i * 4px; }\n}\n.card {\n  @include pill(12px);\n  a::before { content: "hi"; }\n  color: $accent;\n}\n',
     captures: [
       'comment',
-      'variable.parameter',
+      'variable',
       'keyword',
+      'namespace',
       'function',
-      'string.special.key',
+      'property',
       'attribute',
       'string',
       'number',

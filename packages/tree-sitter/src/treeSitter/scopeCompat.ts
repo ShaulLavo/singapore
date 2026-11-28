@@ -128,6 +128,25 @@ const FALLBACK_SCOPE_INFO: Readonly<
   zig: { rootScope: 'source.zig', scopeSuffix: '.zig' },
 }
 
+const FALLBACK_SCOPE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  scss: {
+    'variable.other.readwrite.scss': 'variable.scss',
+    'variable.other.property.scss': 'support.type.property-name.scss',
+  },
+}
+
+const remapFallbackScope = (languageId: string, scope: string): string => {
+  if (!Object.hasOwn(FALLBACK_SCOPE_OVERRIDES, languageId)) return scope
+  const overrides = FALLBACK_SCOPE_OVERRIDES[languageId]!
+  return Object.hasOwn(overrides, scope) ? overrides[scope]! : scope
+}
+
+const normalizeFallbackScopeResult = (languageId: string, result: ScopeResult): ScopeResult => {
+  if (!Object.hasOwn(FALLBACK_SCOPE_OVERRIDES, languageId)) return result
+  const scopes = Object.freeze(result.scopes.map((scope) => remapFallbackScope(languageId, scope)))
+  return Object.freeze({ ...result, scopes })
+}
+
 type MaskedLine = {
   readonly start: number
   readonly end: number
@@ -678,10 +697,13 @@ const buildSingleLayerFallbackState = (
   if (!tree) throw new Error(`Tree-sitter failed to parse ${input.languageId}`)
   try {
     const scopeInfo = fallbackScopeInfo(input.languageId)
-    const scopeResult = highlightTreeWithFallback(runtime.highlightQuery!, tree, sanitized.text, {
-      rootScope: scopeInfo.rootScope,
-      scopeSuffix: scopeInfo.scopeSuffix,
-    })
+    const scopeResult = normalizeFallbackScopeResult(
+      input.languageId,
+      highlightTreeWithFallback(runtime.highlightQuery!, tree, sanitized.text, {
+        rootScope: scopeInfo.rootScope,
+        scopeSuffix: scopeInfo.scopeSuffix,
+      }),
+    )
     return createFallbackState(input, sanitized, scopeResult)
   } finally {
     tree.delete()
@@ -1002,7 +1024,9 @@ const appendFallbackCaptureSpans = (
     const suffix = capture.languageId
       ? fallbackScopeInfo(capture.languageId).scopeSuffix
       : defaultSuffix
-    const resolved = resolveZedPlusScopes(capture.captureName, suffix)
+    const resolved = resolveZedPlusScopes(capture.captureName, suffix).map((scope) =>
+      capture.languageId ? remapFallbackScope(capture.languageId, scope) : scope,
+    )
     if (resolved.length === 0) continue
     const ids = resolved.map((scope) => internScope(scope, scopes, scopeIds))
     spans.push({

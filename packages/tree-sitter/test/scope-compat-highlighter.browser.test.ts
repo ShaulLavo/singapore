@@ -1073,17 +1073,24 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
 
     const scssSource = [
       '// Theme tokens',
-      '$color: #3b82f6;',
+      '@use "sass:math" as math;',
+      '$color: #3b82f6 !default;',
       '$spacing: 12px;',
       '@mixin pill($pad: 8px) {',
       '  padding: $pad;',
       '}',
+      '@for $i from 1 to 3 {',
+      '  .col-#{$i} { width: math.div(8px, 2); }',
+      '}',
+      '@for $i from 1 through 3 {',
+      '  .row-#{$i} { margin: $i * 4px; }',
+      '}',
       '.card {',
       '  @include pill($spacing);',
       '  color: $color;',
+      '  a::before { content: "ready"; }',
       '  &.active {',
       '    border-color: $color;',
-      '    content: "ready";',
       '  }',
       '}',
       '',
@@ -1110,19 +1117,72 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     )
     expect(distinctColors.size).toBeGreaterThan(2)
 
-    const tokenColorAt = (text: string, tokens: typeof scssTokens, needle: string) => {
-      const start = text.indexOf(needle)
+    const tokenColorAt = (
+      text: string,
+      tokens: typeof scssTokens,
+      needle: string,
+      fromIndex = 0,
+    ) => {
+      const start = text.indexOf(needle, fromIndex)
       expect(start, `needle ${needle}`).toBeGreaterThanOrEqual(0)
       return tokens
         .find((token) => token.start <= start && token.end >= start + needle.length)
         ?.style.color?.toUpperCase()
     }
 
-    for (const needle of ['// Theme tokens', '$color', '@mixin', 'padding', 'color', '"ready"']) {
+    for (const needle of [
+      '// Theme tokens',
+      '@use',
+      '$color',
+      '@mixin',
+      'math.div',
+      'padding',
+      'color',
+      '"ready"',
+    ]) {
       const actual = tokenColorAt(scssSource, scssTokens, needle)
       expect(actual, `scss:${needle}`).toBeDefined()
       expect(actual, `scss:${needle}`).not.toBe(defaultFg)
     }
+
+    // Verify a theme targeting VS Code's exact `variable.scss` scope colors both declarations and
+    // references in standalone `.scss` documents and `<style lang="scss">` injections.
+    const exactScopeTheme: VscodeThemeRegistration = {
+      name: 'scss-exact-scope',
+      type: 'dark',
+      colors: { 'editor.background': '#101010', 'editor.foreground': '#EEEEEE' },
+      tokenColors: [
+        { scope: ['variable.scss'], settings: { foreground: '#FF55AA' } },
+        { scope: ['support.type.property-name.scss'], settings: { foreground: '#55CCFF' } },
+      ],
+    }
+    const exactProvider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: makeRegistry(),
+      theme: 'scss-exact-scope',
+      resolveTheme: async () => exactScopeTheme,
+    })
+    const exactScssText = '$color: #3b82f6;\n.card { color: $color; }\n'
+    const exactBuf = createEditorTextBuffer(exactScssText)
+    const exactAnalysis = createEditorDocumentAnalysis({
+      buffer: exactBuf,
+      documentId: 'exact.scss',
+    })
+    cleanups.push(() => exactAnalysis.dispose())
+    const exactSession = exactAnalysis.borrowHighlighter({
+      provider: exactProvider,
+      languageId: 'scss',
+    })!
+    cleanups.push(() => exactSession.dispose())
+    const exactResult = await exactSession.refresh(exactBuf.getTextSnapshot())
+    const exactTokens = exactResult.tokens.toTokens()
+    expect(tokenColorAt(exactScssText, exactTokens, '$color', 0)).toBe('#FF55AA')
+    expect(
+      tokenColorAt(exactScssText, exactTokens, '$color', exactScssText.indexOf('color:')),
+    ).toBe('#FF55AA')
+    expect(tokenColorAt(exactScssText, exactTokens, 'color', exactScssText.indexOf('.card'))).toBe(
+      '#55CCFF',
+    )
 
     // Verify <style lang="scss"> injection under VS Code themes for Astro, Svelte, and Vue.
     const embeddedSamples = [
@@ -1146,17 +1206,21 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       const buf = createEditorTextBuffer(embedded.text)
       const analysis = createEditorDocumentAnalysis({ buffer: buf, documentId: embedded.file })
       cleanups.push(() => analysis.dispose())
-      const session = analysis.borrowHighlighter({ provider, languageId: embedded.id })!
+      const session = analysis.borrowHighlighter({
+        provider: exactProvider,
+        languageId: embedded.id,
+      })!
       cleanups.push(() => session.dispose())
       const result = await session.refresh(buf.getTextSnapshot())
       const tokens = result.tokens.toTokens()
-      const embeddedFg = result.theme?.foregroundColor?.toUpperCase()
-      const accentColor = tokenColorAt(embedded.text, tokens, '$accent')
-      const propColor = tokenColorAt(embedded.text, tokens, 'color')
-      expect(accentColor, `${embedded.id}:$accent`).toBeDefined()
-      expect(accentColor, `${embedded.id}:$accent`).not.toBe(embeddedFg)
-      expect(propColor, `${embedded.id}:color`).toBeDefined()
-      expect(propColor, `${embedded.id}:color`).not.toBe(embeddedFg)
+      expect(tokenColorAt(embedded.text, tokens, '$accent', 0), `${embedded.id}:decl`).toBe(
+        '#FF55AA',
+      )
+      expect(
+        tokenColorAt(embedded.text, tokens, '$accent', embedded.text.indexOf('color:')),
+        `${embedded.id}:ref`,
+      ).toBe('#FF55AA')
+      expect(tokenColorAt(embedded.text, tokens, 'color', 0), `${embedded.id}:prop`).toBe('#55CCFF')
     }
   })
 })

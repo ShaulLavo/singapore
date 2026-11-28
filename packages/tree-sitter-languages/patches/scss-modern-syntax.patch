@@ -1,0 +1,76 @@
+--- a/grammar.js
++++ b/grammar.js
+@@ -73,9 +73,24 @@
+ 
+     at_rule: ($) => seq($.at_keyword, sep(",", $._query), choice(";", $.block)),
+ 
+-    use_statement: ($) => seq("@use", $._value, ";"),
++    use_statement: ($) =>
++      seq(
++        "@use",
++        $._value,
++        optional(seq("as", choice("*", alias($.identifier, $.namespace_name)))),
++        optional(seq("with", $.parameters)),
++        ";"
++      ),
+ 
+-    forward_statement: ($) => seq("@forward", $._value, ";"),
++    forward_statement: ($) =>
++      seq(
++        "@forward",
++        $._value,
++        optional(seq("as", alias($.identifier, $.namespace_name), "*")),
++        optional(seq(choice("hide", "show"), sep1(",", choice($.variable_identifier, $.identifier)))),
++        optional(seq("with", $.parameters)),
++        ";"
++      ),
+ 
+     apply_statement: ($) => seq("@apply", repeat($._value), ";"),
+ 
+@@ -93,6 +108,7 @@
+     include_statement: ($) =>
+       seq(
+         "@include",
++        optional(seq(alias($.identifier, $.namespace_name), ".")),
+         $.identifier,
+         optional(alias($.include_arguments, $.arguments)),
+         choice($.block, ";")
+@@ -139,7 +155,7 @@
+         alias($.variable_identifier, $.variable),
+         "from",
+         alias($._value, $.from),
+-        "through",
++        choice("through", "to"),
+         alias($._value, $.through),
+         $.block
+       ),
+@@ -277,7 +293,7 @@
+         )
+       ),
+ 
+-    important: ($) => "!important",
++    important: ($) => choice("!important", "!default", "!global", "!optional"),
+ 
+     // Media queries
+ 
+@@ -311,6 +327,7 @@
+           alias($.identifier, $.plain_value),
+           alias($.variable_identifier, $.variable_value),
+           $.plain_value,
++          alias($.namespaced_identifier, $.plain_value),
+           $.color_value,
+           $.integer_value,
+           $.float_value,
+@@ -348,7 +365,11 @@
+ 
+     unit: ($) => token.immediate(/[a-zA-Z%]+/),
+ 
+-    call_expression: ($) => seq(alias($.identifier, $.function_name), $.arguments),
++    call_expression: ($) =>
++      seq(choice(alias($.identifier, $.function_name), alias($.namespaced_identifier, $.function_name)), $.arguments),
++
++    namespaced_identifier: ($) =>
++      token(prec(1, seq(/[a-zA-Z_-][a-zA-Z0-9_-]*/, ".", /[a-zA-Z_-][a-zA-Z0-9_-]*/))),
+ 
+     binary_expression: ($) =>
+       prec.left(

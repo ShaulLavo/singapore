@@ -12,6 +12,7 @@ type NativeGrammarSpec = {
   readonly id: string
   readonly subpath?: string
   readonly patchFile?: string
+  readonly regenerate?: boolean
   readonly licenseFile: string
   readonly queryFiles?: readonly string[]
 }
@@ -54,7 +55,13 @@ const NATIVE_GRAMMARS: readonly NativeGrammarSpec[] = [
     licenseFile: 'LICENSE',
   },
   { id: 'prisma', licenseFile: 'LICENSE', queryFiles: ['queries/highlights.scm'] },
-  { id: 'scss', licenseFile: 'LICENSE', queryFiles: ['queries/highlights.scm'] },
+  {
+    id: 'scss',
+    patchFile: 'patches/scss-modern-syntax.patch',
+    regenerate: true,
+    licenseFile: 'LICENSE',
+    queryFiles: ['queries/highlights.scm'],
+  },
   { id: 'swift', licenseFile: 'LICENSE', queryFiles: ['queries/highlights.scm'] },
   { id: 'typst', licenseFile: 'LICENSE', queryFiles: ['queries/typst/highlights.scm'] },
   {
@@ -190,7 +197,7 @@ const buildOne = async (
 
   const patchSha256 = await applyOptionalPatch(spec, workDir)
   const buildDir = spec.subpath ? resolve(workDir, spec.subpath) : workDir
-  if (!existsSync(resolve(buildDir, 'src/parser.c'))) {
+  if (spec.regenerate || !existsSync(resolve(buildDir, 'src/parser.c'))) {
     runTreeSitter(['generate'], buildDir)
   }
   const wasmPath = resolve(workDir, `tree-sitter-${spec.id}.wasm`)

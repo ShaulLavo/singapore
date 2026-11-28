@@ -636,16 +636,68 @@ browserTest.each([
       expect(result.injections.some((injection) => injection.languageId === 'css')).toBe(false)
       expect(
         result.captures.some(
-          (capture) =>
-            capture.languageId === 'scss' && capture.captureName === 'variable.parameter',
+          (capture) => capture.languageId === 'scss' && capture.captureName === 'variable',
         ),
       ).toBe(true)
       expect(
         result.captures.some(
-          (capture) =>
-            capture.languageId === 'scss' && capture.captureName === 'string.special.key',
+          (capture) => capture.languageId === 'scss' && capture.captureName === 'property',
         ),
       ).toBe(true)
+    } finally {
+      session.dispose()
+      await backend.dispose()
+    }
+  },
+)
+
+browserTest(
+  'captures SCSS pseudo-elements and @for loop bounds accurately without errors',
+  async () => {
+    const backend = new TreeSitterWorkerClient()
+    const text = [
+      '@use "sass:math" as math;',
+      '@for $i from 1 to 3 { .col { width: math.div(8px, 2); } }',
+      '@for $i from 1 through 3 { a::before { content: "ok"; } }',
+      '',
+    ].join('\n')
+    const session = createTreeDocument({
+      documentId: 'modern.scss',
+      languageId: 'scss',
+      languageResolver: registry([]),
+      backend,
+      syntaxMode: 'full',
+      text,
+    })
+    try {
+      const result = await session.run()
+      expect(result.degraded).toBeNull()
+      expect(result.errors).toEqual([])
+      const boundStart = text.indexOf('from 1 through') + 'from '.length
+      const boundCaptures = result.captures
+        .filter(
+          (capture) => capture.startIndex === boundStart && capture.endIndex === boundStart + 1,
+        )
+        .map((capture) => capture.captureName)
+      expect(boundCaptures).toContain('number')
+      expect(boundCaptures).not.toContain('keyword')
+      const anchorStart = text.indexOf('a::before')
+      const anchorCaptures = result.captures
+        .filter(
+          (capture) => capture.startIndex === anchorStart && capture.endIndex === anchorStart + 1,
+        )
+        .map((capture) => capture.captureName)
+      expect(anchorCaptures).toContain('tag')
+      expect(anchorCaptures).not.toContain('attribute')
+      const pseudoStart = text.indexOf('before')
+      const pseudoCaptures = result.captures
+        .filter(
+          (capture) =>
+            capture.startIndex === pseudoStart &&
+            capture.endIndex === pseudoStart + 'before'.length,
+        )
+        .map((capture) => capture.captureName)
+      expect(pseudoCaptures).toContain('attribute')
     } finally {
       session.dispose()
       await backend.dispose()

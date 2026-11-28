@@ -3772,7 +3772,7 @@
     },
     {
       "id": "scss",
-      "parserABI": 13,
+      "parserABI": 15,
       "source": {
         "repository": "https://github.com/serenadeai/tree-sitter-scss",
         "revision": "c478c6868648eff49eb04a4df90d703dc45b312a",
@@ -3784,17 +3784,17 @@
       "files": [
         {
           "file": "./grammars/tree-sitter-scss.wasm",
-          "sha256": "d4a98853ec3d43c3912117430b6f9a6a9ca11fb1849164323f6d4e7665eca56d"
+          "sha256": "7f93a6c448bd86c38f5ddf01fc6ac822902fbc7c70c3bef0e73f7b2529b1c8cb"
         },
         {
           "file": "./queries/scss-highlights.scm",
-          "sha256": "b0addd59fc6c6a01925084f0fdc0e7aa18e02aab3bdbac7f6be66500871406b3"
+          "sha256": "682baf93c367563e2ee1a0fa1991e8435c0501cb0ce5051d1af9e85a856d5139"
         }
       ],
       "queries": [
         {
           "kind": "highlights",
-          "sha256": "b0addd59fc6c6a01925084f0fdc0e7aa18e02aab3bdbac7f6be66500871406b3"
+          "sha256": "682baf93c367563e2ee1a0fa1991e8435c0501cb0ce5051d1af9e85a856d5139"
         },
         {
           "kind": "folds",

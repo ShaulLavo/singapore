@@ -33,26 +33,26 @@
 
 (class_name) @attribute
 (id_name) @attribute
-(namespace_name) @tag
-(property_name) @string.special.key
-(feature_name) @string.special.key
+(namespace_name) @namespace
+(property_name) @property
+(feature_name) @property
 
 (attribute_selector (plain_value) @string)
-(pseudo_element_selector (tag_name) @attribute)
-(pseudo_class_selector (class_name) @attribute)
+(pseudo_element_selector "::" (tag_name) @attribute)
+(pseudo_class_selector ":" (class_name) @attribute)
 (attribute_name) @attribute
 
-((property_name) @variable.parameter
- (#match? @variable.parameter "^--"))
-((plain_value) @variable.parameter
- (#match? @variable.parameter "^--"))
+((property_name) @variable
+ (#match? @variable "^--"))
+((plain_value) @variable
+ (#match? @variable "^--"))
 
-(variable_name) @variable.parameter
-(variable_value) @variable.parameter
-(each_statement (key) @variable.parameter)
-(each_statement (value) @variable.parameter)
-(for_statement (variable) @variable.parameter)
-(argument_name) @variable.parameter
+(variable_name) @variable
+(variable_value) @variable
+(each_statement (key) @variable)
+(each_statement (value) @variable)
+(for_statement (variable) @variable)
+(argument_name) @variable
 
 (function_name) @function
 (mixin_statement (name) @function)
@@ -89,12 +89,20 @@
 ] @keyword
 
 (at_keyword) @keyword
-(to) @keyword
-(from) @keyword
+(keyframe_block (to) @keyword)
+(keyframe_block (from) @keyword)
 (important) @keyword
+(use_statement "as" @keyword)
+(use_statement "with" @keyword)
+(forward_statement "as" @keyword)
+(forward_statement "hide" @keyword)
+(forward_statement "show" @keyword)
+(forward_statement "with" @keyword)
 (else_if_clause "if" @keyword)
 (each_statement "in" @keyword)
-(for_statement "from" @keyword "through" @keyword)
+(for_statement "from" @keyword)
+(for_statement "through" @keyword)
+(for_statement "to" @keyword)
 
 (string_value) @string
 (color_value) @constant
