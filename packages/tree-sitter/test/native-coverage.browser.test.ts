@@ -669,6 +669,12 @@ browserTest(
       '@while $n > 0 and not $done { $n: $n - 1; }',
       '@for $i from 1 to 3 { .col { width: math.div(8px, 2); } }',
       '@for $i from 1 through 3 { a::before { content: "ok"; } }',
+      '.card-#{$name} {',
+      '  --sizes: [sm md];',
+      '  --tone: #{$name};',
+      '  content: "#{$name}";',
+      '  color: blue;',
+      '}',
       '.card {',
       '  @extend %base !optional;',
       '  color: blue;',
@@ -694,6 +700,8 @@ browserTest(
       '  content: url(data:image/svg+xml,%3Csvg%3E);',
       '  list-style-image: url(images/foo.svg);',
       '  background-image: url(image.min.svg);',
+      '  --semi-space-url: url(/assets/icon.svg; );',
+      '  --hex-escape-url: url(\\69 con.svg);',
       '  --data-space: url(data:image/png;base64,AAAA );',
       '  animation: url-spinner 1s;',
       '  --encoded: url-encode("abc");',
@@ -770,6 +778,27 @@ browserTest(
       const literalUrlStart = text.indexOf('url(/assets/icon.svg)') + 'url('.length
       expect(capturesAt(literalUrlStart, '/assets/icon.svg'.length)).toContain('string.special')
 
+      const semiSpaceUrlStart = text.indexOf('url(/assets/icon.svg; )') + 'url('.length
+      expect(capturesAt(semiSpaceUrlStart, '/assets/icon.svg;'.length)).toContain('string.special')
+
+      const hexEscapeUrlStart = text.indexOf('url(\\69 con.svg)') + 'url('.length
+      expect(capturesAt(hexEscapeUrlStart, '\\69 con.svg'.length)).toContain('string.special')
+
+      const interpAssetStart = text.indexOf('url(#{$asset}/icon.svg)') + 'url(#{'.length
+      expect(capturesAt(interpAssetStart, '$asset'.length)).toContain('variable')
+
+      const interpRuleStart = text.indexOf('.card-#{$name}')
+      expect(capturesAt(interpRuleStart + '.card-#{'.length, '$name'.length)).toContain('variable')
+      expect(
+        capturesAt(text.indexOf('#{$name};', interpRuleStart) + '#{'.length, '$name'.length),
+      ).toContain('variable')
+      expect(
+        capturesAt(text.indexOf('"#{$name}"', interpRuleStart) + '"#{'.length, '$name'.length),
+      ).toContain('variable')
+      expect(capturesAt(text.indexOf('color: blue;', interpRuleStart), 'color'.length)).toContain(
+        'property',
+      )
+
       const dataSpaceUrlStart = text.indexOf('url(data:image/png;base64,AAAA )') + 'url('.length
       expect(capturesAt(dataSpaceUrlStart, 'data:image/png;base64,AAAA'.length)).toContain(
         'string.special',
@@ -813,7 +842,7 @@ browserTest(
       const hiddenVarStart = text.indexOf('hide $accent') + 'hide '.length
       expect(capturesAt(hiddenVarStart, '$accent'.length)).toContain('variable')
 
-      const cardColorStart = text.indexOf('color: blue;')
+      const cardColorStart = text.indexOf('color: blue;', text.indexOf('.card {'))
       expect(capturesAt(cardColorStart, 'color'.length)).toContain('property')
 
       const panelColorStart = text.indexOf('color: green;')

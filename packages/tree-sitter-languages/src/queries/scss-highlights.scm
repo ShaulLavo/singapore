@@ -57,6 +57,7 @@
 (argument_name) @variable
 
 (module_access) @punctuation.special
+(interpolation "#{" @punctuation.special "}" @punctuation.special)
 
 (function_name) @function.builtin
 (url_value) @string.special

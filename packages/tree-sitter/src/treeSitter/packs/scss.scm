@@ -134,7 +134,7 @@
 (feature_name) @support.type.property-name.media.css
 (keyword_query) @support.constant.media.css
 
-; Variables & module access
+; Variables, interpolation & module access
 (variable_name) @variable.scss
 (variable_value) @variable.scss
 (variable_identifier) @variable.scss
@@ -144,6 +144,12 @@
 (each_statement (value) @variable.scss)
 (for_statement (variable) @variable.scss)
 (module_access) @punctuation.access.module.scss
+((interpolation) @variable.interpolation.scss
+ (#set! priority "25"))
+((interpolation "#{" @punctuation.definition.interpolation.begin.bracket.curly.scss)
+ (#set! priority "30"))
+((interpolation "}" @punctuation.definition.interpolation.end.bracket.curly.scss)
+ (#set! priority "30"))
 
 ; Declarations, properties, maps, flags
 (declaration (property_name) @support.type.property-name.css)

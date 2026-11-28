@@ -1160,6 +1160,18 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       tokenColors: [
         { scope: ['variable.scss'], settings: { foreground: '#FFAA00' } },
         { scope: ['source.css.scss variable.scss'], settings: { foreground: '#FF55AA' } },
+        {
+          scope: ['source.css.scss variable.interpolation.scss variable.scss'],
+          settings: { foreground: '#EE66DD' },
+        },
+        {
+          scope: ['punctuation.definition.interpolation.begin.bracket.curly.scss'],
+          settings: { foreground: '#FF8844' },
+        },
+        {
+          scope: ['punctuation.definition.interpolation.end.bracket.curly.scss'],
+          settings: { foreground: '#FF8844' },
+        },
         { scope: ['entity.other.attribute-name.class.css'], settings: { foreground: '#FF9933' } },
         { scope: ['entity.other.attribute-name.id.css'], settings: { foreground: '#44EEBB' } },
         { scope: ['punctuation.access.module.scss'], settings: { foreground: '#AAFF44' } },
@@ -1185,6 +1197,12 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       '$color: #3b82f6;',
       '@mixin pill($pad: 8px) { padding: $pad; }',
       '@if $x and not $y { #hero { opacity: 1; } }',
+      '.card-#{$name} {',
+      '  --sizes: [sm md];',
+      '  --tone: #{$name};',
+      '  content: "#{$name}";',
+      '  color: red;',
+      '}',
       '.card {',
       '  @extend %base !optional;',
       '  @include pill(12px);',
@@ -1194,6 +1212,9 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       '  width: math.div(8px, 2);',
       '  background: url(icons/star.svg);',
       '  background-image: uRl(/a.svg);',
+      '  --semi-url: url(/assets/icon.svg; );',
+      '  --hex-url: url(\\69 con.svg);',
+      '  --interp-url: url(#{$asset}/icon.svg);',
       '  content: url(data:image/png;base64,AAAA );',
       '  animation: url-spinner 1s;',
       '  --encoded: url-encode("abc");',
@@ -1227,7 +1248,7 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(tokenColorAt(exactScssText, exactTokens, '$accent', reassignIdx)).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, '$color', 0)).toBe('#FF55AA')
     expect(
-      tokenColorAt(exactScssText, exactTokens, '$color', exactScssText.indexOf('color:')),
+      tokenColorAt(exactScssText, exactTokens, '$color', exactScssText.indexOf('color: $color')),
     ).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, 'and', exactScssText.indexOf('@if'))).toBe(
       '#FF6666',
@@ -1238,7 +1259,20 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(tokenColorAt(exactScssText, exactTokens, 'hero', exactScssText.indexOf('#hero'))).toBe(
       '#44EEBB',
     )
-    expect(tokenColorAt(exactScssText, exactTokens, 'card', exactScssText.indexOf('.card'))).toBe(
+    const interpCardIdx = exactScssText.indexOf('.card-#{$name}')
+    expect(tokenColorAt(exactScssText, exactTokens, 'card-', interpCardIdx)).toBe('#FF9933')
+    expect(tokenColorAt(exactScssText, exactTokens, '#{', interpCardIdx)).toBe('#FF8844')
+    expect(tokenColorAt(exactScssText, exactTokens, '$name', interpCardIdx)).toBe('#EE66DD')
+    expect(tokenColorAt(exactScssText, exactTokens, '}', interpCardIdx)).toBe('#FF8844')
+    const toneIdx = exactScssText.indexOf('--tone: #{$name};')
+    expect(tokenColorAt(exactScssText, exactTokens, '--tone', toneIdx)).toBe('#FF55AA')
+    expect(tokenColorAt(exactScssText, exactTokens, '#{', toneIdx)).toBe('#FF8844')
+    expect(tokenColorAt(exactScssText, exactTokens, '$name', toneIdx)).toBe('#EE66DD')
+    const contentInterpIdx = exactScssText.indexOf('content: "#{$name}";')
+    expect(tokenColorAt(exactScssText, exactTokens, '#{', contentInterpIdx)).toBe('#FF8844')
+    expect(tokenColorAt(exactScssText, exactTokens, '$name', contentInterpIdx)).toBe('#EE66DD')
+    expect(tokenColorAt(exactScssText, exactTokens, 'color', contentInterpIdx)).toBe('#55CCFF')
+    expect(tokenColorAt(exactScssText, exactTokens, 'card', exactScssText.indexOf('.card {'))).toBe(
       '#FF9933',
     )
     expect(tokenColorAt(exactScssText, exactTokens, '// quiet comment', 0)).toBe('#8899AA')
@@ -1261,6 +1295,15 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     const mixedUrlIdx = exactScssText.indexOf('uRl(/a.svg)')
     expect(tokenColorAt(exactScssText, exactTokens, 'uRl', mixedUrlIdx)).toBe('#33DDAA')
     expect(tokenColorAt(exactScssText, exactTokens, '/a.svg', mixedUrlIdx)).toBe('#DDBB44')
+    const semiUrlIdx = exactScssText.indexOf('url(/assets/icon.svg; )')
+    expect(tokenColorAt(exactScssText, exactTokens, '/assets/icon.svg;', semiUrlIdx)).toBe(
+      '#DDBB44',
+    )
+    const hexUrlIdx = exactScssText.indexOf('url(\\69 con.svg)')
+    expect(tokenColorAt(exactScssText, exactTokens, '\\69 con.svg', hexUrlIdx)).toBe('#DDBB44')
+    const interpUrlIdx = exactScssText.indexOf('url(#{$asset}/icon.svg)')
+    expect(tokenColorAt(exactScssText, exactTokens, '$asset', interpUrlIdx)).toBe('#EE66DD')
+    expect(tokenColorAt(exactScssText, exactTokens, '/icon.svg', interpUrlIdx)).toBe('#DDBB44')
     const dataSpaceIdx = exactScssText.indexOf('url(data:image/png;base64,AAAA )')
     expect(
       tokenColorAt(exactScssText, exactTokens, 'data:image/png;base64,AAAA', dataSpaceIdx),
@@ -1283,9 +1326,9 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(tokenColorAt(exactScssText, exactTokens, 'design-tokens', modVarIdx)).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, '.', modVarIdx)).toBe('#AAFF44')
     expect(tokenColorAt(exactScssText, exactTokens, '$accent', modVarIdx)).toBe('#FF55AA')
-    expect(tokenColorAt(exactScssText, exactTokens, 'color', exactScssText.indexOf('.card'))).toBe(
-      '#55CCFF',
-    )
+    expect(
+      tokenColorAt(exactScssText, exactTokens, 'color', exactScssText.indexOf('.card {')),
+    ).toBe('#55CCFF')
 
     // Deleting the closing `)` of a literal `url(...)` must keep following rules highlighted.
     const urlRecoveryInitial =

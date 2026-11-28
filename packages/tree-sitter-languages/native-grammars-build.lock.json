@@ -163,12 +163,12 @@
       "repository": "https://github.com/serenadeai/tree-sitter-scss",
       "revision": "c478c6868648eff49eb04a4df90d703dc45b312a",
       "archiveSha256": "d2178b5ba07e1fea9be0dd2d2c4c083805cc19678362e619144505e14f61dfa2",
-      "parserSha256": "e5b500c4fd6b44c88293cfff745bae65cd805f87e3ddeffeb04696b908de2ea5",
-      "patchSha256": "bfe82e20e37535d0c36c9ce7e351c0fba1f9aa13974e18b16e1a9c794744cfdd",
+      "parserSha256": "9ea902f008faa52f0322af33ee7fb116a2e604560a200ce055406e1f3734212b",
+      "patchSha256": "86fdbfdbb6f1273a508715855752814e33e9c0dc3f095bd72b5927eefbbe0850",
       "parserABI": 15,
       "compiler": "wasi-sdk 34; tree-sitter 0.27.0",
       "cliVersion": "tree-sitter 0.27.0",
-      "wasmSha256": "15d0024fae91954afdbfc3da65a0a48419cfa7612deb72d65b32480a66c61385",
+      "wasmSha256": "4b4033244c7763afe4fe9926d840bdf029e8a12d3d3eda1bf4267cebb37bb603",
       "licenseSha256": "ad64f38da1571e9042cef6bea8f4232c2761c2f52ae93cbada9ae7aeaeeafa74"
     },
     {
