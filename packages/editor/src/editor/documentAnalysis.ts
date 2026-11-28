@@ -1621,13 +1621,20 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       this.resultOrigins.delete(previous.result)
     }
     for (const list of this.contributors.values()) {
-      for (const contributor of list) {
-        if (contributor.result !== result && rangeKey(contributor.range) === cacheKey) {
-          this.resultOrigins.delete(contributor.result)
-        }
-      }
+      this.discardContributorOrigins(list, cacheKey, result)
     }
     this.ranges.set(cacheKey, { point, generation: this.generation, range, result })
+  }
+
+  private discardContributorOrigins(
+    contributors: readonly RetainedRangeContributor[],
+    cacheKey: string,
+    result: EditorSyntaxResult,
+  ): void {
+    for (const contributor of contributors) {
+      if (contributor.result === result || rangeKey(contributor.range) !== cacheKey) continue
+      this.resultOrigins.delete(contributor.result)
+    }
   }
 
   override changed(read: DocumentRead): void {

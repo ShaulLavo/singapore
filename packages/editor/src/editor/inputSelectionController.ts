@@ -4756,19 +4756,26 @@ async function readClipboardItems(
   const values = new Map<string, string>()
   const files: File[] = []
   const FileCtor = window.File ?? globalThis.File
-  for (const item of items) {
-    for (const rawType of item.types) {
-      const blob = await item.getType(rawType)
-      const type = rawType.startsWith('web ') ? rawType.slice(4) : rawType
-      const isText = type.startsWith('text/') || type === CLIPBOARD_METADATA_TYPE
-      if (isText && !values.has(type)) values.set(type, await readClipboardTextBlob(blob))
-      if (!isText && typeof FileCtor === 'function') {
-        files.push(new FileCtor([blob], clipboardFilenameForType(type), { type }))
-      }
-    }
-  }
+  for (const item of items) await readClipboardItem(item, values, files, FileCtor)
   if (values.size === 0 && files.length === 0) return null
   return createClipboardDataTransfer(window, values, files)
+}
+
+async function readClipboardItem(
+  item: ClipboardItem,
+  values: Map<string, string>,
+  files: File[],
+  FileCtor: typeof File,
+): Promise<void> {
+  for (const rawType of item.types) {
+    const blob = await item.getType(rawType)
+    const type = rawType.startsWith('web ') ? rawType.slice(4) : rawType
+    const isText = type.startsWith('text/') || type === CLIPBOARD_METADATA_TYPE
+    if (isText && !values.has(type)) values.set(type, await readClipboardTextBlob(blob))
+    if (!isText && typeof FileCtor === 'function') {
+      files.push(new FileCtor([blob], clipboardFilenameForType(type), { type }))
+    }
+  }
 }
 
 function clipboardFilenameForType(type: string): string {

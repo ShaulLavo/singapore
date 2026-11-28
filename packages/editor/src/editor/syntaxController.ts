@@ -5522,26 +5522,7 @@ const projectRangesThroughEdits = (
       ? edits
       : edits.toSorted((left, right) => right.from - left.from || right.to - left.to)
   for (const edit of ordered) {
-    const delta = edit.text.length - (edit.to - edit.from)
-    const next: EditorSyntaxRange[] = []
-    for (const range of current) {
-      if (range.endIndex < edit.from) {
-        next.push(range)
-        continue
-      }
-      if (range.startIndex > edit.to) {
-        next.push({
-          startIndex: range.startIndex + delta,
-          endIndex: range.endIndex + delta,
-        })
-        continue
-      }
-      const startIndex = range.startIndex <= edit.from ? range.startIndex : edit.from
-      const endIndex =
-        range.endIndex >= edit.to ? range.endIndex + delta : edit.from + edit.text.length
-      if (endIndex > startIndex) next.push({ startIndex, endIndex })
-    }
-    current = next
+    current = projectRangesThroughEdit(current, edit)
     if (current.length === 0) return []
   }
   const clamped: EditorSyntaxRange[] = []
@@ -5551,4 +5532,27 @@ const projectRangesThroughEdits = (
     if (endIndex > startIndex) clamped.push({ startIndex, endIndex })
   }
   return mergeSyntaxRanges(clamped)
+}
+
+function projectRangesThroughEdit(
+  ranges: readonly EditorSyntaxRange[],
+  edit: TextEdit,
+): readonly EditorSyntaxRange[] {
+  const delta = edit.text.length - (edit.to - edit.from)
+  const next: EditorSyntaxRange[] = []
+  for (const range of ranges) {
+    if (range.endIndex < edit.from) {
+      next.push(range)
+      continue
+    }
+    if (range.startIndex > edit.to) {
+      next.push({ startIndex: range.startIndex + delta, endIndex: range.endIndex + delta })
+      continue
+    }
+    const startIndex = range.startIndex <= edit.from ? range.startIndex : edit.from
+    const endIndex =
+      range.endIndex >= edit.to ? range.endIndex + delta : edit.from + edit.text.length
+    if (endIndex > startIndex) next.push({ startIndex, endIndex })
+  }
+  return next
 }

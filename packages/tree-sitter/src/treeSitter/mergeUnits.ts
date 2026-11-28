@@ -1,4 +1,4 @@
-import type { Node, Query, QueryMatch } from 'web-tree-sitter'
+import type { Node, Query, QueryMatch, TreeCursor } from 'web-tree-sitter'
 import type { TreeSitterMergeUnit, TreeSitterSyntaxRange } from './types'
 import type { TextReadSnapshot } from '@singapore-editor/core/document'
 
@@ -152,25 +152,29 @@ function parentEligibility(parent: Node, query: Query, context: MergeUnitQueryCo
 
 function nodeContentKey(node: Node, cancelled?: () => boolean): string | undefined {
   const cursor = node.walk()
-  const parts: string[] = []
-  let depth = 0
   try {
-    for (;;) {
-      if (cancelled?.()) return undefined
-      parts.push(cursor.nodeType)
-      if (cursor.gotoFirstChild()) {
-        depth++
-        continue
-      }
-      parts.push(cursor.currentNode.text)
-      while (depth > 0 && !cursor.gotoNextSibling() && cursor.gotoParent()) {
-        depth--
-        parts.push(')')
-      }
-      if (depth === 0) return JSON.stringify(parts)
-    }
+    return cursorContentKey(cursor, cancelled)
   } finally {
     cursor.delete()
+  }
+}
+
+function cursorContentKey(cursor: TreeCursor, cancelled?: () => boolean): string | undefined {
+  const parts: string[] = []
+  let depth = 0
+  for (;;) {
+    if (cancelled?.()) return undefined
+    parts.push(cursor.nodeType)
+    if (cursor.gotoFirstChild()) {
+      depth++
+      continue
+    }
+    parts.push(cursor.currentNode.text)
+    while (depth > 0 && !cursor.gotoNextSibling() && cursor.gotoParent()) {
+      depth--
+      parts.push(')')
+    }
+    if (depth === 0) return JSON.stringify(parts)
   }
 }
 
@@ -210,22 +214,30 @@ function subtreeHasErrors(
   cancelled?: () => boolean,
 ): boolean {
   const cursor = root.walk()
-  let depth = 0
   try {
-    for (;;) {
-      if (cancelled?.()) return false
-      const node = cursor.currentNode
-      const intersects = node.endIndex >= range.startIndex && node.startIndex <= range.endIndex
-      if (intersects && (node.isError || node.isMissing)) return true
-      if (intersects && node.hasError && cursor.gotoFirstChild()) {
-        depth++
-        continue
-      }
-      while (depth > 0 && !cursor.gotoNextSibling() && cursor.gotoParent()) depth--
-      if (depth === 0) return false
-    }
+    return cursorHasErrors(cursor, range, cancelled)
   } finally {
     cursor.delete()
+  }
+}
+
+function cursorHasErrors(
+  cursor: TreeCursor,
+  range: TreeSitterSyntaxRange,
+  cancelled?: () => boolean,
+): boolean {
+  let depth = 0
+  for (;;) {
+    if (cancelled?.()) return false
+    const node = cursor.currentNode
+    const intersects = node.endIndex >= range.startIndex && node.startIndex <= range.endIndex
+    if (intersects && (node.isError || node.isMissing)) return true
+    if (intersects && node.hasError && cursor.gotoFirstChild()) {
+      depth++
+      continue
+    }
+    while (depth > 0 && !cursor.gotoNextSibling() && cursor.gotoParent()) depth--
+    if (depth === 0) return false
   }
 }
 
