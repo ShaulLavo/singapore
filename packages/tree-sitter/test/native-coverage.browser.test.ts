@@ -390,6 +390,7 @@ browserTest.each(NATIVE_FIXTURES)(
       const injected: Readonly<Record<string, readonly string[]>> = {
         astro: ['typescript'],
         svelte: ['typescript', 'css'],
+        vue: ['typescript', 'css'],
       }
       expect(new Set(loads)).toEqual(new Set([fixture.id].concat(injected[fixture.id] ?? [])))
       fresh.dispose()

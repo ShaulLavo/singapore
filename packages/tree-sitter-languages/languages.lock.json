@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "ce3e7567645649afa34270e36022058800b82abe3467f76b10de52772698803f",
+  "manifestHash": "f7716d0a1a67f90dd3323339517868d140502570cee8819b25deef90f9a56786",
   "languages": [
     {
       "id": "javascript",
@@ -2251,6 +2251,1694 @@
         {
           "kind": "highlights",
           "sha256": "06ba316985eb29acc4f429654dc76479ac2089ac88fc691fa59dc2b5384de445"
+        }
+      ]
+    },
+    {
+      "id": "bibtex",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/latex-lsp/tree-sitter-bibtex",
+        "revision": "8d04ed27b3bc7929f14b7df9236797dab9f3fa66",
+        "queryRevision": "8d04ed27b3bc7929f14b7df9236797dab9f3fa66",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-bibtex.wasm",
+          "sha256": "9eefbfc6216f81bf2cfdbfd3d34b76df188ac5c63c1d788bfb5e41297d3c72ec"
+        },
+        {
+          "file": "./queries/bibtex-highlights.scm",
+          "sha256": "85314f40acc630a2a6925b9ef590738b5f7b53f05488bef064e2a5e3645a2678"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "85314f40acc630a2a6925b9ef590738b5f7b53f05488bef064e2a5e3645a2678"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "clojure",
+      "parserABI": 14,
+      "source": {
+        "repository": "https://github.com/sogaiu/tree-sitter-clojure",
+        "revision": "56a4c9de7940d18bad086cce0815544e0ac2b7f6",
+        "queryRevision": "56a4c9de7940d18bad086cce0815544e0ac2b7f6",
+        "license": "CC0-1.0",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-clojure.wasm",
+          "sha256": "551e8ee48375e9ca55f6243e351d99c0c0f5016f2fe321045b022918291c81e2"
+        },
+        {
+          "file": "./queries/clojure-highlights.scm",
+          "sha256": "424b3b60f43cbb008c8d87730845855e0c1dde657f1a6f2e1408caf4f16914de"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "424b3b60f43cbb008c8d87730845855e0c1dde657f1a6f2e1408caf4f16914de"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "dart",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/UserNobody14/tree-sitter-dart",
+        "revision": "0038280b774b65c1b89ba7fec50624d8baed9fe1",
+        "queryRevision": "0038280b774b65c1b89ba7fec50624d8baed9fe1",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-dart.wasm",
+          "sha256": "8b032514cf8faf5c9b7902ca2b085cb28f249aa0a568a482be4c60f2ea36f750"
+        },
+        {
+          "file": "./queries/dart-highlights.scm",
+          "sha256": "c1cc04f31815351d948fe37c332827135f32dd281fb18e048571518d7bcaa780"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "f4dcdc419328a6e65b6a634154c18495b1d3fc15f1e2df0f910769ecf68df233"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "diff",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/the-mikedavis/tree-sitter-diff",
+        "revision": "ada384ac7bfc1307f32de474620120add29998fb",
+        "queryRevision": "ada384ac7bfc1307f32de474620120add29998fb",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-diff.wasm",
+          "sha256": "2706c7f234c8563212903830370df38aa341159f125e312acf3a816e38579419"
+        },
+        {
+          "file": "./queries/diff-highlights.scm",
+          "sha256": "4fd2d4517c18b406d4080c47080f096936e4af27e722256c0f03ab591a8520f5"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "fe0bb25af282950f7d0a7e4d0aa0ddef967a2cc7e44eedee594253e8575c99f5"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "dockerfile",
+      "parserABI": 14,
+      "source": {
+        "repository": "https://github.com/camdencheek/tree-sitter-dockerfile",
+        "revision": "971acdd908568b4531b0ba28a445bf0bb720aba5",
+        "queryRevision": "971acdd908568b4531b0ba28a445bf0bb720aba5",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-dockerfile.wasm",
+          "sha256": "9685e52a853a291a29e49c1e00dd12abdc8c4d8ff785a430377b44c8a2c99202"
+        },
+        {
+          "file": "./queries/dockerfile-highlights.scm",
+          "sha256": "665444fb7c8099602c78f9563525dedc23bb227fb0a6323820eb10be2592b318"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "665444fb7c8099602c78f9563525dedc23bb227fb0a6323820eb10be2592b318"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "elixir",
+      "parserABI": 14,
+      "source": {
+        "package": "tree-sitter-elixir",
+        "version": "0.3.5",
+        "repository": {
+          "url": "git+https://github.com/elixir-lang/tree-sitter-elixir.git",
+          "type": "git"
+        },
+        "license": "Apache-2.0",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "e2d9e6e0e76b0c436fa48a0b8c32a031d0cbdf49",
+        "queryRevision": "e2d9e6e0e76b0c436fa48a0b8c32a031d0cbdf49",
+        "integrity": "sha512-xozQMvYK0aSolcQZAx2d84Xe/YMWFuRPYFlLVxO01bM2GITh5jyiIp0TqPCQa8754UzRAI7A83hZmfiYub5TZQ==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-elixir/-/tree-sitter-elixir-0.3.5.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "930a986debc8b83772bab3475e363c5fdae66d540962696327839d32cef0885b"
+        },
+        {
+          "file": "package.json",
+          "sha256": "a210dcc0ffd0bf4496a797c50c30e88f74b81d8f8dad616c0c3411f02a723d77"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "320c4af03d6d34085c744ac9923d9b963848bd639a97c5f04401472931b059c4"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "34d6d28dba5c089e3cf9c760a0f6d94026b4e25b74ec936d58d6767a9daf061a"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "d1c2000b477e873e44e485f55809e3af7e2bfce83fa4d58cfa3a9f83660e7d79"
+        },
+        {
+          "file": "src/scanner.c",
+          "sha256": "2d49d8974f7fdf0d38bdb7ed792f7a60aa87dd087b0c0bb469cd5b138b08ba57"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "4ff743903dc46f5db6aa54f31c6b4d160a8a9779e5b2ab1ee59ae7ebcd850ea1"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-elixir/tree-sitter-elixir.wasm",
+          "sha256": "ed99093c548c12d43f7e337fd3440e9e2daa2ec671a5e29aadb6c6dcb2232a62"
+        },
+        {
+          "file": "tree-sitter-elixir/queries/highlights.scm",
+          "sha256": "5ee9952a99ce2f0c3dcdf4478daf38f259dd8df4e7f9a892e9f1c03ccdf61ea6"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "3fb75085f801c678c62983194a5d0eb9bc659846a67503d7d2862601e0b0b1e8"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "fsharp",
+      "parserABI": 15,
+      "source": {
+        "package": "tree-sitter-fsharp",
+        "version": "0.3.13",
+        "repository": {
+          "url": "git+https://github.com/ionide/tree-sitter-fsharp.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "12ed86cfef3ed8c7106a6e599dafe5de911d01b3",
+        "queryRevision": "12ed86cfef3ed8c7106a6e599dafe5de911d01b3",
+        "integrity": "sha512-7vE64bv6a5JrUAiUuioju3GruePM1Yy2NRumrG5BRecNTVZV8hX+istxHDneyyGBqqrD+dbJg4IoxZS+NXBkWA==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-fsharp/-/tree-sitter-fsharp-0.3.13.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "common/scanner.h",
+          "sha256": "aa01f3680c006adc2df08fe16c5c015f746204595daea3e5bf8b0fb070054e4c"
+        },
+        {
+          "file": "package.json",
+          "sha256": "475448ff48e2412c095a614757effa5f46c121b59e1b690228c6f9b222007232"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-fsharp/tree-sitter-fsharp.wasm",
+          "sha256": "31e2c3fbe50f124ca1b56cf9ce6ae2313a44f34aca1be74b1aa659aed4b44f4c"
+        },
+        {
+          "file": "tree-sitter-fsharp/queries/highlights.scm",
+          "sha256": "82560cc6a106e0d5323b4515bac7d070a3fa719a94f8678828f2e04e149adb34"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "3c3f00c84774e0fc84ce46fcf6e5759cd909a843390f9806f808291781a5777b"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "gleam",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/gleam-lang/tree-sitter-gleam",
+        "revision": "fa6d0d94804f1b342e175865a3dbeb316ee5115e",
+        "queryRevision": "fa6d0d94804f1b342e175865a3dbeb316ee5115e",
+        "license": "Apache-2.0",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-gleam.wasm",
+          "sha256": "2ae27f33e8160ea9ec5506b2d5aa479f76428399237a67ebdd11af592d77372a"
+        },
+        {
+          "file": "./queries/gleam-highlights.scm",
+          "sha256": "be671bfd3aafbb41e11494ada2e96d6d97b8bb498783dfdaa3fd65cec1ab5aaa"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "d30bdfb9e97efa9c48c617a809809d3bd6f937e0e1220030b5f8607b7841602e"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "graphql",
+      "parserABI": 13,
+      "source": {
+        "repository": "https://github.com/bkegley/tree-sitter-graphql",
+        "revision": "5e66e961eee421786bdda8495ed1db045e06b5fe",
+        "queryRevision": "5e66e961eee421786bdda8495ed1db045e06b5fe",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-graphql.wasm",
+          "sha256": "bf35af571832782393b576da71d06081f5b807e26bd2d3daf87b06109183c004"
+        },
+        {
+          "file": "./queries/graphql-highlights.scm",
+          "sha256": "439c35df9b072a9eeb7c2a284c0c27943b8273dbe100ed51c754bfb38e316067"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "d10ba2efa69e5a9a836fb4fdf47c5325b421b8809b214ff46f8438db59b40411"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "haskell",
+      "parserABI": 14,
+      "source": {
+        "package": "tree-sitter-haskell",
+        "version": "0.23.1",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter/tree-sitter-haskell.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "c30d812bc90827f1a54106a25bc9a6307f5cdcec",
+        "queryRevision": "c30d812bc90827f1a54106a25bc9a6307f5cdcec",
+        "integrity": "sha512-qG4CYhejveu9DLMLEGBz/n9/TTeGSFLC6wniwOgG6m8/v7Dng8qR0ob0EVG7+XH+9WiOxohpGA23EhceWuxY4w==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-haskell/-/tree-sitter-haskell-0.23.1.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "a8bd15e99d2e276685ab2f41d58eef2c00e6e47615aad9dc6691065fc75e9873"
+        },
+        {
+          "file": "package.json",
+          "sha256": "9fb932ca69323e81a1f7dd8c01cf710cedfaf19fa3b2989ec954d28337c95d21"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "509bd0c498d149234296d0cf6a5e93de3320679371ead4ce97d1c266b3102c3e"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "da12ac400f963fa2a2de6a331d538763602709db83be1d1a5b170b417e09ab3e"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "f05f34d3cabb3c4a0397a2ac29d4cf4212f814dec98199042228d1850055db93"
+        },
+        {
+          "file": "src/scanner.c",
+          "sha256": "344cd5c8161dbfafdf76438343672e035f20c62d0cbba63fd1e62c730b016c67"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "4ff743903dc46f5db6aa54f31c6b4d160a8a9779e5b2ab1ee59ae7ebcd850ea1"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a"
+        },
+        {
+          "file": "src/unicode.h",
+          "sha256": "5dc193ae6173ddeeb9d0d724cad043b7299353c0edeff125059df1ccb0b685e5"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "ebc13cd7ec0f4c027100a75fb73d95201fed70e5e769bf964b3068e1c274b3c3"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-haskell/tree-sitter-haskell.wasm",
+          "sha256": "37a6b07b1a838d02ffb4f4c2a06863637a8efe48432d60a275f50f1d08f1092c"
+        },
+        {
+          "file": "tree-sitter-haskell/queries/highlights.scm",
+          "sha256": "f8232b2c9b79ca3038c08c0b13602776019039d8e7668c60c18dcbc373c32e16"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "0639fcac350226f524c002f4b19c856c45c70e39927707179e4f1ee13822e316"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "ini",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/justinmk/tree-sitter-ini",
+        "revision": "e4018b5176132b4f3c5d6e61cea383f42288d0f5",
+        "queryRevision": "e4018b5176132b4f3c5d6e61cea383f42288d0f5",
+        "license": "Apache-2.0",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-ini.wasm",
+          "sha256": "a86d41b1d2430307a9da5b8ad0c4ce12e3091de9765f6b7466bed9e0552f9205"
+        },
+        {
+          "file": "./queries/ini-highlights.scm",
+          "sha256": "93a66eabc76cd3c1e3532e3348e234f2f2fc5d38e679ad5f4a61e7cd5635a81f"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "de543139929140ced126196595229b2946fac911600d5b7d57fbc0be5fa9c4bb"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "jsonc",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/Joakker/tree-sitter-json5",
+        "revision": "248b8564567087d7866be76569b182f6dd7e14e9",
+        "queryRevision": "248b8564567087d7866be76569b182f6dd7e14e9",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-jsonc.wasm",
+          "sha256": "8b92a1c38e74d2b6be3c8063d794c9bf5f94daf34333561d95427d0a7cedd43b"
+        },
+        {
+          "file": "./queries/jsonc-highlights.scm",
+          "sha256": "6ab87c99dd04a6fac2cc948a24a20e6e3d4116e7293e743c7f8a302543ac5164"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "6ab87c99dd04a6fac2cc948a24a20e6e3d4116e7293e743c7f8a302543ac5164"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "julia",
+      "parserABI": 14,
+      "source": {
+        "package": "tree-sitter-julia",
+        "version": "0.23.1",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter/tree-sitter-julia.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "a8e1262997d5a45520a06cbe1b86c0737d507054",
+        "queryRevision": "a8e1262997d5a45520a06cbe1b86c0737d507054",
+        "integrity": "sha512-3vShY0GIu8ajR6hXzE0pyUk6kkfg4pGx3Bfzm6lGmR9aC3fe+LgoBMlaFJ7JY+t0fNFccc77J8HVP67ukuDMxQ==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-julia/-/tree-sitter-julia-0.23.1.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "d64dcbc5316f869e8b7f8c7f277a88e0ee3266933e5985a8f8f1f01d399e51c1"
+        },
+        {
+          "file": "package.json",
+          "sha256": "4301032dc7ea53f1015a1b95fb625bf27b895863e852ccef7e0829998125ffd3"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "7f55ea01fddf342e3c87d24a4f7b1dfd4026ad8a8443f3d897d8b65b77963337"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "a2edf45f69bec7ea7819ebd72637fc96e146bb31fc648f688a08953d676c2102"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "450694136c1341ed032a2f68f31bf8dc800873ba8fc038434c519c23ce3de86d"
+        },
+        {
+          "file": "src/scanner.c",
+          "sha256": "e6350a2f2725d966115d56142bf4e3e43dc13e3a3060744dd25f695363886e30"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "4ff743903dc46f5db6aa54f31c6b4d160a8a9779e5b2ab1ee59ae7ebcd850ea1"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "05ec0e9960b342c76782905929fca5bf49de7cb59b7b8f166b19536da9e225e7"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-julia/tree-sitter-julia.wasm",
+          "sha256": "e0f52c36eadf0299e46fccd6715c760d35eaa3f09721bec38633da551ac9e781"
+        },
+        {
+          "file": "./queries/julia-highlights.scm",
+          "sha256": "af703fff8df83095c0d348e2873db2b49b2b7ab8b1aebbd4db5369b4c790ed47"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "764c8bd5aabda2da0dd939b637bd6f6cf6ff233ec1a1481df74ead92cb9e5d3a"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "kotlin",
+      "parserABI": 14,
+      "source": {
+        "package": "@tree-sitter-grammars/tree-sitter-kotlin",
+        "version": "1.1.0",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter-grammars/tree-sitter-kotlin.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "77dd60ea0a9003ce062c9728a513ffe1aaff8c82",
+        "queryRevision": "77dd60ea0a9003ce062c9728a513ffe1aaff8c82",
+        "integrity": "sha512-vlVXaxEE8t2kpJgfZpa8XVvxcnKw9AYtRTgy7KWjsDmAsadk06RxAT80IXOgGQnmM9i/orQn1nD84gPNUHu6DQ==",
+        "tarball": "https://registry.npmjs.org/@tree-sitter-grammars/tree-sitter-kotlin/-/tree-sitter-kotlin-1.1.0.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "1f6260635f96071fe1a164a3acbdaaf9d670dc2b35766e438c91f58ed2d50a7f"
+        },
+        {
+          "file": "package.json",
+          "sha256": "ff2490d30dca448c049cf819ed99200fb61bce21cdb6dcba7382cab54002c531"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "c795af096c42fef46ca242a7d1eee1830e2d95fe462ccacefe04cda91885822a"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "0f21509031ad37902dc05d5828f178fed3545c466ffcf38ef30d969cb64e8e9d"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "9ff65161845b9e9c9d62c12e9a4e4b8d8628bdc31c681ec7e6b4bd3bd6444cb3"
+        },
+        {
+          "file": "src/scanner.c",
+          "sha256": "164c2bb928d23765ed38c3a322deaef9b52d6e147cec7cdf45add90d4fa6101c"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "5bdf6ed1a78e3409fd443e085ca967a64c188a5d082aaf7f819bccd53a471c94"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "d4f3dd0850836457ede7ee82e3f1b8803bd40343b9b17af7e02741ff4daf6fcb"
+        }
+      ],
+      "files": [
+        {
+          "file": "@tree-sitter-grammars/tree-sitter-kotlin/tree-sitter-kotlin.wasm",
+          "sha256": "7009d69453bc8735e438b2818a633efb21c88f99782769abba60dffedfab73f7"
+        },
+        {
+          "file": "./queries/kotlin-highlights.scm",
+          "sha256": "f18848a8ad8691c07231422cb037f32a955d8169174af9ec54bed716151c94e3"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "b97502331acf82038b974f0f31aeaaf516ce78bce7c0b8d77b362e51da9f3641"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "latex",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/latex-lsp/tree-sitter-latex",
+        "revision": "fa8df448fc2c0192a8c2f8cfc97de53cb2b4ecb9",
+        "queryRevision": "fa8df448fc2c0192a8c2f8cfc97de53cb2b4ecb9",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-latex.wasm",
+          "sha256": "c204b6f28b4b25fb24b5407eafba418fdd72fd8b663b3adb485580b55be0c176"
+        },
+        {
+          "file": "./queries/latex-highlights.scm",
+          "sha256": "eb2c1a94864eaa41ad04808ec5fd520c79a867688c2f3adea7f62fb56cc3aeea"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "08e8233068b1060151556fbd786cbffbb8dd053bb4c71775358732ee5bb3119e"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "makefile",
+      "parserABI": 14,
+      "source": {
+        "package": "tree-sitter-make",
+        "version": "1.1.1",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter-grammars/tree-sitter-make.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d",
+        "queryRevision": "5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d",
+        "integrity": "sha512-szHESi1wObt07uM5a5mwkMjbLHOcgiS5G2YQjU8O+Tfv9RylQBA0umV25lf6gSOefwTsPBnTJGn4SFFdHAVwMg==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-make/-/tree-sitter-make-1.1.1.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "8d479621aff1ec8640ade8d889b72f032947bf96ba30e53c272dc84579d0bc65"
+        },
+        {
+          "file": "package.json",
+          "sha256": "a0b257e0eee7cdb43dac69a5591ab16a090afd1a94238ba8367bf7afa810ddb6"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "48643ddba43c8aff5860b194587fefa1e9da79b10e4b1653885fda9a44c76483"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "296a9eed3edc1a65444523810978f8d3ac9364ed0ccc29d7a091005cc9ad9178"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "659bb2a3712bc6ecf77a96c82de2bc3062141f405c96d52582b2e01bd8722152"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "5bdf6ed1a78e3409fd443e085ca967a64c188a5d082aaf7f819bccd53a471c94"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "b512b45ed80fee8fecefefff63432ba0b2b4faa0d42c2533d5dbece5dd10313f"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-make/tree-sitter-make.wasm",
+          "sha256": "1254d1e5787be8bb944d55d1f6552b6b2b7908272ed498013bfdc07bd7d042dd"
+        },
+        {
+          "file": "tree-sitter-make/queries/highlights.scm",
+          "sha256": "295045cf653f02bdca99f86bd34667eabbc474939056209655505fae3c8c83f4"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "9a6f97b5dc392bef44f7007825bce42c80a3084367cac39588319e6d46835bef"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "nix",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/nix-community/tree-sitter-nix",
+        "revision": "1633dacf24b23a966b5d136120360cf0c74bf895",
+        "queryRevision": "1633dacf24b23a966b5d136120360cf0c74bf895",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-nix.wasm",
+          "sha256": "7882ca0d6218bfc07add9bda7d15a302250f2ee1213d84a39824b6b0ca6f28a8"
+        },
+        {
+          "file": "./queries/nix-highlights.scm",
+          "sha256": "007ac87e8b6d4f8ef5ef94adbbc57b4c4055a2b7274c9be8b523df45a2e09a59"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "6e968b371eeff0bf4014857f1db9dcd67c07719ca0c003334d8a3460087c1dae"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "objective-c",
+      "parserABI": 14,
+      "source": {
+        "package": "tree-sitter-objc",
+        "version": "3.0.2",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter-grammars/tree-sitter-objc.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "18802acf31d0b5c1c1d50bdbc9eb0e1636cab9ed",
+        "queryRevision": "18802acf31d0b5c1c1d50bdbc9eb0e1636cab9ed",
+        "integrity": "sha512-Hs0ohmx1u5M+0K7efoW+dv/corhBsfjftfIYLtp7dSGeJ+Zj4c33tDIboBYLs6qijRlz6wtHFxa0YX+FibLulA==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-objc/-/tree-sitter-objc-3.0.2.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "b19bf5b588a19828e926a904e3670b2313fd1de9412c301b1dc074cb0ccb9cba"
+        },
+        {
+          "file": "package.json",
+          "sha256": "84ebc1a4b16f53c50ea754395e5eef45e2e5666af38122a0021d243564b91430"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "0fe986d6025fe70686b485ab9fa7e0b8263bbe69af519a08cd531e98fe37490e"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "5ba663bad15a41cf668a954cda67fc4c801c349c94e1a5f47f622d26b8774c40"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "9a02110d10eb9e28ea507312f8639c16790cfb5760ce9aad757d564ea571ef8a"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "5bdf6ed1a78e3409fd443e085ca967a64c188a5d082aaf7f819bccd53a471c94"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "bb1b866da701577051d738becbc7bcb43087c8481a33ce2e5c1a7c433b95546f"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-objc/tree-sitter-objc.wasm",
+          "sha256": "155bf61fc94941fa9d07c86cd46895f14dfb2549fb7f646faeb83765af05c970"
+        },
+        {
+          "file": "tree-sitter-c/queries/highlights.scm",
+          "sha256": "3378d854dda695b2b282b9468247524ed4271ef74af691033d2e36883379409c"
+        },
+        {
+          "file": "./queries/objective-c-highlights.scm",
+          "sha256": "309a7951dd003b86b0de49bd8f1dfb853a62fa63159f2ce729d5957c42b2e8c1"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "e07a13ff381ddc21468853be9208baed9dd63c11d3b6e913ee093bab917a51e2"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "ocaml",
+      "parserABI": 14,
+      "source": {
+        "package": "tree-sitter-ocaml",
+        "version": "0.24.2",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter/tree-sitter-ocaml.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "0cc270ff90ca09c29d0f2f9dec69ddfef55a3eff",
+        "queryRevision": "0cc270ff90ca09c29d0f2f9dec69ddfef55a3eff",
+        "integrity": "sha512-H0RAeCepIyXyTPCQra6yMd7Bn5ZBYkIaddzdLNwVZpM9mCe2e8av+3O6Ojl7Z8YHrV/kYsfHvI2y+Hh7qzcYQQ==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-ocaml/-/tree-sitter-ocaml-0.24.2.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "common/scanner.h",
+          "sha256": "e4934793536f53c076b24b16de2f6a48a125c632e6cce58c80c02d6d65f8dbed"
+        },
+        {
+          "file": "package.json",
+          "sha256": "15a35a248c3f7968e2022be40e71e5177511b8a00e9e7a1581996396191eeec9"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-ocaml/tree-sitter-ocaml.wasm",
+          "sha256": "761a78a804931cfac1fa0c6238989b4b0e86cc70db461b1315d743de923f8246"
+        },
+        {
+          "file": "tree-sitter-ocaml/queries/highlights.scm",
+          "sha256": "9bdabb038c60c159cef48f4d9f775bdd951230190dd7721da9aaea073a2c8cce"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "5c3ccadce5a6f489114bf0d2349cb5c9e2132bad55c37ffc5f8ea03c352aa6ec"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "powershell",
+      "parserABI": 15,
+      "source": {
+        "package": "tree-sitter-powershell",
+        "version": "0.26.6",
+        "repository": {
+          "url": "git+https://github.com/airbus-cert/tree-sitter-powershell.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "65ea6919e816a7ac142acec7ee72757f89db8439",
+        "queryRevision": "65ea6919e816a7ac142acec7ee72757f89db8439",
+        "integrity": "sha512-cIM7ltrLqaeCH+yqWQmtDoWASLQqLaDjK8JgZBCACN9qh1o6Blw06pG6ONlyoAWZYGy4Xu2T7PB/il1ZWy2gaQ==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-powershell/-/tree-sitter-powershell-0.26.6.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "bb3aad41587d910b1ce09fdee6ad326919a12a6fc3433f3902e874a0b852ca77"
+        },
+        {
+          "file": "package.json",
+          "sha256": "b9815ccd68219e83befb61b02d1dbbe63369cb6757f33d1d7646c5867aa90f84"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "a7504b323a1730437b32d7f312f9ce16ede8b8d7c4d608fa3a98bdec309492f2"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "db02c7bdba010b518e4fa12b3ba045d0156d475f414b3ff4622eb30f51281c4e"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "185404a0acfeb8dc351a9c934aca8c60552644344acd2f9a8008baca4b4e1c09"
+        },
+        {
+          "file": "src/scanner.c",
+          "sha256": "dab03ff73a44495c72e6b51f43fd2f5128a1a29344a29974f12fba250328cf99"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "31e60a1bff6f715afacce03b5b70efe42b58371b4f9595dd4af52a577ff9608c"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "180b893c8734778fd32f372dfbc27bd6ad1cd2221f26150b31256ff6716320d2"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "e60f2134ec152642234ac760cc67aa7637887c75753ab7b5516b5a1ba9a065b6"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-powershell/tree-sitter-powershell.wasm",
+          "sha256": "9b95cfc95825e2c0a8f764bfeb030318c8a258165f41c413585e29ee3b6c1e19"
+        },
+        {
+          "file": "tree-sitter-powershell/queries/highlights.scm",
+          "sha256": "ca7fbd3725832082793510fd478eefeb8ee1588adbbf8d1ff2dcb066249b35ac"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "916c03df5da9bab23736d5977a8510fe908fa12cb84854980dd7395733932cf6"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "prisma",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/victorhqc/tree-sitter-prisma",
+        "revision": "3556b2c1f20ec9ac91e92d32c43d9d2a0ca3cc49",
+        "queryRevision": "3556b2c1f20ec9ac91e92d32c43d9d2a0ca3cc49",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-prisma.wasm",
+          "sha256": "5df064fd975d5b8edaf907042097b7be10099261469564ed260101e5e4f67d90"
+        },
+        {
+          "file": "./queries/prisma-highlights.scm",
+          "sha256": "f9757fed5c619051337404cb6d52f3cbbd8c3bdf8fa03e30a27a77ce2f2d9807"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "3067d39e4266eb336178b66af9fbfed9a0d1d3095c94b56bf366e22771df89ff"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "r",
+      "parserABI": 14,
+      "source": {
+        "package": "@davisvaughan/tree-sitter-r",
+        "version": "1.3.0",
+        "repository": {
+          "url": "git+https://github.com/r-lib/tree-sitter-r.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "346d3707b8c9301f1051e8f6e32666e67529f7d2",
+        "queryRevision": "346d3707b8c9301f1051e8f6e32666e67529f7d2",
+        "integrity": "sha512-IwQyWDNgWtTguaEaxKLOD4wuAfbbfpRdVIpMrEvErTQl6VaPGWwCDEJ3O3RpjwDG6pCDmiOQj88xnwb5j/M9fA==",
+        "tarball": "https://registry.npmjs.org/@davisvaughan/tree-sitter-r/-/tree-sitter-r-1.3.0.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "a496876db297bd9ccbcdceebf9b466146538cb4f7287691bee07ab4c11046ff2"
+        },
+        {
+          "file": "package.json",
+          "sha256": "c489b1a4847c501844b76b3ce86ce610600c50e7a686c87ab82d1f08d82747ec"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "90a92dc73949699d60c0dc29add88c8158411d36a11c0fadada07d96764a30b1"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "94d900768d13cfc5daa8eefa829c297c1bc0c09582574f381f9ff8a6c5103062"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "43ec2413de8aec823c76e6994991fe07d9877e019ab2e1892534a76ce81a0771"
+        },
+        {
+          "file": "src/scanner.c",
+          "sha256": "e99e003ab8b0463dee975432b6f9f7e39cd75eb0047989f064fdf57927fa8e9d"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "5bdf6ed1a78e3409fd443e085ca967a64c188a5d082aaf7f819bccd53a471c94"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "116c1b4a4874992563aa1ef680a01e62714c47954e7328d2a2a6c2fa5c3fc507"
+        }
+      ],
+      "files": [
+        {
+          "file": "@davisvaughan/tree-sitter-r/tree-sitter-r.wasm",
+          "sha256": "a39d2e71bd39c29bb7f144a03f41d6d9f0099fede4110c696dc0715a62c9fbe1"
+        },
+        {
+          "file": "@davisvaughan/tree-sitter-r/queries/highlights.scm",
+          "sha256": "7fd08df9b6529a3b38507aac14da883025779f81c255a896ba961900cf0b4cd6"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "c8fadd22d9c3ea0ff0412215ac75cc8433e26b352851d2c9f8c59e6f8849fb7c"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "ruby",
+      "parserABI": 14,
+      "source": {
+        "package": "tree-sitter-ruby",
+        "version": "0.23.1",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter/tree-sitter-ruby.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "71bd32fb7607035768799732addba884a37a6210",
+        "queryRevision": "71bd32fb7607035768799732addba884a37a6210",
+        "integrity": "sha512-d9/RXgWjR6HanN7wTYhS5bpBQLz1VkH048Vm3CodPGyJVnamXMGb8oEhDypVCBq4QnHui9sTXuJBBP3WtCw5RA==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-ruby/-/tree-sitter-ruby-0.23.1.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "3b5a0afa4ad836b2579c6d836450a373c6736bb0da3d7e030a9d4e66b94fbc7a"
+        },
+        {
+          "file": "package.json",
+          "sha256": "07fb6a02a020df5fcedd8cc968b266de69eb6e5a1f1e43bd7c5817306339019c"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "ff0a0ab48788daea51cb418d9cfc14086dfcad50ac10e4981776be8b4d9296ab"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "9683f80e7be3dd93f1d6f575800de3f3445cda8af1f313f1f80003229c328e8b"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "4ce468358b6f4e25a35c8cf6bc0eaf60665bc22d602f8c939323c2347255cd15"
+        },
+        {
+          "file": "src/scanner.c",
+          "sha256": "e7a6196d6e78bf4c6728502e924c867dee5d851c6253e43fcdb8ba169009bc58"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "4ff743903dc46f5db6aa54f31c6b4d160a8a9779e5b2ab1ee59ae7ebcd850ea1"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "7de08cd47b857dfa02845c25032bba7a6653ddd673502b19018a92d8404d2b24"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-ruby/tree-sitter-ruby.wasm",
+          "sha256": "09a96427d7c72f0613ed470cd9812223fc4a91d6a9c025c0235cc6bd59ff96f4"
+        },
+        {
+          "file": "./queries/ruby-highlights.scm",
+          "sha256": "fb107aee5a61d18cbf312059b9e1314210bbf338189465d2668ed66ac78997b6"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "d59db5055bbcd643d23c1c34a877121f772ec131a82c248f9887efeadbe676fb"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "scala",
+      "parserABI": 14,
+      "source": {
+        "package": "tree-sitter-scala",
+        "version": "0.24.0",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter/tree-sitter-scala.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "2d55e74b0485fe05058ffe5e8155506c9710c767",
+        "queryRevision": "2d55e74b0485fe05058ffe5e8155506c9710c767",
+        "integrity": "sha512-vkMuAUrBZ1zZz2XcGDQk18Kz73JkpgaeXzbNVobPke0G35sd9jH32aUxG6OLRKM7et0TbsfqkWf4DeJoGk4K1g==",
+        "tarball": "https://registry.npmjs.org/tree-sitter-scala/-/tree-sitter-scala-0.24.0.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "193d14ebaa1451e5bc47b854d14bc1d510eebccf2b1f65de1444a6ec54b8dd10"
+        },
+        {
+          "file": "package.json",
+          "sha256": "b095ceaca5d10db1766bd864021ebca09fa15be98daffbfe2815c11dedd64e3a"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "0e9451a3f76970415b8960e07fb9827b9e3c9ebfd10f6c85fb36abbfcd91d6ce"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "41982d0ada05e567f65e104e0845063736563349631f78410d2378b6fedf7636"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "6c0708c6b4b2af402c8b83404544519d3eabfe2c24100de3498c878348a0c332"
+        },
+        {
+          "file": "src/scanner.c",
+          "sha256": "31e35d41f721624bc7fae9b97475219c93bcba70cef0e15f5c2801d9d4af0af5"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "5bdf6ed1a78e3409fd443e085ca967a64c188a5d082aaf7f819bccd53a471c94"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "8aa35850b5af1a9f250ea0b2d60df1fb63e6f0afa19d0d184ee33a30cbf106aa"
+        }
+      ],
+      "files": [
+        {
+          "file": "tree-sitter-scala/tree-sitter-scala.wasm",
+          "sha256": "b7ec2bb29c19827abcefd18ed5cb5a43596009f96a5d53c5b9d1f9676d7521c3"
+        },
+        {
+          "file": "tree-sitter-scala/queries/highlights.scm",
+          "sha256": "8b3dc3bd20e05112854d3f4bd9a564fe53b762db89db9760d83d4f8e3828d0ab"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "17744689dd7eed36a50125f9cefdce67d96582601208bf35d69664a6aa61cb04"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "swift",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/alex-pinkus/tree-sitter-swift",
+        "revision": "a8bf5cf40bf3ff4588ebbfe40b71c7df5754681f",
+        "queryRevision": "a8bf5cf40bf3ff4588ebbfe40b71c7df5754681f",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-swift.wasm",
+          "sha256": "05bd5a9403c5a19b74c32583e0bf456d75f2863925c3d68f17352bfb51464ca2"
+        },
+        {
+          "file": "./queries/swift-highlights.scm",
+          "sha256": "d596694dbd96e036cc5392cae707845e445740618983bfc9571c3ac897410dd0"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "50f91eb057a1680a442c674664ef6c78bc18023570ecdba39d13abee88989d10"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "terraform",
+      "parserABI": 14,
+      "source": {
+        "package": "@tree-sitter-grammars/tree-sitter-hcl",
+        "version": "1.2.0",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter-grammars/tree-sitter-hcl.git",
+          "type": "git"
+        },
+        "license": "Apache-2.0",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "fad991865fee927dd1de5e172fb3f08ac674d914",
+        "queryRevision": "fad991865fee927dd1de5e172fb3f08ac674d914",
+        "integrity": "sha512-2bVnOojkkdMLevp0G4v3ksbNoOQFc/Pt9GAdWX4i3aykVyI+CkktE1hsF/XAeUQFjwgGrVZnEyeCll5oD7Ibfg==",
+        "tarball": "https://registry.npmjs.org/@tree-sitter-grammars/tree-sitter-hcl/-/tree-sitter-hcl-1.2.0.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "8f00aebed3d27da8f3e8b243d77b793151e49efb75f03c3c45e5e0e59eef8d6b"
+        },
+        {
+          "file": "make_grammar.js",
+          "sha256": "63efb6a4bb5606a3bcbef854b44d77726c8945fc38a0519f8a9adcfa88c4187c"
+        },
+        {
+          "file": "package.json",
+          "sha256": "ed56f9509e62a6f1dfa01c8e33fa8b4a6e2c739ff8306165b84749fb56dd0eaa"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "81b66a3a20a60d1f46c699d3a9d5d05e7d3b160eea0bd8b2d41d3c921608ba98"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "d86638c95d20335b960abb62f6758ab53f78fd0efbe4b6669473b5a20dfd1fb5"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "09ebb173def18078ed193fc933052f5942b39859eea27ff9301f721e96c7803a"
+        },
+        {
+          "file": "src/scanner.c",
+          "sha256": "846b6e63d4b352c6cf9de1255ca100100e52b1a3f8a7b9805c501bbc83d41966"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "5bdf6ed1a78e3409fd443e085ca967a64c188a5d082aaf7f819bccd53a471c94"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "180b893c8734778fd32f372dfbc27bd6ad1cd2221f26150b31256ff6716320d2"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "3a8f0db06539da2a2f039053b46af4f22278d147ef4d3419e981084eac957207"
+        }
+      ],
+      "files": [
+        {
+          "file": "@tree-sitter-grammars/tree-sitter-hcl/tree-sitter-terraform.wasm",
+          "sha256": "0d9ef3ae926acc0411bfecba9b34df4ea659061917b96455570a45a70824e890"
+        },
+        {
+          "file": "./queries/terraform-highlights.scm",
+          "sha256": "ab2247a065fa3f1fd9cc242b7556592971b35b627ddc0fbb97040ee83888158f"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "7a275ab21075eefc197afd8caeab6689ee6d5877d6382dc30a52699476d94f66"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "typst",
+      "parserABI": 14,
+      "source": {
+        "repository": "https://github.com/uben0/tree-sitter-typst",
+        "revision": "46cf4ded12ee974a70bf8457263b67ad7ee0379d",
+        "queryRevision": "46cf4ded12ee974a70bf8457263b67ad7ee0379d",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-typst.wasm",
+          "sha256": "e5eba25e3b52e47d699441d69bf0d9549938cf686dd17bf5a95aeb37f655360d"
+        },
+        {
+          "file": "./queries/typst-highlights.scm",
+          "sha256": "32264ad06f757ebe8e90da3ae51ba6728a81dbd6e73763edf9128574adc79710"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "6f7432555557fe930cb2f4973d712b693f468beedd5213f332d031d6ae64ba5d"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "vue",
+      "parserABI": 15,
+      "source": {
+        "repository": "https://github.com/tree-sitter-grammars/tree-sitter-vue",
+        "revision": "ce8011a414fdf8091f4e4071752efc376f4afb08",
+        "queryRevision": "ce8011a414fdf8091f4e4071752efc376f4afb08",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-vue.wasm",
+          "sha256": "fb6ad3ff4c2e5edc6b4be9062c2068e2d2bbed65fde557ed6c007c36028683da"
+        },
+        {
+          "file": "./queries/vue-highlights.scm",
+          "sha256": "a7b50769829826424c7f8ed57ad3c087b2a2e00cdd416a7e184a1b7e46645487"
+        },
+        {
+          "file": "./queries/vue-injections.scm",
+          "sha256": "2c5e86ac8eaa53b7ac3ec928d0532bbd2dca3cd01e174217701f1c12cd905eb3"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "9d3396c1b8900dbb91bf4c14c0f9c6ffd982665942d57cef01c237549088ca95"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "2c5e86ac8eaa53b7ac3ec928d0532bbd2dca3cd01e174217701f1c12cd905eb3"
+        }
+      ]
+    },
+    {
+      "id": "xml",
+      "parserABI": 14,
+      "source": {
+        "repository": "https://github.com/tree-sitter-grammars/tree-sitter-xml",
+        "revision": "5000ae8f22d11fbe93939b05c1e37cf21117162d",
+        "queryRevision": "5000ae8f22d11fbe93939b05c1e37cf21117162d",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-xml.wasm",
+          "sha256": "7094feb5c16186227fda730e72e7fdf6695c9dcb9346549af8d97ffba3975144"
+        },
+        {
+          "file": "./queries/xml-highlights.scm",
+          "sha256": "aa4a561c846928c3a4d885acbe690a60689661a45684babe16cf8b7a1509b610"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "fc56740e2eff7f7cec470cf0d58bb6bd7b43c5257793ddc0c2e99d5d9441b54f"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "zig",
+      "parserABI": 14,
+      "source": {
+        "package": "@tree-sitter-grammars/tree-sitter-zig",
+        "version": "1.1.2",
+        "repository": {
+          "url": "git+https://github.com/tree-sitter-grammars/tree-sitter-zig.git",
+          "type": "git"
+        },
+        "license": "MIT",
+        "compiler": "upstream artifact; compiler not recorded",
+        "revision": "b670c8df85a1568f498aa5c8cae42f51a90473c0",
+        "queryRevision": "b670c8df85a1568f498aa5c8cae42f51a90473c0",
+        "integrity": "sha512-J0L31HZ2isy3F5zb2g5QWQOv2r/pbruQNL9ADhuQv2pn5BQOzxt80WcEJaYXBeuJ8GHxVT42slpCna8k1c8LOw==",
+        "tarball": "https://registry.npmjs.org/@tree-sitter-grammars/tree-sitter-zig/-/tree-sitter-zig-1.1.2.tgz"
+      },
+      "sourceFiles": [
+        {
+          "file": "grammar.js",
+          "sha256": "c4a524b2826f9484e5376a6c686af48ba52a8331f446de144754cb1ce11695cb"
+        },
+        {
+          "file": "package.json",
+          "sha256": "3d19c349d741fe74a908d0226a5196b204483711cd7ce2bedaf62bb5961dac45"
+        },
+        {
+          "file": "src/grammar.json",
+          "sha256": "83b0b4f6a58d5803aa4be2fdc4eeeecab8cbd5724543239e23ad06fc9abfafde"
+        },
+        {
+          "file": "src/node-types.json",
+          "sha256": "dd85513d4bf1b5f03fe6404376162b66924ee23c8b6d5a18e20d9360000be4d0"
+        },
+        {
+          "file": "src/parser.c",
+          "sha256": "5449f98eb876939fcb12be76891ecb0c99b78be3bfe843e140d64c680b66ae63"
+        },
+        {
+          "file": "src/tree_sitter/alloc.h",
+          "sha256": "b29c1c9fb7cc82f58c84b376df1297d6e2737a1d655fd356db0859e3c29c2fea"
+        },
+        {
+          "file": "src/tree_sitter/array.h",
+          "sha256": "5bdf6ed1a78e3409fd443e085ca967a64c188a5d082aaf7f819bccd53a471c94"
+        },
+        {
+          "file": "src/tree_sitter/parser.h",
+          "sha256": "a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a"
+        },
+        {
+          "file": "tree-sitter.json",
+          "sha256": "65bf4818e9358a2600a4874446aecacc53ce98863dfd8f2b855dacb87e94a62b"
+        }
+      ],
+      "files": [
+        {
+          "file": "@tree-sitter-grammars/tree-sitter-zig/tree-sitter-zig.wasm",
+          "sha256": "54b3b83dd9c62da5815f06132bc3fc914d9dcc780370b32416446a0b7969e8c6"
+        },
+        {
+          "file": "./queries/zig-highlights.scm",
+          "sha256": "df45484fe1747a23dc09665c35527058a626960fa37f92a7838d19c45b06dd74"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "52af36ace5b33adff8e2fca51df882f2ab0ad7605ad55b5e458336385f319121"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ]
     }

@@ -371,10 +371,10 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
     })
 
-    const buffer = createEditorTextBuffer('puts "hello"\n')
-    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'lookup.rb' })
+    const buffer = createEditorTextBuffer('DISPLAY "hello".\n')
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'lookup.cob' })
     cleanups.push(() => analysis.dispose())
-    const session = analysis.borrowHighlighter({ provider, languageId: 'ruby' })!
+    const session = analysis.borrowHighlighter({ provider, languageId: 'cobol' })!
     cleanups.push(() => session.dispose())
 
     const result = await session.refresh(buffer.getTextSnapshot())
@@ -686,5 +686,66 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
 
     await flushDefaultTreeSitterProvider()
     expect(state[key]).toBeUndefined()
+  })
+
+  it('highlights newly added Fregat languages with VS Code themes via Zed-plus fallback', async () => {
+    const owner = createTreeSitterWorkerOwner()
+    owners.push(owner)
+    const provider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: makeRegistry(),
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+
+    const cases = [
+      { id: 'ruby', file: 'app.rb', text: 'def greet\n  return "hello"\nend\n', token: 'def' },
+      { id: 'kotlin', file: 'Main.kt', text: 'fun greet(): String = "hello"\n', token: 'fun' },
+      {
+        id: 'terraform',
+        file: 'main.tf',
+        text: 'resource "demo" "x" {\n  name = "hi"\n}\n',
+        token: 'resource',
+      },
+      { id: 'diff', file: 'a.diff', text: '--- a.txt\n+++ a.txt\n-old\n+new\n', token: '+new' },
+      {
+        id: 'vue',
+        file: 'App.vue',
+        text: '<template><h1>Hi</h1></template><script lang="ts">const n = 1</script><style>h1 { color: red }</style>\n',
+        token: 'const',
+      },
+      {
+        id: 'jsonc',
+        file: 'bun.lock',
+        text: '{\n  // note\n  "name": "app",\n}\n',
+        token: '// note',
+      },
+      {
+        id: 'objective-cpp',
+        file: 'a.objcpp',
+        text: '@interface Box : NSObject\n@end\n',
+        token: '@interface',
+      },
+      { id: 'zig', file: 'main.zig', text: 'pub fn main() void {}\n', token: 'fn' },
+      { id: 'xml', file: 'a.xml', text: '<root attr="1">ok</root>\n', token: 'root' },
+      { id: 'dockerfile', file: 'Dockerfile', text: 'FROM node:22\nENV APP="hi"\n', token: 'FROM' },
+    ] as const
+
+    for (const sample of cases) {
+      const buffer = createEditorTextBuffer(sample.text)
+      const analysis = createEditorDocumentAnalysis({ buffer, documentId: sample.file })
+      cleanups.push(() => analysis.dispose())
+      const session = analysis.borrowHighlighter({ provider, languageId: sample.id })!
+      cleanups.push(() => session.dispose())
+      const result = await session.refresh(buffer.getTextSnapshot())
+      const tokens = result.tokens.toTokens()
+      const defaultFg = result.theme?.foregroundColor?.toUpperCase()
+      const start = sample.text.indexOf(sample.token)
+      const hit = tokens.find(
+        (token) => token.start <= start && token.end >= start + sample.token.length,
+      )
+      expect(hit?.style.color, `${sample.id}:${sample.token}`).toBeDefined()
+      expect(hit?.style.color?.toUpperCase(), `${sample.id}:${sample.token}`).not.toBe(defaultFg)
+    }
   })
 })

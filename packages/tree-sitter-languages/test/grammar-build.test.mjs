@@ -95,7 +95,9 @@ it('reports a missing Bun launcher before invoking the compiler', () => {
   expect(result.stderr).toContain('ENOENT')
 })
 
-it.skipIf(skipExecutableFixture).each(['build-sql.mjs', 'build-mdx.mjs', 'build-grammars.mjs'])(
+it
+  .skipIf(skipExecutableFixture)
+  .each(['build-sql.mjs', 'build-mdx.mjs', 'build-grammars.mjs', 'build-native-grammars.ts'])(
   '%s requests the pinned compiler before fetching grammar sources',
   async (script) => {
     const scratch = await mkdtemp(resolve(tmpdir(), 'grammar-cli-test-'))
@@ -123,7 +125,9 @@ it.skipIf(skipExecutableFixture).each(['build-sql.mjs', 'build-mdx.mjs', 'build-
   },
 )
 
-it.skipIf(skipExecutableFixture).each(['build-sql.mjs', 'build-mdx.mjs', 'build-grammars.mjs'])(
+it
+  .skipIf(skipExecutableFixture)
+  .each(['build-sql.mjs', 'build-mdx.mjs', 'build-grammars.mjs', 'build-native-grammars.ts'])(
   '%s stops when on-demand acquisition fails',
   async (script) => {
     const scratch = await mkdtemp(resolve(tmpdir(), 'grammar-cli-test-'))
