@@ -1,20 +1,20 @@
 import {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-} from '../src/editor/syntaxOperations'
+} from '../src/editor/language/syntaxOperations'
 import type {
   EditorStructuralOperationContext,
   EditorHighlighterOperationContext,
-} from '../src/document/operations'
-import type { DocumentRead } from '../src/editor/documentDelivery'
-import { createEditorDocumentAnalysis } from '../src/editor/documentAnalysis'
-import { EditorSyntaxController } from '../src/editor/syntaxController'
+} from '../src/document/analysis/operations'
+import type { DocumentRead } from '../src/document/analysis/documentDelivery'
+import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
+import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
 import type { EditorPlugin } from '../src/plugins'

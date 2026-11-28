@@ -1,6 +1,6 @@
-import type { TextContent } from './textContent'
+import type { TextContent } from './text/textContent'
 import type { EditorVisibleRowSnapshot } from './plugins'
-import { isWholeWordRange, wordRangeAtOffset } from './textRanges'
+import { isWholeWordRange, wordRangeAtOffset } from './text/textRanges'
 
 export type OccurrenceHighlightRange = {
   readonly start: number

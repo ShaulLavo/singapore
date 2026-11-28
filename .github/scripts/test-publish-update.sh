@@ -14,6 +14,11 @@ git config core.hooksPath /dev/null
 git config core.filemode true
 mkdir -p .github/scripts
 cp "$script_root/publish-update.sh" "$script_root/check-update-paths.sh" "$script_root/check-manifests.sh" .github/scripts/
+grammar_records=packages/tree-sitter-languages
+grammar_asset=$grammar_records/src/languages/dependency-wasm/markdown/markdown.assets.generated.ts
+mkdir -p "$(dirname -- "$grammar_asset")"
+printf '{}\n' > "$grammar_records/languages.lock.json"
+printf 'export const grammar = "original"\n' > "$grammar_asset"
 printf '{"dependencies":{"waffle":"https://github.com/ShaulLavo/waffle/releases/download/waffle-v0.0.1/waffle-0.0.1.tgz"}}\n' > package.json
 cp package.json manifest-fixture.json
 printf '{}\n' > bun.lock
@@ -133,6 +138,18 @@ chmod +x package.json
 git diff --binary > "$scratch/artifact/update.patch"
 git restore -- package.json
 expect_record_rejection 'record mode change' 'changed a record mode'
+
+git switch -q --detach "$base"
+printf 'export const grammar = "changed"\n' > "$grammar_asset"
+git diff --binary > "$scratch/artifact/update.patch"
+git restore -- "$grammar_asset"
+expect_record_rejection 'generated grammar code change' 'Dependency updater changed a forbidden path'
+
+printf '{"revision":"updated"}\n' > "$grammar_records/languages.lock.json"
+bash .github/scripts/check-update-paths.sh
+git diff --binary > "$scratch/artifact/update.patch"
+git restore -- "$grammar_records/languages.lock.json"
+bash .github/scripts/check-update-paths.sh "$scratch/artifact/update.patch"
 
 git switch -q --detach "$base"
 if [[ "$rejection_failures" != 0 ]]; then

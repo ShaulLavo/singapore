@@ -1,11 +1,14 @@
 import {
   createEditorHighlighterOperation,
   createEditorStructuralOperation,
-} from '../src/editor/syntaxOperations'
+} from '../src/editor/language/syntaxOperations'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createEditorDocumentAnalysis } from '../src/editor/documentAnalysis'
-import { createEditorTextBuffer, createEditorBufferSession } from '../src/documentSession'
-import { EditorSyntaxController, fallbackFoldReason } from '../src/editor/syntaxController'
+import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
+import {
+  createEditorTextBuffer,
+  createEditorBufferSession,
+} from '../src/document/model/documentSession'
+import { EditorSyntaxController, fallbackFoldReason } from '../src/editor/language/syntaxController'
 import { EditorPluginHost, type EditorLogInput, type EditorPlugin } from '../src/plugins'
 import {
   createEmptySyntaxResult,

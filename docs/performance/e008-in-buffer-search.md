@@ -3,7 +3,7 @@
 The production change is in
 [`search.ts`](../../packages/find/src/search.ts) and
 [`findController.ts`](../../packages/find/src/findController.ts), with one fast path in
-[`textRanges.ts`](../../packages/editor/src/textRanges.ts).
+[`textRanges.ts`](../../packages/editor/src/text/textRanges.ts).
 
 ## What was slow
 

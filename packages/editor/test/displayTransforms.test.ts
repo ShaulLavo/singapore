@@ -15,7 +15,7 @@ import {
   tabPointToWrapPoint,
   visualColumnToBufferColumn,
   wrapPointToTabPoint,
-} from '../src/displayTransforms'
+} from '../src/text/displayTransforms'
 import { createDisplayRows, isDocumentTextDisplayRow } from './oracles/displayTransforms'
 import { computeLineStarts } from '../src/virtualization/virtualizedTextViewHelpers'
 

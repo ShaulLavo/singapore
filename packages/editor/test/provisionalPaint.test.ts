@@ -1,4 +1,4 @@
-import { createEditorHighlighterOperation } from '../src/editor/syntaxOperations'
+import { createEditorHighlighterOperation } from '../src/editor/language/syntaxOperations'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { VirtualizedTextView } from '../src/virtualization'
@@ -8,7 +8,7 @@ import type { EditorHighlightResult } from '../src/syntax/highlighter'
 import { setHighlightRegistry } from '../src/public/testing'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
 import { createError } from '../src/logging/evlog'
-import { decodePaintSnapshot } from '../src/editor/paintSnapshot'
+import { decodePaintSnapshot } from '../src/paint/paintSnapshot'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 
 const RED_TOKENS = EditorTokenStore.fromTokens([{ start: 0, end: 5, style: { color: 'red' } }])

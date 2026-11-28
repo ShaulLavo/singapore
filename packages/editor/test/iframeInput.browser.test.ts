@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
-import type { InputSelectionController } from '../src/editor/inputSelectionController'
+import type { InputSelectionController } from '../src/editor/input/inputSelectionController'
 import { type EditorInputRoute, type VirtualizedTextView } from '../src/virtualization'
 import { rowElementFromNode } from '../src/virtualization/virtualizedTextViewHelpers'
 import { offsetFromDomBoundary } from '../src/virtualization/virtualizedTextViewGeometry'

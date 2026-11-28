@@ -33,7 +33,7 @@ bundle hashes. The unchanged control uses the same frozen core.
 
 ## Folding contract
 
-[`IndentationFoldIndex`](../../packages/editor/src/editor/indentationFoldIndex.ts) identifies a
+[`IndentationFoldIndex`](../../packages/editor/src/editor/folding/indentationFoldIndex.ts) identifies a
 generation by its immutable snapshot, language folding rules, and effective tab size. A numeric
 revision or document ID alone cannot identify an undo branch. It stores 128-line immutable fact
 blocks with stable line references and aggregate lengths. Persistent checkpoints preserve both
@@ -41,10 +41,10 @@ the bottom-up folding state and crossing-range rejection state. An edit reuses t
 blankness, indentation, and marker classification are unchanged. Semantic changes propagate until
 the complete checkpoint state converges.
 
-[`EditorFallbackFoldController`](../../packages/editor/src/editor/fallbackFoldController.ts) owns
+[`EditorFallbackFoldController`](../../packages/editor/src/editor/folding/fallbackFoldController.ts) owns
 the current index and one in-progress generation. Prepared documents own their index until transfer
 or disposal. Replacement and cancellation discard unfinished work. Collapse intent stays in each
-view's [`EditorFoldState`](../../packages/editor/src/editor/foldState.ts), separate from immutable
+view's [`EditorFoldState`](../../packages/editor/src/editor/folding/foldState.ts), separate from immutable
 facts and topology.
 
 With no structural session, fallback records `no-language` or `no-session`. Unsupported folding

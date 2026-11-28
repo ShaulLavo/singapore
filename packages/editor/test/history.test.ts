@@ -13,7 +13,7 @@ import {
   replaceEditorHistoryState,
   undoEditorHistory,
   type EditorHistory,
-} from '../src/history'
+} from '../src/document/model/history'
 
 type Snapshot = { readonly id: number }
 type Selections = { readonly caret: number }

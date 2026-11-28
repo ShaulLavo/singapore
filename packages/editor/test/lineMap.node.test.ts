@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { createStringTextSnapshot, type TextReadSnapshot } from '../src/documentTextSnapshot'
+import {
+  createStringTextSnapshot,
+  type TextReadSnapshot,
+} from '../src/document/model/documentTextSnapshot'
 import {
   editActionForCommand,
   type EditorBoundedEditActionCommandId,
-} from '../src/editor/editActions'
+} from '../src/editor/editing/editActions'
 import { createLineMap, type LineGeometry } from '../src/editor/lineMap'
-import { SelectionGoal, type ResolvedSelection } from '../src/selections'
+import { SelectionGoal, type ResolvedSelection } from '../src/text/selections'
 import type { TextEdit } from '../src/tokens'
 
 /** Rows the map read and rows it did not, before and after the edits a line command makes. */

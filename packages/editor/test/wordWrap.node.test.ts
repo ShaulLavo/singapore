@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { createDocumentTextSnapshot } from '../src/documentTextSnapshot'
-import { createInlineMap, type InlineReplacementSpec } from '../src/inlineMap'
+import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import { createInlineMap, type InlineReplacementSpec } from '../src/text/inlineMap'
 import { applyBatchToPieceTable, createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 
 import {
   DisplayProjection,
   type DisplayProjectionInput,
-} from '../src/virtualization/displayProjection'
+} from '../src/virtualization/projection/displayProjection'
 
 function input(
   text: string,

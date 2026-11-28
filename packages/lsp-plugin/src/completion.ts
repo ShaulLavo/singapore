@@ -15,7 +15,7 @@ import {
 } from '@singapore-editor/core/extensions'
 
 import { createAnchoredSurface } from '@singapore-editor/plugin-ui/anchored-surface'
-import { rangeAroundOffset, textReadSnapshotOf } from './sourceText'
+import { rangeAroundOffset, textReadSnapshotOf } from './document/sourceText'
 import { fuzzyMatch, looseFuzzyMatch, type FuzzyMatch } from './fuzzyMatch'
 
 export const LANGUAGE_SERVER_COMPLETION_EDIT_FEATURE_ID = 'editor.lsp-plugin.completion-edit'

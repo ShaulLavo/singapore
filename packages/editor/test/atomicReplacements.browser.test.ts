@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
-import type { InlineReplacementSpec } from '../src/inlineMap'
+import type { InlineReplacementSpec } from '../src/text/inlineMap'
 import type { EditorInlineReplacementContext } from '../src/plugins'
 import '../src/style.css'
 

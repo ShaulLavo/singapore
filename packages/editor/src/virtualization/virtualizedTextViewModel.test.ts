@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
-import type { DisplayRow } from '../displayTransforms'
-import { createDocumentTextSnapshot } from '../documentTextSnapshot'
+import type { DisplayRow } from '../text/displayTransforms'
+import { createDocumentTextSnapshot } from '../document/model/documentTextSnapshot'
 import { createFoldMap } from '../foldMap'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 import { createVirtualizedTextViewModel } from './virtualizedTextViewModel'

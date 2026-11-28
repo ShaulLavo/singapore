@@ -66,7 +66,7 @@ function loadedAtStart(chunks: readonly ConsumerChunk[]): readonly string[] {
   return Array.from(loaded).flatMap((chunk) => chunk.modules)
 }
 
-const CONTROLLER = 'editor/syntaxController.js'
+const CONTROLLER = 'editor/language/syntaxController.js'
 
 it('leaves the syntax controller out of an editor given only text', () => {
   const chunks = consumerChunks(`
@@ -81,9 +81,9 @@ it('leaves the syntax controller out of an editor given only text', () => {
   const atStart = loadedAtStart(chunks)
 
   expect(atStart).toContain('editor/Editor.js')
-  expect(atStart).toContain('editor/syntaxPipeline.js')
+  expect(atStart).toContain('editor/language/syntaxPipeline.js')
   // Document analysis stays: every buffer-backed document has a contribution receiver.
-  expect(atStart).toContain('editor/documentAnalysis.js')
+  expect(atStart).toContain('document/analysis/documentAnalysis.js')
   expect(chunks.flatMap((chunk) => chunk.modules)).not.toContain(CONTROLLER)
 })
 

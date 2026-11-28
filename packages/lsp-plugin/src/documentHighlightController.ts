@@ -8,7 +8,7 @@ import type {
 import { lspPositionToOffsetInSnapshot, offsetToLspPositionInSnapshot } from '@singapore-editor/lsp'
 
 import type { ActiveDocument } from './pluginTypes'
-import type { LanguageServerFeatureRouter } from './serverSet'
+import type { LanguageServerFeatureRouter } from './connection/serverSet'
 
 /** Matches the hover debounce: both answer "what is under the caret", and should feel alike. */
 const DOCUMENT_HIGHLIGHT_DEBOUNCE_MS = 150

@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDocumentTextSnapshot } from '../src/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-editor/textbuffer'
-import type { FixedRowVirtualizerSnapshot } from '../src/virtualization/fixedRowVirtualizer'
+import type { FixedRowVirtualizerSnapshot } from '../src/virtualization/viewport/fixedRowVirtualizer'
 import { VirtualizedTextView } from '../src/virtualization/virtualizedTextView'
 import {
   createRowHeightIndex,
   rowHeightIndexStart,
   updateRowHeightIndex,
-} from '../src/virtualization/rowHeightIndex'
+} from '../src/virtualization/viewport/rowHeightIndex'
 import type { VirtualizedTextViewInternal } from '../src/virtualization/virtualizedTextViewInternals'
 import {
   applyTextLayoutTransition,

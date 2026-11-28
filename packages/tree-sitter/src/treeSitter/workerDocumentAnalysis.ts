@@ -1,0 +1,436 @@
+import type {
+  TreeSitterSyntaxRange,
+  TreeSitterCapture,
+  FoldRange,
+  TreeSitterParseResult,
+  BracketInfo,
+  TreeSitterError,
+  TreeSitterInjectionInfo,
+} from './types'
+import {
+  type ParsedDocument,
+  type FlattenedDocument,
+  appendItems,
+  type ParsedLayer,
+  type Writable,
+} from './parsedDocument'
+import {
+  type CancellationContext,
+  QUERY_BUDGET_MS,
+  measurePhase,
+  runOptionalWorkerPhase,
+  RangeSnapshotReleased,
+  nowMs,
+  yieldWorker,
+  assertNotCancelled,
+  runOptionalAsyncWorkerPhase,
+} from './workerCancellation'
+import { appendMarkdownResult, appendInjectedMarkdown } from './workerMarkdown'
+import { packHighlights, collectCaptures, collectFolds } from './workerQueries'
+import {
+  layerIntersectsSyntaxRange,
+  minRangeStartIndex,
+  maxRangeEndIndex,
+  rangeSpan,
+} from './workerSyntaxRanges'
+import { ensureRuntime, type Runtime } from './workerLanguageRuntime'
+import {
+  emptyTreeData,
+  collectTreeData,
+  type TreeWalkVisitors,
+  walkTreeCursorRange,
+} from './workerTreeDiagnostics'
+import type { Tree } from 'web-tree-sitter'
+
+type RangeFlattenOptions = {
+  readonly range: TreeSitterSyntaxRange
+  readonly includeHighlights: boolean
+  readonly includeCaptures: boolean
+  /** Runs a long range in slices that return to the message loop between them. */
+  readonly pacing?: RangePacing
+}
+
+type RangePacing = {
+  /** False once the queried snapshot was released while the query was paused. */
+  readonly isCurrent: () => boolean
+  resumedAt: number
+}
+
+export const flattenDocument = async (
+  document: ParsedDocument,
+  context: CancellationContext,
+  includeHighlights: boolean,
+  includeCaptures: boolean,
+): Promise<FlattenedDocument> => {
+  const result = createEmptyFlattenedDocument()
+  appendMarkdownResult(document, result, { startIndex: 0, endIndex: document.size })
+  appendItems(result.degraded, document.degraded)
+  const queryContext = { ...context, budgetMs: QUERY_BUDGET_MS }
+
+  for (const layer of document.layers) {
+    await flattenLayer(layer, result, queryContext, includeHighlights || includeCaptures)
+  }
+
+  const captures = measurePhase(context, 'captureSorting', () => sortCaptures(result.captures))
+  return {
+    records: result.records,
+    captures: includeCaptures ? captures : [],
+    folds: sortFolds(result.folds),
+    brackets: sortBrackets(result.brackets),
+    errors: sortErrors(result.errors),
+    injections: sortInjections(result.injections),
+    degraded: result.degraded,
+    tokensPacked: packHighlights(captures, includeHighlights, context),
+  }
+}
+
+export const flattenDocumentRange = async (
+  document: ParsedDocument,
+  context: CancellationContext,
+  options: RangeFlattenOptions,
+): Promise<FlattenedDocument> => {
+  const result = createEmptyFlattenedDocument()
+  appendMarkdownResult(document, result, options.range)
+  appendItems(result.degraded, document.degraded)
+  if (options.range.endIndex <= options.range.startIndex) return result
+
+  for (const layer of document.layers) {
+    if (!layerIntersectsSyntaxRange(layer, options.range)) continue
+    if (options.pacing) await pauseRangeQuery(context, options.pacing)
+    await flattenLayerRange(layer, result, context, options)
+  }
+
+  const captures = measurePhase(context, 'captureSorting', () => sortCaptures(result.captures))
+  return {
+    records: result.records,
+    captures: options.includeCaptures ? captures : [],
+    folds: sortFolds(result.folds),
+    brackets: sortBrackets(result.brackets),
+    errors: sortErrors(result.errors),
+    injections: sortInjections(result.injections),
+    degraded: result.degraded,
+    tokensPacked: packHighlights(captures, options.includeHighlights, context),
+  }
+}
+
+/**
+ * `withCaptures` covers both consumers of the highlight query: the tokens to paint, and the raw
+ * captures an inline replacement provider derives markdown preview from. A caller that wants only
+ * the captures still needs the query to run, so the gate is not `includeHighlights`.
+ */
+const flattenLayer = async (
+  layer: ParsedLayer,
+  result: Writable<FlattenedDocument>,
+  context: CancellationContext,
+  withCaptures: boolean,
+): Promise<void> => {
+  const runtime = await ensureRuntime(layer.languageId)
+  await appendInjectedMarkdown(layer, result)
+  const treeData = runOptionalWorkerPhase(
+    'collect diagnostics',
+    emptyTreeData(),
+    result.degraded,
+    () => measurePhase(context, 'structuralWalk', () => collectTreeData(layer.tree)),
+  )
+  if (withCaptures) {
+    appendItems(
+      result.captures,
+      runOptionalWorkerPhase(
+        'collect highlights',
+        [] as readonly TreeSitterCapture[],
+        result.degraded,
+        () => withInjectionDepth(collectCaptures(layer.tree, runtime, context), layer.depth),
+      ),
+    )
+  }
+  appendItems(
+    result.folds,
+    runOptionalWorkerPhase('collect folds', [] as FoldRange[], result.degraded, () =>
+      collectFolds(layer.tree, runtime, context),
+    ),
+  )
+  appendItems(result.brackets, treeData.brackets)
+  appendItems(result.errors, treeData.errors)
+  if (layer.kind !== 'root') result.injections.push(injectionInfoForLayer(layer))
+}
+
+const flattenLayerRange = async (
+  layer: ParsedLayer,
+  result: Writable<FlattenedDocument>,
+  context: CancellationContext,
+  options: RangeFlattenOptions,
+): Promise<void> => {
+  const runtime = await ensureRuntime(layer.languageId)
+  await appendInjectedMarkdown(layer, result, options.range)
+  const pacing = options.pacing
+  // A grammar that was still loading let other requests run, and one of them may have replaced
+  // the snapshot this layer belongs to.
+  if (pacing && !pacing.isCurrent()) throw new RangeSnapshotReleased()
+  const slices = pacing ? rangeSlices(layer, options.range) : []
+  if (pacing && slices.length > 1) {
+    await flattenLayerSlices(layer, runtime, result, context, { options, pacing, slices })
+    return
+  }
+  const treeData = runOptionalWorkerPhase(
+    'collect range diagnostics',
+    emptyTreeData(),
+    result.degraded,
+    () => measurePhase(context, 'structuralWalk', () => collectTreeData(layer.tree, options.range)),
+  )
+  if (options.includeHighlights || options.includeCaptures) {
+    appendItems(
+      result.captures,
+      runOptionalWorkerPhase(
+        'collect range highlights',
+        [] as readonly TreeSitterCapture[],
+        result.degraded,
+        () =>
+          withInjectionDepth(
+            collectCaptures(layer.tree, runtime, context, options.range),
+            layer.depth,
+          ),
+      ),
+    )
+  }
+  appendItems(
+    result.folds,
+    runOptionalWorkerPhase('collect range folds', [] as FoldRange[], result.degraded, () =>
+      collectFolds(layer.tree, runtime, context, options.range),
+    ),
+  )
+  appendItems(result.brackets, treeData.brackets)
+  appendItems(result.errors, treeData.errors)
+  if (layer.kind !== 'root') result.injections.push(injectionInfoForLayer(layer))
+}
+
+// A page cannot interrupt a running worker without shared memory, which only cross-origin-isolated
+// pages have. A range of hundreds of thousands of units (look-ahead while scrolling, warm-up after
+// an edit) therefore runs in slices and returns to the message loop between them: a request queued
+// behind it, such as a newly opened document or the rows just scrolled into view, waits for one
+// slice, and a released document's query stops at its next slice.
+// Every step of an edit (source, parse, the visible rows' query) is a round trip that can land in
+// one of those slices, so the budget is short: on a 50,000-line file one 8,192-unit slice takes about
+// 3 ms, and an edit made during a background tile waited 64 ms for its colors with an 8 ms budget
+// against 30 ms with this one. The extra pauses cost the tile about 0.1 ms each.
+const RANGE_SLICE_UNITS = 8_192
+
+const RANGE_SLICE_BUDGET_MS = 2
+
+const rangeSliceDue = (pacing: RangePacing): boolean =>
+  nowMs() - pacing.resumedAt >= RANGE_SLICE_BUDGET_MS
+
+const pauseRangeQuery = async (
+  context: CancellationContext,
+  pacing: RangePacing,
+): Promise<void> => {
+  if (!rangeSliceDue(pacing)) return
+  await yieldWorker()
+  pacing.resumedAt = nowMs()
+  assertNotCancelled(context)
+  // Its trees are freed with the snapshot; nothing below may touch them again.
+  if (!pacing.isCurrent()) throw new RangeSnapshotReleased()
+}
+
+/** The part of `range` a layer covers, cut into slices short enough to run between messages. */
+export const rangeSlices = (
+  layer: ParsedLayer,
+  range: TreeSitterSyntaxRange,
+): TreeSitterSyntaxRange[] => {
+  const startIndex =
+    layer.kind === 'root'
+      ? range.startIndex
+      : Math.max(range.startIndex, minRangeStartIndex(layer.ranges))
+  const endIndex =
+    layer.kind === 'root'
+      ? range.endIndex
+      : Math.min(range.endIndex, maxRangeEndIndex(layer.ranges))
+  if (endIndex - startIndex <= RANGE_SLICE_UNITS) return [range]
+
+  const slices: TreeSitterSyntaxRange[] = []
+  for (let start = startIndex; start < endIndex;) {
+    const end = sliceEnd(layer.tree, start + RANGE_SLICE_UNITS, endIndex)
+    slices.push({ startIndex: start, endIndex: end })
+    start = end
+  }
+  return slices
+}
+
+/**
+ * Where a slice that would end at `boundary` ends: there, or at the end of the token it would cut.
+ * A node without children that crossed the boundary would be matched by every slice it reaches,
+ * and each of them would run its predicates over its whole text; a two-million-character
+ * identifier was read 245 times. A node with children still meets every slice it spans, which
+ * costs its matches again but reads no text unless a predicate is written on it.
+ */
+const sliceEnd = (tree: Tree, boundary: number, limit: number): number => {
+  if (boundary >= limit) return limit
+  const token = tree.rootNode.descendantForIndex(boundary)
+  if (!token || token.childCount > 0) return boundary
+  if (token.startIndex >= boundary || token.endIndex <= boundary) return boundary
+  return Math.min(limit, token.endIndex)
+}
+
+/**
+ * A node that crosses a slice boundary is reported by every slice it touches. The slice that
+ * contains its start keeps it; a node that starts before the range belongs to the first slice.
+ */
+const belongsToSlice = (
+  item: { readonly startIndex: number; readonly endIndex: number },
+  slice: TreeSitterSyntaxRange,
+  sliceIndex: number,
+): boolean => {
+  if (item.startIndex >= slice.endIndex) return false
+  if (sliceIndex === 0) return item.endIndex > slice.startIndex
+  return item.startIndex >= slice.startIndex
+}
+
+type LayerSlices = {
+  readonly options: RangeFlattenOptions
+  readonly pacing: RangePacing
+  readonly slices: readonly TreeSitterSyntaxRange[]
+}
+
+export const flattenLayerSlices = async (
+  layer: ParsedLayer,
+  runtime: Runtime,
+  result: Writable<FlattenedDocument>,
+  context: CancellationContext,
+  { options, pacing, slices }: LayerSlices,
+): Promise<void> => {
+  // One walk over the whole range: a bracket's depth counts the brackets open since its start.
+  const treeData = await runOptionalAsyncWorkerPhase(
+    'collect range diagnostics',
+    emptyTreeData(),
+    result.degraded,
+    () => collectPacedTreeData(layer.tree, options.range, context, pacing),
+  )
+  const withCaptures = options.includeHighlights || options.includeCaptures
+  for (const [sliceIndex, slice] of slices.entries()) {
+    await pauseRangeQuery(context, pacing)
+    if (withCaptures) appendSliceCaptures(layer, runtime, result, context, { slice, sliceIndex })
+    const folds = runOptionalWorkerPhase(
+      'collect range folds',
+      [] as FoldRange[],
+      result.degraded,
+      () => collectFolds(layer.tree, runtime, context, slice),
+    )
+    appendItems(
+      result.folds,
+      folds.filter((fold) => belongsToSlice(fold, slice, sliceIndex)),
+    )
+  }
+  appendItems(result.brackets, treeData.brackets)
+  appendItems(result.errors, treeData.errors)
+  if (layer.kind !== 'root') result.injections.push(injectionInfoForLayer(layer))
+}
+
+const appendSliceCaptures = (
+  layer: ParsedLayer,
+  runtime: Runtime,
+  result: Writable<FlattenedDocument>,
+  context: CancellationContext,
+  { slice, sliceIndex }: { readonly slice: TreeSitterSyntaxRange; readonly sliceIndex: number },
+): void => {
+  const captures = runOptionalWorkerPhase(
+    'collect range highlights',
+    [] as readonly TreeSitterCapture[],
+    result.degraded,
+    () => collectCaptures(layer.tree, runtime, context, slice),
+  )
+  appendItems(
+    result.captures,
+    withInjectionDepth(
+      captures.filter((capture) => belongsToSlice(capture, slice, sliceIndex)),
+      layer.depth,
+    ),
+  )
+}
+
+const collectPacedTreeData = async (
+  tree: Tree,
+  range: TreeSitterSyntaxRange,
+  context: CancellationContext,
+  pacing: RangePacing,
+): Promise<Pick<TreeSitterParseResult, 'brackets' | 'errors'>> => {
+  const brackets: BracketInfo[] = []
+  const errors: TreeSitterError[] = []
+  const bracketStack: { char: string; index: number }[] = []
+  const visitors: TreeWalkVisitors = {
+    onBracket: (info) => brackets.push(info),
+    onError: (info) => errors.push(info),
+  }
+  const cursor = tree.walk()
+  try {
+    const hasErrors = tree.rootNode.hasError
+    for (;;) {
+      const finished = measurePhase(context, 'structuralWalk', () =>
+        walkTreeCursorRange(cursor, range, visitors, hasErrors, bracketStack, () =>
+          rangeSliceDue(pacing),
+        ),
+      )
+      if (finished) return { brackets, errors }
+      await pauseRangeQuery(context, pacing)
+    }
+  } finally {
+    cursor.delete()
+  }
+}
+
+const withInjectionDepth = (
+  captures: readonly TreeSitterCapture[],
+  depth: number,
+): readonly TreeSitterCapture[] => {
+  if (depth === 0) return captures
+  return captures.map((capture) => ({ ...capture, injectionDepth: depth }))
+}
+
+const injectionInfoForLayer = (layer: ParsedLayer): TreeSitterInjectionInfo => {
+  const span = rangeSpan(layer.ranges)
+  return {
+    parentLanguageId: layer.parentLanguageId ?? layer.languageId,
+    languageId: layer.languageId,
+    startIndex: span.startIndex,
+    endIndex: span.endIndex,
+  }
+}
+
+const createEmptyFlattenedDocument = (): Writable<FlattenedDocument> => ({
+  captures: [],
+  folds: [],
+  brackets: [],
+  errors: [],
+  injections: [],
+  degraded: [],
+  tokens: [],
+})
+
+const sortCaptures = (captures: TreeSitterCapture[]): TreeSitterCapture[] =>
+  captures.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)
+
+// A total order: folds on the same lines are ordered by where they start and end, then by node
+// type. A range answered in slices reports them in another order than one answered whole, and a
+// sort that left ties in arrival order would pass that difference on.
+export const sortFolds = (folds: FoldRange[]): FoldRange[] =>
+  folds.sort(
+    (a, b) =>
+      a.startLine - b.startLine ||
+      a.endLine - b.endLine ||
+      a.startIndex - b.startIndex ||
+      a.endIndex - b.endIndex ||
+      compareText(a.type, b.type) ||
+      compareText(a.languageId ?? '', b.languageId ?? ''),
+  )
+
+const compareText = (left: string, right: string): number => {
+  if (left === right) return 0
+  return left < right ? -1 : 1
+}
+
+const sortBrackets = (brackets: BracketInfo[]): BracketInfo[] =>
+  brackets.sort((a, b) => a.index - b.index || a.depth - b.depth)
+
+const sortErrors = (errors: TreeSitterError[]): TreeSitterError[] =>
+  errors.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)
+
+const sortInjections = (injections: TreeSitterInjectionInfo[]): TreeSitterInjectionInfo[] =>
+  injections.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)

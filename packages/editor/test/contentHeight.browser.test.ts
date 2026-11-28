@@ -2,10 +2,10 @@ import { afterEach, expect, it } from 'vitest'
 import { commands, userEvent } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
 import { createDocumentSession, createPieceTableSnapshot } from '../src/public/document'
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import { createEditorFindPlugin } from '../../find/src/plugin'
 import '../src/style.css'
-import { glyphAdvancesFor } from '../src/virtualization/glyphAdvances'
+import { glyphAdvancesFor } from '../src/virtualization/projection/glyphAdvances'
 import type { EditorViewportSnapshot } from '../src/plugins'
 
 declare module 'vitest/browser' {

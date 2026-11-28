@@ -1,8 +1,11 @@
 import { afterEach, expect, it } from 'vitest'
 import { Editor } from '../src/editor/Editor'
-import { createDocumentSession, createStaticDocumentSession } from '../src/documentSession'
+import {
+  createDocumentSession,
+  createStaticDocumentSession,
+} from '../src/document/model/documentSession'
 import type { EditorOptions } from '../src/editor/types'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 
 let editor: Editor | undefined
 let host: HTMLDivElement | undefined

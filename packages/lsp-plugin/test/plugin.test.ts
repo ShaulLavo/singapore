@@ -1,6 +1,6 @@
-import { LspConnectionPool } from '../src/lspConnectionPool'
-import type { LspReconnectOptions } from '../src/lspConnection'
-import { createLanguageServerDocument } from '../src/document'
+import { LspConnectionPool } from '../src/connection/lspConnectionPool'
+import type { LspReconnectOptions } from '../src/connection/lspConnection'
+import { createLanguageServerDocument } from '../src/document/document'
 import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
 import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internal/document-worker'
 import { EditorTokenStore } from '@singapore-editor/core/syntax'
@@ -30,7 +30,7 @@ import {
   type LspConnectionCallbacks,
   type LspConnectionOptions,
   type LspConnectionProvider,
-} from '../src/lspConnection'
+} from '../src/connection/lspConnection'
 import { createLanguageServerAdapterPlugin, createLanguageServerPlugin } from '../src/plugin'
 import type {
   ApplyWorkspaceEditRequest,

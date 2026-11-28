@@ -1,5 +1,5 @@
 import { normalizeEditorEditability } from './editorDocument'
-import { editorSizing, type EditorSizing } from './editorHeight'
+import { editorSizing, type EditorSizing } from '../virtualization/viewport/editorHeight'
 import {
   normalizeGutterLeadingInset,
   normalizeRowGap,
@@ -10,10 +10,10 @@ import {
   type EditorSuspiciousCharactersOptions,
   normalizeSuspiciousCharactersOptions,
   sameSuspiciousCharactersOptions,
-} from '../unicodeHighlight'
+} from '../text/unicodeHighlight'
 import type { Editor } from './Editor'
 import type { EditorKeymapOptions } from '../keymap/presets'
-import type { EditorSetSelectionOptions } from './selectionReveal'
+import type { EditorSetSelectionOptions } from './view/selectionReveal'
 import type {
   EditorEditability,
   EditorGutterScroll,

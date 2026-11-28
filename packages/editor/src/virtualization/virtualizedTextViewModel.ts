@@ -1,8 +1,8 @@
-import type { InjectedTextRow } from '../displayTransforms'
-import type { TextSnapshot } from '../documentTextSnapshot'
+import type { InjectedTextRow } from '../text/displayTransforms'
+import type { TextSnapshot } from '../document/model/documentTextSnapshot'
 import type { FoldMap } from '../foldMap'
-import type { InlineMap } from '../inlineMap'
-import { DisplayProjection } from './displayProjection'
+import type { InlineMap } from '../text/inlineMap'
+import { DisplayProjection } from './projection/displayProjection'
 
 export type VirtualizedTextProjectionInput = {
   readonly textSnapshot: TextSnapshot

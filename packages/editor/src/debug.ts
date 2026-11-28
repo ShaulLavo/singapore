@@ -21,5 +21,5 @@ export {
   formatPieceTreeInspection,
   formatPieceInspectionNode,
 } from '@singapore-editor/textbuffer/debug'
-export { getPieceTreeSnapshot } from './documentTextSnapshot'
+export { getPieceTreeSnapshot } from './document/model/documentTextSnapshot'
 export { forEachBufferSpan } from '@singapore-editor/textbuffer/internal/buffers'

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
-import { createDocumentTextSnapshot } from '../src/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import { createPieceTableSnapshot, insertIntoPieceTable } from '../src/public/document'
 import { createFoldMap } from '../src/foldMap'
-import { DisplayProjection } from '../src/virtualization/displayProjection'
-import type { DisplayProjectionInput } from '../src/virtualization/displayProjectionTypes'
+import { DisplayProjection } from '../src/virtualization/projection/displayProjection'
+import type { DisplayProjectionInput } from '../src/virtualization/projection/displayProjectionTypes'
 import { captureSourceReads, counterDelta } from './projectionDiagnostics'
 
 const LINE_COUNTS = [10_000, 50_000, 100_000, 500_000] as const

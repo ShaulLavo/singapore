@@ -1,9 +1,9 @@
-import { waitForDocumentWork } from '../src/editor/documentWork'
-import type { EditorHighlighterOperationContext } from '../src/document/operations'
+import { waitForDocumentWork } from '../src/document/analysis/documentWork'
+import type { EditorHighlighterOperationContext } from '../src/document/analysis/operations'
 import {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-} from '../src/editor/syntaxOperations'
+} from '../src/editor/language/syntaxOperations'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'

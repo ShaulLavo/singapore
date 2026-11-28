@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { cacheShapedRuns } from '../src/virtualization/shapedRunCache'
+import { cacheShapedRuns } from '../src/virtualization/projection/shapedRunCache'
 
 test('reuses complete run widths, including zero-width runs', () => {
   const measure = vi.fn((text: string) => text.length)

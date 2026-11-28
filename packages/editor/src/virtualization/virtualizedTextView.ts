@@ -1,77 +1,45 @@
-import { scheduleFrame, type ScheduledFrame } from '../editor/scheduleFrame'
-import type { EditorSizing } from '../editor/editorHeight'
+import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
+import type { EditorSizing } from './viewport/editorHeight'
 import type { RevealBlock } from './revealBlock'
-import { contentReadingBounds, revealContentRow } from './contentLayout'
-import { isElementNode, isTextareaElement } from '../dom'
+import { contentReadingBounds, revealContentRow } from './viewport/contentLayout'
+import { isTextareaElement } from '../dom'
 import {
   acquireRowPresentation,
   invalidateRowPresentations,
   type EditorRowPresentation,
 } from '../rowPresentation'
 import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
-import { pointViewport } from './pointViewport'
+import { pointViewport } from './viewport/pointViewport'
 import { markerAtRowX } from './virtualizedTextViewHiddenCharacters'
-import { CaretBlink } from './caretBlink'
-import { ScrollViewport } from './scrollViewport'
 import type { FoldMarkerSource } from './foldMarkerSource'
-import type { SavedPaint } from '../editor/paintSnapshot'
-import type {
-  DocumentPaintCapture,
-  DocumentPaintRow,
-  PaintSnapshot,
-  SavedDocumentPaint,
-} from '../editor/documentPaint'
+import type { DocumentPaintCapture, DocumentPaintRow, PaintSnapshot } from '../paint/documentPaint'
 import type { EditorPaintSnapshotSupport } from './virtualizedTextViewInternals'
-import type { MountedPaintSnapshot } from './documentPaintRows'
-import type { TextContent } from '../textContent'
 import type { FoldMap } from '../foldMap'
-import { nextGraphemeBoundary, previousGraphemeBoundary } from '../graphemes'
-import type { ResolvedSuspiciousCharactersOptions } from '../unicodeHighlight'
-import { type AtomicRanges, atomicRangesForInlineMap } from '../atomicRanges'
-import { glyphAdvancesFor, type GlyphAdvances } from './glyphAdvances'
-import { type InlineMap, revealInlineMap } from '../inlineMap'
-import type { TextOffsetRange } from '../textRanges'
-import {
-  normalizeTabSize,
-  type InlineReplacement,
-  type InjectedTextRow,
-} from '../displayTransforms'
-import { createStringTextSnapshot, type TextSnapshot } from '../documentTextSnapshot'
-import { firstBatchChangeEndingAtOrAfter, type TextEditBatch } from '../textEditBatch'
+import type { ResolvedSuspiciousCharactersOptions } from '../text/unicodeHighlight'
+import { type AtomicRanges, atomicRangesForInlineMap } from '../text/atomicRanges'
+import { glyphAdvancesFor, type GlyphAdvances } from './projection/glyphAdvances'
+import { type InlineMap } from '../text/inlineMap'
+import type { TextOffsetRange } from '../text/textRanges'
+import { normalizeTabSize, type InjectedTextRow } from '../text/displayTransforms'
+import { createStringTextSnapshot, type TextSnapshot } from '../document/model/documentTextSnapshot'
+import { type TextEditBatch } from '../document/model/textEditBatch'
 import type { EditorTheme } from '../theme'
-import type {
-  EditorGutterContribution,
-  EditorGutterWidthContext,
-  EditorViewportSnapshot,
-} from '../plugins'
-import type { SelectionAffinity, SelectionGoal } from '../selections'
+import type { EditorGutterContribution, EditorViewportSnapshot } from '../plugins'
+import type { SelectionAffinity } from '../text/selections'
 import { EditorTokenStore, type EditorTokenInput } from '../syntax/tokenStore'
 import type { TextEdit } from '../tokens'
 import { applyEditorTheme } from '../theme'
-import { measureBrowserTextFace, type BrowserTextMetrics } from './browserMetrics'
+import { type BrowserTextMetrics } from './browserMetrics'
 import {
   DEFAULT_MAX_SCROLL_HEIGHT,
-  FixedRowVirtualizer,
   type FixedRowVirtualizerSnapshot,
-} from './fixedRowVirtualizer'
+} from './viewport/fixedRowVirtualizer'
 import {
-  DEFAULT_OVERSCAN,
-  DEFAULT_SELECTION_HIGHLIGHT,
   countValidCaretChecks,
   countValidHitTestChecks,
   countValidSelectionChecks,
-  createInputElement,
-  createScrollElement,
-  createVirtualizerOptions,
   foldMapMatchesText,
-  getDefaultHighlightRegistry,
-  hitTestBoundaryFromPoint,
-  indexFoldMarkersByKey,
-  indexFoldMarkersByStartRow,
   inlineMapMatchesText,
-  normalizeChunkSize,
-  normalizeChunkThreshold,
-  normalizeHorizontalOverscan,
   normalizeGutterLeadingInset,
   normalizeRowGap,
   normalizeRowHeight,
@@ -88,7 +56,6 @@ import {
   clampStoredSelection,
   clearRangeHighlight,
   clearRowTokenState,
-  clearRowTokenStateForRows,
   clearSelection,
   clearSelectionHighlight,
   cancelDeferredCaret,
@@ -111,12 +78,6 @@ import {
   syncTokenPainterAfterProvisionalCommit,
 } from './virtualizedTextViewHighlights'
 import {
-  createRowTokenPainter,
-  normalizeTokenPainting,
-  resolveTokenPainterKind,
-} from './rowTokenPainter'
-import {
-  DEFAULT_SUSPICIOUS_SETTINGS,
   normalizeHiddenCharactersMode,
   renderHiddenCharacters,
   setSuspiciousCharacters,
@@ -126,8 +87,7 @@ import {
   refreshCompositionPreedit,
   setCompositionPreedit,
 } from './virtualizedTextViewComposition'
-import { attachEditContext, createEditContext, type EditorEditContext } from './editContext'
-import { createVirtualizedTextViewModel } from './virtualizedTextViewModel'
+import { attachEditContext, type EditorEditContext } from './editContext'
 import {
   applyTextLayoutTransition,
   lineEndOffset,
@@ -138,8 +98,6 @@ import {
   refreshDisplayProjectionForWrapWidth,
   rowForCaretPosition,
   rowForOffset,
-  rowForViewportY,
-  scrollOffsetForPoint,
   rowTop,
   sameLineEditPatch,
   setFoldStateLayout,
@@ -150,45 +108,23 @@ import {
   setWrapEnabledLayout,
   updateVirtualizerRows,
   applySizingStyle,
-  sizedScrollMode,
   visualColumnForOffset,
 } from './virtualizedTextViewLayout'
 import { LineStartsView } from './lineStartIndex'
 import { projectRowDecorationMapThroughEdits } from './rowDecorationProjection'
 import {
-  boundaryAffinityForX,
-  boundaryPositionXs,
-  boundaryPositionXsForAffinity,
   clearRowGeometryCaches,
   releaseNativeRowGeometry,
-  homogeneousRtlCaretAtRowEdge,
-  homogeneousRtlCaretMoveInRow,
-  isBidiMeasurementRefusalRow,
-  knownRowScrollWidth,
-  measureRowScrollWidth,
-  offsetFromDomBoundary,
-  rowLocalXFromClientPoint,
-  rowHasOnlyBidiControls,
-  rowMightContainRTL,
   rowTextExtent,
-  unitRectForOffset,
-  visualCaretAtRowEdge,
-  visualCaretMoveInRow,
-  xToOffset,
   type VisualCaretTarget,
-  type VisualRowCaretMove,
 } from './virtualizedTextViewGeometry'
-import { rowLocalIndexForOffset, rowOffsetForLocalIndex } from './virtualizedTextViewInlineMapping'
-import { BIDI_CONTROL_CODE_POINTS, isSimpleRowText } from '../textCharacters'
 import {
   applyRowHeight,
   takeGutterCells,
   takeInlineWidgets,
   ensureOffsetMounted,
   getMountedRows,
-  gutterWidth,
   visibleGutterWidth,
-  setGutterLeadingInsetProperty,
   horizontalViewportColumns,
   pageRowDelta,
   positionInputAtCaret,
@@ -210,7 +146,6 @@ import {
   updateMountedFoldMarkers,
   updateSpacerHeight,
   updateSpacerWidth,
-  viewportPointMetrics,
 } from './virtualizedTextViewRows'
 import type {
   CreateRangeOptions,
@@ -220,7 +155,6 @@ import type {
   VirtualizedTextViewInternal,
 } from './virtualizedTextViewInternals'
 import type {
-  EditorCursorLineHighlightOptions,
   EditorTokenPainting,
   HiddenCharactersMode,
   MultiLineEditPatch,
@@ -232,60 +166,34 @@ import type {
   VirtualizedTextViewOptions,
   VirtualizedTextViewScrollMode,
   VirtualizedTextViewState,
-  DocumentWithCaretHitTesting,
-  MountedVirtualizedTextRow,
   VirtualizedBidiSelectionAnchor,
   VirtualizedTextHitPosition,
 } from './virtualizedTextViewTypes'
-
-type VerticalSelectionGoal = Exclude<SelectionGoal, { readonly kind: 'none' }>
-
-type BidiExtremalBoundaryCache = {
-  readonly geometry: unknown
-  readonly left: number
-  readonly right: number
-}
-
-type BidiVisualOrientationCache = {
-  readonly geometry: unknown
-  readonly startOnLeft: boolean
-}
-
-const bidiExtremalBoundaryCaches = new WeakMap<HTMLElement, BidiExtremalBoundaryCache>()
-let nextHighlightScope = 0
-const bidiVisualOrientationCaches = new WeakMap<HTMLElement, BidiVisualOrientationCache>()
-const BIDI_WINDOWED_VISUAL_MOVE_MIN_TEXT_LENGTH = 64
-const BIDI_VISUAL_MOVE_EPSILON = 0.9
-const BIDI_VISUAL_PROBE_INITIAL_DELTA = 0.5
-const BIDI_VISUAL_PROBE_MAX_STEPS = 24
-const BIDI_VISUAL_PROBE_REFINEMENTS = 4
-const BIDI_VISUAL_PROBE_VIEWPORT_INSET = 2
-const AUXILIARY_CARET_HIT_SELECTOR = [
-  '.editor-virtualized-caret',
-  '.editor-virtualized-caret-layer',
-  '.editor-virtualized-selection-layer',
-  '.editor-virtualized-hidden-character-layer',
-  '.editor-virtualized-fold-placeholder',
-].join(',')
-
-type HiddenCaretHitElement = {
-  readonly element: HTMLElement
-  readonly visibility: string
-}
-
-type BidiVisualProbeContext = {
-  readonly view: VirtualizedTextViewInternal
-  readonly row: MountedVirtualizedTextRow
-  readonly positionsByOffset: Map<number, readonly number[]>
-  readonly originOffset: number
-  readonly originX: number
-  readonly direction: 'left' | 'right'
-}
-
-type BidiVisualProbe = {
-  readonly target: VisualCaretTarget
-  readonly x: number
-}
+import { ContentWidthMeasurement } from './textView/lifecycle/contentWidthMeasurement'
+import { ProvisionalPaint } from './textView/lifecycle/provisionalPaint'
+import {
+  createViewState,
+  measuredTextFace,
+  setScrollModeAttribute,
+  updateGutterScrollMode,
+} from './textView/lifecycle/viewSetup'
+import {
+  projectFoldMarkersThroughBatch,
+  projectFoldMarkersThroughMultiLineEdit,
+  projectRowDecorationsThroughMultiLineEdit,
+} from './textView/lifecycle/projectEditDecorations'
+import {
+  caretXForOffset,
+  createBidiSelectionAnchor,
+  documentTextRowByDisplayDelta,
+  locatePoint,
+  resolveBidiSelectionAnchor,
+  textPositionAt,
+  verticalCaretTarget,
+  type VerticalSelectionGoal,
+  visualHorizontalTarget,
+} from './textView/navigation/caretNavigation'
+import { refreshInlineReveal } from './textView/lifecycle/inlineReveal'
 
 export type {
   HiddenCharactersMode,
@@ -297,44 +205,6 @@ export type {
   VirtualizedTextViewState,
 } from './virtualizedTextViewTypes'
 
-const DEFAULT_CURSOR_LINE_HIGHLIGHT: Required<EditorCursorLineHighlightOptions> = {
-  gutterNumber: false,
-  gutterBackground: true,
-  rowBackground: true,
-}
-
-function normalizeGutterWidthProvider(
-  gutterWidth: VirtualizedTextViewOptions['gutterWidth'],
-): ((context: EditorGutterWidthContext) => number) | null {
-  if (typeof gutterWidth === 'function') return gutterWidth
-  if (gutterWidth === undefined) return null
-
-  return () => gutterWidth
-}
-
-function selectionOffsetRanges(
-  view: VirtualizedTextViewInternal,
-): readonly { readonly start: number; readonly end: number }[] {
-  return view.selections.map((selection) => ({ start: selection.start, end: selection.end }))
-}
-
-function setScrollModeAttribute(
-  element: HTMLElement,
-  scrollMode: VirtualizedTextViewScrollMode,
-): void {
-  element.dataset.editorScrollMode = scrollMode
-}
-
-/** Host-given metrics are taken as they are, monospace included; otherwise the font is measured. */
-function measuredTextFace(
-  element: HTMLElement,
-  textMetrics: BrowserTextMetrics | null,
-): { readonly metrics: BrowserTextMetrics; readonly monospace: boolean } {
-  if (textMetrics) return { metrics: textMetrics, monospace: true }
-  const face = measureBrowserTextFace(element)
-  return { metrics: face, monospace: face.monospace }
-}
-
 export class VirtualizedTextView {
   public readonly scrollElement: HTMLDivElement
   public readonly contentElement: HTMLDivElement
@@ -345,10 +215,8 @@ export class VirtualizedTextView {
   private measuredMaxScrollHeight: number | undefined
   private styledFaceFrame: ScheduledFrame | null = null
   private readonly disposeForegroundHighlightRestore: () => void
-  private cancelContentWidthMeasurement: (() => void) | null = null
-  private provisionalPaint: { readonly paint: SavedPaint; readonly release: () => void } | null =
-    null
-  private pendingOverlayWidths: Map<'left' | 'right', number> | null = null
+  private readonly contentWidthMeasurement: ContentWidthMeasurement
+  private readonly provisionalPaint: ProvisionalPaint
   private viewportVisible = false
   private atomicRenderDepth = 0
   private atomicRenderPending = false
@@ -365,189 +233,22 @@ export class VirtualizedTextView {
 
   public constructor(container: HTMLElement, options: VirtualizedTextViewOptions = {}) {
     this.onContentHeightChange = options.onContentHeightChange ?? null
-    const overscan = options.overscan ?? DEFAULT_OVERSCAN
-    const gutterContributions = options.gutterContributions ?? []
-    const gutterWidthProvider = normalizeGutterWidthProvider(options.gutterWidth)
-
-    const styleEl = container.ownerDocument.createElement('style')
-    const scrollElement = createScrollElement(container, options.className)
-    const highlightScope = `editor-highlight-${nextHighlightScope++}`
-    scrollElement.setAttribute('data-editor-highlight-scope', highlightScope)
-    // Before the first measurement, so the metrics are read from the face the host asked for.
-    setFontVariable(scrollElement, '--editor-font-size', fontSizeValue(options.fontSize))
-    setFontVariable(scrollElement, '--editor-font-family', fontFamilyValue(options.fontFamily))
-    if (options.theme !== undefined) applyEditorTheme(scrollElement, options.theme)
-    const lineHeightOverride = options.lineHeight ?? options.rowHeight ?? null
-    if (lineHeightOverride !== null) {
-      setStyleValue(
-        scrollElement,
-        '--editor-row-height',
-        `${normalizeRowHeight(lineHeightOverride)}px`,
-      )
-    }
-    const textMetrics = options.textMetrics ?? null
-    const measuredFace = measuredTextFace(scrollElement, textMetrics)
-    const measuredMetrics = measuredFace.metrics
-    const rowHeight = normalizeRowHeight(lineHeightOverride ?? measuredMetrics.rowHeight)
-    const rowGap = normalizeRowGap(options.rowGap)
-    const sizing = options.sizing ?? null
-    const scrollMode = sizedScrollMode(sizing, rowHeight, normalizeScrollMode(options.scrollMode))
-    const rowPositioning = options.rowPositioning ?? 'transform'
-    const inputElement = createInputElement(
-      container,
-      options.inputRoute ?? 'textarea',
-      options.inputLabel,
-      options.inputKind,
+    const { view, editContext } = createViewState(container, options, () =>
+      this.scheduleStyledFaceRefresh(),
     )
-    const viewport = new ScrollViewport(scrollElement)
-    viewport.gutterScroll = options.gutterScroll ?? 'fixed'
-    const contentElement = viewport.textContent
-    const spacer = viewport.textSpacer
-    const gutterElement = container.ownerDocument.createElement('div')
-    const caretLayerElement = container.ownerDocument.createElement('div')
-    const caretElement = container.ownerDocument.createElement('div')
-    const longLineChunkSize = normalizeChunkSize(options.longLineChunkSize)
-    const longLineChunkThreshold = normalizeChunkThreshold(
-      options.longLineChunkThreshold,
-      longLineChunkSize,
+    this.view = view
+    this.scrollElement = view.scrollElement
+    this.contentElement = view.contentElement
+    this.inputElement = view.inputElement
+    this.editContext = editContext
+    this.contentWidthMeasurement = new ContentWidthMeasurement(view)
+    this.provisionalPaint = new ProvisionalPaint(
+      view,
+      (editable) => this.setInputEditable(editable),
+      (height) => this.reportContentHeight(height),
+      () => this.commitProvisionalPaint(),
     )
-    const tabSize = normalizeTabSize(options.tabSize)
-    const virtualizer = new FixedRowVirtualizer({
-      ...createVirtualizerOptions(rowHeight, overscan, rowGap, scrollMode, options.scrollPastEnd),
-      scheduler: options.workScheduler,
-    })
-    const initialTextSnapshot = createStringTextSnapshot('')
-    const initialInjectedTextRows = options.injectedTextRows ?? []
-    const initialModel = createVirtualizedTextViewModel({
-      textSnapshot: initialTextSnapshot,
-      foldMap: null,
-      inlineMap: null,
-      injectedTextRows: initialInjectedTextRows,
-      wrapColumn: null,
-      tabSize,
-    })
-
-    this.scrollElement = scrollElement
-    this.contentElement = contentElement
-    this.inputElement = inputElement
-    this.editContext = isTextareaElement(inputElement) ? null : createEditContext(inputElement)
-    const highlightRegistry = options.highlightRegistry ?? getDefaultHighlightRegistry()
-    const tokenPainting = normalizeTokenPainting(options.tokenPainting)
-    const initialTokenPainterKind = resolveTokenPainterKind(
-      tokenPainting,
-      highlightRegistry,
-      scrollMode,
-      null,
-      0,
-      0,
-    )
-    this.view = {
-      disposed: false,
-      provisional: false,
-      scrollElement,
-      viewport,
-      contentElement,
-      inputElement,
-      spacer,
-      gutterElement,
-      gutterContributions,
-      gutterWidthProvider,
-      gutterLeadingInset: normalizeGutterLeadingInset(options.gutterLeadingInset),
-      caretLayerElement,
-      caretBlink: new CaretBlink(caretLayerElement),
-      caretElement,
-      deferredCaret: null,
-      secondaryCaretElements: [],
-      styleEl,
-      highlightScope,
-      rangeHighlightRuleVersion: 0,
-      // Behind the live version, so the first rebuild always writes.
-      renderedRangeHighlightRuleVersion: -1,
-      virtualizer,
-      sizing,
-      scrollMode,
-      rowPositioning,
-      longLineChunkSize,
-      longLineChunkThreshold,
-      horizontalOverscanColumns: normalizeHorizontalOverscan(options.horizontalOverscanColumns),
-      onFoldToggle: options.onFoldToggle ?? null,
-      onViewportChange: options.onViewportChange ?? null,
-      cursorLineHighlight: normalizeCursorLineHighlight(options.cursorLineHighlight),
-      rowElements: new Map(),
-      rowPool: [],
-      highlightRegistry,
-      selectionHighlightName: options.selectionHighlightName ?? DEFAULT_SELECTION_HIGHLIGHT,
-      selectionHighlight: null,
-      rangeHighlightGroups: new Map(),
-      highlightOverlaySnapshot: null,
-      highlightOverlayMask: [],
-      overlayBaseGroups: new Map(),
-      selectionHighlightRegistered: false,
-      model: initialModel,
-      textRevision: 0,
-      displayProjectionRevision: 0,
-      tokens: EditorTokenStore.empty(),
-      tokenPaletteDirty: true,
-      foldMarkers: [],
-      foldMarkerSource: null,
-      rowDecorations: new Map(),
-      foldMarkerByStartRow: new Map(),
-      foldMarkerByKey: new Map(),
-      wrapEnabled: options.wrap ?? false,
-      wrapBreak: options.wrapBreak ?? 'character',
-      wrapAdvance: null,
-      styledRowFaces: new Map(),
-      onStyledFaceChange: () => this.scheduleStyledFaceRefresh(),
-      glyphs: measuredFace.monospace ? null : glyphAdvancesFor(scrollElement),
-      tabSize,
-      tokenPainting,
-      tokenPainter: null as unknown as VirtualizedTextViewInternal['tokenPainter'],
-      rowTokenSignatures: new Map(),
-      tokenProjectionDirtyStartRow: null,
-      nextTokenHighlightSlotId: 0,
-      selectionStart: null,
-      selectionEnd: null,
-      selectionHead: null,
-      selections: [],
-      inlineMapBase: null,
-      lastSelectionHighlightSignature: '',
-      lastRenderedRowsKey: '',
-      gutterContributionWidths: new Map(),
-      gutterWidthDirty: true,
-      currentGutterWidth: 0,
-      currentGutterLeadingInset: 0,
-      contentWidth: 0,
-      maxVisualColumnsSeen: 0,
-      lastWidthScanStart: 0,
-      lastWidthScanEnd: -1,
-      sameLineTokenEdit: null,
-      lineHeightOverride,
-      rowGap,
-      metrics: { ...measuredMetrics, rowHeight },
-      monospace: measuredFace.monospace,
-      textMetrics,
-      hiddenCharacters: normalizeHiddenCharactersMode(options.hiddenCharacters),
-      suspiciousCharacters: DEFAULT_SUSPICIOUS_SETTINGS,
-    }
-
-    this.view.tokenPainter = createRowTokenPainter(this.view, initialTokenPainterKind)
-    scrollElement.style.setProperty('--editor-gutter-width', '0px')
-    scrollElement.style.setProperty('--editor-tab-size', String(tabSize))
-    setScrollModeAttribute(scrollElement, scrollMode)
-    applySizingStyle(scrollElement, sizing)
-    scrollElement.dataset.editorRowPositioning = rowPositioning
-    scrollElement.dataset.editorTokenPainting = initialTokenPainterKind
-    applyRowHeight(this.view, rowHeight)
-    gutterElement.className = 'editor-virtualized-gutter'
-    caretLayerElement.className = 'editor-virtualized-caret-layer'
-    caretElement.className = 'editor-virtualized-caret'
-    caretElement.hidden = true
-    caretLayerElement.appendChild(caretElement)
-    if (gutterContributions.length > 0 || gutterWidthProvider) {
-      viewport.gutterSpacer.appendChild(gutterElement)
-    }
-    spacer.appendChild(caretLayerElement)
-    scrollElement.appendChild(inputElement)
+    const { scrollElement, virtualizer } = view
 
     virtualizer.attachScrollElement(
       scrollElement,
@@ -585,10 +286,9 @@ export class VirtualizedTextView {
       invalidateRowPresentations(row.element)
       releaseNativeRowGeometry(row)
     }
-    this.releaseProvisionalPaint()
+    this.provisionalPaint.release()
     this.pendingReveal = null
-    this.cancelContentWidthMeasurement?.()
-    this.cancelContentWidthMeasurement = null
+    this.contentWidthMeasurement.cancel()
     this.disposeForegroundHighlightRestore()
     cancelDeferredCaret(view)
     view.caretBlink.stop()
@@ -695,79 +395,8 @@ export class VirtualizedTextView {
     return support.captureDocument(this.view, appearance, headings)
   }
 
-  private provisionalDocumentPaint: {
-    readonly paint: SavedDocumentPaint
-    readonly support: EditorPaintSnapshotSupport
-    mounted: MountedPaintSnapshot
-    readonly releaseRows: () => void
-    width: number
-  } | null = null
-
   public get savedPaint(): PaintSnapshot | null {
-    return this.provisionalDocumentPaint?.paint ?? this.provisionalPaint?.paint ?? null
-  }
-
-  private restoreDocumentPaint(
-    paint: SavedDocumentPaint,
-    support: EditorPaintSnapshotSupport,
-  ): boolean {
-    if (this.view.scrollMode !== 'content') return false
-    const width = this.documentPaintWidth()
-    this.releaseProvisionalPaint()
-    const mounted = support.mountDocument(this.view.spacer, paint, { width })
-    if (!mounted) return false
-    const rows = getMountedRows(this.view)
-    const visibility = rows.map((row) => row.element.style.visibility)
-    const gutterVisibility = this.view.gutterElement.style.visibility
-    for (const row of rows) row.element.style.visibility = 'hidden'
-    this.view.gutterElement.style.visibility = 'hidden'
-    clearTokenHighlights(this.view)
-    clearSelectionHighlight(this.view)
-    this.view.caretLayerElement.hidden = true
-    this.view.provisional = true
-    this.scrollElement.dataset.editorPresentation = 'provisional'
-    this.scrollElement.setAttribute('aria-busy', 'true')
-    this.setInputEditable(false)
-    this.provisionalDocumentPaint = {
-      paint,
-      support,
-      mounted,
-      width,
-      releaseRows: () => {
-        rows.forEach((row, index) => {
-          row.element.style.visibility = visibility[index]!
-        })
-        this.view.gutterElement.style.visibility = gutterVisibility
-      },
-    }
-    this.synchronizeDocumentPaint()
-    return true
-  }
-
-  private documentPaintWidth(): number {
-    const padding = scrollElementPadding(this.scrollElement)
-    return Math.max(0, this.scrollElement.clientWidth - padding.left - padding.right)
-  }
-
-  private synchronizeDocumentPaint(): void {
-    const provisional = this.provisionalDocumentPaint
-    if (!provisional) return
-    const width = this.documentPaintWidth()
-    if (width !== provisional.width) {
-      const mounted = provisional.support.mountDocument(this.view.spacer, provisional.paint, {
-        width,
-      })
-      if (!mounted) return
-      provisional.mounted.dispose()
-      provisional.mounted = mounted
-      provisional.width = width
-    }
-    const height = provisional.mounted.height
-    this.view.viewport.setDocumentWidth(width)
-    this.view.viewport.setDocumentHeight(height, 0)
-    this.view.viewport.setViewportSize(width, height)
-    this.view.virtualizer.setProvisionalScrollGeometry({ scrollTop: 0, scrollHeight: height })
-    this.reportContentHeight(height)
+    return this.provisionalPaint.savedPaint
   }
 
   public measureInitialViewport(): void {
@@ -795,63 +424,16 @@ export class VirtualizedTextView {
   }
 
   public get provisionalScrollPosition(): { top: number; left: number } | null {
-    const paint = this.provisionalPaint?.paint
-    return paint ? { top: paint.scrollTop, left: paint.scrollLeft } : null
+    return this.provisionalPaint.provisionalScrollPosition
   }
 
   public restorePaint(paint: PaintSnapshot, support: EditorPaintSnapshotSupport): boolean {
-    if (paint.format === 6) return this.restoreDocumentPaint(paint, support)
-    const inset = paint.gutterWidth > 0 ? this.view.gutterLeadingInset : 0
-    if (paint.gutterLayout.leadingInset !== inset) return false
-
-    const liveWidths =
-      this.pendingOverlayWidths ??
-      new Map<'left' | 'right', number>([
-        ['left', this.reservedOverlayWidth('left')],
-        ['right', this.reservedOverlayWidth('right')],
-      ])
-    this.releaseProvisionalPaint()
-    clearTokenHighlights(this.view)
-    clearSelectionHighlight(this.view)
-    this.view.caretLayerElement.hidden = true
-    this.view.provisional = true
-    this.pendingOverlayWidths = liveWidths
-    this.view.viewport.reserveOverlayWidth('left', paint.reservedLeft)
-    this.view.viewport.reserveOverlayWidth('right', paint.reservedRight)
-    this.scrollElement.dataset.editorPresentation = 'provisional'
-    this.scrollElement.setAttribute('aria-busy', 'true')
-    this.scrollElement.inert = true
-    this.setInputEditable(false)
-    this.view.viewport.setDocumentWidth(paint.scrollWidth)
-    this.view.viewport.setDocumentHeight(paint.scrollHeight, 0)
-    this.view.viewport.setViewportSize(paint.viewportWidth, paint.viewportHeight)
-    this.view.viewport.setScrollPosition(paint.scrollLeft, paint.scrollTop, this.isPageScrolled)
-    this.scrollElement.style.setProperty('--editor-gutter-width', `${paint.gutterWidth}px`)
-    setGutterLeadingInsetProperty(this.view, inset)
-    const release = support.paintViewportRows(this.view, paint)
-    if (!release) {
-      this.commitProvisionalPaint()
-      return false
-    }
-    this.provisionalPaint = { paint, release }
-    this.view.virtualizer.setProvisionalScrollGeometry(paint)
-    this.scrollElement.addEventListener('wheel', this.preventProvisionalInput, {
-      passive: false,
-      capture: true,
-    })
-    this.scrollElement.addEventListener('touchmove', this.preventProvisionalInput, {
-      passive: false,
-      capture: true,
-    })
-    this.scrollElement.addEventListener('scroll', this.freezeProvisionalScroll, true)
-    this.freezeProvisionalScroll()
-    return true
+    return this.provisionalPaint.restore(paint, support)
   }
 
   public commitProvisionalPaint(): void {
     if (!this.view.provisional) return
-    const overlayWidths = this.pendingOverlayWidths
-    this.releaseProvisionalPaint()
+    const overlayWidths = this.provisionalPaint.takeOverlayWidths()
     for (const [side, width] of overlayWidths ?? []) this.reserveOverlayWidth(side, width)
     const view = this.view
     view.lastRenderedRowsKey = ''
@@ -870,36 +452,6 @@ export class VirtualizedTextView {
     const first = snapshot.virtualItems[0]?.index ?? 0
     const last = snapshot.virtualItems.at(-1)?.index ?? first
     return { startIndex: lineStartOffset(view, first), endIndex: lineEndOffset(view, last) }
-  }
-
-  private releaseProvisionalPaint(): void {
-    this.provisionalDocumentPaint?.mounted.dispose()
-    this.provisionalDocumentPaint?.releaseRows()
-    this.provisionalDocumentPaint = null
-    this.provisionalPaint?.release()
-    this.provisionalPaint = null
-    this.pendingOverlayWidths = null
-    this.view.provisional = false
-    this.view.virtualizer.setProvisionalScrollGeometry(null)
-    this.scrollElement.inert = false
-    this.view.caretLayerElement.hidden = false
-    this.scrollElement.dataset.editorPresentation = 'live'
-    this.scrollElement.removeAttribute('aria-busy')
-    this.scrollElement.removeEventListener('wheel', this.preventProvisionalInput, true)
-    this.scrollElement.removeEventListener('touchmove', this.preventProvisionalInput, true)
-    this.scrollElement.removeEventListener('scroll', this.freezeProvisionalScroll, true)
-  }
-
-  private readonly preventProvisionalInput = (event: Event): void => {
-    event.preventDefault()
-    event.stopImmediatePropagation()
-  }
-
-  private readonly freezeProvisionalScroll = (): void => {
-    const paint = this.provisionalPaint?.paint
-    if (!paint) return
-    this.scrollElement.scrollTop = paint.scrollTop
-    this.scrollElement.scrollLeft = paint.scrollLeft
   }
 
   public runAtomicRender<T>(update: () => T): T {
@@ -964,25 +516,7 @@ export class VirtualizedTextView {
   public setInlineMap(inlineMap: InlineMap | null): void {
     const view = this.view
     view.inlineMapBase = inlineMapMatchesText(inlineMap, view.model.textLength) ? inlineMap : null
-    this.refreshInlineReveal()
-  }
-
-  // Selection reveal, mapping, and painting share the same derived inline map.
-  private refreshInlineReveal(): void {
-    const view = this.view
-    const base = view.inlineMapBase
-    const previous = view.model.inlineMap
-    const next = base ? revealInlineMap(base, selectionOffsetRanges(view)) : null
-    if (previous === next) return
-
-    const changedBufferRows = changedInlineBufferRows(previous, next)
-    view.model.inlineMap = next
-    if (changedBufferRows.size === 0) return
-
-    refreshDisplayProjection(view, horizontalViewportColumns(view))
-    clearRowTokenStateForRows(view, mountedRowsInvalidatedByInlineReveal(view, changedBufferRows))
-    view.lastRenderedRowsKey = ''
-    updateVirtualizerRows(view)
+    refreshInlineReveal(view)
   }
 
   public setFoldMarkers(markers: readonly VirtualizedFoldMarker[]): void {
@@ -1145,9 +679,7 @@ export class VirtualizedTextView {
   }
 
   public setGutterScroll(mode: NonNullable<VirtualizedTextViewOptions['gutterScroll']>): boolean {
-    if (this.view.viewport.gutterScroll === mode) return false
-    this.view.viewport.gutterScroll = mode
-    this.view.lastRenderedRowsKey = ''
+    if (!updateGutterScrollMode(this.view, mode)) return false
     this.renderSnapshot(this.view.virtualizer.getSnapshot())
     return true
   }
@@ -1418,11 +950,7 @@ export class VirtualizedTextView {
   }
 
   public reserveOverlayWidth(side: 'left' | 'right', width: number): boolean {
-    if (this.view.provisional) {
-      this.pendingOverlayWidths?.set(side, width)
-      return false
-    }
-    return this.view.viewport.reserveOverlayWidth(side, width)
+    return this.provisionalPaint.reserveOverlayWidth(side, width)
   }
 
   /** Overlay padding and the visible gutter inside the native scroll viewport. */
@@ -1740,7 +1268,7 @@ export class VirtualizedTextView {
         : ((row.displayEndColumn - row.displayStartColumn) * view.metrics.characterWidth) /
           metrics.scale
     if (metrics.x > extent) return { ...base, region: 'trailing', offset: null }
-    const offset = this.textPositionAt(point, false)?.offset ?? null
+    const offset = textPositionAt(this.view, point, false)?.offset ?? null
     return { ...base, region: 'text', offset }
   }
 
@@ -1758,7 +1286,7 @@ export class VirtualizedTextView {
 
   public textOffsetFromPoint(clientX: number, clientY: number): number | null {
     const point = locatePoint(this.view, clientX, clientY, true)
-    return point ? (this.textPositionAt(point, false)?.offset ?? null) : null
+    return point ? (textPositionAt(this.view, point, false)?.offset ?? null) : null
   }
 
   public textOffsetFromViewportPoint(clientX: number, clientY: number): number | null {
@@ -1778,90 +1306,20 @@ export class VirtualizedTextView {
     clientY: number,
   ): VirtualizedTextHitPosition | null {
     const point = locatePoint(this.view, clientX, clientY, true)
-    return point ? this.textPositionAt(point, true) : null
-  }
-
-  private textPositionAt(
-    point: NonNullable<ReturnType<typeof locatePoint>>,
-    includeAffinity: boolean,
-  ): VirtualizedTextHitPosition | null {
-    const view = this.view
-    const { metrics } = point
-    const row = point.row.index
-    if (metrics.verticalDirection < 0) {
-      return textHitPosition(lineStartOffset(view, row), 'after', row, metrics.x)
-    }
-    if (metrics.verticalDirection > 0) {
-      return textHitPosition(lineEndOffset(view, row), 'before', row, metrics.x)
-    }
-    if (point.row.source !== 'document') return null
-
-    const mounted = view.rowElements.get(row)
-    if (mounted?.kind === 'text' && rowMightContainRTL(view, mounted)) {
-      if (includeAffinity) return bidiTextHitPosition(view, mounted, metrics)
-      const offset = bidiOffsetFromViewportPoint(view, mounted, metrics)
-      return offset === null ? null : textHitPosition(offset, 'after', row, metrics.x)
-    }
-    if (mounted?.kind === 'text') {
-      const offset = xToOffset(view, mounted, metrics.x, metrics.scale)
-      return textHitPosition(offset, endpointAffinity(mounted, offset), row, metrics.x)
-    }
-
-    const column = Math.floor(metrics.x / Math.max(1, view.metrics.characterWidth))
-    const offset = offsetForViewportColumn(view, row, column)
-    const affinity = offset === lineEndOffset(view, row) ? 'before' : 'after'
-    return textHitPosition(offset, affinity, row, metrics.x)
+    return point ? textPositionAt(this.view, point, true) : null
   }
 
   public createBidiSelectionAnchor(
     position: VirtualizedTextHitPosition,
   ): VirtualizedBidiSelectionAnchor | null {
-    const view = this.view
-    const row = view.rowElements.get(position.displayRow)
-    if (row?.kind !== 'text') return null
-    if (!rowMightContainRTL(view, row)) return null
-
-    const positions = boundaryPositionXs(view, row, position.offset)
-    if (positions.length !== 2) return null
-    if (positions[1]! - positions[0]! <= 1) return null
-
-    const alternate = alternateBoundaryOffset(view, row, position.offset, positions)
-    if (alternate === null) return null
-
-    const intervalStart = Math.min(position.offset, alternate)
-    const intervalEnd = Math.max(position.offset, alternate)
-    const direction = bidiTwinIntervalDirection(view, row, intervalStart, intervalEnd)
-    if (!direction) return null
-
-    const anchorAtLeft = closestPositionX(positions, position.rowX) === positions[0]
-    const mappings = bidiTwinAnchorMappings(intervalStart, intervalEnd, direction, anchorAtLeft)
-    return {
-      displayRow: position.displayRow,
-      displayProjectionRevision: view.displayProjectionRevision,
-      textRevision: view.textRevision,
-      rawOffset: position.offset,
-      rawAffinity: position.affinity,
-      intervalStart,
-      intervalEnd,
-      ...mappings,
-    }
+    return createBidiSelectionAnchor(this.view, position)
   }
 
   public resolveBidiSelectionAnchor(
     anchor: VirtualizedBidiSelectionAnchor,
     head: VirtualizedTextHitPosition,
   ): number {
-    if (anchor.textRevision !== this.view.textRevision) return anchor.rawOffset
-    if (anchor.displayProjectionRevision !== this.view.displayProjectionRevision) {
-      return anchor.rawOffset
-    }
-    if (head.displayRow < anchor.displayRow) return anchor.rightOffset
-    if (head.displayRow > anchor.displayRow) return anchor.leftOffset
-    if (head.offset === anchor.rawOffset && head.affinity === anchor.rawAffinity) {
-      return anchor.rawOffset
-    }
-    if (bidiHeadInsideTwinInterval(anchor, head)) return anchor.insideOffset
-    return anchor.outsideOffset
+    return resolveBidiSelectionAnchor(this.view, anchor, head)
   }
 
   public textOffsetFromDomBoundary(node: Node, offset: number): number | null {
@@ -1874,17 +1332,17 @@ export class VirtualizedTextView {
     affinity: SelectionAffinity = 'after',
   ): void {
     setSelection(this.view, anchorOffset, headOffset, affinity)
-    this.refreshInlineReveal()
+    refreshInlineReveal(this.view)
   }
 
   public setSelections(selections: readonly VirtualizedTextSelection[]): void {
     setSelections(this.view, selections)
-    this.refreshInlineReveal()
+    refreshInlineReveal(this.view)
   }
 
   public clearSelection(): void {
     clearSelection(this.view)
-    this.refreshInlineReveal()
+    refreshInlineReveal(this.view)
   }
 
   public setRangeHighlight(
@@ -1901,9 +1359,7 @@ export class VirtualizedTextView {
 
   /** The rows' own height, wrapped rows included, so a host can size itself to its text. */
   public getContentHeight(): number {
-    return (
-      this.provisionalDocumentPaint?.mounted.height ?? this.view.virtualizer.getSnapshot().totalSize
-    )
+    return this.provisionalPaint.contentHeight() ?? this.view.virtualizer.getSnapshot().totalSize
   }
 
   private reportContentHeight(height: number): void {
@@ -1915,8 +1371,7 @@ export class VirtualizedTextView {
   private renderSnapshot(snapshot: FixedRowVirtualizerSnapshot): void {
     if (this.view.disposed) return
     if (this.view.provisional) {
-      this.synchronizeDocumentPaint()
-      this.freezeProvisionalScroll()
+      this.provisionalPaint.synchronize()
       this.reportViewportChange()
       return
     }
@@ -1962,8 +1417,7 @@ export class VirtualizedTextView {
     const pageWidthKnown = this.isPageScrolled && snapshot.viewportWidth > 0
     if ((visible || pageWidthKnown) && this.refreshWrapWidth(snapshot.viewportWidth)) return
     if (!visible) {
-      this.cancelContentWidthMeasurement?.()
-      this.cancelContentWidthMeasurement = null
+      this.contentWidthMeasurement.cancel()
       view.model.projection.clearCache()
     }
 
@@ -1986,7 +1440,7 @@ export class VirtualizedTextView {
     view.lastRenderedRowsKey = key
     renderRows(view, snapshot, (row) => deleteTokenRangesForRow(view, row))
     if (view.disposed) return
-    this.applyKnownContentWidths(snapshot)
+    this.contentWidthMeasurement.updateAfterMount(snapshot)
     renderTokenHighlights(view)
     for (const name of view.rangeHighlightGroups.keys()) renderRangeHighlight(view, name)
     renderSelectionHighlight(view)
@@ -2046,69 +1500,6 @@ export class VirtualizedTextView {
    * the rest are measured off the critical path, because finding out costs a layout read and the
    * render pass has just finished writing to the DOM.
    */
-  private applyKnownContentWidths(snapshot: FixedRowVirtualizerSnapshot): void {
-    const view = this.view
-    let unmeasured = false
-    for (const row of view.rowElements.values()) {
-      if (row.kind !== 'text') continue
-
-      const width = knownRowScrollWidth(view, row)
-      if (width === null) {
-        unmeasured = true
-        continue
-      }
-
-      raiseVisualColumnsSeen(view, width)
-    }
-
-    updateContentWidth(view, snapshot.virtualItems)
-    if (unmeasured) this.scheduleContentWidthMeasurement()
-  }
-
-  private scheduleContentWidthMeasurement(): void {
-    if (this.view.disposed || this.cancelContentWidthMeasurement) return
-
-    const win = this.scrollElement.ownerDocument.defaultView
-    if (!win) return
-
-    const run = () => {
-      this.cancelContentWidthMeasurement = null
-      this.measureContentWidths()
-    }
-
-    if (typeof win.requestIdleCallback === 'function') {
-      /**
-       * @justification Measuring every row's width is the work the horizontal scroll extent needs
-       * and nothing on screen is waiting for, so it is deliberately given whatever the frame has
-       * left rather than a place in the queue. `cancelContentWidthMeasurement` withdraws it when
-       * the content it would measure has already changed.
-       */
-      const handle = win.requestIdleCallback(run)
-      this.cancelContentWidthMeasurement = () => win.cancelIdleCallback(handle)
-      return
-    }
-
-    /**
-     * @justification The same deferral for an engine with no idle callback. Zero rather than a
-     * delay, because the point is only to leave the current frame, and the same cancel withdraws it.
-     */
-    const handle = win.setTimeout(run, 0)
-    this.cancelContentWidthMeasurement = () => win.clearTimeout(handle)
-  }
-
-  private measureContentWidths(): void {
-    const view = this.view
-    let raised = false
-    for (const row of view.rowElements.values()) {
-      if (row.kind !== 'text') continue
-
-      raised = raiseVisualColumnsSeen(view, measureRowScrollWidth(view, row)) || raised
-    }
-
-    if (!raised && !view.wrapEnabled) return
-    updateContentWidth(view, view.virtualizer.getSnapshot().virtualItems)
-  }
-
   private applySameLineEdit(
     patch: SameLineEditPatch,
     edit: TextEdit,
@@ -2241,727 +1632,6 @@ export class VirtualizedTextView {
   }
 }
 
-function locatePoint(
-  view: VirtualizedTextViewInternal,
-  clientX: number,
-  clientY: number,
-  clamp = false,
-) {
-  if (view.provisional) return null
-  const bounds = pointViewport(view.scrollElement)
-  const readingBounds =
-    view.scrollMode === 'content' ? contentReadingBounds(view.scrollElement) : bounds
-  if (
-    !clamp &&
-    (clientX < readingBounds.left ||
-      clientX >= readingBounds.right ||
-      clientY < Math.max(bounds.top, readingBounds.top) ||
-      clientY >= Math.min(bounds.bottom, readingBounds.bottom))
-  )
-    return null
-  const metrics = viewportPointMetrics(view, clientX, clientY)
-  const index = rowForViewportY(view, metrics.y)
-  const y = scrollOffsetForPoint(view) + metrics.y
-  if (!clamp && (y < rowTop(view, index) || y >= rowTop(view, index) + view.metrics.rowHeight))
-    return null
-  const row = view.model.projection.getRowMetrics(index)
-  return row ? { bounds, metrics, row } : null
-}
-
-type ViewportPointMetrics = ReturnType<typeof viewportPointMetrics>
-
-function textHitPosition(
-  offset: number,
-  affinity: SelectionAffinity,
-  displayRow: number,
-  rowX: number,
-): VirtualizedTextHitPosition {
-  return { offset, affinity, displayRow, rowX }
-}
-
-function textHitPositionAtRowX(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  rowX: number,
-): VirtualizedTextHitPosition | null {
-  if (rowMightContainRTL(view, row)) return bidiTextHitPositionAtRowX(view, row, rowX)
-
-  const hit = initialTextOffsetAtRowX(view, row, rowX)
-  if (hit === null) return null
-
-  const offset = closestTextOffsetNearHit(view, row, hit, rowX)
-  return textHitPosition(offset, endpointAffinity(row, offset), row.index, rowX)
-}
-
-function initialTextOffsetAtRowX(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  rowX: number,
-): number | null {
-  // Calculated rows answer without touching layout. Measured rows must not fall through to xToOffset:
-  // resolving that inverse reads every boundary in the row, while the browser already has the hit.
-  if (!row.inlineMapping && isSimpleRowText(row)) return xToOffset(view, row, rowX)
-  return hitTestBidiVisualProbeAtLocalX(view, row, rowX)
-}
-
-function closestTextOffsetNearHit(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  hit: number,
-  rowX: number,
-): number {
-  const localHit = rowLocalIndexForOffset(row, hit)
-  let closest = hit
-  let distance = Number.POSITIVE_INFINITY
-  for (const local of candidateGraphemeOffsets(row.text, localHit)) {
-    const candidate = rowOffsetForLocalIndex(row, local)
-    const candidateDistance = closestBoundaryDistance(view, row, candidate, rowX)
-    if (candidateDistance >= distance) continue
-
-    closest = candidate
-    distance = candidateDistance
-  }
-  return closest
-}
-
-function bidiTextHitPosition(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  point: ViewportPointMetrics,
-): VirtualizedTextHitPosition | null {
-  const offset = bidiOffsetFromViewportPoint(view, row, point)
-  const rowX = rowLocalXFromClientPoint(row, point.clientX)
-  return bidiTextHitPositionForOffset(view, row, offset, rowX)
-}
-
-function bidiTextHitPositionAtRowX(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  rowX: number,
-): VirtualizedTextHitPosition | null {
-  const offset = bidiOffsetFromRowX(view, row, rowX)
-  return bidiTextHitPositionForOffset(view, row, offset, rowX)
-}
-
-function bidiTextHitPositionForOffset(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  offset: number | null,
-  rowX: number,
-): VirtualizedTextHitPosition | null {
-  if (offset === null) return null
-
-  const affinity = bidiPointAffinity(view, row, offset, rowX)
-  return textHitPosition(offset, affinity, row.index, rowX)
-}
-
-function bidiPointAffinity(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  offset: number,
-  rowX: number,
-): SelectionAffinity {
-  const positions = boundaryPositionXs(view, row, offset)
-  return bidiPointAffinityForPositions(view, row, offset, rowX, positions)
-}
-
-function bidiPointAffinityForPositions(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  offset: number,
-  rowX: number,
-  positions: readonly number[],
-): SelectionAffinity {
-  const boundaryX = closestPositionX(positions, rowX)
-  return boundaryAffinityForX(view, row, offset, boundaryX, positions)
-}
-
-function endpointAffinity(row: MountedVirtualizedTextRow, offset: number): SelectionAffinity {
-  return offset >= row.endOffset ? 'before' : 'after'
-}
-
-function closestPositionX(positions: readonly number[], target: number): number {
-  let closest = positions[0] ?? target
-  let distance = Math.abs(closest - target)
-  for (const position of positions.slice(1)) {
-    const candidateDistance = Math.abs(position - target)
-    if (candidateDistance >= distance) continue
-
-    closest = position
-    distance = candidateDistance
-  }
-  return closest
-}
-
-function alternateBoundaryOffset(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  offset: number,
-  positions: readonly number[],
-): number | null {
-  for (const position of positions) {
-    const candidate = hitTestRowOffsetAtLocalX(row, position)
-    if (candidate === null || candidate === offset) continue
-    if (!boundarySharesPositions(view, row, candidate, positions)) continue
-    return candidate
-  }
-  return null
-}
-
-function boundarySharesPositions(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  offset: number,
-  expected: readonly number[],
-): boolean {
-  const actual = boundaryPositionXs(view, row, offset)
-  if (actual.length !== expected.length) return false
-  return expected.every((position) =>
-    actual.some((candidate) => Math.abs(candidate - position) <= 1),
-  )
-}
-
-type BidiTwinIntervalDirection = 'ltr' | 'rtl'
-
-function bidiTwinIntervalDirection(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  intervalStart: number,
-  intervalEnd: number,
-): BidiTwinIntervalDirection | null {
-  const next = nextRowUnitOffset(row, intervalStart)
-  if (next <= intervalStart || next > intervalEnd) return null
-
-  const rect = unitRectForOffset(view, row, intervalStart)
-  if (!rect || rect.width <= 1) return null
-
-  const left = hitTestRowOffsetAtLocalX(row, rect.left + rect.width * 0.25)
-  const right = hitTestRowOffsetAtLocalX(row, rect.left + rect.width * 0.75)
-  const leftAtStart = hitRepresentsBoundary(view, row, left, intervalStart)
-  const leftAtNext = hitRepresentsBoundary(view, row, left, next)
-  const rightAtStart = hitRepresentsBoundary(view, row, right, intervalStart)
-  const rightAtNext = hitRepresentsBoundary(view, row, right, next)
-  if (leftAtStart && rightAtNext) return 'ltr'
-  if (leftAtNext && rightAtStart) return 'rtl'
-  return null
-}
-
-function hitRepresentsBoundary(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  hit: number | null,
-  expected: number,
-): boolean {
-  if (hit === expected) return true
-  if (hit === null) return false
-  return boundarySharesPositions(view, row, hit, boundaryPositionXs(view, row, expected))
-}
-
-function previousRowUnitOffset(row: MountedVirtualizedTextRow, offset: number): number {
-  let local = rowLocalIndexForOffset(row, offset, 'before')
-  while (local > 0) {
-    const previous = previousGraphemeBoundary(row.text, local)
-    if (previous === local) return offset
-
-    // An insertion or replacement can paint several graphemes at one source point. Keep walking until
-    // motion reaches a distinct document offset instead of reporting the same caret as its neighbor.
-    const target = rowOffsetForLocalIndex(row, previous, 'before')
-    if (target !== offset) return target
-    local = previous
-  }
-  return offset
-}
-
-function nextRowUnitOffset(row: MountedVirtualizedTextRow, offset: number): number {
-  let local = rowLocalIndexForOffset(row, offset, 'after')
-  while (local < row.text.length) {
-    const next = nextGraphemeBoundary(row.text, local)
-    if (next === local) return offset
-
-    // See previousRowUnitOffset: projected display units sharing one source point are atomic to motion.
-    const target = rowOffsetForLocalIndex(row, next, 'after')
-    if (target !== offset) return target
-    local = next
-  }
-  return offset
-}
-
-function bidiTwinAnchorMappings(
-  intervalStart: number,
-  intervalEnd: number,
-  direction: BidiTwinIntervalDirection,
-  anchorAtLeft: boolean,
-): Pick<
-  VirtualizedBidiSelectionAnchor,
-  'insideOffset' | 'outsideOffset' | 'leftOffset' | 'rightOffset'
-> {
-  if (direction === 'ltr') {
-    return anchorAtLeft
-      ? {
-          insideOffset: intervalStart,
-          outsideOffset: intervalEnd,
-          leftOffset: intervalEnd,
-          rightOffset: intervalStart,
-        }
-      : {
-          insideOffset: intervalEnd,
-          outsideOffset: intervalStart,
-          leftOffset: intervalEnd,
-          rightOffset: intervalStart,
-        }
-  }
-
-  return anchorAtLeft
-    ? {
-        insideOffset: intervalEnd,
-        outsideOffset: intervalStart,
-        leftOffset: intervalStart,
-        rightOffset: intervalEnd,
-      }
-    : {
-        insideOffset: intervalStart,
-        outsideOffset: intervalEnd,
-        leftOffset: intervalStart,
-        rightOffset: intervalEnd,
-      }
-}
-
-function bidiHeadInsideTwinInterval(
-  anchor: VirtualizedBidiSelectionAnchor,
-  head: VirtualizedTextHitPosition,
-): boolean {
-  if (head.offset > anchor.intervalStart && head.offset < anchor.intervalEnd) return true
-  if (head.offset === anchor.intervalStart) return head.affinity === 'after'
-  if (head.offset === anchor.intervalEnd) return head.affinity === 'before'
-  return false
-}
-
-function bidiOffsetFromViewportPoint(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  point: ViewportPointMetrics,
-): number | null {
-  const offset = hitTestRowOffset(row, point.clientX, point.clientY)
-  const localX = rowLocalXFromClientPoint(row, point.clientX)
-  return bidiOffsetAtRowX(view, row, localX, offset)
-}
-
-function bidiOffsetFromRowX(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  rowX: number,
-): number | null {
-  const offset = hitTestRowOffsetAtLocalX(row, rowX)
-  return bidiOffsetAtRowX(view, row, rowX, offset)
-}
-
-function bidiOffsetAtRowX(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  rowX: number,
-  offset: number | null,
-): number | null {
-  const advance = rowCharacterAdvance(view, row)
-  const edgeOffset = bidiEdgeOffset(view, row, rowX, advance)
-  if (edgeOffset !== null) return edgeOffset
-  if (offset !== null) return offset
-
-  const interpolated = interpolatedBidiOffset(view, row, rowX, advance)
-  return interpolated ?? xToOffset(view, row, rowX)
-}
-
-function bidiEdgeOffset(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  x: number,
-  advance: number,
-): number | null {
-  const extent = rowTextExtent(view, row)
-  const halfAdvance = advance / 2
-  if (x > extent.left + halfAdvance && x < extent.right - halfAdvance) return null
-
-  const extremal = bidiExtremalBoundaries(view, row, advance)
-  const leftBand = bidiEdgeBoundaryHalfWidth(view, row, extremal.left, extent.left, halfAdvance)
-  if (x <= extent.left + leftBand) return extremal.left
-
-  const rightBand = bidiEdgeBoundaryHalfWidth(view, row, extremal.right, extent.right, halfAdvance)
-  if (x >= extent.right - rightBand) return extremal.right
-  return null
-}
-
-function bidiEdgeBoundaryHalfWidth(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  boundary: number,
-  edge: number,
-  fallback: number,
-): number {
-  const minimum = fallback / 2
-  const local = rowLocalIndexForOffset(row, boundary)
-  const previous = previousGraphemeBoundary(row.text, local)
-  const candidates = new Set([local, previous])
-  for (const candidateLocal of candidates) {
-    const candidate = rowOffsetForLocalIndex(row, candidateLocal)
-    const rect = unitRectForOffset(view, row, candidate)
-    if (!rect) continue
-
-    const touchesEdge =
-      Math.abs(rect.left - edge) <= 1 || Math.abs(rect.left + rect.width - edge) <= 1
-    if (!touchesEdge) continue
-    // RTL fallback glyphs are not guaranteed to fill the editor's Latin monospace advance. Keep
-    // the outer quarter-advance in the repair band even when that glyph's own box is narrower.
-    return Math.max(minimum, Math.min(fallback, rect.width / 2))
-  }
-  return fallback
-}
-
-function bidiExtremalBoundaries(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  advance: number,
-): { readonly left: number; readonly right: number } {
-  const cached = bidiExtremalBoundaryCaches.get(row.element)
-  if (cached && row.geometryCache !== null && cached.geometry === row.geometryCache) return cached
-
-  const extent = rowTextExtent(view, row)
-  const left = resolveExtremalBoundary(view, row, extent.left, extent.left + advance * 0.75)
-  const right = resolveExtremalBoundary(view, row, extent.right, extent.right - advance * 0.75)
-  const geometry = row.geometryCache
-  if (geometry !== null) bidiExtremalBoundaryCaches.set(row.element, { geometry, left, right })
-  return { left, right }
-}
-
-function resolveExtremalBoundary(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  edge: number,
-  sampleX: number,
-): number {
-  const offset = hitTestBidiVisualProbeAtLocalX(view, row, sampleX)
-  if (offset === null) return closestRowEndpointToX(view, row, edge)
-
-  const candidates = [offset, offset - 1, offset + 1]
-  for (const candidate of candidates) {
-    if (candidate < row.startOffset || candidate > row.endOffset) continue
-    const positions = boundaryPositionXs(view, row, candidate)
-    if (positions.some((x) => Math.abs(x - edge) <= 1)) return candidate
-  }
-  return offset
-}
-
-function closestRowEndpointToX(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  x: number,
-): number {
-  const startDistance = closestBoundaryDistance(view, row, row.startOffset, x)
-  const endDistance = closestBoundaryDistance(view, row, row.endOffset, x)
-  return startDistance <= endDistance ? row.startOffset : row.endOffset
-}
-
-function closestBoundaryDistance(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  offset: number,
-  x: number,
-): number {
-  const positions = boundaryPositionXs(view, row, offset)
-  return Math.min(...positions.map((position) => Math.abs(position - x)))
-}
-
-function hitTestRowOffsetAtLocalX(row: MountedVirtualizedTextRow, localX: number): number | null {
-  const point = rowClientPointAtLocalX(row, localX)
-  return hitTestRowOffset(row, point.x, point.y)
-}
-
-function rowClientPointAtLocalX(
-  row: MountedVirtualizedTextRow,
-  localX: number,
-): {
-  readonly x: number
-  readonly y: number
-  readonly scale: number
-  readonly top: number
-  readonly bottom: number
-} {
-  const rect = row.element.getBoundingClientRect()
-  const scale = row.element.offsetWidth > 0 ? rect.width / row.element.offsetWidth : 1
-  return {
-    x: rect.left + localX * scale,
-    y: rect.top + rect.height / 2,
-    scale,
-    top: rect.top,
-    bottom: rect.bottom,
-  }
-}
-
-function hitTestBidiVisualProbeAtLocalX(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  localX: number,
-): number | null {
-  const point = rowClientPointAtLocalX(row, localX)
-  const viewport = bidiVisualProbeViewport(view, point)
-  if (viewport === null) return null
-
-  const probe = { x: point.x, y: viewport.y, scale: point.scale }
-  // Native caret APIs can return a nearby row for a point outside its scrollport.
-  if (point.x >= viewport.left && point.x <= viewport.right) {
-    const hit = hitTestRowOffset(row, probe.x, probe.y)
-    if (hit !== null) return hit
-  }
-  return hitTestBidiVisualProbeWithTranslatedRow(row, probe, (viewport.left + viewport.right) / 2)
-}
-
-function bidiVisualProbeViewport(
-  view: VirtualizedTextViewInternal,
-  point: { readonly y: number; readonly top: number; readonly bottom: number },
-): { readonly left: number; readonly right: number; readonly y: number } | null {
-  const element = view.scrollElement
-  const rect = element.getBoundingClientRect()
-  const scale = element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1
-  const viewportLeft = rect.left + element.clientLeft * scale
-  const viewportTop = rect.top + element.clientTop * scale
-  const viewportRight = viewportLeft + element.clientWidth * scale
-  const viewportBottom = viewportTop + element.clientHeight * scale
-  const documentViewport = bidiVisualProbeDocumentViewport(element.ownerDocument)
-  const top = Math.max(viewportTop, documentViewport.top, point.top)
-  const bottom = Math.min(viewportBottom, documentViewport.bottom, point.bottom)
-  if (bottom <= top) return null
-  const inset = Math.min(BIDI_VISUAL_PROBE_VIEWPORT_INSET, (bottom - top) / 2)
-  const y = Math.max(top + inset, Math.min(point.y, bottom - inset))
-
-  const gutterRight = gutterWidth(view) > 0 ? view.gutterElement.getBoundingClientRect().right : 0
-  const left =
-    Math.max(viewportLeft, documentViewport.left, gutterRight) + BIDI_VISUAL_PROBE_VIEWPORT_INSET
-  const right = Math.min(viewportRight, documentViewport.right) - BIDI_VISUAL_PROBE_VIEWPORT_INSET
-  if (right <= left) return null
-  return { left, right, y }
-}
-
-function bidiVisualProbeDocumentViewport(document: Document): {
-  readonly left: number
-  readonly top: number
-  readonly right: number
-  readonly bottom: number
-} {
-  const window = document.defaultView
-  if (!window) {
-    return { left: 0, top: 0, right: Number.POSITIVE_INFINITY, bottom: Number.POSITIVE_INFINITY }
-  }
-
-  const visual = window.visualViewport
-  const left = visual?.offsetLeft ?? 0
-  const top = visual?.offsetTop ?? 0
-  const width = visual?.width ?? window.innerWidth
-  const height = visual?.height ?? window.innerHeight
-  return { left, top, right: left + width, bottom: top + height }
-}
-
-function hitTestBidiVisualProbeWithTranslatedRow(
-  row: MountedVirtualizedTextRow,
-  point: { readonly x: number; readonly y: number; readonly scale: number },
-  clientX: number,
-): number | null {
-  if (!Number.isFinite(point.scale) || point.scale <= 0) return null
-
-  const translate = row.element.style.getPropertyValue('translate')
-  const priority = row.element.style.getPropertyPriority('translate')
-  const delta = (clientX - point.x) / point.scale
-  const probeTranslate = translatedBidiProbeStyle(row.element, delta)
-  row.element.style.setProperty('translate', probeTranslate, 'important')
-  try {
-    return hitTestRowOffset(row, clientX, point.y)
-  } finally {
-    restoreInlineStyleProperty(row.element.style, 'translate', translate, priority)
-  }
-}
-
-function translatedBidiProbeStyle(element: HTMLElement, delta: number): string {
-  const computed = element.ownerDocument.defaultView
-    ?.getComputedStyle(element)
-    .getPropertyValue('translate')
-    .trim()
-  if (!computed || computed === 'none') return `${delta}px 0px`
-
-  const [x = '0px', y = '0px', z] = computed.split(/\s+/)
-  const translatedX = `calc(${x} + ${delta}px)`
-  return z ? `${translatedX} ${y} ${z}` : `${translatedX} ${y}`
-}
-
-function restoreInlineStyleProperty(
-  style: CSSStyleDeclaration,
-  name: string,
-  value: string,
-  priority: string,
-): void {
-  if (value) {
-    style.setProperty(name, value, priority)
-    return
-  }
-  style.removeProperty(name)
-}
-
-function hitTestRowOffset(
-  row: MountedVirtualizedTextRow,
-  clientX: number,
-  clientY: number,
-): number | null {
-  const documentWithCaret = row.element.ownerDocument as DocumentWithCaretHitTesting
-  const hit = hitTestBoundaryFromPoint(documentWithCaret, clientX, clientY)
-  if (!hit) return null
-
-  const offset = rowOffsetFromCaretHit(row, hit)
-  if (offset !== null) return offset
-  return hitTestBelowAuxiliaryElement(row, hit.node, clientX, clientY)
-}
-
-function hitTestBelowAuxiliaryElement(
-  row: MountedVirtualizedTextRow,
-  node: Node,
-  clientX: number,
-  clientY: number,
-): number | null {
-  const first = auxiliaryCaretHitElement(node)
-  if (!first) return null
-
-  const hidden = [hideCaretHitElement(first)]
-  try {
-    return hitTestWithAuxiliaryElementsHidden(row, clientX, clientY, hidden)
-  } finally {
-    for (const entry of hidden) restoreCaretHitElement(entry)
-  }
-}
-
-function hitTestWithAuxiliaryElementsHidden(
-  row: MountedVirtualizedTextRow,
-  clientX: number,
-  clientY: number,
-  hidden: HiddenCaretHitElement[],
-): number | null {
-  const documentWithCaret = row.element.ownerDocument as DocumentWithCaretHitTesting
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const hit = hitTestBoundaryFromPoint(documentWithCaret, clientX, clientY)
-    if (!hit) return null
-
-    const offset = rowOffsetFromCaretHit(row, hit)
-    if (offset !== null) return offset
-
-    const auxiliary = auxiliaryCaretHitElement(hit.node)
-    if (!auxiliary || hidden.some((entry) => entry.element === auxiliary)) return null
-    hidden.push(hideCaretHitElement(auxiliary))
-  }
-  return null
-}
-
-function interpolatedBidiOffset(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  x: number,
-  advance: number,
-): number | null {
-  const extent = rowTextExtent(view, row)
-  const width = extent.right - extent.left
-  if (width <= 0 || row.text.length === 0) return null
-
-  const startOnLeft = rowStartsOnVisualLeft(view, row, extent.left)
-  const visualFraction = Math.max(0, Math.min(1, (x - extent.left) / width))
-  const logicalFraction = startOnLeft ? visualFraction : 1 - visualFraction
-  const localGuess = Math.round(logicalFraction * row.text.length)
-  let closest: number | null = null
-  let closestDistance = Number.POSITIVE_INFINITY
-  for (const local of candidateGraphemeOffsets(row.text, localGuess)) {
-    const candidate = fallbackBidiOffsetForLocalIndex(row, local)
-    const distance = closestBoundaryDistance(view, row, candidate, x)
-    if (distance >= closestDistance) continue
-
-    closest = candidate
-    closestDistance = distance
-  }
-  return closestDistance <= advance ? closest : null
-}
-
-function fallbackBidiOffsetForLocalIndex(
-  row: MountedVirtualizedTextRow,
-  localIndex: number,
-): number {
-  const local = clampNumber(localIndex, 0, row.text.length)
-  const mapped = rowOffsetForLocalIndex(row, local, 'nearest')
-  return clampNumber(mapped, row.startOffset, row.endOffset)
-}
-
-function rowStartsOnVisualLeft(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  left: number,
-): boolean {
-  const cached = bidiVisualOrientationCaches.get(row.element)
-  if (cached && row.geometryCache !== null && cached.geometry === row.geometryCache) {
-    return cached.startOnLeft
-  }
-
-  const startOnLeft =
-    closestBoundaryDistance(view, row, row.startOffset, left) <=
-    closestBoundaryDistance(view, row, row.endOffset, left)
-  const geometry = row.geometryCache
-  if (geometry !== null) bidiVisualOrientationCaches.set(row.element, { geometry, startOnLeft })
-  return startOnLeft
-}
-
-function candidateGraphemeOffsets(text: TextContent, localGuess: number): ReadonlySet<number> {
-  const offsets = new Set<number>()
-  const local = Math.max(0, Math.min(text.length, localGuess))
-  const previous = previousGraphemeBoundary(text, local)
-  offsets.add(previous)
-  const current = nextGraphemeBoundary(text, previous)
-  offsets.add(current)
-  if (current !== local) return offsets
-
-  offsets.add(nextGraphemeBoundary(text, local))
-  return offsets
-}
-
-function rowOffsetFromCaretHit(
-  row: MountedVirtualizedTextRow,
-  hit: { readonly node: Node; readonly offset: number },
-): number | null {
-  if (!row.element.contains(hit.node)) return null
-  return offsetFromDomBoundary(row, hit.node, hit.offset)
-}
-
-function auxiliaryCaretHitElement(node: Node): HTMLElement | null {
-  const element = isElementNode(node) ? node : node.parentElement
-  return element?.closest<HTMLElement>(AUXILIARY_CARET_HIT_SELECTOR) ?? null
-}
-
-function hideCaretHitElement(element: HTMLElement): HiddenCaretHitElement {
-  const visibility = element.style.visibility
-  element.style.visibility = 'hidden'
-  return { element, visibility }
-}
-
-function restoreCaretHitElement(entry: HiddenCaretHitElement): void {
-  entry.element.style.visibility = entry.visibility
-}
-
-function rowCharacterAdvance(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-): number {
-  const rect = row.element.getBoundingClientRect()
-  const scale = row.element.offsetWidth > 0 ? rect.width / row.element.offsetWidth : 1
-  if (!Number.isFinite(scale) || scale <= 0) return Math.max(1, view.metrics.characterWidth)
-  return Math.max(1, view.metrics.characterWidth / scale)
-}
-
-function raiseVisualColumnsSeen(view: VirtualizedTextViewInternal, width: number): boolean {
-  const columns = width / Math.max(1, view.metrics.characterWidth)
-  if (columns <= view.maxVisualColumnsSeen) return false
-
-  view.maxVisualColumnsSeen = columns
-  return true
-}
-
 function subscribeToForegroundHighlightRestore(view: VirtualizedTextViewInternal): () => void {
   const doc = view.scrollElement.ownerDocument
   const win = doc.defaultView
@@ -2985,720 +1655,7 @@ function subscribeToForegroundHighlightRestore(view: VirtualizedTextViewInternal
   }
 }
 
-function documentTextRowByDisplayDelta(
-  view: VirtualizedTextViewInternal,
-  row: number,
-  rowDelta: number,
-): number {
-  if (rowDelta === 0) return row
-
-  const step = rowDelta > 0 ? 1 : -1
-  let remaining = Math.abs(rowDelta)
-  let current = row
-  while (remaining > 0) {
-    const next = nextDocumentTextRow(view, current, step)
-    if (next === current) return current
-
-    current = next
-    remaining -= 1
-  }
-
-  return current
-}
-
-function caretXForOffset(
-  view: VirtualizedTextViewInternal,
-  offset: number,
-  affinity: SelectionAffinity,
-): number {
-  const rowIndex = rowForCaretPosition(view, offset, affinity)
-  const row = view.rowElements.get(rowIndex)
-  const measured = row?.source === 'document' ? mountedCaretX(view, row, offset, affinity) : null
-  if (measured !== null) return measured
-
-  const column = visualColumnForOffset(view, offset, affinity)
-  return column * Math.max(1, view.metrics.characterWidth)
-}
-
-function mountedCaretX(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  offset: number,
-  affinity: SelectionAffinity,
-): number | null {
-  if (!rowSupportsVerticalGeometry(view, row)) return null
-  return boundaryPositionXsForAffinity(view, row, offset, affinity)[0] ?? null
-}
-
-function verticalCaretTarget(
-  view: VirtualizedTextViewInternal,
-  offset: number,
-  affinity: SelectionAffinity,
-  rowDelta: number,
-  goal: VerticalSelectionGoal,
-): VisualCaretTarget {
-  const sourceRow = rowForCaretPosition(view, offset, affinity)
-  const targetRowIndex = documentTextRowByDisplayDelta(view, sourceRow, rowDelta)
-  if (targetRowIndex === sourceRow) return { offset, affinity }
-  if (goal.kind === 'lineEnd') {
-    return { offset: lineEndOffset(view, targetRowIndex), affinity: 'before' }
-  }
-
-  const row = view.rowElements.get(targetRowIndex)
-  if (row?.source === 'document' && rowSupportsVerticalGeometry(view, row)) {
-    const measured = textHitPositionAtRowX(view, row, goal.x)
-    if (measured) return { offset: measured.offset, affinity: measured.affinity }
-  }
-
-  return fallbackVerticalCaretTarget(view, targetRowIndex, goal.x)
-}
-
-function rowSupportsVerticalGeometry(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-): boolean {
-  if (!rowMightContainRTL(view, row)) return true
-  return !isBidiMeasurementRefusalRow(view, row)
-}
-
-function fallbackVerticalCaretTarget(
-  view: VirtualizedTextViewInternal,
-  row: number,
-  x: number,
-): VisualCaretTarget {
-  const column = x / Math.max(1, view.metrics.characterWidth)
-  const offset = offsetForViewportColumn(view, row, column)
-  const affinity = offset >= lineEndOffset(view, row) ? 'before' : 'after'
-  return { offset, affinity }
-}
-
-function visualHorizontalTarget(
-  view: VirtualizedTextViewInternal,
-  offset: number,
-  affinity: SelectionAffinity,
-  direction: 'left' | 'right',
-): VisualCaretTarget | null {
-  const rowIndex = rowForCaretPosition(view, offset, affinity)
-  const row = view.rowElements.get(rowIndex)
-  if (!row || row.source !== 'document') return null
-
-  const move = horizontalCaretMoveInRow(view, row, offset, affinity, direction)
-  if (!move) return null
-  if (!('kind' in move)) return move
-
-  return visualTargetAcrossDisplayRows(view, rowIndex, { offset, affinity }, direction)
-}
-
-function horizontalCaretMoveInRow(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  offset: number,
-  affinity: SelectionAffinity,
-  direction: 'left' | 'right',
-): VisualRowCaretMove | null {
-  const homogeneous = homogeneousRtlCaretMoveInRow(view, row, offset, direction)
-  if (homogeneous) return homogeneous
-  if (row.text.length <= BIDI_WINDOWED_VISUAL_MOVE_MIN_TEXT_LENGTH) {
-    return visualCaretMoveInRow(view, row, offset, affinity, direction)
-  }
-  if (!rowMightContainRTL(view, row)) {
-    return visualCaretMoveInRow(view, row, offset, affinity, direction)
-  }
-  if (rowHasOnlyBidiControls(row)) return null
-  if (isBidiMeasurementRefusalRow(view, row)) return null
-  return windowedBidiVisualCaretMove(view, row, offset, affinity, direction)
-}
-
-function windowedBidiVisualCaretMove(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  offset: number,
-  affinity: SelectionAffinity,
-  direction: 'left' | 'right',
-): VisualRowCaretMove | null {
-  if (!hasCaretHitTesting(row)) return null
-
-  const origin = normalizedRowCaretTarget(row, offset, affinity)
-  const originPositions = boundaryPositionXs(view, row, origin.offset)
-  const originX = boundaryPositionXsForAffinity(
-    view,
-    row,
-    origin.offset,
-    origin.affinity,
-    originPositions,
-  )[0]
-  if (originX === undefined || !Number.isFinite(originX)) return null
-
-  const affinityTarget = adjacentOriginAffinityTarget(
-    view,
-    row,
-    origin,
-    originPositions,
-    originX,
-    direction,
-  )
-  if (affinityTarget) return affinityTarget
-
-  const extent = rowTextExtent(view, row)
-  const edge = direction === 'left' ? extent.left : extent.right
-  const edgeDistance = Math.abs(edge - originX)
-  if (edgeDistance <= BIDI_VISUAL_MOVE_EPSILON) return { kind: 'row-edge' }
-
-  const positionsByOffset = new Map([[origin.offset, originPositions]])
-  const context = { view, row, positionsByOffset, originOffset: origin.offset, originX, direction }
-  return probeBidiVisualCaretMove(context, edgeDistance)
-}
-
-function adjacentOriginAffinityTarget(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  origin: VisualCaretTarget,
-  originPositions: readonly number[],
-  originX: number,
-  direction: 'left' | 'right',
-): VisualCaretTarget | null {
-  if (originPositions.length !== 2) return null
-
-  const affinity = origin.affinity === 'before' ? 'after' : 'before'
-  const targetX = boundaryPositionXsForAffinity(
-    view,
-    row,
-    origin.offset,
-    affinity,
-    originPositions,
-  )[0]
-  if (targetX === undefined || !xAdvancesInDirection(originX, targetX, direction)) return null
-
-  const unitOffset =
-    origin.affinity === 'before' ? origin.offset : previousRowUnitOffset(row, origin.offset)
-  const rect = unitRectForOffset(view, row, unitOffset)
-  if (!rect || !rectHasEdgesAtXs(rect, originX, targetX)) return null
-  return { offset: origin.offset, affinity }
-}
-
-function xAdvancesInDirection(
-  originX: number,
-  targetX: number,
-  direction: 'left' | 'right',
-): boolean {
-  const delta = targetX - originX
-  if (direction === 'left') return delta < -BIDI_VISUAL_MOVE_EPSILON
-  return delta > BIDI_VISUAL_MOVE_EPSILON
-}
-
-function rectHasEdgesAtXs(
-  rect: { readonly left: number; readonly width: number },
-  firstX: number,
-  secondX: number,
-): boolean {
-  const right = rect.left + rect.width
-  const firstMatches =
-    Math.abs(rect.left - firstX) <= BIDI_VISUAL_MOVE_EPSILON ||
-    Math.abs(right - firstX) <= BIDI_VISUAL_MOVE_EPSILON
-  if (!firstMatches) return false
-  return (
-    Math.abs(rect.left - secondX) <= BIDI_VISUAL_MOVE_EPSILON ||
-    Math.abs(right - secondX) <= BIDI_VISUAL_MOVE_EPSILON
-  )
-}
-
-function probeBidiVisualCaretMove(
-  context: BidiVisualProbeContext,
-  edgeDistance: number,
-): VisualRowCaretMove | null {
-  const sign = context.direction === 'left' ? -1 : 1
-  let stationaryX = context.originX
-  let delta = BIDI_VISUAL_PROBE_INITIAL_DELTA
-  for (let step = 0; step < BIDI_VISUAL_PROBE_MAX_STEPS; step += 1) {
-    const distance = Math.min(delta, edgeDistance)
-    const sampleX = context.originX + sign * distance
-    const probe = bidiVisualProbeAtX(context, sampleX)
-    if (!probe) return null
-    if (bidiVisualProbeAdvances(context, probe)) {
-      return refineBidiVisualProbe(context, stationaryX, sampleX, probe)
-    }
-
-    stationaryX = sampleX
-    if (distance >= edgeDistance) return { kind: 'row-edge' }
-    delta *= 2
-  }
-  return null
-}
-
-function refineBidiVisualProbe(
-  context: BidiVisualProbeContext,
-  stationaryX: number,
-  advancedX: number,
-  initial: BidiVisualProbe,
-): VisualCaretTarget {
-  let stationary = stationaryX
-  let advanced = advancedX
-  let best = initial
-  for (let step = 0; step < BIDI_VISUAL_PROBE_REFINEMENTS; step += 1) {
-    const middle = (stationary + advanced) / 2
-    const probe = bidiVisualProbeAtX(context, middle)
-    if (!probe) return canonicalBidiVisualProbeTarget(context, best)
-    if (!bidiVisualProbeAdvances(context, probe)) {
-      stationary = middle
-      continue
-    }
-
-    advanced = middle
-    best = probe
-  }
-  return canonicalBidiVisualProbeTarget(context, best)
-}
-
-function canonicalBidiVisualProbeTarget(
-  context: BidiVisualProbeContext,
-  probe: BidiVisualProbe,
-): VisualCaretTarget {
-  return originAdjacentBidiVisualTarget(context, probe.x) ?? probe.target
-}
-
-function originAdjacentBidiVisualTarget(
-  context: BidiVisualProbeContext,
-  targetX: number,
-): VisualCaretTarget | null {
-  const midpoint = (context.originX + targetX) / 2
-  const previousOffset = previousRowUnitOffset(context.row, context.originOffset)
-  const nextOffset = nextRowUnitOffset(context.row, context.originOffset)
-  const previous = unitRectForOffset(context.view, context.row, previousOffset)
-  const current = unitRectForOffset(context.view, context.row, context.originOffset)
-  const crossesPrevious =
-    previousOffset !== context.originOffset && rectContainsX(previous, midpoint)
-  const crossesCurrent = nextOffset !== context.originOffset && rectContainsX(current, midpoint)
-  if (crossesPrevious === crossesCurrent) return null
-
-  const target = crossesPrevious
-    ? { offset: previousOffset, affinity: 'after' as const }
-    : { offset: nextOffset, affinity: 'before' as const }
-  const canonicalX = boundaryPositionXsForAffinity(
-    context.view,
-    context.row,
-    target.offset,
-    target.affinity,
-  )[0]
-  if (canonicalX === undefined || Math.abs(canonicalX - targetX) > BIDI_VISUAL_MOVE_EPSILON) {
-    return null
-  }
-  return target
-}
-
-function bidiVisualProbeAtX(context: BidiVisualProbeContext, rowX: number): BidiVisualProbe | null {
-  const { view, row, positionsByOffset } = context
-  const offset = hitTestBidiVisualProbeAtLocalX(view, row, rowX)
-  if (offset === null) return null
-
-  let positions = positionsByOffset.get(offset)
-  if (!positions) {
-    positions = boundaryPositionXs(view, row, offset)
-    positionsByOffset.set(offset, positions)
-  }
-  const affinity = bidiVisualProbeAffinity(context, offset, rowX, positions)
-  const target = { offset, affinity }
-  const x = boundaryPositionXsForAffinity(view, row, offset, affinity, positions)[0]
-  if (x === undefined || !Number.isFinite(x)) return null
-  return { target, x }
-}
-
-function bidiVisualProbeAffinity(
-  context: BidiVisualProbeContext,
-  offset: number,
-  rowX: number,
-  positions: readonly number[],
-): SelectionAffinity {
-  if (positions.length !== 1 || offset === context.originOffset) {
-    return bidiPointAffinityForPositions(context.view, context.row, offset, rowX, positions)
-  }
-
-  const unitAffinity = bidiVisualUnitAffinity(context, offset, positions[0]!)
-  if (unitAffinity) return unitAffinity
-  return bidiPointAffinityForPositions(context.view, context.row, offset, rowX, positions)
-}
-
-function bidiVisualUnitAffinity(
-  context: BidiVisualProbeContext,
-  offset: number,
-  targetX: number,
-): SelectionAffinity | null {
-  const midpoint = (context.originX + targetX) / 2
-  const previousOffset = previousRowUnitOffset(context.row, offset)
-  const previous = unitRectForOffset(context.view, context.row, previousOffset)
-  const current = unitRectForOffset(context.view, context.row, offset)
-  const crossesPrevious = previousOffset !== offset && rectContainsX(previous, midpoint)
-  const crossesCurrent = rectContainsX(current, midpoint)
-  if (crossesPrevious === crossesCurrent) return null
-  return crossesPrevious ? 'before' : 'after'
-}
-
-function rectContainsX(
-  rect: { readonly left: number; readonly width: number } | null,
-  x: number,
-): boolean {
-  if (!rect) return false
-  return (
-    x >= rect.left - BIDI_VISUAL_MOVE_EPSILON &&
-    x <= rect.left + rect.width + BIDI_VISUAL_MOVE_EPSILON
-  )
-}
-
-function bidiVisualProbeAdvances(context: BidiVisualProbeContext, probe: BidiVisualProbe): boolean {
-  const delta = probe.x - context.originX
-  if (context.direction === 'left') return delta < -BIDI_VISUAL_MOVE_EPSILON
-  return delta > BIDI_VISUAL_MOVE_EPSILON
-}
-
-function hasCaretHitTesting(row: MountedVirtualizedTextRow): boolean {
-  const documentWithCaret = row.element.ownerDocument as DocumentWithCaretHitTesting
-  if (typeof documentWithCaret.caretPositionFromPoint === 'function') return true
-  return typeof documentWithCaret.caretRangeFromPoint === 'function'
-}
-
-function normalizedRowCaretTarget(
-  row: MountedVirtualizedTextRow,
-  offset: number,
-  affinity: SelectionAffinity,
-): VisualCaretTarget {
-  const clamped = clampNumber(offset, row.startOffset, row.endOffset)
-  if (clamped <= row.startOffset) return { offset: clamped, affinity: 'after' }
-  if (clamped >= row.endOffset) return { offset: clamped, affinity: 'before' }
-  return { offset: clamped, affinity }
-}
-
-function visualTargetAcrossDisplayRows(
-  view: VirtualizedTextViewInternal,
-  sourceRow: number,
-  origin: VisualCaretTarget,
-  direction: 'left' | 'right',
-): VisualCaretTarget | null {
-  const rowDelta = direction === 'left' ? -1 : 1
-  const targetRowIndex = documentTextRowByDisplayDelta(view, sourceRow, rowDelta)
-  if (targetRowIndex === sourceRow) return origin
-
-  const targetRow = view.rowElements.get(targetRowIndex)
-  if (!targetRow || targetRow.source !== 'document') return null
-
-  const edge = direction === 'left' ? 'right' : 'left'
-  const edgeTarget = horizontalCaretAtRowEdge(view, targetRow, edge)
-  if (!edgeTarget) return null
-  if (!displayRowsShareBoundary(view, sourceRow, targetRowIndex, direction)) return edgeTarget
-
-  const move = horizontalCaretMoveInRow(
-    view,
-    targetRow,
-    edgeTarget.offset,
-    edgeTarget.affinity,
-    direction,
-  )
-  if (!move) return null
-  return 'kind' in move ? edgeTarget : move
-}
-
-function horizontalCaretAtRowEdge(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  edge: 'left' | 'right',
-): VisualCaretTarget | null {
-  const homogeneous = homogeneousRtlCaretAtRowEdge(view, row, edge)
-  if (homogeneous) return homogeneous
-  if (row.text.length <= BIDI_WINDOWED_VISUAL_MOVE_MIN_TEXT_LENGTH) {
-    return visualCaretAtRowEdge(view, row, edge)
-  }
-  if (!rowMightContainRTL(view, row)) return visualCaretAtRowEdge(view, row, edge)
-  if (rowHasOnlyBidiControls(row)) return null
-  if (isBidiMeasurementRefusalRow(view, row)) return null
-  if (!hasCaretHitTesting(row)) return null
-
-  const extent = rowTextExtent(view, row)
-  const width = Math.max(0, extent.right - extent.left)
-  const inset = Math.min(BIDI_VISUAL_PROBE_INITIAL_DELTA, width / 4)
-  const rowX = edge === 'left' ? extent.left + inset : extent.right - inset
-  return nativeBidiCaretTargetAtRowX(view, row, rowX)
-}
-
-function nativeBidiCaretTargetAtRowX(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  rowX: number,
-): VisualCaretTarget | null {
-  const advance = rowCharacterAdvance(view, row)
-  const offset =
-    bidiEdgeOffset(view, row, rowX, advance) ?? hitTestBidiVisualProbeAtLocalX(view, row, rowX)
-  if (offset === null) return null
-
-  const controlTarget = precedingBidiControlTargetAtRowX(view, row, offset, rowX)
-  if (controlTarget) return controlTarget
-
-  const positions = boundaryPositionXs(view, row, offset)
-  const affinity = bidiPointAffinityForPositions(view, row, offset, rowX, positions)
-  return { offset, affinity }
-}
-
-function precedingBidiControlTargetAtRowX(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-  offset: number,
-  rowX: number,
-): VisualCaretTarget | null {
-  const previous = previousRowUnitOffset(row, offset)
-  if (previous === offset || !rowUnitIsBidiControl(row, previous)) return null
-
-  const x = boundaryPositionXsForAffinity(view, row, previous, 'after')[0]
-  if (x === undefined || Math.abs(x - rowX) > BIDI_VISUAL_MOVE_EPSILON) return null
-  return { offset: previous, affinity: 'after' }
-}
-
-function rowUnitIsBidiControl(row: MountedVirtualizedTextRow, offset: number): boolean {
-  const local = rowLocalIndexForOffset(row, offset, 'after')
-  const codePoint = row.text.codePointAt(local)
-  return BIDI_CONTROL_CODE_POINTS.some((candidate) => candidate === codePoint)
-}
-
-function displayRowsShareBoundary(
-  view: VirtualizedTextViewInternal,
-  sourceRow: number,
-  targetRow: number,
-  direction: 'left' | 'right',
-): boolean {
-  if (direction === 'right') {
-    return lineEndOffset(view, sourceRow) === lineStartOffset(view, targetRow)
-  }
-  return lineStartOffset(view, sourceRow) === lineEndOffset(view, targetRow)
-}
-
-function nextDocumentTextRow(view: VirtualizedTextViewInternal, row: number, step: 1 | -1): number {
-  return view.model.projection.nextDocumentRow(row, step) ?? row
-}
-
-function normalizeCursorLineHighlight(
-  options: EditorCursorLineHighlightOptions | undefined,
-): Required<EditorCursorLineHighlightOptions> {
-  return {
-    gutterNumber: options?.gutterNumber ?? DEFAULT_CURSOR_LINE_HIGHLIGHT.gutterNumber,
-    gutterBackground: options?.gutterBackground ?? DEFAULT_CURSOR_LINE_HIGHLIGHT.gutterBackground,
-    rowBackground: options?.rowBackground ?? DEFAULT_CURSOR_LINE_HIGHLIGHT.rowBackground,
-  }
-}
-
-function projectFoldMarkersThroughMultiLineEdit(
-  view: VirtualizedTextViewInternal,
-  patch: MultiLineEditPatch,
-  edit: TextEdit,
-): void {
-  if (view.foldMarkers.length === 0) return
-
-  const rowDelta = multiLineEditRowDelta(patch)
-  const offsetDelta = patch.delta
-  const markers = view.foldMarkers.map((marker) =>
-    projectFoldMarkerThroughEdit(marker, edit, offsetDelta, rowDelta, view.model.textLength),
-  )
-  view.foldMarkers = markers
-  view.foldMarkerByStartRow = indexFoldMarkersByStartRow(markers)
-  view.foldMarkerByKey = indexFoldMarkersByKey(markers)
-}
-
-function projectFoldMarkersThroughBatch(
-  view: VirtualizedTextViewInternal,
-  batch: TextEditBatch,
-): void {
-  if (view.foldMarkers.length === 0) return
-
-  const markers = view.foldMarkers.map((marker) => projectFoldMarkerThroughBatch(marker, batch))
-  view.foldMarkers = markers
-  view.foldMarkerByStartRow = indexFoldMarkersByStartRow(markers)
-  view.foldMarkerByKey = indexFoldMarkersByKey(markers)
-}
-
-function projectFoldMarkerThroughBatch(
-  marker: VirtualizedFoldMarker,
-  batch: TextEditBatch,
-): VirtualizedFoldMarker {
-  const first = firstBatchChangeEndingAtOrAfter(batch, marker.startOffset)
-  const firstChange = batch.changes[first]
-  let offsetDelta = firstChange
-    ? firstChange.afterFrom - firstChange.from
-    : batch.after.length - batch.before.length
-  let rowDelta = firstChange
-    ? firstChange.afterStartRow - firstChange.startRow
-    : batch.after.lineCount - batch.before.lineCount
-  let endOffsetDelta = 0
-  let endRowDelta = 0
-  for (let index = first; index < batch.changes.length; index += 1) {
-    const change = batch.changes[index]!
-    if (change.from >= marker.endOffset) break
-    if (change.to <= marker.startOffset) {
-      offsetDelta += change.offsetDelta
-      rowDelta += change.lineDelta
-      continue
-    }
-    if (change.from <= marker.startOffset || change.to >= marker.endOffset) continue
-    endOffsetDelta += change.offsetDelta
-    endRowDelta += change.lineDelta
-  }
-
-  const shifted = shiftFoldMarker(marker, offsetDelta, rowDelta, batch.after.length)
-  if (endOffsetDelta === 0 && endRowDelta === 0) return shifted
-  return resizeFoldMarkerEnd(shifted, endOffsetDelta, endRowDelta, batch.after.length)
-}
-
-function projectFoldMarkerThroughEdit(
-  marker: VirtualizedFoldMarker,
-  edit: TextEdit,
-  offsetDelta: number,
-  rowDelta: number,
-  textLength: number,
-): VirtualizedFoldMarker {
-  if (edit.to <= marker.startOffset) {
-    return shiftFoldMarker(marker, offsetDelta, rowDelta, textLength)
-  }
-  if (edit.from >= marker.endOffset) return marker
-  if (edit.from > marker.startOffset && edit.to < marker.endOffset) {
-    return resizeFoldMarkerEnd(marker, offsetDelta, rowDelta, textLength)
-  }
-
-  return marker
-}
-
-function shiftFoldMarker(
-  marker: VirtualizedFoldMarker,
-  offsetDelta: number,
-  rowDelta: number,
-  textLength: number,
-): VirtualizedFoldMarker {
-  return {
-    ...marker,
-    startOffset: clampNumber(marker.startOffset + offsetDelta, 0, textLength),
-    endOffset: clampNumber(marker.endOffset + offsetDelta, 0, textLength),
-    startRow: Math.max(0, marker.startRow + rowDelta),
-    endRow: Math.max(0, marker.endRow + rowDelta),
-  }
-}
-
-function resizeFoldMarkerEnd(
-  marker: VirtualizedFoldMarker,
-  offsetDelta: number,
-  rowDelta: number,
-  textLength: number,
-): VirtualizedFoldMarker {
-  const endOffset = clampNumber(marker.endOffset + offsetDelta, marker.startOffset + 1, textLength)
-  return {
-    ...marker,
-    endOffset,
-    endRow: Math.max(marker.startRow + 1, marker.endRow + rowDelta),
-  }
-}
-
-function projectRowDecorationsThroughMultiLineEdit(
-  view: VirtualizedTextViewInternal,
-  patch: MultiLineEditPatch,
-): void {
-  if (view.rowDecorations.size === 0) return
-
-  const rowDelta = multiLineEditRowDelta(patch)
-  if (rowDelta === 0) return
-
-  const decorations = new Map<number, VirtualizedTextRowDecoration>()
-  for (const [row, decoration] of view.rowDecorations) {
-    if (row <= patch.startRow) {
-      decorations.set(row, decoration)
-      continue
-    }
-
-    if (row > patch.endRow) {
-      decorations.set(Math.max(0, row + rowDelta), decoration)
-    }
-  }
-
-  view.rowDecorations = decorations
-}
-
-function multiLineEditRowDelta(patch: MultiLineEditPatch): number {
-  return patch.insertedLineBreaks - (patch.endRow - patch.startRow)
-}
-
 function dirtyTokenProjectionStartRow(current: number | null, row: number): number {
   if (current === null) return row
   return Math.min(current, row)
-}
-
-function clampNumber(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
-}
-
-function changedInlineBufferRows(
-  previous: InlineMap | null,
-  next: InlineMap | null,
-): ReadonlySet<number> {
-  const changed = new Set<number>()
-  const previousRows = previous?.rowReplacements
-  const nextRows = next?.rowReplacements
-  if (previousRows === nextRows) return changed
-  if (previousRows) {
-    for (const [row, prevList] of previousRows) {
-      if (!sameInlineReplacements(prevList, nextRows?.get(row))) changed.add(row)
-    }
-  }
-  if (nextRows) {
-    for (const [row, nextList] of nextRows) {
-      if (previousRows?.has(row)) continue
-      if (nextList.length > 0) changed.add(row)
-    }
-  }
-  return changed
-}
-
-function sameInlineReplacements(
-  left: readonly InlineReplacement[] | undefined,
-  right: readonly InlineReplacement[] | undefined,
-): boolean {
-  if (left === right) return true
-  const leftLength = left?.length ?? 0
-  const rightLength = right?.length ?? 0
-  if (leftLength !== rightLength) return false
-  for (let index = 0; index < leftLength; index += 1) {
-    const a = left![index]!
-    const b = right![index]!
-    if (
-      a.id !== b.id ||
-      a.startColumn !== b.startColumn ||
-      a.endColumn !== b.endColumn ||
-      a.text !== b.text ||
-      a.insertion !== b.insertion ||
-      a.kind !== b.kind ||
-      a.className !== b.className ||
-      a.cursorStops !== b.cursorStops ||
-      a.wrap !== b.wrap ||
-      a.render !== b.render ||
-      a.key !== b.key ||
-      a.metadata !== b.metadata
-    ) {
-      return false
-    }
-  }
-  return true
-}
-
-function mountedRowsInvalidatedByInlineReveal(
-  view: VirtualizedTextViewInternal,
-  changedBufferRows: ReadonlySet<number>,
-): readonly MountedVirtualizedTextRow[] {
-  const invalidated: MountedVirtualizedTextRow[] = []
-  for (const row of view.rowElements.values()) {
-    if (changedBufferRows.has(row.bufferRow)) {
-      invalidated.push(row)
-      continue
-    }
-    const metrics = view.model.projection.getRowMetrics(row.index)
-    if (
-      !metrics ||
-      metrics.source !== row.source ||
-      metrics.bufferRow !== row.bufferRow ||
-      metrics.startOffset !== row.startOffset ||
-      metrics.endOffset !== row.endOffset
-    ) {
-      invalidated.push(row)
-    }
-  }
-  return invalidated
 }

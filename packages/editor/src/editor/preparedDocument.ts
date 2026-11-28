@@ -1,11 +1,11 @@
-import type { DocumentContributionOwner } from './contributionDemand'
+import type { DocumentContributionOwner } from '../document/analysis/contributionDemand'
 import type {
   EditorDocumentAnalysis,
   EditorRetainedSyntaxSession,
   EditorRetainedHighlighterSession,
-} from './documentAnalysis'
-import { readRetainedHighlighterResult } from './documentAnalysis'
-import type { EditorTextBuffer } from '../documentSession'
+} from '../document/analysis/documentAnalysis'
+import { readRetainedHighlighterResult } from '../document/analysis/documentAnalysis'
+import type { EditorTextBuffer } from '../document/model/documentSession'
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import type { EditorHighlighterProvider, EditorHighlightResult } from '../syntax/highlighter'
 import { captureThemeCohort, sameThemeCohort } from '../syntax/providerTheme'
@@ -15,11 +15,11 @@ import {
   type EditorSyntaxRange,
   type EditorSyntaxResult,
 } from '../syntax/session'
-import { IndentationFoldIndex } from './indentationFoldIndex'
-import { guessedTabSize } from './indentationGuess'
-import { recordEditorPerformanceDiagnostic } from './performanceDiagnostics'
-import { fallbackFoldReason, installEditorSyntaxController } from './syntaxController'
-import { EditorWorkScheduler, nextWorkSchedulerScopeId } from './workScheduler'
+import { IndentationFoldIndex } from './folding/indentationFoldIndex'
+import { guessedTabSize } from './editing/indentationGuess'
+import { recordEditorPerformanceDiagnostic } from '../runtime/performanceDiagnostics'
+import { fallbackFoldReason, installEditorSyntaxController } from './language/syntaxController'
+import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../runtime/workScheduler'
 
 export type EditorPreparedTagValue = string | number | boolean | null
 

@@ -18,9 +18,9 @@ import {
 } from './definitionNavigation'
 import { sameFileUri } from './paths'
 import { LINK_HIGHLIGHT_STYLE } from './plugin.styles'
-import { rangeAroundOffset } from './sourceText'
+import { rangeAroundOffset } from './document/sourceText'
 import type { ActiveDocument, LanguageServerNavigationCommand } from './pluginTypes'
-import type { LanguageServerFeatureRouter } from './serverSet'
+import type { LanguageServerFeatureRouter } from './connection/serverSet'
 import type {
   LanguageServerDefinitionTarget,
   LanguageServerNavigationKind,

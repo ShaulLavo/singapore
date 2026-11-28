@@ -3,14 +3,14 @@ import { detectPlatform } from '@shaulavo/hotkeys'
 import '../src/style.css'
 
 import { Editor, type EditorOptions } from '../src/editor'
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import { createDocumentSession, createPieceTableSnapshot } from '../src/public/document'
-import { resolveSelection } from '../src/selections'
-import { suspiciousCharacterRanges } from '../src/suspiciousCharacterRanges'
+import { resolveSelection } from '../src/text/selections'
+import { suspiciousCharacterRanges } from '../src/text/suspiciousCharacterRanges'
 import {
   loadSuspiciousCharacterData,
   normalizeSuspiciousCharactersOptions,
-} from '../src/unicodeHighlight'
+} from '../src/text/unicodeHighlight'
 import { VirtualizedTextView } from '../src/virtualization'
 import {
   BIDI_LINE_MEASUREMENT_CEILING,

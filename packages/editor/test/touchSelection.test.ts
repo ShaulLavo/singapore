@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { TouchSelectionController } from '../src/editor/touchSelection'
+import { TouchSelectionController } from '../src/editor/input/touchSelection'
 
 function dispatchTouch(element: HTMLElement, type: string, x = 20, count = 1): Event {
   const event = new Event(type, { bubbles: true, cancelable: true })

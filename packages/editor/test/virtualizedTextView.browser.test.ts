@@ -8,9 +8,9 @@ import {
 import { createFoldMap } from '../src/foldMap'
 import { createPieceTableSnapshot } from '../src/public/document'
 import { clearBrowserTextMetricsCache } from '../src/virtualization/browserMetrics'
-import { FixedRowVirtualizer } from '../src/virtualization/fixedRowVirtualizer'
+import { FixedRowVirtualizer } from '../src/virtualization/viewport/fixedRowVirtualizer'
 import { VirtualizedTextView } from '../src/virtualization'
-import { projectTokensThroughEdit } from '../src/editor/tokenProjection'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
 import type { EditorToken } from '../src/public/syntax'
 

@@ -5,10 +5,13 @@ import {
   createLineGutterContribution,
 } from '../../gutters/src/index.ts'
 
-import { createEditorViewSnapshot, serializeEditorViewSnapshot } from '../src/editor/viewSnapshot'
-import { EditorViewContributionController } from '../src/editor/viewContributions'
-import { MAX_VISIBLE_PAINT_RECTANGLES } from '../src/editor/visiblePaint'
-import { createInlineMap } from '../src/inlineMap'
+import {
+  createEditorViewSnapshot,
+  serializeEditorViewSnapshot,
+} from '../src/editor/view/viewSnapshot'
+import { EditorViewContributionController } from '../src/editor/view/viewContributions'
+import { MAX_VISIBLE_PAINT_RECTANGLES } from '../src/editor/view/visiblePaint'
+import { createInlineMap } from '../src/text/inlineMap'
 import { createPieceTableSnapshot } from '../src/public/document'
 import type {
   EditorMountedChunkPaintJSON,

@@ -3,9 +3,9 @@ import { dirname } from 'node:path'
 import { createError } from '../src/logging/evlog.ts'
 import { generateFallbackFixture } from '../../../examples/stress/src/fallbackFixture.ts'
 import { fallbackFoldRanges } from '../test/oracles/foldRanges.ts'
-import { IndentationFoldIndex } from '../src/editor/indentationFoldIndex.ts'
-import { createDocumentSession } from '../src/documentSession.ts'
-import { createTextEditBatch } from '../src/textEditBatch.ts'
+import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex.ts'
+import { createDocumentSession } from '../src/document/model/documentSession.ts'
+import { createTextEditBatch } from '../src/document/model/textEditBatch.ts'
 
 const outputPath = benchmarkOutputPath(process.argv)
 const text = generateFallbackFixture('short-lines', 60061)

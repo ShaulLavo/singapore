@@ -12,7 +12,7 @@ import {
   type HiddenInputState,
 } from '../src/editor/input'
 import { createDocumentSession } from '../src/public/document'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 
 function hiddenInputState(value: string, selectionStart: number, selectionEnd = selectionStart) {
   return { selectionEnd, selectionStart, value } satisfies HiddenInputState

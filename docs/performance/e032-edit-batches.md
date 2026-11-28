@@ -9,7 +9,7 @@ projections.
 
 ## Rendering and publication contract
 
-[`TextEditBatch`](../../packages/editor/src/textEditBatch.ts) carries the original snapshot,
+[`TextEditBatch`](../../packages/editor/src/document/model/textEditBatch.ts) carries the original snapshot,
 the committed final snapshot, and actual applied edits in original coordinates. One ordered map
 describes their offset and line changes. Equal-position insertions use their committed order
 from the final snapshot. Adjacent deletions publish undo edits that replay to the same restored

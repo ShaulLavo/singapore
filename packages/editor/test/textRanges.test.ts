@@ -9,7 +9,7 @@ import {
   previousWordOffset,
   wordRangeAtOffset,
   wordSeparatorsForLanguage,
-} from '../src/textRanges'
+} from '../src/text/textRanges'
 
 describe('text range helpers', () => {
   it('finds line ranges at clamped offsets', () => {

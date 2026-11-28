@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { createStringTextSnapshot as source } from '../src/documentTextSnapshot'
-import { computeGhostText, ghostTextDiff, ghostTextInlineSpecs } from '../src/editor/ghostText'
+import { createStringTextSnapshot as source } from '../src/document/model/documentTextSnapshot'
+import { computeGhostText, ghostTextDiff, ghostTextInlineSpecs } from '../src/editor/view/ghostText'
 
 /**
  * A suggestion arrives as an ordinary replacement over a range, and what can be *drawn* from it is a

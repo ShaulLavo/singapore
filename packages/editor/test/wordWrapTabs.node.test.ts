@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest'
-import { createDocumentTextSnapshot } from '../src/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
-import { createInlineMap } from '../src/inlineMap'
-import { DisplayProjection } from '../src/virtualization/displayProjection'
+import { createInlineMap } from '../src/text/inlineMap'
+import { DisplayProjection } from '../src/virtualization/projection/displayProjection'
 import {
   appendWordWrapText,
   createWordWrapLine,
   finishWordWrapLine,
-} from '../src/virtualization/wordWrap'
+} from '../src/virtualization/projection/wordWrap'
 
 function columns(text: string): number {
   let width = 0

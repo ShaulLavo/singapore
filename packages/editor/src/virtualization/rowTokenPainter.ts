@@ -1,7 +1,7 @@
 import type { EditorTokenStyle } from '../tokens'
 import { SharedStyleRules } from '../style-utils'
-import { segmentGraphemes } from '../graphemes'
-import { isSimpleRowText } from '../textCharacters'
+import { segmentGraphemes } from '../text/graphemes'
+import { isSimpleRowText } from '../text/textCharacters'
 import { scheduleHighlightRepaintNudge } from './geckoHighlightRepaint'
 import { getSharedTokenHighlights } from './sharedTokenHighlights'
 import {

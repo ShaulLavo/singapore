@@ -5,7 +5,7 @@ import {
   createEditorTextBuffer,
   releaseDocumentMutationLease,
   rotateDocumentSyncSegment,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import { Editor } from '../src/editor'
 import type { EditorEditContributionContext, EditorPluginContext } from '../src/public/extensions'
 

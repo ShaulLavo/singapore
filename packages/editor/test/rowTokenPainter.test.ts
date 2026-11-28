@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { setHighlightRegistry } from '../src/editor/runtime'
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import { decodePaintSnapshot } from '../src/paint'
 import { createPaintSnapshotPlugin, paintSnapshotSupport } from '../src/paintSnapshotPlugin'
 import { createPieceTableSnapshot } from '../src/public/document'

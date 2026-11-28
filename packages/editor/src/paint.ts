@@ -1,19 +1,15 @@
-export { decodeSnapshot as decodePaintSnapshot } from './editor/documentPaint'
-export type {
-  PaintSnapshot,
-  SavedDocumentPaint,
-  DocumentPaintCapture,
-} from './editor/documentPaint'
-export type { MountedPaintSnapshot } from './virtualization/documentPaintRows'
-import type { PaintSnapshot } from './editor/documentPaint'
-import { mountDocumentPaint } from './virtualization/documentPaintRows'
-import { installSelectionCopy } from './editor/selectionCopy'
+export { decodeSnapshot as decodePaintSnapshot } from './paint/documentPaint'
+export type { PaintSnapshot, SavedDocumentPaint, DocumentPaintCapture } from './paint/documentPaint'
+export type { MountedPaintSnapshot } from './virtualization/paint/documentPaintRows'
+import type { PaintSnapshot } from './paint/documentPaint'
+import { mountDocumentPaint } from './virtualization/paint/documentPaintRows'
+import { installSelectionCopy } from './editor/editing/selectionCopy'
 import {
   activateDocumentPaintHighlights,
   prepareDocumentPaintHighlights,
   revealDocumentPaintHighlights,
-} from './virtualization/documentPaintHighlights'
-export type { ActivatedPaintSnapshotHighlights } from './virtualization/documentPaintHighlights'
+} from './virtualization/paint/documentPaintHighlights'
+export type { ActivatedPaintSnapshotHighlights } from './virtualization/paint/documentPaintHighlights'
 
 export function mountPaintSnapshot(
   element: HTMLElement,

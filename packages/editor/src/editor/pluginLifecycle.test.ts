@@ -1,4 +1,4 @@
-import { defineStructuralOperation } from './syntaxOperations'
+import { defineStructuralOperation } from './language/syntaxOperations'
 import { Window } from 'happy-dom'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { createEditorLoggingPlugin } from '../logging'
@@ -10,10 +10,10 @@ import type {
   EditorPlugin,
   EditorPluginContext,
 } from '../plugins'
-import type { EditorDisposable } from './disposables'
+import type { EditorDisposable } from '../runtime/disposables'
 import { createEditorCapabilityToken, EditorPluginHost } from '../plugins'
 import type { EditorOptions } from './types'
-import { EditorDisposableStore, MutableEditorDisposable } from './disposables'
+import { EditorDisposableStore, MutableEditorDisposable } from '../runtime/disposables'
 import { setHighlightRegistry } from './runtime'
 import { Editor } from './Editor'
 

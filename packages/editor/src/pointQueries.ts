@@ -1,5 +1,5 @@
-import type { DisplayTextRowSource } from './displayTransforms'
-import type { SuspiciousCharacterKind } from './unicodeHighlight'
+import type { DisplayTextRowSource } from './text/displayTransforms'
+import type { SuspiciousCharacterKind } from './text/unicodeHighlight'
 
 export type EditorPointHit = {
   readonly bufferRow: number

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Editor } from '../src/editor'
-import type { EditorDocumentContributions } from '../src/editor/documentAnalysis'
+import type { EditorDocumentContributions } from '../src/document/analysis/documentAnalysis'
 import type {
   EditorInitialPaintEvent,
   EditorLogEvent,
@@ -16,11 +16,11 @@ async function loadPackage() {
     await Promise.all([
       import('./factories/visibleEditor'),
       import('../src/public/testing'),
-      import('../src/editor/syntaxPipeline'),
-      import('../src/editor/syntaxController'),
-      import('../src/editor/syntaxOperations'),
-      import('../src/editor/operationDefinitions'),
-      import('../src/documentSession'),
+      import('../src/editor/language/syntaxPipeline'),
+      import('../src/editor/language/syntaxController'),
+      import('../src/editor/language/syntaxOperations'),
+      import('../src/document/analysis/operationDefinitions'),
+      import('../src/document/model/documentSession'),
       import('../src/syntax/tokenStore'),
     ])
   testing.setHighlightRegistry(new Map())

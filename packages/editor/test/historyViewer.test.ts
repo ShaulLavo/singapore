@@ -4,8 +4,8 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type EditorTextBuffer,
-} from '../src/documentSession'
-import { createHistoryViewer, layoutHistoryGraph } from '../src/historyViewer'
+} from '../src/document/model/documentSession'
+import { createHistoryViewer, layoutHistoryGraph } from '../src/document/model/historyViewer'
 
 // A, then B, undo B, then C: A has two children, C is current.
 function branchedBuffer(): { buffer: EditorTextBuffer; ids: { a: number; b: number; c: number } } {

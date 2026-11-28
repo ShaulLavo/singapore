@@ -2,7 +2,7 @@ import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const MAINTAINER = '../src/textStorageMaintainer'
+const MAINTAINER = '../src/document/model/textStorageMaintainer'
 // Module loads take real time, which fake timers neither see nor advance; waiting on them must not
 // move the fake clock either, or it would walk past the retry backoff these tests check.
 const realSetTimeout = globalThis.setTimeout
@@ -25,8 +25,8 @@ afterEach(() => {
 })
 
 async function freshMaintenance() {
-  const { TextStorageMaintenance } = await import('../src/textStorageMaintenance')
-  const { createEditorTextBuffer } = await import('../src/documentSession')
+  const { TextStorageMaintenance } = await import('../src/document/model/textStorageMaintenance')
+  const { createEditorTextBuffer } = await import('../src/document/model/documentSession')
   const snapshot = createEditorTextBuffer('abc').getSnapshot()
   return new TextStorageMaintenance(
     () => [snapshot],
@@ -58,7 +58,8 @@ function failFirstLoad() {
 function emptyFirstLoad() {
   let attempts = 0
   vi.doMock(MAINTAINER, async (importOriginal) => {
-    const real = await importOriginal<typeof import('../src/textStorageMaintainer')>()
+    const real =
+      await importOriginal<typeof import('../src/document/model/textStorageMaintainer')>()
     return {
       get maintainStorage() {
         return attempts++ === 0 ? undefined : real.maintainStorage
@@ -90,8 +91,8 @@ describe('storage maintenance before its maintainer loads', () => {
 
   it('lets a suspended buffer go while the load is still pending', async () => {
     vi.doMock(MAINTAINER, () => new Promise(() => {}))
-    const { TextStorageMaintenance } = await import('../src/textStorageMaintenance')
-    const { createEditorTextBuffer } = await import('../src/documentSession')
+    const { TextStorageMaintenance } = await import('../src/document/model/textStorageMaintenance')
+    const { createEditorTextBuffer } = await import('../src/document/model/documentSession')
     const release = () => {
       const snapshot = createEditorTextBuffer('x'.repeat(4096)).getSnapshot()
       const maintenance = new TextStorageMaintenance(

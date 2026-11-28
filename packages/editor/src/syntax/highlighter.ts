@@ -1,11 +1,11 @@
-import type { DocumentSessionChange } from '../documentSession'
-import type { DocumentTextSnapshot } from '../documentTextSnapshot'
-import type { EditorDisposable } from '../editor/disposables'
+import type { DocumentSessionChange } from '../document/model/documentSession'
+import type { DocumentTextSnapshot } from '../document/model/documentTextSnapshot'
+import type { EditorDisposable } from '../runtime/disposables'
 import type { EditorTheme } from '../theme'
 import type { EditorSyntaxLanguageId } from './session'
 import type { EditorTokenStore } from './tokenStore'
-import type { DocumentRead } from '../editor/documentDelivery'
-import type { EditorHighlighterOperation } from '../document/operations'
+import type { DocumentRead } from '../document/analysis/documentDelivery'
+import type { EditorHighlighterOperation } from '../document/analysis/operations'
 
 export type EditorHighlightResult = {
   readonly tokens: EditorTokenStore

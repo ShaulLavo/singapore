@@ -1,5 +1,5 @@
 import { createSyntaxPlugin } from './factories/syntaxRuntime'
-import type { EditorStructuralOperationContext } from '../src/document/operations'
+import type { EditorStructuralOperationContext } from '../src/document/analysis/operations'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'

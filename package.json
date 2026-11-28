@@ -40,6 +40,7 @@
     "bench:stress": "bun run stress:build && bun run --cwd examples/stress bench",
     "bench:input": "bun run stress:build && bun run --cwd examples/stress bench:input",
     "lint:root": "oxlint --disable-nested-config scripts knip.ts",
+    "lint:structure": "bun scripts/ci/unknot.ts",
     "format:root": "oxfmt --write .",
     "format:check:root": "oxfmt --check .",
     "typecheck:ci": "tsc --noEmit -p scripts/ci/tsconfig.json",
@@ -55,6 +56,7 @@
     "turbo": "2.11.5",
     "typescript": "7.0.2",
     "typescript-api": "npm:typescript@6.0.3",
+    "unknot": "0.1.2",
     "vite": "8.3.1"
   },
   "overrides": {

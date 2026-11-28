@@ -1,5 +1,8 @@
-import type { EditorDocumentAnalysis } from './documentAnalysis'
-import type { DocumentSessionApplyEditsOptions, DocumentSessionChange } from '../documentSession'
+import type { EditorDocumentAnalysis } from '../document/analysis/documentAnalysis'
+import type {
+  DocumentSessionApplyEditsOptions,
+  DocumentSessionChange,
+} from '../document/model/documentSession'
 import type { EditorSyntaxLanguageId } from '../syntax/session'
 import type {
   EditorInitialHighlightStatus,
@@ -26,15 +29,15 @@ import type { EditorKeymapOptions } from '../keymap/presets'
 import type { HostedBrowserDispatcher, HostedFocusNode } from '@shaulavo/hotkeys'
 import type { EditorKeymapMetadata } from './hotkeys'
 import type { EditorAutoClosingPair } from './languageConfiguration'
-import type { EditorSuspiciousCharactersOptions } from '../unicodeHighlight'
+import type { EditorSuspiciousCharactersOptions } from '../text/unicodeHighlight'
 import type { TextEdit } from '../tokens'
 import type { EditorTokenInput } from '../syntax/tokenStore'
-import type { SelectionAffinity } from '../selections'
+import type { SelectionAffinity } from '../text/selections'
 import type { EditorPreparedDocument, EditorPreparedTagValue } from './preparedDocument'
-import type { EditorHeight } from './editorHeight'
-import type { EditorWorkScheduler } from './workScheduler'
+import type { EditorHeight } from '../virtualization/viewport/editorHeight'
+import type { EditorWorkScheduler } from '../runtime/workScheduler'
 
-export type { EditorHeight } from './editorHeight'
+export type { EditorHeight } from '../virtualization/viewport/editorHeight'
 export type { EditorTokenPainting } from '../virtualization/virtualizedTextViewTypes'
 
 /** Minimal interface for the CSS Custom Highlight API registry. */

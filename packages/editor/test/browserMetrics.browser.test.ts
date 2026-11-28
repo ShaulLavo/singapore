@@ -3,7 +3,7 @@ import '../src/style.css'
 import { Editor } from '../src/editor/Editor'
 import type { EditorViewContributionContext, EditorViewSnapshot } from '../src/plugins'
 import { clearBrowserTextMetricsCache } from '../src/virtualization/browserMetrics'
-import { glyphAdvancesFor } from '../src/virtualization/glyphAdvances'
+import { glyphAdvancesFor } from '../src/virtualization/projection/glyphAdvances'
 
 const monoFontUrl = new URL('./fixtures/fonts/jetbrains-mono.woff2', import.meta.url).href
 const serifFontUrl = new URL('./fixtures/fonts/source-serif-4.woff2', import.meta.url).href

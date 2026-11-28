@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { DocumentRead } from '../src/editor/documentDelivery'
-import type { DocumentChangesSinceSyncPoint } from '../src/editor/editChain'
+import type { DocumentRead } from '../src/document/analysis/documentDelivery'
+import type { DocumentChangesSinceSyncPoint } from '../src/document/model/editChain'
 import {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-} from '../src/editor/syntaxOperations'
-import { waitForDocumentWork } from '../src/editor/documentWork'
+} from '../src/editor/language/syntaxOperations'
+import { waitForDocumentWork } from '../src/document/analysis/documentWork'
 import type { Editor } from '../src/editor'
 import type { EditorPlugin } from '../src/plugins'
 import type { EditorHighlightResult } from '../src/syntax/highlighter'

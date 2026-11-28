@@ -5,7 +5,7 @@ import {
   type EditorLanguageFeatureRegistry,
   type EditorPlugin,
 } from '../plugins'
-import { type EditorDisposable } from './disposables'
+import { type EditorDisposable } from '../runtime/disposables'
 
 type Installed = {
   generation: number

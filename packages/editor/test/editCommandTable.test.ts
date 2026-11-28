@@ -4,7 +4,7 @@ import type { Editor } from '../src/editor'
 import type { EditorCommandId } from '../src/editor/commands'
 import { createDocumentSession, type DocumentSession } from '../src/public/document'
 import { setHighlightRegistry } from '../src/public/testing'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 import { createVisibleEditor } from './factories/visibleEditor'
 
 /**

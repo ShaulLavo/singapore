@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import type { DocumentSessionChange } from '../src/documentSession'
+import type { DocumentSessionChange } from '../src/document/model/documentSession'
 import { Editor } from '../src/editor/Editor'
 import { registerEditorLanguageConfiguration } from '../src/editor/languageConfiguration'
-import type { EditorDisposable } from '../src/editor/disposables'
+import type { EditorDisposable } from '../src/runtime/disposables'
 import { createDocumentSession } from '../src/public/document'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 import { editorElement } from './editorElement'
 
 /**

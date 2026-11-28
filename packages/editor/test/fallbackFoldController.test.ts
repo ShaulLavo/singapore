@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDocumentSession } from '../src/documentSession'
-import { EditorFallbackFoldController } from '../src/editor/fallbackFoldController'
-import { IndentationFoldIndex } from '../src/editor/indentationFoldIndex'
+import { createDocumentSession } from '../src/document/model/documentSession'
+import { EditorFallbackFoldController } from '../src/editor/folding/fallbackFoldController'
+import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex'
 import { EditorSecondaryWorkScheduler } from '../src/editor/secondaryWorkScheduler'
-import { createTextEditBatch } from '../src/textEditBatch'
+import { createTextEditBatch } from '../src/document/model/textEditBatch'
 
 type Context = ReturnType<ConstructorParameters<typeof EditorFallbackFoldController>[0]['context']>
 

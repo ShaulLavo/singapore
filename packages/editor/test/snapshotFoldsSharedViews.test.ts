@@ -4,7 +4,7 @@ import {
   createEditorTextBuffer,
   createEditorViewSession,
   type EditorTextBuffer,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import type { Editor } from '../src/editor'
 import type { EditorViewSnapshot } from '../src/plugins'
 import { setHighlightRegistry } from '../src/public/testing'

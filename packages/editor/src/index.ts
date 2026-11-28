@@ -102,13 +102,13 @@ export {
   sealDocumentTransactionReceipt,
   subscribeDocumentMutationLeaseState,
 } from './public/document'
-export { createHistoryViewer, layoutHistoryGraph } from './historyViewer'
-export { SERIALIZED_EDITOR_HISTORY_VERSION } from './historySerialization'
+export { createHistoryViewer, layoutHistoryGraph } from './document/model/historyViewer'
+export { SERIALIZED_EDITOR_HISTORY_VERSION } from './document/model/historySerialization'
 export type {
   SerializedEditorHistory,
   SerializedEditorHistoryNode,
   SerializedEditorHistorySelection,
-} from './historySerialization'
+} from './document/model/historySerialization'
 export type {
   HistoryComparison,
   HistoryComparisonSide,
@@ -118,7 +118,7 @@ export type {
   HistoryViewer,
   HistoryViewerOptions,
   HistoryViewerState,
-} from './historyViewer'
+} from './document/model/historyViewer'
 export {
   createEditorCapabilityToken,
   createEditorLanguageFeatureToken,
@@ -458,4 +458,8 @@ export type {
   MergeConflictSide,
   TextOffsetRange,
 } from './editor'
-export type { EditorCollapsedRegion, EditorManualFold, EditorViewFoldState } from './viewFolds'
+export type {
+  EditorCollapsedRegion,
+  EditorManualFold,
+  EditorViewFoldState,
+} from './document/model/viewFolds'

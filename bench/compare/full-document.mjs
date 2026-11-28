@@ -12,7 +12,7 @@ function replaceRequired(code, before, after) {
 
 // The benchmark selects the existing full-result path without adding a shipping editor option.
 export function fullDocumentTransform(code, id) {
-  if (id.endsWith('/editor/src/editor/syntaxController.ts'))
+  if (id.endsWith('/editor/src/editor/language/syntaxController.ts'))
     return replaceRequired(code, "syntaxMode: 'range'", "syntaxMode: 'full'").replaceAll(
       "syntaxMode: 'range'",
       "syntaxMode: 'full'",
@@ -20,8 +20,8 @@ export function fullDocumentTransform(code, id) {
   if (id.endsWith('/tree-sitter/src/session.ts')) {
     code = replaceRequired(
       code,
-      "this.result.projection.analysis?.kind !== 'cancelled' &&",
-      "this.syntaxMode === 'range' && this.result.projection.analysis?.kind !== 'cancelled' &&",
+      "this.baseResult.projection.analysis?.kind !== 'cancelled' &&",
+      "this.syntaxMode === 'range' && this.baseResult.projection.analysis?.kind !== 'cancelled' &&",
     )
     return replaceRequired(
       code,
@@ -36,6 +36,29 @@ export function fullDocumentTransform(code, id) {
       }`,
     )
   }
+  if (id.endsWith('/tree-sitter/src/treeSitter/workerLanguageRuntime.ts'))
+    return replaceRequired(
+      code,
+      'export type Runtime = HighlightRuntime & {',
+      `let compareMatchLimitExceeded = false
+    let compareQueryCalls = 0
+    for (const method of ['matches', 'captures', 'captureRanges'] as const) {
+      const original = Query.prototype[method]
+      if (typeof original !== 'function') continue
+      ;(Query.prototype as any)[method] = function (...args: any[]) {
+        const result = (original as any).apply(this, args)
+        compareQueryCalls++
+        compareMatchLimitExceeded ||= this.didExceedMatchLimit()
+        return result
+      }
+    }
+    export const compareQueryStatistics = () => ({
+      __compareWasmBytes: heap().buffer.byteLength,
+      __compareQueryCalls: compareQueryCalls,
+      __compareMatchLimitExceeded: compareMatchLimitExceeded,
+    })
+    export type Runtime = HighlightRuntime & {`,
+    )
   if (id.endsWith('/tree-sitter/src/treeSitter/treeSitter.worker.ts')) {
     code = replaceRequired(
       code,
@@ -53,23 +76,6 @@ export function fullDocumentTransform(code, id) {
     )
     code = replaceRequired(
       code,
-      'type Runtime = {',
-      `let compareMatchLimitExceeded = false
-    let compareQueryCalls = 0
-    for (const method of ['matches', 'captures', 'captureRanges'] as const) {
-      const original = Query.prototype[method]
-      if (typeof original !== 'function') continue
-      ;(Query.prototype as any)[method] = function (...args: any[]) {
-        const result = (original as any).apply(this, args)
-        compareQueryCalls++
-        compareMatchLimitExceeded ||= this.didExceedMatchLimit()
-        return result
-      }
-    }
-    type Runtime = {`,
-    )
-    code = replaceRequired(
-      code,
       'layers: document.layers.length,',
       `layers: document.layers.length,
       __compareCoverage: document.layers.map(layer => ({
@@ -77,11 +83,9 @@ export function fullDocumentTransform(code, id) {
         start: layer.tree.rootNode.startIndex, end: layer.tree.rootNode.endIndex,
         ranges: layer.ranges.map(range => [range.startIndex, range.endIndex]),
       })),
-      __compareWasmBytes: heap().buffer.byteLength,
-      __compareQueryCalls: compareQueryCalls,
-      __compareMatchLimitExceeded: compareMatchLimitExceeded,`,
+      ...compareQueryStatistics(),`,
     )
-    return code
+    return "import { compareQueryStatistics } from './workerLanguageRuntime'\n" + code
   }
 }
 

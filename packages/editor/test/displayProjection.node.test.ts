@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from 'vitest'
 import { createDisplayRowsFromLines } from './oracles/displayTransforms'
-import { createDocumentTextSnapshot } from '../src/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import { createFoldMap } from '../src/foldMap'
-import { createInlineMap } from '../src/inlineMap'
+import { createInlineMap } from '../src/text/inlineMap'
 import {
   applyBatchToPieceTable,
   createPieceTableSnapshot,
@@ -12,7 +12,7 @@ import {
 import {
   DisplayProjection,
   type DisplayProjectionInput,
-} from '../src/virtualization/displayProjection'
+} from '../src/virtualization/projection/displayProjection'
 
 function input(text: string): DisplayProjectionInput {
   return {

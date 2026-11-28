@@ -5,7 +5,7 @@ import {
   type DocumentWorkerIdentity,
   type DocumentWorkerPoint,
   type DocumentWorkerSourceCommand,
-} from '../src/document/workerReader'
+} from '../src/document/analysis/workerReader'
 
 const identity: DocumentWorkerIdentity = {
   documentId: 'document',

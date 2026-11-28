@@ -1,20 +1,20 @@
-import type { EditorSizing } from '../editor/editorHeight'
-import type { TextContent } from '../textContent'
-import type { MeasuredText } from '../textMeasurements'
+import type { EditorSizing } from './viewport/editorHeight'
+import type { TextContent } from '../text/textContent'
+import type { MeasuredText } from '../text/textMeasurements'
 import type { FoldMap } from '../foldMap'
 import {
   bufferColumnToVisualColumn,
   isDocumentTextDisplayRow,
   visualColumnToBufferColumn,
   type InjectedTextRow,
-} from '../displayTransforms'
-import { getPieceTreeSnapshot, type TextSnapshot } from '../documentTextSnapshot'
-import { updateInlineMapForEdit } from '../inlineMap'
-import type { SelectionAffinity } from '../selections'
+} from '../text/displayTransforms'
+import { getPieceTreeSnapshot, type TextSnapshot } from '../document/model/documentTextSnapshot'
+import { updateInlineMapForEdit } from '../text/inlineMap'
+import type { SelectionAffinity } from '../text/selections'
 import type { TextEdit } from '../tokens'
-import type { TextEditBatch } from '../textEditBatch'
-import type { DisplayProjectionTransition, WrapAdvance } from './displayProjectionTypes'
-import { glyphAdvancesFor, PROPORTIONAL_WRAP_MARGIN_PX } from './glyphAdvances'
+import type { TextEditBatch } from '../document/model/textEditBatch'
+import type { DisplayProjectionTransition, WrapAdvance } from './projection/displayProjectionTypes'
+import { glyphAdvancesFor, PROPORTIONAL_WRAP_MARGIN_PX } from './projection/glyphAdvances'
 import { observeBrowserTextMetricsInvalidation } from './browserMetrics'
 import { clamp } from '../style-utils'
 import {
@@ -26,7 +26,7 @@ import {
   normalizeFoldMarkers,
   normalizeRowHeight,
 } from './virtualizedTextViewHelpers'
-import type { FixedRowVirtualizerSnapshot } from './fixedRowVirtualizer'
+import type { FixedRowVirtualizerSnapshot } from './viewport/fixedRowVirtualizer'
 import type {
   MultiLineEditPatch,
   SameLineEditPatch,

@@ -4,8 +4,8 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type EditorTextBuffer,
-} from '../src/documentSession'
-import type { SerializedEditorHistory } from '../src/historySerialization'
+} from '../src/document/model/documentSession'
+import type { SerializedEditorHistory } from '../src/document/model/historySerialization'
 
 // "one" typed, " two" typed, undone, " three" typed: a branch point with two children.
 function editedBuffer(): EditorTextBuffer {

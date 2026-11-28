@@ -3,7 +3,7 @@ import {
   measureString,
   type MeasuredText,
   type TextMeasurements,
-} from '../../src/textMeasurements'
+} from '../../src/text/textMeasurements'
 
 type TransformBias = 'before' | 'after' | 'nearest'
 

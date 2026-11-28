@@ -2,7 +2,7 @@ import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
 import {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-} from '../src/editor/syntaxOperations'
+} from '../src/editor/language/syntaxOperations'
 import { describe, expect, it, vi } from 'vitest'
 import {
   commitPreparedDocumentTransaction,
@@ -10,13 +10,13 @@ import {
   createEditorTextBuffer,
   prepareDocumentTransaction,
   type EditorTextBuffer,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import {
   createEditorDocumentAnalysis,
   retainedSyntaxCanWarm,
   type EditorDocumentAnalysis,
-} from '../src/editor/documentAnalysis'
-import { EditorSyntaxController } from '../src/editor/syntaxController'
+} from '../src/document/analysis/documentAnalysis'
+import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { EditorPluginHost } from '../src/plugins'
 import {
   createEmptySyntaxResult,
@@ -26,8 +26,8 @@ import {
   type EditorSyntaxResult,
 } from '../src/syntax/session'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
-import { projectTokensThroughEdit } from '../src/editor/tokenProjection'
-import type { DocumentRead } from '../src/editor/documentDelivery'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
+import type { DocumentRead } from '../src/document/analysis/documentDelivery'
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
 import type { EditorHighlighterProvider } from '../src/syntax/highlighter'
 import type { TextEdit } from '../src/tokens'

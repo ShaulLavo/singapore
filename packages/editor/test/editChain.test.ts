@@ -5,7 +5,7 @@ import {
   DocumentEditChain,
   type DocumentLogicalRevisionScope,
   type DocumentSyncPoint,
-} from '../src/editor/editChain'
+} from '../src/document/model/editChain'
 import type { TextEdit } from '../src/tokens'
 
 const apply = (text: string, edits: readonly TextEdit[]) => {

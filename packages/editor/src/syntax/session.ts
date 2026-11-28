@@ -1,11 +1,11 @@
-import type { DocumentSessionChange } from '../documentSession'
-import type { DocumentTextSnapshot } from '../documentTextSnapshot'
+import type { DocumentSessionChange } from '../document/model/documentSession'
+import type { DocumentTextSnapshot } from '../document/model/documentTextSnapshot'
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import type { TextEdit } from '../tokens'
 import type { EditorTokenInput } from './tokenStore'
-import type { DocumentRead } from '../editor/documentDelivery'
-import type { DocumentWorkerReadReference } from '../document/workerReader'
-import type { EditorStructuralOperation } from '../document/operations'
+import type { DocumentRead } from '../document/analysis/documentDelivery'
+import type { DocumentWorkerReadReference } from '../document/analysis/workerReader'
+import type { EditorStructuralOperation } from '../document/analysis/operations'
 
 export type EditorSyntaxLanguageId = string
 

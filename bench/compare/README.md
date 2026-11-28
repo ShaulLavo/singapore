@@ -6,11 +6,12 @@ A separate build measures small core and TypeScript editor imports.
 
 ## Reproduce
 
-Use a fresh Singapore checkout, Bun 1.4.4 and Node 26 or newer. Install the root workspace. The root lockfile pins the competitors.
+Use a fresh Singapore checkout, Bun 1.4.4 and Node 26 or newer.
 
 ```sh
 bun install --frozen-lockfile
 cd bench/compare
+bun install --frozen-lockfile
 bunx playwright install chromium
 bun run test
 bun run build
@@ -21,8 +22,7 @@ node summarize.mjs ./results/experiment.json
 The Singapore build resolves its package export map to checkout source. This
 avoids a dependency on prebuilt workspace output and lets Vite bundle module
 workers with the application. It uses the same public entry points a consumer
-imports. The benchmark belongs to the root workspace, so a root install also prepares
-the CI smoke and competitor builds.
+imports.
 
 On a host with a heavy-job scheduler, run the build as a build job and the
 experiment as a browser job. The scheduler is optional and has no dependency

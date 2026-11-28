@@ -1,4 +1,4 @@
-import { createEditorHighlighterOperation } from '../src/editor/syntaxOperations'
+import { createEditorHighlighterOperation } from '../src/editor/language/syntaxOperations'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Editor } from '../src/editor/Editor'

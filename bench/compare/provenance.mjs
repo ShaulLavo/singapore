@@ -10,7 +10,6 @@ export async function sourceIdentity(root) {
     '../../packages/textbuffer/src',
     '../../packages/tree-sitter/src',
     '../../packages/tree-sitter-languages/src',
-    '../../../hotkeys/packages/hotkeys/src',
   ]) {
     const folder = resolve(root, path)
     for (const file of (await readdir(folder, { recursive: true })).sort()) {
@@ -34,7 +33,8 @@ export async function sourceIdentity(root) {
     'codemirror.js',
     'build.mjs',
     'provenance.mjs',
-    '../../../../bun.lock',
+    'bun.lock',
+    '../../bun.lock',
   ])
     files.push([
       file,

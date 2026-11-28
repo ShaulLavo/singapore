@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Editor } from '../src/editor'
 import { createDocumentSession } from '../src/public/document'
 import { resetEditorInstanceCount } from '../src/public/testing'
-import type { EditorDecorationStore } from '../src/editor/decorationStore'
+import type { EditorDecorationStore } from '../src/editor/view/decorationStore'
 import type { EditorPlugin } from '../src/public/extensions'
 
 /**

@@ -1,10 +1,10 @@
-import { createEditorDocumentAnalysis } from '../src/editor/documentAnalysis'
+import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import { createFoldSessionEditor } from './factories/foldSessionEditor'
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'

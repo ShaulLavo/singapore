@@ -541,7 +541,7 @@ system callout then compete with the custom selection and plugin menu. Native
 long-press selection is expected browser behavior. The defect is allowing two
 selection owners to handle the same editor contact.
 
-[TouchSelectionController](../../packages/editor/src/editor/touchSelection.ts)
+[TouchSelectionController](../../packages/editor/src/editor/input/touchSelection.ts)
 keeps `touchstart` and `touchmove` passive at rest (switching `touchstart` to
 non-passive only while press participants or a multi-tap window are active) so
 ordinary mobile scroll swipes stay on the compositor without blocking on script
@@ -594,7 +594,7 @@ Restoring the input during `focusin` alone did not protect every observed focus
 write. A dependency-free failing reduction and the exact WebKit cause remain
 unconfirmed, so this record does not classify native focus behavior as a browser bug.
 
-[InputSelectionController](../../packages/editor/src/editor/inputSelectionController.ts)
+[InputSelectionController](../../packages/editor/src/editor/input/inputSelectionController.ts)
 uses `focusInputPreservingSelection()` to mark the focus operation as an input-window
 write, then refreshes the hidden input from the document session. The `focusin`
 listener also restores the current input window. Native selection synchronization
@@ -623,7 +623,7 @@ waiting for the menu. The release path focused the hidden input, and a subsequen
 scroll notification cancelled the newly opened menu. This is an editor event-ordering
 failure, with no reduced browser bug or engine-specific root cause established.
 
-[TouchSelectionController.end](../../packages/editor/src/editor/touchSelection.ts)
+[TouchSelectionController.end](../../packages/editor/src/editor/input/touchSelection.ts)
 settles the end notification on the next animation frame. Scroll notifications
 while that frame is pending leave settlement intact. Later scrolling, a new
 contact, cancellation, wheel input, and edits dismiss the menu through the normal
@@ -763,7 +763,7 @@ mounted rows in the DOM.
 
 ### Fix
 
-[selectionCopy.ts](../../packages/editor/src/editor/selectionCopy.ts) handles the
+[selectionCopy.ts](../../packages/editor/src/editor/editing/selectionCopy.ts) handles the
 document's `copy` event when the page selection reaches a shown snapshot root or a
 live editor. Page text around those regions still comes from the browser's own
 serialization. A snapshot contributes its rows' text with a line break wherever the
@@ -818,7 +818,7 @@ the pending native editor mutation instead of re-running it on the new value, so
 ### Fix
 
 In `InputSelectionController.#handleBeforeInput`
-([inputSelectionController.ts](../../packages/editor/src/editor/inputSelectionController.ts)),
+([inputSelectionController.ts](../../packages/editor/src/editor/input/inputSelectionController.ts)),
 whenever the hidden textarea is stale and a cancelable native delete `beforeinput` arrives
 (`deleteContentBackward`, `deleteContentForward`, `deleteWordBackward`, `deleteWordForward`,
 `deleteSoftLineBackward`, `deleteHardLineBackward`, `deleteSoftLineForward`,

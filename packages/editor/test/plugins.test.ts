@@ -5,7 +5,7 @@ import type {
   EditorPluginContext,
   EditorPluginHostEvents,
 } from '../src/plugins'
-import type { EditorDisposable } from '../src/editor/disposables'
+import type { EditorDisposable } from '../src/runtime/disposables'
 import { EditorPluginHost } from '../src/plugins'
 
 const hosts: EditorPluginHost[] = []

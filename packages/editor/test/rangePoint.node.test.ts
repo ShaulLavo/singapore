@@ -4,12 +4,12 @@ import {
   createEditorTextBuffer,
   releaseDocumentMutationLease,
   rotateDocumentSyncSegment,
-} from '../src/documentSession'
+} from '../src/document/model/documentSession'
 import {
   createEditorDocumentAnalysis,
   setRetainedSyntaxDisplayDemand,
-} from '../src/editor/documentAnalysis'
-import { createEditorStructuralOperation } from '../src/editor/operationDefinitions'
+} from '../src/document/analysis/documentAnalysis'
+import { createEditorStructuralOperation } from '../src/document/analysis/operationDefinitions'
 import { createEmptySyntaxResult } from '../src/syntax/session'
 
 it('rejects outgoing range contributors after a same-revision segment rotation', async () => {

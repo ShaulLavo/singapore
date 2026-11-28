@@ -14,7 +14,7 @@ import {
   pointToOffset,
   UTF8_BYTE_ORDER_MARK,
 } from '@singapore-editor/textbuffer'
-import { createDocumentSession } from '../src/documentSession'
+import { createDocumentSession } from '../src/document/model/documentSession'
 
 describe('detectDocumentLineEnding', () => {
   test('falls back when the text has no terminators', () => {

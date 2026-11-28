@@ -3,14 +3,17 @@ import {
   createDocumentSession,
   createEditorBufferSession,
   createEditorTextBuffer,
-} from '../src/documentSession'
-import { createDocumentTextSnapshot, type TextSnapshot } from '../src/documentTextSnapshot'
-import { projectSyntaxFoldsThroughEdits } from '../src/editor/folds'
-import { MANUAL_FOLD_TYPE } from '../src/editor/foldOperations'
+} from '../src/document/model/documentSession'
+import {
+  createDocumentTextSnapshot,
+  type TextSnapshot,
+} from '../src/document/model/documentTextSnapshot'
+import { projectSyntaxFoldsThroughEdits } from '../src/editor/folding/folds'
+import { MANUAL_FOLD_TYPE } from '../src/editor/folding/foldOperations'
 import {
   projectTokensThroughEdits,
   tokenProjectionLiveRangeStatus,
-} from '../src/editor/tokenProjection'
+} from '../src/syntax/tokenProjection'
 import {
   applyBatchToPieceTable,
   createPieceTableSnapshot,
@@ -20,9 +23,9 @@ import {
 
 import type { FoldRange } from '../src/syntax/session'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
-import { createTextEditBatch, mapTextEditBatchOffset } from '../src/textEditBatch'
+import { createTextEditBatch, mapTextEditBatchOffset } from '../src/document/model/textEditBatch'
 import type { TextEdit } from '../src/tokens'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 import { projectRowDecorationMapThroughEdits } from '../src/virtualization/rowDecorationProjection'
 
 function committedBatch(text: string, edits: readonly TextEdit[]) {

@@ -31,7 +31,7 @@
       "file": "examples/stress/paged.ts",
       "id": "examples/stress/paged.ts:setInterval:935acebcea",
       "justification": "The benchmark samples renderer heap while a scenario runs and clears the sampler in finally.",
-      "line": 145,
+      "line": 149,
       "snippet": "const timer = setInterval(() => {"
     },
     {
@@ -142,7 +142,7 @@
       "api": "queueMicrotask",
       "file": "examples/stress/src/lspConsumer.ts",
       "id": "examples/stress/src/lspConsumer.ts:queueMicrotask:31495d7cba",
-      "justification": "Fixture socket open is delivered once after construction so the client can install listeners. The callback checks the connecting state and becomes inert after close; it schedules no further work.",
+      "justification": "Fixture initialize response is delivered once after send so the RPC caller can register its pending request. The callback checks the open state and becomes inert after close; it schedules no further work.",
       "line": 9,
       "snippet": "queueMicrotask(() => {"
     },
@@ -252,43 +252,43 @@
     },
     {
       "api": "requestAnimationFrame",
-      "file": "packages/editor/src/editor/scheduleFrame.ts",
-      "id": "packages/editor/src/editor/scheduleFrame.ts:requestAnimationFrame:21f6d4dcc7",
+      "file": "packages/editor/src/runtime/scheduleFrame.ts",
+      "id": "packages/editor/src/runtime/scheduleFrame.ts:requestAnimationFrame:32ddf89090",
       "justification": "This is the frame scheduler every caller goes through; the handle is returned so the owner cancels it on disposal.",
       "line": 12,
       "snippet": "const handle = target.requestAnimationFrame(callback)"
     },
     {
       "api": "setTimeout",
-      "file": "packages/editor/src/editor/scheduleFrame.ts",
-      "id": "packages/editor/src/editor/scheduleFrame.ts:setTimeout:0d80a397b1",
+      "file": "packages/editor/src/runtime/scheduleFrame.ts",
+      "id": "packages/editor/src/runtime/scheduleFrame.ts:setTimeout:ab3ec402b7",
       "justification": "Stands in for a frame where no window provides one (workers, tests); cancellable through the same handle as the frame path.",
       "line": 17,
       "snippet": "const handle = setTimeout(() => callback(nowMs()), 0)"
     },
     {
       "api": "setTimeout",
-      "file": "packages/editor/src/editor/workScheduler.ts",
-      "id": "packages/editor/src/editor/workScheduler.ts:setTimeout:97308acba5",
-      "justification": "The scheduler owns this task budget deadline. Expiry checks task identity before aborting; completion, failure, cancellation, and disposal clear the budget timer.",
-      "line": 399,
-      "snippet": "work.budgetTimer = globalThis.setTimeout(() => this.timeoutWork(work), budgetMs)"
+      "file": "packages/editor/src/runtime/workScheduler.ts",
+      "id": "packages/editor/src/runtime/workScheduler.ts:setTimeout:045fa9e066",
+      "justification": "The scheduler owns delayed task starts and clamps repeated scheduling to the requested maximum delay. Cancellation and disposal clear the handle; task identity and stale-result checks guard execution and application.",
+      "line": 212,
+      "snippet": "work.timer = globalThis.setTimeout(() => this.start(work), delayMs)"
     },
     {
       "api": "setTimeout",
-      "file": "packages/editor/src/editor/workScheduler.ts",
-      "id": "packages/editor/src/editor/workScheduler.ts:setTimeout:9ac9ef7b67",
+      "file": "packages/editor/src/runtime/workScheduler.ts",
+      "id": "packages/editor/src/runtime/workScheduler.ts:setTimeout:4960e3beb3",
       "justification": "The scheduler owns one deferred queue flush at a time, selects current tasks by priority, and drops cancelled or replaced work before starting it. Disposal clears the queue timer and queued work.",
       "line": 263,
       "snippet": "this.queueTimer = globalThis.setTimeout(() => this.flushQueuedWork(), 0)"
     },
     {
       "api": "setTimeout",
-      "file": "packages/editor/src/editor/workScheduler.ts",
-      "id": "packages/editor/src/editor/workScheduler.ts:setTimeout:b45245407c",
-      "justification": "The scheduler owns delayed task starts and clamps repeated scheduling to the requested maximum delay. Cancellation and disposal clear the handle; task identity and stale-result checks guard execution and application.",
-      "line": 212,
-      "snippet": "work.timer = globalThis.setTimeout(() => this.start(work), delayMs)"
+      "file": "packages/editor/src/runtime/workScheduler.ts",
+      "id": "packages/editor/src/runtime/workScheduler.ts:setTimeout:4993a94872",
+      "justification": "The scheduler owns this task budget deadline. Expiry checks task identity before aborting; completion, failure, cancellation, and disposal clear the budget timer.",
+      "line": 399,
+      "snippet": "work.budgetTimer = globalThis.setTimeout(() => this.timeoutWork(work), budgetMs)"
     },
     {
       "api": "setTimeout",
@@ -315,36 +315,36 @@
       "snippet": "queueMicrotask(() => {"
     },
     {
-      "api": "requestAnimationFrame",
-      "file": "packages/editor/src/virtualization/pointViewport.ts",
-      "id": "packages/editor/src/virtualization/pointViewport.ts:requestAnimationFrame:8dbeee8141",
-      "justification": "Expires a one-frame measurement cache at the next frame; it only deletes the entry, so a stale callback after disposal is harmless.",
-      "line": 25,
-      "snippet": "element.ownerDocument.defaultView?.requestAnimationFrame(() => bounds.delete(element))"
-    },
-    {
       "api": "requestIdleCallback",
-      "file": "packages/editor/src/virtualization/virtualizedTextView.ts",
-      "id": "packages/editor/src/virtualization/virtualizedTextView.ts:requestIdleCallback:14458bc40c",
+      "file": "packages/editor/src/virtualization/textView/lifecycle/contentWidthMeasurement.ts",
+      "id": "packages/editor/src/virtualization/textView/lifecycle/contentWidthMeasurement.ts:requestIdleCallback:f793a5e63f",
       "justification": "Measuring every row's width is the work the horizontal scroll extent needs and nothing on screen is waiting for, so it is deliberately given whatever the frame has left rather than a place in the queue. `cancelContentWidthMeasurement` withdraws it when the content it would measure has already changed.",
-      "line": 2086,
+      "line": 56,
       "snippet": "const handle = win.requestIdleCallback(run)"
     },
     {
       "api": "setTimeout",
-      "file": "packages/editor/src/virtualization/virtualizedTextView.ts",
-      "id": "packages/editor/src/virtualization/virtualizedTextView.ts:setTimeout:25021385fc",
+      "file": "packages/editor/src/virtualization/textView/lifecycle/contentWidthMeasurement.ts",
+      "id": "packages/editor/src/virtualization/textView/lifecycle/contentWidthMeasurement.ts:setTimeout:74d0c16a45",
       "justification": "The same deferral for an engine with no idle callback. Zero rather than a delay, because the point is only to leave the current frame, and the same cancel withdraws it.",
-      "line": 2095,
+      "line": 65,
       "snippet": "const handle = win.setTimeout(run, 0)"
     },
     {
       "api": "setTimeout",
-      "file": "packages/editor/src/virtualization/virtualizedTextViewRows.ts",
-      "id": "packages/editor/src/virtualization/virtualizedTextViewRows.ts:setTimeout:3bd76fd727",
+      "file": "packages/editor/src/virtualization/textView/rows/inlineWidgetHosts.ts",
+      "id": "packages/editor/src/virtualization/textView/rows/inlineWidgetHosts.ts:setTimeout:27149a4d1f",
       "justification": "Leaving the current frame is the entire content of this delay: it is what keeps the repaint out of the resize delivery and out of the row paint that ask for it. The one outstanding handle per view makes a second request in the same frame a no-op, and `cancelInlineWidgetRepaint` withdraws it when the view goes away.",
-      "line": 1851,
+      "line": 199,
       "snippet": "const handle = win.setTimeout(() => {"
+    },
+    {
+      "api": "requestAnimationFrame",
+      "file": "packages/editor/src/virtualization/viewport/pointViewport.ts",
+      "id": "packages/editor/src/virtualization/viewport/pointViewport.ts:requestAnimationFrame:66a171e105",
+      "justification": "Expires a one-frame measurement cache at the next frame; it only deletes the entry, so a stale callback after disposal is harmless.",
+      "line": 25,
+      "snippet": "element.ownerDocument.defaultView?.requestAnimationFrame(() => bounds.delete(element))"
     },
     {
       "api": "requestAnimationFrame",
@@ -380,6 +380,30 @@
     },
     {
       "api": "setTimeout",
+      "file": "packages/lsp-plugin/src/connection/lspConnection.ts",
+      "id": "packages/lsp-plugin/src/connection/lspConnection.ts:setTimeout:d00d092444",
+      "justification": "A reconnect backoff, not rendering work: the handle is kept, cleared on dispose, and a disposed connection ignores it.",
+      "line": 389,
+      "snippet": "this.reconnectTimer = setTimeout(() => {"
+    },
+    {
+      "api": "queueMicrotask",
+      "file": "packages/lsp-plugin/src/connection/lspConnectionPool.ts",
+      "id": "packages/lsp-plugin/src/connection/lspConnectionPool.ts:queueMicrotask:c321ae416b",
+      "justification": "Replays pooled connection state after `acquire` returns so callbacks cannot run inside the contribution constructor. The closure verifies that the lease is still active, and each acquisition schedules at most one replay.",
+      "line": 315,
+      "snippet": "queueMicrotask(() => {"
+    },
+    {
+      "api": "setTimeout",
+      "file": "packages/lsp-plugin/src/connection/lspConnectionPool.ts",
+      "id": "packages/lsp-plugin/src/connection/lspConnectionPool.ts:setTimeout:cb6eacb736",
+      "justification": "Keeps a connection reusable for the configured grace period after its final lease releases. A new acquisition cancels the timer, and `#closeIdle` rechecks both the lease count and pool identity before disposal.",
+      "line": 330,
+      "snippet": "entry.idleTimer = setTimeout(() => this.#closeIdle(entry), this.#idleGraceMs)"
+    },
+    {
+      "api": "setTimeout",
       "file": "packages/lsp-plugin/src/documentHighlightController.ts",
       "id": "packages/lsp-plugin/src/documentHighlightController.ts:setTimeout:72bc987661",
       "justification": "Debounces a request to the language server against the caret, not against rendering, and `cancel()` clears it on every move — so the server sees one question per pause rather than one per keystroke.",
@@ -393,30 +417,6 @@
       "justification": "Coalesces the re-indents a single keystroke can queue into one pass at the end of the turn, so the edit lands before the frame the character was typed in is painted; `scheduled` is what makes a second call in that turn a no-op rather than a second pass.",
       "line": 128,
       "snippet": "queueMicrotask(() => {"
-    },
-    {
-      "api": "setTimeout",
-      "file": "packages/lsp-plugin/src/lspConnection.ts",
-      "id": "packages/lsp-plugin/src/lspConnection.ts:setTimeout:c9d15becad",
-      "justification": "A reconnect backoff, not rendering work: the handle is kept, cleared on dispose, and a disposed connection ignores it.",
-      "line": 389,
-      "snippet": "this.reconnectTimer = setTimeout(() => {"
-    },
-    {
-      "api": "queueMicrotask",
-      "file": "packages/lsp-plugin/src/lspConnectionPool.ts",
-      "id": "packages/lsp-plugin/src/lspConnectionPool.ts:queueMicrotask:1d59545f0f",
-      "justification": "Replays pooled connection state after `acquire` returns so callbacks cannot run inside the contribution constructor. The closure verifies that the lease is still active, and each acquisition schedules at most one replay.",
-      "line": 315,
-      "snippet": "queueMicrotask(() => {"
-    },
-    {
-      "api": "setTimeout",
-      "file": "packages/lsp-plugin/src/lspConnectionPool.ts",
-      "id": "packages/lsp-plugin/src/lspConnectionPool.ts:setTimeout:ad7334dc0b",
-      "justification": "Keeps a connection reusable for the configured grace period after its final lease releases. A new acquisition cancels the timer, and `#closeIdle` rechecks both the lease count and pool identity before disposal.",
-      "line": 330,
-      "snippet": "entry.idleTimer = setTimeout(() => this.#closeIdle(entry), this.#idleGraceMs)"
     },
     {
       "api": "setTimeout",
@@ -543,7 +543,7 @@
       "file": "packages/tree-sitter/src/treeSitter/treeSitter.worker.ts",
       "id": "packages/tree-sitter/src/treeSitter/treeSitter.worker.ts:setTimeout:12f91c71b2",
       "justification": "One quiet round before a closed document is freed. A timer, not a posted message: it has to outlast the round trips between the requests of a document opened in its place. `waitForQuiet` bounds the rounds.",
-      "line": 5121,
+      "line": 1264,
       "snippet": "setTimeout(resolve, DOCUMENT_RELEASE_QUIET_MS)"
     },
     {

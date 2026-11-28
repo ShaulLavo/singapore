@@ -170,7 +170,7 @@ element `el`):
 5. Default action emits `beforeinput` or `textupdate`, then the editor commits.
 
 Text reaches the document from five sources, the `pendingTextSource` values in
-[inputState.ts](../../packages/editor/src/editor/inputState.ts): `beforeinput`, `composition`,
+[inputState.ts](../../packages/editor/src/editor/input/inputState.ts): `beforeinput`, `composition`,
 `deduced`, `paste` and `drop`. A key filter alone cannot stop the last four.
 
 ### Widget commands

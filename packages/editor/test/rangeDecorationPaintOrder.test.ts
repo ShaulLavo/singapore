@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Editor } from '../src/editor'
-import { rangeDecorationsWithProjectionStacking } from '../src/editor/rangeDecorations'
+import { rangeDecorationsWithProjectionStacking } from '../src/editor/view/rangeDecorations'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import { type VirtualizedTextHighlightRegistry, VirtualizedTextView } from '../src/virtualization'
 

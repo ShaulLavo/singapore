@@ -6,7 +6,7 @@ import { defaultKeyBindings, commandCategory, keyboardEvent } from './factories/
 import type { EditorPlugin } from '../src/plugins'
 import { createDocumentSession, type DocumentSession } from '../src/public/document'
 import { resetEditorInstanceCount } from '../src/public/testing'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 import type { EditorSyntaxLanguageId, FoldRange } from '../src/syntax/session'
 
 // Indented so that 'the line without its indentation' and 'the whole line' are distinguishable.

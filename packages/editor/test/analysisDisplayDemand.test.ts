@@ -1,11 +1,11 @@
-import { createEditorStructuralOperation } from '../src/editor/syntaxOperations'
+import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '../src/documentSession'
-import { createEditorDocumentAnalysis } from '../src/editor/documentAnalysis'
+} from '../src/document/model/documentSession'
+import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
 import type { Editor } from '../src/editor'
 import type { EditorPlugin } from '../src/plugins'
 import {

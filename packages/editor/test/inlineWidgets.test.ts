@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Editor } from '../src/editor/Editor'
 import { createVisibleEditor } from './factories/visibleEditor'
-import { createInlineMap, type InlineReplacementSpec } from '../src/inlineMap'
+import { createInlineMap, type InlineReplacementSpec } from '../src/text/inlineMap'
 import { createPieceTableSnapshot } from '../src/public/document'
 import { resetEditorInstanceCount } from '../src/public/testing'
 import { VirtualizedTextView } from '../src/virtualization'

@@ -9,7 +9,7 @@ import type {
 } from '@singapore-editor/core/extensions'
 import { createSemanticTokenLayer } from '@singapore-editor/core/extensions'
 
-import type { LanguageServerConnectionContext } from './connectionContext'
+import type { LanguageServerConnectionContext } from './connection/connectionContext'
 
 /** Which document a layer was created for. A layer never spans two. */
 export type LanguageServerSemanticTokensDocument = {

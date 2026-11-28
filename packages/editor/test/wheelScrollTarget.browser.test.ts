@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest'
-import { FixedRowVirtualizer } from '../src/virtualization/fixedRowVirtualizer'
-import { registerWheelScrollTarget } from '../src/virtualization/wheelScrollTarget'
+import { FixedRowVirtualizer } from '../src/virtualization/viewport/fixedRowVirtualizer'
+import { registerWheelScrollTarget } from '../src/virtualization/viewport/wheelScrollTarget'
 
 const fixtures: { dispose(): void }[] = []
 

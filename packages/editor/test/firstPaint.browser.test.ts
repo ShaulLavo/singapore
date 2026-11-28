@@ -1,14 +1,14 @@
-import { createEditorStructuralOperation } from '../src/editor/syntaxOperations'
+import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
 import {
   TreeSitterWorkerClient,
   type TreeSitterBackend,
 } from '../../tree-sitter/src/treeSitter/workerClient'
 import { TreeSitterSyntaxSession } from '../../tree-sitter/src/session'
-import { defineStructuralOperation } from '../src/editor/syntaxOperations'
+import { defineStructuralOperation } from '../src/editor/language/syntaxOperations'
 import { afterEach, expect, test, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
-import { createEditorDocumentAnalysis } from '../src/editor/documentAnalysis'
+import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
 import { createEditorBufferSession, createEditorTextBuffer } from '../src/public/document'
 import type { EditorInitialPaintEvent } from '../src/plugins'
 import {

@@ -6,14 +6,14 @@ import {
   acquireDocumentMutationLease,
   rotateDocumentSyncSegment,
   releaseDocumentMutationLease,
-} from '../src/documentSession'
-import { createEditorDocumentAnalysis } from '../src/editor/documentAnalysis'
-import { defineDocumentOperation } from '../src/editor/operationDefinitions'
-import { createEditorHighlighterOperation } from '../src/editor/syntaxOperations'
+} from '../src/document/model/documentSession'
+import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
+import { defineDocumentOperation } from '../src/document/analysis/operationDefinitions'
+import { createEditorHighlighterOperation } from '../src/editor/language/syntaxOperations'
 import type {
   DocumentProjectionEndpoint,
   DocumentProjectionUpdate,
-} from '../src/editor/documentDelivery'
+} from '../src/document/analysis/documentDelivery'
 import type { EditorViewContributionContext, EditorPlugin } from '../src/plugins'
 import { createVisibleEditor } from './factories/visibleEditor'
 

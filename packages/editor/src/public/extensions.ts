@@ -4,7 +4,7 @@ export type {
   DocumentSessionReconcileOptions,
   EditorTextOrigin,
   EditorTextTransaction,
-} from '../documentSession'
+} from '../document/model/documentSession'
 export { createEditorWidgetKeymap } from '../editor/hotkeys'
 export type { EditorRowPresentation } from '../rowPresentation'
 export type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
@@ -20,14 +20,14 @@ export {
 export {
   EditorDecorationStore,
   projectDecorationRangeThroughEdits,
-} from '../editor/decorationStore'
+} from '../editor/view/decorationStore'
 export type { AmbientEditorPlugin } from '../plugins'
 export type {
   EditorDecoration,
   EditorDecorationRange,
   EditorDecorationSpec,
   EditorDecorationSurface,
-} from '../editor/decorationStore'
+} from '../editor/view/decorationStore'
 export {
   createSemanticTokenLayer,
   SEMANTIC_TOKEN_Z_INDEX,
@@ -47,11 +47,11 @@ export type { EditorFindFeature } from '../editor/findFeature'
 export {
   EDITOR_SNIPPET_TOKENS_FEATURE,
   EDITOR_SNIPPET_TOKENS_FEATURE_ID,
-} from '../editor/snippetTokensFeature'
+} from '../editor/language/snippetTokensFeature'
 export type {
   EditorSnippetTokenSource,
   EditorSnippetTokensFeature,
-} from '../editor/snippetTokensFeature'
+} from '../editor/language/snippetTokensFeature'
 export {
   editorLanguageConfiguration,
   registerEditorLanguageConfiguration,
@@ -90,8 +90,8 @@ export type {
   EditorViewScope,
   EditorViewState,
 } from '../createPlugin'
-export { reindentEditsForRanges } from '../editor/reindent'
-export type { EditorReindentOptions } from '../editor/reindent'
+export { reindentEditsForRanges } from '../editor/editing/reindent'
+export type { EditorReindentOptions } from '../editor/editing/reindent'
 export type {
   EditorCapabilityToken,
   EditorCapabilityContribution,
@@ -173,19 +173,19 @@ export type {
   EditorVisibleSnapshot,
   EditorVisibleSnapshotJSON,
 } from '../plugins'
-export type { EditorDisposable } from '../editor/disposables'
+export type { EditorDisposable } from '../runtime/disposables'
 export type {
   EditorHighlighterProvider,
   EditorHighlighterSession,
   EditorHighlighterSessionOptions,
   EditorHighlightResult,
 } from '../syntax/highlighter'
-export { registerWheelScrollTarget } from '../virtualization/wheelScrollTarget'
-export { parseSnippet, snippetInitialSelection } from '../editor/snippet'
-export { serializeEditorViewSnapshot } from '../editor/viewSnapshot'
-export type { TextReadSnapshot } from '../documentTextSnapshot'
+export { registerWheelScrollTarget } from '../virtualization/viewport/wheelScrollTarget'
+export { parseSnippet, snippetInitialSelection } from '../editor/editing/snippet'
+export { serializeEditorViewSnapshot } from '../editor/view/viewSnapshot'
+export type { TextReadSnapshot } from '../document/model/documentTextSnapshot'
 export type { EditorContributionChange, EditorLineStartsView } from '../plugins'
-export type { ParsedSnippet, SnippetRange } from '../editor/snippet'
+export type { ParsedSnippet, SnippetRange } from '../editor/editing/snippet'
 
 export type {
   EditorTouchSelectionAnchor,

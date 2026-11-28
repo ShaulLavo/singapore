@@ -46,7 +46,6 @@ export type {
   PackedEditorTokens,
   PackedEditorTokenWriter,
 } from './packedTokens'
-export { createSnippetDocument } from './snippetDocument'
 export { EditorTokenStore, toEditorTokenStore } from './tokenStore'
 export type { EditorTokenInput, EditorTokenStoreOrigin } from './tokenStore'
 export { createSemanticTokenStyles } from './semanticTokens'

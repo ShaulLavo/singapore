@@ -3,7 +3,7 @@ import {
   createDocumentTextSnapshot,
   createStringTextSnapshot,
   type TextSnapshot,
-} from '../src/documentTextSnapshot'
+} from '../src/document/model/documentTextSnapshot'
 import {
   createPieceTableSnapshot,
   deleteFromPieceTable,
@@ -15,16 +15,16 @@ import {
   createEditorTextBuffer,
   createEditorBufferSession,
   type DocumentSessionChange,
-} from '../src/documentSession'
-import { createTextEditBatch } from '../src/textEditBatch'
-import { IndentationFoldIndex } from '../src/editor/indentationFoldIndex'
+} from '../src/document/model/documentSession'
+import { createTextEditBatch } from '../src/document/model/textEditBatch'
+import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex'
 import {
   sameAcceptedStack,
   sameIndentationStack,
   stackNode,
   type AcceptedStack,
   type IndentationStack,
-} from '../src/editor/indentationFoldStructure'
+} from '../src/editor/folding/indentationFoldStructure'
 import {
   EditorRegionMarkerClassifier,
   indentationFoldingRules,

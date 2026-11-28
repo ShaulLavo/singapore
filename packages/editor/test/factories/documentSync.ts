@@ -1,9 +1,9 @@
-import { createEditorTextBuffer } from '../../src/documentSession'
+import { createEditorTextBuffer } from '../../src/document/model/documentSession'
 import type {
   DocumentChangesSinceSyncPoint,
   DocumentLogicalRevisionScope,
   DocumentSyncPoint,
-} from '../../src/editor/editChain'
+} from '../../src/document/model/editChain'
 
 const buffer = createEditorTextBuffer('')
 

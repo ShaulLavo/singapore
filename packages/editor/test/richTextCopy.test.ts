@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { readRichTextFont, richTextForCopy, type RichTextFont } from '../src/editor/richText'
+import {
+  readRichTextFont,
+  richTextForCopy,
+  type RichTextFont,
+} from '../src/editor/editing/richText'
 import { EditorTokenStore } from '../src/syntax/tokenStore'
 import type { EditorToken } from '../src/tokens'
 

@@ -1,10 +1,10 @@
-import { EditorDisposableStore, MutableEditorDisposable } from '../editor/disposables'
-import type { EditorDisposable } from '../editor/disposables'
+import { EditorDisposableStore, MutableEditorDisposable } from '../runtime/disposables'
+import type { EditorDisposable } from '../runtime/disposables'
 import {
   clearGlyphAdvancesCache,
   glyphAdvancesCacheKey,
   invalidateGlyphAdvancesKey,
-} from './glyphAdvances'
+} from './projection/glyphAdvances'
 
 export type BrowserTextMetrics = {
   readonly rowHeight: number

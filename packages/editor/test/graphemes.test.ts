@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { nextGraphemeBoundary, previousGraphemeBoundary } from '../src/graphemes'
+import { nextGraphemeBoundary, previousGraphemeBoundary } from '../src/text/graphemes'
 import type { EditorCommandId } from '../src/editor/commands'
 import {
   createNavigationLineReader,
   navigationTargetForCommand,
 } from '../src/editor/navigationTargets'
-import { createDocumentTextSnapshot } from '../src/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 import { materializePieceTableFullText } from '../src/public/document'
 import {
   createAnchorSelection,
   createSelectionSet,
   type ResolvedSelection,
-} from '../src/selections'
+} from '../src/text/selections'
 
 const readCounter = vi.hoisted(() => ({ characters: 0 }))
 
@@ -30,7 +30,7 @@ vi.mock('@singapore-editor/textbuffer/internal/reads', async (importOriginal) =>
   }
 })
 
-const { backspaceSelections } = await import('../src/documentSelectionEdits')
+const { backspaceSelections } = await import('../src/document/model/documentSelectionEdits')
 
 const ZWJ = '\u200d'
 const FAMILY = `\u{1F468}${ZWJ}\u{1F469}${ZWJ}\u{1F467}`

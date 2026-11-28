@@ -1,4 +1,8 @@
-import { captureCharacterGap, resolveCharacterGap, type CharacterGap } from '../authoredHistory'
+import {
+  captureCharacterGap,
+  resolveCharacterGap,
+  type CharacterGap,
+} from '../document/model/authoredHistory'
 import {
   Anchor,
   anchorAt,

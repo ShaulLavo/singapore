@@ -19,7 +19,7 @@ import {
   type DiagnosticOffsetIndex,
 } from './diagnosticProjection'
 import type { ActiveDocument } from './pluginTypes'
-import type { LanguageServerFeatureRouter, LanguageServerHoverUpdate } from './serverSet'
+import type { LanguageServerFeatureRouter, LanguageServerHoverUpdate } from './connection/serverSet'
 
 /** Diagnostics above the server's prose, the way VS Code orders its marker and Markdown hovers. */
 const DIAGNOSTIC_ORDINAL = 1

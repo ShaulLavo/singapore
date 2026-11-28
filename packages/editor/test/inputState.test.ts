@@ -7,7 +7,7 @@ import {
   shouldSyncCustomSelectionFromDom,
   shouldSyncSessionSelectionFromDom,
   transitionEditorInputState,
-} from '../src/editor/inputState'
+} from '../src/editor/input/inputState'
 
 describe('editor input state machine', () => {
   it('represents beforeinput, commit, and selection reconciliation transitions', () => {

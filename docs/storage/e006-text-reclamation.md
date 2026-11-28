@@ -32,7 +32,7 @@ Line indexes retain numeric offsets and ordinal positions, including metadata fo
 holes, but no longer retain their source strings. Inspection compares surviving text against
 those offsets and validates metadata structurally where text has been released.
 
-[Buffer maintenance](../../packages/editor/src/textStorageMaintenance.ts) retains its existing
+[Buffer maintenance](../../packages/editor/src/document/model/textStorageMaintenance.ts) retains its existing
 128 Ki-unit deletion threshold, 300 ms quiet period, two-second scheduling deadline and
 cooperative 2 ms / 32-step slice limit. Publication replaces storage on the same snapshot objects
 and never yields halfway through a shared group. Prepared commits, leases and receipt reversal
@@ -44,7 +44,7 @@ units describe eligible storage, not physical bytes freed while another reader o
 
 ## Measurements and workers
 
-[Text measurements](../../packages/editor/src/documentTextSourceCache.ts) borrow pages of at most
+[Text measurements](../../packages/editor/src/document/model/documentTextSourceCache.ts) borrow pages of at most
 16 Ki units, clipped to the requested span. Construction and classification do not copy text.
 [Page handles](../../packages/textbuffer/src/textPages.ts) are also held by measured leaves, so
 moving backing preserves both unread ranges and already-built indexes. Sparse spans reuse their

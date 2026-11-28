@@ -16,8 +16,8 @@ import {
   inlineSpecsAfterRewrite,
   revealInlineMap,
   updateInlineMapForEdit,
-} from '../src/inlineMap'
-import { createDocumentTextSnapshot } from '../src/documentTextSnapshot'
+} from '../src/text/inlineMap'
+import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
 
 const BOLD_LINE = 'a **bold** b\n'
 

@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import type { DocumentSessionChange } from '../src/documentSession'
+import type { DocumentSessionChange } from '../src/document/model/documentSession'
 import { Editor } from '../src/editor/Editor'
-import { parseSnippet, snippetInitialSelection } from '../src/editor/snippet'
+import { parseSnippet, snippetInitialSelection } from '../src/editor/editing/snippet'
 import type { EditorEditContributionContext, EditorPlugin } from '../src/plugins'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
-import { resolveSelection } from '../src/selections'
+import { resolveSelection } from '../src/text/selections'
 import { editorElement } from './editorElement'
 
 /**
