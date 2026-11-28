@@ -727,6 +727,11 @@ browserTest.each([
     text: '<template><li v-for="item of items" v-slot:header="{ a = 1 }" #default="{ a = 1 }" @click="emit(&quot;done&quot;)" v-if="ok">{{ count + 1 }}</li></template>\n',
     expected: ['typescript', 'typescript'],
   },
+  {
+    name: 'v-pre subtrees suppressing nested interpolations and directives',
+    text: '<template><div v-pre :title="this is literal"><span>{{ this is literal }}</span><input :value="this is literal" /></div></template>\n',
+    expected: [],
+  },
 ] as const)('injects expected Vue languages for $name', async ({ text, expected }) => {
   const backend = new TreeSitterWorkerClient()
   const session = createTreeDocument({
@@ -742,6 +747,63 @@ browserTest.each([
     expect(result.degraded).toBeNull()
     expect(result.errors).toEqual([])
     expect(result.injections.map((injection) => injection.languageId)).toEqual(expected)
+  } finally {
+    session.dispose()
+    await backend.dispose()
+  }
+})
+
+browserTest('updates Vue template injections cleanly when adding and removing v-pre', async () => {
+  const backend = new TreeSitterWorkerClient()
+  const languageResolver = registry([])
+  let text =
+    '<template><div v-pre><span>{{ count + 1 }}</span><input :title="label" /></div></template>\n'
+  const document = createDocumentSession(text)
+  const session = createTreeDocument({
+    documentId: 'VPreToggle.vue',
+    languageId: 'vue',
+    languageResolver,
+    backend,
+    syntaxMode: 'full',
+    text: readAll(createDocumentTextSnapshot(document.getSnapshot())),
+  })
+  try {
+    const initial = await session.run()
+    expect(initial.degraded).toBeNull()
+    expect(initial.errors).toEqual([])
+    expect(initial.injections).toEqual([])
+
+    // Remove ` v-pre` -> nested interpolation and directive become TypeScript injections.
+    const removeAt = text.indexOf(' v-pre')
+    const removed = document.applyEdits([
+      { from: removeAt, to: removeAt + ' v-pre'.length, text: '' },
+    ])
+    text = text.slice(0, removeAt) + text.slice(removeAt + ' v-pre'.length)
+    const afterRemove = await session.edit(removed.edits)
+    expect(afterRemove.degraded).toBeNull()
+    expect(afterRemove.errors).toEqual([])
+    expect(afterRemove.injections.map((injection) => injection.languageId)).toEqual([
+      'typescript',
+      'typescript',
+    ])
+
+    // Add ` v-pre` back and turn the expression into non-TS literal text -> injections drop with zero errors.
+    const addAt = text.indexOf('<div') + '<div'.length
+    const added = document.applyEdits([{ from: addAt, to: addAt, text: ' v-pre' }])
+    text = text.slice(0, addAt) + ' v-pre' + text.slice(addAt)
+    const afterAdd = await session.edit(added.edits)
+    expect(afterAdd.degraded).toBeNull()
+    expect(afterAdd.errors).toEqual([])
+    expect(afterAdd.injections).toEqual([])
+
+    const literalAt = text.indexOf('count + 1')
+    const literalEdit = document.applyEdits([
+      { from: literalAt, to: literalAt + 'count + 1'.length, text: 'this is literal' },
+    ])
+    const afterLiteral = await session.edit(literalEdit.edits)
+    expect(afterLiteral.degraded).toBeNull()
+    expect(afterLiteral.errors).toEqual([])
+    expect(afterLiteral.injections).toEqual([])
   } finally {
     session.dispose()
     await backend.dispose()
