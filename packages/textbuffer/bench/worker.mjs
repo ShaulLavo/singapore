@@ -86,7 +86,7 @@ export function runOperations(factory, fixture, context) {
         checksum = editBranch(factory, context.root, operation.edit, checksum)
       } else {
         const value = applyOperation(buffer, operation)
-        if (value !== null) checksum = consume(value, checksum)
+        checksum = value === null ? checksum : consume(value, checksum)
       }
     }
   return { buffer, retained, anchors: context?.anchors ?? [], checksum }

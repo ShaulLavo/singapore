@@ -149,8 +149,10 @@ test('every smoke workload agrees in clean and disposable instrumented builds', 
     for (const engine of ['singapore', 'vscode']) {
       const clean = await loadAdapter(engine)
       const instrumented = await loadAdapter(engine, probes.roots)
-      for (const fixture of makeFixtures('smoke')) {
-        if (fixture.category === 'singapore-only' && engine !== 'singapore') continue
+      const fixtures = makeFixtures('smoke').filter(
+        (fixture) => fixture.category !== 'singapore-only' || engine === 'singapore',
+      )
+      for (const fixture of fixtures) {
         const expected = execute(clean, fixture)
         validate(clean, fixture, expected)
         // The production diagnostic worker gates only runOperations, unlike this equivalence test.

@@ -86,57 +86,58 @@ if (values.worker) {
       'Fresh process per mode/sample. Rotating, reversed three-way pair order. Allocation and authoring ID conversion included for on. Setup and full validation outside timer.',
     workloads: [],
   }
+  function measureIdentityFixture(fixture, index) {
+    const bytes = JSON.stringify(fixture)
+    const fixturePath = path.join(temporary, `${fixture.name}.json`)
+    writeFileSync(fixturePath, bytes)
+    const raw = { before: [], off: [], on: [] }
+    const orders = []
+    for (let sample = 0; sample < samples; sample++) {
+      const modes = ['before', 'off', 'on']
+      const rotate = (sample + index) % 3
+      const order = modes.slice(rotate).concat(modes.slice(0, rotate))
+      if (sample % 2) order.reverse()
+      orders.push(order)
+      for (const mode of order) {
+        const result = execFileSync(
+          process.execPath,
+          [
+            '--expose-gc',
+            filename,
+            '--worker',
+            mode,
+            '--fixture',
+            fixturePath,
+            '--root',
+            mode === 'before' ? baseline : current,
+          ],
+          { encoding: 'utf8' },
+        )
+        raw[mode].push(JSON.parse(result))
+      }
+    }
+    const times = Object.fromEntries(
+      Object.entries(raw).map(([mode, results]) => {
+        const values = results.map((result) => result.elapsedMs)
+        return [mode, { ...statistics(values), min: Math.min(...values), max: Math.max(...values) }]
+      }),
+    )
+    report.workloads.push({
+      name: fixture.name,
+      operations: fixture.operations.length,
+      fixtureSha256: sha256(bytes),
+      orders,
+      timeMs: times,
+      raw,
+    })
+    console.log(
+      `${fixture.name}: before ${times.before.median.toFixed(3)} ms, off ${times.off.median.toFixed(3)} ms, on ${times.on.median.toFixed(3)} ms`,
+    )
+  }
+
   try {
     for (const [index, fixture] of fixtures.entries()) {
-      const bytes = JSON.stringify(fixture)
-      const fixturePath = path.join(temporary, `${fixture.name}.json`)
-      writeFileSync(fixturePath, bytes)
-      const raw = { before: [], off: [], on: [] }
-      const orders = []
-      for (let sample = 0; sample < samples; sample++) {
-        const modes = ['before', 'off', 'on']
-        const rotate = (sample + index) % 3
-        const order = modes.slice(rotate).concat(modes.slice(0, rotate))
-        if (sample % 2) order.reverse()
-        orders.push(order)
-        for (const mode of order) {
-          const result = execFileSync(
-            process.execPath,
-            [
-              '--expose-gc',
-              filename,
-              '--worker',
-              mode,
-              '--fixture',
-              fixturePath,
-              '--root',
-              mode === 'before' ? baseline : current,
-            ],
-            { encoding: 'utf8' },
-          )
-          raw[mode].push(JSON.parse(result))
-        }
-      }
-      const times = Object.fromEntries(
-        Object.entries(raw).map(([mode, results]) => {
-          const values = results.map((result) => result.elapsedMs)
-          return [
-            mode,
-            { ...statistics(values), min: Math.min(...values), max: Math.max(...values) },
-          ]
-        }),
-      )
-      report.workloads.push({
-        name: fixture.name,
-        operations: fixture.operations.length,
-        fixtureSha256: sha256(bytes),
-        orders,
-        timeMs: times,
-        raw,
-      })
-      console.log(
-        `${fixture.name}: before ${times.before.median.toFixed(3)} ms, off ${times.off.median.toFixed(3)} ms, on ${times.on.median.toFixed(3)} ms`,
-      )
+      measureIdentityFixture(fixture, index)
     }
     writeFileSync(values.output, JSON.stringify(report, null, 2) + '\n')
   } finally {

@@ -134,39 +134,9 @@ for (const engine of ['chromium', 'webkit'] as const) {
             // Chromium's protocol delivers real touch gestures. WebKit's automation only exposes taps;
             // its phone coverage checks native wheel scrolling and touch tapping separately.
             if (width < 768 && engine === 'chromium') {
-              const session = await context.newCDPSession(page)
-              for (let step = 0; step < 40; step++) {
-                const bottom = await page.evaluate(
-                  () => scrollY + innerHeight >= document.documentElement.scrollHeight - 2,
-                )
-                if (bottom) break
-                await session.send('Input.dispatchTouchEvent', {
-                  type: 'touchStart',
-                  touchPoints: [{ x: width / 2, y: 700 }],
-                })
-                for (const y of [600, 500, 400, 300, 200])
-                  await session.send('Input.dispatchTouchEvent', {
-                    type: 'touchMove',
-                    touchPoints: [{ x: width / 2, y }],
-                  })
-                await session.send('Input.dispatchTouchEvent', {
-                  type: 'touchEnd',
-                  touchPoints: [],
-                })
-                await page.waitForTimeout(70)
-              }
-              await session.detach()
+              await scrollByTouch(page, width)
             } else {
-              for (let step = 0; step < 40; step++) {
-                if (
-                  await page.evaluate(
-                    () => scrollY + innerHeight >= document.documentElement.scrollHeight - 2,
-                  )
-                )
-                  break
-                await page.mouse.wheel(0, 600)
-                await page.waitForTimeout(50)
-              }
+              await scrollByWheel(page)
             }
             expect(
               await page.evaluate(
@@ -474,4 +444,40 @@ for (const engine of ['chromium', 'webkit'] as const) {
       )
     },
   )
+}
+
+async function scrollByTouch(page: Page, width: number) {
+  const session = await page.context().newCDPSession(page)
+  for (let step = 0; step < 40; step++) {
+    const bottom = await page.evaluate(
+      () => scrollY + innerHeight >= document.documentElement.scrollHeight - 2,
+    )
+    if (bottom) break
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: width / 2, y: 700 }],
+    })
+    for (const y of [600, 500, 400, 300, 200])
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: width / 2, y }],
+      })
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+    await page.waitForTimeout(70)
+  }
+  await session.detach()
+}
+
+async function scrollByWheel(page: Page) {
+  for (let step = 0; step < 40; step++) {
+    if (
+      await page.evaluate(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 2)
+    )
+      break
+    await page.mouse.wheel(0, 600)
+    await page.waitForTimeout(50)
+  }
 }
