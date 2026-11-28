@@ -131,7 +131,7 @@ const FALLBACK_SCOPE_INFO: Readonly<
 const FALLBACK_SCOPE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   scss: {
     'variable.other.readwrite.scss': 'variable.scss',
-    'variable.other.property.scss': 'support.type.property-name.scss',
+    'variable.other.property.scss': 'support.type.property-name.css',
   },
 }
 
@@ -867,6 +867,15 @@ const buildScopeResultFromMultiLayer = (
     boundaries,
     spans,
   )
+  appendFallbackLayerRootSpans(
+    data.layers,
+    packHandledLayers,
+    sourceLength,
+    scopes,
+    scopeIds,
+    boundaries,
+    spans,
+  )
   appendFallbackCaptureSpans(
     data.captures,
     packHandledLayers,
@@ -994,6 +1003,52 @@ const appendScopeResultSpans = (
       depth,
       order: order++,
       scopeIds: mapped,
+    })
+    boundaries.add(from)
+    boundaries.add(to)
+  }
+  return order
+}
+
+const appendFallbackLayerRootSpans = (
+  layers: readonly ScopeLayerInput[],
+  packHandledLayers: ReadonlySet<string>,
+  sourceLength: number,
+  scopes: string[],
+  scopeIds: Map<string, number>,
+  boundaries: Set<number>,
+  spans: CaptureSpan[],
+): void => {
+  let order = spans.length
+  for (const layer of layers) {
+    if (layer.depth <= 0) continue
+    if (packHandledLayers.has(layerIdentityKey(layer.languageId, layer.depth))) continue
+    const rootId = internScope(fallbackScopeInfo(layer.languageId).rootScope, scopes, scopeIds)
+    order = appendLayerRootRanges(layer, rootId, sourceLength, order, boundaries, spans)
+  }
+}
+
+const appendLayerRootRanges = (
+  layer: ScopeLayerInput,
+  rootId: number,
+  sourceLength: number,
+  startOrder: number,
+  boundaries: Set<number>,
+  spans: CaptureSpan[],
+): number => {
+  let order = startOrder
+  for (const range of layer.ranges) {
+    const from = Math.max(0, range.startIndex)
+    const to = Math.min(sourceLength, range.endIndex)
+    if (from >= to) continue
+    spans.push({
+      from,
+      to,
+      origFrom: range.startIndex,
+      origTo: range.endIndex,
+      depth: layer.depth,
+      order: order++,
+      scopeIds: [rootId],
     })
     boundaries.add(from)
     boundaries.add(to)

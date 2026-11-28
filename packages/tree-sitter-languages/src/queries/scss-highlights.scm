@@ -49,6 +49,7 @@
 
 (variable_name) @variable
 (variable_value) @variable
+(variable_identifier) @variable
 (each_statement (key) @variable)
 (each_statement (value) @variable)
 (for_statement (variable) @variable)

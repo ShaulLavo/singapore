@@ -652,13 +652,21 @@ browserTest.each([
 )
 
 browserTest(
-  'captures SCSS pseudo-elements and @for loop bounds accurately without errors',
+  'captures SCSS pseudo-elements, @for loop bounds, flags, and module variables accurately without errors',
   async () => {
     const backend = new TreeSitterWorkerClient()
     const text = [
       '@use "sass:math" as math;',
+      '@forward "theme" with ($accent: red !default);',
+      '@forward "theme" hide $accent;',
       '@for $i from 1 to 3 { .col { width: math.div(8px, 2); } }',
       '@for $i from 1 through 3 { a::before { content: "ok"; } }',
+      '.card {',
+      '  @extend .base !optional;',
+      '  @include theme.reset();',
+      '  background: color.adjust(red, $lightness: -10%);',
+      '  color: design-tokens.$accent;',
+      '}',
       '',
     ].join('\n')
     const session = createTreeDocument({
@@ -673,31 +681,28 @@ browserTest(
       const result = await session.run()
       expect(result.degraded).toBeNull()
       expect(result.errors).toEqual([])
+      const capturesAt = (start: number, length: number) =>
+        result.captures
+          .filter((capture) => capture.startIndex === start && capture.endIndex === start + length)
+          .map((capture) => capture.captureName)
+
       const boundStart = text.indexOf('from 1 through') + 'from '.length
-      const boundCaptures = result.captures
-        .filter(
-          (capture) => capture.startIndex === boundStart && capture.endIndex === boundStart + 1,
-        )
-        .map((capture) => capture.captureName)
-      expect(boundCaptures).toContain('number')
-      expect(boundCaptures).not.toContain('keyword')
+      expect(capturesAt(boundStart, 1)).toContain('number')
+      expect(capturesAt(boundStart, 1)).not.toContain('keyword')
+
       const anchorStart = text.indexOf('a::before')
-      const anchorCaptures = result.captures
-        .filter(
-          (capture) => capture.startIndex === anchorStart && capture.endIndex === anchorStart + 1,
-        )
-        .map((capture) => capture.captureName)
-      expect(anchorCaptures).toContain('tag')
-      expect(anchorCaptures).not.toContain('attribute')
+      expect(capturesAt(anchorStart, 1)).toContain('tag')
+      expect(capturesAt(anchorStart, 1)).not.toContain('attribute')
+
       const pseudoStart = text.indexOf('before')
-      const pseudoCaptures = result.captures
-        .filter(
-          (capture) =>
-            capture.startIndex === pseudoStart &&
-            capture.endIndex === pseudoStart + 'before'.length,
-        )
-        .map((capture) => capture.captureName)
-      expect(pseudoCaptures).toContain('attribute')
+      expect(capturesAt(pseudoStart, 'before'.length)).toContain('attribute')
+
+      const hiddenVarStart = text.indexOf('hide $accent') + 'hide '.length
+      expect(capturesAt(hiddenVarStart, '$accent'.length)).toContain('variable')
+
+      const namespacedVar = 'design-tokens.$accent'
+      const namespacedVarStart = text.indexOf(namespacedVar)
+      expect(capturesAt(namespacedVarStart, namespacedVar.length)).toContain('variable')
     } finally {
       session.dispose()
       await backend.dispose()

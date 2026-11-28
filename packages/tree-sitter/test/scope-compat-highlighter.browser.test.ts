@@ -1145,15 +1145,17 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       expect(actual, `scss:${needle}`).not.toBe(defaultFg)
     }
 
-    // Verify a theme targeting VS Code's exact `variable.scss` scope colors both declarations and
-    // references in standalone `.scss` documents and `<style lang="scss">` injections.
+    // Verify a theme targeting VS Code's exact SCSS scopes (`source.css.scss variable.scss` and
+    // `support.type.property-name.css`) colors declarations, references, and properties in both
+    // standalone `.scss` documents and `<style lang="scss">` injections.
     const exactScopeTheme: VscodeThemeRegistration = {
       name: 'scss-exact-scope',
       type: 'dark',
       colors: { 'editor.background': '#101010', 'editor.foreground': '#EEEEEE' },
       tokenColors: [
-        { scope: ['variable.scss'], settings: { foreground: '#FF55AA' } },
-        { scope: ['support.type.property-name.scss'], settings: { foreground: '#55CCFF' } },
+        { scope: ['variable.scss'], settings: { foreground: '#FFAA00' } },
+        { scope: ['source.css.scss variable.scss'], settings: { foreground: '#FF55AA' } },
+        { scope: ['support.type.property-name.css'], settings: { foreground: '#55CCFF' } },
       ],
     }
     const exactProvider = createTreeSitterHighlighterProvider({
@@ -1162,7 +1164,8 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       theme: 'scss-exact-scope',
       resolveTheme: async () => exactScopeTheme,
     })
-    const exactScssText = '$color: #3b82f6;\n.card { color: $color; }\n'
+    const exactScssText =
+      '@forward "theme" hide $accent;\n$color: #3b82f6;\n.card { color: $color; border-color: design-tokens.$accent; }\n'
     const exactBuf = createEditorTextBuffer(exactScssText)
     const exactAnalysis = createEditorDocumentAnalysis({
       buffer: exactBuf,
@@ -1176,10 +1179,12 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     cleanups.push(() => exactSession.dispose())
     const exactResult = await exactSession.refresh(exactBuf.getTextSnapshot())
     const exactTokens = exactResult.tokens.toTokens()
+    expect(tokenColorAt(exactScssText, exactTokens, '$accent', 0)).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, '$color', 0)).toBe('#FF55AA')
     expect(
       tokenColorAt(exactScssText, exactTokens, '$color', exactScssText.indexOf('color:')),
     ).toBe('#FF55AA')
+    expect(tokenColorAt(exactScssText, exactTokens, 'design-tokens.$accent', 0)).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, 'color', exactScssText.indexOf('.card'))).toBe(
       '#55CCFF',
     )
@@ -1220,7 +1225,10 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         tokenColorAt(embedded.text, tokens, '$accent', embedded.text.indexOf('color:')),
         `${embedded.id}:ref`,
       ).toBe('#FF55AA')
-      expect(tokenColorAt(embedded.text, tokens, 'color', 0), `${embedded.id}:prop`).toBe('#55CCFF')
+      expect(
+        tokenColorAt(embedded.text, tokens, 'color', embedded.text.indexOf('.card')),
+        `${embedded.id}:prop`,
+      ).toBe('#55CCFF')
     }
   })
 })
