@@ -50,10 +50,13 @@
 (variable_name) @variable
 (variable_value) @variable
 (variable_identifier) @variable
+(module_namespace) @variable
 (each_statement (key) @variable)
 (each_statement (value) @variable)
 (for_statement (variable) @variable)
 (argument_name) @variable
+
+(module_access) @punctuation.special
 
 (function_name) @function
 (mixin_statement (name) @function)
@@ -61,6 +64,7 @@
 (include_statement (identifier) @function)
 
 (placeholder (name) @type)
+(placeholder_selector (name) @type)
 (keyframes_name) @type
 
 [

@@ -1,6 +1,6 @@
 --- a/grammar.js
 +++ b/grammar.js
-@@ -73,9 +73,24 @@
+@@ -73,18 +73,34 @@
  
      at_rule: ($) => seq($.at_keyword, sep(",", $._query), choice(";", $.block)),
  
@@ -27,12 +27,14 @@
  
      apply_statement: ($) => seq("@apply", repeat($._value), ";"),
  
-@@ -84,7 +99,8 @@
+-    parameters: ($) => seq("(", sep1(",", $.parameter), ")"),
++    parameters: ($) => seq("(", optional(seq(sep1(",", $.parameter), optional(","))), ")"),
+ 
      parameter: ($) =>
        seq(
          alias($.variable_identifier, $.variable_name),
 -        optional(seq(":", alias($._value, $.default_value)))
-+        optional(seq(":", alias($._value, $.default_value))),
++        optional(seq(":", alias(repeat1($._value), $.default_value))),
 +        optional($.important)
        ),
  
@@ -41,30 +43,40 @@
      include_statement: ($) =>
        seq(
          "@include",
-+        optional(seq(alias($.identifier, $.namespace_name), ".")),
++        optional(seq(alias($.identifier, $.module_namespace), alias(token.immediate("."), $.module_access))),
          $.identifier,
          optional(alias($.include_arguments, $.arguments)),
          choice($.block, ";")
-@@ -101,7 +118,7 @@
+@@ -101,19 +118,24 @@
      include_arguments: ($) =>
        seq(
          token.immediate("("),
 -        sep1(",", alias($.include_argument, $.argument)),
-+        sep(",", alias($.include_argument, $.argument)),
-         token.immediate(")")
+-        token.immediate(")")
++        optional(seq(sep1(",", alias($.include_argument, $.argument)), optional(","))),
++        ")"
        ),
  
-@@ -113,7 +130,8 @@
+     include_argument: ($) =>
+       seq(
+         optional(seq(alias($.variable_identifier, $.argument_name), ":")),
+-        alias($._value, $.argument_value)
++        alias(repeat1($._value), $.argument_value)
+       ),
  
      placeholder: ($) => seq("%", alias($.identifier, $.name), $.block),
  
 -    extend_statement: ($) => seq("@extend", choice($._value, $.class_selector), ";"),
++    placeholder_selector: ($) => seq("%", alias($.identifier, $.name)),
++
++    _extend_target: ($) => choice($.placeholder_selector, $._selector, $._value),
++
 +    extend_statement: ($) =>
-+      seq("@extend", choice($._value, $.class_selector), optional($.important), ";"),
++      seq("@extend", sep1(",", $._extend_target), optional($.important), ";"),
  
      if_statement: ($) => seq($.if_clause, repeat($.else_if_clause), optional($.else_clause)),
  
-@@ -139,7 +157,7 @@
+@@ -139,7 +161,7 @@
          alias($.variable_identifier, $.variable),
          "from",
          alias($._value, $.from),
@@ -73,7 +85,7 @@
          alias($._value, $.through),
          $.block
        ),
-@@ -277,7 +295,7 @@
+@@ -277,7 +299,7 @@
          )
        ),
  
@@ -82,27 +94,53 @@
  
      // Media queries
  
-@@ -311,6 +329,7 @@
+@@ -309,8 +331,10 @@
+         -1,
+         choice(
            alias($.identifier, $.plain_value),
++          $.namespaced_variable,
            alias($.variable_identifier, $.variable_value),
            $.plain_value,
-+          alias($.namespaced_identifier, $.plain_value),
++          alias($.qualified_plain_value, $.plain_value),
            $.color_value,
            $.integer_value,
            $.float_value,
-@@ -348,19 +367,34 @@
+@@ -321,7 +345,14 @@
+         )
+       ),
+ 
+-    parenthesized_value: ($) => seq("(", $._value, ")"),
++    map_entry: ($) => seq($._value, ":", repeat1($._value)),
++
++    parenthesized_value: ($) =>
++      seq(
++        "(",
++        optional(seq(sep1(",", choice($.map_entry, repeat1($._value))), optional(","))),
++        ")"
++      ),
+ 
+     color_value: ($) => seq("#", token.immediate(/[0-9a-fA-F]{3,8}/)),
+ 
+@@ -348,19 +379,41 @@
  
      unit: ($) => token.immediate(/[a-zA-Z%]+/),
  
 -    call_expression: ($) => seq(alias($.identifier, $.function_name), $.arguments),
-+    call_expression: ($) =>
++    namespaced_variable: ($) =>
 +      seq(
-+        choice(alias($.identifier, $.function_name), alias($.namespaced_identifier, $.function_name)),
-+        $.arguments
++        alias($.identifier, $.module_namespace),
++        alias(token.immediate("."), $.module_access),
++        alias(token.immediate(/\$[a-zA-Z-_][a-zA-Z0-9-_]*/), $.variable_value)
 +      ),
 +
-+    namespaced_identifier: ($) =>
-+      token(prec(1, seq(/[a-zA-Z_-][a-zA-Z0-9_-]*/, ".", /[a-zA-Z_-][a-zA-Z0-9_-]*/))),
++    qualified_plain_value: ($) => prec(-2, seq($.identifier, token.immediate("."), $.identifier)),
++
++    call_expression: ($) =>
++      seq(
++        optional(seq(alias($.identifier, $.module_namespace), alias(token.immediate("."), $.module_access))),
++        alias($.identifier, $.function_name),
++        $.arguments
++      ),
  
      binary_expression: ($) =>
        prec.left(
@@ -116,7 +154,7 @@
 +    arguments: ($) =>
 +      seq(
 +        token.immediate("("),
-+        sep(choice(",", ";"), choice($.keyword_argument, repeat1($._value))),
++        optional(seq(sep1(choice(",", ";"), choice($.keyword_argument, repeat1($._value))), optional(","))),
 +        ")"
 +      ),
  
@@ -124,7 +162,41 @@
        /((#\{[a-zA-Z0-9-_,&\$\.\(\) ]*\})|(--|-?[a-zA-Z_]))([a-zA-Z0-9-_]|(#\{[a-zA-Z0-9-_,&\$\.\(\) ]*\}))*/,
  
 -    variable_identifier: ($) => /([a-zA-Z_]+\.)?\$[a-zA-Z-_][a-zA-Z0-9-_]*/,
-+    variable_identifier: ($) => /([a-zA-Z_-][a-zA-Z0-9_-]*\.)?\$[a-zA-Z-_][a-zA-Z0-9-_]*/,
++    variable_identifier: ($) => /\$[a-zA-Z-_][a-zA-Z0-9-_]*/,
  
      at_keyword: ($) => /@[a-zA-Z-_]+/,
  
+@@ -370,18 +423,21 @@
+ 
+     plain_value: ($) =>
+       token(
+-        seq(
+-          repeat(
+-            choice(
+-              /[-_]/,
+-              /\/[^\*\s,;!{}()\[\]]/ // Slash not followed by a '*' (which would be a comment)
+-            )
+-          ),
+-          /[a-zA-Z]/,
+-          repeat(
+-            choice(
+-              /[^/\s,;!{}()\[\]]/, // Not a slash, not a delimiter character
+-              /\/[^\*\s,;!{}()\[\]]/ // Slash not followed by a '*' (which would be a comment)
++        choice(
++          /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s,;!{}()\[\]]+/,
++          seq(
++            repeat(
++              choice(
++                /[-_]/,
++                /\/[^\*\s,;!{}()\[\]]/ // Slash not followed by a '*' (which would be a comment)
++              )
++            ),
++            /[a-zA-Z]/,
++            repeat(
++              choice(
++                /[^./\s,;!{}()\[\]$]/, // Not a dot, slash, $, or delimiter character
++                /\/[^\*.\s,;!{}()\[\]$]/ // Slash not followed by a '*' (which would be a comment)
++              )
+             )
+           )
+         )

@@ -652,18 +652,32 @@ browserTest.each([
 )
 
 browserTest(
-  'captures SCSS pseudo-elements, @for loop bounds, flags, and module variables accurately without errors',
+  'captures SCSS pseudo-elements, @for loop bounds, flags, @extend, with-clauses, and module boundaries without errors',
   async () => {
     const backend = new TreeSitterWorkerClient()
     const text = [
       '@use "sass:math" as math;',
+      '@use "theme" with ($accent: red,);',
+      '@use "fonts" with ($font: Arial sans-serif);',
+      '@forward "theme" with ($colors: (primary: red));',
       '@forward "theme" with ($accent: red !default);',
       '@forward "theme" hide $accent;',
       '@for $i from 1 to 3 { .col { width: math.div(8px, 2); } }',
       '@for $i from 1 through 3 { a::before { content: "ok"; } }',
       '.card {',
-      '  @extend .base !optional;',
+      '  @extend %base !optional;',
+      '  color: blue;',
+      '}',
+      '.panel {',
+      '  @extend .one, .two !optional;',
+      '  color: green;',
+      '}',
+      '.actions {',
       '  @include theme.reset();',
+      '  @include theme.reset( );',
+      '  @include theme.reset(',
+      '    red,',
+      '  );',
       '  background: color.adjust(red, $lightness: -10%);',
       '  color: design-tokens.$accent;',
       '}',
@@ -700,9 +714,25 @@ browserTest(
       const hiddenVarStart = text.indexOf('hide $accent') + 'hide '.length
       expect(capturesAt(hiddenVarStart, '$accent'.length)).toContain('variable')
 
-      const namespacedVar = 'design-tokens.$accent'
-      const namespacedVarStart = text.indexOf(namespacedVar)
-      expect(capturesAt(namespacedVarStart, namespacedVar.length)).toContain('variable')
+      const cardColorStart = text.indexOf('color: blue;')
+      expect(capturesAt(cardColorStart, 'color'.length)).toContain('property')
+
+      const panelColorStart = text.indexOf('color: green;')
+      expect(capturesAt(panelColorStart, 'color'.length)).toContain('property')
+
+      const mathDivStart = text.indexOf('math.div')
+      expect(capturesAt(mathDivStart, 'math'.length)).toContain('variable')
+      expect(capturesAt(mathDivStart + 'math'.length, 1)).toContain('punctuation.special')
+      expect(capturesAt(mathDivStart + 'math.'.length, 'div'.length)).toContain('function')
+
+      const namespacedVarStart = text.indexOf('design-tokens.$accent')
+      expect(capturesAt(namespacedVarStart, 'design-tokens'.length)).toContain('variable')
+      expect(capturesAt(namespacedVarStart + 'design-tokens'.length, 1)).toContain(
+        'punctuation.special',
+      )
+      expect(capturesAt(namespacedVarStart + 'design-tokens.'.length, '$accent'.length)).toContain(
+        'variable',
+      )
     } finally {
       session.dispose()
       await backend.dispose()
