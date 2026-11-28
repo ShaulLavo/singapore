@@ -117,6 +117,7 @@ const FALLBACK_SCOPE_INFO: Readonly<
   regex: { rootScope: 'source.regexp', scopeSuffix: '.regexp' },
   ruby: { rootScope: 'source.ruby', scopeSuffix: '.ruby' },
   scala: { rootScope: 'source.scala', scopeSuffix: '.scala' },
+  scss: { rootScope: 'source.css.scss', scopeSuffix: '.scss' },
   sql: { rootScope: 'source.sql', scopeSuffix: '.sql' },
   svelte: { rootScope: 'source.svelte', scopeSuffix: '.svelte' },
   swift: { rootScope: 'source.swift', scopeSuffix: '.swift' },

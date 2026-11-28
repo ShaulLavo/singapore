@@ -52,6 +52,7 @@ import { prismaContribution } from './languages/local-wasm/prisma/prisma.generat
 import { rContribution } from './languages/dependency-wasm/r/r.generated'
 import { rubyContribution } from './languages/dependency-wasm/ruby/ruby.generated'
 import { scalaContribution } from './languages/dependency-wasm/scala/scala.generated'
+import { scssContribution } from './languages/local-wasm/scss/scss.generated'
 import { swiftContribution } from './languages/local-wasm/swift/swift.generated'
 import { terraformContribution } from './languages/dependency-wasm/terraform/terraform.generated'
 import { typstContribution } from './languages/local-wasm/typst/typst.generated'
@@ -111,6 +112,7 @@ export const TREE_SITTER_LANGUAGE_CONTRIBUTIONS: readonly TreeSitterLanguageCont
   rContribution,
   rubyContribution,
   scalaContribution,
+  scssContribution,
   swiftContribution,
   terraformContribution,
   typstContribution,

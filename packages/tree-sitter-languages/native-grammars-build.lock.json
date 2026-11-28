@@ -159,6 +159,18 @@
       "licenseSha256": "fbce36bb615a015ea545373da62c178fe9e7e3a7b7de656455738e6f671aa652"
     },
     {
+      "id": "scss",
+      "repository": "https://github.com/serenadeai/tree-sitter-scss",
+      "revision": "c478c6868648eff49eb04a4df90d703dc45b312a",
+      "archiveSha256": "d2178b5ba07e1fea9be0dd2d2c4c083805cc19678362e619144505e14f61dfa2",
+      "parserSha256": "40fc07e8edbe45145cfe96ea47293336826aa38267feb17ad302125c4e3c4307",
+      "parserABI": 13,
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0",
+      "cliVersion": "tree-sitter 0.27.0",
+      "wasmSha256": "d4a98853ec3d43c3912117430b6f9a6a9ca11fb1849164323f6d4e7665eca56d",
+      "licenseSha256": "ad64f38da1571e9042cef6bea8f4232c2761c2f52ae93cbada9ae7aeaeeafa74"
+    },
+    {
       "id": "swift",
       "repository": "https://github.com/alex-pinkus/tree-sitter-swift",
       "revision": "a8bf5cf40bf3ff4588ebbfe40b71c7df5754681f",

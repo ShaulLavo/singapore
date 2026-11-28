@@ -848,6 +848,12 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         token: 'val',
       },
       { id: 'zig', file: 'main.zig', text: 'pub fn main() void {}\n', token: 'fn' },
+      {
+        id: 'scss',
+        file: 'theme.scss',
+        text: '$accent: #3b82f6;\n.card { color: $accent; }\n',
+        token: '$accent',
+      },
       { id: 'xml', file: 'a.xml', text: '<root attr="1">ok</root>\n', token: 'root' },
       { id: 'dockerfile', file: 'Dockerfile', text: 'FROM node:22\nENV APP="hi"\n', token: 'FROM' },
     ] as const
@@ -1053,5 +1059,104 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       .find((token) => token.start <= 0 && token.end >= 3)
     expect(letToken?.style.color).toBeDefined()
     expect(letToken?.style.color?.toUpperCase()).not.toBe(sharedDefaultFg)
+  })
+
+  it('highlights .scss documents and <style lang="scss"> injections under imported VS Code themes', async () => {
+    const owner = createTreeSitterWorkerOwner()
+    owners.push(owner)
+    const provider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: makeRegistry(),
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+
+    const scssSource = [
+      '// Theme tokens',
+      '$color: #3b82f6;',
+      '$spacing: 12px;',
+      '@mixin pill($pad: 8px) {',
+      '  padding: $pad;',
+      '}',
+      '.card {',
+      '  @include pill($spacing);',
+      '  color: $color;',
+      '  &.active {',
+      '    border-color: $color;',
+      '    content: "ready";',
+      '  }',
+      '}',
+      '',
+    ].join('\n')
+
+    const scssBuffer = createEditorTextBuffer(scssSource)
+    const scssAnalysis = createEditorDocumentAnalysis({
+      buffer: scssBuffer,
+      documentId: 'styles/card.scss',
+    })
+    cleanups.push(() => scssAnalysis.dispose())
+    const scssSession = scssAnalysis.borrowHighlighter({ provider, languageId: 'scss' })!
+    cleanups.push(() => scssSession.dispose())
+
+    const scssResult = await scssSession.refresh(scssBuffer.getTextSnapshot())
+    const scssTokens = scssResult.tokens.toTokens()
+    const defaultFg = scssResult.theme?.foregroundColor?.toUpperCase()
+
+    expect(scssTokens.length).toBeGreaterThan(0)
+    const distinctColors = new Set(
+      scssTokens
+        .map((token) => token.style.color?.toUpperCase())
+        .filter((color): color is string => Boolean(color) && color !== defaultFg),
+    )
+    expect(distinctColors.size).toBeGreaterThan(2)
+
+    const tokenColorAt = (text: string, tokens: typeof scssTokens, needle: string) => {
+      const start = text.indexOf(needle)
+      expect(start, `needle ${needle}`).toBeGreaterThanOrEqual(0)
+      return tokens
+        .find((token) => token.start <= start && token.end >= start + needle.length)
+        ?.style.color?.toUpperCase()
+    }
+
+    for (const needle of ['// Theme tokens', '$color', '@mixin', 'padding', 'color', '"ready"']) {
+      const actual = tokenColorAt(scssSource, scssTokens, needle)
+      expect(actual, `scss:${needle}`).toBeDefined()
+      expect(actual, `scss:${needle}`).not.toBe(defaultFg)
+    }
+
+    // Verify <style lang="scss"> injection under VS Code themes for Astro, Svelte, and Vue.
+    const embeddedSamples = [
+      {
+        id: 'astro',
+        file: 'Card.astro',
+        text: '<style lang="scss">$accent: #3b82f6;\n.card { color: $accent; }</style>\n',
+      },
+      {
+        id: 'svelte',
+        file: 'Card.svelte',
+        text: '<style lang="scss">$accent: #3b82f6;\n.card { color: $accent; }</style>\n',
+      },
+      {
+        id: 'vue',
+        file: 'Card.vue',
+        text: '<style lang="scss">$accent: #3b82f6;\n.card { color: $accent; }</style>\n',
+      },
+    ] as const
+    for (const embedded of embeddedSamples) {
+      const buf = createEditorTextBuffer(embedded.text)
+      const analysis = createEditorDocumentAnalysis({ buffer: buf, documentId: embedded.file })
+      cleanups.push(() => analysis.dispose())
+      const session = analysis.borrowHighlighter({ provider, languageId: embedded.id })!
+      cleanups.push(() => session.dispose())
+      const result = await session.refresh(buf.getTextSnapshot())
+      const tokens = result.tokens.toTokens()
+      const embeddedFg = result.theme?.foregroundColor?.toUpperCase()
+      const accentColor = tokenColorAt(embedded.text, tokens, '$accent')
+      const propColor = tokenColorAt(embedded.text, tokens, 'color')
+      expect(accentColor, `${embedded.id}:$accent`).toBeDefined()
+      expect(accentColor, `${embedded.id}:$accent`).not.toBe(embeddedFg)
+      expect(propColor, `${embedded.id}:color`).toBeDefined()
+      expect(propColor, `${embedded.id}:color`).not.toBe(embeddedFg)
+    }
   })
 })

@@ -201,4 +201,17 @@ describe('standalone highlighting in the real worker', () => {
     expect(result.background).toBeTruthy()
     expect(result.foreground).toBeTruthy()
   })
+
+  test('highlights SCSS documents under an imported VS Code theme', async () => {
+    const text =
+      '// theme\n$color: #3b82f6;\n.card {\n  color: $color;\n  &.active { content: "ok"; }\n}\n'
+    const result = await service().highlight(text, {
+      language: 'scss',
+      theme: vscodeTheme('#ff0000'),
+    })
+    expect(result.language).toBe('scss')
+    expect(result.tokens.length).toBeGreaterThan(0)
+    expect(colorOf(result, text, '// theme')).toMatchObject({ fontStyle: 'italic' })
+    expect(colorOf(result, text, '"ok"')?.color?.toLowerCase()).toBe('#00aa00')
+  })
 })

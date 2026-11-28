@@ -578,9 +578,7 @@ browserTest('reports unsupported style preprocessors without treating them as CS
   const descriptor = await languageResolver.resolveTreeSitterLanguage('astro')
   await backend.registerLanguages([descriptor!])
   try {
-    const snapshot = createPieceTableSnapshot(
-      '<style lang="scss">$color: red; h1 { color: $color }</style>',
-    )
+    const snapshot = createPieceTableSnapshot('<style lang="stylus">h1\n  color red\n</style>')
     const result = await backend.parse({
       documentId: 'style.astro',
       runtimeSessionId: 'preprocessor',
@@ -593,12 +591,67 @@ browserTest('reports unsupported style preprocessors without treating them as CS
         ).prepare()
       ).reference,
     })
-    expect(result?.missingLanguages).toContain('scss')
+    expect(result?.missingLanguages).toContain('stylus')
     expect(result?.injections.some((injection) => injection.languageId === 'css')).toBe(false)
   } finally {
     await backend.dispose()
   }
 })
+
+browserTest.each([
+  {
+    documentId: 'style.astro',
+    languageId: 'astro',
+    text: '<style lang="scss">$color: #ff0000; .card { color: $color; }</style>\n',
+  },
+  {
+    documentId: 'Style.svelte',
+    languageId: 'svelte',
+    text: '<style lang="scss">$color: #ff0000; .card { color: $color; }</style>\n',
+  },
+  {
+    documentId: 'Style.vue',
+    languageId: 'vue',
+    text: '<style lang="scss">$color: #ff0000; .card { color: $color; }</style>\n',
+  },
+] as const)(
+  'injects and highlights <style lang="scss"> in $languageId without falling back to CSS',
+  async ({ documentId, languageId, text }) => {
+    const backend = new TreeSitterWorkerClient()
+    const loads: string[] = []
+    const session = createTreeDocument({
+      documentId,
+      languageId,
+      languageResolver: registry(loads),
+      backend,
+      syntaxMode: 'full',
+      text,
+    })
+    try {
+      const result = await session.run()
+      expect(result.degraded).toBeNull()
+      expect(result.errors).toEqual([])
+      expect(loads).toContain('scss')
+      expect(result.injections.some((injection) => injection.languageId === 'scss')).toBe(true)
+      expect(result.injections.some((injection) => injection.languageId === 'css')).toBe(false)
+      expect(
+        result.captures.some(
+          (capture) =>
+            capture.languageId === 'scss' && capture.captureName === 'variable.parameter',
+        ),
+      ).toBe(true)
+      expect(
+        result.captures.some(
+          (capture) =>
+            capture.languageId === 'scss' && capture.captureName === 'string.special.key',
+        ),
+      ).toBe(true)
+    } finally {
+      session.dispose()
+      await backend.dispose()
+    }
+  },
+)
 
 function tokenValues(result: EditorSyntaxResult) {
   return 'toTokens' in result.tokens ? result.tokens.toTokens() : result.tokens
@@ -716,6 +769,11 @@ browserTest.each([
     name: 'valueless and uppercase LANG attributes',
     text: '<script lang>export default {}</script><script LANG=ts>export default {}</script><style LANG=scss>h1 { color: red }</style>\n',
     expected: ['javascript', 'javascript', 'css'],
+  },
+  {
+    name: 'lowercase lang="scss" injects scss',
+    text: '<style lang="scss">$color: #ff0000; .card { color: $color; }</style>\n',
+    expected: ['scss'],
   },
   {
     name: 'template expressions and directives left uninjected without TypeScript errors',

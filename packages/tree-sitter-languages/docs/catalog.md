@@ -31,7 +31,7 @@ commands acquire `tree-sitter-cli@0.27.0` through `bun x --package tree-sitter-c
 Bun caches the CLI for later grammar builds. Each command checks the CLI version before
 fetching source. Install wasi-sdk 34 and set `WASI_SDK_PATH` to its directory for WASM builds.
 
-The 58 parser entries include Markdown's internal inline parser, `jsdoc`, `regex`, dedicated
+The 59 parser entries include Markdown's internal inline parser, `jsdoc`, `regex`, dedicated
 signature parsers (`ocaml-interface` for `.mli` and `fsharp-signature` for `.fsi`), and the full
 Fregat file-map language set (including a dedicated `objective-cpp` parser compiled from
 `panicinc/tree-sitter-objcpp` with `patches/objcpp-scanner-c.patch` porting its raw-string scanner
@@ -54,7 +54,7 @@ captures without painting over their children.
 
 Astro's local queries add CSS injection and delimiters to the pinned upstream queries. Svelte's
 local injection query translates language-named captures to the worker's explicit injection
-properties. A style `lang` attribute requests that language, so unavailable SCSS is not parsed as
+properties. A style `lang` attribute requests that language, so unavailable preprocessors are not parsed as
 CSS. Complex Astro expressions, Svelte preprocessors and version-specific syntax remain partial.
 
 The JavaScript injection query omits the upstream Glimmer rule. Its `@glimmer` capture was never

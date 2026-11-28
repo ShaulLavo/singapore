@@ -73,6 +73,7 @@ describe('Tree-sitter language contributions', () => {
       'r',
       'ruby',
       'scala',
+      'scss',
       'swift',
       'terraform',
       'typst',

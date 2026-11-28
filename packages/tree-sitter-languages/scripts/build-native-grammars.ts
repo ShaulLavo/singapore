@@ -54,6 +54,7 @@ const NATIVE_GRAMMARS: readonly NativeGrammarSpec[] = [
     licenseFile: 'LICENSE',
   },
   { id: 'prisma', licenseFile: 'LICENSE', queryFiles: ['queries/highlights.scm'] },
+  { id: 'scss', licenseFile: 'LICENSE', queryFiles: ['queries/highlights.scm'] },
   { id: 'swift', licenseFile: 'LICENSE', queryFiles: ['queries/highlights.scm'] },
   { id: 'typst', licenseFile: 'LICENSE', queryFiles: ['queries/typst/highlights.scm'] },
   {
