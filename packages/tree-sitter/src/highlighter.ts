@@ -183,22 +183,18 @@ export const treeSitterHighlightLanguageForDocument = (
 ): ResolvedTreeSitterHighlightLanguage | null => {
   if (!options.languageId) return null
 
-  const configured = ownLanguageEntry(languages, options.languageId)
-  if (configured !== undefined) {
-    return resolvePackOrCanonicalLanguage(configured, languageResolver)
-  }
-  if (
-    options.languageId === 'jsx' ||
-    options.languageId === 'javascriptreact' ||
-    options.languageId === 'tsx' ||
-    options.languageId === 'typescriptreact'
-  ) {
-    return resolvePackOrCanonicalLanguage(options.languageId, languageResolver)
+  const raw =
+    ownLanguageEntry(languages, options.languageId) ??
+    ownLanguageEntry(DEFAULT_LANGUAGE_MAP, options.languageId) ??
+    options.languageId
+
+  if (raw === 'jsx' || raw === 'javascriptreact' || raw === 'tsx' || raw === 'typescriptreact') {
+    return resolvePackOrCanonicalLanguage(raw, languageResolver)
   }
 
   const { canonical, signature } = resolveSignatureLanguageForDocument(
     options.documentId,
-    options.languageId,
+    raw,
     languageResolver,
   )
   if (signature) {
@@ -208,11 +204,9 @@ export const treeSitterHighlightLanguageForDocument = (
     }
   }
 
-  const raw =
-    languageForDocumentExtension(options.documentId, canonical) ??
-    ownLanguageEntry(DEFAULT_LANGUAGE_MAP, canonical) ??
-    canonical
-  return resolvePackOrCanonicalLanguage(raw, languageResolver)
+  const dialect = languageForDocumentExtension(options.documentId, canonical)
+  if (dialect) return resolvePackOrCanonicalLanguage(dialect, languageResolver)
+  return resolvePackOrCanonicalLanguage(canonical, languageResolver)
 }
 
 type ThemeResolverCache = {

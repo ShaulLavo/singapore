@@ -895,8 +895,8 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     const mliResult = await mliSession.refresh(mliBuffer.getTextSnapshot())
     expect(mliResult.tokens.toTokens().length).toBeGreaterThan(0)
 
-    // Verify `treeSitterHighlightLanguageForDocument` matches the structural provider for aliases,
-    // missing signature grammars, and explicit language-map overrides.
+    // Verify `treeSitterHighlightLanguageForDocument` handles aliases with or without
+    // `resolveLanguageAlias`, infers signature/dialect parsers, and preserves custom overrides.
     const fullRegistry = makeRegistry()
     expect(
       treeSitterHighlightLanguageForDocument(
@@ -908,23 +908,62 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(
       treeSitterHighlightLanguageForDocument(
         { documentId: 'demo.fsi', languageId: 'f#' },
-        undefined,
+        { 'f#': 'fsharp' },
         fullRegistry,
       )?.languageId,
     ).toBe('fsharp-signature')
     expect(
       treeSitterHighlightLanguageForDocument(
         { documentId: 'demo.fsi', languageId: 'fs' },
-        { fs: 'fsharp' },
+        { fs: 'custom-fsharp' },
         fullRegistry,
       )?.languageId,
-    ).toBe('fsharp')
+    ).toBe('custom-fsharp')
     expect(
       treeSitterHighlightLanguageForDocument(
         { documentId: 'demo.mli', languageId: 'ocaml' },
-        undefined,
+        { ocaml: 'ocaml' },
         ocamlOnlyRegistry,
       )?.languageId,
     ).toBe('ocaml')
+
+    // A custom resolver implementing only exact-ID `resolveTreeSitterLanguage` (no `resolveLanguageAlias`)
+    // must still highlight aliases (`js`, `ts`, `node`) when given the document language map.
+    const canonicalById = new Map(
+      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.map((entry) => [entry.id, entry]),
+    )
+    const asyncOnlyResolver = {
+      resolveTreeSitterLanguage: async (languageId: string) => {
+        const contribution = canonicalById.get(languageId)
+        return contribution ? fullRegistry.resolveTreeSitterLanguage(contribution.id) : null
+      },
+    }
+    const asyncOnlyProvider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: asyncOnlyResolver,
+      languages: {
+        js: 'javascript',
+        node: 'javascript',
+        ts: 'typescript',
+        fs: 'fsharp',
+      },
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+    for (const alias of ['js', 'node', 'ts'] as const) {
+      const buf = createEditorTextBuffer('const answer = 42\n')
+      const analysis = createEditorDocumentAnalysis({
+        buffer: buf,
+        documentId: `untitled-${alias}`,
+      })
+      cleanups.push(() => analysis.dispose())
+      const session = analysis.borrowHighlighter({
+        provider: asyncOnlyProvider,
+        languageId: alias,
+      })!
+      cleanups.push(() => session.dispose())
+      const result = await session.refresh(buf.getTextSnapshot())
+      expect(result.tokens.toTokens().length, alias).toBeGreaterThan(0)
+    }
   })
 })

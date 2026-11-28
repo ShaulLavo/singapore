@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vitest'
 
-import { createHighlightingService, highlightingGrammar, HighlightingError } from '../src/index'
+import {
+  createHighlightingService,
+  HIGHLIGHTING_DOCUMENT_LANGUAGES,
+  highlightingGrammar,
+  HighlightingError,
+} from '../src/index'
 
 describe('highlighting service without a worker', () => {
   test('reports an unavailable worker instead of tokenizing on the main thread', async () => {
@@ -125,6 +130,11 @@ describe('highlightingGrammar', () => {
     expect(highlightingGrammar('rs')).toBe('rust')
     expect(highlightingGrammar('py')).toBe('python')
     expect(highlightingGrammar('no-such-language')).toBeNull()
+    expect(HIGHLIGHTING_DOCUMENT_LANGUAGES.js).toBe('javascript')
+    expect(HIGHLIGHTING_DOCUMENT_LANGUAGES.node).toBe('javascript')
+    expect(HIGHLIGHTING_DOCUMENT_LANGUAGES.ts).toBe('typescript')
+    expect(HIGHLIGHTING_DOCUMENT_LANGUAGES.fs).toBe('fsharp')
+    expect(HIGHLIGHTING_DOCUMENT_LANGUAGES.ocaml).toBe('ocaml')
   })
 })
 
