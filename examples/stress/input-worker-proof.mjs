@@ -505,7 +505,7 @@ export function replayMinimapLines(log) {
         return null
       if (message.projection.kind === 'patch' && !pointsEqual(message.base, point)) return null
       const summary = message.projection.summary
-      if (message.projection.kind === 'patch' && lines === null) return null
+      if (lines === null && message.projection.kind !== 'reset') return null
       if (message.projection.kind === 'reset') lines = [...summary.lines]
       else lines.splice(summary.startLine, summary.deleteCount, ...summary.lines)
       textLength = summary.textLength
