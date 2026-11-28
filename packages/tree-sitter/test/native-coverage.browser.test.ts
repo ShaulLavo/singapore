@@ -717,6 +717,11 @@ browserTest.each([
     text: '<script lang>export default {}</script><script LANG=ts>export default {}</script><style LANG=scss>h1 { color: red }</style>\n',
     expected: ['javascript', 'javascript', 'css'],
   },
+  {
+    name: 'quoted and unquoted directive expressions',
+    text: '<template><input :value=42 /><input :value="42" /></template>\n',
+    expected: ['typescript', 'typescript'],
+  },
 ] as const)('injects expected Vue languages for $name', async ({ text, expected }) => {
   const backend = new TreeSitterWorkerClient()
   const session = createTreeDocument({

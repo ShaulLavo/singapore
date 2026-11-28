@@ -782,6 +782,12 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         token: 'color',
       },
       {
+        id: 'vue',
+        file: 'UnquotedDirective.vue',
+        text: '<template><input :value=42 /></template>\n',
+        token: '42',
+      },
+      {
         id: 'jsx',
         file: 'untitled-jsx',
         text: 'const view = <div />\n',
@@ -1012,5 +1018,46 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       const result = await session.refresh(buf.getTextSnapshot())
       expect(result.tokens.toTokens().length, alias).toBeGreaterThan(0)
     }
+
+    // Shared worker with only `ocaml` registered (no `languageResolver` on the highlighter):
+    // opening `sample.mli` with languageId `ocaml` must fall back to the worker's registered `ocaml`
+    // grammar instead of returning only default foreground.
+    const sharedOwner = createTreeSitterWorkerOwner()
+    owners.push(sharedOwner)
+    const syntaxProvider = createTreeSitterSyntaxProvider({ workerOwner: sharedOwner })
+    syntaxProvider.registerLanguage(
+      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'ocaml')!,
+    )
+    const sharedHighlighter = createTreeSitterHighlighterProvider({
+      workerOwner: sharedOwner,
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+    const sharedMliBuf = createEditorTextBuffer('let greet x = x\n')
+    const sharedMliAnalysis = createEditorDocumentAnalysis({
+      buffer: sharedMliBuf,
+      documentId: 'sample.mli',
+    })
+    cleanups.push(() => sharedMliAnalysis.dispose())
+    const sharedStructural = sharedMliAnalysis.borrowStructural({
+      provider: syntaxProvider,
+      languageId: 'ocaml',
+    })!
+    cleanups.push(() => sharedStructural.dispose())
+    await sharedStructural.refresh(sharedMliBuf.getTextSnapshot())
+    const sharedHighlightSession = sharedMliAnalysis.borrowHighlighter({
+      provider: sharedHighlighter,
+      languageId: 'ocaml',
+    })!
+    cleanups.push(() => sharedHighlightSession.dispose())
+    const sharedHighlightResult = await sharedHighlightSession.refresh(
+      sharedMliBuf.getTextSnapshot(),
+    )
+    const sharedDefaultFg = sharedHighlightResult.theme?.foregroundColor?.toUpperCase()
+    const letToken = sharedHighlightResult.tokens
+      .toTokens()
+      .find((token) => token.start <= 0 && token.end >= 3)
+    expect(letToken?.style.color).toBeDefined()
+    expect(letToken?.style.color?.toUpperCase()).not.toBe(sharedDefaultFg)
   })
 })

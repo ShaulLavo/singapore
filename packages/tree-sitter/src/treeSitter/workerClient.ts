@@ -355,6 +355,20 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     return this.trackClientTask(this.finishRegisterLanguages(languages))
   }
 
+  public resolveRegisteredLanguage(languageId: TreeSitterLanguageId): TreeSitterLanguageId | null {
+    const normalized = languageId.trim().toLowerCase()
+    if (!normalized) return null
+    const exact = this.registeredLanguages.get(languageId)
+    if (exact) return exact.id
+    const registered = Array.from(this.registeredLanguages.values()).reverse()
+    const byId = registered.find((descriptor) => descriptor.id.toLowerCase() === normalized)
+    if (byId) return byId.id
+    const byAlias = registered.find((descriptor) =>
+      descriptor.aliases.some((alias) => alias.toLowerCase() === normalized),
+    )
+    return byAlias?.id ?? null
+  }
+
   private async finishRegisterLanguages(
     languages: readonly TreeSitterLanguageDescriptor[],
   ): Promise<void> {

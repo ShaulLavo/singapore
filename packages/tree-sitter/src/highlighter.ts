@@ -424,6 +424,22 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
         maxLineLength,
         work,
       )
+      if (!this.init.options.languageResolver && this.selectRegisteredLanguage()) {
+        work.throwIfAborted()
+        result = await this.init.backend.highlightOpen(
+          {
+            documentId: this.documentId,
+            runtimeSessionId: this.runtimeSessionId,
+            languageId: this.resolvedLanguageId,
+            packLanguageId: this.activePackLanguageId,
+            themeRevision: this.themeRevision,
+            themeRegistration,
+            maxLineLength,
+            source: prepared.reference,
+          },
+          work,
+        )
+      }
       result = await this.retryWithMissingLanguages(
         result,
         prepared.reference,
@@ -603,9 +619,33 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
     return null
   }
 
+  private applyRegisteredLanguage(
+    languageId: TreeSitterLanguageId,
+    packLanguageId: TreeSitterLanguageId | undefined,
+  ): boolean {
+    const changed =
+      this.resolvedLanguageId !== languageId || this.activePackLanguageId !== packLanguageId
+    this.resolvedLanguageId = languageId
+    this.activePackLanguageId = packLanguageId
+    if (changed) this.opened = false
+    return changed
+  }
+
+  private selectRegisteredLanguage(): boolean {
+    const primary = this.init.backend.resolveRegisteredLanguage(this.languageId)
+    if (primary) return this.applyRegisteredLanguage(primary, this.packLanguageId)
+    if (!this.fallbackLanguageId) return false
+    const fallback = this.init.backend.resolveRegisteredLanguage(this.fallbackLanguageId)
+    if (!fallback) return false
+    return this.applyRegisteredLanguage(fallback, undefined)
+  }
+
   private async ensureLanguageRegistered(signal: AbortSignal): Promise<boolean> {
     const resolver = this.init.options.languageResolver
-    if (!resolver) return true
+    if (!resolver) {
+      this.selectRegisteredLanguage()
+      return true
+    }
     const currentGen = this.init.backend.generation
     if (this.registeredGeneration !== null && this.registeredGeneration === currentGen) {
       return this.languageSupported
