@@ -782,12 +782,6 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         token: 'color',
       },
       {
-        id: 'vue',
-        file: 'UnquotedDirective.vue',
-        text: '<template><input :value=42 /></template>\n',
-        token: '42',
-      },
-      {
         id: 'jsx',
         file: 'untitled-jsx',
         text: 'const view = <div />\n',

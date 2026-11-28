@@ -3952,7 +3952,7 @@
         },
         {
           "file": "./queries/vue-injections.scm",
-          "sha256": "ced2c7059444c74843a1e4ad5b0bde1554c8fe669f4850c36b20dd7ed8ba6f0d"
+          "sha256": "ba7e84204c44298ac83a9d28e172a3b24b2e3f29ef7aaed68245cc5964bd9757"
         }
       ],
       "queries": [
@@ -3966,7 +3966,7 @@
         },
         {
           "kind": "injections",
-          "sha256": "ced2c7059444c74843a1e4ad5b0bde1554c8fe669f4850c36b20dd7ed8ba6f0d"
+          "sha256": "ba7e84204c44298ac83a9d28e172a3b24b2e3f29ef7aaed68245cc5964bd9757"
         }
       ]
     },

@@ -3127,66 +3127,6 @@ const injectionMatchKey = (match: ReturnType<Query['matches']>[number]): string 
   return `${match.patternIndex}:${captures.join('|')}`
 }
 
-const openingTagHasVuePre = (tag: Node, source: TreeSitterPieceTableInput): boolean => {
-  for (let index = 0; index < tag.namedChildCount; index += 1) {
-    const child = tag.namedChild(index)
-    if (!child || child.type !== 'directive_attribute') continue
-    const name = child.namedChild(0)
-    if (!name || name.type !== 'directive_name') continue
-    const second = child.namedChild(1)
-    if (second && (second.type === 'directive_value' || second.type === 'directive_modifier')) {
-      continue
-    }
-    if (readTreeSitterInputRange(source, name.startIndex, name.endIndex) === 'v-pre') return true
-  }
-  return false
-}
-
-const elementHasVuePre = (element: Node, source: TreeSitterPieceTableInput): boolean => {
-  const opening = element.namedChild(0)
-  if (!opening) return false
-  if (opening.type !== 'start_tag' && opening.type !== 'self_closing_tag') return false
-  return openingTagHasVuePre(opening, source)
-}
-
-const isVueTemplateInjectionNode = (node: Node): boolean => {
-  let current: Node | null = node
-  while (current) {
-    if (current.type === 'interpolation' || current.type === 'directive_attribute') return true
-    if (
-      current.type === 'element' ||
-      current.type === 'template_element' ||
-      current.type === 'script_element' ||
-      current.type === 'style_element'
-    ) {
-      return false
-    }
-    current = current.parent
-  }
-  return false
-}
-
-const isSuppressedVuePreInjection = (
-  parent: ParsedLayer,
-  match: ReturnType<Query['matches']>[number],
-  source: TreeSitterPieceTableInput,
-): boolean => {
-  if (parent.languageId !== 'vue') return false
-  const content = match.captures.find((capture) => capture.name === 'injection.content')?.node
-  if (!content || !isVueTemplateInjectionNode(content)) return false
-  let current: Node | null = content
-  while (current) {
-    if (
-      (current.type === 'element' || current.type === 'template_element') &&
-      elementHasVuePre(current, source)
-    ) {
-      return true
-    }
-    current = current.parent
-  }
-  return false
-}
-
 const addInjectionMatchPlan = (
   parent: ParsedLayer,
   match: ReturnType<Query['matches']>[number],
@@ -3194,7 +3134,6 @@ const addInjectionMatchPlan = (
   singles: PendingInjectionPlan[],
   groups: Map<string, InjectionGroup>,
 ): void => {
-  if (isSuppressedVuePreInjection(parent, match, source)) return
   const languageId = languageIdForInjectionMatch(match, source)
   if (!languageId) return
 
