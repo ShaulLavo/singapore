@@ -1427,19 +1427,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
             !isTerminalIncompleteSyntaxResult(result) &&
             epoch === this.bypassEpoch
           ) {
-            const cacheKey = rangeKey(range)
-            const previous = this.ranges.get(cacheKey)
-            if (previous && previous.result !== result) {
-              this.resultOrigins.delete(previous.result)
-            }
-            for (const list of this.contributors.values()) {
-              for (const contributor of list) {
-                if (contributor.result !== result && rangeKey(contributor.range) === cacheKey) {
-                  this.resultOrigins.delete(contributor.result)
-                }
-              }
-            }
-            this.ranges.set(cacheKey, { point, generation: this.generation, range, result })
+            this.cacheRangeResult(range, result, point)
           }
         }
         this.retention.changed()
@@ -1580,28 +1568,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
         snapshot: state.snapshot,
         result: state.result,
       }
-      if (this.previousRanges !== null && syntaxRangeProjector !== null) {
-        const steps = this.invalidationStepsSince(this.previousRanges.parseId)
-        if (steps !== null) {
-          for (const cached of this.previousRanges.entries.values()) {
-            const promoted = syntaxRangeProjector(cached.range, cached.result, steps)
-            if (!promoted) continue
-            this.resultOrigins.set(promoted.result, {
-              snapshot: state.snapshot,
-              point: read.revision.point,
-              generation,
-              epoch: this.bypassEpoch,
-            })
-            this.ranges.set(rangeKey(promoted.range), {
-              point: read.revision.point,
-              generation,
-              range: promoted.range,
-              result: promoted.result,
-            })
-          }
-          this.trimOptionalRanges()
-        }
-      }
+      this.promotePreviousRanges(state.snapshot, read.revision.point, generation)
     } else {
       this.incrementalSteps = []
       this.lastBase = {
@@ -1614,6 +1581,53 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     }
     this.previousRanges = null
     if (samePointReplacement) this.produced.fire('base-published')
+  }
+
+  private promotePreviousRanges(
+    snapshot: DocumentTextSnapshot,
+    point: DocumentSyncPoint,
+    generation: number,
+  ): void {
+    if (this.previousRanges === null || syntaxRangeProjector === null) return
+    const steps = this.invalidationStepsSince(this.previousRanges.parseId)
+    if (steps === null) return
+    for (const cached of this.previousRanges.entries.values()) {
+      const promoted = syntaxRangeProjector(cached.range, cached.result, steps)
+      if (!promoted) continue
+      this.resultOrigins.set(promoted.result, {
+        snapshot,
+        point,
+        generation,
+        epoch: this.bypassEpoch,
+      })
+      this.ranges.set(rangeKey(promoted.range), {
+        point,
+        generation,
+        range: promoted.range,
+        result: promoted.result,
+      })
+    }
+    this.trimOptionalRanges()
+  }
+
+  private cacheRangeResult(
+    range: EditorSyntaxRange,
+    result: EditorSyntaxResult,
+    point: DocumentSyncPoint,
+  ): void {
+    const cacheKey = rangeKey(range)
+    const previous = this.ranges.get(cacheKey)
+    if (previous && previous.result !== result) {
+      this.resultOrigins.delete(previous.result)
+    }
+    for (const list of this.contributors.values()) {
+      for (const contributor of list) {
+        if (contributor.result !== result && rangeKey(contributor.range) === cacheKey) {
+          this.resultOrigins.delete(contributor.result)
+        }
+      }
+    }
+    this.ranges.set(cacheKey, { point, generation: this.generation, range, result })
   }
 
   override changed(read: DocumentRead): void {
@@ -1755,7 +1769,7 @@ class DelegatingDocumentWorkScheduler implements EditorWorkSchedulerLike {
     this.#borrowed.splice(index, 1)
     if (this.#disposed || this.#borrowed.includes(scheduler)) return
 
-    for (const task of [...this.#active.values()]) {
+    for (const task of Array.from(this.#active.values())) {
       if (task.scheduler !== scheduler) continue
       if (task.cancelled) {
         this.#active.delete(task.key)
@@ -1858,7 +1872,7 @@ class DelegatingDocumentWorkScheduler implements EditorWorkSchedulerLike {
   dispose(): void {
     if (this.#disposed) return
     this.#disposed = true
-    for (const task of [...this.#active.values()]) {
+    for (const task of Array.from(this.#active.values())) {
       task.cancelled = true
       this.#active.delete(task.key)
       task.scheduler.cancel(task.key, 'disposed')

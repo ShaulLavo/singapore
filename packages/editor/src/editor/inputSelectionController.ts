@@ -2442,24 +2442,8 @@ export class InputSelectionController {
     if (!window) return null
     if (typeof clipboard.read === 'function') {
       try {
-        const items = await clipboard.read()
-        const values = new Map<string, string>()
-        const files: File[] = []
-        const FileCtor = window.File ?? globalThis.File
-        for (const item of items) {
-          for (const rawType of item.types) {
-            const blob = await item.getType(rawType)
-            const type = rawType.startsWith('web ') ? rawType.slice(4) : rawType
-            if (type.startsWith('text/') || type === CLIPBOARD_METADATA_TYPE) {
-              if (!values.has(type)) values.set(type, await readClipboardTextBlob(blob))
-            } else if (typeof FileCtor === 'function') {
-              files.push(new FileCtor([blob], clipboardFilenameForType(type), { type }))
-            }
-          }
-        }
-        if (values.size > 0 || files.length > 0) {
-          return createClipboardDataTransfer(window, values, files)
-        }
+        const transfer = await readClipboardItems(window, await clipboard.read())
+        if (transfer !== null) return transfer
       } catch (error) {
         if (typeof clipboard.readText !== 'function') throw error
       }
@@ -2492,12 +2476,7 @@ export class InputSelectionController {
         )
           return false
         if (action === 'copy') return true
-        if (pastedTransfer !== null) {
-          const window = this.options.el.ownerDocument.defaultView
-          if (!window) return false
-          this.#handlePaste(createSyntheticPasteEvent(window, pastedTransfer))
-          return true
-        }
+        if (pastedTransfer !== null) return this.#pasteAsyncClipboard(pastedTransfer)
         this.options.runInOperation(() => {
           if (!this.#canTypeText()) return
           let change: DocumentSessionChange
@@ -2519,6 +2498,13 @@ export class InputSelectionController {
     }
 
     return this.#execDocumentClipboardCommand(action)
+  }
+
+  #pasteAsyncClipboard(transfer: DataTransfer): boolean {
+    const window = this.options.el.ownerDocument.defaultView
+    if (!window) return false
+    this.#handlePaste(createSyntheticPasteEvent(window, transfer))
+    return true
   }
 
   #setDomSelectionRange(range: Range | null, backward: boolean): void {
@@ -4763,6 +4749,28 @@ async function readClipboardTextBlob(blob: Blob): Promise<string> {
   return blob.text()
 }
 
+async function readClipboardItems(
+  window: Window & typeof globalThis,
+  items: readonly ClipboardItem[],
+): Promise<DataTransfer | null> {
+  const values = new Map<string, string>()
+  const files: File[] = []
+  const FileCtor = window.File ?? globalThis.File
+  for (const item of items) {
+    for (const rawType of item.types) {
+      const blob = await item.getType(rawType)
+      const type = rawType.startsWith('web ') ? rawType.slice(4) : rawType
+      const isText = type.startsWith('text/') || type === CLIPBOARD_METADATA_TYPE
+      if (isText && !values.has(type)) values.set(type, await readClipboardTextBlob(blob))
+      if (!isText && typeof FileCtor === 'function') {
+        files.push(new FileCtor([blob], clipboardFilenameForType(type), { type }))
+      }
+    }
+  }
+  if (values.size === 0 && files.length === 0) return null
+  return createClipboardDataTransfer(window, values, files)
+}
+
 function clipboardFilenameForType(type: string): string {
   const subtype =
     type
@@ -4781,16 +4789,7 @@ function createClipboardDataTransfer(
   if (typeof window.DataTransfer === 'function') {
     const transfer = new window.DataTransfer()
     for (const [type, value] of values) transfer.setData(type, value)
-    if (files.length === 0) return transfer
-    if (typeof transfer.items?.add === 'function') {
-      try {
-        for (const file of files) transfer.items.add(file)
-        if (transfer.files.length === files.length && transfer.types.includes('Files'))
-          return transfer
-      } catch {
-        // Fall through to lightweight transfer shim when DataTransfer.items.add is unsupported.
-      }
-    }
+    if (files.length === 0 || tryAddClipboardFiles(transfer, files)) return transfer
   }
   const map = new Map(values)
   return {
@@ -4803,6 +4802,17 @@ function createClipboardDataTransfer(
       return Array.from(map.keys()).concat(files.length > 0 ? ['Files'] : [])
     },
   } as unknown as DataTransfer
+}
+
+// A failed native file transfer falls back to the lightweight transfer shim.
+function tryAddClipboardFiles(transfer: DataTransfer, files: readonly File[]): boolean {
+  if (typeof transfer.items?.add !== 'function') return false
+  try {
+    for (const file of files) transfer.items.add(file)
+    return transfer.files.length === files.length && transfer.types.includes('Files')
+  } catch {
+    return false
+  }
 }
 
 function createSyntheticPasteEvent(

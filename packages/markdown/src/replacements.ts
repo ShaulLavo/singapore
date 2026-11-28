@@ -58,17 +58,15 @@ export function markdownInlineReplacements(
     }
     const before = specs.length
     appendMarker(specs, reader, { start, end }, kind, extra)
-    if (specs.length > before) {
-      const parent = markerParentKind(kind)
-      if (parent !== undefined && containers.byKind.has(parent)) {
-        let bucket = pendingOwners.get(parent)
-        if (!bucket) {
-          bucket = []
-          pendingOwners.set(parent, bucket)
-        }
-        bucket.push({ from: before, to: specs.length, start, end })
-      }
+    if (specs.length === before) continue
+    const parent = markerParentKind(kind)
+    if (parent === undefined || !containers.byKind.has(parent)) continue
+    let bucket = pendingOwners.get(parent)
+    if (!bucket) {
+      bucket = []
+      pendingOwners.set(parent, bucket)
     }
+    bucket.push({ from: before, to: specs.length, start, end })
   }
 
   for (const [parentKind, markers] of pendingOwners) {
@@ -341,10 +339,8 @@ function assignMarkerOwners(
       while (activeNested && active.length > 0 && active[active.length - 1]!.end < marker.start) {
         active.pop()
       }
-      if (active.length > 0) {
-        const top = active[active.length - 1]!
-        if (next.end > top.end || next.order < top.order) activeNested = false
-      }
+      const top = active.at(-1)
+      if (top && (next.end > top.end || next.order < top.order)) activeNested = false
       active.push(next)
     }
 
@@ -352,13 +348,7 @@ function assignMarkerOwners(
       while (active.length > 0 && active[active.length - 1]!.end < marker.start) {
         active.pop()
       }
-      let owner: Container | undefined
-      for (let i = active.length - 1; i >= 0; i--) {
-        if (active[i]!.end >= marker.end) {
-          owner = active[i]
-          break
-        }
-      }
+      const owner = innermostMarkerOwner(active, marker.end)
       if (owner) applyRevealRange(specs, marker.from, marker.to, owner)
       continue
     }
@@ -376,6 +366,14 @@ function assignMarkerOwners(
     active.length = write
     if (owner) applyRevealRange(specs, marker.from, marker.to, owner)
   }
+}
+
+function innermostMarkerOwner(active: readonly Container[], end: number): Container | undefined {
+  for (let index = active.length - 1; index >= 0; index--) {
+    const candidate = active[index]!
+    if (candidate.end >= end) return candidate
+  }
+  return undefined
 }
 
 function radixOrderSpecIndices(

@@ -200,7 +200,7 @@ function appendCompleteWrapText(
     if (overflows && !(words && space)) {
       if (breakAt > segmentStart) {
         line.ends.push(breakAt)
-        if (measure) segmentText = segmentText.slice(breakAt - segmentStart)
+        segmentText = measure ? segmentText.slice(breakAt - segmentStart) : segmentText
         segmentStart = breakAt
         segmentVisual = measure
           ? shapedWidth(segmentText, tabStop, measure, minimumTabAdvance)

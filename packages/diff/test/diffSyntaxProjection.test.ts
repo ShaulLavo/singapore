@@ -116,24 +116,27 @@ function referenceProjection(
 
     const lineNumber = sourceSide === 'old' ? row.oldLineNumber : row.newLineNumber
     const lineStart = lineNumber === undefined ? undefined : source.lineStarts[lineNumber - 1]
-    if (lineNumber !== undefined && lineStart !== undefined) {
-      const nextLineStart = source.lineStarts[lineNumber]
-      const lineEnd = Math.min(
-        nextLineStart === undefined ? Number.POSITIVE_INFINITY : nextLineStart - 1,
-        lineStart + row.text.length,
-      )
-      for (const token of sortedByStart(source.tokens)) {
-        if (token.end <= lineStart) continue
-        if (token.start >= lineEnd) continue
-        const start = Math.max(token.start, lineStart)
-        const end = Math.min(token.end, lineEnd)
-        if (end <= start) continue
-        projected.push({
-          end: rowOffset + end - lineStart,
-          start: rowOffset + start - lineStart,
-          style: token.style,
-        })
-      }
+    if (lineNumber === undefined || lineStart === undefined) {
+      rowOffset += row.text.length + 1
+      continue
+    }
+
+    const nextLineStart = source.lineStarts[lineNumber]
+    const lineEnd = Math.min(
+      nextLineStart === undefined ? Number.POSITIVE_INFINITY : nextLineStart - 1,
+      lineStart + row.text.length,
+    )
+    for (const token of sortedByStart(source.tokens)) {
+      if (token.end <= lineStart) continue
+      if (token.start >= lineEnd) continue
+      const start = Math.max(token.start, lineStart)
+      const end = Math.min(token.end, lineEnd)
+      if (end <= start) continue
+      projected.push({
+        end: rowOffset + end - lineStart,
+        start: rowOffset + start - lineStart,
+        style: token.style,
+      })
     }
     rowOffset += row.text.length + 1
   }

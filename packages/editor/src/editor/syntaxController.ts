@@ -230,6 +230,13 @@ type CachedSyntaxRangeEntry = {
   readonly tokens: EditorTokenStore
 }
 
+type RangeAdmission = {
+  readonly admitted: boolean
+  readonly entry: CachedSyntaxRangeEntry | null
+  readonly copyStoreChanged: boolean
+  readonly primaryCopyContributor: CachedSyntaxRangeEntry | null
+}
+
 type CarriedRangeCache = {
   readonly parseId: number | null
   readonly entries: readonly CachedSyntaxRangeEntry[]
@@ -762,12 +769,7 @@ export class EditorSyntaxController {
     this.rangeCopyOwner = nextContributor
       ? { store: nextCopyTokens, contributor: nextContributor }
       : null
-    if (
-      this.#acceptedTokensDocumentVersion === this.options.getDocumentVersion() &&
-      this.#acceptedTokensTextVersion === this.options.getTextVersion()
-    ) {
-      this.#acceptedCopyTokens = nextCopyTokens
-    }
+    this.#updateAcceptedCopyTokens(nextCopyTokens)
   }
 
   #primaryCopyContributor(
@@ -2172,19 +2174,7 @@ export class EditorSyntaxController {
           error.name === 'AbortError' &&
           !requestSignal?.aborted
         ) {
-          if (!this.#publishedScopeCoversViewport()) {
-            if (this.#canRecoverExternalAbort(guard)) {
-              if (!this.#isParseIdCurrent()) {
-                this.#resetForProducedStructuralSyntax(guard.documentVersion)
-              } else {
-                this.refreshVisibleRange(guard.documentVersion, { delayMs: 0 })
-              }
-            } else {
-              this.#handleRequiredRangeFailure(range, guard, {
-                preserveProvisionalPaint: true,
-              })
-            }
-          }
+          this.#recoverVisibleRangeAbort(range, guard)
           return
         }
         if (
@@ -2197,6 +2187,19 @@ export class EditorSyntaxController {
         this.#handleVisibleRangeRejection(range, error, startedAt, guard)
       }),
     })
+  }
+
+  #recoverVisibleRangeAbort(range: EditorSyntaxRange, guard: RequestGuard): void {
+    if (this.#publishedScopeCoversViewport()) return
+    if (!this.#canRecoverExternalAbort(guard)) {
+      this.#handleRequiredRangeFailure(range, guard, { preserveProvisionalPaint: true })
+      return
+    }
+    if (!this.#isParseIdCurrent()) {
+      this.#resetForProducedStructuralSyntax(guard.documentVersion)
+      return
+    }
+    this.refreshVisibleRange(guard.documentVersion, { delayMs: 0 })
   }
 
   #transitionRangeToFullOnCapabilityLoss(documentVersion: number, delayMs: number): boolean {
@@ -2685,51 +2688,15 @@ export class EditorSyntaxController {
       ) {
         const uncovered =
           firstUncoveredSyntaxRange(visibleRange, promotedCompleteCoverage) ?? visibleRange
-        const visibleSequence = this.#visibleRangeSequence
-        try {
-          const loaded = await this.loadSyntaxRangeResult(uncovered, 'visible', {
-            contentVersion: guard.contentVersion,
-            parseGeneration: guard.parseGeneration,
-            updatesDocument: true,
-            signal,
-            replaceQuery: replacePending,
-          })
-          if (!this.#canProviderQuerySyntaxRange()) {
-            return {
-              contentVersion: guard.contentVersion,
-              parseGeneration: guard.parseGeneration,
-              parseId: base.parseId,
-              baseResult: base.result,
-              range: null,
-              result: base.result,
-              source: 'full',
-              updatesDocument: true,
-              promotedEntries,
-            }
-          }
-          return {
-            ...loaded,
-            parseId: base.parseId,
-            baseResult: base.result,
-            promotedEntries,
-            visibleSequence,
-          }
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') throw error
-          return {
-            contentVersion: guard.contentVersion,
-            parseGeneration: guard.parseGeneration,
-            parseId: base.parseId,
-            baseResult: base.result,
-            range: uncovered,
-            result: base.result,
-            source: 'visible',
-            updatesDocument: true,
-            promotedEntries,
-            visibleSequence,
-            rangeFailure: { range: uncovered, error, change },
-          }
-        }
+        return this.#loadUncoveredVisibleRange(
+          uncovered,
+          base,
+          promotedEntries,
+          guard,
+          signal,
+          replacePending,
+          change,
+        )
       }
 
       // Default refresh(docVersion, null) joins an in-flight first-rows query (see
@@ -2915,6 +2882,62 @@ export class EditorSyntaxController {
 
     const saved = visible.endIndex - visible.startIndex - (rows.endIndex - rows.startIndex)
     return saved >= FIRST_ROWS_MIN_SAVED_CHARS ? rows : null
+  }
+
+  async #loadUncoveredVisibleRange(
+    uncovered: EditorSyntaxRange,
+    base: { readonly parseId: number | null; readonly result: EditorSyntaxResult },
+    promotedEntries: readonly CachedSyntaxRangeEntry[],
+    guard: RequestGuard,
+    signal: AbortSignal,
+    replacePending: boolean,
+    change: DocumentSessionChange | null,
+  ): Promise<EditorSyntaxLoadResult> {
+    const visibleSequence = this.#visibleRangeSequence
+    try {
+      const loaded = await this.loadSyntaxRangeResult(uncovered, 'visible', {
+        contentVersion: guard.contentVersion,
+        parseGeneration: guard.parseGeneration,
+        updatesDocument: true,
+        signal,
+        replaceQuery: replacePending,
+      })
+      if (!this.#canProviderQuerySyntaxRange()) {
+        return {
+          contentVersion: guard.contentVersion,
+          parseGeneration: guard.parseGeneration,
+          parseId: base.parseId,
+          baseResult: base.result,
+          range: null,
+          result: base.result,
+          source: 'full',
+          updatesDocument: true,
+          promotedEntries,
+        }
+      }
+      return {
+        ...loaded,
+        parseId: base.parseId,
+        baseResult: base.result,
+        promotedEntries,
+        visibleSequence,
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
+      return {
+        contentVersion: guard.contentVersion,
+        parseGeneration: guard.parseGeneration,
+        parseId: base.parseId,
+        baseResult: base.result,
+        range: uncovered,
+        result: base.result,
+        source: 'visible',
+        updatesDocument: true,
+        promotedEntries,
+        visibleSequence,
+        rangeFailure: { range: uncovered, error, change },
+      }
+    }
   }
 
   #loadSyntaxBaseResult(): Promise<EditorSyntaxResult> {
@@ -3281,44 +3304,7 @@ export class EditorSyntaxController {
       })
       if (reconciled.kind === 'settled') {
         settledStatus = reconciled.degraded ? 'degraded' : 'painted'
-        // Settle highlighting independently of copy ownership: external/host copy owners settle
-        // initialHighlightStatus without clobbering host-installed copyTokens.
-        if (!this.#highlighterSession) {
-          const needsStatusCommit =
-            this.#initialHighlightState !== settledStatus ||
-            this.pendingInitialHighlightReplacement !== null
-          if (this.#copyOwner !== 'external') {
-            const needsRebuild = reconciled.promoted || this.#copyOwner !== 'range'
-            if (needsRebuild) {
-              const nextCopyTokens = this.#rebuildRangeCopyTokens(
-                this.#rangeEntries,
-                this.#currentTokens,
-              )
-              const primary =
-                reconciled.contributors[0] ?? this.#primaryCopyContributor(this.#rangeEntries)
-              this.#rangeCopyTokens = nextCopyTokens
-              this.#copyOwner = 'range'
-              this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
-              this.#commitInitialHighlightStatus(
-                settledStatus,
-                () => this.#applyTokens(this.#currentTokens, true, nextCopyTokens, 'range'),
-                guard.configurationGeneration,
-              )
-            } else if (needsStatusCommit) {
-              this.#commitInitialHighlightStatus(
-                settledStatus,
-                () => this.#applyTokens(this.#currentTokens, true, this.#rangeCopyTokens, 'range'),
-                guard.configurationGeneration,
-              )
-            }
-          } else if (needsStatusCommit) {
-            this.#commitInitialHighlightStatus(
-              settledStatus,
-              () => this.options.adoptTokens(this.#currentTokens),
-              guard.configurationGeneration,
-            )
-          }
-        }
+        this.#settleReconciledHighlight(reconciled, settledStatus, guard.configurationGeneration)
       } else if (
         reconciled.kind === 'needs-authoritative-records-query' ||
         (!isOptional && reconciled.kind === 'incomplete')
@@ -3604,32 +3590,7 @@ export class EditorSyntaxController {
       if (!this.#highlighterSession) {
         const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
         if (gaps.length > 0) {
-          const ownsProjectedPaint =
-            this.#projectedRangeTokens !== null &&
-            this.#projectedRangeTokens === this.#currentTokens
-          const rangeOwned =
-            snapshot !== null &&
-            this.#rangeTokenOwner?.store === this.#currentTokens &&
-            this.#rangeTokenOwner.snapshot === snapshot
-          const fallback =
-            snapshot !== null && this.#externalBaseTokens?.snapshot === snapshot
-              ? this.#externalBaseTokens.store
-              : EditorTokenStore.empty()
-          const nextTokens = this.#tokensAfterRangeGaps(
-            ownsProjectedPaint,
-            rangeOwned,
-            fallback,
-            gaps,
-          )
-          if (nextTokens !== this.#currentTokens) {
-            this.#currentTokens = nextTokens
-            if (ownsProjectedPaint || this.#rangeTokenOwner !== null) {
-              this.#rangeTokenOwner = snapshot ? { store: nextTokens, snapshot } : null
-              this.#projectedRangeTokens = null
-              this.#awaitingProjectedEditTokens = false
-            }
-            this.options.adoptTokens(nextTokens)
-          }
+          this.#paintAfterRangeGaps(snapshot, gaps)
         }
         if (this.#copyOwner !== 'external' && (gaps.length > 0 || entriesChanged)) {
           const currentRangeOwned =
@@ -3658,6 +3619,31 @@ export class EditorSyntaxController {
       this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: visibleRange })
     }
     this.options.notifyChange(null)
+  }
+
+  #paintAfterRangeGaps(
+    snapshot: DocumentTextSnapshot | null,
+    gaps: readonly EditorSyntaxRange[],
+  ): void {
+    const ownsProjectedPaint =
+      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#currentTokens
+    const rangeOwned =
+      snapshot !== null &&
+      this.#rangeTokenOwner?.store === this.#currentTokens &&
+      this.#rangeTokenOwner.snapshot === snapshot
+    const fallback =
+      snapshot !== null && this.#externalBaseTokens?.snapshot === snapshot
+        ? this.#externalBaseTokens.store
+        : EditorTokenStore.empty()
+    const nextTokens = this.#tokensAfterRangeGaps(ownsProjectedPaint, rangeOwned, fallback, gaps)
+    if (nextTokens === this.#currentTokens) return
+    this.#currentTokens = nextTokens
+    if (ownsProjectedPaint || this.#rangeTokenOwner !== null) {
+      this.#rangeTokenOwner = snapshot ? { store: nextTokens, snapshot } : null
+      this.#projectedRangeTokens = null
+      this.#awaitingProjectedEditTokens = false
+    }
+    this.options.adoptTokens(nextTokens)
   }
 
   #activePendingVisibleRange(guard: RequestGuard): EditorSyntaxRange | null {
@@ -3758,18 +3744,19 @@ export class EditorSyntaxController {
     return true
   }
 
+  #clearUnavailableEmptyRange(range: EditorSyntaxRange): void {
+    if (!this.#unavailableEmptyRange || !sameSyntaxRange(this.#unavailableEmptyRange, range)) return
+    this.#unavailableEmptyRange = null
+    this.#unavailableEmptyClearsScope = false
+  }
+
   #admitRangeEntry(
     range: EditorSyntaxRange,
     result: EditorSyntaxResult,
     source: 'visible' | 'prefetch' | 'warm',
     firstRows: boolean,
     snapshot: DocumentTextSnapshot,
-  ): {
-    readonly admitted: boolean
-    readonly entry: CachedSyntaxRangeEntry | null
-    readonly copyStoreChanged: boolean
-    readonly primaryCopyContributor: CachedSyntaxRangeEntry | null
-  } {
+  ): RangeAdmission {
     const partial = result.projection.analysis?.kind === 'partial'
     const tokensOnly = partial || firstRows
     const incomingTokens = toEditorTokenStore(result.tokens)
@@ -3821,8 +3808,8 @@ export class EditorSyntaxController {
     if (source === 'visible' && !tokensOnly) {
       const nextEntries: CachedSyntaxRangeEntry[] = []
       for (const existing of this.#rangeEntries) {
+        if (isEmptyRange && sameSyntaxRange(existing.range, range)) continue
         if (isEmptyRange) {
-          if (sameSyntaxRange(existing.range, range)) continue
           nextEntries.push(existing)
           continue
         }
@@ -3846,10 +3833,7 @@ export class EditorSyntaxController {
 
       // Clear any unavailable markers covered by this complete answer.
       if (isEmptyRange) {
-        if (this.#unavailableEmptyRange && sameSyntaxRange(this.#unavailableEmptyRange, range)) {
-          this.#unavailableEmptyRange = null
-          this.#unavailableEmptyClearsScope = false
-        }
+        this.#clearUnavailableEmptyRange(range)
       } else {
         this.#unavailableRanges = subtractSyntaxRange(this.#unavailableRanges, range)
         this.#unavailableClearsScopeRanges = subtractSyntaxRange(
@@ -3918,8 +3902,8 @@ export class EditorSyntaxController {
           nextEntries.push(existing)
           continue
         }
+        if (isEmptyRange && sameSyntaxRange(existing.range, range)) continue
         if (isEmptyRange) {
-          if (sameSyntaxRange(existing.range, range)) continue
           nextEntries.push(existing)
           continue
         }
@@ -3995,10 +3979,7 @@ export class EditorSyntaxController {
       this.#rangeEntries = nextEntries
       if (!tokensOnly) {
         if (isEmptyRange) {
-          if (this.#unavailableEmptyRange && sameSyntaxRange(this.#unavailableEmptyRange, range)) {
-            this.#unavailableEmptyRange = null
-            this.#unavailableEmptyClearsScope = false
-          }
+          this.#clearUnavailableEmptyRange(range)
         } else {
           this.#unavailableRanges = subtractSyntaxRanges(this.#unavailableRanges, claimable)
           this.#unavailableClearsScopeRanges = subtractSyntaxRanges(
@@ -4019,42 +4000,7 @@ export class EditorSyntaxController {
         this.#currentTokens = nextTokens
         setRangeTokenOwner(nextTokens)
 
-        if (this.#copyOwner !== 'external') {
-          let copyStoreChanged = false
-          let nextCopyTokens = this.#rangeCopyTokens
-          let nextCopyContributor = this.rangeCopyOwner?.contributor ?? null
-
-          if (evictedCopyEligible && this.#copyOwner === 'range') {
-            const keptCopyEntries = keptEntries.filter((item) => item.copyEligible)
-            nextCopyTokens = compactSyntaxRangeTokens(
-              nextCopyTokens,
-              this.#tokenCoverage(keptCopyEntries),
-            )
-            if (nextCopyContributor && !keptCopyEntries.includes(nextCopyContributor)) {
-              nextCopyContributor = this.#primaryCopyContributor(keptCopyEntries)
-            }
-            copyStoreChanged = true
-          }
-
-          if (copyEligible) {
-            nextCopyTokens = mergeTokensOnStrips(nextCopyTokens, incomingTokens, claimable)
-            this.#copyOwner = 'range'
-            nextCopyContributor ??= entry
-            copyStoreChanged = true
-          } else if (copyStoreChanged) {
-            this.#rangeCopyTokens = nextCopyTokens
-          }
-
-          if (copyStoreChanged) {
-            this.#rangeCopyTokens = nextCopyTokens
-            return {
-              admitted: true,
-              entry,
-              copyStoreChanged: true,
-              primaryCopyContributor: nextCopyContributor,
-            }
-          }
-        }
+        return this.#admitPrefetchCopy(entry, keptEntries, evictedCopyEligible)
       }
 
       return {
@@ -4159,6 +4105,46 @@ export class EditorSyntaxController {
     }
   }
 
+  #admitPrefetchCopy(
+    entry: CachedSyntaxRangeEntry,
+    keptEntries: readonly CachedSyntaxRangeEntry[],
+    evictedCopyEligible: boolean,
+  ): RangeAdmission {
+    let nextCopyContributor = this.rangeCopyOwner?.contributor ?? null
+    if (this.#copyOwner === 'external') {
+      return {
+        admitted: true,
+        entry,
+        copyStoreChanged: false,
+        primaryCopyContributor: nextCopyContributor,
+      }
+    }
+
+    let copyStoreChanged = false
+    let nextCopyTokens = this.#rangeCopyTokens
+    if (evictedCopyEligible && this.#copyOwner === 'range') {
+      const keptCopyEntries = keptEntries.filter((item) => item.copyEligible)
+      nextCopyTokens = compactSyntaxRangeTokens(
+        nextCopyTokens,
+        this.#tokenCoverage(keptCopyEntries),
+      )
+      if (nextCopyContributor && !keptCopyEntries.includes(nextCopyContributor)) {
+        nextCopyContributor = this.#primaryCopyContributor(keptCopyEntries)
+      }
+      copyStoreChanged = true
+    }
+
+    if (entry.copyEligible) {
+      nextCopyTokens = mergeTokensOnStrips(nextCopyTokens, entry.tokens, entry.tokenOwnedRanges)
+      this.#copyOwner = 'range'
+      nextCopyContributor ??= entry
+      copyStoreChanged = true
+    }
+
+    if (copyStoreChanged) this.#rangeCopyTokens = nextCopyTokens
+    return { admitted: true, entry, copyStoreChanged, primaryCopyContributor: nextCopyContributor }
+  }
+
   #paintAfterRangeAdmission(
     admitted: {
       readonly entry: CachedSyntaxRangeEntry | null
@@ -4208,6 +4194,49 @@ export class EditorSyntaxController {
     this.options.adoptTokens(this.#currentTokens)
   }
 
+  #settleReconciledHighlight(
+    reconciled: Extract<ReconcileViewportResult, { kind: 'settled' }>,
+    status: SettledHighlightStatus,
+    configurationGeneration: number,
+  ): void {
+    if (this.#highlighterSession) return
+    const needsStatusCommit =
+      this.#initialHighlightState !== status || this.pendingInitialHighlightReplacement !== null
+    if (this.#copyOwner === 'external') {
+      // Settling structural highlighting must preserve host-installed copyTokens.
+      if (needsStatusCommit) {
+        this.#commitInitialHighlightStatus(
+          status,
+          () => this.options.adoptTokens(this.#currentTokens),
+          configurationGeneration,
+        )
+      }
+      return
+    }
+
+    if (reconciled.promoted || this.#copyOwner !== 'range') {
+      const nextCopyTokens = this.#rebuildRangeCopyTokens(this.#rangeEntries, this.#currentTokens)
+      const primary = reconciled.contributors[0] ?? this.#primaryCopyContributor(this.#rangeEntries)
+      this.#rangeCopyTokens = nextCopyTokens
+      this.#copyOwner = 'range'
+      this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
+      this.#commitInitialHighlightStatus(
+        status,
+        () => this.#applyTokens(this.#currentTokens, true, nextCopyTokens, 'range'),
+        configurationGeneration,
+      )
+      return
+    }
+
+    if (needsStatusCommit) {
+      this.#commitInitialHighlightStatus(
+        status,
+        () => this.#applyTokens(this.#currentTokens, true, this.#rangeCopyTokens, 'range'),
+        configurationGeneration,
+      )
+    }
+  }
+
   #rebuildRangeCopyTokens(
     entries: readonly CachedSyntaxRangeEntry[],
     currentTokens: EditorTokenStore,
@@ -4224,6 +4253,18 @@ export class EditorSyntaxController {
     return store
   }
 
+  #publishUnavailableRecords(range: EditorSyntaxRange, configurationGeneration: number): void {
+    this.#currentBrackets = []
+    this.#currentInjections = []
+    this.#publishedScope = { kind: 'range', range, degraded: true, unavailable: true }
+    if (this.#unavailableRecordsClearsScope) {
+      this.#rangeScopeOwners = []
+      this.options.clearSyntaxFolds()
+      this.options.setSyntaxCaptures?.([], undefined)
+    }
+    this.#settleDegradedHighlight(configurationGeneration)
+  }
+
   #reconcileViewportScope(
     visibleRange: EditorSyntaxRange,
     options: {
@@ -4238,24 +4279,9 @@ export class EditorSyntaxController {
     if (this.#rangeCoveredByComplete(visibleRange)) {
       const composed = this.#composeViewportScope(visibleRange)
       if (composed.kind === 'needs-authoritative-records-query') {
-        if (this.#isRecordsUnavailableFor(visibleRange)) {
-          this.#currentBrackets = []
-          this.#currentInjections = []
-          this.#publishedScope = {
-            kind: 'range',
-            range: visibleRange,
-            degraded: true,
-            unavailable: true,
-          }
-          if (this.#unavailableRecordsClearsScope) {
-            this.#rangeScopeOwners = []
-            this.options.clearSyntaxFolds()
-            this.options.setSyntaxCaptures?.([], undefined)
-          }
-          this.#settleDegradedHighlight(options.configurationGeneration)
-          return { kind: 'settled-degraded' }
-        }
-        return { kind: 'needs-authoritative-records-query' }
+        if (!this.#isRecordsUnavailableFor(visibleRange)) return composed
+        this.#publishUnavailableRecords(visibleRange, options.configurationGeneration)
+        return { kind: 'settled-degraded' }
       }
 
       // Viewport-settled promotion: any prefetch/warm contributor that settled the viewport is
@@ -4433,12 +4459,11 @@ export class EditorSyntaxController {
         const key = `${injection.parentLanguageId}\0${injection.languageId}\0${injection.startIndex}\0${injection.endIndex}`
         injectionsByKey.set(key, injection)
       }
-      if (capturesByKey) {
-        for (const capture of contributor.captures) {
-          if (!syntaxRangeListsIntersect([capture], ownedInScope)) continue
-          const key = `${capture.startIndex}:${capture.endIndex}:${capture.captureName}:${capture.languageId ?? ''}:${capture.injectionDepth ?? 0}`
-          capturesByKey.set(key, capture)
-        }
+      if (!capturesByKey) continue
+      for (const capture of contributor.captures) {
+        if (!syntaxRangeListsIntersect([capture], ownedInScope)) continue
+        const key = `${capture.startIndex}:${capture.endIndex}:${capture.captureName}:${capture.languageId ?? ''}:${capture.injectionDepth ?? 0}`
+        capturesByKey.set(key, capture)
       }
     }
 
@@ -4681,107 +4706,104 @@ export class EditorSyntaxController {
     this.#rangeScopeOwners = []
     this.#rangeEntries = promotedEntries
 
-    if (!this.#highlighterSession && mode === 'range') {
-      const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
-      const ownsProjectedPaint =
-        this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#currentTokens
-      const canOwnRanges =
-        this.#copyOwner !== 'external' &&
-        (this.#rangeTokenOwner?.store === this.#currentTokens ||
-          ownsProjectedPaint ||
-          this.#currentTokens.length === 0)
-      const priorUnownedStrips =
-        !canOwnRanges && (this.#pendingUnownedStrips.length > 0 || previousEntries.length > 0)
-          ? mergeSyntaxRanges(
-              this.#pendingUnownedStrips.concat(this.#tokenCoverage(previousEntries)),
-            )
-          : []
-      if (promotedEntries.length > 0) {
-        let nextTokens = canOwnRanges ? EditorTokenStore.empty() : this.#currentTokens
-        let restoredHostPaint = false
-        if (!canOwnRanges && priorUnownedStrips.length > 0) {
-          const staleStrips = subtractSyntaxRanges(
-            priorUnownedStrips,
-            this.#tokenCoverage(promotedEntries),
-          )
-          if (staleStrips.length > 0) {
-            const fallback =
-              this.#externalBaseTokens?.snapshot === snapshot
-                ? this.#externalBaseTokens.store
-                : EditorTokenStore.empty()
-            nextTokens = mergeTokensOnStrips(nextTokens, fallback, staleStrips)
-            restoredHostPaint = true
-          }
-        }
-        this.#pendingUnownedStrips = []
-        for (const entry of promotedEntries) {
-          nextTokens = mergeTokensOnStrips(nextTokens, entry.tokens, entry.tokenOwnedRanges)
-        }
-        const previousTokens = this.#currentTokens
-        this.#currentTokens = nextTokens
-        this.#rangeTokenOwner = canOwnRanges && snapshot ? { store: nextTokens, snapshot } : null
-        if (canOwnRanges) {
-          this.#projectedRangeTokens = null
-          this.#awaitingProjectedEditTokens = false
-        }
-        if (this.#copyOwner !== 'external') {
-          const nextCopyTokens = this.#rebuildRangeCopyTokens(promotedEntries, nextTokens)
-          this.#rangeCopyTokens = nextCopyTokens
-          this.#copyOwner = 'range'
-          const primary = this.#primaryCopyContributor(promotedEntries)
-          this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
-          if (
-            this.#acceptedTokensDocumentVersion === this.options.getDocumentVersion() &&
-            this.#acceptedTokensTextVersion === this.options.getTextVersion()
-          ) {
-            this.#acceptedCopyTokens = nextCopyTokens
-          }
-        }
-        if (restoredHostPaint || nextTokens !== previousTokens) {
-          this.options.adoptTokens(this.#currentTokens)
-        }
-      } else if (!canOwnRanges && priorUnownedStrips.length > 0) {
-        const fallback =
-          this.#externalBaseTokens?.snapshot === snapshot
-            ? this.#externalBaseTokens.store
-            : EditorTokenStore.empty()
-        this.#currentTokens = mergeTokensOnStrips(this.#currentTokens, fallback, priorUnownedStrips)
-        this.#pendingUnownedStrips = []
-        if (this.#copyOwner !== 'external') {
-          this.#rangeCopyTokens = EditorTokenStore.empty()
-          this.rangeCopyOwner = null
-          this.#copyOwner = 'none'
-          if (
-            this.#acceptedTokensDocumentVersion === this.options.getDocumentVersion() &&
-            this.#acceptedTokensTextVersion === this.options.getTextVersion()
-          ) {
-            this.#acceptedCopyTokens = EditorTokenStore.empty()
-          }
-        }
-        this.options.adoptTokens(this.#currentTokens)
-      } else {
-        this.#pendingUnownedStrips = []
-        if (previousEntries.length > 0) {
-          if (this.#copyOwner !== 'external') {
-            this.#rangeCopyTokens = EditorTokenStore.empty()
-            this.rangeCopyOwner = null
-            this.#copyOwner = 'none'
-            if (
-              this.#acceptedTokensDocumentVersion === this.options.getDocumentVersion() &&
-              this.#acceptedTokensTextVersion === this.options.getTextVersion()
-            ) {
-              this.#acceptedCopyTokens = EditorTokenStore.empty()
-            }
-          }
-          if (canOwnRanges) {
-            this.#currentTokens = EditorTokenStore.empty()
-            this.#rangeTokenOwner = snapshot ? { store: this.#currentTokens, snapshot } : null
-            this.#projectedRangeTokens = null
-            this.#awaitingProjectedEditTokens = false
-            this.options.adoptTokens(this.#currentTokens)
-          }
-        }
-      }
+    if (this.#highlighterSession || mode !== 'range') return
+    const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
+    const ownsProjectedPaint =
+      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#currentTokens
+    const canOwnRanges =
+      this.#copyOwner !== 'external' &&
+      (this.#rangeTokenOwner?.store === this.#currentTokens ||
+        ownsProjectedPaint ||
+        this.#currentTokens.length === 0)
+    const priorUnownedStrips =
+      !canOwnRanges && (this.#pendingUnownedStrips.length > 0 || previousEntries.length > 0)
+        ? mergeSyntaxRanges(this.#pendingUnownedStrips.concat(this.#tokenCoverage(previousEntries)))
+        : []
+    if (promotedEntries.length > 0) {
+      this.#acceptPromotedRangeTokens(promotedEntries, snapshot, canOwnRanges, priorUnownedStrips)
+      return
+    }
+
+    if (!canOwnRanges && priorUnownedStrips.length > 0) {
+      const fallback =
+        this.#externalBaseTokens?.snapshot === snapshot
+          ? this.#externalBaseTokens.store
+          : EditorTokenStore.empty()
+      this.#currentTokens = mergeTokensOnStrips(this.#currentTokens, fallback, priorUnownedStrips)
+      this.#pendingUnownedStrips = []
+      this.#clearCopyAfterRangeParse()
+      this.options.adoptTokens(this.#currentTokens)
+      return
+    }
+
+    this.#pendingUnownedStrips = []
+    if (previousEntries.length === 0) return
+    this.#clearCopyAfterRangeParse()
+    if (!canOwnRanges) return
+    this.#currentTokens = EditorTokenStore.empty()
+    this.#rangeTokenOwner = snapshot ? { store: this.#currentTokens, snapshot } : null
+    this.#projectedRangeTokens = null
+    this.#awaitingProjectedEditTokens = false
+    this.options.adoptTokens(this.#currentTokens)
+  }
+
+  #acceptPromotedRangeTokens(
+    promotedEntries: readonly CachedSyntaxRangeEntry[],
+    snapshot: DocumentTextSnapshot | null,
+    canOwnRanges: boolean,
+    priorUnownedStrips: readonly EditorSyntaxRange[],
+  ): void {
+    let nextTokens = canOwnRanges ? EditorTokenStore.empty() : this.#currentTokens
+    const staleStrips =
+      !canOwnRanges && priorUnownedStrips.length > 0
+        ? subtractSyntaxRanges(priorUnownedStrips, this.#tokenCoverage(promotedEntries))
+        : []
+    if (staleStrips.length > 0) {
+      const fallback =
+        this.#externalBaseTokens?.snapshot === snapshot
+          ? this.#externalBaseTokens.store
+          : EditorTokenStore.empty()
+      nextTokens = mergeTokensOnStrips(nextTokens, fallback, staleStrips)
+    }
+
+    this.#pendingUnownedStrips = []
+    for (const entry of promotedEntries) {
+      nextTokens = mergeTokensOnStrips(nextTokens, entry.tokens, entry.tokenOwnedRanges)
+    }
+    const previousTokens = this.#currentTokens
+    this.#currentTokens = nextTokens
+    this.#rangeTokenOwner = canOwnRanges && snapshot ? { store: nextTokens, snapshot } : null
+    if (canOwnRanges) {
+      this.#projectedRangeTokens = null
+      this.#awaitingProjectedEditTokens = false
+    }
+    if (this.#copyOwner !== 'external') {
+      const nextCopyTokens = this.#rebuildRangeCopyTokens(promotedEntries, nextTokens)
+      this.#rangeCopyTokens = nextCopyTokens
+      this.#copyOwner = 'range'
+      const primary = this.#primaryCopyContributor(promotedEntries)
+      this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
+      this.#updateAcceptedCopyTokens(nextCopyTokens)
+    }
+    if (staleStrips.length > 0 || nextTokens !== previousTokens) {
+      this.options.adoptTokens(this.#currentTokens)
+    }
+  }
+
+  #clearCopyAfterRangeParse(): void {
+    if (this.#copyOwner === 'external') return
+    this.#rangeCopyTokens = EditorTokenStore.empty()
+    this.rangeCopyOwner = null
+    this.#copyOwner = 'none'
+    this.#updateAcceptedCopyTokens(this.#rangeCopyTokens)
+  }
+
+  #updateAcceptedCopyTokens(tokens: EditorTokenStore): void {
+    if (
+      this.#acceptedTokensDocumentVersion === this.options.getDocumentVersion() &&
+      this.#acceptedTokensTextVersion === this.options.getTextVersion()
+    ) {
+      this.#acceptedCopyTokens = tokens
     }
   }
 
@@ -5495,32 +5517,32 @@ const projectRangesThroughEdits = (
 ): readonly EditorSyntaxRange[] => {
   if (ranges.length === 0 || afterLength <= 0) return []
   let current = ranges
-  if (edits.length > 0) {
-    const ordered =
-      edits.length === 1
-        ? edits
-        : edits.toSorted((left, right) => right.from - left.from || right.to - left.to)
-    for (const edit of ordered) {
-      const delta = edit.text.length - (edit.to - edit.from)
-      const next: EditorSyntaxRange[] = []
-      for (const range of current) {
-        if (range.endIndex < edit.from) {
-          next.push(range)
-        } else if (range.startIndex > edit.to) {
-          next.push({
-            startIndex: range.startIndex + delta,
-            endIndex: range.endIndex + delta,
-          })
-        } else {
-          const startIndex = range.startIndex <= edit.from ? range.startIndex : edit.from
-          const endIndex =
-            range.endIndex >= edit.to ? range.endIndex + delta : edit.from + edit.text.length
-          if (endIndex > startIndex) next.push({ startIndex, endIndex })
-        }
+  const ordered =
+    edits.length <= 1
+      ? edits
+      : edits.toSorted((left, right) => right.from - left.from || right.to - left.to)
+  for (const edit of ordered) {
+    const delta = edit.text.length - (edit.to - edit.from)
+    const next: EditorSyntaxRange[] = []
+    for (const range of current) {
+      if (range.endIndex < edit.from) {
+        next.push(range)
+        continue
       }
-      current = next
-      if (current.length === 0) return []
+      if (range.startIndex > edit.to) {
+        next.push({
+          startIndex: range.startIndex + delta,
+          endIndex: range.endIndex + delta,
+        })
+        continue
+      }
+      const startIndex = range.startIndex <= edit.from ? range.startIndex : edit.from
+      const endIndex =
+        range.endIndex >= edit.to ? range.endIndex + delta : edit.from + edit.text.length
+      if (endIndex > startIndex) next.push({ startIndex, endIndex })
     }
+    current = next
+    if (current.length === 0) return []
   }
   const clamped: EditorSyntaxRange[] = []
   for (const range of current) {

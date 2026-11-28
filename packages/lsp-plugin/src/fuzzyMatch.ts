@@ -127,7 +127,7 @@ function matchFrom(
           candidateEnd,
           (cellRunLengths[diagonal] ?? 0) === 0,
         )
-        if (isFirst && kind !== POSITION_INSIDE_WORD) startsAtBoundary = true
+        startsAtBoundary ||= isFirst && kind !== POSITION_INSIDE_WORD
       }
 
       const matchScore = matched === NO_MATCH ? 0 : matched + (cellScores[diagonal] ?? 0)

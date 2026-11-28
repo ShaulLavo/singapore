@@ -55,29 +55,35 @@ export function touchingMergeUnits(
         continue
       }
       if (intersects && node.childCount === 0) {
-        const unit = enclosingMergeUnit(
-          root,
-          query,
-          {
-            startIndex: Math.max(node.startIndex, range.startIndex),
-            endIndex: Math.min(node.endIndex, range.endIndex),
-          },
-          cached,
-        )
-        if (unit) units.set(JSON.stringify([unit.type, unit.startIndex, unit.endIndex]), unit)
+        addTouchingUnit(units, root, query, range, node, cached)
       }
-      if (depth === 0) break
-      if (cursor.gotoNextSibling()) continue
-      while (cursor.gotoParent()) {
-        depth--
-        if (depth === 0 || cursor.gotoNextSibling()) break
-      }
+      while (depth > 0 && !cursor.gotoNextSibling() && cursor.gotoParent()) depth--
       if (depth === 0) break
     }
     return [...units.values()]
   } finally {
     cursor.delete()
   }
+}
+
+function addTouchingUnit(
+  units: Map<string, TreeSitterMergeUnit>,
+  root: Node,
+  query: Query,
+  range: TreeSitterSyntaxRange,
+  node: Node,
+  context: MergeUnitQueryContext,
+): void {
+  const unit = enclosingMergeUnit(
+    root,
+    query,
+    {
+      startIndex: Math.max(node.startIndex, range.startIndex),
+      endIndex: Math.min(node.endIndex, range.endIndex),
+    },
+    context,
+  )
+  if (unit) units.set(JSON.stringify([unit.type, unit.startIndex, unit.endIndex]), unit)
 }
 
 function unitAt(
@@ -157,14 +163,11 @@ function nodeContentKey(node: Node, cancelled?: () => boolean): string | undefin
         continue
       }
       parts.push(cursor.currentNode.text)
-      if (depth === 0) return JSON.stringify(parts)
-      if (cursor.gotoNextSibling()) continue
-      while (cursor.gotoParent()) {
+      while (depth > 0 && !cursor.gotoNextSibling() && cursor.gotoParent()) {
         depth--
         parts.push(')')
-        if (depth === 0) return JSON.stringify(parts)
-        if (cursor.gotoNextSibling()) break
       }
+      if (depth === 0) return JSON.stringify(parts)
     }
   } finally {
     cursor.delete()
@@ -218,13 +221,8 @@ function subtreeHasErrors(
         depth++
         continue
       }
+      while (depth > 0 && !cursor.gotoNextSibling() && cursor.gotoParent()) depth--
       if (depth === 0) return false
-      if (cursor.gotoNextSibling()) continue
-      while (cursor.gotoParent()) {
-        depth--
-        if (depth === 0) return false
-        if (cursor.gotoNextSibling()) break
-      }
     }
   } finally {
     cursor.delete()
@@ -273,14 +271,11 @@ function rangeContentKey(
           ),
         )
       }
-      if (depth === 0) return JSON.stringify(parts)
-      if (cursor.gotoNextSibling()) continue
-      while (cursor.gotoParent()) {
+      while (depth > 0 && !cursor.gotoNextSibling() && cursor.gotoParent()) {
         depth--
         parts.push(')')
-        if (depth === 0) return JSON.stringify(parts)
-        if (cursor.gotoNextSibling()) break
       }
+      if (depth === 0) return JSON.stringify(parts)
     }
   } finally {
     cursor.delete()

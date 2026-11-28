@@ -114,12 +114,7 @@ export function mountDocumentPaint(
       applyStyle(element, row.style, paint.style)
       // Live rows are translated compositor layers; top positioning changes WebKit underline ink.
       element.style.cssText += `position:absolute;top:0;transform:translateY(${top}px);left:${paint.gutterWidth}px;right:0;height:${row.height}px;line-height:${row.height}px;white-space:pre;contain:style size;box-sizing:border-box;will-change:transform;`
-      if (start === 0 && row.heading) {
-        element.setAttribute('role', 'heading')
-        element.setAttribute('aria-level', String(row.heading.level))
-        element.setAttribute('aria-label', row.heading.name)
-        if (row.heading.id) element.id = row.heading.id
-      }
+      if (start === 0 && row.heading) applyHeading(element, row.heading)
       element.dataset.editorDocumentPaintSourceRow = String(index)
       element.dataset.editorDocumentPaintStart = String(start)
       if (end > start && highlight) {
@@ -149,6 +144,16 @@ export function mountDocumentPaint(
       root.remove()
     },
   }
+}
+
+function applyHeading(
+  element: HTMLElement,
+  heading: NonNullable<DocumentPaintRow['heading']>,
+): void {
+  element.setAttribute('role', 'heading')
+  element.setAttribute('aria-level', String(heading.level))
+  element.setAttribute('aria-label', heading.name)
+  if (heading.id) element.id = heading.id
 }
 
 function fontsReady(document: Document, paint: SavedDocumentPaint): boolean {

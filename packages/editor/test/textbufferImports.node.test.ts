@@ -34,18 +34,22 @@ describe('direct textbuffer imports', () => {
     expect(existsSync(removedDirectory)).toBe(false)
   })
 
+  function appendRemovedImports(violations: string[], filename: string, source: string) {
+    for (const imported of candidateImports(source)) {
+      if (!imported.fileName.startsWith('.')) continue
+      const resolved = path.resolve(path.dirname(filename), imported.fileName)
+      if (resolved === removedDirectory || resolved.startsWith(removedDirectory + path.sep)) {
+        violations.push(path.relative(root, filename) + ': ' + imported.fileName)
+      }
+    }
+  }
+
   test('has no source, test, or benchmark imports through the removed directory', () => {
     const violations: string[] = []
     for (const directory of ['packages', 'examples', 'scripts']) {
       for (const filename of sourceFiles(path.join(root, directory))) {
         const source = readFileSync(filename, 'utf8')
-        for (const imported of candidateImports(source)) {
-          if (!imported.fileName.startsWith('.')) continue
-          const resolved = path.resolve(path.dirname(filename), imported.fileName)
-          if (resolved === removedDirectory || resolved.startsWith(removedDirectory + path.sep)) {
-            violations.push(path.relative(root, filename) + ': ' + imported.fileName)
-          }
-        }
+        appendRemovedImports(violations, filename, source)
       }
     }
     expect(violations).toEqual([])

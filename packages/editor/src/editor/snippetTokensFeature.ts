@@ -61,24 +61,8 @@ async function tokenizeSnippet(
     .flatMap((source) => (source.syntax ? [source.syntax] : []))
     .concat(pluginHost.getSyntaxProviders())
   if (highlighters.length > 0) {
-    const submitted = createSnippetDocument(text, 'as-submitted')
-    const analysis = createEditorDocumentAnalysis({ buffer: submitted.buffer, documentId })
-    try {
-      for (const provider of highlighters) {
-        const audience = analysis.contributions.createAudience()
-        const task = analysis.contributions.request(
-          provider.operation,
-          { languageId },
-          { kind: 'latest', audience },
-        )
-        const outcome = await task.settled
-        audience.dispose()
-        if (outcome.kind === 'failed') throw outcome.failure
-        if (outcome.kind === 'completed') return submitted.submittedTokens(outcome.result.tokens)
-      }
-    } finally {
-      analysis.dispose()
-    }
+    const tokens = await tokenizeWithHighlighters(highlighters, text, languageId, documentId)
+    if (tokens !== null) return tokens
   }
   const folded = createSnippetDocument(text, 'as-document')
   const analysis = createEditorDocumentAnalysis({ buffer: folded.buffer, documentId })
@@ -99,4 +83,31 @@ async function tokenizeSnippet(
   } finally {
     analysis.dispose()
   }
+}
+
+async function tokenizeWithHighlighters(
+  highlighters: readonly EditorHighlighterProvider[],
+  text: string,
+  languageId: EditorSyntaxLanguageId,
+  documentId: string,
+): Promise<readonly EditorToken[] | null> {
+  const submitted = createSnippetDocument(text, 'as-submitted')
+  const analysis = createEditorDocumentAnalysis({ buffer: submitted.buffer, documentId })
+  try {
+    for (const provider of highlighters) {
+      const audience = analysis.contributions.createAudience()
+      const task = analysis.contributions.request(
+        provider.operation,
+        { languageId },
+        { kind: 'latest', audience },
+      )
+      const outcome = await task.settled
+      audience.dispose()
+      if (outcome.kind === 'failed') throw outcome.failure
+      if (outcome.kind === 'completed') return submitted.submittedTokens(outcome.result.tokens)
+    }
+  } finally {
+    analysis.dispose()
+  }
+  return null
 }

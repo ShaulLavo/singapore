@@ -95,12 +95,7 @@ it('preserves inclusive error ranges at late siblings and EOF', () => {
         depth++
         continue
       }
-      if (depth === 0) break
-      if (cursor.gotoNextSibling()) continue
-      while (cursor.gotoParent()) {
-        depth--
-        if (depth === 0 || cursor.gotoNextSibling()) break
-      }
+      while (depth > 0 && !cursor.gotoNextSibling() && cursor.gotoParent()) depth--
       if (depth === 0) break
     }
     expect(errors.length).toBeGreaterThan(0)

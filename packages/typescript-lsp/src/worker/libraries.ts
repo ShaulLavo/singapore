@@ -26,14 +26,12 @@ export async function loadLibraryFiles(
   while (pending.length > 0) {
     for (const name of pending) seen.add(name)
     const texts = await read(pending)
-    const next: string[] = []
+    const next = new Set<string>()
     for (const [name, text] of texts) {
       files.set(`/${name}`, text)
-      for (const reference of referencedLibraries(text)) {
-        if (!seen.has(reference)) next.push(reference)
-      }
+      collectLibraryReferences(text, seen, next)
     }
-    pending = [...new Set(next)]
+    pending = Array.from(next)
   }
   return files
 }
@@ -74,8 +72,13 @@ function entryLibraries(options: ts.CompilerOptions): string[] {
   return [ts.getDefaultLibFileName(options)]
 }
 
-function referencedLibraries(text: string): string[] {
-  return ts
-    .preProcessFile(text, true, true)
-    .libReferenceDirectives.map((reference) => libraryFileName(reference.fileName))
+function collectLibraryReferences(
+  text: string,
+  seen: ReadonlySet<string>,
+  next: Set<string>,
+): void {
+  for (const reference of ts.preProcessFile(text, true, true).libReferenceDirectives) {
+    const name = libraryFileName(reference.fileName)
+    if (!seen.has(name)) next.add(name)
+  }
 }
