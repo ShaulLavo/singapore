@@ -26,15 +26,21 @@ to choose another scratch directory.
 Updating revisions is an explicit manifest edit, followed by regeneration and verification.
 
 Ordinary installs and package builds use the bundled WASM files. The explicit
-`languages:build`, `languages:build:sql` and `languages:build:mdx` commands acquire
-`tree-sitter-cli@0.27.0` through `bun x --package tree-sitter-cli@0.27.0 tree-sitter`.
+`languages:build`, `languages:build:native`, `languages:build:sql` and `languages:build:mdx`
+commands acquire `tree-sitter-cli@0.27.0` through `bun x --package tree-sitter-cli@0.27.0 tree-sitter`.
 Bun caches the CLI for later grammar builds. Each command checks the CLI version before
 fetching source. Install wasi-sdk 34 and set `WASI_SDK_PATH` to its directory for WASM builds.
 
-The 23 parser entries include Markdown's internal inline parser. Every entry has a curated
-capture fixture and a browser-worker edit comparison. These establish partial support, not
-complete language parity. Platform's `bun run syntax:coverage` compares this catalog with its
-installed Shiki release and records every canonical ID separately.
+The 58 parser entries include Markdown's internal inline parser, `jsdoc`, `regex`, dedicated
+signature parsers (`ocaml-interface` for `.mli` and `fsharp-signature` for `.fsi`), and the full
+Fregat file-map language set (including a dedicated `objective-cpp` parser compiled from
+`panicinc/tree-sitter-objcpp` with `patches/objcpp-scanner-c.patch` porting its raw-string scanner
+to C for WASI). Every entry's WASM and query payloads are lazy-loaded in its own generated chunk so
+unused grammars add zero WASM or query bytes to an app's base bundle (only the small metadata and
+catalog wrapper descriptors are listed eagerly). Every user-facing entry has a curated capture
+fixture and a browser-worker edit comparison. These establish partial support, not complete
+language parity. `bun scripts/syntax-coverage-diff.ts` compares this catalog with the installed
+Shiki release and Fregat's file map.
 
 ## query policy and patches
 
@@ -52,10 +58,10 @@ properties. A style `lang` attribute requests that language, so unavailable SCSS
 CSS. Complex Astro expressions, Svelte preprocessors and version-specific syntax remain partial.
 
 The JavaScript injection query omits the upstream Glimmer rule. Its `@glimmer` capture was never
-consumed and its `offset!` directive was never evaluated here. Regex and JSDoc remain explicit
-unavailable dependencies. Existing JavaScript/TypeScript `is-not? local` predicates are a recorded
-legacy gap, not an admitted new semantic feature. New query bundles using unsupported predicates
-must not be added to that exception. Ruby and Kotlin have not been admitted for this reason.
+consumed and its `offset!` directive was never evaluated here. Existing JavaScript/TypeScript
+`is-not? local` predicates are a recorded legacy gap, not an admitted new semantic feature. New
+query bundles omit unsupported predicates (`is-not? local`, `has-ancestor?`, `lua-match?`, and
+Neovim `#set!` priority/conceal directives) in local adapted queries under `src/queries/`.
 
 SQL is built from DerekStride/tree-sitter-sql at the revision in `languages.json`.
 `bun run languages:build:sql` regenerates its parser, WASM, adapted highlight query, notice and

@@ -95,7 +95,11 @@ import {
   scheduleDefaultIdleDisposeIfUnused,
   type DefaultTreeSitterRegistration,
 } from './defaultProvider'
-import { TreeSitterLanguageRegistry, resolveTreeSitterLanguageClosure } from './treeSitter/registry'
+import {
+  TreeSitterLanguageRegistry,
+  inferSignatureLanguageForDocument,
+  resolveTreeSitterLanguageClosure,
+} from './treeSitter/registry'
 import { TreeSitterSyntaxSession } from './session'
 import { treeSitterSelectionRanges } from './structuralSelection'
 import {
@@ -153,11 +157,15 @@ export const createTreeSitterSyntaxProvider = (
   return {
     operation: defineStructuralOperation((sessionOptions) => {
       if (!sessionOptions.languageId) return null
+      // The worker knows grammars by id. A fence name such as `ts` reaches here from a hover.
+      const canonical =
+        registry.resolveLanguageAlias(sessionOptions.languageId) ?? sessionOptions.languageId
+      const signature = inferSignatureLanguageForDocument(sessionOptions.documentId, canonical)
+      const resolvedSignature = signature ? registry.resolveLanguageAlias(signature) : null
+      const languageId = resolvedSignature ?? canonical
       return new TreeSitterSyntaxSession({
         ...sessionOptions,
-        // The worker knows grammars by id. A fence name such as `ts` reaches here from a hover.
-        languageId:
-          registry.resolveLanguageAlias(sessionOptions.languageId) ?? sessionOptions.languageId,
+        languageId,
         languageResolver: registry,
         backend,
         onFirstParse: warm,
@@ -173,6 +181,7 @@ export const createTreeSitterSyntaxProvider = (
         },
       }
     },
+    resolveLanguageAlias: (alias) => registry.resolveLanguageAlias(alias),
     resolveTreeSitterLanguage: (languageId) => registry.resolveTreeSitterLanguage(languageId),
   }
 }

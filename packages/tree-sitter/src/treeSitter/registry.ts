@@ -59,6 +59,7 @@ export type TreeSitterLanguageResolver = {
   resolveTreeSitterLanguage(
     languageId: TreeSitterLanguageId,
   ): Promise<TreeSitterLanguageDescriptor | null>
+  resolveLanguageAlias?(alias: string | null | undefined): TreeSitterLanguageId | null
 }
 
 type TreeSitterLanguageRegistration = {
@@ -293,3 +294,21 @@ const normalizeWasmUrl = (wasmUrl: string, languageId: string): string => {
 }
 
 const uniqueItems = <T>(items: readonly T[]): readonly T[] => Array.from(new Set(items))
+
+export const extensionForDocumentId = (documentId: string): string | null => {
+  const path = documentId.split(/[?#]/, 1)[0] ?? documentId
+  const slashIndex = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  const dotIndex = path.lastIndexOf('.')
+  if (dotIndex <= slashIndex) return null
+  return path.slice(dotIndex).toLowerCase()
+}
+
+export const inferSignatureLanguageForDocument = (
+  documentId: string,
+  languageId: string,
+): TreeSitterLanguageId | null => {
+  const extension = extensionForDocumentId(documentId)
+  if (languageId === 'ocaml' && extension === '.mli') return 'ocaml-interface'
+  if (languageId === 'fsharp' && extension === '.fsi') return 'fsharp-signature'
+  return null
+}

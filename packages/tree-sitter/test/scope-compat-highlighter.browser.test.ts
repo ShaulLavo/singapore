@@ -12,6 +12,7 @@ import {
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
   flushDefaultTreeSitterProvider,
+  treeSitterHighlightLanguageForDocument,
   type TreeSitterWorkerOwner,
 } from '../src/index'
 import type { TreeSitterWorkerRequest } from '../src/treeSitter/types'
@@ -371,10 +372,10 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
     })
 
-    const buffer = createEditorTextBuffer('puts "hello"\n')
-    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'lookup.rb' })
+    const buffer = createEditorTextBuffer('DISPLAY "hello".\n')
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'lookup.cob' })
     cleanups.push(() => analysis.dispose())
-    const session = analysis.borrowHighlighter({ provider, languageId: 'ruby' })!
+    const session = analysis.borrowHighlighter({ provider, languageId: 'cobol' })!
     cleanups.push(() => session.dispose())
 
     const result = await session.refresh(buffer.getTextSnapshot())
@@ -686,5 +687,371 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
 
     await flushDefaultTreeSitterProvider()
     expect(state[key]).toBeUndefined()
+  })
+
+  it('highlights newly added Fregat languages with VS Code themes via Zed-plus fallback', async () => {
+    const owner = createTreeSitterWorkerOwner()
+    owners.push(owner)
+    const provider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: makeRegistry(),
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+
+    const cases = [
+      { id: 'ruby', file: 'app.rb', text: 'def greet\n  return "hello"\nend\n', token: 'def' },
+      { id: 'kotlin', file: 'Main.kt', text: 'fun greet(): String = "hello"\n', token: 'fun' },
+      {
+        id: 'terraform',
+        file: 'main.tf',
+        text: 'resource "demo" "x" {\n  name = "hi"\n}\n',
+        token: 'resource',
+      },
+      { id: 'diff', file: 'a.diff', text: '--- a.txt\n+++ a.txt\n-old\n+new\n', token: '+new' },
+      {
+        id: 'vue',
+        file: 'App.vue',
+        text: '<template><h1>Hi</h1></template><script lang="ts">const n = 1</script><style>h1 { color: red }</style>\n',
+        token: 'const',
+      },
+      {
+        id: 'vue',
+        file: 'Unquoted.vue',
+        text: '<script setup lang=ts>const n: number = 1</script>\n',
+        token: 'const',
+      },
+      {
+        id: 'vue',
+        file: 'DataLang.vue',
+        text: '<script data-lang="anything">const n = 1</script><style data-lang="anything">h1 { color: red }</style>\n',
+        token: 'const',
+      },
+      {
+        id: 'vue',
+        file: 'DataLangStyle.vue',
+        text: '<style data-lang="anything">h1 { color: red }</style>\n',
+        token: 'color',
+      },
+      {
+        id: 'vue',
+        file: 'QuotedLangInAttr.vue',
+        text: '<script data-note="mention lang=ts here">const n = 1</script>\n',
+        token: 'const',
+      },
+      {
+        id: 'vue',
+        file: 'QuotedLangInStyleAttr.vue',
+        text: '<style data-note="mention lang=scss here">h1 { color: red }</style>\n',
+        token: 'color',
+      },
+      {
+        id: 'vue',
+        file: 'ValuelessLangScript.vue',
+        text: '<script lang>export default {}</script>\n',
+        token: 'export',
+      },
+      {
+        id: 'vue',
+        file: 'EmptyLangScript.vue',
+        text: '<script lang="">export default {}</script>\n',
+        token: 'export',
+      },
+      {
+        id: 'vue',
+        file: 'ValuelessLangStyle.vue',
+        text: '<style lang>h1 { color: red }</style>\n',
+        token: 'color',
+      },
+      {
+        id: 'vue',
+        file: 'EmptyLangStyle.vue',
+        text: '<style lang="">h1 { color: red }</style>\n',
+        token: 'color',
+      },
+      {
+        id: 'vue',
+        file: 'UpperLangScript.vue',
+        text: '<script LANG=ts>export default {}</script>\n',
+        token: 'export',
+      },
+      {
+        id: 'vue',
+        file: 'UpperLangStyle.vue',
+        text: '<style LANG=scss>h1 { color: red }</style>\n',
+        token: 'color',
+      },
+      {
+        id: 'jsx',
+        file: 'untitled-jsx',
+        text: 'const view = <div />\n',
+        token: 'div',
+      },
+      {
+        id: 'javascriptreact',
+        file: 'untitled-jsreact',
+        text: 'const view = <div />\n',
+        token: 'div',
+      },
+      {
+        id: 'jsonc',
+        file: 'bun.lock',
+        text: '{\n  // note\n  "name": "app",\n}\n',
+        token: '// note',
+      },
+      {
+        id: 'objective-cpp',
+        file: 'a.mm',
+        text: 'namespace demo { template <typename T> class Holder {}; }\n@interface Box : NSObject\n@end\n',
+        token: 'template',
+      },
+      {
+        id: 'objective-cpp',
+        file: 'b.mm',
+        text: 'namespace demo { template <typename T> class Holder {}; }\n@interface Box : NSObject\n@end\n',
+        token: '@interface',
+      },
+      {
+        id: 'ocaml-interface',
+        file: 'demo.mli',
+        text: 'val greet : string -> string\n',
+        token: 'val',
+      },
+      {
+        id: 'ocaml',
+        file: 'inferred.mli',
+        text: 'val greet : string -> string\n',
+        token: 'val',
+      },
+      {
+        id: 'fsharp-signature',
+        file: 'demo.fsi',
+        text: 'module Demo\nval greet: name: string -> string\n',
+        token: 'val',
+      },
+      {
+        id: 'fsharp',
+        file: 'inferred.fsi',
+        text: 'module Demo\nval greet: name: string -> string\n',
+        token: 'val',
+      },
+      {
+        id: 'fs',
+        file: 'alias-fs.fsi',
+        text: 'module Demo\nval greet: name: string -> string\n',
+        token: 'val',
+      },
+      {
+        id: 'f#',
+        file: 'alias-fsharp.fsi',
+        text: 'module Demo\nval greet: name: string -> string\n',
+        token: 'val',
+      },
+      { id: 'zig', file: 'main.zig', text: 'pub fn main() void {}\n', token: 'fn' },
+      { id: 'xml', file: 'a.xml', text: '<root attr="1">ok</root>\n', token: 'root' },
+      { id: 'dockerfile', file: 'Dockerfile', text: 'FROM node:22\nENV APP="hi"\n', token: 'FROM' },
+    ] as const
+
+    for (const sample of cases) {
+      const buffer = createEditorTextBuffer(sample.text)
+      const analysis = createEditorDocumentAnalysis({ buffer, documentId: sample.file })
+      cleanups.push(() => analysis.dispose())
+      const session = analysis.borrowHighlighter({ provider, languageId: sample.id })!
+      cleanups.push(() => session.dispose())
+      const result = await session.refresh(buffer.getTextSnapshot())
+      const tokens = result.tokens.toTokens()
+      const defaultFg = result.theme?.foregroundColor?.toUpperCase()
+      const start = sample.text.indexOf(sample.token)
+      const hit = tokens.find(
+        (token) => token.start <= start && token.end >= start + sample.token.length,
+      )
+      expect(hit?.style.color, `${sample.id}:${sample.token}`).toBeDefined()
+      expect(hit?.style.color?.toUpperCase(), `${sample.id}:${sample.token}`).not.toBe(defaultFg)
+    }
+
+    // When only `ocaml` (and not `ocaml-interface`) is registered, `.mli` must fall back to `ocaml`
+    // rather than failing to resolve and returning empty tokens.
+    const ocamlOnlyRegistry = createTreeSitterLanguageRegistry()
+    ocamlOnlyRegistry.registerLanguage(
+      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'ocaml')!,
+    )
+    const ocamlOnlyProvider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: ocamlOnlyRegistry,
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+    const mliBuffer = createEditorTextBuffer('let greet x = x\n')
+    const mliAnalysis = createEditorDocumentAnalysis({
+      buffer: mliBuffer,
+      documentId: 'fallback.mli',
+    })
+    cleanups.push(() => mliAnalysis.dispose())
+    const mliSession = mliAnalysis.borrowHighlighter({
+      provider: ocamlOnlyProvider,
+      languageId: 'ocaml',
+    })!
+    cleanups.push(() => mliSession.dispose())
+    const mliResult = await mliSession.refresh(mliBuffer.getTextSnapshot())
+    expect(mliResult.tokens.toTokens().length).toBeGreaterThan(0)
+
+    // Verify `treeSitterHighlightLanguageForDocument` preserves explicit overrides while applying
+    // extension inference to default aliases (with fallback when sibling grammars are unavailable).
+    const fullRegistry = makeRegistry()
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'demo.fsi', languageId: 'fs' },
+        undefined,
+        fullRegistry,
+      ),
+    ).toEqual({ languageId: 'fsharp-signature', fallbackLanguageId: 'fsharp' })
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'demo.fsi', languageId: 'f#' },
+        undefined,
+        fullRegistry,
+      ),
+    ).toEqual({ languageId: 'fsharp-signature', fallbackLanguageId: 'fsharp' })
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'demo.fsi', languageId: 'fs' },
+        { fs: 'fsharp' },
+        fullRegistry,
+      ),
+    ).toEqual({ languageId: 'fsharp' })
+
+    // Explicit grammar mapping (`custom -> typescript`) on `sample.tsx` must stay `typescript`
+    // even when only `typescript` is registered (no filename override to `tsx`).
+    const tsOnlyRegistry = createTreeSitterLanguageRegistry()
+    tsOnlyRegistry.registerLanguage(
+      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'typescript')!,
+    )
+    const explicitOverrideProvider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: tsOnlyRegistry,
+      languages: { custom: 'typescript' },
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+    const tsxOverrideBuf = createEditorTextBuffer('const answer: number = 42\n')
+    const tsxOverrideAnalysis = createEditorDocumentAnalysis({
+      buffer: tsxOverrideBuf,
+      documentId: 'sample.tsx',
+    })
+    cleanups.push(() => tsxOverrideAnalysis.dispose())
+    const tsxOverrideSession = tsxOverrideAnalysis.borrowHighlighter({
+      provider: explicitOverrideProvider,
+      languageId: 'custom',
+    })!
+    cleanups.push(() => tsxOverrideSession.dispose())
+    const tsxOverrideResult = await tsxOverrideSession.refresh(tsxOverrideBuf.getTextSnapshot())
+    expect(tsxOverrideResult.tokens.toTokens().length).toBeGreaterThan(0)
+
+    // A custom resolver whose `resolveLanguageAlias` returns null for canonical IDs must still load
+    // `fsharp-signature` for `sample.fsi` through `resolveTreeSitterLanguage`.
+    const fsharpResolvedIds: string[] = []
+    const canonicalById = new Map(
+      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.map((entry) => [entry.id, entry]),
+    )
+    const nullCanonicalAliasResolver = {
+      resolveLanguageAlias: (alias: string | null | undefined) =>
+        alias === 'fs' ? 'fsharp' : null,
+      resolveTreeSitterLanguage: async (languageId: string) => {
+        fsharpResolvedIds.push(languageId)
+        const contribution = canonicalById.get(languageId)
+        return contribution ? fullRegistry.resolveTreeSitterLanguage(contribution.id) : null
+      },
+    }
+    const fsiProvider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: nullCanonicalAliasResolver,
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+    const fsiBuf = createEditorTextBuffer('module Demo\nval greet: name: string -> string\n')
+    const fsiAnalysis = createEditorDocumentAnalysis({
+      buffer: fsiBuf,
+      documentId: 'sample.fsi',
+    })
+    cleanups.push(() => fsiAnalysis.dispose())
+    const fsiSession = fsiAnalysis.borrowHighlighter({
+      provider: fsiProvider,
+      languageId: 'fsharp',
+    })!
+    cleanups.push(() => fsiSession.dispose())
+    const fsiResult = await fsiSession.refresh(fsiBuf.getTextSnapshot())
+    expect(fsiResult.tokens.toTokens().length).toBeGreaterThan(0)
+    expect(fsharpResolvedIds).toContain('fsharp-signature')
+
+    // A custom resolver implementing only exact-ID `resolveTreeSitterLanguage` (no `resolveLanguageAlias`)
+    // must still highlight default aliases (`js`, `ts`, `node`) without needing them in `languages`.
+    const asyncOnlyResolver = {
+      resolveTreeSitterLanguage: async (languageId: string) => {
+        const contribution = canonicalById.get(languageId)
+        return contribution ? fullRegistry.resolveTreeSitterLanguage(contribution.id) : null
+      },
+    }
+    const asyncOnlyProvider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: asyncOnlyResolver,
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+    for (const alias of ['js', 'node', 'ts'] as const) {
+      const buf = createEditorTextBuffer('const answer = 42\n')
+      const analysis = createEditorDocumentAnalysis({
+        buffer: buf,
+        documentId: `untitled-${alias}`,
+      })
+      cleanups.push(() => analysis.dispose())
+      const session = analysis.borrowHighlighter({
+        provider: asyncOnlyProvider,
+        languageId: alias,
+      })!
+      cleanups.push(() => session.dispose())
+      const result = await session.refresh(buf.getTextSnapshot())
+      expect(result.tokens.toTokens().length, alias).toBeGreaterThan(0)
+    }
+
+    // Shared worker with only `ocaml` registered (no `languageResolver` on the highlighter):
+    // opening `sample.mli` with languageId `ocaml` must fall back to the worker's registered `ocaml`
+    // grammar instead of returning only default foreground.
+    const sharedOwner = createTreeSitterWorkerOwner()
+    owners.push(sharedOwner)
+    const syntaxProvider = createTreeSitterSyntaxProvider({ workerOwner: sharedOwner })
+    syntaxProvider.registerLanguage(
+      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'ocaml')!,
+    )
+    const sharedHighlighter = createTreeSitterHighlighterProvider({
+      workerOwner: sharedOwner,
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+    const sharedMliBuf = createEditorTextBuffer('let greet x = x\n')
+    const sharedMliAnalysis = createEditorDocumentAnalysis({
+      buffer: sharedMliBuf,
+      documentId: 'sample.mli',
+    })
+    cleanups.push(() => sharedMliAnalysis.dispose())
+    const sharedStructural = sharedMliAnalysis.borrowStructural({
+      provider: syntaxProvider,
+      languageId: 'ocaml',
+    })!
+    cleanups.push(() => sharedStructural.dispose())
+    await sharedStructural.refresh(sharedMliBuf.getTextSnapshot())
+    const sharedHighlightSession = sharedMliAnalysis.borrowHighlighter({
+      provider: sharedHighlighter,
+      languageId: 'ocaml',
+    })!
+    cleanups.push(() => sharedHighlightSession.dispose())
+    const sharedHighlightResult = await sharedHighlightSession.refresh(
+      sharedMliBuf.getTextSnapshot(),
+    )
+    const sharedDefaultFg = sharedHighlightResult.theme?.foregroundColor?.toUpperCase()
+    const letToken = sharedHighlightResult.tokens
+      .toTokens()
+      .find((token) => token.start <= 0 && token.end >= 3)
+    expect(letToken?.style.color).toBeDefined()
+    expect(letToken?.style.color?.toUpperCase()).not.toBe(sharedDefaultFg)
   })
 })

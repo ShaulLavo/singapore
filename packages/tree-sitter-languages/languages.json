@@ -541,6 +541,672 @@
         "detection": "none",
         "folds": "none"
       }
+    },
+    {
+      "id": "bibtex",
+      "extensions": [".bib"],
+      "filenames": [],
+      "aliases": ["bib"],
+      "wasm": "./grammars/tree-sitter-bibtex.wasm",
+      "queries": {
+        "highlights": ["./queries/bibtex-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "bibtex",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "clojure",
+      "extensions": [".clj", ".cljc", ".cljs", ".edn"],
+      "filenames": [],
+      "aliases": ["clj"],
+      "wasm": "./grammars/tree-sitter-clojure.wasm",
+      "queries": {
+        "highlights": ["./queries/clojure-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "clojure",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "dart",
+      "extensions": [".dart"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "./grammars/tree-sitter-dart.wasm",
+      "queries": {
+        "highlights": ["./queries/dart-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "dart",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "diff",
+      "extensions": [".diff", ".patch"],
+      "filenames": [],
+      "aliases": ["patch"],
+      "wasm": "./grammars/tree-sitter-diff.wasm",
+      "queries": {
+        "highlights": ["./queries/diff-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "diff",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "dockerfile",
+      "extensions": [".dockerfile"],
+      "filenames": ["Dockerfile", "dockerfile"],
+      "aliases": ["docker"],
+      "wasm": "./grammars/tree-sitter-dockerfile.wasm",
+      "queries": {
+        "highlights": ["./queries/dockerfile-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "dockerfile",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "elixir",
+      "extensions": [".ex", ".exs"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "tree-sitter-elixir/tree-sitter-elixir.wasm",
+      "queries": {
+        "highlights": ["tree-sitter-elixir/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-elixir",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "fsharp",
+      "extensions": [".fs", ".fsscript", ".fsx"],
+      "filenames": [],
+      "aliases": ["f#", "fs"],
+      "wasm": "tree-sitter-fsharp/tree-sitter-fsharp.wasm",
+      "queries": {
+        "highlights": ["tree-sitter-fsharp/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-fsharp",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "fsharp-signature",
+      "extensions": [".fsi"],
+      "filenames": [],
+      "aliases": ["fsi"],
+      "wasm": "tree-sitter-fsharp/tree-sitter-fsharp_signature.wasm",
+      "queries": {
+        "highlights": ["tree-sitter-fsharp/fsharp_signature/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-fsharp",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "gleam",
+      "extensions": [".gleam"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "./grammars/tree-sitter-gleam.wasm",
+      "queries": {
+        "highlights": ["./queries/gleam-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "gleam",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "graphql",
+      "extensions": [".gql", ".graphql"],
+      "filenames": [],
+      "aliases": ["gql"],
+      "wasm": "./grammars/tree-sitter-graphql.wasm",
+      "queries": {
+        "highlights": ["./queries/graphql-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "graphql",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "haskell",
+      "extensions": [".hs", ".lhs"],
+      "filenames": [],
+      "aliases": ["hs"],
+      "wasm": "tree-sitter-haskell/tree-sitter-haskell.wasm",
+      "queries": {
+        "highlights": ["tree-sitter-haskell/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-haskell",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "ini",
+      "extensions": [".cfg", ".ini"],
+      "filenames": [],
+      "aliases": ["properties"],
+      "wasm": "./grammars/tree-sitter-ini.wasm",
+      "queries": {
+        "highlights": ["./queries/ini-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "ini",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "jsonc",
+      "extensions": [".jsonc", ".json5"],
+      "filenames": ["bun.lock"],
+      "aliases": ["json5"],
+      "wasm": "./grammars/tree-sitter-jsonc.wasm",
+      "queries": {
+        "highlights": ["./queries/jsonc-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "jsonc",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "julia",
+      "extensions": [".jl"],
+      "filenames": [],
+      "aliases": ["jl"],
+      "wasm": "tree-sitter-julia/tree-sitter-julia.wasm",
+      "queries": {
+        "highlights": ["./queries/julia-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-julia",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "kotlin",
+      "extensions": [".kt", ".kts"],
+      "filenames": [],
+      "aliases": ["kt", "kts"],
+      "wasm": "@tree-sitter-grammars/tree-sitter-kotlin/tree-sitter-kotlin.wasm",
+      "queries": {
+        "highlights": ["./queries/kotlin-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "@tree-sitter-grammars/tree-sitter-kotlin",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "latex",
+      "extensions": [".tex"],
+      "filenames": [],
+      "aliases": ["tex"],
+      "wasm": "./grammars/tree-sitter-latex.wasm",
+      "queries": {
+        "highlights": ["./queries/latex-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "latex",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "makefile",
+      "extensions": [".mk"],
+      "filenames": ["Makefile", "makefile", "GNUmakefile"],
+      "aliases": ["make"],
+      "wasm": "tree-sitter-make/tree-sitter-make.wasm",
+      "queries": {
+        "highlights": ["tree-sitter-make/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-make",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "nix",
+      "extensions": [".nix"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "./grammars/tree-sitter-nix.wasm",
+      "queries": {
+        "highlights": ["./queries/nix-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "nix",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "objective-c",
+      "extensions": [".m", ".objc"],
+      "filenames": [],
+      "aliases": ["objc"],
+      "wasm": "tree-sitter-objc/tree-sitter-objc.wasm",
+      "queries": {
+        "highlights": [
+          "tree-sitter-c/queries/highlights.scm",
+          "./queries/objective-c-highlights.scm"
+        ],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-objc",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "objective-cpp",
+      "extensions": [".mm", ".objcpp"],
+      "filenames": [],
+      "aliases": ["objcpp"],
+      "wasm": "./grammars/tree-sitter-objective-cpp.wasm",
+      "queries": {
+        "highlights": [
+          "tree-sitter-c/queries/highlights.scm",
+          "./queries/objective-cpp-highlights.scm"
+        ],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "objective-cpp",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "ocaml",
+      "extensions": [".ml"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "tree-sitter-ocaml/tree-sitter-ocaml.wasm",
+      "queries": {
+        "highlights": ["tree-sitter-ocaml/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-ocaml",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "ocaml-interface",
+      "extensions": [".mli"],
+      "filenames": [],
+      "aliases": ["mli"],
+      "wasm": "tree-sitter-ocaml/tree-sitter-ocaml_interface.wasm",
+      "queries": {
+        "highlights": ["./queries/ocaml-interface-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-ocaml",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "powershell",
+      "extensions": [".ps1", ".psm1", ".psd1"],
+      "filenames": [],
+      "aliases": ["ps", "ps1", "pwsh"],
+      "wasm": "tree-sitter-powershell/tree-sitter-powershell.wasm",
+      "queries": {
+        "highlights": ["tree-sitter-powershell/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-powershell",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "prisma",
+      "extensions": [".prisma"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "./grammars/tree-sitter-prisma.wasm",
+      "queries": {
+        "highlights": ["./queries/prisma-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "prisma",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "r",
+      "extensions": [".r", ".R"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "@davisvaughan/tree-sitter-r/tree-sitter-r.wasm",
+      "queries": {
+        "highlights": ["@davisvaughan/tree-sitter-r/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "@davisvaughan/tree-sitter-r",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "ruby",
+      "extensions": [".gemspec", ".rake", ".rb", ".ru"],
+      "filenames": ["Gemfile", "Rakefile"],
+      "aliases": ["rb"],
+      "wasm": "tree-sitter-ruby/tree-sitter-ruby.wasm",
+      "queries": {
+        "highlights": ["./queries/ruby-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-ruby",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "scala",
+      "extensions": [".scala", ".sbt"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "tree-sitter-scala/tree-sitter-scala.wasm",
+      "queries": {
+        "highlights": ["tree-sitter-scala/queries/highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "tree-sitter-scala",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "swift",
+      "extensions": [".swift"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "./grammars/tree-sitter-swift.wasm",
+      "queries": {
+        "highlights": ["./queries/swift-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "swift",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "terraform",
+      "extensions": [".tf", ".tfvars", ".hcl"],
+      "filenames": [],
+      "aliases": ["hcl", "tf", "tfvars"],
+      "wasm": "@tree-sitter-grammars/tree-sitter-hcl/tree-sitter-terraform.wasm",
+      "queries": {
+        "highlights": ["./queries/terraform-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "@tree-sitter-grammars/tree-sitter-hcl",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "typst",
+      "extensions": [".typ", ".typc"],
+      "filenames": [],
+      "aliases": ["typ"],
+      "wasm": "./grammars/tree-sitter-typst.wasm",
+      "queries": {
+        "highlights": ["./queries/typst-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "typst",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "vue",
+      "extensions": [".vue"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "./grammars/tree-sitter-vue.wasm",
+      "queries": {
+        "highlights": ["./queries/vue-highlights.scm"],
+        "folds": [],
+        "injections": ["./queries/vue-injections.scm"]
+      },
+      "injectionDependencies": ["javascript", "typescript", "tsx", "css"],
+      "source": "vue",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "partial",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "xml",
+      "extensions": [".xml", ".svg", ".xhtml"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "./grammars/tree-sitter-xml.wasm",
+      "queries": {
+        "highlights": ["./queries/xml-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "xml",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
+      "id": "zig",
+      "extensions": [".zig", ".zon"],
+      "filenames": [],
+      "aliases": ["zon"],
+      "wasm": "@tree-sitter-grammars/tree-sitter-zig/tree-sitter-zig.wasm",
+      "queries": {
+        "highlights": ["./queries/zig-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "@tree-sitter-grammars/tree-sitter-zig",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
     }
   ],
   "sources": {
@@ -805,11 +1471,328 @@
       "queryRevision": "b2ac15e27fce703d2f37a79ccd94a5c0cbe9720b",
       "integrity": "sha512-Xf3KU+LOfCS6djfIzEHdVlq4ITinLNfVy7LkWqFr0R4ZG1SGV2u/HS4ct+TNwuLTPfU9EA/tQZnbJ/KLtgljgQ==",
       "tarball": "https://registry.npmjs.org/tree-sitter-regex/-/tree-sitter-regex-0.25.0.tgz"
+    },
+    "@davisvaughan/tree-sitter-r": {
+      "package": "@davisvaughan/tree-sitter-r",
+      "version": "1.3.0",
+      "repository": {
+        "url": "git+https://github.com/r-lib/tree-sitter-r.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "346d3707b8c9301f1051e8f6e32666e67529f7d2",
+      "queryRevision": "346d3707b8c9301f1051e8f6e32666e67529f7d2",
+      "integrity": "sha512-IwQyWDNgWtTguaEaxKLOD4wuAfbbfpRdVIpMrEvErTQl6VaPGWwCDEJ3O3RpjwDG6pCDmiOQj88xnwb5j/M9fA==",
+      "tarball": "https://registry.npmjs.org/@davisvaughan/tree-sitter-r/-/tree-sitter-r-1.3.0.tgz"
+    },
+    "@tree-sitter-grammars/tree-sitter-hcl": {
+      "package": "@tree-sitter-grammars/tree-sitter-hcl",
+      "version": "1.2.0",
+      "repository": {
+        "url": "git+https://github.com/tree-sitter-grammars/tree-sitter-hcl.git",
+        "type": "git"
+      },
+      "license": "Apache-2.0",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "fad991865fee927dd1de5e172fb3f08ac674d914",
+      "queryRevision": "fad991865fee927dd1de5e172fb3f08ac674d914",
+      "integrity": "sha512-2bVnOojkkdMLevp0G4v3ksbNoOQFc/Pt9GAdWX4i3aykVyI+CkktE1hsF/XAeUQFjwgGrVZnEyeCll5oD7Ibfg==",
+      "tarball": "https://registry.npmjs.org/@tree-sitter-grammars/tree-sitter-hcl/-/tree-sitter-hcl-1.2.0.tgz"
+    },
+    "@tree-sitter-grammars/tree-sitter-kotlin": {
+      "package": "@tree-sitter-grammars/tree-sitter-kotlin",
+      "version": "1.1.0",
+      "repository": {
+        "url": "git+https://github.com/tree-sitter-grammars/tree-sitter-kotlin.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "77dd60ea0a9003ce062c9728a513ffe1aaff8c82",
+      "queryRevision": "77dd60ea0a9003ce062c9728a513ffe1aaff8c82",
+      "integrity": "sha512-vlVXaxEE8t2kpJgfZpa8XVvxcnKw9AYtRTgy7KWjsDmAsadk06RxAT80IXOgGQnmM9i/orQn1nD84gPNUHu6DQ==",
+      "tarball": "https://registry.npmjs.org/@tree-sitter-grammars/tree-sitter-kotlin/-/tree-sitter-kotlin-1.1.0.tgz"
+    },
+    "@tree-sitter-grammars/tree-sitter-zig": {
+      "package": "@tree-sitter-grammars/tree-sitter-zig",
+      "version": "1.1.2",
+      "repository": {
+        "url": "git+https://github.com/tree-sitter-grammars/tree-sitter-zig.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "b670c8df85a1568f498aa5c8cae42f51a90473c0",
+      "queryRevision": "b670c8df85a1568f498aa5c8cae42f51a90473c0",
+      "integrity": "sha512-J0L31HZ2isy3F5zb2g5QWQOv2r/pbruQNL9ADhuQv2pn5BQOzxt80WcEJaYXBeuJ8GHxVT42slpCna8k1c8LOw==",
+      "tarball": "https://registry.npmjs.org/@tree-sitter-grammars/tree-sitter-zig/-/tree-sitter-zig-1.1.2.tgz"
+    },
+    "tree-sitter-elixir": {
+      "package": "tree-sitter-elixir",
+      "version": "0.3.5",
+      "repository": {
+        "url": "git+https://github.com/elixir-lang/tree-sitter-elixir.git",
+        "type": "git"
+      },
+      "license": "Apache-2.0",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "e2d9e6e0e76b0c436fa48a0b8c32a031d0cbdf49",
+      "queryRevision": "e2d9e6e0e76b0c436fa48a0b8c32a031d0cbdf49",
+      "integrity": "sha512-xozQMvYK0aSolcQZAx2d84Xe/YMWFuRPYFlLVxO01bM2GITh5jyiIp0TqPCQa8754UzRAI7A83hZmfiYub5TZQ==",
+      "tarball": "https://registry.npmjs.org/tree-sitter-elixir/-/tree-sitter-elixir-0.3.5.tgz"
+    },
+    "tree-sitter-fsharp": {
+      "package": "tree-sitter-fsharp",
+      "version": "0.3.13",
+      "repository": {
+        "url": "git+https://github.com/ionide/tree-sitter-fsharp.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "12ed86cfef3ed8c7106a6e599dafe5de911d01b3",
+      "queryRevision": "12ed86cfef3ed8c7106a6e599dafe5de911d01b3",
+      "integrity": "sha512-7vE64bv6a5JrUAiUuioju3GruePM1Yy2NRumrG5BRecNTVZV8hX+istxHDneyyGBqqrD+dbJg4IoxZS+NXBkWA==",
+      "tarball": "https://registry.npmjs.org/tree-sitter-fsharp/-/tree-sitter-fsharp-0.3.13.tgz"
+    },
+    "tree-sitter-haskell": {
+      "package": "tree-sitter-haskell",
+      "version": "0.23.1",
+      "repository": {
+        "url": "git+https://github.com/tree-sitter/tree-sitter-haskell.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "c30d812bc90827f1a54106a25bc9a6307f5cdcec",
+      "queryRevision": "c30d812bc90827f1a54106a25bc9a6307f5cdcec",
+      "integrity": "sha512-qG4CYhejveu9DLMLEGBz/n9/TTeGSFLC6wniwOgG6m8/v7Dng8qR0ob0EVG7+XH+9WiOxohpGA23EhceWuxY4w==",
+      "tarball": "https://registry.npmjs.org/tree-sitter-haskell/-/tree-sitter-haskell-0.23.1.tgz"
+    },
+    "tree-sitter-julia": {
+      "package": "tree-sitter-julia",
+      "version": "0.23.1",
+      "repository": {
+        "url": "git+https://github.com/tree-sitter/tree-sitter-julia.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "a8e1262997d5a45520a06cbe1b86c0737d507054",
+      "queryRevision": "a8e1262997d5a45520a06cbe1b86c0737d507054",
+      "integrity": "sha512-3vShY0GIu8ajR6hXzE0pyUk6kkfg4pGx3Bfzm6lGmR9aC3fe+LgoBMlaFJ7JY+t0fNFccc77J8HVP67ukuDMxQ==",
+      "tarball": "https://registry.npmjs.org/tree-sitter-julia/-/tree-sitter-julia-0.23.1.tgz"
+    },
+    "tree-sitter-make": {
+      "package": "tree-sitter-make",
+      "version": "1.1.1",
+      "repository": {
+        "url": "git+https://github.com/tree-sitter-grammars/tree-sitter-make.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d",
+      "queryRevision": "5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d",
+      "integrity": "sha512-szHESi1wObt07uM5a5mwkMjbLHOcgiS5G2YQjU8O+Tfv9RylQBA0umV25lf6gSOefwTsPBnTJGn4SFFdHAVwMg==",
+      "tarball": "https://registry.npmjs.org/tree-sitter-make/-/tree-sitter-make-1.1.1.tgz"
+    },
+    "tree-sitter-objc": {
+      "package": "tree-sitter-objc",
+      "version": "3.0.2",
+      "repository": {
+        "url": "git+https://github.com/tree-sitter-grammars/tree-sitter-objc.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "18802acf31d0b5c1c1d50bdbc9eb0e1636cab9ed",
+      "queryRevision": "18802acf31d0b5c1c1d50bdbc9eb0e1636cab9ed",
+      "integrity": "sha512-Hs0ohmx1u5M+0K7efoW+dv/corhBsfjftfIYLtp7dSGeJ+Zj4c33tDIboBYLs6qijRlz6wtHFxa0YX+FibLulA==",
+      "tarball": "https://registry.npmjs.org/tree-sitter-objc/-/tree-sitter-objc-3.0.2.tgz"
+    },
+    "tree-sitter-ocaml": {
+      "package": "tree-sitter-ocaml",
+      "version": "0.24.2",
+      "repository": {
+        "url": "git+https://github.com/tree-sitter/tree-sitter-ocaml.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "0cc270ff90ca09c29d0f2f9dec69ddfef55a3eff",
+      "queryRevision": "0cc270ff90ca09c29d0f2f9dec69ddfef55a3eff",
+      "integrity": "sha512-H0RAeCepIyXyTPCQra6yMd7Bn5ZBYkIaddzdLNwVZpM9mCe2e8av+3O6Ojl7Z8YHrV/kYsfHvI2y+Hh7qzcYQQ==",
+      "tarball": "https://registry.npmjs.org/tree-sitter-ocaml/-/tree-sitter-ocaml-0.24.2.tgz"
+    },
+    "tree-sitter-powershell": {
+      "package": "tree-sitter-powershell",
+      "version": "0.26.6",
+      "repository": {
+        "url": "git+https://github.com/airbus-cert/tree-sitter-powershell.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "65ea6919e816a7ac142acec7ee72757f89db8439",
+      "queryRevision": "65ea6919e816a7ac142acec7ee72757f89db8439",
+      "integrity": "sha512-cIM7ltrLqaeCH+yqWQmtDoWASLQqLaDjK8JgZBCACN9qh1o6Blw06pG6ONlyoAWZYGy4Xu2T7PB/il1ZWy2gaQ==",
+      "tarball": "https://registry.npmjs.org/tree-sitter-powershell/-/tree-sitter-powershell-0.26.6.tgz"
+    },
+    "tree-sitter-ruby": {
+      "package": "tree-sitter-ruby",
+      "version": "0.23.1",
+      "repository": {
+        "url": "git+https://github.com/tree-sitter/tree-sitter-ruby.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "71bd32fb7607035768799732addba884a37a6210",
+      "queryRevision": "71bd32fb7607035768799732addba884a37a6210",
+      "integrity": "sha512-d9/RXgWjR6HanN7wTYhS5bpBQLz1VkH048Vm3CodPGyJVnamXMGb8oEhDypVCBq4QnHui9sTXuJBBP3WtCw5RA==",
+      "tarball": "https://registry.npmjs.org/tree-sitter-ruby/-/tree-sitter-ruby-0.23.1.tgz"
+    },
+    "tree-sitter-scala": {
+      "package": "tree-sitter-scala",
+      "version": "0.24.0",
+      "repository": {
+        "url": "git+https://github.com/tree-sitter/tree-sitter-scala.git",
+        "type": "git"
+      },
+      "license": "MIT",
+      "compiler": "upstream artifact; compiler not recorded",
+      "revision": "2d55e74b0485fe05058ffe5e8155506c9710c767",
+      "queryRevision": "2d55e74b0485fe05058ffe5e8155506c9710c767",
+      "integrity": "sha512-vkMuAUrBZ1zZz2XcGDQk18Kz73JkpgaeXzbNVobPke0G35sd9jH32aUxG6OLRKM7et0TbsfqkWf4DeJoGk4K1g==",
+      "tarball": "https://registry.npmjs.org/tree-sitter-scala/-/tree-sitter-scala-0.24.0.tgz"
+    },
+    "bibtex": {
+      "repository": "https://github.com/latex-lsp/tree-sitter-bibtex",
+      "revision": "8d04ed27b3bc7929f14b7df9236797dab9f3fa66",
+      "queryRevision": "8d04ed27b3bc7929f14b7df9236797dab9f3fa66",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "clojure": {
+      "repository": "https://github.com/sogaiu/tree-sitter-clojure",
+      "revision": "56a4c9de7940d18bad086cce0815544e0ac2b7f6",
+      "queryRevision": "56a4c9de7940d18bad086cce0815544e0ac2b7f6",
+      "license": "CC0-1.0",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "dart": {
+      "repository": "https://github.com/UserNobody14/tree-sitter-dart",
+      "revision": "0038280b774b65c1b89ba7fec50624d8baed9fe1",
+      "queryRevision": "0038280b774b65c1b89ba7fec50624d8baed9fe1",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "diff": {
+      "repository": "https://github.com/the-mikedavis/tree-sitter-diff",
+      "revision": "ada384ac7bfc1307f32de474620120add29998fb",
+      "queryRevision": "ada384ac7bfc1307f32de474620120add29998fb",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "dockerfile": {
+      "repository": "https://github.com/camdencheek/tree-sitter-dockerfile",
+      "revision": "971acdd908568b4531b0ba28a445bf0bb720aba5",
+      "queryRevision": "971acdd908568b4531b0ba28a445bf0bb720aba5",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "gleam": {
+      "repository": "https://github.com/gleam-lang/tree-sitter-gleam",
+      "revision": "fa6d0d94804f1b342e175865a3dbeb316ee5115e",
+      "queryRevision": "fa6d0d94804f1b342e175865a3dbeb316ee5115e",
+      "license": "Apache-2.0",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "graphql": {
+      "repository": "https://github.com/bkegley/tree-sitter-graphql",
+      "revision": "5e66e961eee421786bdda8495ed1db045e06b5fe",
+      "queryRevision": "5e66e961eee421786bdda8495ed1db045e06b5fe",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "ini": {
+      "repository": "https://github.com/justinmk/tree-sitter-ini",
+      "revision": "e4018b5176132b4f3c5d6e61cea383f42288d0f5",
+      "queryRevision": "e4018b5176132b4f3c5d6e61cea383f42288d0f5",
+      "license": "Apache-2.0",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "jsonc": {
+      "repository": "https://github.com/Joakker/tree-sitter-json5",
+      "revision": "248b8564567087d7866be76569b182f6dd7e14e9",
+      "queryRevision": "248b8564567087d7866be76569b182f6dd7e14e9",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "latex": {
+      "repository": "https://github.com/latex-lsp/tree-sitter-latex",
+      "revision": "fa8df448fc2c0192a8c2f8cfc97de53cb2b4ecb9",
+      "queryRevision": "fa8df448fc2c0192a8c2f8cfc97de53cb2b4ecb9",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "nix": {
+      "repository": "https://github.com/nix-community/tree-sitter-nix",
+      "revision": "1633dacf24b23a966b5d136120360cf0c74bf895",
+      "queryRevision": "1633dacf24b23a966b5d136120360cf0c74bf895",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "objective-cpp": {
+      "repository": "https://github.com/panicinc/tree-sitter-objcpp",
+      "revision": "af4901aa56d459b33487c307f4951068a2365b1e",
+      "queryRevision": "af4901aa56d459b33487c307f4951068a2365b1e",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "prisma": {
+      "repository": "https://github.com/victorhqc/tree-sitter-prisma",
+      "revision": "3556b2c1f20ec9ac91e92d32c43d9d2a0ca3cc49",
+      "queryRevision": "3556b2c1f20ec9ac91e92d32c43d9d2a0ca3cc49",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "swift": {
+      "repository": "https://github.com/alex-pinkus/tree-sitter-swift",
+      "revision": "a8bf5cf40bf3ff4588ebbfe40b71c7df5754681f",
+      "queryRevision": "a8bf5cf40bf3ff4588ebbfe40b71c7df5754681f",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "typst": {
+      "repository": "https://github.com/uben0/tree-sitter-typst",
+      "revision": "46cf4ded12ee974a70bf8457263b67ad7ee0379d",
+      "queryRevision": "46cf4ded12ee974a70bf8457263b67ad7ee0379d",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "vue": {
+      "repository": "https://github.com/tree-sitter-grammars/tree-sitter-vue",
+      "revision": "ce8011a414fdf8091f4e4071752efc376f4afb08",
+      "queryRevision": "ce8011a414fdf8091f4e4071752efc376f4afb08",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "xml": {
+      "repository": "https://github.com/tree-sitter-grammars/tree-sitter-xml",
+      "revision": "5000ae8f22d11fbe93939b05c1e37cf21117162d",
+      "queryRevision": "5000ae8f22d11fbe93939b05c1e37cf21117162d",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
     }
   },
   "captureMappings": {
     "escape": "string.escape",
     "boolean": "constant.builtin",
+    "character": "constant.character",
+    "float": "number.float",
     "label": "property",
     "delimiter": "punctuation.delimiter",
     "module": "namespace",
@@ -818,10 +1801,48 @@
     "method.call": "function.method",
     "field": "property",
     "parameter": "variable.parameter",
+    "parameter.builtin": "variable.builtin",
+    "identifier.constant": "constant",
+    "identifier.parameter": "variable.parameter",
     "conditional": "keyword.control",
     "repeat": "keyword.control",
+    "include": "keyword.import",
+    "exception": "keyword.control.exception",
     "preproc": "keyword",
     "error": "tag.error",
+    "warning": "tag.error",
+    "array": "variable",
+    "assignvalue": "variable",
+    "clean": "none",
+    "spell": "none",
+    "nospell": "none",
+    "markup": "text.literal",
+    "markup.heading": "text.title",
+    "markup.heading.1": "text.title",
+    "markup.heading.2": "text.title",
+    "markup.heading.3": "text.title",
+    "markup.heading.4": "text.title",
+    "markup.heading.5": "text.title",
+    "markup.heading.6": "text.title",
+    "markup.heading.marker": "text.title",
+    "markup.bold": "text.strong",
+    "markup.strong": "text.strong",
+    "markup.italic": "text.emphasis",
+    "markup.strikethrough": "text.literal",
+    "markup.underline": "text.reference",
+    "markup.raw": "text.literal",
+    "markup.raw.block": "text.literal",
+    "markup.raw.inline": "text.literal",
+    "markup.link": "text.reference",
+    "markup.link.label": "text.reference",
+    "markup.link.url": "text.uri",
+    "markup.link.uri": "text.uri",
+    "markup.list": "punctuation.special",
+    "markup.quote": "comment",
+    "markup.math": "string.special",
+    "text.danger": "tag.error",
+    "text.warning": "attribute",
+    "text.note": "comment",
     "text.strike": "text.literal",
     "text.underline": "text.reference",
     "storageclass": "keyword.storage",

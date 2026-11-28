@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest'
 
-import { createHighlightingService, highlightingGrammar, HighlightingError } from '../src/index'
+import { treeSitterHighlightLanguageForDocument } from '@singapore-editor/tree-sitter'
+import {
+  createHighlightingService,
+  HIGHLIGHTING_DOCUMENT_LANGUAGES,
+  highlightingGrammar,
+  HighlightingError,
+} from '../src/index'
 
 describe('highlighting service without a worker', () => {
   test('reports an unavailable worker instead of tokenizing on the main thread', async () => {
@@ -125,6 +131,36 @@ describe('highlightingGrammar', () => {
     expect(highlightingGrammar('rs')).toBe('rust')
     expect(highlightingGrammar('py')).toBe('python')
     expect(highlightingGrammar('no-such-language')).toBeNull()
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'untitled', languageId: 'js' },
+        HIGHLIGHTING_DOCUMENT_LANGUAGES,
+      )?.languageId,
+    ).toBe('javascript')
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'untitled', languageId: 'node' },
+        HIGHLIGHTING_DOCUMENT_LANGUAGES,
+      )?.languageId,
+    ).toBe('javascript')
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'untitled', languageId: 'ts' },
+        HIGHLIGHTING_DOCUMENT_LANGUAGES,
+      )?.languageId,
+    ).toBe('typescript')
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'demo.fsi', languageId: 'fs' },
+        HIGHLIGHTING_DOCUMENT_LANGUAGES,
+      ),
+    ).toEqual({ languageId: 'fsharp-signature', fallbackLanguageId: 'fsharp' })
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'demo.mli', languageId: 'ocaml' },
+        HIGHLIGHTING_DOCUMENT_LANGUAGES,
+      ),
+    ).toEqual({ languageId: 'ocaml-interface', fallbackLanguageId: 'ocaml' })
   })
 })
 

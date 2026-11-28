@@ -160,7 +160,7 @@ const formatMarkdown = (diff: ReturnType<typeof buildCoverageDiff>): string => {
     '',
     '| Surface | Before (Shiki default) | After (Tree-sitter default) | Delta / Notes |',
     '| --- | ---: | ---: | --- |',
-    `| Singapore canonical language IDs | ${s.beforeShikiCanonicalIds} | ${s.afterCoveredShikiCanonicalIds} (+${s.afterTreeSitterGrammars - s.afterCoveredShikiCanonicalIds} internal: jsdoc, regex) | ${s.afterDroppedShikiCanonicalIds} Shiki-only IDs moved to optional \`@singapore-editor/shiki\` |`,
+    `| Singapore canonical language IDs | ${s.beforeShikiCanonicalIds} | ${s.afterCoveredShikiCanonicalIds} (${s.afterTreeSitterGrammars} bundled grammars, including jsdoc & regex) | ${s.afterDroppedShikiCanonicalIds} Shiki-only IDs moved to optional \`@singapore-editor/shiki\` |`,
     `| Singapore total accepted identifiers (IDs + aliases) | ${s.beforeShikiTotalIdentifiers} | ${s.afterCoveredShikiIdentifiers} | ${s.afterDroppedShikiIdentifiers} Shiki-only identifiers moved to optional \`@singapore-editor/shiki\` |`,
     `| Wave 1 native C scope-compat packs | 0 | ${s.afterWave1NativePacks} | \`json\`, \`javascript\`, \`jsx\`, \`typescript\`, \`tsx\`, \`css\`, \`html\`, \`shellscript\`, \`rust\`, \`python\`, \`go\`, \`yaml\`, \`toml\` |`,
     `| Fregat file-map language IDs | ${s.fregatTotalIds} | ${s.fregatCoveredTotal} (${s.fregatCoveredWave1} Wave 1 + ${s.fregatCoveredFallback} Zed-plus fallback) | **${s.fregatDropped} Fregat IDs** not in Tree-sitter catalog (opt-in \`@singapore-editor/shiki\` preserves all ${s.fregatTotalIds}) |`,

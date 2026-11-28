@@ -25,6 +25,39 @@ import { sqlContribution } from './languages/sql.generated'
 import { mdxContribution } from './languages/mdx.generated'
 import { jsdocContribution } from './languages/jsdoc.generated'
 import { regexContribution } from './languages/regex.generated'
+import { bibtexContribution } from './languages/bibtex.generated'
+import { clojureContribution } from './languages/clojure.generated'
+import { dartContribution } from './languages/dart.generated'
+import { diffContribution } from './languages/diff.generated'
+import { dockerfileContribution } from './languages/dockerfile.generated'
+import { elixirContribution } from './languages/elixir.generated'
+import { fsharpContribution } from './languages/fsharp.generated'
+import { fsharp_signatureContribution } from './languages/fsharp-signature.generated'
+import { gleamContribution } from './languages/gleam.generated'
+import { graphqlContribution } from './languages/graphql.generated'
+import { haskellContribution } from './languages/haskell.generated'
+import { iniContribution } from './languages/ini.generated'
+import { jsoncContribution } from './languages/jsonc.generated'
+import { juliaContribution } from './languages/julia.generated'
+import { kotlinContribution } from './languages/kotlin.generated'
+import { latexContribution } from './languages/latex.generated'
+import { makefileContribution } from './languages/makefile.generated'
+import { nixContribution } from './languages/nix.generated'
+import { objective_cContribution } from './languages/objective-c.generated'
+import { objective_cppContribution } from './languages/objective-cpp.generated'
+import { ocamlContribution } from './languages/ocaml.generated'
+import { ocaml_interfaceContribution } from './languages/ocaml-interface.generated'
+import { powershellContribution } from './languages/powershell.generated'
+import { prismaContribution } from './languages/prisma.generated'
+import { rContribution } from './languages/r.generated'
+import { rubyContribution } from './languages/ruby.generated'
+import { scalaContribution } from './languages/scala.generated'
+import { swiftContribution } from './languages/swift.generated'
+import { terraformContribution } from './languages/terraform.generated'
+import { typstContribution } from './languages/typst.generated'
+import { vueContribution } from './languages/vue.generated'
+import { xmlContribution } from './languages/xml.generated'
+import { zigContribution } from './languages/zig.generated'
 export const TREE_SITTER_LANGUAGE_CONTRIBUTIONS: readonly TreeSitterLanguageContribution[] = [
   javascriptContribution,
   typescriptContribution,
@@ -51,4 +84,37 @@ export const TREE_SITTER_LANGUAGE_CONTRIBUTIONS: readonly TreeSitterLanguageCont
   mdxContribution,
   jsdocContribution,
   regexContribution,
+  bibtexContribution,
+  clojureContribution,
+  dartContribution,
+  diffContribution,
+  dockerfileContribution,
+  elixirContribution,
+  fsharpContribution,
+  fsharp_signatureContribution,
+  gleamContribution,
+  graphqlContribution,
+  haskellContribution,
+  iniContribution,
+  jsoncContribution,
+  juliaContribution,
+  kotlinContribution,
+  latexContribution,
+  makefileContribution,
+  nixContribution,
+  objective_cContribution,
+  objective_cppContribution,
+  ocamlContribution,
+  ocaml_interfaceContribution,
+  powershellContribution,
+  prismaContribution,
+  rContribution,
+  rubyContribution,
+  scalaContribution,
+  swiftContribution,
+  terraformContribution,
+  typstContribution,
+  vueContribution,
+  xmlContribution,
+  zigContribution,
 ]

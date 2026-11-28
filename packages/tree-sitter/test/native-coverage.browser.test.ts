@@ -10,10 +10,13 @@ import { expect, it } from 'vitest'
 import { styleForTreeSitterCapture, type EditorSyntaxResult } from '@singapore-editor/core/syntax'
 import {
   createDocumentSession,
+  createEditorTextBuffer,
   createPieceTableSnapshot,
   createDocumentTextSnapshot,
   createStringTextSnapshot,
 } from '@singapore-editor/core/document'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import { createTreeSitterSyntaxProvider, createTreeSitterWorkerOwner } from '../src/index'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { TreeSitterSyntaxSession } from '../src/session'
@@ -390,6 +393,7 @@ browserTest.each(NATIVE_FIXTURES)(
       const injected: Readonly<Record<string, readonly string[]>> = {
         astro: ['typescript'],
         svelte: ['typescript', 'css'],
+        vue: ['typescript', 'css'],
       }
       expect(new Set(loads)).toEqual(new Set([fixture.id].concat(injected[fixture.id] ?? [])))
       fresh.dispose()
@@ -599,3 +603,147 @@ browserTest('reports unsupported style preprocessors without treating them as CS
 function tokenValues(result: EditorSyntaxResult) {
   return 'toTokens' in result.tokens ? result.tokens.toTokens() : result.tokens
 }
+
+browserTest.each([
+  {
+    documentId: 'demo.mli',
+    languageId: 'ocaml',
+    expectedGrammar: 'ocaml-interface',
+    text: 'val greet : string -> string\n',
+  },
+  {
+    documentId: 'demo.fsi',
+    languageId: 'fsharp',
+    expectedGrammar: 'fsharp-signature',
+    text: 'module Demo\nval greet: name: string -> string\n',
+  },
+  {
+    documentId: 'alias.fsi',
+    languageId: 'fs',
+    expectedGrammar: 'fsharp-signature',
+    text: 'module Demo\nval greet: name: string -> string\n',
+  },
+] as const)(
+  'routes $documentId through $expectedGrammar on the built-in syntax provider',
+  async ({ documentId, languageId, expectedGrammar, text }) => {
+    const owner = createTreeSitterWorkerOwner()
+    const loads: string[] = []
+    const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+    for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS) {
+      provider.registerLanguage({
+        ...contribution,
+        async load() {
+          loads.push(contribution.id)
+          return contribution.load!()
+        },
+      })
+    }
+    const buffer = createEditorTextBuffer(text)
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId })
+    const lease = analysis.borrowStructural({ provider, languageId, includeHighlights: true })!
+    try {
+      const result = await lease.refresh(buffer.getTextSnapshot())
+      expect(result.degraded).toBeNull()
+      expect(result.errors).toEqual([])
+      expect(loads).toEqual([expectedGrammar])
+      expect(result.captures.some((capture) => capture.captureName === 'keyword')).toBe(true)
+    } finally {
+      lease.dispose()
+      analysis.dispose()
+      owner.dispose()
+    }
+  },
+)
+
+browserTest(
+  'routes .mli through a custom signature grammar registered via alias on the built-in syntax provider',
+  async () => {
+    const owner = createTreeSitterWorkerOwner()
+    const loads: string[] = []
+    const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+    const ocaml = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'ocaml')!
+    const ocamlInterface = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
+      (entry) => entry.id === 'ocaml-interface',
+    )!
+    provider.registerLanguage({
+      ...ocaml,
+      async load() {
+        loads.push(ocaml.id)
+        return ocaml.load!()
+      },
+    })
+    provider.registerLanguage({
+      ...ocamlInterface,
+      id: 'custom-ocaml-interface',
+      aliases: ['ocaml-interface'],
+      async load() {
+        loads.push('custom-ocaml-interface')
+        return ocamlInterface.load!()
+      },
+    })
+    const buffer = createEditorTextBuffer('val greet : string -> string\n')
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'repro.mli' })
+    const lease = analysis.borrowStructural({
+      provider,
+      languageId: 'ocaml',
+      includeHighlights: true,
+    })!
+    try {
+      const result = await lease.refresh(buffer.getTextSnapshot())
+      expect(result.degraded).toBeNull()
+      expect(result.errors).toEqual([])
+      expect(loads).toEqual(['custom-ocaml-interface'])
+    } finally {
+      lease.dispose()
+      analysis.dispose()
+      owner.dispose()
+    }
+  },
+)
+
+browserTest.each([
+  {
+    name: 'unquoted lang=ts',
+    text: '<script setup lang=ts>const n = 1</script>\n',
+    expected: ['typescript'],
+  },
+  {
+    name: 'data-note containing lang=ts',
+    text: '<script data-note="mention lang=ts here">const n = 1</script>\n',
+    expected: ['javascript'],
+  },
+  {
+    name: 'valueless and uppercase LANG attributes',
+    text: '<script lang>export default {}</script><script LANG=ts>export default {}</script><style LANG=scss>h1 { color: red }</style>\n',
+    expected: ['javascript', 'javascript', 'css'],
+  },
+  {
+    name: 'template expressions and directives left uninjected without TypeScript errors',
+    text: '<template><li v-for="item of items" v-slot:header="{ a = 1 }" #default="{ a = 1 }" @click="emit(&quot;done&quot;)" :value=42 v-pre :title="this is literal"><span>{{ this is literal }}</span></li></template><script lang="ts">const n = 1</script><style>h1 { color: red }</style>\n',
+    expected: ['typescript', 'css'],
+  },
+  {
+    name: 'nested script/style tags inside custom blocks left uninjected',
+    text: '<docs><script>{"message":"hello"}</script><style>some text</style></docs><script lang="ts">const n = 1</script><style>h1 { color: red }</style>\n',
+    expected: ['typescript', 'css'],
+  },
+] as const)('injects expected Vue languages for $name', async ({ text, expected }) => {
+  const backend = new TreeSitterWorkerClient()
+  const session = createTreeDocument({
+    documentId: 'Component.vue',
+    languageId: 'vue',
+    languageResolver: registry([]),
+    backend,
+    syntaxMode: 'full',
+    text,
+  })
+  try {
+    const result = await session.run()
+    expect(result.degraded).toBeNull()
+    expect(result.errors).toEqual([])
+    expect(result.injections.map((injection) => injection.languageId)).toEqual(expected)
+  } finally {
+    session.dispose()
+    await backend.dispose()
+  }
+})
