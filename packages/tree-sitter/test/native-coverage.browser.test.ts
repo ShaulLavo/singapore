@@ -654,3 +654,39 @@ browserTest.each([
     }
   },
 )
+
+browserTest.each([
+  {
+    name: 'unquoted lang=ts',
+    text: '<script setup lang=ts>const n = 1</script>\n',
+    expected: ['typescript'],
+  },
+  {
+    name: 'data-note containing lang=ts',
+    text: '<script data-note="mention lang=ts here">const n = 1</script>\n',
+    expected: ['javascript'],
+  },
+  {
+    name: 'valueless and uppercase LANG attributes',
+    text: '<script lang>export default {}</script><script LANG=ts>export default {}</script><style LANG=scss>h1 { color: red }</style>\n',
+    expected: ['javascript', 'javascript', 'css'],
+  },
+] as const)('injects expected Vue languages for $name', async ({ text, expected }) => {
+  const backend = new TreeSitterWorkerClient()
+  const session = createTreeDocument({
+    documentId: 'Component.vue',
+    languageId: 'vue',
+    languageResolver: registry([]),
+    backend,
+    syntaxMode: 'full',
+    text,
+  })
+  try {
+    const result = await session.run()
+    expect(result.degraded).toBeNull()
+    expect(result.injections.map((injection) => injection.languageId)).toEqual(expected)
+  } finally {
+    session.dispose()
+    await backend.dispose()
+  }
+})

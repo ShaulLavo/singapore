@@ -187,6 +187,14 @@ export const treeSitterHighlightLanguageForDocument = (
   if (configured !== undefined) {
     return resolvePackOrCanonicalLanguage(configured, languageResolver)
   }
+  if (
+    options.languageId === 'jsx' ||
+    options.languageId === 'javascriptreact' ||
+    options.languageId === 'tsx' ||
+    options.languageId === 'typescriptreact'
+  ) {
+    return resolvePackOrCanonicalLanguage(options.languageId, languageResolver)
+  }
 
   const { canonical, signature } = resolveSignatureLanguageForDocument(
     options.documentId,

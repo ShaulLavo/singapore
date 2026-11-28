@@ -3,7 +3,7 @@
 ((style_element
   (start_tag) @_start
   (raw_text) @injection.content)
-  (#match? @_start "^<style(?:\\s+(?![lL][aA][nN][gG]\\s*=\\s*(?:\"\\s*[^\\s\"][^\"]*\"|'\\s*[^\\s'][^']*'|[^\\s\"'=<>`]+))[^\\s\"'>/=]+(?:\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s\"'=<>`]+))?)*\\s*/?>$")
+  (#match? @_start "^<style(?:\\s+(?!lang\\s*=\\s*(?:\"\\s*[^\\s\"][^\"]*\"|'\\s*[^\\s'][^']*'|[^\\s\"'=<>`]+))[^\\s\"'>/=]+(?:\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s\"'=<>`]+))?)*\\s*/?>$")
   (#set! injection.language "css"))
 
 ((style_element
@@ -22,7 +22,7 @@
 ((script_element
   (start_tag) @_start
   (raw_text) @injection.content)
-  (#match? @_start "^<script(?:\\s+(?![lL][aA][nN][gG]\\s*=\\s*(?:\"\\s*[^\\s\"][^\"]*\"|'\\s*[^\\s'][^']*'|[^\\s\"'=<>`]+))[^\\s\"'>/=]+(?:\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s\"'=<>`]+))?)*\\s*/?>$")
+  (#match? @_start "^<script(?:\\s+(?!lang\\s*=\\s*(?:\"\\s*[^\\s\"][^\"]*\"|'\\s*[^\\s'][^']*'|[^\\s\"'=<>`]+))[^\\s\"'>/=]+(?:\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s\"'=<>`]+))?)*\\s*/?>$")
   (#set! injection.language "javascript"))
 
 ((script_element

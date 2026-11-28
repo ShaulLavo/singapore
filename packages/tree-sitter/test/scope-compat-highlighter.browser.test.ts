@@ -770,6 +770,30 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         token: 'color',
       },
       {
+        id: 'vue',
+        file: 'UpperLangScript.vue',
+        text: '<script LANG=ts>export default {}</script>\n',
+        token: 'export',
+      },
+      {
+        id: 'vue',
+        file: 'UpperLangStyle.vue',
+        text: '<style LANG=scss>h1 { color: red }</style>\n',
+        token: 'color',
+      },
+      {
+        id: 'jsx',
+        file: 'untitled-jsx',
+        text: 'const view = <div />\n',
+        token: 'div',
+      },
+      {
+        id: 'javascriptreact',
+        file: 'untitled-jsreact',
+        text: 'const view = <div />\n',
+        token: 'div',
+      },
+      {
         id: 'jsonc',
         file: 'bun.lock',
         text: '{\n  // note\n  "name": "app",\n}\n',
