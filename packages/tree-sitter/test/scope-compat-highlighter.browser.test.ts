@@ -1147,9 +1147,10 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     }
 
     // Verify a theme targeting VS Code's exact SCSS scopes (`source.css.scss variable.scss`,
-    // `punctuation.access.module.scss`, `entity.name.function.scss`, and
-    // `support.type.property-name.css`) colors declarations, references, module boundaries,
-    // and properties in both standalone `.scss` documents and `<style lang="scss">` injections.
+    // `punctuation.access.module.scss`, `support.function.misc.scss`, `entity.name.function.scss`,
+    // and `support.type.property-name.css`) colors import aliases, variable reassignments,
+    // declarations, references, function calls, mixin names, module boundaries, and properties
+    // in both standalone `.scss` documents and `<style lang="scss">` injections.
     const exactScopeTheme: VscodeThemeRegistration = {
       name: 'scss-exact-scope',
       type: 'dark',
@@ -1158,6 +1159,7 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         { scope: ['variable.scss'], settings: { foreground: '#FFAA00' } },
         { scope: ['source.css.scss variable.scss'], settings: { foreground: '#FF55AA' } },
         { scope: ['punctuation.access.module.scss'], settings: { foreground: '#AAFF44' } },
+        { scope: ['support.function.misc.scss'], settings: { foreground: '#33DDAA' } },
         { scope: ['entity.name.function.scss'], settings: { foreground: '#CC88FF' } },
         { scope: ['support.type.property-name.css'], settings: { foreground: '#55CCFF' } },
       ],
@@ -1168,8 +1170,22 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       theme: 'scss-exact-scope',
       resolveTheme: async () => exactScopeTheme,
     })
-    const exactScssText =
-      '@forward "theme" hide $accent;\n$color: #3b82f6;\n.card {\n  @extend %base !optional;\n  width: math.div(8px, 2);\n  color: $color;\n  border-color: design-tokens.$accent;\n}\n'
+    const exactScssText = [
+      '@use "theme" as tokens;',
+      '@forward "theme" hide $accent;',
+      'theme.$accent: red;',
+      '$color: #3b82f6;',
+      '@mixin pill($pad: 8px) { padding: $pad; }',
+      '.card {',
+      '  @extend %base !optional;',
+      '  @include pill(12px);',
+      '  @include theme.reset();',
+      '  width: math.div(8px, 2);',
+      '  color: $color;',
+      '  border-color: design-tokens.$accent;',
+      '}',
+      '',
+    ].join('\n')
     const exactBuf = createEditorTextBuffer(exactScssText)
     const exactAnalysis = createEditorDocumentAnalysis({
       buffer: exactBuf,
@@ -1183,15 +1199,27 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     cleanups.push(() => exactSession.dispose())
     const exactResult = await exactSession.refresh(exactBuf.getTextSnapshot())
     const exactTokens = exactResult.tokens.toTokens()
+    expect(tokenColorAt(exactScssText, exactTokens, 'tokens', 0)).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, '$accent', 0)).toBe('#FF55AA')
+    const reassignIdx = exactScssText.indexOf('theme.$accent:')
+    expect(tokenColorAt(exactScssText, exactTokens, 'theme', reassignIdx)).toBe('#FF55AA')
+    expect(tokenColorAt(exactScssText, exactTokens, '.', reassignIdx)).toBe('#AAFF44')
+    expect(tokenColorAt(exactScssText, exactTokens, '$accent', reassignIdx)).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, '$color', 0)).toBe('#FF55AA')
     expect(
       tokenColorAt(exactScssText, exactTokens, '$color', exactScssText.indexOf('color:')),
     ).toBe('#FF55AA')
+    expect(tokenColorAt(exactScssText, exactTokens, 'pill', exactScssText.indexOf('@mixin'))).toBe(
+      '#CC88FF',
+    )
+    const includeResetIdx = exactScssText.indexOf('theme.reset')
+    expect(tokenColorAt(exactScssText, exactTokens, 'theme', includeResetIdx)).toBe('#FF55AA')
+    expect(tokenColorAt(exactScssText, exactTokens, '.', includeResetIdx)).toBe('#AAFF44')
+    expect(tokenColorAt(exactScssText, exactTokens, 'reset', includeResetIdx)).toBe('#CC88FF')
     const mathIdx = exactScssText.indexOf('math.div')
     expect(tokenColorAt(exactScssText, exactTokens, 'math', mathIdx)).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, '.', mathIdx)).toBe('#AAFF44')
-    expect(tokenColorAt(exactScssText, exactTokens, 'div', mathIdx)).toBe('#CC88FF')
+    expect(tokenColorAt(exactScssText, exactTokens, 'div', mathIdx)).toBe('#33DDAA')
     const modVarIdx = exactScssText.indexOf('design-tokens.$accent')
     expect(tokenColorAt(exactScssText, exactTokens, 'design-tokens', modVarIdx)).toBe('#FF55AA')
     expect(tokenColorAt(exactScssText, exactTokens, '.', modVarIdx)).toBe('#AAFF44')

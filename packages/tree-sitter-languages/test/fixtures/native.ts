@@ -240,15 +240,16 @@ export const NATIVE_FIXTURES = [
   },
   {
     id: 'scss',
-    text: '// 🪐\n@use "sass:math" as math;\n@use "theme" with ($accent: red,);\n@use "fonts" with ($font: Arial sans-serif);\n@forward "theme" with ($colors: (primary: red));\n@forward "theme" hide $accent;\n$accent: #3b82f6 !default;\n@mixin pill($pad: 8px) {\n  padding: $pad;\n}\n@for $i from 1 to 3 {\n  .col-#{$i} { width: math.div(8px, 2); }\n}\n@for $i from 1 through 3 {\n  .row-#{$i} { margin: $i * 4px; }\n}\n.card {\n  @extend %base !optional;\n  @extend .one, .two !optional;\n  @include pill(12px);\n  @include theme.reset( );\n  @include theme.reset(\n    red,\n  );\n  background: color.adjust(red, $lightness: -10%);\n  a::before { content: "hi"; }\n  color: design-tokens.$accent;\n}\n',
+    text: '// 🪐\n@use "sass:math" as math;\n@use "theme" with ($accent: red,);\n@use "fonts" with ($font: Arial sans-serif);\n@forward "theme" with ($colors: (primary:1, secondary:#fff));\n@forward "theme" hide $accent;\ntheme.$accent: red;\n$colors: (primary:1, secondary:#fff);\n$accent: #3b82f6 !default;\n@mixin pill($pad: 8px) {\n  padding: $pad;\n}\n@for $i from 1 to 3 {\n  .col-#{$i} { width: math.div(8px, 2); }\n}\n@for $i from 1 through 3 {\n  .row-#{$i} { margin: $i * 4px; }\n}\n.card {\n  @extend %base !optional;\n  @extend .one, .two !optional;\n  @include pill(12px);\n  @include theme.reset( );\n  @include theme.reset(\n    red,\n  );\n  background: url(images/foo.svg);\n  mask-image: url(image.min.svg);\n  border-color: color.adjust(red, $lightness: -10%);\n  a::before { content: "hi"; }\n  color: design-tokens.$accent;\n}\n',
     captures: [
       'comment',
       'variable',
       'keyword',
-      'namespace',
       'function',
+      'function.builtin',
       'property',
       'attribute',
+      'constant',
       'string',
       'number',
     ],

@@ -58,7 +58,7 @@
 
 (module_access) @punctuation.special
 
-(function_name) @function
+(function_name) @function.builtin
 (mixin_statement (name) @function)
 (function_statement (name) @function)
 (include_statement (identifier) @function)

@@ -652,16 +652,18 @@ browserTest.each([
 )
 
 browserTest(
-  'captures SCSS pseudo-elements, @for loop bounds, flags, @extend, with-clauses, and module boundaries without errors',
+  'captures SCSS pseudo-elements, @for loop bounds, flags, @extend, with-clauses, compact maps, URLs, and module boundaries without errors',
   async () => {
     const backend = new TreeSitterWorkerClient()
     const text = [
       '@use "sass:math" as math;',
       '@use "theme" with ($accent: red,);',
       '@use "fonts" with ($font: Arial sans-serif);',
-      '@forward "theme" with ($colors: (primary: red));',
+      '@forward "theme" with ($colors: (primary:1, secondary:#fff));',
       '@forward "theme" with ($accent: red !default);',
       '@forward "theme" hide $accent;',
+      'theme.$accent: red;',
+      '$colors: (primary:1, secondary:#fff);',
       '@for $i from 1 to 3 { .col { width: math.div(8px, 2); } }',
       '@for $i from 1 through 3 { a::before { content: "ok"; } }',
       '.card {',
@@ -678,7 +680,9 @@ browserTest(
       '  @include theme.reset(',
       '    red,',
       '  );',
-      '  background: color.adjust(red, $lightness: -10%);',
+      '  background: url(images/foo.svg);',
+      '  mask-image: url(image.min.svg);',
+      '  border-color: color.adjust(red, $lightness: -10%);',
       '  color: design-tokens.$accent;',
       '}',
       '',
@@ -699,6 +703,24 @@ browserTest(
         result.captures
           .filter((capture) => capture.startIndex === start && capture.endIndex === start + length)
           .map((capture) => capture.captureName)
+
+      const aliasStart = text.indexOf('as math;') + 'as '.length
+      expect(capturesAt(aliasStart, 'math'.length)).toContain('variable')
+
+      const reassignStart = text.indexOf('theme.$accent: red;')
+      expect(capturesAt(reassignStart, 'theme'.length)).toContain('variable')
+      expect(capturesAt(reassignStart + 'theme'.length, 1)).toContain('punctuation.special')
+      expect(capturesAt(reassignStart + 'theme.'.length, '$accent'.length)).toContain('variable')
+
+      for (const mapStart of [
+        text.indexOf('(primary:1, secondary:#fff)'),
+        text.lastIndexOf('(primary:1, secondary:#fff)'),
+      ]) {
+        const oneStart = text.indexOf('1', mapStart)
+        expect(capturesAt(oneStart, 1)).toContain('number')
+        const hexStart = text.indexOf('#fff', mapStart)
+        expect(capturesAt(hexStart, '#fff'.length)).toContain('constant')
+      }
 
       const boundStart = text.indexOf('from 1 through') + 'from '.length
       expect(capturesAt(boundStart, 1)).toContain('number')
@@ -723,7 +745,7 @@ browserTest(
       const mathDivStart = text.indexOf('math.div')
       expect(capturesAt(mathDivStart, 'math'.length)).toContain('variable')
       expect(capturesAt(mathDivStart + 'math'.length, 1)).toContain('punctuation.special')
-      expect(capturesAt(mathDivStart + 'math.'.length, 'div'.length)).toContain('function')
+      expect(capturesAt(mathDivStart + 'math.'.length, 'div'.length)).toContain('function.builtin')
 
       const namespacedVarStart = text.indexOf('design-tokens.$accent')
       expect(capturesAt(namespacedVarStart, 'design-tokens'.length)).toContain('variable')

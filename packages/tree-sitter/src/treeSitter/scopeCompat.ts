@@ -133,6 +133,7 @@ const FALLBACK_SCOPE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, 
     'variable.other.readwrite.scss': 'variable.scss',
     'variable.other.property.scss': 'support.type.property-name.css',
     'punctuation.scss': 'punctuation.access.module.scss',
+    'support.function.scss': 'support.function.misc.scss',
   },
 }
 
