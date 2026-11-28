@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/plugin-ui",
-  "version": "0.2.14",
+  "version": "0.2.15",
   "description": "Shared hover tooltips and anchored popups for Singapore editor plugins.",
   "keywords": [
     "browser",
