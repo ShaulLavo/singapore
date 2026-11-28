@@ -552,6 +552,18 @@ function sharedDeletion(pair: ConcurrentPair): boolean {
   return false
 }
 
+function addCandidate(
+  snapshot: PieceTableSnapshot,
+  candidates: Map<string, Candidate>,
+  unit: MergeReviewUnit,
+  pair: ConcurrentPair,
+): void {
+  const key = unitIdentity(snapshot, unit)
+  const candidate = candidates.get(key) ?? { unit, pairs: [] }
+  if (!candidate.pairs.includes(pair)) candidate.pairs.push(pair)
+  if (candidate.pairs.length) candidates.set(key, candidate)
+}
+
 function collectCandidates(
   snapshot: PieceTableSnapshot,
   pair: ConcurrentPair,
@@ -563,10 +575,7 @@ function collectCandidates(
   for (const a of left) {
     for (const b of right) {
       if (sameUnit(a.unit, b.unit)) {
-        const key = unitIdentity(snapshot, a.unit)
-        const candidate = candidates.get(key) ?? { unit: a.unit, pairs: [] }
-        if (!candidate.pairs.includes(pair)) candidate.pairs.push(pair)
-        if (candidate.pairs.length) candidates.set(key, candidate)
+        addCandidate(snapshot, candidates, a.unit, pair)
         continue
       }
       if (!sameCommutativeParent(a.unit, b.unit)) continue

@@ -145,16 +145,19 @@ export class Network {
     while (remaining.size) {
       const group = [remaining.values().next().value!]
       remaining.delete(group[0]!)
-      for (const from of group) {
-        for (const to of remaining) {
-          if (!this.edges.has(`${from}:${to}`) && !this.edges.has(`${to}:${from}`)) continue
-          remaining.delete(to)
-          group.push(to)
-        }
-      }
+      this.expandConnectedGroup(group, remaining)
       result.push(group)
     }
     return result
+  }
+  private expandConnectedGroup(group: number[], remaining: Set<number>): void {
+    for (const from of group) {
+      for (const to of remaining) {
+        if (!this.edges.has(`${from}:${to}`) && !this.edges.has(`${to}:${from}`)) continue
+        remaining.delete(to)
+        group.push(to)
+      }
+    }
   }
   safety(): void {
     for (const group of this.components())
@@ -239,32 +242,33 @@ export class Network {
             : this.random(),
         }))
         .sort((a, b) => a.order - b.order)
-      for (const { packet } of reordered) {
-        const from = this.nodes[packet.from]!
-        const to = this.nodes[packet.to]!
-        if (!from.alive || !to.alive || !this.edges.has(`${packet.from}:${packet.to}`)) continue
-        const edge = `${packet.from}:${packet.to}`
-        const generation = this.generations.get(edge)!
-        if (packet.generation < generation) {
-          this.hits.oldGeneration++
-          if ((this.deliveredGeneration.get(edge) ?? -1) > packet.generation)
-            this.hits.reconnectReorder++
-        }
-        this.deliveredGeneration.set(
-          edge,
-          Math.max(packet.generation, this.deliveredGeneration.get(edge) ?? -1),
-        )
-        const before = `${to.session.status}/${to.session.branch.authority.epoch}`
-        this.deliver(to.session, packet.message)
-        const after = `${to.session.status}/${to.session.branch.authority.epoch}`
-        if (before !== after) {
-          this.trace.push(
-            `${this.clock}: ${packet.from}->${packet.to} ${packet.message.type} ${before}->${after}`,
-          )
-          if (this.trace.length > 40) this.trace.shift()
-        }
-      }
+      for (const { packet } of reordered) this.deliverPacket(packet)
       if (this.nodes.some((node) => node.session.status === 'left')) this.reconnect()
+    }
+  }
+  private deliverPacket(packet: Packet): void {
+    const from = this.nodes[packet.from]!
+    const to = this.nodes[packet.to]!
+    if (!from.alive || !to.alive || !this.edges.has(`${packet.from}:${packet.to}`)) return
+    const edge = `${packet.from}:${packet.to}`
+    const generation = this.generations.get(edge)!
+    if (packet.generation < generation) {
+      this.hits.oldGeneration++
+      if ((this.deliveredGeneration.get(edge) ?? -1) > packet.generation)
+        this.hits.reconnectReorder++
+    }
+    this.deliveredGeneration.set(
+      edge,
+      Math.max(packet.generation, this.deliveredGeneration.get(edge) ?? -1),
+    )
+    const before = `${to.session.status}/${to.session.branch.authority.epoch}`
+    this.deliver(to.session, packet.message)
+    const after = `${to.session.status}/${to.session.branch.authority.epoch}`
+    if (before !== after) {
+      this.trace.push(
+        `${this.clock}: ${packet.from}->${packet.to} ${packet.message.type} ${before}->${after}`,
+      )
+      if (this.trace.length > 40) this.trace.shift()
     }
   }
   private deliver(session: Session<ToyEdit>, message: Message<ToyEdit>): void {

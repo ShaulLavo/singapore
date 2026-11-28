@@ -182,12 +182,11 @@ function independentlyCheck(seed: number, factory = createEngine) {
             insert: op,
             deletes: new Set(),
           })
-      if (change.kind !== 'insert')
-        for (const span of change.spans)
-          for (let i = 0; i < span.count; i++)
-            chars
-              .get(char({ bunch: span.start.bunch, counter: span.start.counter + i }))!
-              .deletes.add(op)
+      for (const span of change.kind === 'insert' ? [] : change.spans)
+        for (let i = 0; i < span.count; i++)
+          chars
+            .get(char({ bunch: span.start.bunch, counter: span.start.counter + i }))!
+            .deletes.add(op)
     }
     // Host drains ready dependants before publishing; inspect the completed batch.
     if (message.sequence !== host.hostSequence) return

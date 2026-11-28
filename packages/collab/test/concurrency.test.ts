@@ -298,14 +298,21 @@ test('causal successor reads match identity checks after reordered arrivals and 
       const reordered = new ConfirmedWindow(history.slice(16), limit)
       reordered.append(history.slice(0, 16))
       for (const current of [window, reordered]) {
-        const identities = history.map((edit) => edit.id)
-        const selections = identities.map((id, i) => [id, identities[(i + 1) % identities.length]!])
-        for (const predecessors of selections.concat([[], [{ actor: 'unknown', seq: 1 }]])) {
-          expect(current.editsAfter(predecessors)).toEqual(
-            current.edits.filter((edit) => current.isAfter(edit.envelope.id, predecessors)),
-          )
-        }
+        expectIndexedSuccessors(current, history)
       }
     }
   }
 })
+
+function expectIndexedSuccessors(
+  current: ConfirmedWindow,
+  history: ReturnType<typeof confirmedHistory>,
+) {
+  const identities = history.map((edit) => edit.id)
+  const selections = identities.map((id, i) => [id, identities[(i + 1) % identities.length]!])
+  for (const predecessors of selections.concat([[], [{ actor: 'unknown', seq: 1 }]])) {
+    expect(current.editsAfter(predecessors)).toEqual(
+      current.edits.filter((edit) => current.isAfter(edit.envelope.id, predecessors)),
+    )
+  }
+}

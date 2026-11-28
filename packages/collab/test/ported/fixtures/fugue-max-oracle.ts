@@ -359,13 +359,11 @@ export function fugueMaxReplica() {
           message.side,
           message.rightOrigin,
         )
-      if (change.kind !== 'insert') {
-        for (const span of change.spans) {
-          for (let unit = 0; unit < span.count; unit++)
-            tree
-              .getByID({ sender: span.start.bunch, counter: span.start.counter + unit })
-              .value!.deletes.add(key)
-        }
+      for (const span of change.kind === 'insert' ? [] : change.spans) {
+        for (let unit = 0; unit < span.count; unit++)
+          tree
+            .getByID({ sender: span.start.bunch, counter: span.start.counter + unit })
+            .value!.deletes.add(key)
       }
     }
     seen.add(key)

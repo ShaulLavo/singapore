@@ -39,38 +39,42 @@ test('attribute ordinary batch tails and sampled allocations', async () => {
         error ? reject(error) : resolve(result as T),
       )
     })
+  async function sampleMode(mode: string) {
+    for (let sample = -10; sample < 50; sample++) {
+      const window = new ConfirmedWindow(prefix)
+      fixture.resetQueries()
+      fixture.resetMetrics()
+      if (mode === 'gc-control') globalThis.gc?.()
+      const heap = process.memoryUsage().heapUsed
+      const start = performance.now()
+      window.append(batch)
+      const result = await fixture.detector.detect(window, confirmed, ids)
+      const end = performance.now()
+      const heapDeltaBytes = process.memoryUsage().heapUsed - heap
+      expect(result.status).toBe('complete')
+      expect(result.marks).toHaveLength(0)
+      expect(fixture.metrics.ranges).toBe(100)
+      expect(fixture.metrics.queries).toBe(400)
+      expect(fixture.metrics.parses).toBe(0)
+      if (sample >= 0)
+        samples.push({
+          mode,
+          start,
+          end,
+          elapsedMs: end - start,
+          heapDeltaBytes,
+          ranges: fixture.metrics.ranges,
+          queries: fixture.metrics.queries,
+          parses: fixture.metrics.parses,
+        })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+  }
+
   try {
     await fixture.syntax(confirmed.buffer, [])
     for (const mode of ['ordinary', 'gc-control', 'gc-control', 'ordinary']) {
-      for (let sample = -10; sample < 50; sample++) {
-        const window = new ConfirmedWindow(prefix)
-        fixture.resetQueries()
-        fixture.resetMetrics()
-        if (mode === 'gc-control') globalThis.gc?.()
-        const heap = process.memoryUsage().heapUsed
-        const start = performance.now()
-        window.append(batch)
-        const result = await fixture.detector.detect(window, confirmed, ids)
-        const end = performance.now()
-        const heapDeltaBytes = process.memoryUsage().heapUsed - heap
-        expect(result.status).toBe('complete')
-        expect(result.marks).toHaveLength(0)
-        expect(fixture.metrics.ranges).toBe(100)
-        expect(fixture.metrics.queries).toBe(400)
-        expect(fixture.metrics.parses).toBe(0)
-        if (sample >= 0)
-          samples.push({
-            mode,
-            start,
-            end,
-            elapsedMs: end - start,
-            heapDeltaBytes,
-            ranges: fixture.metrics.ranges,
-            queries: fixture.metrics.queries,
-            parses: fixture.metrics.parses,
-          })
-        await new Promise<void>((resolve) => setImmediate(resolve))
-      }
+      await sampleMode(mode)
     }
     const window = new ConfirmedWindow(prefix)
     window.append(batch)

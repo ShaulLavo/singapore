@@ -80,139 +80,147 @@ test('measure real worker batches, dense conflicts, mark painting and hover open
   const detector = new MergeReviewDetector(syntax)
   const batches: unknown[] = []
   const paints: unknown[] = []
-  try {
-    for (let pass = -1; pass < 4; pass++) {
-      for (const mode of ['ordinary', 'dense', 'dense', 'ordinary'] as const) {
-        const { prefix, batch, confirmed } = workload(4, 8192, mode === 'dense' ? 'dense' : false)
-        await syntax(confirmed.buffer, [])
-        const window = new ConfirmedWindow(prefix)
-        window.append(batch)
-        requests.length = 0
-        allRequests = 0
-        const before = performance.now()
-        const result = await detector.detect(
+  async function measureWorkerPass(pass: number) {
+    for (const mode of ['ordinary', 'dense', 'dense', 'ordinary'] as const) {
+      const { prefix, batch, confirmed } = workload(4, 8192, mode === 'dense' ? 'dense' : false)
+      await syntax(confirmed.buffer, [])
+      const window = new ConfirmedWindow(prefix)
+      window.append(batch)
+      requests.length = 0
+      allRequests = 0
+      const before = performance.now()
+      const result = await detector.detect(
+        window,
+        confirmed,
+        batch.map((edit) => edit.id),
+      )
+      const elapsedMs = performance.now() - before
+      expect(result.status).toBe('complete')
+      expect(result.marks.filter((mark) => mark.kind === 'overlap')).toHaveLength(
+        mode === 'dense' ? 50 : 0,
+      )
+      const messages = requests.map((request) => ({
+        type: request.type,
+        requestJsonUtf8Bytes: bytes(request.request),
+        resultJsonUtf8Bytes: bytes(request.result),
+        roundTripMs: request.end! - request.start,
+        sentAtEpochMs: performance.timeOrigin + request.start,
+        receivedAtEpochMs: performance.timeOrigin + request.end!,
+        workerProfile:
+          (request.result as { result?: { profile?: unknown } } | undefined)?.result?.profile ??
+          null,
+      }))
+      expect(messages.every((message) => Number.isFinite(message.roundTripMs))).toBe(true)
+      const workerRequests = allRequests
+      expect(messages).toHaveLength(1)
+      expect(workerRequests).toBe(1)
+      const serial = new MergeReviewDetector((...args) => syntax(...args))
+      expect(
+        await serial.detect(
           window,
           confirmed,
           batch.map((edit) => edit.id),
-        )
-        const elapsedMs = performance.now() - before
-        expect(result.status).toBe('complete')
-        expect(result.marks.filter((mark) => mark.kind === 'overlap')).toHaveLength(
-          mode === 'dense' ? 50 : 0,
-        )
-        const messages = requests.map((request) => ({
-          type: request.type,
-          requestJsonUtf8Bytes: bytes(request.request),
-          resultJsonUtf8Bytes: bytes(request.result),
-          roundTripMs: request.end! - request.start,
-          sentAtEpochMs: performance.timeOrigin + request.start,
-          receivedAtEpochMs: performance.timeOrigin + request.end!,
-          workerProfile:
-            (request.result as { result?: { profile?: unknown } } | undefined)?.result?.profile ??
-            null,
-        }))
-        expect(messages.every((message) => Number.isFinite(message.roundTripMs))).toBe(true)
-        const workerRequests = allRequests
-        expect(messages).toHaveLength(1)
-        expect(workerRequests).toBe(1)
-        const serial = new MergeReviewDetector((...args) => syntax(...args))
-        expect(
-          await serial.detect(
-            window,
-            confirmed,
-            batch.map((edit) => edit.id),
-          ),
-        ).toEqual(result)
-        const markHash = Array.from(
-          new Uint8Array(
-            await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(result))),
-          ),
-          (byte) => byte.toString(16).padStart(2, '0'),
-        ).join('')
+        ),
+      ).toEqual(result)
+      const markHash = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(result))),
+        ),
+        (byte) => byte.toString(16).padStart(2, '0'),
+      ).join('')
+      if (pass >= 0)
+        batches.push({
+          mode,
+          elapsedMs,
+          marks: result.marks.length,
+          messages,
+          workerRequests,
+          markHash,
+          exactMarkEquality: true,
+        })
+      await syntax.release()
+    }
+  }
+
+  async function measurePaintPass(pass: number) {
+    for (const count of [1, 50, 50, 1]) {
+      const updates: number[] = []
+      const update = ReviewView.prototype.update
+      const spy = vi.spyOn(ReviewView.prototype, 'update').mockImplementation(function (
+        this: ReviewView,
+        ...args
+      ) {
+        const before = performance.now()
+        update.apply(this, args)
+        updates.push(performance.now() - before)
+      })
+      const line = 'export const value = 1234567890;\n'
+      const room = new EditorRoom(2, line.repeat(100_000), true, {
+        syntax: async (snapshot, ranges) =>
+          ranges.map((range) => [
+            {
+              ...lineMergeUnit(createDocumentTextSnapshot(snapshot), range),
+              languageId: 'typescript',
+              hasErrors: false,
+            },
+          ]),
+      })
+      try {
+        await expect
+          .poll(
+            () =>
+              Array.from(room.host.querySelectorAll<HTMLElement>('*')).filter(
+                (element) => hoverControllerFor(element) !== null,
+              ).length,
+          )
+          .toBe(2)
+        await frames()
+        updates.length = 0
+        editPeers(room, count, line.length)
+        room.flush()
+        await Promise.all(room.connections.map(({ review }) => review!.idle()))
+        await frames()
+        expect(room.connections.map(({ review }) => review!.marks.length)).toEqual([count, count])
+        const dots = room.host.querySelectorAll('.editor-merge-review-dot').length
+        expect(dots).toBeGreaterThan(0)
+        const paintUpdates = updates.slice()
+        room.editors[0]!.focus()
+        room.editors[0]!.setSelection(21, 21)
+        await frames()
+        const before = performance.now()
+        expect(room.editors[0]!.dispatchCommand('editor.action.showHover')).toBe(true)
+        await expect
+          .poll(() =>
+            Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]')).some(
+              (node) => !node.hidden && node.textContent?.includes('Keep theirs'),
+            ),
+          )
+          .toBe(true)
+        await frames()
+        const hoverOpenThroughTwoFramesMs = performance.now() - before
         if (pass >= 0)
-          batches.push({
-            mode,
-            elapsedMs,
-            marks: result.marks.length,
-            messages,
-            workerRequests,
-            markHash,
-            exactMarkEquality: true,
+          paints.push({
+            marksPerEditor: count,
+            dots,
+            updateCalls: paintUpdates.length,
+            updateMs: paintUpdates,
+            hoverOpenThroughTwoFramesMs,
           })
-        await syntax.release()
+        if (pass === 0 && count === 50) await commands.editorLook('dense-review-hover')
+      } finally {
+        room.dispose()
+        spy.mockRestore()
+        document.body.replaceChildren()
       }
     }
+  }
+
+  try {
     for (let pass = -1; pass < 4; pass++) {
-      for (const count of [1, 50, 50, 1]) {
-        const updates: number[] = []
-        const update = ReviewView.prototype.update
-        const spy = vi.spyOn(ReviewView.prototype, 'update').mockImplementation(function (
-          this: ReviewView,
-          ...args
-        ) {
-          const before = performance.now()
-          update.apply(this, args)
-          updates.push(performance.now() - before)
-        })
-        const line = 'export const value = 1234567890;\n'
-        const room = new EditorRoom(2, line.repeat(100_000), true, {
-          syntax: async (snapshot, ranges) =>
-            ranges.map((range) => [
-              {
-                ...lineMergeUnit(createDocumentTextSnapshot(snapshot), range),
-                languageId: 'typescript',
-                hasErrors: false,
-              },
-            ]),
-        })
-        try {
-          await expect
-            .poll(
-              () =>
-                Array.from(room.host.querySelectorAll<HTMLElement>('*')).filter(
-                  (element) => hoverControllerFor(element) !== null,
-                ).length,
-            )
-            .toBe(2)
-          await frames()
-          updates.length = 0
-          editPeers(room, count, line.length)
-          room.flush()
-          await Promise.all(room.connections.map(({ review }) => review!.idle()))
-          await frames()
-          expect(room.connections.map(({ review }) => review!.marks.length)).toEqual([count, count])
-          const dots = room.host.querySelectorAll('.editor-merge-review-dot').length
-          expect(dots).toBeGreaterThan(0)
-          const paintUpdates = updates.slice()
-          room.editors[0]!.focus()
-          room.editors[0]!.setSelection(21, 21)
-          await frames()
-          const before = performance.now()
-          expect(room.editors[0]!.dispatchCommand('editor.action.showHover')).toBe(true)
-          await expect
-            .poll(() =>
-              Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]')).some(
-                (node) => !node.hidden && node.textContent?.includes('Keep theirs'),
-              ),
-            )
-            .toBe(true)
-          await frames()
-          const hoverOpenThroughTwoFramesMs = performance.now() - before
-          if (pass >= 0)
-            paints.push({
-              marksPerEditor: count,
-              dots,
-              updateCalls: paintUpdates.length,
-              updateMs: paintUpdates,
-              hoverOpenThroughTwoFramesMs,
-            })
-          if (pass === 0 && count === 50) await commands.editorLook('dense-review-hover')
-        } finally {
-          room.dispose()
-          spy.mockRestore()
-          document.body.replaceChildren()
-        }
-      }
+      await measureWorkerPass(pass)
+    }
+    for (let pass = -1; pass < 4; pass++) {
+      await measurePaintPass(pass)
     }
     await commands.editorExperiment({
       qualification: 'experiment, shared machine',

@@ -23,15 +23,7 @@ function runScheduler(iterations: number, seed: number) {
   const integer = (max: number) => Math.floor(random() * (max + 1))
   for (let step = 0; step < iterations; step++) {
     if (integer(100) <= 2) {
-      const disconnect = random() < 0.5
-      const candidates = net.users.flatMap((_, user) =>
-        net.online.has(user) === disconnect ? [user] : [],
-      )
-      if (candidates.length > 0) {
-        const user = candidates[integer(candidates.length - 1)]!
-        if (disconnect) net.disconnect(user)
-        else net.connect(user)
-      }
+      toggleConnection(net, random, integer)
     } else if (integer(100) <= 1) {
       net.flushAll()
     } else if (integer(100) <= 50) {
@@ -74,4 +66,19 @@ if (process.env.COLLAB_STRESS === '1') {
     },
     120_000,
   )
+}
+
+function toggleConnection(
+  net: ReturnType<typeof network>,
+  random: () => number,
+  integer: (max: number) => number,
+) {
+  const disconnect = random() < 0.5
+  const candidates = net.users.flatMap((_, user) =>
+    net.online.has(user) === disconnect ? [user] : [],
+  )
+  if (candidates.length === 0) return
+  const user = candidates[integer(candidates.length - 1)]!
+  if (disconnect) net.disconnect(user)
+  else net.connect(user)
 }
