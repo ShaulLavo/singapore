@@ -3784,17 +3784,17 @@
       "files": [
         {
           "file": "./grammars/tree-sitter-scss.wasm",
-          "sha256": "9569b7a2ffb1aca70c60d728e05e762de5b19e6fd85d88960cad15a557d04f28"
+          "sha256": "15d0024fae91954afdbfc3da65a0a48419cfa7612deb72d65b32480a66c61385"
         },
         {
           "file": "./queries/scss-highlights.scm",
-          "sha256": "59a31a285cad1fea23e18b42ae1de498bfc4538d640c16652ce5a441b983a8bf"
+          "sha256": "66ffe296c4105ec81ccf07e082ac2e3bf3226e09ca30aec8aa2d4c7fcd57d5d8"
         }
       ],
       "queries": [
         {
           "kind": "highlights",
-          "sha256": "59a31a285cad1fea23e18b42ae1de498bfc4538d640c16652ce5a441b983a8bf"
+          "sha256": "66ffe296c4105ec81ccf07e082ac2e3bf3226e09ca30aec8aa2d4c7fcd57d5d8"
         },
         {
           "kind": "folds",

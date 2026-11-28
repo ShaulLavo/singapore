@@ -59,8 +59,7 @@
 (module_access) @punctuation.special
 
 (function_name) @function.builtin
-((call_expression (function_name) @_fn (arguments (plain_value) @string.special))
- (#any-of? @_fn "url" "URL" "Url"))
+(url_value) @string.special
 (mixin_statement (name) @function)
 (function_statement (name) @function)
 (include_statement (identifier) @function)

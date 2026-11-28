@@ -1,13 +1,18 @@
 diff --git i/grammar.js w/grammar.js
-index ea18c7d..23558bc 100644
+index ea18c7d..bb543e9 100644
 --- i/grammar.js
 +++ w/grammar.js
-@@ -3,9 +3,13 @@ module.exports = grammar({
+@@ -3,9 +3,18 @@ module.exports = grammar({
  
    extras: ($) => [/\s/, $.comment, $.single_line_comment],
  
 -  externals: ($) => [$._descendant_operator],
-+  externals: ($) => [$._descendant_operator, $._url_unquoted_value, $._custom_plain_value],
++  externals: ($) => [
++    $._descendant_operator,
++    $._url_function_name,
++    $._url_unquoted_value,
++    $._custom_plain_value,
++  ],
  
 -  conflicts: ($) => [[$._selector, $.declaration]],
 +  conflicts: ($) => [
@@ -18,7 +23,7 @@ index ea18c7d..23558bc 100644
  
    inline: ($) => [$._top_level_item, $._block_item],
  
-@@ -73,18 +77,34 @@ module.exports = grammar({
+@@ -73,18 +82,34 @@ module.exports = grammar({
  
      at_rule: ($) => seq($.at_keyword, sep(",", $._query), choice(";", $.block)),
  
@@ -57,7 +62,7 @@ index ea18c7d..23558bc 100644
        ),
  
      mixin_statement: ($) =>
-@@ -93,6 +113,7 @@ module.exports = grammar({
+@@ -93,6 +118,7 @@ module.exports = grammar({
      include_statement: ($) =>
        seq(
          "@include",
@@ -65,7 +70,7 @@ index ea18c7d..23558bc 100644
          $.identifier,
          optional(alias($.include_arguments, $.arguments)),
          choice($.block, ";")
-@@ -101,19 +122,24 @@ module.exports = grammar({
+@@ -101,19 +127,24 @@ module.exports = grammar({
      include_arguments: ($) =>
        seq(
          token.immediate("("),
@@ -94,7 +99,7 @@ index ea18c7d..23558bc 100644
  
      if_statement: ($) => seq($.if_clause, repeat($.else_if_clause), optional($.else_clause)),
  
-@@ -139,7 +165,7 @@ module.exports = grammar({
+@@ -139,7 +170,7 @@ module.exports = grammar({
          alias($.variable_identifier, $.variable),
          "from",
          alias($._value, $.from),
@@ -103,7 +108,7 @@ index ea18c7d..23558bc 100644
          alias($._value, $.through),
          $.block
        ),
-@@ -255,29 +281,66 @@ module.exports = grammar({
+@@ -255,29 +286,66 @@ module.exports = grammar({
  
      // Declarations
  
@@ -184,7 +189,7 @@ index ea18c7d..23558bc 100644
  
      // Media queries
  
-@@ -292,7 +355,10 @@ module.exports = grammar({
+@@ -292,7 +360,10 @@ module.exports = grammar({
        ),
  
      feature_query: ($) =>
@@ -196,7 +201,7 @@ index ea18c7d..23558bc 100644
  
      parenthesized_query: ($) => seq("(", $._query, ")"),
  
-@@ -309,19 +375,28 @@ module.exports = grammar({
+@@ -309,19 +380,28 @@ module.exports = grammar({
          -1,
          choice(
            alias($.identifier, $.plain_value),
@@ -226,7 +231,7 @@ index ea18c7d..23558bc 100644
  
      color_value: ($) => seq("#", token.immediate(/[0-9a-fA-F]{3,8}/)),
  
-@@ -348,19 +423,64 @@ module.exports = grammar({
+@@ -348,19 +428,64 @@ module.exports = grammar({
  
      unit: ($) => token.immediate(/[a-zA-Z%]+/),
  
@@ -248,7 +253,7 @@ index ea18c7d..23558bc 100644
 +        token.immediate("("),
 +        optional(
 +          choice(
-+            alias($._url_unquoted_value, $.plain_value),
++            alias($._url_unquoted_value, $.url_value),
 +            seq(sep1(choice(",", ";"), choice($.keyword_argument, repeat1($._value))), optional(","))
 +          )
 +        ),
@@ -257,7 +262,7 @@ index ea18c7d..23558bc 100644
 +
 +    call_expression: ($) =>
 +      choice(
-+        prec(2, seq(alias(token(prec(1, /url/i)), $.function_name), alias($.url_arguments, $.arguments))),
++        prec(2, seq(alias($._url_function_name, $.function_name), alias($.url_arguments, $.arguments))),
 +        seq(
 +          optional(seq(alias($.identifier, $.module_namespace), alias(".", $.module_access))),
 +          alias($.identifier, $.function_name),
@@ -298,7 +303,7 @@ index ea18c7d..23558bc 100644
  
      at_keyword: ($) => /@[a-zA-Z-_]+/,
  
-@@ -370,19 +490,12 @@ module.exports = grammar({
+@@ -370,19 +495,12 @@ module.exports = grammar({
  
      plain_value: ($) =>
        token(
@@ -325,19 +330,20 @@ index ea18c7d..23558bc 100644
          )
        ),
 diff --git i/src/scanner.c w/src/scanner.c
-index 1c3580a..1cec8cf 100644
+index 1c3580a..f8af153 100644
 --- i/src/scanner.c
 +++ w/src/scanner.c
-@@ -3,6 +3,8 @@
+@@ -3,6 +3,9 @@
  
  enum TokenType {
    DESCENDANT_OP,
++  URL_FUNCTION_NAME,
 +  URL_UNQUOTED_VALUE,
 +  CUSTOM_PLAIN_VALUE,
  };
  
  void *tree_sitter_scss_external_scanner_create() { return NULL; }
-@@ -11,7 +13,232 @@ void tree_sitter_scss_external_scanner_reset(void *p) {}
+@@ -11,7 +14,289 @@ void tree_sitter_scss_external_scanner_reset(void *p) {}
  unsigned tree_sitter_scss_external_scanner_serialize(void *p, char *buffer) { return 0; }
  void tree_sitter_scss_external_scanner_deserialize(void *p, const char *b, unsigned n) {}
  
@@ -390,6 +396,8 @@ index 1c3580a..1cec8cf 100644
 +  bool has_content = false;
 +  bool has_semi_mark = false;
 +  unsigned interpolation_depth = 0;
++  int32_t prev = 0;
++
 +  while (!lexer->eof(lexer)) {
 +    if (interpolation_depth > 0) {
 +      if (lexer->lookahead == '\n' || lexer->lookahead == '\r' || lexer->lookahead == ';') {
@@ -400,6 +408,7 @@ index 1c3580a..1cec8cf 100644
 +      } else if (lexer->lookahead == '{') {
 +        interpolation_depth++;
 +      }
++      prev = lexer->lookahead;
 +      lexer->advance(lexer, false);
 +      has_content = true;
 +      continue;
@@ -422,6 +431,7 @@ index 1c3580a..1cec8cf 100644
 +        lexer->mark_end(lexer);
 +        has_semi_mark = true;
 +      }
++      prev = ';';
 +      lexer->advance(lexer, false);
 +      if (lexer->eof(lexer) || iswspace(lexer->lookahead) || lexer->lookahead == '}') {
 +        lexer->result_symbol = URL_UNQUOTED_VALUE;
@@ -430,18 +440,25 @@ index 1c3580a..1cec8cf 100644
 +      continue;
 +    }
 +    if (iswspace(lexer->lookahead)) {
-+      if (!has_semi_mark) {
-+        lexer->mark_end(lexer);
++      if (has_semi_mark && prev == ':') {
++        while (iswspace(lexer->lookahead)) {
++          lexer->advance(lexer, false);
++        }
++        if (lexer->lookahead != ')') {
++          lexer->result_symbol = URL_UNQUOTED_VALUE;
++          return has_content;
++        }
++        return false;
 +      }
++      lexer->mark_end(lexer);
 +      while (iswspace(lexer->lookahead)) {
 +        lexer->advance(lexer, false);
 +      }
-+      if (
-+        has_semi_mark ||
-+        lexer->lookahead == ')' ||
-+        lexer->lookahead == ';' ||
-+        lexer->lookahead == '}'
-+      ) {
++      if (lexer->lookahead == ')') {
++        lexer->result_symbol = URL_UNQUOTED_VALUE;
++        return has_content;
++      }
++      if (!has_semi_mark && (lexer->lookahead == ';' || lexer->lookahead == '}')) {
 +        lexer->result_symbol = URL_UNQUOTED_VALUE;
 +        return has_content;
 +      }
@@ -459,19 +476,23 @@ index 1c3580a..1cec8cf 100644
 +      if (lexer->eof(lexer) || lexer->lookahead == '\n' || lexer->lookahead == '\r') {
 +        return false;
 +      }
++      prev = lexer->lookahead;
 +      lexer->advance(lexer, false);
 +      has_content = true;
 +      continue;
 +    }
 +    if (lexer->lookahead == '#') {
++      prev = '#';
 +      lexer->advance(lexer, false);
 +      has_content = true;
 +      if (lexer->lookahead == '{') {
 +        interpolation_depth = 1;
++        prev = '{';
 +        lexer->advance(lexer, false);
 +      }
 +      continue;
 +    }
++    prev = lexer->lookahead;
 +    lexer->advance(lexer, false);
 +    has_content = true;
 +  }
@@ -479,41 +500,7 @@ index 1c3580a..1cec8cf 100644
 +  return false;
 +}
 +
-+static bool scan_custom_plain_value(TSLexer *lexer) {
-+  while (iswspace(lexer->lookahead)) {
-+    lexer->advance(lexer, true);
-+  }
-+
-+  bool has_special = false;
-+  int32_t prev = 0;
-+
-+  while (lexer->lookahead == '-' || lexer->lookahead == '_' || lexer->lookahead == '/') {
-+    if (lexer->lookahead == '/') {
-+      lexer->advance(lexer, false);
-+      if (
-+        lexer->eof(lexer) ||
-+        is_plain_delimiter(lexer->lookahead) ||
-+        lexer->lookahead == '*' ||
-+        lexer->lookahead == '/'
-+      ) {
-+        return false;
-+      }
-+      has_special = true;
-+      prev = '/';
-+      continue;
-+    }
-+    prev = lexer->lookahead;
-+    lexer->advance(lexer, false);
-+  }
-+
-+  if (!is_ascii_alpha(lexer->lookahead)) {
-+    return false;
-+  }
-+
-+  prev = lexer->lookahead;
-+  lexer->advance(lexer, false);
-+  lexer->mark_end(lexer);
-+
++static bool scan_custom_plain_tail(TSLexer *lexer, bool has_special, int32_t prev) {
 +  while (!lexer->eof(lexer) && !is_plain_delimiter(lexer->lookahead)) {
 +    if (lexer->lookahead == '$') {
 +      return false;
@@ -558,13 +545,89 @@ index 1c3580a..1cec8cf 100644
 +  return true;
 +}
 +
++static bool scan_url_or_custom_plain(TSLexer *lexer, bool allow_url_fn, bool allow_custom_plain) {
++  while (iswspace(lexer->lookahead)) {
++    lexer->advance(lexer, true);
++  }
++
++  if (allow_url_fn && (lexer->lookahead == 'u' || lexer->lookahead == 'U')) {
++    int32_t prev = lexer->lookahead;
++    lexer->advance(lexer, false);
++    lexer->mark_end(lexer);
++    unsigned matched = 1;
++
++    if (lexer->lookahead == 'r' || lexer->lookahead == 'R') {
++      prev = lexer->lookahead;
++      lexer->advance(lexer, false);
++      lexer->mark_end(lexer);
++      matched = 2;
++    }
++    if (matched == 2 && (lexer->lookahead == 'l' || lexer->lookahead == 'L')) {
++      prev = lexer->lookahead;
++      lexer->advance(lexer, false);
++      lexer->mark_end(lexer);
++      matched = 3;
++    }
++    if (matched == 3 && lexer->lookahead == '(') {
++      lexer->result_symbol = URL_FUNCTION_NAME;
++      return true;
++    }
++    if (!allow_custom_plain) {
++      return false;
++    }
++    return scan_custom_plain_tail(lexer, false, prev);
++  }
++
++  if (!allow_custom_plain) {
++    return false;
++  }
++
++  bool has_special = false;
++  int32_t prev = 0;
++
++  while (lexer->lookahead == '-' || lexer->lookahead == '_' || lexer->lookahead == '/') {
++    if (lexer->lookahead == '/') {
++      lexer->advance(lexer, false);
++      if (
++        lexer->eof(lexer) ||
++        is_plain_delimiter(lexer->lookahead) ||
++        lexer->lookahead == '*' ||
++        lexer->lookahead == '/'
++      ) {
++        return false;
++      }
++      has_special = true;
++      prev = '/';
++      continue;
++    }
++    prev = lexer->lookahead;
++    lexer->advance(lexer, false);
++  }
++
++  if (!is_ascii_alpha(lexer->lookahead)) {
++    return false;
++  }
++
++  prev = lexer->lookahead;
++  lexer->advance(lexer, false);
++  lexer->mark_end(lexer);
++  return scan_custom_plain_tail(lexer, has_special, prev);
++}
++
  bool tree_sitter_scss_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
 +  if (valid_symbols[URL_UNQUOTED_VALUE] && !valid_symbols[DESCENDANT_OP]) {
 +    return scan_url_unquoted_value(lexer);
 +  }
 +
-+  if (valid_symbols[CUSTOM_PLAIN_VALUE] && !valid_symbols[DESCENDANT_OP]) {
-+    return scan_custom_plain_value(lexer);
++  if (
++    (valid_symbols[URL_FUNCTION_NAME] || valid_symbols[CUSTOM_PLAIN_VALUE]) &&
++    !valid_symbols[DESCENDANT_OP]
++  ) {
++    return scan_url_or_custom_plain(
++      lexer,
++      valid_symbols[URL_FUNCTION_NAME],
++      valid_symbols[CUSTOM_PLAIN_VALUE]
++    );
 +  }
 +
    if (iswspace(lexer->lookahead) && valid_symbols[DESCENDANT_OP]) {

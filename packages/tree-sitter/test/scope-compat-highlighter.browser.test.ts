@@ -1193,6 +1193,11 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       '  --namespace: a:b;',
       '  width: math.div(8px, 2);',
       '  background: url(icons/star.svg);',
+      '  background-image: uRl(/a.svg);',
+      '  content: url(data:image/png;base64,AAAA );',
+      '  animation: url-spinner 1s;',
+      '  --encoded: url-encode("abc");',
+      '  --ns-url: assets.url(icon);',
       '  mask-image: url($path);',
       '  src: url($path + "/font.woff2");',
       '  color: $color// quiet comment',
@@ -1253,6 +1258,19 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(tokenColorAt(exactScssText, exactTokens, 'icons/star.svg', literalUrlIdx)).toBe(
       '#DDBB44',
     )
+    const mixedUrlIdx = exactScssText.indexOf('uRl(/a.svg)')
+    expect(tokenColorAt(exactScssText, exactTokens, 'uRl', mixedUrlIdx)).toBe('#33DDAA')
+    expect(tokenColorAt(exactScssText, exactTokens, '/a.svg', mixedUrlIdx)).toBe('#DDBB44')
+    const dataSpaceIdx = exactScssText.indexOf('url(data:image/png;base64,AAAA )')
+    expect(
+      tokenColorAt(exactScssText, exactTokens, 'data:image/png;base64,AAAA', dataSpaceIdx),
+    ).toBe('#DDBB44')
+    expect(tokenColorAt(exactScssText, exactTokens, 'animation', dataSpaceIdx)).toBe('#55CCFF')
+    expect(tokenColorAt(exactScssText, exactTokens, 'url-encode', dataSpaceIdx)).toBe('#33DDAA')
+    const nsUrlIdx = exactScssText.indexOf('assets.url(icon)')
+    expect(tokenColorAt(exactScssText, exactTokens, 'assets', nsUrlIdx)).toBe('#FF55AA')
+    expect(tokenColorAt(exactScssText, exactTokens, 'url', nsUrlIdx)).toBe('#33DDAA')
+    expect(tokenColorAt(exactScssText, exactTokens, 'icon', nsUrlIdx)).not.toBe('#DDBB44')
     const varUrlIdx = exactScssText.indexOf('url($path)')
     expect(tokenColorAt(exactScssText, exactTokens, 'url', varUrlIdx)).toBe('#33DDAA')
     expect(tokenColorAt(exactScssText, exactTokens, '$path', varUrlIdx)).toBe('#FF55AA')

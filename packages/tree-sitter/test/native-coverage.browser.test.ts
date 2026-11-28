@@ -694,6 +694,11 @@ browserTest(
       '  content: url(data:image/svg+xml,%3Csvg%3E);',
       '  list-style-image: url(images/foo.svg);',
       '  background-image: url(image.min.svg);',
+      '  --data-space: url(data:image/png;base64,AAAA );',
+      '  animation: url-spinner 1s;',
+      '  --encoded: url-encode("abc");',
+      '  --mixed-url: uRl(/a.svg);',
+      '  --ns-url: assets.url(icon);',
       '  --dyn-url: url($path);',
       '  src: url($path + "/font.woff2");',
       '  color: red// a quiet comment',
@@ -764,6 +769,20 @@ browserTest(
 
       const literalUrlStart = text.indexOf('url(/assets/icon.svg)') + 'url('.length
       expect(capturesAt(literalUrlStart, '/assets/icon.svg'.length)).toContain('string.special')
+
+      const dataSpaceUrlStart = text.indexOf('url(data:image/png;base64,AAAA )') + 'url('.length
+      expect(capturesAt(dataSpaceUrlStart, 'data:image/png;base64,AAAA'.length)).toContain(
+        'string.special',
+      )
+
+      const urlEncodeStart = text.indexOf('url-encode("abc")')
+      expect(capturesAt(urlEncodeStart, 'url-encode'.length)).toContain('function.builtin')
+
+      const mixedCaseUrlStart = text.indexOf('uRl(/a.svg)') + 'uRl('.length
+      expect(capturesAt(mixedCaseUrlStart, '/a.svg'.length)).toContain('string.special')
+
+      const nsUrlIconStart = text.indexOf('assets.url(icon)') + 'assets.url('.length
+      expect(capturesAt(nsUrlIconStart, 'icon'.length)).not.toContain('string.special')
 
       const reassignStart = text.indexOf('theme.$accent: red;')
       expect(capturesAt(reassignStart, 'theme'.length)).toContain('variable')

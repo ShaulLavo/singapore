@@ -168,9 +168,7 @@
 
 ; Functions & mixins
 (call_expression (function_name) @support.function.misc.scss)
-((call_expression (function_name) @_fn (arguments (plain_value) @variable.parameter.url.scss))
- (#any-of? @_fn "url" "URL" "Url")
- (#set! priority "20"))
+(url_value) @variable.parameter.url.scss
 ((call_expression (function_name) @support.function.calc.css)
  (#any-of? @support.function.calc.css "calc" "min" "max" "clamp")
  (#set! priority "15"))
