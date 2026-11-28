@@ -97,7 +97,7 @@ import {
 } from './defaultProvider'
 import {
   TreeSitterLanguageRegistry,
-  inferSignatureLanguageForDocument,
+  resolveSignatureLanguageForDocument,
   resolveTreeSitterLanguageClosure,
 } from './treeSitter/registry'
 import { TreeSitterSyntaxSession } from './session'
@@ -158,13 +158,14 @@ export const createTreeSitterSyntaxProvider = (
     operation: defineStructuralOperation((sessionOptions) => {
       if (!sessionOptions.languageId) return null
       // The worker knows grammars by id. A fence name such as `ts` reaches here from a hover.
-      const canonical =
-        registry.resolveLanguageAlias(sessionOptions.languageId) ?? sessionOptions.languageId
-      const inferred = inferSignatureLanguageForDocument(sessionOptions.documentId, canonical)
-      const languageId = inferred && registry.resolveLanguageAlias(inferred) ? inferred : canonical
+      const { canonical, signature } = resolveSignatureLanguageForDocument(
+        sessionOptions.documentId,
+        sessionOptions.languageId,
+        registry,
+      )
       return new TreeSitterSyntaxSession({
         ...sessionOptions,
-        languageId,
+        languageId: signature ?? canonical,
         languageResolver: registry,
         backend,
         onFirstParse: warm,
@@ -180,6 +181,7 @@ export const createTreeSitterSyntaxProvider = (
         },
       }
     },
+    resolveLanguageAlias: (alias) => registry.resolveLanguageAlias(alias),
     resolveTreeSitterLanguage: (languageId) => registry.resolveTreeSitterLanguage(languageId),
   }
 }

@@ -617,6 +617,12 @@ browserTest.each([
     expectedGrammar: 'fsharp-signature',
     text: 'module Demo\nval greet: name: string -> string\n',
   },
+  {
+    documentId: 'alias.fsi',
+    languageId: 'fs',
+    expectedGrammar: 'fsharp-signature',
+    text: 'module Demo\nval greet: name: string -> string\n',
+  },
 ] as const)(
   'routes $documentId through $expectedGrammar on the built-in syntax provider',
   async ({ documentId, languageId, expectedGrammar, text }) => {

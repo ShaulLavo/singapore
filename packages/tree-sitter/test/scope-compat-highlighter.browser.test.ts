@@ -12,6 +12,7 @@ import {
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
   flushDefaultTreeSitterProvider,
+  treeSitterHighlightLanguageForDocument,
   type TreeSitterWorkerOwner,
 } from '../src/index'
 import type { TreeSitterWorkerRequest } from '../src/treeSitter/types'
@@ -745,6 +746,30 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         token: 'color',
       },
       {
+        id: 'vue',
+        file: 'ValuelessLangScript.vue',
+        text: '<script lang>export default {}</script>\n',
+        token: 'export',
+      },
+      {
+        id: 'vue',
+        file: 'EmptyLangScript.vue',
+        text: '<script lang="">export default {}</script>\n',
+        token: 'export',
+      },
+      {
+        id: 'vue',
+        file: 'ValuelessLangStyle.vue',
+        text: '<style lang>h1 { color: red }</style>\n',
+        token: 'color',
+      },
+      {
+        id: 'vue',
+        file: 'EmptyLangStyle.vue',
+        text: '<style lang="">h1 { color: red }</style>\n',
+        token: 'color',
+      },
+      {
         id: 'jsonc',
         file: 'bun.lock',
         text: '{\n  // note\n  "name": "app",\n}\n',
@@ -786,6 +811,18 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         text: 'module Demo\nval greet: name: string -> string\n',
         token: 'val',
       },
+      {
+        id: 'fs',
+        file: 'alias-fs.fsi',
+        text: 'module Demo\nval greet: name: string -> string\n',
+        token: 'val',
+      },
+      {
+        id: 'f#',
+        file: 'alias-fsharp.fsi',
+        text: 'module Demo\nval greet: name: string -> string\n',
+        token: 'val',
+      },
       { id: 'zig', file: 'main.zig', text: 'pub fn main() void {}\n', token: 'fn' },
       { id: 'xml', file: 'a.xml', text: '<root attr="1">ok</root>\n', token: 'root' },
       { id: 'dockerfile', file: 'Dockerfile', text: 'FROM node:22\nENV APP="hi"\n', token: 'FROM' },
@@ -807,5 +844,63 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       expect(hit?.style.color, `${sample.id}:${sample.token}`).toBeDefined()
       expect(hit?.style.color?.toUpperCase(), `${sample.id}:${sample.token}`).not.toBe(defaultFg)
     }
+
+    // When only `ocaml` (and not `ocaml-interface`) is registered, `.mli` must fall back to `ocaml`
+    // rather than failing to resolve and returning empty tokens.
+    const ocamlOnlyRegistry = createTreeSitterLanguageRegistry()
+    ocamlOnlyRegistry.registerLanguage(
+      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'ocaml')!,
+    )
+    const ocamlOnlyProvider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: ocamlOnlyRegistry,
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+    const mliBuffer = createEditorTextBuffer('let greet x = x\n')
+    const mliAnalysis = createEditorDocumentAnalysis({
+      buffer: mliBuffer,
+      documentId: 'fallback.mli',
+    })
+    cleanups.push(() => mliAnalysis.dispose())
+    const mliSession = mliAnalysis.borrowHighlighter({
+      provider: ocamlOnlyProvider,
+      languageId: 'ocaml',
+    })!
+    cleanups.push(() => mliSession.dispose())
+    const mliResult = await mliSession.refresh(mliBuffer.getTextSnapshot())
+    expect(mliResult.tokens.toTokens().length).toBeGreaterThan(0)
+
+    // Verify `treeSitterHighlightLanguageForDocument` matches the structural provider for aliases,
+    // missing signature grammars, and explicit language-map overrides.
+    const fullRegistry = makeRegistry()
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'demo.fsi', languageId: 'fs' },
+        undefined,
+        fullRegistry,
+      )?.languageId,
+    ).toBe('fsharp-signature')
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'demo.fsi', languageId: 'f#' },
+        undefined,
+        fullRegistry,
+      )?.languageId,
+    ).toBe('fsharp-signature')
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'demo.fsi', languageId: 'fs' },
+        { fs: 'fsharp' },
+        fullRegistry,
+      )?.languageId,
+    ).toBe('fsharp')
+    expect(
+      treeSitterHighlightLanguageForDocument(
+        { documentId: 'demo.mli', languageId: 'ocaml' },
+        undefined,
+        ocamlOnlyRegistry,
+      )?.languageId,
+    ).toBe('ocaml')
   })
 })

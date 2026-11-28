@@ -29,6 +29,6 @@ export function highlightingGrammar(language: string): string | null {
 /** Every editor language id Tree-sitter can color, for the document highlighter's language map. */
 export const HIGHLIGHTING_DOCUMENT_LANGUAGES: TreeSitterHighlightLanguageMap = Object.fromEntries(
   Array.from(GRAMMAR_BY_ALIAS)
-    .concat(Array.from(PACK_ALIAS_OVERRIDES))
-    .filter(([id]) => !EXTENSION_INFERRED_LANGUAGES.has(id)),
+    .filter(([, grammar]) => !EXTENSION_INFERRED_LANGUAGES.has(grammar))
+    .concat(Array.from(PACK_ALIAS_OVERRIDES)),
 )
