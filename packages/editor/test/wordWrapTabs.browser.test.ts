@@ -36,17 +36,7 @@ test('paints row-local tab stops inside a wrapped viewport', async () => {
     const edge = scroller.getBoundingClientRect().left + scroller.clientWidth
     let checked = 0
     for (const row of rows()) {
-      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
-      while (walker.nextNode()) {
-        const node = walker.currentNode as Text
-        const end = node.data.trimEnd().length
-        if (end === 0) continue
-        const range = document.createRange()
-        range.setStart(node, 0)
-        range.setEnd(node, end)
-        expect(range.getBoundingClientRect().right).toBeLessThanOrEqual(edge + 0.5)
-        checked += 1
-      }
+      checked += checkTextRanges(row, edge)
     }
     expect(checked).toBeGreaterThan(3)
     await page.elementLocator(container).screenshot()
@@ -55,3 +45,19 @@ test('paints row-local tab stops inside a wrapped viewport', async () => {
     container.remove()
   }
 })
+
+function checkTextRanges(row: HTMLElement, edge: number): number {
+  let checked = 0
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text
+    const end = node.data.trimEnd().length
+    if (end === 0) continue
+    const range = document.createRange()
+    range.setStart(node, 0)
+    range.setEnd(node, end)
+    expect(range.getBoundingClientRect().right).toBeLessThanOrEqual(edge + 0.5)
+    checked += 1
+  }
+  return checked
+}

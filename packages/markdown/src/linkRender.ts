@@ -28,11 +28,7 @@ export function renderMarkdownLinks(
   const rendered = new Map<MarkdownLink, InlineReplacementSpec[]>()
   let cursor = 0
   let parent: MarkdownLink | undefined
-  for (const link of radixOrderByOffset(links, (link) => link.span.start)) {
-    if (parent && contains(parent.label, link.span)) continue
-    parent = link
-    const runs: InlineReplacementSpec[] = []
-    rendered.set(link, runs)
+  function appendLinkRuns(link: MarkdownLink, runs: InlineReplacementSpec[]) {
     const firstRow = source.lineAt(link.label.start)
     const lastRow = source.lineAt(link.label.end)
     for (let row = firstRow; row <= lastRow; row++) {
@@ -49,6 +45,14 @@ export function renderMarkdownLinks(
       }
       runs.push(linkRun(source, link, { start, end }, inner, options))
     }
+  }
+
+  for (const link of radixOrderByOffset(links, (link) => link.span.start)) {
+    if (parent && contains(parent.label, link.span)) continue
+    parent = link
+    const runs: InlineReplacementSpec[] = []
+    rendered.set(link, runs)
+    appendLinkRuns(link, runs)
   }
   let retained = 0
   for (const spec of specs) {

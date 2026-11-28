@@ -837,6 +837,12 @@ function lastWindowLine(
   return Math.max(first, source.lineStartsView.indexForOffset(reach))
 }
 
+function resumeWithinLine(budget: FindWindowBudget | undefined, lineStart: number): void {
+  if (!budget?.yielded) return
+  budget.resumeAt += lineStart
+  budget.resumeLineStart = lineStart
+}
+
 function scanLineWindow(
   window: FindWindow,
   query: CompiledFindQuery,
@@ -862,10 +868,7 @@ function scanLineWindow(
         from: Math.max(0, window.from - lineStart),
       }
       if (!scanWindow(line, query, range, captureMatches, visit, undefined, budget)) {
-        if (budget?.yielded) {
-          budget.resumeAt = lineStart + budget.resumeAt
-          budget.resumeLineStart = lineStart
-        }
+        resumeWithinLine(budget, lineStart)
         return false
       }
     }

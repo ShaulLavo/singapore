@@ -51,6 +51,22 @@ browserTest(
     const request = { ...document, runtimeSessionId: 'range-profile-2' }
     const samples: Record<string, number[]> = {}
     const fullDocument: Record<string, number[]> = {}
+    async function measureRanges(starts: readonly number[], run: number) {
+      for (const startIndex of starts) {
+        const result = await backend.queryRange({
+          ...request,
+          includeHighlights: true,
+          includeCaptures: false,
+          range: { startIndex, endIndex: startIndex + RANGE_UNITS },
+        })
+        expect(result?.degraded ?? []).toEqual([])
+        expect(result?.tokensPacked?.starts.length).toBeGreaterThan(1_000)
+        if (run < 0) continue
+        for (const { name, durationMs } of result?.timings ?? [])
+          (samples[name] ??= []).push(durationMs)
+      }
+    }
+
     try {
       // Whole-document highlighting, scaled to 100 KB, is the per-byte cost a range should match.
       // The first parse warms the worker; the range requests then use the last session's tree.
@@ -71,19 +87,7 @@ browserTest(
 
       const starts = [0.02, 0.2, 0.4, 0.6, 0.8].map((at) => Math.floor(text.length * at))
       for (let run = -1; run < RUNS; run += 1) {
-        for (const startIndex of starts) {
-          const result = await backend.queryRange({
-            ...request,
-            includeHighlights: true,
-            includeCaptures: false,
-            range: { startIndex, endIndex: startIndex + RANGE_UNITS },
-          })
-          expect(result?.degraded ?? []).toEqual([])
-          expect(result?.tokensPacked?.starts.length).toBeGreaterThan(1_000)
-          if (run < 0) continue
-          for (const { name, durationMs } of result?.timings ?? [])
-            (samples[name] ??= []).push(durationMs)
-        }
+        await measureRanges(starts, run)
       }
     } finally {
       source.dispose()

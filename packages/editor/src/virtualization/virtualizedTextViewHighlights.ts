@@ -1067,7 +1067,7 @@ function retainOverlayTokenStyles(
   const overlays = new Map(
     view.highlightOverlayMask.map((range) => [JSON.stringify(range.overlay), range.overlay]),
   )
-  for (const style of [...styles.values()]) {
+  for (const style of Array.from(styles.values())) {
     for (const overlay of overlays.values()) {
       const twin = overlayColorStyle(style, overlay)
       styles.set(serializeTokenStyle(twin), twin)
@@ -1143,28 +1143,7 @@ export function documentPaintTokenRanges(
   appendTokenSegmentsForMountedRow(view, segments, row, null)
   const rowSegments = segments.get(row.tokenHighlightSlotId) ?? []
   if (view.tokenPainter.kind === 'spans') {
-    const byChunk = new Map<VirtualizedTextChunk, TokenRowSegment[]>()
-    for (const segment of rowSegments) {
-      const existing = byChunk.get(segment.chunk)
-      if (existing) existing.push(segment)
-      else byChunk.set(segment.chunk, [segment])
-    }
-    const resolved: { readonly style: EditorTokenStyle; readonly range: AbstractRange }[] = []
-    for (const chunk of row.chunks) {
-      const chunkSegments = byChunk.get(chunk)
-      if (!chunkSegments) continue
-      for (const interval of resolveChunkLocalIntervals(row, chunk, chunkSegments)) {
-        const range = createDomRangeForChunkLocalRange(
-          row.element.ownerDocument,
-          chunk,
-          interval.start,
-          interval.end,
-        )
-        if (!range) continue
-        resolved.push({ style: interval.style, range })
-      }
-    }
-    return resolved
+    return documentPaintSpanRanges(row, rowSegments)
   }
 
   const styles = new Map<string, EditorTokenStyle>()
@@ -2193,4 +2172,32 @@ function appendPaintRule(
     view.tokenPainter.kind === 'spans',
   )
   if (rule) rules.push(rule)
+}
+
+function documentPaintSpanRanges(
+  row: MountedVirtualizedTextRow,
+  rowSegments: readonly TokenRowSegment[],
+): readonly { readonly style: EditorTokenStyle; readonly range: AbstractRange }[] {
+  const byChunk = new Map<VirtualizedTextChunk, TokenRowSegment[]>()
+  for (const segment of rowSegments) {
+    const existing = byChunk.get(segment.chunk)
+    if (existing) existing.push(segment)
+    else byChunk.set(segment.chunk, [segment])
+  }
+  const resolved: { readonly style: EditorTokenStyle; readonly range: AbstractRange }[] = []
+  for (const chunk of row.chunks) {
+    const chunkSegments = byChunk.get(chunk)
+    if (!chunkSegments) continue
+    for (const interval of resolveChunkLocalIntervals(row, chunk, chunkSegments)) {
+      const range = createDomRangeForChunkLocalRange(
+        row.element.ownerDocument,
+        chunk,
+        interval.start,
+        interval.end,
+      )
+      if (!range) continue
+      resolved.push({ style: interval.style, range })
+    }
+  }
+  return resolved
 }

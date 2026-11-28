@@ -7,38 +7,5 @@
     "no-nested-ternary": "error",
     "max-depth": ["error", 3],
     "no-else-return": ["error", { "allowElseIf": false }]
-  },
-  "overrides": [
-    {
-      // Legacy max-depth baseline: shrink this list when touching a listed file; never add new files.
-      "files": [
-        "packages/diff/test/diffSyntaxProjection.test.ts",
-        "packages/editor/src/editor/documentAnalysis.ts",
-        "packages/editor/src/editor/inputSelectionController.ts",
-        "packages/editor/src/editor/snippetTokensFeature.ts",
-        "packages/editor/src/editor/syntaxController.ts",
-        "packages/editor/src/virtualization/documentPaintCapture.ts",
-        "packages/editor/src/virtualization/documentPaintRows.ts",
-        "packages/editor/src/virtualization/rowTokenPainter.ts",
-        "packages/editor/src/virtualization/virtualizedTextViewHighlights.ts",
-        "packages/editor/src/virtualization/wordWrap.ts",
-        "packages/editor/test/reading-order.proof.mjs",
-        "packages/editor/test/textbufferImports.node.test.ts",
-        "packages/editor/test/wordWrapTabs.browser.test.ts",
-        "packages/find/src/search.ts",
-        "packages/lsp-plugin/src/fuzzyMatch.ts",
-        "packages/markdown/src/linkRender.ts",
-        "packages/markdown/src/replacements.ts",
-        "packages/minimap/test/documentSource.test.ts",
-        "packages/tree-sitter/src/mergeReview.ts",
-        "packages/tree-sitter/src/treeSitter/mergeUnits.ts",
-        "packages/tree-sitter/test/cursor-seek.test.ts",
-        "packages/tree-sitter/test/range-query-profile.browser.test.ts",
-        "packages/typescript-lsp/src/worker/libraries.ts"
-      ],
-      "rules": {
-        "max-depth": "off"
-      }
-    }
-  ]
+  }
 }

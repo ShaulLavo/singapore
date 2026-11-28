@@ -95,14 +95,7 @@ try {
   if (!values.baseline) {
     assert.equal(headings, 9)
     assert.equal(links, 9)
-    for (let index = 0; index < 9; index++) {
-      await page
-        .getByRole('heading', { name: `Section ${index + 1}`, exact: true, level: (index % 6) + 1 })
-        .waitFor()
-      assert(after.indexOf(`Section ${index + 1}`) < after.indexOf(`link ${index + 1}`))
-      if (index < 8)
-        assert(after.indexOf(`link ${index + 1}`) < after.indexOf(`Section ${index + 2}`))
-    }
+    await assertReadingOrder(page, after)
   }
   if (!values.baseline) {
     await page.evaluate(() =>
@@ -181,13 +174,7 @@ try {
     await page.evaluate(() => window.readingProof.frames(120))
     await cdp.send('Tracing.end')
     const { stream } = await completed
-    let data = ''
-    while (true) {
-      const chunk = await cdp.send('IO.read', { handle: stream })
-      data += chunk.data
-      if (chunk.eof) break
-    }
-    await cdp.send('IO.close', { handle: stream })
+    const data = await readTrace(cdp, stream)
     await cdp.detach()
     await writeFile(resolve(output, `scroll-${repetition}.trace.json`), data)
     const events = JSON.parse(data).traceEvents
@@ -227,4 +214,26 @@ try {
 } finally {
   await browser?.close()
   await server.close()
+}
+
+async function assertReadingOrder(page, after) {
+  for (let index = 0; index < 9; index++) {
+    await page
+      .getByRole('heading', { name: `Section ${index + 1}`, exact: true, level: (index % 6) + 1 })
+      .waitFor()
+    assert(after.indexOf(`Section ${index + 1}`) < after.indexOf(`link ${index + 1}`))
+    if (index < 8)
+      assert(after.indexOf(`link ${index + 1}`) < after.indexOf(`Section ${index + 2}`))
+  }
+}
+
+async function readTrace(cdp, stream) {
+  let data = ''
+  while (true) {
+    const chunk = await cdp.send('IO.read', { handle: stream })
+    data += chunk.data
+    if (chunk.eof) break
+  }
+  await cdp.send('IO.close', { handle: stream })
+  return data
 }

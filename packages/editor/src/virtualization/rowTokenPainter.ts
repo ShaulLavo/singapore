@@ -291,28 +291,28 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
     }
     getSharedTokenHighlights(this.#view.scrollElement.ownerDocument, registry)?.restore()
 
-    if (reason === 'presentation') {
-      // WebKit bug: async syntax ranges registered while hidden can stay unpainted on reveal.
-      // NBSP support selects WebKit, not the bug; remove when native paint passes without refresh.
-      if (
-        this.#view.scrollElement.ownerDocument.defaultView?.CSS.supports(
-          '-webkit-nbsp-mode',
-          'space',
-        )
-      ) {
-        for (const rangesByStyle of this.#rowTokenRanges.values()) {
-          for (const [styleKey, ranges] of rangesByStyle) {
-            const group = this.#tokenGroups.get(styleKey)
-            if (!group) continue
-            for (const range of ranges) {
-              group.highlight.delete(range)
-              group.highlight.add(range)
-            }
-          }
-        }
+    // WebKit bug: async syntax ranges registered while hidden can stay unpainted on reveal.
+    // NBSP support selects WebKit, not the bug; remove when native paint passes without refresh.
+    if (
+      reason === 'presentation' &&
+      this.#view.scrollElement.ownerDocument.defaultView?.CSS.supports('-webkit-nbsp-mode', 'space')
+    ) {
+      for (const rangesByStyle of this.#rowTokenRanges.values()) {
+        this.#refreshRowHighlightRanges(rangesByStyle)
       }
     }
     return restored
+  }
+
+  #refreshRowHighlightRanges(rangesByStyle: ReadonlyMap<string, readonly AbstractRange[]>): void {
+    for (const [styleKey, ranges] of rangesByStyle) {
+      const group = this.#tokenGroups.get(styleKey)
+      if (!group) continue
+      for (const range of ranges) {
+        group.highlight.delete(range)
+        group.highlight.add(range)
+      }
+    }
   }
 
   #ensureTokenGroup(
@@ -604,6 +604,12 @@ class SpanRowTokenPainter implements RowTokenPainter {
     return true
   }
 
+  #tagTokenElement(element: HTMLElement, style: PaintStyle): boolean {
+    const { handle, created } = this.#ensureStyleHandle(style)
+    if (element.dataset.editorToken !== handle.id) element.dataset.editorToken = handle.id
+    return created
+  }
+
   #ensureStyleHandle(paint: PaintStyle): {
     readonly handle: SharedSpanStyleHandle
     readonly created: boolean
@@ -661,11 +667,8 @@ class SpanRowTokenPainter implements RowTokenPainter {
       if (part.kind !== 'text') {
         const covering = findIntersectingInterval(intervals, part.localStart, part.localEnd)
         if (covering) {
-          const { handle, created } = this.#ensureStyleHandle(covering.style)
+          const created = this.#tagTokenElement(part.element, covering.style)
           styleRulesDirty = styleRulesDirty || created
-          if (part.element.dataset.editorToken !== handle.id) {
-            part.element.dataset.editorToken = handle.id
-          }
           taggedElements.push(part.element)
           hasPaintedTokens = true
         } else if (part.element.dataset.editorToken !== undefined) {
@@ -697,10 +700,10 @@ class SpanRowTokenPainter implements RowTokenPainter {
         if (candidate.kind !== 'text' || candidate.localStart !== runEnd) break
         const candidateHost = hostNodeForTextPart(candidate.node)
         if (candidateHost.parentNode !== logicalParent) break
-        if (candidateHost !== oldHosts.at(-1)) {
-          if (oldHosts.at(-1)!.nextSibling !== candidateHost) break
-          oldHosts.push(candidateHost)
-        }
+        const previousHost = oldHosts.at(-1)!
+        const newHost = candidateHost !== previousHost
+        if (newHost && previousHost.nextSibling !== candidateHost) break
+        if (newHost) oldHosts.push(candidateHost)
         if (candidateHost !== candidate.node) hasOldTokenSpans = true
         runText += candidate.node.data
         runEnd = candidate.localEnd
@@ -1050,18 +1053,17 @@ function flattenOverlappingIntervals(
     const color = colorHeap.activeValue(previousCoord)
     const backgroundColor = backgroundHeap.activeValue(previousCoord)
     const textDecoration = decorationHeap.activeValue(previousCoord)
-    if (color || backgroundColor || textDecoration) {
-      const style = resolvePaintStyle({ color, backgroundColor, textDecoration })
-      if (style) {
-        const tail = result.at(-1)
-        if (tail && tail.end === previousCoord && tail.style.paintKey === style.paintKey) {
-          result[result.length - 1] = { start: tail.start, end: nextCoord, style: tail.style }
-        } else {
-          result.push({ start: previousCoord, end: nextCoord, style })
-        }
-      }
-    }
+    const start = previousCoord
     previousCoord = nextCoord
+    if (!color && !backgroundColor && !textDecoration) continue
+    const style = resolvePaintStyle({ color, backgroundColor, textDecoration })
+    if (!style) continue
+    const tail = result.at(-1)
+    if (tail && tail.end === start && tail.style.paintKey === style.paintKey) {
+      result[result.length - 1] = { start: tail.start, end: nextCoord, style: tail.style }
+    } else {
+      result.push({ start, end: nextCoord, style })
+    }
   }
   return result
 }

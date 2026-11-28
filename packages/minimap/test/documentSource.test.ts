@@ -15,30 +15,33 @@ it.each(Array.from({ length: 80 }, (_, index) => index + 1))(
         documentSummaryPayload(fixture.buffer.getTextSnapshot(), 16),
       )
     }
+    async function editAndReplay(queued: boolean) {
+      const count = randomIndex(4) + 1
+      let undoCount = 0
+      for (let edit = 0; edit < count; edit++) {
+        const change = fixture.view.applyEdits([
+          randomEdit(fixture.buffer.getTextSnapshot().length, randomIndex),
+        ])
+        if (change.kind === 'edit') undoCount++
+        if (!queued) await verify()
+      }
+      if (queued) await verify()
+      for (let undo = 0; undo < undoCount; undo++) {
+        fixture.view.undo()
+        if (!queued) await verify()
+      }
+      if (queued && undoCount > 0) await verify()
+      for (let redo = 0; redo < undoCount; redo++) {
+        fixture.view.redo()
+        if (!queued) await verify()
+      }
+      if (queued && undoCount > 0) await verify()
+    }
+
     try {
       await verify()
       for (let round = 0; round < 12; round++) {
-        const queued = round % 2 === 0
-        const count = randomIndex(4) + 1
-        let undoCount = 0
-        for (let edit = 0; edit < count; edit++) {
-          const change = fixture.view.applyEdits([
-            randomEdit(fixture.buffer.getTextSnapshot().length, randomIndex),
-          ])
-          if (change.kind === 'edit') undoCount++
-          if (!queued) await verify()
-        }
-        if (queued) await verify()
-        for (let undo = 0; undo < undoCount; undo++) {
-          fixture.view.undo()
-          if (!queued) await verify()
-        }
-        if (queued && undoCount > 0) await verify()
-        for (let redo = 0; redo < undoCount; redo++) {
-          fixture.view.redo()
-          if (!queued) await verify()
-        }
-        if (queued && undoCount > 0) await verify()
+        await editAndReplay(round % 2 === 0)
       }
     } finally {
       fixture.dispose()

@@ -10,6 +10,7 @@ import type {
   TreeSitterMergeUnit,
   TreeSitterSyntaxRange,
   TreeSitterReviewBatchRequest,
+  TreeSitterWorkerRetentionSnapshot,
 } from './treeSitter/types'
 
 export type TreeSitterReviewUnit = TreeSitterMergeUnit & {
@@ -67,6 +68,17 @@ export function createTreeSitterReviewSyntax(options: {
   }
   const runtime = () => `merge-review-${lifetime}-${batch}`
 
+  function pruneSnapshots(
+    retained: TreeSitterWorkerRetentionSnapshot['documents'][number]['snapshots'],
+  ) {
+    for (const [snapshot, entry] of snapshots) {
+      if (retained.some((candidate) => candidate.snapshotVersion === entry.version)) continue
+      snapshots.delete(snapshot)
+      entry.scope.dispose()
+      entry.delivery.dispose()
+    }
+  }
+
   async function admit(snapshot: PieceTableSnapshot): Promise<SnapshotEntry> {
     const cached = snapshots.get(snapshot)
     if (cached) return cached
@@ -90,14 +102,7 @@ export function createTreeSitterReviewSyntax(options: {
         const retained = (await backend.inspectRetention?.())?.documents.find(
           (document) => document.runtimeSessionId === id,
         )?.snapshots
-        if (retained) {
-          for (const [snapshot, entry] of snapshots) {
-            if (retained.some((snapshot) => snapshot.snapshotVersion === entry.version)) continue
-            snapshots.delete(snapshot)
-            entry.scope.dispose()
-            entry.delivery.dispose()
-          }
-        }
+        if (retained) pruneSnapshots(retained)
         return Boolean(result && (!('status' in result) || result.status === 'parsed'))
       } finally {
         await loan.dispose()

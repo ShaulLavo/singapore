@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createRequire } from 'node:module'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { Language, Parser } from 'web-tree-sitter'
+import { Language, type Node, Parser } from 'web-tree-sitter'
 import { analyzeLineMergeUnit } from '../src/treeSitter/mergeUnits'
 
 const require = createRequire(import.meta.url)
@@ -83,27 +83,9 @@ it('preserves inclusive error ranges at late siblings and EOF', () => {
   const prefix = 'const clean = 1;\n'.repeat(99_998)
   const text = prefix + 'const broken = ;\nconst final = "unterminated'
   const tree = parser.parse(text)!
-  const cursor = tree.walk()
-  const errors: { startIndex: number; endIndex: number }[] = []
   try {
-    let depth = 0
-    for (;;) {
-      const node = cursor.currentNode
-      if (node.isError || node.isMissing)
-        errors.push({ startIndex: node.startIndex, endIndex: node.endIndex })
-      if (node.hasError && cursor.gotoFirstChild()) {
-        depth++
-        continue
-      }
-      if (depth === 0) break
-      if (cursor.gotoNextSibling()) continue
-      while (cursor.gotoParent()) {
-        depth--
-        if (depth === 0 || cursor.gotoNextSibling()) break
-      }
-      if (depth === 0) break
-    }
-    expect(errors.length).toBeGreaterThan(0)
+    const errors = fixtureErrorSpans(tree.rootNode)
+    expect(errors).toHaveLength(2)
     const points = [0, prefix.length - 1, prefix.length, text.length].concat(
       errors.flatMap((error) => [
         error.startIndex - 1,
@@ -126,7 +108,21 @@ it('preserves inclusive error ranges at late siblings and EOF', () => {
       )
     }
   } finally {
-    cursor.delete()
     tree.delete()
   }
 }, 30_000)
+
+function fixtureErrorSpans(root: Node): readonly { startIndex: number; endIndex: number }[] {
+  const errors: { startIndex: number; endIndex: number }[] = []
+  const pending = [root]
+  while (pending.length > 0) {
+    const node = pending.pop()!
+    if (node.isError || node.isMissing)
+      errors.push({ startIndex: node.startIndex, endIndex: node.endIndex })
+    if (!node.hasError) continue
+    for (const child of node.children) {
+      if (child.hasError || child.isError || child.isMissing) pending.push(child)
+    }
+  }
+  return errors
+}
