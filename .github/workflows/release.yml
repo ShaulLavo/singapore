@@ -6,13 +6,14 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
   pull-requests: write
   id-token: write
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: release
+  queue: max
 
 jobs:
   release:
@@ -28,10 +29,12 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
-      - name: Build packages
-        run: bun run build -- --filter=./packages/*
+      - name: Select versioning and publication work
+        id: mode
+        run: bun scripts/release-mode.ts >> "$GITHUB_OUTPUT"
 
       - name: Configure npm authentication
+        if: steps.mode.outputs.publish == 'true'
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
@@ -40,14 +43,82 @@ jobs:
             npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
           fi
 
-      - name: Create Release Pull Request or Publish to npm
+      - name: Find retained release tarballs
+        id: retained
+        if: steps.mode.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: singapore-npm-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          runs="repos/$GITHUB_REPOSITORY/actions/runs"
+          workflow_runs=$(gh api --paginate --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs" \
+            -f head_sha="$GITHUB_SHA" \
+            --jq '.workflow_runs[].id')
+          run_ids=$(printf '%s\n' "$GITHUB_RUN_ID" "$workflow_runs" | sort -nu)
+          missing=''
+          while IFS= read -r run_id; do
+            if [ -z "$run_id" ]; then continue; fi
+            artifacts=$(gh api --paginate --method GET "$runs/$run_id/artifacts" \
+              -f name="$ARTIFACT_NAME" --jq '.artifacts[] | select(.expired == false) | .id')
+            if [ -n "$artifacts" ]; then
+              printf 'run_id=%s\n' "$run_id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$run_id" = "$GITHUB_RUN_ID" ] && [ "$GITHUB_RUN_ATTEMPT" = '1' ]; then
+              continue
+            fi
+            retained=$(gh api --paginate --method GET "$runs/$run_id/jobs" -f filter=all \
+              --jq '.jobs[].steps[]? | select(.name == "Retain qualified release tarballs" and .conclusion == "success") | .number')
+            if [ -n "$retained" ]; then
+              missing="$run_id"
+            fi
+          done <<< "$run_ids"
+          if [ -n "$missing" ]; then
+            echo "::error::Qualified tarballs for $GITHUB_SHA are missing from release run $missing."
+            exit 1
+          fi
+
+      - name: Restore qualified release tarballs
+        if: steps.retained.outputs.run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: singapore-npm-${{ github.sha }}
+          path: release/
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.retained.outputs.run_id }}
+
+      - name: Qualify release tarballs
+        if: steps.mode.outputs.publish == 'true' && steps.retained.outputs.run_id == ''
+        run: bun run release:prepare
+
+      - name: Retain qualified release tarballs
+        id: retain
+        if: steps.mode.outputs.publish == 'true' && steps.retained.outputs.run_id == '' && hashFiles('release/release-manifest.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: singapore-npm-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+
+      - name: Publish qualified tarballs to npm
+        if: steps.retained.outputs.run_id != '' || steps.retain.outputs.artifact-id != ''
+        run: bun run release:publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          NPM_CONFIG_PROVENANCE: 'true'
+
+      - name: Verify the version pull request source is current
+        id: version-head
+        if: ${{ !cancelled() && steps.mode.outputs.version == 'true' }}
+        run: bun scripts/release-mode.ts --version-head >> "$GITHUB_OUTPUT"
+
+      - name: Create or update the version pull request
+        if: ${{ !cancelled() && steps.version-head.outputs.current == 'true' }}
         uses: changesets/action@v2
         with:
-          # The action runs these without a shell, so `&&` lives in package scripts. It sets
-          # CHANGESETS_OUTPUT; `changeset git-tag` writes the new tags there for the action to
-          # push and turn into GitHub releases.
           version-script: bun run version:packages
           publish-script: bun run release:publish
-          create-github-releases: true
-        env:
-          NPM_CONFIG_PROVENANCE: 'true'

@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { nextGraphemeBoundary, previousGraphemeBoundary } from '../src/text/graphemes'
+import {
+  nextGraphemeBoundary,
+  previousGraphemeBoundary,
+  previousGraphemeStepper,
+} from '../src/text/graphemes'
 import type { EditorCommandId } from '../src/editor/commands'
 import {
   createNavigationLineReader,
   navigationTargetForCommand,
 } from '../src/editor/navigationTargets'
 import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
-import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
+import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-editor/textbuffer'
 import { materializePieceTableFullText } from '../src/public/document'
 import {
   createAnchorSelection,
@@ -30,7 +34,8 @@ vi.mock('@singapore-editor/textbuffer/internal/reads', async (importOriginal) =>
   }
 })
 
-const { backspaceSelections } = await import('../src/document/model/documentSelectionEdits')
+const { backspaceSelections, forwardDeleteSelections } =
+  await import('../src/document/model/documentSelectionEdits')
 
 const ZWJ = '\u200d'
 const FAMILY = `\u{1F468}${ZWJ}\u{1F469}${ZWJ}\u{1F467}`
@@ -107,7 +112,10 @@ describe('grapheme boundaries', () => {
     KEYCAP_ONE,
     HANGUL_JAMO,
     FLAG_JP,
+    '🇦'.repeat(11),
     DEVANAGARI_KSHI,
+    '한글한국어',
+    'ｶﾞｷﾞｸﾞ',
     `a${ARABIC_NUMBER_SIGN}b`,
     `x${FAMILY}\t${ACCENTED_E}${FLAG_JP} ${HANGUL_JAMO}y`,
   ]
@@ -211,6 +219,61 @@ describe('backspace reads', () => {
   })
 })
 
+it.each(['漢', '。漢', ' 漢', '　漢', '🙂', 'e\u0301', '漢￥', 'क\u093c', 'ক\u09bc', 'क\u200d'])(
+  'reads only local context when deleting after repeated %s',
+  (pattern) => {
+    const text = pattern.repeat(100_000 / pattern.length)
+    const snapshot = createPieceTableSnapshot(text)
+    const trailing = Array.from(segmenter.segment(pattern)).at(-1)!.segment.length
+    const end = text.length - trailing
+    const set = createSelectionSet([createAnchorSelection(snapshot, end)])
+
+    readCounter.characters = 0
+    const result = forwardDeleteSelections(snapshot, set)
+    expect(readCounter.characters).toBeLessThanOrEqual(32)
+    expect(materializePieceTableFullText(result.snapshot)).toBe(text.slice(0, end))
+  },
+)
+
+it('reuses regional-indicator context across a backward word scan', () => {
+  const text = '🇦'.repeat(2_049)
+  let unitsRead = 0
+  const previous = previousGraphemeStepper({
+    length: text.length,
+    charCodeAt: (offset) => text.charCodeAt(offset),
+    slice: (start, end) => {
+      const range = text.slice(start, end)
+      unitsRead += range.length
+      return range
+    },
+  })
+  let offset = text.length
+  for (const { index } of Array.from(segmenter.segment(text)).reverse()) {
+    offset = previous(offset)
+    expect(offset).toBe(index)
+  }
+  expect(unitsRead).toBeLessThanOrEqual(text.length * 4)
+})
+
+it('keeps a supplementary Prepend character before a lone surrogate when moving or deleting', () => {
+  const text = 'x\u{110bd}\udc00' + '\u0301'.repeat(6) + '\ufe0f'
+  const snapshot = createPieceTableSnapshot(text)
+  const caret = createSelectionSet([createAnchorSelection(snapshot, text.length)])
+
+  expect(previousGraphemeBoundary(text, text.length)).toBe(1)
+  expect(materializePieceTableFullText(backspaceSelections(snapshot, caret).snapshot)).toBe('x')
+})
+
+it('reads a complete grapheme when its surrogate pair and combining mark cross pieces', () => {
+  const prefix = '漢'.repeat(20)
+  let snapshot = createPieceTableSnapshot(`${prefix}\ud840!`)
+  snapshot = insertIntoPieceTable(snapshot, prefix.length + 1, '\udc00\u0301')
+  const set = createSelectionSet([createAnchorSelection(snapshot, prefix.length)])
+
+  const result = forwardDeleteSelections(snapshot, set)
+  expect(materializePieceTableFullText(result.snapshot)).toBe(`${prefix}!`)
+})
+
 /** Characters pulled out of the buffer while one backspace at the end of the document resolves. */
 function charactersReadForBackspace(lineCount: number): number {
   const text = Array.from({ length: lineCount }, () => 'const alpha = beta').join('\n')
@@ -236,6 +299,16 @@ describe('clusters longer than one search window', () => {
 
     expect(nextGraphemeBoundary(text, start)).toBe(end)
     expect(previousGraphemeBoundary(text, end)).toBe(start)
+  })
+
+  it('finds the edges of a grapheme longer than the old read ceiling', () => {
+    const text = `a${'\u0301'.repeat(4_100)}z`
+    expect(previousGraphemeBoundary(text, text.length - 1)).toBe(0)
+    expect(nextGraphemeBoundary(text, 0)).toBe(text.length - 1)
+  })
+
+  it('keeps the pairing phase when moving right from inside a flag', () => {
+    expect(nextGraphemeBoundary('🇦'.repeat(11), 2)).toBe(4)
   })
 
   it('walks a run of flags back to where walking forward put it', () => {

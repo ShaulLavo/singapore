@@ -552,6 +552,7 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     await mdxOwner.awaitIdleFence()
     for (const activeOwner of [owner, mdxOwner]) {
       const retention = await activeOwner.inspectRetention()
+      expect(retention?.highlight.documentCount ?? 0).toBe(0)
       expect(retention?.markdownDocumentEntries ?? 0).toBe(0)
       expect(retention?.markdownDocumentCount ?? 0).toBe(0)
       expect(retention?.treeCount ?? 0).toBe(0)
@@ -1053,5 +1054,91 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       .find((token) => token.start <= 0 && token.end >= 3)
     expect(letToken?.style.color).toBeDefined()
     expect(letToken?.style.color?.toUpperCase()).not.toBe(sharedDefaultFg)
+  })
+
+  it('reports live and released imported-theme highlight sessions in inspectRetention', async () => {
+    const owner = createTreeSitterWorkerOwner()
+    owners.push(owner)
+
+    // A structural-only parse starts the worker without loading scope-compat highlighting.
+    const syntax = createTreeSitterSyntaxProvider({ workerOwner: owner })
+    syntax.registerLanguage(
+      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'typescript')!,
+    )
+    const structuralBuffer = createEditorTextBuffer('const structural = 1\n')
+    const structuralAnalysis = createEditorDocumentAnalysis({
+      buffer: structuralBuffer,
+      documentId: 'structural-only.ts',
+    })
+    cleanups.push(() => structuralAnalysis.dispose())
+    const structuralSession = structuralAnalysis.borrowStructural({
+      provider: syntax,
+      languageId: 'typescript',
+    })!
+    cleanups.push(() => structuralSession.dispose())
+    await structuralSession.refresh(structuralBuffer.getTextSnapshot())
+    expect((await owner.inspectRetention())?.highlight).toEqual({
+      documentCount: 0,
+      packCount: 0,
+      themeCount: 0,
+    })
+
+    const provider = createTreeSitterHighlighterProvider({
+      workerOwner: owner,
+      languageResolver: makeRegistry(),
+      theme: 'github-dark',
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    })
+
+    const firstBuffer = createEditorTextBuffer('export const alpha = 1\n')
+    const firstAnalysis = createEditorDocumentAnalysis({
+      buffer: firstBuffer,
+      documentId: 'live-one.ts',
+    })
+    cleanups.push(() => firstAnalysis.dispose())
+    const firstSession = firstAnalysis.borrowHighlighter({
+      provider,
+      languageId: 'typescript',
+    })!
+    cleanups.push(() => firstSession.dispose())
+    const firstResult = await firstSession.refresh(firstBuffer.getTextSnapshot())
+    expect(firstResult.tokens.toTokens().length).toBeGreaterThan(0)
+
+    const oneLive = await owner.inspectRetention()
+    expect(oneLive?.highlight.documentCount).toBe(1)
+    expect(oneLive?.highlight.packCount).toBeGreaterThanOrEqual(1)
+    expect(oneLive?.highlight.themeCount).toBeGreaterThanOrEqual(1)
+
+    const secondBuffer = createEditorTextBuffer('export const beta = 2\n')
+    const secondAnalysis = createEditorDocumentAnalysis({
+      buffer: secondBuffer,
+      documentId: 'live-two.ts',
+    })
+    cleanups.push(() => secondAnalysis.dispose())
+    const secondSession = secondAnalysis.borrowHighlighter({
+      provider,
+      languageId: 'typescript',
+    })!
+    cleanups.push(() => secondSession.dispose())
+    const secondResult = await secondSession.refresh(secondBuffer.getTextSnapshot())
+    expect(secondResult.tokens.toTokens().length).toBeGreaterThan(0)
+
+    expect((await owner.inspectRetention())?.highlight.documentCount).toBe(2)
+
+    firstSession.dispose()
+    firstAnalysis.dispose()
+    await owner.awaitIdleFence()
+    expect((await owner.inspectRetention())?.highlight.documentCount).toBe(1)
+
+    secondSession.dispose()
+    secondAnalysis.dispose()
+    structuralSession.dispose()
+    structuralAnalysis.dispose()
+    await owner.awaitIdleFence()
+
+    const released = await owner.inspectRetention()
+    expect(released?.highlight.documentCount).toBe(0)
+    expect(released?.source.documentCount).toBe(0)
+    expect(released?.source.readCount).toBe(0)
   })
 })

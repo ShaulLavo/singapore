@@ -264,6 +264,13 @@ export const disposeAllScopeDocuments = (): void => {
   scopeCompatSupport?.disposeAllScopeCompat()
 }
 
+export const scopeCompatRetentionCounts = (): TreeSitterWorkerRetentionSnapshot['highlight'] =>
+  scopeCompatSupport?.inspectScopeCompatRetention() ?? {
+    documentCount: 0,
+    packCount: 0,
+    themeCount: 0,
+  }
+
 export const disposeLanguageRuntimes = (): void => {
   languageDescriptors.clear()
   languageDescriptorOrder.length = 0

@@ -1,5 +1,9 @@
 import type { TextContent } from './textContent'
-import { nextGraphemeBoundary, previousGraphemeBoundary } from './graphemes'
+import {
+  nextGraphemeBoundary,
+  previousGraphemeBoundary,
+  previousGraphemeStepper,
+} from './graphemes'
 
 export type TextOffsetRange = {
   readonly start: number
@@ -216,9 +220,10 @@ function skipBackward(
   separators?: string,
 ): number {
   let cursor = offset
+  const step = previousGraphemeStepper(text)
 
   while (cursor > 0) {
-    const previous = previousCodePointOffset(text, cursor)
+    const previous = step(cursor)
     if (characterClassAt(text, previous, separators) !== targetClass) return cursor
     cursor = previous
   }
@@ -233,10 +238,12 @@ function skipForward(
   separators?: string,
 ): number {
   let cursor = offset
+  let knownBoundary = false
 
   while (cursor < text.length) {
     if (characterClassAt(text, cursor, separators) !== targetClass) return cursor
-    cursor = nextCodePointOffset(text, cursor)
+    cursor = nextGraphemeBoundary(text, cursor, knownBoundary)
+    knownBoundary = true
   }
 
   return cursor

@@ -7,7 +7,7 @@ import type { EditorToken, EditorTokenStyle } from '../../tokens'
  * wraps, and the clipboard write happens synchronously inside the gesture that asked for it. The
  * plain text goes out either way, so a payload over the cap loses only its colours.
  */
-const MAX_RICH_TEXT_SOURCE_LENGTH = 65536
+export const MAX_RICH_TEXT_SOURCE_LENGTH = 65536
 const MAX_RICH_TEXT_OUTPUT_BYTES = 1024 * 1024
 
 /**
@@ -90,7 +90,7 @@ export function readRichTextFont(element: Element): RichTextFont {
   }
 }
 
-class BoundedMarkup {
+export class BoundedMarkup {
   private readonly parts: string[] = []
   private bytes = 0
   #remainingTokenVisits = MAX_RICH_TEXT_SOURCE_LENGTH
@@ -206,6 +206,6 @@ function quoteFontName(name: string): string {
   return /[+ ]/.test(name) ? `'${name}'` : name
 }
 
-function escapeHtmlText(text: string): string {
+export function escapeHtmlText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }

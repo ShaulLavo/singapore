@@ -95,11 +95,6 @@ export function registerBuiltInPasteHandlers(registry: EditorLanguageFeatureRegi
     registry.register(EDITOR_PASTE_HANDLER, BUILT_IN_PASTE_HANDLER_SELECTOR, handler)
 }
 
-/** The types a transfer says it carries, as it reported them. */
-export function dataTransferTypes(transfer: DataTransfer): readonly string[] {
-  return Array.from(transfer.types ?? [])
-}
-
 /**
  * Case-insensitively, because the type a browser reports for files is capitalised where every
  * MIME type beside it is not, and a handler naming either spelling means the same thing.

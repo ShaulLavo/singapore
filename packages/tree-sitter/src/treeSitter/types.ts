@@ -495,6 +495,12 @@ export type TreeSitterWorkerRetentionSnapshot = {
       readonly markdownDocumentCount: number
     }[]
   }[]
+  /** Active imported-theme highlighting sessions and shared compiled scope caches. */
+  readonly highlight: {
+    readonly documentCount: number
+    readonly packCount: number
+    readonly themeCount: number
+  }
   readonly source: {
     readonly documentCount: number
     readonly readCount: number
