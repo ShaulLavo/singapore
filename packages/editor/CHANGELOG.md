@@ -1,5 +1,11 @@
 # @singapore-editor/core
 
+## 0.2.16
+
+### Patch Changes
+
+- Capture the exact buffer snapshot before saving and mark it clean after the write. Attached editor views receive a checkpoint notification, and later edits stay dirty.
+
 ## 0.2.15
 
 ### Patch Changes
