@@ -36,12 +36,12 @@ async function main(): Promise<void> {
   const packages = packagesToPublish(release.packages)
   if (!dryRun && process.env.CI !== 'true') await assertPublishPrerequisites(packages[0].name)
   const pending = await unpublishedPackages(packages)
-  if (pending.length === 0 && !tagRelease) return
   const introduced = await releaseVersionsIntroduced(packages)
   assertVersionsIntroduced(pending, introduced)
 
-  for (const releasePackage of pending) {
-    await publishTarball(path.join(output, releasePackage.filename))
+  const unpublished = new Set(pending)
+  for (const releasePackage of introduced) {
+    await publishVersion(releasePackage, unpublished.has(releasePackage), release.commit)
   }
   if (tagRelease) await tagIntroducedVersions(introduced, release.commit)
 }
@@ -195,7 +195,48 @@ async function installReleaseBrowser(): Promise<void> {
   ])
 }
 
-async function publishTarball(tarballPath: string): Promise<void> {
+async function publishVersion(
+  manifest: PackageManifest & { readonly filename: string },
+  unpublished: boolean,
+  commit: string,
+): Promise<void> {
+  const tags = await readDistTags(manifest.name)
+  const current = tags.get(tag)
+  const keepTag = current !== undefined && Bun.semver.order(manifest.version, current) < 0
+  const recoveryTag = `singapore-recovery-${commit}`
+  const usedRecoveryTag = unpublished && keepTag
+  if (unpublished)
+    await publishTarball(path.join(output, manifest.filename), usedRecoveryTag ? recoveryTag : tag)
+  if (dryRun || (!usedRecoveryTag && tags.get(recoveryTag) !== manifest.version)) return
+  await run(['npm', 'dist-tag', 'rm', manifest.name, recoveryTag, '--registry', registry])
+}
+
+async function readDistTags(name: string): Promise<ReadonlyMap<string, string>> {
+  const result = await runCaptured([
+    'npm',
+    'view',
+    name,
+    'dist-tags',
+    '--json',
+    '--registry',
+    registry,
+  ])
+  if (result.exitCode !== 0) {
+    if (isRegistryMissing(result.stderr)) return new Map()
+    throw new Error(`Could not read npm dist-tags for ${name}: ${result.stderr.trim()}`)
+  }
+  const value: unknown = JSON.parse(result.stdout.trim() || '{}')
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error(`Invalid npm dist-tags for ${name}`)
+  const tags = new Map<string, string>()
+  for (const [key, version] of Object.entries(value)) {
+    if (typeof version !== 'string') throw new Error(`Invalid npm dist-tag ${key} for ${name}`)
+    tags.set(key, version)
+  }
+  return tags
+}
+
+async function publishTarball(tarballPath: string, distTag: string): Promise<void> {
   const command = [
     'npm',
     'publish',
@@ -204,7 +245,7 @@ async function publishTarball(tarballPath: string): Promise<void> {
     '--registry',
     registry,
     '--tag',
-    tag,
+    distTag,
     '--access',
     access,
   ]
@@ -264,10 +305,14 @@ async function isPackagePublished(manifest: PackageManifest): Promise<boolean> {
     registry,
   ])
   if (exitCode === 0 && stdout.trim() === JSON.stringify(manifest.version)) return true
-  if (exitCode !== 0 && /^npm (?:ERR!|error) code E404\s*$/m.test(stderr)) return false
+  if (exitCode !== 0 && isRegistryMissing(stderr)) return false
   throw new Error(
     `Could not determine publication status for ${spec}: ${stderr.trim() || stdout.trim()}`,
   )
+}
+
+function isRegistryMissing(stderr: string): boolean {
+  return /^npm (?:ERR!|error) code E404\s*$/m.test(stderr)
 }
 
 async function runCaptured(

@@ -111,8 +111,13 @@ jobs:
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           NPM_CONFIG_PROVENANCE: 'true'
 
-      - name: Create or update the version pull request
+      - name: Verify the version pull request source is current
+        id: version-head
         if: ${{ !cancelled() && steps.mode.outputs.version == 'true' }}
+        run: bun scripts/release-mode.ts --version-head >> "$GITHUB_OUTPUT"
+
+      - name: Create or update the version pull request
+        if: ${{ !cancelled() && steps.version-head.outputs.current == 'true' }}
         uses: changesets/action@v2
         with:
           version-script: bun run version:packages

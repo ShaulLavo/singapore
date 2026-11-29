@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../../packages/editor/node_modules/vitest/dist/index.js'
-import { hasPendingChangesets } from '../release-mode'
+import { hasPendingChangesets, versionBranchIsCurrent } from '../release-mode'
 import { readPackageInfos } from '../release-tarballs'
 
 const firstName = '@singapore-editor/highlighting'
@@ -107,29 +107,61 @@ function tar(args: readonly string[]): void {
 }
 
 function createRegistry() {
-  const visible = new Map<string, string>([[lastName, '0.0.1']])
+  type NpmPackage = { versions: Set<string>; tags: Map<string, string> }
+  const visible = new Map<string, NpmPackage>()
   const reads: string[] = []
   const writes: { name: string; sha256: string }[] = []
   let rejectNext = true
+  let rejectCleanup = false
+
+  function record(name: string, versions: readonly string[], tags: Record<string, string>): void {
+    const metadata = visible.get(name) ?? {
+      versions: new Set<string>(),
+      tags: new Map<string, string>(),
+    }
+    for (const version of versions) metadata.versions.add(version)
+    for (const [tag, version] of Object.entries(tags)) metadata.tags.set(tag, version)
+    visible.set(name, metadata)
+  }
+
+  function answerDistTags(request: Request, pathname: string): Response {
+    const match = /^-\/package\/(.+)\/dist-tags(?:\/([^/]+))?$/u.exec(pathname)
+    const metadata = match && visible.get(match[1])
+    if (!metadata) return Response.json({ error: 'Not found' }, { status: 404 })
+    if (request.method === 'GET') return Response.json(Object.fromEntries(metadata.tags))
+    if (request.method !== 'DELETE' || !match[2]) return new Response(null, { status: 405 })
+    if (rejectCleanup) {
+      rejectCleanup = false
+      return Response.json({ error: 'Test cleanup interruption' }, { status: 503 })
+    }
+    metadata.tags.delete(match[2])
+    return Response.json({ ok: true })
+  }
+
+  record(lastName, ['0.0.1'], { latest: '0.0.1' })
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     async fetch(request) {
       const name = decodeURIComponent(new URL(request.url).pathname.slice(1))
+      if (name.startsWith('-/package/')) return answerDistTags(request, name)
       if (request.method === 'GET') {
         reads.push(name)
-        const version = visible.get(name)
-        if (!version) return Response.json({ error: 'Not found' }, { status: 404 })
+        const metadata = visible.get(name)
+        if (!metadata) return Response.json({ error: 'Not found' }, { status: 404 })
         return Response.json({
           name,
-          'dist-tags': { latest: version },
-          versions: { [version]: { name, version } },
+          'dist-tags': Object.fromEntries(metadata.tags),
+          versions: Object.fromEntries(
+            Array.from(metadata.versions, (version) => [version, { name, version }]),
+          ),
         })
       }
       if (request.method !== 'PUT') return new Response(null, { status: 405 })
       const payload = (await request.json()) as {
         _attachments: Record<string, { data: string }>
         versions: Record<string, unknown>
+        'dist-tags': Record<string, string>
       }
       const [attachment] = Object.values(payload._attachments)
       writes.push({ name, sha256: hash(Buffer.from(attachment.data, 'base64')) })
@@ -137,12 +169,20 @@ function createRegistry() {
         rejectNext = false
         return Response.json({ error: 'Test interruption' }, { status: 503 })
       }
-      const [version] = Object.keys(payload.versions)
-      visible.set(name, version)
+      record(name, Object.keys(payload.versions), payload['dist-tags'])
       return Response.json({ ok: true }, { status: 201 })
     },
   })
-  return { server, reads, writes }
+  return {
+    server,
+    reads,
+    writes,
+    record,
+    visible,
+    rejectNextCleanup: () => {
+      rejectCleanup = true
+    },
+  }
 }
 
 async function publish(options: {
@@ -288,6 +328,32 @@ test('blocks a later commit from taking over an unpublished version', async () =
   })
 }, 45_000)
 
+test('recovers an older version without rolling back the latest tag', async () => {
+  await withFixture(async ({ out, commit, checkout, packages }, registry, directory) => {
+    const options = { directory, out, commit, checkout, registry: registry.server.url }
+    const original = packages.find(({ name }) => name === lastName)
+    if (!original) throw new Error('Missing package in release fixture')
+    expect((await publish(options)).output).toContain('Test interruption')
+
+    registry.record(lastName, ['99.0.0'], { latest: '99.0.0' })
+    registry.rejectNextCleanup()
+    const interrupted = await publish(options)
+    expect(interrupted.output).toContain('Test cleanup interruption')
+    const metadata = registry.visible.get(lastName)
+    const recoveryTag = `singapore-recovery-${commit}`
+    expect(metadata?.tags.get('latest')).toBe('99.0.0')
+    expect(metadata?.versions.has(original.version)).toBe(true)
+    expect(metadata?.tags.get(recoveryTag)).toBe(original.version)
+
+    const writes = registry.writes.length
+    const retry = await publish(options)
+    expect(retry.code, retry.output).toBe(0)
+    expect(registry.writes).toHaveLength(writes)
+    expect(metadata?.tags.get('latest')).toBe('99.0.0')
+    expect(metadata?.tags.has(recoveryTag)).toBe(false)
+  })
+}, 45_000)
+
 test('tags fully published versions only from their release commit', async () => {
   await withFixture(async ({ out, commit, checkout, packages }, registry, directory) => {
     const options = { directory, out, commit, checkout, registry: registry.server.url }
@@ -357,5 +423,22 @@ test('selects publication and versioning for a version commit with newer changes
     const versionOnly = select()
     expect(versionOnly.exitCode, versionOnly.stderr.toString()).toBe(0)
     expect(versionOnly.stdout.toString().trim()).toBe('version=true\npublish=false')
+  })
+}, 30_000)
+
+test('an old publication retry loses authority to update the version PR', async () => {
+  await withFixture(async ({ checkout, commit }, _registry, directory) => {
+    const remote = path.join(directory, 'origin.git')
+    const ref = 'refs/heads/main'
+    fixtureGit(directory, ['init', '--bare', remote])
+    fixtureGit(checkout, ['remote', 'add', 'origin', remote])
+    fixtureGit(checkout, ['push', 'origin', `HEAD:${ref}`])
+    expect(await versionBranchIsCurrent(checkout, ref, commit)).toBe(true)
+
+    fixtureGit(checkout, ['commit', '--allow-empty', '-m', 'Later source change'])
+    fixtureGit(checkout, ['push', 'origin', `HEAD:${ref}`])
+    expect(await versionBranchIsCurrent(checkout, ref, commit)).toBe(false)
+    const tip = fixtureGit(checkout, ['rev-parse', 'HEAD'])
+    expect(await versionBranchIsCurrent(checkout, ref, tip)).toBe(true)
   })
 }, 30_000)
