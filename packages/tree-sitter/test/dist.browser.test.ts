@@ -1,12 +1,23 @@
 import { expect, it } from 'vitest'
-import { Editor } from '@singapore-editor/dom'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import {
+  createEditorPreparedDocument,
+  Editor,
+  type EditorInitialPaintEvent,
+} from '@singapore-editor/dom'
 // Package exports exercise the built distribution and its emitted worker.
 import {
   TreeSitterWorkerOwner,
   createTreeSitterSyntaxProvider,
   createTreeSitterSyntaxPlugin,
+  flushDefaultTreeSitterProvider,
 } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/dist/catalog.generated.js'
+import {
+  JAVASCRIPT_TREE_SITTER_LANGUAGE,
+  javaScript,
+} from '../../tree-sitter-languages/dist/javascript.js'
 
 function hasPaintedSyntax(host: HTMLElement): boolean {
   return Array.from(CSS.highlights.values()).some((group) =>
@@ -38,17 +49,18 @@ it.each([
 ])(
   'executes the built $languageId worker through the simple Editor API',
   async ({ languageId, text }) => {
-    const host = document.createElement('div')
+    const host = mountHost()
     const owner = new TreeSitterWorkerOwner()
+    const paints: EditorInitialPaintEvent[] = []
     let editor: Editor | undefined
     try {
-      host.style.height = '300px'
-      host.style.width = '700px'
-      document.body.append(host)
       const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
       for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS)
         provider.registerLanguage(contribution)
-      editor = new Editor(host, { plugins: [createTreeSitterSyntaxPlugin(provider)] })
+      editor = new Editor(host, {
+        plugins: [createTreeSitterSyntaxPlugin(provider)],
+        onInitialPaint: (event) => paints.push(event),
+      })
       editor.setText(text, { languageId })
       await expect
         .poll(
@@ -57,6 +69,10 @@ it.each([
           { timeout: 4000 },
         )
         .toBe(true)
+      expect(paints.map(paintOutcome)).toEqual(['text', 'painted'])
+      const view = host.querySelector('.editor')
+      if (!view) throw new Error('Editor view was not mounted')
+      expect(getComputedStyle(view).getPropertyValue('--editor-syntax-keyword')).toBe('#0000ff')
       const edited = '// 漢字 🦀\n' + text
       editor.setText(edited, { languageId })
       await expect
@@ -75,3 +91,86 @@ it.each([
     }
   },
 )
+
+it('paints a plain editor after adding the built JavaScript grammar plugin', async () => {
+  const host = mountHost()
+  const paints: EditorInitialPaintEvent[] = []
+  const editor = new Editor(host, { onInitialPaint: (event) => paints.push(event) })
+  try {
+    editor.setText('const answer = "yes";\n', { languageId: 'javascript' })
+    await expect.poll(() => paints.map(paintOutcome)).toEqual(['text', 'plain'])
+    expect(hasPaintedSyntax(host)).toBe(false)
+    editor.addPlugin(javaScript())
+    await expect.poll(() => hasPaintedSyntax(host)).toBe(true)
+    expect(paints.map(paintOutcome)).toEqual(['text', 'plain', 'painted'])
+  } finally {
+    editor.dispose()
+    await flushDefaultTreeSitterProvider()
+    host.remove()
+  }
+})
+
+it('adopts prepared syntax immediately from the built JavaScript provider', async () => {
+  const host = mountHost()
+  const text = 'const answer = "yes";\n'
+  const buffer = createEditorTextBuffer(text)
+  const documentId = 'answer.js'
+  const languageId = 'javascript'
+  const analysis = createEditorDocumentAnalysis({ buffer, documentId })
+  const owner = new TreeSitterWorkerOwner()
+  const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+  provider.registerLanguage(JAVASCRIPT_TREE_SITTER_LANGUAGE)
+  const prepared = createEditorPreparedDocument({
+    analysis,
+    buffer,
+    documentId,
+    languageId,
+    configuredTabSize: 4,
+    tabSizePolicy: 'detect-indentation',
+    documentConfigurationTag: [],
+  })
+  let editor: Editor | undefined
+  try {
+    expect(
+      await prepared.startStage({
+        family: 'structural',
+        provider,
+        configuration: { includeCaptures: false, includeHighlights: true, syntaxMode: 'range' },
+        configurationTag: [],
+        range: { startIndex: 0, endIndex: text.length },
+        abortSignal: new AbortController().signal,
+      }),
+    ).toBe('ready')
+    const paints: EditorInitialPaintEvent[] = []
+    editor = new Editor(host, {
+      plugins: [createTreeSitterSyntaxPlugin(provider)],
+      onInitialPaint: (event) => paints.push(event),
+    })
+    editor.attachSession(createEditorBufferSession(buffer), {
+      documentId,
+      languageId,
+      preparedDocument: prepared,
+    })
+    expect(editor.getState().initialHighlightStatus).toBe('painted')
+    expect(paints.map(paintOutcome)).toEqual(['text', 'painted'])
+    expect(hasPaintedSyntax(host)).toBe(true)
+  } finally {
+    editor?.dispose()
+    prepared.dispose()
+    analysis.dispose()
+    await owner.dispose()
+    host.remove()
+  }
+})
+
+function mountHost(): HTMLDivElement {
+  const host = document.createElement('div')
+  host.style.height = '300px'
+  host.style.width = '700px'
+  document.body.append(host)
+  return host
+}
+
+function paintOutcome(event: EditorInitialPaintEvent): string {
+  return event.phase === 'text' ? 'text' : event.status
+}

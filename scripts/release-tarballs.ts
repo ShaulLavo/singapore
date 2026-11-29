@@ -321,8 +321,10 @@ async function checkPackedWorkers(): Promise<void> {
       dependencies[manifest.name] = pathToFileURL(archive).href
     }
     await writeConsumerManifest(consumer, packages, dependencies)
+    await writeFile(path.join(consumer, 'node-grammar-smoke.mjs'), nodeGrammarSmokeScript())
     await writeFile(path.join(consumer, 'bun-worker-smoke.mjs'), bunWorkerSmokeScript())
     await run(['bun', 'install', '--no-progress'], consumer, signal)
+    await run(['node', 'node-grammar-smoke.mjs'], consumer, signal)
     await run(['bun', 'bun-worker-smoke.mjs'], consumer, signal)
   })
 }

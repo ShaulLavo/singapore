@@ -5,6 +5,7 @@ import type {
   EditorInitialPaintEvent,
   EditorLogEvent,
   EditorPlugin,
+  EditorPluginContext,
   EditorViewContributionContext,
 } from '../src/plugins'
 
@@ -22,7 +23,14 @@ async function loadPackage() {
   cleanups.push(() => testing.setHighlightRegistry(undefined))
   const STRING = { color: 'var(--editor-syntax-string)' }
 
-  const highlighterPlugin = (length: number, bind = true): EditorPlugin => {
+  const highlighterPlugin = (
+    length: number,
+    binding:
+      | false
+      | Parameters<
+          EditorPluginContext['registerHighlighter']
+        >[1] = controller.createEditorSyntaxController,
+  ): EditorPlugin => {
     const operation = operations.createEditorHighlighterOperation(() => ({
       analyze: () =>
         Promise.resolve({
@@ -32,8 +40,7 @@ async function loadPackage() {
     }))
     return {
       activate(context) {
-        if (bind)
-          return context.registerHighlighter({ operation }, controller.createEditorSyntaxController)
+        if (binding) return context.registerHighlighter({ operation }, binding)
         Reflect.apply(context.registerHighlighter, context, [{ operation }])
       },
     }
@@ -151,6 +158,56 @@ test('a highlighter added while the text paint is announced settles once, as pai
     ['highlight-settled', 'painted'],
   ])
   expect(statuses.at(-1)).toBe('painted')
+})
+
+test('a replacement highlighter ignores the removed provider’s pending controller', async () => {
+  const { mount, controller, highlighterPlugin, pipeline, STRING } = await loadPackage()
+  const stale = Promise.withResolvers<typeof controller.createEditorSyntaxController>()
+  const current = Promise.withResolvers<typeof controller.createEditorSyntaxController>()
+  const staleLoad = vi.fn(() => stale.promise)
+  const staleFactory = vi.fn(controller.createEditorSyntaxController)
+  const paints: EditorInitialPaintEvent[] = []
+  const initial = highlighterPlugin(4, { load: staleLoad })
+  const editor = mount({
+    plugins: [initial],
+    onInitialPaint: (event) => paints.push(event),
+  })
+  editor.setText('const value = 1\n')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(staleLoad).toHaveBeenCalledTimes(1)
+  expect(paintPhases(paints)).toEqual([['text', undefined]])
+
+  editor.addPlugin(highlighterPlugin(5, { load: () => current.promise }))
+  editor.removePlugin(initial)
+  stale.resolve(staleFactory)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(staleFactory).not.toHaveBeenCalled()
+  expect(syntaxOf(editor)).toBeInstanceOf(pipeline.EditorPlainSyntax)
+  expect(paintPhases(paints)).toEqual([['text', undefined]])
+
+  current.resolve(controller.createEditorSyntaxController)
+  await vi.advanceTimersByTimeAsync(200)
+  expect(editor['tokens'].toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
+  expect(paintPhases(paints)).toEqual([
+    ['text', undefined],
+    ['highlight-settled', 'painted'],
+  ])
+})
+
+test('disposing the editor while its syntax controller is loading discards the factory', async () => {
+  const { mount, controller, highlighterPlugin } = await loadPackage()
+  const pending = Promise.withResolvers<typeof controller.createEditorSyntaxController>()
+  const load = vi.fn(() => pending.promise)
+  const create = vi.fn(controller.createEditorSyntaxController)
+  const editor = mount({ plugins: [highlighterPlugin(5, { load })] })
+  editor.setText('const value = 1\n')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(load).toHaveBeenCalledTimes(1)
+
+  editor.dispose()
+  pending.resolve(create)
+  await vi.advanceTimersByTimeAsync(200)
+  expect(create).not.toHaveBeenCalled()
 })
 
 test('a highlighter registered without a controller factory reports an activation error', async () => {

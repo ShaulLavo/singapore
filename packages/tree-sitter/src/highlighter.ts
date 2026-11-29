@@ -16,9 +16,10 @@ import {
   EditorTokenStore,
   createEditorRuntimeSessionId,
 } from '@singapore-editor/core'
-import { createEditorSyntaxController, type EditorPlugin } from '@singapore-editor/dom'
+import type { EditorPlugin } from '@singapore-editor/dom'
 
 import { retainDefaultTreeSitterOwner, type DefaultTreeSitterOwnerLease } from './defaultProvider'
+import { editorSyntaxBinding } from './editorSyntaxBinding'
 import { createTreeSitterInputEdits } from './treeSitter/edits'
 import {
   resolveTreeSitterLanguageClosure,
@@ -74,14 +75,14 @@ export function createTreeSitterHighlighterPlugin(
       if (options.workerOwner) {
         return context.registerHighlighter(
           createTreeSitterHighlighterProvider(options),
-          createEditorSyntaxController,
+          editorSyntaxBinding,
         )
       }
       const lease = retainDefaultTreeSitterOwner()
       try {
         const registration = context.registerHighlighter(
           createTreeSitterHighlighterProvider({ ...options, workerOwner: lease.owner }),
-          createEditorSyntaxController,
+          editorSyntaxBinding,
         )
         let disposed = false
         return {

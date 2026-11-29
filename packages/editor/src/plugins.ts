@@ -25,6 +25,7 @@ import type {
 } from '@singapore-editor/core'
 import {
   completeDocumentCleanup,
+  nowMs,
   type EditorDocumentContributions,
   EditorDisposableStore,
   MutableEditorDisposable,
@@ -61,6 +62,7 @@ import type {
 } from './editor/types'
 
 import type { EditorSyntaxControllerFactory } from './editor/language/syntaxController'
+import { checkSyntaxControllerBinding } from './editor/language/syntaxControllerBinding'
 import type { BrowserTextMetrics } from './virtualization/browserMetrics'
 import type {
   EditorCursorLineHighlightOptions,
@@ -756,16 +758,22 @@ export type EditorSelectionRangeProvider = (
   context: EditorSelectionRangeContext,
 ) => readonly TextOffsetRange[]
 
+type EditorSyntaxControllerLoader = {
+  /** Loads the controller when this provider is registered with an editor that needs one. */
+  load(): Promise<EditorSyntaxControllerFactory>
+}
+type EditorSyntaxControllerBinding = EditorSyntaxControllerFactory | EditorSyntaxControllerLoader
+
 export type EditorPluginContext = {
   log(event: EditorLogInput): void
   registerLogger(logger: EditorLogger): EditorDisposable
   registerHighlighter(
     provider: EditorHighlighterProvider,
-    create: EditorSyntaxControllerFactory,
+    binding: EditorSyntaxControllerBinding,
   ): EditorDisposable
   registerSyntaxProvider(
     provider: EditorSyntaxProvider,
-    create: EditorSyntaxControllerFactory,
+    binding: EditorSyntaxControllerBinding,
   ): EditorDisposable
   registerViewContribution(provider: EditorViewContributionProvider): EditorDisposable
   registerCommandContribution(provider: EditorCommandContributionProvider): EditorDisposable
@@ -1054,6 +1062,7 @@ export class EditorPluginHost implements EditorDisposable {
   private readonly loggers: EditorLogger[] = []
   private readonly highlighters: EditorHighlighterProvider[] = []
   private readonly syntaxProviders: EditorSyntaxProvider[] = []
+  private syntaxControllerFactory?: EditorSyntaxControllerFactory
   private readonly highlightProviderListeners = new Set<() => void>()
   private readonly viewContributions: EditorViewContributionProvider[] = []
   private readonly commandContributions: EditorCommandContributionProvider[] = []
@@ -1150,6 +1159,16 @@ export class EditorPluginHost implements EditorDisposable {
 
   public hasSyntaxProviders(): boolean {
     return this.syntaxProviders.length > 0
+  }
+
+  public getSyntaxControllerFactory(): EditorSyntaxControllerFactory | undefined {
+    return this.syntaxControllerFactory
+  }
+
+  public rememberSyntaxControllerFactory(create: EditorSyntaxControllerFactory): boolean {
+    if (this.syntaxControllerFactory) return false
+    this.syntaxControllerFactory = create
+    return true
   }
 
   public getSyntaxProviders(): readonly EditorSyntaxProvider[] {
@@ -1582,54 +1601,90 @@ export class EditorPluginHost implements EditorDisposable {
 
   private registerHighlighter(
     provider: EditorHighlighterProvider,
-    create: EditorSyntaxControllerFactory,
+    binding: EditorSyntaxControllerBinding,
   ): EditorDisposable {
-    checkSyntaxControllerFactory(create)
-    this.highlighters.push(provider)
-    const disposable = disposableOnce(() => this.unregisterHighlighter(provider))
-    notifyRegistrationAdded(disposable, () =>
-      this.notifyHighlightProvidersChanged('highlighter', create),
-    )
-
-    return disposable
-  }
-
-  private unregisterHighlighter(provider: EditorHighlighterProvider): void {
-    const index = this.highlighters.indexOf(provider)
-    if (index === -1) return
-
-    this.highlighters.splice(index, 1)
-    this.notifyHighlightProvidersChanged('highlighter')
+    return this.registerAnalysisProvider(this.highlighters, provider, 'highlighter', binding)
   }
 
   private registerSyntaxProvider(
     provider: EditorSyntaxProvider,
-    create: EditorSyntaxControllerFactory,
+    binding: EditorSyntaxControllerBinding,
   ): EditorDisposable {
-    checkSyntaxControllerFactory(create)
-    this.syntaxProviders.push(provider)
-    const disposable = disposableOnce(() => this.unregisterSyntaxProvider(provider))
-    notifyRegistrationAdded(disposable, () =>
-      this.notifyHighlightProvidersChanged('syntax', create),
-    )
+    return this.registerAnalysisProvider(this.syntaxProviders, provider, 'syntax', binding)
+  }
 
+  private registerAnalysisProvider<Provider>(
+    providers: Provider[],
+    provider: Provider,
+    kind: 'highlighter' | 'syntax',
+    binding: EditorSyntaxControllerBinding,
+  ): EditorDisposable {
+    checkSyntaxControllerBinding(binding)
+    providers.push(provider)
+    let active = true
+    const disposable = disposableOnce(() => {
+      active = false
+      const index = providers.indexOf(provider)
+      if (index === -1) return
+      providers.splice(index, 1)
+      this.notifyHighlightProvidersChanged(kind)
+    })
+
+    if (typeof binding === 'function') {
+      const installed = this.rememberSyntaxControllerFactory(binding)
+      notifyRegistrationAdded(disposable, () =>
+        this.notifyHighlightProvidersChanged(this.syntaxReloadKind(kind, installed)),
+      )
+      return disposable
+    }
+
+    notifyRegistrationAdded(disposable, () => this.notifyHighlightProvidersChanged(kind))
+    void this.loadSyntaxController(binding, () => active, disposable).catch((error) =>
+      this.logInput({
+        action: 'editor.syntax.controller_load_failed',
+        level: 'error',
+        error: { message: error instanceof Error ? error.message : String(error) },
+      }),
+    )
     return disposable
   }
 
-  private unregisterSyntaxProvider(provider: EditorSyntaxProvider): void {
-    const index = this.syntaxProviders.indexOf(provider)
-    if (index === -1) return
+  private async loadSyntaxController(
+    binding: EditorSyntaxControllerLoader,
+    isActive: () => boolean,
+    registration: EditorDisposable,
+  ): Promise<void> {
+    await Promise.resolve()
+    if (this.disposed || !isActive() || this.syntaxControllerFactory) return
 
-    this.syntaxProviders.splice(index, 1)
-    this.notifyHighlightProvidersChanged('syntax')
+    let create: EditorSyntaxControllerFactory
+    try {
+      create = await binding.load()
+      if (typeof create !== 'function') throw new TypeError('Invalid syntax controller factory')
+    } catch (error) {
+      if (this.disposed || !isActive() || this.syntaxControllerFactory) return
+      registration.dispose()
+      throw error
+    }
+
+    if (this.disposed || !isActive() || !this.rememberSyntaxControllerFactory(create)) return
+    notifyRegistrationAdded(registration, () =>
+      this.notifySyntaxReload(this.syntaxReloadKind('syntax', true)),
+    )
   }
 
-  private notifyHighlightProvidersChanged(
-    kind: 'highlighter' | 'syntax',
-    create?: EditorSyntaxControllerFactory,
-  ): void {
+  private syntaxReloadKind(kind: 'highlighter' | 'syntax', installed: boolean) {
+    return installed && this.hasHighlighterProviders() ? 'highlighter' : kind
+  }
+
+  private notifySyntaxReload(kind: 'highlighter' | 'syntax'): void {
+    const create = this.syntaxControllerFactory
     if (kind === 'highlighter') this.events.onHighlighterProvidersChanged?.(create)
     if (kind === 'syntax') this.events.onSyntaxProvidersChanged?.(create)
+  }
+
+  private notifyHighlightProvidersChanged(kind: 'highlighter' | 'syntax'): void {
+    this.notifySyntaxReload(kind)
     for (const listener of this.highlightProviderListeners) listener()
   }
 
@@ -1954,15 +2009,4 @@ function callEditorLogger(logger: EditorLogger, event: EditorLogEvent): void {
 
 function pluginName(plugin: EditorPlugin): string {
   return plugin.name ?? 'anonymous'
-}
-
-function nowMs(): number {
-  return globalThis.performance?.now() ?? Date.now()
-}
-
-function checkSyntaxControllerFactory(create: EditorSyntaxControllerFactory): void {
-  if (typeof create === 'function') return
-  throw new TypeError(
-    'Pass createEditorSyntaxController when registering a syntax or highlighter provider',
-  )
 }

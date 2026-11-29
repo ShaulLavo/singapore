@@ -1,8 +1,5 @@
-import {
-  createEditorSyntaxController,
-  type EditorPlugin,
-  type EditorPluginContext,
-} from '@singapore-editor/dom'
+import type { EditorPlugin, EditorPluginContext } from '@singapore-editor/dom'
+import { editorSyntaxBinding } from './editorSyntaxBinding'
 export { createTreeSitterInputEdits } from './treeSitter/edits'
 export {
   createTreeSitterHighlighterPlugin,
@@ -289,7 +286,7 @@ const contributeToEditor = (
   context: EditorPluginContext,
   provider: TreeSitterSyntaxProvider,
 ): readonly EditorDisposable[] => {
-  const syntaxRegistration = context.registerSyntaxProvider(provider, createEditorSyntaxController)
+  const syntaxRegistration = context.registerSyntaxProvider(provider, editorSyntaxBinding)
   try {
     const selectionRegistration = context.registerSelectionRangeProvider((selection) =>
       treeSitterSelectionRanges(selection.folds),

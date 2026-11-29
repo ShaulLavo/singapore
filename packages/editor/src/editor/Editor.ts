@@ -285,6 +285,7 @@ import {
 } from '../virtualization/browserMetrics'
 
 import type { EditorPreparedDocumentPayload } from './preparedDocument'
+import { editorSessionChangeLog } from '../logging'
 
 const RAPID_INPUT_SECONDARY_WORK_DELAY_MS = 150
 // A sustained typing run never leaves a 150ms gap, so a pure debounce would
@@ -2415,7 +2416,10 @@ export class Editor {
         snapshot: attachment.session.getSnapshot(),
       }
       const { preparedDocument } = options
-      if (preparedDocument) this.syntaxWithProviders(preparedDocument.createSyntaxController)
+      if (preparedDocument) {
+        this.pluginHost.rememberSyntaxControllerFactory(preparedDocument.createSyntaxController)
+        this.syntaxWithProviders(preparedDocument.createSyntaxController)
+      }
       const prepared =
         preparedDocument?.borrow(
           this.syntax.preparedDocumentMatch(syntaxDocument, {
@@ -4224,7 +4228,7 @@ export class Editor {
       if (!this.isCurrentSecondaryDocument(documentVersion)) return
       const recorded = pending === flush.latest ? finalChange : pending.change
       if (recorded.kind === 'save-checkpoint') continue
-      this.logSessionChange(recorded, pending.totalName)
+      this.log(editorSessionChangeLog(recorded, pending.totalName))
       if (isTextSessionChange(recorded)) this.sessionChangeVersion += 1
       this.scheduleSecondarySessionChangeWork(
         recorded,
@@ -4482,32 +4486,6 @@ export class Editor {
         this.view.setRowDecorations(this.rowDecorations.compose())
       }
       this.adoptTokens(tokens, false)
-    })
-  }
-
-  private logSessionChange(change: DocumentSessionChange, timingName: string): void {
-    this.log({
-      action: 'editor.session.changed',
-      level: sessionChangeLogLevel(change),
-      change: {
-        canRedo: change.canRedo,
-        canUndo: change.canUndo,
-        editCount: change.edits.length,
-        edits: summarizeTextEdits(change.edits),
-        isDirty: change.isDirty,
-        kind: change.kind,
-        selectionCount: change.selections.selections.length,
-        textLength: change.snapshot.length,
-        timingName,
-        timings: change.timings,
-        transaction: change.transaction
-          ? {
-              intent: change.transaction.metadata.intent,
-              source: change.transaction.metadata.source,
-              undoGroup: change.transaction.metadata.undoGroup ?? null,
-            }
-          : null,
-      },
     })
   }
 
@@ -4958,25 +4936,9 @@ function syntaxScrollDirection(delta: number): SyntaxScrollDirection {
   return 0
 }
 
-function sessionChangeLogLevel(change: DocumentSessionChange): 'debug' | 'info' {
-  if (change.kind === 'selection' || change.kind === 'synchronize' || change.kind === 'none') {
-    return 'debug'
-  }
-  return 'info'
-}
-
 function editorBufferSession(session: DocumentSession | null): EditorBufferSession | null {
   if (!session || !('buffer' in session) || !('view' in session)) return null
   return session as EditorBufferSession
-}
-
-function summarizeTextEdits(edits: readonly TextEdit[]): readonly Record<string, number>[] {
-  return edits.map((edit) => ({
-    from: edit.from,
-    insertedLength: edit.text.length,
-    removedLength: edit.to - edit.from,
-    to: edit.to,
-  }))
 }
 
 /**
