@@ -117,6 +117,44 @@ it('captures Astro markup and discovers all embedded regions with the real parse
   }
 })
 
+it('captures Sass directives and loop keywords without capturing loop bounds as keywords', async () => {
+  const language = await Language.load(
+    await readFile(resolve(root, 'src/grammars/tree-sitter-scss.wasm')),
+  )
+  const contribution = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'scss')!
+  const assets = await contribution.load!()
+  const parser = new Parser().setLanguage(language)
+  const highlights = new Query(language, assets.highlightQuerySource!)
+  const source = `@use "sass:math";
+@mixin card { color: red; }
+.card { @include card; }
+@for $i from 1 through 3 { .card { width: 1px; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }`
+  const tree = parser.parse(source)!
+  try {
+    expect(tree.rootNode.hasError).toBe(false)
+    const keywords = highlights
+      .captures(tree.rootNode)
+      .filter((capture) => capture.name === 'keyword')
+      .map((capture) => capture.node.text)
+    expect(keywords).toEqual([
+      '@use',
+      '@mixin',
+      '@include',
+      '@for',
+      'from',
+      'through',
+      '@keyframes',
+      'from',
+      'to',
+    ])
+  } finally {
+    tree.delete()
+    highlights.delete()
+    parser.delete()
+  }
+})
+
 it.each(NATIVE_FIXTURES)('checks curated categories and malformed $id source', async (fixture) => {
   if (fixture.id === 'markdown') {
     await init()

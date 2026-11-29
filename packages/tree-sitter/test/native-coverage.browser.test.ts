@@ -52,11 +52,11 @@ browserTest.each([
   ],
   ['html', '<script>const value = "🪐";</script>\r\n<style>p { color: red }</style>\n<p>שלום</p>'],
   ['astro', astro],
-  ['astro', '<style lang="scss">$color: red; .card { color: $color; }</style>'],
+  ['astro', '<style lang="scss">$color: red; .card { color: $color; }</style>', '$color'],
   ['markdown', '# שלום 🪐\r\n\n```typescript\nconst value: string = "🪐";\n```\n'],
 ] as const)(
   'keeps full and whole-range syntax equal for %s injections',
-  async (languageId, text) => {
+  async (languageId, text, expectedScssVariable?: string) => {
     const backend = new TreeSitterWorkerClient()
     const session = createTreeDocument({
       documentId: `normalization.${languageId}`,
@@ -72,6 +72,15 @@ browserTest.each([
       expect(full.degraded).toBeNull()
       expect(ranged.degraded).toBeNull()
       expect(full.injections.length).toBeGreaterThan(0)
+      if (expectedScssVariable) {
+        expect(full.injections.map((injection) => injection.languageId)).toEqual(['scss'])
+        const captures = full.captures.filter(
+          (capture) => capture.languageId === 'scss' && capture.captureName === 'variable',
+        )
+        expect(captures.map((capture) => text.slice(capture.startIndex, capture.endIndex))).toEqual(
+          [expectedScssVariable, expectedScssVariable],
+        )
+      }
       expect(full.captures).toEqual(ranged.captures)
       expect(tokenValues(full)).toEqual(tokenValues(ranged))
       expect(full.injections).toEqual(ranged.injections)

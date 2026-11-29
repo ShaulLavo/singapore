@@ -3788,13 +3788,13 @@
         },
         {
           "file": "./queries/scss-highlights.scm",
-          "sha256": "9dd357bd0f6cec8b630cf78c1e0a38bed262ae49c88831c8d0477dd2ca1ce6f9"
+          "sha256": "ce313b2f3b0dd21d244bfb2602b175e72d696a8bc00be74722ba3b0ccf6414e7"
         }
       ],
       "queries": [
         {
           "kind": "highlights",
-          "sha256": "9dd357bd0f6cec8b630cf78c1e0a38bed262ae49c88831c8d0477dd2ca1ce6f9"
+          "sha256": "ce313b2f3b0dd21d244bfb2602b175e72d696a8bc00be74722ba3b0ccf6414e7"
         },
         {
           "kind": "folds",

@@ -52,9 +52,31 @@
 "@supports" @keyword
 "@keyframes" @keyword
 (at_keyword) @keyword
-(to) @keyword
-(from) @keyword
+(keyframe_block [(from) (to)] @keyword)
 (important) @keyword
+
+[
+  "@use"
+  "@forward"
+  "@mixin"
+  "@include"
+  "@extend"
+  "@if"
+  "@else"
+  "@each"
+  "@for"
+  "@while"
+  "@function"
+  "@return"
+  "@at-root"
+  "@error"
+  "@warn"
+  "@debug"
+] @keyword
+
+(else_if_clause "if" @keyword)
+(each_statement "in" @keyword)
+(for_statement ["from" "through"] @keyword)
 
 (string_value) @string
 (color_value) @string.special
