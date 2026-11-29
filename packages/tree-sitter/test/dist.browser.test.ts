@@ -5,7 +5,9 @@ import {
   createEditorPreparedDocument,
   Editor,
   type EditorInitialPaintEvent,
+  type EditorPlugin,
 } from '@singapore-editor/dom'
+import { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
 // Package exports exercise the built distribution and its emitted worker.
 import {
   TreeSitterWorkerOwner,
@@ -103,6 +105,53 @@ it('paints a plain editor after adding the built JavaScript grammar plugin', asy
     editor.addPlugin(javaScript())
     await expect.poll(() => hasPaintedSyntax(host)).toBe(true)
     expect(paints.map(paintOutcome)).toEqual(['text', 'plain', 'painted'])
+  } finally {
+    editor.dispose()
+    await flushDefaultTreeSitterProvider()
+    host.remove()
+  }
+})
+
+it('paints with a later provider after a lazy controller factory throws', async () => {
+  const host = mountHost()
+  const paints: EditorInitialPaintEvent[] = []
+  const failures: string[] = []
+  let attempts = 0
+  const broken: EditorPlugin = {
+    activate: (context) =>
+      context.registerHighlighter(
+        { operation: createEditorHighlighterOperation(() => null) },
+        {
+          load: async () => () => {
+            attempts += 1
+            throw new Error('controller construction failed')
+          },
+        },
+      ),
+  }
+  const editor = new Editor(host, {
+    plugins: [
+      {
+        activate: (context) =>
+          context.registerLogger((event) => {
+            if (event.action === 'editor.syntax.controller_load_failed' && event.error)
+              failures.push(event.error.message)
+          }),
+      },
+    ],
+    onInitialPaint: (event) => paints.push(event),
+  })
+  try {
+    editor.setText('const answer = "yes";\n', { languageId: 'javascript' })
+    await expect.poll(() => paints.map(paintOutcome)).toEqual(['text', 'plain'])
+    editor.addPlugin(broken)
+    await expect.poll(() => failures).toEqual(['controller construction failed'])
+    editor.removePlugin(broken)
+    editor.addPlugin(javaScript())
+    await expect.poll(() => hasPaintedSyntax(host)).toBe(true)
+    expect(attempts).toBe(1)
+    expect(paints.map(paintOutcome).filter((phase) => phase === 'text')).toEqual(['text'])
+    expect(paints.at(-1)).toMatchObject({ phase: 'highlight-settled', status: 'painted' })
   } finally {
     editor.dispose()
     await flushDefaultTreeSitterProvider()

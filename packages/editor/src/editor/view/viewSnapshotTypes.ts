@@ -19,6 +19,12 @@ import type { VirtualizedFoldMarker } from '../../virtualization/virtualizedText
 
 import type { DocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
 import type { EditorSyntaxStatus } from '../types'
+import type { EditorInitialHighlightStatus } from '../language/syntaxPublication'
+
+export type {
+  EditorInitialHighlightStatus,
+  EditorInitialPaintEvent,
+} from '../language/syntaxPublication'
 
 export type EditorResolvedSelection = {
   readonly anchorOffset: number
@@ -27,30 +33,6 @@ export type EditorResolvedSelection = {
   readonly endOffset: number
   readonly affinity: SelectionAffinity
 }
-
-/** `idle` before any document and `loading` while its highlight runs; the rest are settled. */
-export type EditorInitialHighlightStatus =
-  | 'idle'
-  | 'loading'
-  | 'painted'
-  | 'plain'
-  | 'degraded'
-  | 'error'
-
-export type EditorInitialPaintEvent =
-  | {
-      readonly phase: 'text'
-      readonly documentId: string | null
-      readonly documentGeneration: number
-      readonly textVersion: number
-    }
-  | {
-      readonly phase: 'highlight-settled'
-      readonly documentId: string | null
-      readonly documentGeneration: number
-      readonly textVersion: number
-      readonly status: Exclude<EditorInitialHighlightStatus, 'idle' | 'loading'>
-    }
 
 export type EditorTokenStyleJSON = {
   readonly color?: string

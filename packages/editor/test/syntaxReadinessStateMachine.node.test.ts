@@ -26,6 +26,7 @@ import {
 } from '@singapore-editor/core/internals'
 import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { EditorPlainSyntax } from '../src/editor/language/syntaxPipeline'
+import { EditorSyntaxPublication } from '../src/editor/language/syntaxPublication'
 
 import { EditorPluginHost } from '../src/plugins'
 
@@ -7225,7 +7226,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       }
     })
 
-    it('preserves host copyTokens across plain-to-full syntax pipeline handover when the first syntax provider registers', async () => {
+    it('preserves host copyTokens across plain-to-full syntax installation when the first syntax provider registers', async () => {
       const buffer = createEditorTextBuffer('abcdef')
       const analysis = createEditorDocumentAnalysis({
         buffer,
@@ -7249,7 +7250,8 @@ describe('viewport syntax readiness state machine (#169)', () => {
         notifyChange: () => undefined,
         notifyThemeChanged: () => undefined,
       }
-      const plain = new EditorPlainSyntax(options)
+      const publication = new EditorSyntaxPublication(options)
+      const plain = new EditorPlainSyntax({ ...options, publication })
       const hostTokens = EditorTokenStore.fromTokens([
         { start: 2, end: 3, style: { color: 'red' } },
       ])
@@ -7267,8 +7269,8 @@ describe('viewport syntax readiness state machine (#169)', () => {
           tokens: [{ start: 2, end: 3, style: { color: 'blue' } }],
         }),
       )
-      const syntax = new EditorSyntaxController(options)
-      syntax.adoptPlainState(plain.handOver())
+      const syntax = new EditorSyntaxController({ ...options, publication })
+      plain.dispose()
       try {
         pluginHost.addPlugin({
           activate: (context) =>
@@ -7283,6 +7285,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         ])
       } finally {
         syntax.dispose()
+        publication.dispose()
         pluginHost.dispose()
         analysis.dispose()
       }
