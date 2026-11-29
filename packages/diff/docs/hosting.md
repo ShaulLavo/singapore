@@ -1,59 +1,86 @@
-# hosting a diff editor
+# Host a diff editor
 
-how a host wires the diff plugin into an `Editor`. back to the [readme](../README.md)
-
-## who owns what
-
-a diff is a real `Editor` with one plugin. the plugin owns the diff model, the projected rows, the expansion state and the gutter. the host owns the editor's document, because plugins can't change document text. so the host pushes the plugin's rows in and re-applies its tokens:
+Mount a browser editor for each pane. Import the browser plugin from
+`@singapore-editor/diff/editor`. This entry loads the diff stylesheet through
+your bundler.
 
 ```ts
-plugin.onDidChangeRows(() => {
+import { joinRenderLines } from '@singapore-editor/diff'
+import { createDiffEditorOptions, createDiffPlugin } from '@singapore-editor/diff/editor'
+import { Editor } from '@singapore-editor/dom'
+
+const plugin = createDiffPlugin({ mode: 'document' })
+const editor = new Editor(host, { ...createDiffEditorOptions(), plugins: [plugin] })
+const rows = plugin.onDidChangeRows(() => {
   editor.setText(joinRenderLines(plugin.getRows()), { tokens: plugin.getTokens() })
 })
-plugin.onDidChangeTokens(() => editor.setTokens(plugin.getTokens()))
+const tokens = plugin.onDidChangeTokens(() => editor.setTokens(plugin.getTokens()))
+plugin.setFile(file)
 ```
 
-the tokens travel with the text. `setText` replaces the document, and an expansion toggle without them repaints uncolored until the next parse.
+Pass the tokens with the text on each row update so expanded lines keep their
+syntax colors. Dispose the two subscriptions and the editor when the host
+unmounts.
 
-`editor.syncText` is cheaper: it applies the minimal prefix/suffix edit, and for an expansion that edit is exactly the inserted lines. it also keeps caret and selection where they were, and an expansion moves every row below the region, so a selection would end up on different text. use it when your host has no selection to lose.
+`createDiffEditorOptions()` gives the pane a static, read-only document.
+It turns off folding, indentation detection, and cursor-line paint over the
+row tint. Spread the preset to add your own plugins, typography, and theme.
+When overriding `keymap` or `cursorLineHighlight`, spread the corresponding
+preset object to keep the other fields. Leave the projected document's
+language unset. Syntax providers parse the full source files separately.
 
-## editor options
+## Mount split panes
 
-`createDiffEditorOptions()` returns what the diff's editor needs: a static read-only document, the configured `tabSize` with indentation detection off, no cursor-line paint over the row tint, `folding: false` so no fold can hide projected rows, and only the navigation, selection and find keys. spread it and add your own plugins, typography and theme. the pushed text carries no `languageId`; the plugin keeps a syntax document per side.
-
-`keymap` and `cursorLineHighlight` are whole objects, and a field an override leaves out falls back to the editor default (every key pack, a painted cursor line). extend them:
-
-```ts
-const preset = createDiffEditorOptions()
-const editor = new Editor(host, {
-  ...preset,
-  cursorLineHighlight: { ...preset.cursorLineHighlight, gutterNumber: true },
-  keymap: { ...preset.keymap, layers: [...preset.keymap.layers, hostLayer] },
-  plugins: [plugin],
-})
-```
-
-## split view
-
-split mode is two editors, `side: 'old'` and `side: 'new'`, laid out and scroll-synced by the host. give both plugins the same region store. with separate stores, expanding a collapsed region on one side leaves the other where it was and every row below it misaligns:
+Create one plugin with `side: 'old'` and one with `side: 'new'`. Pass the same
+`createDiffRegionStore()` result to both. The store applies a region toggle to
+both panes, so rows below the region stay aligned. Keep word wrap off and
+synchronize scroll positions in the host.
 
 ```ts
+import { createDiffRegionStore } from '@singapore-editor/diff'
+import { createDiffPlugin } from '@singapore-editor/diff/editor'
+
 const regions = createDiffRegionStore()
 const left = createDiffPlugin({ mode: 'document', side: 'old', regions })
 const right = createDiffPlugin({ mode: 'document', side: 'new', regions })
 ```
 
-there is one store and both sides read it. the panes stay aligned while word wrap is off and no fold map is set.
+In an active pane, `getRows()` returns the displayed rows and
+`getStackedRows()` returns both sides in row order with the same expansions.
+Each row carries its original line numbers. Use `diffRowAtEvent(event)` from
+the browser entry to look up the pane side, rows, and displayed row index
+under a pointer.
 
-## rows
+Pushing the same file content and hunks keeps the expansion state.
+Changing the content or hunk positions clears it. Each active pane releases
+its subscription when the editor removes the plugin or disposes.
 
-`plugin.getStackedRows()` returns both sides in row order, with the plugin's current region expansions. for a stacked plugin it is the same readonly array as `getRows()`. for a split plugin it is cached until the file or expansion state changes. plugins with private region stores stay independent; plugins given the same store see each other's toggles. overlay mode returns its live projection rows, as `getRows()` does.
+## Read projections before mounting
 
-a host that needs the diff row under a pointer calls `diffRowAtEvent(event)`. it returns the pane's side, its rows and the index into them, resolved through the editor's own row geometry. it returns `null` outside a document-mode diff pane.
+Call `createSplitProjection(file)` or `createStackedProjection(file)` for a
+single calculation. Pass `{ expandedRegions }` to include a particular set
+of regions. To follow a store before mounting or in a terminal UI, create a
+`createDiffProjectionController(file, regions)` from the package root. Use
+`getSplitProjection()`, `getStackedProjection()`, and `onDidChange()` on
+the controller. Dispose it when the consumer stops reading its projections.
 
-expansion belongs to a diff, keyed by its content. pushing the same path with different content resets it, because region keys are absolute line numbers and any edit above a region renumbers it. pushing an identical file again keeps it.
+## Borrow prepared syntax
 
-## modes
+Pass a reader factory as the second argument to `plugin.setFile(file, borrow)`.
+The plugin calls it when an active pane starts showing the file, including
+after a remount. Return fresh readers or a promise of fresh readers on each
+call. The plugin disposes the readers and aborts the factory's signal on
+file replacement, syntax release, or deactivation. If a borrow is still
+pending, use the signal to release its interest immediately.
 
-- `document` puts a synthetic buffer of the projected rows in the editor. deletion rows are real document lines, so they highlight, select and copy like any other text. use this for a diff view.
-- `overlay` keeps the host's live, editable buffer and injects deletions as extra rows. injected rows have no offset space (`startOffset === endOffset`), so they can't be selected or copied, get no inline word diff, and borrow syntax colors from the document text at their anchor offset. [overlayModeLimits.test.ts](../test/overlayModeLimits.test.ts) pins this down. use it for a live dirty-diff against an editable document, with `setBaseFile` and `setEnabled`.
+The highlighting service can warm source syntax with `prepareDiff()` and
+supply the reader factory with `showDiff()`. It retains the warm sources
+between mounts while the plugin owns each active borrow.
+
+## Display edits in a live editor
+
+Use `mode: 'overlay'` with `setBaseFile()` and `setEnabled()` to compare the
+editable document with a base file. The editor injects deletions as rows
+without document offsets. Users can copy and select the live text.
+Document mode puts the pane's projected rows in the read-only document,
+so deleted text can be highlighted, selected, and copied.

@@ -1,5 +1,11 @@
-import { expect, test } from 'vitest'
-import { createDiffPlugin, createTextDiff, prepareDiffSyntax } from '@singapore-editor/diff'
+import { afterEach, expect, test } from 'vitest'
+import { Editor } from '@singapore-editor/dom'
+import {
+  createDiffEditorOptions,
+  createDiffPlugin,
+  type DiffPlugin,
+} from '@singapore-editor/diff/editor'
+import { createTextDiff, joinRenderLines, prepareDiffSyntax } from '@singapore-editor/diff'
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
 
 const listeners = new Set<() => void>()
@@ -15,6 +21,26 @@ const file = () =>
     oldFile: { path: 'loan.js', text: 'const before = 1;', languageId: 'javascript' },
     newFile: { path: 'loan.js', text: 'const after = 2;', languageId: 'javascript' },
   })
+
+const mounted = new Map<Editor, HTMLElement>()
+afterEach(() => {
+  for (const editor of mounted.keys()) unmount(editor)
+})
+
+function mount(plugin: DiffPlugin): Editor {
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:400px;height:180px'
+  document.body.append(host)
+  const editor = new Editor(host, { ...createDiffEditorOptions(), plugins: [plugin] })
+  mounted.set(editor, host)
+  return editor
+}
+
+function unmount(editor: Editor): void {
+  editor.dispose()
+  mounted.get(editor)?.remove()
+  mounted.delete(editor)
+}
 
 function workerBoundary() {
   const sent: string[] = []
@@ -67,11 +93,13 @@ test.each([
     const next = { ...first, path: `input.${react}` }
     const plugin = createDiffPlugin({ mode: 'document', syntaxBackend: backend })
     const reference = createDiffPlugin({ mode: 'document', syntaxBackend: backend })
+    mount(plugin)
+    mount(reference)
     let shown: { dispose(): void } | undefined
     try {
       const standalone = await prepareDiffSyntax(next, { backend })
       expect(opened).toEqual([react, react])
-      reference.setFile(next, standalone)
+      reference.setFile(next, () => standalone)
       expect(reference.isSyntaxReady()).toBe(true)
       const expected = reference.getTokens()
       reference.setFile(null)
@@ -106,10 +134,21 @@ test('known-good real worker prepared view paints synchronously and retains its 
     expect(await service.prepareDiff(file(), theme)).toBe(true)
     const requests = sent.filter((type) => type === 'highlightOpen').length
     shown = service.showDiff(plugin, file(), 'stacked', theme)
+    expect(service.inspect().diffs).toMatchObject({ viewed: 0, borrowed: 0, prepared: 2 })
+    const editor = mount(plugin)
+    expect(plugin.isSyntaxReady()).toBe(true)
+    expect(plugin.getTokens().length).toBeGreaterThan(0)
+    editor.setText(joinRenderLines(plugin.getRows()), { tokens: plugin.getTokens() })
+    expect(editor.materializeFullText()).toBe('const before = 1;\nconst after = 2;')
+    expect(service.inspect().diffs).toMatchObject({ viewed: 1, borrowed: 2 })
+    unmount(editor)
+    expect(service.inspect().diffs).toMatchObject({ viewed: 0, borrowed: 0, prepared: 2 })
+    const remounted = mount(plugin)
     expect(plugin.isSyntaxReady()).toBe(true)
     expect(plugin.getTokens().length).toBeGreaterThan(0)
     await service.awaitIdle()
     expect(sent.filter((type) => type === 'highlightOpen')).toHaveLength(requests)
+    unmount(remounted)
     shown.dispose()
     plugin.setFile(null)
     expect(service.inspect().disposed).toBe(false)
@@ -125,6 +164,8 @@ test('bounded real worker two-view requests share active immutable sources', asy
   const backend = service.documentBackend(theme)
   const first = createDiffPlugin({ mode: 'document', syntaxBackend: backend })
   const second = createDiffPlugin({ mode: 'document', syntaxBackend: backend })
+  mount(first)
+  mount(second)
   let a: { dispose(): void } | undefined
   let b: { dispose(): void } | undefined
   try {
@@ -133,7 +174,6 @@ test('bounded real worker two-view requests share active immutable sources', asy
     b = service.showDiff(second, file(), 'stacked', theme)
     await expect.poll(() => second.isSyntaxReady()).toBe(true)
     await service.awaitIdle()
-    console.log('syntax200 two-view worker requests', JSON.stringify(sent))
     expect(sent.filter((type) => type === 'highlightOpen')).toHaveLength(2)
     expect(second.getTokens()).toEqual(first.getTokens())
     a.dispose()

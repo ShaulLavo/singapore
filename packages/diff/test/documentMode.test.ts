@@ -3,7 +3,8 @@ import type { Editor, VirtualizedTextRowDecoration } from '@singapore-editor/dom
 import { createVisibleEditor } from './support/visibleEditor'
 import type { EditorToken } from '@singapore-editor/core'
 
-import { createDiffEditorOptions, createTextDiff } from '../src'
+import { createDiffEditorOptions } from '../src/editor'
+import { createTextDiff } from '../src'
 import { joinRenderLines } from '../src/lines'
 import { createStackedProjection } from '../src/projection'
 import type { DiffRenderRow } from '../src/types'

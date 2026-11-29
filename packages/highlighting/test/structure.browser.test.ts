@@ -1,4 +1,8 @@
-import { createTextDiff, type PreparedDiffSyntaxInput } from '@singapore-editor/diff'
+import {
+  createTextDiff,
+  type BorrowPreparedDiffSyntax,
+  type PreparedDiffSyntaxInput,
+} from '@singapore-editor/diff'
 import { JAVASCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/javascript'
 import { JSON_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/json'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -254,8 +258,8 @@ describe('prepared diff syntax', () => {
     return {
       shown,
       view: {
-        setFile: (_file: unknown, prepared: PreparedDiffSyntaxInput = []) => {
-          shown.push(prepared)
+        setFile: (_file: unknown, borrow?: BorrowPreparedDiffSyntax) => {
+          shown.push(borrow?.(new AbortController().signal) ?? [])
         },
       },
     }

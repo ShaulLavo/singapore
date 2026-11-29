@@ -2,6 +2,7 @@ import { retainHighlighter } from './fixtures/document'
 import type { VscodeThemeRegistration } from '@singapore-editor/core'
 import {
   createTextDiff,
+  type BorrowPreparedDiffSyntax,
   type PreparedDiffSyntaxInput,
   type DiffSyntaxSourceReader,
 } from '@singapore-editor/diff'
@@ -104,8 +105,10 @@ describe('content revisions', () => {
     let sources: readonly DiffSyntaxSourceReader[] = []
     const shown = highlighting.showDiff(
       {
-        setFile: (_file, prepared = []) =>
-          void Promise.resolve(prepared).then((s) => (sources = s)),
+        setFile: (_file, borrow) =>
+          void Promise.resolve(borrow?.(new AbortController().signal) ?? []).then(
+            (s) => (sources = s),
+          ),
       },
       file,
       'new',
@@ -242,8 +245,8 @@ describe('prepared diffs after disposal', () => {
     return {
       claimed: () => Promise.resolve(claim),
       view: {
-        setFile: (_file: unknown, prepared: PreparedDiffSyntaxInput = []) => {
-          claim = prepared
+        setFile: (_file: unknown, borrow?: BorrowPreparedDiffSyntax) => {
+          claim = borrow?.(new AbortController().signal) ?? []
         },
       },
     }

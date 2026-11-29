@@ -1,5 +1,6 @@
 import type { Editor } from '@singapore-editor/dom'
-import type { DiffPlugin, DiffTextFile } from '@singapore-editor/diff'
+import type { DiffPlugin } from '@singapore-editor/diff/editor'
+import type { DiffTextFile } from '@singapore-editor/diff'
 import {
   documentUriToFileName,
   type TypeScriptLspDefinitionTarget,

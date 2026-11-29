@@ -118,7 +118,7 @@ export interface HighlightingService {
     theme: HighlightingThemeSource,
     signal?: AbortSignal,
   ): Promise<boolean>
-  /** Shows a diff with shared source readers; disposing releases this view's interests. */
+  /** Configures shared source readers for an active diff pane. Dispose to end the binding. */
   showDiff(
     view: HighlightingDiffView,
     file: DiffFile,

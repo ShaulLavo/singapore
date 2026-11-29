@@ -1,8 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Editor, EditorPlugin, EditorKeymapOptions } from '@singapore-editor/dom'
 
-import { createDiffEditorOptions, createDiffPlugin, createTextDiff, joinRenderLines } from '../src'
-import type { DiffFile, DiffPlugin } from '../src'
+import { createDiffEditorOptions, createDiffPlugin } from '../src/editor'
+import { createTextDiff, joinRenderLines } from '../src'
+import type { DiffPlugin } from '../src/editor'
+import type { DiffFile } from '../src'
 import { installHighlightPolyfill } from './support/highlightPolyfill'
 import { createVisibleEditor } from './support/visibleEditor'
 

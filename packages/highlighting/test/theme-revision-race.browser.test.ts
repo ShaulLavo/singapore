@@ -57,8 +57,10 @@ async function fixture() {
   let sources: readonly DiffSyntaxSourceReader[] = []
   const shown = highlighting.showDiff(
     {
-      setFile: (_file, prepared = []) => {
-        void Promise.resolve(prepared).then((s) => (sources = s))
+      setFile: (_file, borrow) => {
+        void Promise.resolve(borrow?.(new AbortController().signal) ?? []).then(
+          (s) => (sources = s),
+        )
       },
     },
     file,
