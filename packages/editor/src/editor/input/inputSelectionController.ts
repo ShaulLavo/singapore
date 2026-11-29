@@ -19,8 +19,10 @@ import type {
   DocumentSessionApplyEditsOptions,
   DocumentSessionSelectionRange,
 } from '../../document/model/documentSession'
-import { previousDeleteBoundary } from '../../text/graphemes'
-import { forwardDeleteRange } from '../../document/model/documentSelectionEdits'
+import {
+  characterDeleteStart,
+  forwardDeleteRange,
+} from '../../document/model/documentSelectionEdits'
 import {
   normalizeLineEndings,
   offsetToPoint,
@@ -56,7 +58,7 @@ import type {
   EditorSelectionRange,
   EditorViewContributionUpdateKind,
 } from '../../plugins'
-import { dataTransferTypes, pasteHandlerMatchesTypes } from './pasteHandlers'
+import { pasteHandlerMatchesTypes } from './pasteHandlers'
 import {
   applyDistributedPaste,
   applyMetadataPaste,
@@ -64,19 +66,15 @@ import {
   selectionClipboardPayload,
   type ClipboardPayload,
 } from './clipboardEdits'
-import {
-  asyncClipboard,
-  createSyntheticPasteEvent,
-  readAsyncClipboard,
-  writeAsyncClipboard,
-} from './asyncClipboard'
+import { asyncClipboard, readAsyncClipboard, writeAsyncClipboard } from './asyncClipboard'
 import { COLUMN_SELECTION_COMMANDS, ColumnSelection } from './columnSelection'
 import { readRichTextFont, richTextForCopy } from '../editing/richText'
 import type { EditorSyntaxInjection, EditorSyntaxLanguageId } from '../../syntax/session'
 import {
-  readClipboardMetadata,
+  readClipboardPayload,
   writeClipboardPayload,
   type ClipboardMetadata,
+  type ClipboardReadPayload,
 } from '../editing/clipboardMetadata'
 import {
   documentSelectionEditForCommand,
@@ -249,13 +247,6 @@ export type InputSelectionControllerOptions = {
 
 /** Any column past a row's end; `pointToOffset` clamps it back to that row's last character. */
 const LINE_END_COLUMN = Number.MAX_SAFE_INTEGER
-
-/**
- * How much text in front of the caret a backwards delete is decided from. Wide enough for the
- * longest joined sequence anyone types, so the boundary search never has to answer from a window it
- * has already run out of.
- */
-const DELETE_READ_WINDOW = 64
 
 /**
  * Maximum sequentially typed UTF-16 code units deferred before rewriting the hidden textarea.
@@ -568,8 +559,8 @@ export class InputSelectionController {
     if (!target) return null
     if (!target.collapsed) return this.#mirrorSelectionDelete(session)
 
-    const start = this.#deleteStartBefore(snapshot, target.startOffset)
-    if (start === null) return null
+    if (target.startOffset === 0) return null
+    const start = characterDeleteStart(snapshot, target.startOffset)
 
     return this.#mirroredEdit(session, start, target.startOffset, '')
   }
@@ -586,23 +577,6 @@ export class InputSelectionController {
     if (!only) return null
 
     return resolveSelection(snapshot, only)
-  }
-
-  /**
-   * Where the character a backspace at `offset` eats begins, or null when there is none.
-   *
-   * Asked of the boundary a delete stops at rather than the one the caret moves over, because this
-   * is what the copies are made to match: a mirrored press that took a whole family emoji where the
-   * unmirrored one takes a single member would leave the two reading differently after one press.
-   * The window is read whole so the search has room to widen — handed only the few code units it
-   * expects to need, it reports the truncated head of a cluster as a boundary of its own.
-   */
-  #deleteStartBefore(snapshot: PieceTableSnapshot, offset: number): number | null {
-    if (offset === 0) return null
-
-    const from = Math.max(0, offset - DELETE_READ_WINDOW)
-    const text = readPieceTableTextRange(snapshot, from, offset)
-    return from + previousDeleteBoundary(text, text.length)
   }
 
   /**
@@ -2330,8 +2304,7 @@ export class InputSelectionController {
       const snapshot = session.getSnapshot()
       const selections = session.getSelections()
       try {
-        const pastedTransfer =
-          action === 'paste' ? await readAsyncClipboard(window, clipboard) : null
+        const pasted = action === 'paste' ? await readAsyncClipboard(window, clipboard) : null
         if (payload && action !== 'paste') {
           await writeAsyncClipboard(window, clipboard, action, payload, () =>
             this.#richTextHtml(payload),
@@ -2345,7 +2318,9 @@ export class InputSelectionController {
         )
           return false
         if (action === 'copy') return true
-        if (pastedTransfer !== null) return this.#pasteAsyncClipboard(pastedTransfer)
+        if (pasted)
+          return this.options.runInOperation(() => this.#commitPaste(session, pasted, nowMs()))
+        if (action === 'paste') return this.#execDocumentClipboardCommand(action)
         this.options.runInOperation(() => {
           if (!this.#canTypeText()) return
           let change: DocumentSessionChange
@@ -2367,13 +2342,6 @@ export class InputSelectionController {
     }
 
     return this.#execDocumentClipboardCommand(action)
-  }
-
-  #pasteAsyncClipboard(transfer: DataTransfer): boolean {
-    const window = this.options.el.ownerDocument.defaultView
-    if (!window) return false
-    this.#handlePaste(createSyntheticPasteEvent(window, transfer))
-    return true
   }
 
   #setDomSelectionRange(range: Range | null, backward: boolean): void {
@@ -3139,26 +3107,21 @@ export class InputSelectionController {
       return
     }
 
-    const transfer = event.clipboardData ?? null
-    // The session flattens terminators again on its way into the buffer, so
-    // this is not what keeps them out of the document. It is what pasteRevealBlock
-    // reads: the reveal is decided from the payload rather than from the document
-    // it produces, and a Word or PDF paste whose only breaks are U+2028/U+2029
-    // would otherwise count as a single line and leave its new rows unrevealed.
-    const text = normalizeLineEndings(transfer?.getData('text/plain') ?? '')
-    // An image is the case this second condition exists for: no text at all, and until something
-    // registers to read the transfer it carries there is genuinely nothing to insert.
-    if (text.length === 0 && !this.#hasPasteHandlerForTransfer(transfer)) return
+    if (!event.clipboardData) return
+    if (this.#commitPaste(session, readClipboardPayload(event.clipboardData), eventStartMs(event)))
+      event.preventDefault()
+  })
 
-    // Looked up under the folded text, because that is the form the payload was written in.
-    const metadata = readClipboardMetadata(transfer, text)
+  #commitPaste(session: DocumentSession, payload: ClipboardReadPayload, start: number): boolean {
+    if (!this.#canTypeText()) return false
+    const { data, text, metadata } = payload
+    if (text.length === 0 && !this.#hasPasteHandlerForTransfer(data)) return false
+
     this.#transitionInputState({ text, type: 'paste-pending' })
-    const start = eventStartMs(event)
     const selectionChange = this.#selectionChangeBeforeEdit()
-    event.preventDefault()
     // After the selection sync above, so a handler reads the carets the paste is actually landing
     // on rather than the ones the last gesture left in the session.
-    const handled = this.#handledPasteFragments(transfer, text, metadata !== null, 'paste')
+    const handled = this.#handledPasteFragments(data, text, metadata !== null, 'paste')
     const pasted = handled?.join('') ?? text
     const fallbackTextChange =
       !handled && text.length > 0 ? this.#applyPaste(session, text, metadata) : null
@@ -3169,13 +3132,14 @@ export class InputSelectionController {
     // Every handler passed on a payload that had no text of its own, so the gesture inserts
     // nothing; the selection the sync above corrected is still worth announcing.
     const change = textChange ? mergeChangeTimings(textChange, selectionChange) : selectionChange
-    if (!change) return
-
-    this.applyChange(change, 'input.paste', start, {
-      revealBlock: pasteRevealBlock(pasted),
-      revealOffset: this.#primarySelectionHeadOffset(change),
-    })
-  })
+    if (change) {
+      this.applyChange(change, 'input.paste', start, {
+        revealBlock: pasteRevealBlock(pasted),
+        revealOffset: this.#primarySelectionHeadOffset(change),
+      })
+    }
+    return true
+  }
 
   /**
    * Whether anything registered would even look at this transfer.
@@ -3183,10 +3147,9 @@ export class InputSelectionController {
    * Asked before the paste is committed to, because the alternative to a handler here is doing
    * nothing at all: a transfer with no text is not a paste unless someone can read it.
    */
-  #hasPasteHandlerForTransfer(transfer: DataTransfer | null): boolean {
+  #hasPasteHandlerForTransfer(transfer: EditorPasteContext['dataTransfer'] | null): boolean {
     if (!transfer) return false
-
-    const types = dataTransferTypes(transfer)
+    const types = transfer.types ?? []
     return this.options
       .getPasteHandlers()
       .some((handler) => pasteHandlerMatchesTypes(handler, types))
@@ -3201,7 +3164,7 @@ export class InputSelectionController {
    * carried payload gets refused for in applyPaste.
    */
   #handledPasteFragments(
-    transfer: DataTransfer | null,
+    transfer: EditorPasteContext['dataTransfer'] | null,
     text: string,
     internal: boolean,
     source: EditorPasteContext['source'],
@@ -3212,7 +3175,7 @@ export class InputSelectionController {
     const handlers = this.options.getPasteHandlers()
     if (handlers.length === 0) return null
 
-    const types = dataTransferTypes(transfer)
+    const types = transfer.types ?? []
     const context: EditorPasteContext = {
       dataTransfer: transfer,
       files: Array.from(transfer.files ?? []),

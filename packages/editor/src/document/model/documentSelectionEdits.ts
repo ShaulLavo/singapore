@@ -1,9 +1,10 @@
 import { normalizeTabSize, visualColumnLength } from '../../text/displayTransforms'
 import {
-  MAX_BOUNDARY_WINDOW,
   nextGraphemeBoundary,
   previousDeleteBoundary,
+  type GraphemeText,
 } from '../../text/graphemes'
+import { codeUnitAt } from '@singapore-editor/textbuffer/internal/reads'
 import {
   applyBatchToPieceTable,
   lineRange,
@@ -415,13 +416,6 @@ const selectionOptions = (selection: ResolvedSelection): CreateAnchorSelectionOp
   affinity: selection.affinity,
 })
 
-/**
- * How much text one backwards delete reads to decide what it is deleting. The choice is only ever
- * between the components at the tail of one cluster, and a joined emoji sequence runs to a few
- * dozen code units at the outside, so this much always holds every candidate.
- */
-const DELETE_READ_WINDOW = 64
-
 export const forwardDeleteRange = (
   snapshot: PieceTableSnapshot,
   selection: ResolvedSelection,
@@ -429,20 +423,19 @@ export const forwardDeleteRange = (
   const start = selection.startOffset
   if (!selection.collapsed) return { start, end: selection.endOffset }
 
-  for (let reach = 8; ; reach = Math.min(reach * 2, MAX_BOUNDARY_WINDOW)) {
-    const end = Math.min(snapshot.length, start + reach)
-    const text = readPieceTableTextRange(snapshot, start, end)
-    const boundary = nextGraphemeBoundary(text, 0)
-    if (boundary < text.length || end === snapshot.length || reach === MAX_BOUNDARY_WINDOW) {
-      return { start, end: start + boundary }
-    }
-  }
+  return { start, end: nextGraphemeBoundary(graphemeText(snapshot), start) }
 }
 
-const characterDeleteStart = (snapshot: PieceTableSnapshot, offset: number): number => {
-  const windowStart = Math.max(0, offset - DELETE_READ_WINDOW)
-  const text = readPieceTableTextRange(snapshot, windowStart, offset)
-  return windowStart + previousDeleteBoundary(text, text.length)
+export function characterDeleteStart(snapshot: PieceTableSnapshot, offset: number): number {
+  return previousDeleteBoundary(graphemeText(snapshot), offset)
+}
+
+function graphemeText(snapshot: PieceTableSnapshot): GraphemeText {
+  return {
+    length: snapshot.length,
+    slice: (start = 0, end = snapshot.length) => readPieceTableTextRange(snapshot, start, end),
+    charCodeAt: (offset) => codeUnitAt(snapshot.root, snapshot.buffers, offset),
+  }
 }
 
 /**

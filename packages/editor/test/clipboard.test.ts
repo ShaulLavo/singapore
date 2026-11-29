@@ -198,7 +198,7 @@ describe('clipboard', () => {
       expect(selectionHeads(session)).toEqual([17, 21, 27])
     })
 
-    it('recognizes its own payload when the clipboard keeps only the text', () => {
+    it('pastes all the plain text at each cursor when metadata was dropped', () => {
       const clipboard = createClipboard()
       const session = createDocumentSession('one two three\nA B C')
       session.setSelections([
@@ -217,7 +217,9 @@ describe('clipboard', () => {
 
       clipboard.paste()
 
-      expect(editor.materializeFullText()).toBe('one two three\none two three')
+      expect(editor.materializeFullText()).toBe(
+        'one two three\none\ntwo\nthree one\ntwo\nthree one\ntwo\nthree',
+      )
     })
 
     it('recognizes a payload this process has since copied over', () => {
@@ -246,12 +248,13 @@ describe('clipboard', () => {
       expect(editor.materializeFullText()).toBe('one two three\none two three')
     })
 
-    it('ignores a payload another application left under the same type', () => {
+    it.each([
+      { perSelection: [1, 2, 3], pasteOnNewLine: false },
+      { perSelection: ['a', 'b', 'c'], pasteOnNewLine: false },
+    ])('ignores invalid or mismatched metadata %j', (metadata) => {
       const clipboard = createClipboard()
       clipboard.write('text/plain', 'p\nq\nr')
-      // Nothing stops another application from claiming the type, and what it writes there is its
-      // own shape, so a payload that is not a list of fragments is not one.
-      clipboard.write('application/x-editor-clipboard', JSON.stringify({ perSelection: [1, 2, 3] }))
+      clipboard.write('application/x-editor-clipboard', JSON.stringify(metadata))
       const session = createDocumentSession('A B C')
       session.setSelections([
         { anchor: 0, head: 1 },
@@ -381,10 +384,10 @@ describe('clipboard', () => {
 
         editor.setSelection(8, 8)
         expect(editor.dispatchCommand('paste')).toBe(true)
-        await vi.waitFor(() => expect(editor.materializeFullText()).toBe('alpha\nalpha\nbeta'))
+        await vi.waitFor(() => expect(editor.materializeFullText()).toBe('alpha\nbealpha\nta'))
         expect(execCommand).not.toHaveBeenCalled()
 
-        editor.setSelection(0, 6)
+        editor.setSelection(8, 14)
         expect(editor.dispatchCommand('cut')).toBe(true)
         await vi.waitFor(() => expect(editor.materializeFullText()).toBe('alpha\nbeta'))
         expect(writeText).toHaveBeenLastCalledWith('alpha\n')

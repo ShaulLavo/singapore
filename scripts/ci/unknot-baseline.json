@@ -4,7 +4,7 @@
     "reason": "Document replacement and operation publication share ordered state updates across the buffer, selections, syntax and plugin contributions."
   },
   "editor/src/editor/input/inputSelectionController.ts": {
-    "lines": 3243,
+    "lines": 3233,
     "reason": "EditContext and textarea input share a transaction lifecycle with native composition, selection synchronization and undo."
   },
   "editor/src/editor/language/syntaxController.ts": {

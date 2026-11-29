@@ -107,6 +107,7 @@ describe('grapheme boundaries', () => {
     KEYCAP_ONE,
     HANGUL_JAMO,
     FLAG_JP,
+    '🇦'.repeat(11),
     DEVANAGARI_KSHI,
     `a${ARABIC_NUMBER_SIGN}b`,
     `x${FAMILY}\t${ACCENTED_E}${FLAG_JP} ${HANGUL_JAMO}y`,
@@ -236,6 +237,16 @@ describe('clusters longer than one search window', () => {
 
     expect(nextGraphemeBoundary(text, start)).toBe(end)
     expect(previousGraphemeBoundary(text, end)).toBe(start)
+  })
+
+  it('finds the edges of a grapheme longer than the old read ceiling', () => {
+    const text = `a${'\u0301'.repeat(4_100)}z`
+    expect(previousGraphemeBoundary(text, text.length - 1)).toBe(0)
+    expect(nextGraphemeBoundary(text, 0)).toBe(text.length - 1)
+  })
+
+  it('keeps the pairing phase when moving right from inside a flag', () => {
+    expect(nextGraphemeBoundary('🇦'.repeat(11), 2)).toBe(4)
   })
 
   it('walks a run of flags back to where walking forward put it', () => {

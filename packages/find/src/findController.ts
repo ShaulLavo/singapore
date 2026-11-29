@@ -27,20 +27,20 @@ import {
   findMatchIndex,
   findMatches,
   findNextMatchFrom,
-  findPreviousMatchFrom,
   findQueryPlan,
   findTextSourceFromSnapshot,
   partitionViewportRanges,
   searchedRangesLength,
   type FindMatch,
   type FindMatchFromOptions,
-  type FindMatchFromSearcher,
   type FindQuery,
   type FindRange,
   type FindRangeScanner,
   type FindTextSource,
 } from './search'
 import { parseReplaceString, ReplacePattern } from './replacePattern'
+import { FindRegexWorker, type RegexSearchResult } from './findRegexWorker'
+import { runFindSearch, type FindSearchOperation } from './findSearchRequest'
 import type { EditorFindOptions } from './types'
 
 // These three overlap by construction — the current match is always also a
@@ -193,6 +193,7 @@ export type EditorFindWidgetState = EditorFindState & {
   readonly highlightsTruncated: boolean
   // True while a large-file background scan is still scanning off-screen slices.
   readonly searching?: boolean
+  readonly searchError?: string | null
 }
 
 export type EditorFindUiEvent =
@@ -303,11 +304,15 @@ export class EditorFindController {
   private trackedMatches: FindTrackedRanges | null = null
   private currentMatch: FindMatch | null = null
   private replacing = false
-  private pendingResearch = false
+  private pendingResearch: boolean | 'move-regex-cursor' = false
   private searchDirty = false
   private scanGeneration = 0
   private activeScan: ActiveFindScan | null = null
   private activeCursorScan: ActiveCursorScan | null = null
+  private readonly regexScan = new FindRegexWorker()
+  private readonly regexCommand = new FindRegexWorker()
+  private regexMoveCursor = false
+  private regexSearchError: string | null = null
 
   public constructor(options: EditorFindOptions = {}) {
     this.options = resolveFindOptions(options)
@@ -396,27 +401,28 @@ export class EditorFindController {
   }
 
   public findNext(): boolean {
-    if (!this.ensureFindReady('none')) return false
-
-    const startOffset = this.primarySelection()?.endOffset ?? 0
-    const match = this.nextMatchAt(startOffset, true)
-    // Landing behind where the search started is the search having run out and begun again. Nothing
-    // on screen says so to a reader who cannot see the caret jump back up the file.
-    if (match && match.start < startOffset) this.host?.announce('Wrapped to the first match')
-
-    return this.selectMatch(match)
+    return this.navigate('next')
   }
 
   public findPrevious(): boolean {
+    return this.navigate('previous')
+  }
+
+  private navigate(kind: 'next' | 'previous'): boolean {
     if (!this.ensureFindReady('none')) return false
+    const search = this.commandSearchTarget()
+    if (!search) return false
+    const selection = this.primarySelection()
+    const offset = (kind === 'next' ? selection?.endOffset : selection?.startOffset) ?? 0
+    const options = { loop: this.options.loop, escapeEmptyMatchAtOffset: true }
 
-    const startOffset = this.primarySelection()?.startOffset ?? 0
-    const match = this.searchFrom(findPreviousMatchFrom, startOffset, {
-      escapeEmptyMatchAtOffset: true,
+    return this.runMatchCommand(search, { kind, offset, options }, ([match]) => {
+      if (match && kind === 'next' && match.start < offset)
+        this.host?.announce('Wrapped to the first match')
+      if (match && kind === 'previous' && match.start > offset)
+        this.host?.announce('Wrapped to the last match')
+      return this.selectMatch(match ?? null)
     })
-    if (match && match.start > startOffset) this.host?.announce('Wrapped to the last match')
-
-    return this.selectMatch(match)
   }
 
   public replaceOne(): boolean {
@@ -432,28 +438,42 @@ export class EditorFindController {
     // One scan, from the cursor, with the capture groups of the one match that
     // may be about to be rewritten: enumerating the document for them allocates
     // a capture array per match in it to use exactly one.
-    const match = findNextMatchFrom(
-      search.source,
-      this.state,
-      selection.startOffset,
-      search.scopes,
-      { captureMatches: true, loop: this.options.loop },
+    const pattern = this.replacePattern()
+    const preserveCase = this.state.preserveCase
+    return this.runMatchCommand(
+      search,
+      {
+        kind: 'next',
+        offset: selection.startOffset,
+        options: { captureMatches: true, loop: this.options.loop },
+      },
+      ([match]) => this.applyReplaceOne(selection, match, pattern, preserveCase),
     )
+  }
+
+  private applyReplaceOne(
+    selection: EditorFindResolvedSelection,
+    match: FindMatch | undefined,
+    pattern: ReplacePattern,
+    preserveCase: boolean,
+  ): boolean {
     if (!match) return false
     // Not on it yet, so this press is the one that selects it and the next one
     // replaces it.
     if (match.start !== selection.startOffset || match.end !== selection.endOffset)
       return this.selectMatch(match)
 
-    const replaceText = this.replacePattern().buildReplaceString(
-      match.matches,
-      this.state.preserveCase,
-    )
+    const replaceText = pattern.buildReplaceString(match.matches, preserveCase)
     this.applyReplacement(
       [{ from: match.start, to: match.end, text: replaceText }],
       'input.findReplaceOne',
       { anchor: match.start + replaceText.length, head: match.start + replaceText.length },
     )
+    if (this.state.isRegex) {
+      this.research(false)
+      this.selectNextReplacementMatch()
+      return true
+    }
     this.selectNextReplacementMatch()
     this.research(false)
     return true
@@ -470,20 +490,30 @@ export class EditorFindController {
     // Deliberately not FIND_MATCHES_LIMIT: that cap exists to bound painting,
     // and applying it here would rewrite the first 19,999 matches and leave the
     // rest, silently.
-    const matches = findMatches(
-      search.source,
-      this.state,
-      search.scopes,
-      pattern.hasReplacementPatterns || this.state.preserveCase,
-      FIND_REPLACE_ALL_LIMIT,
+    const preserveCase = this.state.preserveCase
+    return this.runMatchCommand(
+      search,
+      {
+        kind: 'list',
+        captureMatches: pattern.hasReplacementPatterns || preserveCase,
+        limit: FIND_REPLACE_ALL_LIMIT,
+      },
+      (matches) => this.applyReplaceAll(matches, pattern, preserveCase),
     )
+  }
+
+  private applyReplaceAll(
+    matches: readonly FindMatch[],
+    pattern: ReplacePattern,
+    preserveCase: boolean,
+  ): boolean {
     if (matches.length === 0) return false
 
     const edits = mergeAdjacentReplaceEdits(
       matches.map((match) => ({
         from: match.start,
         to: match.end,
-        text: pattern.buildReplaceString(match.matches, this.state.preserveCase),
+        text: pattern.buildReplaceString(match.matches, preserveCase),
       })),
     )
     this.applyReplacement(edits, 'input.findReplaceAll')
@@ -492,22 +522,23 @@ export class EditorFindController {
   }
 
   public selectAllMatches(): boolean {
-    const host = this.host
-    if (!host) return false
+    if (!this.host) return false
     if (!this.ensureFindReady('none')) return false
 
     // Bounded at FIND_SELECT_ALL_LIMIT so dense matches on large files cannot
     // freeze the tab by creating hundreds of thousands of cursors in one frame.
     const search = this.commandSearchTarget()
     if (!search) return false
-    const found = findMatches(
-      search.source,
-      this.state,
-      search.scopes,
-      false,
-      FIND_SELECT_ALL_LIMIT + 1,
+    return this.runMatchCommand(
+      search,
+      { kind: 'list', captureMatches: false, limit: FIND_SELECT_ALL_LIMIT + 1 },
+      (matches) => this.applySelectAllMatches(matches),
     )
-    if (found.length === 0) return false
+  }
+
+  private applySelectAllMatches(found: readonly FindMatch[]): boolean {
+    const host = this.host
+    if (!host || found.length === 0) return false
 
     const truncated = found.length > FIND_SELECT_ALL_LIMIT
     const matches = truncated ? found.slice(0, FIND_SELECT_ALL_LIMIT) : found
@@ -525,18 +556,21 @@ export class EditorFindController {
   }
 
   public toggleMatchCase(): boolean {
+    this.regexCommand.cancel()
     this.state = { ...this.state, matchCase: !this.state.matchCase }
     this.research(this.options.cursorMoveOnType)
     return true
   }
 
   public toggleWholeWord(): boolean {
+    this.regexCommand.cancel()
     this.state = { ...this.state, wholeWord: !this.state.wholeWord }
     this.research(this.options.cursorMoveOnType)
     return true
   }
 
   public toggleRegex(): boolean {
+    this.regexCommand.cancel()
     this.state = { ...this.state, isRegex: !this.state.isRegex }
     this.research(this.options.cursorMoveOnType)
     return true
@@ -556,6 +590,7 @@ export class EditorFindController {
 
   public toggleFindInSelection(): boolean {
     if (this.state.inSelection) {
+      this.regexCommand.cancel()
       this.state = { ...this.state, inSelection: false }
       this.scope = null
       this.research(this.options.cursorMoveOnType)
@@ -568,6 +603,7 @@ export class EditorFindController {
     const scopes = nonEmptySelectionRanges(this.commandSelections())
     if (scopes.length === 0) return false
 
+    this.regexCommand.cancel()
     this.state = { ...this.state, inSelection: true }
     this.scope = host.trackRanges(scopes)
     this.research(this.options.cursorMoveOnType)
@@ -575,6 +611,8 @@ export class EditorFindController {
   }
 
   public setSearchString(value: string): void {
+    this.regexCommand.cancel()
+    this.regexSearchError = null
     this.state = { ...this.state, searchString: value }
     if (this.options.findOnType) {
       this.research(this.options.cursorMoveOnType)
@@ -585,10 +623,7 @@ export class EditorFindController {
     this.matchesIncomplete = false
     this.searchDirty = true
     if (hadIncompleteScan) {
-      this.highlightsTruncated = false
-      this.exactPrefixMatchCount = 0
-      this.adoptMatches([])
-      this.currentMatch = null
+      this.resetSearchResults()
       this.updateHighlights()
       this.updateWidget()
     }
@@ -622,6 +657,7 @@ export class EditorFindController {
     // answers with offsets of text the user never marked, and a search confined
     // to those is a Replace All rewriting inside a region nobody drew.
     if (kind === 'document') {
+      this.regexCommand.cancel()
       this.pendingResearch = false
       this.scope = null
       this.state = { ...this.state, inSelection: false }
@@ -630,6 +666,7 @@ export class EditorFindController {
     }
 
     if (this.pendingResearch) {
+      this.regexCommand.cancelIfSnapshotChanged(this.editHost?.textSnapshot() ?? null)
       this.research(false)
       return
     }
@@ -663,6 +700,7 @@ export class EditorFindController {
   private detachEditHost(host: EditorFindEditHost): void {
     if (this.editHost !== host) return
 
+    this.cancelActiveScan()
     this.pendingResearch = false
     this.editHost = null
   }
@@ -694,29 +732,34 @@ export class EditorFindController {
   private research(moveCursor: boolean): void {
     if (!this.host) return
     if (!this.canPaintCurrentDocument()) {
-      this.cancelActiveScan()
-      this.pendingResearch = true
-      if (moveCursor) this.selectFirstMatchFromSelection()
+      this.cancelActiveScan(false)
+      this.pendingResearch =
+        this.state.isRegex && (moveCursor || this.pendingResearch === 'move-regex-cursor')
+          ? 'move-regex-cursor'
+          : true
+      if (moveCursor && !this.state.isRegex) this.selectFirstMatchFromSelection()
       return
     }
+    moveCursor ||= this.pendingResearch === 'move-regex-cursor'
     this.pendingResearch = false
     this.searchDirty = false
 
     // Whatever a deferred run or background scan was going to answer, this run
     // supersedes it now.
     this.activeScheduler()?.cancel(this.researchKey)
-    this.cancelActiveScan()
+    this.cancelActiveScan(false)
+    this.regexSearchError = null
 
     const search = this.searchTarget()
-    const plan = search ? findQueryPlan(this.state) : null
-    if (!search || !plan) {
-      this.highlightsTruncated = false
-      this.matchesIncomplete = false
-      this.exactPrefixMatchCount = 0
-      this.adoptMatches([])
-      this.currentMatch = null
+    if (!search || this.state.searchString.length === 0) {
+      this.resetSearchResults()
       this.updateHighlights()
       this.updateWidget()
+      return
+    }
+
+    if (this.state.isRegex) {
+      this.startRegexResearch(search, moveCursor)
       return
     }
 
@@ -726,7 +769,7 @@ export class EditorFindController {
       return
     }
 
-    this.startChunkedSearch(search, plan.kind, moveCursor)
+    this.startChunkedSearch(search, findQueryPlan(this.state)?.kind === 'lines', moveCursor)
   }
 
   private runSyncSearch(search: FindSearchTarget, moveCursor: boolean): void {
@@ -740,41 +783,87 @@ export class EditorFindController {
       false,
       FIND_MATCHES_LIMIT + 1,
     )
+    this.adoptCompleteSearch(found)
+    if (!moveCursor) return
+    this.moveToListedMatch((offset) => {
+      const ahead = this.searchNextFrom(offset, { loop: false })
+      this.selectMatch(ahead ?? (this.options.loop ? (this.matches[0] ?? null) : null), false)
+    })
+  }
+
+  private resetSearchResults(searching = false): void {
+    this.highlightsTruncated = false
+    this.matchesIncomplete = searching
+    this.exactPrefixMatchCount = 0
+    this.adoptMatches([])
+    this.currentMatch = null
+  }
+
+  private adoptCompleteSearch(found: readonly FindMatch[]): void {
     this.highlightsTruncated = found.length > FIND_MATCHES_LIMIT
     this.matchesIncomplete = false
-    const adopted = this.highlightsTruncated ? found.slice(0, FIND_MATCHES_LIMIT) : found
-    this.exactPrefixMatchCount = adopted.length
-    this.adoptMatches(adopted)
-    const selection = this.primarySelection()
-    this.currentMatch = matchAtSelection(this.matches, selection)
+    const matches = this.highlightsTruncated ? found.slice(0, FIND_MATCHES_LIMIT) : found
+    this.exactPrefixMatchCount = matches.length
+    this.adoptMatches(matches)
+    this.currentMatch = matchAtSelection(matches, this.primarySelection())
     this.updateHighlights()
     this.updateWidget()
-    // Nothing listed is nothing to land on, and asking anyway is two more passes
-    // over the document for every keystroke of a query that matches nothing.
-    if (moveCursor && adopted.length > 0) {
-      const offset = selection?.endOffset ?? 0
-      const inList = firstMatchAtOrAfterInList(
-        adopted,
-        offset,
-        !this.highlightsTruncated && this.options.loop,
-      )
-      if (inList) {
-        this.selectMatch(inList, false)
-        return
-      }
-      if (this.highlightsTruncated) {
-        const ahead = this.searchFrom(findNextMatchFrom, offset, {
-          escapeEmptyMatchAtOffset: false,
-          loop: false,
-        })
-        this.selectMatch(ahead ?? (this.options.loop ? (adopted[0] ?? null) : null), false)
-      }
+  }
+
+  private startRegexResearch(search: FindSearchTarget, moveCursor: boolean): void {
+    const snapshot = this.editHost?.textSnapshot() ?? null
+    const selection = snapshotSelection(this.primarySelection())
+    this.regexMoveCursor = moveCursor
+    this.resetSearchResults(true)
+    const request = this.searchRequest(search, {
+      kind: 'list',
+      captureMatches: false,
+      limit: FIND_MATCHES_LIMIT + 1,
+    })
+    this.updateHighlights()
+    this.updateWidget()
+    this.regexScan.start(search.source, request, snapshot, (result) => {
+      if (snapshot && !this.host?.hasTextSnapshot(snapshot)) return
+      this.finishRegexResearch(result, search, selection)
+    })
+  }
+
+  private finishRegexResearch(
+    result: RegexSearchResult,
+    search: FindSearchTarget,
+    selection: FindSelectionSnapshot | null,
+  ): void {
+    if (result.type !== 'matches') {
+      this.matchesIncomplete = false
+      this.regexSearchError = regexErrorMessage(result.type)
+      this.updateWidget()
+      return
     }
+    this.adoptCompleteSearch(result.matches)
+    if (!this.regexMoveCursor || !sameSelectionSnapshot(this.primarySelection(), selection)) return
+    this.moveToListedMatch((offset) => {
+      this.runMatchCommand(
+        search,
+        { kind: 'next', offset, options: { loop: this.options.loop } },
+        ([match]) => this.selectMatch(match ?? null, false),
+      )
+    })
+  }
+
+  private moveToListedMatch(beyondPaintLimit: (offset: number) => void): void {
+    const offset = this.primarySelection()?.endOffset ?? 0
+    const match = firstMatchAtOrAfterInList(
+      this.matches,
+      offset,
+      !this.highlightsTruncated && this.options.loop,
+    )
+    if (match) this.selectMatch(match, false)
+    else if (this.highlightsTruncated) beyondPaintLimit(offset)
   }
 
   private startChunkedSearch(
     search: FindSearchTarget,
-    planKind: 'lines' | 'anchored-lines' | 'literal-lines' | 'range',
+    lineLocal: boolean,
     moveCursor: boolean,
   ): void {
     const host = this.host
@@ -791,7 +880,7 @@ export class EditorFindController {
     const anchorOffset = selection?.endOffset ?? 0
     const snapshot = this.editHost?.textSnapshot() ?? null
 
-    if (planKind === 'lines' || planKind === 'anchored-lines') {
+    if (lineLocal) {
       const frame0Start = nowMs()
       const partition = partitionViewportRanges(
         search.source,
@@ -863,13 +952,9 @@ export class EditorFindController {
       }
       this.activeScan = scan
 
-      // For literal queries with a bounded viewport, spend any remaining sub-4 ms
-      // Frame-0 budget advancing off-screen windows so fast 1-2 MiB searches
-      // finish in Frame 1. Regex queries and oversized single lines (where
-      // viewportSpan is null) defer off-screen scanning to MessageChannel so a
-      // single RegExp.exec call cannot stall the input handler.
+      // Advance off-screen windows within the remaining frame budget when the viewport is bounded.
       const remainingFrame0Ms = FIND_INITIAL_SLICE_BUDGET_MS - (nowMs() - frame0Start)
-      if (!query.isRegex && partition.viewportSpan !== null && remainingFrame0Ms > 0) {
+      if (partition.viewportSpan !== null && remainingFrame0Ms > 0) {
         const outcome = this.advanceScanSlice(scan, remainingFrame0Ms)
         if (outcome.finished) {
           this.finishActiveScan(scan, outcome.truncated, outcome.prefixComplete)
@@ -911,20 +996,14 @@ export class EditorFindController {
       return
     }
 
-    // Line-crossing literals and multiline regexes need contiguous range scans
-    // to preserve non-overlap phase and multi-line anchors. Yield across slices
-    // without blocking the typing frame.
+    // Line-crossing literals need contiguous range scans to preserve non-overlap phase.
     const prefixScanner = createFindRangeScanner(
       search.source,
       query,
       search.scopes,
       FIND_MATCHES_LIMIT,
     )
-    this.highlightsTruncated = false
-    this.matchesIncomplete = true
-    this.exactPrefixMatchCount = 0
-    this.adoptMatches([])
-    this.currentMatch = null
+    this.resetSearchResults(true)
 
     const scan: ActiveFindScan = {
       generation: ++this.scanGeneration,
@@ -1227,7 +1306,10 @@ export class EditorFindController {
     this.scheduleNextCursorScanSlice(cursorScan)
   }
 
-  private cancelActiveScan(): void {
+  private cancelActiveScan(cancelRegexCommand = true): void {
+    this.regexScan.cancel()
+    if (cancelRegexCommand) this.regexCommand.cancel()
+    this.regexMoveCursor = false
     const scan = this.activeScan
     const cursorScan = this.activeCursorScan
     this.scanGeneration += 1
@@ -1344,7 +1426,17 @@ export class EditorFindController {
 
   private selectNextReplacementMatch(): void {
     const offset = this.primarySelection()?.endOffset ?? 0
-    const match = this.searchFrom(findNextMatchFrom, offset, {})
+    if (this.state.isRegex) {
+      const search = this.commandSearchTarget()
+      if (!search) return
+      this.runMatchCommand(
+        search,
+        { kind: 'next', offset, options: { loop: this.options.loop } },
+        ([match]) => this.selectMatch(match ?? null),
+      )
+      return
+    }
+    const match = this.searchNextFrom(offset, {})
     if (!match) return
     this.host?.setSelection(match.start, match.end, 'input.findNavigate', findReveal(match))
   }
@@ -1370,15 +1462,47 @@ export class EditorFindController {
     return source ? this.searchTarget(source) : null
   }
 
-  private searchFrom(
-    find: FindMatchFromSearcher,
-    offset: number,
-    options: FindMatchFromOptions,
-  ): FindMatch | null {
+  private searchRequest(search: FindSearchTarget, operation: FindSearchOperation) {
+    const { searchString, isRegex, matchCase, wholeWord } = this.state
+    return {
+      query: { searchString, isRegex, matchCase, wholeWord },
+      ranges: search.scopes,
+      operation,
+    }
+  }
+
+  private runMatchCommand(
+    search: FindSearchTarget,
+    operation: FindSearchOperation,
+    apply: (matches: readonly FindMatch[]) => boolean,
+  ): boolean {
+    const request = this.searchRequest(search, operation)
+    if (!request.query.isRegex) return apply(runFindSearch(search.source, request))
+
+    const snapshot = this.editHost?.textSnapshot() ?? null
+    const selection = snapshotSelection(this.primarySelection())
+    this.regexMoveCursor = false
+    this.regexCommand.start(search.source, request, snapshot, (result) => {
+      if ((this.editHost?.textSnapshot() ?? null) !== snapshot) return
+      if (!sameSelectionSnapshot(this.primarySelection(), selection)) return
+      if (result.type === 'matches') {
+        const hadError = this.regexSearchError !== null
+        this.regexSearchError = null
+        if (!apply(result.matches) && hadError) this.updateWidget()
+        return
+      }
+      this.regexSearchError = regexErrorMessage(result.type)
+      this.updateWidget()
+      this.host?.announce(this.regexSearchError)
+    })
+    return true
+  }
+
+  private searchNextFrom(offset: number, options: FindMatchFromOptions): FindMatch | null {
     const search = this.commandSearchTarget()
     if (!search) return null
 
-    return find(search.source, this.state, offset, search.scopes, {
+    return findNextMatchFrom(search.source, this.state, offset, search.scopes, {
       loop: this.options.loop,
       ...options,
     })
@@ -1405,11 +1529,7 @@ export class EditorFindController {
     // Deliberately not escaping an empty match here: re-searching should land
     // on the match at the cursor, empty or not. Only an explicit Find
     // Next/Previous is asking to move off it.
-    this.selectMatch(this.nextMatchAt(offset, false), false)
-  }
-
-  private nextMatchAt(offset: number, escapeEmptyMatchAtOffset: boolean): FindMatch | null {
-    return this.searchFrom(findNextMatchFrom, offset, { escapeEmptyMatchAtOffset })
+    this.selectMatch(this.searchNextFrom(offset, {}), false)
   }
 
   private selectMatch(match: FindMatch | null, committed = true): boolean {
@@ -1468,6 +1588,7 @@ export class EditorFindController {
       matchesPosition: this.currentMatchPosition(),
       highlightsTruncated: this.highlightsTruncated,
       searching: this.activeScan !== null || this.matchesIncomplete,
+      searchError: this.regexSearchError,
     }
   }
 
@@ -1538,6 +1659,10 @@ export class EditorFindController {
   private emit(event: EditorFindUiEvent): void {
     for (const listener of this.listeners) listener(event)
   }
+}
+
+function regexErrorMessage(type: 'timeout' | 'unavailable'): string {
+  return type === 'timeout' ? 'Search timed out' : 'Regular expression search unavailable'
 }
 
 function resolveFindOptions(options: EditorFindOptions): ResolvedFindOptions {

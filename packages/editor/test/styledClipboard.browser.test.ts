@@ -76,3 +76,27 @@ it('pastes identical text copied from a non-editor control at the caret', async 
     external.remove()
   }
 })
+
+it('carries editor metadata through the browser Async Clipboard API', async () => {
+  await commands.proofClipboardPermissions()
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:600px;height:140px'
+  document.body.append(host)
+  const editor = new Editor(host)
+  try {
+    editor.setText('source\ntarget')
+    editor.setSelection(1)
+    editor.focus()
+    expect(editor.dispatchCommand('copy')).toBe(true)
+    await expect.poll(() => navigator.clipboard.readText()).toBe('source\n')
+    const [item] = await navigator.clipboard.read()
+    expect(item?.types).toContain('web application/x-editor-clipboard')
+
+    editor.setSelection(8)
+    expect(editor.dispatchCommand('paste')).toBe(true)
+    await expect.poll(() => editor.materializeFullText()).toBe('source\nsource\ntarget')
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})

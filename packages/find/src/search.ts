@@ -26,9 +26,7 @@ export const FIND_REPLACE_ALL_LIMIT = 1_073_741_824
 // document is never joined into one string the size of the file.
 export const FIND_WINDOW_UNITS = 65_536
 
-// Documents (or active scopes) up to this size run synchronously so small and
-// medium searches keep zero scheduling overhead. Larger targets scan the
-// visible viewport synchronously first and yield across background slices.
+// Literal searches over documents or scopes up to this size run synchronously.
 export const FIND_SYNC_THRESHOLD = 262_144
 
 // Maximum synchronous viewport-first scan span, bounding frame-0 work even in
@@ -40,8 +38,7 @@ const FIND_VIEWPORT_FALLBACK_HALF_UNITS = 16_384
 
 // Cooperative slice budgets for large-file scanning. Frame 0 always scans the
 // visible viewport first and may spend up to FIND_INITIAL_SLICE_BUDGET_MS
-// advancing off-screen windows before yielding, so fast 1-2 MiB searches finish
-// in the first frame while multi-megabyte files or slow regexes stay non-blocking.
+// advancing off-screen windows before yielding.
 export const FIND_INITIAL_SLICE_BUDGET_MS = 4
 export const FIND_CHUNK_SLICE_BUDGET_MS = 4
 export const FIND_CHUNK_MAX_WINDOWS_PER_SLICE = 32

@@ -88,6 +88,12 @@ Disposal and restart:
 
 The read-only slice API uses this same worker and parser engine without a document source connection. Slice views share a registration while they use the same grammar and query. Slice registrations have their own lifetime and never replace a resident editor's language registration. Grammar preparation carries no text. Each analysis request owns a bounded text string and an ephemeral parser and tree. A reply carries packed tokens, and the viewport highlighter can retain those tokens in its own bounded cache. Disposing a highlighter cancels its work, releases its query registration and clears its cache. A caller-supplied worker owner stays alive for its other views and can reuse its loaded grammars.
 
+## Find Regex Worker
+
+Each find controller owns up to two workers. One counts matches for the widget. The other handles a navigation, replace, or select-all command. Each receives a single request and pulls the current text snapshot in chunks of up to 262,144 UTF-16 units. The worker assembles the text and uses the same range matcher as literal search, which can preserve anchors and matches across chunk boundaries.
+
+The controller discards replies for superseded requests and checks the snapshot before applying matches or edits. New queries, document changes, closing Find, and disposal terminate outstanding workers. The two-second deadline also terminates a worker during `RegExp.exec`. Completed workers release their snapshot copy. Literal search runs on the editor thread and can paint the viewport synchronously.
+
 ## Minimap Worker
 
 Owner: `MinimapWorkerOwner`, with `MinimapWorkerClient` owning the editor-facing projection state.

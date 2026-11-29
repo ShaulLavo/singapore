@@ -20,6 +20,8 @@ type GraphemeSegmenter = {
   segment(input: string): Iterable<TextSegment>
 }
 
+export type GraphemeText = Pick<TextContent, 'length' | 'slice' | 'charCodeAt'>
+
 type IntlWithSegmenter = typeof Intl & {
   Segmenter?: new (
     locale?: string,
@@ -32,12 +34,6 @@ const ENCLOSING_KEYCAP = 0x20e3
 const SKIN_TONE_FIRST = 0x1f3fb
 const SKIN_TONE_LAST = 0x1f3ff
 
-/**
- * How much text a boundary search looks at before it trusts what it found. Clusters run to a
- * handful of code units in anything anyone types, and the search widens whenever it reaches its own
- * edge, so a pathological run of combining marks still terminates without every keystroke over
- * ordinary text paying for the possibility.
- */
 const BOUNDARY_WINDOW = 8
 export const MAX_BOUNDARY_WINDOW = 4096
 
@@ -56,41 +52,54 @@ export function segmentGraphemes(text: string): readonly TextSegment[] {
   return fallbackTextSegments(text)
 }
 
-/**
- * Segmenting a window of the text is only sound if the window itself starts on a boundary, and
- * there is no way to know that without looking further back. A window opened mid-cluster hands the
- * segmenter a truncated head, which it reports as a cluster of its own — a boundary the whole text
- * does not have. Widening can only ever move the answer earlier, so two windows that agree have
- * both seen enough, and the first one to reach the start of the text has seen everything.
- */
-export function previousGraphemeBoundary(text: TextContent, offset: number): number {
+export function previousGraphemeBoundary(text: GraphemeText, offset: number): number {
   if (offset <= 0) return 0
   if (isSoloBefore(text, offset)) return offset - 1
 
-  let previous: number | null = null
-  for (let window = BOUNDARY_WINDOW; ; window *= 2) {
-    const start = Math.max(0, offset - window)
-    const boundary = start + lastSegmentIndex(text.slice(start, offset))
-    if (start === 0 || boundary === previous || window >= MAX_BOUNDARY_WINDOW) return boundary
-
-    previous = boundary
-  }
+  const end = alignSegmentationEnd(text, offset)
+  const prefix = readSegmentationPrefix(text, end)
+  return end - prefix.length + lastSegmentIndex(prefix)
 }
 
-export function nextGraphemeBoundary(text: TextContent, offset: number): number {
+export function nextGraphemeBoundary(text: GraphemeText, offset: number): number {
   if (offset >= text.length) return text.length
   if (isSoloAt(text, offset)) return offset + 1
 
-  let previous: number | null = null
+  const start = offset - readSegmentationPrefix(text, offset).length
   for (let window = BOUNDARY_WINDOW; ; window *= 2) {
-    const end = Math.min(text.length, offset + window)
-    const boundary = offset + firstSegmentLength(text.slice(offset, end))
-    if (end === text.length || boundary === previous || window >= MAX_BOUNDARY_WINDOW) {
-      return boundary
-    }
-
-    previous = boundary
+    const end = alignSegmentationEnd(text, Math.min(text.length, offset + window))
+    const boundary = start + firstSegmentEndAfter(text.slice(start, end), offset - start)
+    if (boundary < end || end === text.length) return boundary
   }
+}
+
+function readSegmentationPrefix(text: Pick<GraphemeText, 'slice'>, end: number): string {
+  for (let window = BOUNDARY_WINDOW; ; window *= 2) {
+    const start = Math.max(0, end - window)
+    const prefix = text.slice(start, end)
+    const restart = segmentationRestart(prefix)
+    if (restart > 0) return prefix.slice(restart)
+    if (start === 0) return prefix
+  }
+}
+
+// LF always breaks after itself, and two independent code units always break between them.
+// A window starting in an RI run, for example, cannot tell which RIs were paired before it.
+function segmentationRestart(text: string): number {
+  for (let index = text.length - 2; index >= 0; index -= 1) {
+    const code = text.charCodeAt(index)
+    if (code === 0x0a) return index + 1
+    if (isSoloCodeUnit(code) && isSoloCodeUnit(text.charCodeAt(index + 1))) return index + 1
+  }
+  return 0
+}
+
+function alignSegmentationEnd(text: GraphemeText, end: number): number {
+  if (end >= text.length) return text.length
+  const before = text.charCodeAt(end - 1)
+  if (before < 0xd800 || before > 0xdbff) return end
+  const after = text.charCodeAt(end)
+  return after >= 0xdc00 && after <= 0xdfff ? end + 1 : end
 }
 
 /**
@@ -102,15 +111,19 @@ export function nextGraphemeBoundary(text: TextContent, offset: number): number 
  * a trailing skin tone or keycap goes with the base it decorates because it is nothing on its own.
  * Everything else, a combining accent included, steps back a single code point.
  */
-export function previousDeleteBoundary(text: TextContent, offset: number): number {
+export function previousDeleteBoundary(text: Pick<GraphemeText, 'slice'>, offset: number): number {
   if (offset <= 0) return 0
 
-  const clusterStart = previousGraphemeBoundary(text, offset)
-  const joiner = lastJoinerIndex(text, clusterStart, offset)
-  if (joiner !== null) return joiner
-  if (endsWithDependentModifier(text, clusterStart, offset)) return clusterStart
+  const prefix = readSegmentationPrefix(text, offset)
+  const end = prefix.length
+  const start = offset - end
+  if (isSoloBefore(prefix, end)) return offset - 1
+  const clusterStart = lastSegmentIndex(prefix)
+  const joiner = lastJoinerIndex(prefix, clusterStart, end)
+  if (joiner !== null) return start + joiner
+  if (endsWithDependentModifier(prefix, clusterStart, end)) return start + clusterStart
 
-  return previousCodePointBoundary(text, offset)
+  return start + previousCodePointBoundary(prefix, end)
 }
 
 export function codePointLength(text: TextContent, index: number): number {
@@ -132,12 +145,8 @@ export function isVariationSelector(codePoint: number): boolean {
 }
 
 /**
- * Code units that can neither continue the character before them nor be continued by the one after.
- *
- * Everything that joins — combining marks, joiners, Hangul jamo, regional indicators, both halves
- * of a surrogate pair — lives at U+0300 or above, so the overwhelmingly common case of plain text
- * answers here and no segmenter ever runs. The line terminators are excluded because CR and LF are
- * one stop between them.
+ * Two adjacent units from this set always have a boundary between them. CR and LF are omitted
+ * because they can form a single cluster together.
  */
 function isSoloCodeUnit(code: number): boolean {
   if (code === 0x09) return true
@@ -148,12 +157,12 @@ function isSoloCodeUnit(code: number): boolean {
  * Both neighbours are checked, not just the one being stepped over: a joining character that
  * precedes a plain one pulls it into its own cluster, and only the character before reveals that.
  */
-export function isSoloBefore(text: TextContent, offset: number): boolean {
+export function isSoloBefore(text: Pick<GraphemeText, 'charCodeAt'>, offset: number): boolean {
   if (!isSoloCodeUnit(text.charCodeAt(offset - 1))) return false
   return offset < 2 || isSoloCodeUnit(text.charCodeAt(offset - 2))
 }
 
-function isSoloAt(text: TextContent, offset: number): boolean {
+function isSoloAt(text: GraphemeText, offset: number): boolean {
   if (!isSoloCodeUnit(text.charCodeAt(offset))) return false
   return offset + 1 >= text.length || isSoloCodeUnit(text.charCodeAt(offset + 1))
 }
@@ -200,12 +209,19 @@ function lastSegmentIndex(text: string): number {
   return index
 }
 
-function firstSegmentLength(text: string): number {
+function firstSegmentEndAfter(text: string, offset: number): number {
   const segments = segmenter()
-  if (!segments) return fallbackSegmentEnd(text, 0)
+  if (!segments) {
+    let end = 0
+    while (end <= offset && end < text.length) end = fallbackSegmentEnd(text, end)
+    return end
+  }
 
-  const [first] = segments.segment(text)
-  return first ? first.segment.length : text.length
+  for (const { index, segment } of segments.segment(text)) {
+    const end = index + segment.length
+    if (end > offset) return end
+  }
+  return text.length
 }
 
 function lastFallbackSegmentIndex(text: string): number {
