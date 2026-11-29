@@ -3,7 +3,7 @@
 create one `TypeScriptLspWorkspace` for the project's source files and one `LspConnectionPool` provider for its root, configuration and compiler options. pass the same `workspace` and `connectionProvider` to each document's `createTypeScriptLspPlugin` call. each plugin keeps its own navigation and diagnostic callbacks while borrowing the worker
 
 ```ts
-import { LspConnectionPool } from '@singapore-editor/lsp-plugin'
+import { LspConnectionPool } from '@singapore-editor/lsp/editor'
 import { createTypeScriptLspPlugin, TypeScriptLspWorkspace } from '@singapore-editor/typescript-lsp'
 
 const pool = new LspConnectionPool()

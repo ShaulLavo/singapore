@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { LspFrameDecoder, LspFramingError, encodeLspFrame } from '../src/index.ts'
+import { LspFrameDecoder, LspFramingError, encodeLspFrame } from '../src/stdio.ts'
 
 const encoder = new TextEncoder()
 

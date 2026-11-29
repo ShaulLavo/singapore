@@ -42,20 +42,20 @@ export {
   REQUEST_CANCELLED,
   type LspServerExitedParams,
 } from './protocol'
-export { LspFrameDecoder, LspFramingError, encodeLspFrame } from './framing'
-export { createStdioLspTransport, type LspStdio, type LspStdioOptions } from './stdioTransport'
+export {
+  documentUriToFileName,
+  fileNameToDocumentUri,
+  fileUriToPath,
+  pathOrUriToDocumentUri,
+  pathToFileUri,
+  sameFileUri,
+  sourcePathToFileName,
+} from './paths'
 export {
   LspTransportClosedError,
-  createWebSocketLspTransport,
-  createWorkerLspTransport,
+  type LspConnectionTransportFactory,
   type LspManagedTransport,
-  type LspWebSocketConstructor,
-  type LspWebSocketLike,
-  type LspWebSocketTransportOptions,
-  type LspWorkerLike,
-  type LspWorkerMessageFormat,
-  type LspWorkerTransportOptions,
-} from './transports'
+} from './transport'
 export type {
   LspLineStarts,
   LspDocument,
@@ -92,3 +92,21 @@ export type {
 export { LspWorkspace, arrayLspLineStarts } from './workspace'
 export type * as lsp from 'vscode-languageserver-protocol'
 export { recordLspPerformanceDiagnostic } from './performanceDiagnostics'
+export {
+  combineDiagnosticsFreshness,
+  diagnosticHighlightGroups,
+  summarizeDiagnostics,
+  type LanguageServerDiagnosticHighlightGroups,
+  type LanguageServerDiagnosticHighlightLayer,
+  type LanguageServerDiagnosticCounts,
+  type LanguageServerDiagnosticSummary,
+  type LanguageServerDiagnosticsFreshness,
+  type LanguageServerDiagnosticSeverity,
+} from './diagnostics'
+export {
+  decodeSemanticTokens,
+  type SemanticTokenDecodeDocument,
+  type SemanticTokenDecodeDrops,
+  type SemanticTokenDecodeResult,
+} from './semanticTokenDecoder'
+export * from './workspaceEdit'

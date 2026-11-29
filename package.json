@@ -57,6 +57,7 @@
     "@singapore-editor/collab": "workspace:*",
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/dom": "workspace:*",
+    "@singapore-editor/lsp": "workspace:*",
     "@singapore-editor/textbuffer": "workspace:*",
     "knip": "6.38.0",
     "oxfmt": "0.70.0",

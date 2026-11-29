@@ -1,4 +1,4 @@
-import type { LspWorkerLike } from '@singapore-editor/lsp'
+import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import {
   createTypeScriptLspWorkerOwner,
   workerEventError,

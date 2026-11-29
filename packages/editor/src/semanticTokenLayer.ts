@@ -30,7 +30,7 @@ import type { VirtualizedTextHighlightStyle } from './virtualization/virtualized
  *
  * Two rather than one because bracket depth colouring already held one, and a tie in this namespace
  * is resolved by registry insertion order — which is the defect the band exists to remove, not a
- * place to leave one. `packages/lsp-plugin/test/highlightPriority.test.ts` holds the whole order.
+ * place to leave one. `packages/lsp/test/editor/highlightPriority.test.ts` holds the whole order.
  */
 export const SEMANTIC_TOKEN_Z_INDEX = 2
 

@@ -27,7 +27,7 @@ The resulting line begins with `Welcome`. Edit ranges use UTF-16 offsets, so che
 
 ## Port extensions by purpose
 
-Use `find` for search, `gutters` for line numbers and folding, and `lsp-plugin` for language-server features. CodeMirror facets, state fields and view plugins need a new implementation against Singapore's extension API.
+Use `find` for search, `gutters` for line numbers and folding, and `lsp/editor` for language-server features. CodeMirror facets, state fields and view plugins need a new implementation against Singapore's extension API.
 
 CodeMirror's immutable tree of text lines and Singapore's persistent AVL piece table both share unchanged data between versions. They expose different document and anchor APIs.
 

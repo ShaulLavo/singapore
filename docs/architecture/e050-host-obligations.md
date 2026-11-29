@@ -34,4 +34,4 @@ Regression evidence lives alongside the corresponding owners, including core
 [themeColors.browser.test.ts](../../packages/editor/test/themeColors.browser.test.ts),
 [diffThemeBundle.node.test.ts](../../packages/editor/test/diffThemeBundle.node.test.ts),
 [file animation tests](../../packages/file-animation/test/plugins.test.ts), and
-[popup theme tests](../../packages/lsp-plugin/test/popupTheme.test.ts).
+[popup theme tests](../../packages/lsp/test/editor/popupTheme.test.ts).

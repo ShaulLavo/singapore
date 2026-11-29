@@ -7,7 +7,7 @@ Part of [Singapore](https://singapore.shaulavo.dev/). A code editor for the brow
 ## Install
 
 ```sh
-npm install @singapore-editor/core @singapore-editor/typescript-lsp
+npm install @singapore-editor/dom @singapore-editor/typescript-lsp
 ```
 
 ## Usage
@@ -30,7 +30,7 @@ typescript.setWorkspaceFiles([
 ])
 
 editor.openDocument({
-  documentId: '/src/main.ts',
+  documentUri: 'file:///src/main.ts',
   text: "import { add } from './math'\n\nadd(1, '2')\n",
   languageId: 'typescript',
 })
@@ -46,7 +46,7 @@ editor.openDocument({
 
 ## In the Singapore family
 
-`@singapore-editor/core` owns the editor view. Add this plugin for TypeScript and JavaScript language features.
+`@singapore-editor/dom` owns the editor view. Add this plugin for TypeScript and JavaScript language features.
 Use a bundler that serves the package worker and data assets. See the [hosting guide](https://singapore.shaulavo.dev/docs/guides/bundling/).
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)

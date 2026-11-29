@@ -1,20 +1,16 @@
 {
   "duplicateModules": {
-    "lsp-plugin-vs-typescript-lsp": [
+    "lsp-editor-vs-typescript-lsp": [
       {
-        "files": ["packages/lsp-plugin/src/index.ts", "packages/typescript-lsp/src/index.ts"],
+        "files": ["packages/lsp/src/editor/index.ts", "packages/typescript-lsp/src/index.ts"],
         "modulePath": "index.ts"
       },
       {
-        "files": ["packages/lsp-plugin/src/paths.ts", "packages/typescript-lsp/src/paths.ts"],
-        "modulePath": "paths.ts"
-      },
-      {
-        "files": ["packages/lsp-plugin/src/plugin.ts", "packages/typescript-lsp/src/plugin.ts"],
+        "files": ["packages/lsp/src/editor/plugin.ts", "packages/typescript-lsp/src/plugin.ts"],
         "modulePath": "plugin.ts"
       },
       {
-        "files": ["packages/lsp-plugin/src/types.ts", "packages/typescript-lsp/src/types.ts"],
+        "files": ["packages/lsp/src/editor/types.ts", "packages/typescript-lsp/src/types.ts"],
         "modulePath": "types.ts"
       }
     ]
@@ -106,21 +102,19 @@
         "packages/editor/src/virtualization/virtualizedTextViewInternals.ts"
       ]
     ],
-    "lsp-core": [],
-    "lsp-plugin": [
+    "lsp": [
       [
-        "packages/lsp-plugin/src/connection/lane.ts",
-        "packages/lsp-plugin/src/connection/lspConnection.ts",
-        "packages/lsp-plugin/src/diagnostics.ts",
-        "packages/lsp-plugin/src/document/document.ts",
-        "packages/lsp-plugin/src/document/documentSnapshot.ts",
-        "packages/lsp-plugin/src/document/viewDocumentSnapshot.ts",
-        "packages/lsp-plugin/src/documentSync.ts",
-        "packages/lsp-plugin/src/documentSyncController.ts",
-        "packages/lsp-plugin/src/pluginTypes.ts",
-        "packages/lsp-plugin/src/types.ts"
+        "packages/lsp/src/editor/connection/lane.ts",
+        "packages/lsp/src/editor/connection/lspConnection.ts",
+        "packages/lsp/src/editor/document/document.ts",
+        "packages/lsp/src/editor/document/documentSnapshot.ts",
+        "packages/lsp/src/editor/document/viewDocumentSnapshot.ts",
+        "packages/lsp/src/editor/documentSync.ts",
+        "packages/lsp/src/editor/documentSyncController.ts",
+        "packages/lsp/src/editor/pluginTypes.ts",
+        "packages/lsp/src/editor/types.ts"
       ],
-      ["packages/lsp-plugin/src/workspaceEdit.ts", "packages/lsp-plugin/src/workspaceTextEdits.ts"]
+      ["packages/lsp/src/workspaceEdit.ts", "packages/lsp/src/workspaceTextEdits.ts"]
     ],
     "plugin-ui": [
       [

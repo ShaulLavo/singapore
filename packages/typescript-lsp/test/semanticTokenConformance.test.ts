@@ -37,14 +37,14 @@ import type {
   VirtualizedTextHighlightStyle,
 } from '@singapore-editor/dom'
 
+import { type LspClient, semanticTokensClientCapability } from '@singapore-editor/lsp'
 import {
-  type LspClient,
   type LspWebSocketConstructor,
   type LspWebSocketLike,
-  semanticTokensClientCapability,
-} from '@singapore-editor/lsp'
+} from '@singapore-editor/lsp/websocket'
 
-import { createLanguageServerPlugin, decodeSemanticTokens } from '@singapore-editor/lsp-plugin'
+import { createLanguageServerPlugin } from '@singapore-editor/lsp/editor'
+import { decodeSemanticTokens } from '@singapore-editor/lsp'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import {
@@ -333,6 +333,7 @@ class EditorFixture {
 
     return {
       documentId: DOCUMENT_ID,
+      documentUri: DOCUMENT_URI,
       languageId: 'typescript' as EditorViewSnapshot['languageId'],
       textSnapshot,
       textVersion: this.textVersion,

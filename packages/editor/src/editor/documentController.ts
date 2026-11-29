@@ -41,6 +41,7 @@ export class EditorDocumentController {
   #currentSession: DocumentSession | null = null
   #currentSessionOptions: EditorSessionOptions = {}
   #currentDocumentId: string | null = null
+  #currentDocumentUri: string | undefined
   #currentDocumentMode: EditorDocumentMode
   #currentEditability: EditorEditability
   #currentLanguageId: EditorSyntaxLanguageId | null = null
@@ -69,6 +70,10 @@ export class EditorDocumentController {
 
   get documentId(): string | null {
     return this.#currentDocumentId
+  }
+
+  get documentUri(): string | undefined {
+    return this.#currentDocumentUri
   }
 
   get documentMode(): EditorDocumentMode {
@@ -116,6 +121,7 @@ export class EditorDocumentController {
       normalizeEditorDocumentMode(options.documentMode ?? this.documentMode) ===
         this.documentMode &&
       (options.languageId ?? null) === this.languageId &&
+      options.documentUri === this.documentUri &&
       options.filename === this.filename
     )
   }
@@ -130,6 +136,7 @@ export class EditorDocumentController {
   ): EditorDocumentAttachment {
     this.#currentDocumentVersion += 1
     this.#currentDocumentId = options.documentId ?? null
+    this.#currentDocumentUri = options.documentUri
     this.#currentDocumentMode = 'session'
     this.#currentLanguageId = options.languageId ?? null
     this.#currentFilename = options.filename
@@ -154,6 +161,7 @@ export class EditorDocumentController {
   clear(): number {
     this.#currentDocumentVersion += 1
     this.#currentDocumentId = null
+    this.#currentDocumentUri = undefined
     this.#currentDocumentMode = normalizeEditorDocumentMode(this.#defaultDocumentMode)
     this.#currentLanguageId = null
     this.#currentFilename = undefined
@@ -170,6 +178,7 @@ export class EditorDocumentController {
     this.#currentDocumentId =
       options.documentId ??
       (options.persistentIdentity ? this.#generatedDocumentId(this.#currentDocumentVersion) : null)
+    this.#currentDocumentUri = document.documentUri
     this.#currentDocumentMode = normalizeEditorDocumentMode(
       document.documentMode ?? this.#defaultDocumentMode,
     )

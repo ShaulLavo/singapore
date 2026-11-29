@@ -10,7 +10,7 @@ Move one editor view first. Check its text, selection, commands and disposal bef
 - A model language becomes `languageId` on `openDocument`, plus a syntax plugin.
 - `defineTheme` and `setTheme` become an `EditorTheme` object and `setTheme`.
 - Model decorations become `setRangeDecorations` for text paint, and extension contributions for other presentations.
-- Language providers become `lsp-plugin` connected to an LSP server, or `typescript-lsp` in a worker.
+- Language providers become `lsp/editor` connected to an LSP server, or `typescript-lsp` in a worker.
 - Editor disposal stays `dispose()` when the view closes.
 
 ## Mount the first view

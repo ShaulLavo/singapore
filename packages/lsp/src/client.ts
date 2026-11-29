@@ -1,3 +1,8 @@
+import type { PortableAbortSignal } from '@singapore-editor/core'
+import {
+  createPortableAbortController,
+  type PortableAbortController,
+} from '@singapore-editor/core/internals'
 import type * as lsp from 'vscode-languageserver-protocol'
 import {
   clientSupportsDidSave,
@@ -33,7 +38,7 @@ import type {
   LspTransport,
   LspUnhandledNotificationHandler,
 } from './types'
-import { createDefaultLspWorkspace } from './workspaceFactory'
+import { LspWorkspace } from './workspace'
 
 export type LspClientState = 'disconnected' | 'initializing' | 'ready' | 'failed'
 
@@ -75,7 +80,7 @@ type PendingRequest = {
  */
 export type RequestOptions = {
   readonly timeoutMs?: number
-  readonly signal?: AbortSignal
+  readonly signal?: PortableAbortSignal
 }
 
 export class LspClient {
@@ -104,7 +109,7 @@ export class LspClient {
       defaultClientCapabilities(),
       this.config.capabilities,
     )
-    this.workspace = config.workspace ?? createDefaultLspWorkspace()
+    this.workspace = config.workspace ?? new LspWorkspace()
     this.workspace.attachClient(this)
     this.receiveMessage = this.receiveMessage.bind(this)
   }
@@ -170,17 +175,19 @@ export class LspClient {
     options: RequestOptions = {},
   ): LspRequestHandle<TResult> {
     const id = this.allocateRequestId()
-    const cancellation = new AbortController()
-    const signal = options.signal
-      ? AbortSignal.any([options.signal, cancellation.signal])
-      : cancellation.signal
-    const response = this.sendHandledRequest<TResult>(
-      id,
-      method,
-      params,
-      { ...options, signal },
-      () => signal.aborted,
-    )
+    const cancellation = createPortableAbortController()
+    const release = forwardCancellation(options.signal, cancellation)
+    let response: Promise<TResult>
+    try {
+      response = this.sendHandledRequest<TResult>(id, method, params, {
+        ...options,
+        signal: cancellation.signal,
+      })
+    } catch (error) {
+      release?.()
+      throw error
+    }
+    if (release) void response.then(release, release)
 
     return {
       id,
@@ -269,10 +276,11 @@ export class LspClient {
 
   private requireDocumentSyncReady(): void {
     if (this.state === 'ready') return
-    throw new DOMException(
-      'Language-server document synchronization requires readiness',
-      'InvalidStateError',
-    )
+    const message = 'Language-server document synchronization requires readiness'
+    if (typeof DOMException !== 'undefined') throw new DOMException(message, 'InvalidStateError')
+    const error = new Error(message)
+    error.name = 'InvalidStateError'
+    throw error
   }
 
   private async initialize(epoch: number): Promise<void> {
@@ -358,8 +366,7 @@ export class LspClient {
     id: LspRequestId,
     method: string,
     params: unknown,
-    options: RequestOptions,
-    isCancelled: () => boolean,
+    options: RequestOptions & { readonly signal: PortableAbortSignal },
   ): Promise<TResult> {
     if (!this.transport) return Promise.reject(new Error('LSP client is not connected'))
     const transport = this.transport
@@ -383,7 +390,7 @@ export class LspClient {
         this.initializePromise !== initialization
       )
         return Promise.reject(new LspRequestCancelledError())
-      return this.sendReadyHandledRequest<TResult>(id, method, message, uri, options, isCancelled)
+      return this.sendReadyHandledRequest<TResult>(id, method, message, uri, options)
     }
     if (this.state === 'ready') return send()
     return this.awaitInitialization().then(send)
@@ -394,17 +401,16 @@ export class LspClient {
     method: string,
     message: string,
     uri: string | null,
-    options: RequestOptions,
-    isCancelled: () => boolean,
+    options: RequestOptions & { readonly signal: PortableAbortSignal },
   ): Promise<TResult> {
-    if (isCancelled()) return Promise.reject(new LspRequestCancelledError())
+    if (options.signal.aborted) return Promise.reject(new LspRequestCancelledError())
     const transport = this.transport
     const initialization = this.initializePromise
     const epoch = this.connectionEpoch
     const prepared = uri ? this.workspace.prepareDocumentRequest(uri, options.signal) : undefined
     const send = () => {
       if (
-        isCancelled() ||
+        options.signal.aborted ||
         this.connectionEpoch !== epoch ||
         this.transport !== transport ||
         this.initializePromise !== initialization
@@ -466,6 +472,7 @@ export class LspClient {
     reject: (error: unknown) => void,
     options: RequestOptions,
   ): PendingRequest {
+    // @justification Bounds unanswered server requests. Completing or dropping a request clears its deadline.
     const timeout = setTimeout(() => this.timeoutRequest(id), options.timeoutMs ?? this.timeoutMs)
     const pending: PendingRequest = { id, method, timeout, resolve, reject }
     if (!options.signal) return pending
@@ -661,6 +668,21 @@ export class LspClient {
     if (this.transport) return this.transport
     throw new Error('LSP client is not connected')
   }
+}
+
+function forwardCancellation(
+  signal: PortableAbortSignal | undefined,
+  controller: PortableAbortController,
+): (() => void) | undefined {
+  if (!signal) return undefined
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) {
+    abort()
+    return undefined
+  }
+  signal.addEventListener('abort', abort, { once: true })
+  if (signal.aborted) abort()
+  return () => signal.removeEventListener('abort', abort)
 }
 
 function textDocumentRequestUri(method: string, params: unknown): string | null {

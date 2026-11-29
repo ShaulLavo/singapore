@@ -2,24 +2,26 @@ import type { TypeScriptLspWorkspace, TypeScriptLspSourceFile } from './workspac
 export type { TypeScriptLspSourceFile } from './workspace'
 import type { EditorDisposable } from '@singapore-editor/core'
 import type { EditorPlugin } from '@singapore-editor/dom'
-import type { LspWorkerLike } from '@singapore-editor/lsp'
+import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import type {
   LanguageServerConnectionContext,
   LspConnectionProvider,
   LanguageServerDiagnosticActions,
   LanguageServerDocumentSyncOptions,
   LanguageServerDefinitionTarget,
-  LanguageServerDiagnosticCounts,
-  LanguageServerDiagnosticSummary,
   LanguageServerNavigationKind,
   LanguageServerNavigationOpenMode,
   LanguageServerNavigationOptions,
   LanguageServerReferencesResult,
   LanguageServerSemanticTokensOptions,
   LanguageServerStatus,
-  LspWebSocketFactoryOptions,
   OnApplyWorkspaceEdit,
-} from '@singapore-editor/lsp-plugin'
+} from '@singapore-editor/lsp/editor'
+import type {
+  LanguageServerDiagnosticCounts,
+  LanguageServerDiagnosticSummary,
+} from '@singapore-editor/lsp'
+import type { LspWebSocketFactoryOptions } from '@singapore-editor/lsp/websocket'
 import type ts from 'typescript-api'
 import type * as lsp from 'vscode-languageserver-protocol'
 
@@ -55,6 +57,8 @@ export type TypeScriptLspPluginOptions = {
   readonly workspace?: TypeScriptLspWorkspace
   readonly connectionProvider?: LspConnectionProvider
   readonly documentSync?: LanguageServerDocumentSyncOptions
+  /** Protocol URI for this view. Defaults to the editor's documentUri metadata. */
+  readonly uri?: lsp.DocumentUri
   readonly rootUri?: lsp.DocumentUri | null
   /** Logical filesystem names mapped to their canonical source identity. */
   readonly canonicalPaths?: Readonly<Record<string, string>>

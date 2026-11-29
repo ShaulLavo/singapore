@@ -33,16 +33,15 @@ const SHARED_LSP_PLUGIN_FILES = [
   'lspConnection.ts',
   'plugin.styles.ts',
   'pluginTypes.ts',
-  'websocket.ts',
 ] as const
 
 describe('@singapore-editor/typescript-lsp package boundary', () => {
-  it('keeps generic LSP implementation files owned by @singapore-editor/lsp-plugin', () => {
+  it('keeps generic LSP implementation files owned by @singapore-editor/lsp', () => {
     const files = sourceFiles()
 
     expect([...files].sort()).toEqual(TYPE_SCRIPT_SPECIALIZATION_FILES.toSorted())
     for (const file of SHARED_LSP_PLUGIN_FILES) {
-      expect(files.has(file), `${file} belongs in @singapore-editor/lsp-plugin`).toBe(false)
+      expect(files.has(file), `${file} belongs in @singapore-editor/lsp`).toBe(false)
     }
   })
 
@@ -60,7 +59,7 @@ describe('@singapore-editor/typescript-lsp package boundary', () => {
       './ts-diagnostics': distEntry('tsDiagnostics'),
     })
     expect(packageJson.dependencies).toMatchObject({
-      '@singapore-editor/lsp-plugin': 'workspace:*',
+      '@singapore-editor/lsp': 'workspace:*',
     })
     expect(packageJson.dependencies).not.toHaveProperty('unified')
     expect(packageJson.dependencies).not.toHaveProperty('remark-parse')
