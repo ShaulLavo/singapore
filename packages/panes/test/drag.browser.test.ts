@@ -174,8 +174,13 @@ it('restores inline CSSOM styles under a policy that blocks style attributes', a
   const host = doc.body.appendChild(doc.createElement('div'))
   const left = host.appendChild(doc.createElement('section'))
   const right = host.appendChild(doc.createElement('section'))
+  const blockedStyle = 'flex-grow: 3; margin-left: 31px;'
   host.style.setProperty('display', 'grid', 'important')
-  right.style.setProperty('flex-grow', '2', 'important')
+  left.style.setProperty('flex-grow', '2', 'important')
+  right.setAttribute('style', blockedStyle)
+  const frameWindow = frame.contentWindow!
+  expect(frameWindow.getComputedStyle(right).marginLeft).toBe('0px')
+  expect(frameWindow.getComputedStyle(right).flexGrow).toBe('0')
   const group = new ResizablePaneGroup(host, {
     panes: [
       { id: 'left', element: left },
@@ -183,15 +188,26 @@ it('restores inline CSSOM styles under a policy that blocks style attributes', a
     ],
   })
   cleanups.push(() => group.dispose())
-  const frameWindow = frame.contentWindow!
   expect(frameWindow.getComputedStyle(host).display).toBe('flex')
   group.setLayout({ left: 30, right: 70 })
   expect(frameWindow.getComputedStyle(right).flexGrow).toBe('70')
   group.dispose()
   expect(frameWindow.getComputedStyle(host).display).toBe('grid')
-  expect(frameWindow.getComputedStyle(right).flexGrow).toBe('2')
+  expect(frameWindow.getComputedStyle(left).flexGrow).toBe('2')
+  expect(frameWindow.getComputedStyle(right).marginLeft).toBe('0px')
+  expect(frameWindow.getComputedStyle(right).flexGrow).toBe('0')
+  expect(right.getAttribute('style')).toBe(blockedStyle)
   expect(host.style.getPropertyPriority('display')).toBe('important')
-  expect(right.style.getPropertyPriority('flex-grow')).toBe('important')
+  expect(left.style.getPropertyPriority('flex-grow')).toBe('important')
+})
+
+it('preserves caller updates to a custom property with an escaped colon', () => {
+  const { right, mount } = fixture()
+  right.style.setProperty('--a:b', 'old')
+  const group = mount()
+  right.style.setProperty('--a:b', 'new')
+  group.dispose()
+  expect(right.style.getPropertyValue('--a:b')).toBe('new')
 })
 
 function fixture() {
@@ -217,5 +233,5 @@ function fixture() {
     cleanups.push(() => group.dispose())
     return group
   }
-  return { committed, handle, host, mount, original, root }
+  return { committed, handle, host, mount, original, right, root }
 }

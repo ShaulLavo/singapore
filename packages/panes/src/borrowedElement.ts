@@ -22,12 +22,11 @@ export function borrowElement(
 
 function borrowInlineStyle(element: HTMLElement, owned: ReadonlySet<string>): () => void {
   const original = element.getAttribute('style')
+  const originalActive = element.style.cssText
   const probe = element.ownerDocument.implementation
     .createHTMLDocument()
     .createElement('span').style
-  const initial = declarations(element.style.cssText, probe).filter((entry) =>
-    isUnowned(entry, owned),
-  )
+  const initial = declarations(originalActive, probe).filter((entry) => isUnowned(entry, owned))
 
   return () => {
     const current = declarations(element.style.cssText, probe).filter((entry) =>
@@ -35,7 +34,7 @@ function borrowInlineStyle(element: HTMLElement, owned: ReadonlySet<string>): ()
     )
     const previousByProperty = byProperty(initial)
     const currentByProperty = byProperty(current)
-    restoreOriginalStyle(element, original, probe)
+    restoreOriginalStyle(element, original, originalActive, probe)
 
     for (const name of previousByProperty.keys()) {
       if (!currentByProperty.has(name)) element.style.removeProperty(name)
@@ -51,18 +50,20 @@ function borrowInlineStyle(element: HTMLElement, owned: ReadonlySet<string>): ()
 function restoreOriginalStyle(
   element: HTMLElement,
   original: string | null,
+  originalActive: string,
   probe: CSSStyleDeclaration,
 ): void {
   if (original === null) return element.removeAttribute('style')
   probe.cssText = original
-  const expected = probe.cssText
+  const rawWasActive = probe.cssText === originalActive
   element.setAttribute('style', original)
-  if (element.style.cssText === expected) return
+  if (element.style.cssText === originalActive) return
 
   // A restrictive CSP can reject the attribute write while allowing CSSOM writes.
   for (const name of styleProperties(element.style)) element.style.removeProperty(name)
-  for (const declaration of declarations(original, probe))
+  for (const declaration of declarations(originalActive, probe))
     applyDeclaration(element.style, declaration, probe)
+  if (!rawWasActive) element.setAttribute('style', original)
 }
 
 function applyDeclaration(
@@ -73,7 +74,11 @@ function applyDeclaration(
   const colon = declaration.css.indexOf(':')
   if (colon < 0) return
   probe.cssText = declaration.css
-  const name = declaration.css.slice(0, colon).trim()
+  const name =
+    declaration.properties.length === 1
+      ? declaration.properties[0]
+      : declaration.css.slice(0, colon).trim()
+  if (!name) return
   const value = probe.getPropertyValue(name)
   if (value) style.setProperty(name, value, probe.getPropertyPriority(name))
 }
