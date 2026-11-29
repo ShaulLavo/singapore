@@ -236,12 +236,11 @@ class EditorHighlightingService implements HighlightingService {
 
     const syntax = this.syntaxProvider()
     const provider = createTreeSitterHighlighterProvider({
-      languageResolver: syntax,
+      syntaxProvider: syntax,
       warmLanguages: () => this.preloadGrammars(DEFAULT_PRELOAD_GRAMMARS),
       onThemeChanged: theme.subscribe && ((listener) => this.onDocumentTheme(theme, listener)),
       resolveTheme: (name) => this.importedTheme(name),
       theme: () => this.documentThemeName(this.importedThemeId(theme)),
-      workerOwner: this.ensureTreeSitterBackend(),
       maxTokenizationLineLength: this.options.maxTokenizationLineLength,
     })
     this.highlighterProviders.set(theme, provider)
@@ -314,8 +313,9 @@ class EditorHighlightingService implements HighlightingService {
     const completion = Promise.withResolvers<void>()
     this.disposeTask = completion.promise
     this.lifetime.abort()
-    const pending = [...this.pending]
+    const pending = Array.from(this.pending)
     const treeSitter = this.treeSitterBackend
+    const provider = this.treeSitterProvider
     this.treeSitterBackend = null
     this.treeSitterProvider = null
     this.defaultTheme = null
@@ -324,7 +324,7 @@ class EditorHighlightingService implements HighlightingService {
     this.documentThemeRefreshes.clear()
     this.diffs.dispose()
     void Promise.allSettled(pending)
-      .then(() => Promise.allSettled([treeSitter?.dispose?.()]))
+      .then(() => Promise.allSettled([provider?.dispose(), treeSitter?.dispose()]))
       .then(() => completion.resolve(), completion.reject)
     return this.disposeTask
   }
@@ -348,8 +348,7 @@ class EditorHighlightingService implements HighlightingService {
     })
     const syntax = this.syntaxProvider()
     const provider = createTreeSitterHighlighterProvider({
-      workerOwner: this.ensureTreeSitterBackend(),
-      languageResolver: syntax,
+      syntaxProvider: syntax,
       resolveTheme: async () => ({ ...theme.registration, name: theme.revision }),
       theme: theme.revision,
       maxTokenizationLineLength: this.options.maxTokenizationLineLength,

@@ -66,6 +66,7 @@ import type {
   SyntaxControllerInstaller,
 } from './editor/language/syntaxController'
 import { checkSyntaxControllerBinding } from './editor/language/syntaxControllerBinding'
+import { EditorViewResources, type EditorViewResourceLease } from './viewResources'
 import type { BrowserTextMetrics } from './virtualization/browserMetrics'
 import type {
   EditorCursorLineHighlightOptions,
@@ -768,6 +769,10 @@ type EditorSyntaxControllerLoader = {
 type EditorSyntaxControllerBinding = EditorSyntaxControllerFactory | EditorSyntaxControllerLoader
 
 export type EditorPluginContext = {
+  /** One resource per view and factory. Its registrations last until the final lease is released. */
+  acquireViewResource<T extends EditorDisposable>(
+    create: (context: EditorPluginContext) => T,
+  ): EditorViewResourceLease<T>
   log(event: EditorLogInput): void
   registerLogger(logger: EditorLogger): EditorDisposable
   registerHighlighter(
@@ -1083,6 +1088,7 @@ export class EditorPluginHost implements EditorDisposable {
   private readonly managedPlugins = new Set<EditorPlugin>()
   private readonly manualPlugins = new Set<EditorPlugin>()
   private readonly usedPlugins = new Map<EditorPlugin, number>()
+  private viewResources?: EditorViewResources<EditorPluginContext>
   private events: EditorPluginHostEvents
   private disposed = false
 
@@ -1548,6 +1554,16 @@ export class EditorPluginHost implements EditorDisposable {
 
   private createContext(owner: PluginRegistrations): EditorInternalPluginContext {
     return {
+      acquireViewResource: (create) => {
+        if (this.disposed) throw new Error('Editor plugin host is disposed')
+        this.viewResources ??= new EditorViewResources<EditorPluginContext>((installed) =>
+          this.createContext({ scope: null, active: null, installed }),
+        )
+        const lease = this.viewResources.acquire(create)
+        const owned = this.ownRegistration(owner, () => lease)
+        if (this.disposed) lease.dispose()
+        return { value: lease.value, dispose: owned.dispose }
+      },
       log: (event) => this.logInput(event),
       registerLogger: (logger) => this.ownRegistration(owner, () => this.registerLogger(logger)),
       registerHighlighter: (provider, create) =>

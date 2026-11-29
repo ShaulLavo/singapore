@@ -53,6 +53,7 @@ export type TreeSitterSyntaxSessionOptions = {
   readonly backend?: TreeSitterBackend
   /** Called once, after the session's first parse answers. */
   readonly onFirstParse?: () => void
+  readonly onDispose?: () => void
 }
 
 type LanguageRegistration =
@@ -113,6 +114,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   >()
   private disposed = false
   private onFirstParse: (() => void) | undefined
+  private readonly onDispose: (() => void) | undefined
 
   public constructor(options: TreeSitterSyntaxSessionOptions) {
     this.documentId = options.documentId
@@ -129,6 +131,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     this.initialLength = options.initialRead.text.length
     this.backend = options.backend ?? new TreeSitterWorkerClient()
     this.onFirstParse = options.onFirstParse
+    this.onDispose = options.onDispose
     this.baseResult = this.createEmptyResult({ length: this.initialLength, snapshotVersion: 0 })
     this.result = this.baseResult
   }
@@ -549,7 +552,11 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     this.background?.controller.abort()
     this.resultListeners.clear()
     this.disposed = true
-    this.backend.disposeDocument(this.runtimeSessionId)
+    try {
+      this.backend.disposeDocument(this.runtimeSessionId)
+    } finally {
+      this.onDispose?.()
+    }
   }
 
   private async applyIncrementalEdit(

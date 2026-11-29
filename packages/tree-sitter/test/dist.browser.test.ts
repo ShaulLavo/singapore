@@ -1,19 +1,20 @@
 import { expect, it } from 'vitest'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import {
+  createEditorDocumentAnalysis,
+  createEditorHighlighterOperation,
+} from '@singapore-editor/core/internals'
 import {
   createEditorPreparedDocument,
   Editor,
   type EditorInitialPaintEvent,
   type EditorPlugin,
 } from '@singapore-editor/dom'
-import { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
 // Package exports exercise the built distribution and its emitted worker.
 import {
   TreeSitterWorkerOwner,
   createTreeSitterSyntaxProvider,
   createTreeSitterSyntaxPlugin,
-  flushDefaultTreeSitterProvider,
 } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/dist/catalog.generated.js'
 import {
@@ -107,7 +108,6 @@ it('paints a plain editor after adding the built JavaScript grammar plugin', asy
     expect(paints.map(paintOutcome)).toEqual(['text', 'plain', 'painted'])
   } finally {
     editor.dispose()
-    await flushDefaultTreeSitterProvider()
     host.remove()
   }
 })
@@ -154,8 +154,53 @@ it('paints with a later provider after a lazy controller factory throws', async 
     expect(paints.at(-1)).toMatchObject({ phase: 'highlight-settled', status: 'painted' })
   } finally {
     editor.dispose()
-    await flushDefaultTreeSitterProvider()
     host.remove()
+  }
+})
+
+it('keeps a shared built worker through one view closing, then retires it on the last close', async () => {
+  const provider = createTreeSitterSyntaxProvider({ idleTimeoutMs: 0 })
+  provider.registerLanguage(JAVASCRIPT_TREE_SITTER_LANGUAGE)
+  const plugin = createTreeSitterSyntaxPlugin(provider)
+  const leftHost = mountHost()
+  const rightHost = mountHost()
+  const left = new Editor(leftHost, { plugins: [plugin] })
+  const right = new Editor(rightHost, { plugins: [plugin] })
+  const lease = provider.acquireWorker()
+  if (!lease) throw new Error('Expected a shared worker')
+  const owner = lease.workerOwner
+  lease.dispose()
+
+  try {
+    left.setText('const left = 1;', { languageId: 'javascript' })
+    right.setText('const right = 2;', { languageId: 'javascript' })
+    await expect.poll(() => hasPaintedSyntax(leftHost) && hasPaintedSyntax(rightHost)).toBe(true)
+    expect(owner.inspect()).toMatchObject({ lifecycle: 'ready', workerGeneration: 1 })
+
+    left.dispose()
+    const surviving = 'const surviving = 42;'
+    right.setText(surviving, { languageId: 'javascript' })
+    await expect.poll(() => hasCurrentSource(owner, 'javascript', surviving.length)).toBe(true)
+    expect(owner.inspect()).toMatchObject({ lifecycle: 'ready', workerGeneration: 1 })
+
+    right.dispose()
+    await expect.poll(() => owner.inspect().lifecycle).toBe('disposed')
+    const remount = new Editor(rightHost, { plugins: [plugin] })
+    try {
+      remount.setText('const mounted = 3;', { languageId: 'javascript' })
+      await expect.poll(() => hasPaintedSyntax(rightHost)).toBe(true)
+      const fresh = provider.acquireWorker()
+      expect(fresh?.workerOwner).not.toBe(owner)
+      fresh?.dispose()
+    } finally {
+      remount.dispose()
+    }
+  } finally {
+    left.dispose()
+    right.dispose()
+    await provider.dispose()
+    leftHost.remove()
+    rightHost.remove()
   }
 })
 

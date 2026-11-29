@@ -16,7 +16,6 @@ import {
   createTreeSitterLanguageRegistry,
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
-  flushDefaultTreeSitterProvider,
   resolveTreeSitterSourceLanguage,
   type TreeSitterWorkerOwner,
 } from '../src/index'
@@ -455,11 +454,9 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(divToken?.style.color).toBe('#22CC66')
   })
 
-  it('releases the shared default worker owner when a standalone highlighter plugin disposes', async () => {
-    await flushDefaultTreeSitterProvider()
-    const key = Symbol.for('@singapore-editor/tree-sitter/default-provider')
-    const state = globalThis as Record<PropertyKey, unknown>
-    expect(state[key]).toBeUndefined()
+  it('terminates the view-owned worker when a standalone highlighter plugin disposes', async () => {
+    const terminate = vi.spyOn(Worker.prototype, 'terminate')
+    cleanups.push(() => terminate.mockRestore())
 
     const host = document.createElement('div')
     host.style.cssText = 'width: 400px; height: 200px;'
@@ -480,11 +477,10 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     await expect
       .poll(() => editor.getState().initialHighlightStatus, { timeout: 5_000 })
       .toBe('painted')
-    expect(state[key]).toBeDefined()
+    expect(terminate).not.toHaveBeenCalled()
 
     editor.dispose()
-    await flushDefaultTreeSitterProvider()
-    expect(state[key]).toBeUndefined()
+    await vi.waitFor(() => expect(terminate).toHaveBeenCalledOnce())
   })
 
   it('colors Markdown and MDX fenced code blocks on a cold worker without leaking retained reads or markdown docs', async () => {
@@ -671,29 +667,31 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(protoResult.tokens.toTokens().length).toBeGreaterThan(0)
   })
 
-  it('releases the default worker lease when session setup throws synchronously', async () => {
-    await flushDefaultTreeSitterProvider()
-    const key = Symbol.for('@singapore-editor/tree-sitter/default-provider')
-    const state = globalThis as Record<PropertyKey, unknown>
-    expect(state[key]).toBeUndefined()
-
+  it('releases the worker lease when session setup throws synchronously', async () => {
+    const syntaxProvider = createTreeSitterSyntaxProvider({ idleTimeoutMs: 0 })
+    let owner: TreeSitterWorkerOwner | undefined
     const provider = createTreeSitterHighlighterProvider({
+      syntaxProvider,
       languageResolver: makeRegistry(),
       theme: () => {
+        const lease = syntaxProvider.acquireWorker()
+        owner = lease?.workerOwner
+        lease?.dispose()
         throw new Error('theme getter boom')
       },
       resolveTheme: async () => customTheme('red', '#FF0000'),
     })
-
     const buffer = createEditorTextBuffer('const x = 1\n')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'boom.ts' })
-    cleanups.push(() => analysis.dispose())
-    expect(() => analysis.borrowHighlighter({ provider, languageId: 'typescript' })).toThrow(
-      'theme getter boom',
-    )
-
-    await flushDefaultTreeSitterProvider()
-    expect(state[key]).toBeUndefined()
+    try {
+      expect(() => analysis.borrowHighlighter({ provider, languageId: 'typescript' })).toThrow(
+        'theme getter boom',
+      )
+      expect(owner?.inspect().lifecycle).toBe('disposed')
+    } finally {
+      analysis.dispose()
+      await syntaxProvider.dispose()
+    }
   })
 
   it('highlights newly added Fregat languages with VS Code themes via Zed-plus fallback', async () => {

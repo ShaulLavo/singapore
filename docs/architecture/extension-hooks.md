@@ -30,6 +30,9 @@ Rules the code already implies:
   with that phase; one made later, from a promise or timer, belongs to the plugin's current lifetime
   (released on deactivation while active, on removal while installed) and one made after the plugin
   is gone is undone at once ([plugins.ts ownRegistration](../../packages/editor/src/plugins.ts)).
+- Plugins in one view can call `acquireViewResource` with the same factory to share an instance.
+  The factory's context owns its registrations until the last lease is released. The plugin host
+  releases a plugin's leases on deactivation or removal.
 - Whatever a contribution registers through its context, at creation or later, including
   `onDidType` and keymap context keys, is released when the contribution goes, whether or not its
   own `dispose` remembers it ([Editor.ts createContributionSafely](../../packages/editor/src/editor/Editor.ts)).
