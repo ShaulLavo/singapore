@@ -1,5 +1,10 @@
 import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
 import type { EditorSizing } from './viewport/editorHeight'
+import {
+  DOCUMENT_START_SCROLL_POSITION,
+  normalizeScrollOffset,
+  type EditorScrollPosition,
+} from '../scroll'
 import type { RevealBlock } from './revealBlock'
 import { contentReadingBounds, revealContentRow } from './viewport/contentLayout'
 import { isTextareaElement } from '../dom'
@@ -131,7 +136,6 @@ import {
   renderRows,
   resetContentWidthScan,
   resolveMountedOffset,
-  restoreScrollPosition,
   rowsKey,
   scrollOffsetIntoView,
   scrollOffsetToViewportBlock,
@@ -868,9 +872,9 @@ export class VirtualizedTextView {
   public focusInput(): void {
     if (this.view.provisional) return
     const view = this.view
-    const snapshot = view.virtualizer.getSnapshot()
-    const scrollTop = snapshot.scrollTop
-    const scrollLeft = this.scrollElement.scrollLeft
+    const scroller = this.scrollElement
+    const nativeTop = scroller.scrollTop
+    const nativeLeft = scroller.scrollLeft
     flushDeferredCaret(view)
     positionInputAtCaret(view)
     // Focus and nothing more: the value and the caret inside it belong to whoever knows the
@@ -878,7 +882,30 @@ export class VirtualizedTextView {
     // the screen reader's only view of the text away on each click, and leave an edit deduced from
     // the element nothing to be deduced against.
     this.inputElement.focus({ preventScroll: true })
-    restoreScrollPosition(view, scrollTop, scrollLeft)
+    if (scroller.scrollTop !== nativeTop) scroller.scrollTop = nativeTop
+    if (scroller.scrollLeft !== nativeLeft) scroller.scrollLeft = nativeLeft
+  }
+
+  public getScrollPosition(): Required<EditorScrollPosition> {
+    if (this.isPageScrolled) return DOCUMENT_START_SCROLL_POSITION
+    const provisional = this.provisionalScrollPosition
+    if (provisional) return provisional
+    const { scrollTop, scrollLeft } = this.view.virtualizer.getViewportSnapshot()
+    return { top: scrollTop, left: scrollLeft }
+  }
+
+  public setScrollPosition(position: EditorScrollPosition): boolean {
+    const view = this.view
+    if (this.isPageScrolled || view.provisional) return false
+    if (position.left === undefined) return view.virtualizer.setLogicalScrollPosition(position)
+
+    const { viewportWidth, scrollLeft } = view.virtualizer.getViewportSnapshot()
+    const left = normalizeScrollOffset(
+      position.left,
+      scrollLeft,
+      spacerWidth(view, viewportWidth) - viewportWidth,
+    )
+    return view.virtualizer.setLogicalScrollPosition({ top: position.top, left })
   }
 
   public setScrollMetrics(
@@ -1150,7 +1177,7 @@ export class VirtualizedTextView {
     return range
   }
 
-  public getViewport(geometry: 'clipped' | 'native' = 'clipped'): EditorViewportSnapshot {
+  public getViewport(geometry: 'clipped' | 'unclipped' = 'clipped'): EditorViewportSnapshot {
     const view = this.view
     const snapshot =
       geometry === 'clipped'

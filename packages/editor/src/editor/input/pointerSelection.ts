@@ -17,7 +17,6 @@ import type {
   SelectionOffsetsWithAffinity,
   SelectionSet,
 } from '../../text/selections'
-import { clamp } from '../../style-utils'
 import { ColumnSelection } from './columnSelection'
 import {
   NO_MOUSE_SELECTION_AUTO_SCROLL,
@@ -773,16 +772,11 @@ export class PointerSelection {
 
   /** Answers whether the viewport moved, so a drag held against an edge stops the frame loop. */
   #scrollMouseSelection(delta: MouseSelectionAutoScrollDelta): boolean {
-    const { el } = this.options
-    const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight)
-    const maxScrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
-    const nextScrollTop = clamp(el.scrollTop + delta.y, 0, maxScrollTop)
-    const nextScrollLeft = clamp(el.scrollLeft + delta.x, 0, maxScrollLeft)
-    if (nextScrollTop === el.scrollTop && nextScrollLeft === el.scrollLeft) return false
+    if (delta.x === 0 && delta.y === 0) return false
+    const { view } = this.options
+    const { top, left } = view.getScrollPosition()
+    if (!view.setScrollPosition({ top: top + delta.y, left: left + delta.x })) return false
 
-    el.scrollTop = nextScrollTop
-    el.scrollLeft = nextScrollLeft
-    this.options.view.setScrollMetrics(el.scrollTop, el.clientHeight, undefined, el.scrollLeft)
     this.#updateMouseSelectionFromDragPoint()
     return true
   }

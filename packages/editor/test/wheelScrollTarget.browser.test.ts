@@ -25,8 +25,6 @@ function createFixture(maxScrollHeight = 16_000_000) {
   overlay.append(canvas, slider)
   host.append(element, overlay)
   document.body.append(host)
-  const nativeTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!.get!
-  const nativeHeight = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')!.get!
   const updates: number[] = []
   const virtualizer = new FixedRowVirtualizer({ count: 1000, rowHeight: 20, maxScrollHeight })
   virtualizer.attachScrollElement(element, (snapshot) => {
@@ -43,8 +41,6 @@ function createFixture(maxScrollHeight = 16_000_000) {
     virtualizer,
     registration,
     updates,
-    nativeTop: () => nativeTop.call(element) as number,
-    nativeHeight: () => nativeHeight.call(element) as number,
     dispose: () => {
       registration.dispose()
       virtualizer.dispose()
@@ -73,8 +69,8 @@ test('consumes a native scroll before the logical scrollTop cache is synchronize
   fixture.updates.length = 0
   const event = wheel(fixture.canvas, { deltaY: 120 })
   expect(event.defaultPrevented).toBe(true)
-  expect(fixture.nativeTop()).toBe(120)
-  expect(fixture.element.scrollTop).toBe(0)
+  expect(fixture.element.scrollTop).toBe(120)
+  expect(fixture.virtualizer.logicalScrollTop).toBe(0)
   expect(fixture.updates.length).toBe(0)
   await settle()
   expect(fixture.virtualizer.getViewportSnapshot().scrollTop).toBe(120)
@@ -91,10 +87,10 @@ test('uses the existing native-to-logical conversion for a capped document', asy
   expect(ratio).toBeGreaterThan(1)
   const event = wheel(fixture.slider, { deltaY: 100 })
   expect(event.defaultPrevented).toBe(true)
-  expect(fixture.nativeTop()).toBe(100)
-  expect(fixture.element.scrollTop).toBe(0)
+  expect(fixture.element.scrollTop).toBe(100)
+  expect(fixture.virtualizer.logicalScrollTop).toBe(0)
   await settle()
-  expect(fixture.element.scrollTop).toBeCloseTo(100 * ratio, 5)
+  expect(fixture.virtualizer.logicalScrollTop).toBeCloseTo(100 * ratio, 5)
 })
 
 test('accumulates wheel input before the next viewport update without reading cached offsets', async () => {
@@ -103,10 +99,10 @@ test('accumulates wheel input before the next viewport update without reading ca
   for (let step = 0; step < 3; step += 1) {
     expect(wheel(fixture.overlay, { deltaY: 100 }).defaultPrevented).toBe(true)
   }
-  expect(fixture.nativeTop()).toBe(300)
-  expect(fixture.element.scrollTop).toBe(0)
-  await settle()
   expect(fixture.element.scrollTop).toBe(300)
+  expect(fixture.virtualizer.logicalScrollTop).toBe(0)
+  await settle()
+  expect(fixture.virtualizer.logicalScrollTop).toBe(300)
 })
 
 test('retains fractional deltas on both axes, including events with no rounded movement', async () => {
@@ -115,7 +111,7 @@ test('retains fractional deltas on both axes, including events with no rounded m
   for (let step = 0; step < 8; step += 1) {
     expect(wheel(fixture.canvas, { deltaX: 0.25, deltaY: 0.25 }).defaultPrevented).toBe(true)
   }
-  expect(fixture.nativeTop()).toBe(2)
+  expect(fixture.element.scrollTop).toBe(2)
   expect(fixture.element.scrollLeft).toBe(2)
 })
 
@@ -125,7 +121,7 @@ test('drops fractional residue when another input moves the native scroller', as
   wheel(fixture.overlay, { deltaY: 0.25 })
   fixture.element.scrollBy({ top: 100, behavior: 'instant' })
   wheel(fixture.overlay, { deltaY: 0.25 })
-  expect(fixture.nativeTop()).toBe(100)
+  expect(fixture.element.scrollTop).toBe(100)
 })
 
 test('normalizes line deltas with the current editor row height', async () => {
@@ -134,7 +130,7 @@ test('normalizes line deltas with the current editor row height', async () => {
   fixture.virtualizer.updateOptions({ rowHeight: 30 })
   wheel(fixture.overlay, { deltaMode: 1, deltaX: 2, deltaY: 3 })
   expect(fixture.element.scrollLeft).toBe(60)
-  expect(fixture.nativeTop()).toBe(90)
+  expect(fixture.element.scrollTop).toBe(90)
 })
 
 test('normalizes page deltas against each native viewport axis', async () => {
@@ -142,7 +138,7 @@ test('normalizes page deltas against each native viewport axis', async () => {
   await settle()
   wheel(fixture.overlay, { deltaMode: 2, deltaX: 1, deltaY: 1 })
   expect(fixture.element.scrollLeft).toBe(fixture.element.clientWidth)
-  expect(fixture.nativeTop()).toBe(fixture.element.clientHeight)
+  expect(fixture.element.scrollTop).toBe(fixture.element.clientHeight)
 })
 
 test('maps Shift-page input to horizontal width before scaling', async () => {
@@ -150,7 +146,7 @@ test('maps Shift-page input to horizontal width before scaling', async () => {
   await settle()
   wheel(fixture.overlay, { deltaMode: 2, deltaY: 1, shiftKey: true })
   expect(fixture.element.scrollLeft).toBe(fixture.element.clientWidth)
-  expect(fixture.nativeTop()).toBe(0)
+  expect(fixture.element.scrollTop).toBe(0)
 })
 
 test('does not remap an already horizontal or diagonal Shift gesture', async () => {
@@ -158,7 +154,7 @@ test('does not remap an already horizontal or diagonal Shift gesture', async () 
   await settle()
   wheel(fixture.overlay, { deltaX: 17, deltaY: 19, shiftKey: true })
   expect(fixture.element.scrollLeft).toBe(17)
-  expect(fixture.nativeTop()).toBe(19)
+  expect(fixture.element.scrollTop).toBe(19)
 })
 
 test('leaves zoom, cancelled, non-cancelable, and zero input alone', async () => {
@@ -170,17 +166,19 @@ test('leaves zoom, cancelled, non-cancelable, and zero input alone', async () =>
   const cancelled = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true })
   cancelled.preventDefault()
   fixture.overlay.dispatchEvent(cancelled)
-  expect(fixture.nativeTop()).toBe(0)
+  expect(fixture.element.scrollTop).toBe(0)
 })
 
 test('chains at native boundaries and immediately handles a direction reversal', async () => {
   const fixture = createFixture(1000)
   await settle()
   expect(wheel(fixture.overlay, { deltaY: -120 }).defaultPrevented).toBe(false)
-  fixture.element.scrollTo({ top: fixture.nativeHeight(), behavior: 'instant' })
+  fixture.element.scrollTo({ top: fixture.element.scrollHeight, behavior: 'instant' })
   expect(wheel(fixture.overlay, { deltaY: 120 }).defaultPrevented).toBe(false)
   expect(wheel(fixture.overlay, { deltaY: -120 }).defaultPrevented).toBe(true)
-  expect(fixture.nativeTop()).toBe(fixture.nativeHeight() - fixture.element.clientHeight - 120)
+  expect(fixture.element.scrollTop).toBe(
+    fixture.element.scrollHeight - fixture.element.clientHeight - 120,
+  )
 })
 
 test('honors overscroll containment at an editor boundary', async () => {
@@ -188,7 +186,7 @@ test('honors overscroll containment at an editor boundary', async () => {
   await settle()
   fixture.element.style.overscrollBehaviorY = 'contain'
   expect(wheel(fixture.overlay, { deltaY: -120 }).defaultPrevented).toBe(true)
-  expect(fixture.nativeTop()).toBe(0)
+  expect(fixture.element.scrollTop).toBe(0)
 })
 
 test('does not programmatically wheel-scroll an overflow-hidden axis', async () => {
@@ -197,19 +195,19 @@ test('does not programmatically wheel-scroll an overflow-hidden axis', async () 
   fixture.element.scrollTo({ top: 100, behavior: 'instant' })
   fixture.element.style.overflowY = 'hidden'
   expect(wheel(fixture.overlay, { deltaY: -20 }).defaultPrevented).toBe(false)
-  expect(fixture.nativeTop()).toBe(100)
+  expect(fixture.element.scrollTop).toBe(100)
 })
 
 test('respects provisional paint without consulting a plugin snapshot', async () => {
   const fixture = createFixture()
   await settle()
   fixture.element.style.scrollBehavior = 'auto'
-  fixture.virtualizer.setProvisionalScrollGeometry({ scrollTop: 25, scrollHeight: 2000 })
+  fixture.virtualizer.setProvisionalNativeScrollTop(25)
   expect(wheel(fixture.overlay, { deltaY: 120 }).defaultPrevented).toBe(false)
-  expect(fixture.nativeTop()).toBe(25)
-  fixture.virtualizer.setProvisionalScrollGeometry(null)
+  expect(fixture.element.scrollTop).toBe(25)
+  fixture.virtualizer.setProvisionalNativeScrollTop(null)
   expect(wheel(fixture.overlay, { deltaY: 120 }).defaultPrevented).toBe(true)
-  expect(fixture.nativeTop()).toBe(120)
+  expect(fixture.element.scrollTop).toBe(120)
 })
 
 test('keeps horizontal delegation but not vertical scrolling in static mode', async () => {
@@ -220,7 +218,7 @@ test('keeps horizontal delegation but not vertical scrolling in static mode', as
   expect(wheel(fixture.overlay, { deltaX: 60 }).defaultPrevented).toBe(true)
   expect(fixture.element.scrollLeft).toBe(60)
   expect(wheel(fixture.overlay, { deltaY: 60 }).defaultPrevented).toBe(false)
-  expect(fixture.nativeTop()).toBe(0)
+  expect(fixture.element.scrollTop).toBe(0)
 })
 
 test('removes an overlay registration on disposal', async () => {
@@ -228,7 +226,7 @@ test('removes an overlay registration on disposal', async () => {
   await settle()
   fixture.registration.dispose()
   expect(wheel(fixture.overlay, { deltaY: 120 }).defaultPrevented).toBe(false)
-  expect(fixture.nativeTop()).toBe(0)
+  expect(fixture.element.scrollTop).toBe(0)
 })
 
 test('stops delegation when the scroll owner detaches', async () => {
@@ -236,7 +234,7 @@ test('stops delegation when the scroll owner detaches', async () => {
   await settle()
   fixture.virtualizer.detachScrollElement()
   expect(wheel(fixture.overlay, { deltaY: 120 }).defaultPrevented).toBe(false)
-  expect(fixture.nativeTop()).toBe(0)
+  expect(fixture.element.scrollTop).toBe(0)
 })
 
 test('isolates native scroll state between editors', async () => {
@@ -244,11 +242,11 @@ test('isolates native scroll state between editors', async () => {
   const second = createFixture()
   await settle()
   wheel(first.overlay, { deltaY: 100 })
-  expect(first.nativeTop()).toBe(100)
-  expect(second.nativeTop()).toBe(0)
+  expect(first.element.scrollTop).toBe(100)
+  expect(second.element.scrollTop).toBe(0)
   wheel(second.overlay, { deltaY: 200 })
-  expect(first.nativeTop()).toBe(100)
-  expect(second.nativeTop()).toBe(200)
+  expect(first.element.scrollTop).toBe(100)
+  expect(second.element.scrollTop).toBe(200)
 })
 
 test('shares fractional accumulation between overlays of the same editor', async () => {
@@ -261,7 +259,7 @@ test('shares fractional accumulation between overlays of the same editor', async
     for (let step = 0; step < 8; step += 1) {
       wheel(step % 2 === 0 ? fixture.overlay : second, { deltaY: 0.25 })
     }
-    expect(fixture.nativeTop()).toBe(2)
+    expect(fixture.element.scrollTop).toBe(2)
   } finally {
     registration.dispose()
   }
@@ -271,7 +269,7 @@ test('leaves editor wheel events native and rejects native descendants or shared
   const fixture = createFixture()
   await settle()
   expect(wheel(fixture.element, { deltaY: 120 }).defaultPrevented).toBe(false)
-  expect(fixture.nativeTop()).toBe(0)
+  expect(fixture.element.scrollTop).toBe(0)
   const context = { scrollElement: fixture.element }
   expect(() => registerWheelScrollTarget(context, fixture.element)).toThrow()
   expect(() =>

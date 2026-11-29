@@ -171,11 +171,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')(
       await browserFrames(2)
 
       expect(view.getState().scrollTop).toBeCloseTo(10_000_000, 3)
-      const nativeScrollTop: unknown = Reflect.get(
-        Element.prototype,
-        'scrollTop',
-        view.scrollElement,
-      )
+      const nativeScrollTop = view.scrollElement.scrollTop
       expect(nativeScrollTop).toBeGreaterThan(0)
       expect(nativeScrollTop).toBeLessThan(10_000_000)
       expect(document.activeElement).toBe(view.inputElement)

@@ -444,7 +444,7 @@ describe('fixed row virtualizer', () => {
   })
 
   it.each(['static', 'content'] as const)(
-    'skips scroll listeners and logical scroll properties in %s scroll mode',
+    'skips native scroll listeners in %s scroll mode',
     (scrollMode) => {
       const virtualizer = new FixedRowVirtualizer({
         count: 100,
@@ -693,7 +693,7 @@ describe('fixed row virtualizer', () => {
     }
   })
 
-  it('combines a pending resize with logical scrollTop writes', () => {
+  it('combines a pending resize with a logical scroll request', () => {
     const originalResizeObserver = globalThis.ResizeObserver
     const frameScheduler = installFrameScheduler()
     const observers: TestResizeObserver[] = []
@@ -718,9 +718,10 @@ describe('fixed row virtualizer', () => {
       virtualizer.setScrollMetrics({ scrollTop: 0, viewportHeight: 100, viewportWidth: 100 })
 
       observers[0]?.resize(element, 320, 160)
-      element.scrollTop = 260
+      virtualizer.setLogicalScrollPosition({ top: 260 })
 
       expect(frameScheduler.pendingCount()).toBe(0)
+      expect(element.scrollTop).toBe(260)
       expect(virtualizer.getSnapshot()).toMatchObject({
         scrollTop: 260,
         viewportHeight: 160,
@@ -1150,7 +1151,7 @@ describe('fixed row virtualizer', () => {
     })
   })
 
-  it('exposes logical scroll metrics on attached scroll elements', () => {
+  it('maps logical scroll requests to native offsets without changing DOM properties', () => {
     const virtualizer = new FixedRowVirtualizer({
       count: 1_000,
       maxScrollHeight: 1_000,
@@ -1164,14 +1165,17 @@ describe('fixed row virtualizer', () => {
     })
     virtualizer.setScrollMetrics({ scrollTop: 99_900, viewportHeight: 100 })
 
-    expect(element.scrollHeight).toBe(100_000)
-    expect(element.scrollTop).toBe(99_900)
+    expect(Object.hasOwn(element, 'scrollTop')).toBe(false)
+    expect(Object.hasOwn(element, 'scrollHeight')).toBe(false)
+    expect(element.scrollTop).toBe(900)
 
-    element.scrollTop = 49_950
+    virtualizer.setLogicalScrollPosition({ top: 49_950 })
 
+    expect(element.scrollTop).toBe(450)
     expect(virtualizer.getSnapshot()).toMatchObject({
       nativeScrollTop: 450,
       scrollTop: 49_950,
+      scrollHeight: 100_000,
       visibleRange: { start: 499, end: 501 },
     })
 

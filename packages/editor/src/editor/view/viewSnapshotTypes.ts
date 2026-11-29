@@ -97,10 +97,12 @@ export type EditorVisibleGutterLayoutJSON = {
 }
 
 export type EditorViewportSnapshot = {
+  /** Visible top in logical editor pixels. */
   readonly scrollTop: number
   /** Continuous display-row coordinate at scrollTop, including the gap following each row. */
   readonly scrollRow: number
   readonly scrollLeft: number
+  /** Logical vertical extent, including any space reserved for scrolling past the last row. */
   readonly scrollHeight: number
   readonly scrollWidth: number
   readonly clientHeight: number

@@ -18,27 +18,43 @@ afterEach(() => {
   host?.remove()
 })
 
-test('paints and hit-tests the last rows after typing in a million-line document', async () => {
-  host = document.createElement('div')
-  host.style.cssText = 'display:flex;width:600px;height:200px'
-  document.body.append(host)
-  editor = new Editor(host, { lineHeight: 20, inputRoute: 'textarea' })
-  editor.openDocument({ documentId: 'million.txt', text: 'line\n'.repeat(999_999) + 'final' })
-  await frames()
-  assertPaintedRow(0)
-  editor.focus()
-  await commands.proofKeyPress('Control+End')
-  await commands.proofType(' edited')
-  await frames()
-  expect(editor.getTextSnapshot().lineCount).toBe(1_000_000)
-  expect(editor.getState().cursor.row).toBe(999_999)
-  expect(host.querySelector('[data-editor-virtual-row="999999"]')?.textContent).toBe('final edited')
-  assertPaintedRow(999_999)
-  editor.setScrollPosition({ top: 20_000_000 - 200 })
-  await frames()
-  assertPaintedRow(999_998)
-  assertPaintedRow(999_999)
-}, 30_000)
+test.each([1_000, 1_000_000])(
+  'restores and navigates a %s-line document through logical scroll positions',
+  async (lines) => {
+    host = document.createElement('div')
+    host.style.cssText = 'display:flex;width:600px;height:200px'
+    document.body.append(host)
+    editor = new Editor(host, { lineHeight: 20, inputRoute: 'textarea', scrollPastEnd: false })
+    const middle = lines / 2
+    const top = middle * 20
+    editor.openDocument({
+      documentId: 'scroll.txt',
+      text: 'line\n'.repeat(lines - 1) + 'final',
+      scrollPosition: { top },
+    })
+    await frames()
+    expect(editor.getScrollPosition().top).toBe(top)
+    const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
+    if (lines === 1_000_000) expect(scroller.scrollTop).toBeLessThan(top)
+    else expect(scroller.scrollTop).toBe(top)
+    assertPaintedRow(middle + 1)
+
+    editor.focus()
+    await commands.proofKeyPress('Control+End')
+    await commands.proofType(' edited')
+    await frames()
+    expect(editor.getTextSnapshot().lineCount).toBe(lines)
+    expect(editor.getState().cursor.row).toBe(lines - 1)
+    expect(host.querySelector(`[data-editor-virtual-row="${lines - 1}"]`)?.textContent).toBe(
+      'final edited',
+    )
+    expect(scroller.scrollTop).toBe(scroller.scrollHeight - scroller.clientHeight)
+    expect(editor.getScrollPosition().top).toBe(lines * 20 - scroller.clientHeight)
+    assertPaintedRow(lines - 2)
+    assertPaintedRow(lines - 1)
+  },
+  30_000,
+)
 
 function assertPaintedRow(index: number) {
   const row = host!.querySelector<HTMLElement>(`[data-editor-virtual-row="${index}"]`)!

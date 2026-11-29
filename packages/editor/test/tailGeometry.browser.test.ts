@@ -39,27 +39,24 @@ it.each(['transform', 'top'] as const)(
       await frames()
       const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
       const viewport = scroller.getBoundingClientRect()
-      const nativeHeight = () => Reflect.get(Element.prototype, 'scrollHeight', scroller)
-      const nativeTop = () => Reflect.get(Element.prototype, 'scrollTop', scroller)
       const nativeLimit = host
         .querySelector('.editor-virtualized-extent')!
         .getBoundingClientRect().height
       expect(nativeLimit).toBeGreaterThan(0)
       expect(nativeLimit).toBeLessThanOrEqual(16_000_000)
       expect(nativeLimit).toBe(measuredNativeStickyLimit())
-      expect(nativeHeight()).toBe(nativeLimit)
+      expect(scroller.scrollHeight).toBe(nativeLimit)
       const rowAt = (line: number) =>
         host!.querySelector<HTMLElement>(`[data-editor-virtual-row="${line}"]`)!
 
       // The native scrollbar and the public reveal must reach the same final row.
-      Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!.set!.call(
-        scroller,
-        16_000_000,
-      )
+      expect(Object.hasOwn(scroller, 'scrollTop')).toBe(false)
+      expect(Object.hasOwn(scroller, 'scrollHeight')).toBe(false)
+      scroller.scrollTop = scroller.scrollHeight
       await frames()
       expect(rowAt(lines).textContent).toBe('final')
       expect(rowAt(lines).getBoundingClientRect().bottom).toBeCloseTo(viewport.bottom, 0)
-      expect(nativeTop()).toBe(nativeLimit - scroller.clientHeight)
+      expect(scroller.scrollTop).toBe(nativeLimit - scroller.clientHeight)
 
       editor.setScrollPosition({ top: 0 })
       editor.setSelection(text.length, text.length, { reveal: true })
@@ -109,8 +106,7 @@ it('captures selection paint in logical document coordinates after rebasing', as
     const text = 'x\n'.repeat(3_000_000) + 'final'
     view.setText(text)
     await frames()
-    view.scrollElement.scrollTop = 60_000_000
-    view.scrollElement.dispatchEvent(new Event('scroll'))
+    view.setScrollPosition({ top: 60_000_000 })
     await frames()
     view.setSelection(text.length - 3, text.length)
     const paint = view.captureSelectionPaint()

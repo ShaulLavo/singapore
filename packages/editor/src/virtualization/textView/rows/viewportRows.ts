@@ -279,7 +279,6 @@ export function ensureOffsetMounted(
   if (resolveMountedOffset(view, offset, affinity)) return
 
   scrollHorizontallyToOffset(view, row, offset, affinity)
-  syncVirtualizerMetricsFromScrollElement(view)
 }
 
 function scrollHorizontallyToOffset(
@@ -296,7 +295,7 @@ function scrollHorizontallyToOffset(
   const viewportRight = snapshot.scrollLeft + snapshot.viewportWidth
   if (targetLeft >= snapshot.scrollLeft && targetLeft <= viewportRight) return
 
-  view.scrollElement.scrollLeft = Math.max(0, targetLeft - gutterWidth(view))
+  view.virtualizer.setLogicalScrollPosition({ left: Math.max(0, targetLeft - gutterWidth(view)) })
 }
 
 /**
@@ -348,31 +347,6 @@ function primaryCaretPosition(view: VirtualizedTextViewInternal): VirtualizedCar
   return caretPosition(view, selection.head, selection.affinity)?.[0] ?? null
 }
 
-export function restoreScrollPosition(
-  view: VirtualizedTextViewInternal,
-  scrollTop: number,
-  scrollLeft: number,
-): void {
-  if (view.scrollElement.scrollTop === scrollTop && view.scrollElement.scrollLeft === scrollLeft)
-    return
-
-  view.scrollElement.scrollTop = scrollTop
-  view.scrollElement.scrollLeft = scrollLeft
-  syncVirtualizerMetricsFromScrollElement(view)
-}
-
-function syncVirtualizerMetricsFromScrollElement(view: VirtualizedTextViewInternal): void {
-  const snapshot = view.virtualizer.getSnapshot()
-  view.virtualizer.setScrollMetrics({
-    scrollTop: view.scrollElement.scrollTop,
-    scrollLeft: view.scrollElement.scrollLeft,
-    borderBoxHeight: snapshot.borderBoxHeight,
-    borderBoxWidth: snapshot.borderBoxWidth,
-    viewportHeight: snapshot.viewportHeight,
-    viewportWidth: snapshot.viewportWidth,
-  })
-}
-
 export function scrollOffsetIntoView(
   view: VirtualizedTextViewInternal,
   offset: number,
@@ -384,11 +358,7 @@ export function scrollOffsetIntoView(
   const bottom = top + getRowHeight(view)
   const scrollTop = scrollTopForVisibleRow(view, top, bottom, snapshot)
   const scrollLeft = scrollLeftForVisibleOffset(view, row, offset, snapshot, affinity)
-  if (scrollTop === snapshot.scrollTop && scrollLeft === snapshot.scrollLeft) return
-
-  view.scrollElement.scrollTop = scrollTop
-  view.scrollElement.scrollLeft = scrollLeft
-  syncVirtualizerMetricsFromScrollElement(view)
+  view.virtualizer.setLogicalScrollPosition({ top: scrollTop, left: scrollLeft })
 }
 
 /** The block a reveal acts on, once a conditional one has looked at the viewport. */
@@ -430,15 +400,12 @@ export function scrollOffsetToViewportBlock(
   const maxScrollTop = Math.max(0, snapshot.totalSize - snapshot.viewportHeight)
   const scrollTop = clamp(rowTop(view, row) - alignmentOffset, 0, maxScrollTop)
   if (scrollTop !== snapshot.scrollTop) {
-    view.scrollElement.scrollTop = scrollTop
-    syncVirtualizerMetricsFromScrollElement(view)
+    view.virtualizer.setLogicalScrollPosition({ top: scrollTop })
     snapshot = view.virtualizer.getSnapshot()
   }
 
   const scrollLeft = scrollLeftForVisibleOffset(view, row, offset, snapshot, affinity)
-  if (scrollLeft === snapshot.scrollLeft) return
-  view.scrollElement.scrollLeft = scrollLeft
-  syncVirtualizerMetricsFromScrollElement(view)
+  view.virtualizer.setLogicalScrollPosition({ left: scrollLeft })
 }
 
 function scrollTopForVisibleRow(
@@ -569,8 +536,7 @@ function pointVerticalDirection(clientY: number, top: number, bottom: number): n
 
 export function scrollToRow(view: VirtualizedTextViewInternal, row: number): void {
   const target = clamp(Math.floor(row), 0, visibleLineCount(view) - 1)
-  view.scrollElement.scrollTop = rowTop(view, target)
-  syncVirtualizerMetricsFromScrollElement(view)
+  view.virtualizer.setLogicalScrollPosition({ top: rowTop(view, target) })
 }
 
 export function characterWidth(view: VirtualizedTextViewInternal): number {

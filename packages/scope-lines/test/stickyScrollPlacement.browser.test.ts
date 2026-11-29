@@ -33,12 +33,19 @@ test.each(['container', 'page', 'capped'] as const)(
     const scrollport = host.querySelector<HTMLElement>('.editor-virtualized')!
     const scrollOwner = layout === 'page' ? parent : scrollport
     const top = () => scrollOwner.getBoundingClientRect().top + scrollOwner.clientTop
+    const scrollTo = (offset: number): void => {
+      if (layout === 'page') {
+        parent.scrollTop = offset
+        return
+      }
+      editor.setScrollPosition({ top: offset })
+    }
     await expect.poll(() => scrollOwner.scrollHeight).toBeGreaterThan(1000)
-    scrollOwner.scrollTop = 600
+    scrollTo(600)
 
     await expect.poll(() => stickyBounds(host)?.top).toBeCloseTo(top(), 0)
     expect(stickyBounds(host)?.height).toBe(2 * rowHeight)
-    scrollOwner.scrollTop = 680
+    scrollTo(680)
     await expect.poll(() => stickyBounds(host)?.top).toBeCloseTo(top(), 0)
   },
 )
