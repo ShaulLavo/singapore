@@ -616,6 +616,12 @@ function tokenValues(result: EditorSyntaxResult) {
 
 browserTest.each([
   {
+    documentId: 'demo.tsx',
+    languageId: 'ts',
+    expectedGrammar: 'tsx',
+    text: 'const node = <div />\n',
+  },
+  {
     documentId: 'demo.mli',
     languageId: 'ocaml',
     expectedGrammar: 'ocaml-interface',
