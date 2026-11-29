@@ -393,6 +393,7 @@ export const openScopeDocument = async (
   const styled = theme.resolve(state.scopeResult)
   const tokensPacked = styledResultToPackedTokens(styled, input.text, sanitized.maskedLines)
   return {
+    grammarId: state.packId ?? state.languageId,
     tokensPacked,
     theme: editorTheme,
     untokenizedLines: sanitized.maskedLines.length,
@@ -445,6 +446,7 @@ export const editScopeDocument = async (
   const styled = theme.resolve(existing.scopeResult)
   const tokensPacked = styledResultToPackedTokens(styled, input.text, existing.maskedLines)
   return {
+    grammarId: existing.packId ?? existing.languageId,
     tokensPacked,
     theme: editorThemeFromVscodeTheme(input.themeRegistration),
     untokenizedLines: 0,
@@ -471,6 +473,7 @@ export const recolorScopeDocument = async (
   const styled = theme.resolve(current.scopeResult)
   const tokensPacked = styledResultToPackedTokens(styled, current.text, current.maskedLines)
   return {
+    grammarId: current.packId ?? current.languageId,
     tokensPacked,
     theme: editorThemeFromVscodeTheme(input.themeRegistration),
     untokenizedLines: current.maskedLines.length,

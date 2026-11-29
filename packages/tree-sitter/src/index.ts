@@ -2,6 +2,7 @@ export { createTreeSitterInputEdits } from './treeSitter/edits'
 export {
   createTreeSitterHighlighterPlugin,
   createTreeSitterHighlighterProvider,
+  treeSitterGrammarForResult,
   type TreeSitterHighlighterPluginOptions,
   type TreeSitterHighlighterProviderOptions,
   type TreeSitterThemeRegistrationResolver,

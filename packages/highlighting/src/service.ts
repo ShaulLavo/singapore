@@ -16,6 +16,7 @@ import {
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
   resolveTreeSitterSourceLanguage,
+  treeSitterGrammarForResult,
   type ResolvedTreeSitterSourceLanguage,
   type TreeSitterLanguageSource,
   type TreeSitterSyntaxProvider,
@@ -371,26 +372,27 @@ class EditorHighlightingService implements HighlightingService {
               }),
             signal,
           )
-        : { tokens: [], theme: await this.live(provider.loadTheme!(), signal) }
-      this.assertLive()
-      if (!result) {
+        : null
+      if (resolution && !result) {
         throw new HighlightingError(
           'unavailable',
           'This environment cannot start a highlighting worker',
         )
       }
-      const tokens = snippet.submittedTokens(result.tokens).map(freezeToken)
+      const tokens = result ? snippet.submittedTokens(result.tokens).map(freezeToken) : []
+      const palette = result ? result.theme : await this.live(provider.loadTheme!(), signal)
+      this.assertLive()
       return Object.freeze({
-        language: resolution?.packLanguageId ?? resolution?.languageId ?? PLAIN_TEXT,
+        language: result ? (treeSitterGrammarForResult(result) ?? PLAIN_TEXT) : PLAIN_TEXT,
         themeRevision: theme.revision,
         tokens: Object.freeze(tokens),
         foreground:
-          result.theme?.foregroundColor ??
+          palette?.foregroundColor ??
           theme.registration.colors?.['editor.foreground'] ??
           theme.registration.fg ??
           DEFAULT_FOREGROUND,
         background:
-          result.theme?.backgroundColor ??
+          palette?.backgroundColor ??
           theme.registration.colors?.['editor.background'] ??
           theme.registration.bg ??
           DEFAULT_BACKGROUND,
@@ -447,7 +449,7 @@ class EditorHighlightingService implements HighlightingService {
         .submittedTokens(result.tokens)
         .map((token) => paletteToken(token, palette, foreground))
       return Object.freeze({
-        language: result.projection.language.languageId ?? languageId,
+        language: result.projection.language.languageId ?? PLAIN_TEXT,
         themeRevision: resolveHighlightTheme(theme).revision,
         tokens: Object.freeze(tokens),
         foreground,
@@ -463,7 +465,9 @@ class EditorHighlightingService implements HighlightingService {
     if (!provider) return catalogLanguage(source)
     const resolved = resolveTreeSitterSourceLanguage(source, undefined, provider)
     if (!resolved) return null
-    if (provider.resolveLanguageAlias?.(resolved.languageId)) return resolved
+    const registered = provider.resolveLanguageAlias?.(resolved.languageId)
+    if (registered)
+      return registered === resolved.languageId ? resolved : { languageId: registered }
     const fallback = provider.resolveLanguageAlias?.(resolved.fallbackLanguageId)
     return fallback ? { languageId: fallback } : null
   }

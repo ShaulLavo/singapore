@@ -35,6 +35,13 @@ import {
   type TreeSitterHighlightLanguageMap,
 } from './treeSitter/sourceLanguage'
 
+const ACTUAL_GRAMMAR = Symbol('tree-sitter-highlight-grammar')
+
+export function treeSitterGrammarForResult(result: EditorHighlightResult): string | null {
+  const grammar = ACTUAL_GRAMMAR in result ? result[ACTUAL_GRAMMAR] : null
+  return typeof grammar === 'string' ? grammar : null
+}
+
 export type TreeSitterThemeRegistrationResolver = (
   theme: string,
 ) => Promise<VscodeThemeRegistration>
@@ -227,6 +234,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
   private resolvedLanguageId: TreeSitterLanguageId
   private readonly packLanguageId: string | undefined
   private activePackLanguageId: string | undefined
+  private actualGrammar: string | null = null
   public readonly onDidChangeTheme: TreeSitterHighlighterProviderOptions['onThemeChanged']
   private themeRevision: string
   private themeRegistration: Promise<VscodeThemeRegistration>
@@ -360,7 +368,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
       this.lifetime.signal.throwIfAborted()
       this.adoptResult(result, read, maxLineLength)
       work.throwIfAborted()
-      return { tokens: this.store ?? EditorTokenStore.empty(), theme: this.currentTheme }
+      return this.output()
     } finally {
       await prepared.dispose()
     }
@@ -524,7 +532,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
     this.adoptRecolorResult(result)
     signal.throwIfAborted()
     if (this.analysedRead === read) {
-      return { tokens: this.store ?? EditorTokenStore.empty(), theme: this.currentTheme }
+      return this.output()
     }
     return null
   }
@@ -598,13 +606,23 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
     this.opened = false
     this.store = EditorTokenStore.empty()
     this.currentTheme = theme
+    this.actualGrammar = null
     this.init.backend.setHighlightUntokenizedLines(this.runtimeSessionId, 0)
     if (!this.firstHighlightFired) {
       this.firstHighlightFired = true
       this.init.onFirstHighlight()
     }
     work.throwIfAborted()
-    return { tokens: this.store, theme }
+    return this.output()
+  }
+
+  private output(): EditorHighlightResult {
+    const result: EditorHighlightResult & { readonly [ACTUAL_GRAMMAR]: string | null } = {
+      tokens: this.store ?? EditorTokenStore.empty(),
+      theme: this.currentTheme,
+      [ACTUAL_GRAMMAR]: this.actualGrammar,
+    }
+    return result
   }
 
   private adoptResult(
@@ -626,6 +644,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
   private adoptRecolorResult(
     result: Awaited<ReturnType<TreeSitterWorkerClient['highlightOpen']>>,
   ): void {
+    this.actualGrammar = result?.grammarId ?? null
     if (result?.theme !== undefined) this.currentTheme = result.theme
     if (result?.untokenizedLines !== undefined) {
       this.init.backend.setHighlightUntokenizedLines(this.runtimeSessionId, result.untokenizedLines)

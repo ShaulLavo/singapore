@@ -425,6 +425,7 @@ export type TreeSitterHighlightThemeRequest = {
 }
 
 export type TreeSitterHighlightResult = {
+  readonly grammarId?: string
   readonly tokensPacked?: PackedEditorTokens
   readonly theme?: EditorTheme
   readonly untokenizedLines?: number

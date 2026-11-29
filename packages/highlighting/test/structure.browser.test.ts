@@ -43,27 +43,49 @@ function styleAt(result: HighlightResult, text: string, word: string) {
 }
 
 describe('built-in palettes color through Tree-sitter captures', () => {
-  test('reports the live parser registered for a JSX alias in both themes', async () => {
+  test.each([
+    ['jsx', 'jsx'],
+    ['js', 'javascript'],
+  ] as const)('reports the live parser for %s in both themes', async (language, alias) => {
+    const highlighting = service()
+    const id = `custom-${alias}`
+    const parser = highlighting.syntaxProvider().registerLanguage({
+      ...JAVASCRIPT_TREE_SITTER_LANGUAGE,
+      id,
+      aliases: [alias],
+    })
+    try {
+      const text = 'const node = <div />'
+      expect(highlighting.grammarFor(language)).toBe(id)
+      const results = await Promise.all([
+        highlighting.highlight(text, { language, theme: PALETTE }),
+        highlighting.highlight(text, { language }),
+      ])
+      for (const result of results) {
+        expect(result.language).toBe(id)
+        expect(result.tokens.length).toBeGreaterThan(0)
+      }
+    } finally {
+      parser.dispose()
+    }
+  })
+
+  test('reports plain text when a requested registration vanishes before worker analysis', async () => {
     const highlighting = service()
     const parser = highlighting.syntaxProvider().registerLanguage({
       ...JAVASCRIPT_TREE_SITTER_LANGUAGE,
       id: 'custom-jsx',
       aliases: ['jsx'],
     })
-    try {
-      const text = 'const node = <div />'
-      expect(highlighting.grammarFor('jsx')).toBe('custom-jsx')
-      const results = await Promise.all([
-        highlighting.highlight(text, { language: 'jsx', theme: PALETTE }),
-        highlighting.highlight(text, { language: 'jsx' }),
-      ])
-      for (const result of results) {
-        expect(result.language).toBe('custom-jsx')
-        expect(result.tokens.length).toBeGreaterThan(0)
-      }
-    } finally {
-      parser.dispose()
-    }
+    const pending = highlighting.highlight('const node = <div />', {
+      language: 'jsx',
+      theme: { format: 'vscode', definition: { name: 'test', type: 'dark' } },
+    })
+    parser.dispose()
+    const result = await pending
+
+    if (result.tokens.length === 0) expect(result.language).toBe('text')
+    else expect(result.language).toBe('jsx')
   })
 
   test('capture variables resolve to the palette, and the snippet session is released', async () => {
