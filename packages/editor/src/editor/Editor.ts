@@ -100,15 +100,7 @@ import { guessedTabSize } from './editing/indentationGuess'
 import { EditorHotkeys, type EditorKeymapContext, type EditorKeymapNodeOptions } from './hotkeys'
 import { InputSelectionController } from './input/inputSelectionController'
 import { defaultRtlMoveVisually } from './navigationTargets'
-import type {
-  EditorSyntaxControllerFactory,
-  EditorSyntaxControllerOptions,
-} from './language/syntaxController'
-import {
-  createEditorSyntaxHost,
-  upgradeEditorSyntaxPipeline,
-  type EditorSyntaxPipeline,
-} from './language/syntaxPipeline'
+import { EditorSyntaxInstallation, type EditorSyntaxPipeline } from './language/syntaxPipeline'
 import { createEditorViewSnapshot } from './view/viewSnapshot'
 
 import { LineStartsView } from '../virtualization/lineStartIndex'
@@ -232,7 +224,7 @@ import {
   type EditorInlineReplacementSource,
   type EditorResolvedSelection,
   EditorLanguageFeatureRegistry,
-  type EditorPluginHost,
+  EditorPluginHost,
   type EditorCapabilityContributionContext,
   type EditorCapabilityContributionProvider,
   type EditorCapabilityToken,
@@ -444,8 +436,7 @@ export class Editor {
    * ranges a provider has not produced yet.
    */
   private manualFolds: readonly FoldRange[] = []
-  private syntax: EditorSyntaxPipeline
-  private readonly syntaxOptions: EditorSyntaxControllerOptions
+  private readonly syntaxInstallation: EditorSyntaxInstallation
   private readonly inputSelection: InputSelectionController
   private readonly selectionRanges: SelectionRangeStore
   private configuredTheme: EditorTheme | null = null
@@ -542,6 +533,10 @@ export class Editor {
   // ships no fold query. Cleared with the document rather than with the parse.
   private grammarDescribedFolds = false
 
+  private get syntax(): EditorSyntaxPipeline {
+    return this.syntaxInstallation.pipeline
+  }
+
   private get syntaxStatus(): EditorSyntaxStatus {
     return this.syntax.status
   }
@@ -569,8 +564,15 @@ export class Editor {
     // layers the view mounts and measures, and what the editor has to say is none of the document.
     this.announcer = new EditorAnnouncer(container)
     this.configuredTheme = options.theme ?? null
-    const { pluginHost, createPipeline } = createEditorSyntaxHost(options.plugins)
-    this.pluginHost = pluginHost
+    this.pluginHost = new EditorPluginHost(
+      [],
+      {},
+      {
+        isInstalled: () => this.syntaxInstallation.installed,
+        install: (create, isActive) =>
+          this.syntaxInstallation.install(create, () => !this.disposed && isActive()),
+      },
+    )
     this.editorFeatures.set(
       EDITOR_SNIPPET_TOKENS_FEATURE,
       createSnippetTokensFeature(this.pluginHost),
@@ -592,11 +594,9 @@ export class Editor {
       highlightPrefix: this.highlightPrefix,
     })
     this.telemetry = new EditorLifecycleLogger(this.pluginHost, this.document, this.highlightPrefix)
-    this.setGutterProjection(this.pluginHost.getGutterContributions())
     this.view = new VirtualizedTextView(container, {
       className: 'editor',
       highlightRegistry: getHighlightRegistry(),
-      gutterContributions: this.composedGutterContributions(),
       gutterLeadingInset: options.gutterLeadingInset,
       gutterScroll: options.gutterScroll,
       cursorLineHighlight: options.cursorLineHighlight,
@@ -644,7 +644,7 @@ export class Editor {
     this.environmentRegistrations.add(
       observeBrowserTextMetricsInvalidation(this.el, () => this.remeasureTextMetrics()),
     )
-    this.syntaxOptions = {
+    this.syntaxInstallation = new EditorSyntaxInstallation({
       pluginHost: this.pluginHost,
       workScheduler: this.workScheduler,
       getDocumentVersion: () => this.documentVersion,
@@ -684,8 +684,8 @@ export class Editor {
       },
       notifyThemeChanged: () => this.applyResolvedTheme(),
       log: (event) => this.telemetry.syntaxEvent(event),
-    }
-    this.syntax = createPipeline(this.syntaxOptions)
+    })
+    this.pluginHost.setPlugins(options.plugins ?? [])
     this.fallbackFolds = new EditorFallbackFoldController({
       scheduler: this.secondaryWork,
       context: () => ({
@@ -834,6 +834,8 @@ export class Editor {
       },
       (contribution) => this.contributionLifetime.releaseOf(contribution, 'view'),
     )
+    if (this.setGutterProjection(this.pluginHost.getGutterContributions()))
+      this.view.setGutterContributions(this.composedGutterContributions())
     this.paintCapture = new EditorPaintCapture(
       this.view,
       this.viewContributions,
@@ -842,9 +844,8 @@ export class Editor {
     )
     this.pluginHost.setEvents({
       ...this.telemetry.pluginEvents(),
-      onHighlighterProvidersChanged: (create) =>
-        this.syntaxWithProviders(create).reloadHighlighterAndSyntax(),
-      onSyntaxProvidersChanged: (create) => this.syntaxWithProviders(create).reloadSyntaxSession(),
+      onHighlighterProvidersChanged: () => this.syntax.reloadHighlighterAndSyntax(),
+      onSyntaxProvidersChanged: () => this.syntax.reloadSyntaxSession(),
       onViewContributionProviderAdded: (provider) => this.addViewContributionProvider(provider),
       onViewContributionProviderRemoved: (provider) =>
         this.removeViewContributionProvider(provider),
@@ -2416,10 +2417,7 @@ export class Editor {
         snapshot: attachment.session.getSnapshot(),
       }
       const { preparedDocument } = options
-      if (preparedDocument) {
-        this.pluginHost.rememberSyntaxControllerFactory(preparedDocument.createSyntaxController)
-        this.syntaxWithProviders(preparedDocument.createSyntaxController)
-      }
+      if (preparedDocument) this.syntaxInstallation.install(preparedDocument.createSyntaxController)
       const prepared =
         preparedDocument?.borrow(
           this.syntax.preparedDocumentMatch(syntaxDocument, {
@@ -2542,7 +2540,7 @@ export class Editor {
     this.commandContributions.dispose()
     this.keymap.dispose()
     this.announcer.dispose()
-    this.syntax.dispose()
+    this.syntaxInstallation.dispose()
     this.releaseAnalysis()
     this.detachSession()
     this.telemetry.logSummary()
@@ -3360,11 +3358,6 @@ export class Editor {
     this.analysis = null
   }
 
-  private syntaxWithProviders(create?: EditorSyntaxControllerFactory): EditorSyntaxPipeline {
-    this.syntax = upgradeEditorSyntaxPipeline(this.syntax, this.syntaxOptions, create)
-    return this.syntax
-  }
-
   private subscribeToBufferSession(session: DocumentSession): void {
     const bufferSession = editorBufferSession(session)
     if (!bufferSession) return
@@ -3966,7 +3959,7 @@ export class Editor {
   }
 
   private publishSyntaxDisplayDemand(): void {
-    if (!this.syntax) return
+    if (!this.syntaxInstallation) return
     const session = editorBufferSession(this.session)
     if (
       !session ||
