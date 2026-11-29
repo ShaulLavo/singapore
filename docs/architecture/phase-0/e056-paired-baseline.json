@@ -1,0 +1,419 @@
+{
+  "schemaVersion": 1,
+  "milestone": "E056/P00",
+  "singapore": {
+    "commit": "edaea4f580d0f6d7ed31938b1f4515891a0e1fa1",
+    "dirtyDiffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "lockHash": "5cc7576c31dc95a52f6477e1d024f0eb3d1d54e77eb23a8dd952869f6d6d904d",
+    "status": "clean"
+  },
+  "fregat": {
+    "commit": "f7eaf295c4b34955d8fd108764ee927bec951b7d",
+    "ref": "origin/main",
+    "lockHash": "36f05e735e8057ce11fed29810ab68fd0d85bc812b8e6b250ddf7d4de2edbe7e",
+    "status": "clean",
+    "dirtyDiffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "packageSet": {
+    "sourceHash": "847499e7e6e48ecfc8edd444e755a111795ca5acb5959ec64d6d4e174e92f16d",
+    "buildHash": "57fbeee059d3086205fda50a024fa42ffd1f09750f4d3f3f2a7686a646ac7802",
+    "externalHash": "af8045edb994d1452caf4f1865ced065361164585f0a1a0b788a30828b345488",
+    "externalRoots": 153,
+    "unresolvedExternalRoots": [],
+    "packages": [
+      {
+        "folder": "collab",
+        "name": "@singapore-editor/collab",
+        "version": "0.0.6",
+        "manifestHash": "0ddc86749d5bdf66f48b24098b57d3a7fd2f3220dcd7306db9430bb23ed0ef9f",
+        "sourceHash": "dc71f27d62d8d43827b319d33808e068c98e3b57d302eef7cf2040266b81ab7e",
+        "buildHash": "50bb0ae60df927f15436865a0ae684c88395e714df5d1f7a12cbc69fffe9851c"
+      },
+      {
+        "folder": "collaboration",
+        "name": "@singapore-editor/collaboration",
+        "version": "0.0.13",
+        "manifestHash": "f422c0e752015efc23084dccac8881f27831b653482ecee0aa7a7784c3bae92c",
+        "sourceHash": "f9d0b6a501bce179ab19520f3f7ef8068f53083069b82ab22324d23015369a26",
+        "buildHash": "c17d0864af9e7d1c4722237480efb7bcdfc262eb68022cebcec1dceb0be6df43"
+      },
+      {
+        "folder": "diff",
+        "name": "@singapore-editor/diff",
+        "version": "0.2.16",
+        "manifestHash": "02bb37a144675acc1bedc76618c34f710ad26de4714470fd24bad80c4924c0b1",
+        "sourceHash": "db6d2823e7c06bd21eb79f3b5b96588107f2509eb9eec3e42d9e27f086c787a6",
+        "buildHash": "e05410628aef707e9561f7c7d093d222178d07f7829d4bb7c676a8b930372508"
+      },
+      {
+        "folder": "editor",
+        "name": "@singapore-editor/core",
+        "version": "0.2.16",
+        "manifestHash": "68f7aaf2f6a9f00b221da07846636ae399274e2889b8753e88aa73a86d191098",
+        "sourceHash": "90511b1ddeb8d02e5f684e1f3bb06b34a80ebb945f942ce60e2fce078fc64f65",
+        "buildHash": "a9b0e9f05735cb09b04452badb79d6d390368241adcb8327abb04ff4494aba28"
+      },
+      {
+        "folder": "file-animation",
+        "name": "@singapore-editor/file-animation",
+        "version": "0.2.17",
+        "manifestHash": "726ea3a64f0aa314bf60bc1e783b45ecc459a8373dd8ba7523de4d6c7a212170",
+        "sourceHash": "b159d0e9d563bd1825fbe6a16de8b63623f576ff9d83e480c8514985a50a4570",
+        "buildHash": "65f8ebc0cf0d60c80702a848524f9a146cbcddf812bd1bb2e95f744b2dae3a68"
+      },
+      {
+        "folder": "find",
+        "name": "@singapore-editor/find",
+        "version": "0.2.16",
+        "manifestHash": "854531a789a93307c2d8da03d41a072b2512e6c09ecec6667cbc5bb0f629ee6d",
+        "sourceHash": "072defc0a77f3638912adc157fba917ab63de965f1bb6231e3a822ab01c49a6d",
+        "buildHash": "d1f46402405c7c7a4ee4ddee99255a3fa650f438dc2a638f73220974153da36c"
+      },
+      {
+        "folder": "gutters",
+        "name": "@singapore-editor/gutters",
+        "version": "0.2.16",
+        "manifestHash": "c149220c178b6a6ccdc080c65fc35146db29e288e049cbe025d5688227e8f21f",
+        "sourceHash": "c9b054c8e86f4e7d07fda2a3492d2486d9734a93fd9839c18e91a8ba3279272e",
+        "buildHash": "aa18fe1375502e1bac698f883bc6ce4de09323eb85ec3da4a9504cc106719ab4"
+      },
+      {
+        "folder": "highlighting",
+        "name": "@singapore-editor/highlighting",
+        "version": "0.2.20",
+        "manifestHash": "5429f8ebd7d9711c94db50c5182631517301af4fe825905dd7862c014a32a97f",
+        "sourceHash": "c117d613dc33cab252df58bd34d43bd84c7e8195f99fefd759be73e11c6ac0e9",
+        "buildHash": "7a40e6272321bb63a749e6f8a5a56a2eea104b797935c4be3e7677f504067414"
+      },
+      {
+        "folder": "lsp",
+        "name": "@singapore-editor/lsp",
+        "version": "0.2.14",
+        "manifestHash": "5e1fa62f5f3d2b980742605e151f505243deedb1e6ad42c4baae68cf6395aa99",
+        "sourceHash": "50429867e0eed66d83e9fa03982294425e6ae42613d31cb3e8c44a1e5f3e12e6",
+        "buildHash": "ccedf5e298102eac7eff6eeb9992ef928a986930f778691044edddce53a0fbe3"
+      },
+      {
+        "folder": "lsp-plugin",
+        "name": "@singapore-editor/lsp-plugin",
+        "version": "0.2.19",
+        "manifestHash": "286072d332bf6ad0171b87cf39e2e57432dd6db03bd81c3d2a23e964862e69b9",
+        "sourceHash": "8f9df3b40d41a61f10b032c4b8f7e37d897a4665e540852a226c9253fc4bb29c",
+        "buildHash": "08ea4848a69439279167668c67d4701c7324bfb8a8c77ded9b6eec403f384ea1"
+      },
+      {
+        "folder": "markdown",
+        "name": "@singapore-editor/markdown",
+        "version": "0.2.16",
+        "manifestHash": "088b7ce99b9d0e8e0a90a061f77a84b9344cf3f2cc2bd102cea643103c3fef32",
+        "sourceHash": "2aabe823c8e2dc656108b672b102d957b8ac19f5737ca1d8998cb45ac1a4137e",
+        "buildHash": "d40fa06c755786cbe201103b20139e4bec779837830f11b2cfd3b380cf966227"
+      },
+      {
+        "folder": "minimap",
+        "name": "@singapore-editor/minimap",
+        "version": "0.2.16",
+        "manifestHash": "fdcf96b1bf3b7b65538ecd08e7b35160736f2369327b19dcd345ea84e41a9a78",
+        "sourceHash": "cbd775b53ed15ec3bcaa20023701a4a6489310dce05bc24b2dff2d12a11d4815",
+        "buildHash": "93a038ed4c52107446ebb24ea88b71233877e31542ad39328b120f0be829353f"
+      },
+      {
+        "folder": "paged",
+        "name": "@singapore-editor/paged",
+        "version": "0.2.16",
+        "manifestHash": "469ca139156d568703aa876a1460934f40df9fdccb2b3b6c8f66179aad01360e",
+        "sourceHash": "331413dc51f454e729279affd8a275a9c4c2aca3079859250bcb686aef4d4b01",
+        "buildHash": "94bddc9cafb1caea3e6257878730089f89a80e0622d70d9d40ac1637c981cf52"
+      },
+      {
+        "folder": "panes",
+        "name": "@singapore-editor/panes",
+        "version": "0.2.12",
+        "manifestHash": "8657bc993b6455acdbc2ba753430cc29dc6b4ce55d58b0c0c29968294f01bcaf",
+        "sourceHash": "7a5d78d68cefc3268771902d342630478f0bd1a5ed8790da4580c7a64e39491b",
+        "buildHash": "df839e96ba18e3d3a0e0870081652c8103ba154489adbdf0a4457b5ae2dcdf09"
+      },
+      {
+        "folder": "plugin-ui",
+        "name": "@singapore-editor/plugin-ui",
+        "version": "0.2.16",
+        "manifestHash": "e9bea9c7ad8586dde2b32f953feef7c364a10c1fc979c50d4a4ddd15f8b85d6a",
+        "sourceHash": "bfb103c1208e5c11d2078d7ccf760fcb4961e983294b2d978991b8cb8e7a756b",
+        "buildHash": "69978559434c5a01d53e902be26f477269375444a3ef18b0be3469e7c04f88f2"
+      },
+      {
+        "folder": "react",
+        "name": "@singapore-editor/react",
+        "version": "0.2.16",
+        "manifestHash": "221dd519206dd6603af87ea9cef2986c9a36a63521e2eacd9aed66fc8de69c56",
+        "sourceHash": "a0243c02652cd20d24965d48c9f11c86e14fcd19361d68ec1f118fdeb7069105",
+        "buildHash": "526af7f9f4e90d5f209f5e8ddc8a438f71431ef701db271e02022a99be8bae5e"
+      },
+      {
+        "folder": "scope-lines",
+        "name": "@singapore-editor/scope-lines",
+        "version": "0.2.16",
+        "manifestHash": "5740769bb2af780131ef4ce3607b2fe97b7d6d61755c336580c54a49e9792c21",
+        "sourceHash": "173d6b5f0b11149f00d4a4aa9572b1e9d533106a62dfe1102c5b83fd33181e81",
+        "buildHash": "ca4b6cb8af65f250c603d89b356e4678cb969b5253e5e631ff0509a332ec8b07"
+      },
+      {
+        "folder": "shiki",
+        "name": "@singapore-editor/shiki",
+        "version": "0.1.2",
+        "manifestHash": "bd1bc43f2a3a6e124490acb0d0bcba71fd4f11b5438258a3186812f532354f82",
+        "sourceHash": "b3f1c48e865361821961cbff45fb49297c5888f795928aedbad6fe0effb656aa",
+        "buildHash": "d1d6312b202e4cad52bd5deddaf8498dd202eb1904f9d6a2ee99a6508a210959"
+      },
+      {
+        "folder": "solid",
+        "name": "@singapore-editor/solid",
+        "version": "0.2.16",
+        "manifestHash": "88050d8fc911a8d40ff082c1cdf9e1867d0dbf37b5b181c6928a6b35b2cc8a32",
+        "sourceHash": "ee716d4f2cbdc03f988d86f3704eb0260b854747defe047458d51941988abcb6",
+        "buildHash": "a1ee5765832b22bfd896fa95acbf92332e5c1115a9f07a7ed0c7ebb5e6d9981a"
+      },
+      {
+        "folder": "spellcheck",
+        "name": "@singapore-editor/spellcheck",
+        "version": "0.2.17",
+        "manifestHash": "8db38d1f40da533560e3ccea13d8c7d61e84fa679ebd804cd86ad44198cd087a",
+        "sourceHash": "5bfa4d21cd06a5519049f6de7dd432e03d376e2e04220d1193629c47edfee0a5",
+        "buildHash": "fb124c90276622086810ad2a1bd1840de2464ea7b5f47b47f913339df46b49b4"
+      },
+      {
+        "folder": "textbuffer",
+        "name": "@singapore-editor/textbuffer",
+        "version": "0.2.9",
+        "manifestHash": "69f8558edd1406719d9e836cafc5059354b0b2c6bcf1cf9447b9debef5cc85e5",
+        "sourceHash": "9df54fe231797c8f1d5e2d5c5d888a010360dab943d649ae9333f3c7d85ca468",
+        "buildHash": "e97cd13c72275671084f2c50c6057c33bc435e11b99d69006ba159a1c53d03a7"
+      },
+      {
+        "folder": "tree-sitter",
+        "name": "@singapore-editor/tree-sitter",
+        "version": "0.2.19",
+        "manifestHash": "97c3774503e2e747c61334eb0954d5b12b4a71c1b8741f9644ff4eac4de28d6b",
+        "sourceHash": "f5fd249588166d02c12a5d0b9a4c38290f952fc7bb4d3330d1c27dc479ffce22",
+        "buildHash": "e68116c9708203524efaf111dcea201fec5a0f42f725bd26ebefefff4029b2dd"
+      },
+      {
+        "folder": "tree-sitter-languages",
+        "name": "@singapore-editor/tree-sitter-languages",
+        "version": "0.2.20",
+        "manifestHash": "606a906691bb7ef4ebb21c52d8e5517c5f70e2578e084666808bd28d8ec15694",
+        "sourceHash": "85f53cf136d4e9c1da37aa1272258c1f9fa2bd7123272a11fd0918cdf55cd6ea",
+        "buildHash": "9abdde9a7144c1aafb006fb904aa063e45aca5ec09f8b57d16c2adc8657b691f"
+      },
+      {
+        "folder": "typescript-lsp",
+        "name": "@singapore-editor/typescript-lsp",
+        "version": "0.2.19",
+        "manifestHash": "eb5b0739b28852f0dfd6ce9a260326c48af8930050e95f4ba96bae68b7fb20a2",
+        "sourceHash": "0aa0ff40464299ec53ed372d3590c8bfe77a35fc1a30ee51bf097f545f162157",
+        "buildHash": "079ba6c242abccfe52b9749b6cd9d37f042b199b18592cab31cb4258fc107f79"
+      }
+    ]
+  },
+  "execution": {
+    "node": "v26.12.1",
+    "bun": "1.4.4",
+    "playwright": "1.64.1",
+    "browser": {
+      "engine": "chromium",
+      "version": "156.0.8078.4",
+      "headless": true
+    },
+    "hardware": {
+      "cpu": "Intel(R) Core(TM) i7-14700K",
+      "logicalCpus": 28,
+      "memoryBytes": 33368604672,
+      "architecture": "x64",
+      "platform": "linux",
+      "release": "7.2.11-arch1-1"
+    },
+    "instrumentHash": "69623ad9e6c422aa711100128ed88ffc32e8f1e038f980726af88f0d117f9bd5",
+    "measurementHash": "130891f5cedce45aa41184ca7bd1fe063328800eb1d6bd2b3dc9f5a612d4851e",
+    "validationHash": "4cef9a5be3065ff13ad75d4566c30e7ae75ae4743f1dfe4411c404041319cb1b",
+    "instrumentExternal": "b634262ba03ad213d1f987bd4eeea486ccaf0528393cda045be2a39b5a24bfe2",
+    "heavyRunnerCommit": "001a521b49e46abb5d2254280c47583c7be484c8"
+  },
+  "fixtures": {
+    "schemaVersion": 1,
+    "generatorVersion": 1,
+    "seed": 60061,
+    "fixtures": [
+      {
+        "id": "ordinary",
+        "bytes": 4469,
+        "utf16Length": 4469,
+        "normalizedLength": 4469,
+        "lines": 200,
+        "longestLine": 22,
+        "searchCount": 1,
+        "sha256": "cf222f566db91e6c7a2002434ca0fb320f781bec1cf07f954f067c07511da197"
+      },
+      {
+        "id": "short-lines",
+        "bytes": 1499999,
+        "utf16Length": 1499999,
+        "normalizedLength": 1499999,
+        "lines": 500000,
+        "longestLine": 2,
+        "searchCount": 0,
+        "sha256": "e9958d54afda4917740ae35e9c03f5819a56fd9cff19a2cce851aa1b4476c1bf"
+      },
+      {
+        "id": "long-line",
+        "bytes": 1048594,
+        "utf16Length": 1048594,
+        "normalizedLength": 1048594,
+        "lines": 1,
+        "longestLine": 1048594,
+        "searchCount": 1,
+        "sha256": "467fa816efc5aa5c082ed44ea4dc10bbbb41da16faf4d4822aa3d122edc628f7"
+      }
+    ]
+  },
+  "results": {
+    "paired": [
+      {
+        "configuration": "native",
+        "artifact": "paired-native.json.gz",
+        "sha256": "36c7cbe9602d46d1f82eab072edb5a2b38bbdc9d81db0a274735518346813ead",
+        "passed": true,
+        "wallSeconds": 593.791602784,
+        "measuredWallSeconds": 65.25503560999991,
+        "measuredPairs": 78,
+        "blocking": {
+          "count": 108,
+          "passed": 108,
+          "rejected": []
+        },
+        "advisoryExceedances": [
+          {
+            "key": "long-line/multiple/repeat/burstToPaintUpperBound",
+            "differenceMs": 32.64999997615814,
+            "budgetMs": 16.600000001490116,
+            "interval": {
+              "confidence": 0.95,
+              "lowMs": 31.09999990463257,
+              "highMs": 34.200000047683716,
+              "draws": 10000
+            }
+          },
+          {
+            "key": "long-line/multiple/composition-update/burstToPaintUpperBound",
+            "differenceMs": 2.1499998569488525,
+            "budgetMs": 0.8999999910593033,
+            "interval": {
+              "confidence": 0.95,
+              "lowMs": 1.5999999046325684,
+              "highMs": 2.6999998092651367,
+              "draws": 10000
+            }
+          }
+        ],
+        "escapedModules": []
+      },
+      {
+        "configuration": "platform",
+        "artifact": "paired-platform.json.gz.platform.0input-0frame.raw.json.gz",
+        "sha256": "636500927d4bedb01ad1dab6c09c9fda3875407f5dcb3bffca5dd3c4b6742454",
+        "passed": false,
+        "captureComplete": false,
+        "measuredPairs": 76,
+        "failure": "Input lifetime cleanup failed",
+        "cleanup": {
+          "trackedObjects": 15,
+          "retainedObjects": 0,
+          "hosts": 0,
+          "pendingFrames": 0,
+          "active": false,
+          "liveWorkers": 0,
+          "beforeListeners": 26,
+          "afterListeners": 27,
+          "scope": "configuration",
+          "ownerIdentity": "f2b8e07b-475f-46f2-8656-fa1ce1771b79",
+          "contextClosed": true
+        }
+      },
+      {
+        "configuration": "platform",
+        "artifact": "paired-platform-retry.json.gz.platform.0input-0frame.raw.json.gz",
+        "sha256": "039f244d30a9327dc4992eeb6e626115b891032b1cf5061a3cc1d5214ff91cb4",
+        "passed": false,
+        "captureComplete": false,
+        "measuredPairs": 76,
+        "failure": "Input lifetime cleanup failed",
+        "cleanup": {
+          "trackedObjects": 15,
+          "retainedObjects": 0,
+          "hosts": 0,
+          "pendingFrames": 0,
+          "active": false,
+          "liveWorkers": 0,
+          "beforeListeners": 26,
+          "afterListeners": 27,
+          "scope": "configuration",
+          "ownerIdentity": "09fdce82-a464-4b7c-8170-2884a86a3514",
+          "contextClosed": true
+        }
+      }
+    ],
+    "controls": {
+      "input20ms": {
+        "artifact": "sensitivity-input.json.gz",
+        "sha256": "6bc435b7b96d1bdc3b5fdc6eb3178638b07cb68fa694092dd8b51039c4f420a9",
+        "targeted": 72,
+        "rejected": 72
+      },
+      "frame20ms": {
+        "artifact": "sensitivity-frame.json.gz",
+        "sha256": "f2e361b73ffbee7da134cf28fc3b7125a54917354be38376a2600d9360d70ddf",
+        "targeted": 36,
+        "rejected": 36
+      },
+      "frameFloor25ms": {
+        "artifact": "sensitivity-frame-25ms.json.gz",
+        "sha256": "92d8ded68c250a4c7e04d602af5c7e5f2ceb2835f7b3eed76a615003c8c4fd77",
+        "targeted": 1,
+        "rejected": 1
+      }
+    },
+    "contracts": {
+      "singapore": {
+        "testFiles": 5,
+        "newTestRuns": 2,
+        "proof": "singapore-contracts-vitest-results.json"
+      },
+      "fregat": [
+        {
+          "suite": "web node and DOM",
+          "files": 7,
+          "passed": 105,
+          "proof": "fregat-web.log"
+        },
+        {
+          "suite": "server WorkspaceEdit",
+          "files": 1,
+          "passed": 60,
+          "proof": "fregat-server.log"
+        },
+        {
+          "suite": "Chromium",
+          "files": 4,
+          "passed": 22,
+          "proof": "fregat-browser.log"
+        }
+      ]
+    },
+    "linkedConsumer": {
+      "loadedCore": "node_modules/.singapore-e056/packages/editor/dist/public/document.js",
+      "packages": 24,
+      "hotkeys": "0.0.5",
+      "react": "19.3.1",
+      "reactDom": "19.3.1"
+    }
+  }
+}
