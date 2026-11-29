@@ -118,7 +118,7 @@ jobs:
         if: *code
         run: bun run check:headless
 
-      - name: Check packed parser and highlighter workers
+      - name: Check packed workers and editor bundles
         if: *code
         run: bun scripts/release-tarballs.ts --check-packed-workers
 

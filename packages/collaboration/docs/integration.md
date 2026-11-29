@@ -15,7 +15,7 @@ paints remote carets and selections in an editor view.
 The simple API needs no `openDocument` call:
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createCollaborationPlugin } from '@singapore-editor/collaboration'
 
 const plugin = createCollaborationPlugin({
@@ -238,7 +238,7 @@ and formatting characters. Parsing copies validated fields and discards extra fi
 The view plugin takes plain options and works with `new Editor(element)`:
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { Presence } from '@singapore-editor/collaboration'
 import { createPresencePlugin } from '@singapore-editor/collaboration/presence-plugin'
 

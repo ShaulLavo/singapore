@@ -4,7 +4,12 @@
 
 Tree-sitter is the default syntax and VS Code theme highlighting engine, delivered through `@singapore-editor/tree-sitter` and `@singapore-editor/highlighting`. VS Code themes resolve directly against Tree-sitter parses through `@shaulavo/tree-sitter-scope-compat` inside the same worker, with Wave 1 native C scope packs and a universal capture fallback. Core editing remains plain when no syntax provider is registered. Shiki lives in the separate optional `@singapore-editor/shiki` package at zero cost to callers that do not import it.
 
-An editor with no provider does not load the syntax controller. It runs `EditorPlainSyntax`, which does what the full `EditorSyntaxController` does with no provider: host tokens from `setTokens`, the plain initial-paint events, and theme replacement. Document analysis stays loaded, so every buffer-backed document keeps its contribution receiver. The helpers providers are built with (`createEditorStructuralOperation`, `createEditorHighlighterOperation`, and the `define*Operation` functions on the worker entry) install the full controller into a module variable of their own package copy. So the controller ships in the provider's bundle, and an editor handed a provider swaps it in synchronously, after which the plain pipeline publishes nothing. The plugin host refuses a syntax or highlighter provider registered before the controller is installed, with an error naming the helpers. `test/syntaxPipelineBundle.node.test.ts` checks what a built plain-text consumer loads.
+A plain editor keeps document analysis, host tokens, and initial-paint publication
+available without loading the full syntax controller. Tree-sitter loads the controller
+when a plugin registers a provider with the DOM editor. A prepared document can
+supply a ready controller factory before attachment. The portable worker operation
+helpers create operation descriptors for providers and workers. The packed bundle
+check verifies which code ships with the plain browser editor.
 
 Tree-sitter provides a single structural model for:
 

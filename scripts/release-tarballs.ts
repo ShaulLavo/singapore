@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import {
   prepareBrowserConsumer,
   readGrammarCoverage,
@@ -326,7 +327,83 @@ async function checkPackedWorkers(): Promise<void> {
     await run(['bun', 'install', '--no-progress'], consumer, signal)
     await run(['node', 'node-grammar-smoke.mjs'], consumer, signal)
     await run(['bun', 'bun-worker-smoke.mjs'], consumer, signal)
+    await checkPackedEditorBundle(consumer)
   })
+}
+
+async function checkPackedEditorBundle(consumer: string): Promise<void> {
+  const { build } = await import('vite')
+  const domDist = (await realpath(path.join(consumer, 'node_modules/@singapore-editor/dom/dist')))
+    .split(path.sep)
+    .join('/')
+  const editorModule = domDist + '/editor/Editor.js'
+  const controllerModule = domDist + '/editor/language/syntaxController.js'
+  const plainSource = [
+    "import { Editor } from '@singapore-editor/dom'",
+    'export function mount(element) {',
+    '  const editor = new Editor(element)',
+    "  editor.setText('const value = 1')",
+    '  return editor',
+    '}',
+  ].join('\n')
+  const parsedSource = [
+    "import { Editor } from '@singapore-editor/dom'",
+    "import { javaScript } from '@singapore-editor/tree-sitter-languages/javascript'",
+    'export function mount(element) {',
+    '  const editor = new Editor(element, { plugins: [javaScript()] })',
+    "  editor.setText('const value = 1', { languageId: 'javascript' })",
+    '  return editor',
+    '}',
+  ].join('\n')
+
+  async function measure(name: string, source: string) {
+    const entry = path.join(consumer, name + '.js')
+    await writeFile(entry, source)
+    const result = await build({
+      root: consumer,
+      configFile: false,
+      logLevel: 'silent',
+      build: {
+        write: false,
+        minify: true,
+        rollupOptions: { input: entry, preserveEntrySignatures: 'strict' },
+      },
+    })
+    const output = (Array.isArray(result) ? result : [result]).flatMap((bundle) =>
+      'output' in bundle ? bundle.output : [],
+    )
+    const chunks = output.filter((entry) => entry.type === 'chunk')
+    const modules = new Set(chunks.flatMap((chunk) => Object.keys(chunk.modules)))
+    if (!modules.has(editorModule))
+      throw new Error(name + ' did not bundle the installed DOM editor')
+    if (!output.some((entry) => entry.type === 'asset' && entry.fileName.endsWith('.css')))
+      throw new Error(name + ' did not emit the editor stylesheet')
+    return {
+      modules,
+      bytes: chunks.reduce((total, chunk) => total + Buffer.byteLength(chunk.code), 0),
+      gzipBytes: chunks.reduce((total, chunk) => total + gzipSync(chunk.code).byteLength, 0),
+    }
+  }
+
+  const plain = await measure('plain-editor', plainSource)
+  const parsed = await measure('parsed-editor', parsedSource)
+  if (plain.modules.has(controllerModule))
+    throw new Error('The plain editor bundled the syntax controller')
+  if (!parsed.modules.has(controllerModule))
+    throw new Error('The syntax fixture did not bundle its controller')
+  if (plain.bytes >= parsed.bytes)
+    throw new Error('The plain editor bundle was not smaller than the syntax fixture')
+  console.log(
+    'Verified packed editor bundles: plain ' +
+      plain.bytes +
+      ' B (' +
+      plain.gzipBytes +
+      ' B gzip), syntax ' +
+      parsed.bytes +
+      ' B (' +
+      parsed.gzipBytes +
+      ' B gzip)',
+  )
 }
 
 async function testCleanConsumer(
