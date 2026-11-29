@@ -5,30 +5,30 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { prepareBrowserConsumer, releaseConsumerTools } from './release-consumer'
 
-const EXPECTED_PACKAGE_DIRS = [
+export const PUBLICATION_ORDER = [
+  'packages/textbuffer',
+  'packages/lsp',
+  'packages/panes',
   'packages/collab',
+  'packages/editor',
+  'packages/plugin-ui',
   'packages/collaboration',
   'packages/diff',
-  'packages/editor',
   'packages/file-animation',
   'packages/find',
   'packages/gutters',
-  'packages/highlighting',
-  'packages/lsp',
   'packages/lsp-plugin',
   'packages/markdown',
   'packages/minimap',
   'packages/paged',
-  'packages/panes',
-  'packages/plugin-ui',
   'packages/react',
   'packages/scope-lines',
   'packages/shiki',
   'packages/solid',
   'packages/spellcheck',
-  'packages/textbuffer',
   'packages/tree-sitter',
   'packages/tree-sitter-languages',
+  'packages/highlighting',
   'packages/typescript-lsp',
 ] as const
 
@@ -36,22 +36,6 @@ const RELEASE_MANIFEST = 'release-manifest.json'
 const CHECKSUMS_FILE = 'SHA256SUMS'
 const RELEASE_TAG_PREFIX = 'singapore-'
 const repositoryRoot = path.resolve(import.meta.dirname, '..')
-const args = new Set(Bun.argv.slice(2))
-const outputDir = path.resolve(repositoryRoot, argValue('--out') ?? 'release')
-const requestedCommit = argValue('--commit') ?? process.env.GITHUB_SHA ?? null
-const requestedTag = argValue('--tag') ?? process.env.GITHUB_REF_NAME ?? null
-const validateOnly = args.has('--validate-only')
-
-if (args.has('--qualify-only')) {
-  await validateArtifacts(outputDir, requestedCommit, requestedTag)
-  const packages = await readPackageInfos()
-  const manifest = await readReleaseManifest(outputDir)
-  await testCleanConsumer(outputDir, manifest.packages, packages)
-} else if (validateOnly) {
-  await validateArtifacts(outputDir, requestedCommit, requestedTag)
-} else {
-  await createReleaseArtifacts(outputDir, requestedCommit, requestedTag)
-}
 
 interface PackageJson {
   readonly name: string
@@ -84,18 +68,40 @@ interface ReleaseManifest {
   readonly packages: readonly ReleasePackage[]
 }
 
-async function createReleaseArtifacts(
+async function main(): Promise<void> {
+  const args = new Set(Bun.argv.slice(2))
+  const output = path.resolve(repositoryRoot, argValue('--out') ?? 'release')
+  const commit = argValue('--commit') ?? process.env.GITHUB_SHA ?? null
+  const tag = argValue('--tag') ?? releaseTagFromEnvironment()
+  if (args.has('--qualify-only')) {
+    const manifest = await validateArtifacts(output, commit, tag)
+    await testCleanConsumer(output, manifest.packages, await readPackageInfos())
+    return
+  }
+  if (args.has('--validate-only')) {
+    await validateArtifacts(output, commit, tag)
+    return
+  }
+  await createReleaseArtifacts(output, commit, tag)
+}
+
+function releaseTagFromEnvironment(): string | null {
+  if (process.env.GITHUB_REF_TYPE !== 'tag') return null
+  return process.env.GITHUB_REF_NAME ?? null
+}
+
+export async function createReleaseArtifacts(
   output: string,
   expectedCommit: string | null,
   requestedReleaseTag: string | null,
-): Promise<void> {
-  await prepareOutputDirectory(output)
+): Promise<ReleaseManifest> {
   const packages = await readPackageInfos()
   const commit = await git(['rev-parse', 'HEAD'])
   const tag = requestedReleaseTag ?? `${RELEASE_TAG_PREFIX}${commit}`
 
   assertCommit(commit, expectedCommit)
   assertReleaseTag(commit, tag)
+  await prepareOutputDirectory(output)
 
   await run(['bun', 'run', 'build', '--', '--filter=./packages/*'], repositoryRoot)
 
@@ -117,16 +123,14 @@ async function createReleaseArtifacts(
   await testCleanConsumer(output, releasePackages, packages)
   await writeReleaseManifest(output, { commit, tag, packages: releasePackages })
   await writeChecksums(output, releasePackages)
-  await validateArtifacts(output, commit, tag)
-
-  console.log(`Release artifacts verified: ${releasePackages.length} packages for ${tag}`)
+  return validateArtifacts(output, commit, tag)
 }
 
-async function validateArtifacts(
+export async function validateArtifacts(
   output: string,
   expectedCommit: string | null,
   requestedReleaseTag: string | null,
-): Promise<void> {
+): Promise<ReleaseManifest> {
   const packages = await readPackageInfos()
   const manifest = await readReleaseManifest(output)
   const commit = await git(['rev-parse', 'HEAD'])
@@ -140,7 +144,7 @@ async function validateArtifacts(
   if (manifest.tag !== tag) {
     throw new Error(`Release manifest tag ${manifest.tag} does not match ${tag}`)
   }
-  if (manifest.packageCount !== EXPECTED_PACKAGE_DIRS.length) {
+  if (manifest.packageCount !== PUBLICATION_ORDER.length) {
     throw new Error(`Release manifest contains ${manifest.packageCount} packages`)
   }
   if (manifest.checksums !== CHECKSUMS_FILE) {
@@ -153,16 +157,17 @@ async function validateArtifacts(
   assertPackageSet(packages, manifest.packages, tag)
   await assertChecksums(output, manifest.packages)
   console.log(`Validated ${manifest.packageCount} packages, commit ${commit}, tag ${tag}`)
+  return manifest
 }
 
-async function readPackageInfos(): Promise<readonly PackageInfo[]> {
+export async function readPackageInfos(): Promise<readonly PackageInfo[]> {
   const actualDirectories = (
     await readdir(path.join(repositoryRoot, 'packages'), { withFileTypes: true })
   )
     .filter((entry) => entry.isDirectory())
     .map((entry) => `packages/${entry.name}`)
     .sort()
-  const expectedDirectories = EXPECTED_PACKAGE_DIRS.toSorted()
+  const expectedDirectories = PUBLICATION_ORDER.toSorted()
 
   assertEqualArrays(actualDirectories, expectedDirectories, 'package directories')
 
@@ -173,6 +178,21 @@ async function readPackageInfos(): Promise<readonly PackageInfo[]> {
     packages.push({ directory, manifest })
   }
   return packages
+}
+
+export async function releaseVersionsIntroduced<T extends Pick<ReleasePackage, 'name' | 'version'>>(
+  packages: readonly T[],
+): Promise<T[]> {
+  const previousPaths = (await git(['ls-tree', '-r', '--name-only', 'HEAD^', '--', 'packages']))
+    .split('\n')
+    .filter((filename) => /^packages\/[^/]+\/package\.json$/.test(filename))
+  const previous = await Promise.all(
+    previousPaths.map(async (filename) =>
+      parsePackageJson(await git(['show', `HEAD^:${filename}`]), filename),
+    ),
+  )
+  const olderVersions = new Set(previous.map(({ name, version }) => `${name}@${version}`))
+  return packages.filter(({ name, version }) => !olderVersions.has(`${name}@${version}`))
 }
 
 async function prepareOutputDirectory(output: string): Promise<void> {
@@ -535,6 +555,9 @@ function assertPackageSet(
   if (new Set(filenames).size !== filenames.length)
     throw new Error('Release package filenames are not unique')
   for (const releasePackage of releasePackages) {
+    if (releasePackage.filename !== filenameFor(releasePackage)) {
+      throw new Error(`Invalid release filename for ${releasePackage.name}`)
+    }
     if (releasePackage.releaseUrl !== releaseUrl(tag, releasePackage.filename)) {
       throw new Error(`Invalid release URL for ${releasePackage.name}`)
     }
@@ -558,6 +581,14 @@ async function assertChecksums(output: string, packages: readonly ReleasePackage
   }
 
   assertEqualArrays(actualFiles.toSorted(), expectedFiles, CHECKSUMS_FILE)
+  const tarballs = (await readdir(output, { withFileTypes: true })).filter((entry) =>
+    entry.name.endsWith('.tgz'),
+  )
+  const unexpectedType = tarballs.find((entry) => !entry.isFile())
+  if (unexpectedType) throw new Error(`Expected a regular file for ${unexpectedType.name}`)
+  const actualTarballs = tarballs.map((entry) => entry.name).sort()
+  assertEqualArrays(actualTarballs, expectedFiles, 'release tarballs')
+
   for (const releasePackage of packages) {
     const filePath = path.join(output, releasePackage.filename)
     const actualHash = await sha256For(filePath)
@@ -568,11 +599,6 @@ async function assertChecksums(output: string, packages: readonly ReleasePackage
       throw new Error(`${CHECKSUMS_FILE} does not match ${releasePackage.filename}`)
     }
   }
-
-  const actualTarballs = (await readdir(output))
-    .filter((entry) => entry.endsWith('.tgz'))
-    .toSorted()
-  assertEqualArrays(actualTarballs, expectedFiles, 'release tarballs')
 }
 
 function assertCommit(actual: string, expected: string | null): void {
@@ -648,3 +674,5 @@ async function run(command: string[], cwd: string, signal?: AbortSignal): Promis
   if (exitCode === 0) return
   throw new Error(`Command failed in ${cwd}: ${command.join(' ')}`)
 }
+
+if (import.meta.main) await main()

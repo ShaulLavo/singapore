@@ -3,6 +3,9 @@
  * that never declares pull diagnostics, or one that answers the worker's own requests by hand.
  */
 
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import {
@@ -81,6 +84,107 @@ function diagnosticCodes(session: RawSession, uri: string): Promise<unknown[]> {
 }
 
 describe('TypeScript worker session', () => {
+  it('reports missing React imports and runtime when a project opts into React JSX', async () => {
+    const session = rawSession()
+    await initialize(session)
+    session.notify(SET_WORKSPACE_FILES, {
+      files: [{ path: '/tsconfig.json', text: '{"compilerOptions":{"jsx":"react-jsx"}}' }],
+    })
+    const uri = 'file:///app.tsx'
+    open(session, uri, 'import { Fragment } from "react"\nexport const view = <Fragment />')
+
+    expect(await diagnosticCodes(session, uri)).toEqual(expect.arrayContaining([2307, 2875]))
+  })
+
+  it('uses installed React declarations for JSX diagnostics and definitions', async () => {
+    const session = rawSession()
+    await initialize(session)
+    const require = createRequire(import.meta.url)
+    const reactTypes = dirname(require.resolve('@types/react/package.json'))
+    session.notify(SET_WORKSPACE_FILES, {
+      files: [{ path: '/tsconfig.json', text: '{"compilerOptions":{"jsx":"react-jsx"}}' }].concat(
+        ['package.json', 'global.d.ts', 'index.d.ts', 'jsx-runtime.d.ts'].map((name) => ({
+          path: `/node_modules/@types/react/${name}`,
+          text: readFileSync(join(reactTypes, name), 'utf8'),
+        })),
+      ),
+    })
+    const uri = 'file:///app.tsx'
+    open(
+      session,
+      uri,
+      'import { Fragment } from "react"\nexport const view = <Fragment><div /></Fragment>',
+    )
+    expect(await diagnosticCodes(session, uri)).toEqual([])
+    const definitions = await session.request<lsp.Location[]>('textDocument/definition', {
+      textDocument: { uri },
+      position: { line: 1, character: 23 },
+    })
+    expect(definitions).toEqual([
+      expect.objectContaining({ uri: 'file:///node_modules/%40types/react/index.d.ts' }),
+    ])
+
+    open(session, uri, 'export const view = <div tabIndex="wrong" />', 1)
+    expect(await diagnosticCodes(session, uri)).toEqual([2322])
+  })
+
+  it('checks standalone JSX with supplied declarations without assuming a React runtime', async () => {
+    const session = rawSession()
+    await initialize(session)
+    session.notify(SET_WORKSPACE_FILES, {
+      files: [
+        {
+          path: '/jsx.d.ts',
+          text: 'declare namespace JSX { interface IntrinsicElements { card: { name: string } } }',
+        },
+      ],
+    })
+    const uri = 'file:///app.tsx'
+    open(session, uri, 'export const view = <card name="ok" />')
+    expect(await diagnosticCodes(session, uri)).toEqual([])
+    const definitions = await session.request<lsp.Location[]>('textDocument/definition', {
+      textDocument: { uri },
+      position: { line: 0, character: 22 },
+    })
+    expect(definitions).toEqual([expect.objectContaining({ uri: 'file:///jsx.d.ts' })])
+
+    open(session, uri, 'export const view = <card name={1} />', 1)
+    expect(await diagnosticCodes(session, uri)).toEqual([2322])
+  })
+
+  it('resolves the JSX runtime selected by a non-React workspace', async () => {
+    const session = rawSession()
+    await initialize(session)
+    session.notify(SET_WORKSPACE_FILES, {
+      files: [
+        {
+          path: '/tsconfig.json',
+          text: JSON.stringify({ compilerOptions: { jsx: 'react-jsx', jsxImportSource: 'ui' } }),
+        },
+        {
+          path: '/packages/ui/package.json',
+          text: '{"name":"ui","exports":{"./jsx-runtime":"./jsx-runtime.d.ts"}}',
+        },
+        {
+          path: '/packages/ui/jsx-runtime.d.ts',
+          text: 'export namespace JSX { interface IntrinsicElements { card: { name: string } } }',
+        },
+      ],
+    })
+    const uri = 'file:///app.tsx'
+    open(session, uri, 'export const view = <card name="ok" />')
+    expect(await diagnosticCodes(session, uri)).toEqual([])
+    const definitions = await session.request<lsp.Location[]>('textDocument/definition', {
+      textDocument: { uri },
+      position: { line: 0, character: 22 },
+    })
+    expect(definitions).toEqual([
+      expect.objectContaining({ uri: 'file:///packages/ui/jsx-runtime.d.ts' }),
+    ])
+    open(session, uri, 'export const view = <card name={1} />', 1)
+    expect(await diagnosticCodes(session, uri)).toEqual([2322])
+  })
+
   it('uses a dirty logical package document as the canonical symbol for rename and diagnostics', async () => {
     const session = rawSession()
     const canonical = '/repo/src/lib.ts'

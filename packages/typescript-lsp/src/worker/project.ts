@@ -3,39 +3,6 @@ import { isTypeScriptLspSourceFileName, sourcePathToFileName } from '../paths'
 import { libraryFileName } from './libraries'
 import { isRecord } from './protocol'
 
-const REACT_JSX_RUNTIME_PACKAGE_JSON = '/node_modules/react/package.json'
-const REACT_INDEX_TYPES = '/node_modules/react/index.d.ts'
-const REACT_JSX_RUNTIME_TYPES = '/node_modules/react/jsx-runtime.d.ts'
-const REACT_JSX_RUNTIME_FALLBACK_PACKAGE_JSON = `{"name":"react","version":"0.0.0","type":"module","exports":{"./jsx-runtime":"./jsx-runtime.d.ts",".":"./index.d.ts"}}`
-const REACT_INDEX_FALLBACK_TYPES = `export type ReactNode = unknown;
-export type Key = string | number;
-export interface Attributes {
-  key?: Key | null | undefined;
-}
-export const Fragment: unique symbol;
-`
-const REACT_JSX_RUNTIME_FALLBACK_TYPES = `export namespace JSX {
-  export interface Element {}
-  export interface ElementClass {}
-  export interface ElementAttributesProperty {
-    props: {};
-  }
-  export interface ElementChildrenAttribute {
-    children: {};
-  }
-  export interface IntrinsicAttributes {
-    key?: string | number | null | undefined;
-  }
-  export interface IntrinsicElements {
-    [elementName: string]: any;
-  }
-}
-
-export const Fragment: unique symbol;
-export function jsx(type: unknown, props: unknown, key?: string): JSX.Element;
-export function jsxs(type: unknown, props: unknown, key?: string): JSX.Element;
-`
-
 export type ProjectConfig = {
   readonly compilerOptions: ts.CompilerOptions
   readonly fileNames: readonly string[]
@@ -53,7 +20,7 @@ function defaultCompilerOptions(): ts.CompilerOptions {
     target: ts.ScriptTarget.ES2023,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
-    jsx: ts.JsxEmit.ReactJSX,
+    jsx: ts.JsxEmit.Preserve,
     strict: true,
     noEmit: true,
     allowJs: true,
@@ -79,7 +46,7 @@ export function resolvedCompilerOptions(
   return { ...options, lib: options.lib.map(libraryFileName) }
 }
 
-/** Every file the program can read: libs, workspace files and their package mirrors, fallbacks. */
+/** Every file the program can read: libs, workspace files and their package mirrors. */
 export function projectFileMap(
   libraryFiles: ReadonlyMap<string, string>,
   workspaceFiles: WorkspaceFiles,
@@ -89,9 +56,6 @@ export function projectFileMap(
   for (const workspacePackage of workspacePackages(workspaceFiles)) {
     addWorkspacePackageMirror(fsMap, workspaceFiles, workspacePackage)
   }
-  setFallbackFile(fsMap, REACT_JSX_RUNTIME_PACKAGE_JSON, REACT_JSX_RUNTIME_FALLBACK_PACKAGE_JSON)
-  setFallbackFile(fsMap, REACT_INDEX_TYPES, REACT_INDEX_FALLBACK_TYPES)
-  setFallbackFile(fsMap, REACT_JSX_RUNTIME_TYPES, REACT_JSX_RUNTIME_FALLBACK_TYPES)
   return fsMap
 }
 
@@ -108,11 +72,6 @@ export function mirrorPaths(packages: readonly WorkspacePackage[], fileName: str
 export function isProjectShapeFile(fileName: string): boolean {
   const base = fileName.slice(fileName.lastIndexOf('/') + 1)
   return base === 'package.json' || /^[tj]sconfig(\..*)?\.json$/.test(base)
-}
-
-function setFallbackFile(fsMap: Map<string, string>, fileName: string, text: string): void {
-  if (fsMap.has(fileName)) return
-  fsMap.set(fileName, text)
 }
 
 function addWorkspacePackageMirror(

@@ -12,7 +12,8 @@ afterEach(() => {
   for (const dispose of cleanup.splice(0)) dispose()
 })
 
-function fixture() {
+function fixture(fileName = 'main.ts') {
+  const uri = `file:///${fileName}`
   const host = document.createElement('div')
   host.style.cssText = 'display:flex;width:600px;height:200px'
   document.body.append(host)
@@ -26,10 +27,10 @@ function fixture() {
   const plugin = createTypeScriptLspPlugin({
     diagnosticDelayMs: 0,
     documentSync: {
-      uriForDocument: () => 'file:///main.ts',
+      uriForDocument: () => uri,
       shouldSyncUri: () => true,
       shouldSyncLanguageId: () => true,
-      languageIdForDocument: () => 'typescript',
+      languageIdForDocument: () => (fileName.endsWith('.tsx') ? 'typescriptreact' : 'typescript'),
     },
     onConnectionCreated(context) {
       state.context = context
@@ -70,10 +71,33 @@ function fixture() {
   }
   const symbols = () =>
     context().client.request<readonly { name: string }[]>('textDocument/documentSymbol', {
-      textDocument: { uri: 'file:///main.ts' },
+      textDocument: { uri },
     })
-  return { host, editor, state, context, symbols }
+  return { host, editor, state, context, symbols, plugin, uri }
 }
+
+test('plain TSX resolves the declarations supplied by the plugin host', async () => {
+  const { editor, state, context, plugin, uri } = fixture('main.tsx')
+  plugin.setWorkspaceFiles([
+    {
+      path: '/jsx.d.ts',
+      text: 'declare namespace JSX { interface IntrinsicElements { card: { name: string } } }',
+    },
+  ])
+  editor.setText('export const view = <card name={1} />', { languageId: 'typescriptreact' })
+  await expect.poll(() => state.ready, { timeout: 10_000 }).toBe(1)
+  const result = await context().client.request<{ items: readonly { code: number }[] }>(
+    'textDocument/diagnostic',
+    { textDocument: { uri } },
+  )
+  expect(result?.items.map((item) => item.code)).toEqual([2322])
+  const definitions = await context().client.request<readonly { uri: string }[]>(
+    'textDocument/definition',
+    { textDocument: { uri }, position: { line: 0, character: 22 } },
+  )
+  expect(definitions).toEqual([expect.objectContaining({ uri: 'file:///jsx.d.ts' })])
+  expect(state.errors).toEqual([])
+}, 15_000)
 
 test('plain Editor setText reaches the real TypeScript worker and replacement retires source', async () => {
   const { editor, host, state, context, symbols } = fixture()
