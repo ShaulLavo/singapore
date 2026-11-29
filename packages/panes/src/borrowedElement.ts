@@ -22,7 +22,9 @@ export function borrowElement(
 
 function borrowInlineStyle(element: HTMLElement, owned: ReadonlySet<string>): () => void {
   const original = element.getAttribute('style')
-  const probe = element.ownerDocument.createElement('span').style
+  const probe = element.ownerDocument.implementation
+    .createHTMLDocument()
+    .createElement('span').style
   const initial = declarations(element.style.cssText, probe).filter((entry) =>
     isUnowned(entry, owned),
   )
@@ -33,36 +35,50 @@ function borrowInlineStyle(element: HTMLElement, owned: ReadonlySet<string>): ()
     )
     const previousByProperty = byProperty(initial)
     const currentByProperty = byProperty(current)
-    const keys = new Set(
-      Array.from(previousByProperty.keys()).concat(Array.from(currentByProperty.keys())),
-    )
-    const changed = new Set(
-      Array.from(keys).filter(
-        (name) => previousByProperty.get(name) !== currentByProperty.get(name),
-      ),
-    )
-    if (changed.size === 0) {
-      if (original === null) element.removeAttribute('style')
-      else element.setAttribute('style', original)
-      return
-    }
+    restoreOriginalStyle(element, original, probe)
 
-    const restored = declarations(original ?? '', probe)
-      .filter(({ properties }) => !properties.some((name) => changed.has(name)))
-      .map(({ raw }) => raw)
-      .concat(
-        current
-          .filter(({ properties }) => properties.some((name) => changed.has(name)))
-          .map(({ raw }) => raw),
-      )
-      .join(';')
-    if (restored) element.setAttribute('style', restored)
-    else element.removeAttribute('style')
+    for (const name of previousByProperty.keys()) {
+      if (!currentByProperty.has(name)) element.style.removeProperty(name)
+    }
+    for (const declaration of current) {
+      if (declaration.properties.every((name) => previousByProperty.get(name) === declaration.css))
+        continue
+      applyDeclaration(element.style, declaration, probe)
+    }
   }
 }
 
+function restoreOriginalStyle(
+  element: HTMLElement,
+  original: string | null,
+  probe: CSSStyleDeclaration,
+): void {
+  if (original === null) return element.removeAttribute('style')
+  probe.cssText = original
+  const expected = probe.cssText
+  element.setAttribute('style', original)
+  if (element.style.cssText === expected) return
+
+  // A restrictive CSP can reject the attribute write while allowing CSSOM writes.
+  for (const name of styleProperties(element.style)) element.style.removeProperty(name)
+  for (const declaration of declarations(original, probe))
+    applyDeclaration(element.style, declaration, probe)
+}
+
+function applyDeclaration(
+  style: CSSStyleDeclaration,
+  declaration: Declaration,
+  probe: CSSStyleDeclaration,
+): void {
+  const colon = declaration.css.indexOf(':')
+  if (colon < 0) return
+  probe.cssText = declaration.css
+  const name = declaration.css.slice(0, colon).trim()
+  const value = probe.getPropertyValue(name)
+  if (value) style.setProperty(name, value, probe.getPropertyPriority(name))
+}
+
 type Declaration = {
-  readonly raw: string
   readonly css: string
   readonly properties: readonly string[]
 }
@@ -82,12 +98,12 @@ function byProperty(items: readonly Declaration[]): Map<string, string> {
 function declarations(text: string, probe: CSSStyleDeclaration): Declaration[] {
   return splitDeclarations(text).map((raw) => {
     probe.cssText = raw
-    return {
-      raw,
-      css: probe.cssText,
-      properties: Array.from({ length: probe.length }, (_, index) => probe.item(index)),
-    }
+    return { css: probe.cssText, properties: styleProperties(probe) }
   })
+}
+
+function styleProperties(style: CSSStyleDeclaration): string[] {
+  return Array.from({ length: style.length }, (_, index) => style.item(index))
 }
 
 // Skip strings, escaped tokens and comments before counting bracketed blocks.

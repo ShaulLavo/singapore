@@ -151,6 +151,49 @@ it('keeps the applied split when a host is reattached and restores inline priori
   expect(getComputedStyle(pane).flexGrow).toBe('2')
 })
 
+it('preserves the other sides of a shorthand when one longhand changes during a mount', () => {
+  const { root, mount } = fixture()
+  const pane = root.querySelector<HTMLElement>('#right')!
+  pane.setAttribute('style', '--m: 1px 2px 3px 4px; margin: var(--m); margin-left: 8px;')
+  const group = mount()
+  pane.style.marginLeft = '9px'
+  expect(getComputedStyle(pane).margin).toBe('1px 2px 3px 9px')
+  group.dispose()
+  expect(getComputedStyle(pane).margin).toBe('1px 2px 3px 9px')
+})
+
+it('restores inline CSSOM styles under a policy that blocks style attributes', async () => {
+  const frame = document.createElement('iframe')
+  cleanups.push(() => frame.remove())
+  await new Promise<void>((resolve) => {
+    frame.addEventListener('load', () => resolve(), { once: true })
+    frame.srcdoc = '<meta http-equiv="Content-Security-Policy" content="style-src \'none\'">'
+    document.body.append(frame)
+  })
+  const doc = frame.contentDocument!
+  const host = doc.body.appendChild(doc.createElement('div'))
+  const left = host.appendChild(doc.createElement('section'))
+  const right = host.appendChild(doc.createElement('section'))
+  host.style.setProperty('display', 'grid', 'important')
+  right.style.setProperty('flex-grow', '2', 'important')
+  const group = new ResizablePaneGroup(host, {
+    panes: [
+      { id: 'left', element: left },
+      { id: 'right', element: right },
+    ],
+  })
+  cleanups.push(() => group.dispose())
+  const frameWindow = frame.contentWindow!
+  expect(frameWindow.getComputedStyle(host).display).toBe('flex')
+  group.setLayout({ left: 30, right: 70 })
+  expect(frameWindow.getComputedStyle(right).flexGrow).toBe('70')
+  group.dispose()
+  expect(frameWindow.getComputedStyle(host).display).toBe('grid')
+  expect(frameWindow.getComputedStyle(right).flexGrow).toBe('2')
+  expect(host.style.getPropertyPriority('display')).toBe('important')
+  expect(right.style.getPropertyPriority('flex-grow')).toBe('important')
+})
+
 function fixture() {
   const root = document.createElement('div')
   root.innerHTML = `<div class="host" style="width: 600px; height: 100px; display: grid;"><i></i><section id="right" style="flex-grow: 2;">R</section></div><section style="min-width: 4px;">L</section><button tabindex="7" role="button" style="width: 20px;">split</button><span></span>`
