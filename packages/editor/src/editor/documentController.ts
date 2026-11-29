@@ -1,6 +1,7 @@
 import { createEditorDocumentSession } from '@singapore-editor/core/internals'
 import {
   type DocumentSession,
+  type EditorBufferSession,
   createStringTextSnapshot,
   type DocumentTextSnapshot,
   type TextSnapshot,
@@ -201,4 +202,9 @@ export class EditorDocumentController {
   #generatedOpenSessionId(documentVersion: number): string {
     return `${this.highlightPrefix}-open-${documentVersion}`
   }
+}
+
+export function editorBufferSession(session: DocumentSession | null): EditorBufferSession | null {
+  if (!session || !('buffer' in session) || !('view' in session)) return null
+  return session as EditorBufferSession
 }

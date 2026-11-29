@@ -1,13 +1,17 @@
+import { EditorPresentation } from './view/presentation'
+import { EditorDocumentAnchors } from './documentAnchors'
+import {
+  EditorDocumentTransactions,
+  type ReplacementTransactionBefore,
+} from './documentTransactions'
 import '../style.css'
 import { editorSizing, type EditorHeight } from '../virtualization/viewport/editorHeight'
 import {
-  projectReconciliationEdits,
   acquireEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
   attachBufferWorkScheduler,
   getDocumentMutationLeaseState,
   subscribeDocumentMutationLeaseState,
-  subscribeDocumentTransactions,
   anchorManualFolds,
   resolveManualFolds,
   DocumentEditChain,
@@ -32,7 +36,6 @@ import {
   publishedSelectionForView,
   type EditorSyntaxRecords,
   normalizeTabSize,
-  EditorEventSource,
   lastAddedSelectionIndex,
   markSelectionSetDirty,
   getPieceTreeSnapshot,
@@ -40,15 +43,13 @@ import {
   EditorDisposableStore,
   createError,
 } from '@singapore-editor/core/internals'
-
 import { normalizeGutterLeadingInset } from '../virtualization/virtualizedTextViewHelpers'
 import { captureJumpLocation, JumpHistory, type JumpLocation, type JumpCause } from './jumpHistory'
 import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
 import type { DocumentPaintCapture } from '../paint/documentPaint'
-import { appearanceDifference, EditorPaintCapture } from './view/paintCapture'
+import { EditorPaintCapture } from './view/paintCapture'
 import { EDITOR_PAINT_SNAPSHOT_FEATURE } from './view/paintSnapshotSupport'
 import { detectPlatform } from '@shaulavo/hotkeys'
-
 import {
   documentSessionChangeTextSnapshot,
   type DocumentSession,
@@ -68,7 +69,6 @@ import {
   type EditorContributedCommandDeclaration,
   type BracketInfo,
   type EditorSyntaxCapture,
-  type TextOffsetRange,
   type EditorDisposable,
   resolveSelection,
   type EditorSyntaxLanguageId,
@@ -95,30 +95,24 @@ import {
 import { EditorFallbackFoldController } from './folding/fallbackFoldController'
 import type { IndentationFoldIndex } from './folding/indentationFoldIndex'
 import { EditorFoldState } from './folding/foldState'
-
 import { guessedTabSize } from './editing/indentationGuess'
 import { EditorHotkeys, type EditorKeymapContext, type EditorKeymapNodeOptions } from './hotkeys'
 import { InputSelectionController } from './input/inputSelectionController'
 import { defaultRtlMoveVisually } from './navigationTargets'
 import { EditorSyntaxInstallation, type EditorSyntaxPipeline } from './language/syntaxPipeline'
 import { createEditorViewSnapshot } from './view/viewSnapshot'
-
 import { LineStartsView } from '../virtualization/lineStartIndex'
 import { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
-
 import { appendTiming } from './timing'
 import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
-
 import { EditorRowDecorations } from './view/rowDecorations'
-
 import type { EditorCommandContext } from './commands'
-
 import { normalizeEditorEditInput } from './input/editInput'
 import { EditorAmbientPluginController } from './ambientPlugins'
 import { EditorCommandRouter } from './commandRouter'
 import { EditorAnnouncer } from './announce'
 import { SelectionRangeStore } from './editing/selectionRanges'
-import { EditorDecorationStore, type EditorDecorationRange } from './view/decorationStore'
+import { EditorDecorationStore } from './view/decorationStore'
 import {
   coalescedPassChange,
   EditorOperation,
@@ -128,7 +122,6 @@ import {
   type EditorOperationFlush,
 } from './operation'
 import { CursorHistory, sameCursorSelections, type CursorHistoryEntry } from './cursorHistory'
-
 import {
   EditorDisplayProjectionRegistry,
   FULL_DISPLAY_PROJECTION_INVALIDATION,
@@ -147,7 +140,7 @@ import {
   normalizeEditorSelectionSyncMode,
   type ResetOwnedDocumentOptions,
 } from './editorDocument'
-import { EditorDocumentController } from './documentController'
+import { EditorDocumentController, editorBufferSession } from './documentController'
 import { EditorLifecycleLogger, editorLogError, foldLogContext } from './lifecycleLogger'
 import { removeArrayItem, type SessionChangeOptions } from './editorUtils'
 import {
@@ -203,18 +196,8 @@ import {
   type InlineMap,
   type InlineReplacementSpec,
 } from '../text/inlineMap'
-
 import type { InjectedTextRow } from '../text/displayTransforms'
-import {
-  anchorAt,
-  offsetToPoint,
-  type PieceTableAnchor,
-  type PieceTableSnapshot,
-  pointToOffset,
-  resolveAnchor,
-  pieceTableSnapshotsHaveSameText,
-} from '@singapore-editor/textbuffer'
-
+import { offsetToPoint, type PieceTableSnapshot, pointToOffset } from '@singapore-editor/textbuffer'
 import {
   EDITOR_PASTE_HANDLER,
   type EditorContributionChange,
@@ -246,9 +229,6 @@ import {
   type EditorPressParticipant,
   type EditorCursorStyle,
   type EditorSelectionRange,
-  type EditorTextAnchor,
-  type EditorTrackedPoint,
-  type EditorTrackedRanges,
   type EditorViewContribution,
   type EditorInternalViewContributionContext,
   type EditorViewContributionProvider,
@@ -257,7 +237,6 @@ import {
   type EditorVisibleRowSnapshot,
   type EditorViewportSnapshot,
 } from '../plugins'
-
 import { clamp } from '../style-utils'
 import {
   VirtualizedTextView,
@@ -270,12 +249,10 @@ import {
   endRowRectMeasurements,
   invalidateRowRectMeasurements,
 } from '../virtualization/virtualizedTextViewGeometry'
-
 import {
   observeBrowserTextMetricsInvalidation,
   type BrowserTextMetrics,
 } from '../virtualization/browserMetrics'
-
 import type { EditorPreparedDocumentPayload } from './preparedDocument'
 import { editorSessionChangeLog } from '../logging'
 
@@ -307,33 +284,6 @@ const PLUGIN_GUTTER_PROJECTION_OWNER = 'editor.gutters.plugins'
 const PLUGIN_INJECTED_ROWS_PROJECTION_OWNER = 'editor.injectedRows.plugins'
 
 type SyntaxScrollDirection = -1 | 0 | 1
-type PendingTextTransaction = {
-  readonly attachment: TransactionAttachment
-  readonly event: EditorTextTransaction
-  ready: boolean
-}
-
-type TransactionAttachment = {
-  readonly session: EditorBufferSession
-  readonly pending: Set<PendingTextTransaction>
-  readonly pendingByChange: Map<EditorTextBufferChange, PendingTextTransaction>
-  readonly unsubscribe: () => void
-}
-
-type ReplacementTransactionBefore = Pick<
-  EditorTextTransaction,
-  'snapshotBefore' | 'textSnapshotBefore' | 'revisionBefore' | 'sourceViewId'
->
-
-type TrackedAnchor = {
-  anchor: PieceTableAnchor
-  deleted: boolean
-}
-
-type TrackedAnchorRange = {
-  readonly start: TrackedAnchor
-  readonly end: TrackedAnchor
-}
 
 export class Editor {
   private readonly container: HTMLElement
@@ -355,6 +305,8 @@ export class Editor {
   private readonly commandRouter: EditorCommandRouter
   private analysis: EditorDocumentAnalysis | null = null
   private analysisInterest: { dispose(): void } | null = null
+  private readonly anchors: EditorDocumentAnchors
+  private readonly transactions: EditorDocumentTransactions
   private readonly document: EditorDocumentController
   private readonly editorFeatures = new Map<EditorCapabilityToken<unknown>, unknown>()
   private readonly editorFeatureTokensById = new Map<string, EditorCapabilityToken<unknown>>()
@@ -393,6 +345,7 @@ export class Editor {
   private readonly keymap: EditorHotkeys
   private readonly environmentRegistrations = new EditorDisposableStore()
   private readonly viewContributions: EditorViewContributionController
+  private readonly presentation: EditorPresentation
   private readonly paintCapture: EditorPaintCapture
   private readonly workScheduler: EditorWorkScheduler
   private readonly ownsWorkScheduler: boolean
@@ -400,7 +353,6 @@ export class Editor {
   private readonly detachedEditChain = new DocumentEditChain(0, 0)
   private unsubscribeBufferChanges: (() => void) | null = null
   private detachBufferWorkScheduler: (() => void) | null = null
-  private transactionAttachment: TransactionAttachment | null = null
   private unsubscribeLeaseChanges: (() => void) | null = null
   private lineStartsViewCache: {
     textVersion: number
@@ -482,15 +434,6 @@ export class Editor {
     readonly entry: CursorHistoryEntry
   } | null = null
   private restoringCursorHistory = false
-  private snapshotAppearanceObserver: MutationObserver | null = null
-  private snapshotDocumentKey: string | null = null
-  private lastSnapshot: string | null = null
-  private snapshotGeneration: number | null = null
-  private presentationReady = true
-  private snapshotSettled = false
-  private pendingDocumentScroll: EditorScrollPosition | null = null
-  private preparingDocument = false
-  private committingPresentation = false
   private disposed = false
 
   private get textSnapshot(): TextSnapshot {
@@ -554,7 +497,6 @@ export class Editor {
     this.container = container
     this.options = options
     this.pendingWordWrapOverride = options.wordWrap
-    this.presentationReady = options.presentationReady !== false
     this.configuredTabSize = normalizeTabSize(options.tabSize)
     this.detectIndentation = options.detectIndentation ?? true
     this.folding = options.folding ?? true
@@ -593,6 +535,8 @@ export class Editor {
       defaultEditability: options.editability,
       highlightPrefix: this.highlightPrefix,
     })
+    this.anchors = new EditorDocumentAnchors(this.document)
+    this.transactions = new EditorDocumentTransactions(this.document, () => this.disposed)
     this.telemetry = new EditorLifecycleLogger(this.pluginHost, this.document, this.highlightPrefix)
     this.view = new VirtualizedTextView(container, {
       className: 'editor',
@@ -624,13 +568,27 @@ export class Editor {
       onViewportScroll: this.handleViewportScroll,
       selectionHighlightName: `${this.highlightPrefix}-selection`,
     })
+    this.presentation = new EditorPresentation(this.document, this.view, options, {
+      isDisposed: () => this.disposed,
+      paintSupport: () => this.getFeature(EDITOR_PAINT_SNAPSHOT_FEATURE),
+      syntax: () => this.syntax,
+      capture: () => this.paintCapture,
+      contributions: () => this.viewContributions,
+      syncViewEditability: () => this.syncViewEditability(),
+      publishSyntaxDisplayDemand: () => this.publishSyntaxDisplayDemand(),
+      flushFallbackFoldProjection: () => this.flushFallbackFoldProjection(),
+      applyScrollPosition: (position) => this.applyScrollPosition(position),
+      syncDomSelection: () => this.inputSelection.syncDomSelection(),
+      remeasureTextMetrics: () => this.remeasureTextMetrics(),
+      log: (event) => this.log(event),
+    })
     this.foldState = new EditorFoldState(
       this.view,
       () => this.session?.getSnapshot() ?? null,
       () => this.foldCommandLocations().map((location) => location.row),
       (collapsedRegions) => {
         const session = editorBufferSession(this.session)
-        if (!session || this.preparingDocument) return
+        if (!session || this.presentation.preparing) return
         session.view.setFoldState({
           ...session.view.getFoldState(),
           collapsedRegions,
@@ -670,18 +628,7 @@ export class Editor {
         ),
       notifyChange: (change) => this.notifySyntaxChange(change),
       notifyViewUpdate: () => this.notifyViewContributions('tokens', null),
-      onInitialPaint: (event) => {
-        if (event.phase === 'highlight-settled') {
-          this.snapshotSettled = true
-          this.lastSnapshot = null
-        }
-        const name =
-          event.phase === 'text'
-            ? 'editor.authoritative_text_paint'
-            : 'editor.authoritative_highlight_paint'
-        this.recordPresentation(name)
-        this.options.onInitialPaint?.(event)
-      },
+      onInitialPaint: (event) => this.presentation.onInitialPaint(event),
       notifyThemeChanged: () => this.applyResolvedTheme(),
       log: (event) => this.telemetry.syntaxEvent(event),
     })
@@ -891,269 +838,25 @@ export class Editor {
   }
 
   getPresentationState(): 'provisional' | 'live' | 'empty' {
-    if (this.view.isProvisional) return 'provisional'
-    return this.session ? 'live' : 'empty'
+    return this.presentation.getPresentationState()
   }
 
   setPresentationReady(ready: boolean): void {
-    if (this.disposed) return
-    const revealed = ready && !this.presentationReady
-    this.presentationReady = ready
-    if (revealed) this.view.restorePresentationHighlights()
-    if (ready) this.commitSnapshotIfReady()
+    this.presentation.setPresentationReady(ready)
   }
 
   setSnapshot(snapshot: string | null, documentKey: string | null): void {
-    if (this.disposed) return
-    const changedTarget = documentKey !== this.snapshotDocumentKey
-    if (changedTarget) {
-      this.withdrawSnapshot()
-      this.snapshotDocumentKey = documentKey
-      this.snapshotSettled = false
-      this.lastSnapshot = null
-    }
-    if (snapshot === this.lastSnapshot) return
-    if (snapshot === null) {
-      this.lastSnapshot = null
-      this.withdrawSnapshot()
-      return
-    }
-    if (
-      this.snapshotSettled ||
-      (this.session && this.syntax.renderDataReady && this.presentationReady)
-    ) {
-      this.recordSnapshotAdmission('generation-live')
-      return
-    }
-    // Before recording the offer: one refused for want of the plugin must stay offerable again
-    // once the plugin is installed.
-    const support = this.getFeature(EDITOR_PAINT_SNAPSHOT_FEATURE)
-    if (!support) {
-      this.recordSnapshotAdmission('no-paint-snapshot-plugin')
-      return
-    }
-    this.lastSnapshot = snapshot
-    const paint = support.decode(snapshot)
-    if (!paint) {
-      this.recordSnapshotAdmission('invalid-paint')
-      return
-    }
-    this.view.measureInitialViewport()
-    const appearance = this.paintCapture.appearance(
-      'allow',
-      paint.format === 6 ? 'document' : 'viewport',
-    )
-    if (paint.appearance !== appearance) {
-      // The appearance strings hold font and theme settings: the log names what differs, and
-      // only the performance mark keeps the values.
-      this.recordSnapshotAdmission(
-        'appearance',
-        { differs: appearanceDifference(paint.appearance, appearance) },
-        { savedAppearance: paint.appearance, appearance },
-      )
-      return
-    }
-    // The outer box, not the viewport: an empty editor has no scrollbar yet, so its viewport is
-    // wider than the one the paint was saved under, by exactly the scrollbar.
-    const state = this.view.getState()
-    if (
-      paint.format === 5 &&
-      (Math.abs(paint.boxWidth - state.borderBoxWidth) > 1 ||
-        Math.abs(paint.boxHeight - state.borderBoxHeight) > 1)
-    ) {
-      this.recordSnapshotAdmission('viewport', {
-        savedWidth: paint.boxWidth,
-        savedHeight: paint.boxHeight,
-        width: state.borderBoxWidth,
-        height: state.borderBoxHeight,
-      })
-      return
-    }
-    this.snapshotGeneration = this.session ? this.documentVersion : null
-    if (!this.view.restorePaint(paint, support)) {
-      this.recordSnapshotAdmission('gutter-paint')
-      return
-    }
-    this.syncViewEditability()
-    this.publishSyntaxDisplayDemand()
-    this.options.onPresentationChange?.('provisional')
-    this.observeSnapshotAppearance()
-    this.recordSnapshotAdmission('admitted')
-    this.recordPresentation('editor.cached_visible_paint')
+    this.presentation.setSnapshot(snapshot, documentKey)
   }
 
   captureSnapshot(options: { readonly scope: 'document' }): DocumentPaintCapture
   captureSnapshot(options?: {
     readonly scope: 'viewport'
-  }): ReturnType<Editor['captureViewportSnapshot']>
+  }): ReturnType<EditorPresentation['captureViewportSnapshot']>
   captureSnapshot(options?: { readonly scope: 'viewport' | 'document' }) {
-    if (options?.scope !== 'document') return this.captureViewportSnapshot()
-    const support = this.getFeature(EDITOR_PAINT_SNAPSHOT_FEATURE)
-    if (!support) return { status: 'unsupported', reason: 'no-paint-snapshot-plugin' } as const
-    if (this.disposed || !this.session || this.view.isProvisional || this.preparingDocument)
-      return { status: 'unsupported', reason: 'document-not-ready' } as const
-    if (!this.syntax.renderDataReady || !this.presentationReady)
-      return { status: 'unsupported', reason: 'presentation-not-ready' } as const
-    const appearance = this.paintCapture.appearance('refuse', 'document')
-    if (appearance === null)
-      return { status: 'unsupported', reason: 'appearance-not-ready' } as const
-    return this.paintCapture.captureDocument(support, appearance, this.textSnapshot)
-  }
-
-  private captureViewportSnapshot() {
-    const support = this.getFeature(EDITOR_PAINT_SNAPSHOT_FEATURE)
-    if (!support) return null
-    if (this.disposed || !this.session || this.view.isProvisional || this.preparingDocument)
-      return null
-    if (!this.syntax.renderDataReady || !this.presentationReady) return null
-    const appearance = this.paintCapture.appearance('refuse')
-    if (appearance === null) return null
-    const paint = this.paintCapture.captureViewport(support, appearance, this.document)
-    if (!paint) return null
-    const buffer = editorBufferSession(this.session)?.buffer ?? null
-    return {
-      paint,
-      documentKey: this.snapshotDocumentKey,
-      documentId: this.documentId,
-      textVersion: this.textVersion,
-      buffer,
-      bufferRevision: buffer?.getRevision() ?? null,
-    }
-  }
-
-  private withdrawSnapshot(): void {
-    this.disconnectSnapshotAppearanceObserver()
-    this.lastSnapshot = null
-    this.snapshotGeneration = null
-    this.pendingDocumentScroll = null
-    if (!this.view.isProvisional) return
-    this.snapshotSettled = true
-    this.view.commitProvisionalPaint()
-    this.syncViewEditability()
-    this.publishSyntaxDisplayDemand()
-    if (this.session) this.viewContributions.notify('document', null)
-    if (this.session) this.syntax.notifyBaseTextPainted()
-    this.options.onPresentationChange?.(this.getPresentationState())
-  }
-
-  private commitSnapshotIfReady(): boolean {
-    if (!this.view.isProvisional || this.preparingDocument || this.committingPresentation)
-      return false
-    if (this.snapshotGeneration !== this.documentVersion || !this.session) return false
-    if (!this.syntax.renderDataReady || !this.presentationReady) return false
-    this.committingPresentation = true
-    const saved = this.view.savedPaint
-    const pendingReveal = this.view.hasPendingReveal
-    try {
-      this.flushFallbackFoldProjection()
-      this.disconnectSnapshotAppearanceObserver()
-      this.view.commitProvisionalPaint()
-      if (this.pendingDocumentScroll && !pendingReveal)
-        this.applyScrollPosition(this.pendingDocumentScroll)
-      this.pendingDocumentScroll = null
-      this.inputSelection.syncDomSelection()
-      this.viewContributions.notify('document', null)
-      this.viewContributions.finishRestoration()
-      this.snapshotGeneration = null
-      this.lastSnapshot = null
-      this.snapshotSettled = true
-      this.syncViewEditability()
-      this.syntax.notifyBaseTextPainted()
-      this.options.onPresentationChange?.('live')
-      return true
-    } catch (error) {
-      this.snapshotGeneration = null
-      this.snapshotSettled = true
-      const support = this.getFeature(EDITOR_PAINT_SNAPSHOT_FEATURE)
-      if (saved && support && this.view.restorePaint(saved, support))
-        this.observeSnapshotAppearance()
-      this.syncViewEditability()
-      this.el.dataset.editorPresentationError = 'authoritative-commit'
-      this.log({
-        action: 'editor.presentation.commit_failed',
-        level: 'error',
-        error: {
-          message: error instanceof Error ? error.message : String(error),
-          stack: error instanceof Error ? error.stack : undefined,
-        },
-      })
-      return false
-    } finally {
-      this.committingPresentation = false
-      this.publishSyntaxDisplayDemand()
-    }
-  }
-
-  private observeSnapshotAppearance(): void {
-    this.disconnectSnapshotAppearanceObserver()
-    const Observer = this.el.ownerDocument.defaultView?.MutationObserver
-    if (!Observer) return
-    const observer = new Observer(() => {
-      if (this.invalidateIncompatibleSnapshot()) this.remeasureTextMetrics()
-    })
-    for (let element: HTMLElement | null = this.el; element; element = element.parentElement) {
-      observer.observe(element, {
-        attributes: true,
-        attributeFilter: ['class', 'style'],
-      })
-    }
-    this.snapshotAppearanceObserver = observer
-  }
-
-  private disconnectSnapshotAppearanceObserver(): void {
-    this.snapshotAppearanceObserver?.disconnect()
-    this.snapshotAppearanceObserver = null
-  }
-
-  private invalidateIncompatibleSnapshot(): boolean {
-    const paint = this.view.savedPaint
-    if (!paint || this.preparingDocument || this.committingPresentation) return false
-    const state = this.view.getState()
-    const matches =
-      (paint.format === 6 ||
-        (Math.abs(state.borderBoxWidth - paint.boxWidth) <= 1 &&
-          Math.abs(state.borderBoxHeight - paint.boxHeight) <= 1)) &&
-      this.paintCapture.appearance('allow', paint.format === 6 ? 'document' : 'viewport') ===
-        paint.appearance
-    if (matches) return false
-    this.withdrawSnapshot()
-    return true
-  }
-
-  private recordSnapshotAdmission(
-    reason: string,
-    fields: Readonly<Record<string, unknown>> = {},
-    markOnly: Readonly<Record<string, unknown>> = {},
-  ): void {
-    const detail = {
-      reason,
-      documentKey: this.snapshotDocumentKey,
-      documentId: this.documentId,
-      generation: this.documentVersion,
-      hasSession: this.session !== null,
-      ...fields,
-    }
-    // Once per offered snapshot, so info: a rejected one is otherwise invisible after the fact.
-    this.log({
-      action: 'editor.snapshot.admission',
-      level: 'info',
-      snapshot: detail,
-    })
-    recordEditorPerformanceDiagnostic('editor.snapshot.admission', detail)
-    this.el.ownerDocument.defaultView?.performance.mark('editor.snapshot.admission', {
-      detail: { ...detail, ...markOnly },
-    })
-  }
-
-  private recordPresentation(name: string): void {
-    const detail = {
-      documentKey: this.snapshotDocumentKey,
-      documentId: this.documentId,
-      documentGeneration: this.documentVersion,
-      textVersion: this.textVersion,
-    }
-    recordEditorPerformanceDiagnostic(name, detail)
-    this.el.ownerDocument.defaultView?.performance.mark(name, { detail })
+    return options?.scope === 'document'
+      ? this.presentation.captureDocumentSnapshot()
+      : this.presentation.captureViewportSnapshot()
   }
 
   /** On a buffer session this replaces the buffer's text as one undoable edit every view sees. */
@@ -1649,18 +1352,9 @@ export class Editor {
   }
 
   setText(text: string, options: EditorSetTextOptions = {}): void {
-    this.runInOperation(() => {
-      this.transactionPublicationDepth++
-      try {
-        const previous = this.transactionListeners.size > 0 ? this.getBufferSession() : null
-        const transactionBefore = previous
-          ? {
-              snapshotBefore: previous.getSnapshot(),
-              textSnapshotBefore: previous.getTextSnapshot(),
-              revisionBefore: previous.buffer.getRevision(),
-              sourceViewId: previous.view.viewId,
-            }
-          : undefined
+    this.runInOperation(() =>
+      this.transactions.hold(() => {
+        const transactionBefore = this.transactions.captureReplacement()
         const currentScrollPosition = this.getScrollPosition()
         const documentVersion = this.resetOwnedDocument(
           {
@@ -1678,11 +1372,8 @@ export class Editor {
         this.notifyChange(null)
         this.refreshSyntax(documentVersion, null)
         this.telemetry.documentEvent('setTextCount')
-      } finally {
-        this.transactionPublicationDepth--
-        this.flushTransactions()
-      }
-    })
+      }),
+    )
   }
 
   syncText(text: string, options: EditorSetTextOptions = {}): void {
@@ -1735,130 +1426,10 @@ export class Editor {
     }
   }
 
-  private readonly transactionListeners = new EditorEventSource<EditorTextTransaction>({
-    action: 'editor.transaction_listener_failed',
-  })
-
-  private readonly trackedAnchors = new Set<WeakRef<TrackedAnchor>>()
-  private readonly pendingTransactions: PendingTextTransaction[] = []
-  private publishingTransactions = false
-  private transactionPublicationDepth = 0
-
-  private flushTransactions(): void {
-    if (this.disposed || this.publishingTransactions || this.transactionPublicationDepth > 0) return
-    this.publishingTransactions = true
-    try {
-      while (this.pendingTransactions[0]?.ready) {
-        const transaction = this.pendingTransactions.shift()!
-        transaction.attachment.pending.delete(transaction)
-        this.transactionListeners.fire(transaction.event)
-      }
-    } finally {
-      this.publishingTransactions = false
-    }
-  }
-
-  private withTransactionPublication<T>(run: () => T): T {
-    this.transactionPublicationDepth++
-    try {
-      return run()
-    } finally {
-      this.transactionPublicationDepth--
-      this.flushTransactions()
-    }
-  }
-
-  private releaseTransactionAttachment(): void {
-    const attachment = this.transactionAttachment
-    if (!attachment) return
-    this.transactionAttachment = null
-    attachment.unsubscribe()
-    // The commits remain authored when their attachment's view delivery is superseded.
-    for (const transaction of attachment.pending) transaction.ready = true
-    attachment.pending.clear()
-    attachment.pendingByChange.clear()
-  }
-
-  private syncTransactionSubscription(): void {
-    if (this.disposed || this.transactionAttachment || this.transactionListeners.size === 0) return
-    const session = this.getBufferSession()
-    if (!session) return
-    const attachment: TransactionAttachment = {
-      session,
-      pending: new Set(),
-      pendingByChange: new Map(),
-      unsubscribe: subscribeDocumentTransactions(session.buffer, (event) => {
-        if (
-          this.transactionAttachment !== attachment ||
-          this.session !== session ||
-          event.revisionAfter === event.revisionBefore ||
-          event.change.kind === 'reconcile'
-        )
-          return
-        const pending: PendingTextTransaction = {
-          attachment,
-          ready: false,
-          event: {
-            snapshotBefore: event.textSnapshotBefore.snapshot,
-            snapshotAfter: event.change.snapshot,
-            textSnapshotBefore: event.textSnapshotBefore,
-            edits: event.change.edits,
-            origin: event.origin,
-            sourceViewId: event.sourceViewId,
-            author: event.author,
-            revisionBefore: event.revisionBefore,
-            revisionAfter: event.revisionAfter,
-          },
-        }
-        attachment.pending.add(pending)
-        attachment.pendingByChange.set(event, pending)
-        this.pendingTransactions.push(pending)
-      }),
-    }
-    this.transactionAttachment = attachment
-  }
-
-  private queueReplacementTransaction(
-    before: ReplacementTransactionBefore | undefined,
-    session: DocumentSession,
-    text: string,
-  ): PendingTextTransaction | null {
-    if (!before) return null
-    const next = editorBufferSession(session)
-    if (!next || pieceTableSnapshotsHaveSameText(before.snapshotBefore, next.getSnapshot()))
-      return null
-    this.syncTransactionSubscription()
-    const attachment = this.transactionAttachment
-    if (!attachment || attachment.session !== next) return null
-    const pending: PendingTextTransaction = {
-      attachment,
-      ready: false,
-      event: {
-        ...before,
-        snapshotAfter: next.getSnapshot(),
-        edits: [{ from: 0, to: before.textSnapshotBefore.length, text }],
-        origin: 'local',
-        revisionAfter: next.buffer.getRevision(),
-      },
-    }
-    attachment.pending.add(pending)
-    this.pendingTransactions.push(pending)
-    return pending
-  }
-
   /** Each logical edit, before view updates can coalesce it. The registration survives document swaps. */
   onDidTransaction(listener: (event: EditorTextTransaction) => void): EditorDisposable {
     if (this.disposed) return { dispose() {} }
-    const subscription = this.transactionListeners.subscribe(listener)
-    this.syncTransactionSubscription()
-    return this.contributionLifetime.claim({
-      dispose: () => {
-        subscription.dispose()
-        if (this.transactionListeners.size > 0) return
-        this.releaseTransactionAttachment()
-        this.pendingTransactions.length = 0
-      },
-    })
+    return this.contributionLifetime.claim(this.transactions.onDidTransaction(listener))
   }
 
   authorEdits(author: DocumentEditAuthor): EditorDisposable {
@@ -2396,15 +1967,14 @@ export class Editor {
     if (analysis && analysis.buffer !== editorBufferSession(session)?.buffer)
       throw new TypeError('Document analysis must reference the attached buffer')
     this.runDocumentReplacement(() => {
-      this.preparingDocument = true
-      const savedScroll = this.pendingDocumentScroll ?? this.view.provisionalScrollPosition
+      const savedScroll = this.presentation.prepareReplacement()
       if (!options.scrollPosition && savedScroll)
         options = { ...options, scrollPosition: savedScroll }
       const replacingDocument = this.session !== null
       this.disposeBufferSubscriptions()
       const attachment = this.document.attachSession(session, options)
       this.restoreViewWordWrap()
-      if (this.view.isProvisional) this.snapshotGeneration = attachment.documentVersion
+      this.presentation.adoptDocument(attachment.documentVersion)
       this.attachAnalysis(session, options.analysis ?? options.preparedDocument?.analysis)
       this.subscribeToBufferSession(session)
       const syntaxDocument = {
@@ -2461,9 +2031,7 @@ export class Editor {
       this.inputSelection.syncDomSelection()
       if (prepared) this.notifyViewContributions('content', null)
       this.notifyViewContributions('document', null)
-      this.preparingDocument = false
-      if (!this.commitSnapshotIfReady() && !this.view.isProvisional)
-        this.syntax.notifyBaseTextPainted()
+      this.presentation.finishReplacement()
       this.notifyChange(null)
       this.refreshSyntax(attachment.documentVersion, null)
       this.telemetry.documentEvent('attachedCount')
@@ -2471,7 +2039,7 @@ export class Editor {
   }
 
   detachSession(): void {
-    this.withTransactionPublication(() => {
+    this.transactions.hold(() => {
       this.jumpHistory.clear()
       this.pendingJump = null
       this.pendingPointerJump = null
@@ -2489,12 +2057,11 @@ export class Editor {
   }
 
   clear(): void {
-    this.withTransactionPublication(() => {
+    this.transactions.hold(() => {
       this.jumpHistory.clear()
       this.pendingJump = null
       this.pendingPointerJump = null
-      this.withdrawSnapshot()
-      this.snapshotSettled = true
+      this.presentation.clear()
       this.detachedEditChain.rotate()
       this.disposeBufferSubscriptions()
       this.document.clear()
@@ -2518,14 +2085,11 @@ export class Editor {
     this.overlayReservationFrame?.cancel()
     this.overlayReservationFrame = null
     this.pendingOverlayWidths.clear()
-    this.transactionListeners.clear()
-    this.releaseTransactionAttachment()
-    this.pendingTransactions.length = 0
+    this.transactions.dispose()
     this.jumpHistory.clear()
     this.pendingJump = null
     this.pendingPointerJump = null
-    this.lastSnapshot = null
-    this.disconnectSnapshotAppearanceObserver()
+    this.presentation.dispose()
     this.telemetry.beginDisposal()
     this.environmentRegistrations.dispose()
     this.secondaryWork.dispose()
@@ -2564,8 +2128,7 @@ export class Editor {
     options: ResetOwnedDocumentOptions,
     transactionBefore?: ReplacementTransactionBefore,
   ): number {
-    this.preparingDocument = true
-    const savedScroll = this.pendingDocumentScroll ?? this.view.provisionalScrollPosition
+    const savedScroll = this.presentation.prepareReplacement()
     if (!options.scrollPosition && savedScroll)
       options = { ...options, scrollPosition: savedScroll }
     // Asked before the swap, because afterwards there is a document either way. An owner that
@@ -2574,7 +2137,7 @@ export class Editor {
     const replacingDocument = this.session !== null
     this.disposeBufferSubscriptions()
     const attachment = this.document.resetOwnedDocument(document, options)
-    const transaction = this.queueReplacementTransaction(
+    const transaction = this.transactions.queueReplacement(
       transactionBefore,
       attachment.session,
       attachment.text,
@@ -2583,7 +2146,7 @@ export class Editor {
     editorBufferSession(attachment.session)?.view.setWordWrap(this.isWordWrapEnabled())
     this.attachAnalysis(attachment.session)
     this.subscribeToBufferSession(attachment.session)
-    if (this.view.isProvisional) this.snapshotGeneration = attachment.documentVersion
+    this.presentation.adoptDocument(attachment.documentVersion)
     this.syntaxCapturesVersion = null
     this.syntax.startDocument({
       analysis: this.analysis,
@@ -2607,10 +2170,8 @@ export class Editor {
     this.applyDocumentScrollPosition(options.scrollPosition)
     this.inputSelection.syncDomSelection()
     this.notifyViewContributions('document', null)
-    this.preparingDocument = false
-    if (!this.commitSnapshotIfReady() && !this.view.isProvisional)
-      this.syntax.notifyBaseTextPainted()
-    if (transaction) transaction.ready = true
+    this.presentation.finishReplacement()
+    transaction?.()
     return attachment.documentVersion
   }
 
@@ -2705,10 +2266,7 @@ export class Editor {
 
   private applyScrollPosition(scrollPosition: EditorScrollPosition): void {
     if (this.view.isPageScrolled) return
-    if (this.view.isProvisional) {
-      this.pendingDocumentScroll = scrollPosition
-      return
-    }
+    if (this.presentation.deferScroll(scrollPosition)) return
     const viewState = this.view.getState()
     const scrollTop = normalizeScrollOffset(
       scrollPosition.top,
@@ -3115,8 +2673,8 @@ export class Editor {
       textOffsetFromPoint: (clientX, clientY) =>
         this.inputSelection.textOffsetFromPoint(clientX, clientY),
       getRangeClientRect: (start, end) => this.inputSelection.rangeClientRect(start, end),
-      trackPoint: (anchor) => this.trackDocumentPoint(anchor),
-      trackRanges: (ranges, bias) => this.trackDocumentRanges(ranges, bias),
+      trackPoint: (anchor) => this.anchors.trackDocumentPoint(anchor),
+      trackRanges: (ranges, bias) => this.anchors.trackDocumentRanges(ranges, bias),
       setRangeHighlight: (name, ranges, style) => this.view.setRangeHighlight(name, ranges, style),
       clearRangeHighlight: (name) => this.view.clearRangeHighlight(name),
       requestSyntaxCaptures: () => this.requestSyntaxCaptures(),
@@ -3124,92 +2682,6 @@ export class Editor {
         this.syntaxCapturesVersion === this.textVersion ? this.syntaxCaptures : null,
       getInlineReplacementRanges: () => this.view.inlineReplacementRanges(),
     }
-  }
-
-  /**
-   * A caller that names no bias asked for a region of the document rather than for the characters
-   * that were in it, so text arriving at either edge belongs to the span it gets back.
-   */
-  private trackDocumentRanges(
-    ranges: readonly TextOffsetRange[],
-    bias: Pick<EditorDecorationRange, 'startBias' | 'endBias'> = {
-      startBias: 'left',
-      endBias: 'right',
-    },
-  ): EditorTrackedRanges {
-    const snapshot = this.session?.getSnapshot()
-    const tracked = snapshot
-      ? ranges.map((range) => ({
-          start: this.trackAnchor(anchorAt(snapshot, range.start, bias.startBias)),
-          end: this.trackAnchor(anchorAt(snapshot, range.end, bias.endBias)),
-        }))
-      : []
-
-    return { resolve: () => this.resolveTrackedRanges(tracked) }
-  }
-
-  private trackDocumentPoint(
-    descriptor: Extract<EditorTextAnchor, { readonly kind: 'point' }>,
-  ): EditorTrackedPoint {
-    const snapshot = this.session?.getSnapshot()
-    const tracked = snapshot
-      ? this.trackAnchor(anchorAt(snapshot, descriptor.offset, descriptor.bias))
-      : null
-
-    return {
-      resolve: () => {
-        const current = this.session?.getSnapshot()
-        if (!current || !tracked) return null
-
-        const resolved = resolveAnchor(current, tracked.anchor)
-        if (tracked.deleted || resolved.liveness === 'deleted') return { kind: 'deleted' }
-
-        return { kind: 'live', offset: resolved.offset }
-      },
-    }
-  }
-
-  private trackAnchor(anchor: PieceTableAnchor): TrackedAnchor {
-    const tracked = { anchor, deleted: false }
-    this.trackedAnchors.add(new WeakRef(tracked))
-    return tracked
-  }
-
-  private reconcileTrackedAnchors(event: EditorTextBufferChange): void {
-    if (this.trackedAnchors.size === 0) return
-    // Project on the old identity space first to retain deletion and edge bias,
-    // then transplant surviving positions onto the independently supplied base.
-    const projected = projectReconciliationEdits(
-      event.textSnapshotBefore.snapshot,
-      event.change.edits,
-    )
-    for (const reference of this.trackedAnchors) {
-      const tracked = reference.deref()
-      if (!tracked) {
-        this.trackedAnchors.delete(reference)
-        continue
-      }
-      const resolved = resolveAnchor(projected, tracked.anchor)
-      tracked.deleted ||= resolved.liveness === 'deleted'
-      const bias = tracked.anchor.kind === 'anchor' ? tracked.anchor.bias : 'left'
-      tracked.anchor = anchorAt(event.change.snapshot, resolved.offset, bias)
-    }
-  }
-
-  private resolveTrackedRanges(tracked: readonly TrackedAnchorRange[]): readonly TextOffsetRange[] {
-    const snapshot = this.session?.getSnapshot()
-    if (!snapshot) return []
-
-    const resolved: TextOffsetRange[] = []
-    for (const range of tracked) {
-      const start = resolveAnchor(snapshot, range.start.anchor).offset
-      const end = resolveAnchor(snapshot, range.end.anchor).offset
-      // A span whose text is gone has nothing left to hold, and the point it collapsed onto is a
-      // range the caller never asked about.
-      if (end > start) resolved.push({ start, end })
-    }
-
-    return resolved
   }
 
   private createCommandContributionContext(): EditorCommandContributionContext {
@@ -3362,7 +2834,7 @@ export class Editor {
     const bufferSession = editorBufferSession(session)
     if (!bufferSession) return
 
-    this.syncTransactionSubscription()
+    this.transactions.attach()
     this.detachBufferWorkScheduler = attachBufferWorkScheduler(
       bufferSession.buffer,
       this.workScheduler,
@@ -3383,43 +2855,38 @@ export class Editor {
       this.withOperation((pass) => pass.record(change, 'editor.saveCheckpoint', nowMs(), {}))
       return
     }
-    const attachment = this.transactionAttachment
     if (event.change.kind === 'reconcile') {
-      this.reconcileTrackedAnchors(event)
+      this.anchors.reconcileTrackedAnchors(event)
       this.inputSelection.acceptReconcile()
     }
     this.bufferPublication = event
-    this.transactionPublicationDepth++
-    try {
-      const pending = this.pendingBufferChangeOptions.get(event.change.textSnapshot)
-      if (event.change.kind !== 'synchronize' && event.sourceViewId !== session.view.viewId) {
-        session.view.acceptBufferSelections(markSelectionSetDirty(session.view.getSelections()))
+    this.transactions.deliverBufferChange(event, () => {
+      try {
+        const pending = this.pendingBufferChangeOptions.get(event.change.textSnapshot)
+        if (event.change.kind !== 'synchronize' && event.sourceViewId !== session.view.viewId) {
+          session.view.acceptBufferSelections(markSelectionSetDirty(session.view.getSelections()))
+        }
+        this.pendingBufferChangeOptions.delete(event.change.textSnapshot)
+        const change = {
+          ...event.change,
+          timings: pending?.change.timings ?? event.change.timings,
+          selections,
+        }
+        if (isTextSessionChange(change)) this.publishedBufferSnapshots.add(change.textSnapshot)
+        this.applyPublishedSessionChange(
+          change,
+          pending?.totalName ?? 'editor.bufferChange',
+          pending?.totalStart ?? nowMs(),
+          pending?.options ?? {},
+        )
+      } finally {
+        if (this.bufferPublication === event) this.bufferPublication = null
       }
-      this.pendingBufferChangeOptions.delete(event.change.textSnapshot)
-      const change = {
-        ...event.change,
-        timings: pending?.change.timings ?? event.change.timings,
-        selections,
-      }
-      if (isTextSessionChange(change)) this.publishedBufferSnapshots.add(change.textSnapshot)
-      this.applyPublishedSessionChange(
-        change,
-        pending?.totalName ?? 'editor.bufferChange',
-        pending?.totalStart ?? nowMs(),
-        pending?.options ?? {},
-      )
-    } finally {
-      if (this.bufferPublication === event) this.bufferPublication = null
-      const transaction = attachment?.pendingByChange.get(event)
-      if (transaction) transaction.ready = true
-      attachment?.pendingByChange.delete(event)
-      this.transactionPublicationDepth--
-      this.flushTransactions()
-    }
+    })
   }
 
   private disposeBufferSubscriptions(): void {
-    this.releaseTransactionAttachment()
+    this.transactions.detach()
     this.bufferPublication = null
     this.unsubscribeBufferChanges?.()
     this.unsubscribeLeaseChanges?.()
@@ -3777,17 +3244,17 @@ export class Editor {
     also: readonly EditorViewContributionUpdateKind[] = [],
   ): void {
     this.publishSyntaxDisplayDemand()
-    if (!this.viewContributions || this.committingPresentation) return
+    if (!this.viewContributions || this.presentation?.committing) return
     if (this.view.isProvisional) {
-      if (this.invalidateIncompatibleSnapshot()) return
-      this.commitSnapshotIfReady()
+      if (this.presentation.invalidateIncompatibleSnapshot()) return
+      this.presentation.commitSnapshotIfReady()
       return
     }
     this.viewContributions.notify(kind, change ?? null, also)
   }
 
   private requestViewUpdate(contribution: EditorViewContribution | null): void {
-    if (!this.viewContributions || this.committingPresentation) return
+    if (!this.viewContributions || this.presentation?.committing) return
     if (this.view.isProvisional) {
       this.notifyViewContributions('layout', null)
       return
@@ -3921,7 +3388,7 @@ export class Editor {
 
   private readonly handleViewportScroll = (): void => {
     this.publishSyntaxDisplayDemand()
-    if (this.committingPresentation || this.view.isProvisional) return
+    if (this.presentation?.committing || this.view.isProvisional) return
     this.reportScroll()
     this.viewContributions?.notifyViewport(this.readViewport)
   }
@@ -3963,8 +3430,8 @@ export class Editor {
     const session = editorBufferSession(this.session)
     if (
       !session ||
-      this.preparingDocument ||
-      this.committingPresentation ||
+      this.presentation.preparing ||
+      this.presentation?.committing ||
       this.view.isProvisional ||
       this.view.isRenderingAtomically ||
       this.textSnapshot !== session.buffer.getTextSnapshot()
@@ -4142,7 +3609,7 @@ export class Editor {
   }
 
   private runDocumentReplacement<T>(run: () => T): T {
-    return this.withTransactionPublication(() => {
+    return this.transactions.hold(() => {
       if (this.operationFlush.active) return this.runInOperation(run)
       return run()
     })
@@ -4915,7 +4382,7 @@ export class Editor {
 
   private applyResolvedTheme(): void {
     this.view.setTheme(this.resolvedTheme())
-    if (this.viewContributions) this.invalidateIncompatibleSnapshot()
+    if (this.viewContributions) this.presentation.invalidateIncompatibleSnapshot()
   }
 
   private resolvedTheme(): EditorTheme | null {
@@ -4927,11 +4394,6 @@ function syntaxScrollDirection(delta: number): SyntaxScrollDirection {
   if (delta > 0) return 1
   if (delta < 0) return -1
   return 0
-}
-
-function editorBufferSession(session: DocumentSession | null): EditorBufferSession | null {
-  if (!session || !('buffer' in session) || !('view' in session)) return null
-  return session as EditorBufferSession
 }
 
 /**

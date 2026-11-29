@@ -350,7 +350,10 @@ describe('exact plugin transactions on the simple API', () => {
         ),
       })
       editors.push(editor)
-      const dispatch = vi.spyOn(Reflect.get(editor, 'transactionListeners'), 'fire')
+      const dispatch = vi.spyOn(
+        Reflect.get(Reflect.get(editor, 'transactions'), 'transactionListeners'),
+        'fire',
+      )
       const started = performance.now()
       for (let index = 0; index < 10; index++) editor.edit({ from: 0, to: 0, text: 'x' })
       const elapsedMs = performance.now() - started
@@ -363,7 +366,7 @@ describe('exact plugin transactions on the simple API', () => {
         }),
       )
       expect(dispatch).not.toHaveBeenCalled()
-      expect(Reflect.get(editor, 'transactionListeners').size).toBe(0)
+      expect(Reflect.get(Reflect.get(editor, 'transactions'), 'transactionListeners').size).toBe(0)
       expect(callbacks).toBe(0)
     },
   )
