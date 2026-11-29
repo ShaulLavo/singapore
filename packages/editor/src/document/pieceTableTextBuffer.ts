@@ -64,6 +64,7 @@ import {
   type DocumentSyncPoint,
 } from './model/editChain'
 import { EditorEventSource } from '../runtime/emitter'
+import { EditorBufferChangeQueue } from './bufferChangeQueue'
 import type { EditorWorkScheduler } from '../runtime/workScheduler'
 import {
   checkoutEditorHistory,
@@ -190,8 +191,9 @@ export function subscribeDocumentTransactions(
 }
 
 export class PieceTableEditorTextBuffer implements EditorTextBuffer {
-  private readonly pendingChanges: EditorTextBufferChange[] = []
-  private publishingChanges = false
+  private readonly changeQueue = new EditorBufferChangeQueue<EditorTextBufferChange>((event) =>
+    this.changes.fire(event),
+  )
   private readonly changes = new EditorEventSource<EditorTextBufferChange>({
     action: 'editor.buffer.change_listener_failed',
   })
@@ -1559,22 +1561,20 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     }
     const deletedUnits = change.edits.reduce((sum, edit) => sum + edit.to - edit.from, 0)
     this.storageMaintenance.request(deletedUnits)
-    this.pendingChanges.push(event)
+    this.changeQueue.record(event)
     transactionSources.get(this)?.fire(event)
-    this.dispatchChanges()
+    this.changeQueue.drain()
     return change
   }
 
-  private dispatchChanges(): void {
-    if (this.publishingChanges) return
-    this.publishingChanges = true
-    try {
-      for (const event of this.pendingChanges) this.changes.fire(event)
-    } finally {
-      this.pendingChanges.length = 0
-      this.publishingChanges = false
-    }
+  public afterPendingChanges(notify: () => void): void {
+    this.changeQueue.afterPending(notify)
   }
+}
+
+export function afterPendingBufferChanges(buffer: EditorTextBuffer, notify: () => void): void {
+  if (buffer instanceof PieceTableEditorTextBuffer) buffer.afterPendingChanges(notify)
+  else notify()
 }
 
 export function pieceTableBuffer(buffer: EditorTextBuffer): PieceTableEditorTextBuffer {

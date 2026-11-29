@@ -1,10 +1,13 @@
 import {
   withDocumentSessionChangeTimings,
   type DocumentSessionChange,
+  type EditorBufferSession,
 } from '../document/model/documentSession'
+import { afterPendingBufferChanges } from '../document/pieceTableTextBuffer'
 import type { EditorViewContributionUpdateKind } from '../plugins'
 import type { TextSnapshot } from '../document/model/documentTextSnapshot'
 import { viewContributionKindForChange, type SessionChangeOptions } from './editorUtils'
+import { appendTiming } from './timing'
 import type { EditorChangeHandler, EditorState } from './types'
 import {
   editorPerformanceDiagnosticsEnabled,
@@ -123,6 +126,8 @@ export class EditorOperationFlushScope {
   private notifying = false
   private readonly notifications: (() => void)[] = []
 
+  constructor(private readonly getSession: () => EditorBufferSession | null) {}
+
   get active(): boolean {
     return this.depth > 0
   }
@@ -142,7 +147,16 @@ export class EditorOperationFlushScope {
     notify: EditorChangeHandler | undefined,
   ): void {
     if (!notify) return
-    this.notifications.push(() => notify(state, change))
+    const publish = () => this.enqueue(() => notify(state, change))
+    const session = change?.kind === 'selection' ? this.getSession() : null
+    if (!session) return publish()
+    afterPendingBufferChanges(session.buffer, () => {
+      if (this.getSession() === session) publish()
+    })
+  }
+
+  private enqueue(notify: () => void): void {
+    this.notifications.push(notify)
     if (this.notifying) return
     this.notifying = true
     try {
@@ -190,7 +204,25 @@ export function coalescedPassChange(
   if (edits.length === latest.edits.length) return latest
 
   const lastEditing = flush.changes.findLast((pending) => pending.change.edits.length > 0)
-  return { ...latest, edits, kind: lastEditing?.change.kind ?? latest.kind }
+  if (!lastEditing) return { ...latest, edits }
+  const { kind, transaction, logicalRevisionCount, logicalRevisionScope } = lastEditing.change
+  const timings =
+    lastEditing === flush.latest
+      ? latest.timings
+      : appendTiming(
+          lastEditing.change,
+          lastEditing.totalName,
+          lastEditing.totalStart,
+        ).timings.concat(latest.timings)
+  return {
+    ...latest,
+    edits,
+    kind,
+    transaction,
+    logicalRevisionCount,
+    logicalRevisionScope,
+    timings,
+  }
 }
 
 function applyCheckpointState(

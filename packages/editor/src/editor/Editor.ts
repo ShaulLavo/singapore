@@ -451,7 +451,9 @@ export class Editor {
   private tabMovesFocus: boolean
   private readonly announcer: EditorAnnouncer
   private operation: EditorOperation | null = null
-  private readonly operationFlush = new EditorOperationFlushScope()
+  private readonly operationFlush = new EditorOperationFlushScope(() =>
+    this.disposed ? null : this.getBufferSession(),
+  )
   private readonly publishedBufferSnapshots = new WeakSet<TextSnapshot>()
   private readonly pendingBufferChangeOptions = new WeakMap<
     TextSnapshot,
@@ -4231,9 +4233,7 @@ export class Editor {
       )
     }
     const passChange = coalescedPassChange(flush, finalChange)
-    const contributionChange: EditorContributionChange = flush.typing
-      ? { ...passChange, typing: true }
-      : passChange
+    const contributionChange = flush.typing ? { ...passChange, typing: true as const } : passChange
     this.publishSyntaxDisplayDemand()
     this.operationFlush.publish(this.captureState(passChange), passChange, (state) => {
       onSessionChange?.(passChange)

@@ -165,7 +165,7 @@ it('coalesces a save checkpoint with edits in the same editor operation', () => 
 
   editor.runInOperation(() => {
     session.applyText('b')
-    session.setSelection(0)
+    editor.setSelection(0)
     session.markClean()
     expect(onChange).not.toHaveBeenCalled()
   })
@@ -199,7 +199,7 @@ it('delivers each shared view selection from before buffer dispatch', () => {
       if (change.kind !== 'edit' || change.textSnapshot.length !== 5) return
       firstSession.markClean()
       firstSession.applyEdits([{ from: 5, to: 5, text: 'YY' }])
-      secondSession.setSelection(6)
+      second.setSelection(3)
     },
   })
   second.attachSession(secondSession)
@@ -213,8 +213,9 @@ it('delivers each shared view selection from before buffer dispatch', () => {
     ['edit', 5, 1],
     ['save-checkpoint', 5, 1],
     ['edit', 7, 1],
+    ['selection', 7, 3],
   ])
-  expect(second.getState().cursor.column).toBe(6)
+  expect(second.getState().cursor.column).toBe(3)
 })
 
 it('delivers an edit before a checkpoint marked by the session change callback', () => {
