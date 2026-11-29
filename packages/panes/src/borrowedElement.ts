@@ -42,7 +42,7 @@ function borrowInlineStyle(element: HTMLElement, owned: ReadonlySet<string>): ()
     for (const declaration of current) {
       if (declaration.properties.every((name) => previousByProperty.get(name) === declaration.css))
         continue
-      applyDeclaration(element.style, declaration, probe)
+      applyDeclaration(element.style, declaration)
     }
   }
 }
@@ -62,31 +62,24 @@ function restoreOriginalStyle(
   // A restrictive CSP can reject the attribute write while allowing CSSOM writes.
   for (const name of styleProperties(element.style)) element.style.removeProperty(name)
   const restore = rawWasActive ? original : originalActive
-  for (const declaration of declarations(restore, probe))
-    applyDeclaration(element.style, declaration, probe)
+  const authored = declarations(restore, probe)
+  // CSSOM writes overwrite existing priorities, so replay important declarations last.
+  authored.sort((left, right) => Number(!!left.priority) - Number(!!right.priority))
+  for (const declaration of authored) applyDeclaration(element.style, declaration)
   if (!rawWasActive) element.setAttribute('style', original)
 }
 
-function applyDeclaration(
-  style: CSSStyleDeclaration,
-  declaration: Declaration,
-  probe: CSSStyleDeclaration,
-): void {
-  const colon = declaration.css.indexOf(':')
-  if (colon < 0) return
-  probe.cssText = declaration.css
-  const name =
-    declaration.properties.length === 1
-      ? declaration.properties[0]
-      : declaration.css.slice(0, colon).trim()
-  if (!name) return
-  const value = probe.getPropertyValue(name)
-  if (value) style.setProperty(name, value, probe.getPropertyPriority(name))
+function applyDeclaration(style: CSSStyleDeclaration, declaration: Declaration): void {
+  const { name, value, priority } = declaration
+  if (value) style.setProperty(name, value, priority)
 }
 
 type Declaration = {
   readonly css: string
   readonly properties: readonly string[]
+  readonly name: string
+  readonly value: string
+  readonly priority: string
 }
 
 function isUnowned(declaration: Declaration, owned: ReadonlySet<string>): boolean {
@@ -102,10 +95,24 @@ function byProperty(items: readonly Declaration[]): Map<string, string> {
 }
 
 function declarations(text: string, probe: CSSStyleDeclaration): Declaration[] {
-  return splitDeclarations(text).map((raw) => {
+  const parsed: Declaration[] = []
+  for (const raw of splitDeclarations(text)) {
     probe.cssText = raw
-    return { css: probe.cssText, properties: styleProperties(probe) }
-  })
+    const css = probe.cssText
+    const properties = styleProperties(probe)
+    const colon = css.indexOf(':')
+    if (colon < 0) continue
+    const name = properties.length === 1 ? properties[0] : css.slice(0, colon).trim()
+    if (!name) continue
+    parsed.push({
+      css,
+      properties,
+      name,
+      value: probe.getPropertyValue(name),
+      priority: probe.getPropertyPriority(name),
+    })
+  }
+  return parsed
 }
 
 function styleProperties(style: CSSStyleDeclaration): string[] {

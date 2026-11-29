@@ -196,27 +196,33 @@ it('restores inline CSSOM styles under a policy that blocks style attributes', a
   expect(left.style.getPropertyPriority('flex-grow')).toBe('important')
 })
 
-it('restores an active shorthand with a longhand override after a CSP change', async () => {
-  const frame = await emptyFrame()
-  const doc = frame.contentDocument!
-  const host = doc.body.appendChild(doc.createElement('div'))
-  const left = host.appendChild(doc.createElement('section'))
-  const right = host.appendChild(doc.createElement('section'))
-  right.setAttribute('style', '--f: 2 3 20px; flex: var(--f); flex-basis: 40px;')
-  blockStyleAttributes(doc)
-  const frameWindow = frame.contentWindow!
-  expect(frameWindow.getComputedStyle(right).flex).toBe('2 3 40px')
-  const group = new ResizablePaneGroup(host, {
-    panes: [
-      { id: 'left', element: left },
-      { id: 'right', element: right },
-    ],
-  })
-  cleanups.push(() => group.dispose())
-  expect(frameWindow.getComputedStyle(right).flexGrow).toBe('50')
-  group.dispose()
-  expect(frameWindow.getComputedStyle(right).flex).toBe('2 3 40px')
-})
+it.each([
+  { shorthand: 'var(--f)', basis: '40px' },
+  { shorthand: 'var(--f) !important', basis: '20px' },
+])(
+  'restores active flex $shorthand with a longhand override after a CSP change',
+  async ({ shorthand, basis }) => {
+    const frame = await emptyFrame()
+    const doc = frame.contentDocument!
+    const host = doc.body.appendChild(doc.createElement('div'))
+    const left = host.appendChild(doc.createElement('section'))
+    const right = host.appendChild(doc.createElement('section'))
+    right.setAttribute('style', `--f: 2 3 20px; flex: ${shorthand}; flex-basis: 40px;`)
+    blockStyleAttributes(doc)
+    const frameWindow = frame.contentWindow!
+    expect(frameWindow.getComputedStyle(right).flex).toBe(`2 3 ${basis}`)
+    const group = new ResizablePaneGroup(host, {
+      panes: [
+        { id: 'left', element: left },
+        { id: 'right', element: right },
+      ],
+    })
+    cleanups.push(() => group.dispose())
+    expect(frameWindow.getComputedStyle(right).flexGrow).toBe('50')
+    group.dispose()
+    expect(frameWindow.getComputedStyle(right).flex).toBe(`2 3 ${basis}`)
+  },
+)
 
 it('preserves caller updates to a custom property with an escaped colon', () => {
   const { right, mount } = fixture()
