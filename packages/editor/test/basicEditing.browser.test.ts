@@ -103,6 +103,15 @@ describe.each(['default', 'edit-context'] as const)('%s editor basic editing', (
     expectSelection(instance, 1)
   })
 
+  it('moves left across the last grapheme of an odd regional indicator run split across pieces', async () => {
+    const indicator = '🇦'
+    const instance = await open(indicator.repeat(10))
+    await commands.proofType(indicator)
+    expect(instance.materializeFullText()).toBe(indicator.repeat(11))
+    await commands.proofKeyPress('ArrowLeft')
+    expectSelection(instance, 20)
+  })
+
   it.each([
     { key: 'Backspace', caret: 6 },
     { key: 'Delete', caret: 5 },

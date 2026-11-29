@@ -46,3 +46,33 @@ it('copies ordered styled fragments with trusted keys into rich and plain receiv
     plain.remove()
   }
 })
+
+it('pastes identical text copied from a non-editor control at the caret', async () => {
+  await commands.proofClipboardPermissions()
+  const host = document.createElement('div')
+  const external = document.createElement('textarea')
+  host.style.cssText = 'display:flex;width:600px;height:140px'
+  document.body.append(host, external)
+  const editor = new Editor(host)
+  try {
+    editor.setText('same\ntarget')
+    editor.setSelection(1)
+    editor.focus()
+    await commands.proofKeyPress('Control+c')
+    expect(await navigator.clipboard.readText()).toBe('same\n')
+
+    external.value = 'same\n'
+    external.focus()
+    external.select()
+    await commands.proofKeyPress('Control+c')
+
+    editor.setSelection(6)
+    editor.focus()
+    await commands.proofKeyPress('Control+v')
+    expect(editor.materializeFullText()).toBe('same\ntsame\narget')
+  } finally {
+    editor.dispose()
+    host.remove()
+    external.remove()
+  }
+})

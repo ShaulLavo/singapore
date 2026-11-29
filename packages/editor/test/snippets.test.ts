@@ -274,6 +274,15 @@ describe('snippet insertion', () => {
     expect(editor.materializeFullText()).toBe('let cafe = cafe')
   })
 
+  it('deletes a long variation sequence from a standalone editor and its snippet mirror', () => {
+    editor.setText('')
+    insertSnippet('let ${1:name} = $1')
+    type('a', '\u0301'.repeat(70), '\ufe0f')
+    editor.dispatchCommand('deleteBackward')
+
+    expect(editor.materializeFullText()).toBe('let  = ')
+  })
+
   it('writes a transformed mirror into the document', () => {
     insertSnippet('class ${1:my thing} {}\n// ${1/(.*)/${1:/pascalcase}/}')
 
