@@ -165,12 +165,13 @@ it('coalesces a save checkpoint with edits in the same editor operation', () => 
 
   editor.runInOperation(() => {
     session.applyText('b')
+    session.setSelection(0)
     session.markClean()
     expect(onChange).not.toHaveBeenCalled()
   })
 
   expect(onChange).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ isDirty: false }),
+    expect.objectContaining({ isDirty: false, cursor: { row: 0, column: 0 } }),
     expect.objectContaining({
       kind: 'edit',
       isDirty: false,
@@ -183,6 +184,37 @@ it('coalesces a save checkpoint with edits in the same editor operation', () => 
       ]),
     }),
   )
+})
+
+it('delivers each shared view selection from before buffer dispatch', () => {
+  const buffer = createEditorTextBuffer('aaaa')
+  const firstSession = createEditorBufferSession(buffer)
+  const secondSession = createEditorBufferSession(buffer)
+  secondSession.setSelection(1)
+  const first = mountEditor()
+  const onChange = vi.fn<EditorChangeHandler>()
+  const second = mountEditor(onChange)
+  first.attachSession(firstSession, {
+    onChange: (change) => {
+      if (change.kind !== 'edit' || change.textSnapshot.length !== 5) return
+      firstSession.markClean()
+      firstSession.applyEdits([{ from: 5, to: 5, text: 'YY' }])
+      secondSession.setSelection(6)
+    },
+  })
+  second.attachSession(secondSession)
+  onChange.mockClear()
+
+  firstSession.applyEdits([{ from: 4, to: 4, text: 'X' }])
+
+  expect(
+    onChange.mock.calls.map(([state, change]) => [change?.kind, state.length, state.cursor.column]),
+  ).toEqual([
+    ['edit', 5, 1],
+    ['save-checkpoint', 5, 1],
+    ['edit', 7, 1],
+  ])
+  expect(second.getState().cursor.column).toBe(6)
 })
 
 it('delivers an edit before a checkpoint marked by the session change callback', () => {

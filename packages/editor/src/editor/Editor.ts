@@ -103,7 +103,7 @@ import {
   type EditorOperationFlush,
 } from './operation'
 import { CursorHistory, sameCursorSelections, type CursorHistoryEntry } from './cursorHistory'
-import { saveCheckpointChangeForView } from '../document/viewSession'
+import { publishedSelectionForView } from '../document/viewSession'
 import {
   EditorDisplayProjectionRegistry,
   FULL_DISPLAY_PROJECTION_INVALIDATION,
@@ -3377,8 +3377,9 @@ export class Editor {
 
   private handleBufferChange(session: EditorBufferSession, event: EditorTextBufferChange): void {
     if (this.session !== session) return
+    const selections = publishedSelectionForView(event.change, session.view)
     if (event.change.kind === 'save-checkpoint') {
-      const change = saveCheckpointChangeForView(event.change, session.view)
+      const change = { ...event.change, selections }
       this.withOperation((pass) => pass.record(change, 'editor.saveCheckpoint', nowMs(), {}))
       return
     }
@@ -3398,7 +3399,7 @@ export class Editor {
       const change = {
         ...event.change,
         timings: pending?.change.timings ?? event.change.timings,
-        selections: session.view.getSelections(),
+        selections,
       }
       if (isTextSessionChange(change)) this.publishedBufferSnapshots.add(change.textSnapshot)
       this.applyPublishedSessionChange(

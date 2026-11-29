@@ -185,12 +185,20 @@ export function coalescedPassChange(
 ): DocumentSessionChange {
   const last = flush.changes.at(-1)?.change
   const latest =
-    last?.kind === 'save-checkpoint' ? { ...finalChange, isDirty: last.isDirty } : finalChange
+    last?.kind === 'save-checkpoint' ? applyCheckpointState(finalChange, last) : finalChange
   const edits = flush.changes.flatMap((pending) => pending.change.edits)
   if (edits.length === latest.edits.length) return latest
 
   const lastEditing = flush.changes.findLast((pending) => pending.change.edits.length > 0)
   return { ...latest, edits, kind: lastEditing?.change.kind ?? latest.kind }
+}
+
+function applyCheckpointState(
+  change: DocumentSessionChange,
+  checkpoint: DocumentSessionChange,
+): DocumentSessionChange {
+  const { snapshot, textSnapshot, selections, canUndo, canRedo, isDirty } = checkpoint
+  return { ...change, snapshot, textSnapshot, selections, canUndo, canRedo, isDirty }
 }
 
 export function isTextSessionChange(change: DocumentSessionChange): boolean {

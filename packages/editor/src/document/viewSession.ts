@@ -30,7 +30,7 @@ import { appendTiming, createDocumentSessionChange, nowMs } from './sessionChang
 
 const bufferViews = new WeakMap<EditorTextBuffer, Set<WeakRef<EditorViewSession>>>()
 const registeredBufferViews = new WeakSet<EditorViewSession>()
-const checkpointViews = new WeakMap<
+const publishedViewSelections = new WeakMap<
   DocumentSessionChange,
   WeakMap<EditorViewSession, SelectionSet<PieceTableAnchor>>
 >()
@@ -365,22 +365,20 @@ export function mapViewSelections(
   }
 }
 
-export function captureCheckpointViews(
+export function capturePublishedViewSelections(
   buffer: EditorTextBuffer,
   change: DocumentSessionChange,
-): DocumentSessionChange {
+): void {
   const selections = new WeakMap<EditorViewSession, SelectionSet<PieceTableAnchor>>()
   for (const view of liveBufferViews(buffer)) selections.set(view, view.getSelections())
-  checkpointViews.set(change, selections)
-  return change
+  publishedViewSelections.set(change, selections)
 }
 
-export function saveCheckpointChangeForView(
+export function publishedSelectionForView(
   change: DocumentSessionChange,
   view: EditorViewSession,
-): DocumentSessionChange {
-  const selections = checkpointViews.get(change)?.get(view) ?? view.getSelections()
-  return { ...change, selections }
+): SelectionSet<PieceTableAnchor> {
+  return publishedViewSelections.get(change)?.get(view) ?? view.getSelections()
 }
 
 function* liveBufferViews(buffer: EditorTextBuffer): Generator<EditorViewSession> {
