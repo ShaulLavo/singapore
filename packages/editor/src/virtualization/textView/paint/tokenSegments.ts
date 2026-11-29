@@ -84,7 +84,7 @@ export function appendTokenSegmentsForMountedRow(
   row: MountedVirtualizedTextRow,
   stats: TokenSegmentBuildStats | null,
 ): void {
-  if (row.kind !== 'text') return
+  if (row.source !== 'document') return
 
   for (const chunk of row.chunks) {
     appendTokenSegmentsForChunk(view, segmentsByRow, row, chunk, stats)

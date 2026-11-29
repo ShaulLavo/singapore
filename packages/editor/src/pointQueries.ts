@@ -5,6 +5,7 @@ export type EditorPointHit = {
   readonly bufferRow: number
   readonly displayRow: number
   readonly source: DisplayTextRowSource
+  readonly injectedTextRowId?: string
   readonly region: 'text' | 'gutter' | 'trailing'
   readonly offset: number | null
 }

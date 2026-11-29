@@ -1735,6 +1735,11 @@ export class Editor {
     }
   }
 
+  /** Applies a projection's document and presentation changes in one render. */
+  runInPresentationUpdate<T>(update: () => T): T {
+    return this.runInOperation(() => this.view.runAtomicRender(update))
+  }
+
   private readonly transactionListeners = new EditorEventSource<EditorTextTransaction>({
     action: 'editor.transaction_listener_failed',
   })
