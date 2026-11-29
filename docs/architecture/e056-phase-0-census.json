@@ -6,39 +6,59 @@
     "entries": [
       {
         "entry": "@singapore-editor/collab",
+        "owners": ["document"],
         "files": 22,
         "uses": {
           "config or markup reference": 4,
           "import": 15,
           "type import": 7
+        },
+        "callerOwnership": {
+          "document": 7,
+          "tooling": 19
         }
       },
       {
         "entry": "@singapore-editor/collaboration",
+        "owners": ["document", "execution", "rendering"],
         "files": 4,
         "uses": {
           "config or markup reference": 2,
           "import": 1,
           "reference": 1
+        },
+        "callerOwnership": {
+          "document / execution / rendering": 1,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/collaboration/style.css",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "side-effect import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/collaboration/transports",
+        "owners": ["execution"],
         "files": 2,
         "uses": {
           "import": 1,
           "reference": 1
+        },
+        "callerOwnership": {
+          "execution": 1,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 66,
         "uses": {
           "config or markup reference": 42,
@@ -46,26 +66,39 @@
           "import": 15,
           "reference": 26,
           "type import": 6
+        },
+        "callerOwnership": {
+          "document / behavior / rendering / execution": 16,
+          "tooling": 75
         }
       },
       {
         "entry": "@singapore-editor/core/blocked",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core/debug",
+        "owners": ["tooling"],
         "files": 5,
         "uses": {
           "config or markup reference": 1,
           "dynamic import": 1,
           "import": 3
+        },
+        "callerOwnership": {
+          "tooling": 5
         }
       },
       {
         "entry": "@singapore-editor/core/document",
+        "owners": ["document"],
         "files": 158,
         "uses": {
           "config or markup reference": 1,
@@ -74,10 +107,15 @@
           "import": 115,
           "reference": 2,
           "type import": 50
+        },
+        "callerOwnership": {
+          "document": 63,
+          "tooling": 113
         }
       },
       {
         "entry": "@singapore-editor/core/editor",
+        "owners": ["application", "rendering", "behavior"],
         "files": 138,
         "uses": {
           "config or markup reference": 1,
@@ -85,27 +123,41 @@
           "import": 105,
           "reference": 2,
           "type import": 35
+        },
+        "callerOwnership": {
+          "application / rendering / behavior": 41,
+          "tooling": 104
         }
       },
       {
         "entry": "@singapore-editor/core/extensions",
+        "owners": ["behavior", "rendering", "execution"],
         "files": 147,
         "uses": {
           "config or markup reference": 1,
           "import": 37,
           "reference": 2,
           "type import": 129
+        },
+        "callerOwnership": {
+          "behavior / rendering / execution": 100,
+          "tooling": 69
         }
       },
       {
         "entry": "@singapore-editor/core/internal",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core/internal/document-worker",
+        "owners": ["execution", "document"],
         "files": 50,
         "uses": {
           "config or markup reference": 1,
@@ -113,225 +165,351 @@
           "import": 35,
           "reference": 1,
           "type import": 15
+        },
+        "callerOwnership": {
+          "execution / document": 21,
+          "tooling": 32
         }
       },
       {
         "entry": "@singapore-editor/core/keymap",
+        "owners": ["behavior"],
         "files": 9,
         "uses": {
           "import": 7,
           "type import": 2
+        },
+        "callerOwnership": {
+          "behavior": 3,
+          "tooling": 6
         }
       },
       {
         "entry": "@singapore-editor/core/logging",
+        "owners": ["tooling"],
         "files": 2,
         "uses": {
           "config or markup reference": 1,
           "reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/core/logging/evlog",
+        "owners": ["tooling"],
         "files": 20,
         "uses": {
           "config or markup reference": 1,
           "import": 18,
           "reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 21
         }
       },
       {
         "entry": "@singapore-editor/core/paint",
+        "owners": ["rendering"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "rendering": 1,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core/rendering",
+        "owners": ["rendering"],
         "files": 54,
         "uses": {
           "config or markup reference": 1,
           "import": 22,
           "re-export": 1,
           "type import": 33
+        },
+        "callerOwnership": {
+          "rendering": 36,
+          "tooling": 21
         }
       },
       {
         "entry": "@singapore-editor/core/runtime-session-id",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "reference": 1
+        },
+        "callerOwnership": {
+          "document / behavior / rendering / execution": 1
         }
       },
       {
         "entry": "@singapore-editor/core/secondary-views",
+        "owners": ["rendering"],
         "files": 7,
         "uses": {
           "config or markup reference": 1,
           "import": 6
+        },
+        "callerOwnership": {
+          "rendering": 4,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/core/selection-copy-install",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "reference": 1
+        },
+        "callerOwnership": {
+          "document / behavior / rendering / execution": 1
         }
       },
       {
         "entry": "@singapore-editor/core/selection-copy-source",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "reference": 1
+        },
+        "callerOwnership": {
+          "document / behavior / rendering / execution": 1
         }
       },
       {
         "entry": "@singapore-editor/core/server",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/core/style.css",
+        "owners": ["rendering"],
         "files": 30,
         "uses": {
           "reference": 2,
           "side-effect import": 29
+        },
+        "callerOwnership": {
+          "rendering": 13,
+          "tooling": 18
         }
       },
       {
         "entry": "@singapore-editor/core/syntax",
+        "owners": ["execution", "rendering"],
         "files": 86,
         "uses": {
           "config or markup reference": 1,
           "import": 57,
           "reference": 1,
           "type import": 32
+        },
+        "callerOwnership": {
+          "execution / rendering": 31,
+          "tooling": 60
         }
       },
       {
         "entry": "@singapore-editor/core/testing",
+        "owners": ["tooling"],
         "files": 41,
         "uses": {
           "config or markup reference": 1,
           "import": 51
+        },
+        "callerOwnership": {
+          "tooling": 52
         }
       },
       {
         "entry": "@singapore-editor/core/work-scheduler-scope-id",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 3,
         "uses": {
           "reference": 3
+        },
+        "callerOwnership": {
+          "document / behavior / rendering / execution": 3
         }
       },
       {
         "entry": "@singapore-editor/diff",
+        "owners": ["behavior", "rendering"],
         "files": 18,
         "uses": {
           "config or markup reference": 4,
           "dynamic import": 1,
           "import": 11,
           "type import": 2
+        },
+        "callerOwnership": {
+          "behavior / rendering": 5,
+          "tooling": 13
         }
       },
       {
         "entry": "@singapore-editor/diff/style.css",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "side-effect import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/example-app",
+        "owners": ["application"],
         "files": 2,
         "uses": {
           "config or markup reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/file-animation",
+        "owners": ["rendering"],
         "files": 4,
         "uses": {
           "config or markup reference": 3,
           "import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/file-animation/style.css",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "side-effect import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/find",
+        "owners": ["behavior", "rendering", "execution"],
         "files": 16,
         "uses": {
           "config or markup reference": 6,
           "import": 10
+        },
+        "callerOwnership": {
+          "behavior / rendering / execution": 8,
+          "tooling": 8
         }
       },
       {
         "entry": "@singapore-editor/find/style.css",
+        "owners": ["rendering"],
         "files": 4,
         "uses": {
           "side-effect import": 4
+        },
+        "callerOwnership": {
+          "rendering": 4
         }
       },
       {
         "entry": "@singapore-editor/gutters",
+        "owners": ["rendering"],
         "files": 11,
         "uses": {
           "config or markup reference": 4,
           "import": 6,
           "type import": 1
+        },
+        "callerOwnership": {
+          "rendering": 6,
+          "tooling": 5
         }
       },
       {
         "entry": "@singapore-editor/gutters/fold-gutter",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/gutters/line-gutter",
+        "owners": ["rendering"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "rendering": 1,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/gutters/style.css",
+        "owners": ["rendering"],
         "files": 2,
         "uses": {
           "side-effect import": 2
+        },
+        "callerOwnership": {
+          "rendering": 1,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/highlighting",
+        "owners": ["execution", "rendering"],
         "files": 7,
         "uses": {
           "config or markup reference": 2,
           "embedded reference": 1,
           "import": 3,
           "reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 7
         }
       },
       {
         "entry": "@singapore-editor/lsp",
+        "owners": ["execution"],
         "files": 72,
         "uses": {
           "config or markup reference": 5,
           "import": 35,
           "reference": 2,
           "type import": 34
+        },
+        "callerOwnership": {
+          "execution": 36,
+          "tooling": 40
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 13,
         "uses": {
           "config or markup reference": 4,
@@ -340,234 +518,367 @@
           "reference": 1,
           "type import": 3,
           "type re-export": 1
+        },
+        "callerOwnership": {
+          "document / behavior / rendering / execution": 4,
+          "tooling": 11
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/completion",
+        "owners": ["behavior"],
         "files": 1,
         "uses": {
           "type import": 1
+        },
+        "callerOwnership": {
+          "behavior": 1
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/diagnostics",
+        "owners": ["execution"],
         "files": 1,
         "uses": {
           "re-export": 1
+        },
+        "callerOwnership": {
+          "execution": 1
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/document-sync-controller",
+        "owners": ["document"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/paths",
+        "owners": ["application"],
         "files": 1,
         "uses": {
           "re-export": 1
+        },
+        "callerOwnership": {
+          "application": 1
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/workspace-edit",
+        "owners": ["document"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/lsp/positions",
+        "owners": ["document"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "document": 1
         }
       },
       {
         "entry": "@singapore-editor/lsp/types",
+        "owners": ["execution"],
         "files": 1,
         "uses": {
           "type import": 1
+        },
+        "callerOwnership": {
+          "execution": 1
         }
       },
       {
         "entry": "@singapore-editor/markdown",
+        "owners": ["behavior", "rendering"],
         "files": 6,
         "uses": {
           "config or markup reference": 3,
           "import": 3
+        },
+        "callerOwnership": {
+          "behavior / rendering": 2,
+          "tooling": 4
         }
       },
       {
         "entry": "@singapore-editor/markdown/style.css",
+        "owners": ["rendering"],
         "files": 2,
         "uses": {
           "side-effect import": 2
+        },
+        "callerOwnership": {
+          "rendering": 2
         }
       },
       {
         "entry": "@singapore-editor/minimap",
+        "owners": ["rendering", "execution"],
         "files": 9,
         "uses": {
           "config or markup reference": 4,
           "import": 5
+        },
+        "callerOwnership": {
+          "rendering / execution": 5,
+          "tooling": 4
         }
       },
       {
         "entry": "@singapore-editor/minimap/style.css",
+        "owners": ["rendering"],
         "files": 2,
         "uses": {
           "side-effect import": 2
+        },
+        "callerOwnership": {
+          "rendering": 2
         }
       },
       {
         "entry": "@singapore-editor/other",
+        "owners": ["unresolved"],
         "files": 1,
         "uses": {
           "reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/paged",
+        "owners": ["document", "execution"],
         "files": 7,
         "uses": {
           "config or markup reference": 3,
           "import": 3,
           "type import": 2
+        },
+        "callerOwnership": {
+          "document / execution": 5,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/panes",
+        "owners": ["behavior", "rendering"],
         "files": 2,
         "uses": {
           "config or markup reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui",
+        "owners": ["behavior", "rendering"],
         "files": 11,
         "uses": {
           "config or markup reference": 6,
           "import": 5
+        },
+        "callerOwnership": {
+          "tooling": 11
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui/anchored-surface",
+        "owners": ["behavior", "rendering"],
         "files": 5,
         "uses": {
           "import": 5
+        },
+        "callerOwnership": {
+          "behavior / rendering": 5
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui/hover-participant",
+        "owners": ["behavior", "rendering"],
         "files": 3,
         "uses": {
           "import": 2,
           "type import": 1
+        },
+        "callerOwnership": {
+          "behavior / rendering": 3
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui/hover-registry",
+        "owners": ["behavior", "rendering"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "behavior / rendering": 1,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui/offset-range",
+        "owners": ["behavior"],
         "files": 6,
         "uses": {
           "import": 2,
           "type import": 4
+        },
+        "callerOwnership": {
+          "behavior": 6
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui/tooltip",
+        "owners": ["behavior", "rendering"],
         "files": 4,
         "uses": {
           "import": 1,
           "type import": 3
+        },
+        "callerOwnership": {
+          "behavior / rendering": 4
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui/touch-selection-plugin",
+        "owners": ["behavior", "rendering"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "behavior / rendering": 2
         }
       },
       {
         "entry": "@singapore-editor/react",
+        "owners": ["application"],
         "files": 3,
         "uses": {
           "config or markup reference": 2,
           "import": 1
+        },
+        "callerOwnership": {
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/react/controller-private",
+        "owners": ["application"],
         "files": 1,
         "uses": {
           "reference": 1
+        },
+        "callerOwnership": {
+          "application": 1
         }
       },
       {
         "entry": "@singapore-editor/scope-lines",
+        "owners": ["rendering"],
         "files": 9,
         "uses": {
           "config or markup reference": 5,
           "import": 4
+        },
+        "callerOwnership": {
+          "rendering": 3,
+          "tooling": 6
         }
       },
       {
         "entry": "@singapore-editor/scope-lines/style.css",
+        "owners": ["rendering"],
         "files": 2,
         "uses": {
           "side-effect import": 2
+        },
+        "callerOwnership": {
+          "rendering": 2
         }
       },
       {
         "entry": "@singapore-editor/shiki",
+        "owners": ["execution", "rendering"],
         "files": 10,
         "uses": {
           "config or markup reference": 4,
           "embedded reference": 1,
           "import": 5
+        },
+        "callerOwnership": {
+          "execution / rendering": 3,
+          "tooling": 7
         }
       },
       {
         "entry": "@singapore-editor/shiki/default-worker-owner",
+        "owners": ["execution", "rendering"],
         "files": 2,
         "uses": {
           "reference": 2
+        },
+        "callerOwnership": {
+          "execution / rendering": 1,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/solid",
+        "owners": ["application"],
         "files": 3,
         "uses": {
           "config or markup reference": 2,
           "import": 1
+        },
+        "callerOwnership": {
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/spellcheck",
+        "owners": ["behavior", "rendering", "execution"],
         "files": 4,
         "uses": {
           "config or markup reference": 3,
           "import": 1
+        },
+        "callerOwnership": {
+          "behavior / rendering / execution": 1,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/stress",
+        "owners": ["tooling"],
         "files": 2,
         "uses": {
           "config or markup reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/textbuffer",
+        "owners": ["document"],
         "files": 137,
         "uses": {
           "config or markup reference": 50,
@@ -578,10 +889,15 @@
           "reference": 2,
           "type import": 19,
           "type re-export": 2
+        },
+        "callerOwnership": {
+          "document": 61,
+          "tooling": 118
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/debug",
+        "owners": ["tooling"],
         "files": 7,
         "uses": {
           "config or markup reference": 13,
@@ -589,134 +905,211 @@
           "re-export": 3,
           "reference": 1,
           "type re-export": 2
+        },
+        "callerOwnership": {
+          "tooling": 23
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/diagnostics",
+        "owners": ["tooling"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/buffers",
+        "owners": ["document"],
         "files": 13,
         "uses": {
           "config or markup reference": 1,
           "embedded reference": 1,
           "import": 10,
           "re-export": 1
+        },
+        "callerOwnership": {
+          "document": 3,
+          "tooling": 9,
+          "unresolved": 1
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/compaction",
+        "owners": ["document"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "document": 1
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/edits",
+        "owners": ["document"],
         "files": 1,
         "uses": {
           "import type": 1,
           "reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/internalTypes",
+        "owners": ["document"],
         "files": 1,
         "uses": {
           "type import": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/lineEndings",
+        "owners": ["document"],
         "files": 2,
         "uses": {
           "config or markup reference": 3,
           "re-export": 1,
           "type re-export": 1
+        },
+        "callerOwnership": {
+          "document": 2,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/node",
+        "owners": ["document"],
         "files": 5,
         "uses": {
           "import": 5
+        },
+        "callerOwnership": {
+          "document": 1,
+          "tooling": 4
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/orders",
+        "owners": ["document"],
         "files": 3,
         "uses": {
           "import": 3
+        },
+        "callerOwnership": {
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/pieceTableTypes",
+        "owners": ["document"],
         "files": 6,
         "uses": {
           "type import": 6
+        },
+        "callerOwnership": {
+          "tooling": 6
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/positions",
+        "owners": ["document"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "document": 1,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/reads",
+        "owners": ["document"],
         "files": 5,
         "uses": {
           "import": 4,
           "import type": 1,
           "reference": 1
+        },
+        "callerOwnership": {
+          "document": 3,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/reclamation",
+        "owners": ["document"],
         "files": 6,
         "uses": {
           "config or markup reference": 1,
           "dynamic import": 1,
           "import": 3,
           "re-export": 1
+        },
+        "callerOwnership": {
+          "document": 2,
+          "tooling": 4
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/reverseIndex",
+        "owners": ["document"],
         "files": 5,
         "uses": {
           "import": 5
+        },
+        "callerOwnership": {
+          "tooling": 5
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/snapshot",
+        "owners": ["document"],
         "files": 4,
         "uses": {
           "import": 4
+        },
+        "callerOwnership": {
+          "tooling": 4
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/textPages",
+        "owners": ["document"],
         "files": 3,
         "uses": {
           "import": 2,
           "type import": 1
+        },
+        "callerOwnership": {
+          "document": 2,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/textbuffer/internal/tree",
+        "owners": ["document"],
         "files": 5,
         "uses": {
           "import": 5
+        },
+        "callerOwnership": {
+          "document": 1,
+          "tooling": 4
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter",
+        "owners": ["execution", "behavior"],
         "files": 108,
         "uses": {
           "config or markup reference": 16,
@@ -724,126 +1117,205 @@
           "import": 19,
           "reference": 1,
           "type import": 73
+        },
+        "callerOwnership": {
+          "execution / behavior": 83,
+          "tooling": 27
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages",
+        "owners": ["execution"],
         "files": 16,
         "uses": {
           "config or markup reference": 14,
           "reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 16
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/catalog",
+        "owners": ["execution"],
         "files": 13,
         "uses": {
           "embedded reference": 1,
           "import": 12
+        },
+        "callerOwnership": {
+          "execution": 8,
+          "tooling": 5
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/css",
+        "owners": ["execution"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "execution": 1
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/html",
+        "owners": ["execution"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "execution": 1,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/javascript",
+        "owners": ["execution"],
         "files": 4,
         "uses": {
           "embedded reference": 1,
           "import": 3
+        },
+        "callerOwnership": {
+          "execution": 1,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/json",
+        "owners": ["execution"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "execution": 1,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/markdown",
+        "owners": ["execution"],
         "files": 3,
         "uses": {
           "import": 3
+        },
+        "callerOwnership": {
+          "execution": 1,
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/metadata",
+        "owners": ["tooling"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/tsx",
+        "owners": ["execution"],
         "files": 3,
         "uses": {
           "import": 3
+        },
+        "callerOwnership": {
+          "execution": 1,
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/typescript",
+        "owners": ["execution"],
         "files": 8,
         "uses": {
           "embedded reference": 1,
           "import": 7
+        },
+        "callerOwnership": {
+          "execution": 5,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter/default-provider",
+        "owners": ["execution", "behavior"],
         "files": 3,
         "uses": {
           "reference": 11
+        },
+        "callerOwnership": {
+          "execution / behavior": 1,
+          "tooling": 10
         }
       },
       {
         "entry": "@singapore-editor/typescript-lsp",
+        "owners": ["execution"],
         "files": 10,
         "uses": {
           "config or markup reference": 3,
           "import": 5,
           "reference": 1,
           "type import": 1
+        },
+        "callerOwnership": {
+          "execution": 6,
+          "tooling": 4
         }
       },
       {
         "entry": "`@singapore-editor/core${subpath === '.' ? '' : subpath.slice(1)}`",
+        "owners": ["unresolved"],
         "files": 2,
         "uses": {
           "computed reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 1,
+          "unresolved": 1
         }
       },
       {
         "entry": "`@singapore-editor/core/${example.imported}`",
+        "owners": ["unresolved"],
         "files": 1,
         "uses": {
           "computed reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "`@singapore-editor/core/feature${suffix}`",
+        "owners": ["unresolved"],
         "files": 1,
         "uses": {
           "computed reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "singapore",
+        "owners": ["unresolved"],
         "files": 59,
         "uses": {
           "config or markup reference": 82,
           "reference": 43
+        },
+        "callerOwnership": {
+          "tooling": 124,
+          "unresolved": 1
         }
       }
     ]
@@ -855,177 +1327,275 @@
     "entries": [
       {
         "entry": "@singapore-editor/core",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 7,
         "uses": {
           "config or markup reference": 6,
           "reference": 5
+        },
+        "callerOwnership": {
+          "tooling": 11
         }
       },
       {
         "entry": "@singapore-editor/core/document",
+        "owners": ["document"],
         "files": 4,
         "uses": {
           "import": 4
+        },
+        "callerOwnership": {
+          "document": 2,
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/core/editor",
+        "owners": ["application", "rendering", "behavior"],
         "files": 8,
         "uses": {
           "import": 1,
           "reference": 1,
           "type import": 6
+        },
+        "callerOwnership": {
+          "application / rendering / behavior": 6,
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/core/extensions",
+        "owners": ["behavior", "rendering", "execution"],
         "files": 10,
         "uses": {
           "type import": 10
+        },
+        "callerOwnership": {
+          "behavior / rendering / execution": 8,
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/core/rendering",
+        "owners": ["rendering"],
         "files": 5,
         "uses": {
           "type import": 5
+        },
+        "callerOwnership": {
+          "rendering": 5
         }
       },
       {
         "entry": "@singapore-editor/core/syntax",
+        "owners": ["execution", "rendering"],
         "files": 2,
         "uses": {
           "type import": 2
+        },
+        "callerOwnership": {
+          "execution / rendering": 2
         }
       },
       {
         "entry": "@singapore-editor/diff",
+        "owners": ["behavior", "rendering"],
         "files": 5,
         "uses": {
           "config or markup reference": 5,
           "import": 1,
           "reference": 2
+        },
+        "callerOwnership": {
+          "behavior / rendering": 1,
+          "tooling": 7
         }
       },
       {
         "entry": "@singapore-editor/find",
+        "owners": ["behavior", "rendering", "execution"],
         "files": 6,
         "uses": {
           "config or markup reference": 6,
           "import": 1,
           "reference": 2
+        },
+        "callerOwnership": {
+          "behavior / rendering / execution": 1,
+          "tooling": 8
         }
       },
       {
         "entry": "@singapore-editor/gutters",
+        "owners": ["rendering"],
         "files": 5,
         "uses": {
           "config or markup reference": 6,
           "reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 8
         }
       },
       {
         "entry": "@singapore-editor/gutters/fold-gutter",
+        "owners": ["rendering"],
         "files": 2,
         "uses": {
           "import": 1,
           "type import": 1
+        },
+        "callerOwnership": {
+          "rendering": 2
         }
       },
       {
         "entry": "@singapore-editor/gutters/line-gutter",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/highlighting",
+        "owners": ["execution", "rendering"],
         "files": 10,
         "uses": {
           "config or markup reference": 6,
           "import": 2,
           "reference": 2,
           "type import": 3
+        },
+        "callerOwnership": {
+          "execution / rendering": 5,
+          "tooling": 8
         }
       },
       {
         "entry": "@singapore-editor/lsp",
+        "owners": ["execution"],
         "files": 6,
         "uses": {
           "config or markup reference": 5,
           "reference": 1,
           "type import": 2
+        },
+        "callerOwnership": {
+          "execution": 2,
+          "tooling": 6
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 5,
         "uses": {
           "config or markup reference": 5,
           "import": 1,
           "reference": 2
+        },
+        "callerOwnership": {
+          "document / behavior / rendering / execution": 1,
+          "tooling": 7
         }
       },
       {
         "entry": "@singapore-editor/markdown",
+        "owners": ["behavior", "rendering"],
         "files": 6,
         "uses": {
           "config or markup reference": 6,
           "import": 1,
           "reference": 3
+        },
+        "callerOwnership": {
+          "behavior / rendering": 1,
+          "tooling": 9
         }
       },
       {
         "entry": "@singapore-editor/minimap",
+        "owners": ["rendering", "execution"],
         "files": 2,
         "uses": {
           "config or markup reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui",
+        "owners": ["behavior", "rendering"],
         "files": 5,
         "uses": {
           "config or markup reference": 6,
           "reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 8
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui/touch-selection-plugin",
+        "owners": ["behavior", "rendering"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "behavior / rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/react",
+        "owners": ["application"],
         "files": 11,
         "uses": {
           "config or markup reference": 6,
           "import": 3,
           "reference": 5
+        },
+        "callerOwnership": {
+          "application": 3,
+          "tooling": 11
         }
       },
       {
         "entry": "@singapore-editor/scope-lines",
+        "owners": ["rendering"],
         "files": 2,
         "uses": {
           "config or markup reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter",
+        "owners": ["execution", "behavior"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages",
+        "owners": ["execution"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       }
     ]
@@ -1037,104 +1607,163 @@
     "entries": [
       {
         "entry": "@singapore-editor/core",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 2,
         "uses": {
           "config or markup reference": 1,
           "reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/core/document",
+        "owners": ["document"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "document": 1
         }
       },
       {
         "entry": "@singapore-editor/core/editor",
+        "owners": ["application", "rendering", "behavior"],
         "files": 3,
         "uses": {
           "type import": 3
+        },
+        "callerOwnership": {
+          "application / rendering / behavior": 3
         }
       },
       {
         "entry": "@singapore-editor/core/extensions",
+        "owners": ["behavior", "rendering", "execution"],
         "files": 3,
         "uses": {
           "import": 1,
           "type import": 2
+        },
+        "callerOwnership": {
+          "behavior / rendering / execution": 2,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core/style.css",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "side-effect import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/find",
+        "owners": ["behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/find/style.css",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "side-effect import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/gutters",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/highlighting",
+        "owners": ["execution", "rendering"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/lsp",
+        "owners": ["execution"],
         "files": 2,
         "uses": {
           "config or markup reference": 1,
           "import": 1
+        },
+        "callerOwnership": {
+          "execution": 1,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 3,
         "uses": {
           "config or markup reference": 1,
           "import": 2
+        },
+        "callerOwnership": {
+          "document / behavior / rendering / execution": 2,
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui",
+        "owners": ["behavior", "rendering"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/react",
+        "owners": ["application"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "singapore",
+        "owners": ["unresolved"],
         "files": 2,
         "uses": {
           "reference": 2
+        },
+        "callerOwnership": {
+          "unresolved": 2
         }
       }
     ]
@@ -1146,28 +1775,42 @@
     "entries": [
       {
         "entry": "@singapore-editor/collab",
+        "owners": ["document"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/collaboration",
+        "owners": ["document", "execution", "rendering"],
         "files": 3,
         "uses": {
           "config or markup reference": 3,
           "type import": 1
+        },
+        "callerOwnership": {
+          "document / execution / rendering": 1,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/collaboration/transports",
+        "owners": ["execution"],
         "files": 1,
         "uses": {
           "type import": 1
+        },
+        "callerOwnership": {
+          "execution": 1
         }
       },
       {
         "entry": "@singapore-editor/core",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 25,
         "uses": {
           "config or markup reference": 7,
@@ -1175,117 +1818,183 @@
           "re-export": 1,
           "reference": 15,
           "type import": 4
+        },
+        "callerOwnership": {
+          "document / behavior / rendering / execution": 3,
+          "tooling": 32
         }
       },
       {
         "entry": "@singapore-editor/core/dist/documentSession.js",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "embedded reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core/document",
+        "owners": ["document"],
         "files": 135,
         "uses": {
           "embedded reference": 1,
           "import": 91,
           "reference": 2,
           "type import": 44
+        },
+        "callerOwnership": {
+          "document": 54,
+          "tooling": 84
         }
       },
       {
         "entry": "@singapore-editor/core/editor",
+        "owners": ["application", "rendering", "behavior"],
         "files": 71,
         "uses": {
           "import": 32,
           "type import": 42
+        },
+        "callerOwnership": {
+          "application / rendering / behavior": 39,
+          "tooling": 35
         }
       },
       {
         "entry": "@singapore-editor/core/extensions",
+        "owners": ["behavior", "rendering", "execution"],
         "files": 35,
         "uses": {
           "type import": 35
+        },
+        "callerOwnership": {
+          "behavior / rendering / execution": 24,
+          "tooling": 11
         }
       },
       {
         "entry": "@singapore-editor/core/internal/document-worker",
+        "owners": ["execution", "document"],
         "files": 7,
         "uses": {
           "embedded reference": 2,
           "import": 1,
           "reference": 4,
           "type import": 1
+        },
+        "callerOwnership": {
+          "tooling": 8
         }
       },
       {
         "entry": "@singapore-editor/core/keymap",
+        "owners": ["behavior"],
         "files": 3,
         "uses": {
           "import": 3
+        },
+        "callerOwnership": {
+          "behavior": 3
         }
       },
       {
         "entry": "@singapore-editor/core/logging",
+        "owners": ["tooling"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/core/paint",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core/rendering",
+        "owners": ["rendering"],
         "files": 20,
         "uses": {
           "import": 3,
           "type import": 17
+        },
+        "callerOwnership": {
+          "rendering": 17,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/core/secondary-views",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core/server",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core/src/documentSession",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "embedded reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core/src/index.ts",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 1,
         "uses": {
           "reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/core/syntax",
+        "owners": ["execution", "rendering"],
         "files": 20,
         "uses": {
           "import": 11,
           "type import": 9
+        },
+        "callerOwnership": {
+          "execution / rendering": 10,
+          "tooling": 10
         }
       },
       {
         "entry": "@singapore-editor/diff",
+        "owners": ["behavior", "rendering"],
         "files": 50,
         "uses": {
           "config or markup reference": 5,
@@ -1293,49 +2002,76 @@
           "import type": 1,
           "reference": 1,
           "type import": 12
+        },
+        "callerOwnership": {
+          "behavior / rendering": 26,
+          "tooling": 28
         }
       },
       {
         "entry": "@singapore-editor/file-animation",
+        "owners": ["rendering"],
         "files": 6,
         "uses": {
           "config or markup reference": 3,
           "import": 2,
           "type import": 2
+        },
+        "callerOwnership": {
+          "rendering": 4,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/find",
+        "owners": ["behavior", "rendering", "execution"],
         "files": 4,
         "uses": {
           "config or markup reference": 3,
           "import": 2
+        },
+        "callerOwnership": {
+          "behavior / rendering / execution": 1,
+          "tooling": 4
         }
       },
       {
         "entry": "@singapore-editor/gutters",
+        "owners": ["rendering"],
         "files": 2,
         "uses": {
           "config or markup reference": 3
+        },
+        "callerOwnership": {
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/gutters/fold-gutter",
+        "owners": ["rendering"],
         "files": 2,
         "uses": {
           "import": 1,
           "type import": 1
+        },
+        "callerOwnership": {
+          "rendering": 2
         }
       },
       {
         "entry": "@singapore-editor/gutters/line-gutter",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/highlighting",
+        "owners": ["execution", "rendering"],
         "files": 32,
         "uses": {
           "config or markup reference": 5,
@@ -1343,192 +2079,304 @@
           "import": 10,
           "reference": 5,
           "type import": 16
+        },
+        "callerOwnership": {
+          "execution / rendering": 21,
+          "tooling": 16
         }
       },
       {
         "entry": "@singapore-editor/lsp",
+        "owners": ["execution"],
         "files": 28,
         "uses": {
           "config or markup reference": 5,
           "import": 20,
           "reference": 4,
           "type import": 6
+        },
+        "callerOwnership": {
+          "execution": 13,
+          "tooling": 22
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin",
+        "owners": ["document", "behavior", "rendering", "execution"],
         "files": 33,
         "uses": {
           "config or markup reference": 3,
           "import": 7,
           "type import": 26
+        },
+        "callerOwnership": {
+          "document / behavior / rendering / execution": 23,
+          "tooling": 13
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/diagnostics",
+        "owners": ["execution"],
         "files": 6,
         "uses": {
           "import": 6
+        },
+        "callerOwnership": {
+          "execution": 2,
+          "tooling": 4
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/diagnostics-presenter",
+        "owners": ["rendering"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/document-sync",
+        "owners": ["document"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/document-sync-controller",
+        "owners": ["document"],
         "files": 7,
         "uses": {
           "import": 4,
           "type import": 3
+        },
+        "callerOwnership": {
+          "document": 4,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/paths",
+        "owners": ["application"],
         "files": 6,
         "uses": {
           "import": 6
+        },
+        "callerOwnership": {
+          "application": 3,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/websocket",
+        "owners": ["execution"],
         "files": 29,
         "uses": {
           "import": 3,
           "reference": 1,
           "type import": 28
+        },
+        "callerOwnership": {
+          "execution": 24,
+          "tooling": 8
         }
       },
       {
         "entry": "@singapore-editor/lsp-plugin/workspace-edit",
+        "owners": ["document"],
         "files": 5,
         "uses": {
           "import": 1,
           "type import": 5
+        },
+        "callerOwnership": {
+          "document": 3,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/lsp/positions",
+        "owners": ["document"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "document": 2
         }
       },
       {
         "entry": "@singapore-editor/lsp/types",
+        "owners": ["execution"],
         "files": 5,
         "uses": {
           "type import": 5
+        },
+        "callerOwnership": {
+          "execution": 3,
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/markdown",
+        "owners": ["behavior", "rendering"],
         "files": 3,
         "uses": {
           "config or markup reference": 3,
           "import": 1
+        },
+        "callerOwnership": {
+          "behavior / rendering": 1,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/minimap",
+        "owners": ["rendering", "execution"],
         "files": 4,
         "uses": {
           "config or markup reference": 3,
           "import": 2
+        },
+        "callerOwnership": {
+          "rendering / execution": 1,
+          "tooling": 4
         }
       },
       {
         "entry": "@singapore-editor/paged",
+        "owners": ["document", "execution"],
         "files": 6,
         "uses": {
           "config or markup reference": 3,
           "import": 3,
           "type import": 1
+        },
+        "callerOwnership": {
+          "document / execution": 3,
+          "tooling": 4
         }
       },
       {
         "entry": "@singapore-editor/panes",
+        "owners": ["behavior", "rendering"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui",
+        "owners": ["behavior", "rendering"],
         "files": 2,
         "uses": {
           "config or markup reference": 3
+        },
+        "callerOwnership": {
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui/hover-participant",
+        "owners": ["behavior", "rendering"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "behavior / rendering": 2
         }
       },
       {
         "entry": "@singapore-editor/plugin-ui/touch-selection-plugin",
+        "owners": ["behavior", "rendering"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "behavior / rendering": 1
         }
       },
       {
         "entry": "@singapore-editor/react",
+        "owners": ["application"],
         "files": 22,
         "uses": {
           "config or markup reference": 3,
           "import": 8,
           "reference": 2,
           "type import": 10
+        },
+        "callerOwnership": {
+          "application": 13,
+          "tooling": 10
         }
       },
       {
         "entry": "@singapore-editor/scope-lines",
+        "owners": ["rendering"],
         "files": 3,
         "uses": {
           "config or markup reference": 3,
           "import": 1
+        },
+        "callerOwnership": {
+          "rendering": 1,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/solid",
+        "owners": ["application"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/spellcheck",
+        "owners": ["behavior", "rendering", "execution"],
         "files": 6,
         "uses": {
           "config or markup reference": 3,
           "import": 3,
           "type import": 1
+        },
+        "callerOwnership": {
+          "behavior / rendering / execution": 4,
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/textbuffer",
+        "owners": ["document"],
         "files": 7,
         "uses": {
           "config or markup reference": 3,
           "import": 4,
           "reference": 1
+        },
+        "callerOwnership": {
+          "document": 1,
+          "tooling": 7
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter",
+        "owners": ["execution", "behavior"],
         "files": 17,
         "uses": {
           "config or markup reference": 3,
@@ -1536,63 +2384,99 @@
           "import": 6,
           "reference": 6,
           "type import": 2
+        },
+        "callerOwnership": {
+          "execution / behavior": 2,
+          "tooling": 17
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages",
+        "owners": ["execution"],
         "files": 4,
         "uses": {
           "config or markup reference": 3,
           "reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 5
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/catalog",
+        "owners": ["execution"],
         "files": 3,
         "uses": {
           "import": 3
+        },
+        "callerOwnership": {
+          "tooling": 3
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/metadata",
+        "owners": ["tooling"],
         "files": 2,
         "uses": {
           "import": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/package.json",
+        "owners": ["tooling"],
         "files": 1,
         "uses": {
           "require": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter-languages/typescript",
+        "owners": ["execution"],
         "files": 1,
         "uses": {
           "import": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "@singapore-editor/typescript-lsp",
+        "owners": ["execution"],
         "files": 1,
         "uses": {
           "config or markup reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "`@singapore-editor/tree-sitter-languages@${languagesVersion}: ${fregatLanguageIds.size}/${fregatLanguageIds.size} Fregat IDs; ${rows.length} tracked IDs; ${JSON.stringify(counts)}`",
+        "owners": ["unresolved"],
         "files": 1,
         "uses": {
           "computed reference": 1
+        },
+        "callerOwnership": {
+          "tooling": 1
         }
       },
       {
         "entry": "singapore",
+        "owners": ["unresolved"],
         "files": 1,
         "uses": {
           "reference": 2
+        },
+        "callerOwnership": {
+          "tooling": 2
         }
       }
     ]

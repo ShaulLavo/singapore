@@ -11,14 +11,14 @@ and the Singapore and Fregat document and WorkspaceEdit tests.
 ## Import census
 
 The [census](e056-phase-0-census.json) records the pinned Git trees for
-Singapore, Workbench, Sprockt and Fregat. It distinguishes source imports,
-type imports, dynamic loads, re-exports, runtime resolution and references in
-fixtures, manifests and bundler configuration.
+Singapore, Workbench, Sprockt and Fregat. It records the import form and the
+ownership of each dependency separately. The ownership categories are
+document, behavior, rendering, execution, application and tooling.
 
 Run the census from Singapore with readable clones of the four repositories.
 Use the revisions in the JSON for reproducible results. Add `--locations` for
-the path and line of each match. The script reads committed Git trees, so it
-also works with shared clones that have other branches checked out.
+the path, line and ownership of each match. The script reads committed Git
+trees, so it also works with shared clones checked out on other branches.
 
 ```sh
 bun scripts/ci/e056-import-census.ts \
@@ -29,11 +29,13 @@ bun scripts/ci/e056-import-census.ts \
 ```
 
 The census covers tracked TypeScript, JavaScript, CSS, markup, JSON and YAML.
-Computed references are flagged for review. References include import aliases,
-package test fixtures, and matchers for intentionally unsupported deep imports.
-They are evidence of tooling dependencies even when they never load at runtime.
-The scanner inventories module uses. The compiler and runtime probes exercise
-the transitive declaration and import graphs.
+Each entry reports its target owners and counts the roles of its callers.
+Tests, scripts and manifests are tooling callers, even when their target owns
+rendering or execution. Mixed entries list the possible owners. Their
+individual symbols need call-site review during migration. Computed and
+embedded references with unclear application use are marked unresolved.
+The built-entry census expands this ledger into declaration and runtime
+dependencies for every imported package subpath.
 
 | Consumer           | Imports and behavior to carry forward                                                                                                                                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

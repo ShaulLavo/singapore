@@ -27,6 +27,75 @@ const hostName =
 const importPatterns = ['@singapore-editor/', 'singapore/', "'singapore'", '"singapore"']
 const hostPatterns = ['(editor-|data-singapore-|--singapore-|dataset\\.(editor|singapore))']
 
+type Ownership =
+  | 'document'
+  | 'behavior'
+  | 'rendering'
+  | 'execution'
+  | 'application'
+  | 'tooling'
+  | 'unresolved'
+
+const packageOwnership: Readonly<Record<string, readonly Ownership[]>> = {
+  collab: ['document'],
+  collaboration: ['document', 'execution', 'rendering'],
+  core: ['document', 'behavior', 'rendering', 'execution'],
+  diff: ['behavior', 'rendering'],
+  'example-app': ['application'],
+  'file-animation': ['rendering'],
+  find: ['behavior', 'rendering', 'execution'],
+  gutters: ['rendering'],
+  highlighting: ['execution', 'rendering'],
+  lsp: ['execution'],
+  'lsp-plugin': ['document', 'behavior', 'rendering', 'execution'],
+  markdown: ['behavior', 'rendering'],
+  minimap: ['rendering', 'execution'],
+  paged: ['document', 'execution'],
+  panes: ['behavior', 'rendering'],
+  'plugin-ui': ['behavior', 'rendering'],
+  react: ['application'],
+  'scope-lines': ['rendering'],
+  shiki: ['execution', 'rendering'],
+  solid: ['application'],
+  spellcheck: ['behavior', 'rendering', 'execution'],
+  stress: ['tooling'],
+  textbuffer: ['document'],
+  'tree-sitter': ['execution', 'behavior'],
+  'tree-sitter-languages': ['execution'],
+  'typescript-lsp': ['execution'],
+}
+
+const subpathOwnership: Readonly<Record<string, readonly Ownership[]>> = {
+  'collaboration/transports': ['execution'],
+  'core/debug': ['tooling'],
+  'core/document': ['document'],
+  'core/editor': ['application', 'rendering', 'behavior'],
+  'core/extensions': ['behavior', 'rendering', 'execution'],
+  'core/internal/document-worker': ['execution', 'document'],
+  'core/keymap': ['behavior'],
+  'core/logging': ['tooling'],
+  'core/logging/evlog': ['tooling'],
+  'core/paint': ['rendering'],
+  'core/rendering': ['rendering'],
+  'core/secondary-views': ['rendering'],
+  'core/syntax': ['execution', 'rendering'],
+  'core/testing': ['tooling'],
+  'lsp/positions': ['document'],
+  'lsp-plugin/completion': ['behavior'],
+  'lsp-plugin/diagnostics': ['execution'],
+  'lsp-plugin/diagnostics-presenter': ['rendering'],
+  'lsp-plugin/document-sync': ['document'],
+  'lsp-plugin/document-sync-controller': ['document'],
+  'lsp-plugin/paths': ['application'],
+  'lsp-plugin/websocket': ['execution'],
+  'lsp-plugin/workspace-edit': ['document'],
+  'plugin-ui/offset-range': ['behavior'],
+  'textbuffer/debug': ['tooling'],
+  'textbuffer/diagnostics': ['tooling'],
+  'tree-sitter-languages/metadata': ['tooling'],
+  'tree-sitter-languages/package.json': ['tooling'],
+}
+
 type LocatedName = {
   path: string
   line: number
@@ -144,21 +213,41 @@ function scan(path: string, source: string): Use[] {
   return embeddedReferences(path, source, 1, kind)
 }
 
+function targetOwnership(specifier: string): readonly Ownership[] {
+  if (specifier.endsWith('.css')) return ['rendering']
+  const entry = specifier.replace(/^@singapore-editor\//u, '')
+  const packageName = entry.split('/')[0]!
+  return subpathOwnership[entry] ?? packageOwnership[packageName] ?? ['unresolved']
+}
+
+function callerOwnership(use: Use): readonly Ownership[] {
+  const toolingPath = /(?:^|\/)(?:bench|scripts|tests?|fixtures)(?:\/|$)|\.(?:config|test|spec)\./u
+  if (toolingPath.test(use.path) || /\.(?:json|ya?ml)$/u.test(use.path)) return ['tooling']
+  if (use.kind === 'computed reference' || use.kind === 'embedded reference') return ['unresolved']
+  return targetOwnership(use.entry)
+}
+
+function countsBy(uses: readonly Use[], group: (use: Use) => string) {
+  const groups = Map.groupBy(uses, group)
+  return Object.fromEntries(
+    Array.from(groups.keys())
+      .sort()
+      .map((key) => [key, groups.get(key)!.length]),
+  )
+}
+
 function summarize(uses: readonly Use[]) {
   const groups = Map.groupBy(uses, ({ entry }) => entry)
   return Array.from(groups.keys())
     .sort()
     .map((entry) => {
       const group = groups.get(entry)!
-      const kinds = Map.groupBy(group, ({ kind }) => kind)
       return {
         entry,
+        owners: targetOwnership(entry),
         files: new Set(group.map(({ path }) => path)).size,
-        uses: Object.fromEntries(
-          Array.from(kinds.keys())
-            .sort()
-            .map((kind) => [kind, kinds.get(kind)!.length]),
-        ),
+        uses: countsBy(group, ({ kind }) => kind),
+        callerOwnership: countsBy(group, (use) => callerOwnership(use).join(' / ')),
       }
     })
 }
@@ -173,7 +262,9 @@ function inventory(repo: Repository, detail: boolean) {
     revision,
     files: new Set(uses.map(({ path }) => path)).size,
     entries: summarize(uses),
-    ...(detail ? { locations: uses } : {}),
+    ...(detail
+      ? { locations: uses.map((use) => ({ ...use, ownership: callerOwnership(use) })) }
+      : {}),
   }
 }
 

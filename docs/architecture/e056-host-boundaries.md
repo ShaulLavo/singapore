@@ -38,32 +38,48 @@ scroll and paired pane synchronization.
 
 ## Built entry points
 
-The built-entry census reads the export map of the [frozen package set](phase-0/e056-paired-baseline.md).
-It asks TypeScript to resolve each entry's complete declaration graph with the
-ES2024 library and an empty `types` list. It also loads each default runtime
-target in plain Node and records the first import failure. The Node probe
-exercises module evaluation. It does not exercise deferred construction of a
-Worker, a document view or a transport.
+The built-entry census takes its inputs from the pinned import census and
+resolves them against the [frozen package set](phase-0/e056-paired-baseline.md).
+It asks TypeScript to resolve each declaration graph with ES2024 and an empty
+`types` list. It walks the emitted static imports across Singapore packages,
+including the entire CSS import path and files marked side-effectful by their
+package. It also loads each default runtime target in plain Node and records
+the first import failure.
 
 ```sh
 bun scripts/ci/e056-built-entry-census.ts "$capsule/packages" \
-  textbuffer collab editor editor:./document editor:./syntax editor:./extensions \
-  editor:./keymap editor:./rendering editor:./paint editor:./internal/document-worker \
-  diff lsp lsp:./types lsp:./positions lsp-plugin lsp-plugin:./paths \
-  lsp-plugin:./websocket collaboration collaboration:./transports \
-  collaboration:./presence-plugin collaboration:./server plugin-ui \
-  plugin-ui:./touch-selection-plugin find gutters gutters:./line-gutter \
-  gutters:./fold-gutter markdown minimap panes scope-lines file-animation paged \
-  spellcheck react solid highlighting tree-sitter tree-sitter-languages shiki \
-  typescript-lsp typescript-lsp:./server typescript-lsp:./ts-diagnostics
+  --ledger docs/architecture/e056-phase-0-census.json \
+  tree-sitter-languages collaboration:./presence-plugin collaboration:./server \
+  typescript-lsp:./server typescript-lsp:./ts-diagnostics
 ```
 
-The full output includes the resolved declaration files and diagnostics per
-entry. It is retained on the execution host at
-`/work/reports/singapore-a8-phase0-built-entry-census.json`. Textbuffer and
-collab pass both checks. The existing document and LSP roots illustrate why
-the declaration check is separate. Node imports them successfully and the
-ES2024 declaration check reports unresolved host types.
+The full report records the declaration files, diagnostics, runtime edges,
+and importer repositories for each entry. It includes 94 exported entries,
+one absent entry, and 22 names found only in references. The extra command
+arguments cover related exports that had no direct importer in the census.
+The report is retained at `/work/reports/singapore-a8-phase0-built-entry-census.json`.
+Textbuffer and collab pass both checks. The old core document entry and the
+LSP root load in Node, and their declarations still require host types.
+
+| Additional consumer dependency       | Frozen result and disposition                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tree-sitter-languages/catalog`      | Fregat's retention fixtures use the grammar catalog to run parser workers. The tooling import reaches execution code whose declarations pull in Tree-sitter and core plugin, syntax and rendering types. Node imports it successfully. The declaration probe resolves 201 files and reports 272 diagnostics, including `AbortSignal` and `HTMLElement`. The package root resolves two declaration files with no diagnostics. Keep the catalog optional and test the worker against the packed portable contracts. [Fregat retention fixture](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/apps/web/test/factories/retention-count-policy.ts#L17-L28) |
+| `core/logging`                       | Fregat's production plugin factory uses it for editor diagnostics. Its logger plugin type reaches DOM view contributions, and the console adapter needs a host console. Node loads the entry. Keep the tooling plugin with the DOM editor on the target map. [Fregat plugin factory](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/apps/web/src/features/editor/utils/plugins.ts#L1-L16) · [Logging source](../../packages/editor/src/logging/index.ts)                                                                                                                                                                                               |
+| `core/secondary-views`               | Fregat's retention fixture mounts secondary editor views. This tooling caller reaches DOM rendering. Node loads the entry, and its declarations reach the virtualized view's DOM types. The mounted secondary view moves with the browser host. [Fregat retention fixture](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/apps/web/test/factories/retention-count-policy.ts#L1-L8) · [Secondary views](../../packages/editor/src/public/secondaryViews.ts)                                                                                                                                                                                             |
+| `tree-sitter-languages/package.json` | Fregat's syntax coverage script uses `require` to get a version. The frozen producer does not export this subpath. Phase 3 needs to switch this tooling check to a supported version source. [Fregat coverage script](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/apps/web/scripts/syntax-coverage.ts#L1-L12)                                                                                                                                                                                                                                                                                                                                       |
+
+The report records third-party runtime imports at the external boundary.
+Dynamic imports and URL references are listed as deferred edges. Whether a
+specific host triggers them, and whether its bundler resolves those assets
+against the installed package, still need runtime checks. The Node probe
+exercises module evaluation through the first error or successful import.
+The browser and packed worker tests cover deferred Worker, view and
+transport construction.
+
+The original E056 inventory called file animation `Decode`. The pinned
+consumer now imports `file-animation` for the same browser transition
+integration. The CSS belongs to the file animation package.
+[File transition](../../packages/file-animation/src/file-transition.ts)
 
 | Current entry or feature                    | Observed dependency to carry into the move                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
