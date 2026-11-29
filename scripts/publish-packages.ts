@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 import {
   createReleaseArtifacts,
@@ -23,11 +22,11 @@ interface PackageManifest {
 }
 
 async function main(): Promise<void> {
-  const release =
-    args.has('--prepare') && !existsSync(output)
-      ? await prepareIfUnpublished()
-      : await validateArtifacts(output, expectedCommit, null)
-  if (!release) return
+  if (args.has('--prepare')) {
+    await prepareIfUnpublished()
+    return
+  }
+  const release = await validateArtifacts(output, expectedCommit, null)
   const packages = packagesToPublish(release.packages)
   if (!dryRun && process.env.CI !== 'true') await assertPublishPrerequisites(packages[0].name)
 
@@ -41,14 +40,14 @@ async function main(): Promise<void> {
   }
 }
 
-async function prepareIfUnpublished() {
+async function prepareIfUnpublished(): Promise<void> {
   for (const { manifest } of await readPackageInfos()) {
     if (await isPackagePublished(manifest)) continue
     if (process.env.GITHUB_ACTIONS === 'true') await installReleaseBrowser()
-    return createReleaseArtifacts(output, expectedCommit, null)
+    await createReleaseArtifacts(output, expectedCommit, null)
+    return
   }
   console.log('All package versions are already published')
-  return null
 }
 
 function packagesToPublish<T extends PackageManifest & { readonly directory: string }>(

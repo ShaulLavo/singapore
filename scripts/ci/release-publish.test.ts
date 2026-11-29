@@ -21,8 +21,7 @@ async function createFixture(directory: string) {
     const filename = `${name.slice(1).replace('/', '-')}-${version}.tgz`
     const artifact = path.join(out, filename)
     await writeFile(path.join(staged, 'package.json'), JSON.stringify({ name, version }))
-    const tar = Bun.spawnSync(['tar', '-czf', artifact, '-C', directory, 'package'])
-    if (tar.exitCode !== 0) throw new Error(tar.stderr.toString())
+    tar(['-czf', artifact, '-C', directory, 'package'])
     const bytes = await readFile(artifact)
     const sha256 = hash(bytes)
     const releaseUrl = `https://github.com/ShaulLavo/singapore/releases/download/${tag}/${filename}`
@@ -51,6 +50,11 @@ async function createFixture(directory: string) {
 
 function hash(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
+}
+
+function tar(args: readonly string[]): void {
+  const result = Bun.spawnSync(['tar'].concat(args))
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
 }
 
 function createRegistry() {
@@ -103,7 +107,6 @@ async function publish(options: { directory: string; out: string; commit: string
       'run',
       'publish:packages',
       '--',
-      '--prepare',
       '--out',
       options.out,
       '--from',
@@ -179,18 +182,25 @@ test.each(['missing', 'substituted', 'wrong commit'] as const)(
   30_000,
 )
 
-test('publishes the validated tarball bytes and resumes after a partial registry failure', async () => {
+test('resumes a partial publication from the retained tarballs on a fresh runner', async () => {
   await withFixture(async ({ out, commit, packages }, registry, directory) => {
     const options = { directory, out, commit, registry: registry.server.url }
     const expected = packages
       .filter(({ name }) => name === firstName || name === lastName)
       .map(({ name, sha256 }) => ({ name, sha256 }))
+    const retained = path.join(directory, 'retained.tar')
+    tar(['-cf', retained, '-C', out, '.'])
     const partial = await publish(options)
     expect(partial.code).toBeGreaterThan(0)
     expect(partial.output).toContain('Test interruption')
     expect(registry.writes).toEqual(expected)
 
-    const retry = await publish(options)
+    await rm(out, { recursive: true })
+    const retryDirectory = path.join(directory, 'retry')
+    const restored = path.join(retryDirectory, 'release')
+    await mkdir(restored, { recursive: true })
+    tar(['-xf', retained, '-C', restored])
+    const retry = await publish({ ...options, directory: retryDirectory, out: restored })
     expect(retry.code, retry.output).toBe(0)
     expect(registry.writes).toEqual(expected.concat(expected.slice(-1)))
     expect(retry.output).toContain(`${firstName}@`)
