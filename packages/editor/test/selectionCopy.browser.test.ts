@@ -3,8 +3,6 @@ import { Editor } from '../src/editor/Editor'
 import { decodePaintSnapshot, installPaintSnapshotCopy, mountPaintSnapshot } from '../src/paint'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 import { createLineGutterPlugin } from '../../gutters/src/lineGutter'
-import '../src/style.css'
-import '../../gutters/src/lineGutter.css'
 
 // A page selection that runs through an editor or a document snapshot: the browser alone would join
 // their absolutely positioned rows into one line and the editor alone would drop the page text.

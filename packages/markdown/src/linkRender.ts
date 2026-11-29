@@ -1,4 +1,3 @@
-import './style.css'
 import type { EditorViewContributionContext, InlineReplacementSpec } from '@singapore-editor/dom'
 
 import type { TextReadSnapshot } from '@singapore-editor/core'

@@ -1,3 +1,4 @@
+import '../style.css'
 import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
 import type { EditorSizing } from './viewport/editorHeight'
 import type { RevealBlock } from './revealBlock'

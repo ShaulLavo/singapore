@@ -14,8 +14,6 @@ import { decodePaintSnapshot, mountPaintSnapshot } from '../src/paint'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 import quickStart from '../../../site/src/content/docs/docs/start-here/quick-start.md?raw'
 import codeMirror from '../../../site/src/content/docs/docs/start-here/codemirror.md?raw'
-import '../src/style.css'
-import '../../markdown/src/style.css'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {

@@ -1,4 +1,3 @@
-import '../style.css'
 import { editorSizing, type EditorHeight } from '../virtualization/viewport/editorHeight'
 import {
   projectReconciliationEdits,

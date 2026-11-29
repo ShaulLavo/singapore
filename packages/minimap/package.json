@@ -25,18 +25,14 @@
   ],
   "type": "module",
   "sideEffects": [
-    "./src/index.ts",
-    "./src/style.css",
-    "./dist/index.js",
-    "./dist/style.css"
+    "**/*.css"
   ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    },
-    "./style.css": "./dist/style.css"
+    }
   },
   "publishConfig": {
     "access": "public",

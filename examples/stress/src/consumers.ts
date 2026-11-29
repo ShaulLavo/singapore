@@ -5,8 +5,6 @@ import { createEditorFindPlugin } from '@singapore-editor/find'
 import { createMinimapPlugin } from '@singapore-editor/minimap'
 import { createLspConsumer } from './lspConsumer'
 
-import '@singapore-editor/find/style.css'
-
 type Diagnostic = { readonly name: string; readonly detail?: Readonly<Record<string, unknown>> }
 let active: ReturnType<typeof open> | null = null
 let released: WeakRef<object>[] = []
