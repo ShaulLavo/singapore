@@ -1,5 +1,14 @@
 # @singapore-editor/typescript-lsp
 
+## 0.2.19
+
+### Patch Changes
+
+- Resolve real React declarations supplied by the project so React types and JSX diagnostics reflect the installed packages.
+- Updated dependencies
+  - @singapore-editor/core@0.2.16
+  - @singapore-editor/lsp-plugin@0.2.19
+
 ## 0.2.18
 
 ### Patch Changes

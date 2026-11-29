@@ -1,5 +1,13 @@
 # @singapore-editor/shiki
 
+## 0.1.2
+
+### Patch Changes
+
+- Release together with core 0.2.16 so workspace dependencies and peer pins resolve to one editor runtime. Core can mark the snapshot written by a save as clean while later edits stay dirty.
+- Updated dependencies
+  - @singapore-editor/core@0.2.16
+
 ## 0.1.1
 
 ### Patch Changes

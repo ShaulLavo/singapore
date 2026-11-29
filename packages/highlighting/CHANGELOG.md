@@ -1,5 +1,17 @@
 # @singapore-editor/highlighting
 
+## 0.2.20
+
+### Patch Changes
+
+- Release together with core 0.2.16 so workspace dependencies and peer pins resolve to one editor runtime. Core can mark the snapshot written by a save as clean while later edits stay dirty.
+- Updated dependencies
+- Updated dependencies [dd9fedd]
+  - @singapore-editor/core@0.2.16
+  - @singapore-editor/diff@0.2.16
+  - @singapore-editor/tree-sitter@0.2.19
+  - @singapore-editor/tree-sitter-languages@0.2.20
+
 ## 0.2.19
 
 ### Patch Changes
