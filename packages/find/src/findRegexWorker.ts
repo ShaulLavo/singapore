@@ -1,6 +1,11 @@
 import type { TextReadSnapshot } from '@singapore-editor/core/document'
 import type { FindTextSource } from './search'
-import type { FindSearchRequest, RegexWorkerInput, RegexWorkerOutput } from './findSearchRequest'
+import {
+  regexSearchWindows,
+  type FindSearchRequest,
+  type RegexWorkerInput,
+  type RegexWorkerOutput,
+} from './findSearchRequest'
 
 export const FIND_REGEX_DEADLINE_MS = 2_000
 const FIND_REGEX_CHUNK_UNITS = 262_144
@@ -43,6 +48,9 @@ export class FindRegexWorker {
     onResult: (result: RegexSearchResult) => void,
   ): void {
     const deadline = performance.now() + FIND_REGEX_DEADLINE_MS
+    const windows = regexSearchWindows(source, request)
+    let offset = 0
+    let windowEnd = 0
     // @justification The editor thread must terminate a worker that is blocked inside RegExp.exec.
     // Completion and cancellation both clear this deadline.
     const timeout = setTimeout(() => finish({ type: 'timeout' }), FIND_REGEX_DEADLINE_MS)
@@ -67,12 +75,29 @@ export class FindRegexWorker {
         finish(data)
         return
       }
-      const end = Math.min(data.offset + FIND_REGEX_CHUNK_UNITS, source.length)
       try {
-        post({ type: 'text', text: source.readRange(data.offset, end) })
+        post(replyToRead(data))
       } catch {
         fail()
       }
+    }
+    const replyToRead = (
+      data: Exclude<RegexWorkerOutput, { type: 'matches' }>,
+    ): RegexWorkerInput => {
+      if (data.type === 'next-chunk') return { type: 'text', text: readChunk() }
+      const next = windows.next()
+      if (next.done) return { type: 'end' }
+      const window = next.value
+      offset = window.span.start
+      windowEnd = window.span.end
+      return { type: 'window', window, text: readChunk() }
+    }
+    const readChunk = () => {
+      if (offset === windowEnd) return ''
+      const end = Math.min(offset + FIND_REGEX_CHUNK_UNITS, windowEnd)
+      const text = source.readRange(offset, end)
+      offset = end
+      return text
     }
     const post = (message: RegexWorkerInput) => worker.postMessage(message)
     this.#active = active
@@ -80,7 +105,7 @@ export class FindRegexWorker {
     worker.addEventListener('error', fail)
     worker.addEventListener('messageerror', fail)
     try {
-      post({ type: 'search', request, length: source.length })
+      post({ type: 'search', query: request.query, operation: request.operation })
     } catch {
       fail()
     }

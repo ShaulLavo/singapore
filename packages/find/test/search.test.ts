@@ -250,6 +250,12 @@ describe('editor search', () => {
 })
 
 describe('editor search reads', () => {
+  it.each(['a\\012b', 'a\\\nb'])('plans newline escape %j as a spanning pattern', (pattern) => {
+    const query = regexQuery(pattern)
+    expect(findQueryPlan(query)?.kind).toBe('range')
+    expect(ranges(findMatches(source('a\nb'), query))).toEqual([[0, 3]])
+  })
+
   it('reads whole lines in bounded windows for a query that cannot cross a break', () => {
     const line = 'alpha bravo charlie delta echo'
     const lines = Array.from({ length: 10_000 }, () => line)

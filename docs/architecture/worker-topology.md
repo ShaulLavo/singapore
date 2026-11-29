@@ -90,7 +90,7 @@ The read-only slice API uses this same worker and parser engine without a docume
 
 ## Find Regex Worker
 
-Each find controller owns up to two workers. One counts matches for the widget. The other handles a navigation, replace, or select-all command. Each receives a single request and pulls the current text snapshot in chunks of up to 262,144 UTF-16 units. The worker assembles the text and uses the same range matcher as literal search, which can preserve anchors and matches across chunk boundaries.
+Each find controller owns up to two workers. One counts matches for the widget. The other handles navigation, replace, and select-all commands. The worker asks for search windows in order and pulls each window in chunks of up to 262,144 UTF-16 units. A selection scope includes the complete lines at its edges for anchors and lookarounds. Line-local forward commands try the cursor's line first. A pattern that can cross line breaks reads the full window for that scope. Each worker uses the same window matcher as literal search.
 
 The controller discards replies for superseded requests and checks the snapshot before applying matches or edits. New queries, document changes, closing Find, and disposal terminate outstanding workers. The two-second deadline also terminates a worker during `RegExp.exec`. Completed workers release their snapshot copy. Literal search runs on the editor thread and can paint the viewport synchronously.
 

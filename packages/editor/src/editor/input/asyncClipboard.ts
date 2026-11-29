@@ -1,6 +1,7 @@
 import type { ClipboardPayload } from './clipboardEdits'
 import {
   CLIPBOARD_METADATA_TYPE,
+  clipboardHtml,
   readClipboardPayload,
   type ClipboardReadPayload,
 } from '../editing/clipboardMetadata'
@@ -32,21 +33,25 @@ export async function writeAsyncClipboard(
 ): Promise<void> {
   const ClipboardItemCtor = window?.ClipboardItem ?? globalThis.ClipboardItem
   const BlobCtor = window?.Blob ?? globalThis.Blob
-  const html = action === 'copy' ? richTextHtml() : null
-  const carryMetadata = ClipboardItemCtor?.supports?.(WEB_METADATA_TYPE) ?? false
-  // Chromium decodes text/plain Blobs in ClipboardItem with BOM stripping, which silently drops
-  // a leading U+FEFF. Use writeText directly when no HTML is needed or a leading BOM must survive.
+  const html = clipboardHtml(
+    payload.text,
+    payload.metadata,
+    action === 'copy' ? richTextHtml() : null,
+  )
+  const carryMetadata = html === null && ClipboardItemCtor?.supports?.(WEB_METADATA_TYPE)
   const preferClipboardItem =
-    ((html !== null || carryMetadata) && !payload.text.startsWith('\uFEFF')) ||
-    typeof clipboard.writeText !== 'function'
+    html !== null || carryMetadata || typeof clipboard.writeText !== 'function'
   if (
     preferClipboardItem &&
     typeof clipboard.write === 'function' &&
     typeof ClipboardItemCtor === 'function' &&
     typeof BlobCtor === 'function'
   ) {
-    const items: Record<string, Blob> = {
-      'text/plain': new BlobCtor([payload.text], { type: 'text/plain' }),
+    // Chromium strips the leading BOM when it decodes a Blob, but preserves string entries.
+    const items: Record<string, string | Blob> = {
+      'text/plain': payload.text.startsWith('\uFEFF')
+        ? payload.text
+        : new BlobCtor([payload.text], { type: 'text/plain' }),
     }
     if (html) items['text/html'] = new BlobCtor([html], { type: 'text/html' })
     const metadata = carryMetadata
@@ -61,7 +66,7 @@ export async function writeAsyncClipboard(
 async function writeClipboardItem(
   clipboard: Clipboard,
   Item: typeof ClipboardItem,
-  items: Record<string, Blob>,
+  items: Record<string, string | Blob>,
   metadata: Blob | null,
   text: string,
 ): Promise<void> {
@@ -70,7 +75,7 @@ async function writeClipboardItem(
       await clipboard.write([new Item({ ...items, [WEB_METADATA_TYPE]: metadata })])
       return
     } catch {
-      // The platform can decline the custom format even when the browser recognizes it.
+      // Support for the format does not guarantee that the platform will accept it.
     }
   }
   try {
@@ -106,9 +111,13 @@ async function readClipboardItems(
   const values = new Map<string, string>()
   const files: File[] = []
   const FileCtor = window.File ?? globalThis.File
-  for (const item of items) await readClipboardItem(item, values, files, FileCtor)
+  let metadataHtml: string | null = null
+  for (const item of items) {
+    const html = await readClipboardItem(item, values, files, FileCtor)
+    metadataHtml ??= html
+  }
   if (values.size === 0 && files.length === 0) return null
-  return clipboardPayloadFromItems(values, files)
+  return clipboardPayloadFromItems(values, files, metadataHtml)
 }
 
 async function readClipboardItem(
@@ -116,18 +125,26 @@ async function readClipboardItem(
   values: Map<string, string>,
   files: File[],
   FileCtor: typeof File,
-): Promise<void> {
-  const carryMetadata = !values.has('text/plain') && item.types.includes('text/plain')
+): Promise<string | null> {
+  const carriesPlain = !values.has('text/plain') && item.types.includes('text/plain')
+  let metadataHtml: string | null = null
   for (const rawType of item.types) {
     const type = rawType.startsWith('web ') ? rawType.slice(4) : rawType
-    if (type === CLIPBOARD_METADATA_TYPE && !carryMetadata) continue
+    if (type === CLIPBOARD_METADATA_TYPE && !carriesPlain) continue
+    const metadataType = carriesPlain && rawType === 'text/html'
     const isText = type.startsWith('text/') || type === CLIPBOARD_METADATA_TYPE
+    if (isText && values.has(type) && !metadataType) continue
     const blob = await item.getType(rawType)
-    if (isText && !values.has(type)) values.set(type, await readClipboardTextBlob(blob))
-    if (!isText && typeof FileCtor === 'function') {
-      files.push(new FileCtor([blob], clipboardFilenameForType(type), { type }))
+    if (isText) {
+      const value = await readClipboardTextBlob(blob)
+      if (!values.has(type)) values.set(type, value)
+      if (metadataType) metadataHtml = value
+      continue
     }
+    if (typeof FileCtor === 'function')
+      files.push(new FileCtor([blob], clipboardFilenameForType(type), { type }))
   }
+  return metadataHtml
 }
 
 /**
@@ -154,10 +171,14 @@ function clipboardFilenameForType(type: string): string {
 function clipboardPayloadFromItems(
   values: ReadonlyMap<string, string>,
   files: readonly File[],
+  metadataHtml: string | null = null,
 ): ClipboardReadPayload {
-  return readClipboardPayload({
-    files,
-    getData: (format) => values.get(format) ?? '',
-    types: Array.from(values.keys()).concat(files.length > 0 ? ['Files'] : []),
-  })
+  return readClipboardPayload(
+    {
+      files,
+      getData: (format) => values.get(format) ?? '',
+      types: Array.from(values.keys()).concat(files.length > 0 ? ['Files'] : []),
+    },
+    metadataHtml,
+  )
 }

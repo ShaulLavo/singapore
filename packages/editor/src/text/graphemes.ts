@@ -83,15 +83,35 @@ function readSegmentationPrefix(text: Pick<GraphemeText, 'slice'>, end: number):
   }
 }
 
-// LF always breaks after itself, and two independent code units always break between them.
-// A window starting in an RI run, for example, cannot tell which RIs were paired before it.
 function segmentationRestart(text: string): number {
-  for (let index = text.length - 2; index >= 0; index -= 1) {
-    const code = text.charCodeAt(index)
-    if (code === 0x0a) return index + 1
-    if (isSoloCodeUnit(code) && isSoloCodeUnit(text.charCodeAt(index + 1))) return index + 1
+  let end = text.length
+  let right = previousCodePointBoundary(text, end)
+  while (right > 0) {
+    const left = previousCodePointBoundary(text, right)
+    if (canRestartBetween(text, left, right, end)) return right
+    end = right
+    right = left
   }
   return 0
+}
+
+const LETTER_OR_NUMBER = /^[\p{Letter}\p{Number}]$/u
+const GRAPHEME_EXTEND = /\p{Grapheme_Extend}/u
+
+function canRestartBetween(text: string, left: number, right: number, end: number): boolean {
+  const code = text.charCodeAt(left)
+  if (code === 0x0a) return true
+  if (isSoloCodeUnit(code) && isSoloCodeUnit(text.charCodeAt(right))) return true
+
+  // UAX #29 needs context beyond the pair for RI parity, emoji ZWJ and Indic conjuncts.
+  // A letter or number outside Grapheme_Extend is neither an RI, a ZWJ, nor an
+  // Indic Extend or Linker. The segmenter can decide the remaining pair rules
+  // locally, including Prepend and Hangul. Requiring a complete right-hand
+  // letter or number also rules out a surrogate split at the window edge.
+  const before = text.slice(left, right)
+  if (!LETTER_OR_NUMBER.test(before) || GRAPHEME_EXTEND.test(before)) return false
+  if (!LETTER_OR_NUMBER.test(text.slice(right, end))) return false
+  return firstSegmentEndAfter(text.slice(left, end), 0) === right - left
 }
 
 function alignSegmentationEnd(text: GraphemeText, end: number): number {

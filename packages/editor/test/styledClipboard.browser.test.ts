@@ -90,7 +90,7 @@ it('carries editor metadata through the browser Async Clipboard API', async () =
     expect(editor.dispatchCommand('copy')).toBe(true)
     await expect.poll(() => navigator.clipboard.readText()).toBe('source\n')
     const [item] = await navigator.clipboard.read()
-    expect(item?.types).toContain('web application/x-editor-clipboard')
+    expect(item?.types).toContain('text/html')
 
     editor.setSelection(8)
     expect(editor.dispatchCommand('paste')).toBe(true)
@@ -100,3 +100,88 @@ it('carries editor metadata through the browser Async Clipboard API', async () =
     host.remove()
   }
 })
+
+it('preserves a leading BOM and whole-line metadata from Async Clipboard to native paste', async () => {
+  await commands.proofClipboardPermissions()
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:600px;height:140px'
+  document.body.append(host)
+  const editor = new Editor(host)
+  try {
+    editor.setText('prefix\n\uFEFFsource\ntarget')
+    editor.setSelection(8)
+    editor.focus()
+    await navigator.clipboard.writeText('')
+    await copyByRoute(editor, 'command', '\uFEFFsource\n')
+    editor.setSelection(16)
+    await pasteByOtherRoute(editor, 'command')
+    expect(editor.materializeFullText()).toBe('prefix\n\uFEFFsource\n\uFEFFsource\ntarget')
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
+
+it.each(['keys', 'command'] as const)(
+  'preserves line and selection distribution when copying with %s and pasting by the other route',
+  async (copyRoute) => {
+    await commands.proofClipboardPermissions()
+    const host = document.createElement('div')
+    host.style.cssText = 'display:flex;width:600px;height:140px'
+    document.body.append(host)
+    const session = createDocumentSession('alpha\nbeta\ntarget\nother')
+    const editor = new Editor(host)
+    editor.attachSession(session)
+    try {
+      editor.focus()
+      await navigator.clipboard.writeText('')
+      session.setSelections([
+        { anchor: 1, head: 1 },
+        { anchor: 7, head: 7 },
+      ])
+      await copyByRoute(editor, copyRoute, 'alpha\nbeta\n')
+      session.setSelections([
+        { anchor: 12, head: 12 },
+        { anchor: 19, head: 19 },
+      ])
+      await pasteByOtherRoute(editor, copyRoute)
+      await expect
+        .poll(() => editor.materializeFullText())
+        .toBe('alpha\nbeta\nalpha\ntarget\nbeta\nother')
+
+      session.setSelections([
+        { anchor: 0, head: 2 },
+        { anchor: 6, head: 8 },
+      ])
+      await copyByRoute(editor, copyRoute, 'al\nbe')
+      session.setSelections([
+        { anchor: 18, head: 18 },
+        { anchor: 30, head: 30 },
+      ])
+      await pasteByOtherRoute(editor, copyRoute)
+      await expect
+        .poll(() => editor.materializeFullText())
+        .toBe('alpha\nbeta\nalpha\ntalarget\nbeta\nobether')
+    } finally {
+      editor.dispose()
+      host.remove()
+    }
+  },
+)
+
+async function copyByRoute(
+  editor: Editor,
+  route: 'keys' | 'command',
+  plain: string,
+): Promise<void> {
+  editor.focus()
+  if (route === 'keys') await commands.proofKeyPress('Control+c')
+  else expect(editor.dispatchCommand('copy')).toBe(true)
+  await expect.poll(() => navigator.clipboard.readText()).toBe(plain)
+}
+
+async function pasteByOtherRoute(editor: Editor, copyRoute: 'keys' | 'command'): Promise<void> {
+  editor.focus()
+  if (copyRoute === 'keys') expect(editor.dispatchCommand('paste')).toBe(true)
+  else await commands.proofKeyPress('Control+v')
+}

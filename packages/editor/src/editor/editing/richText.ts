@@ -206,6 +206,6 @@ function quoteFontName(name: string): string {
   return /[+ ]/.test(name) ? `'${name}'` : name
 }
 
-function escapeHtmlText(text: string): string {
+export function escapeHtmlText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }

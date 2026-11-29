@@ -7,7 +7,7 @@ import {
   navigationTargetForCommand,
 } from '../src/editor/navigationTargets'
 import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
-import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
+import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-editor/textbuffer'
 import { materializePieceTableFullText } from '../src/public/document'
 import {
   createAnchorSelection,
@@ -30,7 +30,8 @@ vi.mock('@singapore-editor/textbuffer/internal/reads', async (importOriginal) =>
   }
 })
 
-const { backspaceSelections } = await import('../src/document/model/documentSelectionEdits')
+const { backspaceSelections, forwardDeleteSelections } =
+  await import('../src/document/model/documentSelectionEdits')
 
 const ZWJ = '\u200d'
 const FAMILY = `\u{1F468}${ZWJ}\u{1F469}${ZWJ}\u{1F467}`
@@ -109,6 +110,8 @@ describe('grapheme boundaries', () => {
     FLAG_JP,
     '🇦'.repeat(11),
     DEVANAGARI_KSHI,
+    '한글한국어',
+    'ｶﾞｷﾞｸﾞ',
     `a${ARABIC_NUMBER_SIGN}b`,
     `x${FAMILY}\t${ACCENTED_E}${FLAG_JP} ${HANGUL_JAMO}y`,
   ]
@@ -210,6 +213,27 @@ describe('backspace reads', () => {
     expect(long).toBeGreaterThan(0)
     expect(long).toBe(short)
   })
+})
+
+it('reads only local context when deleting the final ideograph of a long line', () => {
+  const text = '漢'.repeat(100_000)
+  const snapshot = createPieceTableSnapshot(text)
+  const set = createSelectionSet([createAnchorSelection(snapshot, text.length - 1)])
+
+  readCounter.characters = 0
+  const result = forwardDeleteSelections(snapshot, set)
+  expect(readCounter.characters).toBeLessThanOrEqual(32)
+  expect(materializePieceTableFullText(result.snapshot)).toBe(text.slice(0, -1))
+})
+
+it('reads a complete grapheme when its surrogate pair and combining mark cross pieces', () => {
+  const prefix = '漢'.repeat(20)
+  let snapshot = createPieceTableSnapshot(`${prefix}\ud840!`)
+  snapshot = insertIntoPieceTable(snapshot, prefix.length + 1, '\udc00\u0301')
+  const set = createSelectionSet([createAnchorSelection(snapshot, prefix.length)])
+
+  const result = forwardDeleteSelections(snapshot, set)
+  expect(materializePieceTableFullText(result.snapshot)).toBe(`${prefix}!`)
 })
 
 /** Characters pulled out of the buffer while one backspace at the end of the document resolves. */

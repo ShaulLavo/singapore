@@ -3321,8 +3321,12 @@ export class InputSelectionController {
     if (!payload) return
     if (!event.clipboardData) return
 
-    writeClipboardPayload(event.clipboardData, payload.text, payload.metadata)
-    this.#writeRichTextPayload(event.clipboardData, payload)
+    writeClipboardPayload(
+      event.clipboardData,
+      payload.text,
+      payload.metadata,
+      this.#richTextHtml(payload),
+    )
     event.preventDefault()
   }
 
@@ -3333,11 +3337,6 @@ export class InputSelectionController {
       theme: this.options.getEditorTheme(),
       tokens: this.options.getSyntaxTokens(),
     })
-  }
-
-  #writeRichTextPayload(data: DataTransfer, payload: ClipboardPayload): void {
-    const html = this.#richTextHtml(payload)
-    if (html) data.setData('text/html', html)
   }
 
   /**

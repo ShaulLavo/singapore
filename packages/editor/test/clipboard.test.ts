@@ -251,10 +251,14 @@ describe('clipboard', () => {
     it.each([
       { perSelection: [1, 2, 3], pasteOnNewLine: false },
       { perSelection: ['a', 'b', 'c'], pasteOnNewLine: false },
+      { perSelection: ['p\nq\n', 'r'], pasteOnNewLine: true },
     ])('ignores invalid or mismatched metadata %j', (metadata) => {
       const clipboard = createClipboard()
       clipboard.write('text/plain', 'p\nq\nr')
-      clipboard.write('application/x-editor-clipboard', JSON.stringify(metadata))
+      clipboard.write(
+        'text/html',
+        `<div data-singapore-clipboard-v1="${encodeURIComponent(JSON.stringify(metadata))}">p\nq\nr</div>`,
+      )
       const session = createDocumentSession('A B C')
       session.setSelections([
         { anchor: 0, head: 1 },
@@ -540,19 +544,19 @@ describe('clipboard', () => {
       let clipboardText = ''
       class MockClipboardItem {
         readonly types: readonly string[]
-        readonly #entries: Record<string, Blob>
-        constructor(entries: Record<string, Blob>) {
+        readonly #entries: Record<string, string | Blob>
+        constructor(entries: Record<string, string | Blob>) {
           this.#entries = entries
           this.types = Object.keys(entries)
         }
-        async getType(type: string): Promise<Blob> {
+        async getType(type: string): Promise<string | Blob> {
           return this.#entries[type]!
         }
       }
       const write = vi.fn(async (items: MockClipboardItem[]) => {
         const plain = await items[0]!.getType('text/plain')
         // Simulate Chromium's ClipboardItem UTF-8 BOM-stripping decode on text/plain Blobs.
-        clipboardText = await plain.text()
+        clipboardText = typeof plain === 'string' ? plain : await plain.text()
       })
       const writeText = vi.fn(async (value: string) => {
         clipboardText = value
@@ -590,13 +594,14 @@ describe('clipboard', () => {
         expect(editor.dispatchCommand('paste')).toBe(true)
         await vi.waitFor(() => expect(editor.materializeFullText()).toBe('A\uFEFFhello'))
 
-        // Highlighted copy starting with U+FEFF also uses writeText to avoid Chromium BOM stripping.
+        // Highlighted copy uses a string entry to retain the BOM alongside HTML.
+        clipboardText = ''
         editor.setTokens([{ start: 1, end: 7, style: { color: '#569cd6' } }])
         editor.setSelection(1, 7)
         expect(editor.dispatchCommand('copy')).toBe(true)
-        await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
-        expect(clipboardText).toBe('\uFEFFhello')
-        expect(write).not.toHaveBeenCalled()
+        await vi.waitFor(() => expect(clipboardText).toBe('\uFEFFhello'))
+        expect(writeText).toHaveBeenCalledOnce()
+        expect(write).toHaveBeenCalledOnce()
       } finally {
         if (previousClipboard) Object.defineProperty(navigator, 'clipboard', previousClipboard)
         else Reflect.deleteProperty(navigator, 'clipboard')

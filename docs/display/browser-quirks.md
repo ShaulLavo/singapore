@@ -671,6 +671,14 @@ defines these coordinates and events. Keep this geometry while the menu is fixed
 in document coordinates. Remove it only if the menu's positioning model directly
 tracks the visible viewport, with keyboard and pinch acceptance preserved.
 
+## Clipboard metadata across native and Async Clipboard routes
+
+Chromium stores custom formats from ClipboardEvent separately from the Async Clipboard API's web custom formats. A copy from one route loses its custom format when read by the other. Singapore carries whole-line and multicursor metadata in a versioned attribute on the shared HTML format. Paste uses the attribute only when its fragments reconstruct the accompanying plain text. An unstyled single selection still uses the route's custom format for provenance, since pasting it only needs plain text.
+
+When `text/plain` starts with U+FEFF, Async Clipboard writes the plain text as a string alongside the HTML. Chromium strips the leading U+FEFF when it decodes a plain-text Blob.
+
+[Chromium's web custom formats documentation](https://developer.chrome.com/blog/web-custom-formats-for-the-async-clipboard-api)
+
 ## Touch clipboard user activation
 
 Verified 2026-10-11 through trusted Copy, Cut, and Paste actions in Mobile Safari

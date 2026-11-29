@@ -1,5 +1,6 @@
 import { normalizeLineEndings } from '@singapore-editor/textbuffer'
 import type { EditorPasteContext } from '../../plugins'
+import { escapeHtmlText } from './richText'
 
 export type ClipboardMetadata = {
   /** The text each selection contributed, in document order. */
@@ -8,6 +9,8 @@ export type ClipboardMetadata = {
   readonly pasteOnNewLine: boolean
 }
 
+const METADATA_ATTRIBUTE = 'data-singapore-clipboard-v1'
+const METADATA_MARKER = /<div data-singapore-clipboard-v1="([^"]+)"/u
 export const CLIPBOARD_METADATA_TYPE = 'application/x-editor-clipboard'
 
 export type ClipboardReadPayload = {
@@ -20,17 +23,45 @@ export function writeClipboardPayload(
   data: DataTransfer,
   text: string,
   metadata: ClipboardMetadata,
+  styledHtml: string | null = null,
 ): void {
   data.setData('text/plain', text)
-  data.setData(CLIPBOARD_METADATA_TYPE, JSON.stringify(metadata))
+  const html = clipboardHtml(text, metadata, styledHtml)
+  if (html) data.setData('text/html', html)
+  else data.setData(CLIPBOARD_METADATA_TYPE, JSON.stringify(metadata))
+}
+
+export function clipboardHtml(
+  text: string,
+  metadata: ClipboardMetadata,
+  styledHtml: string | null,
+): string | null {
+  if (!styledHtml && !metadata.pasteOnNewLine && metadata.perSelection.length === 1) return null
+
+  // Chromium gives ClipboardEvent and Async Clipboard different custom format
+  // stores. Both routes carry this attribute on the standard HTML flavor.
+  const encoded = encodeURIComponent(JSON.stringify(metadata))
+  const body = styledHtml ?? escapeHtmlText(text)
+  return `<div ${METADATA_ATTRIBUTE}="${encoded}" style="white-space: pre-wrap;">${body}</div>`
 }
 
 export function readClipboardPayload(
   data: EditorPasteContext['dataTransfer'],
+  metadataHtml: string | null = data.getData('text/html'),
 ): ClipboardReadPayload {
   const text = normalizeLineEndings(data.getData('text/plain'))
-  const encoded = data.getData(CLIPBOARD_METADATA_TYPE)
-  return { data, text, metadata: encoded ? parseClipboardMetadata(encoded, text) : null }
+  const encoded = metadataHtml?.match(METADATA_MARKER)?.[1]
+  const json = decodeMetadataAttribute(encoded) ?? data.getData(CLIPBOARD_METADATA_TYPE)
+  return { data, text, metadata: json ? parseClipboardMetadata(json, text) : null }
+}
+
+function decodeMetadataAttribute(encoded: string | undefined): string | null {
+  if (!encoded) return null
+  try {
+    return decodeURIComponent(encoded)
+  } catch {
+    return null
+  }
 }
 
 function parseClipboardMetadata(encoded: string, text: string): ClipboardMetadata | null {

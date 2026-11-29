@@ -47,6 +47,90 @@ function selections(): readonly number[][] {
   return editor.getSelections().map(({ startOffset, endOffset }) => [startOffset, endOffset])
 }
 
+function workerReads(): string[][] {
+  const reads: string[][] = []
+  const NativeWorker = Worker
+  vi.stubGlobal(
+    'Worker',
+    class extends NativeWorker {
+      #read: string[] | undefined
+
+      postMessage(message: RegexWorkerInput): void {
+        if (message.type === 'search') {
+          this.#read = []
+          reads.push(this.#read)
+        }
+        if (message.type === 'window' || message.type === 'text') this.#read?.push(message.text)
+        super.postMessage(message)
+      }
+    },
+  )
+  return reads
+}
+
+function expectRead(chunks: readonly string[] | undefined, text: string): void {
+  expect(chunks?.map((chunk) => chunk.length)).toEqual([text.length])
+  expect(chunks).toEqual([text])
+}
+
+const FILLER = 'distant line\n'.repeat(20_500)
+
+it('transfers only the scoped line, including lookaround context, to the regex worker', async () => {
+  const reads = workerReads()
+  editor.setText(`${FILLER}xalpha!\n${FILLER}`)
+  editor.setSelection(FILLER.length + 1, FILLER.length + 6)
+  editor.openFind()
+  editor.dispatchCommand('toggleFindInSelection')
+  editor.dispatchCommand('toggleFindRegex')
+  enter('.editor-find-input', '(?<=x)alpha(?=!)')
+
+  await expect.poll(count).toBe('1 of 1')
+  expectRead(reads.at(-1), 'xalpha!')
+  editor.setSelection(0)
+  expect(editor.selectAllMatches()).toBe(true)
+  await expect.poll(selections).toEqual([[FILLER.length + 1, FILLER.length + 6]])
+  expectRead(reads.at(-1), 'xalpha!')
+})
+
+it('replaces across a line break while reading only the scoped lines', async () => {
+  const reads = workerReads()
+  const scopedText = 'xalpha\nbeta!'
+  editor.setText(`${FILLER}${scopedText}\n${FILLER}`)
+  editor.setSelection(FILLER.length + 1, FILLER.length + scopedText.length - 1)
+  editor.openFindReplace()
+  editor.dispatchCommand('toggleFindInSelection')
+  editor.dispatchCommand('toggleFindRegex')
+  enter('.editor-find-input', '(?<=x)(alpha\\nbeta)(?=!)')
+  enter('.editor-find-input-standalone', '[$1]')
+
+  await expect.poll(count).toBe('1 of 1')
+  expectRead(reads.at(-1), scopedText)
+  const command = reads.length
+  expect(editor.replaceAll()).toBe(true)
+  await expect
+    .poll(() =>
+      editor.materializeFullText().slice(FILLER.length, FILLER.length + scopedText.length + 2),
+    )
+    .toBe('x[alpha\nbeta]!')
+  expectRead(reads[command], scopedText)
+})
+
+it('recovers Replace One captures from the current line without reading earlier lines', async () => {
+  const reads = workerReads()
+  editor.setText(`${FILLER}f00 tail\n${FILLER}`)
+  editor.setSelection(FILLER.length, FILLER.length + 3)
+  search('f(0+)')
+  enter('.editor-find-input-standalone', '[$1]')
+  await expect.poll(count).toBe('1 of 1')
+
+  const command = reads.length
+  expect(editor.replaceOne()).toBe(true)
+  await expect
+    .poll(() => editor.materializeFullText().slice(FILLER.length, FILLER.length + 9))
+    .toBe('[00] tail')
+  expectRead(reads[command], 'f00 tail')
+})
+
 it('terminates a regex worker that accepts work and never replies', async () => {
   const acceptedText = vi.fn()
   const terminate = vi.fn()
@@ -56,14 +140,15 @@ it('terminates a regex worker that accepts work and never replies', async () => 
       terminate = terminate
 
       postMessage(message: RegexWorkerInput): void {
-        if (message.type === 'text') {
+        if (message.type === 'window') {
           acceptedText(message.text)
           return
         }
-        queueMicrotask(() => {
-          const data: RegexWorkerOutput = { type: 'read', offset: 0 }
-          this.dispatchEvent(new MessageEvent('message', { data }))
-        })
+        if (message.type === 'search') this.reply({ type: 'next-window' })
+      }
+
+      reply(data: RegexWorkerOutput): void {
+        queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data })))
       }
     },
   )
@@ -156,6 +241,16 @@ it('uses the next complete match when Replace starts inside a greedy regex match
   expect(editor.replaceOne()).toBe(true)
   await expect.poll(selections).toEqual([[0, 5]])
   expect(editor.materializeFullText()).toBe('alpha X')
+})
+
+it('keeps an octal newline escape intact during navigation', async () => {
+  editor.setText('a\nb')
+  editor.setSelection(0)
+  search('a\\012b')
+  await expect.poll(count).toBe('? of 1')
+
+  expect(editor.findNext()).toBe(true)
+  await expect.poll(selections).toEqual([[0, 3]])
 })
 
 it('cancels an in-flight Replace All when the editor text changes', async () => {
