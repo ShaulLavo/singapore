@@ -9,6 +9,7 @@
         "@changesets/pre": "3.0.0",
         "@changesets/read": "1.0.1",
         "@singapore-editor/collab": "workspace:*",
+        "@singapore-editor/collaboration": "workspace:*",
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
         "@singapore-editor/textbuffer": "workspace:*",
