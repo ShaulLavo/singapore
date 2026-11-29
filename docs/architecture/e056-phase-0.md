@@ -4,6 +4,10 @@ This record fixes the package boundaries for the headless and DOM extraction
 milestone in [E056](e056-platform-agnostic-core.md). Native Strict DOM
 qualification and consumer migrations have their own gates.
 
+The paired baseline records the frozen package build, the Chromium controls,
+and the Singapore and Fregat document and WorkspaceEdit tests.
+[Paired baseline](phase-0/e056-paired-baseline.md)
+
 ## Import census
 
 The [census](e056-phase-0-census.json) records the pinned Git trees for
