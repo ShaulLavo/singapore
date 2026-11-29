@@ -107,11 +107,12 @@ async function publishGitHubRelease(
   const repo = process.env.GITHUB_REPOSITORY
   if (!repo) throw new Error('GITHUB_REPOSITORY is required to publish GitHub releases')
   const prerelease = manifest.version.includes('-')
-  const latest = prerelease ? null : await readLatestReleaseTag(repo)
+  const ref = process.env.GITHUB_REF ?? ''
+  const latest = prerelease || ref !== 'refs/heads/main' ? null : await readLatestReleaseTag(repo)
   const advance =
     !prerelease &&
     latest !== tagName &&
-    (latest === null || (await releaseCanAdvanceLatest(repositoryRoot, latest, commit)))
+    (await releaseCanAdvanceLatest(repositoryRoot, ref, latest, commit))
   const status = await runCaptured([
     'gh',
     'api',

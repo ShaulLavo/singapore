@@ -455,8 +455,16 @@ test('GitHub Latest can advance past an earlier release even when the branch has
   await withFixture(async ({ checkout, commit }) => {
     fixtureGit(checkout, ['tag', 'older-release', 'HEAD^'])
     fixtureGit(checkout, ['commit', '--allow-empty', '-m', 'Unrelated work on main'])
-    expect(await releaseCanAdvanceLatest(checkout, 'older-release', commit)).toBe(true)
+    expect(
+      await releaseCanAdvanceLatest(checkout, 'refs/heads/main', 'older-release', commit),
+    ).toBe(true)
+    expect(
+      await releaseCanAdvanceLatest(checkout, 'refs/heads/side', 'older-release', commit),
+    ).toBe(false)
+    expect(await releaseCanAdvanceLatest(checkout, 'refs/heads/side', null, commit)).toBe(false)
     fixtureGit(checkout, ['tag', 'newer-release'])
-    expect(await releaseCanAdvanceLatest(checkout, 'newer-release', commit)).toBe(false)
+    expect(
+      await releaseCanAdvanceLatest(checkout, 'refs/heads/main', 'newer-release', commit),
+    ).toBe(false)
   })
 }, 30_000)

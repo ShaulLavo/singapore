@@ -32,9 +32,12 @@ export async function versionBranchIsCurrent(
 
 export async function releaseCanAdvanceLatest(
   directory: string,
-  latestTag: string,
+  ref: string,
+  latestTag: string | null,
   commit: string,
 ): Promise<boolean> {
+  if (ref !== 'refs/heads/main') return false
+  if (latestTag === null) return true
   const process = Bun.spawn(
     ['git', 'merge-base', '--is-ancestor', `refs/tags/${latestTag}^{commit}`, commit],
     {
