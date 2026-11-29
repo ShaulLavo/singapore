@@ -1264,7 +1264,12 @@ export class VirtualizedTextView {
     const { bounds, metrics, row } = point
     const displayRow = row.index
     const view = this.view
-    const base = { bufferRow: row.bufferRow, displayRow, source: row.source }
+    const base = {
+      bufferRow: row.bufferRow,
+      displayRow,
+      source: row.source,
+      ...(row.source === 'injected' ? { injectedTextRowId: row.id } : {}),
+    }
     if (
       (clientX - bounds.left) / bounds.scale <
       visibleGutterWidth(view, view.scrollElement.scrollLeft)

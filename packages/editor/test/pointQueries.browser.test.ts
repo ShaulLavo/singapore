@@ -81,6 +81,7 @@ describe('point queries', () => {
       displayRow: 1,
       bufferRow: 1,
       source: 'injected',
+      injectedTextRowId: 'old',
       offset: null,
     })
     const target = rows[2]!.element.getBoundingClientRect()
