@@ -63,6 +63,26 @@ function wheel(target: EventTarget, init: WheelEventInit): WheelEvent {
   return event
 }
 
+test.each([16_000_000, 1_000])(
+  'restores explicitly requested offsets before a pending native scroll at cap %s',
+  async (cap) => {
+    const { element, virtualizer } = createFixture(cap)
+    element.style.scrollBehavior = 'auto'
+    await settle()
+    const position = { top: 200, left: 200 }
+    virtualizer.setLogicalScrollPosition(position)
+    await settle()
+    const nativeTop = element.scrollTop
+
+    element.scrollTo({ top: 500, left: 500, behavior: 'instant' })
+    expect([element.scrollTop, element.scrollLeft]).toEqual([500, 500])
+    virtualizer.setLogicalScrollPosition(position)
+    expect([element.scrollTop, element.scrollLeft]).toEqual([nativeTop, position.left])
+    await settle()
+    expect(virtualizer.getViewportSnapshot()).toMatchObject({ scrollTop: 200, scrollLeft: 200 })
+  },
+)
+
 test('consumes a native scroll before the logical scrollTop cache is synchronized', async () => {
   const fixture = createFixture()
   await settle()

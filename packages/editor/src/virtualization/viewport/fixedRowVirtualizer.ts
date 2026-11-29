@@ -310,6 +310,11 @@ export class FixedRowVirtualizer {
     const previousTop = this.scrollTop
     const previousLeft = this.scrollLeft
     const resize = this.#takePendingResizeMetrics()
+    const element = this.attached?.element
+    // A native scroll can move the element before its scroll event reaches us.
+    if (top !== undefined && element && this.options.scrollMode === 'virtualized') {
+      this.#observedNativeScrollTop = element.scrollTop
+    }
     this.#applyScrollMetrics(
       {
         scrollTop: top !== undefined && Number.isFinite(top) ? top : previousTop,
@@ -388,8 +393,10 @@ export class FixedRowVirtualizer {
       nextViewportHeight === this.viewportHeight &&
       nextBorderBoxWidth === this.borderBoxWidth &&
       nextBorderBoxHeight === this.borderBoxHeight
-    )
+    ) {
+      if (writeScrollLeft) this.#syncAttachedNativeScrollLeft()
       return
+    }
 
     const previousScrollTop = this.scrollTop
     const previousScrollLeft = this.scrollLeft
@@ -413,9 +420,7 @@ export class FixedRowVirtualizer {
     if (viewportBoxChanged && this.options.scrollMode === 'virtualized')
       this.#synchronizeNativeClip(false)
     this.#finishScrollMetrics(previousScrollTop, geometryChanged, restoreScrollPosition)
-    if ((writeScrollLeft || restoreScrollPosition) && this.attached && !this.#isHidden()) {
-      this.attached.element.scrollLeft = this.scrollLeft
-    }
+    if (writeScrollLeft || restoreScrollPosition) this.#syncAttachedNativeScrollLeft()
     if (this.scrollTop !== previousScrollTop || this.scrollLeft !== previousScrollLeft) {
       this.#scrollHandler?.()
     }
@@ -794,6 +799,12 @@ export class FixedRowVirtualizer {
       return this.scrollLeft
     }
     return this.attached?.element.scrollLeft ?? this.scrollLeft
+  }
+
+  #syncAttachedNativeScrollLeft(): void {
+    const element = this.attached?.element
+    if (!element || this.#isHidden() || element.scrollLeft === this.scrollLeft) return
+    element.scrollLeft = this.scrollLeft
   }
 
   #syncAttachedNativeScrollTop(readCurrent = false): void {
