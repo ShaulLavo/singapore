@@ -53,12 +53,12 @@ async function qualifyEditors(entries: readonly RequiredGrammar[]): Promise<numb
   }
 }
 
-const importedTheme: VscodeThemeRegistration = {
+const importedTheme = {
   name: 'grammar-coverage',
   type: 'dark',
   colors: { 'editor.foreground': '#d4d4d4', 'editor.background': '#1e1e1e' },
   tokenColors: [{ scope: ['keyword', 'entity', 'string'], settings: { foreground: '#ff0000' } }],
-}
+} satisfies VscodeThemeRegistration
 
 async function qualifyEditor(
   entry: RequiredGrammar,
