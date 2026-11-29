@@ -1,117 +1,91 @@
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import {
+  createReleaseArtifacts,
+  PUBLICATION_ORDER,
+  readPackageInfos,
+  validateArtifacts,
+} from './release-tarballs'
 
-const PACKAGE_DIRS = [
-  'packages/textbuffer',
-  'packages/lsp',
-  'packages/panes',
-  'packages/collab',
-  'packages/editor',
-  'packages/plugin-ui',
-  'packages/collaboration',
-  'packages/diff',
-  'packages/file-animation',
-  'packages/find',
-  'packages/gutters',
-  'packages/lsp-plugin',
-  'packages/markdown',
-  'packages/minimap',
-  'packages/paged',
-  'packages/react',
-  'packages/scope-lines',
-  'packages/shiki',
-  'packages/solid',
-  'packages/spellcheck',
-  'packages/tree-sitter',
-  'packages/tree-sitter-languages',
-  'packages/highlighting',
-  'packages/typescript-lsp',
-] as const
+const repositoryRoot = path.resolve(import.meta.dirname, '..')
+const args = new Set(Bun.argv.slice(2))
+const output = path.resolve(repositoryRoot, argValue('--out') ?? 'release')
+const dryRun = args.has('--dry-run')
+const tag = argValue('--tag') ?? 'latest'
+const access = argValue('--access') ?? 'public'
+const registry = argValue('--registry') ?? 'https://registry.npmjs.org/'
+const fromPackage = argValue('--from')
+const expectedCommit = process.env.GITHUB_SHA ?? null
 
 interface PackageManifest {
   readonly name: string
   readonly version: string
 }
 
-const repositoryRoot = fileURLToPath(new URL('..', import.meta.url))
-const args = new Set(Bun.argv.slice(2))
-const dryRun = args.has('--dry-run')
-const skipBuild = args.has('--skip-build')
-const tag = argValue('--tag') ?? 'latest'
-const access = argValue('--access') ?? 'public'
-const registry = argValue('--registry') ?? 'https://registry.npmjs.org/'
-const fromPackage = argValue('--from')
+async function main(): Promise<void> {
+  const release =
+    args.has('--prepare') && !existsSync(output)
+      ? await prepareIfUnpublished()
+      : await validateArtifacts(output, expectedCommit, null)
+  if (!release) return
+  const packages = packagesToPublish(release.packages)
+  if (!dryRun && process.env.CI !== 'true') await assertPublishPrerequisites(packages[0].name)
 
-if (!dryRun && process.env.CI !== 'true') {
-  await assertPublishPrerequisites()
-}
-
-if (!skipBuild) {
-  await buildPackages()
-}
-
-let foundFromPackage = fromPackage === null
-for (const packageDir of PACKAGE_DIRS) {
-  const manifest = await readManifest(packageDir)
-  if (!foundFromPackage) {
-    if (!isFromPackage(packageDir, manifest)) continue
-    foundFromPackage = true
+  for (const releasePackage of packages) {
+    const spec = specFor(releasePackage)
+    if (await isPackagePublished(releasePackage)) {
+      console.log(`${spec} is already published, skipping`)
+      continue
+    }
+    await publishTarball(path.join(output, releasePackage.filename))
   }
-
-  await publishPackage(packageDir, manifest)
 }
-if (!foundFromPackage) throw new Error(`No package matched --from ${fromPackage}`)
 
-async function buildPackages(): Promise<void> {
-  await run(['bun', 'run', 'build'])
+async function prepareIfUnpublished() {
+  for (const { manifest } of await readPackageInfos()) {
+    if (await isPackagePublished(manifest)) continue
+    if (process.env.GITHUB_ACTIONS === 'true') await installReleaseBrowser()
+    return createReleaseArtifacts(output, expectedCommit, null)
+  }
+  console.log('All package versions are already published')
+  return null
+}
+
+function packagesToPublish<T extends PackageManifest & { readonly directory: string }>(
+  manifests: readonly T[],
+): readonly [T, ...T[]] {
+  const byDirectory = new Map(manifests.map((manifest) => [manifest.directory, manifest]))
+  const ordered = PUBLICATION_ORDER.flatMap((directory) => {
+    const manifest = byDirectory.get(directory)
+    return manifest ? [manifest] : []
+  })
+  const start =
+    fromPackage === null
+      ? 0
+      : ordered.findIndex(
+          (manifest) => manifest.name === fromPackage || manifest.directory === fromPackage,
+        )
+  const [first, ...remaining] = ordered.slice(start)
+  if (start < 0 || !first) throw new Error(`No package matched --from ${fromPackage}`)
+  return [first, ...remaining]
 }
 
 function argValue(name: string): string | null {
   const index = Bun.argv.indexOf(name)
   if (index === -1) return null
-
-  return Bun.argv[index + 1] ?? null
+  const value = Bun.argv[index + 1]
+  if (!value || value.startsWith('--')) throw new Error(`Missing value for ${name}`)
+  return value
 }
 
-async function publishPackage(packageDir: string, manifest: PackageManifest): Promise<void> {
-  const packageSpec = specFor(manifest)
-  if (await isPackagePublished(manifest)) {
-    console.log(`${packageSpec} is already published, skipping`)
-    return
-  }
-
-  const tempDir = await mkdtemp(path.join(tmpdir(), 'singapore-package-'))
-
-  try {
-    const tarballPath = await packPackage(packageDir, tempDir)
-    await publishTarball(tarballPath)
-    await waitForPublishedPackage(manifest)
-  } finally {
-    await rm(tempDir, { recursive: true, force: true })
-  }
-}
-
-async function readManifest(packageDir: string): Promise<PackageManifest> {
-  const packagePath = path.join(repositoryRoot, packageDir, 'package.json')
-  const content = await readFile(packagePath, 'utf8')
-  return JSON.parse(content) as PackageManifest
-}
-
-function isFromPackage(packageDir: string, manifest: PackageManifest): boolean {
-  if (fromPackage === manifest.name) return true
-  return fromPackage === packageDir
-}
-
-async function packPackage(packageDir: string, destination: string): Promise<string> {
-  await run(['bun', 'pm', 'pack', '--cwd', packageDir, '--destination', destination, '--quiet'])
-
-  const files = await readdir(destination)
-  const tarball = files.find((file) => file.endsWith('.tgz'))
-  if (!tarball) throw new Error(`No tarball was created for ${packageDir}`)
-
-  return path.join(destination, tarball)
+async function installReleaseBrowser(): Promise<void> {
+  await run([
+    'packages/tree-sitter/node_modules/.bin/playwright',
+    'install',
+    '--with-deps',
+    'chromium',
+    'chromium-headless-shell',
+  ])
 }
 
 async function publishTarball(tarballPath: string): Promise<void> {
@@ -119,6 +93,7 @@ async function publishTarball(tarballPath: string): Promise<void> {
     'npm',
     'publish',
     tarballPath,
+    '--ignore-scripts',
     '--registry',
     registry,
     '--tag',
@@ -135,15 +110,25 @@ async function publishTarball(tarballPath: string): Promise<void> {
   await run(dryRun ? command.concat(['--dry-run']) : command)
 }
 
-async function assertPublishPrerequisites(): Promise<void> {
+async function assertPublishPrerequisites(packageName: string): Promise<void> {
   const username = await npmUsername()
-  const packageScope = await publishScope()
-  if (username === packageScope) return
-  if (await isNpmOrgMember(packageScope, username)) return
+  const scope = /^@([^/]+)\//.exec(packageName)?.[1]
+  if (!scope) throw new Error(`Expected ${packageName} to be a scoped package name`)
+  if (username === scope) return
+  const membership = await runCaptured([
+    'npm',
+    'org',
+    'ls',
+    scope,
+    username,
+    '--registry',
+    registry,
+  ])
+  if (membership.exitCode === 0) return
 
   throw new Error(
-    `npm user ${username} cannot publish @${packageScope}/* packages. ` +
-      `Create the npm org/user "${packageScope}" or add ${username} to that org, then rerun.`,
+    `npm user ${username} cannot publish @${scope}/* packages. ` +
+      `Create the npm org/user "${scope}" or add ${username} to that org, then rerun.`,
   )
 }
 
@@ -156,58 +141,42 @@ async function npmUsername(): Promise<string> {
   )
 }
 
-async function publishScope(): Promise<string> {
-  const manifest = await readManifest(PACKAGE_DIRS[0])
-  const match = /^@([^/]+)\//.exec(manifest.name)
-  if (match) return match[1]
-
-  throw new Error(`Expected ${manifest.name} to be a scoped package name`)
-}
-
-async function isNpmOrgMember(scope: string, username: string): Promise<boolean> {
-  const result = await runCaptured(['npm', 'org', 'ls', scope, username, '--registry', registry])
-  return result.exitCode === 0
-}
-
-async function waitForPublishedPackage(manifest: PackageManifest): Promise<void> {
-  if (dryRun) return
-
-  const packageSpec = specFor(manifest)
-  if (await isPackageVisible(packageSpec)) return
-  await Bun.sleep(1000)
-  if (await isPackageVisible(packageSpec)) return
-  console.log(`${packageSpec} publish completed; continuing without waiting on CDN propagation`)
-}
-
 function specFor(manifest: PackageManifest): string {
   return `${manifest.name}@${manifest.version}`
 }
 
-async function isPackageVisible(packageSpec: string): Promise<boolean> {
-  const process = Bun.spawn(['npm', 'view', packageSpec, 'version', '--registry', registry], {
-    stderr: 'pipe',
-    stdout: 'pipe',
-  })
-  const exitCode = await process.exited
-  return exitCode === 0
-}
-
 async function isPackagePublished(manifest: PackageManifest): Promise<boolean> {
-  return isPackageVisible(specFor(manifest))
+  const spec = specFor(manifest)
+  const { exitCode, stdout, stderr } = await runCaptured([
+    'npm',
+    'view',
+    spec,
+    'version',
+    '--json',
+    '--registry',
+    registry,
+  ])
+  if (exitCode === 0 && stdout.trim() === JSON.stringify(manifest.version)) return true
+  if (exitCode !== 0 && /^npm (?:ERR!|error) code E404\s*$/m.test(stderr)) return false
+  throw new Error(
+    `Could not determine publication status for ${spec}: ${stderr.trim() || stdout.trim()}`,
+  )
 }
 
 async function runCaptured(
   command: readonly string[],
-): Promise<{ readonly exitCode: number; readonly stdout: string }> {
+): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> {
   const process = Bun.spawn(command, {
+    cwd: repositoryRoot,
     stderr: 'pipe',
     stdout: 'pipe',
   })
-  const [exitCode, stdout] = await Promise.all([
+  const [exitCode, stdout, stderr] = await Promise.all([
     process.exited,
     new Response(process.stdout).text(),
+    new Response(process.stderr).text(),
   ])
-  return { exitCode, stdout }
+  return { exitCode, stdout, stderr }
 }
 
 async function run(command: readonly string[]): Promise<void> {
@@ -222,3 +191,5 @@ async function run(command: readonly string[]): Promise<void> {
 
   throw new Error(`Command failed: ${command.join(' ')}`)
 }
+
+await main()

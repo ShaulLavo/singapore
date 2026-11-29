@@ -28,9 +28,6 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
-      - name: Build packages
-        run: bun run build -- --filter=./packages/*
-
       - name: Configure npm authentication
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -51,3 +48,11 @@ jobs:
           create-github-releases: true
         env:
           NPM_CONFIG_PROVENANCE: 'true'
+
+      - name: Retain release tarballs
+        if: ${{ !cancelled() && hashFiles('release/release-manifest.json') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: singapore-npm-${{ github.sha }}-${{ github.run_attempt }}
+          path: release/
+          if-no-files-found: error

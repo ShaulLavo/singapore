@@ -1,0 +1,199 @@
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { expect, test } from '../../packages/editor/node_modules/vitest/dist/index.js'
+import { readPackageInfos } from '../release-tarballs'
+
+const firstName = '@singapore-editor/highlighting'
+const lastName = '@singapore-editor/typescript-lsp'
+
+async function createFixture(directory: string) {
+  const out = path.join(directory, 'release')
+  const staged = path.join(directory, 'package')
+  await mkdir(out)
+  await mkdir(staged)
+  const commit = Bun.spawnSync(['git', 'rev-parse', 'HEAD']).stdout.toString().trim()
+  const tag = `singapore-${commit}`
+  const packages = []
+  for (const { directory: packageDirectory, manifest } of await readPackageInfos()) {
+    const { name, version } = manifest
+    const filename = `${name.slice(1).replace('/', '-')}-${version}.tgz`
+    const artifact = path.join(out, filename)
+    await writeFile(path.join(staged, 'package.json'), JSON.stringify({ name, version }))
+    const tar = Bun.spawnSync(['tar', '-czf', artifact, '-C', directory, 'package'])
+    if (tar.exitCode !== 0) throw new Error(tar.stderr.toString())
+    const bytes = await readFile(artifact)
+    const sha256 = hash(bytes)
+    const releaseUrl = `https://github.com/ShaulLavo/singapore/releases/download/${tag}/${filename}`
+    packages.push({ directory: packageDirectory, name, version, filename, sha256, releaseUrl })
+  }
+  const checksums = 'SHA256SUMS'
+  await writeFile(
+    path.join(out, checksums),
+    packages.map(({ sha256, filename }) => `${sha256}  ${filename}\n`).join(''),
+  )
+  await writeFile(
+    path.join(out, 'release-manifest.json'),
+    JSON.stringify({
+      format: 'singapore-package-release',
+      formatVersion: 1,
+      repository: 'ShaulLavo/singapore',
+      commit,
+      tag,
+      packageCount: packages.length,
+      checksums,
+      packages,
+    }),
+  )
+  return { out, commit, packages }
+}
+
+function hash(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+function createRegistry() {
+  const visible = new Map<string, string>([[lastName, '0.0.1']])
+  const reads: string[] = []
+  const writes: { name: string; sha256: string }[] = []
+  let rejectNext = true
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const name = decodeURIComponent(new URL(request.url).pathname.slice(1))
+      if (request.method === 'GET') {
+        reads.push(name)
+        const version = visible.get(name)
+        if (!version) return Response.json({ error: 'Not found' }, { status: 404 })
+        return Response.json({
+          name,
+          'dist-tags': { latest: version },
+          versions: { [version]: { name, version } },
+        })
+      }
+      if (request.method !== 'PUT') return new Response(null, { status: 405 })
+      const payload = (await request.json()) as {
+        _attachments: Record<string, { data: string }>
+        versions: Record<string, unknown>
+      }
+      const [attachment] = Object.values(payload._attachments)
+      writes.push({ name, sha256: hash(Buffer.from(attachment.data, 'base64')) })
+      if (name === lastName && rejectNext) {
+        rejectNext = false
+        return Response.json({ error: 'Test interruption' }, { status: 503 })
+      }
+      const [version] = Object.keys(payload.versions)
+      visible.set(name, version)
+      return Response.json({ ok: true }, { status: 201 })
+    },
+  })
+  return { server, reads, writes }
+}
+
+async function publish(options: { directory: string; out: string; commit: string; registry: URL }) {
+  const npmrc = path.join(options.directory, 'npmrc')
+  const globalNpmrc = path.join(options.directory, 'global-npmrc')
+  await writeFile(npmrc, `//${options.registry.host}/:_authToken=local-test-token\n`)
+  await writeFile(globalNpmrc, '')
+  const process = Bun.spawn(
+    [
+      'bun',
+      'run',
+      'publish:packages',
+      '--',
+      '--prepare',
+      '--out',
+      options.out,
+      '--from',
+      firstName,
+      '--registry',
+      options.registry.href,
+    ],
+    {
+      env: {
+        ...Bun.env,
+        CI: 'true',
+        GITHUB_ACTIONS: 'false',
+        GITHUB_SHA: options.commit,
+        GITHUB_REF_TYPE: 'branch',
+        GITHUB_REF_NAME: 'main',
+        NPM_CONFIG_CACHE: path.join(options.directory, 'npm-cache'),
+        NPM_CONFIG_USERCONFIG: npmrc,
+        NPM_CONFIG_GLOBALCONFIG: globalNpmrc,
+        NPM_CONFIG_PROVENANCE: 'false',
+        NPM_CONFIG_FETCH_RETRIES: '0',
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+      signal: AbortSignal.timeout(20_000),
+    },
+  )
+  const [code, stdout, stderr] = await Promise.all([
+    process.exited,
+    new Response(process.stdout).text(),
+    new Response(process.stderr).text(),
+  ])
+  return { code, output: stdout + stderr }
+}
+
+async function withFixture(
+  run: (
+    fixture: Awaited<ReturnType<typeof createFixture>>,
+    registry: ReturnType<typeof createRegistry>,
+    directory: string,
+  ) => Promise<void>,
+) {
+  const directory = await mkdtemp(path.join(tmpdir(), 'singapore-publish-test-'))
+  const registry = createRegistry()
+  try {
+    await run(await createFixture(directory), registry, directory)
+  } finally {
+    await registry.server.stop(true)
+    await rm(directory, { recursive: true, force: true })
+  }
+}
+
+test.each(['missing', 'substituted', 'wrong commit'] as const)(
+  'rejects a %s release before contacting npm',
+  async (kind) => {
+    await withFixture(async ({ out, commit, packages }, registry, directory) => {
+      const last = packages.find(({ name }) => name === lastName)
+      if (!last) throw new Error('Missing last package in test fixture')
+      const artifact = path.join(out, last.filename)
+      if (kind === 'missing') await rm(artifact)
+      if (kind === 'substituted') await writeFile(artifact, 'unexpected tarball contents')
+      const result = await publish({
+        directory,
+        out,
+        registry: registry.server.url,
+        commit: kind === 'wrong commit' ? 'wrong-commit' : commit,
+      })
+      expect(result.code).toBeGreaterThan(0)
+      expect(result.output).toMatch(/release tarballs mismatch|Checksum mismatch|Release commit/)
+      expect(registry.reads).toEqual([])
+      expect(registry.writes).toEqual([])
+    })
+  },
+  30_000,
+)
+
+test('publishes the validated tarball bytes and resumes after a partial registry failure', async () => {
+  await withFixture(async ({ out, commit, packages }, registry, directory) => {
+    const options = { directory, out, commit, registry: registry.server.url }
+    const expected = packages
+      .filter(({ name }) => name === firstName || name === lastName)
+      .map(({ name, sha256 }) => ({ name, sha256 }))
+    const partial = await publish(options)
+    expect(partial.code).toBeGreaterThan(0)
+    expect(partial.output).toContain('Test interruption')
+    expect(registry.writes).toEqual(expected)
+
+    const retry = await publish(options)
+    expect(retry.code, retry.output).toBe(0)
+    expect(registry.writes).toEqual(expected.concat(expected.slice(-1)))
+    expect(retry.output).toContain(`${firstName}@`)
+    expect(retry.output).toContain('is already published, skipping')
+  })
+}, 45_000)
