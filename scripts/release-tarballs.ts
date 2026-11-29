@@ -180,6 +180,25 @@ export async function readPackageInfos(): Promise<readonly PackageInfo[]> {
   return packages
 }
 
+export async function assertReleaseVersionsIntroduced(
+  pending: readonly Pick<ReleasePackage, 'name' | 'version'>[],
+): Promise<void> {
+  const previousPaths = (await git(['ls-tree', '-r', '--name-only', 'HEAD^', '--', 'packages']))
+    .split('\n')
+    .filter((filename) => /^packages\/[^/]+\/package\.json$/.test(filename))
+  const previous = await Promise.all(
+    previousPaths.map(async (filename) =>
+      parsePackageJson(await git(['show', `HEAD^:${filename}`]), filename),
+    ),
+  )
+  const olderVersions = new Set(previous.map(({ name, version }) => `${name}@${version}`))
+  const carried = pending.find(({ name, version }) => olderVersions.has(`${name}@${version}`))
+  if (!carried) return
+  throw new Error(
+    `Unpublished ${carried.name}@${carried.version} belongs to an earlier release commit. Retry from the commit that introduced this version.`,
+  )
+}
+
 async function prepareOutputDirectory(output: string): Promise<void> {
   await mkdir(output, { recursive: true })
   const entries = await readdir(output, { withFileTypes: true })

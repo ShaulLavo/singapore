@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../../packages/editor/node_modules/vitest/dist/index.js'
+import { releaseMode } from '../release-mode'
 import { readPackageInfos } from '../release-tarballs'
 
 const firstName = '@singapore-editor/highlighting'
@@ -11,12 +12,15 @@ const lastName = '@singapore-editor/typescript-lsp'
 async function createFixture(directory: string) {
   const out = path.join(directory, 'release')
   const staged = path.join(directory, 'package')
+  const checkout = path.join(directory, 'checkout')
   await mkdir(out)
   await mkdir(staged)
-  const commit = Bun.spawnSync(['git', 'rev-parse', 'HEAD']).stdout.toString().trim()
+  await mkdir(checkout)
+  const infos = await readPackageInfos()
+  const commit = await releaseFixtureCommit(checkout, infos)
   const tag = `singapore-${commit}`
   const packages = []
-  for (const { directory: packageDirectory, manifest } of await readPackageInfos()) {
+  for (const { directory: packageDirectory, manifest } of infos) {
     const { name, version } = manifest
     const filename = `${name.slice(1).replace('/', '-')}-${version}.tgz`
     const artifact = path.join(out, filename)
@@ -45,7 +49,49 @@ async function createFixture(directory: string) {
       packages,
     }),
   )
-  return { out, commit, packages }
+  return { out, commit, packages, checkout }
+}
+
+function fixtureGit(checkout: string, args: readonly string[]): string {
+  const result = Bun.spawnSync(
+    [
+      'git',
+      '-C',
+      checkout,
+      '-c',
+      'user.name=Release fixture',
+      '-c',
+      'user.email=release-fixture@example.invalid',
+      '-c',
+      'commit.gpgSign=false',
+    ].concat(args),
+  )
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+  return result.stdout.toString().trim()
+}
+
+async function releaseFixtureCommit(
+  checkout: string,
+  infos: Awaited<ReturnType<typeof readPackageInfos>>,
+) {
+  fixtureGit(checkout, ['init', '--quiet'])
+  const changed = infos.filter(
+    ({ manifest }) => manifest.name === firstName || manifest.name === lastName,
+  )
+  for (const { directory, manifest } of changed) {
+    await mkdir(path.join(checkout, directory), { recursive: true })
+    await writeFile(
+      path.join(checkout, directory, 'package.json'),
+      JSON.stringify({ name: manifest.name, version: '0.0.1' }),
+    )
+  }
+  fixtureGit(checkout, ['add', '.'])
+  fixtureGit(checkout, ['commit', '-m', 'Before release'])
+  for (const { directory, manifest } of changed) {
+    await writeFile(path.join(checkout, directory, 'package.json'), JSON.stringify(manifest))
+  }
+  fixtureGit(checkout, ['commit', '-am', 'Version packages'])
+  return fixtureGit(checkout, ['rev-parse', 'HEAD'])
 }
 
 function hash(bytes: Uint8Array): string {
@@ -96,7 +142,13 @@ function createRegistry() {
   return { server, reads, writes }
 }
 
-async function publish(options: { directory: string; out: string; commit: string; registry: URL }) {
+async function publish(options: {
+  directory: string
+  out: string
+  commit: string
+  registry: URL
+  checkout: string
+}) {
   const npmrc = path.join(options.directory, 'npmrc')
   const globalNpmrc = path.join(options.directory, 'global-npmrc')
   await writeFile(npmrc, `//${options.registry.host}/:_authToken=local-test-token\n`)
@@ -122,6 +174,8 @@ async function publish(options: { directory: string; out: string; commit: string
         GITHUB_SHA: options.commit,
         GITHUB_REF_TYPE: 'branch',
         GITHUB_REF_NAME: 'main',
+        GIT_DIR: path.join(options.checkout, '.git'),
+        GIT_WORK_TREE: options.checkout,
         NPM_CONFIG_CACHE: path.join(options.directory, 'npm-cache'),
         NPM_CONFIG_USERCONFIG: npmrc,
         NPM_CONFIG_GLOBALCONFIG: globalNpmrc,
@@ -161,7 +215,7 @@ async function withFixture(
 test.each(['missing', 'substituted', 'wrong commit'] as const)(
   'rejects a %s release before contacting npm',
   async (kind) => {
-    await withFixture(async ({ out, commit, packages }, registry, directory) => {
+    await withFixture(async ({ out, commit, packages, checkout }, registry, directory) => {
       const last = packages.find(({ name }) => name === lastName)
       if (!last) throw new Error('Missing last package in test fixture')
       const artifact = path.join(out, last.filename)
@@ -170,6 +224,7 @@ test.each(['missing', 'substituted', 'wrong commit'] as const)(
       const result = await publish({
         directory,
         out,
+        checkout,
         registry: registry.server.url,
         commit: kind === 'wrong commit' ? 'wrong-commit' : commit,
       })
@@ -183,8 +238,8 @@ test.each(['missing', 'substituted', 'wrong commit'] as const)(
 )
 
 test('resumes a partial publication from the retained tarballs on a fresh runner', async () => {
-  await withFixture(async ({ out, commit, packages }, registry, directory) => {
-    const options = { directory, out, commit, registry: registry.server.url }
+  await withFixture(async ({ out, commit, packages, checkout }, registry, directory) => {
+    const options = { directory, out, commit, checkout, registry: registry.server.url }
     const expected = packages
       .filter(({ name }) => name === firstName || name === lastName)
       .map(({ name, sha256 }) => ({ name, sha256 }))
@@ -207,3 +262,38 @@ test('resumes a partial publication from the retained tarballs on a fresh runner
     expect(retry.output).toContain('is already published, skipping')
   })
 }, 45_000)
+
+test('blocks a later commit from taking over an unpublished version', async () => {
+  await withFixture(async ({ out, commit, checkout }, registry, directory) => {
+    const options = { directory, out, commit, checkout, registry: registry.server.url }
+    const partial = await publish(options)
+    expect(partial.output).toContain('Test interruption')
+    const attempted = registry.writes.length
+    expect(attempted).toBe(2)
+
+    fixtureGit(checkout, ['commit', '--allow-empty', '-m', 'Later change'])
+    const nextCommit = fixtureGit(checkout, ['rev-parse', 'HEAD'])
+    const manifest = path.join(out, 'release-manifest.json')
+    await writeFile(manifest, (await readFile(manifest, 'utf8')).replaceAll(commit, nextCommit))
+    const result = await publish({ ...options, commit: nextCommit })
+    expect(result.code).toBeGreaterThan(0)
+    expect(result.output).toContain('belongs to an earlier release commit')
+    expect(registry.writes).toHaveLength(attempted)
+  })
+}, 45_000)
+
+test('selects versioning with a changeset before querying a registry', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'singapore-release-mode-'))
+  try {
+    const changesets = path.join(directory, '.changeset')
+    await mkdir(changesets)
+    expect(await releaseMode(directory)).toBe('publish')
+    await writeFile(
+      path.join(changesets, 'release.md'),
+      '---\n"@singapore-editor/core": patch\n---\n\nFix save checkpoints.\n',
+    )
+    expect(await releaseMode(directory)).toBe('version')
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})

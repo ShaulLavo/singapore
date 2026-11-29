@@ -1,5 +1,6 @@
 import path from 'node:path'
 import {
+  assertReleaseVersionsIntroduced,
   createReleaseArtifacts,
   PUBLICATION_ORDER,
   readPackageInfos,
@@ -21,6 +22,8 @@ interface PackageManifest {
   readonly version: string
 }
 
+type PackageLocation = PackageManifest & { readonly directory: string }
+
 async function main(): Promise<void> {
   if (args.has('--prepare')) {
     await prepareIfUnpublished()
@@ -29,28 +32,43 @@ async function main(): Promise<void> {
   const release = await validateArtifacts(output, expectedCommit, null)
   const packages = packagesToPublish(release.packages)
   if (!dryRun && process.env.CI !== 'true') await assertPublishPrerequisites(packages[0].name)
+  const pending = await unpublishedPackages(packages)
+  if (pending.length === 0) return
 
-  for (const releasePackage of packages) {
-    const spec = specFor(releasePackage)
-    if (await isPackagePublished(releasePackage)) {
-      console.log(`${spec} is already published, skipping`)
-      continue
-    }
+  await assertReleaseVersionsIntroduced(pending)
+  for (const releasePackage of pending) {
     await publishTarball(path.join(output, releasePackage.filename))
   }
 }
 
 async function prepareIfUnpublished(): Promise<void> {
-  for (const { manifest } of await readPackageInfos()) {
-    if (await isPackagePublished(manifest)) continue
-    if (process.env.GITHUB_ACTIONS === 'true') await installReleaseBrowser()
-    await createReleaseArtifacts(output, expectedCommit, null)
+  const packages = (await readPackageInfos()).map(({ directory, manifest }) => ({
+    directory,
+    ...manifest,
+  }))
+  const pending = await unpublishedPackages(packages)
+  if (pending.length === 0) {
+    console.log('All package versions are already published')
     return
   }
-  console.log('All package versions are already published')
+  await assertReleaseVersionsIntroduced(pending)
+  if (process.env.GITHUB_ACTIONS === 'true') await installReleaseBrowser()
+  await createReleaseArtifacts(output, expectedCommit, null)
 }
 
-function packagesToPublish<T extends PackageManifest & { readonly directory: string }>(
+async function unpublishedPackages<T extends PackageManifest>(
+  packages: readonly T[],
+): Promise<T[]> {
+  const pending: T[] = []
+  for (const manifest of packages) {
+    if (await isPackagePublished(manifest))
+      console.log(`${specFor(manifest)} is already published, skipping`)
+    else pending.push(manifest)
+  }
+  return pending
+}
+
+function packagesToPublish<T extends PackageLocation>(
   manifests: readonly T[],
 ): readonly [T, ...T[]] {
   const byDirectory = new Map(manifests.map((manifest) => [manifest.directory, manifest]))

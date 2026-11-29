@@ -29,7 +29,14 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
+      - name: Select release mode
+        id: mode
+        run: |
+          mode=$(bun scripts/release-mode.ts)
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+
       - name: Configure npm authentication
+        if: steps.mode.outputs.mode == 'publish'
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
@@ -40,6 +47,7 @@ jobs:
 
       - name: Find retained release tarballs
         id: retained
+        if: steps.mode.outputs.mode == 'publish'
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_NAME: singapore-npm-${{ github.sha }}
@@ -84,12 +92,12 @@ jobs:
           run-id: ${{ steps.retained.outputs.run_id }}
 
       - name: Qualify release tarballs
-        if: steps.retained.outputs.run_id == ''
+        if: steps.mode.outputs.mode == 'publish' && steps.retained.outputs.run_id == ''
         run: bun run release:prepare
 
       - name: Retain qualified release tarballs
         id: retain
-        if: steps.retained.outputs.run_id == '' && hashFiles('release/release-manifest.json') != ''
+        if: steps.mode.outputs.mode == 'publish' && steps.retained.outputs.run_id == '' && hashFiles('release/release-manifest.json') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: singapore-npm-${{ github.sha }}

@@ -51,6 +51,8 @@
   },
   "devDependencies": {
     "@changesets/cli": "^3.0.3",
+    "@changesets/pre": "3.0.0",
+    "@changesets/read": "1.0.1",
     "knip": "6.38.0",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",
