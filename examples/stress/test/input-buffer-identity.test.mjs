@@ -5,7 +5,12 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, extname } from 'node:path'
 import { installInputWorkerProof } from '../input-worker-proof.mjs'
-import { runSample, withInputSessionCleanup, waitForConsumerSource } from '../input-scenarios.mjs'
+import {
+  runSample,
+  settleWarmInputSubject,
+  withInputSessionCleanup,
+  waitForConsumerSource,
+} from '../input-scenarios.mjs'
 import { inputMemory } from '../input-runtime.mjs'
 import { validateWarmInputLifecycle } from '../input-results.mjs'
 import { fixtureFacts } from '../src/fixtures.ts'
@@ -66,7 +71,7 @@ test.each(['ordinary', 'short-lines'])(
         __stress.warmInputSubject('ordinary', 1, false, true, false, 'platform'),
       )
       const known = await page.evaluate(() => __stress.settleConsumers())
-      expect(known.sessions).toHaveLength(2)
+      expect(known.sessions.map(({ kind }) => kind)).toEqual(['treeSitter'])
       expect(known.minimaps).toHaveLength(1)
       expect(known.sessions.every((s) => s.current && s.answered)).toBe(true)
       expect(known.minimaps.every((m) => m.current && m.renderedAfterSource)).toBe(true)
@@ -75,7 +80,7 @@ test.each(['ordinary', 'short-lines'])(
         next,
       )
       const replaced = await page.evaluate(() => __stress.settleConsumers())
-      expect(replaced.sessions).toHaveLength(2)
+      expect(replaced.sessions.map(({ kind }) => kind)).toEqual(['treeSitter'])
       expect(replaced.minimaps).toHaveLength(1)
       expect(replaced.sessions.every((s) => s.current && s.answered)).toBe(true)
       expect(replaced.minimaps.every((m) => m.current && m.renderedAfterSource)).toBe(true)
@@ -87,6 +92,49 @@ test.each(['ordinary', 'short-lines'])(
   20000,
 )
 
+test('Platform paints the split at startup before the hidden input reset', async () => {
+  const { page, context } = await inputSession()
+  try {
+    await page.evaluate(() =>
+      __stress.warmInputSubject('ordinary', 1, false, true, false, 'platform'),
+    )
+    await waitForConsumerSource(page)
+    await page.evaluate(() =>
+      __stress.warmInputSubject('short-lines', 1, false, true, true, 'platform'),
+    )
+    await settleWarmInputSubject(
+      page,
+      'platform',
+      {
+        id: 'short-lines',
+        utf16Length: fixtures['short-lines'].length,
+      },
+      'multiple',
+    )
+    await page.evaluate(() => __stress.resetInput())
+    const readiness = await waitForConsumerSource(page)
+    expect(
+      readiness.views.map(({ visible, initialHighlightStatus }) => [
+        visible,
+        initialHighlightStatus,
+      ]),
+    ).toEqual([
+      [true, 'painted'],
+      [true, 'painted'],
+      [false, 'painted'],
+    ])
+    expect(
+      readiness.workers
+        .filter(({ terminated }) => !terminated)
+        .map(({ kind }) => kind)
+        .sort(),
+    ).toEqual(['minimap', 'minimap', 'minimap', 'treeSitter'])
+  } finally {
+    await page.evaluate(() => __stress.dispose())
+    await context.close()
+  }
+}, 20000)
+
 test('actual canonical dormant reset passes complete warm lifecycle validation', async () => {
   const session = await inputSession()
   const fixture = {
@@ -97,7 +145,7 @@ test('actual canonical dormant reset passes complete warm lifecycle validation',
   const result = {
     manifest: { seed: 60061, fixtures: [fixture] },
     config: {
-      consumers: 'platform',
+      consumers: 'minimap',
       isolation: 'closed-browser-context-per-configuration',
       readiness: 'receipt-poll',
       diagnostics: false,
@@ -135,7 +183,7 @@ test('actual canonical dormant reset passes complete warm lifecycle validation',
       session.retainedInput = { beforeMemory: await inputMemory(session.cdp) }
       const start = performance.now()
       const facts = await session.page.evaluate(() =>
-        __stress.warmInputSubject('ordinary', 60061, false, true, true, 'platform'),
+        __stress.warmInputSubject('ordinary', 60061, false, true, true, 'minimap'),
       )
       session.retainedInput.facts = facts
       result.startup.push({
@@ -255,7 +303,6 @@ async function readTransition(page) {
         acceptedRenderSource: worker.acceptedRenderSource,
         attestedRenderedSource: worker.attestedRenderedSource,
       },
-      rpc: { tree: readiness.tree.pendingRequests, shiki: readiness.shiki.pendingRequests },
     }
   })
 }

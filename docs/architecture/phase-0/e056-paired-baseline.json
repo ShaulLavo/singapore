@@ -415,5 +415,191 @@
       "react": "19.3.1",
       "reactDom": "19.3.1"
     }
+  },
+  "platformTreeSitterReplay": {
+    "directory": "/work/reports/singapore-e056-platform-oj2Itl",
+    "harnessParent": "9b84065d111d7997e649aedc0c48fd25adb094a4",
+    "harnessDiff": {
+      "artifact": "harness.diff",
+      "sha256": "1bce5a07bf768a65b16442a942013a6426215855cb94494a0ea2d8c10bdfb6bc"
+    },
+    "execution": {
+      "node": "v26.12.1",
+      "browser": {
+        "engine": "chromium",
+        "version": "156.0.8078.4",
+        "headless": true
+      },
+      "hardware": {
+        "cpu": "Intel(R) Core(TM) i7-14700K",
+        "logicalCpus": 28,
+        "memoryBytes": 33368604672,
+        "architecture": "x64",
+        "platform": "linux",
+        "release": "7.2.11-arch1-1"
+      },
+      "instrumentHash": "9ebf1a1b1ff66ca525505fb14faf5f9f0266b13256af93e36b25fd38032c451a",
+      "measurementHash": "f7c72fb64eadf9bd0466749040504f819892e8885c7307b385553bb33eefaae8",
+      "validationHash": "4cef9a5be3065ff13ad75d4566c30e7ae75ae4743f1dfe4411c404041319cb1b",
+      "instrumentExternal": "b634262ba03ad213d1f987bd4eeea486ccaf0528393cda045be2a39b5a24bfe2",
+      "heavyRunnerCommit": "001a521b49e46abb5d2254280c47583c7be484c8"
+    },
+    "product": {
+      "capsule": "/work/reports/singapore-e056-p00-Q26Eps/capsule/packages",
+      "sourceHash": "847499e7e6e48ecfc8edd444e755a111795ca5acb5959ec64d6d4e174e92f16d",
+      "buildHash": "57fbeee059d3086205fda50a024fa42ffd1f09750f4d3f3f2a7686a646ac7802",
+      "externalHash": "af8045edb994d1452caf4f1865ced065361164585f0a1a0b788a30828b345488",
+      "commit": "edaea4f580d0f6d7ed31938b1f4515891a0e1fa1",
+      "dirtyDiffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lockHash": "5cc7576c31dc95a52f6477e1d024f0eb3d1d54e77eb23a8dd952869f6d6d904d"
+    },
+    "composition": {
+      "plugin": "platform.syntax",
+      "theme": "editor",
+      "treeSitterWorkers": 1,
+      "shikiWorkers": 0
+    },
+    "result": {
+      "artifact": "editor-palette-platform/paired-platform.json.gz",
+      "sha256": "67a22a7b90ff5fb1c881d9755c9ef76b04faeb58436ffd0413cd531661cc271f",
+      "rawCapture": {
+        "artifact": "editor-palette-platform/paired-platform.json.gz.platform.0input-0frame.raw.json.gz",
+        "sha256": "110cda2337807c73cc5df99583175372fe6fec7a96912278100561e621855298"
+      },
+      "log": {
+        "artifact": "editor-palette-platform/paired-platform.log",
+        "sha256": "d831bb2732f479a22d28dbceac07be190d66ff6a133e9a6c33283ce31539f4fb"
+      },
+      "passed": true,
+      "wallSeconds": 234.732602908,
+      "measuredWallSeconds": 216.816764498,
+      "measuredPairs": 76,
+      "startupReceiptsPerSide": 6,
+      "blocking": {
+        "count": 108,
+        "passed": 108
+      },
+      "advisoryExceedances": [
+        {
+          "key": "ordinary/multiple/typing/burstToPaintUpperBound",
+          "differenceMs": 7.800000071525574,
+          "budgetMs": 2.6999999955296516,
+          "interval": {
+            "confidence": 0.95,
+            "lowMs": 2.200000047683716,
+            "highMs": 13.400000095367432,
+            "draws": 10000
+          }
+        },
+        {
+          "key": "long-line/multiple/paste/burstToPaintUpperBound",
+          "differenceMs": 15.950000047683716,
+          "budgetMs": 2.7000000178813934,
+          "interval": {
+            "confidence": 0.95,
+            "lowMs": 15.299999952316284,
+            "highMs": 16.600000143051147,
+            "draws": 10000
+          }
+        }
+      ],
+      "escapedModules": [],
+      "cleanup": {
+        "baseline": {
+          "trackedObjects": 15,
+          "retainedObjects": 0,
+          "hosts": 0,
+          "pendingFrames": 0,
+          "active": false,
+          "liveWorkers": 0,
+          "beforeListeners": 27,
+          "afterListeners": 27,
+          "scope": "configuration",
+          "ownerIdentity": "26f28e45-79ee-4672-bd4a-ae67fccd4010",
+          "contextClosed": true
+        },
+        "candidate": {
+          "trackedObjects": 15,
+          "retainedObjects": 0,
+          "hosts": 0,
+          "pendingFrames": 0,
+          "active": false,
+          "liveWorkers": 0,
+          "beforeListeners": 27,
+          "afterListeners": 27,
+          "scope": "configuration",
+          "ownerIdentity": "9c78815a-e08b-471e-88ec-d7f054e32bac",
+          "contextClosed": true
+        }
+      }
+    },
+    "controls": {
+      "cache": {
+        "artifact": "editor-palette-sensitivity/f7c72fb64eadf9bd0466749040504f819892e8885c7307b385553bb33eefaae8.json.gz",
+        "sha256": "c8281b53cba27e11b5a5cd895297c815846a10348d0c79c113f87f9489535b25"
+      },
+      "input20ms": {
+        "artifact": "editor-palette-controls/sensitivity-input.json.gz",
+        "sha256": "4e8865d42754df2992581cc8b501c8785a1e0e53c4fd8891ce04fdb72da5d5c8",
+        "targeted": 72,
+        "rejected": 72
+      },
+      "frame20ms": {
+        "artifact": "editor-palette-controls/sensitivity-frame.json.gz",
+        "sha256": "780ead6ea40da5a98932685c97a1e9c43b804cac3c9a054ad9fad2b5b15c1893",
+        "targeted": 36,
+        "rejected": 36
+      },
+      "frameFloor": {
+        "key": "ordinary/multiple/repeat/inputToFrame",
+        "delayMs": 25,
+        "artifact": "editor-palette-controls/sensitivity-frame-25ms.json.gz",
+        "sha256": "90c6dbc167cd15d358a37a419783831924ece347542561045782a0f8c586651e",
+        "targeted": 1,
+        "rejected": 1
+      }
+    },
+    "nativeReplay": {
+      "artifact": "editor-palette-controls/paired-native.json.gz",
+      "sha256": "e8c66ef9cb4b3cac89122bd481099edb1b726cdf1be7648b6fbd89c751ec13e1",
+      "passed": true,
+      "blockingPassed": 108,
+      "wallSeconds": 562.59690751
+    },
+    "diagnostics": {
+      "listenerOrigin": {
+        "artifact": "listener-origin.json",
+        "sha256": "b407f1d875c8c9b2b52150a91515c111943b3ef0c8674191dae6a97da9097499"
+      },
+      "listenerAudit": {
+        "artifact": "listener-scenarios-retry.log",
+        "sha256": "6acd8cc469d259aec99eea0255907ea3a0b6a78bb392af35c686d5c42d3ce2b8"
+      },
+      "listenerReplay": {
+        "artifact": "probe-editor-palette-lifetime.log",
+        "sha256": "186cc1b36e193b263dc9e1e859002633221b387d9f4a64db9ba8a79e843fa11f"
+      },
+      "importedTheme": {
+        "theme": "github-dark",
+        "capture": {
+          "artifact": "attempt-4/paired-platform.json.gz.platform.0input-0frame.raw.json.gz",
+          "sha256": "ca00cc83d45b683a3aae4e02fb3087caab83840c250d25c3e765432cdc73102c"
+        },
+        "log": {
+          "artifact": "attempt-4/paired-platform.log",
+          "sha256": "db1a2d4b3a48d38d9c5818ee6e2a7cd5039fb86e24c42b08bfd74da5a635e968"
+        },
+        "focusedReproduction": {
+          "artifact": "probe-short-lines.log",
+          "sha256": "5393d9d5b08928e51d2c9510b8e34547c72d423a1dbb3390441498d9465f77b8"
+        },
+        "instrumentDiff": {
+          "artifact": "imported-theme-harness.diff",
+          "sha256": "98594d8f57647aa9a3d76325908e3d8b5c50cbb02e123071711173355ccc3f8a"
+        },
+        "measuredPairs": 16,
+        "failure": "Error: Timeout 120000ms exceeded while waiting on the predicate"
+      }
+    }
   }
 }

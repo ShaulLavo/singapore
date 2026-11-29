@@ -39,13 +39,17 @@ node examples/stress/package-set.mjs "$PWD/packages" "$evidence/packages" \
 
 Collect the two default quiet configurations under the execution host's
 resource policy. Run them separately when the host bounds each quiet hold.
+When reusing the retained capsule, set `packages` to its `capsule/packages`
+directory and write the new evidence to a fresh directory.
 
 ```bash
+packages="$evidence/packages"
+results=$(mktemp -d /work/reports/singapore-e056-paired-XXXXXX)
 for configuration in native platform; do
   bun run bench:input:paired \
-    --baseline "$evidence/packages" --candidate "$evidence/packages" \
-    --only "$configuration" --output "$evidence/paired-$configuration.json.gz" \
-    --sensitivity-directory "$evidence/sensitivity"
+    --baseline "$packages" --candidate "$packages" \
+    --only "$configuration" --output "$results/paired-$configuration.json.gz" \
+    --sensitivity-directory "$results/sensitivity"
 done
 ```
 
@@ -62,10 +66,45 @@ The 20 ms input delay rejected all 72 input-to-applied and dispatch measures.
 The 20 ms frame delay rejected all 36 input-to-frame measures. The named
 `ordinary/multiple/repeat/inputToFrame` floor also rejected at 25 ms.
 
-Both Platform runs reached final disposal after 76 measured pairs. The baseline
+Both original Platform runs reached final disposal after 76 measured pairs. The baseline
 context reported 26 listeners after bootstrap and 27 after disposal each time.
 The runner rejected both captures before a timing verdict. Both raw captures
-are retained. The repeat used the same frozen bytes, runner, and budgets.
+are retained. The repeat used the same frozen bytes, runner, and budgets. Both
+runs used the benchmark's earlier configuration, which started a Shiki worker.
+
+## Tree-sitter Platform replay
+
+Platform now uses the same `platform.syntax` plugin setup as pinned Fregat.
+Its shared Tree-sitter worker supplies structure and colors through Fregat's
+built-in editor-palette mode. At startup, the runner reveals the third split
+view so it can paint the fixture. The input reset hides it before measurement.
+[Fregat plugin composition](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/apps/web/src/features/editor/utils/plugins.ts)
+
+The editor-palette replay reproduced the listener increase with Shiki absent.
+Chromium found the added `message` handler on Tree-sitter's page-scoped
+`MessagePort`. The first range analysis on `short-lines` creates that channel
+and reuses it for the life of the page. Platform now runs its disposed
+bootstrap on `short-lines` so the listener already exists when collection starts.
+Final cleanup still compares against the exact bootstrap count and requires
+zero retained objects in the existing weak-reference observations.
+
+The separate GitHub Dark replay reached an unanswered imported-theme highlight
+edit and a queued structural parse after the first `short-lines` typing burst.
+The focused reproduction left both requests pending at the 120-second deadline.
+The manifest links those captures alongside the editor-palette replay.
+
+The unchanged Platform comparison passed all 108 blocking metrics across 76
+measured pairs. The runner used the original capsule on both sides and applied
+every frozen budget. Two screenshot-completion metrics exceeded their advisory
+thresholds. Both contexts finished with 27 listeners, matching the observed
+bootstrap count, and zero retained editor objects, hosts, frames, or workers.
+
+The replay used a new measurement hash. Its Native comparison passed all 108
+blocking metrics. Fresh 20 ms controls rejected all 72 input metrics and all
+36 frame metrics. The named frame floor rejected at 25 ms. The `platformTreeSitterReplay`
+entry in the manifest records the new result and diagnostics under
+`/work/reports/singapore-e056-platform-oj2Itl`. The producer receipt and the
+original Native and Platform captures remain under the original evidence root.
 
 ## Document and WorkspaceEdit contracts
 

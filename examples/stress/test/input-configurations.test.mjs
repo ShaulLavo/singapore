@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import {
   analysisLimitCodeUnits,
+  inputBootstrapFixtureId,
   inputConsumerConfiguration,
   minimapLimitCodeUnits,
 } from '../input-configurations.mjs'
@@ -68,6 +69,33 @@ test('accepts each configuration when exactly its consumers produced output', ()
     expect(() =>
       assertConsumerReadiness(readiness(id), id, 'ordinary', 4469, 'single', 'typing', null),
     ).not.toThrow()
+})
+
+test('Platform uses the editor palette and rejects a live Shiki worker', () => {
+  for (const [fixture, length] of [
+    ['ordinary', 4469],
+    ['short-lines', 1_499_999],
+    ['long-line', 1_048_594],
+  ]) {
+    expect(inputConsumerConfiguration('platform', fixture, length)).toMatchObject({
+      theme: 'editor',
+      treeSitter: true,
+      shiki: false,
+      minimap: true,
+      find: true,
+    })
+  }
+  const extraWorker = readiness('platform', {
+    workers: [worker('treeSitter'), worker('shiki'), minimap()],
+  })
+  expect(() =>
+    assertConsumerReadiness(extraWorker, 'platform', 'ordinary', 4469, 'single', 'typing', null),
+  ).toThrow(/Shiki worker count/)
+})
+
+test('the Platform bootstrap exercises range analysis before listener accounting', () => {
+  expect(inputBootstrapFixtureId('platform')).toBe('short-lines')
+  expect(inputBootstrapFixtureId('native')).toBe('ordinary')
 })
 
 test('rejects a missing, extra, stalled or silent consumer', () => {

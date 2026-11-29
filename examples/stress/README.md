@@ -323,11 +323,11 @@ bun run bench:input:paired --baseline /path/to/frozen-baseline \
   --candidate /path/to/frozen-candidate
 ```
 
-The quiet default runs Platform's shipping composition and native input. The loaded default
-runs native and disabled input. Package changes do not expand these defaults. Platform already
-includes Tree-sitter, Shiki and minimap; individual compositions supply attribution in `--full`,
-which runs all ten configurations. `--configurations shiki` extends a default explicitly;
-worker-backed Tree-sitter compositions require loaded full or focused verification.
+The quiet default runs Platform and native input. Platform uses the same highlighting plugin as
+Fregat. Tree-sitter supplies structure and editor-palette colors alongside minimap, find, gutters,
+and the analysis plugins. The loaded default runs native and disabled input. The full matrix
+includes all ten configurations, including the Shiki attribution cases. `--configurations shiki`
+extends a default explicitly. Worker-backed Tree-sitter compositions require loaded full or focused verification.
 A focused `--only native,disabled` run is diagnostic.
 
 Before freezing either package set, verify that the destination has enough space. Build the public
@@ -417,10 +417,10 @@ Setup, fixture attachment, reset and settlement are recorded outside input inter
 cleanup verifies all released buffers/Editors, hosts, frames, workers and listener counts before
 closing the configuration's contexts. More independent measured pairs improve near-budget resolution.
 
-One disposed ordinary-code bootstrap initializes Playwright worlds and page-scoped workers. Its
-raw receipt must show zero retained Editors/buffers; final listeners cannot exceed that receipt's
-count. The old cold runner also initialized these globals in its first unrecorded warmup. There
-is no listener allowance. Consumer/source readiness has a bounded 120-second deadline; disposal
+One disposed bootstrap initializes both Playwright worlds. Platform types into `short-lines`
+to initialize the Tree-sitter session's page-scoped range-analysis `MessageChannel`. Other
+configurations use `ordinary`. The raw receipt must show zero retained Editors and buffers, and
+final listeners cannot exceed the receipt's count. Consumer/source readiness has a bounded 120-second deadline; disposal
 keeps its separate 30-second deadline. Quiet margins stay frozen; declared loaded Tree-sitter uses
 the blocking floor described below.
 

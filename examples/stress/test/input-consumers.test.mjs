@@ -6,6 +6,19 @@ import {
 } from '../input-configurations.mjs'
 import * as consumers from '../src/inputConsumers.ts'
 
+test('Platform mounts the production highlighting plugin and keeps Shiki attribution separate', async () => {
+  const platform = consumers.createInputConsumers('platform', 'ordinary', 100)
+  const all = consumers.createInputConsumers('all', 'ordinary', 100)
+  try {
+    expect(platform.plugins.map((plugin) => plugin.name)).toContain('platform.syntax')
+    expect(platform.configuration.shiki).toBe(false)
+    expect(all.plugins.map((plugin) => plugin.name)).toContain('tree-sitter-syntax')
+    expect(all.configuration.shiki).toBe(true)
+  } finally {
+    await Promise.all([platform.dispose(), all.dispose()])
+  }
+})
+
 test.each(['disabled', 'tree-sitter', 'shiki', 'platform'])(
   '%s retained owners follow analysis-tier crossings in both directions',
   async (id) => {

@@ -9,6 +9,7 @@ import { assertConsumerReadiness } from './input-output.mjs'
 import { consumerSourcesCurrent } from './input-source-current.mjs'
 import { inputReadinessTimeoutMs } from './src/inputReadiness.ts'
 import { captureInputView } from './input-capture.mjs'
+import { inputBootstrapFixtureId } from './input-configurations.mjs'
 
 export const operationsPerSample = {
   typing: 24,
@@ -134,8 +135,10 @@ export async function withInputSessionCleanup(sessions, results, readMemory, run
 }
 
 async function initializeInputSession(session, result, readMemory) {
-  const fixture = result.manifest.fixtures.find((entry) => entry.id === 'ordinary')
-  // Initialize both Playwright worlds and page-scoped worker owners before lifetime accounting.
+  const fixtureId = inputBootstrapFixtureId(result.config.consumers)
+  const fixture = result.manifest.fixtures.find((entry) => entry.id === fixtureId)
+  // Platform's range analysis initializes its page-scoped yield channel on short-lines.
+  // The disposed bootstrap also initializes both Playwright worlds.
   result.bootstrap = await runSample(
     session,
     fixture,
@@ -171,18 +174,7 @@ async function runWarmView(results, helpers, sessions, views, seed, schedule) {
       session.retainedInput.facts = facts
       session.retainedInput.needsReload = false
       session.retainedInput.reloadSource = null
-      if (results[side].config.consumers !== 'native')
-        await settleConsumers(
-          session.page,
-          results[side].config.consumers,
-          fixture,
-          views,
-          'typing',
-        )
-      else if (fixture.id === 'ordinary')
-        await session.page.waitForFunction(
-          () => __stress.observe().state.initialHighlightStatus === 'painted',
-        )
+      await settleWarmInputSubject(session.page, results[side].config.consumers, fixture, views)
       results[side].startup.push({
         fixture: fixture.id,
         views,
@@ -194,6 +186,21 @@ async function runWarmView(results, helpers, sessions, views, seed, schedule) {
     for (const scenario of inputScenarios)
       await runPairedGroup(results, helpers, sessions, fixture, views, scenario, seed, schedule)
   }
+}
+
+export async function settleWarmInputSubject(page, consumers, fixture, views) {
+  if (consumers === 'native') {
+    if (fixture.id === 'ordinary')
+      await page.waitForFunction(
+        () => __stress.observe().state.initialHighlightStatus === 'painted',
+      )
+    return
+  }
+  // The capture palette publishes its first ranges on mounted rows. Paint the split view once
+  // before its first warm input reset hides it again.
+  if (consumers === 'platform' && views === 'multiple')
+    await page.evaluate(() => __stress.inputLatency.revealHidden(0))
+  await settleConsumers(page, consumers, fixture, views, 'typing')
 }
 
 async function runPairedGroup(

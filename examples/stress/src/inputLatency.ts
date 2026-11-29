@@ -201,13 +201,13 @@ export function createInputLatencyProbe(options: Options) {
     })
   }
 
-  function revealHidden() {
+  function revealHidden(revealOffset = offset) {
     const { editors } = options.current()
     if (editors.length !== 3) return
     const host = document.querySelector<HTMLElement>('#view-2')!
     host.hidden = false
     host.style.display = 'flex'
-    editors[2]!.setSelection(offset, offset, { reveal: true })
+    editors[2]!.setSelection(revealOffset, revealOffset, { reveal: true })
   }
 
   function dispose() {
