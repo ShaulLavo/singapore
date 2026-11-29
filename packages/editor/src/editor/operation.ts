@@ -5,7 +5,7 @@ import {
 import type { EditorViewContributionUpdateKind } from '../plugins'
 import type { TextSnapshot } from '../document/model/documentTextSnapshot'
 import { viewContributionKindForChange, type SessionChangeOptions } from './editorUtils'
-import type { EditorState } from './types'
+import type { EditorChangeHandler, EditorState } from './types'
 
 type EditorOperationChange = {
   readonly change: DocumentSessionChange
@@ -115,41 +115,53 @@ export class EditorOperation {
 }
 
 export class EditorOperationFlushScope {
-  private flushing = false
-  private readonly checkpoints: (() => void)[] = []
+  private depth = 0
+  private notifying = false
+  private readonly notifications: (() => void)[] = []
 
   get active(): boolean {
-    return this.flushing
+    return this.depth > 0
   }
 
   run(flush: () => void): void {
-    if (this.flushing) return flush()
-    this.flushing = true
+    this.depth++
     try {
       flush()
     } finally {
-      this.finish()
+      this.depth--
     }
   }
 
-  publishSaveCheckpoint(inOperation: boolean, publish: () => void): void {
-    if (!this.flushing || inOperation) return publish()
-    this.checkpoints.push(publish)
-  }
-
-  private finish(): void {
+  publish(
+    state: EditorState,
+    change: DocumentSessionChange | null,
+    notify: EditorChangeHandler | undefined,
+  ): void {
+    if (!notify) return
+    const observed =
+      change && state.isDirty !== change.isDirty ? { ...state, isDirty: change.isDirty } : state
+    this.notifications.push(() => notify(observed, change))
+    if (this.notifying) return
+    this.notifying = true
     try {
-      for (const publish of this.checkpoints) publish()
+      this.drain()
     } finally {
-      this.checkpoints.length = 0
-      this.flushing = false
+      this.notifications.length = 0
+      this.notifying = false
     }
   }
-}
 
-export function stateForChange(state: EditorState, change: DocumentSessionChange): EditorState {
-  if (state.isDirty === change.isDirty) return state
-  return { ...state, isDirty: change.isDirty }
+  private drain(): void {
+    let failure: { readonly error: unknown } | null = null
+    for (const notify of this.notifications) {
+      try {
+        notify()
+      } catch (error) {
+        failure ??= { error }
+      }
+    }
+    if (failure) throw failure.error
+  }
 }
 
 /** Report the final state and all the edits that produced it. */

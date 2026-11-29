@@ -99,7 +99,6 @@ import {
   EditorOperation,
   EditorOperationFlushScope,
   isTextSessionChange,
-  stateForChange,
   type EditorOperationFlush,
 } from './operation'
 import { CursorHistory, sameCursorSelections, type CursorHistoryEntry } from './cursorHistory'
@@ -3373,11 +3372,8 @@ export class Editor {
   private handleBufferChange(session: EditorBufferSession, event: EditorTextBufferChange): void {
     if (this.session !== session) return
     if (event.change.kind === 'save-checkpoint') {
-      this.operationFlush.publishSaveCheckpoint(this.operation !== null, () => {
-        if (this.disposed || this.session !== session) return
-        const change = { ...event.change, selections: session.view.getSelections() }
-        this.withOperation((pass) => pass.record(change, 'editor.saveCheckpoint', nowMs(), {}))
-      })
+      const change = { ...event.change, selections: session.view.getSelections() }
+      this.withOperation((pass) => pass.record(change, 'editor.saveCheckpoint', nowMs(), {}))
       return
     }
     const attachment = this.transactionAttachment
@@ -4169,10 +4165,13 @@ export class Editor {
     const flush = operation.flush()
     if (!flush) return
     const { contributionKind } = flush
+    const { onChange: onSessionChange } = this.sessionOptions
     if (!contributionKind) {
       const { change } = flush.latest
-      this.sessionOptions.onChange?.(change)
-      this.options.onChange?.(stateForChange(this.getState(), change), change)
+      this.operationFlush.publish(this.getState(), change, (state) => {
+        onSessionChange?.(change)
+        this.options.onChange?.(state, change)
+      })
       return
     }
     const documentVersion = this.documentVersion
@@ -4229,17 +4228,20 @@ export class Editor {
       ? { ...passChange, typing: true }
       : passChange
     this.publishSyntaxDisplayDemand()
-    this.sessionOptions.onChange?.(passChange)
-    measureEditorPerformance('editor.notifyViewContributions', () =>
-      this.notifyViewContributions(
-        contributionKind,
-        contributionChange,
-        flush.syncDomSelection ? ['selection'] : [],
-      ),
-    )
-    measureEditorPerformance('editor.notifyChangeWithTiming', () =>
-      this.notifyChangeWithTiming(passChange),
-    )
+    this.operationFlush.publish(this.getState(), passChange, (state) => {
+      onSessionChange?.(passChange)
+      measureEditorPerformance('editor.notifyViewContributions', () => {
+        if (!this.isCurrentSecondaryDocument(documentVersion)) return
+        this.notifyViewContributions(
+          contributionKind,
+          contributionChange,
+          flush.syncDomSelection ? ['selection'] : [],
+        )
+      })
+      measureEditorPerformance('editor.notifyChangeWithTiming', () =>
+        this.notifyChangeWithTiming(passChange, state),
+      )
+    })
     if (editorPerformanceDiagnosticsEnabled()) {
       recordEditorPerformanceDiagnostic('editor.view.updated', () => ({
         kind: passChange.kind,
@@ -4526,7 +4528,7 @@ export class Editor {
   private notifyChange(change: DocumentSessionChange | null): void {
     this.publishSyntaxDisplayDemand()
     this.notifyEditorFeatureContributions(change)
-    this.options.onChange?.(this.getState(), change)
+    this.operationFlush.publish(this.getState(), change, this.options.onChange)
   }
 
   private notifySyntaxChange(change: DocumentSessionChange | null): void {
@@ -4535,15 +4537,15 @@ export class Editor {
     if (!this.secondaryWork.has('editor.featureContributions')) {
       this.notifyEditorFeatureContributions(change)
     }
-    this.options.onChange?.(this.getState(), change)
+    this.operationFlush.publish(this.getState(), change, this.options.onChange)
   }
 
-  private notifyChangeWithTiming(change: DocumentSessionChange): void {
+  private notifyChangeWithTiming(change: DocumentSessionChange, state?: EditorState): void {
     this.publishSyntaxDisplayDemand()
     const notifyStart = nowMs()
-    const state = stateForChange(this.getState(), change)
     const timedChange = appendTiming(change, 'editor.notify', notifyStart)
-    this.options.onChange?.(state, timedChange)
+    if (state) return this.options.onChange?.(state, timedChange)
+    this.operationFlush.publish(this.getState(), timedChange, this.options.onChange)
   }
 
   private refreshSyntax(

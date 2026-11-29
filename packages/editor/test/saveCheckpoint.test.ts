@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { Editor, type EditorSaveCheckpoint } from '@singapore-editor/core'
+import { Editor, type EditorChangeHandler, type EditorSaveCheckpoint } from '@singapore-editor/core'
 import {
   createDocumentSession,
   createEditorBufferSession,
@@ -214,4 +214,38 @@ it('delivers an edit before a checkpoint marked by the session change callback',
     expect.objectContaining({ kind: 'save-checkpoint', isDirty: false }),
   )
   expect(editor.getState().isDirty).toBe(false)
+})
+
+it('delivers a later reentrant edit after the checkpoint to both callbacks', () => {
+  const onChange = vi.fn<EditorChangeHandler>()
+  const editor = mountEditor(onChange)
+  const session = createDocumentSession('a')
+  const sessionChange = vi.fn((change: DocumentSessionChange) => {
+    if (change.kind !== 'edit' || change.textSnapshot.materializeFullText() !== 'ab') return
+    session.markClean(session.captureSaveCheckpoint())
+    editor.edit({ from: 2, to: 2, text: 'c' })
+  })
+  const observe = (change: DocumentSessionChange | null) => [
+    change?.kind,
+    change?.textSnapshot.materializeFullText(),
+    change?.isDirty,
+  ]
+  editor.attachSession(session, { onChange: sessionChange })
+  onChange.mockClear()
+
+  editor.edit({ from: 1, to: 1, text: 'b' })
+
+  const expected = [
+    ['edit', 'ab', true],
+    ['save-checkpoint', 'ab', false],
+    ['edit', 'abc', true],
+  ]
+  expect(sessionChange.mock.calls.map(([change]) => observe(change))).toEqual(expected)
+  expect(onChange.mock.calls.map(([, change]) => observe(change))).toEqual(expected)
+  expect(onChange.mock.calls.map(([state]) => [state.length, state.isDirty])).toEqual([
+    [2, true],
+    [2, false],
+    [3, true],
+  ])
+  expect(editor.getState().isDirty).toBe(true)
 })
