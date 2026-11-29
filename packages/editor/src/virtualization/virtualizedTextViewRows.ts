@@ -88,7 +88,6 @@ export {
   textOffsetFromDomBoundary,
   ensureOffsetMounted,
   positionInputAtCaret,
-  restoreScrollPosition,
   scrollOffsetIntoView,
   settledRevealBlock,
   scrollOffsetToViewportBlock,

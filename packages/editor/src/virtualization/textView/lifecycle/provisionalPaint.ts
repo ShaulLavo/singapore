@@ -89,7 +89,7 @@ export class ProvisionalPaint {
     this.view.viewport.setDocumentWidth(width)
     this.view.viewport.setDocumentHeight(height, 0)
     this.view.viewport.setViewportSize(width, height)
-    this.view.virtualizer.setProvisionalScrollGeometry({ scrollTop: 0, scrollHeight: height })
+    this.view.virtualizer.setProvisionalNativeScrollTop(0)
     this.reportContentHeight(height)
   }
 
@@ -137,7 +137,7 @@ export class ProvisionalPaint {
       return false
     }
     this.provisionalPaint = { paint, release }
-    this.view.virtualizer.setProvisionalScrollGeometry(paint)
+    this.view.virtualizer.setProvisionalNativeScrollTop(paint.scrollTop)
     this.view.scrollElement.addEventListener('wheel', this.preventProvisionalInput, {
       passive: false,
       capture: true,
@@ -159,7 +159,7 @@ export class ProvisionalPaint {
     this.provisionalPaint = null
     this.pendingOverlayWidths = null
     this.view.provisional = false
-    this.view.virtualizer.setProvisionalScrollGeometry(null)
+    this.view.virtualizer.setProvisionalNativeScrollTop(null)
     this.view.scrollElement.inert = false
     this.view.caretLayerElement.hidden = false
     this.view.scrollElement.dataset.editorPresentation = 'live'
@@ -177,7 +177,7 @@ export class ProvisionalPaint {
   private readonly freezeProvisionalScroll = (): void => {
     const paint = this.provisionalPaint?.paint
     if (!paint) return
-    this.view.scrollElement.scrollTop = paint.scrollTop
+    this.view.virtualizer.restoreNativeScrollTop()
     this.view.scrollElement.scrollLeft = paint.scrollLeft
   }
 

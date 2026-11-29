@@ -1,5 +1,10 @@
 import { clamp } from '../../style-utils'
-import type { EditorScrollPosition } from '../types'
+
+/** Offsets in logical editor pixels. */
+export type EditorScrollPosition = {
+  readonly top?: number
+  readonly left?: number
+}
 
 export const DOCUMENT_START_SCROLL_POSITION = {
   top: 0,

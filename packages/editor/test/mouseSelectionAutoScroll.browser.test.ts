@@ -1,10 +1,41 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { commands } from 'vitest/browser'
 import '../src/style.css'
 
 import { createLineGutterPlugin } from '../../gutters/src/index.ts'
 import { Editor } from '../src/editor'
 import { createDocumentSession } from '@singapore-editor/core'
 import { editorElement } from './editorElement'
+
+it.each([1_000, 900_000])('selects text while dragging below a %s-line viewport', async (lines) => {
+  const host = document.createElement('div')
+  host.style.cssText = 'position:fixed;left:0;top:0;display:flex;width:400px;height:140px'
+  document.body.append(host)
+  const editor = new Editor(host, { lineHeight: 20, scrollPastEnd: false })
+  try {
+    editor.setText('line\n'.repeat(lines))
+    const top = (lines - 100) * 20
+    editor.setScrollPosition({ top })
+    await expect.poll(() => editor.getScrollPosition().top).toBe(top)
+    const scroller = editorElement(editor)
+    const nativeTop = scroller.scrollTop
+    const rect = scroller.getBoundingClientRect()
+    const start = { x: rect.left + 14, y: rect.top + 30 }
+    const initialHit = editor.textOffsetFromPoint(start.x, start.y)
+    expect(initialHit).not.toBeNull()
+
+    await commands.proofPointerDrag(start, { x: start.x, y: rect.bottom + 28 })
+
+    expect(scroller.scrollTop).toBeGreaterThan(nativeTop)
+    expect(editor.getScrollPosition().top).toBeGreaterThan(top)
+    const selection = editor.getSelections()[0]!
+    expect(selection.anchorOffset).toBe(initialHit)
+    expect(selection.headOffset).toBeGreaterThan(selection.anchorOffset)
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
 
 /**
  * Auto-scroll only means anything against a real scrollport: what it compares are `scrollWidth`

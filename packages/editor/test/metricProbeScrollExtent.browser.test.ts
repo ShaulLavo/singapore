@@ -23,8 +23,6 @@ it('keeps the retained font probe inside the native scroll extent', async () => 
   const extent = host.querySelector<HTMLElement>('.editor-virtualized-extent')!
   const probe = host.querySelector<HTMLElement>('.editor-virtualized-metric-probe')!
   expect(probe).not.toBeNull()
-  expect(Reflect.get(Element.prototype, 'scrollHeight', scroller)).toBe(
-    extent.getBoundingClientRect().height,
-  )
+  expect(scroller.scrollHeight).toBe(extent.getBoundingClientRect().height)
   expect(probe.getBoundingClientRect().top).toBe(scroller.getBoundingClientRect().top)
 })

@@ -412,11 +412,8 @@ function mountedMatchCount(snapshot: EditorViewSnapshot): number {
     .length
 }
 
-// Scrolled the way a reader does, so the rows the view mounts are recomputed and
-// the contributions hear about it from the editor rather than from the case.
 function scrollTo(context: EditorViewContributionContext, top: number): void {
-  context.scrollElement.scrollTop = top
-  context.scrollElement.dispatchEvent(new Event('scroll'))
+  context.setScrollPosition({ top })
 }
 
 function selectedText(probe: EditorProbe): string {

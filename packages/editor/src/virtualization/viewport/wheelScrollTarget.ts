@@ -1,10 +1,7 @@
 import type { EditorViewContributionContext } from '../../plugins'
 import type { EditorDisposable } from '@singapore-editor/core'
 
-/** Native access is supplied by the scroll owner, before it exposes logical DOM offsets. */
 export type NativeWheelScrollOptions = {
-  readScrollTop(): number
-  readScrollHeight(): number
   lineHeight(): number
   isEnabled(): boolean
   canScrollVertically(): boolean
@@ -95,9 +92,9 @@ class NativeWheelScrollOwner {
       style?.overflowY !== 'hidden' &&
       style?.overflowY !== 'clip'
     const maxLeft = scrollsX ? Math.max(0, element.scrollWidth - width) : 0
-    const maxTop = scrollsY ? Math.max(0, this.options.readScrollHeight() - height) : 0
+    const maxTop = scrollsY ? Math.max(0, element.scrollHeight - height) : 0
     const left = element.scrollLeft
-    const top = this.options.readScrollTop()
+    const top = element.scrollTop
     const canX = scrollsX && canMove(left, maxLeft, x)
     const canY = scrollsY && canMove(top, maxTop, y)
     if (left !== this.#lastLeft || !canX) this.#remainderX = 0
@@ -115,7 +112,7 @@ class NativeWheelScrollOwner {
     const targetTop = canY ? clamp(top + this.#remainderY + y, maxTop) : top
     element.scrollBy({ left: targetLeft - left, top: targetTop - top, behavior: 'instant' })
     this.#lastLeft = element.scrollLeft
-    this.#lastTop = this.options.readScrollTop()
+    this.#lastTop = element.scrollTop
     this.#remainderX = canX ? targetLeft - this.#lastLeft : 0
     this.#remainderY = canY ? targetTop - this.#lastTop : 0
     // Chromium delivers the scroll event a frame late; a queued resize flush would rewrite the

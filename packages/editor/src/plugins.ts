@@ -271,6 +271,7 @@ export type EditorPressParticipant = (event: MouseEvent | TouchEvent) => boolean
 
 export type EditorViewContributionContext = {
   readonly container: HTMLElement
+  /** Browser scroll element with native offsets and dimensions. */
   readonly scrollElement: HTMLDivElement
   /** Document paint parent inside the code viewport, separate from native scrollbars. */
   readonly contentElement: HTMLDivElement
@@ -355,7 +356,7 @@ export type EditorViewContributionContext = {
     timingName: string,
     revealOffset?: number,
   ): void
-  /** An axis left out keeps its current offset. */
+  /** Scroll in logical editor pixels. An axis left out keeps its current offset. */
   setScrollPosition(position: EditorScrollPosition): void
   reserveOverlayWidth(side: EditorOverlaySide, width: number): void
   // Width already claimed on that edge by other contributions, so an overlay
