@@ -218,6 +218,60 @@ it('delivers each shared view selection from before buffer dispatch', () => {
   expect(second.getState().cursor.column).toBe(3)
 })
 
+it.each([
+  { kind: 'edit', chainedCheckpoint: false, expectedKinds: ['edit', 'edit', 'selection'] },
+  {
+    kind: 'save-checkpoint',
+    chainedCheckpoint: false,
+    expectedKinds: ['edit', 'save-checkpoint', 'selection'],
+  },
+  {
+    kind: 'edit',
+    chainedCheckpoint: true,
+    expectedKinds: ['edit', 'edit', 'save-checkpoint', 'selection'],
+  },
+] as const)(
+  'delivers a batched selection against the committed state for $expectedKinds',
+  ({ kind, chainedCheckpoint, expectedKinds }) => {
+    const buffer = createEditorTextBuffer('aaaa')
+    const firstSession = createEditorBufferSession(buffer)
+    const secondSession = createEditorBufferSession(buffer)
+    const first = mountEditor()
+    const onChange = vi.fn<EditorChangeHandler>()
+    const second = mountEditor(onChange)
+    first.attachSession(firstSession, {
+      onChange: (change) => {
+        if (change.kind !== 'edit') return
+        if (chainedCheckpoint && change.textSnapshot.length === 7) return firstSession.markClean()
+        if (change.textSnapshot.length !== 5) return
+        second.runInOperation(() => {
+          second.setSelection(3)
+          if (kind === 'edit') firstSession.applyEdits([{ from: 0, to: 0, text: 'YY' }])
+          else firstSession.markClean()
+        })
+      },
+    })
+    second.attachSession(secondSession)
+    onChange.mockClear()
+
+    firstSession.applyEdits([{ from: 4, to: 4, text: 'X' }])
+
+    const expectedText = kind === 'edit' ? 'YYaaaaX' : 'aaaaX'
+    const expectedColumn = kind === 'edit' ? 5 : 3
+    const expectedDirty = kind === 'edit' && !chainedCheckpoint
+    expect(onChange.mock.calls.map(([, change]) => change?.kind)).toEqual(expectedKinds)
+    const [state, selection] = onChange.mock.calls.at(-1)!
+    expect(state).toMatchObject({
+      length: expectedText.length,
+      cursor: { row: 0, column: expectedColumn },
+      isDirty: expectedDirty,
+    })
+    expect(state).toEqual(second.getState())
+    expect(selection?.textSnapshot.materializeFullText()).toBe(expectedText)
+    expect(selection?.isDirty).toBe(expectedDirty)
+  },
+)
+
 it('delivers an edit before a checkpoint marked by the session change callback', () => {
   const onChange = vi.fn()
   const editor = mountEditor(onChange)

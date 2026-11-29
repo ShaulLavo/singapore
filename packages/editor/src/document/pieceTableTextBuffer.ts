@@ -1567,14 +1567,13 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     return change
   }
 
-  public afterPendingChanges(notify: () => void): void {
-    this.changeQueue.afterPending(notify)
+  public afterPendingChanges(notify: () => void): boolean {
+    return this.changeQueue.afterPending(notify)
   }
 }
 
-export function afterPendingBufferChanges(buffer: EditorTextBuffer, notify: () => void): void {
-  if (buffer instanceof PieceTableEditorTextBuffer) buffer.afterPendingChanges(notify)
-  else notify()
+export function afterPendingBufferChanges(buffer: EditorTextBuffer, notify: () => void): boolean {
+  return buffer instanceof PieceTableEditorTextBuffer && buffer.afterPendingChanges(notify)
 }
 
 export function pieceTableBuffer(buffer: EditorTextBuffer): PieceTableEditorTextBuffer {

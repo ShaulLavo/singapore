@@ -451,8 +451,9 @@ export class Editor {
   private tabMovesFocus: boolean
   private readonly announcer: EditorAnnouncer
   private operation: EditorOperation | null = null
-  private readonly operationFlush = new EditorOperationFlushScope(() =>
-    this.disposed ? null : this.getBufferSession(),
+  private readonly operationFlush = new EditorOperationFlushScope(
+    () => (this.disposed ? null : this.getBufferSession()),
+    (change) => this.captureState(change),
   )
   private readonly publishedBufferSnapshots = new WeakSet<TextSnapshot>()
   private readonly pendingBufferChangeOptions = new WeakMap<
@@ -1948,10 +1949,7 @@ export class Editor {
       languageId: this.languageId,
       syntaxStatus: this.syntaxStatus,
       initialHighlightStatus: this.syntax.initialHighlightStatus,
-      cursor: {
-        row: point?.row ?? 0,
-        column: point?.column ?? 0,
-      },
+      cursor: point ?? { row: 0, column: 0 },
       length,
       canUndo: change?.canUndo ?? this.session?.canUndo() ?? false,
       canRedo: change?.canRedo ?? this.session?.canRedo() ?? false,
@@ -4233,10 +4231,11 @@ export class Editor {
       )
     }
     const passChange = coalescedPassChange(flush, finalChange)
-    const contributionChange = flush.typing ? { ...passChange, typing: true as const } : passChange
     this.publishSyntaxDisplayDemand()
-    this.operationFlush.publish(this.captureState(passChange), passChange, (state) => {
-      onSessionChange?.(passChange)
+    this.operationFlush.publish(this.captureState(passChange), passChange, (state, change) => {
+      if (!change) return
+      onSessionChange?.(change)
+      const contributionChange = flush.typing ? { ...change, typing: true as const } : change
       measureEditorPerformance('editor.notifyViewContributions', () => {
         if (!this.isCurrentSecondaryDocument(documentVersion)) return
         this.notifyViewContributions(
@@ -4246,7 +4245,7 @@ export class Editor {
         )
       })
       measureEditorPerformance('editor.notifyChangeWithTiming', () =>
-        this.notifyChangeWithTiming(passChange, state),
+        this.notifyChangeWithTiming(change, state),
       )
     })
     recordEditorOperationUpdate(flush, passChange)

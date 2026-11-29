@@ -126,7 +126,10 @@ export class EditorOperationFlushScope {
   private notifying = false
   private readonly notifications: (() => void)[] = []
 
-  constructor(private readonly getSession: () => EditorBufferSession | null) {}
+  constructor(
+    private readonly getSession: () => EditorBufferSession | null,
+    private readonly captureState: (change: DocumentSessionChange) => EditorState,
+  ) {}
 
   get active(): boolean {
     return this.depth > 0
@@ -147,11 +150,27 @@ export class EditorOperationFlushScope {
     notify: EditorChangeHandler | undefined,
   ): void {
     if (!notify) return
-    const publish = () => this.enqueue(() => notify(state, change))
-    const session = change?.kind === 'selection' ? this.getSession() : null
-    if (!session) return publish()
-    afterPendingBufferChanges(session.buffer, () => {
-      if (this.getSession() === session) publish()
+    if (change?.kind === 'selection' && this.deferSelection(change, notify)) return
+    this.enqueue(() => notify(state, change))
+  }
+
+  private deferSelection(change: DocumentSessionChange, notify: EditorChangeHandler): boolean {
+    const session = this.getSession()
+    if (!session) return false
+    return afterPendingBufferChanges(session.buffer, () => {
+      this.enqueue(() => {
+        if (this.getSession() !== session) return
+        const selection = {
+          ...change,
+          snapshot: session.getSnapshot(),
+          textSnapshot: session.getTextSnapshot(),
+          selections: session.getSelections(),
+          canUndo: session.canUndo(),
+          canRedo: session.canRedo(),
+          isDirty: session.isDirty(),
+        }
+        notify(this.captureState(selection), selection)
+      })
     })
   }
 

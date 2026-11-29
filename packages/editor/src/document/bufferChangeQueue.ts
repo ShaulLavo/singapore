@@ -1,33 +1,43 @@
-type Delivery<Change> =
-  | { readonly kind: 'change'; readonly change: Change }
-  | { readonly kind: 'observer'; readonly notify: () => void }
-
-export class EditorBufferChangeQueue<Change> {
-  private readonly pending: Delivery<Change>[] = []
+export class EditorBufferChangeQueue<Change extends object> {
+  private readonly pending: Change[] = []
+  private readonly observers: (() => void)[] = []
   private publishing = false
 
   constructor(private readonly publish: (change: Change) => void) {}
 
   record(change: Change): void {
-    this.pending.push({ kind: 'change', change })
+    this.pending.push(change)
   }
 
-  afterPending(notify: () => void): void {
-    if (this.pending.length === 0) return notify()
-    this.pending.push({ kind: 'observer', notify })
+  afterPending(notify: () => void): boolean {
+    if (this.pending.length === 0 && !this.publishing) return false
+    this.observers.push(notify)
+    return true
   }
 
   drain(): void {
     if (this.publishing) return
     this.publishing = true
     try {
-      for (const entry of this.pending) {
-        if (entry.kind === 'change') this.publish(entry.change)
-        else deliverObserver(entry.notify)
-      }
+      this.flush()
     } finally {
       this.pending.length = 0
+      this.observers.length = 0
       this.publishing = false
+    }
+  }
+
+  private flush(): void {
+    let changeIndex = 0
+    let observerIndex = 0
+    while (changeIndex < this.pending.length || observerIndex < this.observers.length) {
+      const change = this.pending[changeIndex]
+      if (change) {
+        changeIndex++
+        this.publish(change)
+        continue
+      }
+      deliverObserver(this.observers[observerIndex++]!)
     }
   }
 }
