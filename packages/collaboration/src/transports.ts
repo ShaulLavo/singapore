@@ -15,5 +15,4 @@ export {
   type WebSocketSignalingOptions,
   type SignalingClient,
 } from './signaling'
-export { WebRTCTransport, type WebRTCTransportOptions } from './webrtc-transport'
-export { BroadcastTransport, type BroadcastTransportOptions } from './broadcast-transport'
+export { InMemoryTransport } from './memory-transport'

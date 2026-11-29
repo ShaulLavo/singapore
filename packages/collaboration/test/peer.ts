@@ -1,11 +1,6 @@
 import { Session } from '../src/session'
-import {
-  BroadcastTransport,
-  RoomCrypto,
-  TransportRouter,
-  WebRTCTransport,
-  WebSocketSignaling,
-} from '../src/transports'
+import { RoomCrypto, TransportRouter, WebSocketSignaling } from '../src/transports'
+import { BroadcastTransport, WebRTCTransport } from '../src/browser-transports'
 import { BrowserEngine, browserGenesis, type BrowserEdit } from './browser-engine'
 
 export interface PeerOptions {

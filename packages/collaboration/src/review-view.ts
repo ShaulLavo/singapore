@@ -1,3 +1,4 @@
+import './review.css'
 import type {
   EditorPlugin,
   EditorViewContribution,

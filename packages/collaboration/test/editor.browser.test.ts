@@ -4,7 +4,8 @@ import { commands, page } from 'vitest/browser'
 import { Editor, createPlugin, textInput, type EditorViewScope } from '@singapore-editor/dom'
 
 import { EditorRoom } from './editor-fixture'
-import { createCollaborationPlugin } from '../src/plugin'
+import { createCollaborationPlugin } from '../src/editor'
+import { CollaborationSession } from '../src/index'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -184,9 +185,14 @@ test('detaching starts native history from the merged text and leaves snapshots 
   standalone.push(editor)
   editor.edit({ from: 4, to: 4, text: 'own' })
   const plugin = createCollaborationPlugin({
-    session: { peer: 'only', room: 'detach', document: 'detach', epoch: 'detach', text: 'seedown' },
-    transport: { send() {} },
-    manualClock: true,
+    host: new CollaborationSession({
+      peer: 'only',
+      room: 'detach',
+      document: 'detach',
+      epoch: 'detach',
+      text: 'seedown',
+      clock: 'manual',
+    }),
   })
   editor.addPlugin(plugin)
   const states = editor.getBufferSession()!.buffer.getHistoryGraph().retainedStates
@@ -215,8 +221,8 @@ test('switching documents releases collaborative commands and preserves native h
   expect(room.editors[0]!.getTextSnapshot().materializeFullText()).toBe('own')
   room.editors[0]!.dispatchCommand('redo')
   expect(room.editors[0]!.getTextSnapshot().materializeFullText()).toBe('own history')
-  expect(room.connections[0]!.session.status).toBe('left')
-  expect(room.connections[0]!.document.engine.text()).toBe('shared')
+  expect(room.connections[0]!.session.status).toBe('stable')
+  expect(room.connections[0]!.document.engine.text()).toBe('shared remote')
   expect(room.connections[1]!.document.engine.text()).toBe('shared remote')
 })
 

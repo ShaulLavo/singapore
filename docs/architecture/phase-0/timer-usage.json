@@ -7,7 +7,7 @@
       "file": "examples/app/src/collaboration.ts",
       "id": "examples/app/src/collaboration.ts:setInterval:f2c35bb1c2",
       "justification": "Session roles change outside editor events; this small status clock is cleared on departure and page teardown.",
-      "line": 193,
+      "line": 217,
       "snippet": "const timer = setInterval(() => {"
     },
     {
@@ -187,19 +187,11 @@
       "snippet": "this.timer = setInterval(() => {"
     },
     {
-      "api": "setInterval",
-      "file": "packages/collaboration/src/plugin.ts",
-      "id": "packages/collaboration/src/plugin.ts:setInterval:7071949d81",
-      "justification": "The protocol needs elapsed time for failure detection; this opt-in clock is configurable, manual in simulations, and cleared when its view detaches.",
-      "line": 289,
-      "snippet": "timer = setInterval("
-    },
-    {
       "api": "requestAnimationFrame",
       "file": "packages/collaboration/src/presence-view.ts",
       "id": "packages/collaboration/src/presence-view.ts:requestAnimationFrame:a4cb086651",
       "justification": "Remote presence changes between editor updates; one frame coalesces its notifications into a paint, and disposal cancels the pending frame.",
-      "line": 65,
+      "line": 70,
       "snippet": "this.frame = window.requestAnimationFrame(() => {"
     },
     {
@@ -207,15 +199,23 @@
       "file": "packages/collaboration/src/presence-view.ts",
       "id": "packages/collaboration/src/presence-view.ts:setTimeout:40e456fbf6",
       "justification": "Peer events cannot signal elapsed idle time; each view keeps one deadline for the next visible name's idle transition, and clear or disposal cancels it.",
-      "line": 99,
+      "line": 104,
       "snippet": "this.labelDeadline = window.setTimeout("
+    },
+    {
+      "api": "setInterval",
+      "file": "packages/collaboration/src/session-host.ts",
+      "id": "packages/collaboration/src/session-host.ts:setInterval:08f82bf4dd",
+      "justification": "Session liveness needs elapsed time even when no view is attached.",
+      "line": 27,
+      "snippet": "const timer = setInterval(() => tick(performance.now()), interval)"
     },
     {
       "api": "setTimeout",
       "file": "packages/collaboration/src/signaling.ts",
       "id": "packages/collaboration/src/signaling.ts:setTimeout:de990fade1",
       "justification": "Remote broker readiness has no notification; one retry per URL spaces reconnect attempts, connect checks closed, and close clears every pending retry.",
-      "line": 142,
+      "line": 149,
       "snippet": "setTimeout(() => void this.connect(url), this.options.reconnectInterval),"
     },
     {

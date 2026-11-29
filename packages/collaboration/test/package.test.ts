@@ -12,12 +12,14 @@ test.skipIf(!existsSync(entry))(
       [
         '--input-type=module',
         '--eval',
-        `const { Session, createCollaborationPlugin } = await import(${JSON.stringify(entry.href)}); console.log(typeof Session, typeof createCollaborationPlugin)`,
+        `const { Session, CollaborationSession } = await import('@singapore-editor/collaboration')
+         const { InMemoryTransport, WebSocketSignaling } = await import('@singapore-editor/collaboration/transports')
+         console.log(typeof Session, typeof CollaborationSession, typeof InMemoryTransport, typeof WebSocketSignaling)`,
       ],
-      { encoding: 'utf8', timeout: 10_000 },
+      { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 10_000 },
     )
     expect(result.stderr).toBe('')
     expect(result.status).toBe(0)
-    expect(result.stdout.trim()).toBe('function function')
+    expect(result.stdout.trim()).toBe('function function function function')
   },
 )
