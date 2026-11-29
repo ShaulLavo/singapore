@@ -71,7 +71,9 @@ function restoreOriginalStyle(
 
 function applyDeclaration(style: CSSStyleDeclaration, declaration: Declaration): void {
   const { name, value, priority } = declaration
-  if (value) style.setProperty(name, value, priority)
+  if (value) return style.setProperty(name, value, priority)
+  // An empty value passed to setProperty removes the declaration.
+  if (name.startsWith('--')) style.setProperty(name, ' ', priority)
 }
 
 type Declaration = {

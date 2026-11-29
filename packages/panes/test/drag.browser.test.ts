@@ -224,6 +224,27 @@ it.each([
   },
 )
 
+it('restores empty custom properties after a CSP change', async () => {
+  const frame = await emptyFrame()
+  const doc = frame.contentDocument!
+  const host = doc.body.appendChild(doc.createElement('div'))
+  const left = host.appendChild(doc.createElement('section'))
+  const right = host.appendChild(doc.createElement('section'))
+  right.setAttribute('style', '--empty:; padding-left: var(--empty, 29px);')
+  blockStyleAttributes(doc)
+  const frameWindow = frame.contentWindow!
+  expect(frameWindow.getComputedStyle(right).paddingLeft).toBe('0px')
+  const group = new ResizablePaneGroup(host, {
+    panes: [
+      { id: 'left', element: left },
+      { id: 'right', element: right },
+    ],
+  })
+  cleanups.push(() => group.dispose())
+  group.dispose()
+  expect(frameWindow.getComputedStyle(right).paddingLeft).toBe('0px')
+})
+
 it('preserves caller updates to a custom property with an escaped colon', () => {
   const { right, mount } = fixture()
   right.style.setProperty('--a:b', 'old')
