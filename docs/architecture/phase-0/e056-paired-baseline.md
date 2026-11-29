@@ -1,9 +1,9 @@
 # E056 paired baseline
 
-The [baseline manifest](e056-paired-baseline.json) pins the Singapore producer and
-the Fregat consumer used for [E056 P00](../e056-platform-agnostic-core.md#p00--capture-the-paired-baseline-and-complete-the-census).
-Both checkouts were clean when the producer was frozen. The Fregat copy came
-from `git archive` of the recorded `origin/main` commit.
+The [baseline manifest](e056-paired-baseline.json) records two independent
+Singapore package freezes for [E056 P00](../e056-platform-agnostic-core.md#p00--capture-the-paired-baseline-and-complete-the-census).
+Both producers were clean. The Fregat consumer came from `git archive` at
+the recorded `origin/main` commit.
 
 ## Frozen packages
 
@@ -13,7 +13,7 @@ Vite module against the frozen package or the instrument's dependency receipt.
 The browser export set omits `@singapore-editor/collaboration/server`, which
 selects its Bun server entry only under the Bun condition.
 
-On the execution host, the evidence is under
+On the execution host, the original evidence is under
 `/work/reports/singapore-e056-p00-Q26Eps`. The root contains the original manifests,
 complete dirty diffs, lockfiles, build logs, raw paired samples, and the
 `capsule` directory. The capsule carries the frozen packages and a copy of the
@@ -23,50 +23,67 @@ symlinks resolve within the capsule. The paired reports can show a dirty
 harness checkout because this evidence and the tests were added after the
 freeze. Both sides still load the frozen product bytes.
 
+The freeze with the scope-compat fix is under
+`/work/reports/singapore-e056-qualified-ucE6uu`. The clean producer at
+`90d511640097a723de8f4dc630d1f12702d69471` built all 27 tasks with the
+cache bypassed. Its 24 frozen packages resolve 153 external package roots.
+A relocated copy returned the same package and dependency receipts. All
+1,540 symlinks resolved inside the copy. The manifest records the hashes
+under `scopeCompatReplay`.
+
 ## Repeat the paired comparison
 
-Use the retained `capsule/packages` directory to replay the exact E056 bytes.
-It includes the resolved external dependencies. Start the browser runner from
-the harness checkout that corresponds to the result you want to reproduce.
+Use the capsule and harness revision that correspond to the capture. Each
+capsule carries its own resolved dependencies.
 
-To regenerate the package freeze, use a separate clean checkout at the
-`singapore.commit` producer revision in the manifest. Install with
-`bun install --frozen-lockfile` and run `bun run build` with the recorded runtime
-versions. Run the following from that producer checkout. Keep its installed
-dependencies available while using a newly generated freeze.
+| Capture                                            | Capsule                                                 | Harness revision                           |
+| -------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------ |
+| Original Native and Shiki-backed Platform          | `/work/reports/singapore-e056-p00-Q26Eps/capsule`       | `edaea4f580d0f6d7ed31938b1f4515891a0e1fa1` |
+| Tree-sitter editor-palette replay                  | Original capsule                                        | `553879ba9c8af7f7028352aae1641dc9b1ec6ce3` |
+| Imported `light-plus` timeout                      | Original capsule                                        | `8ff51b1c0d104e871678bb895c821bd45a554782` |
+| Scope-compat fix, Native and imported `light-plus` | `/work/reports/singapore-e056-qualified-ucE6uu/capsule` | `90d511640097a723de8f4dc630d1f12702d69471` |
 
-```bash
-evidence=$(mktemp -d /work/reports/singapore-e056-freeze-XXXXXX)
-git diff HEAD --binary > "$evidence/singapore.diff"
-node examples/stress/package-set.mjs "$PWD/packages" "$evidence/packages" \
-  "$(git rev-parse HEAD)" \
-  "$(sha256sum "$evidence/singapore.diff" | cut -d' ' -f1)" \
-  "$(sha256sum bun.lock | cut -d' ' -f1)"
-```
-
-Switch to the revised harness checkout containing these instructions and
-install its lockfile with `bun install --frozen-lockfile`. The paired command
-builds the browser instrument against the package freeze. Run both
-configurations under the host's quiet admission policy. Collect Native first
-to generate the three delay controls, then reuse them for Platform in a
-separate quiet hold. Write each run to a fresh directory.
+From the matching harness checkout, install with `bun install --frozen-lockfile`.
+The retained script runs Native first to collect fresh controls, then runs
+Platform in a separate quiet hold. It uses the same package set on both sides.
+Run it with a fresh results directory.
 
 ```bash
-packages=/work/reports/singapore-e056-p00-Q26Eps/capsule/packages
+evidence=/work/reports/singapore-e056-qualified-ucE6uu
+capsule="$evidence/capsule"
 results=$(mktemp -d /work/reports/singapore-e056-paired-XXXXXX)
-for configuration in native platform; do
-  bun run bench:input:paired \
-    --baseline "$packages" --candidate "$packages" \
-    --only "$configuration" --output "$results/paired-$configuration.json.gz" \
-    --sensitivity-directory "$results/sensitivity"
-done
+bash "$evidence/replay-browser.sh" "$capsule" "$results"
 ```
 
-The same package set on both sides gives an unchanged comparison. The runner
-uses the historical timing thresholds, runs the actual input and frame delay
-controls, and asks Chromium to exercise native input, shared views, rendering,
-and disposal. It reports screenshot-completion timing separately as advisory.
-See the [input latency method](../../../examples/stress/README.md#input-latency-budgets).
+For a historical capture, set `capsule` to its original path before running the
+script. The runner applies the frozen budgets and keeps screenshot-completion
+timing advisory. [Input latency method](../../../examples/stress/README.md#input-latency-budgets)
+
+To replay a relocated copy, pass its new path and previous absolute path to
+`verify-capsule.sh` from the harness checkout. It rebases the copy's manifest
+paths and runs `loadPackageSet` against the moved bytes.
+
+```bash
+bash "$evidence/verify-capsule.sh" /path/to/copied/capsule "$capsule"
+```
+
+To regenerate a freeze, use a separate clean checkout at the producer
+revision in the manifest. The original producer is `singapore.commit`.
+The scope-compat fix uses `scopeCompatReplay.singapore.commit`. Install the
+frozen lockfile and run `bun run build --force` with the recorded runtimes,
+then run these commands from the producer checkout.
+
+```bash
+freeze=$(mktemp -d /work/reports/singapore-e056-freeze-XXXXXX)
+git diff HEAD --binary > "$freeze/singapore.diff"
+node examples/stress/package-set.mjs "$PWD/packages" "$freeze/packages" \
+  "$(git rev-parse HEAD)" \
+  "$(sha256sum "$freeze/singapore.diff" | cut -d' ' -f1)" \
+  "$(sha256sum bun.lock | cut -d' ' -f1)"
+bash "$evidence/freeze-capsule.sh" "$freeze"
+```
+
+## Original Native and Platform captures
 
 Native passed all 108 blocking measurements. Both browser contexts closed
 with zero retained editor objects, hosted views, pending frames, and workers.
@@ -95,8 +112,8 @@ structural session and minimap workers must still finish their own work.
 [Fregat editor defaults](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/packages/contracts/src/settings/keys.ts)
 [Fregat theme registration](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/packages/client-core/src/themes/registration.ts)
 
-The pinned default has no passing Platform baseline. Chromium opened and
-painted the frozen `short-lines` fixture with `light-plus`. The first
+With the original capsule, Chromium opened and painted the frozen
+`short-lines` fixture with `light-plus`. The first
 `highlightEdit` request carried one edit and remained pending at the
 120-second post-input readiness deadline. The structural edit behind it
 also remained pending. The fixture has 500,000 two-character comment lines
@@ -119,6 +136,31 @@ The revised Native run passed all 108 blocking timing checks across 76 pairs.
 The 20 ms controls rejected all 72 input keys and 36 frame keys. The named
 frame floor rejected at 25 ms. The `platformDefaultReplay` entry records the
 captures under `/work/reports/singapore-e056-default-pWFyYm`.
+
+### Replay with the scope-compat fix
+
+The second capsule pins built scope-compat artifact
+`97d49257852882f8c800678c2b53131d7888d3be` from source
+`c43a833166b6bfe7acda1d57de006f3ba244ebf9`. All 48 installed artifact
+files match the pinned Git tree. The WASM matches its checksum and all
+36 input hashes in the artifact's build manifest match the fixed source.
+The frozen Tree-sitter worker imports the scope chunk whose source map
+points to the verified `dist/session.js`.
+
+Both unchanged Chromium comparisons passed all 108 blocking metrics with
+the existing budgets. Native measured 76 pairs and Platform measured 78.
+Each had two advisory screenshot-completion exceedances. The fresh 20 ms
+delays rejected all 72 input metrics and all 36 frame metrics. The named
+repeat frame metric rejected at 25 ms.
+
+Platform completed the `short-lines` typing bootstrap on both sides.
+The shared `light-plus` session and the structural session answered at
+revision 24, and the minimap rendered that revision. The verified captures
+contain 158 worker readiness observations per side. Both contexts closed
+with 27 listeners, matching their initialized counts. Native went from
+28 to 26 listeners on both sides. Both configurations had zero retained
+editor objects, hosts, pending frames and workers. The runtime graphs
+contained zero escaped modules. The heavy runner found zero leftover processes.
 
 ## Tree-sitter editor-palette replay
 
@@ -178,12 +220,23 @@ built exports inside the archive's `node_modules` and checks the loaded
 `core/document` path and bytes. Fregat supplies React and React DOM 19.3.1.
 The installer checks that core and Fregat resolve the same Hotkeys 0.0.5
 instance. Build Fregat's in-tree package with `bun run build:workspaces`.
-The retained `replay.sh` records the exact setup, test commands, and teardown.
+The original evidence root retains its `replay.sh`. The second replay uses
+the same suite selection. Run it from the installed harness checkout with
+a fresh results directory.
+
+```bash
+evidence=/work/reports/singapore-e056-qualified-ucE6uu
+results=$(mktemp -d /work/reports/singapore-e056-fregat-XXXXXX)
+bun /work/heavy-runner/current/run.js --host local --class suite e056-fregat-replay -- \
+  bash "$evidence/replay-fregat.sh" "$evidence/capsule" "$results"
+```
 
 Five Singapore suites passed, and the new transaction test passed a second
-run. Fregat passed 105 web unit and integration cases, 60 server cases, and
-22 Chromium cases. The table also locates related suites and user scenarios
-that were outside this run.
+run. With each capsule, Fregat passed 105 web unit and integration cases,
+60 server cases, and 22 Chromium cases. The second run also verified that the
+installed Fregat `light-plus` module had the same bytes as the paired harness
+and removed the disposable Fregat archive. The table locates related suites
+and user scenarios outside these runs.
 
 | Contract                                   | Existing Fregat proof                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
