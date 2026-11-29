@@ -5,9 +5,13 @@ type Source = {
 
 export type RequiredGrammar = Source & {
   readonly parser: string
-  readonly scopePack?: string
   readonly sample: string
-}
+} & (
+    | { readonly scopePack?: undefined; readonly scopeProbe?: undefined }
+    | { readonly scopePack: string; readonly scopeProbe: ScopeProbe }
+  )
+
+type ScopeProbe = { readonly text: string; readonly selector: string }
 
 type AllowedMissingGrammar = Source & {
   readonly reason: string
@@ -45,14 +49,35 @@ export function describeSource(source: Source): string {
 
 function parseRequired(value: unknown, index: number): RequiredGrammar {
   const path = `required[${index}]`
-  const row = object(value, ['language', 'filename', 'parser', 'scopePack', 'sample'], path)
-  return {
+  const row = object(
+    value,
+    ['language', 'filename', 'parser', 'scopePack', 'scopeProbe', 'sample'],
+    path,
+  )
+  const source = {
     ...parseSource(row, path),
     parser: grammarId(row.parser, `${path}.parser`),
-    scopePack:
-      row.scopePack === undefined ? undefined : grammarId(row.scopePack, `${path}.scopePack`),
     sample: nonempty(row.sample, `${path}.sample`),
   }
+  if (row.scopePack === undefined) {
+    if (row.scopeProbe !== undefined)
+      throw new Error(`Grammar coverage ${path}.scopeProbe requires scopePack`)
+    return source
+  }
+  return {
+    ...source,
+    scopePack: grammarId(row.scopePack, `${path}.scopePack`),
+    scopeProbe: parseScopeProbe(row.scopeProbe, source.sample, `${path}.scopeProbe`),
+  }
+}
+
+function parseScopeProbe(value: unknown, sample: string, path: string): ScopeProbe {
+  const probe = object(value, ['text', 'selector'], path)
+  const text = nonempty(probe.text, `${path}.text`)
+  const start = sample.indexOf(text)
+  if (start < 0 || start !== sample.lastIndexOf(text))
+    throw new Error(`Grammar coverage ${path}.text must occur once in the sample`)
+  return { text, selector: label(probe.selector, `${path}.selector`) }
 }
 
 function parseAllowedMissing(value: unknown, index: number): AllowedMissingGrammar {

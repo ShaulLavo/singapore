@@ -1,11 +1,18 @@
 import { createEditorTextBuffer } from '@singapore-editor/core/document'
 import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
-import { createHighlightingService, type HighlightingService } from '@singapore-editor/highlighting'
+import {
+  createHighlightingService,
+  type HighlightingService,
+  type HighlightResult,
+  type HighlightTheme,
+} from '@singapore-editor/highlighting'
 import {
   describeSource,
   type GrammarCoverageManifest,
   type RequiredGrammar,
 } from './coverage-manifest'
+
+const probeColor = '#13a5c7'
 
 export async function qualifyGrammarCoverage(manifest: GrammarCoverageManifest) {
   const service = createHighlightingService()
@@ -64,10 +71,39 @@ async function qualifyHighlighting(
   const result = await service.highlight(entry.sample, {
     language: entry.language,
     filename: entry.filename,
+    theme: entry.scopeProbe ? probeTheme(entry.scopeProbe.selector) : undefined,
   })
   if (result.language !== expected)
     throw new Error(
       `Expected highlighting grammar ${expected} for ${label}, received ${result.language}`,
     )
+  assertScopeProbe(entry, result.tokens)
   if (result.tokens.length === 0) throw new Error(`Highlighter returned no tokens: ${label}`)
+}
+
+function probeTheme(selector: string): HighlightTheme {
+  return {
+    format: 'vscode',
+    definition: {
+      name: 'grammar-coverage-probe',
+      type: 'dark',
+      tokenColors: [{ scope: selector, settings: { foreground: probeColor } }],
+    },
+  }
+}
+
+function assertScopeProbe(entry: RequiredGrammar, tokens: HighlightResult['tokens']): void {
+  const probe = entry.scopeProbe
+  if (!probe) return
+  const start = entry.sample.indexOf(probe.text)
+  const end = start + probe.text.length
+  const matched = tokens.some(
+    (token) =>
+      token.start <= start && token.end >= end && token.style.color?.toLowerCase() === probeColor,
+  )
+  if (!matched) {
+    throw new Error(
+      `Expected ${entry.scopePack} to color ${JSON.stringify(probe.text)} with ${probe.selector} for ${describeSource(entry)}`,
+    )
+  }
 }

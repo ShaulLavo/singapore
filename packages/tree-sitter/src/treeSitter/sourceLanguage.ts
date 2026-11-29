@@ -74,20 +74,29 @@ export function resolveTreeSitterSourceLanguage(
   const override =
     languages && Object.hasOwn(languages, requested) ? languages[requested] : undefined
   const label = (override ?? requested).trim().toLowerCase()
+  const registered = resolver?.resolveLanguageAlias?.(label)
   const explicitDialect = EXPLICIT_DIALECTS.get(label)
-  if (explicitDialect) return { ...explicitDialect }
+  if (explicitDialect) {
+    if (registered && registered !== explicitDialect.languageId) return { languageId: registered }
+    return { ...explicitDialect }
+  }
 
-  const languageId = resolver?.resolveLanguageAlias?.(label) ?? BUILTIN_ALIASES.get(label) ?? label
+  const languageId = registered ?? BUILTIN_ALIASES.get(label) ?? label
   if (override !== undefined) return { languageId }
 
   const dialect = FILE_DIALECTS.get(languageId)
-  if (dialect && dialect.extension === fileExtension(source.filename ?? source.documentId ?? ''))
+  if (dialect && dialect.extension === fileExtension(sourcePath(source)))
     return { ...dialect.resolution }
   return { languageId }
 }
 
-function fileExtension(filename: string): string {
-  const path = filename.split(/[?#]/, 1)[0] ?? filename
+function sourcePath(source: TreeSitterLanguageSource): string {
+  const { filename, documentId } = source
+  if (filename !== undefined && !/^[a-z][a-z0-9+.-]*:\/\//i.test(filename)) return filename
+  return (filename ?? documentId)?.split(/[?#]/, 1)[0] ?? ''
+}
+
+function fileExtension(path: string): string {
   const slashIndex = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
   const dotIndex = path.lastIndexOf('.')
   return dotIndex > slashIndex ? path.slice(dotIndex).toLowerCase() : ''

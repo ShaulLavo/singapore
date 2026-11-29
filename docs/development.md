@@ -107,10 +107,11 @@ bun run release:tarballs -- --qualify-only --out release --grammar-coverage ./la
 
 Use the [release fixture](../scripts/fixtures/grammar-coverage.json) as the schema.
 Each `required` case supplies a language label, expected parser id, and source sample.
-Add `filename` for a file-selected dialect or `scopePack` when the scope pack differs
-from the parser. The Bun and Chromium workers must parse each sample without errors
-and return highlight tokens. Chromium also checks the plain editor with both palette
-types. Every `allowedMissing` case requires a reason and fails once its label resolves.
+Add `filename` for a file-selected dialect. To require a scope pack, supply `scopePack`
+and a `scopeProbe` with text that occurs once in the sample and a VS Code scope selector.
+The Bun and Chromium workers must parse each sample without errors and color the probe
+with the requested scope. Chromium also checks the plain editor with both palette types.
+Every `allowedMissing` case requires a reason and fails once its label resolves.
 The separate [Shiki cutover inventory](../scripts/fixtures/shiki-cutover-inventory.json)
 records historical labels and reports optional Shiki coverage separately.
 

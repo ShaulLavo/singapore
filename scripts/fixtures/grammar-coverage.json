@@ -11,6 +11,7 @@
       "filename": "view.jsx",
       "parser": "javascript",
       "scopePack": "jsx",
+      "scopeProbe": { "text": "div", "selector": "source.js.jsx entity.name.tag" },
       "sample": "const node = <div className=\"note\" />;\n"
     },
     {
@@ -18,12 +19,14 @@
       "filename": "view.js",
       "parser": "javascript",
       "scopePack": "jsx",
+      "scopeProbe": { "text": "div", "selector": "source.js.jsx entity.name.tag" },
       "sample": "const node = <div />;\n"
     },
     {
       "language": "jsx",
       "parser": "javascript",
       "scopePack": "jsx",
+      "scopeProbe": { "text": "div", "selector": "source.js.jsx entity.name.tag" },
       "sample": "const node = <div />;\n"
     },
     {

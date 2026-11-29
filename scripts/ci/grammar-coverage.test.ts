@@ -3,11 +3,19 @@ import { parseGrammarCoverage } from '../release-consumer/coverage-manifest'
 
 const required = { language: 'ts', filename: 'view.tsx', parser: 'tsx', sample: '<div />' }
 const allowed = { language: 'applescript', reason: 'Covered by the optional backend' }
+const jsx = { language: 'jsx', parser: 'javascript', sample: '<div />', scopePack: 'jsx' }
+const scopeProbe = { text: 'div', selector: 'source.js.jsx entity.name.tag' }
 
 test('accepts a parser promise and an explicit loss', () => {
   expect(
     parseGrammarCoverage({ version: 1, required: [required], allowedMissing: [allowed] }),
   ).toEqual({ version: 1, required: [required], allowedMissing: [allowed] })
+})
+
+test('accepts a scope probe with an unambiguous sample span', () => {
+  const entry = { ...jsx, scopeProbe }
+  const coverage = parseGrammarCoverage({ version: 1, required: [entry], allowedMissing: [] })
+  expect(coverage.required).toEqual([entry])
 })
 
 test.each([
@@ -30,6 +38,15 @@ test.each([
   [
     { version: 1, required: [{ ...required, typo: 'tsx' }], allowedMissing: [] },
     'Unknown grammar coverage field',
+  ],
+  [{ version: 1, required: [jsx], allowedMissing: [] }, 'scopeProbe must be an object'],
+  [
+    { version: 1, required: [{ ...required, scopeProbe }], allowedMissing: [] },
+    'scopeProbe requires scopePack',
+  ],
+  [
+    { version: 1, required: [{ ...jsx, sample: '<div></div>', scopeProbe }], allowedMissing: [] },
+    'scopeProbe.text must occur once',
   ],
   [
     { version: 1, required: [required], allowedMissing: [{ language: 'x' }] },

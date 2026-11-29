@@ -148,6 +148,14 @@ describe('highlightingGrammar', () => {
     expect(highlightingGrammar(' JS ', 'view.JSX')).toBe('jsx')
     expect(highlightingGrammar('typescriptreact', 'view.ts')).toBe('tsx')
     expect(highlightingGrammar('ts', 'file:///work/view.TSX?rev=2')).toBe('tsx')
+    expect(highlightingGrammar('ts', 'src/Widget#1.tsx')).toBe('tsx')
+    expect(highlightingGrammar('ts', 'src/Widget?1.tsx')).toBe('tsx')
+    expect(
+      resolveTreeSitterSourceLanguage({
+        languageId: 'ts',
+        documentId: 'file:///work/view.tsx#rev=2',
+      }),
+    ).toMatchObject({ languageId: 'tsx' })
     expect(
       resolveTreeSitterSourceLanguage({
         languageId: 'ts',

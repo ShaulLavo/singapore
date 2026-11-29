@@ -675,6 +675,26 @@ browserTest.each([
   },
 )
 
+browserTest('uses a custom registered JSX alias as the structural parser', async () => {
+  const owner = createTreeSitterWorkerOwner()
+  const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+  const javascript = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'javascript')!
+  provider.registerLanguage({ ...javascript, id: 'custom-jsx', aliases: ['jsx'] })
+  const buffer = createEditorTextBuffer('const node = <div />\n')
+  const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'opaque' })
+  const lease = analysis.borrowStructural({ provider, languageId: 'jsx', includeHighlights: true })!
+  try {
+    const result = await lease.refresh(buffer.getTextSnapshot())
+    expect(result.degraded).toBeNull()
+    expect(result.errors).toEqual([])
+    expect(result.projection.language.languageId).toBe('custom-jsx')
+  } finally {
+    lease.dispose()
+    analysis.dispose()
+    owner.dispose()
+  }
+})
+
 browserTest(
   'routes .mli through a custom signature grammar registered via alias on the built-in syntax provider',
   async () => {
