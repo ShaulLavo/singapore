@@ -6,7 +6,6 @@ import {
   type Binding,
 } from '@shaulavo/hotkeys'
 import { borrowElement, borrowPlacement } from './borrowedElement'
-import { PaneLayoutStyles } from './layoutStyles'
 import './style.css'
 
 export type ResizablePaneOrientation = 'horizontal' | 'vertical'
@@ -143,7 +142,6 @@ export class ResizablePaneGroup {
   private dragState: DragState | null = null
   private disposed = false
   private layout: ResizablePaneLayout
-  private layoutStyles: PaneLayoutStyles | null = null
 
   public constructor(container: HTMLElement, options: ResizablePaneGroupOptions) {
     this.container = container
@@ -153,8 +151,7 @@ export class ResizablePaneGroup {
       (this.ownedHotkeys = createBrowserDispatcher({ root: container, keymap: paneHandlePack }))
     this.hotkeysParent = options.hotkeysParent
     this.document = container.ownerDocument
-    const paneStyle = nextPaneGroupId++
-    this.groupId = options.id ?? `editor-pane-group-${paneStyle}`
+    this.groupId = options.id ?? `editor-pane-group-${nextPaneGroupId++}`
     this.orientation = options.orientation ?? 'horizontal'
     this.keyboardStep = normalizeKeyboardStep(options.keyboardStep)
     this.disabled = options.disabled === true
@@ -164,17 +161,8 @@ export class ResizablePaneGroup {
 
     this.restoreDom.push(borrowContainer(container))
     try {
-      mountContainer(container, this.groupId, this.orientation, paneStyle)
-      const styles = new PaneLayoutStyles(
-        container,
-        paneStyle,
-        this.orientation,
-        this.panes.map((pane) => pane.id),
-      )
-      this.layoutStyles = styles
-      this.restoreDom.push(() => styles.dispose())
+      mountContainer(container, this.groupId, this.orientation)
       this.mountPanesAndHandles(options.createHandle)
-      styles.setLayout(this.layout)
       this.updateHandles()
     } catch (error) {
       this.dispose()
@@ -210,6 +198,7 @@ export class ResizablePaneGroup {
     for (const [index, pane] of this.panes.entries()) {
       this.restoreDom.push(borrowPlacement(pane.element), borrowPane(pane.element))
       mountPane(this.container, pane, this.groupId, index)
+      applyPaneLayout(pane, this.layout[pane.id] ?? 0)
       if (index === 0) continue
       this.mountHandle(index - 1, createHandle)
     }
@@ -357,7 +346,7 @@ export class ResizablePaneGroup {
     }
 
     this.layout = nextLayout
-    this.layoutStyles?.setLayout(nextLayout)
+    for (const pane of this.panes) applyPaneLayout(pane, nextLayout[pane.id] ?? 0)
     this.updateHandles()
     notifyLayoutChange(mode, nextLayout, this.onLayoutChange, this.onLayoutChanged)
     return true
@@ -424,32 +413,45 @@ export class ResizablePaneGroup {
 }
 
 function borrowContainer(element: HTMLElement): () => void {
-  return borrowElement(element, 'editor-resizable-pane-group', [
-    'data-editor-pane-group',
-    'data-editor-pane-orientation',
-    'data-editor-pane-style',
-  ])
+  return borrowElement(
+    element,
+    'editor-resizable-pane-group',
+    ['data-editor-pane-group', 'data-editor-pane-orientation'],
+    [
+      'display',
+      'flex-flow',
+      'flex-direction',
+      'flex-wrap',
+      'overflow',
+      'overflow-x',
+      'overflow-y',
+      'touch-action',
+    ],
+  )
 }
 
 function mountContainer(
   container: HTMLElement,
   groupId: string,
   orientation: ResizablePaneOrientation,
-  paneStyle: number,
 ): void {
   container.classList.add('editor-resizable-pane-group')
   container.dataset.editorPaneGroup = groupId
   container.dataset.editorPaneOrientation = orientation
-  container.dataset.editorPaneStyle = String(paneStyle)
+  container.style.display = 'flex'
+  container.style.flexDirection = orientation === 'horizontal' ? 'row' : 'column'
+  container.style.flexWrap = 'nowrap'
+  container.style.overflow = 'hidden'
+  container.style.touchAction = orientation === 'horizontal' ? 'pan-y' : 'pan-x'
 }
 
 function borrowPane(element: HTMLElement): () => void {
-  return borrowElement(element, 'editor-resizable-pane', [
-    'id',
-    'data-editor-pane',
-    'data-editor-pane-index',
-    'data-disabled',
-  ])
+  return borrowElement(
+    element,
+    'editor-resizable-pane',
+    ['id', 'data-editor-pane', 'data-editor-pane-index', 'data-disabled'],
+    ['min-height', 'min-width', 'flex', 'flex-grow', 'flex-shrink', 'flex-basis'],
+  )
 }
 
 function mountPane(
@@ -462,8 +464,16 @@ function mountPane(
   pane.element.classList.add('editor-resizable-pane')
   pane.element.dataset.editorPane = pane.id
   pane.element.dataset.editorPaneIndex = String(index)
+  pane.element.style.minHeight = '0'
+  pane.element.style.minWidth = '0'
   if (pane.disabled) pane.element.dataset.disabled = 'true'
   container.appendChild(pane.element)
+}
+
+function applyPaneLayout(pane: NormalizedPane, size: number): void {
+  pane.element.style.flexGrow = formatFlexNumber(size)
+  pane.element.style.flexShrink = '1'
+  pane.element.style.flexBasis = '0'
 }
 
 function createDefaultHandle(document: Document): HTMLElement {
@@ -471,19 +481,24 @@ function createDefaultHandle(document: Document): HTMLElement {
 }
 
 function borrowHandle(element: HTMLElement): () => void {
-  return borrowElement(element, 'editor-resizable-pane-handle', [
-    'id',
-    'data-editor-pane-handle',
-    'data-editor-pane-handle-state',
-    'aria-disabled',
-    'aria-orientation',
-    'aria-controls',
-    'aria-valuemin',
-    'aria-valuemax',
-    'aria-valuenow',
-    'role',
-    'tabindex',
-  ])
+  return borrowElement(
+    element,
+    'editor-resizable-pane-handle',
+    [
+      'id',
+      'data-editor-pane-handle',
+      'data-editor-pane-handle-state',
+      'aria-disabled',
+      'aria-orientation',
+      'aria-controls',
+      'aria-valuemin',
+      'aria-valuemax',
+      'aria-valuenow',
+      'role',
+      'tabindex',
+    ],
+    ['flex', 'flex-grow', 'flex-shrink', 'flex-basis', 'touch-action', 'width', 'height', 'cursor'],
+  )
 }
 
 function configureHandle(
@@ -497,7 +512,26 @@ function configureHandle(
   handle.element.setAttribute('aria-disabled', disabled ? 'true' : 'false')
   handle.element.setAttribute('aria-orientation', orientation)
   handle.element.setAttribute('role', 'separator')
+  handle.element.style.flexGrow = '0'
+  handle.element.style.flexShrink = '0'
+  handle.element.style.touchAction = 'none'
+  applyHandleOrientationStyle(handle.element, orientation, disabled)
   handle.element.tabIndex = disabled ? -1 : 0
+}
+
+function applyHandleOrientationStyle(
+  element: HTMLElement,
+  orientation: 'horizontal' | 'vertical',
+  disabled: boolean,
+): void {
+  if (orientation === 'vertical') {
+    element.style.width = element.style.width || '8px'
+    element.style.cursor = disabled ? 'default' : 'ew-resize'
+    return
+  }
+
+  element.style.height = element.style.height || '8px'
+  element.style.cursor = disabled ? 'default' : 'ns-resize'
 }
 
 function disposeHandle(handle: MountedHandle): void {
@@ -856,6 +890,10 @@ function normalizeKeyboardStep(value: number | undefined): number {
 function ensureElementId(element: HTMLElement, fallback: string): void {
   if (element.id) return
   element.id = fallback.replace(/[^a-zA-Z0-9_-]/g, '-')
+}
+
+function formatFlexNumber(value: number): string {
+  return Number(value.toFixed(4)).toString()
 }
 
 function formatAriaNumber(value: number): string {

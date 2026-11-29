@@ -111,7 +111,7 @@ it('restores the literal inline declarations with their original cascade', () =>
   expect(getComputedStyle(pane).minWidth).toBe('40px')
 })
 
-it('applies its layout without rewriting live author declarations', () => {
+it('restores the original layout and preserves author edits made while mounted', () => {
   const { root, mount } = fixture()
   const pane = root.querySelector<HTMLElement>('#right')!
   pane.setAttribute(
@@ -124,16 +124,31 @@ it('applies its layout without rewriting live author declarations', () => {
   expect(getComputedStyle(pane).flexGrow).toBe('60')
   pane.style.padding = 'var(--pad)'
   pane.style.setProperty('color', 'green', 'important')
-  // Restore the authored flex after the caller's CSSOM write has serialized its style.
-  pane.setAttribute('style', `${pane.getAttribute('style')}; flex: var(--f); flex-basis: 40px;`)
-  const authored = pane.getAttribute('style')
   group.dispose()
 
   const style = getComputedStyle(pane)
-  expect(pane.getAttribute('style')).toBe(authored)
   expect(style.flex).toBe('2 3 40px')
   expect(style.padding).toBe('13px')
   expect(pane.style.getPropertyPriority('color')).toBe('important')
+})
+
+it('keeps the applied split when a host is reattached and restores inline priorities', () => {
+  const { root, host, mount } = fixture()
+  const pane = root.querySelector<HTMLElement>('#right')!
+  host.style.setProperty('display', 'grid', 'important')
+  pane.style.setProperty('flex-grow', '2', 'important')
+  const group = mount()
+  expect(getComputedStyle(host).display).toBe('flex')
+  group.setLayout({ left: 30, right: 70 })
+  host.remove()
+  root.append(host)
+  expect(getComputedStyle(pane).flexGrow).toBe('70')
+
+  group.dispose()
+  expect(host.style.getPropertyPriority('display')).toBe('important')
+  expect(pane.style.getPropertyPriority('flex-grow')).toBe('important')
+  expect(getComputedStyle(host).display).toBe('grid')
+  expect(getComputedStyle(pane).flexGrow).toBe('2')
 })
 
 function fixture() {
