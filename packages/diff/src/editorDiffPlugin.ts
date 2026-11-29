@@ -1,5 +1,3 @@
-import './style.css'
-import { registerDiffColors } from './theme'
 import {
   type EditorContributionChange,
   type EditorDecorationContribution,
@@ -19,7 +17,7 @@ import type { EditorDisposable, EditorToken } from '@singapore-editor/core'
 
 import { createDiffGutterContribution } from './diffGutter'
 import { diffInlineHighlightRanges, diffRowDecorations } from './diffRows'
-import { DiffSyntaxController, type PreparedDiffSyntaxInput } from './diffSyntax'
+import { DiffSyntaxController, type BorrowPreparedDiffSyntax } from './diffSyntax'
 import {
   diffGutterDigits,
   type DiffGutterDigits,
@@ -28,7 +26,10 @@ import {
 } from './gutters'
 import { createLiveDiffProjection, type LiveDiffProjection } from './liveProjection'
 import { createTextDiff } from './model'
-import { createSplitProjection, createStackedProjection } from './projection'
+import {
+  createDiffProjectionController,
+  type DiffProjectionController,
+} from './projectionController'
 import { createDiffRegionStore, type DiffRegionStore } from './regions'
 import type { DiffFile, DiffRenderRow, DiffSyntaxBackend, DiffTextFile } from './types'
 
@@ -57,11 +58,11 @@ export type DiffPluginOptions = {
 
 export type DiffPlugin = EditorPlugin & {
   /**
-   * `document` mode: the file to project. The host owns the editor's text — §C3. `prepared`
-   * streams from `prepareDiffSyntax` for this file paint with the first rows, and a preparation
-   * still running is awaited in place of a second parse. The plugin disposes each reader interest.
+   * `document` mode: the file to project. The host owns the editor's text.
+   * An optional reader factory runs while the pane is active. Ready readers paint with the
+   * first rows. Pending work is cancelled on file replacement or deactivation.
    */
-  setFile(file: DiffFile | null, prepared?: PreparedDiffSyntaxInput): void
+  setFile(file: DiffFile | null, borrow?: BorrowPreparedDiffSyntax): void
   /** Releases syntax interests while retaining this pane's rows and shared expansion. */
   releaseSyntax(): void
   getRows(): readonly DiffRenderRow[]
@@ -128,7 +129,6 @@ let nextDiffPluginId = 0
  * it.
  */
 export function createDiffPlugin(options: DiffPluginOptions): DiffPlugin {
-  registerDiffColors()
   const runtime = new DiffPluginRuntime(options)
 
   return {
@@ -136,7 +136,7 @@ export function createDiffPlugin(options: DiffPluginOptions): DiffPlugin {
     activate(context) {
       return runtime.activate(context)
     },
-    setFile: (file, prepared) => runtime.setFile(file, prepared),
+    setFile: (file, borrow) => runtime.setFile(file, borrow),
     releaseSyntax: () => runtime.releaseSyntax(),
     getRows: () => runtime.getRows(),
     getStackedRows: () => runtime.getStackedRows(),
@@ -152,17 +152,18 @@ export function createDiffPlugin(options: DiffPluginOptions): DiffPlugin {
 }
 
 class DiffPluginRuntime {
-  private readonly id = nextDiffPluginId++
   private readonly mode: DiffPluginMode
   private readonly side: DiffGutterSide
-  private syntax: DiffSyntaxController
+  private syntax: DiffSyntaxController | null = null
+  private borrowPreparedSyntax: BorrowPreparedDiffSyntax | undefined
+  private syntaxReleased = false
   private readonly rowListeners = new Set<() => void>()
   private readonly tokenListeners = new Set<() => void>()
 
   private readonly regions: DiffRegionStore
   private file: DiffFile | null = null
-  private rows: readonly DiffRenderRow[] = []
-  private stackedRows: readonly DiffRenderRow[] | null = null
+  private projection: DiffProjectionController | null = null
+  private rows: readonly DiffRenderRow[] = EMPTY_PROJECTION.rows
   private digits: DiffGutterDigits = { old: 0, new: 0 }
   private hunkRows = false
   private expandableRows = false
@@ -175,109 +176,92 @@ class DiffPluginRuntime {
   private view: DiffViewContribution | null = null
   private injectedRowsListener: (() => void) | null = null
   private lastGutterLayout: DiffGutterLayout | null = null
-  private readonly regionSubscription: EditorDisposable
 
   constructor(private readonly options: DiffPluginOptions) {
     this.mode = options.mode
     this.side = options.side ?? 'stacked'
     this.regions = options.regions ?? createDiffRegionStore()
-    // A shared store means the sibling side's toggle lands here too.
-    //
-    // Held for the plugin's whole life, and never released. Every narrower lifetime is wrong:
-    //
-    // - torn down with the ACTIVATION, next to the syntax controller, which is the obvious place:
-    //   the first deactivation is then terminal. The plugin is re-activated against a fresh editor,
-    //   renders correctly, and is silently deaf to every expansion toggle after that. React
-    //   StrictMode makes mount -> unmount -> mount the normal development path, so a host that gets
-    //   this wrong sees gutter clicks do nothing at all.
-    // - created only on activation: a plugin driven headlessly as a projection source, with no
-    //   editor behind it, never sees its own `toggleRegion`.
-    // - released from `EditorPlugin.dispose`: that fires when an editor tears down, and a React
-    //   host reuses the same plugin instance across the next editor — so this is the first case
-    //   again with an extra step.
-    //
-    // Nothing leaks by holding it. The listener lives in the store, the store is the host's, and a
-    // host drops both together; a plugin the host builds and never mounts — StrictMode
-    // double-invokes the `useMemo` that builds one — is collected with it.
-    this.regionSubscription = this.regions.onDidChange(() => this.handleRegionsChanged())
-    // Overlay mode is switched on by the host once it has a base file; document mode is live from
-    // the moment it has one.
     this.enabled = this.mode === 'document'
-    this.syntax = this.createSyntaxController()
   }
 
-  activate(context: EditorPluginContext): EditorDisposable[] {
-    // A controller disposed by a previous deactivation is dead for good — its scheduler is
-    // terminal, so `schedule()` returns an inactive handle forever and the diff would render
-    // permanently uncoloured after a remove-then-re-add. The core supports that cycle
-    // (`Editor.setPlugins`), so the controller's lifetime is the activation's, not the plugin's.
-    //
-    // Only a *replacement* controller needs the file pushed into it. Doing it unconditionally
-    // re-parses a file the surviving controller is already holding — and when the host sets the
-    // file before constructing the editor, which is the natural order, that means cancelling an
-    // in-flight parse to start an identical one. Under shiki that is two worker owners for one
-    // file.
-    if (this.syntax.isDisposed()) {
-      this.syntax = this.createSyntaxController()
-      if (this.file) this.syntax.setFile(this.file, this.rows)
+  private deactivate(): void {
+    const projection = this.projection
+    this.projection = null
+    const syntax = this.syntax
+    this.syntax = null
+    this.rebuildRows()
+    this.liveProjection = EMPTY_PROJECTION
+    try {
+      projection?.dispose()
+    } finally {
+      syntax?.dispose()
     }
+  }
 
-    const disposables: EditorDisposable[] = [
-      context.registerGutterContribution(
-        createDiffGutterContribution({
-          side: this.side,
-          tint: this.mode === 'document' ? 'row' : 'cell',
-          getDigits: () => this.gutterDigits(),
-          resolveRow: (row) => this.resolveGutterRow(row),
-          isEnabled: () => this.enabled,
-          onLayout: (layout) => this.publishGutterLayout(layout),
-        }),
-      ),
-      context.registerDecorationContribution({
-        createContribution: (featureContext) => this.createDecorationContribution(featureContext),
-      }),
-      context.registerViewContribution({
-        createContribution: (viewContext) => this.createViewContribution(viewContext),
-      }),
-      { dispose: () => this.syntax.dispose() },
-    ]
-
-    if (this.mode === 'overlay') {
-      disposables.push(
-        context.registerInjectedTextRowProvider({
-          getInjectedTextRows: () => this.injectedRows(),
-          onDidChangeInjectedTextRows: (listener) => this.setInjectedRowsListener(listener),
-        }),
-      )
+  activate(context: EditorPluginContext): EditorDisposable {
+    if (this.syntax) throw new Error('Create one diff plugin per editor')
+    this.syntax = this.createSyntaxController()
+    try {
+      this.attachProjection()
+      this.registerContributions(context)
+    } catch (error) {
+      this.deactivate()
+      throw error
     }
+    return { dispose: () => this.deactivate() }
+  }
 
-    return disposables
+  private registerContributions(context: EditorPluginContext): void {
+    context.registerGutterContribution(
+      createDiffGutterContribution({
+        side: this.side,
+        tint: this.mode === 'document' ? 'row' : 'cell',
+        getDigits: () => this.gutterDigits(),
+        resolveRow: (row) => this.resolveGutterRow(row),
+        isEnabled: () => this.enabled,
+        onLayout: (layout) => this.publishGutterLayout(layout),
+      }),
+    )
+    context.registerDecorationContribution({
+      createContribution: (featureContext) => this.createDecorationContribution(featureContext),
+    })
+    context.registerViewContribution({
+      createContribution: (viewContext) => this.createViewContribution(viewContext),
+    })
+    if (this.mode !== 'overlay') return
+    context.registerInjectedTextRowProvider({
+      getInjectedTextRows: () => this.injectedRows(),
+      onDidChangeInjectedTextRows: (listener) => this.setInjectedRowsListener(listener),
+    })
   }
 
   // ---------------------------------------------------------------- document mode (§C3, §C5)
 
-  setFile(file: DiffFile | null, prepared: PreparedDiffSyntaxInput = []): void {
-    if (this.mode !== 'document') {
-      void Promise.resolve(prepared).then(
-        (sources) => {
-          for (const source of sources) source.dispose()
-        },
-        () => undefined,
-      )
-      return
-    }
+  setFile(file: DiffFile | null, borrow?: BorrowPreparedDiffSyntax): void {
+    if (this.mode !== 'document') return
 
     this.file = file
-    // The store decides whether this counts as the same diff, and drops expansion if not. Both
-    // sides of a split share it, so both are told once.
-    this.regions.setFile(file)
-    this.rebuildRows()
-    this.syntax.setFile(file, this.rows, prepared)
+    this.borrowPreparedSyntax = file ? borrow : undefined
+    this.syntaxReleased = false
+    if (!this.syntax) return
+    this.attachProjection()
+    if (!file) this.regions.setFile(null)
     this.notifyRows()
   }
 
+  private attachProjection(): void {
+    this.projection?.dispose()
+    this.projection = null
+    this.projection = this.file ? createDiffProjectionController(this.file, this.regions) : null
+    this.projection?.onDidChange(() => this.handleRegionsChanged())
+    this.rebuildRows()
+    if (!this.syntaxReleased) this.syntax?.setFile(this.file, this.rows, this.borrowPreparedSyntax)
+  }
+
   releaseSyntax(): void {
-    this.syntax.release()
+    this.syntaxReleased = true
+    this.borrowPreparedSyntax = undefined
+    this.syntax?.release()
   }
 
   getRows(): readonly DiffRenderRow[] {
@@ -288,16 +272,15 @@ class DiffPluginRuntime {
   getStackedRows(): readonly DiffRenderRow[] {
     if (this.mode === 'overlay') return this.liveProjection.rows
     if (this.side === 'stacked') return this.rows
-    this.stackedRows ??= projectRows(this.file, 'stacked', this.regions.getExpandedRegions())
-    return this.stackedRows
+    return this.projection?.getStackedProjection().rows ?? EMPTY_PROJECTION.rows
   }
 
   isSyntaxReady(): boolean {
-    return this.syntax.isReady()
+    return this.syntax?.isReady() ?? true
   }
 
   getTokens(): readonly EditorToken[] {
-    return this.syntax.getTokens()
+    return this.syntax?.getTokens() ?? []
   }
 
   getExpandedRegions(): ReadonlySet<string> {
@@ -305,22 +288,15 @@ class DiffPluginRuntime {
   }
 
   toggleRegion(key: string): void {
-    if (this.mode !== 'document') return
-    if (!this.file) return
-
-    // The store fans the change back to every plugin reading it, this one included, so the rebuild
-    // happens in `handleRegionsChanged` rather than here.
+    if (!this.projection) return
     this.regions.toggleRegion(key)
   }
 
   private handleRegionsChanged(): void {
-    if (this.mode !== 'document') return
-    if (!this.file) return
-
     this.rebuildRows()
     // Same file, different rows: the parsed token streams still apply, so this re-projects
     // synchronously and `getTokens()` is correct before the host's `setText` returns (§C10).
-    this.syntax.setRows(this.rows)
+    this.syntax?.setRows(this.rows)
     this.notifyRows()
   }
 
@@ -335,8 +311,7 @@ class DiffPluginRuntime {
   }
 
   private rebuildRows(): void {
-    this.stackedRows = null
-    this.rows = projectRows(this.file, this.side, this.regions.getExpandedRegions())
+    this.rows = projectionRows(this.projection, this.side)
     // Both derived once here rather than per gutter-width recompute and per mousemove.
     this.digits = diffGutterDigits(this.rows)
     this.hunkRows = this.rows.some((row) => row.type === 'hunk')
@@ -455,7 +430,7 @@ class DiffPluginRuntime {
     context: EditorViewContributionContext,
   ): EditorViewContribution | null {
     const contribution = new DiffViewContribution(context, {
-      highlightName: `editor-diff-${this.id}-${this.side}-inline`,
+      highlightName: `editor-diff-${nextDiffPluginId++}-${this.side}-inline`,
       mode: this.mode,
       side: this.side,
       getRows: () => this.getRows(),
@@ -501,15 +476,14 @@ function liveDiffDocumentText(context: EditorDecorationContributionContext): str
   return context.materializeFullText()
 }
 
-function projectRows(
-  file: DiffFile | null,
+function projectionRows(
+  controller: DiffProjectionController | null,
   side: DiffGutterSide,
-  expandedRegions: ReadonlySet<string>,
 ): readonly DiffRenderRow[] {
-  if (!file) return []
-  if (side === 'stacked') return createStackedProjection(file, { expandedRegions }).rows
+  if (!controller) return EMPTY_PROJECTION.rows
+  if (side === 'stacked') return controller.getStackedProjection().rows
 
-  const projection = createSplitProjection(file, { expandedRegions })
+  const projection = controller.getSplitProjection()
   return side === 'old' ? projection.leftRows : projection.rightRows
 }
 

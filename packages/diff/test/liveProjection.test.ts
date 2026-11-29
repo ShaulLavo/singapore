@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createLiveDiffProjection, createTextDiff } from '../src'
+import { createLiveDiffProjection } from '../src/editor'
+import { createTextDiff } from '../src'
 
 describe('createLiveDiffProjection', () => {
   it('emits phantom rows for deletions and row decorations for additions', () => {

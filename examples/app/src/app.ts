@@ -7,9 +7,8 @@ import {
 } from '@singapore-editor/dom'
 import { createModalEditingPlugin, modalPack } from './modal/modalPlugin'
 
-import { createDiffPlugin } from '@singapore-editor/diff'
+import { createDiffPlugin } from '@singapore-editor/diff/editor'
 
-import '@singapore-editor/diff/style.css'
 import '@singapore-editor/find/style.css'
 import '@singapore-editor/minimap/style.css'
 import '@singapore-editor/scope-lines/style.css'

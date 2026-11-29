@@ -177,7 +177,9 @@ test('terminal disposal rejects reentrant diff callbacks and shares one completi
   let nested: Promise<void> | undefined
   service.showDiff(
     {
-      setFile() {},
+      setFile(_file, borrow) {
+        void borrow?.(new AbortController().signal)
+      },
       releaseSyntax() {
         observed.push(service.inspect().disposed)
         try {

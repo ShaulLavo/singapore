@@ -8,7 +8,7 @@
  * own range highlight, so a reader can still select and copy.
  *
  * Scoped to the host's `.editor-diff-view` class. Base colors come from EditorTheme;
- * `createDiffPlugin` registers the `diff.*` palette used below.
+ * The browser entry registers the `diff.*` palette used below.
  */
 .editor-diff-view .editor-virtualized-caret-layer {
   display: none;
@@ -53,7 +53,7 @@
  * with no gap. The 4px the canvas inset every lane by (`GUTTER_PADDING_RIGHT`) belongs on the
  * lanes, indicator included.
  */
-.editor-diff-gutter {
+.editor-virtualized-gutter-cell.editor-diff-gutter {
   align-items: center;
   box-sizing: border-box;
   /* The diff's own hook first, then the editor colour theme, then the package default — rather

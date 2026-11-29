@@ -14,7 +14,7 @@ editor.setTheme({
 })
 ```
 
-`createDiffPlugin` registers these `EditorTheme.colors` ids. defaults follow the theme's `type`, and explicit colors override them. a light theme should also supply its base colors.
+The `@singapore-editor/diff/editor` entry registers these `EditorTheme.colors` IDs. Defaults follow the theme's `type`, and explicit colors override them. For a light theme, supply the base colors too.
 
 - `diff.added`, `diff.deleted`: added and deleted gutter numbers and indicators
 - `diff.modified`: input to the default hunk background mix

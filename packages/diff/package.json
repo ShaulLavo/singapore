@@ -25,6 +25,7 @@
   ],
   "type": "module",
   "sideEffects": [
+    "./dist/editor.js",
     "./dist/style.css"
   ],
   "exports": {
@@ -33,7 +34,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./style.css": "./dist/style.css"
+    "./editor": {
+      "types": "./dist/editor.d.ts",
+      "import": "./dist/editor.js",
+      "default": "./dist/editor.js"
+    }
   },
   "publishConfig": {
     "access": "public",

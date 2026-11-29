@@ -1,18 +1,14 @@
 # @singapore-editor/diff
 
-Stacked and split diffs with inline changes for the Singapore editor.
-
-Part of [Singapore](https://singapore.shaulavo.dev/). A code editor for the browser that keeps every version.
+Compare full files or parse Git patches, then project the changes into stacked or split rows.
 
 ## Install
 
 ```sh
-npm install @singapore-editor/core @singapore-editor/diff
+npm install @singapore-editor/diff
 ```
 
 ## Usage
-
-Compare two versions and project the changed rows. Use `createDiffPlugin()` to render them in an editor.
 
 ```ts
 import { createStackedProjection, createTextDiff, joinRenderLines } from '@singapore-editor/diff'
@@ -21,24 +17,11 @@ const file = createTextDiff({
   oldFile: { path: 'note.ts', text: 'const value = 1\n' },
   newFile: { path: 'note.ts', text: 'const value = 2\n' },
 })
-const projection = createStackedProjection(file)
-console.log(joinRenderLines(projection.rows))
+console.log(joinRenderLines(createStackedProjection(file).rows))
 ```
 
-## API highlights
+The package root works in Node, Bun, and workers. Use `createDiffProjectionController(file, regions)` to follow a shared expansion store. Dispose the controller when you finish reading the projections.
 
-- `createTextDiff()` compares two file versions.
-- `createDiffPlugin()` projects stacked or split rows.
-- `parseGitPatch()` reads a Git patch.
+For a browser editor, import `createDiffPlugin` and `createDiffEditorOptions` from `@singapore-editor/diff/editor`. The browser entry loads the diff styles through your bundler. Use a client-only import or CSS-aware bundling in an SSR app.
 
-[Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/diff/overview/)
-
-## In the Singapore family
-
-`@singapore-editor/core` owns the editor view. Add this plugin to display changes between two file versions.
-
-[Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)
-
-## License
-
-MIT. [License](https://github.com/ShaulLavo/singapore/blob/main/LICENSE)
+[Host a diff editor](docs/hosting.md) · [API reference](https://singapore.shaulavo.dev/docs/reference/api/diff/overview/)
