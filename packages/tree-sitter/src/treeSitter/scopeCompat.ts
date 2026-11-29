@@ -5,6 +5,7 @@ import {
   FONT_STYLE_STRIKETHROUGH,
   FONT_STYLE_UNDERLINE,
   ScopeCompat,
+  ScopeCompatError,
   getBuiltinPack,
   highlightTreeWithFallback,
   resolveZedPlusScopes,
@@ -313,11 +314,15 @@ const releaseCompiledPackIfUnused = (entry: CompiledPackEntry): void => {
   entry.pack.dispose()
 }
 
+const incompatiblePacks = new WeakMap<Language, Set<string>>()
+
 const getCompiledPack = (
   compat: ScopeCompat,
   packId: string,
   language: Language,
-): CompiledPackEntry => {
+): CompiledPackEntry | null => {
+  const incompatible = incompatiblePacks.get(language)
+  if (incompatible?.has(packId)) return null
   const existing = compiledPacks.get(packId)
   if (existing && existing.language === language && !existing.pack.disposed) {
     return existing
@@ -329,16 +334,24 @@ const getCompiledPack = (
   }
   const metadata = BUILTIN_PACKS[packId]!
   const query = PACK_QUERY_SOURCES[packId]!
-  const pack = compat.compilePack(language, {
-    languageId: metadata.languageId,
-    rootScope: metadata.rootScope,
-    scopeSuffix: metadata.scopeSuffix,
-    query,
-    localInvalidation: metadata.localInvalidation,
-  })
-  const entry: CompiledPackEntry = { pack, language, refCount: 0, retired: false }
-  compiledPacks.set(packId, entry)
-  return entry
+  try {
+    const pack = compat.compilePack(language, {
+      languageId: metadata.languageId,
+      rootScope: metadata.rootScope,
+      scopeSuffix: metadata.scopeSuffix,
+      query,
+      localInvalidation: metadata.localInvalidation,
+    })
+    const entry: CompiledPackEntry = { pack, language, refCount: 0, retired: false }
+    compiledPacks.set(packId, entry)
+    return entry
+  } catch (error) {
+    if (!(error instanceof ScopeCompatError) || error.reason !== 'invalid') throw error
+    const rejected = incompatible ?? new Set<string>()
+    rejected.add(packId)
+    incompatiblePacks.set(language, rejected)
+    return null
+  }
 }
 
 const themeCacheKey = (themeRevision: string, themeRegistration: VscodeThemeRegistration): string =>
@@ -602,7 +615,8 @@ const buildScopeDocumentState = async (
   const runtime =
     input.languageId === 'markdown' ? null : await input.ensureRuntime(input.languageId)
   if (packId && runtime && !shouldUseMultiLayerFallback(input.languageId, runtime)) {
-    return buildPackDocumentState(compat, input, sanitized, packId, runtime)
+    const entry = getCompiledPack(compat, packId, runtime.language)
+    if (entry) return buildPackDocumentState(compat, input, sanitized, entry, runtime)
   }
   if (runtime && runtime.highlightQuery && !runtime.hasInjections) {
     return buildSingleLayerFallbackState(input, sanitized, runtime)
@@ -630,10 +644,9 @@ const buildPackDocumentState = (
   compat: ScopeCompat,
   input: ScopeOpenInput,
   sanitized: SanitizedSource,
-  packId: string,
+  packEntry: CompiledPackEntry,
   runtime: ScopeThemeRuntime,
 ): ScopeDocumentState => {
-  const packEntry = getCompiledPack(compat, packId, runtime.language)
   const buffer = new TextBuffer(sanitized.text)
   const tree = runtime.parser.parse(buffer)
   if (!tree) {
@@ -655,7 +668,7 @@ const buildPackDocumentState = (
   return {
     runtimeSessionId: input.runtimeSessionId,
     languageId: input.languageId,
-    packId,
+    packId: packEntry.pack.languageId,
     packEntry,
     maxLineLength: input.maxLineLength,
     missingLanguages: [],
@@ -886,6 +899,7 @@ const collectWave1LayerSpans = (
       const packId = resolveScopePackId(layer.languageId)
       if (!packId) continue
       const packEntry = getCompiledPack(compat, packId, layer.language)
+      if (!packEntry) continue
       order = appendPackLayerSpans(
         compat,
         packEntry.pack,

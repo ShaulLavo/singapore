@@ -77,21 +77,27 @@ describe('built-in palettes color through Tree-sitter captures', () => {
     },
   )
 
-  test('does not apply a bundled JSX pack to a replacement parser', async () => {
-    const highlighting = service()
-    const parser = highlighting.syntaxProvider().registerLanguage({
-      ...JSON_TREE_SITTER_LANGUAGE,
-      id: 'custom-json',
-      aliases: ['javascript'],
-    })
-    try {
-      const result = await highlighting.highlight('{"value": 1}', { language: 'jsx' })
-      expect(result.language).toBe('custom-json')
-      expect(result.tokens.length).toBeGreaterThan(0)
-    } finally {
-      parser.dispose()
-    }
-  })
+  test.each([
+    { id: 'custom-json', aliases: ['javascript'], language: 'jsx' },
+    { id: 'javascript', aliases: ['js', 'jsx'], language: 'jsx' },
+    { id: 'javascript', aliases: ['js', 'jsx'], language: 'js', filename: 'view.jsx' },
+    { id: 'jsx', aliases: [], language: 'jsx' },
+  ])(
+    'falls back when a JSX pack cannot compile with $id for $language',
+    async ({ id, aliases, language, filename }) => {
+      const highlighting = service()
+      const parser = highlighting
+        .syntaxProvider()
+        .registerLanguage({ ...JSON_TREE_SITTER_LANGUAGE, id, aliases }, { replace: true })
+      try {
+        const result = await highlighting.highlight('{"value": 1}', { language, filename })
+        expect(result.language).toBe(id)
+        expect(result.tokens.length).toBeGreaterThan(0)
+      } finally {
+        parser.dispose()
+      }
+    },
+  )
 
   test('reports plain text when a requested registration vanishes before worker analysis', async () => {
     const highlighting = service()
