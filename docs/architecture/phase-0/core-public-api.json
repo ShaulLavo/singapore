@@ -928,6 +928,12 @@
         },
         {
           "kind": "type",
+          "name": "EditorSaveCheckpoint",
+          "source": "packages/editor/src/public/document.ts",
+          "via": "packages/editor/src/index.ts"
+        },
+        {
+          "kind": "type",
           "name": "EditorScopeStyleRule",
           "source": "packages/editor/src/public/syntax.ts",
           "via": "packages/editor/src/index.ts"
@@ -2910,6 +2916,12 @@
           "kind": "type",
           "name": "EditorManualFold",
           "source": "packages/editor/src/document/model/viewFolds.ts",
+          "via": "packages/editor/src/public/document.ts"
+        },
+        {
+          "kind": "type",
+          "name": "EditorSaveCheckpoint",
+          "source": "packages/editor/src/document/model/documentSession.ts",
           "via": "packages/editor/src/public/document.ts"
         },
         {

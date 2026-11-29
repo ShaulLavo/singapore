@@ -1,10 +1,18 @@
 import {
   withDocumentSessionChangeTimings,
   type DocumentSessionChange,
+  type EditorBufferSession,
 } from '../document/model/documentSession'
+import { afterPendingBufferChanges } from '../document/pieceTableTextBuffer'
 import type { EditorViewContributionUpdateKind } from '../plugins'
 import type { TextSnapshot } from '../document/model/documentTextSnapshot'
 import { viewContributionKindForChange, type SessionChangeOptions } from './editorUtils'
+import { appendTiming } from './timing'
+import type { EditorChangeHandler, EditorState } from './types'
+import {
+  editorPerformanceDiagnosticsEnabled,
+  recordEditorPerformanceDiagnostic,
+} from '../runtime/performanceDiagnostics'
 
 type EditorOperationChange = {
   readonly change: DocumentSessionChange
@@ -16,7 +24,7 @@ type EditorOperationChange = {
 export type EditorOperationFlush = {
   readonly changes: readonly EditorOperationChange[]
   readonly latest: EditorOperationChange
-  readonly contributionKind: EditorViewContributionUpdateKind
+  readonly contributionKind: EditorViewContributionUpdateKind | null
   readonly revealOffset: number | null
   readonly revealAffinity: SessionChangeOptions['revealAffinity']
   readonly revealBlock: SessionChangeOptions['revealBlock']
@@ -43,7 +51,7 @@ export class EditorOperation {
     totalStart: number,
     options: SessionChangeOptions,
   ): void {
-    if (change.kind !== 'selection' && change.kind !== 'synchronize' && change.kind !== 'none') {
+    if (isTextSessionChange(change)) {
       this.#changeIndexes.set(change.textSnapshot, this.changes.length)
     }
     this.changes.push({ change, totalName, totalStart, options })
@@ -73,10 +81,14 @@ export class EditorOperation {
   }
 
   flush(): EditorOperationFlush | null {
-    const latest = this.changes.at(-1)
-    if (!latest) return null
+    const last = this.changes.at(-1)
+    if (!last) return null
+    const latest =
+      last.change.kind === 'save-checkpoint'
+        ? (this.changes.findLast(({ change }) => change.kind !== 'save-checkpoint') ?? last)
+        : last
 
-    let contributionKind: EditorViewContributionUpdateKind = 'selection'
+    let contributionKind: EditorViewContributionUpdateKind | null = null
     let revealOffset: number | null = null
     let revealAffinity: SessionChangeOptions['revealAffinity']
     let revealBlock: SessionChangeOptions['revealBlock']
@@ -84,13 +96,14 @@ export class EditorOperation {
     let textChanges = 0
     let typedChanges = 0
     for (const { change, options } of this.changes) {
+      if (change.kind === 'save-checkpoint') continue
       if (options.revealOffset !== undefined) {
         revealOffset = options.revealOffset
         revealAffinity = options.revealAffinity
         revealBlock = options.revealBlock
       }
       if (options.syncDomSelection !== false) syncDomSelection = true
-      if (viewContributionKindForChange(change) === 'content') contributionKind = 'content'
+      if (contributionKind !== 'content') contributionKind = viewContributionKindForChange(change)
       if (change.edits.length === 0) continue
       textChanges += 1
       if (options.typing) typedChanges += 1
@@ -106,4 +119,151 @@ export class EditorOperation {
       typing: textChanges > 0 && typedChanges === textChanges,
     }
   }
+}
+
+type EditorNotification = {
+  readonly state: EditorState
+  readonly change: DocumentSessionChange | null
+  readonly notify: EditorChangeHandler
+  readonly session?: EditorBufferSession
+}
+
+export class EditorOperationFlushScope {
+  private depth = 0
+  private notifying = false
+  private readonly notifications: EditorNotification[] = []
+
+  constructor(
+    private readonly getSession: () => EditorBufferSession | null,
+    private readonly captureState: (change: DocumentSessionChange) => EditorState,
+  ) {}
+
+  get active(): boolean {
+    return this.depth > 0
+  }
+
+  run(flush: () => void): void {
+    this.depth++
+    try {
+      flush()
+    } finally {
+      this.depth--
+    }
+  }
+
+  publish(
+    state: EditorState,
+    change: DocumentSessionChange | null,
+    notify: EditorChangeHandler | undefined,
+  ): void {
+    if (!notify) return
+    if (change?.kind === 'selection' && this.deferSelection(change, notify)) return
+    this.enqueue({ state, change, notify })
+  }
+
+  private deferSelection(change: DocumentSessionChange, notify: EditorChangeHandler): boolean {
+    const session = this.getSession()
+    if (!session) return false
+    return afterPendingBufferChanges(session.buffer, () => {
+      if (this.getSession() !== session) return
+      const selection = {
+        ...change,
+        snapshot: session.getSnapshot(),
+        textSnapshot: session.getTextSnapshot(),
+        selections: session.getSelections(),
+        canUndo: session.canUndo(),
+        canRedo: session.canRedo(),
+        isDirty: session.isDirty(),
+      }
+      this.enqueue({ state: this.captureState(selection), change: selection, notify, session })
+    })
+  }
+
+  private enqueue(notification: EditorNotification): void {
+    this.notifications.push(notification)
+    if (this.notifying) return
+    this.notifying = true
+    try {
+      this.drain()
+    } finally {
+      this.notifications.length = 0
+      this.notifying = false
+    }
+  }
+
+  private drain(): void {
+    let failure: { readonly error: unknown } | null = null
+    for (const { state, change, notify, session } of this.notifications) {
+      if (session && this.getSession() !== session) continue
+      try {
+        notify(state, change)
+      } catch (error) {
+        failure ??= { error }
+      }
+    }
+    if (failure) throw failure.error
+  }
+}
+
+export function recordEditorOperationUpdate(
+  flush: EditorOperationFlush,
+  change: DocumentSessionChange,
+): void {
+  if (!editorPerformanceDiagnosticsEnabled()) return
+  recordEditorPerformanceDiagnostic('editor.view.updated', () => ({
+    kind: change.kind,
+    editCount: change.edits.length,
+    timingName: flush.latest.totalName,
+  }))
+}
+
+/** Report the final state and all the edits that produced it. */
+export function coalescedPassChange(
+  flush: EditorOperationFlush,
+  finalChange: DocumentSessionChange,
+): DocumentSessionChange {
+  const last = flush.changes.at(-1)?.change
+  const latest =
+    last?.kind === 'save-checkpoint' ? applyCheckpointState(finalChange, last) : finalChange
+  const edits = flush.changes.flatMap((pending) => pending.change.edits)
+  if (edits.length === latest.edits.length) return latest
+
+  const lastEditing = flush.changes.findLast((pending) => pending.change.edits.length > 0)
+  if (!lastEditing) return { ...latest, edits }
+  const { kind, transaction, logicalRevisionCount, logicalRevisionScope } = lastEditing.change
+  const timings =
+    lastEditing === flush.latest
+      ? latest.timings
+      : appendTiming(
+          lastEditing.change,
+          lastEditing.totalName,
+          lastEditing.totalStart,
+        ).timings.concat(latest.timings)
+  return {
+    ...latest,
+    edits,
+    kind,
+    transaction,
+    logicalRevisionCount,
+    logicalRevisionScope,
+    timings,
+  }
+}
+
+function applyCheckpointState(
+  change: DocumentSessionChange,
+  checkpoint: DocumentSessionChange,
+): DocumentSessionChange {
+  const { snapshot, textSnapshot, selections, canUndo, canRedo, isDirty } = checkpoint
+  return { ...change, snapshot, textSnapshot, selections, canUndo, canRedo, isDirty }
+}
+
+export function isTextSessionChange(change: DocumentSessionChange): boolean {
+  return (
+    change.kind === 'edit' ||
+    change.kind === 'undo' ||
+    change.kind === 'redo' ||
+    change.kind === 'checkout' ||
+    change.kind === 'reconcile'
+  )
 }
