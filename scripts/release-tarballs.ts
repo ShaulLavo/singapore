@@ -45,6 +45,7 @@ const repositoryRoot = path.resolve(import.meta.dirname, '..')
 interface PackageJson {
   readonly name: string
   readonly version: string
+  readonly private: boolean
   readonly peerDependencies?: Record<string, string>
 }
 
@@ -196,16 +197,29 @@ export async function readPackageInfos(): Promise<readonly PackageInfo[]> {
 export async function releaseVersionsIntroduced<T extends Pick<ReleasePackage, 'name' | 'version'>>(
   packages: readonly T[],
 ): Promise<T[]> {
-  const previousPaths = (await git(['ls-tree', '-r', '--name-only', 'HEAD^', '--', 'packages']))
+  const previous = await packageManifestsAt('HEAD^')
+  const olderVersions = new Set(
+    previous
+      .filter((manifest) => !manifest.private)
+      .map(({ name, version }) => `${name}@${version}`),
+  )
+  return packages.filter(({ name, version }) => !olderVersions.has(`${name}@${version}`))
+}
+
+export async function stagedReleaseWorkspaces(): Promise<string[]> {
+  const current = await packageManifestsAt('HEAD')
+  return current.filter((manifest) => manifest.private).map(({ name }) => name)
+}
+
+async function packageManifestsAt(revision: 'HEAD' | 'HEAD^'): Promise<PackageJson[]> {
+  const paths = (await git(['ls-tree', '-r', '--name-only', revision, '--', 'packages']))
     .split('\n')
     .filter((filename) => /^packages\/[^/]+\/package\.json$/.test(filename))
-  const previous = await Promise.all(
-    previousPaths.map(async (filename) =>
-      parsePackageJson(await git(['show', `HEAD^:${filename}`]), filename),
+  return Promise.all(
+    paths.map(async (filename) =>
+      parsePackageJson(await git(['show', `${revision}:${filename}`]), filename),
     ),
   )
-  const olderVersions = new Set(previous.map(({ name, version }) => `${name}@${version}`))
-  return packages.filter(({ name, version }) => !olderVersions.has(`${name}@${version}`))
 }
 
 async function prepareOutputDirectory(output: string): Promise<void> {
@@ -479,9 +493,12 @@ function parsePackageJson(content: string, source: string): PackageJson {
   if (!isRecord(value) || typeof value.name !== 'string' || typeof value.version !== 'string') {
     throw new Error(`Invalid package manifest: ${source}`)
   }
+  if (value.private !== undefined && typeof value.private !== 'boolean')
+    throw new Error(`Invalid private flag in ${source}`)
   return {
     name: value.name,
     version: value.version,
+    private: value.private === true,
     peerDependencies: parseStringMap(value.peerDependencies, source),
   }
 }
@@ -641,7 +658,7 @@ function assertEqualArrays(
   )
 }
 
-function filenameFor(manifest: PackageJson): string {
+function filenameFor(manifest: Pick<PackageJson, 'name' | 'version'>): string {
   return `${manifest.name.replace(/^@/, '').replaceAll('/', '-')}-${manifest.version}.tgz`
 }
 

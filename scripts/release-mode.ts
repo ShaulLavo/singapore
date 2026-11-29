@@ -1,6 +1,10 @@
 import { readPreState } from '@changesets/pre'
 import { readChangesets } from '@changesets/read'
-import { readPackageInfos, releaseVersionsIntroduced } from './release-tarballs'
+import {
+  readPackageInfos,
+  releaseVersionsIntroduced,
+  stagedReleaseWorkspaces,
+} from './release-tarballs'
 
 export async function hasPendingChangesets(directory: string): Promise<boolean> {
   const [preState, changesets] = await Promise.all([
@@ -62,11 +66,12 @@ async function main(): Promise<void> {
     return
   }
   const packages = (await readPackageInfos()).map(({ manifest }) => manifest)
-  const [version, introduced] = await Promise.all([
+  const [version, staged] = await Promise.all([
     hasPendingChangesets(process.cwd()),
-    releaseVersionsIntroduced(packages),
+    stagedReleaseWorkspaces(),
   ])
-  console.log(`version=${version}\npublish=${introduced.length > 0}`)
+  const publish = staged.length === 0 && (await releaseVersionsIntroduced(packages)).length > 0
+  console.log(`version=${version}\npublish=${publish}`)
 }
 
 if (import.meta.main) await main()
