@@ -215,8 +215,8 @@ describe('backspace reads', () => {
   })
 })
 
-it('reads only local context when deleting the final ideograph of a long line', () => {
-  const text = '漢'.repeat(100_000)
+it.each(['漢', '。漢'])('reads only local context when deleting after repeated %s', (pattern) => {
+  const text = pattern.repeat(100_000 / pattern.length)
   const snapshot = createPieceTableSnapshot(text)
   const set = createSelectionSet([createAnchorSelection(snapshot, text.length - 1)])
 

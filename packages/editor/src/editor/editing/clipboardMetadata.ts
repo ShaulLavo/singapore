@@ -1,6 +1,6 @@
 import { normalizeLineEndings } from '@singapore-editor/textbuffer'
 import type { EditorPasteContext } from '../../plugins'
-import { escapeHtmlText } from './richText'
+import { BoundedMarkup, escapeHtmlText, MAX_RICH_TEXT_SOURCE_LENGTH } from './richText'
 
 export type ClipboardMetadata = {
   /** The text each selection contributed, in document order. */
@@ -36,13 +36,17 @@ export function clipboardHtml(
   metadata: ClipboardMetadata,
   styledHtml: string | null,
 ): string | null {
+  if (text.length > MAX_RICH_TEXT_SOURCE_LENGTH) return null
   if (!styledHtml && !metadata.pasteOnNewLine && metadata.perSelection.length === 1) return null
 
   // Chromium gives ClipboardEvent and Async Clipboard different custom format
   // stores. Both routes carry this attribute on the standard HTML flavor.
   const encoded = encodeURIComponent(JSON.stringify(metadata))
-  const body = styledHtml ?? escapeHtmlText(text)
-  return `<div ${METADATA_ATTRIBUTE}="${encoded}" style="white-space: pre-wrap;">${body}</div>`
+  const output = new BoundedMarkup()
+  if (!output.append(`<div ${METADATA_ATTRIBUTE}="${encoded}" style="white-space: pre-wrap;">`))
+    return null
+  if (!output.append(styledHtml ?? escapeHtmlText(text))) return null
+  return output.append('</div>') ? output.toString() : null
 }
 
 export function readClipboardPayload(

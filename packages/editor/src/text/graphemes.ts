@@ -95,7 +95,7 @@ function segmentationRestart(text: string): number {
   return 0
 }
 
-const LETTER_OR_NUMBER = /^[\p{Letter}\p{Number}]$/u
+const RESTART_CHARACTER = /^[\p{Letter}\p{Number}\p{Punctuation}]$/u
 const GRAPHEME_EXTEND = /\p{Grapheme_Extend}/u
 
 function canRestartBetween(text: string, left: number, right: number, end: number): boolean {
@@ -104,13 +104,12 @@ function canRestartBetween(text: string, left: number, right: number, end: numbe
   if (isSoloCodeUnit(code) && isSoloCodeUnit(text.charCodeAt(right))) return true
 
   // UAX #29 needs context beyond the pair for RI parity, emoji ZWJ and Indic conjuncts.
-  // A letter or number outside Grapheme_Extend is neither an RI, a ZWJ, nor an
-  // Indic Extend or Linker. The segmenter can decide the remaining pair rules
-  // locally, including Prepend and Hangul. Requiring a complete right-hand
-  // letter or number also rules out a surrogate split at the window edge.
+  // Letters, numbers and punctuation outside Grapheme_Extend exclude the
+  // left-hand context needed by those rules. The segmenter handles the pair
+  // rules, including Prepend and Hangul, and the pattern rejects half a surrogate.
   const before = text.slice(left, right)
-  if (!LETTER_OR_NUMBER.test(before) || GRAPHEME_EXTEND.test(before)) return false
-  if (!LETTER_OR_NUMBER.test(text.slice(right, end))) return false
+  if (!RESTART_CHARACTER.test(before) || GRAPHEME_EXTEND.test(before)) return false
+  if (!RESTART_CHARACTER.test(text.slice(right, end))) return false
   return firstSegmentEndAfter(text.slice(left, end), 0) === right - left
 }
 

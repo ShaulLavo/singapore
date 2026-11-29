@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '../src/editor'
+import { clipboardHtml } from '../src/editor/editing/clipboardMetadata'
 import { createDocumentSession } from '../src/public/document'
 import { setHighlightRegistry } from '../src/public/testing'
 import { resolveSelection } from '../src/text/selections'
@@ -172,6 +173,30 @@ describe('clipboard', () => {
 
       expect(clipboard.html()).toBe('')
       expect(clipboard.text()).toBe(text)
+    })
+
+    it('leaves oversized whole-line copies on the plain and custom clipboard formats', () => {
+      const clipboard = createClipboard()
+      const text = '漢'.repeat(100_000)
+      editor.setText(text)
+      editor.setSelection(0)
+
+      clipboard.copy()
+
+      expect(clipboard.html()).toBe('')
+      expect(clipboard.text()).toBe(`${text}\n`)
+      editor.setText('abc')
+      editor.setSelection(1)
+      clipboard.paste()
+      expect(editor.materializeFullText()).toBe(`${text}\nabc`)
+    })
+
+    it('counts metadata and UTF-8 markup together against the HTML cap', () => {
+      const richBody = `<div>${'漢'.repeat(349_500)}</div>`
+      const text = 'abc'
+      expect(
+        clipboardHtml(text, { perSelection: [text], pasteOnNewLine: false }, richBody),
+      ).toBeNull()
     })
   })
 
