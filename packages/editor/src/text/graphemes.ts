@@ -56,21 +56,50 @@ export function previousGraphemeBoundary(text: GraphemeText, offset: number): nu
   if (offset <= 0) return 0
   if (isSoloBefore(text, offset)) return offset - 1
 
-  const end = alignSegmentationEnd(text, offset)
-  const prefix = readSegmentationPrefix(text, end)
-  return end - prefix.length + lastSegmentIndex(prefix)
+  const { start, prefix } = segmentationPrefixAt(text, offset)
+  return start + lastSegmentIndex(prefix)
 }
 
-export function nextGraphemeBoundary(text: GraphemeText, offset: number): number {
+/** Reuses proven boundaries while a word scan steps backward through the same source. */
+export function previousGraphemeStepper(text: GraphemeText): (offset: number) => number {
+  let previous = 0
+  let remaining: number[] = []
+  return (offset) => {
+    if (offset <= 0) return 0
+    if (offset === previous && remaining.length > 0) {
+      previous = remaining.pop()!
+      return previous
+    }
+    if (isSoloBefore(text, offset)) return offset - 1
+
+    const { start, prefix } = segmentationPrefixAt(text, offset)
+    remaining = segmentGraphemes(prefix).map(({ index }) => start + index)
+    previous = remaining.pop() ?? start
+    return previous
+  }
+}
+
+/** A consecutive forward scan can start at the boundary returned by its last step. */
+export function nextGraphemeBoundary(
+  text: GraphemeText,
+  offset: number,
+  knownBoundary = false,
+): number {
   if (offset >= text.length) return text.length
   if (isSoloAt(text, offset)) return offset + 1
 
-  const start = offset - readSegmentationPrefix(text, offset).length
+  const start = knownBoundary ? offset : offset - readSegmentationPrefix(text, offset).length
   for (let window = BOUNDARY_WINDOW; ; window *= 2) {
     const end = alignSegmentationEnd(text, Math.min(text.length, offset + window))
     const boundary = start + firstSegmentEndAfter(text.slice(start, end), offset - start)
     if (boundary < end || end === text.length) return boundary
   }
+}
+
+function segmentationPrefixAt(text: GraphemeText, offset: number) {
+  const end = alignSegmentationEnd(text, offset)
+  const prefix = readSegmentationPrefix(text, end)
+  return { start: end - prefix.length, prefix }
 }
 
 function readSegmentationPrefix(text: Pick<GraphemeText, 'slice'>, end: number): string {
@@ -95,7 +124,7 @@ function segmentationRestart(text: string): number {
   return 0
 }
 
-const RESTART_CHARACTER = /^[\p{Letter}\p{Number}\p{Punctuation}]$/u
+const RESTART_CHARACTER = /^[\p{Letter}\p{Number}\p{Punctuation}\p{White_Space}]$/u
 const GRAPHEME_EXTEND = /\p{Grapheme_Extend}/u
 
 function canRestartBetween(text: string, left: number, right: number, end: number): boolean {
@@ -104,7 +133,7 @@ function canRestartBetween(text: string, left: number, right: number, end: numbe
   if (isSoloCodeUnit(code) && isSoloCodeUnit(text.charCodeAt(right))) return true
 
   // UAX #29 needs context beyond the pair for RI parity, emoji ZWJ and Indic conjuncts.
-  // Letters, numbers and punctuation outside Grapheme_Extend exclude the
+  // Letters, numbers, punctuation and whitespace outside Grapheme_Extend exclude the
   // left-hand context needed by those rules. The segmenter handles the pair
   // rules, including Prepend and Hangul, and the pattern rejects half a surrogate.
   const before = text.slice(left, right)

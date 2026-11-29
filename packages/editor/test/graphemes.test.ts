@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { nextGraphemeBoundary, previousGraphemeBoundary } from '../src/text/graphemes'
+import {
+  nextGraphemeBoundary,
+  previousGraphemeBoundary,
+  previousGraphemeStepper,
+} from '../src/text/graphemes'
 import type { EditorCommandId } from '../src/editor/commands'
 import {
   createNavigationLineReader,
@@ -215,15 +219,38 @@ describe('backspace reads', () => {
   })
 })
 
-it.each(['漢', '。漢'])('reads only local context when deleting after repeated %s', (pattern) => {
-  const text = pattern.repeat(100_000 / pattern.length)
-  const snapshot = createPieceTableSnapshot(text)
-  const set = createSelectionSet([createAnchorSelection(snapshot, text.length - 1)])
+it.each(['漢', '。漢', ' 漢', '　漢'])(
+  'reads only local context when deleting after repeated %s',
+  (pattern) => {
+    const text = pattern.repeat(100_000 / pattern.length)
+    const snapshot = createPieceTableSnapshot(text)
+    const set = createSelectionSet([createAnchorSelection(snapshot, text.length - 1)])
 
-  readCounter.characters = 0
-  const result = forwardDeleteSelections(snapshot, set)
-  expect(readCounter.characters).toBeLessThanOrEqual(32)
-  expect(materializePieceTableFullText(result.snapshot)).toBe(text.slice(0, -1))
+    readCounter.characters = 0
+    const result = forwardDeleteSelections(snapshot, set)
+    expect(readCounter.characters).toBeLessThanOrEqual(32)
+    expect(materializePieceTableFullText(result.snapshot)).toBe(text.slice(0, -1))
+  },
+)
+
+it('reuses regional-indicator context across a backward word scan', () => {
+  const text = '🇦'.repeat(2_049)
+  let unitsRead = 0
+  const previous = previousGraphemeStepper({
+    length: text.length,
+    charCodeAt: (offset) => text.charCodeAt(offset),
+    slice: (start, end) => {
+      const range = text.slice(start, end)
+      unitsRead += range.length
+      return range
+    },
+  })
+  let offset = text.length
+  for (const { index } of Array.from(segmenter.segment(text)).reverse()) {
+    offset = previous(offset)
+    expect(offset).toBe(index)
+  }
+  expect(unitsRead).toBeLessThanOrEqual(text.length * 4)
 })
 
 it('reads a complete grapheme when its surrogate pair and combining mark cross pieces', () => {
