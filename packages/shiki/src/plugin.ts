@@ -152,7 +152,7 @@ const shikiThemeName = (options: ShikiHighlighterPluginOptions): string => {
  * then the default map. Hosts that choose grammars ahead of a document use the same answer.
  */
 export const shikiLanguageForDocument = (
-  options: Pick<HighlighterOperationContext, 'documentId' | 'languageId'>,
+  options: Pick<HighlighterOperationContext, 'documentId' | 'filename' | 'languageId'>,
   languages: ShikiLanguageMap | undefined,
 ): string | null => {
   if (!options.languageId) return null
@@ -160,7 +160,10 @@ export const shikiLanguageForDocument = (
   const configured = languages?.[options.languageId]
   if (configured) return configured
 
-  const extensionLang = shikiLanguageForDocumentExtension(options.documentId, options.languageId)
+  const extensionLang = shikiLanguageForDocumentExtension(
+    options.filename ?? options.documentId,
+    options.languageId,
+  )
   return extensionLang ?? DEFAULT_LANGUAGE_MAP[options.languageId] ?? null
 }
 

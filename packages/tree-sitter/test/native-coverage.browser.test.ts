@@ -619,29 +619,33 @@ browserTest.each([
     documentId: 'demo.tsx',
     languageId: 'ts',
     expectedGrammar: 'tsx',
+    expectedCapture: 'tag',
     text: 'const node = <div />\n',
   },
   {
     documentId: 'demo.mli',
     languageId: 'ocaml',
     expectedGrammar: 'ocaml-interface',
+    expectedCapture: 'keyword',
     text: 'val greet : string -> string\n',
   },
   {
     documentId: 'demo.fsi',
     languageId: 'fsharp',
     expectedGrammar: 'fsharp-signature',
+    expectedCapture: 'keyword',
     text: 'module Demo\nval greet: name: string -> string\n',
   },
   {
     documentId: 'alias.fsi',
     languageId: 'fs',
     expectedGrammar: 'fsharp-signature',
+    expectedCapture: 'keyword',
     text: 'module Demo\nval greet: name: string -> string\n',
   },
 ] as const)(
   'routes $documentId through $expectedGrammar on the built-in syntax provider',
-  async ({ documentId, languageId, expectedGrammar, text }) => {
+  async ({ documentId, languageId, expectedGrammar, expectedCapture, text }) => {
     const owner = createTreeSitterWorkerOwner()
     const loads: string[] = []
     const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
@@ -662,7 +666,7 @@ browserTest.each([
       expect(result.degraded).toBeNull()
       expect(result.errors).toEqual([])
       expect(loads).toEqual([expectedGrammar])
-      expect(result.captures.some((capture) => capture.captureName === 'keyword')).toBe(true)
+      expect(result.captures.map((capture) => capture.captureName)).toContain(expectedCapture)
     } finally {
       lease.dispose()
       analysis.dispose()

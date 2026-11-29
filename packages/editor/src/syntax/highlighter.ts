@@ -13,6 +13,7 @@ export type EditorHighlightResult = {
 }
 
 export type EditorHighlighterSessionOptions = {
+  readonly filename?: string
   readonly languageId: EditorSyntaxLanguageId | null
 }
 

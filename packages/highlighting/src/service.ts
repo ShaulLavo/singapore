@@ -15,16 +15,14 @@ import {
   createTreeSitterHighlighterProvider,
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
-  treeSitterHighlightLanguageForDocument,
   type TreeSitterSyntaxProvider,
   type TreeSitterWorkerOwner,
   type TreeSitterWorkerOwnerSnapshot,
 } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
-import { TREE_SITTER_LANGUAGE_METADATA } from '@singapore-editor/tree-sitter-languages/metadata'
 
 import { DiffSyntaxStore, type DiffSyntaxSnapshot, type HighlightingDiffView } from './diffs'
-import { HIGHLIGHTING_DOCUMENT_LANGUAGES, highlightingGrammar } from './languages'
+import { catalogLanguage, highlightingGrammar } from './languages'
 import {
   resolveHighlightTheme,
   revisionName,
@@ -35,6 +33,7 @@ import {
 /** A language a host expects to open, by editor language id and optionally a path for inference. */
 export type HighlightingLanguage = {
   readonly languageId: string
+  readonly filename?: string
   readonly documentId?: string
 }
 
@@ -63,6 +62,7 @@ export type HighlightingServiceOptions = {
 
 export type HighlightOptions = {
   readonly language: string
+  readonly filename?: string
   readonly theme?: HighlightTheme
   readonly signal?: AbortSignal
 }
@@ -95,7 +95,7 @@ export interface HighlightingService {
   /** Highlights a standalone snippet off the main thread. Rejects on abort, failure or disposal. */
   highlight(text: string, options: HighlightOptions): Promise<HighlightResult>
   /** The grammar a label or language id selects, or null for plain text. */
-  grammarFor(language: string): string | null
+  grammarFor(language: string, filename?: string): string | null
   /** Structure (folds, brackets, injections, selection) and built-in palette colors. */
   syntaxProvider(): TreeSitterSyntaxProvider
   /** Imported-theme colors for documents; one provider per theme source. */
@@ -156,13 +156,6 @@ const DEFAULT_PRELOAD_GRAMMARS = [
   'toml',
 ] as const
 
-const TREE_SITTER_ALIASES = new Map<string, string>(
-  TREE_SITTER_LANGUAGE_METADATA.flatMap((language) => {
-    const ids: string[] = [language.id]
-    return ids.concat(language.aliases).map((alias) => [alias.toLowerCase(), language.id] as const)
-  }),
-)
-
 export function createHighlightingService(
   options: HighlightingServiceOptions = {},
 ): HighlightingService {
@@ -209,8 +202,8 @@ class EditorHighlightingService implements HighlightingService {
     return task
   }
 
-  public grammarFor(language: string): string | null {
-    return highlightingGrammar(language)
+  public grammarFor(language: string, filename?: string): string | null {
+    return highlightingGrammar(language, filename)
   }
 
   public syntaxProvider(): TreeSitterSyntaxProvider {
@@ -220,7 +213,7 @@ class EditorHighlightingService implements HighlightingService {
     const backend = this.ensureTreeSitterBackend()
     const provider = createTreeSitterSyntaxProvider({
       workerOwner: backend,
-      warmLanguages: () => this.treeSitterPreload(),
+      warmLanguages: () => this.preloadGrammars(),
     })
     for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS) {
       provider.registerLanguage(contribution, { replace: true })
@@ -236,9 +229,8 @@ class EditorHighlightingService implements HighlightingService {
 
     const syntax = this.syntaxProvider()
     const provider = createTreeSitterHighlighterProvider({
-      languages: HIGHLIGHTING_DOCUMENT_LANGUAGES,
       languageResolver: syntax,
-      warmLanguages: () => this.highlightPreload(),
+      warmLanguages: () => this.preloadGrammars(DEFAULT_PRELOAD_GRAMMARS),
       onThemeChanged: theme.subscribe && ((listener) => this.onDocumentTheme(theme, listener)),
       resolveTheme: (name) => this.importedTheme(name),
       theme: () => this.documentThemeName(this.importedThemeId(theme)),
@@ -335,12 +327,12 @@ class EditorHighlightingService implements HighlightingService {
     this.assertLive()
     throwIfAborted(signal)
     const requested = highlight.theme ?? (await this.live(this.loadDefaultTheme(), signal))
-    const structure = requested.format === 'editor' ? structureLanguage(highlight.language) : null
-    if (structure && requested.format === 'editor') {
-      return this.highlightStructure(text, structure, requested, signal)
+    const source = { languageId: highlight.language, filename: highlight.filename }
+    const resolution = catalogLanguage(source)
+    if (resolution && requested.format === 'editor') {
+      return this.highlightStructure(text, source, resolution.languageId, requested, signal)
     }
     const theme = resolveHighlightTheme(requested)
-    const grammar = highlightingGrammar(highlight.language)
     this.assertLive()
     const snippet = createSnippetDocument(text, 'as-submitted')
     const analysis = createEditorDocumentAnalysis({
@@ -353,23 +345,18 @@ class EditorHighlightingService implements HighlightingService {
       languageResolver: syntax,
       resolveTheme: async () => ({ ...theme.registration, name: theme.revision }),
       theme: theme.revision,
-      languages: grammar ? { [grammar]: grammar } : {},
       maxTokenizationLineLength: this.options.maxTokenizationLineLength,
     })
     this.snippetSessions++
     try {
-      const result = grammar
+      const result = resolution
         ? await this.live(
             analysis.contributions
-              .request(
-                provider.operation,
-                { languageId: grammar },
-                {
-                  kind: 'latest',
-                  audience: analysis.contributions.createAudience({ signal }),
-                  signal,
-                },
-              )
+              .request(provider.operation, source, {
+                kind: 'latest',
+                audience: analysis.contributions.createAudience({ signal }),
+                signal,
+              })
               .settled.then((outcome) => {
                 if (outcome.kind === 'completed') return outcome.result
                 if (outcome.kind === 'failed') throw outcome.failure
@@ -390,7 +377,7 @@ class EditorHighlightingService implements HighlightingService {
       }
       const tokens = snippet.submittedTokens(result.tokens).map(freezeToken)
       return Object.freeze({
-        language: grammar ?? PLAIN_TEXT,
+        language: resolution?.packLanguageId ?? resolution?.languageId ?? PLAIN_TEXT,
         themeRevision: theme.revision,
         tokens: Object.freeze(tokens),
         foreground:
@@ -418,6 +405,7 @@ class EditorHighlightingService implements HighlightingService {
    */
   private async highlightStructure(
     text: string,
+    source: { readonly languageId: string; readonly filename?: string },
     languageId: string,
     theme: Extract<HighlightTheme, { format: 'editor' }>,
     signal: AbortSignal | undefined,
@@ -434,7 +422,7 @@ class EditorHighlightingService implements HighlightingService {
     })
     const session = analysis.borrowStructural({
       provider: this.syntaxProvider(),
-      languageId,
+      ...source,
       includeHighlights: true,
     })
     if (!session) {
@@ -600,42 +588,22 @@ class EditorHighlightingService implements HighlightingService {
     throw new Error('Documents requested imported-theme colors under a built-in palette')
   }
 
-  private highlightPreload(): readonly string[] {
+  private preloadGrammars(defaults: readonly string[] = []): readonly string[] {
     const languages = this.options.preloadLanguages?.()
-    if (!languages) return DEFAULT_PRELOAD_GRAMMARS
+    if (!languages) return defaults
 
     const grammars = new Set<string>()
     for (const language of languages) {
-      const resolved = treeSitterHighlightLanguageForDocument(
-        { documentId: language.documentId ?? '', languageId: language.languageId },
-        HIGHLIGHTING_DOCUMENT_LANGUAGES,
-      )
-      if (!resolved) continue
-      const canonical = TREE_SITTER_ALIASES.get(resolved.languageId.toLowerCase())
-      if (canonical) grammars.add(canonical)
+      const resolved = catalogLanguage(language)
+      if (resolved) grammars.add(resolved.languageId)
     }
-    return [...grammars]
-  }
-
-  private treeSitterPreload(): readonly string[] {
-    const languages = this.options.preloadLanguages?.() ?? []
-    const ids = new Set<string>()
-    for (const language of languages) {
-      const id = TREE_SITTER_ALIASES.get(language.languageId.toLowerCase())
-      if (id) ids.add(id)
-    }
-    return [...ids]
+    return Array.from(grammars)
   }
 
   private assertLive(): void {
     if (!this.disposeTask) return
     throw new HighlightingError('disposed', 'The highlighting service was disposed')
   }
-}
-
-/** The Tree-sitter language a label or alias names. */
-function structureLanguage(language: string): string | null {
-  return TREE_SITTER_ALIASES.get(language.trim().toLowerCase()) ?? null
 }
 
 function paletteToken(

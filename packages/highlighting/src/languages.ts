@@ -1,35 +1,40 @@
-import type { TreeSitterHighlightLanguageMap } from '@singapore-editor/tree-sitter'
+import {
+  resolveTreeSitterSourceLanguage,
+  treeSitterLanguageUsesFilename,
+  type TreeSitterHighlightLanguageMap,
+  type ResolvedTreeSitterSourceLanguage,
+  type TreeSitterLanguageSource,
+} from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_METADATA } from '@singapore-editor/tree-sitter-languages/metadata'
 
-const GRAMMAR_BY_ALIAS: ReadonlyMap<string, string> = new Map(
-  TREE_SITTER_LANGUAGE_METADATA.flatMap((info): readonly (readonly [string, string])[] => {
-    const base: readonly (readonly [string, string])[] = [[info.id, info.id]]
-    return base.concat(info.aliases.map((alias) => [alias.toLowerCase(), info.id] as const))
-  }),
-)
-
-// Editor language ids and JSX/TSX aliases whose Wave 1 scope pack differs from their base grammar.
-const PACK_ALIAS_OVERRIDES: ReadonlyMap<string, string> = new Map([
-  ['javascriptreact', 'jsx'],
-  ['jsx', 'jsx'],
-  ['tsx', 'tsx'],
-  ['typescriptreact', 'tsx'],
-])
-
-/** The Tree-sitter grammar or scope-pack id for an editor language id or alias; null when unsupported. */
-export function highlightingGrammar(language: string): string | null {
-  const key = language.trim().toLowerCase()
-  return PACK_ALIAS_OVERRIDES.get(key) ?? GRAMMAR_BY_ALIAS.get(key) ?? null
+const catalogAliases = new Map<string, string>()
+for (const grammar of TREE_SITTER_LANGUAGE_METADATA) {
+  catalogAliases.set(grammar.id, grammar.id)
+  for (const alias of grammar.aliases) catalogAliases.set(alias.toLowerCase(), grammar.id)
 }
 
-// Languages whose dialect or signature parser depends on the document extension stay out of the
-// explicit override map; their default aliases live in `@singapore-editor/tree-sitter`'s
-// `DEFAULT_LANGUAGE_MAP` so custom resolvers still resolve them without blocking extension checks.
-const EXTENSION_INFERRED_LANGUAGES = new Set(['javascript', 'typescript', 'ocaml', 'fsharp'])
+export function catalogLanguage(
+  source: TreeSitterLanguageSource,
+): ResolvedTreeSitterSourceLanguage | null {
+  const resolution = resolveTreeSitterSourceLanguage(source, undefined, {
+    resolveLanguageAlias: (alias) => (alias ? (catalogAliases.get(alias) ?? null) : null),
+  })
+  if (!resolution || !catalogAliases.has(resolution.languageId)) return null
+  return resolution
+}
 
-/** Every editor language id Tree-sitter can color, for the document highlighter's language map. */
+/** The Tree-sitter scope-pack or parser id for a bundled language label, or null when unsupported. */
+export function highlightingGrammar(language: string, filename?: string): string | null {
+  const resolution = catalogLanguage({ languageId: language, filename })
+  return resolution?.packLanguageId ?? resolution?.languageId ?? null
+}
+
+/** Explicit catalog mappings; filename-selected languages resolve through their source context. */
 export const HIGHLIGHTING_DOCUMENT_LANGUAGES: TreeSitterHighlightLanguageMap = Object.fromEntries(
-  Array.from(GRAMMAR_BY_ALIAS)
-    .filter(([, grammar]) => !EXTENSION_INFERRED_LANGUAGES.has(grammar))
-    .concat(Array.from(PACK_ALIAS_OVERRIDES)),
+  Array.from(catalogAliases).flatMap(([label, parser]) => {
+    const pack = catalogLanguage({ languageId: label })?.packLanguageId
+    if (pack) return [[label, pack] as const]
+    if (treeSitterLanguageUsesFilename(parser)) return []
+    return [[label, parser] as const]
+  }),
 )

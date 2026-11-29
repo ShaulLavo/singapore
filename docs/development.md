@@ -99,6 +99,21 @@ To rerun browser qualification on existing tarballs without rebuilding them, use
 the current commit, tag, package versions and checksums to match. A validation-only
 run checks artifact identity and integrity; it does not run browser qualification.
 
+To qualify a consumer's language vocabulary, pass its JSON manifest to the packed check:
+
+```sh
+bun run release:tarballs -- --qualify-only --out release --grammar-coverage ./languages.json
+```
+
+Use the [release fixture](../scripts/fixtures/grammar-coverage.json) as the schema.
+Each `required` case supplies a language label, expected parser id, and source sample.
+Add `filename` for a file-selected dialect or `scopePack` when the scope pack differs
+from the parser. The Bun and Chromium workers must parse each sample without errors
+and return highlight tokens. Chromium also checks the plain editor with both palette
+types. Every `allowedMissing` case requires a reason and fails once its label resolves.
+The separate [Shiki cutover inventory](../scripts/fixtures/shiki-cutover-inventory.json)
+records historical labels and reports optional Shiki coverage separately.
+
 Published artifacts are immutable. For a packaging replacement, bump the patch
 version of each changed public package and any package whose runtime dependency
 pin changes. Keep the complete 23-package manifest and use a new commit tag.

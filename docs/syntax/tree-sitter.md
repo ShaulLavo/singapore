@@ -21,6 +21,18 @@ Tree-sitter provides a single structural model for:
 
 Tree-sitter and the same-memory Markdown extension require `WebAssembly.Memory.prototype.toResizableBuffer()`. The supported floors are Chromium 144, Firefox 145, Safari 26.2, Node 26.0.0, and Bun 1.2.22. Repository development uses the pinned Bun version and Node 26 on `PATH`; Vitest and grammar generation run in Node.
 
+## Language selection
+
+Supply a language id or alias and, when the dialect depends on the file, a
+filename. A plain editor can use `editor.setText(source, { languageId: 'ts', filename: 'View.tsx' })`.
+`openDocument`, `attachSession`, and `highlighting.highlight` also accept `filename`.
+When a document omits it, the resolver can still infer a dialect from a path-shaped document id.
+
+JSX uses the JavaScript parser and the JSX scope pack. TSX, F# signatures (`.fsi`),
+and OCaml interfaces (`.mli`) use their own parsers when registered. Explicit
+dialect aliases such as `typescriptreact` and highlighter language overrides take
+precedence over filename inference.
+
 ## Core Invariant
 
 The piece table remains the canonical document model. A Tree-sitter parse is a derived projection over one `PieceTableSnapshot`.

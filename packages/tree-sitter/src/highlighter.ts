@@ -15,17 +15,10 @@ import {
   type EditorTheme,
   type VscodeThemeRegistration,
 } from '@singapore-editor/core/rendering'
-import {
-  EditorTokenStore,
-  createEditorRuntimeSessionId,
-  type EditorSyntaxLanguageId,
-} from '@singapore-editor/core/syntax'
+import { EditorTokenStore, createEditorRuntimeSessionId } from '@singapore-editor/core/syntax'
 import { retainDefaultTreeSitterOwner, type DefaultTreeSitterOwnerLease } from './defaultProvider'
 import { createTreeSitterInputEdits } from './treeSitter/edits'
 import {
-  extensionForDocumentId,
-  inferSignatureLanguageForDocument,
-  resolveTreeSitterLanguageAlias,
   resolveTreeSitterLanguageClosure,
   type TreeSitterLanguageDescriptor,
   type TreeSitterLanguageId,
@@ -37,7 +30,10 @@ import {
   type TreeSitterWorkerOwner,
 } from './treeSitter/workerClient'
 
-export type TreeSitterHighlightLanguageMap = Partial<Record<EditorSyntaxLanguageId, string>>
+import {
+  resolveTreeSitterSourceLanguage,
+  type TreeSitterHighlightLanguageMap,
+} from './treeSitter/sourceLanguage'
 
 export type TreeSitterThemeRegistrationResolver = (
   theme: string,
@@ -58,31 +54,7 @@ export type TreeSitterHighlighterPluginOptions = TreeSitterHighlighterProviderOp
   readonly name?: string
 }
 
-export type ResolvedTreeSitterHighlightLanguage = {
-  readonly languageId: TreeSitterLanguageId
-  readonly packLanguageId?: string
-  readonly fallbackLanguageId?: TreeSitterLanguageId
-}
-
 const DEFAULT_THEME = 'github-dark'
-
-const DEFAULT_LANGUAGE_MAP: TreeSitterHighlightLanguageMap = {
-  css: 'css',
-  'f#': 'fsharp',
-  fs: 'fsharp',
-  fsharp: 'fsharp',
-  html: 'html',
-  javascriptreact: 'jsx',
-  javascript: 'javascript',
-  js: 'javascript',
-  json: 'json',
-  node: 'javascript',
-  ocaml: 'ocaml',
-  ts: 'typescript',
-  tsx: 'tsx',
-  typescriptreact: 'tsx',
-  typescript: 'typescript',
-}
 
 export function createTreeSitterHighlighterPlugin(
   options: TreeSitterHighlighterPluginOptions,
@@ -163,68 +135,6 @@ export function createTreeSitterHighlighterProvider(
   }
 }
 
-const ownLanguageEntry = (
-  map: TreeSitterHighlightLanguageMap | undefined,
-  key: string,
-): string | undefined => (map && Object.hasOwn(map, key) ? map[key] : undefined)
-
-const resolvePackOrCanonicalLanguage = (
-  raw: string,
-  languageResolver?: TreeSitterLanguageResolver,
-): ResolvedTreeSitterHighlightLanguage => {
-  if (raw === 'jsx' || raw === 'javascriptreact') {
-    return { languageId: 'javascript', packLanguageId: 'jsx' }
-  }
-  if (raw === 'tsx' || raw === 'typescriptreact') {
-    return { languageId: 'tsx', packLanguageId: 'tsx' }
-  }
-  const canonical =
-    languageResolver?.resolveLanguageAlias?.(raw) ?? resolveTreeSitterLanguageAlias(raw) ?? raw
-  return { languageId: canonical }
-}
-
-export const treeSitterHighlightLanguageForDocument = (
-  options: Pick<HighlighterOperationContext, 'documentId' | 'languageId'>,
-  languages: TreeSitterHighlightLanguageMap | undefined,
-  languageResolver?: TreeSitterLanguageResolver,
-): ResolvedTreeSitterHighlightLanguage | null => {
-  if (!options.languageId) return null
-
-  const configured = ownLanguageEntry(languages, options.languageId)
-  if (configured !== undefined) {
-    return resolvePackOrCanonicalLanguage(configured, languageResolver)
-  }
-
-  if (
-    options.languageId === 'jsx' ||
-    options.languageId === 'javascriptreact' ||
-    options.languageId === 'tsx' ||
-    options.languageId === 'typescriptreact'
-  ) {
-    return resolvePackOrCanonicalLanguage(options.languageId, languageResolver)
-  }
-
-  const canonical =
-    languageResolver?.resolveLanguageAlias?.(options.languageId) ??
-    ownLanguageEntry(DEFAULT_LANGUAGE_MAP, options.languageId) ??
-    resolveTreeSitterLanguageAlias(options.languageId) ??
-    options.languageId
-
-  const signature = inferSignatureLanguageForDocument(options.documentId, canonical)
-  if (signature) {
-    return { languageId: signature, fallbackLanguageId: canonical }
-  }
-
-  const dialect = languageForDocumentExtension(options.documentId, canonical)
-  if (dialect === 'tsx') {
-    return { languageId: 'tsx', packLanguageId: 'tsx', fallbackLanguageId: canonical }
-  }
-  if (dialect === 'jsx') {
-    return { languageId: 'javascript', packLanguageId: 'jsx' }
-  }
-  return { languageId: canonical }
-}
-
 type ThemeResolverCache = {
   resolve(theme: string): Promise<VscodeThemeRegistration>
 }
@@ -277,7 +187,7 @@ const createSession = (
   onFirstHighlight: () => void,
 ): EditorHighlighterRuntime | null => {
   if (!backend.canUseWorker()) return null
-  const resolved = treeSitterHighlightLanguageForDocument(
+  const resolved = resolveTreeSitterSourceLanguage(
     context,
     options.languages,
     options.languageResolver,
@@ -750,14 +660,4 @@ const warmHighlightLanguages = async (
     }
   }
   await backend.warmLanguages([...descriptors.values()]).catch(() => undefined)
-}
-
-const languageForDocumentExtension = (
-  documentId: string,
-  languageId: EditorSyntaxLanguageId,
-): string | null => {
-  const extension = extensionForDocumentId(documentId)
-  if (languageId === 'typescript' && extension === '.tsx') return 'tsx'
-  if (languageId === 'javascript' && extension === '.jsx') return 'jsx'
-  return null
 }

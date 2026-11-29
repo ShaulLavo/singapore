@@ -72,6 +72,7 @@ export class StructuralDefinition extends DocumentOperation<
   protected matches(left: EditorSyntaxSessionOptions, right: EditorSyntaxSessionOptions): boolean {
     return (
       left.languageId === right.languageId &&
+      left.filename === right.filename &&
       (left.includeCaptures ?? true) === (right.includeCaptures ?? true) &&
       (left.includeHighlights ?? true) === (right.includeHighlights ?? true) &&
       (left.syntaxMode ?? 'full') === (right.syntaxMode ?? 'full')
@@ -127,6 +128,7 @@ export class HighlighterDefinition extends DocumentOperation<
   protected matches(left: HighlighterInput, right: HighlighterInput): boolean {
     return (
       left.languageId === right.languageId &&
+      left.filename === right.filename &&
       sameThemeCohort(left.themeCohort ?? [], right.themeCohort ?? [])
     )
   }

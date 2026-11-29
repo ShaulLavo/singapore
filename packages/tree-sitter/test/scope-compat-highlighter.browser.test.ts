@@ -12,7 +12,7 @@ import {
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
   flushDefaultTreeSitterProvider,
-  treeSitterHighlightLanguageForDocument,
+  resolveTreeSitterSourceLanguage,
   type TreeSitterWorkerOwner,
 } from '../src/index'
 import type { TreeSitterWorkerRequest } from '../src/treeSitter/types'
@@ -895,25 +895,25 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     const mliResult = await mliSession.refresh(mliBuffer.getTextSnapshot())
     expect(mliResult.tokens.toTokens().length).toBeGreaterThan(0)
 
-    // Verify `treeSitterHighlightLanguageForDocument` preserves explicit overrides while applying
+    // Verify `resolveTreeSitterSourceLanguage` preserves explicit overrides while applying
     // extension inference to default aliases (with fallback when sibling grammars are unavailable).
     const fullRegistry = makeRegistry()
     expect(
-      treeSitterHighlightLanguageForDocument(
+      resolveTreeSitterSourceLanguage(
         { documentId: 'demo.fsi', languageId: 'fs' },
         undefined,
         fullRegistry,
       ),
     ).toEqual({ languageId: 'fsharp-signature', fallbackLanguageId: 'fsharp' })
     expect(
-      treeSitterHighlightLanguageForDocument(
+      resolveTreeSitterSourceLanguage(
         { documentId: 'demo.fsi', languageId: 'f#' },
         undefined,
         fullRegistry,
       ),
     ).toEqual({ languageId: 'fsharp-signature', fallbackLanguageId: 'fsharp' })
     expect(
-      treeSitterHighlightLanguageForDocument(
+      resolveTreeSitterSourceLanguage(
         { documentId: 'demo.fsi', languageId: 'fs' },
         { fs: 'fsharp' },
         fullRegistry,
