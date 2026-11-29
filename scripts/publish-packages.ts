@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { versionBranchIsCurrent } from './release-mode'
 import {
   createReleaseArtifacts,
   PUBLICATION_ORDER,
@@ -39,10 +40,7 @@ async function main(): Promise<void> {
   const introduced = await releaseVersionsIntroduced(packages)
   assertVersionsIntroduced(pending, introduced)
 
-  const unpublished = new Set(pending)
-  for (const releasePackage of introduced) {
-    await publishVersion(releasePackage, unpublished.has(releasePackage), release.commit)
-  }
+  for (const releasePackage of pending) await publishVersion(releasePackage, release.commit)
   if (tagRelease) await tagIntroducedVersions(introduced, release.commit)
 }
 
@@ -80,12 +78,17 @@ async function tagIntroducedVersions(
   const tags = await runCaptured(['git', 'tag', '--list'])
   if (tags.exitCode !== 0) throw new Error(`Could not list release tags: ${tags.stderr.trim()}`)
   const existing = new Set(tags.stdout.split('\n'))
+  const hosted = process.env.GITHUB_ACTIONS === 'true'
+  const currentMain =
+    hosted &&
+    process.env.GITHUB_REF === 'refs/heads/main' &&
+    (await versionBranchIsCurrent(repositoryRoot, 'refs/heads/main', commit))
   for (const manifest of packages) {
     const tagName = specFor(manifest)
     const tagRef = `refs/tags/${tagName}`
     if (existing.has(tagName)) await assertTagCommit(tagRef, commit)
     else await run(['git', 'tag', '-a', '-m', tagName, tagName, commit])
-    if (process.env.GITHUB_ACTIONS === 'true') await publishGitHubRelease(manifest, tagRef)
+    if (hosted) await publishGitHubRelease(manifest, tagRef, currentMain)
   }
 }
 
@@ -95,7 +98,11 @@ async function assertTagCommit(tagRef: string, commit: string): Promise<void> {
   throw new Error(`${tagRef} does not point at release commit ${commit}`)
 }
 
-async function publishGitHubRelease(manifest: PackageLocation, tagRef: string): Promise<void> {
+async function publishGitHubRelease(
+  manifest: PackageLocation,
+  tagRef: string,
+  currentMain: boolean,
+): Promise<void> {
   await run(['git', 'push', 'origin', tagRef])
   const changelog = path.join(repositoryRoot, manifest.directory, 'CHANGELOG.md')
   if (!existsSync(changelog)) return
@@ -120,6 +127,7 @@ async function publishGitHubRelease(manifest: PackageLocation, tagRef: string): 
     '--repo',
     repo,
     '--verify-tag',
+    `--latest=${currentMain && !manifest.version.includes('-')}`,
     '--title',
     tagName,
     '--notes',
@@ -197,41 +205,27 @@ async function installReleaseBrowser(): Promise<void> {
 
 async function publishVersion(
   manifest: PackageManifest & { readonly filename: string },
-  unpublished: boolean,
   commit: string,
 ): Promise<void> {
   const tags = await readDistTags(manifest.name)
   const current = tags.get(tag)
   const keepTag = current !== undefined && Bun.semver.order(manifest.version, current) < 0
-  const recoveryTag = `singapore-recovery-${commit}`
-  const usedRecoveryTag = unpublished && keepTag
-  if (unpublished)
-    await publishTarball(path.join(output, manifest.filename), usedRecoveryTag ? recoveryTag : tag)
-  if (dryRun || (!usedRecoveryTag && tags.get(recoveryTag) !== manifest.version)) return
-  await run(['npm', 'dist-tag', 'rm', manifest.name, recoveryTag, '--registry', registry])
+  const distTag = keepTag ? `singapore-recovered-${commit}` : tag
+  await publishTarball(path.join(output, manifest.filename), distTag)
 }
 
 async function readDistTags(name: string): Promise<ReadonlyMap<string, string>> {
-  const result = await runCaptured([
-    'npm',
-    'view',
-    name,
-    'dist-tags',
-    '--json',
-    '--registry',
-    registry,
-  ])
+  const result = await runCaptured(['npm', 'dist-tag', 'ls', name, '--registry', registry])
   if (result.exitCode !== 0) {
     if (isRegistryMissing(result.stderr)) return new Map()
     throw new Error(`Could not read npm dist-tags for ${name}: ${result.stderr.trim()}`)
   }
-  const value: unknown = JSON.parse(result.stdout.trim() || '{}')
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error(`Invalid npm dist-tags for ${name}`)
   const tags = new Map<string, string>()
-  for (const [key, version] of Object.entries(value)) {
-    if (typeof version !== 'string') throw new Error(`Invalid npm dist-tag ${key} for ${name}`)
-    tags.set(key, version)
+  for (const line of result.stdout.trim().split('\n')) {
+    if (!line) continue
+    const match = /^(\S+): (\S+)$/u.exec(line)
+    if (!match) throw new Error(`Invalid npm dist-tag line for ${name}: ${line}`)
+    tags.set(match[1], match[2])
   }
   return tags
 }

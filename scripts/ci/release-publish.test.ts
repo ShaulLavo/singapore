@@ -112,7 +112,6 @@ function createRegistry() {
   const reads: string[] = []
   const writes: { name: string; sha256: string }[] = []
   let rejectNext = true
-  let rejectCleanup = false
 
   function record(name: string, versions: readonly string[], tags: Record<string, string>): void {
     const metadata = visible.get(name) ?? {
@@ -125,17 +124,11 @@ function createRegistry() {
   }
 
   function answerDistTags(request: Request, pathname: string): Response {
-    const match = /^-\/package\/(.+)\/dist-tags(?:\/([^/]+))?$/u.exec(pathname)
+    const match = /^-\/package\/(.+)\/dist-tags$/u.exec(pathname)
     const metadata = match && visible.get(match[1])
     if (!metadata) return Response.json({ error: 'Not found' }, { status: 404 })
-    if (request.method === 'GET') return Response.json(Object.fromEntries(metadata.tags))
-    if (request.method !== 'DELETE' || !match[2]) return new Response(null, { status: 405 })
-    if (rejectCleanup) {
-      rejectCleanup = false
-      return Response.json({ error: 'Test cleanup interruption' }, { status: 503 })
-    }
-    metadata.tags.delete(match[2])
-    return Response.json({ ok: true })
+    if (request.method !== 'GET') return new Response(null, { status: 405 })
+    return Response.json(Object.fromEntries(metadata.tags))
   }
 
   record(lastName, ['0.0.1'], { latest: '0.0.1' })
@@ -173,16 +166,7 @@ function createRegistry() {
       return Response.json({ ok: true }, { status: 201 })
     },
   })
-  return {
-    server,
-    reads,
-    writes,
-    record,
-    visible,
-    rejectNextCleanup: () => {
-      rejectCleanup = true
-    },
-  }
+  return { server, reads, writes, record, visible }
 }
 
 async function publish(options: {
@@ -192,6 +176,7 @@ async function publish(options: {
   registry: URL
   checkout: string
   tagRelease?: boolean
+  distTag?: string
 }) {
   const npmrc = path.join(options.directory, 'npmrc')
   const globalNpmrc = path.join(options.directory, 'global-npmrc')
@@ -209,6 +194,8 @@ async function publish(options: {
       firstName,
       '--registry',
       options.registry.href,
+      '--tag',
+      options.distTag ?? 'latest',
     ],
     {
       env: {
@@ -328,31 +315,35 @@ test('blocks a later commit from taking over an unpublished version', async () =
   })
 }, 45_000)
 
-test('recovers an older version without rolling back the latest tag', async () => {
-  await withFixture(async ({ out, commit, checkout, packages }, registry, directory) => {
-    const options = { directory, out, commit, checkout, registry: registry.server.url }
-    const original = packages.find(({ name }) => name === lastName)
-    if (!original) throw new Error('Missing package in release fixture')
-    expect((await publish(options)).output).toContain('Test interruption')
+test.each(['latest', 'next'])(
+  'recovers an older version without rolling back %s',
+  async (distTag) => {
+    await withFixture(async ({ out, commit, checkout, packages }, registry, directory) => {
+      const options = { directory, out, commit, checkout, distTag, registry: registry.server.url }
+      const original = packages.find(({ name }) => name === lastName)
+      if (!original) throw new Error('Missing package in release fixture')
+      expect((await publish(options)).output).toContain('Test interruption')
 
-    registry.record(lastName, ['99.0.0'], { latest: '99.0.0' })
-    registry.rejectNextCleanup()
-    const interrupted = await publish(options)
-    expect(interrupted.output).toContain('Test cleanup interruption')
-    const metadata = registry.visible.get(lastName)
-    const recoveryTag = `singapore-recovery-${commit}`
-    expect(metadata?.tags.get('latest')).toBe('99.0.0')
-    expect(metadata?.versions.has(original.version)).toBe(true)
-    expect(metadata?.tags.get(recoveryTag)).toBe(original.version)
+      registry.record(lastName, ['99.0.0'], { [distTag]: '99.0.0' })
+      if (distTag === 'next') registry.visible.get(lastName)?.tags.delete('latest')
+      const recovered = await publish(options)
+      expect(recovered.code, recovered.output).toBe(0)
+      const metadata = registry.visible.get(lastName)
+      const recoveryTag = `singapore-recovered-${commit}`
+      expect(metadata?.tags.get(distTag)).toBe('99.0.0')
+      expect(metadata?.versions.has(original.version)).toBe(true)
+      expect(metadata?.tags.get(recoveryTag)).toBe(original.version)
 
-    const writes = registry.writes.length
-    const retry = await publish(options)
-    expect(retry.code, retry.output).toBe(0)
-    expect(registry.writes).toHaveLength(writes)
-    expect(metadata?.tags.get('latest')).toBe('99.0.0')
-    expect(metadata?.tags.has(recoveryTag)).toBe(false)
-  })
-}, 45_000)
+      const writes = registry.writes.length
+      const retry = await publish(options)
+      expect(retry.code, retry.output).toBe(0)
+      expect(registry.writes).toHaveLength(writes)
+      expect(metadata?.tags.get(distTag)).toBe('99.0.0')
+      expect(metadata?.tags.get(recoveryTag)).toBe(original.version)
+    })
+  },
+  45_000,
+)
 
 test('tags fully published versions only from their release commit', async () => {
   await withFixture(async ({ out, commit, checkout, packages }, registry, directory) => {
