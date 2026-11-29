@@ -46,6 +46,7 @@
     "format:check:root": "oxfmt --check .",
     "typecheck:ci": "tsc --noEmit -p scripts/ci/tsconfig.json",
     "check:ci-tests": "bun scripts/ci/test-projects.ts",
+    "check:headless": "tsc --noEmit -p scripts/fixtures/headless/tsconfig.json && node scripts/fixtures/headless/smoke.ts && bun scripts/fixtures/headless/smoke.ts",
     "test:ci": "bun --bun packages/editor/node_modules/vitest/vitest.mjs run --config scripts/ci/vitest.config.ts --reporter=verbose",
     "test:browser": "turbo test:browser"
   },
@@ -53,6 +54,8 @@
     "@changesets/cli": "^3.0.3",
     "@changesets/pre": "3.0.0",
     "@changesets/read": "1.0.1",
+    "@singapore-editor/collab": "workspace:*",
+    "@singapore-editor/textbuffer": "workspace:*",
     "knip": "6.38.0",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",

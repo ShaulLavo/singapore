@@ -1,0 +1,1600 @@
+[
+  {
+    "repository": "singapore",
+    "revision": "edaea4f580d0f6d7ed31938b1f4515891a0e1fa1",
+    "files": 703,
+    "entries": [
+      {
+        "entry": "@singapore-editor/collab",
+        "files": 22,
+        "uses": {
+          "config or markup reference": 4,
+          "import": 15,
+          "type import": 7
+        }
+      },
+      {
+        "entry": "@singapore-editor/collaboration",
+        "files": 4,
+        "uses": {
+          "config or markup reference": 2,
+          "import": 1,
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/collaboration/style.css",
+        "files": 1,
+        "uses": {
+          "side-effect import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/collaboration/transports",
+        "files": 2,
+        "uses": {
+          "import": 1,
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core",
+        "files": 66,
+        "uses": {
+          "config or markup reference": 42,
+          "embedded reference": 2,
+          "import": 15,
+          "reference": 26,
+          "type import": 6
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/blocked",
+        "files": 1,
+        "uses": {
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/debug",
+        "files": 5,
+        "uses": {
+          "config or markup reference": 1,
+          "dynamic import": 1,
+          "import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/document",
+        "files": 158,
+        "uses": {
+          "config or markup reference": 1,
+          "dynamic import": 7,
+          "embedded reference": 1,
+          "import": 115,
+          "reference": 2,
+          "type import": 50
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/editor",
+        "files": 138,
+        "uses": {
+          "config or markup reference": 1,
+          "embedded reference": 2,
+          "import": 105,
+          "reference": 2,
+          "type import": 35
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/extensions",
+        "files": 147,
+        "uses": {
+          "config or markup reference": 1,
+          "import": 37,
+          "reference": 2,
+          "type import": 129
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/internal",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/internal/document-worker",
+        "files": 50,
+        "uses": {
+          "config or markup reference": 1,
+          "dynamic import": 1,
+          "import": 35,
+          "reference": 1,
+          "type import": 15
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/keymap",
+        "files": 9,
+        "uses": {
+          "import": 7,
+          "type import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/logging",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 1,
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/logging/evlog",
+        "files": 20,
+        "uses": {
+          "config or markup reference": 1,
+          "import": 18,
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/paint",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/rendering",
+        "files": 54,
+        "uses": {
+          "config or markup reference": 1,
+          "import": 22,
+          "re-export": 1,
+          "type import": 33
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/runtime-session-id",
+        "files": 1,
+        "uses": {
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/secondary-views",
+        "files": 7,
+        "uses": {
+          "config or markup reference": 1,
+          "import": 6
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/selection-copy-install",
+        "files": 1,
+        "uses": {
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/selection-copy-source",
+        "files": 1,
+        "uses": {
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/server",
+        "files": 1,
+        "uses": {
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/style.css",
+        "files": 30,
+        "uses": {
+          "reference": 2,
+          "side-effect import": 29
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/syntax",
+        "files": 86,
+        "uses": {
+          "config or markup reference": 1,
+          "import": 57,
+          "reference": 1,
+          "type import": 32
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/testing",
+        "files": 41,
+        "uses": {
+          "config or markup reference": 1,
+          "import": 51
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/work-scheduler-scope-id",
+        "files": 3,
+        "uses": {
+          "reference": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/diff",
+        "files": 18,
+        "uses": {
+          "config or markup reference": 4,
+          "dynamic import": 1,
+          "import": 11,
+          "type import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/diff/style.css",
+        "files": 1,
+        "uses": {
+          "side-effect import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/example-app",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/file-animation",
+        "files": 4,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/file-animation/style.css",
+        "files": 1,
+        "uses": {
+          "side-effect import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/find",
+        "files": 16,
+        "uses": {
+          "config or markup reference": 6,
+          "import": 10
+        }
+      },
+      {
+        "entry": "@singapore-editor/find/style.css",
+        "files": 4,
+        "uses": {
+          "side-effect import": 4
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters",
+        "files": 11,
+        "uses": {
+          "config or markup reference": 4,
+          "import": 6,
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters/fold-gutter",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters/line-gutter",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters/style.css",
+        "files": 2,
+        "uses": {
+          "side-effect import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/highlighting",
+        "files": 7,
+        "uses": {
+          "config or markup reference": 2,
+          "embedded reference": 1,
+          "import": 3,
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp",
+        "files": 72,
+        "uses": {
+          "config or markup reference": 5,
+          "import": 35,
+          "reference": 2,
+          "type import": 34
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin",
+        "files": 13,
+        "uses": {
+          "config or markup reference": 4,
+          "import": 5,
+          "import type": 1,
+          "reference": 1,
+          "type import": 3,
+          "type re-export": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/completion",
+        "files": 1,
+        "uses": {
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/diagnostics",
+        "files": 1,
+        "uses": {
+          "re-export": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/document-sync-controller",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/paths",
+        "files": 1,
+        "uses": {
+          "re-export": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/workspace-edit",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp/positions",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp/types",
+        "files": 1,
+        "uses": {
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/markdown",
+        "files": 6,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/markdown/style.css",
+        "files": 2,
+        "uses": {
+          "side-effect import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/minimap",
+        "files": 9,
+        "uses": {
+          "config or markup reference": 4,
+          "import": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/minimap/style.css",
+        "files": 2,
+        "uses": {
+          "side-effect import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/other",
+        "files": 1,
+        "uses": {
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/paged",
+        "files": 7,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 3,
+          "type import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/panes",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui",
+        "files": 11,
+        "uses": {
+          "config or markup reference": 6,
+          "import": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui/anchored-surface",
+        "files": 5,
+        "uses": {
+          "import": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui/hover-participant",
+        "files": 3,
+        "uses": {
+          "import": 2,
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui/hover-registry",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui/offset-range",
+        "files": 6,
+        "uses": {
+          "import": 2,
+          "type import": 4
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui/tooltip",
+        "files": 4,
+        "uses": {
+          "import": 1,
+          "type import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui/touch-selection-plugin",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/react",
+        "files": 3,
+        "uses": {
+          "config or markup reference": 2,
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/react/controller-private",
+        "files": 1,
+        "uses": {
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/scope-lines",
+        "files": 9,
+        "uses": {
+          "config or markup reference": 5,
+          "import": 4
+        }
+      },
+      {
+        "entry": "@singapore-editor/scope-lines/style.css",
+        "files": 2,
+        "uses": {
+          "side-effect import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/shiki",
+        "files": 10,
+        "uses": {
+          "config or markup reference": 4,
+          "embedded reference": 1,
+          "import": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/shiki/default-worker-owner",
+        "files": 2,
+        "uses": {
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/solid",
+        "files": 3,
+        "uses": {
+          "config or markup reference": 2,
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/spellcheck",
+        "files": 4,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/stress",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer",
+        "files": 137,
+        "uses": {
+          "config or markup reference": 50,
+          "dynamic import": 2,
+          "import": 101,
+          "import type": 1,
+          "re-export": 2,
+          "reference": 2,
+          "type import": 19,
+          "type re-export": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/debug",
+        "files": 7,
+        "uses": {
+          "config or markup reference": 13,
+          "import": 4,
+          "re-export": 3,
+          "reference": 1,
+          "type re-export": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/diagnostics",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/buffers",
+        "files": 13,
+        "uses": {
+          "config or markup reference": 1,
+          "embedded reference": 1,
+          "import": 10,
+          "re-export": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/compaction",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/edits",
+        "files": 1,
+        "uses": {
+          "import type": 1,
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/internalTypes",
+        "files": 1,
+        "uses": {
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/lineEndings",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 3,
+          "re-export": 1,
+          "type re-export": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/node",
+        "files": 5,
+        "uses": {
+          "import": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/orders",
+        "files": 3,
+        "uses": {
+          "import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/pieceTableTypes",
+        "files": 6,
+        "uses": {
+          "type import": 6
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/positions",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/reads",
+        "files": 5,
+        "uses": {
+          "import": 4,
+          "import type": 1,
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/reclamation",
+        "files": 6,
+        "uses": {
+          "config or markup reference": 1,
+          "dynamic import": 1,
+          "import": 3,
+          "re-export": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/reverseIndex",
+        "files": 5,
+        "uses": {
+          "import": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/snapshot",
+        "files": 4,
+        "uses": {
+          "import": 4
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/textPages",
+        "files": 3,
+        "uses": {
+          "import": 2,
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer/internal/tree",
+        "files": 5,
+        "uses": {
+          "import": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter",
+        "files": 108,
+        "uses": {
+          "config or markup reference": 16,
+          "embedded reference": 1,
+          "import": 19,
+          "reference": 1,
+          "type import": 73
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages",
+        "files": 16,
+        "uses": {
+          "config or markup reference": 14,
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/catalog",
+        "files": 13,
+        "uses": {
+          "embedded reference": 1,
+          "import": 12
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/css",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/html",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/javascript",
+        "files": 4,
+        "uses": {
+          "embedded reference": 1,
+          "import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/json",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/markdown",
+        "files": 3,
+        "uses": {
+          "import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/metadata",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/tsx",
+        "files": 3,
+        "uses": {
+          "import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/typescript",
+        "files": 8,
+        "uses": {
+          "embedded reference": 1,
+          "import": 7
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter/default-provider",
+        "files": 3,
+        "uses": {
+          "reference": 11
+        }
+      },
+      {
+        "entry": "@singapore-editor/typescript-lsp",
+        "files": 10,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 5,
+          "reference": 1,
+          "type import": 1
+        }
+      },
+      {
+        "entry": "`@singapore-editor/core${subpath === '.' ? '' : subpath.slice(1)}`",
+        "files": 2,
+        "uses": {
+          "computed reference": 2
+        }
+      },
+      {
+        "entry": "`@singapore-editor/core/${example.imported}`",
+        "files": 1,
+        "uses": {
+          "computed reference": 2
+        }
+      },
+      {
+        "entry": "`@singapore-editor/core/feature${suffix}`",
+        "files": 1,
+        "uses": {
+          "computed reference": 1
+        }
+      },
+      {
+        "entry": "singapore",
+        "files": 59,
+        "uses": {
+          "config or markup reference": 82,
+          "reference": 43
+        }
+      }
+    ]
+  },
+  {
+    "repository": "workbench",
+    "revision": "9b63110393a6b0702cb1bc0a7aee08cb81d1a29e",
+    "files": 23,
+    "entries": [
+      {
+        "entry": "@singapore-editor/core",
+        "files": 7,
+        "uses": {
+          "config or markup reference": 6,
+          "reference": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/document",
+        "files": 4,
+        "uses": {
+          "import": 4
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/editor",
+        "files": 8,
+        "uses": {
+          "import": 1,
+          "reference": 1,
+          "type import": 6
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/extensions",
+        "files": 10,
+        "uses": {
+          "type import": 10
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/rendering",
+        "files": 5,
+        "uses": {
+          "type import": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/syntax",
+        "files": 2,
+        "uses": {
+          "type import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/diff",
+        "files": 5,
+        "uses": {
+          "config or markup reference": 5,
+          "import": 1,
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/find",
+        "files": 6,
+        "uses": {
+          "config or markup reference": 6,
+          "import": 1,
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters",
+        "files": 5,
+        "uses": {
+          "config or markup reference": 6,
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters/fold-gutter",
+        "files": 2,
+        "uses": {
+          "import": 1,
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters/line-gutter",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/highlighting",
+        "files": 10,
+        "uses": {
+          "config or markup reference": 6,
+          "import": 2,
+          "reference": 2,
+          "type import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp",
+        "files": 6,
+        "uses": {
+          "config or markup reference": 5,
+          "reference": 1,
+          "type import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin",
+        "files": 5,
+        "uses": {
+          "config or markup reference": 5,
+          "import": 1,
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/markdown",
+        "files": 6,
+        "uses": {
+          "config or markup reference": 6,
+          "import": 1,
+          "reference": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/minimap",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui",
+        "files": 5,
+        "uses": {
+          "config or markup reference": 6,
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui/touch-selection-plugin",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/react",
+        "files": 11,
+        "uses": {
+          "config or markup reference": 6,
+          "import": 3,
+          "reference": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/scope-lines",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      }
+    ]
+  },
+  {
+    "repository": "sprockt",
+    "revision": "332dfdb25a5411b082b116db02dedc28f55a95fb",
+    "files": 11,
+    "entries": [
+      {
+        "entry": "@singapore-editor/core",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 1,
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/document",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/editor",
+        "files": 3,
+        "uses": {
+          "type import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/extensions",
+        "files": 3,
+        "uses": {
+          "import": 1,
+          "type import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/style.css",
+        "files": 1,
+        "uses": {
+          "side-effect import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/find",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/find/style.css",
+        "files": 1,
+        "uses": {
+          "side-effect import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/highlighting",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 1,
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin",
+        "files": 3,
+        "uses": {
+          "config or markup reference": 1,
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/react",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "singapore",
+        "files": 2,
+        "uses": {
+          "reference": 2
+        }
+      }
+    ]
+  },
+  {
+    "repository": "fregat",
+    "revision": "f7eaf295c4b34955d8fd108764ee927bec951b7d",
+    "files": 355,
+    "entries": [
+      {
+        "entry": "@singapore-editor/collab",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/collaboration",
+        "files": 3,
+        "uses": {
+          "config or markup reference": 3,
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/collaboration/transports",
+        "files": 1,
+        "uses": {
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core",
+        "files": 25,
+        "uses": {
+          "config or markup reference": 7,
+          "import": 8,
+          "re-export": 1,
+          "reference": 15,
+          "type import": 4
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/dist/documentSession.js",
+        "files": 1,
+        "uses": {
+          "embedded reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/document",
+        "files": 135,
+        "uses": {
+          "embedded reference": 1,
+          "import": 91,
+          "reference": 2,
+          "type import": 44
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/editor",
+        "files": 71,
+        "uses": {
+          "import": 32,
+          "type import": 42
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/extensions",
+        "files": 35,
+        "uses": {
+          "type import": 35
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/internal/document-worker",
+        "files": 7,
+        "uses": {
+          "embedded reference": 2,
+          "import": 1,
+          "reference": 4,
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/keymap",
+        "files": 3,
+        "uses": {
+          "import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/logging",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/paint",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/rendering",
+        "files": 20,
+        "uses": {
+          "import": 3,
+          "type import": 17
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/secondary-views",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/server",
+        "files": 1,
+        "uses": {
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/src/documentSession",
+        "files": 1,
+        "uses": {
+          "embedded reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/src/index.ts",
+        "files": 1,
+        "uses": {
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/core/syntax",
+        "files": 20,
+        "uses": {
+          "import": 11,
+          "type import": 9
+        }
+      },
+      {
+        "entry": "@singapore-editor/diff",
+        "files": 50,
+        "uses": {
+          "config or markup reference": 5,
+          "import": 35,
+          "import type": 1,
+          "reference": 1,
+          "type import": 12
+        }
+      },
+      {
+        "entry": "@singapore-editor/file-animation",
+        "files": 6,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 2,
+          "type import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/find",
+        "files": 4,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters/fold-gutter",
+        "files": 2,
+        "uses": {
+          "import": 1,
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/gutters/line-gutter",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/highlighting",
+        "files": 32,
+        "uses": {
+          "config or markup reference": 5,
+          "embedded reference": 1,
+          "import": 10,
+          "reference": 5,
+          "type import": 16
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp",
+        "files": 28,
+        "uses": {
+          "config or markup reference": 5,
+          "import": 20,
+          "reference": 4,
+          "type import": 6
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin",
+        "files": 33,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 7,
+          "type import": 26
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/diagnostics",
+        "files": 6,
+        "uses": {
+          "import": 6
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/diagnostics-presenter",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/document-sync",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/document-sync-controller",
+        "files": 7,
+        "uses": {
+          "import": 4,
+          "type import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/paths",
+        "files": 6,
+        "uses": {
+          "import": 6
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/websocket",
+        "files": 29,
+        "uses": {
+          "import": 3,
+          "reference": 1,
+          "type import": 28
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp-plugin/workspace-edit",
+        "files": 5,
+        "uses": {
+          "import": 1,
+          "type import": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp/positions",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/lsp/types",
+        "files": 5,
+        "uses": {
+          "type import": 5
+        }
+      },
+      {
+        "entry": "@singapore-editor/markdown",
+        "files": 3,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/minimap",
+        "files": 4,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/paged",
+        "files": 6,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 3,
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/panes",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui",
+        "files": 2,
+        "uses": {
+          "config or markup reference": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui/hover-participant",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/plugin-ui/touch-selection-plugin",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/react",
+        "files": 22,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 8,
+          "reference": 2,
+          "type import": 10
+        }
+      },
+      {
+        "entry": "@singapore-editor/scope-lines",
+        "files": 3,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/solid",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/spellcheck",
+        "files": 6,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 3,
+          "type import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/textbuffer",
+        "files": 7,
+        "uses": {
+          "config or markup reference": 3,
+          "import": 4,
+          "reference": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter",
+        "files": 17,
+        "uses": {
+          "config or markup reference": 3,
+          "embedded reference": 2,
+          "import": 6,
+          "reference": 6,
+          "type import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages",
+        "files": 4,
+        "uses": {
+          "config or markup reference": 3,
+          "reference": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/catalog",
+        "files": 3,
+        "uses": {
+          "import": 3
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/metadata",
+        "files": 2,
+        "uses": {
+          "import": 2
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/package.json",
+        "files": 1,
+        "uses": {
+          "require": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/tree-sitter-languages/typescript",
+        "files": 1,
+        "uses": {
+          "import": 1
+        }
+      },
+      {
+        "entry": "@singapore-editor/typescript-lsp",
+        "files": 1,
+        "uses": {
+          "config or markup reference": 1
+        }
+      },
+      {
+        "entry": "`@singapore-editor/tree-sitter-languages@${languagesVersion}: ${fregatLanguageIds.size}/${fregatLanguageIds.size} Fregat IDs; ${rows.length} tracked IDs; ${JSON.stringify(counts)}`",
+        "files": 1,
+        "uses": {
+          "computed reference": 1
+        }
+      },
+      {
+        "entry": "singapore",
+        "files": 1,
+        "uses": {
+          "reference": 2
+        }
+      }
+    ]
+  }
+]
