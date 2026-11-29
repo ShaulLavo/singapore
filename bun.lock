@@ -474,7 +474,7 @@
       "name": "@singapore-editor/tree-sitter",
       "version": "0.2.19",
       "dependencies": {
-        "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#5525cb7bc63e7ceb0ab7bba53159d128c37aae7b",
+        "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#97d49257852882f8c800678c2b53131d7888d3be",
         "@singapore-editor/core": "workspace:*",
         "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#f02e277a34375f326572b4ade2602f44ac769005",
         "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#41e3eaf4bb33cadfeb31defd7734681c238a4d1b",
@@ -1108,7 +1108,7 @@
 
     "@shaulavo/hotkeys": ["@shaulavo/hotkeys@0.0.5", "", { "dependencies": { "@tanstack/store": "^0.11.1" }, "peerDependencies": { "@tanstack/react-store": "^0.11.1", "react": ">=19.2.0", "react-dom": ">=19.2.0" }, "optionalPeers": ["@tanstack/react-store", "react", "react-dom"] }, "sha512-lnIX8H0vJWaD7A0mnJREow2cAc4O7Ya1MoRJuNuOVJJmoii+hoFUVOFsA2mTPu/6TvFxageKlpsD38IBiP8DDg=="],
 
-    "@shaulavo/tree-sitter-scope-compat": ["@shaulavo/tree-sitter-scope-compat@github:ShaulLavo/tree-sitter-x#5525cb7", { "peerDependencies": { "@shaulavo/web-tree-sitter-x": ">=0.28.0" } }, "ShaulLavo-tree-sitter-x-5525cb7", "sha512-fObkry4koZpRo+/u1M56hJqLh6gYMnaxPVdDp91DcVBscGV97gjCvllNQI78bueqH3iy12ajr67cqOVA01D1Tw=="],
+    "@shaulavo/tree-sitter-scope-compat": ["@shaulavo/tree-sitter-scope-compat@github:ShaulLavo/tree-sitter-x#97d4925", { "peerDependencies": { "@shaulavo/web-tree-sitter-x": ">=0.28.0" } }, "ShaulLavo-tree-sitter-x-97d4925", "sha512-RsHbfNYTmHyjNAPELHOTqiaTkVjhM/DpFpGSfDINDAUPE2nOqcnVN7HBSj/6w48kCdQsRtDEc7IVhkyg/S+JiQ=="],
 
     "@shaulavo/web-tree-sitter-x": ["@shaulavo/web-tree-sitter-x@0.28.6", "", {}, "sha512-0s+HxMSIeF6t6eofPdF77FqFZTHEMubf9imykyyOveXCBJ3flDjkCcRoprTgQypzj0vqyiuMwE1t+QZxFA4E/Q=="],
 
