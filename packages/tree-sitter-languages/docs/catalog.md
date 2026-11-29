@@ -32,15 +32,14 @@ Bun caches the CLI for later grammar builds. Each command checks the CLI version
 fetching source. Install wasi-sdk 34 and set `WASI_SDK_PATH` to its directory for WASM builds.
 
 The 59 parser entries include Markdown's internal inline parser, `jsdoc`, `regex`, dedicated
-signature parsers (`ocaml-interface` for `.mli` and `fsharp-signature` for `.fsi`), and the full
-Fregat file-map language set (including a dedicated `objective-cpp` parser compiled from
+signature parsers (`ocaml-interface` for `.mli` and `fsharp-signature` for `.fsi`), and a dedicated `objective-cpp` parser compiled from
 `panicinc/tree-sitter-objcpp` with `patches/objcpp-scanner-c.patch` porting its raw-string scanner
-to C for WASI). Every entry's WASM and query payloads are lazy-loaded in its own generated chunk so
+to C for WASI. Every entry's WASM and query payloads are lazy-loaded in its own generated chunk so
 unused grammars add zero WASM or query bytes to an app's base bundle (only the small metadata and
 catalog wrapper descriptors are listed eagerly). Every user-facing entry has a curated capture
 fixture and a browser-worker edit comparison. These establish partial support, not complete
-language parity. `bun scripts/syntax-coverage-diff.ts` compares this catalog with the installed
-Shiki release and Fregat's file map.
+language parity. The [packed grammar coverage gate](../../../docs/development.md#release-package-tarballs)
+checks consumer language labels and reports the historical Shiki inventory separately.
 
 ## query policy and patches
 

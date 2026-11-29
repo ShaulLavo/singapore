@@ -638,6 +638,7 @@ export class Editor {
       workScheduler: this.workScheduler,
       getDocumentVersion: () => this.documentVersion,
       getDocumentId: () => this.documentId,
+      getFilename: () => this.document.filename,
       getTextVersion: () => this.textVersion,
       getCurrentSessionDocumentId: () => this.currentSessionDocumentId(),
       getLanguageId: () => this.languageId,
@@ -1650,10 +1651,9 @@ export class Editor {
         const currentScrollPosition = this.getScrollPosition()
         const documentVersion = this.resetOwnedDocument(
           {
+            ...options,
             text,
             documentMode: options.documentMode ?? this.documentMode,
-            languageId: options.languageId,
-            tokens: options.tokens,
           },
           {
             documentId: null,
@@ -1674,17 +1674,12 @@ export class Editor {
 
   syncText(text: string, options: EditorSetTextOptions = {}): void {
     this.runInOperation(() => {
-      const documentMode = normalizeEditorDocumentMode(options.documentMode ?? this.documentMode)
-      const languageId = options.languageId ?? null
-      if (!this.session || documentMode !== this.documentMode || languageId !== this.languageId) {
+      if (!this.document.matchesTextOptions(options)) {
         this.setText(text, options)
         return
       }
-      const tokens = options.tokens
-      if (tokens === undefined) {
-        this.syncSessionText(text, options)
-        return
-      }
+      const { tokens } = options
+      if (tokens === undefined) return this.syncSessionText(text, options)
       // One render: the edit alone would paint the old tokens projected through it first.
       this.view.runAtomicRender(() => {
         this.syncSessionText(text, options)

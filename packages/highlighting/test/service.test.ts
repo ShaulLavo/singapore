@@ -1,12 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
-import { treeSitterHighlightLanguageForDocument } from '@singapore-editor/tree-sitter'
-import {
-  createHighlightingService,
-  HIGHLIGHTING_DOCUMENT_LANGUAGES,
-  highlightingGrammar,
-  HighlightingError,
-} from '../src/index'
+import { resolveTreeSitterSourceLanguage } from '@singapore-editor/tree-sitter'
+import { createHighlightingService, highlightingGrammar, HighlightingError } from '../src/index'
 
 describe('highlighting service without a worker', () => {
   test('reports an unavailable worker instead of tokenizing on the main thread', async () => {
@@ -133,35 +128,41 @@ describe('highlightingGrammar', () => {
     expect(highlightingGrammar('scss')).toBe('scss')
     expect(highlightingGrammar('no-such-language')).toBeNull()
     expect(
-      treeSitterHighlightLanguageForDocument(
-        { documentId: 'untitled', languageId: 'js' },
-        HIGHLIGHTING_DOCUMENT_LANGUAGES,
-      )?.languageId,
+      resolveTreeSitterSourceLanguage({ documentId: 'untitled', languageId: 'js' })?.languageId,
     ).toBe('javascript')
     expect(
-      treeSitterHighlightLanguageForDocument(
-        { documentId: 'untitled', languageId: 'node' },
-        HIGHLIGHTING_DOCUMENT_LANGUAGES,
-      )?.languageId,
+      resolveTreeSitterSourceLanguage({ documentId: 'untitled', languageId: 'node' })?.languageId,
     ).toBe('javascript')
     expect(
-      treeSitterHighlightLanguageForDocument(
-        { documentId: 'untitled', languageId: 'ts' },
-        HIGHLIGHTING_DOCUMENT_LANGUAGES,
-      )?.languageId,
+      resolveTreeSitterSourceLanguage({ documentId: 'untitled', languageId: 'ts' })?.languageId,
     ).toBe('typescript')
+    expect(resolveTreeSitterSourceLanguage({ documentId: 'demo.fsi', languageId: 'fs' })).toEqual({
+      languageId: 'fsharp-signature',
+      fallbackLanguageId: 'fsharp',
+    })
     expect(
-      treeSitterHighlightLanguageForDocument(
-        { documentId: 'demo.fsi', languageId: 'fs' },
-        HIGHLIGHTING_DOCUMENT_LANGUAGES,
-      ),
-    ).toEqual({ languageId: 'fsharp-signature', fallbackLanguageId: 'fsharp' })
-    expect(
-      treeSitterHighlightLanguageForDocument(
-        { documentId: 'demo.mli', languageId: 'ocaml' },
-        HIGHLIGHTING_DOCUMENT_LANGUAGES,
-      ),
+      resolveTreeSitterSourceLanguage({ documentId: 'demo.mli', languageId: 'ocaml' }),
     ).toEqual({ languageId: 'ocaml-interface', fallbackLanguageId: 'ocaml' })
+  })
+  test('uses explicit filenames before document ids and honors explicit dialect labels', () => {
+    expect(highlightingGrammar(' JS ', 'view.JSX')).toBe('jsx')
+    expect(highlightingGrammar('typescriptreact', 'view.ts')).toBe('tsx')
+    expect(highlightingGrammar('ts', 'file:///work/view.TSX?rev=2')).toBe('tsx')
+    expect(highlightingGrammar('ts', 'src/Widget#1.tsx')).toBe('tsx')
+    expect(highlightingGrammar('ts', 'src/Widget?1.tsx')).toBe('tsx')
+    expect(
+      resolveTreeSitterSourceLanguage({
+        languageId: 'ts',
+        documentId: 'file:///work/view.tsx#rev=2',
+      }),
+    ).toMatchObject({ languageId: 'tsx' })
+    expect(
+      resolveTreeSitterSourceLanguage({
+        languageId: 'ts',
+        filename: 'view.ts',
+        documentId: 'opaque-id.tsx',
+      }),
+    ).toEqual({ languageId: 'typescript' })
   })
 })
 

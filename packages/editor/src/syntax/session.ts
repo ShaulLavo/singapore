@@ -168,6 +168,7 @@ export type EditorSyntaxResultOptions = {
 }
 
 export type EditorSyntaxSessionOptions = {
+  readonly filename?: string
   readonly languageId: EditorSyntaxLanguageId | null
   readonly includeHighlights?: boolean
   readonly includeCaptures?: boolean

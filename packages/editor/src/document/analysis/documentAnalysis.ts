@@ -176,6 +176,7 @@ export type EditorAnalysisStructuralRequest = Omit<
   readonly signal?: AbortSignal
 }
 export type EditorAnalysisHighlighterRequest = {
+  readonly filename?: string
   readonly provider: EditorHighlighterProvider
   readonly themeProviders?: readonly EditorHighlighterProvider[]
   readonly languageId: string | null
@@ -1195,6 +1196,7 @@ function createAnalysis(
     if (lifecycle.signal.aborted || request.signal?.aborted) return null
     const input = {
       languageId: request.languageId,
+      filename: request.filename,
       includeCaptures: request.includeCaptures,
       includeHighlights: request.includeHighlights,
       syntaxMode: request.syntaxMode,
@@ -1210,6 +1212,7 @@ function createAnalysis(
     if (lifecycle.signal.aborted || request.signal?.aborted) return null
     const input = {
       languageId: request.languageId,
+      filename: request.filename,
       themeCohort: captureThemeCohort(request.themeProviders ?? [request.provider]),
     }
     let entry = bindDocumentOperation(request.provider.operation, host, input, request)

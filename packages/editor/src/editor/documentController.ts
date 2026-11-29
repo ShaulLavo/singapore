@@ -17,6 +17,7 @@ import type {
   EditorEditability,
   EditorOpenDocumentOptions,
   EditorSessionOptions,
+  EditorSetTextOptions,
 } from './types'
 import type { EditorSyntaxLanguageId } from '../syntax/session'
 
@@ -44,6 +45,7 @@ export class EditorDocumentController {
   #currentDocumentMode: EditorDocumentMode
   #currentEditability: EditorEditability
   #currentLanguageId: EditorSyntaxLanguageId | null = null
+  #currentFilename: string | undefined
   #currentDocumentVersion = 0
   #currentTextVersion = 0
 
@@ -78,6 +80,10 @@ export class EditorDocumentController {
     return this.#currentEditability
   }
 
+  get filename(): string | undefined {
+    return this.#currentFilename
+  }
+
   get languageId(): EditorSyntaxLanguageId | null {
     return this.#currentLanguageId
   }
@@ -105,6 +111,16 @@ export class EditorDocumentController {
     return true
   }
 
+  matchesTextOptions(options: EditorSetTextOptions): boolean {
+    return (
+      this.#currentSession !== null &&
+      normalizeEditorDocumentMode(options.documentMode ?? this.documentMode) ===
+        this.documentMode &&
+      (options.languageId ?? null) === this.languageId &&
+      options.filename === this.filename
+    )
+  }
+
   canEditDocument(): boolean {
     return this.#currentEditability === 'editable' && this.#currentDocumentMode === 'session'
   }
@@ -117,6 +133,7 @@ export class EditorDocumentController {
     this.#currentDocumentId = options.documentId ?? null
     this.#currentDocumentMode = 'session'
     this.#currentLanguageId = options.languageId ?? null
+    this.#currentFilename = options.filename
     this.#currentSession = session
     this.#currentSessionOptions = options
     this.setRenderedTextSnapshot(session.getTextSnapshot())
@@ -140,6 +157,7 @@ export class EditorDocumentController {
     this.#currentDocumentId = null
     this.#currentDocumentMode = normalizeEditorDocumentMode(this.#defaultDocumentMode)
     this.#currentLanguageId = null
+    this.#currentFilename = undefined
     this.setRenderedTextSnapshot(createStringTextSnapshot(''))
     this.detachSession()
     return this.#currentDocumentVersion
@@ -157,6 +175,7 @@ export class EditorDocumentController {
       document.documentMode ?? this.#defaultDocumentMode,
     )
     this.#currentLanguageId = document.languageId ?? null
+    this.#currentFilename = document.filename
     const created = createEditorDocumentSession(document.text, this.#currentDocumentMode)
     this.#currentSession = created.session
     this.#currentSessionOptions = {}

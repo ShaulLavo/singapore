@@ -152,7 +152,7 @@ const shikiThemeName = (options: ShikiHighlighterPluginOptions): string => {
  * then the default map. Hosts that choose grammars ahead of a document use the same answer.
  */
 export const shikiLanguageForDocument = (
-  options: Pick<HighlighterOperationContext, 'documentId' | 'languageId'>,
+  options: Pick<HighlighterOperationContext, 'documentId' | 'filename' | 'languageId'>,
   languages: ShikiLanguageMap | undefined,
 ): string | null => {
   if (!options.languageId) return null
@@ -160,7 +160,10 @@ export const shikiLanguageForDocument = (
   const configured = languages?.[options.languageId]
   if (configured) return configured
 
-  const extensionLang = shikiLanguageForDocumentExtension(options.documentId, options.languageId)
+  const extensionLang = shikiLanguageForDocumentExtension(
+    shikiSourcePath(options),
+    options.languageId,
+  )
   return extensionLang ?? DEFAULT_LANGUAGE_MAP[options.languageId] ?? null
 }
 
@@ -308,17 +311,24 @@ const uniqueBy = <T>(items: readonly T[], keyFor: (item: T) => string): readonly
 }
 
 const shikiLanguageForDocumentExtension = (
-  documentId: string,
+  path: string,
   languageId: EditorSyntaxLanguageId,
 ): string | null => {
-  const extension = extensionForDocumentId(documentId)
+  const extension = extensionForPath(path)
   if (languageId === 'typescript' && extension === '.tsx') return 'tsx'
   if (languageId === 'javascript' && extension === '.jsx') return 'jsx'
   return null
 }
 
-const extensionForDocumentId = (documentId: string): string | null => {
-  const path = documentId.split(/[?#]/, 1)[0] ?? documentId
+function shikiSourcePath({
+  filename,
+  documentId,
+}: Pick<HighlighterOperationContext, 'documentId' | 'filename'>): string {
+  if (filename !== undefined && !/^[a-z][a-z0-9+.-]*:\/\//i.test(filename)) return filename
+  return (filename ?? documentId).split(/[?#]/, 1)[0] ?? ''
+}
+
+const extensionForPath = (path: string): string | null => {
   const slashIndex = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
   const dotIndex = path.lastIndexOf('.')
   if (dotIndex <= slashIndex) return null

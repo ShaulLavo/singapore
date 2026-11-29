@@ -3,7 +3,12 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { prepareBrowserConsumer, releaseConsumerTools } from './release-consumer'
+import {
+  prepareBrowserConsumer,
+  readGrammarCoverage,
+  releaseConsumerTools,
+} from './release-consumer'
+import type { GrammarCoverageManifest } from './release-consumer/coverage-manifest'
 
 export const PUBLICATION_ORDER = [
   'packages/textbuffer',
@@ -73,16 +78,23 @@ async function main(): Promise<void> {
   const output = path.resolve(repositoryRoot, argValue('--out') ?? 'release')
   const commit = argValue('--commit') ?? process.env.GITHUB_SHA ?? null
   const tag = argValue('--tag') ?? releaseTagFromEnvironment()
+  const grammarCoveragePath = argValue('--grammar-coverage')
+  const validateOnly = args.has('--validate-only')
+  if (validateOnly && grammarCoveragePath)
+    throw new Error('--grammar-coverage requires browser qualification')
+  const grammarCoverage = grammarCoveragePath
+    ? await readGrammarCoverage(grammarCoveragePath)
+    : undefined
   if (args.has('--qualify-only')) {
     const manifest = await validateArtifacts(output, commit, tag)
-    await testCleanConsumer(output, manifest.packages, await readPackageInfos())
+    await testCleanConsumer(output, manifest.packages, await readPackageInfos(), grammarCoverage)
     return
   }
-  if (args.has('--validate-only')) {
+  if (validateOnly) {
     await validateArtifacts(output, commit, tag)
     return
   }
-  await createReleaseArtifacts(output, commit, tag)
+  await createReleaseArtifacts(output, commit, tag, grammarCoverage)
 }
 
 function releaseTagFromEnvironment(): string | null {
@@ -94,6 +106,7 @@ export async function createReleaseArtifacts(
   output: string,
   expectedCommit: string | null,
   requestedReleaseTag: string | null,
+  grammarCoverage?: GrammarCoverageManifest,
 ): Promise<ReleaseManifest> {
   const packages = await readPackageInfos()
   const commit = await git(['rev-parse', 'HEAD'])
@@ -120,7 +133,7 @@ export async function createReleaseArtifacts(
     })
   }
 
-  await testCleanConsumer(output, releasePackages, packages)
+  await testCleanConsumer(output, releasePackages, packages, grammarCoverage)
   await writeReleaseManifest(output, { commit, tag, packages: releasePackages })
   await writeChecksums(output, releasePackages)
   return validateArtifacts(output, commit, tag)
@@ -233,6 +246,7 @@ async function testCleanConsumer(
   output: string,
   releasePackages: readonly ReleasePackage[],
   packages: readonly PackageInfo[],
+  grammarCoverage?: GrammarCoverageManifest,
 ): Promise<void> {
   const consumer = await mkdtemp(path.join(tmpdir(), 'singapore-release-consumer-'))
   const abort = new AbortController()
@@ -268,12 +282,13 @@ async function testCleanConsumer(
     await writeFile(path.join(consumer, 'smoke.mjs'), smokeScript(releasePackages, packages))
     await writeFile(path.join(consumer, 'node-grammar-smoke.mjs'), nodeGrammarSmokeScript())
     await writeFile(path.join(consumer, 'bun-worker-smoke.mjs'), bunWorkerSmokeScript())
-    await prepareBrowserConsumer(consumer)
+    await prepareBrowserConsumer(consumer, grammarCoverage)
     await run(['bun', 'install', '--no-progress'], consumer, signal)
     await run(['node', 'notices.mjs'], consumer, signal)
     await run(['bun', 'smoke.mjs'], consumer, signal)
     await run(['node', 'node-grammar-smoke.mjs'], consumer, signal)
     await run(['bun', 'bun-worker-smoke.mjs'], consumer, signal)
+    await run(['bun', 'coverage-bun.ts'], consumer, signal)
     await run(['bun', 'x', '--no-install', 'tsc', '-p', 'tsconfig.json'], consumer, signal)
     await run(
       ['bun', 'x', '--no-install', 'vite', 'build', '--configLoader', 'native'],

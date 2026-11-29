@@ -101,6 +101,7 @@ export type EditorScrollPosition = {
 }
 
 export type EditorSessionOptions = {
+  readonly filename?: string
   readonly analysis?: EditorDocumentAnalysis | null
   readonly documentId?: string | null
   readonly documentConfigurationTag?: readonly EditorPreparedTagValue[]
@@ -246,6 +247,7 @@ export type EditorOptions = {
 }
 
 export type EditorSetTextOptions = {
+  readonly filename?: string
   readonly documentMode?: EditorDocumentMode
   readonly languageId?: EditorSyntaxLanguageId | null
   readonly scrollPosition?: EditorScrollPosition

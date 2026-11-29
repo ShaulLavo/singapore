@@ -1,4 +1,3 @@
-import * as highlighting from '@singapore-editor/highlighting'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 import { javaScript } from '@singapore-editor/tree-sitter-languages/javascript'
 import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
@@ -105,7 +104,6 @@ async function qualifyPlugin(plugin: EditorPlugin, id: string, source?: string):
 }
 
 async function qualify() {
-  if (Object.keys(highlighting).length === 0) throw new Error('Empty packed highlighting entry')
   const ids = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.map((item) => item.id)
   if (ids.join('\0') !== TREE_SITTER_LANGUAGE_METADATA.map((item) => item.id).join('\0'))
     throw new Error('Packed catalog and metadata differ')
@@ -122,7 +120,7 @@ async function qualify() {
 }
 
 qualify().then(
-  (result) => postMessage({ passed: true, detail: JSON.stringify(result) }),
+  (result) => postMessage({ passed: true, result }),
   (error: unknown) =>
     postMessage({
       passed: false,

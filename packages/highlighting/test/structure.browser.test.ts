@@ -1,4 +1,6 @@
 import { createTextDiff, type PreparedDiffSyntaxInput } from '@singapore-editor/diff'
+import { JAVASCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/javascript'
+import { JSON_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/json'
 import { afterEach, describe, expect, test } from 'vitest'
 
 import {
@@ -42,6 +44,79 @@ function styleAt(result: HighlightResult, text: string, word: string) {
 }
 
 describe('built-in palettes color through Tree-sitter captures', () => {
+  test.each([
+    ['jsx', 'jsx', undefined],
+    ['js', 'javascript', undefined],
+    ['jsx', 'javascript', undefined],
+    ['javascriptreact', 'javascript', undefined],
+    ['js', 'javascript', 'view.jsx'],
+  ] as const)(
+    'reports the live parser for %s and alias %s in both themes',
+    async (language, alias, filename) => {
+      const highlighting = service()
+      const id = `custom-${alias}`
+      const parser = highlighting.syntaxProvider().registerLanguage({
+        ...JAVASCRIPT_TREE_SITTER_LANGUAGE,
+        id,
+        aliases: [alias],
+      })
+      try {
+        const text = 'const node = <div />'
+        expect(highlighting.grammarFor(language, filename)).toBe(id)
+        const results = await Promise.all([
+          highlighting.highlight(text, { language, filename, theme: PALETTE }),
+          highlighting.highlight(text, { language, filename }),
+        ])
+        for (const result of results) {
+          expect(result.language).toBe(id)
+          expect(result.tokens.length).toBeGreaterThan(0)
+        }
+      } finally {
+        parser.dispose()
+      }
+    },
+  )
+
+  test.each([
+    { id: 'custom-json', aliases: ['javascript'], language: 'jsx' },
+    { id: 'javascript', aliases: ['js', 'jsx'], language: 'jsx' },
+    { id: 'javascript', aliases: ['js', 'jsx'], language: 'js', filename: 'view.jsx' },
+    { id: 'jsx', aliases: [], language: 'jsx' },
+  ])(
+    'falls back when a JSX pack cannot compile with $id for $language',
+    async ({ id, aliases, language, filename }) => {
+      const highlighting = service()
+      const parser = highlighting
+        .syntaxProvider()
+        .registerLanguage({ ...JSON_TREE_SITTER_LANGUAGE, id, aliases }, { replace: true })
+      try {
+        const result = await highlighting.highlight('{"value": 1}', { language, filename })
+        expect(result.language).toBe(id)
+        expect(result.tokens.length).toBeGreaterThan(0)
+      } finally {
+        parser.dispose()
+      }
+    },
+  )
+
+  test('reports plain text when a requested registration vanishes before worker analysis', async () => {
+    const highlighting = service()
+    const parser = highlighting.syntaxProvider().registerLanguage({
+      ...JAVASCRIPT_TREE_SITTER_LANGUAGE,
+      id: 'custom-jsx',
+      aliases: ['jsx'],
+    })
+    const pending = highlighting.highlight('const node = <div />', {
+      language: 'jsx',
+      theme: { format: 'vscode', definition: { name: 'test', type: 'dark' } },
+    })
+    parser.dispose()
+    const result = await pending
+
+    if (result.tokens.length === 0) expect(result.language).toBe('text')
+    else expect(result.language).toBe('jsx')
+  })
+
   test('capture variables resolve to the palette, and the snippet session is released', async () => {
     const highlighting = service()
     const text = '// note\nconst s = "x"'

@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "required": [
+    {
+      "language": "js",
+      "parser": "javascript",
+      "sample": "const answer = 42;\n"
+    },
+    {
+      "language": "node",
+      "filename": "view.jsx",
+      "parser": "javascript",
+      "scopePack": "jsx",
+      "scopeProbe": { "text": "div", "selector": "source.js.jsx entity.name.tag" },
+      "sample": "const node = <div className=\"note\" />;\n"
+    },
+    {
+      "language": "javascriptreact",
+      "filename": "view.js",
+      "parser": "javascript",
+      "scopePack": "jsx",
+      "scopeProbe": { "text": "div", "selector": "source.js.jsx entity.name.tag" },
+      "sample": "const node = <div />;\n"
+    },
+    {
+      "language": "jsx",
+      "parser": "javascript",
+      "scopePack": "jsx",
+      "scopeProbe": { "text": "div", "selector": "source.js.jsx entity.name.tag" },
+      "sample": "const node = <div />;\n"
+    },
+    {
+      "language": "ts",
+      "filename": "main.ts",
+      "parser": "typescript",
+      "sample": "const value = <number>input;\n"
+    },
+    {
+      "language": "TS",
+      "filename": "view.TSX",
+      "parser": "tsx",
+      "sample": "const node = <div />;\n"
+    },
+    {
+      "language": "typescriptreact",
+      "filename": "view.ts",
+      "parser": "tsx",
+      "sample": "const node = <div />;\n"
+    },
+    {
+      "language": "f#",
+      "filename": "example.fsi",
+      "parser": "fsharp-signature",
+      "sample": "module Demo\nval greet: name: string -> string\n"
+    },
+    {
+      "language": "fsi",
+      "parser": "fsharp-signature",
+      "sample": "module Demo\nval greet: name: string -> string\n"
+    },
+    {
+      "language": "ocaml",
+      "filename": "example.mli",
+      "parser": "ocaml-interface",
+      "sample": "val greet : string -> string\n"
+    },
+    {
+      "language": "mli",
+      "parser": "ocaml-interface",
+      "sample": "val greet : string -> string\n"
+    },
+    {
+      "language": "json5",
+      "parser": "jsonc",
+      "sample": "{\n  // comment\n  \"name\": \"app\",\n}\n"
+    },
+    {
+      "language": "gfm",
+      "parser": "markdown",
+      "sample": "# Title\n\n**bold** and `code`\n"
+    },
+    {
+      "language": "zsh",
+      "parser": "shellscript",
+      "sample": "# comment\nprintf \"hello\"\n"
+    },
+    {
+      "language": "scss",
+      "parser": "scss",
+      "sample": "$color: red; .note { color: $color; }\n"
+    }
+  ],
+  "allowedMissing": [
+    {
+      "language": "applescript",
+      "reason": "The optional Shiki backend covers this cutover label."
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { defineConfig } from '../../packages/editor/node_modules/vitest/dist/con
 
 export default defineConfig({
   test: {
-    include: ['scripts/ci/test-projects.test.ts', 'scripts/ci/release-publish.test.ts'],
+    include: ['scripts/ci/*.test.ts'],
     fileParallelism: false,
   },
 })

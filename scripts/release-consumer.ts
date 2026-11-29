@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto'
 import { cp, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import shikiInventory from './fixtures/shiki-cutover-inventory.json'
+import {
+  parseGrammarCoverage,
+  type GrammarCoverageManifest,
+} from './release-consumer/coverage-manifest'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -31,7 +36,28 @@ export async function releaseConsumerTools(): Promise<Record<string, string>> {
   }
 }
 
-export async function prepareBrowserConsumer(consumer: string): Promise<void> {
+export async function readGrammarCoverage(
+  file = path.join(root, 'scripts/fixtures/grammar-coverage.json'),
+): Promise<GrammarCoverageManifest> {
+  return parseGrammarCoverage(JSON.parse(await readFile(file, 'utf8')))
+}
+
+export async function prepareBrowserConsumer(
+  consumer: string,
+  requestedCoverage?: GrammarCoverageManifest,
+): Promise<void> {
+  const grammarCoverage = requestedCoverage ?? (await readGrammarCoverage())
+  const shikiIdentifiers = Array.from(
+    new Set(shikiInventory.languages.flat().concat(shikiInventory.editorAliases)),
+  )
+  await writeFile(
+    path.join(consumer, 'coverage-input.ts'),
+    [
+      "import type { GrammarCoverageManifest } from './coverage-manifest'",
+      `export const grammarCoverage: GrammarCoverageManifest = ${JSON.stringify(grammarCoverage)}`,
+      `export const shikiIdentifiers: readonly string[] = ${JSON.stringify(shikiIdentifiers)}`,
+    ].join('\n'),
+  )
   await cp(path.join(root, 'scripts/release-consumer'), consumer, { recursive: true })
   const fixtures = path.join(root, 'packages/tree-sitter-languages/test/fixtures')
   await cp(path.join(fixtures, 'native.ts'), path.join(consumer, 'native.ts'))

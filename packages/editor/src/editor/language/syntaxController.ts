@@ -107,6 +107,7 @@ export type EditorSyntaxControllerOptions = {
   readonly workScheduler?: EditorWorkScheduler
   getDocumentVersion(): number
   getDocumentId(): string | null
+  getFilename?(): string | undefined
   getTextVersion(): number
   getCurrentSessionDocumentId(): string
   getLanguageId(): EditorSyntaxLanguageId | null
@@ -1020,6 +1021,7 @@ export class EditorSyntaxController {
       tabSizePolicy: tags.tabSizePolicy,
       documentId: document.documentId,
       languageId: document.languageId,
+      filename: this.options.getFilename?.(),
       snapshot: document.snapshot,
       documentConfigurationTag: tags.documentConfigurationTag,
       structuralProvider,
@@ -1749,7 +1751,7 @@ export class EditorSyntaxController {
     const session = this.options.getSession()
     if (!session) return
 
-    this.#highlighterSession = this.#createHighlighterSession(this.options.getLanguageId())
+    this.#highlighterSession = this.#createHighlighterSession()
     this.refreshHighlighterTheme()
     this.#refreshHighlightTokens(this.options.getDocumentVersion(), null, options)
     this.#observeHighlighterTheme()
@@ -1820,19 +1822,16 @@ export class EditorSyntaxController {
 
     const includeCaptures = this.options.needsSyntaxCaptures?.() ?? false
     this.#syntaxSessionIncludesCaptures = includeCaptures
-    const sessionOptions = {
-      documentId: document.documentId,
-      languageId: document.languageId,
-      includeHighlights: !this.#highlighterSession,
-      includeCaptures,
-      syntaxMode: 'range' as const,
-    }
     const provider = this.options.pluginHost.getSyntaxProvider()
     this.retainedSyntax =
       this.analysis && provider
         ? this.analysis.borrowStructural({
-            ...sessionOptions,
             provider,
+            languageId: document.languageId,
+            filename: this.options.getFilename?.(),
+            includeHighlights: !this.#highlighterSession,
+            includeCaptures,
+            syntaxMode: 'range',
             configurationTag: this.structuralConfigurationTag,
           })
         : null
@@ -2006,7 +2005,7 @@ export class EditorSyntaxController {
     this.#disposeHighlighterSession()
     const session = this.options.getSession()
     if (!session) return
-    this.#highlighterSession = this.#createHighlighterSession(this.options.getLanguageId())
+    this.#highlighterSession = this.#createHighlighterSession()
     this.#refreshHighlightTokens(documentVersion, null)
     this.#observeHighlighterTheme()
     this.#observeProducedHighlighterTokens()
@@ -2023,7 +2022,7 @@ export class EditorSyntaxController {
   }
 
   #createHighlighterSession(
-    languageId: EditorSyntaxLanguageId | null,
+    languageId = this.options.getLanguageId(),
   ): EditorHighlighterSession | null {
     const context = this.options.pluginHost.getHighlighterProvider()
     this.#retainedHighlighter =
@@ -2032,6 +2031,7 @@ export class EditorSyntaxController {
             provider: context.provider,
             themeProviders: context.themeProviders,
             languageId,
+            filename: this.options.getFilename?.(),
             configurationTag: this.highlighterConfigurationTag,
           })
         : null

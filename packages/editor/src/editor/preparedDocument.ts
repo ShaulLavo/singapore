@@ -30,6 +30,7 @@ export type EditorPreparedStructuralConfiguration = {
 }
 
 export type EditorPreparedDocumentMatch = {
+  readonly filename?: string
   readonly configuredTabSize: number
   readonly tabSizePolicy: EditorPreparedTabSizePolicy
   readonly documentId: string
@@ -115,6 +116,7 @@ type EditorPreparedRuntimeSessionIds = {
 }
 
 export type CreateEditorPreparedDocumentOptions = {
+  readonly filename?: string
   readonly folding?: boolean
   readonly analysis: EditorDocumentAnalysis
   readonly buffer: EditorTextBuffer
@@ -416,6 +418,7 @@ function createStructuralStage(
     provider: request.provider,
     configurationTag: request.configurationTag,
     languageId: options.languageId,
+    filename: options.filename,
     includeCaptures: request.configuration.includeCaptures,
     includeHighlights: request.configuration.includeHighlights,
     syntaxMode: request.configuration.syntaxMode,
@@ -464,6 +467,7 @@ function createHighlighterStage(
     themeProviders: cohort.map((item) => item.provider),
     configurationTag: request.configurationTag,
     languageId: options.languageId,
+    filename: options.filename,
   })
   if (!session) return createMissingHighlighterStage(request.abortSignal, 'failed')
 
@@ -601,6 +605,7 @@ function borrowStructural(
   const session = analysis.borrowStructural({
     provider: stage.provider,
     languageId: expected.languageId,
+    filename: expected.filename,
     ...stage.configuration,
     configurationTag: stage.configurationTag,
   })
@@ -648,6 +653,7 @@ function borrowHighlighter(
     provider: stage.provider,
     themeProviders: providers,
     languageId: expected.languageId,
+    filename: expected.filename,
     configurationTag: stage.configurationTag,
   })
   if (!session) return null
@@ -696,7 +702,8 @@ function matchesDocument(
   if (expected.configuredTabSize !== options.configuredTabSize) return false
   if (expected.tabSizePolicy !== options.tabSizePolicy) return false
   if (expected.documentId !== options.documentId) return false
-  if (expected.languageId !== options.languageId) return false
+  if (expected.languageId !== options.languageId || expected.filename !== options.filename)
+    return false
   if (expected.snapshot !== snapshot) return false
   return sameTag(expected.documentConfigurationTag, tag)
 }

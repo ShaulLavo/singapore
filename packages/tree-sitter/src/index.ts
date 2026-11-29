@@ -2,13 +2,20 @@ export { createTreeSitterInputEdits } from './treeSitter/edits'
 export {
   createTreeSitterHighlighterPlugin,
   createTreeSitterHighlighterProvider,
-  treeSitterHighlightLanguageForDocument,
-  type ResolvedTreeSitterHighlightLanguage,
-  type TreeSitterHighlightLanguageMap,
+  treeSitterGrammarForResult,
   type TreeSitterHighlighterPluginOptions,
   type TreeSitterHighlighterProviderOptions,
   type TreeSitterThemeRegistrationResolver,
 } from './highlighter'
+export {
+  resolveTreeSitterSourceLanguage,
+  resolveTreeSitterSourceLanguage as treeSitterHighlightLanguageForDocument,
+  treeSitterLanguageUsesFilename,
+  type ResolvedTreeSitterSourceLanguage as ResolvedTreeSitterHighlightLanguage,
+  type ResolvedTreeSitterSourceLanguage,
+  type TreeSitterHighlightLanguageMap,
+  type TreeSitterLanguageSource,
+} from './treeSitter/sourceLanguage'
 export {
   createTreeSitterSliceHighlighter,
   TreeSitterSliceHighlighter,
@@ -95,11 +102,8 @@ import {
   scheduleDefaultIdleDisposeIfUnused,
   type DefaultTreeSitterRegistration,
 } from './defaultProvider'
-import {
-  TreeSitterLanguageRegistry,
-  inferSignatureLanguageForDocument,
-  resolveTreeSitterLanguageClosure,
-} from './treeSitter/registry'
+import { TreeSitterLanguageRegistry, resolveTreeSitterLanguageClosure } from './treeSitter/registry'
+import { resolveTreeSitterSourceLanguage } from './treeSitter/sourceLanguage'
 import { TreeSitterSyntaxSession } from './session'
 import { treeSitterSelectionRanges } from './structuralSelection'
 import {
@@ -156,13 +160,10 @@ export const createTreeSitterSyntaxProvider = (
 
   return {
     operation: defineStructuralOperation((sessionOptions) => {
-      if (!sessionOptions.languageId) return null
-      // The worker knows grammars by id. A fence name such as `ts` reaches here from a hover.
-      const canonical =
-        registry.resolveLanguageAlias(sessionOptions.languageId) ?? sessionOptions.languageId
-      const signature = inferSignatureLanguageForDocument(sessionOptions.documentId, canonical)
-      const resolvedSignature = signature ? registry.resolveLanguageAlias(signature) : null
-      const languageId = resolvedSignature ?? canonical
+      const resolved = resolveTreeSitterSourceLanguage(sessionOptions, undefined, registry)
+      if (!resolved) return null
+      const registered = registry.resolveLanguageAlias(resolved.languageId)
+      const languageId = registered ?? resolved.fallbackLanguageId ?? resolved.languageId
       return new TreeSitterSyntaxSession({
         ...sessionOptions,
         languageId,
