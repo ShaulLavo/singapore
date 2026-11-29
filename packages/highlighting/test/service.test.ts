@@ -130,6 +130,7 @@ describe('highlightingGrammar', () => {
     expect(highlightingGrammar(' Bash ')).toBe('shellscript')
     expect(highlightingGrammar('rs')).toBe('rust')
     expect(highlightingGrammar('py')).toBe('python')
+    expect(highlightingGrammar('scss')).toBe('scss')
     expect(highlightingGrammar('no-such-language')).toBeNull()
     expect(
       treeSitterHighlightLanguageForDocument(

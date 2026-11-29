@@ -239,6 +239,11 @@ export const NATIVE_FIXTURES = [
     captures: ['keyword', 'function', 'type', 'string', 'comment'],
   },
   {
+    id: 'scss',
+    text: '// 🪐\n$color: red; .card { color: $color; &:hover { opacity: 0.8; } }\n',
+    captures: ['variable', 'property', 'tag', 'number', 'comment'],
+  },
+  {
     id: 'swift',
     text: '// 🪐\nfunc greet(name: String) -> String {\n  return "hello"\n}\n',
     captures: ['keyword.function', 'string', 'comment'],

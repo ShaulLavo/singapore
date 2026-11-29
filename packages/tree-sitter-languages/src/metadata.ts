@@ -667,6 +667,19 @@ export const TREE_SITTER_LANGUAGE_METADATA = [
     },
   },
   {
+    id: 'scss',
+    extensions: ['.scss'],
+    filenames: [],
+    aliases: [],
+    injectionDependencies: [],
+    capabilities: {
+      highlighting: 'partial',
+      injections: 'none',
+      detection: 'verified',
+      folds: 'none',
+    },
+  },
+  {
     id: 'swift',
     extensions: ['.swift'],
     filenames: [],
