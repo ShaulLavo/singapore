@@ -1,9 +1,10 @@
+import { appendFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
-  assertReleaseVersionsIntroduced,
   createReleaseArtifacts,
   PUBLICATION_ORDER,
   readPackageInfos,
+  releaseVersionsIntroduced,
   validateArtifacts,
 } from './release-tarballs'
 
@@ -11,6 +12,7 @@ const repositoryRoot = path.resolve(import.meta.dirname, '..')
 const args = new Set(Bun.argv.slice(2))
 const output = path.resolve(repositoryRoot, argValue('--out') ?? 'release')
 const dryRun = args.has('--dry-run')
+const tagRelease = args.has('--tag-release') && !dryRun
 const tag = argValue('--tag') ?? 'latest'
 const access = argValue('--access') ?? 'public'
 const registry = argValue('--registry') ?? 'https://registry.npmjs.org/'
@@ -33,12 +35,14 @@ async function main(): Promise<void> {
   const packages = packagesToPublish(release.packages)
   if (!dryRun && process.env.CI !== 'true') await assertPublishPrerequisites(packages[0].name)
   const pending = await unpublishedPackages(packages)
-  if (pending.length === 0) return
+  if (pending.length === 0 && !tagRelease) return
+  const introduced = await releaseVersionsIntroduced(packages)
+  assertVersionsIntroduced(pending, introduced)
 
-  await assertReleaseVersionsIntroduced(pending)
   for (const releasePackage of pending) {
     await publishTarball(path.join(output, releasePackage.filename))
   }
+  if (tagRelease) await tagIntroducedVersions(introduced)
 }
 
 async function prepareIfUnpublished(): Promise<void> {
@@ -51,9 +55,38 @@ async function prepareIfUnpublished(): Promise<void> {
     console.log('All package versions are already published')
     return
   }
-  await assertReleaseVersionsIntroduced(pending)
+  assertVersionsIntroduced(pending, await releaseVersionsIntroduced(pending))
   if (process.env.GITHUB_ACTIONS === 'true') await installReleaseBrowser()
   await createReleaseArtifacts(output, expectedCommit, null)
+}
+
+function assertVersionsIntroduced<T extends PackageManifest>(
+  pending: readonly T[],
+  introduced: readonly T[],
+): void {
+  const eligible = new Set(introduced)
+  const carried = pending.find((manifest) => !eligible.has(manifest))
+  if (!carried) return
+  throw new Error(
+    `Unpublished ${specFor(carried)} belongs to an earlier release commit. Retry from the commit that introduced this version.`,
+  )
+}
+
+async function tagIntroducedVersions(packages: readonly PackageManifest[]): Promise<void> {
+  const output = process.env.CHANGESETS_OUTPUT
+  if (output) await writeFile(output, '')
+  const tags = await runCaptured(['git', 'tag', '--list'])
+  if (tags.exitCode !== 0) throw new Error(`Could not list release tags: ${tags.stderr.trim()}`)
+  const existing = new Set(tags.stdout.split('\n'))
+  for (const manifest of packages) {
+    const tagName = specFor(manifest)
+    if (existing.has(tagName)) continue
+    await run(['git', 'tag', '-a', '-m', tagName, tagName])
+    if (output) {
+      const event = { type: 'git-tag', tag: tagName, packageName: manifest.name }
+      await appendFile(output, `${JSON.stringify(event)}\n`)
+    }
+  }
 }
 
 async function unpublishedPackages<T extends PackageManifest>(

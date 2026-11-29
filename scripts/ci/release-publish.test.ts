@@ -75,6 +75,7 @@ async function releaseFixtureCommit(
   infos: Awaited<ReturnType<typeof readPackageInfos>>,
 ) {
   fixtureGit(checkout, ['init', '--quiet'])
+  fixtureGit(checkout, ['config', 'tag.gpgSign', 'false'])
   const changed = infos.filter(
     ({ manifest }) => manifest.name === firstName || manifest.name === lastName,
   )
@@ -148,16 +149,18 @@ async function publish(options: {
   commit: string
   registry: URL
   checkout: string
+  tagRelease?: boolean
 }) {
   const npmrc = path.join(options.directory, 'npmrc')
   const globalNpmrc = path.join(options.directory, 'global-npmrc')
+  const changesetsOutput = path.join(options.directory, 'changesets-output.ndjson')
   await writeFile(npmrc, `//${options.registry.host}/:_authToken=local-test-token\n`)
   await writeFile(globalNpmrc, '')
   const process = Bun.spawn(
     [
       'bun',
       'run',
-      'publish:packages',
+      options.tagRelease ? 'release:publish' : 'publish:packages',
       '--',
       '--out',
       options.out,
@@ -176,6 +179,9 @@ async function publish(options: {
         GITHUB_REF_NAME: 'main',
         GIT_DIR: path.join(options.checkout, '.git'),
         GIT_WORK_TREE: options.checkout,
+        GIT_COMMITTER_NAME: 'Release fixture',
+        GIT_COMMITTER_EMAIL: 'release-fixture@example.invalid',
+        CHANGESETS_OUTPUT: changesetsOutput,
         NPM_CONFIG_CACHE: path.join(options.directory, 'npm-cache'),
         NPM_CONFIG_USERCONFIG: npmrc,
         NPM_CONFIG_GLOBALCONFIG: globalNpmrc,
@@ -192,7 +198,7 @@ async function publish(options: {
     new Response(process.stdout).text(),
     new Response(process.stderr).text(),
   ])
-  return { code, output: stdout + stderr }
+  return { code, output: stdout + stderr, changesetsOutput }
 }
 
 async function withFixture(
@@ -279,6 +285,43 @@ test('blocks a later commit from taking over an unpublished version', async () =
     expect(result.code).toBeGreaterThan(0)
     expect(result.output).toContain('belongs to an earlier release commit')
     expect(registry.writes).toHaveLength(attempted)
+  })
+}, 45_000)
+
+test('tags fully published versions only from their release commit', async () => {
+  await withFixture(async ({ out, commit, checkout, packages }, registry, directory) => {
+    const options = { directory, out, commit, checkout, registry: registry.server.url }
+    const partial = await publish(options)
+    expect(partial.output).toContain('Test interruption')
+    const finished = await publish(options)
+    expect(finished.code, finished.output).toBe(0)
+
+    const manifest = path.join(out, 'release-manifest.json')
+    const original = await readFile(manifest, 'utf8')
+    fixtureGit(checkout, ['commit', '--allow-empty', '-m', 'Later change'])
+    const later = fixtureGit(checkout, ['rev-parse', 'HEAD'])
+    await writeFile(manifest, original.replaceAll(commit, later))
+    const carried = await publish({ ...options, commit: later, tagRelease: true })
+    expect(carried.code, carried.output).toBe(0)
+    expect(fixtureGit(checkout, ['tag', '--list'])).toBe('')
+    expect(await readFile(carried.changesetsOutput, 'utf8')).toBe('')
+
+    fixtureGit(checkout, ['checkout', '--detach', commit])
+    await writeFile(manifest, original)
+    const release = await publish({ ...options, tagRelease: true })
+    expect(release.code, release.output).toBe(0)
+    const expected = packages.filter(({ name }) => name === firstName || name === lastName)
+    const events = (await readFile(release.changesetsOutput, 'utf8')).trim().split('\n')
+    expect(events.map((line) => JSON.parse(line))).toEqual(
+      expected.map(({ name, version }) => ({
+        type: 'git-tag',
+        tag: `${name}@${version}`,
+        packageName: name,
+      })),
+    )
+    for (const { name, version } of expected) {
+      expect(fixtureGit(checkout, ['rev-parse', `${name}@${version}^{commit}`])).toBe(commit)
+    }
   })
 }, 45_000)
 

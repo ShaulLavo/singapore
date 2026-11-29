@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: release
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   release:
@@ -107,11 +107,9 @@ jobs:
       - name: Create Release Pull Request or Publish to npm
         uses: changesets/action@v2
         with:
-          # The action runs these without a shell, so `&&` lives in package scripts. It sets
-          # CHANGESETS_OUTPUT; `changeset git-tag` writes the new tags there for the action to
-          # push and turn into GitHub releases.
+          # The publish script reports the release commit's new tags through CHANGESETS_OUTPUT.
           version-script: bun run version:packages
-          publish-script: ${{ (steps.retained.outputs.run_id != '' || steps.retain.outputs.artifact-id != '') && 'bun run release:publish' || 'bun run changeset -- git-tag' }}
+          publish-script: ${{ (steps.mode.outputs.mode == 'version' || steps.retained.outputs.run_id != '' || steps.retain.outputs.artifact-id != '') && 'bun run release:publish' || '' }}
           create-github-releases: true
         env:
           NPM_CONFIG_PROVENANCE: 'true'

@@ -31,7 +31,7 @@
     "changeset": "changeset",
     "version:packages": "changeset version && bun install --lockfile-only",
     "release:prepare": "bun scripts/publish-packages.ts --prepare",
-    "release:publish": "bun run publish:packages && changeset git-tag",
+    "release:publish": "bun scripts/publish-packages.ts --tag-release",
     "publish:packages": "bun scripts/publish-packages.ts",
     "publish:packages:dry-run": "bun scripts/publish-packages.ts --dry-run",
     "release:tarballs": "bun scripts/release-tarballs.ts",
