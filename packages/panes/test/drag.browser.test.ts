@@ -97,6 +97,20 @@ it('restores variable-backed inline styles on the borrowed elements', () => {
   expect(pane.style.color).toBe('purple')
 })
 
+it('restores the literal inline declarations with their original cascade', () => {
+  const { root, mount } = fixture()
+  const pane = root.querySelector<HTMLElement>('#right')!
+  const style =
+    '--original: 2 3 20px; flex: var(--original); flex-basis: 40px; min-width: 30px; min-inline-size: 40px;'
+  pane.setAttribute('style', style)
+  const group = mount()
+  group.dispose()
+
+  expect(pane.getAttribute('style')).toBe(style)
+  expect(getComputedStyle(pane).flex).toBe('2 3 40px')
+  expect(getComputedStyle(pane).minWidth).toBe('40px')
+})
+
 function fixture() {
   const root = document.createElement('div')
   root.innerHTML = `<div class="host" style="width: 600px; height: 100px; display: grid;"><i></i><section id="right" style="flex-grow: 2;">R</section></div><section style="min-width: 4px;">L</section><button tabindex="7" role="button" style="width: 20px;">split</button><span></span>`
