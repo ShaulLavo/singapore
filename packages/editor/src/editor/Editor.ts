@@ -94,7 +94,12 @@ import { EditorCommandRouter } from './commandRouter'
 import { EditorAnnouncer } from './announce'
 import { SelectionRangeStore } from './editing/selectionRanges'
 import { EditorDecorationStore, type EditorDecorationRange } from './view/decorationStore'
-import { EditorOperation, type EditorOperationFlush } from './operation'
+import {
+  coalescedPassChange,
+  EditorOperation,
+  isTextSessionChange,
+  type EditorOperationFlush,
+} from './operation'
 import { CursorHistory, sameCursorSelections, type CursorHistoryEntry } from './cursorHistory'
 import {
   EditorDisplayProjectionRegistry,
@@ -3365,6 +3370,13 @@ export class Editor {
 
   private handleBufferChange(session: EditorBufferSession, event: EditorTextBufferChange): void {
     if (this.session !== session) return
+    if (event.change.kind === 'save-checkpoint') {
+      const change = { ...event.change, selections: session.view.getSelections() }
+      this.withOperation((operation) =>
+        operation.record(change, 'editor.saveCheckpoint', nowMs(), {}),
+      )
+      return
+    }
     const attachment = this.transactionAttachment
     if (event.change.kind === 'reconcile') {
       this.reconcileTrackedAnchors(event)
@@ -4155,6 +4167,13 @@ export class Editor {
   private flushViewOperation(operation: EditorOperation): void {
     const flush = operation.flush()
     if (!flush) return
+    const { contributionKind } = flush
+    if (!contributionKind) {
+      const { change } = flush.latest
+      this.sessionOptions.onChange?.(change)
+      this.options.onChange?.(this.getState(), change)
+      return
+    }
     const documentVersion = this.documentVersion
 
     // Ahead of the fan-out below, because a listener that moves the caret from
@@ -4194,15 +4213,9 @@ export class Editor {
     for (const pending of flush.changes) {
       if (!this.isCurrentSecondaryDocument(documentVersion)) return
       const recorded = pending === flush.latest ? finalChange : pending.change
+      if (recorded.kind === 'save-checkpoint') continue
       this.logSessionChange(recorded, pending.totalName)
-      // Selection and save notifications must not invalidate a parse queued by typing.
-      if (
-        recorded.kind !== 'selection' &&
-        recorded.kind !== 'synchronize' &&
-        recorded.kind !== 'none'
-      ) {
-        this.sessionChangeVersion += 1
-      }
+      if (isTextSessionChange(recorded)) this.sessionChangeVersion += 1
       this.scheduleSecondarySessionChangeWork(
         recorded,
         pending.totalName,
@@ -4218,7 +4231,7 @@ export class Editor {
     this.sessionOptions.onChange?.(passChange)
     measureEditorPerformance('editor.notifyViewContributions', () =>
       this.notifyViewContributions(
-        flush.contributionKind,
+        contributionKind,
         contributionChange,
         flush.syncDomSelection ? ['selection'] : [],
       ),
@@ -5005,34 +5018,4 @@ function preparedTransferStage(
 ): 'absent' | 'pending' | 'ready' {
   if (!transfer) return 'absent'
   return transfer.readyResult ? 'ready' : 'pending'
-}
-
-/**
- * The one change a coalesced pass reports.
- *
- * A pass shows only its net result, so its listeners get the newest snapshot and
- * selections — but they also get every edit that produced them, in order, under
- * the kind of the last change that carried edits. Reporting the final change
- * alone would tell a listener the text stood still whenever a pass happened to
- * end on a caret move.
- */
-function coalescedPassChange(
-  flush: EditorOperationFlush,
-  latest: DocumentSessionChange,
-): DocumentSessionChange {
-  const edits = flush.changes.flatMap((pending) => pending.change.edits)
-  if (edits.length === latest.edits.length) return latest
-
-  const lastEditing = flush.changes.findLast((pending) => pending.change.edits.length > 0)
-  return { ...latest, edits, kind: lastEditing?.change.kind ?? latest.kind }
-}
-
-function isTextSessionChange(change: DocumentSessionChange): boolean {
-  return (
-    change.kind === 'edit' ||
-    change.kind === 'undo' ||
-    change.kind === 'redo' ||
-    change.kind === 'checkout' ||
-    change.kind === 'reconcile'
-  )
 }

@@ -1,0 +1,181 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { Editor, type EditorSaveCheckpoint } from '@singapore-editor/core'
+import {
+  createDocumentSession,
+  createEditorBufferSession,
+  createEditorTextBuffer,
+} from '@singapore-editor/core/document'
+
+const editors: Editor[] = []
+
+function mountEditor(onChange = vi.fn()): Editor {
+  const editor = new Editor(document.body.appendChild(document.createElement('div')), { onChange })
+  editors.push(editor)
+  return editor
+}
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+  document.body.replaceChildren()
+})
+
+it('keeps edits made during a save dirty on the plain editor path', () => {
+  const editor = mountEditor()
+  editor.setText('a')
+  const session = editor.getBufferSession()!
+  session.applyText('b')
+  const checkpoint: EditorSaveCheckpoint = session.captureSaveCheckpoint()
+  session.breakTypingRun()
+  session.applyText('c')
+
+  session.markClean(checkpoint)
+
+  expect(checkpoint.textSnapshot.materializeFullText()).toBe('ab')
+  expect(editor.materializeFullText()).toBe('abc')
+  expect(editor.getState().isDirty).toBe(true)
+  expect(session.undo().isDirty).toBe(false)
+  expect(editor.materializeFullText()).toBe('ab')
+  expect(session.redo().isDirty).toBe(true)
+})
+
+it('compares branch and recreated text with the saved snapshot', () => {
+  const buffer = createEditorTextBuffer('a')
+  const session = createEditorBufferSession(buffer)
+  session.applyText('b')
+  const savedBranch = buffer.getHistoryGraph().currentId
+  const checkpoint = buffer.captureSaveCheckpoint()
+  session.undo()
+  session.applyText('c')
+
+  buffer.markClean(checkpoint)
+
+  expect(session.isDirty()).toBe(true)
+  expect(buffer.checkoutHistoryState(savedBranch).isDirty).toBe(false)
+  session.undo()
+  expect(session.applyText('b').isDirty).toBe(false)
+})
+
+it('can mark a captured snapshot clean after its undo history is cleared', () => {
+  const buffer = createEditorTextBuffer('a')
+  const session = createEditorBufferSession(buffer)
+  session.applyText('b')
+  const checkpoint = buffer.captureSaveCheckpoint()
+  session.applyText('c')
+  buffer.clearHistory()
+
+  buffer.markClean(checkpoint)
+
+  expect(session.isDirty()).toBe(true)
+  expect(session.canUndo()).toBe(false)
+  session.setSelection(3)
+  expect(session.backspace().isDirty).toBe(false)
+})
+
+it('rejects foreign and fabricated checkpoints without changing the saved baseline', () => {
+  const buffer = createEditorTextBuffer('a')
+  const session = createEditorBufferSession(buffer)
+  const foreign = createDocumentSession('ab').captureSaveCheckpoint()
+  session.applyText('b')
+  const checkpoint = buffer.captureSaveCheckpoint()
+  const listener = vi.fn()
+  const unsubscribe = buffer.subscribe(listener)
+
+  try {
+    expect(() => buffer.markClean(foreign)).toThrow(TypeError)
+    expect(() => buffer.markClean({ ...checkpoint })).toThrow(TypeError)
+    expect(buffer.isDirty()).toBe(true)
+    expect(listener).not.toHaveBeenCalled()
+    expect(session.undo().isDirty).toBe(false)
+  } finally {
+    unsubscribe()
+  }
+})
+
+it('notifies both attached views once without producing content changes', () => {
+  const buffer = createEditorTextBuffer('a')
+  const firstSession = createEditorBufferSession(buffer)
+  const secondSession = createEditorBufferSession(buffer)
+  const firstChange = vi.fn()
+  const secondChange = vi.fn()
+  const sessionChange = vi.fn()
+  const contributionUpdate = vi.fn()
+  const first = mountEditor(firstChange)
+  const second = mountEditor(secondChange)
+  first.addPlugin({
+    activate: (context) =>
+      context.registerViewContribution({
+        createContribution: () => ({ update: contributionUpdate, dispose() {} }),
+      }),
+  })
+  first.attachSession(firstSession, { onChange: sessionChange })
+  second.attachSession(secondSession)
+  firstSession.applyText('b')
+  const checkpoint = firstSession.captureSaveCheckpoint()
+  firstSession.breakTypingRun()
+  firstSession.applyText('c')
+  const revision = buffer.getRevision()
+  const syncPoint = buffer.getDocumentSyncPoint()
+  const snapshot = buffer.getTextSnapshot()
+  const selections = secondSession.getSelections()
+  firstChange.mockClear()
+  secondChange.mockClear()
+  sessionChange.mockClear()
+  contributionUpdate.mockClear()
+
+  secondSession.markClean(checkpoint)
+  firstSession.markClean(checkpoint)
+
+  expect(firstChange).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ isDirty: true }),
+    expect.objectContaining({
+      kind: 'save-checkpoint',
+      edits: [],
+      transaction: null,
+      isDirty: true,
+      logicalRevisionCount: 0,
+      textSnapshot: snapshot,
+    }),
+  )
+  expect(secondChange).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ isDirty: true }),
+    expect.objectContaining({ kind: 'save-checkpoint', selections }),
+  )
+  expect(sessionChange).toHaveBeenCalledTimes(1)
+  expect(contributionUpdate).not.toHaveBeenCalled()
+  expect(buffer.getRevision()).toBe(revision)
+  expect(buffer.getDocumentSyncPoint()).toBe(syncPoint)
+  expect(buffer.getTextSnapshot()).toBe(snapshot)
+  expect(secondSession.getSelections()).toBe(selections)
+
+  firstSession.markClean()
+  expect(firstChange).toHaveBeenCalledTimes(2)
+  expect(secondChange).toHaveBeenCalledTimes(2)
+  expect(first.getState().isDirty).toBe(false)
+  expect(second.getState().isDirty).toBe(false)
+  expect(secondSession.undo().isDirty).toBe(true)
+})
+
+it('coalesces a save checkpoint with edits in the same editor operation', () => {
+  const onChange = vi.fn()
+  const editor = mountEditor(onChange)
+  editor.setText('a')
+  const session = editor.getBufferSession()!
+  onChange.mockClear()
+
+  editor.runInOperation(() => {
+    session.applyText('b')
+    session.markClean()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ isDirty: false }),
+    expect.objectContaining({
+      kind: 'edit',
+      isDirty: false,
+      edits: [{ from: 1, to: 1, text: 'b' }],
+      logicalRevisionCount: 1,
+      transaction: expect.any(Object),
+    }),
+  )
+})

@@ -1,6 +1,6 @@
 {
   "editor/src/editor/Editor.ts": {
-    "lines": 4301,
+    "lines": 4297,
     "reason": "Document replacement and operation publication share ordered state updates across the buffer, selections, syntax and plugin contributions."
   },
   "editor/src/editor/input/inputSelectionController.ts": {

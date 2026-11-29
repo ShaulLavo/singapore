@@ -28,6 +28,7 @@ import type {
 import type { EditorWorkScheduler } from '../../runtime/workScheduler'
 import type { HistoryNodeId } from './history'
 import type { SerializedEditorHistory } from './historySerialization'
+import type { EditorSaveCheckpoint } from './saveCheckpoint'
 import type { SelectionAffinity, SelectionGoal, SelectionSet } from '../../text/selections'
 import type { TextStorageMaintenanceStats } from './textStorageMaintenance'
 import type { TextEdit } from '../../tokens'
@@ -52,6 +53,7 @@ export {
 } from '../sessionChange'
 export { createEditorBufferSession, createEditorViewSession } from '../viewSession'
 export type { HistoryNodeId } from './history'
+export type { EditorSaveCheckpoint } from './saveCheckpoint'
 
 export type DocumentSessionChangeKind =
   | 'edit'
@@ -61,6 +63,7 @@ export type DocumentSessionChangeKind =
   | 'checkout'
   | 'synchronize'
   | 'reconcile'
+  | 'save-checkpoint'
   | 'none'
 
 export type EditorTimingMeasurement = {
@@ -123,7 +126,10 @@ export type DocumentSession = {
   canUndo(): boolean
   canRedo(): boolean
   isDirty(): boolean
-  markClean(): void
+  /** Capture the text to write before starting an asynchronous save. */
+  captureSaveCheckpoint(): EditorSaveCheckpoint
+  /** Record the saved checkpoint, or the current text when omitted. Throws for foreign or invalid checkpoints. */
+  markClean(checkpoint?: EditorSaveCheckpoint): void
   breakTypingRun(): void
 }
 
@@ -293,7 +299,10 @@ export type EditorTextBuffer = {
   canUndo(): boolean
   canRedo(): boolean
   isDirty(): boolean
-  markClean(): void
+  /** Capture the text to write before starting an asynchronous save. */
+  captureSaveCheckpoint(): EditorSaveCheckpoint
+  /** Record the saved checkpoint, or the current text when omitted. Throws for foreign or invalid checkpoints. */
+  markClean(checkpoint?: EditorSaveCheckpoint): void
   breakTypingRun(): void
   subscribe(listener: EditorTextBufferChangeListener): () => void
   getHistoryGraph(): EditorHistoryGraph
@@ -567,7 +576,7 @@ class StaticTextBuffer extends PieceTableEditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const change = super.applyEdits(selections, edits, { ...options, history: 'skip' }, sourceView)
-    this.markClean()
+    this.setCleanSnapshot(this.getSnapshot())
     return change
   }
 

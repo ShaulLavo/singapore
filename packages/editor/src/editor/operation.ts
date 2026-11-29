@@ -16,7 +16,7 @@ type EditorOperationChange = {
 export type EditorOperationFlush = {
   readonly changes: readonly EditorOperationChange[]
   readonly latest: EditorOperationChange
-  readonly contributionKind: EditorViewContributionUpdateKind
+  readonly contributionKind: EditorViewContributionUpdateKind | null
   readonly revealOffset: number | null
   readonly revealAffinity: SessionChangeOptions['revealAffinity']
   readonly revealBlock: SessionChangeOptions['revealBlock']
@@ -43,7 +43,7 @@ export class EditorOperation {
     totalStart: number,
     options: SessionChangeOptions,
   ): void {
-    if (change.kind !== 'selection' && change.kind !== 'synchronize' && change.kind !== 'none') {
+    if (isTextSessionChange(change)) {
       this.#changeIndexes.set(change.textSnapshot, this.changes.length)
     }
     this.changes.push({ change, totalName, totalStart, options })
@@ -76,7 +76,7 @@ export class EditorOperation {
     const latest = this.changes.at(-1)
     if (!latest) return null
 
-    let contributionKind: EditorViewContributionUpdateKind = 'selection'
+    let contributionKind: EditorViewContributionUpdateKind | null = null
     let revealOffset: number | null = null
     let revealAffinity: SessionChangeOptions['revealAffinity']
     let revealBlock: SessionChangeOptions['revealBlock']
@@ -84,13 +84,14 @@ export class EditorOperation {
     let textChanges = 0
     let typedChanges = 0
     for (const { change, options } of this.changes) {
+      if (change.kind === 'save-checkpoint') continue
       if (options.revealOffset !== undefined) {
         revealOffset = options.revealOffset
         revealAffinity = options.revealAffinity
         revealBlock = options.revealBlock
       }
       if (options.syncDomSelection !== false) syncDomSelection = true
-      if (viewContributionKindForChange(change) === 'content') contributionKind = 'content'
+      if (contributionKind !== 'content') contributionKind = viewContributionKindForChange(change)
       if (change.edits.length === 0) continue
       textChanges += 1
       if (options.typing) typedChanges += 1
@@ -106,4 +107,37 @@ export class EditorOperation {
       typing: textChanges > 0 && typedChanges === textChanges,
     }
   }
+}
+
+/** Report the final state and all the edits that produced it. */
+export function coalescedPassChange(
+  flush: EditorOperationFlush,
+  finalChange: DocumentSessionChange,
+): DocumentSessionChange {
+  const latest = coalescedViewChange(flush, finalChange)
+  const edits = flush.changes.flatMap((pending) => pending.change.edits)
+  if (edits.length === latest.edits.length) return latest
+
+  const lastEditing = flush.changes.findLast((pending) => pending.change.edits.length > 0)
+  return { ...latest, edits, kind: lastEditing?.change.kind ?? latest.kind }
+}
+
+function coalescedViewChange(
+  flush: EditorOperationFlush,
+  finalChange: DocumentSessionChange,
+): DocumentSessionChange {
+  if (finalChange.kind !== 'save-checkpoint') return finalChange
+  const previous = flush.changes.findLast(({ change }) => change.kind !== 'save-checkpoint')
+  if (!previous) return finalChange
+  return { ...previous.change, isDirty: finalChange.isDirty }
+}
+
+export function isTextSessionChange(change: DocumentSessionChange): boolean {
+  return (
+    change.kind === 'edit' ||
+    change.kind === 'undo' ||
+    change.kind === 'redo' ||
+    change.kind === 'checkout' ||
+    change.kind === 'reconcile'
+  )
 }

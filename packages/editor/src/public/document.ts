@@ -123,6 +123,7 @@ export type {
   EditorHistoryBarrier,
   EditorHistoryGraph,
   EditorHistoryGraphNode,
+  EditorSaveCheckpoint,
   EditorTextBufferOptions,
   HistoryNodeId,
   DocumentSessionEditHistoryMode,

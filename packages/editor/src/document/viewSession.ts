@@ -7,6 +7,7 @@ import type {
   DocumentSessionSelectionOptions,
   DocumentSessionSelectionRange,
   EditorBufferSession,
+  EditorSaveCheckpoint,
   EditorTextBuffer,
   EditorViewMetadataValue,
   EditorViewScrollPosition,
@@ -307,8 +308,12 @@ export class EditorBufferDocumentSession implements EditorBufferSession {
     return this.buffer.isDirty()
   }
 
-  public markClean(): void {
-    this.buffer.markClean()
+  public captureSaveCheckpoint(): EditorSaveCheckpoint {
+    return this.buffer.captureSaveCheckpoint()
+  }
+
+  public markClean(checkpoint?: EditorSaveCheckpoint): void {
+    this.buffer.markClean(checkpoint)
   }
 
   public breakTypingRun(): void {

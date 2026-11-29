@@ -2,7 +2,6 @@ import {
   applyBatchToPieceTable,
   diffPieceTableSnapshots,
   normalizeLineEndings,
-  pieceTableSnapshotsHaveSameText,
   retainPieceTableSnapshot,
   snapBatchEditRanges,
   type PieceTableAnchor,
@@ -40,6 +39,7 @@ import type {
   DocumentTransactionReceipt,
   DocumentTransactionSequenceReverseCursor,
   EditorHistoryGraph,
+  EditorSaveCheckpoint,
   EditorTextBuffer,
   EditorTextBufferChange,
   EditorTextBufferChangeListener,
@@ -83,6 +83,7 @@ import {
   type SerializedEditorHistory,
 } from './model/historySerialization'
 import { reconciledEdits, reconcileSelections } from './model/reconciliation'
+import { DocumentSaveState } from './model/saveCheckpoint'
 import {
   createSelectionIdFactory,
   markSelectionSetDirty,
@@ -199,9 +200,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   private readonly editChain = new DocumentEditChain(0, 0)
   private applyLocalEdits: DocumentEditAuthor = applyBatchToPieceTable
   private history: DocumentHistory
-  private cleanSnapshot: PieceTableSnapshot
-  private dirtyCacheSnapshot: PieceTableSnapshot
-  private dirtyCacheValue = false
+  private readonly saveState: DocumentSaveState
   private revision = 0
   private mutationLease: DocumentMutationLease | null = null
   private deferredReconcile: {
@@ -232,8 +231,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     const snapshot = initial.snapshot
     const selections = createInitialSelectionSet(snapshot, createSelectionIdFactory())
     this.history = this.createHistory(snapshot, selections)
-    this.cleanSnapshot = snapshot
-    this.dirtyCacheSnapshot = snapshot
+    this.saveState = new DocumentSaveState(snapshot)
     this.textSnapshot = createDocumentTextSnapshot(snapshot, initial.text)
     this.tooLargeForHeapOperation = exceedsHeapOperationBudget(snapshot.length)
   }
@@ -818,20 +816,24 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   }
 
   public isDirty(): boolean {
-    const snapshot = this.history.current
-    if (this.dirtyCacheSnapshot === snapshot) return this.dirtyCacheValue
-
-    const dirty = !pieceTableSnapshotsHaveSameText(snapshot, this.cleanSnapshot)
-    this.dirtyCacheSnapshot = snapshot
-    this.dirtyCacheValue = dirty
-    return dirty
+    return this.saveState.isDirty(this.history.current)
   }
 
-  public markClean(): void {
-    this.cleanSnapshot = this.history.current
-    this.dirtyCacheSnapshot = this.history.current
-    this.dirtyCacheValue = false
+  public captureSaveCheckpoint(): EditorSaveCheckpoint {
+    return this.saveState.capture(this.textSnapshot)
+  }
+
+  public markClean(checkpoint?: EditorSaveCheckpoint): void {
+    const snapshot =
+      checkpoint === undefined ? this.history.current : this.saveState.resolve(checkpoint)
+    if (!this.setCleanSnapshot(snapshot)) return
+    this.publish({ createChange: () => this.createChange('save-checkpoint', []) })
+  }
+
+  protected setCleanSnapshot(snapshot: PieceTableSnapshot): boolean {
+    const changed = this.saveState.markClean(snapshot)
     this.storageMaintenance.request(0, true)
+    return changed
   }
 
   public breakTypingRun(): void {
@@ -857,8 +859,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   }
 
   private *storageSnapshots(): Generator<PieceTableSnapshot> {
-    yield this.cleanSnapshot
-    yield this.dirtyCacheSnapshot
+    yield* this.saveState.storageSnapshots()
     yield this.textSnapshot.snapshot
     yield* historyStorageSnapshots(this.history)
     for (let barrier = this.currentBarrier; barrier; barrier = barrier.older) {
