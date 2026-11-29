@@ -315,6 +315,32 @@ describe('retained public language-server documents', () => {
     }
   })
 
+  it('keeps save checkpoints off the LSP change stream', async () => {
+    const f = fixture()
+    const document = f.create()
+    try {
+      const { connection, sync } = lane(document)
+      await connection.ready
+      f.view.applyText('!')
+      const checkpoint = f.view.captureSaveCheckpoint()
+      f.view.applyText('?')
+      await expect.poll(() => sync.activeDocument?.lspVersion).toBe(2)
+      const changes = notifications('textDocument/didChange')
+      expect(changes.length).toBeGreaterThan(0)
+
+      f.view.markClean(checkpoint)
+      await connection.client.request('textDocument/hover', {
+        textDocument: { uri: 'file:///src/index.ts' },
+      })
+
+      expect(f.view.isDirty()).toBe(true)
+      expect(notifications('textDocument/didChange')).toEqual(changes)
+      expect(sync.activeDocument?.lspVersion).toBe(2)
+    } finally {
+      document.dispose()
+    }
+  })
+
   it('shares one source attachment and retires only the final compatible peer', async () => {
     const f = fixture('shared')
     const first = f.create()

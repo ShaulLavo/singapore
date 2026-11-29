@@ -2,7 +2,6 @@ import {
   applyBatchToPieceTable,
   diffPieceTableSnapshots,
   normalizeLineEndings,
-  pieceTableSnapshotsHaveSameText,
   retainPieceTableSnapshot,
   snapBatchEditRanges,
   type PieceTableAnchor,
@@ -40,6 +39,7 @@ import type {
   DocumentTransactionReceipt,
   DocumentTransactionSequenceReverseCursor,
   EditorHistoryGraph,
+  EditorSaveCheckpoint,
   EditorTextBuffer,
   EditorTextBufferChange,
   EditorTextBufferChangeListener,
@@ -64,6 +64,7 @@ import {
   type DocumentSyncPoint,
 } from './model/editChain'
 import { EditorEventSource } from '../runtime/emitter'
+import { EditorBufferChangeQueue } from './bufferChangeQueue'
 import type { EditorWorkScheduler } from '../runtime/workScheduler'
 import {
   checkoutEditorHistory,
@@ -83,6 +84,7 @@ import {
   type SerializedEditorHistory,
 } from './model/historySerialization'
 import { reconciledEdits, reconcileSelections } from './model/reconciliation'
+import { DocumentSaveState } from './model/saveCheckpoint'
 import {
   createSelectionIdFactory,
   markSelectionSetDirty,
@@ -125,6 +127,7 @@ import {
 } from './transactionReceipts'
 import {
   captureReconciledViewSelections,
+  capturePublishedViewSelections,
   createInitialSelectionSet,
   createNormalizedSelectionSetForSnapshot,
   mapViewSelections,
@@ -188,8 +191,9 @@ export function subscribeDocumentTransactions(
 }
 
 export class PieceTableEditorTextBuffer implements EditorTextBuffer {
-  private readonly pendingChanges: EditorTextBufferChange[] = []
-  private publishingChanges = false
+  private readonly changeQueue = new EditorBufferChangeQueue<EditorTextBufferChange>((event) =>
+    this.changes.fire(event),
+  )
   private readonly changes = new EditorEventSource<EditorTextBufferChange>({
     action: 'editor.buffer.change_listener_failed',
   })
@@ -199,9 +203,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   private readonly editChain = new DocumentEditChain(0, 0)
   private applyLocalEdits: DocumentEditAuthor = applyBatchToPieceTable
   private history: DocumentHistory
-  private cleanSnapshot: PieceTableSnapshot
-  private dirtyCacheSnapshot: PieceTableSnapshot
-  private dirtyCacheValue = false
+  private readonly saveState: DocumentSaveState
   private revision = 0
   private mutationLease: DocumentMutationLease | null = null
   private deferredReconcile: {
@@ -232,8 +234,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     const snapshot = initial.snapshot
     const selections = createInitialSelectionSet(snapshot, createSelectionIdFactory())
     this.history = this.createHistory(snapshot, selections)
-    this.cleanSnapshot = snapshot
-    this.dirtyCacheSnapshot = snapshot
+    this.saveState = new DocumentSaveState(snapshot)
     this.textSnapshot = createDocumentTextSnapshot(snapshot, initial.text)
     this.tooLargeForHeapOperation = exceedsHeapOperationBudget(snapshot.length)
   }
@@ -818,20 +819,24 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   }
 
   public isDirty(): boolean {
-    const snapshot = this.history.current
-    if (this.dirtyCacheSnapshot === snapshot) return this.dirtyCacheValue
-
-    const dirty = !pieceTableSnapshotsHaveSameText(snapshot, this.cleanSnapshot)
-    this.dirtyCacheSnapshot = snapshot
-    this.dirtyCacheValue = dirty
-    return dirty
+    return this.saveState.isDirty(this.history.current)
   }
 
-  public markClean(): void {
-    this.cleanSnapshot = this.history.current
-    this.dirtyCacheSnapshot = this.history.current
-    this.dirtyCacheValue = false
+  public captureSaveCheckpoint(): EditorSaveCheckpoint {
+    return this.saveState.capture(this.textSnapshot)
+  }
+
+  public markClean(checkpoint?: EditorSaveCheckpoint): void {
+    const snapshot =
+      checkpoint === undefined ? this.history.current : this.saveState.resolve(checkpoint)
+    if (!this.setCleanSnapshot(snapshot)) return
+    this.publish({ createChange: () => this.createChange('save-checkpoint', []) })
+  }
+
+  protected setCleanSnapshot(snapshot: PieceTableSnapshot): boolean {
+    const changed = this.saveState.markClean(snapshot)
     this.storageMaintenance.request(0, true)
+    return changed
   }
 
   public breakTypingRun(): void {
@@ -857,8 +862,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   }
 
   private *storageSnapshots(): Generator<PieceTableSnapshot> {
-    yield this.cleanSnapshot
-    yield this.dirtyCacheSnapshot
+    yield* this.saveState.storageSnapshots()
     yield this.textSnapshot.snapshot
     yield* historyStorageSnapshots(this.history)
     for (let barrier = this.currentBarrier; barrier; barrier = barrier.older) {
@@ -1541,6 +1545,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     const change = transition.createChange()
     if (transition.updateSelections)
       transition.sourceView?.acceptBufferSelections(change.selections)
+    if (this.subscribers > 0) capturePublishedViewSelections(this, change)
     const syncPointAfter = this.editChain.point
     const event: EditorTextBufferChange = {
       change,
@@ -1556,22 +1561,19 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     }
     const deletedUnits = change.edits.reduce((sum, edit) => sum + edit.to - edit.from, 0)
     this.storageMaintenance.request(deletedUnits)
-    this.pendingChanges.push(event)
+    this.changeQueue.record(event)
     transactionSources.get(this)?.fire(event)
-    this.dispatchChanges()
+    this.changeQueue.drain()
     return change
   }
 
-  private dispatchChanges(): void {
-    if (this.publishingChanges) return
-    this.publishingChanges = true
-    try {
-      for (const event of this.pendingChanges) this.changes.fire(event)
-    } finally {
-      this.pendingChanges.length = 0
-      this.publishingChanges = false
-    }
+  public afterPendingChanges(notify: () => void): boolean {
+    return this.changeQueue.afterPending(notify)
   }
+}
+
+export function afterPendingBufferChanges(buffer: EditorTextBuffer, notify: () => void): boolean {
+  return buffer instanceof PieceTableEditorTextBuffer && buffer.afterPendingChanges(notify)
 }
 
 export function pieceTableBuffer(buffer: EditorTextBuffer): PieceTableEditorTextBuffer {

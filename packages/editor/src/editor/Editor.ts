@@ -94,8 +94,16 @@ import { EditorCommandRouter } from './commandRouter'
 import { EditorAnnouncer } from './announce'
 import { SelectionRangeStore } from './editing/selectionRanges'
 import { EditorDecorationStore, type EditorDecorationRange } from './view/decorationStore'
-import { EditorOperation, type EditorOperationFlush } from './operation'
+import {
+  coalescedPassChange,
+  EditorOperation,
+  EditorOperationFlushScope,
+  isTextSessionChange,
+  recordEditorOperationUpdate,
+  type EditorOperationFlush,
+} from './operation'
 import { CursorHistory, sameCursorSelections, type CursorHistoryEntry } from './cursorHistory'
+import { publishedSelectionForView } from '../document/viewSession'
 import {
   EditorDisplayProjectionRegistry,
   FULL_DISPLAY_PROJECTION_INVALIDATION,
@@ -443,7 +451,10 @@ export class Editor {
   private tabMovesFocus: boolean
   private readonly announcer: EditorAnnouncer
   private operation: EditorOperation | null = null
-  private operationFlushDepth = 0
+  private readonly operationFlush = new EditorOperationFlushScope(
+    () => (this.disposed ? null : this.getBufferSession()),
+    (change) => this.captureState(change),
+  )
   private readonly publishedBufferSnapshots = new WeakSet<TextSnapshot>()
   private readonly pendingBufferChangeOptions = new WeakMap<
     TextSnapshot,
@@ -1916,9 +1927,13 @@ export class Editor {
   }
 
   getState(): EditorState {
-    const snapshot = this.session?.getSnapshot()
+    return this.captureState()
+  }
+
+  private captureState(change?: DocumentSessionChange | null): EditorState {
+    const snapshot = change?.snapshot ?? this.session?.getSnapshot()
     const length = snapshot?.length ?? this.textSnapshot.length
-    const selection = this.session?.getSelections().selections[0]
+    const selection = (change?.selections ?? this.session?.getSelections())?.selections[0]
     const resolved = snapshot && selection ? resolveSelection(snapshot, selection) : null
     const point = snapshot ? offsetToPoint(snapshot, resolved?.headOffset ?? length) : null
 
@@ -1929,14 +1944,11 @@ export class Editor {
       languageId: this.languageId,
       syntaxStatus: this.syntaxStatus,
       initialHighlightStatus: this.syntax.initialHighlightStatus,
-      cursor: {
-        row: point?.row ?? 0,
-        column: point?.column ?? 0,
-      },
+      cursor: point ?? { row: 0, column: 0 },
       length,
-      canUndo: this.session?.canUndo() ?? false,
-      canRedo: this.session?.canRedo() ?? false,
-      isDirty: this.session?.isDirty() ?? false,
+      canUndo: change?.canUndo ?? this.session?.canUndo() ?? false,
+      canRedo: change?.canRedo ?? this.session?.canRedo() ?? false,
+      isDirty: change?.isDirty ?? this.session?.isDirty() ?? false,
     }
   }
 
@@ -3360,6 +3372,12 @@ export class Editor {
 
   private handleBufferChange(session: EditorBufferSession, event: EditorTextBufferChange): void {
     if (this.session !== session) return
+    const selections = publishedSelectionForView(event.change, session.view)
+    if (event.change.kind === 'save-checkpoint') {
+      const change = { ...event.change, selections }
+      this.withOperation((pass) => pass.record(change, 'editor.saveCheckpoint', nowMs(), {}))
+      return
+    }
     const attachment = this.transactionAttachment
     if (event.change.kind === 'reconcile') {
       this.reconcileTrackedAnchors(event)
@@ -3376,7 +3394,7 @@ export class Editor {
       const change = {
         ...event.change,
         timings: pending?.change.timings ?? event.change.timings,
-        selections: session.view.getSelections(),
+        selections,
       }
       if (isTextSessionChange(change)) this.publishedBufferSnapshots.add(change.textSnapshot)
       this.applyPublishedSessionChange(
@@ -4120,18 +4138,16 @@ export class Editor {
 
   private runDocumentReplacement<T>(run: () => T): T {
     return this.withTransactionPublication(() => {
-      if (this.operationFlushDepth > 0) return this.runInOperation(run)
+      if (this.operationFlush.active) return this.runInOperation(run)
       return run()
     })
   }
 
   private flushOperation(operation: EditorOperation): void {
     const scope = this.beginPerformanceView()
-    this.operationFlushDepth += 1
     try {
-      this.flushViewOperation(operation)
+      this.operationFlush.run(() => this.flushViewOperation(operation))
     } finally {
-      this.operationFlushDepth -= 1
       endEditorPerformanceScope(scope)
     }
   }
@@ -4150,6 +4166,16 @@ export class Editor {
   private flushViewOperation(operation: EditorOperation): void {
     const flush = operation.flush()
     if (!flush) return
+    const { contributionKind } = flush
+    const { onChange: onSessionChange } = this.sessionOptions
+    if (!contributionKind) {
+      const { change } = flush.latest
+      this.operationFlush.publish(this.captureState(change), change, (state) => {
+        onSessionChange?.(change)
+        this.options.onChange?.(state, change)
+      })
+      return
+    }
     const documentVersion = this.documentVersion
 
     // Ahead of the fan-out below, because a listener that moves the caret from
@@ -4189,15 +4215,9 @@ export class Editor {
     for (const pending of flush.changes) {
       if (!this.isCurrentSecondaryDocument(documentVersion)) return
       const recorded = pending === flush.latest ? finalChange : pending.change
+      if (recorded.kind === 'save-checkpoint') continue
       this.logSessionChange(recorded, pending.totalName)
-      // Selection and save notifications must not invalidate a parse queued by typing.
-      if (
-        recorded.kind !== 'selection' &&
-        recorded.kind !== 'synchronize' &&
-        recorded.kind !== 'none'
-      ) {
-        this.sessionChangeVersion += 1
-      }
+      if (isTextSessionChange(recorded)) this.sessionChangeVersion += 1
       this.scheduleSecondarySessionChangeWork(
         recorded,
         pending.totalName,
@@ -4206,28 +4226,24 @@ export class Editor {
       )
     }
     const passChange = coalescedPassChange(flush, finalChange)
-    const contributionChange: EditorContributionChange = flush.typing
-      ? { ...passChange, typing: true }
-      : passChange
     this.publishSyntaxDisplayDemand()
-    this.sessionOptions.onChange?.(passChange)
-    measureEditorPerformance('editor.notifyViewContributions', () =>
-      this.notifyViewContributions(
-        flush.contributionKind,
-        contributionChange,
-        flush.syncDomSelection ? ['selection'] : [],
-      ),
-    )
-    measureEditorPerformance('editor.notifyChangeWithTiming', () =>
-      this.notifyChangeWithTiming(passChange),
-    )
-    if (editorPerformanceDiagnosticsEnabled()) {
-      recordEditorPerformanceDiagnostic('editor.view.updated', () => ({
-        kind: passChange.kind,
-        editCount: passChange.edits.length,
-        timingName: flush.latest.totalName,
-      }))
-    }
+    this.operationFlush.publish(this.captureState(passChange), passChange, (state, change) => {
+      if (!change) return
+      onSessionChange?.(change)
+      const contributionChange = flush.typing ? { ...change, typing: true as const } : change
+      measureEditorPerformance('editor.notifyViewContributions', () => {
+        if (!this.isCurrentSecondaryDocument(documentVersion)) return
+        this.notifyViewContributions(
+          contributionKind,
+          contributionChange,
+          flush.syncDomSelection ? ['selection'] : [],
+        )
+      })
+      measureEditorPerformance('editor.notifyChangeWithTiming', () =>
+        this.notifyChangeWithTiming(change, state),
+      )
+    })
+    recordEditorOperationUpdate(flush, passChange)
   }
 
   /**
@@ -4507,7 +4523,7 @@ export class Editor {
   private notifyChange(change: DocumentSessionChange | null): void {
     this.publishSyntaxDisplayDemand()
     this.notifyEditorFeatureContributions(change)
-    this.options.onChange?.(this.getState(), change)
+    this.operationFlush.publish(this.captureState(change), change, this.options.onChange)
   }
 
   private notifySyntaxChange(change: DocumentSessionChange | null): void {
@@ -4516,15 +4532,15 @@ export class Editor {
     if (!this.secondaryWork.has('editor.featureContributions')) {
       this.notifyEditorFeatureContributions(change)
     }
-    this.options.onChange?.(this.getState(), change)
+    this.operationFlush.publish(this.captureState(change), change, this.options.onChange)
   }
 
-  private notifyChangeWithTiming(change: DocumentSessionChange): void {
+  private notifyChangeWithTiming(change: DocumentSessionChange, state?: EditorState): void {
     this.publishSyntaxDisplayDemand()
     const notifyStart = nowMs()
-    const state = this.getState()
     const timedChange = appendTiming(change, 'editor.notify', notifyStart)
-    this.options.onChange?.(state, timedChange)
+    if (state) return this.options.onChange?.(state, timedChange)
+    this.operationFlush.publish(this.captureState(timedChange), timedChange, this.options.onChange)
   }
 
   private refreshSyntax(
@@ -5000,34 +5016,4 @@ function preparedTransferStage(
 ): 'absent' | 'pending' | 'ready' {
   if (!transfer) return 'absent'
   return transfer.readyResult ? 'ready' : 'pending'
-}
-
-/**
- * The one change a coalesced pass reports.
- *
- * A pass shows only its net result, so its listeners get the newest snapshot and
- * selections — but they also get every edit that produced them, in order, under
- * the kind of the last change that carried edits. Reporting the final change
- * alone would tell a listener the text stood still whenever a pass happened to
- * end on a caret move.
- */
-function coalescedPassChange(
-  flush: EditorOperationFlush,
-  latest: DocumentSessionChange,
-): DocumentSessionChange {
-  const edits = flush.changes.flatMap((pending) => pending.change.edits)
-  if (edits.length === latest.edits.length) return latest
-
-  const lastEditing = flush.changes.findLast((pending) => pending.change.edits.length > 0)
-  return { ...latest, edits, kind: lastEditing?.change.kind ?? latest.kind }
-}
-
-function isTextSessionChange(change: DocumentSessionChange): boolean {
-  return (
-    change.kind === 'edit' ||
-    change.kind === 'undo' ||
-    change.kind === 'redo' ||
-    change.kind === 'checkout' ||
-    change.kind === 'reconcile'
-  )
 }

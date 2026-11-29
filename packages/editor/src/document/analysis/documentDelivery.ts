@@ -141,7 +141,7 @@ export class DocumentDelivery {
   }
 
   public accept(event: EditorTextBufferChange): DocumentRead | null {
-    if (this.disposed) return null
+    if (this.disposed || event.change.kind === 'save-checkpoint') return null
     this.head = this.issue(event.syncPointAfter, event.change.textSnapshot)
     return this.head
   }
