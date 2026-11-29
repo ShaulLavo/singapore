@@ -61,7 +61,8 @@ function restoreOriginalStyle(
 
   // A restrictive CSP can reject the attribute write while allowing CSSOM writes.
   for (const name of styleProperties(element.style)) element.style.removeProperty(name)
-  for (const declaration of declarations(originalActive, probe))
+  const restore = rawWasActive ? original : originalActive
+  for (const declaration of declarations(restore, probe))
     applyDeclaration(element.style, declaration, probe)
   if (!rawWasActive) element.setAttribute('style', original)
 }

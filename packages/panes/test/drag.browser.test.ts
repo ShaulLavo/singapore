@@ -163,14 +163,9 @@ it('preserves the other sides of a shorthand when one longhand changes during a 
 })
 
 it('restores inline CSSOM styles under a policy that blocks style attributes', async () => {
-  const frame = document.createElement('iframe')
-  cleanups.push(() => frame.remove())
-  await new Promise<void>((resolve) => {
-    frame.addEventListener('load', () => resolve(), { once: true })
-    frame.srcdoc = '<meta http-equiv="Content-Security-Policy" content="style-src \'none\'">'
-    document.body.append(frame)
-  })
+  const frame = await emptyFrame()
   const doc = frame.contentDocument!
+  blockStyleAttributes(doc)
   const host = doc.body.appendChild(doc.createElement('div'))
   const left = host.appendChild(doc.createElement('section'))
   const right = host.appendChild(doc.createElement('section'))
@@ -201,6 +196,28 @@ it('restores inline CSSOM styles under a policy that blocks style attributes', a
   expect(left.style.getPropertyPriority('flex-grow')).toBe('important')
 })
 
+it('restores an active shorthand with a longhand override after a CSP change', async () => {
+  const frame = await emptyFrame()
+  const doc = frame.contentDocument!
+  const host = doc.body.appendChild(doc.createElement('div'))
+  const left = host.appendChild(doc.createElement('section'))
+  const right = host.appendChild(doc.createElement('section'))
+  right.setAttribute('style', '--f: 2 3 20px; flex: var(--f); flex-basis: 40px;')
+  blockStyleAttributes(doc)
+  const frameWindow = frame.contentWindow!
+  expect(frameWindow.getComputedStyle(right).flex).toBe('2 3 40px')
+  const group = new ResizablePaneGroup(host, {
+    panes: [
+      { id: 'left', element: left },
+      { id: 'right', element: right },
+    ],
+  })
+  cleanups.push(() => group.dispose())
+  expect(frameWindow.getComputedStyle(right).flexGrow).toBe('50')
+  group.dispose()
+  expect(frameWindow.getComputedStyle(right).flex).toBe('2 3 40px')
+})
+
 it('preserves caller updates to a custom property with an escaped colon', () => {
   const { right, mount } = fixture()
   right.style.setProperty('--a:b', 'old')
@@ -209,6 +226,24 @@ it('preserves caller updates to a custom property with an escaped colon', () => 
   group.dispose()
   expect(right.style.getPropertyValue('--a:b')).toBe('new')
 })
+
+async function emptyFrame(): Promise<HTMLIFrameElement> {
+  const frame = document.createElement('iframe')
+  cleanups.push(() => frame.remove())
+  await new Promise<void>((resolve) => {
+    frame.addEventListener('load', () => resolve(), { once: true })
+    frame.srcdoc = '<!doctype html>'
+    document.body.append(frame)
+  })
+  return frame
+}
+
+function blockStyleAttributes(doc: Document): void {
+  const policy = doc.createElement('meta')
+  policy.httpEquiv = 'Content-Security-Policy'
+  policy.content = "style-src 'none'"
+  doc.head.append(policy)
+}
 
 function fixture() {
   const root = document.createElement('div')
