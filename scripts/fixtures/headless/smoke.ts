@@ -22,6 +22,7 @@ import { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/intern
 import { Host, Participant, TextbufferEngine } from '@singapore-editor/collab'
 import './collaboration.ts'
 import './diff.ts'
+import './lsp.ts'
 
 type AssertNever<T extends never> = T
 export type UnexpectedAmbientGlobals = AssertNever<
