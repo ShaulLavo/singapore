@@ -99,9 +99,11 @@ import {
   EditorOperation,
   EditorOperationFlushScope,
   isTextSessionChange,
+  recordEditorOperationUpdate,
   type EditorOperationFlush,
 } from './operation'
 import { CursorHistory, sameCursorSelections, type CursorHistoryEntry } from './cursorHistory'
+import { saveCheckpointChangeForView } from '../document/viewSession'
 import {
   EditorDisplayProjectionRegistry,
   FULL_DISPLAY_PROJECTION_INVALIDATION,
@@ -1927,9 +1929,13 @@ export class Editor {
   }
 
   getState(): EditorState {
-    const snapshot = this.session?.getSnapshot()
+    return this.captureState()
+  }
+
+  private captureState(change?: DocumentSessionChange | null): EditorState {
+    const snapshot = change?.snapshot ?? this.session?.getSnapshot()
     const length = snapshot?.length ?? this.textSnapshot.length
-    const selection = this.session?.getSelections().selections[0]
+    const selection = (change?.selections ?? this.session?.getSelections())?.selections[0]
     const resolved = snapshot && selection ? resolveSelection(snapshot, selection) : null
     const point = snapshot ? offsetToPoint(snapshot, resolved?.headOffset ?? length) : null
 
@@ -1945,9 +1951,9 @@ export class Editor {
         column: point?.column ?? 0,
       },
       length,
-      canUndo: this.session?.canUndo() ?? false,
-      canRedo: this.session?.canRedo() ?? false,
-      isDirty: this.session?.isDirty() ?? false,
+      canUndo: change?.canUndo ?? this.session?.canUndo() ?? false,
+      canRedo: change?.canRedo ?? this.session?.canRedo() ?? false,
+      isDirty: change?.isDirty ?? this.session?.isDirty() ?? false,
     }
   }
 
@@ -3372,7 +3378,7 @@ export class Editor {
   private handleBufferChange(session: EditorBufferSession, event: EditorTextBufferChange): void {
     if (this.session !== session) return
     if (event.change.kind === 'save-checkpoint') {
-      const change = { ...event.change, selections: session.view.getSelections() }
+      const change = saveCheckpointChangeForView(event.change, session.view)
       this.withOperation((pass) => pass.record(change, 'editor.saveCheckpoint', nowMs(), {}))
       return
     }
@@ -4168,7 +4174,7 @@ export class Editor {
     const { onChange: onSessionChange } = this.sessionOptions
     if (!contributionKind) {
       const { change } = flush.latest
-      this.operationFlush.publish(this.getState(), change, (state) => {
+      this.operationFlush.publish(this.captureState(change), change, (state) => {
         onSessionChange?.(change)
         this.options.onChange?.(state, change)
       })
@@ -4228,7 +4234,7 @@ export class Editor {
       ? { ...passChange, typing: true }
       : passChange
     this.publishSyntaxDisplayDemand()
-    this.operationFlush.publish(this.getState(), passChange, (state) => {
+    this.operationFlush.publish(this.captureState(passChange), passChange, (state) => {
       onSessionChange?.(passChange)
       measureEditorPerformance('editor.notifyViewContributions', () => {
         if (!this.isCurrentSecondaryDocument(documentVersion)) return
@@ -4242,13 +4248,7 @@ export class Editor {
         this.notifyChangeWithTiming(passChange, state),
       )
     })
-    if (editorPerformanceDiagnosticsEnabled()) {
-      recordEditorPerformanceDiagnostic('editor.view.updated', () => ({
-        kind: passChange.kind,
-        editCount: passChange.edits.length,
-        timingName: flush.latest.totalName,
-      }))
-    }
+    recordEditorOperationUpdate(flush, passChange)
   }
 
   /**
@@ -4528,7 +4528,7 @@ export class Editor {
   private notifyChange(change: DocumentSessionChange | null): void {
     this.publishSyntaxDisplayDemand()
     this.notifyEditorFeatureContributions(change)
-    this.operationFlush.publish(this.getState(), change, this.options.onChange)
+    this.operationFlush.publish(this.captureState(change), change, this.options.onChange)
   }
 
   private notifySyntaxChange(change: DocumentSessionChange | null): void {
@@ -4537,7 +4537,7 @@ export class Editor {
     if (!this.secondaryWork.has('editor.featureContributions')) {
       this.notifyEditorFeatureContributions(change)
     }
-    this.operationFlush.publish(this.getState(), change, this.options.onChange)
+    this.operationFlush.publish(this.captureState(change), change, this.options.onChange)
   }
 
   private notifyChangeWithTiming(change: DocumentSessionChange, state?: EditorState): void {
@@ -4545,7 +4545,7 @@ export class Editor {
     const notifyStart = nowMs()
     const timedChange = appendTiming(change, 'editor.notify', notifyStart)
     if (state) return this.options.onChange?.(state, timedChange)
-    this.operationFlush.publish(this.getState(), timedChange, this.options.onChange)
+    this.operationFlush.publish(this.captureState(timedChange), timedChange, this.options.onChange)
   }
 
   private refreshSyntax(

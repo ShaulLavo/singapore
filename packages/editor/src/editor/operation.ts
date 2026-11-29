@@ -6,6 +6,10 @@ import type { EditorViewContributionUpdateKind } from '../plugins'
 import type { TextSnapshot } from '../document/model/documentTextSnapshot'
 import { viewContributionKindForChange, type SessionChangeOptions } from './editorUtils'
 import type { EditorChangeHandler, EditorState } from './types'
+import {
+  editorPerformanceDiagnosticsEnabled,
+  recordEditorPerformanceDiagnostic,
+} from '../runtime/performanceDiagnostics'
 
 type EditorOperationChange = {
   readonly change: DocumentSessionChange
@@ -138,9 +142,7 @@ export class EditorOperationFlushScope {
     notify: EditorChangeHandler | undefined,
   ): void {
     if (!notify) return
-    const observed =
-      change && state.isDirty !== change.isDirty ? { ...state, isDirty: change.isDirty } : state
-    this.notifications.push(() => notify(observed, change))
+    this.notifications.push(() => notify(state, change))
     if (this.notifying) return
     this.notifying = true
     try {
@@ -162,6 +164,18 @@ export class EditorOperationFlushScope {
     }
     if (failure) throw failure.error
   }
+}
+
+export function recordEditorOperationUpdate(
+  flush: EditorOperationFlush,
+  change: DocumentSessionChange,
+): void {
+  if (!editorPerformanceDiagnosticsEnabled()) return
+  recordEditorPerformanceDiagnostic('editor.view.updated', () => ({
+    kind: change.kind,
+    editCount: change.edits.length,
+    timingName: flush.latest.totalName,
+  }))
 }
 
 /** Report the final state and all the edits that produced it. */

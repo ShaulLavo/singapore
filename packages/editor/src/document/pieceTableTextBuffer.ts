@@ -126,6 +126,7 @@ import {
 } from './transactionReceipts'
 import {
   captureReconciledViewSelections,
+  captureCheckpointViews,
   createInitialSelectionSet,
   createNormalizedSelectionSetForSnapshot,
   mapViewSelections,
@@ -827,7 +828,9 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     const snapshot =
       checkpoint === undefined ? this.history.current : this.saveState.resolve(checkpoint)
     if (!this.setCleanSnapshot(snapshot)) return
-    this.publish({ createChange: () => this.createChange('save-checkpoint', []) })
+    this.publish({
+      createChange: () => captureCheckpointViews(this, this.createChange('save-checkpoint', [])),
+    })
   }
 
   protected setCleanSnapshot(snapshot: PieceTableSnapshot): boolean {

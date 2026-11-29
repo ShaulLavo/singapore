@@ -30,6 +30,10 @@ import { appendTiming, createDocumentSessionChange, nowMs } from './sessionChang
 
 const bufferViews = new WeakMap<EditorTextBuffer, Set<WeakRef<EditorViewSession>>>()
 const registeredBufferViews = new WeakSet<EditorViewSession>()
+const checkpointViews = new WeakMap<
+  DocumentSessionChange,
+  WeakMap<EditorViewSession, SelectionSet<PieceTableAnchor>>
+>()
 
 function registerBufferView(buffer: EditorTextBuffer, view: EditorViewSession): void {
   if (registeredBufferViews.has(view)) return
@@ -344,14 +348,10 @@ export function captureReconciledViewSelections(
   after: PieceTableSnapshot,
   edits: readonly TextEdit[],
 ): { readonly view: EditorViewSession; readonly selections: SelectionSet<PieceTableAnchor> }[] {
-  return Array.from(bufferViews.get(buffer) ?? []).flatMap((reference) => {
-    const view = reference.deref()
-    if (!view) {
-      bufferViews.get(buffer)?.delete(reference)
-      return []
-    }
-    return [{ view, selections: reconcileSelections(before, after, view.getSelections(), edits) }]
-  })
+  return Array.from(liveBufferViews(buffer), (view) => ({
+    view,
+    selections: reconcileSelections(before, after, view.getSelections(), edits),
+  }))
 }
 
 export function mapViewSelections(
@@ -360,13 +360,36 @@ export function mapViewSelections(
   after: PieceTableSnapshot,
   edits: readonly TextEdit[],
 ): void {
-  for (const reference of bufferViews.get(buffer) ?? []) {
-    const view = reference.deref()
-    if (!view) {
-      bufferViews.get(buffer)?.delete(reference)
-      continue
-    }
+  for (const view of liveBufferViews(buffer)) {
     view.acceptBufferSelections(reconcileSelections(before, after, view.getSelections(), edits))
+  }
+}
+
+export function captureCheckpointViews(
+  buffer: EditorTextBuffer,
+  change: DocumentSessionChange,
+): DocumentSessionChange {
+  const selections = new WeakMap<EditorViewSession, SelectionSet<PieceTableAnchor>>()
+  for (const view of liveBufferViews(buffer)) selections.set(view, view.getSelections())
+  checkpointViews.set(change, selections)
+  return change
+}
+
+export function saveCheckpointChangeForView(
+  change: DocumentSessionChange,
+  view: EditorViewSession,
+): DocumentSessionChange {
+  const selections = checkpointViews.get(change)?.get(view) ?? view.getSelections()
+  return { ...change, selections }
+}
+
+function* liveBufferViews(buffer: EditorTextBuffer): Generator<EditorViewSession> {
+  const views = bufferViews.get(buffer)
+  if (!views) return
+  for (const reference of views) {
+    const view = reference.deref()
+    if (view) yield view
+    else views.delete(reference)
   }
 }
 

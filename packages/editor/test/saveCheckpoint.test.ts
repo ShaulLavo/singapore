@@ -216,36 +216,44 @@ it('delivers an edit before a checkpoint marked by the session change callback',
   expect(editor.getState().isDirty).toBe(false)
 })
 
-it('delivers a later reentrant edit after the checkpoint to both callbacks', () => {
-  const onChange = vi.fn<EditorChangeHandler>()
-  const editor = mountEditor(onChange)
-  const session = createDocumentSession('a')
-  const sessionChange = vi.fn((change: DocumentSessionChange) => {
-    if (change.kind !== 'edit' || change.textSnapshot.materializeFullText() !== 'ab') return
-    session.markClean(session.captureSaveCheckpoint())
-    editor.edit({ from: 2, to: 2, text: 'c' })
-  })
-  const observe = (change: DocumentSessionChange | null) => [
-    change?.kind,
-    change?.textSnapshot.materializeFullText(),
-    change?.isDirty,
-  ]
-  editor.attachSession(session, { onChange: sessionChange })
-  onChange.mockClear()
+it.each(['editor', 'session'] as const)(
+  'delivers checkpoint state after an edit from %s',
+  (entry) => {
+    const onChange = vi.fn<EditorChangeHandler>()
+    const editor = mountEditor(onChange)
+    const session = createDocumentSession('a')
+    const sessionChange = vi.fn((change: DocumentSessionChange) => {
+      if (change.kind !== 'edit' || change.textSnapshot.materializeFullText() !== 'ab') return
+      session.setSelection(0)
+      session.markClean(session.captureSaveCheckpoint())
+      session.setSelection(1)
+      editor.edit({ from: 2, to: 2, text: 'c' })
+    })
+    const observe = (change: DocumentSessionChange | null) => [
+      change?.kind,
+      change?.textSnapshot.materializeFullText(),
+      change?.isDirty,
+    ]
+    editor.attachSession(session, { onChange: sessionChange })
+    onChange.mockClear()
 
-  editor.edit({ from: 1, to: 1, text: 'b' })
+    const edit = { from: 1, to: 1, text: 'b' }
+    if (entry === 'editor') editor.edit(edit)
+    else session.applyEdits([edit])
 
-  const expected = [
-    ['edit', 'ab', true],
-    ['save-checkpoint', 'ab', false],
-    ['edit', 'abc', true],
-  ]
-  expect(sessionChange.mock.calls.map(([change]) => observe(change))).toEqual(expected)
-  expect(onChange.mock.calls.map(([, change]) => observe(change))).toEqual(expected)
-  expect(onChange.mock.calls.map(([state]) => [state.length, state.isDirty])).toEqual([
-    [2, true],
-    [2, false],
-    [3, true],
-  ])
-  expect(editor.getState().isDirty).toBe(true)
-})
+    const expected = [
+      ['edit', 'ab', true],
+      ['save-checkpoint', 'ab', false],
+      ['edit', 'abc', true],
+    ]
+    expect(sessionChange.mock.calls.map(([change]) => observe(change))).toEqual(expected)
+    expect(onChange.mock.calls.map(([, change]) => observe(change))).toEqual(expected)
+    expect(onChange.mock.calls.map(([state]) => [state.length, state.isDirty])).toEqual([
+      [2, true],
+      [2, false],
+      [3, true],
+    ])
+    expect(onChange.mock.calls[1]?.[0].cursor).toEqual({ row: 0, column: 0 })
+    expect(editor.getState().isDirty).toBe(true)
+  },
+)
