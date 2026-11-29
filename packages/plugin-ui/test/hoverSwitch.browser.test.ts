@@ -1,11 +1,14 @@
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor, createEditorHighlighterOperation } from '@singapore-editor/core/editor'
+import { EDITOR_SNIPPET_TOKENS_FEATURE } from '@singapore-editor/core/extensions'
 import type { EditorPlugin, EditorViewContributionContext } from '@singapore-editor/core/extensions'
+import { EditorTokenStore } from '@singapore-editor/core/syntax'
 import { afterEach, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 
 import type { HoverPart, HoverRequest } from '../src/hoverParticipant'
 import { EDITOR_HOVER_PARTICIPANT } from '../src/hoverToken'
 import { HOVER_REQUEST_DEBOUNCE_MS, TOOLTIP_HIDE_DELAY_MS } from '../src/tooltip'
+import { deferred } from './deferred'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -33,6 +36,56 @@ afterEach(() => {
   dispose = () => undefined
   document.body.replaceChildren()
 })
+
+it('recolors the open hover after a theme change or a replacement snippet provider', async () => {
+  const harness = await mountEditor('const alphaToken = 1')
+  const editor = harness.editor
+  const snippets = editor.getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)
+  expect(snippets).not.toBeNull()
+  if (!snippets) return
+
+  const old = deferred<string>()
+  const answers = vi.fn<() => Promise<string>>().mockReturnValueOnce(old.promise)
+  answers.mockResolvedValue('blue')
+  const first = snippets.addSource({ highlighter: colorProvider(answers) })
+  const anchor = harness.tokenRect('alphaToken')
+  await commands.movePointer(centerX(anchor), centerY(anchor))
+  await waitForHoverText('token:alphaToken')
+  expect(answers).toHaveBeenCalledOnce()
+
+  editor.setTheme({ type: 'light' })
+  await expect.poll(hoverCodeColor).toBe('blue')
+  old.resolve('red')
+  const replacement = snippets.addSource({ highlighter: colorProvider(async () => 'green') })
+  first.dispose()
+  await expect.poll(hoverCodeColor).toBe('green')
+  replacement.dispose()
+  await expect.poll(hoverCodeColor).toBeNull()
+
+  harness.setPlugins([
+    { activate: (context) => context.registerHighlighter(colorProvider(async () => 'purple')) },
+  ])
+  await expect.poll(hoverCodeColor).toBe('purple')
+  harness.setPlugins([])
+  await expect.poll(hoverCodeColor).toBeNull()
+})
+
+function colorProvider(color: () => Promise<string>) {
+  return {
+    operation: createEditorHighlighterOperation(() => ({
+      dispose() {},
+      analyze: async () => ({
+        tokens: EditorTokenStore.fromTokens([
+          { start: 0, end: 2, style: { color: await color() } },
+        ]),
+      }),
+    })),
+  }
+}
+
+function hoverCodeColor(): string | null {
+  return hoverDialog().querySelector<HTMLElement>('pre code span')?.style.color ?? null
+}
 
 it('opens Token B hover when moving horizontally from Token A underneath a wide tooltip', async () => {
   const harness = await mountEditor()
@@ -464,6 +517,9 @@ async function mountEditor(
   }
 
   return {
+    editor,
+    setPlugins: (plugins: readonly EditorPlugin[]) =>
+      editor.setPlugins([testPlugin].concat(plugins)),
     computeCount: () => computeCount,
     tokenRect,
     rowBounds,

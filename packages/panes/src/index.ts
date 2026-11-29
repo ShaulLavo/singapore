@@ -5,6 +5,7 @@ import {
   type HostedFocusNode,
   type Binding,
 } from '@shaulavo/hotkeys'
+import { borrowElement, borrowPlacement } from './borrowedElement'
 import './style.css'
 
 export type ResizablePaneOrientation = 'horizontal' | 'vertical'
@@ -77,7 +78,7 @@ type DragState = {
   changed: boolean
 }
 
-type LayoutApplyMode = 'silent' | 'change' | 'changed' | 'both'
+type LayoutApplyMode = 'change' | 'both'
 
 export const paneHandlePack = [
   { keys: 'F6', command: 'panes.focusNextHandle', context: 'PaneHandle && !DisabledPane' },
@@ -123,14 +124,18 @@ export class ResizablePaneGroup {
   private readonly disabled: boolean
   private readonly panes: readonly NormalizedPane[]
   private readonly handles: MountedHandle[] = []
+  private readonly restoreDom: (() => void)[] = []
   private readonly hotkeys: HostedBrowserDispatcher
   private readonly hotkeysParent?: HostedFocusNode
   private readonly ownedHotkeys: BrowserDispatcher | null = null
   private readonly onDocumentPointerMove = (event: PointerEvent): void => {
     this.handleDocumentPointerMove(event)
   }
-  private readonly onDocumentPointerUp = (event: PointerEvent): void => {
-    this.handleDocumentPointerUp(event)
+  private readonly onDragEnd = (event: PointerEvent): void => {
+    const drag = this.dragState
+    if (!drag || !matchesPointer(drag, event)) return
+    if (event.type === 'lostpointercapture' && !ownsLostCapture(drag, event, this.document)) return
+    this.finishDrag(true)
   }
   private readonly onLayoutChange?: (layout: ResizablePaneLayout) => void
   private readonly onLayoutChanged?: (layout: ResizablePaneLayout) => void
@@ -140,6 +145,7 @@ export class ResizablePaneGroup {
 
   public constructor(container: HTMLElement, options: ResizablePaneGroupOptions) {
     this.container = container
+    this.panes = normalizePanes(options.panes)
     this.hotkeys =
       options.hotkeys ??
       (this.ownedHotkeys = createBrowserDispatcher({ root: container, keymap: paneHandlePack }))
@@ -151,12 +157,17 @@ export class ResizablePaneGroup {
     this.disabled = options.disabled === true
     this.onLayoutChange = options.onLayoutChange
     this.onLayoutChanged = options.onLayoutChanged
-    this.panes = normalizePanes(options.panes)
     this.layout = createInitialLayout(this.panes, options.defaultLayout)
 
-    mountContainer(this.container, this.groupId, this.orientation)
-    this.mountPanesAndHandles(options.createHandle)
-    this.applyLayout(this.layout, 'silent')
+    this.restoreDom.push(borrowContainer(container))
+    try {
+      mountContainer(container, this.groupId, this.orientation)
+      this.mountPanesAndHandles(options.createHandle)
+      this.updateHandles()
+    } catch (error) {
+      this.dispose()
+      throw error
+    }
   }
 
   public getLayout(): ResizablePaneLayout {
@@ -175,17 +186,19 @@ export class ResizablePaneGroup {
     if (this.disposed) return
 
     this.disposed = true
-    this.uninstallDocumentDragListeners()
+    this.finishDrag(false)
     for (const handle of this.handles) disposeHandle(handle)
     this.handles.length = 0
     this.ownedHotkeys?.dispose()
-    for (const pane of this.panes) unmountPane(pane)
-    unmountContainer(this.container)
+    for (const restore of this.restoreDom.reverse()) restore()
+    this.restoreDom.length = 0
   }
 
   private mountPanesAndHandles(createHandle: ResizablePaneHandleFactory | undefined): void {
     for (const [index, pane] of this.panes.entries()) {
+      this.restoreDom.push(borrowPlacement(pane.element), borrowPane(pane.element))
       mountPane(this.container, pane, this.groupId, index)
+      applyPaneLayout(pane, this.layout[pane.id] ?? 0)
       if (index === 0) continue
       this.mountHandle(index - 1, createHandle)
     }
@@ -207,6 +220,7 @@ export class ResizablePaneGroup {
         afterPaneId: afterPane.id,
         orientation: this.orientation,
       }) ?? createDefaultHandle(this.document)
+    this.restoreDom.push(borrowPlacement(element), borrowHandle(element))
     const handle = this.createMountedHandle(element, handleId, index)
     this.handles.push(handle)
     configureHandle(handle, this.separatorOrientation(), this.disabled)
@@ -224,7 +238,8 @@ export class ResizablePaneGroup {
       },
       onPointerDown: (event) => this.handlePointerDown(handle, event),
       onPointerEnter: () => setHandleState(handle, 'hover'),
-      onPointerLeave: () => setHandleState(handle, 'inactive'),
+      onPointerLeave: () =>
+        setHandleState(handle, element.matches(':focus') ? 'focus' : 'inactive'),
       onBlur: () => setHandleState(handle, 'inactive'),
       onFocus: () => setHandleState(handle, 'focus'),
     }
@@ -250,13 +265,15 @@ export class ResizablePaneGroup {
   }
 
   private handlePointerDown(handle: MountedHandle, event: PointerEvent): void {
-    if (!this.canStartInteraction(event)) return
+    if (this.dragState || !this.canStartInteraction(event)) return
 
     const groupSize = this.groupSize()
     if (groupSize <= 0) return
 
     event.preventDefault()
     handle.element.focus({ preventScroll: true })
+    if (this.disposed || this.dragState) return
+    capturePointer(handle.element, event)
     setHandleState(handle, 'dragging')
     this.dragState = {
       handle,
@@ -267,8 +284,7 @@ export class ResizablePaneGroup {
       groupSize,
       changed: false,
     }
-    capturePointer(handle.element, event)
-    this.installDocumentDragListeners()
+    this.installDragListeners(handle.element)
   }
 
   private handleDocumentPointerMove(event: PointerEvent): void {
@@ -282,16 +298,16 @@ export class ResizablePaneGroup {
     drag.changed ||= changed
   }
 
-  private handleDocumentPointerUp(event: PointerEvent): void {
+  private finishDrag(commit: boolean): void {
     const drag = this.dragState
     if (!drag) return
-    if (!matchesPointer(drag, event)) return
 
     this.dragState = null
-    this.uninstallDocumentDragListeners()
-    releasePointer(drag.handle.element, event)
-    setHandleState(drag.handle, 'focus')
-    if (drag.changed) this.onLayoutChanged?.(this.getLayout())
+    const element = drag.handle.element
+    this.uninstallDragListeners(element)
+    releasePointer(element, drag.pointerId)
+    element.dataset.editorPaneHandleState = element.matches(':focus') ? 'focus' : 'inactive'
+    if (commit && drag.changed) this.onLayoutChanged?.(this.getLayout())
   }
 
   private resizeHandle(handle: MountedHandle, delta: number): boolean {
@@ -379,15 +395,30 @@ export class ResizablePaneGroup {
     return 'horizontal'
   }
 
-  private installDocumentDragListeners(): void {
+  private installDragListeners(handle: HTMLElement): void {
     this.document.addEventListener('pointermove', this.onDocumentPointerMove)
-    this.document.addEventListener('pointerup', this.onDocumentPointerUp, true)
+    this.document.addEventListener('pointerup', this.onDragEnd, true)
+    this.document.addEventListener('pointercancel', this.onDragEnd, true)
+    this.document.addEventListener('lostpointercapture', this.onDragEnd)
+    handle.addEventListener('lostpointercapture', this.onDragEnd)
   }
 
-  private uninstallDocumentDragListeners(): void {
+  private uninstallDragListeners(handle: HTMLElement): void {
     this.document.removeEventListener('pointermove', this.onDocumentPointerMove)
-    this.document.removeEventListener('pointerup', this.onDocumentPointerUp, true)
+    this.document.removeEventListener('pointerup', this.onDragEnd, true)
+    this.document.removeEventListener('pointercancel', this.onDragEnd, true)
+    this.document.removeEventListener('lostpointercapture', this.onDragEnd)
+    handle.removeEventListener('lostpointercapture', this.onDragEnd)
   }
+}
+
+function borrowContainer(element: HTMLElement): () => void {
+  return borrowElement(
+    element,
+    'editor-resizable-pane-group',
+    ['data-editor-pane-group', 'data-editor-pane-orientation'],
+    ['display', 'flex-direction', 'flex-wrap', 'overflow-x', 'overflow-y', 'touch-action'],
+  )
 }
 
 function mountContainer(
@@ -405,10 +436,13 @@ function mountContainer(
   container.style.touchAction = orientation === 'horizontal' ? 'pan-y' : 'pan-x'
 }
 
-function unmountContainer(container: HTMLElement): void {
-  container.classList.remove('editor-resizable-pane-group')
-  delete container.dataset.editorPaneGroup
-  delete container.dataset.editorPaneOrientation
+function borrowPane(element: HTMLElement): () => void {
+  return borrowElement(
+    element,
+    'editor-resizable-pane',
+    ['id', 'data-editor-pane', 'data-editor-pane-index', 'data-disabled'],
+    ['min-height', 'min-width', 'flex-grow', 'flex-shrink', 'flex-basis'],
+  )
 }
 
 function mountPane(
@@ -427,13 +461,6 @@ function mountPane(
   container.appendChild(pane.element)
 }
 
-function unmountPane(pane: NormalizedPane): void {
-  pane.element.classList.remove('editor-resizable-pane')
-  delete pane.element.dataset.editorPane
-  delete pane.element.dataset.editorPaneIndex
-  delete pane.element.dataset.disabled
-}
-
 function applyPaneLayout(pane: NormalizedPane, size: number): void {
   pane.element.style.flexGrow = formatFlexNumber(size)
   pane.element.style.flexShrink = '1'
@@ -441,9 +468,28 @@ function applyPaneLayout(pane: NormalizedPane, size: number): void {
 }
 
 function createDefaultHandle(document: Document): HTMLElement {
-  const handle = document.createElement('div')
-  handle.className = 'editor-resizable-pane-handle'
-  return handle
+  return document.createElement('div')
+}
+
+function borrowHandle(element: HTMLElement): () => void {
+  return borrowElement(
+    element,
+    'editor-resizable-pane-handle',
+    [
+      'id',
+      'data-editor-pane-handle',
+      'data-editor-pane-handle-state',
+      'aria-disabled',
+      'aria-orientation',
+      'aria-controls',
+      'aria-valuemin',
+      'aria-valuemax',
+      'aria-valuenow',
+      'role',
+      'tabindex',
+    ],
+    ['flex-grow', 'flex-shrink', 'touch-action', 'width', 'height', 'cursor'],
+  )
 }
 
 function configureHandle(
@@ -486,11 +532,10 @@ function disposeHandle(handle: MountedHandle): void {
   handle.element.removeEventListener('pointerleave', handle.onPointerLeave)
   handle.element.removeEventListener('blur', handle.onBlur)
   handle.element.removeEventListener('focus', handle.onFocus)
-  handle.element.remove()
 }
 
 function setHandleState(handle: MountedHandle, state: string): void {
-  if (handle.element.dataset.editorPaneHandleState === 'dragging' && state === 'inactive') return
+  if (handle.element.dataset.editorPaneHandleState === 'dragging') return
   handle.element.dataset.editorPaneHandleState = state
 }
 
@@ -785,9 +830,8 @@ function notifyLayoutChange(
   onLayoutChange: ((layout: ResizablePaneLayout) => void) | undefined,
   onLayoutChanged: ((layout: ResizablePaneLayout) => void) | undefined,
 ): void {
-  if (mode === 'silent') return
-  if (mode === 'change' || mode === 'both') onLayoutChange?.({ ...layout })
-  if (mode === 'changed' || mode === 'both') onLayoutChanged?.({ ...layout })
+  onLayoutChange?.({ ...layout })
+  if (mode === 'both') onLayoutChanged?.({ ...layout })
 }
 
 function layoutsEqual(a: ResizablePaneLayout, b: ResizablePaneLayout): boolean {
@@ -857,12 +901,17 @@ function matchesPointer(drag: DragState, event: PointerEvent): boolean {
   return event.pointerId === drag.pointerId
 }
 
+function ownsLostCapture(drag: DragState, event: PointerEvent, document: Document): boolean {
+  const handle = drag.handle.element
+  return event.currentTarget === handle || (event.target === document && !handle.isConnected)
+}
+
 function capturePointer(element: HTMLElement, event: PointerEvent): void {
   if (typeof event.pointerId !== 'number') return
   element.setPointerCapture?.(event.pointerId)
 }
 
-function releasePointer(element: HTMLElement, event: PointerEvent): void {
-  if (typeof event.pointerId !== 'number') return
-  element.releasePointerCapture?.(event.pointerId)
+function releasePointer(element: HTMLElement, pointerId: number | null): void {
+  if (pointerId === null || !element.hasPointerCapture?.(pointerId)) return
+  element.releasePointerCapture(pointerId)
 }

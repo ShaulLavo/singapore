@@ -1,5 +1,5 @@
 import { createEditorCapabilityToken, type EditorPluginHost } from '../../plugins'
-import { type EditorDisposable } from '../../runtime/disposables'
+import type { EditorDisposable } from '../../runtime/disposables'
 import type { EditorHighlighterProvider } from '../../syntax/highlighter'
 import { createSnippetDocument } from '../../document/model/snippetDocument'
 import type { EditorSyntaxLanguageId, EditorSyntaxProvider } from '../../syntax/session'
@@ -14,6 +14,8 @@ export const EDITOR_SNIPPET_TOKENS_FEATURE_ID = 'editor.snippetTokens'
  */
 export type EditorSnippetTokensFeature = {
   tokenize(text: string, languageId: EditorSyntaxLanguageId): Promise<readonly EditorToken[]>
+  /** Fires when the providers available for snippets change. */
+  onDidChangeProviders(listener: () => void): EditorDisposable
   /**
    * Lends providers the editor itself was never given. A diff paints from a backend of its own,
    * because handing the editor a language would parse the interleaved buffer; its hovers still
@@ -36,11 +38,34 @@ export function createSnippetTokensFeature(
   pluginHost: EditorPluginHost,
 ): EditorSnippetTokensFeature {
   const sources: EditorSnippetTokenSource[] = []
+  const listeners = new Set<() => void>()
+  const notify = (): void => {
+    for (const listener of listeners) listener()
+  }
   return {
     tokenize: (text, languageId) => tokenizeSnippet(pluginHost, sources, text, languageId),
+    onDidChangeProviders: (listener) => {
+      listeners.add(listener)
+      const registration = pluginHost.onDidChangeHighlightProviders(listener)
+      return {
+        dispose: () => {
+          listeners.delete(listener)
+          registration.dispose()
+        },
+      }
+    },
     addSource: (source) => {
-      sources.push(source)
-      return { dispose: () => void sources.splice(sources.indexOf(source) >>> 0, 1) }
+      const registered = { ...source }
+      sources.push(registered)
+      notify()
+      return {
+        dispose: () => {
+          const index = sources.indexOf(registered)
+          if (index < 0) return
+          sources.splice(index, 1)
+          notify()
+        },
+      }
     },
   }
 }

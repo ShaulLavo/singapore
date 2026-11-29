@@ -15,6 +15,19 @@ owning disposal, and defining what happens after a worker failure.
 
 There is no separate document worker owner. The main-thread document engine is the document truth ([ADR 003](../adr/003-document-on-main-thread.md)).
 
+## Spellcheck worker
+
+`SpellcheckService` starts one dictionary worker on demand and shares it across views that use the
+service. The service keeps accepted words and sends them to a replacement worker before replaying
+pending checks and suggestions.
+
+A crash, message transport failure, or expired request deadline retires the worker. The service
+starts one replacement for all pending requests. Each request gets at most one replay and each
+attempt has its own deadline. After two consecutive failed workers, requests fail for five seconds.
+The next request after that cooldown can start a fresh worker. A successful reply resets the failure
+count. If the worker reports that its dictionary could not load, the service records the failure and
+editors clear their spelling marks. To use a repaired dictionary, create a new service.
+
 ## Explicit Worker Owners
 
 There are no package-level worker helpers. Callers own worker lifetimes explicitly. The helpers in the table do not exist.

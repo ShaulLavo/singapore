@@ -187,6 +187,7 @@ export const scheduledStress = [
 ]
 
 export const fileRestrictions = [
+  { directory: 'packages/panes', engine: 'chromium', pattern: 'test/**/*.browser.test.ts' },
   {
     directory: 'packages/typescript-lsp',
     engine: 'chromium',

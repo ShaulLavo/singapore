@@ -12,3 +12,4 @@ export type SpellcheckWorkerResponse =
   | { readonly type: 'check'; readonly id: number; readonly misspelled: readonly string[] }
   | { readonly type: 'suggest'; readonly id: number; readonly suggestions: readonly string[] }
   | { readonly type: 'error'; readonly id: number | null; readonly message: string }
+  | { readonly type: 'dictionary-error'; readonly message: string }

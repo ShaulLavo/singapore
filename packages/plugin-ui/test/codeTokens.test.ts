@@ -1,14 +1,15 @@
 import type { EditorToken } from '@singapore-editor/core/syntax'
 import { expect, it, vi } from 'vitest'
 import { createTooltipCodeTokenizer } from '../src/codeTokens'
+import { deferred } from './deferred'
 
 const block = { text: 'const x', languageId: 'typescript' }
 const red = [{ start: 0, end: 5, style: { color: '#f00' } }]
 const blue = [{ start: 0, end: 5, style: { color: '#00f' } }]
 
 it('retires in-flight colors when the theme changes', async () => {
-  const old = Promise.withResolvers<readonly EditorToken[]>()
-  const fresh = Promise.withResolvers<readonly EditorToken[]>()
+  const old = deferred<readonly EditorToken[]>()
+  const fresh = deferred<readonly EditorToken[]>()
   const tokenize = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise)
   const tokenizer = createTooltipCodeTokenizer({ tokenize })
   const stale = tokenizer.tokenize(block.text, block.languageId)

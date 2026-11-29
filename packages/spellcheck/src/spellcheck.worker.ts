@@ -5,16 +5,22 @@ import type { SpellcheckWorkerRequest, SpellcheckWorkerResponse } from './protoc
 
 const scope = self as unknown as DedicatedWorkerGlobalScope
 // Every request waits on the one load, so requests are answered in the order they were posted.
-const engine: Promise<SpellEngine> =
-  loadSpellEngineSource(ENGLISH_DICTIONARIES).then(createSpellEngine)
+const engine = loadSpellEngineSource(ENGLISH_DICTIONARIES)
+  .then(createSpellEngine)
+  .catch((error: unknown) => {
+    post({ type: 'dictionary-error', message: errorMessage(error) })
+    return null
+  })
 
 scope.onmessage = (event: MessageEvent<SpellcheckWorkerRequest>) => {
   const request = event.data
-  engine.then(
-    (loaded) => respond(loaded, request),
-    (error: unknown) =>
+  void engine
+    .then((loaded) => {
+      if (loaded) respond(loaded, request)
+    })
+    .catch((error: unknown) =>
       post({ type: 'error', id: requestId(request), message: errorMessage(error) }),
-  )
+    )
 }
 
 function respond(loaded: SpellEngine, request: SpellcheckWorkerRequest): void {

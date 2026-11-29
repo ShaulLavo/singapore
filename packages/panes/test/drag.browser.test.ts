@@ -12,8 +12,11 @@ declare module 'vitest/browser' {
 
 const cleanups: (() => void)[] = []
 afterEach(async () => {
-  await commands.stopPaneDrag()
-  for (const cleanup of cleanups.splice(0).reverse()) cleanup()
+  try {
+    await commands.stopPaneDrag()
+  } finally {
+    for (const cleanup of cleanups.splice(0).reverse()) cleanup()
+  }
 })
 
 it.each(['pointercancel', 'lostpointercapture'])('finishes a drag on %s', async (event) => {
@@ -26,6 +29,8 @@ it.each(['pointercancel', 'lostpointercapture'])('finishes a drag on %s', async 
   expect(handle.hasPointerCapture(pointerId)).toBe(true)
   expect(group.getLayout().left).toBe(60)
   expect(committed).not.toHaveBeenCalled()
+  handle.dispatchEvent(new PointerEvent(event, { bubbles: true, pointerId: pointerId + 1 }))
+  expect(handle.dataset.editorPaneHandleState).toBe('dragging')
 
   if (event === 'lostpointercapture') {
     handle.releasePointerCapture(pointerId)
@@ -79,7 +84,10 @@ function fixture() {
   const committed = vi.fn()
   const mount = () => {
     const group = new ResizablePaneGroup(host, {
-      panes: [{ id: 'left', element: left }, { id: 'right', element: right }],
+      panes: [
+        { id: 'left', element: left },
+        { id: 'right', element: right },
+      ],
       createHandle: () => handle,
       onLayoutChanged: committed,
     })
