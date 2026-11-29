@@ -28,7 +28,7 @@
           "reference": 1
         },
         "callerOwnership": {
-          "document / execution / rendering": 1,
+          "application / execution": 1,
           "tooling": 3
         }
       },
@@ -68,8 +68,12 @@
           "type import": 6
         },
         "callerOwnership": {
-          "document / behavior / rendering / execution": 16,
-          "tooling": 75
+          "application": 1,
+          "application / behavior": 2,
+          "application / rendering": 1,
+          "document": 3,
+          "rendering": 1,
+          "tooling": 83
         }
       },
       {
@@ -109,8 +113,8 @@
           "type import": 50
         },
         "callerOwnership": {
-          "document": 63,
-          "tooling": 113
+          "document": 53,
+          "tooling": 123
         }
       },
       {
@@ -125,8 +129,14 @@
           "type import": 35
         },
         "callerOwnership": {
-          "application / rendering / behavior": 41,
-          "tooling": 104
+          "application": 15,
+          "application / behavior": 1,
+          "application / behavior / document / execution / rendering": 1,
+          "application / behavior / document / rendering": 1,
+          "application / behavior / rendering": 1,
+          "behavior": 5,
+          "execution": 5,
+          "tooling": 116
         }
       },
       {
@@ -140,8 +150,22 @@
           "type import": 129
         },
         "callerOwnership": {
-          "behavior / rendering / execution": 100,
-          "tooling": 69
+          "application": 22,
+          "application / behavior / document / execution / rendering": 1,
+          "application / behavior / document / rendering": 2,
+          "application / behavior / execution / rendering": 2,
+          "application / behavior / rendering": 1,
+          "application / document / rendering": 2,
+          "application / execution": 2,
+          "application / execution / rendering": 8,
+          "application / rendering": 15,
+          "behavior": 7,
+          "behavior / document / execution": 1,
+          "behavior / rendering": 2,
+          "execution": 7,
+          "execution / rendering": 2,
+          "rendering": 20,
+          "tooling": 75
         }
       },
       {
@@ -167,7 +191,8 @@
           "type import": 15
         },
         "callerOwnership": {
-          "execution / document": 21,
+          "document / execution": 9,
+          "execution": 12,
           "tooling": 32
         }
       },
@@ -206,7 +231,8 @@
           "reference": 2
         },
         "callerOwnership": {
-          "tooling": 21
+          "application": 5,
+          "tooling": 16
         }
       },
       {
@@ -232,19 +258,19 @@
           "type import": 33
         },
         "callerOwnership": {
-          "rendering": 36,
-          "tooling": 21
+          "rendering": 35,
+          "tooling": 22
         }
       },
       {
         "entry": "@singapore-editor/core/runtime-session-id",
-        "owners": ["document", "behavior", "rendering", "execution"],
+        "owners": ["execution"],
         "files": 1,
         "uses": {
-          "reference": 1
+          "registry key": 1
         },
         "callerOwnership": {
-          "document / behavior / rendering / execution": 1
+          "execution": 1
         }
       },
       {
@@ -262,24 +288,24 @@
       },
       {
         "entry": "@singapore-editor/core/selection-copy-install",
-        "owners": ["document", "behavior", "rendering", "execution"],
+        "owners": ["behavior"],
         "files": 1,
         "uses": {
-          "reference": 1
+          "registry key": 1
         },
         "callerOwnership": {
-          "document / behavior / rendering / execution": 1
+          "behavior": 1
         }
       },
       {
         "entry": "@singapore-editor/core/selection-copy-source",
-        "owners": ["document", "behavior", "rendering", "execution"],
+        "owners": ["behavior"],
         "files": 1,
         "uses": {
-          "reference": 1
+          "registry key": 1
         },
         "callerOwnership": {
-          "document / behavior / rendering / execution": 1
+          "behavior": 1
         }
       },
       {
@@ -302,8 +328,8 @@
           "side-effect import": 29
         },
         "callerOwnership": {
-          "rendering": 13,
-          "tooling": 18
+          "rendering": 5,
+          "tooling": 26
         }
       },
       {
@@ -317,8 +343,12 @@
           "type import": 32
         },
         "callerOwnership": {
-          "execution / rendering": 31,
-          "tooling": 60
+          "document / execution / rendering": 1,
+          "document / rendering": 1,
+          "execution": 12,
+          "execution / rendering": 6,
+          "rendering": 8,
+          "tooling": 63
         }
       },
       {
@@ -335,13 +365,13 @@
       },
       {
         "entry": "@singapore-editor/core/work-scheduler-scope-id",
-        "owners": ["document", "behavior", "rendering", "execution"],
+        "owners": ["execution"],
         "files": 3,
         "uses": {
-          "reference": 3
+          "registry key": 3
         },
         "callerOwnership": {
-          "document / behavior / rendering / execution": 3
+          "execution": 3
         }
       },
       {
@@ -355,7 +385,11 @@
           "type import": 2
         },
         "callerOwnership": {
-          "behavior / rendering": 5,
+          "application": 1,
+          "application / behavior": 1,
+          "behavior": 1,
+          "behavior / execution / rendering": 1,
+          "behavior / rendering": 1,
           "tooling": 13
         }
       },
@@ -390,8 +424,7 @@
           "import": 1
         },
         "callerOwnership": {
-          "rendering": 1,
-          "tooling": 3
+          "tooling": 4
         }
       },
       {
@@ -402,7 +435,7 @@
           "side-effect import": 1
         },
         "callerOwnership": {
-          "rendering": 1
+          "tooling": 1
         }
       },
       {
@@ -414,8 +447,8 @@
           "import": 10
         },
         "callerOwnership": {
-          "behavior / rendering / execution": 8,
-          "tooling": 8
+          "behavior": 5,
+          "tooling": 11
         }
       },
       {
@@ -426,7 +459,8 @@
           "side-effect import": 4
         },
         "callerOwnership": {
-          "rendering": 4
+          "rendering": 2,
+          "tooling": 2
         }
       },
       {
@@ -451,7 +485,7 @@
           "import": 1
         },
         "callerOwnership": {
-          "rendering": 1
+          "tooling": 1
         }
       },
       {
@@ -462,8 +496,7 @@
           "import": 2
         },
         "callerOwnership": {
-          "rendering": 1,
-          "tooling": 1
+          "tooling": 2
         }
       },
       {
@@ -503,8 +536,11 @@
           "type import": 34
         },
         "callerOwnership": {
-          "execution": 36,
-          "tooling": 40
+          "document": 16,
+          "document / execution": 5,
+          "execution": 13,
+          "tooling": 41,
+          "unresolved": 1
         }
       },
       {
@@ -520,8 +556,10 @@
           "type re-export": 1
         },
         "callerOwnership": {
-          "document / behavior / rendering / execution": 4,
-          "tooling": 11
+          "application / execution": 1,
+          "behavior / document / execution": 1,
+          "document": 1,
+          "tooling": 12
         }
       },
       {
@@ -610,8 +648,7 @@
           "import": 3
         },
         "callerOwnership": {
-          "behavior / rendering": 2,
-          "tooling": 4
+          "tooling": 6
         }
       },
       {
@@ -622,7 +659,7 @@
           "side-effect import": 2
         },
         "callerOwnership": {
-          "rendering": 2
+          "tooling": 2
         }
       },
       {
@@ -634,8 +671,8 @@
           "import": 5
         },
         "callerOwnership": {
-          "rendering / execution": 5,
-          "tooling": 4
+          "rendering": 2,
+          "tooling": 7
         }
       },
       {
@@ -646,7 +683,8 @@
           "side-effect import": 2
         },
         "callerOwnership": {
-          "rendering": 2
+          "rendering": 1,
+          "tooling": 1
         }
       },
       {
@@ -670,8 +708,7 @@
           "type import": 2
         },
         "callerOwnership": {
-          "document / execution": 5,
-          "tooling": 3
+          "tooling": 8
         }
       },
       {
@@ -705,7 +742,7 @@
           "import": 5
         },
         "callerOwnership": {
-          "behavior / rendering": 5
+          "rendering": 5
         }
       },
       {
@@ -717,7 +754,7 @@
           "type import": 1
         },
         "callerOwnership": {
-          "behavior / rendering": 3
+          "behavior": 3
         }
       },
       {
@@ -728,7 +765,7 @@
           "import": 2
         },
         "callerOwnership": {
-          "behavior / rendering": 1,
+          "rendering": 1,
           "tooling": 1
         }
       },
@@ -753,7 +790,7 @@
           "type import": 3
         },
         "callerOwnership": {
-          "behavior / rendering": 4
+          "rendering": 4
         }
       },
       {
@@ -764,7 +801,7 @@
           "import": 2
         },
         "callerOwnership": {
-          "behavior / rendering": 2
+          "behavior": 2
         }
       },
       {
@@ -784,7 +821,7 @@
         "owners": ["application"],
         "files": 1,
         "uses": {
-          "reference": 1
+          "registry key": 1
         },
         "callerOwnership": {
           "application": 1
@@ -799,8 +836,8 @@
           "import": 4
         },
         "callerOwnership": {
-          "rendering": 3,
-          "tooling": 6
+          "rendering": 1,
+          "tooling": 8
         }
       },
       {
@@ -811,7 +848,8 @@
           "side-effect import": 2
         },
         "callerOwnership": {
-          "rendering": 2
+          "rendering": 1,
+          "tooling": 1
         }
       },
       {
@@ -824,19 +862,18 @@
           "import": 5
         },
         "callerOwnership": {
-          "execution / rendering": 3,
-          "tooling": 7
+          "tooling": 10
         }
       },
       {
         "entry": "@singapore-editor/shiki/default-worker-owner",
-        "owners": ["execution", "rendering"],
+        "owners": ["execution"],
         "files": 2,
         "uses": {
-          "reference": 2
+          "registry key": 2
         },
         "callerOwnership": {
-          "execution / rendering": 1,
+          "execution": 1,
           "tooling": 1
         }
       },
@@ -861,7 +898,7 @@
           "import": 1
         },
         "callerOwnership": {
-          "behavior / rendering / execution": 1,
+          "application / execution": 1,
           "tooling": 3
         }
       },
@@ -933,8 +970,7 @@
         },
         "callerOwnership": {
           "document": 3,
-          "tooling": 9,
-          "unresolved": 1
+          "tooling": 10
         }
       },
       {
@@ -1119,8 +1155,8 @@
           "type import": 73
         },
         "callerOwnership": {
-          "execution / behavior": 83,
-          "tooling": 27
+          "execution": 79,
+          "tooling": 31
         }
       },
       {
@@ -1144,8 +1180,8 @@
           "import": 12
         },
         "callerOwnership": {
-          "execution": 8,
-          "tooling": 5
+          "execution": 7,
+          "tooling": 6
         }
       },
       {
@@ -1240,19 +1276,19 @@
           "import": 7
         },
         "callerOwnership": {
-          "execution": 5,
-          "tooling": 3
+          "execution": 1,
+          "tooling": 7
         }
       },
       {
         "entry": "@singapore-editor/tree-sitter/default-provider",
-        "owners": ["execution", "behavior"],
+        "owners": ["execution"],
         "files": 3,
         "uses": {
-          "reference": 11
+          "registry key": 11
         },
         "callerOwnership": {
-          "execution / behavior": 1,
+          "execution": 1,
           "tooling": 10
         }
       },
@@ -1279,8 +1315,7 @@
           "computed reference": 2
         },
         "callerOwnership": {
-          "tooling": 1,
-          "unresolved": 1
+          "tooling": 2
         }
       },
       {
@@ -1359,7 +1394,10 @@
           "type import": 6
         },
         "callerOwnership": {
-          "application / rendering / behavior": 6,
+          "application": 3,
+          "application / rendering": 1,
+          "behavior": 1,
+          "rendering": 1,
           "tooling": 2
         }
       },
@@ -1371,7 +1409,8 @@
           "type import": 10
         },
         "callerOwnership": {
-          "behavior / rendering / execution": 8,
+          "application": 7,
+          "rendering": 1,
           "tooling": 2
         }
       },
@@ -1394,7 +1433,7 @@
           "type import": 2
         },
         "callerOwnership": {
-          "execution / rendering": 2
+          "execution": 2
         }
       },
       {
@@ -1407,7 +1446,7 @@
           "reference": 2
         },
         "callerOwnership": {
-          "behavior / rendering": 1,
+          "application / behavior / rendering": 1,
           "tooling": 7
         }
       },
@@ -1421,7 +1460,7 @@
           "reference": 2
         },
         "callerOwnership": {
-          "behavior / rendering / execution": 1,
+          "behavior": 1,
           "tooling": 8
         }
       },
@@ -1471,7 +1510,8 @@
           "type import": 3
         },
         "callerOwnership": {
-          "execution / rendering": 5,
+          "application / execution / rendering": 1,
+          "execution / rendering": 4,
           "tooling": 8
         }
       },
@@ -1499,7 +1539,7 @@
           "reference": 2
         },
         "callerOwnership": {
-          "document / behavior / rendering / execution": 1,
+          "application / document / execution": 1,
           "tooling": 7
         }
       },
@@ -1548,7 +1588,7 @@
           "import": 1
         },
         "callerOwnership": {
-          "behavior / rendering": 1
+          "behavior": 1
         }
       },
       {
@@ -1636,7 +1676,9 @@
           "type import": 3
         },
         "callerOwnership": {
-          "application / rendering / behavior": 3
+          "application": 1,
+          "application / rendering": 1,
+          "rendering": 1
         }
       },
       {
@@ -1648,7 +1690,7 @@
           "type import": 2
         },
         "callerOwnership": {
-          "behavior / rendering / execution": 2,
+          "application": 2,
           "tooling": 1
         }
       },
@@ -1729,7 +1771,8 @@
           "import": 2
         },
         "callerOwnership": {
-          "document / behavior / rendering / execution": 2,
+          "application / behavior / execution": 1,
+          "application / execution": 1,
           "tooling": 1
         }
       },
@@ -1793,7 +1836,7 @@
           "type import": 1
         },
         "callerOwnership": {
-          "document / execution / rendering": 1,
+          "application / document": 1,
           "tooling": 3
         }
       },
@@ -1820,7 +1863,8 @@
           "type import": 4
         },
         "callerOwnership": {
-          "document / behavior / rendering / execution": 3,
+          "document": 1,
+          "rendering": 2,
           "tooling": 32
         }
       },
@@ -1859,7 +1903,14 @@
           "type import": 42
         },
         "callerOwnership": {
-          "application / rendering / behavior": 39,
+          "application": 9,
+          "application / rendering": 1,
+          "behavior": 10,
+          "behavior / rendering": 1,
+          "document / execution": 1,
+          "execution": 6,
+          "execution / rendering": 5,
+          "rendering": 6,
           "tooling": 35
         }
       },
@@ -1871,7 +1922,13 @@
           "type import": 35
         },
         "callerOwnership": {
-          "behavior / rendering / execution": 24,
+          "application": 9,
+          "application / document / rendering": 1,
+          "application / rendering": 7,
+          "behavior / rendering": 1,
+          "execution": 2,
+          "execution / rendering": 1,
+          "rendering": 3,
           "tooling": 11
         }
       },
@@ -1908,7 +1965,8 @@
           "import": 2
         },
         "callerOwnership": {
-          "tooling": 2
+          "application": 1,
+          "tooling": 1
         }
       },
       {
@@ -1988,7 +2046,9 @@
           "type import": 9
         },
         "callerOwnership": {
-          "execution / rendering": 10,
+          "execution": 6,
+          "execution / rendering": 2,
+          "rendering": 2,
           "tooling": 10
         }
       },
@@ -2004,7 +2064,13 @@
           "type import": 12
         },
         "callerOwnership": {
-          "behavior / rendering": 26,
+          "application / behavior / execution / rendering": 1,
+          "application / behavior / rendering": 2,
+          "application / execution / rendering": 1,
+          "behavior": 12,
+          "behavior / rendering": 5,
+          "execution": 1,
+          "rendering": 4,
           "tooling": 28
         }
       },
@@ -2031,7 +2097,7 @@
           "import": 2
         },
         "callerOwnership": {
-          "behavior / rendering / execution": 1,
+          "behavior": 1,
           "tooling": 4
         }
       },
@@ -2081,7 +2147,10 @@
           "type import": 16
         },
         "callerOwnership": {
-          "execution / rendering": 21,
+          "application": 2,
+          "execution": 9,
+          "execution / rendering": 1,
+          "rendering": 9,
           "tooling": 16
         }
       },
@@ -2096,8 +2165,10 @@
           "type import": 6
         },
         "callerOwnership": {
-          "execution": 13,
-          "tooling": 22
+          "document": 1,
+          "execution": 11,
+          "tooling": 22,
+          "unresolved": 1
         }
       },
       {
@@ -2110,7 +2181,14 @@
           "type import": 26
         },
         "callerOwnership": {
-          "document / behavior / rendering / execution": 23,
+          "behavior": 6,
+          "behavior / document": 1,
+          "behavior / document / execution / rendering": 1,
+          "behavior / rendering": 1,
+          "document": 8,
+          "document / execution": 1,
+          "execution": 3,
+          "rendering": 2,
           "tooling": 13
         }
       },
@@ -2183,7 +2261,11 @@
           "type import": 28
         },
         "callerOwnership": {
-          "execution": 24,
+          "application": 1,
+          "application / behavior / execution": 1,
+          "behavior": 16,
+          "behavior / execution": 2,
+          "execution": 4,
           "tooling": 8
         }
       },
@@ -2219,7 +2301,8 @@
           "type import": 5
         },
         "callerOwnership": {
-          "execution": 3,
+          "document": 2,
+          "execution": 1,
           "tooling": 2
         }
       },
@@ -2245,7 +2328,7 @@
           "import": 2
         },
         "callerOwnership": {
-          "rendering / execution": 1,
+          "rendering": 1,
           "tooling": 4
         }
       },
@@ -2259,7 +2342,8 @@
           "type import": 1
         },
         "callerOwnership": {
-          "document / execution": 3,
+          "document": 2,
+          "document / execution": 1,
           "tooling": 4
         }
       },
@@ -2293,7 +2377,7 @@
           "import": 2
         },
         "callerOwnership": {
-          "behavior / rendering": 2
+          "behavior": 2
         }
       },
       {
@@ -2304,7 +2388,7 @@
           "import": 1
         },
         "callerOwnership": {
-          "behavior / rendering": 1
+          "behavior": 1
         }
       },
       {
@@ -2356,7 +2440,9 @@
           "type import": 1
         },
         "callerOwnership": {
-          "behavior / rendering / execution": 4,
+          "application": 1,
+          "behavior": 2,
+          "execution": 1,
           "tooling": 3
         }
       },
@@ -2386,7 +2472,7 @@
           "type import": 2
         },
         "callerOwnership": {
-          "execution / behavior": 2,
+          "execution": 2,
           "tooling": 17
         }
       },

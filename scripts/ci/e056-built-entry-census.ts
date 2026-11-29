@@ -16,7 +16,7 @@ type Ledger = readonly {
   entries: readonly { entry: string; uses: Readonly<Record<string, number>> }[]
 }[]
 type EntryUse = { entry: string; importers: string[]; references: string[] }
-type ModuleEdge = { kind: 'static' | 'dynamic' | 'url'; specifier: string | null }
+type ModuleEdge = { kind: 'static' | 'stylesheet' | 'dynamic' | 'url'; specifier: string | null }
 
 const moduleKinds = new Set([
   'import',
@@ -152,7 +152,26 @@ const edgeCache = new Map<string, readonly ModuleEdge[]>()
 function sourceEdges(file: string): readonly ModuleEdge[] {
   const cached = edgeCache.get(file)
   if (cached) return cached
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest)
+  const text = readFileSync(file, 'utf8')
+  const edges = file.endsWith('.css') ? stylesheetEdges(text) : javascriptEdges(file, text)
+  edgeCache.set(file, edges)
+  return edges
+}
+
+function stylesheetEdges(text: string): ModuleEdge[] {
+  const source = text.replace(/\/\*[\s\S]*?\*\//gu, '')
+  return Array.from(source.matchAll(/@import\b([^;]*)/giu), ([, value]) => {
+    const match =
+      /^\s*(?:"([^"\\]*)"|'([^'\\]*)'|url\(\s*(?:"([^"\\]*)"|'([^'\\]*)'|([^\s)'"\\]+))\s*\))/iu.exec(
+        value!,
+      )
+    const specifier = match?.slice(1).find((part) => part !== undefined) ?? null
+    return { kind: 'stylesheet', specifier }
+  })
+}
+
+function javascriptEdges(file: string, text: string): ModuleEdge[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest)
   const edges: ModuleEdge[] = []
   const visit = (node: ts.Node): void => {
     const found = edge(node)
@@ -160,7 +179,6 @@ function sourceEdges(file: string): readonly ModuleEdge[] {
     ts.forEachChild(node, visit)
   }
   visit(source)
-  edgeCache.set(file, edges)
   return edges
 }
 
@@ -168,14 +186,19 @@ function resolveWorkspaceImport(
   file: string,
   specifier: string,
   packages: ReadonlyMap<string, PackedPackage>,
+  stylesheet: boolean,
 ): string | undefined {
   if (specifier.startsWith('.')) return resolve(dirname(file), specifier)
   const parts = parseSpecifier(specifier)
-  if (!parts) return
-  const pkg = packages.get(parts.packageName)
-  const target = pkg && findExport(pkg, parts.subpath)
-  const runtime = target && nodeTarget(target)
-  if (pkg && runtime) return join(pkg.directory, runtime)
+  if (parts) {
+    const pkg = packages.get(parts.packageName)
+    const target = pkg && findExport(pkg, parts.subpath)
+    const runtime = target && nodeTarget(target)
+    if (pkg && runtime) return join(pkg.directory, runtime)
+    return
+  }
+  if (stylesheet && !/^(?:[@/#]|[\w+.-]+:)/u.test(specifier))
+    return resolve(dirname(file), specifier)
 }
 
 function declaredSideEffect(
@@ -207,19 +230,28 @@ function inspectRuntime(root: string, entry: string, packages: ReadonlyMap<strin
       unresolved.add(relative(root, file))
       continue
     }
-    if (file.endsWith('.css')) css.add(relative(root, file))
-    if (!/\.[cm]?js$/u.test(file)) continue
+    const stylesheet = file.endsWith('.css')
+    if (stylesheet) css.add(relative(root, file))
+    if (!stylesheet && !/\.[cm]?js$/u.test(file)) continue
     for (const { kind, specifier } of sourceEdges(file)) {
       const reference = `${relative(root, file)} → ${specifier ?? '(computed)'}`
-      if (kind !== 'static' || !specifier) {
+      if (kind === 'stylesheet' && !specifier) {
+        unresolved.add(reference)
+        continue
+      }
+      if ((kind !== 'static' && kind !== 'stylesheet') || !specifier) {
         deferred.add(`${kind}: ${reference}`)
         continue
       }
-      const resolved = resolveWorkspaceImport(file, specifier, packages)
+      const resolved = resolveWorkspaceImport(file, specifier, packages, kind === 'stylesheet')
       if (resolved) {
         pending.push(resolved)
         internal.add(`${reference} → ${relative(root, resolved)}`)
-      } else if (parseSpecifier(specifier)) unresolved.add(reference)
+      } else if (
+        parseSpecifier(specifier) ||
+        (kind === 'stylesheet' && /^\/(?!\/)/u.test(specifier))
+      )
+        unresolved.add(reference)
       else external.add(reference)
     }
   }

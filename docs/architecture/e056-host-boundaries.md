@@ -41,10 +41,15 @@ scroll and paired pane synchronization.
 The built-entry census takes its inputs from the pinned import census and
 resolves them against the [frozen package set](phase-0/e056-paired-baseline.md).
 It asks TypeScript to resolve each declaration graph with ES2024 and an empty
-`types` list. It walks the emitted static imports across Singapore packages,
-including the entire CSS import path and files marked side-effectful by their
-package. It also loads each default runtime target in plain Node and records
-the first import failure.
+`types` list. It walks emitted JavaScript imports and follows static CSS
+`@import` rules. It records files marked side-effectful and flags stylesheet
+references that need host resolution. It also loads each default runtime
+target in plain Node and records the first import failure.
+
+The frozen gutters stylesheet imports both `lineGutter.css` and
+`foldGutter.css`. The site examples and iOS scroll fixture load the combined
+entry. Both sheets must be accounted for when those callers move to automatic
+styles. [Combined sheet](../../packages/gutters/src/style.css) · [Site styles](../../site/src/manual/example-styles.ts) · [Scroll fixture](../../bench/ios-scroll/page.ts)
 
 ```sh
 bun scripts/ci/e056-built-entry-census.ts "$capsule/packages" \

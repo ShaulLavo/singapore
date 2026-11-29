@@ -31,11 +31,17 @@ bun scripts/ci/e056-import-census.ts \
 The census covers tracked TypeScript, JavaScript, CSS, markup, JSON and YAML.
 Each entry reports its target owners and counts the roles of its callers.
 Tests, scripts and manifests are tooling callers, even when their target owns
-rendering or execution. Mixed entries list the possible owners. Their
-individual symbols need call-site review during migration. Computed and
-embedded references with unclear application use are marked unresolved.
+rendering or execution. For mixed entries, the census classifies the named
+members each caller imports. An alias keeps the exported name for that
+lookup. A statement can have several roles when it uses several kinds of
+API. Unclassified members, namespaces and references are marked unresolved.
 The built-entry census expands this ledger into declaration and runtime
 dependencies for every imported package subpath.
+
+Fregat's production editor factory imports logging as application wiring.
+Its worker fixture uses the logger as tooling. Fregat's client-core patch
+adapter imports diff data and patch behavior from the mixed diff root.
+[Editor factory](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/apps/web/src/features/editor/utils/plugins.ts#L1-L16) · [Patch adapter](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/packages/client-core/src/git/diff-files.ts#L1-L8)
 
 | Consumer           | Imports and behavior to carry forward                                                                                                                                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

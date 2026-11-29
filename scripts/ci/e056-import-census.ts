@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import ts from 'typescript-api'
+import { importedApiOwnership, type Ownership } from './e056-caller-ownership'
 
 const paths = [
   '*.ts',
@@ -26,15 +27,6 @@ const hostName =
   /(?<![\w-])(?:data-(?:editor|singapore)-|--(?:editor|singapore)-|editor-)[\w-]+|(?<=\bdataset\.)(?:editor|singapore)[A-Z]\w*/gu
 const importPatterns = ['@singapore-editor/', 'singapore/', "'singapore'", '"singapore"']
 const hostPatterns = ['(editor-|data-singapore-|--singapore-|dataset\\.(editor|singapore))']
-
-type Ownership =
-  | 'document'
-  | 'behavior'
-  | 'rendering'
-  | 'execution'
-  | 'application'
-  | 'tooling'
-  | 'unresolved'
 
 const packageOwnership: Readonly<Record<string, readonly Ownership[]>> = {
   collab: ['document'],
@@ -77,9 +69,13 @@ const subpathOwnership: Readonly<Record<string, readonly Ownership[]>> = {
   'core/logging/evlog': ['tooling'],
   'core/paint': ['rendering'],
   'core/rendering': ['rendering'],
+  'core/runtime-session-id': ['execution'],
   'core/secondary-views': ['rendering'],
+  'core/selection-copy-install': ['behavior'],
+  'core/selection-copy-source': ['behavior'],
   'core/syntax': ['execution', 'rendering'],
   'core/testing': ['tooling'],
+  'core/work-scheduler-scope-id': ['execution'],
   'lsp/positions': ['document'],
   'lsp-plugin/completion': ['behavior'],
   'lsp-plugin/diagnostics': ['execution'],
@@ -90,10 +86,13 @@ const subpathOwnership: Readonly<Record<string, readonly Ownership[]>> = {
   'lsp-plugin/websocket': ['execution'],
   'lsp-plugin/workspace-edit': ['document'],
   'plugin-ui/offset-range': ['behavior'],
+  'react/controller-private': ['application'],
+  'shiki/default-worker-owner': ['execution'],
   'textbuffer/debug': ['tooling'],
   'textbuffer/diagnostics': ['tooling'],
   'tree-sitter-languages/metadata': ['tooling'],
   'tree-sitter-languages/package.json': ['tooling'],
+  'tree-sitter/default-provider': ['execution'],
 }
 
 type LocatedName = {
@@ -102,7 +101,7 @@ type LocatedName = {
   entry: string
 }
 
-type Use = LocatedName & { kind: string }
+type Use = LocatedName & { kind: string; members?: readonly string[] }
 
 type Repository = {
   repository: string
@@ -171,6 +170,7 @@ function importKind(node: ts.StringLiteralLike): string {
     const text = callee.getText()
     if (text === 'require') return 'require'
     if (text === 'require.resolve' || text === 'import.meta.resolve') return 'resolve'
+    if (text === 'Symbol.for') return 'registry key'
   }
   return 'reference'
 }
@@ -184,8 +184,35 @@ function embeddedReferences(path: string, source: string, startLine: number, kin
   }))
 }
 
+function namedMembers(bindings: ts.NamedImports | ts.NamedExports): string[] {
+  return bindings.elements.map(({ propertyName, name }) => (propertyName ?? name).text)
+}
+
+function importedMembers(node: ts.StringLiteralLike): string[] | undefined {
+  const owner = node.parent
+  if (ts.isImportDeclaration(owner) && owner.moduleSpecifier === node) {
+    const clause = owner.importClause
+    if (!clause) return []
+    const defaults = clause.name ? ['default'] : []
+    const bindings = clause.namedBindings
+    if (!bindings) return defaults
+    return defaults.concat(ts.isNamedImports(bindings) ? namedMembers(bindings) : ['*'])
+  }
+  if (ts.isExportDeclaration(owner) && owner.moduleSpecifier === node) {
+    const clause = owner.exportClause
+    return clause && ts.isNamedExports(clause) ? namedMembers(clause) : ['*']
+  }
+  if (ts.isLiteralTypeNode(owner) && ts.isImportTypeNode(owner.parent)) {
+    const name = owner.parent.qualifier
+    if (name) return [name.getText()]
+  }
+}
+
 function scanLiteral(node: ts.StringLiteralLike, path: string, line: number): Use[] {
-  if (name.test(node.text)) return [{ path, line, entry: node.text, kind: importKind(node) }]
+  if (name.test(node.text)) {
+    const members = importedMembers(node)
+    return [{ path, line, entry: node.text, kind: importKind(node), members }]
+  }
   return embeddedReferences(path, node.text, line, 'embedded reference')
 }
 
@@ -222,9 +249,11 @@ function targetOwnership(specifier: string): readonly Ownership[] {
 
 function callerOwnership(use: Use): readonly Ownership[] {
   const toolingPath = /(?:^|\/)(?:bench|scripts|tests?|fixtures)(?:\/|$)|\.(?:config|test|spec)\./u
+  if (use.path.startsWith('examples/stress/')) return ['tooling']
   if (toolingPath.test(use.path) || /\.(?:json|ya?ml)$/u.test(use.path)) return ['tooling']
-  if (use.kind === 'computed reference' || use.kind === 'embedded reference') return ['unresolved']
-  return targetOwnership(use.entry)
+  if (use.kind.endsWith('reference') && use.kind !== 'CSS reference') return ['unresolved']
+  const entry = use.entry.replace(/^@singapore-editor\//u, '')
+  return importedApiOwnership(entry, use.members, targetOwnership(use.entry))
 }
 
 function countsBy(uses: readonly Use[], group: (use: Use) => string) {
