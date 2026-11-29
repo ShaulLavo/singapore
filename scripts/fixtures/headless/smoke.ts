@@ -21,6 +21,7 @@ import { setTextBufferDiagnosticSink } from '@singapore-editor/textbuffer/diagno
 import { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internal/lineEndings'
 import { Host, Participant, TextbufferEngine } from '@singapore-editor/collab'
 import './collaboration.ts'
+import './diff.ts'
 
 type AssertNever<T extends never> = T
 export type UnexpectedAmbientGlobals = AssertNever<

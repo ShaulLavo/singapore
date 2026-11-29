@@ -11,6 +11,7 @@
         "@singapore-editor/collab": "workspace:*",
         "@singapore-editor/collaboration": "workspace:*",
         "@singapore-editor/core": "workspace:*",
+        "@singapore-editor/diff": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
         "@singapore-editor/textbuffer": "workspace:*",
         "knip": "6.38.0",
