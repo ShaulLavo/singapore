@@ -244,6 +244,17 @@ describe('Shiki plugin contributions', () => {
     )
     expect(workers).toEqual([])
   })
+  it.each(['src/Widget#1.tsx', 'src/Widget?1.tsx', 'file:///src/Widget.tsx#revision'])(
+    'uses the filename suffix in %s',
+    (filename) => {
+      expect(
+        shikiLanguageForDocument(
+          { documentId: 'opaque', filename, languageId: 'typescript' },
+          undefined,
+        ),
+      ).toBe('tsx')
+    },
+  )
   it('rejects an unnamed resolved theme before worker open', async () => {
     const { session, buffer } = borrow(activate({ resolveTheme: async () => ({ name: '' }) }))
     await expect(session.refresh(buffer.getTextSnapshot())).rejects.toThrow(

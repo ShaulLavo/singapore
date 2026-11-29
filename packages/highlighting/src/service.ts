@@ -15,6 +15,9 @@ import {
   createTreeSitterHighlighterProvider,
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
+  resolveTreeSitterSourceLanguage,
+  type ResolvedTreeSitterSourceLanguage,
+  type TreeSitterLanguageSource,
   type TreeSitterSyntaxProvider,
   type TreeSitterWorkerOwner,
   type TreeSitterWorkerOwnerSnapshot,
@@ -22,7 +25,7 @@ import {
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 
 import { DiffSyntaxStore, type DiffSyntaxSnapshot, type HighlightingDiffView } from './diffs'
-import { catalogLanguage, highlightingGrammar } from './languages'
+import { catalogLanguage } from './languages'
 import {
   resolveHighlightTheme,
   revisionName,
@@ -203,7 +206,8 @@ class EditorHighlightingService implements HighlightingService {
   }
 
   public grammarFor(language: string, filename?: string): string | null {
-    return highlightingGrammar(language, filename)
+    const resolution = this.resolveSource({ languageId: language, filename })
+    return resolution?.packLanguageId ?? resolution?.languageId ?? null
   }
 
   public syntaxProvider(): TreeSitterSyntaxProvider {
@@ -328,7 +332,7 @@ class EditorHighlightingService implements HighlightingService {
     throwIfAborted(signal)
     const requested = highlight.theme ?? (await this.live(this.loadDefaultTheme(), signal))
     const source = { languageId: highlight.language, filename: highlight.filename }
-    const resolution = catalogLanguage(source)
+    const resolution = this.resolveSource(source)
     if (resolution && requested.format === 'editor') {
       return this.highlightStructure(text, source, resolution.languageId, requested, signal)
     }
@@ -443,7 +447,7 @@ class EditorHighlightingService implements HighlightingService {
         .submittedTokens(result.tokens)
         .map((token) => paletteToken(token, palette, foreground))
       return Object.freeze({
-        language: languageId,
+        language: result.projection.language.languageId ?? languageId,
         themeRevision: resolveHighlightTheme(theme).revision,
         tokens: Object.freeze(tokens),
         foreground,
@@ -452,6 +456,16 @@ class EditorHighlightingService implements HighlightingService {
     } finally {
       this.finishSnippet(analysis, () => session.dispose())
     }
+  }
+
+  private resolveSource(source: TreeSitterLanguageSource): ResolvedTreeSitterSourceLanguage | null {
+    const provider = this.treeSitterProvider
+    if (!provider) return catalogLanguage(source)
+    const resolved = resolveTreeSitterSourceLanguage(source, undefined, provider)
+    if (!resolved) return null
+    if (provider.resolveLanguageAlias?.(resolved.languageId)) return resolved
+    const fallback = provider.resolveLanguageAlias?.(resolved.fallbackLanguageId)
+    return fallback ? { languageId: fallback } : null
   }
 
   private finishSnippet(analysis: EditorDocumentAnalysis, releaseSession?: () => void): void {
@@ -594,7 +608,7 @@ class EditorHighlightingService implements HighlightingService {
 
     const grammars = new Set<string>()
     for (const language of languages) {
-      const resolved = catalogLanguage(language)
+      const resolved = this.resolveSource(language)
       if (resolved) grammars.add(resolved.languageId)
     }
     return Array.from(grammars)

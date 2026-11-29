@@ -1,4 +1,5 @@
 import { createTextDiff, type PreparedDiffSyntaxInput } from '@singapore-editor/diff'
+import { JAVASCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/javascript'
 import { afterEach, describe, expect, test } from 'vitest'
 
 import {
@@ -42,6 +43,29 @@ function styleAt(result: HighlightResult, text: string, word: string) {
 }
 
 describe('built-in palettes color through Tree-sitter captures', () => {
+  test('reports the live parser registered for a JSX alias in both themes', async () => {
+    const highlighting = service()
+    const parser = highlighting.syntaxProvider().registerLanguage({
+      ...JAVASCRIPT_TREE_SITTER_LANGUAGE,
+      id: 'custom-jsx',
+      aliases: ['jsx'],
+    })
+    try {
+      const text = 'const node = <div />'
+      expect(highlighting.grammarFor('jsx')).toBe('custom-jsx')
+      const results = await Promise.all([
+        highlighting.highlight(text, { language: 'jsx', theme: PALETTE }),
+        highlighting.highlight(text, { language: 'jsx' }),
+      ])
+      for (const result of results) {
+        expect(result.language).toBe('custom-jsx')
+        expect(result.tokens.length).toBeGreaterThan(0)
+      }
+    } finally {
+      parser.dispose()
+    }
+  })
+
   test('capture variables resolve to the palette, and the snippet session is released', async () => {
     const highlighting = service()
     const text = '// note\nconst s = "x"'
