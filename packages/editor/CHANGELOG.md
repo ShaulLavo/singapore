@@ -1,5 +1,11 @@
 # @singapore-editor/core
 
+## 0.2.16
+
+### Patch Changes
+
+- Release together with core 0.2.16 so workspace dependencies and peer pins resolve to one editor runtime. Core can mark the snapshot written by a save as clean while later edits stay dirty.
+
 ## 0.2.15
 
 ### Patch Changes
