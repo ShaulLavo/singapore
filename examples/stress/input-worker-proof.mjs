@@ -51,12 +51,12 @@ export function installInputWorkerProof(negative = null) {
     if (url.includes('shiki.worker')) return 'shiki'
     return 'other'
   }
-  const sessionOf = (proof, id) => {
+  const sessionOf = (proof, id, kind) => {
     const key = `${proof.instance}/${id}`
     const sessions = globalThis.__inputWorkerSources
     if (!sessions.has(key))
       sessions.set(key, {
-        kind: proof.kind,
+        kind,
         worker: proof,
         runtimeSessionId: id,
         log: [],
@@ -131,11 +131,16 @@ export function installInputWorkerProof(negative = null) {
     if (payload.type === 'source') return observeCommand(proof, message)
     const id = payload.runtimeSessionId
     if (typeof id !== 'string') return
-    const session = sessionOf(proof, id)
-    if (payload.type === 'disposeDocument')
-      return releaseSession(proof, `${proof.instance}/${id}`, session)
-    const work = proof.kind === 'shiki' ? ['open', 'edit'] : ['parse', 'edit']
-    if (!work.includes(payload.type)) return
+    if (payload.type === 'disposeDocument') {
+      const key = `${proof.instance}/${id}`
+      const session = globalThis.__inputWorkerSources.get(key)
+      if (session) releaseSession(proof, key, session)
+      return
+    }
+    const kind = sourceWorkKind(proof.kind, payload.type)
+    if (!kind) return
+    const session = sessionOf(proof, id, kind)
+    if (kind === 'treeSitterHighlight') session.theme = payload.themeRegistration.name
     if (payload.source?.identity) {
       session.log = [payload]
       session.canonical = {
@@ -150,6 +155,12 @@ export function installInputWorkerProof(negative = null) {
     session.requestedVersion = payload.snapshotVersion ?? null
     proof.requests.set(message.id, session)
     proof.pendingWorkerRequests = proof.requests.size
+  }
+  const sourceWorkKind = (worker, type) => {
+    if (worker === 'shiki') return ['open', 'edit'].includes(type) ? worker : null
+    if (worker !== 'treeSitter') return null
+    if (type === 'highlightOpen' || type === 'highlightEdit') return 'treeSitterHighlight'
+    return ['parse', 'edit'].includes(type) ? worker : null
   }
   const observeMinimap = (proof, message) => {
     if (!message || typeof message !== 'object') return

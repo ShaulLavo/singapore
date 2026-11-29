@@ -40,6 +40,9 @@ function readiness(id, overrides = {}) {
       ? { ...owner, maxTokenizationLineLength: 20_000, untokenizedLines: 0 }
       : null,
     sessions: (configuration.treeSitter ? [session('treeSitter')] : []).concat(
+      configuration.platform && configuration.treeSitter
+        ? [session('treeSitterHighlight', { theme: configuration.theme })]
+        : [],
       configuration.shiki ? [session('shiki')] : [],
     ),
     minimaps: configuration.minimap ? [{ current: true, renderedAfterSource: true }] : [],
@@ -71,14 +74,14 @@ test('accepts each configuration when exactly its consumers produced output', ()
     ).not.toThrow()
 })
 
-test('Platform uses the editor palette and rejects a live Shiki worker', () => {
+test('Platform uses the light workbench default and rejects a live Shiki worker', () => {
   for (const [fixture, length] of [
     ['ordinary', 4469],
     ['short-lines', 1_499_999],
     ['long-line', 1_048_594],
   ]) {
     expect(inputConsumerConfiguration('platform', fixture, length)).toMatchObject({
-      theme: 'editor',
+      theme: 'light-plus',
       treeSitter: true,
       shiki: false,
       minimap: true,
@@ -91,6 +94,12 @@ test('Platform uses the editor palette and rejects a live Shiki worker', () => {
   expect(() =>
     assertConsumerReadiness(extraWorker, 'platform', 'ordinary', 4469, 'single', 'typing', null),
   ).toThrow(/Shiki worker count/)
+  const wrongPalette = readiness('platform', {
+    sessions: [session('treeSitter'), session('treeSitterHighlight', { theme: 'github-dark' })],
+  })
+  expect(() =>
+    assertConsumerReadiness(wrongPalette, 'platform', 'ordinary', 4469, 'single', 'typing', null),
+  ).toThrow(/used palette github-dark/)
 })
 
 test('the Platform bootstrap exercises range analysis before listener accounting', () => {
@@ -244,6 +253,7 @@ test('rejects a consumer session that is stale, unanswered, failed or missing fo
     ['tree-sitter', { sessions: [session('treeSitter', { failed: true })] }],
     ['tree-sitter', { sessions: [session('treeSitter', { answeredVersion: 1 })] }],
     ['tree-sitter', { sessions: [] }],
+    ['platform', { sessions: [session('treeSitter')] }],
     ['shiki', { sessions: [] }],
     ['tree-sitter-shiki', { sessions: [session('shiki')] }],
     ['disabled', { sessions: [session('shiki')] }],

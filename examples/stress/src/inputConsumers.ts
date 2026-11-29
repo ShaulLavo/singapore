@@ -1,5 +1,6 @@
 import type { Editor } from '@singapore-editor/core/editor'
 import type { EditorPlugin } from '@singapore-editor/core/extensions'
+import { editorThemeFromVscodeTheme } from '@singapore-editor/core/rendering'
 import { createHighlightingPlugin, createHighlightingService } from '@singapore-editor/highlighting'
 import { createShikiHighlighterPlugin, createShikiWorkerOwner } from '@singapore-editor/shiki'
 import { createEditorFindPlugin } from '@singapore-editor/find'
@@ -10,7 +11,11 @@ import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitte
 import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
 import typescript from '@shikijs/langs/typescript'
 import githubDark from '@shikijs/themes/github-dark'
-import { inputConsumerConfiguration } from '../input-configurations.mjs'
+import lightPlus from '@shikijs/themes/light-plus'
+import {
+  inputConsumerConfiguration,
+  type InputConsumerConfiguration,
+} from '../input-configurations.mjs'
 import { inputPlatformPlugins } from './inputPlatformPlugins.ts'
 import {
   awaitInputStage,
@@ -22,8 +27,7 @@ import {
 export function createInputConsumers(id: string, fixture: string, length: number) {
   const configuration = inputConsumerConfiguration(id, fixture, length)
   const plugins: EditorPlugin[] = []
-  const tree =
-    configuration.treeSitter && id !== 'native' ? createInputTree(configuration.platform) : null
+  const tree = configuration.treeSitter && id !== 'native' ? createInputTree(configuration) : null
   const shiki = configuration.shiki ? createShikiWorkerOwner() : null
   if (tree) plugins.push(tree.plugin)
   if (id === 'native' && configuration.treeSitter) plugins.push(typeScript())
@@ -41,6 +45,7 @@ export function createInputConsumers(id: string, fixture: string, length: number
   return {
     configuration,
     plugins,
+    editorTheme: configuration.platform ? platformEditorTheme : undefined,
     async settle(editors: readonly Editor[]) {
       const startedAt = performance.now()
       const deadline = startedAt + inputReadinessTimeoutMs
@@ -123,14 +128,19 @@ export function createInputConsumers(id: string, fixture: string, length: number
   }
 }
 
-function createInputTree(platform: boolean) {
+const platformEditorTheme = editorThemeFromVscodeTheme(lightPlus)
+
+function createInputTree({ platform, theme }: InputConsumerConfiguration) {
   if (platform) {
-    const service = createHighlightingService()
+    const service = createHighlightingService({
+      resolveTheme: async () => lightPlus,
+      maxTokenizationLineLength: () => 20_000,
+    })
     return {
       plugin: createHighlightingPlugin({
         name: 'platform.syntax',
         service,
-        theme: { format: 'editor' },
+        theme: { format: 'vscode', id: theme },
       }),
       inspect: () => service.inspect().treeSitter,
       awaitIdle: () => service.awaitIdle(),
