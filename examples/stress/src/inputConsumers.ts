@@ -1,5 +1,6 @@
 import type { Editor } from '@singapore-editor/core/editor'
 import type { EditorPlugin } from '@singapore-editor/core/extensions'
+import { createHighlightingPlugin, createHighlightingService } from '@singapore-editor/highlighting'
 import { createShikiHighlighterPlugin, createShikiWorkerOwner } from '@singapore-editor/shiki'
 import { createEditorFindPlugin } from '@singapore-editor/find'
 import { createMinimapPlugin } from '@singapore-editor/minimap'
@@ -21,14 +22,10 @@ import {
 export function createInputConsumers(id: string, fixture: string, length: number) {
   const configuration = inputConsumerConfiguration(id, fixture, length)
   const plugins: EditorPlugin[] = []
-  const productTree = configuration.treeSitter && id !== 'native' ? createInputProductTree() : null
-  const tree = productTree?.owner ?? null
+  const tree =
+    configuration.treeSitter && id !== 'native' ? createInputTree(configuration.platform) : null
   const shiki = configuration.shiki ? createShikiWorkerOwner() : null
-  if (productTree) {
-    for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS)
-      productTree.registerLanguage(contribution, { replace: true })
-    plugins.push(productTree.plugin())
-  }
+  if (tree) plugins.push(tree.plugin)
   if (id === 'native' && configuration.treeSitter) plugins.push(typeScript())
   if (shiki)
     plugins.push(
@@ -56,14 +53,14 @@ export function createInputConsumers(id: string, fixture: string, length: number
           ([name, ranges]) => name.startsWith('editor-shared-token-') && ranges.size > 0,
         )
       const observe = () => ({
-        treePending: tree?.inspect().pendingRequests ?? 0,
+        treePending: tree?.inspect()?.pendingRequests ?? 0,
         shikiPending: shiki?.inspect().pendingRequests ?? 0,
         initialHighlights: editors.map((editor) => editor.getState().initialHighlightStatus),
         minimapReady: minimapRendersAccepted(),
         tokensLive: tokensLive(),
       })
       const quiet = () =>
-        (tree?.inspect().pendingRequests ?? 0) === 0 &&
+        (tree?.inspect()?.pendingRequests ?? 0) === 0 &&
         (shiki?.inspect().pendingRequests ?? 0) === 0 &&
         tokensLive() &&
         (!configuration.minimap || minimapRendersAccepted())
@@ -76,9 +73,7 @@ export function createInputConsumers(id: string, fixture: string, length: number
       )
       do {
         if (tree)
-          await awaitInputStage('Tree-sitter idle fence', deadline, observe, () =>
-            tree.awaitIdleFence(),
-          )
+          await awaitInputStage('Tree-sitter idle fence', deadline, observe, () => tree.awaitIdle())
         if (shiki)
           await awaitInputStage('Shiki idle fence', deadline, observe, () => shiki.awaitIdleFence())
         if (configuration.minimap)
@@ -117,7 +112,7 @@ export function createInputConsumers(id: string, fixture: string, length: number
     async dispose() {
       const deadline = performance.now() + 30_000
       const observe = () => ({
-        treePending: tree?.inspect().pendingRequests ?? 0,
+        treePending: tree?.inspect()?.pendingRequests ?? 0,
         shikiPending: shiki?.inspect().pendingRequests ?? 0,
       })
       await Promise.all([
@@ -125,6 +120,31 @@ export function createInputConsumers(id: string, fixture: string, length: number
         shiki && awaitInputStage('Shiki disposal', deadline, observe, () => shiki.dispose()),
       ])
     },
+  }
+}
+
+function createInputTree(platform: boolean) {
+  if (platform) {
+    const service = createHighlightingService()
+    return {
+      plugin: createHighlightingPlugin({
+        name: 'platform.syntax',
+        service,
+        theme: { format: 'editor' },
+      }),
+      inspect: () => service.inspect().treeSitter,
+      awaitIdle: () => service.awaitIdle(),
+      dispose: () => service.dispose(),
+    }
+  }
+  const tree = createInputProductTree()
+  for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS)
+    tree.registerLanguage(contribution, { replace: true })
+  return {
+    plugin: tree.plugin(),
+    inspect: () => tree.owner.inspect(),
+    awaitIdle: () => tree.owner.awaitIdleFence(),
+    dispose: () => tree.owner.dispose(),
   }
 }
 

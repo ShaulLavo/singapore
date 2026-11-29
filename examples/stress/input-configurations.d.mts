@@ -7,12 +7,13 @@ export type InputConsumerConfiguration = {
   readonly find: boolean
   readonly platform: boolean
   readonly language: 'typescript'
-  readonly theme: 'github-dark'
+  readonly theme: 'editor' | 'github-dark'
 }
 
 export const inputConsumerIds: readonly string[]
 export const analysisLimitCodeUnits: number
 export const minimapLimitCodeUnits: number
+export function inputBootstrapFixtureId(id: string): 'ordinary' | 'short-lines'
 export function inputConsumerConfiguration(
   id: string,
   fixture: string,
