@@ -1,5 +1,11 @@
 # @singapore-editor/tree-sitter
 
+## 0.2.19
+
+### Patch Changes
+
+- dd9fedd: Added `highlight` counts (`documentCount`, `packCount`, and `themeCount`) to `TreeSitterWorkerRetentionSnapshot` so `inspectRetention()` reports live and released imported-theme highlighting sessions without eagerly loading scope-compat support.
+
 ## 0.2.18
 
 ### Patch Changes
