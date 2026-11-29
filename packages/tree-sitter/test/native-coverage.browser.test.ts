@@ -52,6 +52,7 @@ browserTest.each([
   ],
   ['html', '<script>const value = "🪐";</script>\r\n<style>p { color: red }</style>\n<p>שלום</p>'],
   ['astro', astro],
+  ['astro', '<style lang="scss">$color: red; .card { color: $color; }</style>'],
   ['markdown', '# שלום 🪐\r\n\n```typescript\nconst value: string = "🪐";\n```\n'],
 ] as const)(
   'keeps full and whole-range syntax equal for %s injections',
@@ -579,7 +580,7 @@ browserTest('reports unsupported style preprocessors without treating them as CS
   await backend.registerLanguages([descriptor!])
   try {
     const snapshot = createPieceTableSnapshot(
-      '<style lang="scss">$color: red; h1 { color: $color }</style>',
+      '<style lang="less">@color: red; h1 { color: @color }</style>',
     )
     const result = await backend.parse({
       documentId: 'style.astro',
@@ -593,7 +594,7 @@ browserTest('reports unsupported style preprocessors without treating them as CS
         ).prepare()
       ).reference,
     })
-    expect(result?.missingLanguages).toContain('scss')
+    expect(result?.missingLanguages).toContain('less')
     expect(result?.injections.some((injection) => injection.languageId === 'css')).toBe(false)
   } finally {
     await backend.dispose()

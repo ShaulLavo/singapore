@@ -31,7 +31,7 @@ commands acquire `tree-sitter-cli@0.27.0` through `bun x --package tree-sitter-c
 Bun caches the CLI for later grammar builds. Each command checks the CLI version before
 fetching source. Install wasi-sdk 34 and set `WASI_SDK_PATH` to its directory for WASM builds.
 
-The 58 parser entries include Markdown's internal inline parser, `jsdoc`, `regex`, dedicated
+The 59 parser entries include Markdown's internal inline parser, `jsdoc`, `regex`, dedicated
 signature parsers (`ocaml-interface` for `.mli` and `fsharp-signature` for `.fsi`), and the full
 Fregat file-map language set (including a dedicated `objective-cpp` parser compiled from
 `panicinc/tree-sitter-objcpp` with `patches/objcpp-scanner-c.patch` porting its raw-string scanner
@@ -54,8 +54,10 @@ captures without painting over their children.
 
 Astro's local queries add CSS injection and delimiters to the pinned upstream queries. Svelte's
 local injection query translates language-named captures to the worker's explicit injection
-properties. A style `lang` attribute requests that language, so unavailable SCSS is not parsed as
-CSS. Complex Astro expressions, Svelte preprocessors and version-specific syntax remain partial.
+properties. A style `lang` attribute requests that language by name. The worker resolves `scss` to
+the bundled SCSS grammar and reports unavailable preprocessors such as `less` as missing instead of
+parsing them as CSS. Complex Astro expressions, Svelte preprocessors and version-specific syntax
+remain partial.
 
 The JavaScript injection query omits the upstream Glimmer rule. Its `@glimmer` capture was never
 consumed and its `offset!` directive was never evaluated here. Existing JavaScript/TypeScript
@@ -85,6 +87,12 @@ captures and paints only fence info strings, leaving embedded code to its inject
 The local injection query uses Markdown inline nodes, Markdown inside JSX text and dynamic fences.
 Frontmatter, emphasis spanning JSX/expression boundaries, tagged templates, builtin-name
 specialization and folds remain unsupported. MDX support is partial.
+
+`bun run languages:build:native` builds SCSS from the pinned MIT `serenadeai/tree-sitter-scss`
+revision in `languages.json`. Upstream ships an ABI 13 `src/parser.c`, so the build script
+regenerates the parser at ABI 14 from unchanged sources, compiles the WASM, and writes the lock
+entry to `native-grammars-build.lock.json`. Highlighting uses a local adapted query at
+`src/queries/scss-highlights.scm`. Folds and injections remain unconfigured.
 
 ## runtime loading and diagnostics
 

@@ -1089,6 +1089,26 @@
       }
     },
     {
+      "id": "scss",
+      "extensions": [".scss"],
+      "filenames": [],
+      "aliases": [],
+      "wasm": "./grammars/tree-sitter-scss.wasm",
+      "queries": {
+        "highlights": ["./queries/scss-highlights.scm"],
+        "folds": [],
+        "injections": []
+      },
+      "injectionDependencies": [],
+      "source": "scss",
+      "capabilities": {
+        "highlighting": "partial",
+        "injections": "none",
+        "detection": "verified",
+        "folds": "none"
+      }
+    },
+    {
       "id": "swift",
       "extensions": [".swift"],
       "filenames": [],
@@ -1756,6 +1776,13 @@
       "repository": "https://github.com/victorhqc/tree-sitter-prisma",
       "revision": "3556b2c1f20ec9ac91e92d32c43d9d2a0ca3cc49",
       "queryRevision": "3556b2c1f20ec9ac91e92d32c43d9d2a0ca3cc49",
+      "license": "MIT",
+      "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+    },
+    "scss": {
+      "repository": "https://github.com/serenadeai/tree-sitter-scss",
+      "revision": "c478c6868648eff49eb04a4df90d703dc45b312a",
+      "queryRevision": "c478c6868648eff49eb04a4df90d703dc45b312a",
       "license": "MIT",
       "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
     },

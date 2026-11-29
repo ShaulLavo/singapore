@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "3cd9170a33b2061b66b623cc194e71330483d8114f5b11e1a6675a9acf376ab6",
+  "manifestHash": "f9dfeb6d6367dcd7a9321959388ff42aad645e5940b8d9415aac298ced0b93b8",
   "languages": [
     {
       "id": "javascript",
@@ -3759,6 +3759,42 @@
         {
           "kind": "highlights",
           "sha256": "17744689dd7eed36a50125f9cefdce67d96582601208bf35d69664a6aa61cb04"
+        },
+        {
+          "kind": "folds",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "kind": "injections",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "id": "scss",
+      "parserABI": 14,
+      "source": {
+        "repository": "https://github.com/serenadeai/tree-sitter-scss",
+        "revision": "c478c6868648eff49eb04a4df90d703dc45b312a",
+        "queryRevision": "c478c6868648eff49eb04a4df90d703dc45b312a",
+        "license": "MIT",
+        "compiler": "wasi-sdk 34; tree-sitter 0.27.0"
+      },
+      "sourceFiles": [],
+      "files": [
+        {
+          "file": "./grammars/tree-sitter-scss.wasm",
+          "sha256": "00d45a685505f77e0d9453603caff6ddd55cb808e8fcbe242bd6bfe6aa1ba8db"
+        },
+        {
+          "file": "./queries/scss-highlights.scm",
+          "sha256": "9dd357bd0f6cec8b630cf78c1e0a38bed262ae49c88831c8d0477dd2ca1ce6f9"
+        }
+      ],
+      "queries": [
+        {
+          "kind": "highlights",
+          "sha256": "9dd357bd0f6cec8b630cf78c1e0a38bed262ae49c88831c8d0477dd2ca1ce6f9"
         },
         {
           "kind": "folds",
