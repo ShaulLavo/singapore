@@ -29,14 +29,12 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
-      - name: Select release mode
+      - name: Select versioning and publication work
         id: mode
-        run: |
-          mode=$(bun scripts/release-mode.ts)
-          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+        run: bun scripts/release-mode.ts >> "$GITHUB_OUTPUT"
 
       - name: Configure npm authentication
-        if: steps.mode.outputs.mode == 'publish'
+        if: steps.mode.outputs.publish == 'true'
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
@@ -47,7 +45,7 @@ jobs:
 
       - name: Find retained release tarballs
         id: retained
-        if: steps.mode.outputs.mode == 'publish'
+        if: steps.mode.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_NAME: singapore-npm-${{ github.sha }}
@@ -92,24 +90,30 @@ jobs:
           run-id: ${{ steps.retained.outputs.run_id }}
 
       - name: Qualify release tarballs
-        if: steps.mode.outputs.mode == 'publish' && steps.retained.outputs.run_id == ''
+        if: steps.mode.outputs.publish == 'true' && steps.retained.outputs.run_id == ''
         run: bun run release:prepare
 
       - name: Retain qualified release tarballs
         id: retain
-        if: steps.mode.outputs.mode == 'publish' && steps.retained.outputs.run_id == '' && hashFiles('release/release-manifest.json') != ''
+        if: steps.mode.outputs.publish == 'true' && steps.retained.outputs.run_id == '' && hashFiles('release/release-manifest.json') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: singapore-npm-${{ github.sha }}
           path: release/
           if-no-files-found: error
 
-      - name: Create Release Pull Request or Publish to npm
+      - name: Publish qualified tarballs to npm
+        if: steps.retained.outputs.run_id != '' || steps.retain.outputs.artifact-id != ''
+        run: bun run release:publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          NPM_CONFIG_PROVENANCE: 'true'
+
+      - name: Create or update the version pull request
+        if: ${{ !cancelled() && steps.mode.outputs.version == 'true' }}
         uses: changesets/action@v2
         with:
-          # The publish script reports the release commit's new tags through CHANGESETS_OUTPUT.
           version-script: bun run version:packages
-          publish-script: ${{ (steps.mode.outputs.mode == 'version' || steps.retained.outputs.run_id != '' || steps.retain.outputs.artifact-id != '') && 'bun run release:publish' || '' }}
-          create-github-releases: true
-        env:
-          NPM_CONFIG_PROVENANCE: 'true'
+          publish-script: bun run release:publish

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../../packages/editor/node_modules/vitest/dist/index.js'
-import { releaseMode } from '../release-mode'
+import { hasPendingChangesets } from '../release-mode'
 import { readPackageInfos } from '../release-tarballs'
 
 const firstName = '@singapore-editor/highlighting'
@@ -79,11 +79,13 @@ async function releaseFixtureCommit(
   const changed = infos.filter(
     ({ manifest }) => manifest.name === firstName || manifest.name === lastName,
   )
-  for (const { directory, manifest } of changed) {
+  for (const { directory, manifest } of infos) {
     await mkdir(path.join(checkout, directory), { recursive: true })
+    const version =
+      manifest.name === firstName || manifest.name === lastName ? '0.0.1' : manifest.version
     await writeFile(
       path.join(checkout, directory, 'package.json'),
-      JSON.stringify({ name: manifest.name, version: '0.0.1' }),
+      JSON.stringify({ name: manifest.name, version }),
     )
   }
   fixtureGit(checkout, ['add', '.'])
@@ -153,7 +155,6 @@ async function publish(options: {
 }) {
   const npmrc = path.join(options.directory, 'npmrc')
   const globalNpmrc = path.join(options.directory, 'global-npmrc')
-  const changesetsOutput = path.join(options.directory, 'changesets-output.ndjson')
   await writeFile(npmrc, `//${options.registry.host}/:_authToken=local-test-token\n`)
   await writeFile(globalNpmrc, '')
   const process = Bun.spawn(
@@ -181,7 +182,6 @@ async function publish(options: {
         GIT_WORK_TREE: options.checkout,
         GIT_COMMITTER_NAME: 'Release fixture',
         GIT_COMMITTER_EMAIL: 'release-fixture@example.invalid',
-        CHANGESETS_OUTPUT: changesetsOutput,
         NPM_CONFIG_CACHE: path.join(options.directory, 'npm-cache'),
         NPM_CONFIG_USERCONFIG: npmrc,
         NPM_CONFIG_GLOBALCONFIG: globalNpmrc,
@@ -198,7 +198,7 @@ async function publish(options: {
     new Response(process.stdout).text(),
     new Response(process.stderr).text(),
   ])
-  return { code, output: stdout + stderr, changesetsOutput }
+  return { code, output: stdout + stderr }
 }
 
 async function withFixture(
@@ -304,20 +304,14 @@ test('tags fully published versions only from their release commit', async () =>
     const carried = await publish({ ...options, commit: later, tagRelease: true })
     expect(carried.code, carried.output).toBe(0)
     expect(fixtureGit(checkout, ['tag', '--list'])).toBe('')
-    expect(await readFile(carried.changesetsOutput, 'utf8')).toBe('')
 
     fixtureGit(checkout, ['checkout', '--detach', commit])
     await writeFile(manifest, original)
     const release = await publish({ ...options, tagRelease: true })
     expect(release.code, release.output).toBe(0)
     const expected = packages.filter(({ name }) => name === firstName || name === lastName)
-    const events = (await readFile(release.changesetsOutput, 'utf8')).trim().split('\n')
-    expect(events.map((line) => JSON.parse(line))).toEqual(
-      expected.map(({ name, version }) => ({
-        type: 'git-tag',
-        tag: `${name}@${version}`,
-        packageName: name,
-      })),
+    expect(new Set(fixtureGit(checkout, ['tag', '--list']).split('\n'))).toEqual(
+      new Set(expected.map(({ name, version }) => `${name}@${version}`)),
     )
     for (const { name, version } of expected) {
       expect(fixtureGit(checkout, ['rev-parse', `${name}@${version}^{commit}`])).toBe(commit)
@@ -330,13 +324,38 @@ test('selects versioning with a changeset before querying a registry', async () 
   try {
     const changesets = path.join(directory, '.changeset')
     await mkdir(changesets)
-    expect(await releaseMode(directory)).toBe('publish')
+    expect(await hasPendingChangesets(directory)).toBe(false)
     await writeFile(
       path.join(changesets, 'release.md'),
       '---\n"@singapore-editor/core": patch\n---\n\nFix save checkpoints.\n',
     )
-    expect(await releaseMode(directory)).toBe('version')
+    expect(await hasPendingChangesets(directory)).toBe(true)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('selects publication and versioning for a version commit with newer changesets', async () => {
+  await withFixture(async ({ checkout }) => {
+    const changesets = path.join(checkout, '.changeset')
+    await mkdir(changesets)
+    await writeFile(
+      path.join(changesets, 'later.md'),
+      '---\n"@singapore-editor/core": patch\n---\n\nA later change.\n',
+    )
+    const select = () =>
+      Bun.spawnSync(['bun', path.resolve('scripts/release-mode.ts')], {
+        cwd: checkout,
+        env: { ...Bun.env, GIT_DIR: path.join(checkout, '.git'), GIT_WORK_TREE: checkout },
+      })
+    const combined = select()
+    expect(combined.exitCode, combined.stderr.toString()).toBe(0)
+    expect(combined.stdout.toString().trim()).toBe('version=true\npublish=true')
+
+    fixtureGit(checkout, ['add', '.changeset'])
+    fixtureGit(checkout, ['commit', '-m', 'Later source change'])
+    const versionOnly = select()
+    expect(versionOnly.exitCode, versionOnly.stderr.toString()).toBe(0)
+    expect(versionOnly.stdout.toString().trim()).toBe('version=true\npublish=false')
+  })
+}, 30_000)

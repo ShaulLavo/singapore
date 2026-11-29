@@ -1,4 +1,5 @@
-import { appendFile, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   createReleaseArtifacts,
@@ -42,7 +43,7 @@ async function main(): Promise<void> {
   for (const releasePackage of pending) {
     await publishTarball(path.join(output, releasePackage.filename))
   }
-  if (tagRelease) await tagIntroducedVersions(introduced)
+  if (tagRelease) await tagIntroducedVersions(introduced, release.commit)
 }
 
 async function prepareIfUnpublished(): Promise<void> {
@@ -72,21 +73,77 @@ function assertVersionsIntroduced<T extends PackageManifest>(
   )
 }
 
-async function tagIntroducedVersions(packages: readonly PackageManifest[]): Promise<void> {
-  const output = process.env.CHANGESETS_OUTPUT
-  if (output) await writeFile(output, '')
+async function tagIntroducedVersions(
+  packages: readonly PackageLocation[],
+  commit: string,
+): Promise<void> {
   const tags = await runCaptured(['git', 'tag', '--list'])
   if (tags.exitCode !== 0) throw new Error(`Could not list release tags: ${tags.stderr.trim()}`)
   const existing = new Set(tags.stdout.split('\n'))
   for (const manifest of packages) {
     const tagName = specFor(manifest)
-    if (existing.has(tagName)) continue
-    await run(['git', 'tag', '-a', '-m', tagName, tagName])
-    if (output) {
-      const event = { type: 'git-tag', tag: tagName, packageName: manifest.name }
-      await appendFile(output, `${JSON.stringify(event)}\n`)
-    }
+    const tagRef = `refs/tags/${tagName}`
+    if (existing.has(tagName)) await assertTagCommit(tagRef, commit)
+    else await run(['git', 'tag', '-a', '-m', tagName, tagName, commit])
+    if (process.env.GITHUB_ACTIONS === 'true') await publishGitHubRelease(manifest, tagRef)
   }
+}
+
+async function assertTagCommit(tagRef: string, commit: string): Promise<void> {
+  const target = await runCaptured(['git', 'rev-parse', `${tagRef}^{commit}`])
+  if (target.exitCode === 0 && target.stdout.trim() === commit) return
+  throw new Error(`${tagRef} does not point at release commit ${commit}`)
+}
+
+async function publishGitHubRelease(manifest: PackageLocation, tagRef: string): Promise<void> {
+  await run(['git', 'push', 'origin', tagRef])
+  const changelog = path.join(repositoryRoot, manifest.directory, 'CHANGELOG.md')
+  if (!existsSync(changelog)) return
+
+  const tagName = specFor(manifest)
+  const repo = process.env.GITHUB_REPOSITORY
+  if (!repo) throw new Error('GITHUB_REPOSITORY is required to publish GitHub releases')
+  const status = await runCaptured([
+    'gh',
+    'api',
+    '--silent',
+    `repos/${repo}/releases/tags/${encodeURIComponent(tagName)}`,
+  ])
+  if (status.exitCode === 0) return
+  if (!status.stderr.includes('(HTTP 404)')) throw new Error(status.stderr.trim())
+
+  const notes = releaseNotes(await readFile(changelog, 'utf8'), manifest.version)
+  const command = [
+    'gh',
+    'release',
+    'create',
+    '--repo',
+    repo,
+    '--verify-tag',
+    '--title',
+    tagName,
+    '--notes',
+    notes,
+    '--',
+    tagName,
+  ]
+  if (manifest.version.includes('-')) command.splice(-2, 0, '--prerelease')
+  const created = await runCaptured(command)
+  if (created.exitCode !== 0)
+    throw new Error(`Could not create ${tagName}: ${created.stderr.trim()}`)
+  console.log(created.stdout.trim())
+}
+
+function releaseNotes(changelog: string, version: string): string {
+  const lines = changelog.split(/\r?\n/u)
+  const first = lines.findIndex((line) => line === `## ${version}`)
+  if (first < 0) throw new Error(`No changelog entry for ${version}`)
+  const body = lines.slice(first + 1)
+  const next = body.findIndex((line) => line.startsWith('## '))
+  return body
+    .slice(0, next < 0 ? body.length : next)
+    .join('\n')
+    .trim()
 }
 
 async function unpublishedPackages<T extends PackageManifest>(
