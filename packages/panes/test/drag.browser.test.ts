@@ -111,6 +111,31 @@ it('restores the literal inline declarations with their original cascade', () =>
   expect(getComputedStyle(pane).minWidth).toBe('40px')
 })
 
+it('applies its layout without rewriting live author declarations', () => {
+  const { root, mount } = fixture()
+  const pane = root.querySelector<HTMLElement>('#right')!
+  pane.setAttribute(
+    'style',
+    '--pad: 13px; --f: 2 3 20px; flex: var(--f); flex-basis: 40px; color: red; padding: 7px;',
+  )
+  const group = mount()
+  expect(getComputedStyle(pane).flexGrow).toBe('50')
+  group.setLayout({ left: 40, right: 60 })
+  expect(getComputedStyle(pane).flexGrow).toBe('60')
+  pane.style.padding = 'var(--pad)'
+  pane.style.setProperty('color', 'green', 'important')
+  // Restore the authored flex after the caller's CSSOM write has serialized its style.
+  pane.setAttribute('style', `${pane.getAttribute('style')}; flex: var(--f); flex-basis: 40px;`)
+  const authored = pane.getAttribute('style')
+  group.dispose()
+
+  const style = getComputedStyle(pane)
+  expect(pane.getAttribute('style')).toBe(authored)
+  expect(style.flex).toBe('2 3 40px')
+  expect(style.padding).toBe('13px')
+  expect(pane.style.getPropertyPriority('color')).toBe('important')
+})
+
 function fixture() {
   const root = document.createElement('div')
   root.innerHTML = `<div class="host" style="width: 600px; height: 100px; display: grid;"><i></i><section id="right" style="flex-grow: 2;">R</section></div><section style="min-width: 4px;">L</section><button tabindex="7" role="button" style="width: 20px;">split</button><span></span>`
