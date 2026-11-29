@@ -45,14 +45,10 @@ the transitive declaration and import graphs.
 | Fregat client-core | Patch parsing, editor command metadata and syntax language types run without an editor view.                                                                                                                                                                           |
 | Fregat server      | The TypeScript language server test imports three capability helpers from the LSP root. All three stay at the root.                                                                                                                                                    |
 
-Fregat's editor and diff tests and tracing tools look up
-`.editor-virtualized`, `.editor-virtualized-viewport`,
-`.editor-virtualized-row`, `data-editor-virtual-row`,
-`.editor-virtualized-gutter-row`, `.editor-minimap-canvas` and
-`.editor-scope-line`. The diff host uses `.editor-diff-view` and
-`.editor-diff-pane*` and their `--editor-diff-*` properties.
-These selectors belong to the browser host. Paired host checks must report
-any intentional changes before the consumers switch.
+The host inventory records downstream selectors, source owners, and the
+dependencies found by tracing the frozen declarations and Node entry points.
+It includes consumers that use the browser host through CSS or through
+another package. [Host dependencies](e056-host-boundaries.md)
 
 ## Target export map
 

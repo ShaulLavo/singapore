@@ -1,0 +1,2497 @@
+{
+  "producer": {
+    "repository": "singapore",
+    "revision": "edaea4f580d0f6d7ed31938b1f4515891a0e1fa1"
+  },
+  "consumers": [
+    {
+      "repository": "workbench",
+      "revision": "9b63110393a6b0702cb1bc0a7aee08cb81d1a29e",
+      "matched": [
+        {
+          "entry": "--editor-z-gutter",
+          "consumer": ["scripts/pack-check-browser.ts:601"],
+          "singapore": [
+            "packages/editor/src/style.css:13",
+            "packages/editor/src/style.css:233",
+            "packages/editor/src/style.css:262"
+          ]
+        },
+        {
+          "entry": "editor-diff-view",
+          "consumer": ["packages/workbench/src/editor/diff/diff-editor-view.tsx:247"],
+          "singapore": ["packages/diff/src/style.css:10", "packages/diff/src/style.css:13"]
+        },
+        {
+          "entry": "editor-find-widget",
+          "consumer": ["scripts/pack-check-browser.ts:602"],
+          "singapore": [
+            "packages/find/src/findWidget.ts:134",
+            "packages/find/src/style.css:1",
+            "packages/find/src/style.css:36",
+            "packages/find/src/style.css:178"
+          ]
+        }
+      ],
+      "unmatched": [
+        {
+          "entry": "editor-change-disk",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:51"
+        },
+        {
+          "entry": "editor-delete-disk",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:90"
+        },
+        {
+          "entry": "editor-diff-mode",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:381"
+        },
+        {
+          "entry": "editor-disk",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:17"
+        },
+        {
+          "entry": "editor-fixture",
+          "files": 1,
+          "example": "apps/harness/src/HarnessApp.tsx:53"
+        },
+        {
+          "entry": "editor-group-layout",
+          "files": 1,
+          "example": "packages/workbench/src/editor/groups/index.ts:6"
+        },
+        {
+          "entry": "editor-lsp",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:175"
+        },
+        {
+          "entry": "editor-lsp-diagnostics",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:205"
+        },
+        {
+          "entry": "editor-lsp-events",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:176"
+        },
+        {
+          "entry": "editor-open-large",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:343"
+        },
+        {
+          "entry": "editor-persistence",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:5"
+        },
+        {
+          "entry": "editor-publish-diagnostic",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:204"
+        },
+        {
+          "entry": "editor-read-disk",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:40"
+        },
+        {
+          "entry": "editor-reject-save",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:35"
+        },
+        {
+          "entry": "editor-resume-workspace",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:80"
+        },
+        {
+          "entry": "editor-split-right",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:7"
+        },
+        {
+          "entry": "editor-switch-workspace",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:76"
+        },
+        {
+          "entry": "editor-tab",
+          "files": 1,
+          "example": "packages/workbench/src/editor/groups/editor-group-layout.tsx:78"
+        },
+        {
+          "entry": "editor-tab-bar",
+          "files": 2,
+          "example": "packages/workbench/src/editor/editor-workbench.tsx:19"
+        },
+        {
+          "entry": "editor-theme-and-groups",
+          "files": 1,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:255"
+        },
+        {
+          "entry": "editor-toggle-diff",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:350"
+        },
+        {
+          "entry": "editor-toggle-peek",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:327"
+        },
+        {
+          "entry": "editor-trigger-conflict",
+          "files": 2,
+          "example": "apps/harness/e2e/phase4-editor.spec.ts:108"
+        },
+        {
+          "entry": "editor-workbench",
+          "files": 1,
+          "example": "packages/workbench/src/editor/index.ts:16"
+        }
+      ]
+    },
+    {
+      "repository": "sprockt",
+      "revision": "332dfdb25a5411b082b116db02dedc28f55a95fb",
+      "matched": [
+        {
+          "entry": "--editor-cursor-line-gutter-background",
+          "consumer": ["src/editor/editor.css:79"],
+          "singapore": [
+            "packages/editor/src/style.css:28",
+            "packages/editor/src/style.css:73",
+            "packages/editor/src/style.css:109",
+            "packages/editor/src/style.css:313",
+            "packages/editor/src/style.css:318"
+          ]
+        },
+        {
+          "entry": "--editor-cursor-line-row-background",
+          "consumer": ["src/editor/editor.css:78"],
+          "singapore": [
+            "packages/editor/src/style.css:29",
+            "packages/editor/src/style.css:74",
+            "packages/editor/src/style.css:110",
+            "packages/editor/src/style.css:332"
+          ]
+        },
+        {
+          "entry": "data-editor-fold-state",
+          "consumer": ["src/editor/editor.css:96"],
+          "singapore": [
+            "packages/gutters/src/foldGutter.ts:134",
+            "packages/gutters/src/foldGutter.ts:153",
+            "packages/gutters/src/foldGutter.ts:197",
+            "packages/gutters/src/foldGutter.ts:214",
+            "packages/gutters/src/foldGutter.ts:228"
+          ]
+        },
+        {
+          "entry": "data-editor-virtual-row",
+          "consumer": ["scripts/agent/selectors.ts:56", "scripts/iphone-smoke.ts:161"],
+          "singapore": [
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:126",
+            "packages/editor/src/virtualization/textView/rows/viewportRows.ts:265",
+            "packages/editor/src/virtualization/virtualizedTextViewHelpers.ts:261",
+            "packages/editor/src/virtualization/virtualizedTextViewHelpers.ts:598",
+            "packages/editor/src/virtualization/virtualizedTextViewRows.ts:460"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-fold-icon",
+          "consumer": ["src/editor/editor.css:101"],
+          "singapore": [
+            "packages/gutters/src/foldGutter.css:22",
+            "packages/gutters/src/foldGutter.ts:300"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-fold-toggle",
+          "consumer": [
+            "src/editor/editor.css:84",
+            "src/editor/editor.css:89",
+            "src/editor/editor.css:94",
+            "src/editor/editor.css:95",
+            "src/editor/editor.css:96",
+            "src/editor/editor.css:107",
+            "src/editor/editor.css:421"
+          ],
+          "singapore": [
+            "packages/gutters/src/foldGutter.css:1",
+            "packages/gutters/src/foldGutter.css:17",
+            "packages/gutters/src/foldGutter.css:33",
+            "packages/gutters/src/foldGutter.ts:161",
+            "packages/gutters/src/foldGutter.ts:174"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-gutter",
+          "consumer": ["src/editor/editor.css:94"],
+          "singapore": [
+            "packages/editor/src/style.css:255",
+            "packages/editor/src/virtualization/textView/lifecycle/viewSetup.ts:278"
+          ]
+        }
+      ],
+      "unmatched": [
+        {
+          "entry": "editor-autosave",
+          "files": 2,
+          "example": "e2e/autosave.spec.ts:120"
+        },
+        {
+          "entry": "editor-body",
+          "files": 2,
+          "example": "src/editor/EditorPane.tsx:256"
+        },
+        {
+          "entry": "editor-conflict",
+          "files": 5,
+          "example": "e2e/editor.spec.ts:144"
+        },
+        {
+          "entry": "editor-conflict-action",
+          "files": 2,
+          "example": "src/editor/EditorPane.tsx:52"
+        },
+        {
+          "entry": "editor-conflict-text",
+          "files": 2,
+          "example": "src/editor/EditorPane.tsx:49"
+        },
+        {
+          "entry": "editor-crumbs",
+          "files": 2,
+          "example": "src/editor/EditorPane.tsx:28"
+        },
+        {
+          "entry": "editor-dirty",
+          "files": 7,
+          "example": "e2e/autosave.spec.ts:42"
+        },
+        {
+          "entry": "editor-empty",
+          "files": 3,
+          "example": "scripts/agent/selectors.ts:61"
+        },
+        {
+          "entry": "editor-file",
+          "files": 7,
+          "example": "e2e/boot.spec.ts:14"
+        },
+        {
+          "entry": "editor-host",
+          "files": 5,
+          "example": "scripts/agent/selectors.ts:54"
+        },
+        {
+          "entry": "editor-main",
+          "files": 3,
+          "example": "src/editor/EditorPane.tsx:252"
+        },
+        {
+          "entry": "editor-menu-copy",
+          "files": 1,
+          "example": "src/editor/EditorView.tsx:128"
+        },
+        {
+          "entry": "editor-menu-cut",
+          "files": 1,
+          "example": "src/editor/EditorView.tsx:122"
+        },
+        {
+          "entry": "editor-menu-definition",
+          "files": 1,
+          "example": "src/editor/EditorView.tsx:154"
+        },
+        {
+          "entry": "editor-menu-find",
+          "files": 1,
+          "example": "src/editor/EditorView.tsx:149"
+        },
+        {
+          "entry": "editor-menu-paste",
+          "files": 1,
+          "example": "src/editor/EditorView.tsx:134"
+        },
+        {
+          "entry": "editor-menu-select-all",
+          "files": 1,
+          "example": "src/editor/EditorView.tsx:141"
+        },
+        {
+          "entry": "editor-pane",
+          "files": 2,
+          "example": "src/editor/EditorPane.tsx:238"
+        },
+        {
+          "entry": "editor-shell",
+          "files": 3,
+          "example": "src/editor/EditorPane.tsx:239"
+        },
+        {
+          "entry": "editor-tab",
+          "files": 7,
+          "example": "e2e/editor.spec.ts:35"
+        },
+        {
+          "entry": "editor-tabs",
+          "files": 4,
+          "example": "scripts/agent/selectors.ts:57"
+        }
+      ]
+    },
+    {
+      "repository": "fregat",
+      "revision": "f7eaf295c4b34955d8fd108764ee927bec951b7d",
+      "matched": [
+        {
+          "entry": "--editor-background",
+          "consumer": [
+            "packages/ui/src/styles/globals.css:1208",
+            "packages/ui/src/styles/globals.css:1222",
+            "packages/ui/src/styles/globals.css:1250"
+          ],
+          "singapore": [
+            "packages/diff/src/theme.ts:7",
+            "packages/diff/src/theme.ts:9",
+            "packages/diff/src/theme.ts:11",
+            "packages/diff/src/theme.ts:13",
+            "packages/diff/src/theme.ts:14",
+            "packages/editor/src/style.css:23",
+            "packages/editor/src/style.css:25",
+            "packages/editor/src/style.css:33",
+            "packages/editor/src/style.css:61",
+            "packages/editor/src/style.css:70",
+            "packages/editor/src/style.css:104",
+            "packages/editor/src/style.css:106",
+            "packages/editor/src/style.css:114",
+            "packages/editor/src/style.css:155",
+            "packages/editor/src/style.css:520",
+            "packages/find/src/findWidget.ts:12",
+            "packages/find/src/style.css:16",
+            "packages/find/src/style.css:59",
+            "packages/find/src/style.css:98",
+            "packages/lsp-plugin/src/completion.ts:101",
+            "packages/lsp-plugin/src/completion.ts:372",
+            "packages/lsp-plugin/src/completion.ts:374",
+            "packages/lsp-plugin/src/renameWidget.ts:36",
+            "packages/lsp-plugin/src/renameWidget.ts:58",
+            "packages/minimap/src/style.css:2",
+            "packages/plugin-ui/src/markdownTooltip.ts:234",
+            "packages/plugin-ui/src/tooltip.ts:29"
+          ]
+        },
+        {
+          "entry": "--editor-cursor-line-gutter-background",
+          "consumer": ["packages/ui/src/styles/globals.css:1251"],
+          "singapore": [
+            "packages/editor/src/style.css:28",
+            "packages/editor/src/style.css:73",
+            "packages/editor/src/style.css:109",
+            "packages/editor/src/style.css:313",
+            "packages/editor/src/style.css:318"
+          ]
+        },
+        {
+          "entry": "--editor-cursor-line-row-background",
+          "consumer": ["packages/ui/src/styles/globals.css:1252"],
+          "singapore": [
+            "packages/editor/src/style.css:29",
+            "packages/editor/src/style.css:74",
+            "packages/editor/src/style.css:110",
+            "packages/editor/src/style.css:332"
+          ]
+        },
+        {
+          "entry": "--editor-font-family",
+          "consumer": [
+            "scripts/agent/scenarios/editor-proportional-font.ts:11",
+            "scripts/agent/scenarios/editor-proportional-font.ts:82",
+            "scripts/agent/scenarios/font-picker.ts:114"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:57",
+            "packages/editor/src/style.css:150",
+            "packages/editor/src/virtualization/textView/lifecycle/viewSetup.ts:119",
+            "packages/editor/src/virtualization/virtualizedTextView.ts:638",
+            "packages/editor/src/virtualization/virtualizedTextViewHelpers.ts:684",
+            "packages/lsp-plugin/src/renameWidget.ts:39",
+            "packages/plugin-ui/src/tooltip.ts:33",
+            "packages/plugin-ui/src/tooltip.ts:491"
+          ]
+        },
+        {
+          "entry": "--editor-font-size",
+          "consumer": ["scripts/agent/scenarios/editor-typography.ts:70"],
+          "singapore": [
+            "packages/editor/src/style.css:56",
+            "packages/editor/src/style.css:149",
+            "packages/editor/src/virtualization/textView/lifecycle/viewSetup.ts:118",
+            "packages/editor/src/virtualization/virtualizedTextView.ts:632",
+            "packages/editor/src/virtualization/virtualizedTextViewHelpers.ts:684",
+            "packages/lsp-plugin/src/renameWidget.ts:40",
+            "packages/plugin-ui/src/tooltip.ts:34",
+            "packages/plugin-ui/src/tooltip.ts:492"
+          ]
+        },
+        {
+          "entry": "--editor-foreground",
+          "consumer": ["packages/ui/src/styles/globals.css:1253"],
+          "singapore": [
+            "packages/editor/src/style.css:24",
+            "packages/editor/src/style.css:27",
+            "packages/editor/src/style.css:30",
+            "packages/editor/src/style.css:60",
+            "packages/editor/src/style.css:71",
+            "packages/editor/src/style.css:105",
+            "packages/editor/src/style.css:108",
+            "packages/editor/src/style.css:111",
+            "packages/editor/src/style.css:154",
+            "packages/editor/src/style.css:659",
+            "packages/editor/src/style.css:663",
+            "packages/editor/src/virtualization/highlightOverlay.ts:154",
+            "packages/find/src/findWidget.ts:13",
+            "packages/find/src/style.css:17",
+            "packages/find/src/style.css:22",
+            "packages/find/src/style.css:60",
+            "packages/find/src/style.css:78",
+            "packages/find/src/style.css:90",
+            "packages/find/src/style.css:99",
+            "packages/find/src/style.css:122",
+            "packages/find/src/style.css:136",
+            "packages/find/src/style.css:166",
+            "packages/find/src/style.css:174",
+            "packages/lsp-plugin/src/completion.ts:103",
+            "packages/lsp-plugin/src/completion.ts:368",
+            "packages/lsp-plugin/src/completion.ts:372",
+            "packages/lsp-plugin/src/completion.ts:373",
+            "packages/lsp-plugin/src/completion.ts:420",
+            "packages/lsp-plugin/src/completion.ts:487",
+            "packages/lsp-plugin/src/completion.ts:500",
+            "packages/lsp-plugin/src/renameWidget.ts:38",
+            "packages/plugin-ui/src/markdownTooltip.ts:182",
+            "packages/plugin-ui/src/markdownTooltip.ts:205",
+            "packages/plugin-ui/src/markdownTooltip.ts:230",
+            "packages/plugin-ui/src/markdownTooltip.ts:234",
+            "packages/plugin-ui/src/markdownTooltip.ts:385",
+            "packages/plugin-ui/src/markdownTooltip.ts:415",
+            "packages/plugin-ui/src/markdownTooltip.ts:416",
+            "packages/plugin-ui/src/tooltip.ts:31",
+            "packages/plugin-ui/src/tooltip.ts:706",
+            "packages/plugin-ui/src/tooltip.ts:709"
+          ]
+        },
+        {
+          "entry": "--editor-gutter-background",
+          "consumer": [
+            "apps/web/scripts/chat-scroll-proof-entry.mjs:240",
+            "apps/web/scripts/chat-scroll-proof.mjs:375",
+            "packages/ui/src/styles/globals.css:1209",
+            "packages/ui/src/styles/globals.css:1223",
+            "packages/ui/src/styles/globals.css:1254"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:25",
+            "packages/editor/src/style.css:106",
+            "packages/editor/src/style.css:256"
+          ]
+        },
+        {
+          "entry": "--editor-gutter-foreground",
+          "consumer": ["packages/ui/src/styles/globals.css:1255"],
+          "singapore": [
+            "packages/diff/src/style.css:60",
+            "packages/diff/src/style.css:62",
+            "packages/editor/src/style.css:26",
+            "packages/editor/src/style.css:72",
+            "packages/editor/src/style.css:107",
+            "packages/gutters/src/lineGutter.css:2"
+          ]
+        },
+        {
+          "entry": "--editor-merge-common-content-background",
+          "consumer": ["packages/ui/src/styles/globals.css:377"],
+          "singapore": ["packages/editor/src/style.css:587"]
+        },
+        {
+          "entry": "--editor-merge-common-header-background",
+          "consumer": ["packages/ui/src/styles/globals.css:376"],
+          "singapore": ["packages/editor/src/style.css:583"]
+        },
+        {
+          "entry": "--editor-merge-current-content-background",
+          "consumer": ["packages/ui/src/styles/globals.css:373"],
+          "singapore": ["packages/editor/src/style.css:579"]
+        },
+        {
+          "entry": "--editor-merge-current-header-background",
+          "consumer": ["packages/ui/src/styles/globals.css:372"],
+          "singapore": ["packages/editor/src/style.css:575"]
+        },
+        {
+          "entry": "--editor-merge-description-foreground",
+          "consumer": ["packages/ui/src/styles/globals.css:378"],
+          "singapore": ["packages/editor/src/style.css:610"]
+        },
+        {
+          "entry": "--editor-merge-incoming-content-background",
+          "consumer": ["packages/ui/src/styles/globals.css:375"],
+          "singapore": ["packages/editor/src/style.css:591"]
+        },
+        {
+          "entry": "--editor-merge-incoming-header-background",
+          "consumer": ["packages/ui/src/styles/globals.css:374"],
+          "singapore": ["packages/editor/src/style.css:595"]
+        },
+        {
+          "entry": "--editor-merge-lens-active-foreground",
+          "consumer": ["packages/ui/src/styles/globals.css:380"],
+          "singapore": ["packages/editor/src/style.css:659", "packages/editor/src/style.css:663"]
+        },
+        {
+          "entry": "--editor-merge-lens-foreground",
+          "consumer": ["packages/ui/src/styles/globals.css:379"],
+          "singapore": ["packages/editor/src/style.css:635"]
+        },
+        {
+          "entry": "--editor-minimap-background",
+          "consumer": ["packages/ui/src/styles/globals.css:1224"],
+          "singapore": [
+            "packages/editor/src/style.css:33",
+            "packages/editor/src/style.css:114",
+            "packages/minimap/src/style.css:2",
+            "packages/minimap/src/workerClient.ts:646"
+          ]
+        },
+        {
+          "entry": "--editor-minimap-background-opacity",
+          "consumer": [
+            "packages/ui/src/styles/globals.css:514",
+            "packages/ui/src/styles/globals.css:1225"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:34",
+            "packages/editor/src/style.css:115",
+            "packages/minimap/src/style.css:3",
+            "packages/minimap/src/workerClient.ts:1038"
+          ]
+        },
+        {
+          "entry": "--editor-row-height",
+          "consumer": [
+            "apps/web/scripts/editor-scroll-benchmark-ranges.mjs:68",
+            "apps/web/test/env/editor-viewport.ts:58",
+            "scripts/agent/scenarios/editor-tab-hover-highlights-probe.ts:89",
+            "scripts/agent/scenarios/markdown-split-view.ts:121",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:90",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:131",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:185"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:141",
+            "packages/editor/src/style.css:151",
+            "packages/editor/src/style.css:269",
+            "packages/editor/src/style.css:274",
+            "packages/editor/src/style.css:276",
+            "packages/editor/src/style.css:303",
+            "packages/editor/src/style.css:341",
+            "packages/editor/src/style.css:347",
+            "packages/editor/src/style.css:349",
+            "packages/editor/src/style.css:406",
+            "packages/editor/src/style.css:429",
+            "packages/editor/src/style.css:440",
+            "packages/editor/src/style.css:446",
+            "packages/editor/src/style.css:458",
+            "packages/editor/src/style.css:459",
+            "packages/editor/src/style.css:501",
+            "packages/editor/src/style.css:638",
+            "packages/editor/src/style.css:640",
+            "packages/editor/src/style.css:686",
+            "packages/editor/src/virtualization/textView/lifecycle/viewSetup.ts:125",
+            "packages/editor/src/virtualization/textView/rows/viewportRows.ts:216",
+            "packages/markdown/src/style.css:7",
+            "packages/plugin-ui/src/tooltip.ts:35"
+          ]
+        },
+        {
+          "entry": "--editor-selection-inactive-background",
+          "consumer": ["packages/ui/src/styles/globals.css:1280"],
+          "singapore": ["packages/editor/src/style.css:673"]
+        },
+        {
+          "entry": "--editor-syntax-keyword",
+          "consumer": [
+            "apps/web/src/features/search/tests/search-result-syntax-plugin.test.ts:426"
+          ],
+          "singapore": [
+            "packages/collaboration/src/presence.css:9",
+            "packages/collaboration/src/review-view.ts:128",
+            "packages/editor/src/style.css:40",
+            "packages/editor/src/style.css:82",
+            "packages/editor/src/style.css:121",
+            "packages/editor/src/theme.ts:297",
+            "packages/scope-lines/src/style.css:5",
+            "packages/scope-lines/src/style.css:21"
+          ]
+        },
+        {
+          "entry": "--editor-tab-size",
+          "consumer": [
+            "scripts/agent/scenarios/editor-typography.ts:85",
+            "scripts/agent/scenarios/editor-typography.ts:131"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:59",
+            "packages/editor/src/style.css:153",
+            "packages/editor/src/virtualization/textView/lifecycle/viewSetup.ts:272",
+            "packages/editor/src/virtualization/virtualizedTextView.ts:649",
+            "packages/file-animation/src/measure.ts:39",
+            "packages/gutters/src/lineGutter.css:10"
+          ]
+        },
+        {
+          "entry": "data-editor-fold-key",
+          "consumer": ["scripts/agent/selectors.ts:737"],
+          "singapore": [
+            "packages/gutters/src/foldGutter.ts:196",
+            "packages/gutters/src/foldGutter.ts:213",
+            "packages/gutters/src/foldGutter.ts:227"
+          ]
+        },
+        {
+          "entry": "data-editor-fold-state",
+          "consumer": ["apps/web/src/features/editor/utils/plugins.ts:82"],
+          "singapore": [
+            "packages/gutters/src/foldGutter.ts:134",
+            "packages/gutters/src/foldGutter.ts:153",
+            "packages/gutters/src/foldGutter.ts:197",
+            "packages/gutters/src/foldGutter.ts:214",
+            "packages/gutters/src/foldGutter.ts:228"
+          ]
+        },
+        {
+          "entry": "data-editor-gutter-contribution",
+          "consumer": ["scripts/agent/scenarios/collaboration-merge-review.ts:63"],
+          "singapore": [
+            "packages/collaboration/src/review-view.ts:116",
+            "packages/editor/src/virtualization/textView/rows/gutterRows.ts:57"
+          ]
+        },
+        {
+          "entry": "data-editor-hidden-character",
+          "consumer": [
+            "scripts/agent/selectors.ts:834",
+            "scripts/agent/selectors.ts:836",
+            "scripts/agent/selectors.ts:838",
+            "scripts/agent/selectors.ts:840"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:470",
+            "packages/editor/src/style.css:476",
+            "packages/editor/src/virtualization/virtualizedTextViewHiddenCharacters.ts:517"
+          ]
+        },
+        {
+          "entry": "data-editor-popup",
+          "consumer": ["scripts/agent/selectors.ts:2040"],
+          "singapore": ["packages/plugin-ui/src/anchoredSurface.ts:18"]
+        },
+        {
+          "entry": "data-editor-presentation",
+          "consumer": [
+            "apps/web/scripts/diff-reload-proof.mjs:197",
+            "apps/web/scripts/diff-reload-proof.mjs:387",
+            "apps/web/src/features/editor/tests/performance-trace.test.tsx:12",
+            "scripts/agent/scenarios/editor-reload-paint.ts:27",
+            "scripts/agent/scenarios/editor-reload-paint.ts:36"
+          ],
+          "singapore": [
+            "packages/editor/src/virtualization/textView/lifecycle/provisionalPaint.ts:51",
+            "packages/editor/src/virtualization/textView/lifecycle/provisionalPaint.ts:120",
+            "packages/editor/src/virtualization/textView/lifecycle/provisionalPaint.ts:165",
+            "packages/minimap/src/style.css:24",
+            "packages/scope-lines/src/style.css:64"
+          ]
+        },
+        {
+          "entry": "data-editor-provisional-row",
+          "consumer": [
+            "apps/web/src/features/editor/tests/retention-acceptance-reload.browser.tsx:167",
+            "apps/web/test/factories/retention-acceptance-projection.ts:248",
+            "apps/web/test/factories/retention-acceptance-reload-frame.ts:59",
+            "apps/web/test/retention-acceptance-reload-frame.test.ts:149",
+            "scripts/agent/scenarios/editor-reload-paint.ts:39",
+            "scripts/agent/scenarios/editor-tab-hover-highlights-probe.ts:146",
+            "scripts/agent/selectors.ts:1903"
+          ],
+          "singapore": [
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:127",
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:221"
+          ]
+        },
+        {
+          "entry": "data-editor-saved-paint-layer",
+          "consumer": ["apps/web/scripts/diff-reload-proof.mjs:392"],
+          "singapore": ["packages/editor/src/virtualization/paint/provisionalPaintRows.ts:66"]
+        },
+        {
+          "entry": "data-editor-scroll-mode",
+          "consumer": ["packages/ui/src/styles/globals.css:1261"],
+          "singapore": [
+            "packages/editor/src/style.css:163",
+            "packages/editor/src/style.css:172",
+            "packages/editor/src/style.css:179",
+            "packages/editor/src/style.css:183",
+            "packages/editor/src/style.css:188",
+            "packages/editor/src/style.css:192",
+            "packages/editor/src/style.css:196",
+            "packages/editor/src/virtualization/textView/lifecycle/viewSetup.ts:72",
+            "packages/editor/src/virtualization/virtualizedTextViewLayout.ts:353"
+          ]
+        },
+        {
+          "entry": "data-editor-virtual-gutter-row",
+          "consumer": ["scripts/agent/scenarios/phone-shell.ts:389"],
+          "singapore": [
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:171",
+            "packages/editor/src/virtualization/textView/rows/gutterRows.ts:234",
+            "packages/editor/src/virtualization/virtualizedTextViewHelpers.ts:599"
+          ]
+        },
+        {
+          "entry": "data-editor-virtual-row",
+          "consumer": [
+            "apps/web/scripts/editor-scroll-benchmark-ranges.mjs:29",
+            "apps/web/scripts/editor-scroll-benchmark-ranges.mjs:31",
+            "apps/web/scripts/editor-scroll-benchmark-ranges.mjs:101",
+            "apps/web/src/features/editor/components/tests/compare-saved-view.test.tsx:181",
+            "apps/web/src/features/editor/components/tests/diff-expansion.test.tsx:79",
+            "apps/web/src/features/editor/components/tests/history-view.test.tsx:448",
+            "apps/web/src/features/git/components/tests/diff-line-comment.test.tsx:152",
+            "apps/web/test/env/editor-viewport.ts:60",
+            "apps/web/test/factories/retention-acceptance-projection.ts:247",
+            "scripts/agent/scenarios/editor-edit-context-input.ts:52",
+            "scripts/agent/scenarios/editor-split-actions.ts:137",
+            "scripts/agent/scenarios/editor-tab-hover-highlights-probe.ts:137",
+            "scripts/agent/scenarios/editor-typography.ts:43",
+            "scripts/agent/scenarios/editor-widget-keys.ts:123",
+            "scripts/agent/scenarios/editor-widget-keys.ts:127",
+            "scripts/agent/scenarios/git-diff-crlf-syntax.ts:136",
+            "scripts/agent/scenarios/git-diff-expand-tokens.ts:91",
+            "scripts/agent/scenarios/git-diff-scroll.ts:237",
+            "scripts/agent/scenarios/phone-shell.ts:391",
+            "scripts/agent/selectors.ts:151",
+            "scripts/agent/selectors.ts:168",
+            "scripts/agent/selectors.ts:750",
+            "scripts/agent/selectors.ts:1068",
+            "scripts/agent/selectors.ts:1070",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:94",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:139",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:210"
+          ],
+          "singapore": [
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:126",
+            "packages/editor/src/virtualization/textView/rows/viewportRows.ts:265",
+            "packages/editor/src/virtualization/virtualizedTextViewHelpers.ts:261",
+            "packages/editor/src/virtualization/virtualizedTextViewHelpers.ts:598",
+            "packages/editor/src/virtualization/virtualizedTextViewRows.ts:460"
+          ]
+        },
+        {
+          "entry": "data-editor-virtual-window-end",
+          "consumer": [
+            "apps/web/scripts/editor-scroll-benchmark-ranges.mjs:34",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:96",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:220"
+          ],
+          "singapore": [
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:124",
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:228",
+            "packages/editor/src/virtualization/textView/rows/rowText.ts:836",
+            "packages/editor/src/virtualization/textView/rows/rowText.ts:1291"
+          ]
+        },
+        {
+          "entry": "data-editor-virtual-window-start",
+          "consumer": [
+            "apps/web/scripts/editor-scroll-benchmark-ranges.mjs:32",
+            "scripts/agent/scenarios/editor-tab-hover-highlights-probe.ts:139",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:95",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:219"
+          ],
+          "singapore": [
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:123",
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:227",
+            "packages/editor/src/virtualization/textView/rows/rowText.ts:835",
+            "packages/editor/src/virtualization/textView/rows/rowText.ts:1290"
+          ]
+        },
+        {
+          "entry": "editor-diff-gutter",
+          "consumer": [
+            "apps/web/scripts/diff-reload-proof.mjs:389",
+            "apps/web/src/features/editor/tests/diff-split-scroll.browser.tsx:127",
+            "scripts/agent/selectors.ts:1521"
+          ],
+          "singapore": [
+            "packages/diff/src/diffGutter.ts:134",
+            "packages/diff/src/editorDiffPlugin.ts:483",
+            "packages/diff/src/style.css:56"
+          ]
+        },
+        {
+          "entry": "editor-diff-gutter-band-",
+          "consumer": ["scripts/agent/selectors.ts:1518"],
+          "singapore": ["packages/diff/src/diffRows.ts:51", "packages/diff/src/style.css:108"]
+        },
+        {
+          "entry": "editor-diff-gutter-lane",
+          "consumer": ["scripts/agent/scenarios/phone-shell.ts:392"],
+          "singapore": [
+            "packages/diff/src/diffGutter.ts:140",
+            "packages/diff/src/style.css:70",
+            "packages/diff/src/style.css:91",
+            "packages/diff/src/style.css:95",
+            "packages/diff/src/style.css:99"
+          ]
+        },
+        {
+          "entry": "editor-diff-gutter-lane-new",
+          "consumer": ["scripts/agent/selectors.ts:1521"],
+          "singapore": ["packages/diff/src/style.css:82"]
+        },
+        {
+          "entry": "editor-diff-gutter-lane-old",
+          "consumer": ["scripts/agent/selectors.ts:1521"],
+          "singapore": ["packages/diff/src/style.css:81"]
+        },
+        {
+          "entry": "editor-diff-row-expandable",
+          "consumer": [
+            "apps/web/src/features/editor/components/tests/diff-expansion.test.tsx:29",
+            "apps/web/src/features/git/components/tests/diff-line-comment.test.tsx:102",
+            "scripts/agent/selectors.ts:1073"
+          ],
+          "singapore": ["packages/diff/src/diffRows.ts:46", "packages/diff/src/style.css:35"]
+        },
+        {
+          "entry": "editor-diff-view",
+          "consumer": [
+            "apps/web/scripts/diff-reload-proof.mjs:150",
+            "apps/web/scripts/diff-reload-proof.mjs:209",
+            "apps/web/scripts/diff-reload-proof.mjs:222",
+            "apps/web/scripts/diff-reload-proof.mjs:239",
+            "apps/web/src/features/editor/components/diff-editor.tsx:29",
+            "apps/web/src/features/editor/components/diff-editor.tsx:100",
+            "apps/web/src/features/editor/components/diff-editor.tsx:134"
+          ],
+          "singapore": ["packages/diff/src/style.css:10", "packages/diff/src/style.css:13"]
+        },
+        {
+          "entry": "editor-file-transition-active",
+          "consumer": ["scripts/agent/selectors.ts:180"],
+          "singapore": [
+            "packages/file-animation/src/file-transition.ts:31",
+            "packages/file-animation/src/style.css:57",
+            "packages/file-animation/src/style.css:58",
+            "packages/file-animation/src/style.css:59"
+          ]
+        },
+        {
+          "entry": "editor-file-transition-layer",
+          "consumer": ["scripts/agent/selectors.ts:181", "scripts/agent/selectors.ts:187"],
+          "singapore": [
+            "packages/file-animation/src/reveal-run.ts:6",
+            "packages/file-animation/src/style.css:1",
+            "packages/file-animation/src/style.css:4",
+            "packages/file-animation/src/style.css:64"
+          ]
+        },
+        {
+          "entry": "editor-find-count",
+          "consumer": ["scripts/agent/selectors.ts:1439"],
+          "singapore": ["packages/find/src/findWidget.ts:155", "packages/find/src/style.css:119"]
+        },
+        {
+          "entry": "editor-find-widget",
+          "consumer": ["scripts/agent/selectors.ts:1440"],
+          "singapore": [
+            "packages/find/src/findWidget.ts:134",
+            "packages/find/src/style.css:1",
+            "packages/find/src/style.css:36",
+            "packages/find/src/style.css:178"
+          ]
+        },
+        {
+          "entry": "editor-inline-",
+          "consumer": ["scripts/agent/selectors.ts:156"],
+          "singapore": [
+            "packages/editor/src/virtualization/paint/documentPaintCapture.ts:27",
+            "packages/editor/src/virtualization/virtualizedTextViewLayout.ts:254",
+            "packages/editor/src/virtualization/virtualizedTextViewRows.ts:1017",
+            "packages/editor/src/virtualization/virtualizedTextViewRows.ts:1043",
+            "packages/editor/src/virtualization/virtualizedTextViewTypes.ts:350",
+            "packages/markdown/src/style.css:5"
+          ]
+        },
+        {
+          "entry": "editor-line",
+          "consumer": ["scripts/agent/scenarios/editor-wrapped-gutter.ts:54"],
+          "singapore": [
+            "packages/editor/src/virtualization/paint/documentPaintCapture.ts:431",
+            "packages/gutters/src/lineGutter.css:14",
+            "packages/gutters/src/lineGutter.ts:95",
+            "packages/gutters/src/lineGutter.ts:120",
+            "packages/gutters/src/lineGutter.ts:151"
+          ]
+        },
+        {
+          "entry": "editor-markdown-link",
+          "consumer": ["scripts/agent/selectors.ts:157"],
+          "singapore": [
+            "packages/editor/src/virtualization/paint/documentPaintCapture.ts:33",
+            "packages/editor/src/virtualization/paint/documentPaintCapture.ts:397",
+            "packages/markdown/src/linkRender.ts:105",
+            "packages/markdown/src/style.css:13"
+          ]
+        },
+        {
+          "entry": "editor-merge-conflict-lens",
+          "consumer": ["scripts/agent/selectors.ts:794"],
+          "singapore": [
+            "packages/editor/src/mergeConflictPlugin.ts:501",
+            "packages/editor/src/style.css:633"
+          ]
+        },
+        {
+          "entry": "editor-merge-review-dot",
+          "consumer": ["scripts/agent/selectors.ts:2430"],
+          "singapore": [
+            "packages/collaboration/src/presence.css:1",
+            "packages/collaboration/src/review-view.ts:140"
+          ]
+        },
+        {
+          "entry": "editor-minimap",
+          "consumer": [
+            "apps/web/src/features/editor/state/performance-recording.ts:328",
+            "apps/web/test/shard-durations.json:760",
+            "packages/ui/src/styles/globals.css:1237",
+            "packages/ui/src/styles/globals.css:1238"
+          ],
+          "singapore": [
+            "packages/minimap/src/plugin.ts:523",
+            "packages/minimap/src/style.css:1",
+            "packages/minimap/src/style.css:24",
+            "packages/minimap/src/style.css:61",
+            "packages/minimap/src/style.css:66",
+            "packages/minimap/src/style.css:67"
+          ]
+        },
+        {
+          "entry": "editor-minimap-canvas",
+          "consumer": ["apps/web/src/features/editor/state/performance-recording.ts:327"],
+          "singapore": [
+            "packages/minimap/src/plugin.ts:484",
+            "packages/minimap/src/plugin.ts:485",
+            "packages/minimap/src/style.css:29"
+          ]
+        },
+        {
+          "entry": "editor-minimap-right",
+          "consumer": ["scripts/agent/selectors.ts:1442"],
+          "singapore": ["packages/minimap/src/style.css:16"]
+        },
+        {
+          "entry": "editor-morph-layer",
+          "consumer": ["scripts/agent/selectors.ts:186"],
+          "singapore": [
+            "packages/file-animation/src/morph-run.ts:4",
+            "packages/file-animation/src/style.css:1",
+            "packages/file-animation/src/style.css:5",
+            "packages/file-animation/src/style.css:65"
+          ]
+        },
+        {
+          "entry": "editor-morph-piece",
+          "consumer": ["scripts/agent/selectors.ts:182", "scripts/agent/selectors.ts:188"],
+          "singapore": [
+            "packages/file-animation/src/piece-span.ts:11",
+            "packages/file-animation/src/style.css:14"
+          ]
+        },
+        {
+          "entry": "editor-perf",
+          "consumer": [
+            "apps/web/src/features/editor/state/performance-recording.ts:103",
+            "apps/web/src/features/editor/state/performance-recording.ts:194"
+          ],
+          "singapore": ["packages/editor/src/virtualization/viewport/fixedRowVirtualizer.ts:1069"]
+        },
+        {
+          "entry": "editor-scope-line",
+          "consumer": ["apps/web/src/features/editor/state/performance-recording.ts:329"],
+          "singapore": [
+            "packages/scope-lines/src/index.ts:306",
+            "packages/scope-lines/src/style.css:58",
+            "packages/scope-lines/src/style.css:68",
+            "packages/scope-lines/src/style.css:72",
+            "packages/scope-lines/src/style.css:76",
+            "packages/scope-lines/src/style.css:80",
+            "packages/scope-lines/src/style.css:84",
+            "packages/scope-lines/src/style.css:88"
+          ]
+        },
+        {
+          "entry": "editor-scroll",
+          "consumer": [
+            "apps/web/package.json:14",
+            "apps/web/package.json:15",
+            "apps/web/package.json:16",
+            "apps/web/package.json:17"
+          ],
+          "singapore": ["packages/editor/src/virtualization/viewport/fixedRowVirtualizer.ts:1075"]
+        },
+        {
+          "entry": "editor-shared-token-",
+          "consumer": [
+            "apps/web/scripts/editor-scroll-benchmark-ranges.mjs:133",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1185",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1290",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1330",
+            "apps/web/test/factories/retention-acceptance-entry-observation.ts:91",
+            "apps/web/test/factories/retention-acceptance-paint.ts:281",
+            "apps/web/test/factories/retention-acceptance-projection.ts:216",
+            "scripts/agent/scenarios/chat-diff-syntax.ts:30",
+            "scripts/agent/scenarios/editor-reload-paint.ts:30",
+            "scripts/agent/scenarios/editor-tab-hover-highlights.ts:78",
+            "scripts/agent/scenarios/git-diff-crlf-syntax.ts:79",
+            "scripts/agent/scenarios/git-diff-crlf-syntax.ts:122",
+            "scripts/agent/scenarios/git-diff-expand-tokens.ts:73",
+            "scripts/agent/scenarios/visual-search-drive.ts:37",
+            "scripts/agent/scenarios/visual-search-performance.ts:145",
+            "scripts/agent/selectors.ts:169",
+            "scripts/agent/selectors.ts:1909",
+            "scripts/agent/selectors.ts:1945",
+            "scripts/large-file/run.ts:92"
+          ],
+          "singapore": ["packages/editor/src/virtualization/sharedTokenHighlights.ts:24"]
+        },
+        {
+          "entry": "editor-virtualized",
+          "consumer": [
+            "apps/web/retention-acceptance.vitest.config.ts:351",
+            "apps/web/scripts/bench-workspace.mjs:90",
+            "apps/web/scripts/diff-reload-proof.mjs:119",
+            "apps/web/scripts/diff-reload-proof.mjs:129",
+            "apps/web/scripts/diff-reload-proof.mjs:197",
+            "apps/web/scripts/diff-reload-proof.mjs:367",
+            "apps/web/scripts/editor-scroll-benchmark-ranges.mjs:25",
+            "apps/web/scripts/editor-scroll-benchmark.mjs:167",
+            "apps/web/scripts/editor-scroll-benchmark.mjs:168",
+            "apps/web/scripts/verify-federated-environments.mjs:289",
+            "apps/web/scripts/verify-web-design.mjs:326",
+            "apps/web/scripts/verify-workspace-navigation.mjs:549",
+            "apps/web/scripts/verify-workspace-navigation.mjs:558",
+            "apps/web/scripts/verify-workspace-navigation.mjs:1312",
+            "apps/web/scripts/workspace-reload-proof.mjs:416",
+            "apps/web/src/features/editor/components/tests/diff-clipboard.test.tsx:149",
+            "apps/web/src/features/editor/components/tests/diff-editor.test.tsx:26",
+            "apps/web/src/features/editor/components/tests/diff-editor.test.tsx:32",
+            "apps/web/src/features/editor/components/tests/history-view.test.tsx:93",
+            "apps/web/src/features/editor/components/tests/history-view.test.tsx:99",
+            "apps/web/src/features/editor/state/performance-recording.ts:326",
+            "apps/web/src/features/editor/tests/diff-split-scroll.browser.tsx:177",
+            "apps/web/src/features/editor/tests/performance-trace.test.tsx:6",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:197",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:389",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:608",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1015",
+            "apps/web/src/features/editor/tests/retention-acceptance-layout.proof.tsx:342",
+            "apps/web/src/features/git/tests/unchanged-diff.browser.tsx:68",
+            "apps/web/src/features/workspace/tests/tree-pane.browser.tsx:631",
+            "apps/web/test/env/editor-viewport.ts:13",
+            "apps/web/test/env/editor-viewport.ts:57",
+            "apps/web/test/factories/retention-count-policy.ts:694",
+            "apps/web/test/factories/retention-count-policy.ts:771",
+            "packages/ui/src/styles/globals.css:1185",
+            "packages/ui/src/styles/globals.css:1190",
+            "packages/ui/src/styles/globals.css:1194",
+            "packages/ui/src/styles/globals.css:1199",
+            "packages/ui/src/styles/globals.css:1203",
+            "packages/ui/src/styles/globals.css:1207",
+            "packages/ui/src/styles/globals.css:1220",
+            "packages/ui/src/styles/globals.css:1221",
+            "packages/ui/src/styles/globals.css:1248",
+            "packages/ui/src/styles/globals.css:1249",
+            "packages/ui/src/styles/globals.css:1261",
+            "scripts/agent/scenarios/editor-conflict-merge.ts:289",
+            "scripts/agent/scenarios/editor-proportional-font.ts:82",
+            "scripts/agent/scenarios/editor-tab-hover-highlights-probe.ts:87",
+            "scripts/agent/scenarios/editor-typography.ts:34",
+            "scripts/agent/scenarios/editor-typography.ts:81",
+            "scripts/agent/scenarios/editor-typography.ts:128",
+            "scripts/agent/scenarios/font-picker.ts:113",
+            "scripts/agent/scenarios/markdown-split-view.ts:123",
+            "scripts/agent/scenarios/markdown-split-view.ts:124",
+            "scripts/agent/scenarios/phone-shell.ts:390",
+            "scripts/agent/selectors.ts:112",
+            "scripts/agent/selectors.ts:154",
+            "scripts/agent/selectors.ts:1071",
+            "scripts/agent/selectors.ts:1431",
+            "scripts/agent/selectors.ts:2334",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:89",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:130",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:184"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:68",
+            "packages/editor/src/style.css:69",
+            "packages/editor/src/style.css:101",
+            "packages/editor/src/style.css:163",
+            "packages/editor/src/style.css:168",
+            "packages/editor/src/style.css:172",
+            "packages/editor/src/style.css:179",
+            "packages/editor/src/style.css:183",
+            "packages/editor/src/style.css:188",
+            "packages/editor/src/style.css:192",
+            "packages/editor/src/style.css:196",
+            "packages/editor/src/style.css:375",
+            "packages/editor/src/style.css:566",
+            "packages/editor/src/style.css:679",
+            "packages/editor/src/style.css:684",
+            "packages/editor/src/virtualization/virtualizedTextViewHelpers.ts:169",
+            "packages/markdown/src/style.css:9",
+            "packages/scope-lines/src/style.css:64",
+            "packages/scope-lines/src/style.css:133"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-caret",
+          "consumer": ["scripts/agent/scenarios/editor-typography.ts:41"],
+          "singapore": [
+            "packages/editor/src/style.css:546",
+            "packages/editor/src/style.css:679",
+            "packages/editor/src/style.css:684",
+            "packages/editor/src/virtualization/textView/lifecycle/viewSetup.ts:280",
+            "packages/editor/src/virtualization/textView/navigation/caretNavigation.ts:82",
+            "packages/editor/src/virtualization/textView/paint/selectionPaint.ts:374"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-caret-layer",
+          "consumer": [
+            "apps/web/src/features/editor/state/performance-trace.ts:112",
+            "packages/ui/src/styles/globals.css:1270",
+            "packages/ui/src/styles/globals.css:1271",
+            "packages/ui/src/styles/globals.css:1275"
+          ],
+          "singapore": [
+            "packages/diff/src/style.css:13",
+            "packages/editor/src/style.css:534",
+            "packages/editor/src/style.css:542",
+            "packages/editor/src/virtualization/textView/lifecycle/viewSetup.ts:279",
+            "packages/editor/src/virtualization/textView/navigation/caretNavigation.ts:83",
+            "packages/file-animation/src/style.css:51",
+            "packages/file-animation/src/style.css:57"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-cursor-line-row",
+          "consumer": ["scripts/agent/selectors.ts:1088"],
+          "singapore": [
+            "packages/editor/src/style.css:331",
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:125",
+            "packages/editor/src/virtualization/virtualizedTextViewRows.ts:103"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-fold-placeholder",
+          "consumer": [
+            "apps/web/src/features/editor/state/performance-trace.ts:115",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1184",
+            "apps/web/test/factories/retention-acceptance-entry-observation.ts:90",
+            "apps/web/test/factories/retention-acceptance-paint.ts:280",
+            "apps/web/test/factories/retention-acceptance-projection.ts:215",
+            "apps/web/test/factories/retention-acceptance-projection.ts:252",
+            "scripts/agent/selectors.ts:175",
+            "scripts/agent/selectors.ts:2054"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:482",
+            "packages/editor/src/virtualization/textView/navigation/caretNavigation.ts:86",
+            "packages/editor/src/virtualization/virtualizedTextViewRows.ts:243"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-gutter",
+          "consumer": [
+            "packages/ui/src/styles/globals.css:1232",
+            "packages/ui/src/styles/globals.css:1233",
+            "packages/ui/src/styles/globals.css:1265",
+            "packages/ui/src/styles/globals.css:1266",
+            "scripts/agent/selectors.ts:111"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:255",
+            "packages/editor/src/virtualization/textView/lifecycle/viewSetup.ts:278"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-gutter-row",
+          "consumer": [
+            "apps/web/src/features/editor/tests/diff-split-scroll.browser.tsx:128",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1184",
+            "apps/web/test/factories/retention-acceptance-entry-observation.ts:90",
+            "apps/web/test/factories/retention-acceptance-paint.ts:280",
+            "apps/web/test/factories/retention-acceptance-projection.ts:215",
+            "scripts/agent/selectors.ts:175",
+            "scripts/agent/selectors.ts:1436",
+            "scripts/agent/selectors.ts:2054"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:265",
+            "packages/editor/src/style.css:287",
+            "packages/editor/src/style.css:369",
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:121",
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:225",
+            "packages/editor/src/virtualization/virtualizedTextViewRows.ts:239"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-hidden-character-layer",
+          "consumer": [
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1184",
+            "apps/web/test/factories/retention-acceptance-entry-observation.ts:90",
+            "apps/web/test/factories/retention-acceptance-paint.ts:280",
+            "apps/web/test/factories/retention-acceptance-projection.ts:215",
+            "scripts/agent/selectors.ts:174",
+            "scripts/agent/selectors.ts:2053"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:445",
+            "packages/editor/src/virtualization/textView/navigation/caretNavigation.ts:85",
+            "packages/editor/src/virtualization/virtualizedTextViewRows.ts:244",
+            "packages/file-animation/src/style.css:58"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-hidden-character-marker",
+          "consumer": ["apps/web/src/features/editor/state/performance-trace.ts:116"],
+          "singapore": [
+            "packages/editor/src/style.css:454",
+            "packages/editor/src/style.css:470",
+            "packages/editor/src/style.css:476",
+            "packages/editor/src/virtualization/virtualizedTextViewHiddenCharacters.ts:516"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-input",
+          "consumer": [
+            "apps/web/retention-acceptance.vitest.config.ts:345",
+            "scripts/agent/scenarios/editor-edit-context-input.ts:112"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:493",
+            "packages/editor/src/virtualization/virtualizedTextViewHelpers.ts:196",
+            "packages/editor/src/virtualization/virtualizedTextViewHelpers.ts:206"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-line-number",
+          "consumer": ["scripts/agent/selectors.ts:1436"],
+          "singapore": [
+            "packages/gutters/src/lineGutter.css:13",
+            "packages/gutters/src/lineGutter.ts:70"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-row",
+          "consumer": [
+            "apps/web/retention-acceptance.vitest.config.ts:353",
+            "apps/web/scripts/bench-workspace.mjs:227",
+            "apps/web/scripts/diff-reload-proof.mjs:105",
+            "apps/web/scripts/diff-reload-proof.mjs:130",
+            "apps/web/scripts/diff-reload-proof.mjs:190",
+            "apps/web/scripts/diff-reload-proof.mjs:383",
+            "apps/web/scripts/editor-scroll-benchmark-ranges.mjs:29",
+            "apps/web/scripts/editor-scroll-benchmark-ranges.mjs:101",
+            "apps/web/scripts/editor-typing-benchmark.mjs:165",
+            "apps/web/scripts/workspace-reload-proof.mjs:429",
+            "apps/web/scripts/workspace-reload-proof.mjs:430",
+            "apps/web/scripts/workspace-reload-proof.mjs:446",
+            "apps/web/scripts/workspace-reload-proof.mjs:501",
+            "apps/web/scripts/workspace-reload-proof.mjs:502",
+            "apps/web/scripts/workspace-reload-search-chat.mjs:13",
+            "apps/web/src/features/chat/utils/tests/input-editor-actions.test.tsx:98",
+            "apps/web/src/features/editor/state/performance-recording.ts:318",
+            "apps/web/src/features/editor/state/performance-trace.ts:114",
+            "apps/web/src/features/editor/tests/performance-trace.test.tsx:8",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1018",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1021",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1182",
+            "apps/web/src/features/workspace/tests/tree-pane.browser.tsx:633",
+            "apps/web/src/features/workspace/tests/tree-pane.browser.tsx:636",
+            "apps/web/test/factories/retention-acceptance-entry-observation.ts:88",
+            "apps/web/test/factories/retention-acceptance-layout-observation.ts:174",
+            "apps/web/test/factories/retention-acceptance-paint.ts:278",
+            "apps/web/test/factories/retention-acceptance-projection.ts:213",
+            "apps/web/test/factories/retention-count-policy.ts:703",
+            "apps/web/test/retention-acceptance-reload-frame.test.ts:32",
+            "apps/web/test/retention-acceptance-reload-frame.test.ts:202",
+            "scripts/agent/scenarios/dev-transitions.ts:108",
+            "scripts/agent/scenarios/dev-transitions.ts:129",
+            "scripts/agent/scenarios/dev-transitions.ts:181",
+            "scripts/agent/scenarios/dev-transitions.ts:205",
+            "scripts/agent/scenarios/dev-transitions.ts:239",
+            "scripts/agent/scenarios/editor-edit-context-input.ts:49",
+            "scripts/agent/scenarios/editor-edit-context-input.ts:75",
+            "scripts/agent/scenarios/editor-markdown-edit-animation.ts:22",
+            "scripts/agent/scenarios/editor-markdown-edit-animation.ts:41",
+            "scripts/agent/scenarios/editor-markdown-edit-animation.ts:62",
+            "scripts/agent/scenarios/editor-markdown-edit-animation.ts:67",
+            "scripts/agent/scenarios/editor-markdown-edit-animation.ts:74",
+            "scripts/agent/scenarios/editor-proportional-font.ts:45",
+            "scripts/agent/scenarios/editor-reload-paint.ts:38",
+            "scripts/agent/scenarios/editor-tab-hover-highlights-probe.ts:293",
+            "scripts/agent/scenarios/editor-typography.ts:37",
+            "scripts/agent/scenarios/editor-widget-keys.ts:123",
+            "scripts/agent/scenarios/markdown-split-view.ts:165",
+            "scripts/agent/selectors.ts:66",
+            "scripts/agent/selectors.ts:172",
+            "scripts/agent/selectors.ts:202",
+            "scripts/agent/selectors.ts:773",
+            "scripts/agent/selectors.ts:1080",
+            "scripts/agent/selectors.ts:1157",
+            "scripts/agent/selectors.ts:1159",
+            "scripts/agent/selectors.ts:1167",
+            "scripts/agent/selectors.ts:2429",
+            "scripts/agent/selectors.ts:2439",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:92",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:138",
+            "scripts/editor-scroll-benchmark-ranges.test.mjs:208"
+          ],
+          "singapore": [
+            "packages/editor/src/editor/input/touchSelection.ts:236",
+            "packages/editor/src/style-utils.ts:61",
+            "packages/editor/src/style.css:196",
+            "packages/editor/src/style.css:335",
+            "packages/editor/src/style.css:368",
+            "packages/editor/src/style.css:375",
+            "packages/editor/src/style.css:574",
+            "packages/editor/src/style.css:578",
+            "packages/editor/src/style.css:582",
+            "packages/editor/src/style.css:586",
+            "packages/editor/src/style.css:590",
+            "packages/editor/src/style.css:594",
+            "packages/editor/src/style.css:598",
+            "packages/editor/src/style.css:599",
+            "packages/editor/src/style.css:600",
+            "packages/editor/src/style.css:601",
+            "packages/editor/src/style.css:608",
+            "packages/editor/src/style.css:609",
+            "packages/editor/src/style.css:615",
+            "packages/editor/src/style.css:619",
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:120",
+            "packages/editor/src/virtualization/paint/provisionalPaintRows.ts:224",
+            "packages/editor/src/virtualization/rowTokenPainter.ts:411",
+            "packages/editor/src/virtualization/rowTokenPainter.ts:415",
+            "packages/editor/src/virtualization/virtualizedTextViewHighlights.ts:1265",
+            "packages/editor/src/virtualization/virtualizedTextViewHighlights.ts:1266",
+            "packages/editor/src/virtualization/virtualizedTextViewLayout.ts:291",
+            "packages/editor/src/virtualization/virtualizedTextViewRows.ts:238",
+            "packages/markdown/src/style.css:27",
+            "packages/markdown/src/style.css:31",
+            "packages/markdown/src/style.css:35",
+            "packages/markdown/src/style.css:39",
+            "packages/scope-lines/src/style.css:53"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-selection-layer",
+          "consumer": [
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1184",
+            "apps/web/test/factories/retention-acceptance-entry-observation.ts:90",
+            "apps/web/test/factories/retention-acceptance-paint.ts:280",
+            "apps/web/test/factories/retention-acceptance-projection.ts:215",
+            "scripts/agent/selectors.ts:174",
+            "scripts/agent/selectors.ts:2053"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:201",
+            "packages/editor/src/style.css:428",
+            "packages/editor/src/virtualization/textView/navigation/caretNavigation.ts:84",
+            "packages/editor/src/virtualization/virtualizedTextViewRows.ts:241"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-selection-range",
+          "consumer": [
+            "apps/web/scripts/diff-reload-proof.mjs:392",
+            "packages/ui/src/styles/globals.css:1279"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:438",
+            "packages/editor/src/style.css:671",
+            "packages/editor/src/virtualization/virtualizedTextView.ts:356",
+            "packages/editor/src/virtualization/virtualizedTextViewSelectionLayer.ts:144"
+          ]
+        },
+        {
+          "entry": "editor-virtualized-viewport",
+          "consumer": [
+            "apps/web/scripts/workspace-reload-proof.mjs:508",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:134",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:350",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:351",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1149",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1155",
+            "apps/web/src/features/editor/tests/prepared-open.browser.tsx:1230",
+            "apps/web/src/features/editor/tests/retention-acceptance-layout.proof.tsx:321",
+            "apps/web/src/features/editor/tests/retention-acceptance-layout.proof.tsx:540",
+            "apps/web/src/features/editor/tests/retention-acceptance-mapping.browser.tsx:118",
+            "apps/web/src/features/editor/tests/retention-acceptance-mapping.browser.tsx:176",
+            "apps/web/test/factories/retention-acceptance-entry-observation.ts:84",
+            "apps/web/test/factories/retention-acceptance-identity-paint.ts:101",
+            "apps/web/test/factories/retention-acceptance-identity-paint.ts:338",
+            "apps/web/test/factories/retention-acceptance-layout-observation.ts:46",
+            "apps/web/test/factories/retention-acceptance-paint.ts:96",
+            "apps/web/test/factories/retention-acceptance-paint.ts:277",
+            "scripts/agent/scenarios/editor-external-diagnostics.ts:67",
+            "scripts/agent/scenarios/editor-lsp-hover-crlf.ts:44",
+            "scripts/agent/scenarios/editor-reload-paint.ts:37",
+            "scripts/agent/scenarios/editor-terminal-surface.ts:27",
+            "scripts/agent/scenarios/settings-defaults.ts:20",
+            "scripts/agent/scenarios/settings-defaults.ts:21",
+            "scripts/agent/scenarios/settings-defaults.ts:24",
+            "scripts/agent/scenarios/settings-stale-diagnostics.ts:37",
+            "scripts/agent/selectors.ts:152",
+            "scripts/agent/selectors.ts:538",
+            "scripts/agent/selectors.ts:775",
+            "scripts/agent/selectors.ts:1430",
+            "scripts/agent/selectors.ts:1782"
+          ],
+          "singapore": [
+            "packages/editor/src/style.css:183",
+            "packages/editor/src/style.css:207",
+            "packages/editor/src/virtualization/viewport/scrollViewport.ts:43"
+          ]
+        }
+      ],
+      "unmatched": [
+        {
+          "entry": "--editor-bracket-match-background",
+          "files": 2,
+          "example": "apps/web/src/features/editor/utils/plugins.ts:92"
+        },
+        {
+          "entry": "--editor-diff-",
+          "files": 1,
+          "example": "apps/web/src/features/editor/components/diff-editor.tsx:29"
+        },
+        {
+          "entry": "--editor-inactive-selection",
+          "files": 3,
+          "example": "apps/web/src/features/chat/utils/composer-plugins.ts:33"
+        },
+        {
+          "entry": "--editor-occurrence-highlight-background",
+          "files": 2,
+          "example": "apps/web/src/features/editor/utils/plugins.ts:96"
+        },
+        {
+          "entry": "data-editor-blur-probe",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-blur.ts:119"
+        },
+        {
+          "entry": "data-editor-child",
+          "files": 1,
+          "example": "apps/web/src/keymap/tests/command-focus.browser.tsx:494"
+        },
+        {
+          "entry": "data-editor-drop-preview",
+          "files": 4,
+          "example": "apps/web/src/features/workbench/components/editor-group-drop-overlay.tsx:29"
+        },
+        {
+          "entry": "data-editor-focus-active",
+          "files": 3,
+          "example": "apps/web/src/features/editor/components/frame.tsx:81"
+        },
+        {
+          "entry": "data-editor-fold-placeholder",
+          "files": 1,
+          "example": "apps/web/test/factories/retention-acceptance-projection.ts:258"
+        },
+        {
+          "entry": "data-editor-group-active",
+          "files": 2,
+          "example": "apps/web/src/features/workbench/components/editor-group.tsx:70"
+        },
+        {
+          "entry": "data-editor-group-content",
+          "files": 3,
+          "example": "apps/web/src/features/workbench/components/editor-group.tsx:90"
+        },
+        {
+          "entry": "data-editor-group-id",
+          "files": 9,
+          "example": "apps/web/retention-acceptance.vitest.config.ts:370"
+        },
+        {
+          "entry": "data-editor-groups",
+          "files": 2,
+          "example": "apps/web/src/features/workbench/components/code-panel.tsx:26"
+        },
+        {
+          "entry": "data-editor-perf-disable",
+          "files": 2,
+          "example": "apps/web/src/features/editor/state/performance-trace.ts:106"
+        },
+        {
+          "entry": "data-editor-readonly",
+          "files": 1,
+          "example": "apps/web/src/keymap/tests/command-focus.browser.tsx:517"
+        },
+        {
+          "entry": "data-editor-tab-id",
+          "files": 17,
+          "example": "apps/web/retention-acceptance.vitest.config.ts:347"
+        },
+        {
+          "entry": "data-editor-tab-insertion",
+          "files": 2,
+          "example": "apps/web/src/features/workbench/components/editor-tab-insertion.tsx:19"
+        },
+        {
+          "entry": "data-editor-tab-key",
+          "files": 3,
+          "example": "apps/web/scripts/editor-open-benchmark.mjs:762"
+        },
+        {
+          "entry": "data-editor-tab-loading",
+          "files": 3,
+          "example": "apps/web/retention-acceptance.vitest.config.ts:374"
+        },
+        {
+          "entry": "data-editor-tab-path",
+          "files": 24,
+          "example": "apps/web/retention-acceptance.vitest.config.ts:372"
+        },
+        {
+          "entry": "data-editor-tab-strip",
+          "files": 3,
+          "example": "apps/web/src/features/workbench/components/editor-tab-bar.tsx:43"
+        },
+        {
+          "entry": "editor-add-to-chat",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-add-to-chat.ts:29"
+        },
+        {
+          "entry": "editor-alone",
+          "files": 1,
+          "example": "scripts/agent/scenarios/markdown-authoring.ts:182"
+        },
+        {
+          "entry": "editor-authoring",
+          "files": 1,
+          "example": "scripts/check-editor-backlog.mjs:225"
+        },
+        {
+          "entry": "editor-auto-close",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-auto-close.ts:13"
+        },
+        {
+          "entry": "editor-backed",
+          "files": 1,
+          "example": "apps/web/src/features/search/components/highlight.tsx:46"
+        },
+        {
+          "entry": "editor-backlog",
+          "files": 1,
+          "example": "scripts/check-editor-backlog.mjs:7"
+        },
+        {
+          "entry": "editor-beside-settings",
+          "files": 1,
+          "example": "scripts/agent/scenarios/editor-settings-preview-typing.ts:45"
+        },
+        {
+          "entry": "editor-breadcrumbs",
+          "files": 1,
+          "example": "apps/web/src/features/workbench/components/editor-group.tsx:9"
+        },
+        {
+          "entry": "editor-caret-burst",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-caret-burst.ts:5"
+        },
+        {
+          "entry": "editor-centred",
+          "files": 2,
+          "example": "apps/web/src/features/command-palette/utils/data.ts:21"
+        },
+        {
+          "entry": "editor-commands",
+          "files": 2,
+          "example": "apps/web/src/keymap/table.ts:5"
+        },
+        {
+          "entry": "editor-conflict-merge",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-conflict-merge.ts:20"
+        },
+        {
+          "entry": "editor-controller",
+          "files": 1,
+          "example": "apps/web/test/shard-durations.json:328"
+        },
+        {
+          "entry": "editor-core",
+          "files": 2,
+          "example": "packages/contracts/src/tests/fuzzy-rank.test.ts:35"
+        },
+        {
+          "entry": "editor-decorations",
+          "files": 1,
+          "example": "plans/343-t3code-nightly/reference-inventory.json:143"
+        },
+        {
+          "entry": "editor-definition",
+          "files": 1,
+          "example": "scripts/agent/scenarios/editor-press-participants.ts:81"
+        },
+        {
+          "entry": "editor-definition-crlf",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-definition-crlf.ts:11"
+        },
+        {
+          "entry": "editor-diagnostic-hover-fix",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-diagnostic-hover-fix.ts:11"
+        },
+        {
+          "entry": "editor-diagnostic-tags",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-lsp-deprecated.ts:2"
+        },
+        {
+          "entry": "editor-diagnostics-lifecycle",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-diagnostics-lifecycle.ts:6"
+        },
+        {
+          "entry": "editor-diff-pane",
+          "files": 11,
+          "example": "apps/web/scripts/diff-reload-proof.mjs:105"
+        },
+        {
+          "entry": "editor-diff-pane-",
+          "files": 4,
+          "example": "apps/web/src/features/editor/components/diff-pane.tsx:259"
+        },
+        {
+          "entry": "editor-diff-pane-new",
+          "files": 1,
+          "example": "apps/web/src/features/editor/tests/diff-split-scroll.browser.tsx:65"
+        },
+        {
+          "entry": "editor-diff-pane-old",
+          "files": 1,
+          "example": "apps/web/src/features/editor/tests/diff-split-scroll.browser.tsx:52"
+        },
+        {
+          "entry": "editor-diff-pane-stacked",
+          "files": 2,
+          "example": "apps/web/src/features/editor/components/tests/diff-clipboard.test.tsx:149"
+        },
+        {
+          "entry": "editor-document",
+          "files": 2,
+          "example": "apps/web/scripts/verify-web-design-loading.mjs:134"
+        },
+        {
+          "entry": "editor-drag",
+          "files": 7,
+          "example": "apps/web/src/features/workbench/components/editor-group-drop-overlay.tsx:5"
+        },
+        {
+          "entry": "editor-drag-context",
+          "files": 3,
+          "example": "apps/web/src/features/workbench/components/editor-group-drop-overlay.tsx:4"
+        },
+        {
+          "entry": "editor-drag-preview",
+          "files": 1,
+          "example": "apps/web/src/features/workbench/providers/editor-groups-drag-provider.tsx:14"
+        },
+        {
+          "entry": "editor-drives-preview",
+          "files": 1,
+          "example": "scripts/agent/scenarios/markdown-split-view.ts:106"
+        },
+        {
+          "entry": "editor-drop-target",
+          "files": 1,
+          "example": "apps/web/src/features/workbench/providers/editor-groups-drag-provider.tsx:21"
+        },
+        {
+          "entry": "editor-edit-context-input",
+          "files": 4,
+          "example": "packages/contracts/src/settings/documentation.ts:502"
+        },
+        {
+          "entry": "editor-external-deletion",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-external-deletion.ts:10"
+        },
+        {
+          "entry": "editor-external-diagnostics",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-external-diagnostics.ts:29"
+        },
+        {
+          "entry": "editor-external-edit",
+          "files": 3,
+          "example": "scripts/agent/browser.ts:170"
+        },
+        {
+          "entry": "editor-fast-scroll",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-fast-scroll.ts:5"
+        },
+        {
+          "entry": "editor-feature-tiers",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-feature-tiers.ts:16"
+        },
+        {
+          "entry": "editor-file",
+          "files": 1,
+          "example": "apps/web/src/keymap/workspace-commands.ts:600"
+        },
+        {
+          "entry": "editor-file-transition-reveal",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-file-transition-reveal.ts:58"
+        },
+        {
+          "entry": "editor-find",
+          "files": 3,
+          "example": "apps/web/src/features/workspace/tests/tree-pane.test.ts:133"
+        },
+        {
+          "entry": "editor-firacode",
+          "files": 1,
+          "example": "scripts/agent/scenarios/font-picker.ts:118"
+        },
+        {
+          "entry": "editor-focus-clicks",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-focus-clicks.ts:5"
+        },
+        {
+          "entry": "editor-format-chord",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-format-chord.ts:9"
+        },
+        {
+          "entry": "editor-grammars",
+          "files": 3,
+          "example": "apps/web/public/licenses/index.html:11"
+        },
+        {
+          "entry": "editor-group",
+          "files": 7,
+          "example": "apps/web/src/features/editor/tests/syntax-settings.browser.tsx:19"
+        },
+        {
+          "entry": "editor-group-commands",
+          "files": 1,
+          "example": "apps/web/test/factories/command-runtime.tsx:3"
+        },
+        {
+          "entry": "editor-group-dialog",
+          "files": 2,
+          "example": "apps/web/src/features/workbench/components/move-tab-to-group-dialog.tsx:28"
+        },
+        {
+          "entry": "editor-group-drop-overlay",
+          "files": 1,
+          "example": "apps/web/src/features/workbench/components/editor-group.tsx:10"
+        },
+        {
+          "entry": "editor-groups",
+          "files": 8,
+          "example": "apps/web/src/features/address/tests/apply-view.test.tsx:6"
+        },
+        {
+          "entry": "editor-groups-drag-provider",
+          "files": 5,
+          "example": "apps/web/src/features/phone/components/file-screen.tsx:9"
+        },
+        {
+          "entry": "editor-groups-layout",
+          "files": 1,
+          "example": "apps/web/src/features/workbench/components/code-panel.tsx:8"
+        },
+        {
+          "entry": "editor-heading-menu",
+          "files": 1,
+          "example": "scripts/agent/scenarios/search-file-actions.ts:103"
+        },
+        {
+          "entry": "editor-history",
+          "files": 1,
+          "example": "apps/web/src/features/editor/state/history-mutations.ts:14"
+        },
+        {
+          "entry": "editor-history-back",
+          "files": 1,
+          "example": "scripts/agent/scenarios/command-foundation.ts:56"
+        },
+        {
+          "entry": "editor-history-store",
+          "files": 1,
+          "example": "apps/web/src/features/editor/state/history-persistence.ts:192"
+        },
+        {
+          "entry": "editor-index",
+          "files": 1,
+          "example": "packages/client-core/src/commands/workspace.ts:960"
+        },
+        {
+          "entry": "editor-input",
+          "files": 1,
+          "example": "apps/web/src/features/workbench/hooks/use-editor-input-pending.ts:12"
+        },
+        {
+          "entry": "editor-input-query",
+          "files": 1,
+          "example": "apps/web/test/shard-durations.json:576"
+        },
+        {
+          "entry": "editor-keyboard-menu",
+          "files": 1,
+          "example": "scripts/agent/scenarios/search-file-actions.ts:108"
+        },
+        {
+          "entry": "editor-keymap",
+          "files": 5,
+          "example": "apps/web/src/keymap/default-bindings.ts:26"
+        },
+        {
+          "entry": "editor-large-paste",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-large-paste.ts:8"
+        },
+        {
+          "entry": "editor-linked-package",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-linked-package.ts:15"
+        },
+        {
+          "entry": "editor-logging",
+          "files": 1,
+          "example": "apps/web/src/features/editor/utils/plugins.ts:40"
+        },
+        {
+          "entry": "editor-lsp-completion",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-lsp-completion.ts:36"
+        },
+        {
+          "entry": "editor-lsp-deprecated",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-lsp-deprecated.ts:5"
+        },
+        {
+          "entry": "editor-lsp-hover",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-lsp-hover.ts:19"
+        },
+        {
+          "entry": "editor-lsp-hover-crlf",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-lsp-hover-crlf.ts:27"
+        },
+        {
+          "entry": "editor-lsp-plugin-hover",
+          "files": 1,
+          "example": "scripts/agent/selectors.ts:822"
+        },
+        {
+          "entry": "editor-lsp-rename-key",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-lsp-rename-key.ts:10"
+        },
+        {
+          "entry": "editor-lsp-server-exit",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-lsp-server-exit.ts:19"
+        },
+        {
+          "entry": "editor-lsp-signature-help",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-lsp-signature-help.ts:8"
+        },
+        {
+          "entry": "editor-lsp-tab-switch",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-lsp-tab-switch.ts:28"
+        },
+        {
+          "entry": "editor-lsp-unnecessary",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-lsp-unnecessary.ts:5"
+        },
+        {
+          "entry": "editor-magic-move",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-magic-move.ts:56"
+        },
+        {
+          "entry": "editor-markdown-edit-animation",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-markdown-edit-animation.ts:53"
+        },
+        {
+          "entry": "editor-markdown-punctuation",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-markdown-punctuation.ts:7"
+        },
+        {
+          "entry": "editor-mermaid-style",
+          "files": 3,
+          "example": "scripts/agent/fixtures/native-codex.mjs:908"
+        },
+        {
+          "entry": "editor-missing-file",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-missing-file.ts:9"
+        },
+        {
+          "entry": "editor-native-coverage",
+          "files": 1,
+          "example": "scripts/agent/scenarios/index.ts:332"
+        },
+        {
+          "entry": "editor-native-coverage-",
+          "files": 1,
+          "example": "scripts/agent/scenarios/editor-native-coverage.ts:10"
+        },
+        {
+          "entry": "editor-navigation",
+          "files": 1,
+          "example": "apps/web/test/shard-durations.json:29"
+        },
+        {
+          "entry": "editor-offline-resync",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-offline-resync.ts:13"
+        },
+        {
+          "entry": "editor-open",
+          "files": 8,
+          "example": ".github/workflows/ci.yml:275"
+        },
+        {
+          "entry": "editor-open-benchmark",
+          "files": 3,
+          "example": "apps/web/package.json:10"
+        },
+        {
+          "entry": "editor-open-benchmark-",
+          "files": 1,
+          "example": "apps/web/scripts/editor-open-benchmark.mjs:338"
+        },
+        {
+          "entry": "editor-open-benchmark-calibration",
+          "files": 2,
+          "example": "apps/web/scripts/calibrate-editor-open-benchmark.mjs:6"
+        },
+        {
+          "entry": "editor-open-benchmark-control",
+          "files": 3,
+          "example": "apps/web/src/features/editor/state/runtime.ts:32"
+        },
+        {
+          "entry": "editor-open-benchmark-guard",
+          "files": 1,
+          "example": "apps/web/src/features/editor/state/editor-open-benchmark-control.ts:55"
+        },
+        {
+          "entry": "editor-open-benchmark-mark",
+          "files": 2,
+          "example": "apps/web/src/features/editor/state/workspace-document-service.ts:30"
+        },
+        {
+          "entry": "editor-open-benchmark-sample",
+          "files": 1,
+          "example": "apps/web/scripts/editor-open-benchmark.mjs:400"
+        },
+        {
+          "entry": "editor-open-benchmark-target",
+          "files": 1,
+          "example": "apps/web/src/features/editor/state/editor-open-benchmark-control.ts:54"
+        },
+        {
+          "entry": "editor-openable",
+          "files": 1,
+          "example": "apps/web/src/features/chat/utils/markdown-file-links.ts:6"
+        },
+        {
+          "entry": "editor-owned",
+          "files": 1,
+          "example": "apps/web/src/lib/tests/editor-visible-snapshot-cache.test.ts:134"
+        },
+        {
+          "entry": "editor-paged-readonly",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-paged-readonly.ts:10"
+        },
+        {
+          "entry": "editor-palette-row",
+          "files": 1,
+          "example": "apps/web/src/features/command-palette/components/editor-groups.tsx:4"
+        },
+        {
+          "entry": "editor-parser-pin-merge",
+          "files": 1,
+          "example": "scripts/workflow-dispatch.test.ts:50"
+        },
+        {
+          "entry": "editor-path-renames",
+          "files": 1,
+          "example": "apps/web/src/features/workspace/state/file-operations.ts:27"
+        },
+        {
+          "entry": "editor-perf-trace-",
+          "files": 1,
+          "example": "apps/web/src/features/editor/state/performance-recording.ts:382"
+        },
+        {
+          "entry": "editor-performance-trace-styles",
+          "files": 1,
+          "example": "apps/web/src/features/editor/state/performance-trace.ts:107"
+        },
+        {
+          "entry": "editor-plugin-hover",
+          "files": 1,
+          "example": "scripts/agent/selectors.ts:820"
+        },
+        {
+          "entry": "editor-pool",
+          "files": 1,
+          "example": "apps/web/src/features/search/components/result-editor-surface.tsx:128"
+        },
+        {
+          "entry": "editor-press-participants",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-press-participants.ts:31"
+        },
+        {
+          "entry": "editor-product",
+          "files": 3,
+          "example": "scripts/agent/browser.ts:165"
+        },
+        {
+          "entry": "editor-proportional-font",
+          "files": 3,
+          "example": "scripts/agent/scenarios/editor-proportional-font.ts:73"
+        },
+        {
+          "entry": "editor-provider",
+          "files": 1,
+          "example": "apps/tui/src/app/foundation.tsx:18"
+        },
+        {
+          "entry": "editor-read-recovery",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-read-recovery.ts:11"
+        },
+        {
+          "entry": "editor-recording-startup",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-recording-startup.ts:6"
+        },
+        {
+          "entry": "editor-refocused",
+          "files": 1,
+          "example": "scripts/agent/scenarios/editor-focus-clicks.ts:31"
+        },
+        {
+          "entry": "editor-reload-paint",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-reload-paint.ts:64"
+        },
+        {
+          "entry": "editor-reload-paint-slow-font",
+          "files": 1,
+          "example": "scripts/agent/scenarios/editor-reload-paint.ts:73"
+        },
+        {
+          "entry": "editor-render-document",
+          "files": 2,
+          "example": "apps/web/src/features/workbench/components/editor-surface-tab-body.tsx:10"
+        },
+        {
+          "entry": "editor-retention-count-policy-driver",
+          "files": 2,
+          "example": "knip.json:73"
+        },
+        {
+          "entry": "editor-root",
+          "files": 1,
+          "example": "apps/web/src/features/environments/tests/project-root-switch.test.tsx:84"
+        },
+        {
+          "entry": "editor-runtime",
+          "files": 3,
+          "example": "apps/web/src/features/editor/state/tests/spelling-cache.test.tsx:4"
+        },
+        {
+          "entry": "editor-saved-snapshot",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-saved-snapshot.ts:18"
+        },
+        {
+          "entry": "editor-scroll-benchmark",
+          "files": 1,
+          "example": "apps/web/package.json:14"
+        },
+        {
+          "entry": "editor-scroll-benchmark-ranges",
+          "files": 3,
+          "example": ".github/workflows/ci.yml:517"
+        },
+        {
+          "entry": "editor-scroll-benchmark-trial",
+          "files": 1,
+          "example": "apps/web/scripts/editor-scroll-benchmark.mjs:139"
+        },
+        {
+          "entry": "editor-selection",
+          "files": 1,
+          "example": "apps/web/src/keymap/workspace-commands.ts:592"
+        },
+        {
+          "entry": "editor-settings-preview-typing",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-settings-preview-typing.ts:19"
+        },
+        {
+          "entry": "editor-shared-token-0",
+          "files": 1,
+          "example": "scripts/editor-scroll-benchmark-ranges.test.mjs:100"
+        },
+        {
+          "entry": "editor-shared-token-1",
+          "files": 1,
+          "example": "scripts/editor-scroll-benchmark-ranges.test.mjs:194"
+        },
+        {
+          "entry": "editor-source-opened",
+          "files": 1,
+          "example": "scripts/agent/scenarios/quick-open-editor-source.ts:27"
+        },
+        {
+          "entry": "editor-spellcheck",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-spellcheck.ts:64"
+        },
+        {
+          "entry": "editor-split",
+          "files": 1,
+          "example": "apps/web/src/lib/documents/utils/group-types.ts:83"
+        },
+        {
+          "entry": "editor-split-",
+          "files": 1,
+          "example": "scripts/agent/browser.ts:172"
+        },
+        {
+          "entry": "editor-split-actions",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-actions.ts:7"
+        },
+        {
+          "entry": "editor-split-blur",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-blur.ts:16"
+        },
+        {
+          "entry": "editor-split-breadcrumbs",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-breadcrumbs.ts:20"
+        },
+        {
+          "entry": "editor-split-content",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-content.ts:15"
+        },
+        {
+          "entry": "editor-split-drag",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-drag.ts:8"
+        },
+        {
+          "entry": "editor-split-folds",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-folds.ts:21"
+        },
+        {
+          "entry": "editor-split-history-state",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-history-state.ts:16"
+        },
+        {
+          "entry": "editor-split-order",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-order.ts:7"
+        },
+        {
+          "entry": "editor-split-state",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-state.ts:14"
+        },
+        {
+          "entry": "editor-split-targets",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-targets.ts:13"
+        },
+        {
+          "entry": "editor-split-unmounted",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-split-unmounted.ts:6"
+        },
+        {
+          "entry": "editor-splits",
+          "files": 1,
+          "example": "scripts/deploy/split.test.ts:23"
+        },
+        {
+          "entry": "editor-state-provider",
+          "files": 64,
+          "example": "apps/web/scripts/chat-review-proof-entry.mjs:4"
+        },
+        {
+          "entry": "editor-storage-maintenance",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-storage-maintenance.ts:20"
+        },
+        {
+          "entry": "editor-style-baseline",
+          "files": 2,
+          "example": "scripts/agent/fixtures/native-codex.mjs:908"
+        },
+        {
+          "entry": "editor-surface-actions-context",
+          "files": 3,
+          "example": "apps/web/src/features/workbench/components/editor-surface-tab-body.tsx:23"
+        },
+        {
+          "entry": "editor-surface-layout-view",
+          "files": 3,
+          "example": "apps/web/src/features/workspace/components/desk.tsx:3"
+        },
+        {
+          "entry": "editor-surface-tab-body",
+          "files": 5,
+          "example": "apps/web/src/features/editor/tests/prepared-open.browser.tsx:43"
+        },
+        {
+          "entry": "editor-syntax-",
+          "files": 2,
+          "example": "scripts/agent/browser.ts:171"
+        },
+        {
+          "entry": "editor-syntax-benchmark",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-native-coverage.ts:3"
+        },
+        {
+          "entry": "editor-tab",
+          "files": 3,
+          "example": "apps/web/src/features/editor/tests/prepared-open.browser.tsx:165"
+        },
+        {
+          "entry": "editor-tab-",
+          "files": 1,
+          "example": "knip.json:60"
+        },
+        {
+          "entry": "editor-tab-a",
+          "files": 17,
+          "example": "apps/web/src/features/chat/tests/qualification-state.browser.tsx:83"
+        },
+        {
+          "entry": "editor-tab-b",
+          "files": 2,
+          "example": "apps/web/src/features/editor/tests/retention-acceptance-failure.browser.tsx:20"
+        },
+        {
+          "entry": "editor-tab-bar",
+          "files": 3,
+          "example": "apps/web/src/features/workbench/components/editor-group.tsx:12"
+        },
+        {
+          "entry": "editor-tab-button",
+          "files": 2,
+          "example": "apps/web/src/features/workbench/components/sortable-editor-tab-button.tsx:5"
+        },
+        {
+          "entry": "editor-tab-close-targets",
+          "files": 1,
+          "example": "apps/web/src/features/workbench/components/editor-tab-bar.tsx:9"
+        },
+        {
+          "entry": "editor-tab-hover-highlights",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-tab-hover-highlights.ts:38"
+        },
+        {
+          "entry": "editor-tab-hover-highlights-probe",
+          "files": 9,
+          "example": "apps/web/src/features/editor/tests/prepared-open.browser.tsx:63"
+        },
+        {
+          "entry": "editor-tab-hover-live",
+          "files": 1,
+          "example": "scripts/agent/scenarios/editor-tab-hover-highlights.ts:283"
+        },
+        {
+          "entry": "editor-tab-insertion",
+          "files": 1,
+          "example": "apps/web/src/features/workbench/components/editor-tab-bar.tsx:11"
+        },
+        {
+          "entry": "editor-tab-menu",
+          "files": 4,
+          "example": "apps/web/src/features/workbench/components/editor-tab-button.tsx:22"
+        },
+        {
+          "entry": "editor-tab-reveal",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-tab-reveal.ts:21"
+        },
+        {
+          "entry": "editor-terminal-surface",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-terminal-surface.ts:11"
+        },
+        {
+          "entry": "editor-text",
+          "files": 1,
+          "example": "scripts/agent/scenarios/editor-undo-branch.ts:61"
+        },
+        {
+          "entry": "editor-theme",
+          "files": 19,
+          "example": "apps/web/src/features/command-palette/components/code-theme-preview-panel.tsx:4"
+        },
+        {
+          "entry": "editor-theme-preview",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-theme-preview.ts:7"
+        },
+        {
+          "entry": "editor-title-actions",
+          "files": 5,
+          "example": "apps/web/src/features/workbench/components/editor-group.tsx:13"
+        },
+        {
+          "entry": "editor-title-diff-toggle",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-title-diff-toggle.ts:14"
+        },
+        {
+          "entry": "editor-touch-selection",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-touch-selection.ts:15"
+        },
+        {
+          "entry": "editor-tree-sitter-x",
+          "files": 1,
+          "example": "scripts/workflow-dispatch.test.ts:50"
+        },
+        {
+          "entry": "editor-type-burst",
+          "files": 3,
+          "example": "scripts/agent/scenarios/editor-mermaid-style.ts:7"
+        },
+        {
+          "entry": "editor-typing",
+          "files": 1,
+          "example": "apps/web/package.json:18"
+        },
+        {
+          "entry": "editor-typing-benchmark",
+          "files": 1,
+          "example": "apps/web/package.json:18"
+        },
+        {
+          "entry": "editor-typing-benchmark-trial",
+          "files": 1,
+          "example": "apps/web/scripts/editor-typing-benchmark.mjs:132"
+        },
+        {
+          "entry": "editor-typography",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-typography.ts:113"
+        },
+        {
+          "entry": "editor-undo-barrier",
+          "files": 3,
+          "example": "apps/web/src/keymap/state/undo-barrier.ts:8"
+        },
+        {
+          "entry": "editor-undo-branch",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-undo-branch.ts:7"
+        },
+        {
+          "entry": "editor-undo-reopen",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-undo-reopen.ts:19"
+        },
+        {
+          "entry": "editor-viewport",
+          "files": 24,
+          "example": "apps/web/src/features/chat/components/tests/chat-input-mention-node.test.tsx:15"
+        },
+        {
+          "entry": "editor-visible-snapshot-cache",
+          "files": 9,
+          "example": "apps/web/src/features/editor/components/editor.tsx:63"
+        },
+        {
+          "entry": "editor-widget-keys",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-widget-keys.ts:21"
+        },
+        {
+          "entry": "editor-wishlist",
+          "files": 1,
+          "example": "plans/editor-backlog.json:5"
+        },
+        {
+          "entry": "editor-wrapped-gutter",
+          "files": 2,
+          "example": "scripts/agent/scenarios/editor-wrapped-gutter.ts:18"
+        }
+      ]
+    }
+  ]
+}

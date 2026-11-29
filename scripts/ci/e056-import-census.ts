@@ -22,35 +22,41 @@ const paths = [
 const name = /^(?:@singapore-editor\/[\w-]+|singapore)(?:\/[\w.*-]+)*$/u
 const prefix = /^(?:@singapore-editor\/|singapore\/)/u
 const quotedNames = /(["'])(@singapore-editor\/[\w./*-]+|singapore(?:\/[\w./*-]+)?)\1/gu
+const hostName =
+  /(?<![\w-])(?:data-(?:editor|singapore)-|--(?:editor|singapore)-|editor-)[\w-]+|(?<=\bdataset\.)(?:editor|singapore)[A-Z]\w*/gu
+const importPatterns = ['@singapore-editor/', 'singapore/', "'singapore'", '"singapore"']
+const hostPatterns = ['(editor-|data-singapore-|--singapore-|dataset\\.(editor|singapore))']
 
-type Use = {
+type LocatedName = {
   path: string
   line: number
   entry: string
-  kind: string
+}
+
+type Use = LocatedName & { kind: string }
+
+type Repository = {
+  repository: string
+  cwd: string
+  revision: string
 }
 
 function git(cwd: string, args: readonly string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
 }
 
-function matchingPaths(cwd: string, revision: string): string[] {
+function matchingPaths(
+  { cwd, revision }: Repository,
+  patterns: readonly string[],
+  pathspecs: readonly string[],
+): string[] {
   const result = spawnSync(
     'git',
-    [
-      'grep',
-      '-Ilz',
-      '-e',
-      '@singapore-editor/',
-      '-e',
-      'singapore/',
-      '-e',
-      "'singapore'",
-      '-e',
-      '"singapore"',
-      revision,
-      '--',
-    ].concat(paths),
+    ['grep', '-IlzE'].concat(
+      patterns.flatMap((pattern) => ['-e', pattern]),
+      [revision, '--'],
+      pathspecs,
+    ),
     { cwd, encoding: 'utf8' },
   )
   if (result.status === 1) return []
@@ -157,9 +163,9 @@ function summarize(uses: readonly Use[]) {
     })
 }
 
-function inventory(repository: string, cwd: string, ref: string, detail: boolean) {
-  const revision = git(cwd, ['rev-parse', '--verify', `${ref}^{commit}`]).trim()
-  const uses = matchingPaths(cwd, revision).flatMap((path) =>
+function inventory(repo: Repository, detail: boolean) {
+  const { cwd, repository, revision } = repo
+  const uses = matchingPaths(repo, importPatterns, paths).flatMap((path) =>
     scan(path, git(cwd, ['show', `${revision}:${path}`])),
   )
   return {
@@ -171,11 +177,77 @@ function inventory(repository: string, cwd: string, ref: string, detail: boolean
   }
 }
 
+function normalizeHostName(entry: string): string {
+  if (entry.includes('-')) return entry
+  return `data-${entry.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
+}
+
+function scanHost(repo: Repository, path: string): LocatedName[] {
+  const source = git(repo.cwd, ['show', `${repo.revision}:${path}`])
+  return source.split('\n').flatMap((text, index) => {
+    const entries = new Set(
+      Array.from(text.matchAll(hostName), ([entry]) => normalizeHostName(entry)),
+    )
+    return Array.from(entries, (entry) => ({ path, line: index + 1, entry }))
+  })
+}
+
+function hostSources(producer: Repository) {
+  const source = matchingPaths(producer, hostPatterns, [':(glob)packages/*/src/**'])
+    .filter((path) => !/\.(?:test|spec)\.[^/]+$/u.test(path))
+    .flatMap((path) => scanHost(producer, path))
+  return Map.groupBy(source, ({ entry }) => entry)
+}
+
+function location({ path, line }: LocatedName): string {
+  return `${path}:${line}`
+}
+
+function hostInventory(repo: Repository, sources: ReadonlyMap<string, readonly LocatedName[]>) {
+  const uses = matchingPaths(repo, hostPatterns, paths).flatMap((path) => scanHost(repo, path))
+  const byName = Map.groupBy(uses, ({ entry }) => entry)
+  const names = Array.from(byName.keys()).sort()
+  const matched = names.flatMap((entry) => {
+    const producers = sources.get(entry)
+    if (!producers) return []
+    return [
+      { entry, consumer: byName.get(entry)!.map(location), singapore: producers.map(location) },
+    ]
+  })
+  const unmatched = names.flatMap((entry) => {
+    if (sources.has(entry)) return []
+    const uses = byName.get(entry)!
+    return [
+      { entry, files: new Set(uses.map(({ path }) => path)).size, example: location(uses[0]!) },
+    ]
+  })
+  return { repository: repo.repository, revision: repo.revision, matched, unmatched }
+}
+
+function hostCensus(repositories: readonly Repository[]) {
+  const producer = repositories.find(({ repository }) => repository === 'singapore')
+  if (!producer) throw new Error('Supply the Singapore producer for --host')
+  const sources = hostSources(producer)
+  const consumers = repositories.filter((repo) => repo !== producer)
+  return {
+    producer: { repository: producer.repository, revision: producer.revision },
+    consumers: consumers.map((repo) => hostInventory(repo, sources)),
+  }
+}
+
+const host = process.argv.includes('--host')
 const detail = process.argv.includes('--locations')
-const args = process.argv.slice(2).filter((arg) => arg !== '--locations')
+const args = process.argv.slice(2).filter((arg) => arg !== '--locations' && arg !== '--host')
 if (args.length === 0 || args.length % 3 !== 0)
-  throw new Error('Usage: bun e056-import-census.ts [--locations] <name> <directory> <ref> [...]')
-const repositories = Array.from({ length: args.length / 3 }, (_, index) =>
-  inventory(args[index * 3]!, args[index * 3 + 1]!, args[index * 3 + 2]!, detail),
-)
-console.log(JSON.stringify(repositories, null, 2))
+  throw new Error(
+    'Usage: bun e056-import-census.ts [--locations | --host] <name> <directory> <ref> [...]',
+  )
+const repositories = Array.from({ length: args.length / 3 }, (_, index): Repository => {
+  const repository = args[index * 3]!
+  const cwd = args[index * 3 + 1]!
+  const ref = args[index * 3 + 2]!
+  const revision = git(cwd, ['rev-parse', '--verify', `${ref}^{commit}`]).trim()
+  return { repository, cwd, revision }
+})
+const report = host ? hostCensus(repositories) : repositories.map((repo) => inventory(repo, detail))
+console.log(JSON.stringify(report, null, 2))
