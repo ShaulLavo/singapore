@@ -44,7 +44,7 @@ async function requirePath(path, kind) {
 export async function hashBenchmarkSource(repository, files, coreSourceDirectory) {
   const sourceFiles = new Map()
   for (const file of files) {
-    if (file.startsWith('packages/editor/src/')) continue
+    if (file.startsWith('packages/core/src/')) continue
     sourceFiles.set(file, resolve(repository, file))
   }
   const entries = await readdir(coreSourceDirectory, { recursive: true, withFileTypes: true })
@@ -52,7 +52,7 @@ export async function hashBenchmarkSource(repository, files, coreSourceDirectory
     const path = resolve(entry.parentPath, entry.name)
     if (entry.isSymbolicLink()) fail(`Core source must not contain symbolic links: ${path}`)
     if (!entry.isFile()) continue
-    const file = `packages/editor/src/${relative(coreSourceDirectory, path).split(sep).join('/')}`
+    const file = `packages/core/src/${relative(coreSourceDirectory, path).split(sep).join('/')}`
     sourceFiles.set(file, path)
   }
   const hash = createHash('sha256')

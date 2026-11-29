@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest'
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
+import { createEditorTextBuffer } from '@singapore-editor/core'
 import {
   acquireEditorDocumentAnalysis,
   defineDocumentOperation,
   DocumentWorkerReader,
   waitForDocumentWork,
   type DocumentSourceConnection,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
 import { TreeSitterSyntaxSession } from '../src/session'
 import type { TreeSitterBackend } from '../src/treeSitter/workerClient'
 

@@ -119,7 +119,8 @@ let results = {
   versions: Object.fromEntries(
     await Promise.all(
       [
-        ['@singapore-editor/core', '../../packages/editor/package.json'],
+        ['@singapore-editor/core', '../../packages/core/package.json'],
+        ['@singapore-editor/dom', '../../packages/editor/package.json'],
         ['@singapore-editor/textbuffer', '../../packages/textbuffer/package.json'],
         ['@singapore-editor/tree-sitter', '../../packages/tree-sitter/package.json'],
         [

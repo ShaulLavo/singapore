@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createStringTextSnapshot as source } from '../src/document/model/documentTextSnapshot'
+import { createStringTextSnapshot as source } from '@singapore-editor/core'
 import { computeGhostText, ghostTextDiff, ghostTextInlineSpecs } from '../src/editor/view/ghostText'
 
 /**

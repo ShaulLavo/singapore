@@ -2,7 +2,7 @@ import type {
   EditorPlugin,
   EditorPluginContext,
   EditorViewContributionContext,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 
 import { createHoverController, type HoverController } from './hoverController'
 import { clearHoverController, setHoverController } from './hoverRegistry'

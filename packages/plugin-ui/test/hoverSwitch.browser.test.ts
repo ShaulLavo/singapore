@@ -1,7 +1,14 @@
-import { Editor, createEditorHighlighterOperation } from '@singapore-editor/core/editor'
-import { EDITOR_SNIPPET_TOKENS_FEATURE } from '@singapore-editor/core/extensions'
-import type { EditorPlugin, EditorViewContributionContext } from '@singapore-editor/core/extensions'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+import {
+  createEditorSyntaxController,
+  Editor,
+  EDITOR_SNIPPET_TOKENS_FEATURE,
+  type EditorPlugin,
+  type EditorViewContributionContext,
+} from '@singapore-editor/dom'
+
+import { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
+
+import { EditorTokenStore } from '@singapore-editor/core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 
@@ -63,7 +70,13 @@ it('recolors the open hover after a theme change or a replacement snippet provid
   await expect.poll(hoverCodeColor).toBeNull()
 
   harness.setPlugins([
-    { activate: (context) => context.registerHighlighter(colorProvider(async () => 'purple')) },
+    {
+      activate: (context) =>
+        context.registerHighlighter(
+          colorProvider(async () => 'purple'),
+          createEditorSyntaxController,
+        ),
+    },
   ])
   await expect.poll(hoverCodeColor).toBe('purple')
   harness.setPlugins([])

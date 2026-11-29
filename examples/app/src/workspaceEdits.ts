@@ -1,4 +1,4 @@
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 
 type Position = { readonly line: number; readonly character: number }
 

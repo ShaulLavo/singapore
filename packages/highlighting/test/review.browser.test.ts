@@ -1,5 +1,5 @@
 import { retainHighlighter } from './fixtures/document'
-import type { VscodeThemeRegistration } from '@singapore-editor/core/rendering'
+import type { VscodeThemeRegistration } from '@singapore-editor/core'
 import {
   createTextDiff,
   type PreparedDiffSyntaxInput,

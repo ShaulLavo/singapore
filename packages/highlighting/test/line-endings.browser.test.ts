@@ -1,10 +1,11 @@
-import { Editor } from '@singapore-editor/core'
 import {
+  Editor,
   EDITOR_SNIPPET_TOKENS_FEATURE,
   type EditorSnippetTokensFeature,
-} from '@singapore-editor/core/extensions'
-import type { VscodeThemeRegistration } from '@singapore-editor/core/rendering'
-import type { EditorToken } from '@singapore-editor/core/syntax'
+} from '@singapore-editor/dom'
+
+import type { VscodeThemeRegistration, EditorToken } from '@singapore-editor/core'
+
 import githubDarkTheme from '@shikijs/themes/github-dark'
 import { afterEach, describe, expect, test } from 'vitest'
 

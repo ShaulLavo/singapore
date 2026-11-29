@@ -1,4 +1,9 @@
-import { defineStructuralOperation } from './language/syntaxOperations'
+import { createEditorSyntaxController } from './language/syntaxController'
+import {
+  defineStructuralOperation,
+  EditorDisposableStore,
+  MutableEditorDisposable,
+} from '@singapore-editor/core/internals'
 import { Window } from 'happy-dom'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { createEditorLoggingPlugin } from '../logging'
@@ -10,10 +15,10 @@ import type {
   EditorPlugin,
   EditorPluginContext,
 } from '../plugins'
-import type { EditorDisposable } from '../runtime/disposables'
+import type { EditorDisposable } from '@singapore-editor/core'
 import { createEditorCapabilityToken, EditorPluginHost } from '../plugins'
 import type { EditorOptions } from './types'
-import { EditorDisposableStore, MutableEditorDisposable } from '../runtime/disposables'
+
 import { setHighlightRegistry } from './runtime'
 import { Editor } from './Editor'
 
@@ -549,9 +554,12 @@ describe('editor plugin lifecycle', () => {
     let registration: EditorDisposable | null = null
     const plugin: EditorPlugin = {
       activate: (context) => {
-        registration = context.registerSyntaxProvider({
-          operation: defineStructuralOperation(() => null),
-        })
+        registration = context.registerSyntaxProvider(
+          {
+            operation: defineStructuralOperation(() => null),
+          },
+          createEditorSyntaxController,
+        )
         return registration
       },
     }
@@ -588,7 +596,10 @@ describe('editor plugin lifecycle', () => {
     const context = requireContext(captured)
 
     // Stands in for a plugin registering from a resolved promise or a timer.
-    context.registerSyntaxProvider({ operation: defineStructuralOperation(() => null) })
+    context.registerSyntaxProvider(
+      { operation: defineStructuralOperation(() => null) },
+      createEditorSyntaxController,
+    )
 
     expect(host.hasSyntaxProviders()).toBe(true)
     expect(changes).toBe(1)
@@ -676,7 +687,12 @@ describe('editor plugin lifecycle', () => {
     // Stands in for a plugin that registers and releases a provider per document or per view: the
     // host outlives every one of them, so nothing it still tracks is ever collected.
     for (let index = 0; index < 3; index += 1)
-      context.registerSyntaxProvider({ operation: defineStructuralOperation(() => null) }).dispose()
+      context
+        .registerSyntaxProvider(
+          { operation: defineStructuralOperation(() => null) },
+          createEditorSyntaxController,
+        )
+        .dispose()
 
     expect(lateRegistrationCount(host)).toBe(0)
 

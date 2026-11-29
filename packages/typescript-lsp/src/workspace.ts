@@ -1,4 +1,4 @@
-import type { EditorDisposable } from '@singapore-editor/core/extensions'
+import type { EditorDisposable } from '@singapore-editor/core'
 import type { LspClient } from '@singapore-editor/lsp'
 import {
   SET_WORKSPACE_FILES,

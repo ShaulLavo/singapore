@@ -1,7 +1,7 @@
 import type {
   VirtualizedTextHighlightRange,
   VirtualizedTextRowDecoration,
-} from '@singapore-editor/core/rendering'
+} from '@singapore-editor/dom'
 import type { DiffRenderRow } from './types'
 
 export function diffRowDecorations(

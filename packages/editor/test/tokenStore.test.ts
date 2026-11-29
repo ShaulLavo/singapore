@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
-import { packEditorTokens } from '../src/syntax/packedTokens'
-import { EditorTokenStore, toEditorTokenStore } from '../src/syntax/tokenStore'
-import type { EditorToken, TextEdit } from '../src/tokens'
+import { projectTokensThroughEdit, type EditorToken } from '@singapore-editor/core/internals'
+import {
+  packEditorTokens,
+  EditorTokenStore,
+  toEditorTokenStore,
+  type TextEdit,
+} from '@singapore-editor/core'
 
 const keyword = { color: '#f00' }
 const name = { color: '#0f0' }

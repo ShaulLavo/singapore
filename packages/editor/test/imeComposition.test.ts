@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { createLineGutterPlugin } from '../../gutters/src/index.ts'
 import { Editor } from '../src/editor/Editor'
-import { createDocumentSession } from '../src/public/document'
+import { createDocumentSession } from '@singapore-editor/core'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 
 /**

@@ -1,4 +1,4 @@
-import { createError } from '@singapore-editor/core/logging/evlog'
+import { createError } from '@singapore-editor/core/internals'
 import type { MinimapWorkerRequest, MinimapWorkerResponse } from './types'
 
 export type MinimapWorkerLifecycleState = 'ready' | 'disposed' | 'crashed'

@@ -22,7 +22,7 @@ import {
   createEditorHistory,
   redoEditorHistory,
   undoEditorHistory,
-} from '../src/document/model/history.ts'
+} from '@singapore-editor/core/internals'
 
 const expectIndexedMatchesLinear = (
   snapshot: PieceTableSnapshot,

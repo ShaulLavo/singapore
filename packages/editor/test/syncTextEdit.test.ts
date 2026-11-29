@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createDocumentSession } from '../src/public/document'
+import { createDocumentSession } from '@singapore-editor/core'
 import { syncTextEdit } from '../src/editor/editing/textEdits'
 
 /** A source split into many pieces, so the comparison crosses piece and window boundaries. */

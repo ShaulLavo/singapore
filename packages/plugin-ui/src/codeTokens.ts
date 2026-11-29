@@ -1,5 +1,5 @@
-import type { EditorSnippetTokensFeature } from '@singapore-editor/core/extensions'
-import type { EditorToken } from '@singapore-editor/core/syntax'
+import type { EditorSnippetTokensFeature } from '@singapore-editor/dom'
+import type { EditorToken } from '@singapore-editor/core'
 
 const MAX_CACHED_SNIPPETS = 64
 

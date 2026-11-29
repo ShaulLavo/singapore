@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { createDisplayRowsFromLines } from './oracles/displayTransforms'
-import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '@singapore-editor/core'
 import { createFoldMap } from '../src/foldMap'
 import { createInlineMap } from '../src/text/inlineMap'
 import {

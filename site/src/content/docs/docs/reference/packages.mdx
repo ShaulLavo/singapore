@@ -11,13 +11,15 @@ This table comes from the current workspace manifests. Every public declaration 
 
 <Packages />
 
-## Core entry points
+## Editor and document packages
 
-`@singapore-editor/core/editor` exposes the editor constructor and options. `/document` covers document sessions and snapshots. `/extensions` covers plugin contributions. `/rendering`, `/syntax` and `/keymap` expose those integration contracts, including VS Code theme conversion in `/rendering`. `/testing` provides testing helpers. The reference also documents other exported public declaration entry points.
+`@singapore-editor/core` provides document sessions, selections, commands, themes and syntax contracts. Singapore's host and worker packages use `@singapore-editor/core/internals` for mutation leases, prepared transactions and worker protocols.
+
+`@singapore-editor/dom` provides the browser editor, view plugins and paint. It is a private workspace package. The opt-in evlog integration is available at `@singapore-editor/dom/logging/evlog`.
 
 ## Stylesheets
 
-Stylesheets load with the modules that use them, through any bundler that handles CSS imports. The editor, gutters, find, minimap, diff, Markdown, scope lines and panes each also export `style.css` for pages that link stylesheets themselves.
+A bundler that handles CSS imports loads the editor stylesheet from the DOM entry point. Feature packages load their own styles.
 
 ## Status
 

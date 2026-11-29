@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { Editor } from '../src/editor/Editor'
-import { createDocumentSession } from '../src/public/document'
+import { createDocumentSession } from '@singapore-editor/core'
 import '../src/style.css'
 
 type Restore = () => void

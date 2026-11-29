@@ -3,9 +3,13 @@ import type {
   DocumentSession,
   DocumentSessionChange,
   DocumentSessionSelectionRange,
-} from '../../document/model/documentSession'
-import { selectionOffsetsWithAffinity, type ResolvedSelection } from '../../text/selections'
-import type { TextEdit } from '../../tokens'
+  TextEdit,
+} from '@singapore-editor/core'
+import {
+  selectionOffsetsWithAffinity,
+  type ResolvedSelection,
+} from '@singapore-editor/core/internals'
+
 import type { ClipboardMetadata } from '../editing/clipboardMetadata'
 import { createNavigationLineReader, type NavigationLine } from '../navigationTargets'
 import type { RichTextCopyFragment } from '../editing/richText'

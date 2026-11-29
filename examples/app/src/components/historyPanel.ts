@@ -1,5 +1,5 @@
-import type { Editor } from '@singapore-editor/core/editor'
 import {
+  type PortableAbortSignal,
   createHistoryViewer,
   layoutHistoryGraph,
   type EditorHistoryGraphNode,
@@ -7,7 +7,9 @@ import {
   type HistoryComparison,
   type HistoryComparisonSide,
   type HistoryViewer,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
+import type { Editor } from '@singapore-editor/dom'
+
 import { createTextDiff, type DiffFile } from '@singapore-editor/diff'
 import { materializePieceTableFullText } from '@singapore-editor/textbuffer'
 import { el } from './dom.ts'
@@ -217,7 +219,7 @@ function keyAction(
 async function compareStates(
   left: HistoryComparisonSide,
   right: HistoryComparisonSide,
-  signal: AbortSignal,
+  signal: PortableAbortSignal,
 ): Promise<DiffFile | 'too-large'> {
   if (left.snapshot.length > MAX_COMPARE_LENGTH || right.snapshot.length > MAX_COMPARE_LENGTH) {
     return 'too-large'

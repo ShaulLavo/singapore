@@ -2,9 +2,9 @@ import {
   createEditorTextBuffer,
   createEditorBufferSession,
   type TextEdit,
-} from '@singapore-editor/core/document'
-import { DocumentDelivery } from '@singapore-editor/core/internal/document-worker'
-import { completeDocumentCleanup } from '../../editor/src/document/analysis/documentCleanup'
+} from '@singapore-editor/core'
+import { DocumentDelivery, completeDocumentCleanup } from '@singapore-editor/core/internals'
+
 import {
   createShikiDocumentOperation,
   type ShikiWorkerOwner,

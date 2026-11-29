@@ -5,7 +5,8 @@ import {
   createPieceTableSnapshot,
   deleteFromPieceTable,
   insertIntoPieceTable,
-} from '../src/public/document'
+  createDocumentTextSnapshot,
+} from '@singapore-editor/core'
 import {
   bufferPointToInlinePoint,
   createInlineMap,
@@ -17,7 +18,6 @@ import {
   revealInlineMap,
   updateInlineMapForEdit,
 } from '../src/text/inlineMap'
-import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
 
 const BOLD_LINE = 'a **bold** b\n'
 

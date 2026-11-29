@@ -18,11 +18,10 @@ import {
   type InvalidatedRange,
   inlineColumnToSourceColumn,
   sourceColumnToInlineColumn,
-  type TransformBias,
 } from './displayTransforms'
+import { type TransformBias } from '@singapore-editor/core/internals'
 
-import type { TextReadSnapshot } from '../document/model/documentTextSnapshot'
-import type { TextOffsetRange } from './textRanges'
+import type { TextReadSnapshot, TextOffsetRange } from '@singapore-editor/core'
 
 declare const inlinePointBrand: unique symbol
 

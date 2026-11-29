@@ -1,4 +1,4 @@
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+import { EditorTokenStore } from '@singapore-editor/core'
 import {
   resolveTreeSitterLanguageContribution,
   type TreeSitterLanguageContribution,

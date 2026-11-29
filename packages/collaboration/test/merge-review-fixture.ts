@@ -1,15 +1,23 @@
 import { createRequire } from 'node:module'
 import { deepStrictEqual } from 'node:assert'
 import { Language, Parser, Query } from 'web-tree-sitter'
-import { ConfirmedWindow, TextbufferEngine } from '@singapore-editor/collab'
-import type { EditId, Envelope, OffsetEdit, TextbufferSnapshot } from '@singapore-editor/collab'
+import {
+  ConfirmedWindow,
+  TextbufferEngine,
+  type EditId,
+  type Envelope,
+  type OffsetEdit,
+  type TextbufferSnapshot,
+} from '@singapore-editor/collab'
+
 import {
   CharIdAllocator,
   createPieceTableSnapshot,
   diffPieceTableSnapshots,
   readPieceTableTextRange,
+  type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
-import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
+
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 import type { TreeSitterMergeUnit } from '@singapore-editor/tree-sitter'
 import {
@@ -18,7 +26,7 @@ import {
   analyzeLineMergeUnit,
   lineMergeUnit,
 } from '../../tree-sitter/src/treeSitter/mergeUnits'
-import { createDocumentTextSnapshot } from '@singapore-editor/core/document'
+import { createDocumentTextSnapshot } from '@singapore-editor/core'
 import { createTreeSitterInputEdits } from '../../tree-sitter/src/treeSitter/edits'
 import { parseProjectedTree } from '../../tree-sitter/src/treeSitter/projection'
 import { MergeReviewDetector } from '../src/merge-review'

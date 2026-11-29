@@ -5,8 +5,8 @@ import type {
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from './plugins'
-import type { EditorDisposable } from './runtime/disposables'
 import {
+  type EditorDisposable,
   createSemanticTokenStyles,
   type SemanticTokenDropReason,
   type SemanticTokenPayload,
@@ -14,7 +14,8 @@ import {
   type SemanticTokenRangeRequest,
   type SemanticTokenSpan,
   type SemanticTokenStyles,
-} from './syntax'
+} from '@singapore-editor/core'
+
 import type { VirtualizedTextHighlightStyle } from './virtualization/virtualizedTextViewInternals'
 
 /**
@@ -297,7 +298,7 @@ export function createSemanticTokenLayer(
       }
 
       const styleKey = highlightStyleKey(style)
-      const group = groups.get(styleKey) ?? {
+      const group: PaintedGroup = groups.get(styleKey) ?? {
         name: groupNameFor(styleKey),
         ranges: [],
         style,

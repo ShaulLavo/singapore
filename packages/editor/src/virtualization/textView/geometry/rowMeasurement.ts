@@ -3,8 +3,11 @@ import {
   PROPORTIONAL_INTACT_NODE_CEILING,
   type NativeCarets,
 } from '../../nativeCarets'
-import { isSimpleRowText } from '../../../text/textCharacters'
-import { recordEditorPerformanceDiagnostic } from '../../../runtime/performanceDiagnostics'
+import {
+  isSimpleRowText,
+  recordEditorPerformanceDiagnostic,
+} from '@singapore-editor/core/internals'
+
 import type {
   MountedVirtualizedTextRow,
   VirtualizedTextChunk,

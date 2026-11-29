@@ -1,6 +1,6 @@
 import { Kind } from 'tree-sitter-md'
-import type { TextReadSnapshot, TextEdit } from '@singapore-editor/core/document'
-import type { EditorSelectionRange } from '@singapore-editor/core/extensions'
+import type { TextReadSnapshot, TextEdit } from '@singapore-editor/core'
+import type { EditorSelectionRange } from '@singapore-editor/dom'
 import type { MarkdownEdit } from './authoring'
 
 type Mark = { readonly start: number; readonly end: number; readonly width: number }

@@ -1,4 +1,4 @@
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
+import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import {
   blobRangeSource,
   PAGED_POSITION_POLICY,

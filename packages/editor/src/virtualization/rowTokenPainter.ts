@@ -1,7 +1,10 @@
-import type { EditorTokenStyle } from '../tokens'
+import {
+  type EditorTokenStyle,
+  segmentGraphemes,
+  isSimpleRowText,
+} from '@singapore-editor/core/internals'
 import { SharedStyleRules } from '../style-utils'
-import { segmentGraphemes } from '../text/graphemes'
-import { isSimpleRowText } from '../text/textCharacters'
+
 import { scheduleHighlightRepaintNudge } from './geckoHighlightRepaint'
 import { getSharedTokenHighlights } from './sharedTokenHighlights'
 import {

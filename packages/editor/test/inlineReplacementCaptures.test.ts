@@ -1,16 +1,16 @@
 import { createSyntaxPlugin } from './factories/syntaxRuntime'
-import type { EditorStructuralOperationContext } from '../src/document/analysis/operations'
+import type { EditorStructuralOperationContext } from '@singapore-editor/core/internals'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
 import { resetEditorInstanceCount } from '../src/public/testing'
 import type { EditorPlugin } from '../src/plugins'
-import { createEmptySyntaxResult } from '../src/syntax/session'
-import type {
-  EditorSyntaxCapture,
-  EditorSyntaxResult,
-  EditorSyntaxRuntime,
-} from '../src/syntax/session'
+import {
+  createEmptySyntaxResult,
+  type EditorSyntaxCapture,
+  type EditorSyntaxResult,
+  type EditorSyntaxRuntime,
+} from '@singapore-editor/core'
 
 /**
  * Captures are the only input an inline replacement provider has, and a session that was never

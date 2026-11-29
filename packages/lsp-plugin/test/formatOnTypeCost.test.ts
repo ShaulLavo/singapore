@@ -1,9 +1,6 @@
-import type {
-  EditorViewContributionContext,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+import type { EditorViewContributionContext, EditorViewSnapshot } from '@singapore-editor/dom'
 import { describe, expect, it, vi } from 'vitest'
-import { createTestViewContributionContext } from '@singapore-editor/core/testing'
+import { createTestViewContributionContext } from '../../editor/src/public/testing'
 
 import { LANGUAGE_SERVER_COMPLETION_EDIT_FEATURE } from '../src/completion'
 import { FormatOnTypeController } from '../src/formatOnType'

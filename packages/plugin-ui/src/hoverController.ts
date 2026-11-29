@@ -1,11 +1,10 @@
-import type {
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
-import { editorThemesEqual, type EditorTheme } from '@singapore-editor/core/rendering'
-
-import { EDITOR_SNIPPET_TOKENS_FEATURE } from '@singapore-editor/core/extensions'
+import {
+  type EditorViewContributionContext,
+  type EditorViewContributionUpdateKind,
+  type EditorViewSnapshot,
+  EDITOR_SNIPPET_TOKENS_FEATURE,
+} from '@singapore-editor/dom'
+import { editorThemesEqual, type EditorTheme } from '@singapore-editor/core'
 
 import { anchoredSurfaceFollowsUpdate } from './anchoredSurface'
 import { createTooltipCodeTokenizer, type TooltipCodeBlock } from './codeTokens'

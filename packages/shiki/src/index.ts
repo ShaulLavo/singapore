@@ -16,7 +16,7 @@ export {
   VSCODE_THEMES,
   type VscodeThemeDefinition,
   type VscodeThemeRegistration,
-} from '@singapore-editor/core/rendering'
+} from '@singapore-editor/core'
 export {
   canUseShikiWorker,
   createShikiWorkerOwner,

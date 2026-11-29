@@ -1,4 +1,4 @@
-import type { TextReadSnapshot } from '../document/model/documentTextSnapshot'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 
 export class LineStartsView {
   private materialized: readonly number[] | null = null

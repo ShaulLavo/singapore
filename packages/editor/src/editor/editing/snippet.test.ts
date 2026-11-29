@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createStringTextSnapshot } from '../../document/model/documentTextSnapshot'
+import { createStringTextSnapshot } from '@singapore-editor/core'
 import { parseSnippet, snippetInitialSelection } from './snippet'
 
 describe('parseSnippet', () => {

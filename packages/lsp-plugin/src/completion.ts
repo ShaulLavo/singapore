@@ -1,18 +1,17 @@
-import type { SelectionAffinity, TextEdit } from '@singapore-editor/core/document'
-import type {
-  EditorContributionChange,
-  EditorEditContributionContext,
-  EditorSelectionRange,
-} from '@singapore-editor/core/extensions'
-import { createEditorCapabilityToken } from '@singapore-editor/core/extensions'
-import { lspPositionToOffsetInSnapshot, type LspTextDocumentSnapshot } from '@singapore-editor/lsp'
-import type * as lsp from 'vscode-languageserver-protocol'
+import type { SelectionAffinity, TextEdit } from '@singapore-editor/core'
 import {
+  type EditorContributionChange,
+  type EditorEditContributionContext,
+  type EditorSelectionRange,
+  createEditorCapabilityToken,
   parseSnippet,
   snippetInitialSelection,
   type ParsedSnippet,
   type SnippetRange,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
+
+import { lspPositionToOffsetInSnapshot, type LspTextDocumentSnapshot } from '@singapore-editor/lsp'
+import type * as lsp from 'vscode-languageserver-protocol'
 
 import { createAnchoredSurface } from '@singapore-editor/plugin-ui/anchored-surface'
 import { rangeAroundOffset, textReadSnapshotOf } from './document/sourceText'

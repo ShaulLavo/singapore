@@ -4,8 +4,8 @@ import {
   completeRowPresentation,
   invalidateRowPresentations,
 } from '../../editor/dist/rowPresentation'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
-import { createTestViewSnapshotSource } from '@singapore-editor/core/testing'
+import { EditorTokenStore, RangeText } from '@singapore-editor/core'
+import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   EditorContributionChange,
@@ -15,19 +15,19 @@ import type {
   EditorViewContributionContext,
   EditorViewContributionProvider,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import {
   createFileTransitionPlugin,
   createFileEditAnimationPlugin,
   type FileTransitionPluginOptions,
   type FileEditAnimationPluginOptions,
 } from '../src/index'
-import { RangeText } from '../../editor/dist/text/textContent'
-import { measureString } from '../../editor/dist/text/textMeasurements'
+
+import { measureString } from '@singapore-editor/core/internals'
 import {
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 const SAMPLE = 'function f() {\n  if (x) {\n    y()\n  }\n}\n'
 const TEST_DOCUMENT_SYNC_SEGMENT = Object.freeze(

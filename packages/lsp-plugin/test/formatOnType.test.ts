@@ -1,11 +1,11 @@
-import { Editor } from '@singapore-editor/core/editor'
 import {
-  registerEditorLanguageConfiguration,
-  type EditorDisposable,
+  Editor,
   type EditorPlugin,
   type EditorViewContributionContext,
-} from '@singapore-editor/core/extensions'
-import { resetEditorInstanceCount, setHighlightRegistry } from '@singapore-editor/core/testing'
+} from '@singapore-editor/dom'
+import { registerEditorLanguageConfiguration, type EditorDisposable } from '@singapore-editor/core'
+
+import { resetEditorInstanceCount, setHighlightRegistry } from '../../editor/src/public/testing'
 import type { LspManagedTransport, LspTransportHandler } from '@singapore-editor/lsp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 

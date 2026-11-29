@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core/document'
-import { Editor } from '@singapore-editor/core/editor'
-import '@singapore-editor/core/style.css'
-import { defaultEditorPacks } from '@singapore-editor/core/keymap'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import { Editor, defaultEditorPacks } from '@singapore-editor/dom'
+
 import { createModalEditingPlugin, modalPack } from '../src/modal/modalPlugin'
 
 declare module 'vitest/browser' {

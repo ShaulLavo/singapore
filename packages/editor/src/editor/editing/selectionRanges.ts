@@ -1,23 +1,27 @@
-import type { DocumentSession } from '../../document/model/documentSession'
+import {
+  type DocumentSession,
+  type TextReadSnapshot,
+  resolveSelection,
+  type EditorSyntaxLanguageId,
+  type FoldRange,
+  wordRangeAtOffset,
+  type TextOffsetRange,
+} from '@singapore-editor/core'
 import {
   textSnapshotRangeContent,
-  type TextReadSnapshot,
-} from '../../document/model/documentTextSnapshot'
+  type ResolvedSelection,
+  forEachTextWindow,
+  forEachTextWindowBackward,
+  nextWordPartOffset,
+  previousWordPartOffset,
+} from '@singapore-editor/core/internals'
+
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import type {
   EditorSelectionRange,
   EditorSelectionRangeContext,
   EditorSelectionRangeProvider,
 } from '../../plugins'
-import { resolveSelection, type ResolvedSelection } from '../../text/selections'
-import type { EditorSyntaxLanguageId, FoldRange } from '../../syntax/session'
-import { forEachTextWindow, forEachTextWindowBackward } from '../../text/textWindows'
-import {
-  nextWordPartOffset,
-  previousWordPartOffset,
-  wordRangeAtOffset,
-  type TextOffsetRange,
-} from '../../text/textRanges'
 
 export type SelectionRangeStoreOptions = {
   getSession(): DocumentSession | null

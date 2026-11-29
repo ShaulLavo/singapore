@@ -1,11 +1,11 @@
 import { afterEach, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import {
   toEditorTokenStore,
   type EditorSyntaxRange,
   type EditorSyntaxResult,
-} from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core'
 import { createTreeSitterLanguagePlugin } from '../src/index'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'

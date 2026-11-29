@@ -1,13 +1,13 @@
-import type {
-  EditorDisposable,
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-  SemanticTokenLayer,
-  SemanticTokenLayerController,
-  SemanticTokenLayerOptions,
-} from '@singapore-editor/core/extensions'
-import { createSemanticTokenLayer } from '@singapore-editor/core/extensions'
+import type { EditorDisposable } from '@singapore-editor/core'
+import {
+  type EditorViewContributionContext,
+  type EditorViewContributionUpdateKind,
+  type EditorViewSnapshot,
+  type SemanticTokenLayer,
+  type SemanticTokenLayerController,
+  type SemanticTokenLayerOptions,
+  createSemanticTokenLayer,
+} from '@singapore-editor/dom'
 
 import type { LanguageServerConnectionContext } from './connection/connectionContext'
 

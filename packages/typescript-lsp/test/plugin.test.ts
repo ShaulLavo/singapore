@@ -1,34 +1,43 @@
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
 import {
+  EditorTokenStore,
   createStringTextSnapshot,
   createEditorTextBuffer,
   createEditorBufferSession,
   type TextReadSnapshot,
-} from '@singapore-editor/core/document'
-import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internal/document-worker'
-import type { EditorAnyCommandId } from '@singapore-editor/core/editor'
-import type {
-  DocumentSessionChange,
-  DocumentSyncPoint,
-  DocumentSyncSegment,
-  TextEdit,
-} from '@singapore-editor/core/document'
-import type {
-  EditorCommandContributionContext,
-  EditorCommandHandler,
-  EditorEditContributionContext,
-  EditorLanguageFeatureSelector,
-  EditorLanguageFeatureToken,
-  EditorMinimapFeature,
-  EditorViewContribution,
-  EditorViewContributionContext,
-  EditorViewContributionProvider,
-  EditorViewSnapshot,
-  SemanticTokenLayer,
-} from '@singapore-editor/core/extensions'
-import { EDITOR_MINIMAP_FEATURE } from '@singapore-editor/core/extensions'
-import type { LspClient, LspWebSocketLike, LspWorkerLike } from '@singapore-editor/lsp'
-import { LspServerExitedError, semanticTokensClientCapability } from '@singapore-editor/lsp'
+  type EditorAnyCommandId,
+  type DocumentSessionChange,
+  type DocumentSyncPoint,
+  type TextEdit,
+} from '@singapore-editor/core'
+
+import {
+  acquireEditorDocumentAnalysis,
+  type DocumentSyncSegment,
+} from '@singapore-editor/core/internals'
+
+import {
+  type EditorCommandContributionContext,
+  type EditorCommandHandler,
+  type EditorEditContributionContext,
+  type EditorLanguageFeatureSelector,
+  type EditorLanguageFeatureToken,
+  type EditorMinimapFeature,
+  type EditorViewContribution,
+  type EditorViewContributionContext,
+  type EditorViewContributionProvider,
+  type EditorViewSnapshot,
+  type SemanticTokenLayer,
+  EDITOR_MINIMAP_FEATURE,
+} from '@singapore-editor/dom'
+
+import {
+  type LspClient,
+  type LspWebSocketLike,
+  type LspWorkerLike,
+  LspServerExitedError,
+  semanticTokensClientCapability,
+} from '@singapore-editor/lsp'
+
 import {
   createHoverPlugin,
   HOVER_REQUEST_DEBOUNCE_MS,
@@ -49,7 +58,7 @@ import {
   createTestKeymap,
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 type Listener = (event: Event) => void
 type JsonMessage = Record<string, unknown>

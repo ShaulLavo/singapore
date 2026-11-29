@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '@singapore-editor/core'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 import { createInlineMap } from '../src/text/inlineMap'
 import { DisplayProjection } from '../src/virtualization/projection/displayProjection'
@@ -38,7 +38,7 @@ test.each([5, 6, 7])(
 )
 
 test('visits fragmented measured source ranges once when wrapping tabs', async () => {
-  const { TextMeasurements, TextSourceIndex } = await import('../src/text/textMeasurements')
+  const { TextMeasurements, TextSourceIndex } = await import('@singapore-editor/core/internals')
   const { summarizeMeasuredWrap } =
     await import('../src/virtualization/projection/displayProjectionText')
   const source = new TextSourceIndex('a'.repeat(63) + '\t')

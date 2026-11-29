@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest'
+import { createEditorTextBuffer } from '@singapore-editor/core'
 import {
-  createEditorTextBuffer,
   acquireDocumentMutationLease,
   releaseDocumentMutationLease,
   rotateDocumentSyncSegment,
-} from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
-import { defineDocumentOperation } from '@singapore-editor/core/internal/document-worker'
+  createEditorDocumentAnalysis,
+  defineDocumentOperation,
+} from '@singapore-editor/core/internals'
+
 import { createInputSourceIdentity } from '../input-worker-proof.mjs'
 
 test('actual opaque rotation rejects the previous encoded segment and admits the current core-issued point', async () => {

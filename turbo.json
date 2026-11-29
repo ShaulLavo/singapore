@@ -21,7 +21,7 @@
     "typecheck": {
       "dependsOn": ["^build", "build"]
     },
-    "@singapore-editor/core#typecheck": {
+    "@singapore-editor/dom#typecheck": {
       "dependsOn": [
         "build",
         "@singapore-editor/file-animation#build",
@@ -62,7 +62,7 @@
     "test": {
       "dependsOn": ["^build", "build"]
     },
-    "@singapore-editor/core#test": {
+    "@singapore-editor/dom#test": {
       "dependsOn": [
         "build",
         "@singapore-editor/tree-sitter-languages#build",
@@ -143,7 +143,7 @@
       "env": ["COLLABORATION_TEST_TURN"],
       "outputs": []
     },
-    "@singapore-editor/core#bench:edit-commands": {
+    "@singapore-editor/dom#bench:edit-commands": {
       "dependsOn": ["^build", "build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/browser-test-responses.ts"]
     },
@@ -275,7 +275,7 @@
         "$TURBO_ROOT$/packages/tree-sitter-languages/languages.json"
       ]
     },
-    "@singapore-editor/core#bench:paint": {
+    "@singapore-editor/dom#bench:paint": {
       "dependsOn": ["^build", "build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/browser-test-responses.ts"]
     }

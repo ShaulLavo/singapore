@@ -1,6 +1,6 @@
 import { buildWrappedSpan } from './displayProjectionWrap'
 import type { InjectedTextRow } from '../../text/displayTransforms'
-import type { TextSnapshot } from '../../document/model/documentTextSnapshot'
+import type { TextSnapshot } from '@singapore-editor/core'
 import { entryNode, join, runNode, type ProjectionNode } from './displayProjectionIndex'
 import { inlineSummary, summarizeDocumentWrap, summarizeReadWrap } from './displayProjectionText'
 import type {

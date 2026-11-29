@@ -2,7 +2,7 @@ import {
   editorColorReference,
   registerEditorColor,
   transparentEditorColor,
-} from '@singapore-editor/core/rendering'
+} from '@singapore-editor/core'
 
 /*
  * Every colour a shared surface paints with is a registered id, so a host restyles the hover

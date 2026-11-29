@@ -15,7 +15,7 @@ const { values } = parseArgs({
     diagnostics: { type: 'boolean', default: false },
     sizes: { type: 'string', default: '65536,4194304,50331648' },
     repetitions: { type: 'string', default: '5' },
-    'core-directory': { type: 'string', default: resolve(root, '../../packages/editor') },
+    'core-directory': { type: 'string', default: resolve(root, '../../packages/core') },
     consumers: { type: 'boolean', default: false },
   },
 })

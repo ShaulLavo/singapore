@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
+import { EditorTokenStore } from '@singapore-editor/core'
 
 const styles = [{ color: '#fff' }]
 const emptyRun = { starts: new Uint32Array(), ends: new Uint32Array(), styleIds: new Uint32Array() }

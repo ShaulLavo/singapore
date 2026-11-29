@@ -44,7 +44,7 @@ async function aliases() {
 
 function minimalEntry(editor, highlighted) {
   const entries = {
-    singapore: `import '@singapore-editor/core/style.css'; import { Editor } from '@singapore-editor/core/editor';
+    singapore: `import { Editor } from '@singapore-editor/dom';
       ${highlighted ? "import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript';" : ''}
       const editor = new Editor(document.body, { ${highlighted ? 'plugins: [typeScript()]' : ''} });
       ${highlighted ? "editor.setText('', { languageId: 'typescript' });" : ''}`,

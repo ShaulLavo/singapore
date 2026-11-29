@@ -1,4 +1,4 @@
-import { createTestLineStartsView } from '@singapore-editor/core/testing'
+import { createTestLineStartsView } from '../../editor/src/public/testing'
 import { expect, it } from 'vitest'
 import {
   anchorAfter,
@@ -12,7 +12,7 @@ import {
   type SelectionAffinity,
   type TextEdit,
   type TextSnapshot,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
 import {
   EditorFindController,
   type EditorFindHost,

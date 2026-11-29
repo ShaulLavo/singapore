@@ -1,11 +1,10 @@
 import { afterEach, expect, test } from 'vitest'
 import {
   acquireDocumentMutationLease,
-  createEditorBufferSession,
-  createEditorTextBuffer,
   releaseDocumentMutationLease,
   rotateDocumentSyncSegment,
-} from '../src/document/model/documentSession'
+} from '@singapore-editor/core/internals'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import { Editor } from '../src/editor'
 import type { EditorEditContributionContext, EditorPluginContext } from '../src/public/extensions'
 

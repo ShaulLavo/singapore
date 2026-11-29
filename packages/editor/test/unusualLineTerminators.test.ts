@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createDocumentSession } from '../src/document/model/documentSession'
-import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import { createDocumentSession, createDocumentTextSnapshot } from '@singapore-editor/core'
+
 import { Editor } from '../src/editor'
 import { setHighlightRegistry } from '../src/public/testing'
 import { VirtualizedTextView } from '../src/virtualization'

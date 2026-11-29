@@ -4,7 +4,7 @@ import type {
   EditorPluginHost,
   EditorPluginHostEvents,
 } from '../plugins'
-import type { FoldRange } from '../syntax/session'
+import type { FoldRange } from '@singapore-editor/core'
 import type { VirtualizedFoldMarker } from '../virtualization/virtualizedTextView'
 import type { EditorContributionFailurePhase, EditorContributionKind } from './contributionLifetime'
 import type { EditorDocumentController } from './documentController'

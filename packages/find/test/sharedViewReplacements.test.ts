@@ -3,9 +3,11 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '@singapore-editor/core/document'
-import { Editor, type EditorCommandId, type EditorOptions } from '@singapore-editor/core/editor'
-import { setHighlightRegistry } from '@singapore-editor/core/testing'
+  type EditorCommandId,
+} from '@singapore-editor/core'
+import { Editor, type EditorOptions } from '@singapore-editor/dom'
+
+import { setHighlightRegistry } from '../../editor/src/public/testing'
 import { createEditorFindPlugin } from '../src/plugin'
 
 const editors: Editor[] = []

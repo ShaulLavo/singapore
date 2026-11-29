@@ -3,7 +3,7 @@ import '../src/style.css'
 
 import { createLineGutterPlugin } from '../../gutters/src/index.ts'
 import { Editor } from '../src/editor'
-import { createDocumentSession } from '../src/public/document'
+import { createDocumentSession } from '@singapore-editor/core'
 import { editorElement } from './editorElement'
 
 /**

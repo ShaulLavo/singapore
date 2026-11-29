@@ -1,14 +1,14 @@
+import type { PortableAbortSignal } from '@singapore-editor/core'
 import type { TreeSitterLanguageDescriptor } from './registry'
 import { REVIEW_BATCH_RANGE_LIMIT } from './reviewBatch'
-import type {
-  DocumentSourceConnection,
-  DocumentSourceEndpoint,
-  DocumentWorkerReadReference,
-} from '@singapore-editor/core/internal/document-worker'
 import {
+  type DocumentSourceConnection,
+  type DocumentSourceEndpoint,
+  type DocumentWorkerReadReference,
   decodeDocumentWorkerReply,
   waitForDocumentWork,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
+
 import type {
   TreeSitterEditRequest,
   TreeSitterHighlightEditRequest,
@@ -61,7 +61,10 @@ type SliceLanguageEntry = {
 
 export type TreeSitterSliceLanguage = {
   prepare(): Promise<'ready' | 'unavailable' | 'unsupported-query'>
-  highlight(text: string, signal: AbortSignal): Promise<TreeSitterHighlightSliceResult | undefined>
+  highlight(
+    text: string,
+    signal: PortableAbortSignal,
+  ): Promise<TreeSitterHighlightSliceResult | undefined>
   dispose(): void
 }
 
@@ -168,15 +171,15 @@ export type TreeSitterBackend = {
   warmLanguages?(languages: readonly TreeSitterLanguageDescriptor[]): Promise<void>
   parse(
     payload: TreeSitterBackendParsePayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined>
   edit(
     payload: TreeSitterBackendEditPayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined>
   queryRange?(
     payload: TreeSitterRangePayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterRangeResult | undefined>
   reviewBatch?(
     payload: Omit<TreeSitterReviewBatchRequest, 'type'>,
@@ -276,14 +279,14 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   public highlightTheme(
     payload: Omit<TreeSitterHighlightThemeRequest, 'type'>,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterHighlightResult | undefined> {
     return this.trackClientTask(this.finishHighlightTheme(payload, signal))
   }
 
   private async finishHighlightTheme(
     payload: Omit<TreeSitterHighlightThemeRequest, 'type'>,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterHighlightResult | undefined> {
     const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
     if (!handle || this.worker !== handle) return undefined
@@ -293,7 +296,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   public highlightOpen(
     payload: Omit<TreeSitterHighlightOpenRequest, 'type'>,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterHighlightResult | undefined> {
     return this.trackRuntimeTask(
       payload.runtimeSessionId,
@@ -303,7 +306,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   private async finishHighlightOpen(
     payload: Omit<TreeSitterHighlightOpenRequest, 'type'>,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterHighlightResult | undefined> {
     const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
     if (!handle || this.worker !== handle) return undefined
@@ -313,7 +316,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   public highlightEdit(
     payload: Omit<TreeSitterHighlightEditRequest, 'type'>,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterHighlightResult | undefined> {
     return this.trackRuntimeTask(
       payload.runtimeSessionId,
@@ -323,7 +326,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   private async finishHighlightEdit(
     payload: Omit<TreeSitterHighlightEditRequest, 'type'>,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterHighlightResult | undefined> {
     const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
     if (!handle || this.worker !== handle) return undefined
@@ -333,7 +336,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   public highlightRecolor(
     payload: Omit<TreeSitterHighlightRecolorRequest, 'type'>,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterHighlightResult | undefined> {
     return this.trackRuntimeTask(
       payload.runtimeSessionId,
@@ -343,7 +346,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   private async finishHighlightRecolor(
     payload: Omit<TreeSitterHighlightRecolorRequest, 'type'>,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterHighlightResult | undefined> {
     const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
     if (!handle || this.worker !== handle) return undefined
@@ -487,7 +490,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   private async highlightSlice(
     entry: SliceLanguageEntry,
     text: string,
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
   ): Promise<TreeSitterHighlightSliceResult | undefined> {
     if (!entry.worker || this.worker !== entry.worker || signal.aborted) return
     const cancellationBuffer = supportsSharedCancellation() ? new SharedArrayBuffer(4) : undefined
@@ -515,26 +518,26 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   public parse(
     payload: TreeSitterParseOnlyPayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined>
   public parse(
     payload: TreeSitterParsePayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | undefined>
   public parse(
     payload: TreeSitterBackendParsePayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined>
   public parse(
     payload: TreeSitterBackendParsePayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
     return this.trackRuntimeTask(payload.runtimeSessionId, this.finishParse(payload, signal))
   }
 
   private async finishParse(
     payload: TreeSitterBackendParsePayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
     const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
     if (!handle || this.worker !== handle) return undefined
@@ -560,26 +563,26 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   public edit(
     payload: TreeSitterEditOnlyPayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined>
   public edit(
     payload: TreeSitterEditPayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | undefined>
   public edit(
     payload: TreeSitterBackendEditPayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined>
   public edit(
     payload: TreeSitterBackendEditPayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
     return this.trackRuntimeTask(payload.runtimeSessionId, this.finishEdit(payload, signal))
   }
 
   private async finishEdit(
     payload: TreeSitterBackendEditPayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
     const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
     if (!handle || this.worker !== handle) return undefined
@@ -607,14 +610,14 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   public queryRange(
     payload: TreeSitterRangePayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterRangeResult | undefined> {
     return this.trackRuntimeTask(payload.runtimeSessionId, this.finishQueryRange(payload, signal))
   }
 
   private async finishQueryRange(
     payload: TreeSitterRangePayload,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterRangeResult | undefined> {
     const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
     if (!handle) return undefined
@@ -866,7 +869,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   private postRequest(
     payload: TreeSitterWorkerRequestPayload,
     createIfMissing = true,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
     onWorkerAck?: () => void,
   ): Promise<TreeSitterWorkerResult> {
     const handle = createIfMissing ? this.getWorker() : this.worker
@@ -922,7 +925,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   private async awaitAndPostDocumentRequest(
     handle: Worker,
     payload: TreeSitterParseDocumentRequest | TreeSitterEditDocumentRequest,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterWorkerResult> {
     let lastSuperseded: { readonly requestId: number; readonly promise: Promise<void> } | null =
       null
@@ -968,7 +971,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   private postDocumentRequest(
     payload: TreeSitterParseDocumentRequest | TreeSitterEditDocumentRequest,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterWorkerResult> {
     let resolveAck!: () => void
     const ackPromise = new Promise<void>((resolve) => {
@@ -995,7 +998,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   private postRangeRequest(
     payload: TreeSitterRangeDocumentRequest,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<TreeSitterWorkerResult> {
     // A caller with a signal cancels its own query when it is superseded. Cancelling every earlier
     // query here would also stop another caller's query that is still wanted, such as look-ahead

@@ -8,7 +8,7 @@ import {
   createPieceTableSnapshot,
   materializePieceTableFullText,
   type EditorTextTransaction,
-} from '../src/public/document'
+} from '@singapore-editor/core'
 import { setHighlightRegistry } from '../src/public/testing'
 
 const editors: Editor[] = []

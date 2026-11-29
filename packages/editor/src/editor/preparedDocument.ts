@@ -1,25 +1,35 @@
-import type { DocumentContributionOwner } from '../document/analysis/contributionDemand'
-import type {
-  EditorDocumentAnalysis,
-  EditorRetainedSyntaxSession,
-  EditorRetainedHighlighterSession,
-} from '../document/analysis/documentAnalysis'
-import { readRetainedHighlighterResult } from '../document/analysis/documentAnalysis'
-import type { EditorTextBuffer } from '../document/model/documentSession'
-import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
-import type { EditorHighlighterProvider, EditorHighlightResult } from '../syntax/highlighter'
-import { captureThemeCohort, sameThemeCohort } from '../syntax/providerTheme'
 import {
+  type DocumentContributionOwner,
+  type EditorDocumentAnalysis,
+  type EditorRetainedSyntaxSession,
+  type EditorRetainedHighlighterSession,
+  readRetainedHighlighterResult,
+  captureThemeCohort,
+  sameThemeCohort,
+  recordEditorPerformanceDiagnostic,
+  nextWorkSchedulerScopeId,
+} from '@singapore-editor/core/internals'
+
+import {
+  type EditorTextBuffer,
+  type EditorHighlighterProvider,
+  type EditorHighlightResult,
   type EditorSyntaxLanguageId,
   type EditorSyntaxProvider,
   type EditorSyntaxRange,
   type EditorSyntaxResult,
-} from '../syntax/session'
+  EditorWorkScheduler,
+} from '@singapore-editor/core'
+import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
+
 import { IndentationFoldIndex } from './folding/indentationFoldIndex'
 import { guessedTabSize } from './editing/indentationGuess'
-import { recordEditorPerformanceDiagnostic } from '../runtime/performanceDiagnostics'
-import { fallbackFoldReason, installEditorSyntaxController } from './language/syntaxController'
-import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../runtime/workScheduler'
+
+import {
+  createEditorSyntaxController,
+  fallbackFoldReason,
+  type EditorSyntaxControllerFactory,
+} from './language/syntaxController'
 
 export type EditorPreparedTagValue = string | number | boolean | null
 
@@ -99,6 +109,7 @@ export type EditorPreparedDocumentPayload = {
 }
 
 export type EditorPreparedDocument = {
+  readonly createSyntaxController: EditorSyntaxControllerFactory
   startStage(request: EditorPreparedStageRequest): Promise<EditorPreparedStageOutcome> | null
   runtimeSessionIds(): EditorPreparedRuntimeSessionIds
   readonly analysis: EditorDocumentAnalysis
@@ -146,8 +157,6 @@ export function createEditorPreparedDocument(
 ): EditorPreparedDocument {
   if (options.analysis.buffer !== options.buffer)
     throw new TypeError('Prepared analysis must reference the source buffer')
-  // The editor opens a prepared document through the full syntax controller.
-  installEditorSyntaxController()
   const contributionOwner = options.analysis.contributions.pin()
   if (!contributionOwner) throw new TypeError('Prepared analysis must have a live source')
   const snapshot = options.buffer.getSnapshot()
@@ -185,6 +194,7 @@ export function createEditorPreparedDocument(
   }
 
   return {
+    createSyntaxController: createEditorSyntaxController,
     analysis: options.analysis,
     contributionOwner,
     fallbackReady: fallback.ready,

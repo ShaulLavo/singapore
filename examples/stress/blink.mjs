@@ -17,7 +17,7 @@ const { values } = parseArgs({
     seconds: { type: 'string', default: '20' },
     rounds: { type: 'string', default: '3' },
     headed: { type: 'boolean', default: false },
-    'core-directory': { type: 'string', default: resolve(root, '../../packages/editor') },
+    'core-directory': { type: 'string', default: resolve(root, '../../packages/core') },
   },
 })
 if (!values.output) fail('--output is required')

@@ -1,4 +1,4 @@
-import type { EditorSyntaxThemeColor, EditorTheme } from '@singapore-editor/core/rendering'
+import type { EditorSyntaxThemeColor, EditorTheme } from '@singapore-editor/core'
 
 export type EditorShikiThemeColorMode = 'dark' | 'light'
 

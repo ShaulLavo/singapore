@@ -1,11 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { Editor, type EditorChangeHandler, type EditorSaveCheckpoint } from '@singapore-editor/core'
+import { Editor, type EditorChangeHandler } from '@singapore-editor/dom'
 import {
+  type EditorSaveCheckpoint,
   createDocumentSession,
   createEditorBufferSession,
   createEditorTextBuffer,
   type DocumentSessionChange,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
 
 const editors: Editor[] = []
 

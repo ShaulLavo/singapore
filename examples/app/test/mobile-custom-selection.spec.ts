@@ -1,4 +1,4 @@
-import type { Editor, EditorPlugin } from '@singapore-editor/core'
+import type { Editor, EditorPlugin } from '@singapore-editor/dom'
 import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {

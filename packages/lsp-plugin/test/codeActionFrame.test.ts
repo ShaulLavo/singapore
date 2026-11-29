@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
+import { createEditorTextBuffer } from '@singapore-editor/core'
 import { arrayLspLineStarts } from '@singapore-editor/lsp'
 import { acquireResolvedLanguageServerLane } from '../src/connection/lane'
 import { LanguageServerSet } from '../src/connection/serverSet'

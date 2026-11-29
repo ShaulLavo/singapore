@@ -3,11 +3,10 @@ import {
   acquireDocumentMutationLease,
   releaseDocumentMutationLease,
   rotateDocumentSyncSegment,
-  createEditorTextBuffer,
-  createEditorBufferSession,
   prepareDocumentTransaction,
   commitPreparedDocumentTransaction,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core/internals'
+import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import { createLanguageServerDocument } from '../src/document/document'
 import { LanguageServerDocumentSyncController } from '../src/documentSyncController'
 import { LspConnectionPool } from '../src/connection/lspConnectionPool'

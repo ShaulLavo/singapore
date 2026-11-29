@@ -1,11 +1,12 @@
 import { isHtmlElement } from '../../../dom'
-import type { TextContent } from '../../../text/textContent'
+import type { TextContent } from '@singapore-editor/core'
 import {
   controlCharacterInfo,
   oneCellControlCharacterLabel,
   type ControlCharacterInfo,
-} from '../../../text/textCharacters'
-import { segmentGraphemes } from '../../../text/graphemes'
+  segmentGraphemes,
+} from '@singapore-editor/core/internals'
+
 import { clamp } from '../../../style-utils'
 import {
   rowLocalIndexForOffset,

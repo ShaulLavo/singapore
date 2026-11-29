@@ -1,27 +1,29 @@
-import { EditorWorkScheduler } from '../../runtime/workScheduler'
+import {
+  EditorWorkScheduler,
+  resolveSelection,
+  type DocumentSession,
+  type DocumentSessionChange,
+  type DocumentSessionApplyEditsOptions,
+  type DocumentSessionSelectionRange,
+  type SelectionAffinity,
+  type TextEdit,
+} from '@singapore-editor/core'
+import {
+  SelectionGoal,
+  lastAddedSelectionIndex,
+  selectionOffsetsWithAffinity,
+  wordSeparatorsForLanguage,
+  nowMs,
+  type ResolvedSelection,
+  type SelectionGoal as SelectionGoalValue,
+} from '@singapore-editor/core/internals'
 import type {
   EditorTouchSelectionAnchor,
   EditorTouchSelectionEvent,
   EditorInputCommand,
   EditorInputCommandState,
 } from '../types'
-import type {
-  DocumentSession,
-  DocumentSessionChange,
-  DocumentSessionApplyEditsOptions,
-  DocumentSessionSelectionRange,
-} from '../../document/model/documentSession'
 import { offsetToPoint, type PieceTableSnapshot } from '@singapore-editor/textbuffer'
-import {
-  SelectionGoal,
-  lastAddedSelectionIndex,
-  resolveSelection,
-  selectionOffsetsWithAffinity,
-  type ResolvedSelection,
-  type SelectionAffinity,
-  type SelectionGoal as SelectionGoalValue,
-} from '../../text/selections'
-import type { TextEdit } from '../../tokens'
 import type { EditorResolvedSelection, EditorSelectionRange } from '../../plugins'
 import { COLUMN_SELECTION_COMMANDS } from './columnSelection'
 import type { EditorDocumentSelectionEditCommandId } from '../editing/reindent'
@@ -39,8 +41,6 @@ import {
   occurrenceSelectTimingName,
   selectExactOccurrences,
 } from '../editing/occurrences'
-import { wordSeparatorsForLanguage } from '../../text/textRanges'
-import { nowMs } from '../../runtime/clock'
 import { eventStartMs } from '../timing'
 import type { EditorCommandContext, EditorCommandId } from '../commands'
 import type { SnippetSessionStop } from '../editing/snippetSession'

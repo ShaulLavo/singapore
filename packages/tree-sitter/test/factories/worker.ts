@@ -1,4 +1,4 @@
-import { DocumentWorkerReader } from '@singapore-editor/core/internal/document-worker'
+import { DocumentWorkerReader } from '@singapore-editor/core/internals'
 import type { TreeSitterLanguageDescriptor } from '../../src/treeSitter/registry'
 import type {
   TreeSitterWorkerRequest,

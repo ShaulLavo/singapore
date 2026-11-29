@@ -1,15 +1,14 @@
-import type { TextSnapshot } from '../../document/model/documentTextSnapshot'
-import type { FoldRange } from '../../syntax/session'
-import type { TextEdit } from '../../tokens'
+import type { TextSnapshot, FoldRange, TextEdit } from '@singapore-editor/core'
+
 import {
   firstBatchChangeEndingAtOrAfter,
   type TextEditBatch,
-} from '../../document/model/textEditBatch'
+  foldRangeKey,
+} from '@singapore-editor/core/internals'
 import type { VirtualizedFoldMarker } from '../../virtualization/virtualizedTextView'
 import { MANUAL_FOLD_TYPE } from './foldOperations'
-import { foldRangeKey } from '../../syntax/foldRangeKey'
 
-export { foldRangeKey } from '../../syntax/foldRangeKey'
+export { foldRangeKey } from '@singapore-editor/core/internals'
 
 export type FoldRangeRejection = {
   readonly kind: 'invalid-range' | 'overlap'

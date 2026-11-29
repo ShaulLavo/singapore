@@ -4,12 +4,11 @@ import {
   createPieceTableSnapshot,
   deleteFromPieceTable,
   insertIntoPieceTable,
-} from '@singapore-editor/core/document'
-import { getPieceTreeSnapshot } from '@singapore-editor/core/debug'
-import {
   createDocumentTextSnapshot,
   createStringTextSnapshot,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
+import { getPieceTreeSnapshot } from '@singapore-editor/core/internals'
+
 import { openPieceTreeInspector } from '../../src/components/pieceTreeInspector.ts'
 
 afterEach(() => document.body.replaceChildren())

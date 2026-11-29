@@ -8,8 +8,7 @@ import {
   tokenLinesToEditorTokens,
 } from '../src/index'
 import { snapshotToPackedEditorTokens } from '../src/editor-tokens'
-import { unpackEditorTokens } from '@singapore-editor/core/syntax'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+import { unpackEditorTokens, EditorTokenStore } from '@singapore-editor/core'
 
 describe('editor token adapters', () => {
   it('converts line-local token offsets into document offsets', () => {

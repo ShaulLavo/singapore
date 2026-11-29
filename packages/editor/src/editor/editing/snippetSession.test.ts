@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createPieceTableSnapshot, insertIntoPieceTable } from '../../public/document'
+import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-editor/core'
 import { SnippetSession } from './snippetSession'
 
 const snapshotOf = (text: string) => createPieceTableSnapshot(text)

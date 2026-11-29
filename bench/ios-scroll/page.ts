@@ -1,6 +1,6 @@
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createLineGutterPlugin } from '@singapore-editor/gutters'
-import '@singapore-editor/core/style.css'
+
 import '@singapore-editor/gutters/style.css'
 import './probe.css'
 import { geometrySample, summarize } from './metrics.mjs'

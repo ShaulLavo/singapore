@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
-import { createDocumentSession } from '../src/public/document'
+import { createDocumentSession } from '@singapore-editor/core'
 import { EditorAnnouncer } from '../src/editor/announce'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import { editorElement } from './editorElement'

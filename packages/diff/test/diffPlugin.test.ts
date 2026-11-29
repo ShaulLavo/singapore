@@ -1,22 +1,23 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 // NOT-PORTABLE: Direct tests require built sibling workspace packages.
-import { VirtualizedTextView } from '@singapore-editor/core/testing'
+import { VirtualizedTextView } from '../../editor/src/public/testing'
+import { Editor } from '@singapore-editor/dom'
 import {
-  Editor,
   createEditorHighlighterOperation,
   createEditorStructuralOperation,
   type EditorStructuralOperationContext,
   type EditorHighlighterOperationContext,
   type DocumentRead,
-} from '@singapore-editor/core/editor'
+} from '@singapore-editor/core/internals'
 import { createVisibleEditor } from './support/visibleEditor'
 import {
   createEmptySyntaxResult,
   EditorTokenStore,
   toEditorTokenStore,
-  type EditorToken,
   type EditorTokenInput,
-} from '@singapore-editor/core/syntax'
+  type EditorToken,
+} from '@singapore-editor/core'
+
 import {
   createDiffEditorOptions,
   createDiffPlugin,

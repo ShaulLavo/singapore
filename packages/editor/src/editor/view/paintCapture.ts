@@ -1,6 +1,6 @@
-import type { TextReadSnapshot } from '../../document/model/documentTextSnapshot'
+import type { TextReadSnapshot, EditorTheme } from '@singapore-editor/core'
 import type { EditorGutterContribution } from '../../plugins'
-import type { EditorTheme } from '../../theme'
+
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { DocumentPaintCapture } from '../../paint/documentPaint'
 import type { EditorDocumentController } from '../documentController'

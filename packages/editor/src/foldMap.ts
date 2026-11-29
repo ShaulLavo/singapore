@@ -12,7 +12,7 @@ import {
 } from '@singapore-editor/textbuffer'
 import type { InvalidatedRange } from './text/displayTransforms'
 
-import type { FoldRange } from './syntax/session'
+import type { FoldRange } from '@singapore-editor/core'
 
 declare const foldPointBrand: unique symbol
 

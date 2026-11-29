@@ -1,10 +1,10 @@
+import type { EditorDisposable } from '@singapore-editor/core'
 import type {
-  EditorDisposable,
   EditorEditContributionContext,
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import type { EditorSpellcheckFeature, SpellIssue } from './feature'
 import { spellcheckRegions, type SpellcheckRegions, type SpellcheckScope } from './proseRanges'
 import type { SpellcheckService } from './service'

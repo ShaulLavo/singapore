@@ -1,4 +1,4 @@
-import type { TextEdit, TextReadSnapshot } from '@singapore-editor/core/document'
+import type { TextEdit, TextReadSnapshot } from '@singapore-editor/core'
 import type { HighlighterGeneric, ShikiPrimitive, ThemedToken } from 'shiki/core'
 import { createScopedLineTokenizer } from './scopedTokens'
 

@@ -1,18 +1,23 @@
-import type { TextSnapshot } from '../document/model/documentTextSnapshot'
+import {
+  type TextSnapshot,
+  type SelectionAffinity,
+  nextCodePointOffset,
+  nextWordOffset,
+  previousCodePointOffset,
+  previousWordOffset,
+} from '@singapore-editor/core'
 import { offsetToPoint, type PieceTableSnapshot, pointToOffset } from '@singapore-editor/textbuffer'
 
 import { type AtomicRanges, atomicCaretOffset } from '../text/atomicRanges'
-import { SelectionGoal, type ResolvedSelection, type SelectionAffinity } from '../text/selections'
 import {
-  nextCodePointOffset,
-  nextWordOffset,
+  SelectionGoal,
+  type ResolvedSelection,
   nextWordPartOffset,
   nextWordStartOffset,
-  previousCodePointOffset,
   previousWordEndOffset,
-  previousWordOffset,
   previousWordPartOffset,
-} from '../text/textRanges'
+} from '@singapore-editor/core/internals'
+
 import type { EditorCommandId } from './commands'
 
 export type NavigationTarget = {

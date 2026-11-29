@@ -5,19 +5,9 @@ import { defineConfig } from 'vitest/config'
 import { workspaceRoot } from '../../scripts/workspace-root.ts'
 
 export default defineConfig({
-  // This config resolves editor source; transport tests resolve its built package.
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite-editor'),
   resolve: {
     alias: {
-      '@singapore-editor/core/document': resolve(
-        import.meta.dirname,
-        '../editor/src/public/document.ts',
-      ),
-      '@singapore-editor/core/editor': resolve(import.meta.dirname, '../editor/src/editor.ts'),
-      '@singapore-editor/core/extensions': resolve(
-        import.meta.dirname,
-        '../editor/src/public/extensions.ts',
-      ),
       '@singapore-editor/collaboration/transports': resolve(
         import.meta.dirname,
         'src/transports.ts',

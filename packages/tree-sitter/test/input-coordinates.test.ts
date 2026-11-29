@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createEditorTextBuffer, type TextReadSnapshot } from '@singapore-editor/core/document'
+import { createEditorTextBuffer, type TextReadSnapshot } from '@singapore-editor/core'
 import { createTreeSitterEditPayload } from '../src/session'
 
 it('computes descending sparse edit coordinates from bounded UTF-16 reads and inserted LF text', () => {

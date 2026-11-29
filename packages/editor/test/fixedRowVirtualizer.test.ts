@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { EditorWorkScheduler } from '../src/runtime/workScheduler'
+import { EditorWorkScheduler } from '@singapore-editor/core'
 import {
   computeFixedRowTotalSize,
   computeFixedRowVirtualItems,

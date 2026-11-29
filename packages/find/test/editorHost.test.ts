@@ -1,15 +1,17 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { Editor, EditorWorkScheduler } from '@singapore-editor/core/editor'
-import type {
-  EditorPlugin,
-  EditorViewContributionContext,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+import {
+  Editor,
+  type EditorPlugin,
+  type EditorViewContributionContext,
+  type EditorViewSnapshot,
+} from '@singapore-editor/dom'
+import { EditorWorkScheduler } from '@singapore-editor/core'
+
 import {
   createTestCapabilityContributionContext,
   setHighlightRegistry,
   VirtualizedTextView,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 import {
   createEditorFindContributionProviders,
   createEditorFindPlugin,

@@ -4,7 +4,7 @@ import {
   createPieceTableSnapshot,
   snapBatchEditRanges,
 } from '@singapore-editor/textbuffer'
-import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '@singapore-editor/core'
 import { createFoldMap } from '../src/foldMap'
 import { createInlineMap } from '../src/text/inlineMap'
 import { DisplayProjection } from '../src/virtualization/projection/displayProjection'

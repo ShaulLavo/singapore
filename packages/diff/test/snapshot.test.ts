@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createPaintSnapshotPlugin, Editor } from '@singapore-editor/core/editor'
-import { VirtualizedTextView } from '@singapore-editor/core/testing'
+import { createPaintSnapshotPlugin, Editor } from '@singapore-editor/dom'
+import { VirtualizedTextView } from '../../editor/src/public/testing'
 import { createDiffEditorOptions, createDiffPlugin, createTextDiff, joinRenderLines } from '../src'
 
 const editors: Editor[] = []

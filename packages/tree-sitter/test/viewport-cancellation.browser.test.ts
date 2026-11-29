@@ -1,9 +1,10 @@
+import { createEditorSyntaxController, Editor } from '@singapore-editor/dom'
 import { expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import '../../editor/src/style.css'
 import type { VirtualizedTextView } from '../../editor/src/virtualization/virtualizedTextView'
-import { Editor } from '@singapore-editor/core/editor'
-import { defineStructuralOperation } from '@singapore-editor/core/internal/document-worker'
+
+import { defineStructuralOperation } from '@singapore-editor/core/internals'
 import { TreeSitterSyntaxSession } from '../src/session'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
@@ -62,7 +63,13 @@ it('keeps provisional paint after a budget cancellation and retries retained ran
   document.body.append(host)
   const editor = new Editor(host, {
     wordWrap: true,
-    plugins: [{ activate: (context) => [context.registerSyntaxProvider(provider)] }],
+    plugins: [
+      {
+        activate: (context) => [
+          context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        ],
+      },
+    ],
   })
   const prefix = 'const answer: number = 42;\n'
   const paint: {

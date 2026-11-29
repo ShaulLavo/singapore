@@ -1,15 +1,18 @@
+import { createEditorSyntaxController, Editor } from '@singapore-editor/dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 import typescript from '@shikijs/langs/typescript'
 import darkPlus from '@shikijs/themes/dark-plus'
-import { Editor } from '@singapore-editor/core/editor'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core/document'
+
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  type EditorHighlighterProvider,
+} from '@singapore-editor/core'
 import { createShikiHighlighterProvider } from '../src/plugin'
 import { createShikiWorkerOwner } from '../src/workerClient'
 import type { ShikiWorkerRequest } from '../src/workerTypes'
-import type { EditorHighlighterProvider } from '@singapore-editor/core/extensions'
-import '@singapore-editor/core/style.css'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -66,7 +69,11 @@ function mount(provider: EditorHighlighterProvider) {
   hosts.push(host)
   const editor = new Editor(host, {
     lineHeight: 20,
-    plugins: [{ activate: (context) => context.registerHighlighter(provider) }],
+    plugins: [
+      {
+        activate: (context) => context.registerHighlighter(provider, createEditorSyntaxController),
+      },
+    ],
   })
   editors.push(editor)
   return { editor, host }

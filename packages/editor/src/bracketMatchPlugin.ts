@@ -5,7 +5,7 @@ import {
 } from './editor/bracketMatching'
 import { createPlugin, derive, selectionInput, type EditorInput } from './createPlugin'
 import type { EditorPlugin, EditorResolvedSelection } from './plugins'
-import type { BracketInfo } from './syntax/session'
+import type { BracketInfo } from '@singapore-editor/core'
 import type { VirtualizedTextHighlightStyle } from './virtualization'
 
 export const EDITOR_BRACKET_MATCH_PLUGIN_ID = 'editor.bracketMatch'

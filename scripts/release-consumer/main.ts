@@ -1,6 +1,6 @@
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createHighlightingPlugin, createHighlightingService } from '@singapore-editor/highlighting'
-import type { VscodeThemeRegistration } from '@singapore-editor/core/rendering'
+import type { VscodeThemeRegistration } from '@singapore-editor/core'
 import { flushDefaultTreeSitterProvider } from '@singapore-editor/tree-sitter'
 import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 import { grammarCoverage } from './coverage-input'

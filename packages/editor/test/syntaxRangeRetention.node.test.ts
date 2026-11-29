@@ -1,36 +1,36 @@
-import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
 import {
-  createEditorStructuralOperation,
-  createEditorHighlighterOperation,
-} from '../src/editor/language/syntaxOperations'
-import { describe, expect, it, vi } from 'vitest'
-import {
-  commitPreparedDocumentTransaction,
+  type PortableAbortSignal,
   createEditorBufferSession,
   createEditorTextBuffer,
-  prepareDocumentTransaction,
   type EditorTextBuffer,
-} from '../src/document/model/documentSession'
-import {
-  createEditorDocumentAnalysis,
-  retainedSyntaxCanWarm,
-  type EditorDocumentAnalysis,
-} from '../src/document/analysis/documentAnalysis'
-import { EditorSyntaxController } from '../src/editor/language/syntaxController'
-import { EditorPluginHost } from '../src/plugins'
-import {
   createEmptySyntaxResult,
   type BracketInfo,
   type EditorSyntaxProvider,
   type EditorSyntaxRange,
   type EditorSyntaxResult,
-} from '../src/syntax/session'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
-import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
-import type { DocumentRead } from '../src/document/analysis/documentDelivery'
+  EditorTokenStore,
+  type EditorHighlighterProvider,
+  type TextEdit,
+} from '@singapore-editor/core'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
+import {
+  createEditorStructuralOperation,
+  createEditorHighlighterOperation,
+  commitPreparedDocumentTransaction,
+  prepareDocumentTransaction,
+  createEditorDocumentAnalysis,
+  retainedSyntaxCanWarm,
+  type EditorDocumentAnalysis,
+  projectTokensThroughEdit,
+  type DocumentRead,
+} from '@singapore-editor/core/internals'
+import { describe, expect, it, vi } from 'vitest'
+
+import { EditorSyntaxController } from '../src/editor/language/syntaxController'
+import { EditorPluginHost } from '../src/plugins'
+
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
-import type { EditorHighlighterProvider } from '../src/syntax/highlighter'
-import type { TextEdit } from '../src/tokens'
 
 describe('syntax refresh after an edit', () => {
   it('dispatches the visible range immediately at 0 ms when idle and coalesces bursts behind an active flight', async () => {
@@ -116,7 +116,7 @@ describe('syntax refresh after an edit', () => {
       operation: createEditorStructuralOperation(() => ({
         ...createEmptySyntaxRuntime(),
         foldingSupport: 'supported' as const,
-        queryRange: async (range: EditorSyntaxRange, signal?: AbortSignal) => {
+        queryRange: async (range: EditorSyntaxRange, signal?: PortableAbortSignal) => {
           rangeCalls += 1
           if (rangeCalls === 2 && holdFirstEditQuery) {
             holdFirstEditQuery = false
@@ -184,7 +184,7 @@ describe('syntax refresh after an edit', () => {
       operation: createEditorStructuralOperation(() => ({
         ...createEmptySyntaxRuntime(),
         foldingSupport: 'supported' as const,
-        queryRange: async (range: EditorSyntaxRange, signal?: AbortSignal) => {
+        queryRange: async (range: EditorSyntaxRange, signal?: PortableAbortSignal) => {
           rangeCalls += 1
           if (holdNextQuery) {
             holdNextQuery = false
@@ -1033,13 +1033,15 @@ describe('syntax range contributor lifetime', () => {
         abortSignal: new AbortController().signal,
       })
       expect(stage).toBe('ready')
-      const transfer = view.syntax.borrowPreparedDocument(document, prepared, {
-        configuredTabSize: 4,
-        tabSizePolicy: 'fixed',
-        documentConfigurationTag: [],
-        highlighterConfigurationTag: [],
-        structuralConfigurationTag: [],
-      })
+      const transfer = prepared.borrow(
+        view.syntax.preparedDocumentMatch(document, {
+          configuredTabSize: 4,
+          tabSizePolicy: 'fixed',
+          documentConfigurationTag: [],
+          highlighterConfigurationTag: [],
+          structuralConfigurationTag: [],
+        }),
+      )
       view.syntax.startDocument(document, transfer)
       expect(view.syntax.stagePreparedReadyTokens(transfer).toTokens()).toContainEqual(farToken)
       view.syntax.adoptPreparedReadyResults(transfer)
@@ -1397,8 +1399,10 @@ function createView(
   const pluginHost = new EditorPluginHost([
     {
       activate: (context) => {
-        const syntax = context.registerSyntaxProvider(provider)
-        return highlighter ? [syntax, context.registerHighlighter(highlighter)] : syntax
+        const syntax = context.registerSyntaxProvider(provider, createEditorSyntaxController)
+        return highlighter
+          ? [syntax, context.registerHighlighter(highlighter, createEditorSyntaxController)]
+          : syntax
       },
     },
   ])

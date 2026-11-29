@@ -38,9 +38,7 @@ const directory = resolve(values.output)
 const buildDirectory = resolve(directory, 'build')
 const temporaryDirectory = resolve(directory, 'browser')
 const tracing = values.mode === 'trace'
-const core = await loadCorePackage(
-  values['core-directory'] ?? resolve(repository, 'packages/editor'),
-)
+const core = await loadCorePackage(values['core-directory'] ?? resolve(repository, 'packages/core'))
 const manifest = createManifest(integer(values.seed, 'seed'))
 manifest.fixtures = manifest.fixtures.filter((fixture) =>
   ['ordinary', 'short-lines', 'long-line'].includes(fixture.id),

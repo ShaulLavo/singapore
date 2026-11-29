@@ -1,4 +1,5 @@
-import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../runtime/workScheduler'
+import { EditorWorkScheduler } from '@singapore-editor/core'
+import { nextWorkSchedulerScopeId } from '@singapore-editor/core/internals'
 
 export type EditorSecondaryWorkOptions = {
   readonly key: string

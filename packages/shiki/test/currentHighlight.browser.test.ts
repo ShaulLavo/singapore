@@ -1,21 +1,23 @@
-import { expect, test } from 'vitest'
-import { commands } from 'vitest/browser'
 import {
+  createEditorSyntaxController,
   Editor,
-  createEditorDocumentAnalysis,
   createEditorPreparedDocument,
   createPaintSnapshotPlugin,
-} from '@singapore-editor/core/editor'
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
+  type EditorInitialPaintEvent,
+} from '@singapore-editor/dom'
+import { expect, test } from 'vitest'
+import { commands } from 'vitest/browser'
+
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import { createShikiHighlighterProvider, createShikiWorkerOwner } from '../src/index'
 import {
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
 } from '../../tree-sitter/dist/index.js'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/dist/catalog.generated.js'
-import type { EditorInitialPaintEvent } from '@singapore-editor/core/extensions'
+
 import { heldNativeWorkerReplies } from '../../editor/test/factories/heldWorker'
-import '@singapore-editor/core/style.css'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -111,9 +113,10 @@ test.for([false, true])(
           createPaintSnapshotPlugin(),
           {
             activate: (context) =>
-              (!overlap ? [context.registerSyntaxProvider(structural)] : []).concat([
-                context.registerHighlighter(provider),
-              ]),
+              (!overlap
+                ? [context.registerSyntaxProvider(structural, createEditorSyntaxController)]
+                : []
+              ).concat([context.registerHighlighter(provider, createEditorSyntaxController)]),
           },
         ],
       })
@@ -137,7 +140,8 @@ test.for([false, true])(
       if (overlap) {
         replacement.arm()
         editor.addPlugin({
-          activate: (context) => context.registerSyntaxProvider(structural),
+          activate: (context) =>
+            context.registerSyntaxProvider(structural, createEditorSyntaxController),
         })
         await expect.poll(() => replacement.produced.length).toBeGreaterThan(0)
         expect(editor.getState().initialHighlightStatus).toBe('loading')

@@ -1,5 +1,5 @@
 import type { InlineMap } from './inlineMap'
-import type { TextOffsetRange } from './textRanges'
+import type { TextOffsetRange } from '@singapore-editor/core'
 
 /** Sorted by start and disjoint, as the inline map keeps its replacements. */
 export type AtomicRanges = readonly TextOffsetRange[]

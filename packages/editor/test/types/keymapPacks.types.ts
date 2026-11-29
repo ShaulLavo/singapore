@@ -8,7 +8,7 @@ import {
   vscodeEditingPack,
   vscodeSelectionPack,
   type EditorKeymapPack,
-} from '@singapore-editor/core/keymap'
+} from '@singapore-editor/dom'
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false

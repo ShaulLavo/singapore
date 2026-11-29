@@ -1,4 +1,10 @@
-import type { TextReadSnapshot } from '../document/model/documentTextSnapshot'
+import type {
+  TextReadSnapshot,
+  EditorSyntaxLanguageId,
+  EditorTheme,
+  EditorTokenInput,
+  EditorTokenStore,
+} from '@singapore-editor/core'
 import type {
   EditorLineStartsView,
   EditorResolvedSelection,
@@ -6,9 +12,7 @@ import type {
   EditorViewportSnapshot,
   EditorVisibleRowSnapshot,
 } from '../plugins'
-import type { EditorSyntaxLanguageId } from '../syntax'
-import type { EditorTheme } from '../theme'
-import type { EditorTokenInput, EditorTokenStore } from '../syntax/tokenStore'
+
 import {
   VirtualizedTextView,
   type BrowserTextMetrics,
@@ -16,7 +20,7 @@ import {
   type VirtualizedTextViewOptions,
 } from '../virtualization'
 
-export { EditorWorkScheduler as EditorSecondaryViewScheduler } from '../runtime/workScheduler'
+export { EditorWorkScheduler as EditorSecondaryViewScheduler } from '@singapore-editor/core'
 export type {
   EditorScheduleWorkOptions as EditorSecondaryScheduleWorkOptions,
   EditorScheduledWorkHandle as EditorSecondaryScheduledWorkHandle,
@@ -24,10 +28,10 @@ export type {
   EditorWorkEvent as EditorSecondaryWorkEvent,
   EditorWorkEventType as EditorSecondaryWorkEventType,
   EditorWorkPriority as EditorSecondaryWorkPriority,
-  EditorWorkSchedulerOptions as EditorSecondaryWorkSchedulerOptions,
   EditorWorkTags as EditorSecondaryWorkTags,
   EditorWorkTaskClass as EditorSecondaryWorkTaskClass,
-} from '../runtime/workScheduler'
+} from '@singapore-editor/core/internals'
+export type { EditorWorkSchedulerOptions as EditorSecondaryWorkSchedulerOptions } from '@singapore-editor/core'
 
 export type EditorSecondaryTextViewOptions = Omit<
   VirtualizedTextViewOptions,

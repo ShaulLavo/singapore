@@ -3,10 +3,12 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '../src/document/model/documentSession'
-import type { TextReadSnapshot } from '../src/document/model/documentTextSnapshot'
+  type TextReadSnapshot,
+  type DocumentSyncPoint,
+} from '@singapore-editor/core'
+
 import type { Editor, EditorOptions } from '../src/editor'
-import type { DocumentSyncPoint } from '../src/document/model/editChain'
+
 import type { EditorViewSnapshot } from '../src/plugins'
 import { setHighlightRegistry } from '../src/public/testing'
 import { createVisibleEditor } from './factories/visibleEditor'

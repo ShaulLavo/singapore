@@ -1,4 +1,4 @@
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createCollaborationPlugin, type CollaborationConnection } from '../src/plugin'
 import type { Envelope } from '@singapore-editor/collab'
 import type { Message } from '../src/protocol'

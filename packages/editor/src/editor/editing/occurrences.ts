@@ -1,19 +1,23 @@
 import type { PieceTableAnchor } from '@singapore-editor/textbuffer'
-import type {
-  DocumentSession,
-  DocumentSessionChange,
-  DocumentSessionSelectionRange,
-} from '../../document/model/documentSession'
-import type { TextReadSnapshot } from '../../document/model/documentTextSnapshot'
-import { isSoloBefore, MAX_BOUNDARY_WINDOW } from '../../text/graphemes'
 import {
+  type DocumentSession,
+  type DocumentSessionChange,
+  type DocumentSessionSelectionRange,
+  type TextReadSnapshot,
+  type SelectionSet,
+  isWholeWordRange,
+  wordRangeAtOffset,
+} from '@singapore-editor/core'
+
+import {
+  isSoloBefore,
+  MAX_BOUNDARY_WINDOW,
   lastAddedSelectionIndex,
   selectionOffsetsWithAffinity,
   selectionRangeWithAffinity,
   type ResolvedSelection,
-  type SelectionSet,
-} from '../../text/selections'
-import { isWholeWordRange, wordRangeAtOffset } from '../../text/textRanges'
+} from '@singapore-editor/core/internals'
+
 import { rangeInRowWindow } from '../view/rowWindow'
 
 export type ExactOccurrenceRange = {

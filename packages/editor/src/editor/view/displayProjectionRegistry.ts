@@ -1,7 +1,7 @@
 import type { InjectedTextRow } from '../../text/displayTransforms'
 import type { EditorGutterContribution } from '../../plugins'
-import type { EditorDisposable } from '../../runtime/disposables'
-import type { FoldRange } from '../../syntax/session'
+import type { EditorDisposable, FoldRange } from '@singapore-editor/core'
+
 import type { VirtualizedTextRowDecoration } from '../../virtualization/virtualizedTextViewTypes'
 import { rejectCrossingFoldRanges, type FoldRangeRejection } from '../folding/folds'
 import type { EditorRangeDecoration } from '../types'

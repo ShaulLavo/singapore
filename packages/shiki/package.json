@@ -55,6 +55,7 @@
     "@shikijs/langs": "4.4.3",
     "@shikijs/themes": "4.4.3",
     "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
     "@types/node": "^26.6.3",
     "@vitest/browser-playwright": "5.0.2",
     "happy-dom": "^20.14.5",
@@ -64,6 +65,7 @@
     "vitest": "5.0.2"
   },
   "peerDependencies": {
-    "@singapore-editor/core": "workspace:*"
+    "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*"
   }
 }

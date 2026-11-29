@@ -1,4 +1,4 @@
-import type { EditorCommandId } from '@singapore-editor/core/editor'
+import type { EditorCommandId } from '@singapore-editor/core'
 
 export type CompletionKeyCommand =
   | 'trigger'

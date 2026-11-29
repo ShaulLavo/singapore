@@ -1,8 +1,7 @@
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
+import { createEditorDocumentAnalysis, createError } from '@singapore-editor/core/internals'
 import { createShikiWorkerOwner, createShikiHighlighterProvider } from '@singapore-editor/shiki'
 import { observeWorkerTransport } from './workerObservation'
-import { createError } from '@singapore-editor/core/logging/evlog'
 
 type Diagnostic = { readonly name: string; readonly detail?: Readonly<Record<string, unknown>> }
 type Sample = {

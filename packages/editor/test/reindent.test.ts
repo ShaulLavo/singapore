@@ -1,7 +1,11 @@
 import { detectPlatform } from '@shaulavo/hotkeys'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import {
+  createStringTextSnapshot,
+  type TextEdit,
+  registerEditorLanguageConfiguration,
+} from '@singapore-editor/core'
 import type { EditorCommandId } from '../src/editor/commands'
 import {
   documentSelectionEditForCommand,
@@ -9,7 +13,7 @@ import {
   reindentEditsForRanges,
   type EditorDocumentSelectionEditCommandId,
 } from '../src/editor/editing/reindent'
-import type { TextEdit } from '../src/tokens'
+
 import { Editor } from '../src/editor/Editor'
 import {
   defaultKeyBindings,
@@ -17,9 +21,9 @@ import {
   readonlyCommands,
   keyboardEvent,
 } from './factories/keymap'
-import { registerEditorLanguageConfiguration } from '../src/editor/languageConfiguration'
+
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
-import type { ResolvedSelection } from '../src/text/selections'
+import type { ResolvedSelection } from '@singapore-editor/core/internals'
 import { editorElement } from './editorElement'
 
 /**

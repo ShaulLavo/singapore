@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { createRoot, createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Editor } from '@singapore-editor/core/editor'
+import type { Editor } from '@singapore-editor/dom'
 import {
   createEditor,
   type SolidEditorController,

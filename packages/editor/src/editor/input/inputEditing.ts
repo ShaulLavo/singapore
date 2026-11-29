@@ -1,12 +1,22 @@
-import type {
-  DocumentSession,
-  DocumentSessionChange,
-  DocumentSessionSelectionRange,
-} from '../../document/model/documentSession'
+import {
+  editorLanguageConfiguration,
+  resolveSelection,
+  type DocumentSession,
+  type DocumentSessionChange,
+  type DocumentSessionSelectionRange,
+  type EditorAutoClosingPair,
+  type SelectionAffinity,
+  type TextEdit,
+} from '@singapore-editor/core'
 import {
   characterDeleteStart,
   forwardDeleteRange,
-} from '../../document/model/documentSelectionEdits'
+  selectionOffsetsWithAffinity,
+  selectionRangeWithAffinity,
+  wordSeparatorsForLanguage,
+  nowMs,
+  type ResolvedSelection,
+} from '@singapore-editor/core/internals'
 import {
   offsetToPoint,
   type PieceTableSnapshot,
@@ -14,15 +24,7 @@ import {
   readPieceTableTextRange,
 } from '@singapore-editor/textbuffer'
 import { splitsSurrogatePair } from '@singapore-editor/textbuffer/internal/reads'
-import {
-  resolveSelection,
-  selectionOffsetsWithAffinity,
-  selectionRangeWithAffinity,
-  type ResolvedSelection,
-  type SelectionAffinity,
-} from '../../text/selections'
 import { clamp } from '../../style-utils'
-import type { TextEdit } from '../../tokens'
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorSelectionRange } from '../../plugins'
 import {
@@ -43,8 +45,6 @@ import {
 } from '../editing/editActions'
 import { indentTimingName, type SessionChangeOptions } from '../editorUtils'
 import type { DeducedInputEdit } from '../input'
-import { wordSeparatorsForLanguage } from '../../text/textRanges'
-import { nowMs } from '../../runtime/clock'
 import { eventStartMs, mergeChangeTimings } from '../timing'
 import type { EditorCommandContext } from '../commands'
 import {
@@ -58,7 +58,6 @@ import {
   type AutoCloseContext,
 } from '../editing/autoClose'
 import { AutoCloseStore, characterAt, characterBefore } from '../editing/autoCloseStore'
-import { editorLanguageConfiguration, type EditorAutoClosingPair } from '../languageConfiguration'
 import {
   LinkedEditingSession,
   linkedEditingChange,

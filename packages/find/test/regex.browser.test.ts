@@ -1,4 +1,4 @@
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RegexWorkerInput, RegexWorkerOutput } from '../src/findSearchRequest'
 import { createEditorFindPlugin } from '@singapore-editor/find'

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Editor } from '../src/editor'
-import type { EditorDocumentContributions } from '../src/document/analysis/documentAnalysis'
+import type { EditorDocumentContributions } from '@singapore-editor/core/internals'
 import type {
   EditorInitialPaintEvent,
   EditorLogEvent,
@@ -8,42 +8,35 @@ import type {
   EditorViewContributionContext,
 } from '../src/plugins'
 
-// Each test loads its own copy of the package, so no copy starts with the syntax controller that
-// another test's helpers installed. Two loads in one test are two copies of the package on a page.
 async function loadPackage() {
   vi.resetModules()
-  const [factories, testing, pipeline, controller, helpers, classes, session, tokens] =
-    await Promise.all([
-      import('./factories/visibleEditor'),
-      import('../src/public/testing'),
-      import('../src/editor/language/syntaxPipeline'),
-      import('../src/editor/language/syntaxController'),
-      import('../src/editor/language/syntaxOperations'),
-      import('../src/document/analysis/operationDefinitions'),
-      import('../src/document/model/documentSession'),
-      import('../src/syntax/tokenStore'),
-    ])
+  const [factories, testing, pipeline, controller, operations, session] = await Promise.all([
+    import('./factories/visibleEditor'),
+    import('../src/public/testing'),
+    import('../src/editor/language/syntaxPipeline'),
+    import('../src/editor/language/syntaxController'),
+    import('@singapore-editor/core/internals'),
+    import('@singapore-editor/core'),
+  ])
   testing.setHighlightRegistry(new Map())
   cleanups.push(() => testing.setHighlightRegistry(undefined))
   const STRING = { color: 'var(--editor-syntax-string)' }
 
-  /** A highlighter that colors the first `length` characters, built the way `from` says. */
-  const highlighterPlugin = (length: number, from: 'helpers' | 'classes' = 'helpers') => {
-    const create =
-      from === 'helpers'
-        ? helpers.createEditorHighlighterOperation
-        : classes.createEditorHighlighterOperation
-    const operation = create(() => ({
+  const highlighterPlugin = (length: number, bind = true): EditorPlugin => {
+    const operation = operations.createEditorHighlighterOperation(() => ({
       analyze: () =>
         Promise.resolve({
-          tokens: tokens.EditorTokenStore.fromTokens([{ start: 0, end: length, style: STRING }]),
+          tokens: session.EditorTokenStore.fromTokens([{ start: 0, end: length, style: STRING }]),
         }),
       dispose() {},
     }))
-    const plugin: EditorPlugin = {
-      activate: (context) => [context.registerHighlighter({ operation })],
+    return {
+      activate(context) {
+        if (bind)
+          return context.registerHighlighter({ operation }, controller.createEditorSyntaxController)
+        Reflect.apply(context.registerHighlighter, context, [{ operation }])
+      },
     }
-    return plugin
   }
 
   const mount = (options: Parameters<typeof factories.createVisibleEditor>[1] = {}): Editor => {
@@ -160,18 +153,18 @@ test('a highlighter added while the text paint is announced settles once, as pai
   expect(statuses.at(-1)).toBe('painted')
 })
 
-test('a highlighter built from the operation classes alone is refused with a clear error', async () => {
+test('a highlighter registered without a controller factory reports an activation error', async () => {
   const { mount, pipeline, highlighterPlugin } = await loadPackage()
   const logged: EditorLogEvent[] = []
   const editor = mount({
     plugins: [{ activate: (context) => context.registerLogger((event) => logged.push(event)) }],
   })
   editor.setText('const value = 1\n')
-  editor.addPlugin(highlighterPlugin(4, 'classes'))
+  editor.addPlugin(highlighterPlugin(4, false))
   await vi.advanceTimersByTimeAsync(200)
 
   const failure = logged.find((event) => event.action === 'editor.plugin.activation_failed')
-  expect(failure?.error?.message).toMatch(/createEditorHighlighterOperation/)
+  expect(failure?.error?.message).toMatch(/createEditorSyntaxController/)
   expect(editor['pluginHost'].hasHighlighterProviders()).toBe(false)
   expect(syntaxOf(editor)).toBeInstanceOf(pipeline.EditorPlainSyntax)
 })
@@ -199,12 +192,14 @@ test('a plain document has a live contribution receiver that outlives a highligh
   owner?.dispose()
 })
 
-test('a provider from one copy of the package does not disturb another copy', async () => {
+test('creating an operation does not install analysis in another editor', async () => {
   const first = await loadPackage()
   first.highlighterPlugin(2)
   const second = await loadPackage()
-  const editor = second.mount({ plugins: [second.highlighterPlugin(3)] })
+  const editor = second.mount()
   editor.setText('const value = 1\n')
+  expect(syntaxOf(editor)).toBeInstanceOf(second.pipeline.EditorPlainSyntax)
+  editor.addPlugin(second.highlighterPlugin(3))
   await vi.advanceTimersByTimeAsync(200)
 
   expect(syntaxOf(editor)).toBeInstanceOf(second.controller.EditorSyntaxController)

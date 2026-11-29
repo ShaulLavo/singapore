@@ -1,4 +1,4 @@
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { check, checkCleanup, editedText, initialText } from './contract'
 
 type KeyEdge = {

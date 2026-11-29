@@ -11,7 +11,7 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '../src/document/model/documentSession'
+} from '@singapore-editor/core'
 import { generateFixture } from '../../../examples/stress/src/fixtures'
 import { anchorRemovalProbe, branchIdentityProbe, storageExtent } from './reclamation'
 

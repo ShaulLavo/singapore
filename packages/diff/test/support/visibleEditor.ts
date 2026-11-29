@@ -1,5 +1,5 @@
-import { Editor } from '@singapore-editor/core/editor'
-import { VirtualizedTextView } from '@singapore-editor/core/testing'
+import { Editor } from '@singapore-editor/dom'
+import { VirtualizedTextView } from '../../../editor/src/public/testing'
 
 export function createVisibleEditor(...args: ConstructorParameters<typeof Editor>): Editor {
   const editor = new Editor(...args)

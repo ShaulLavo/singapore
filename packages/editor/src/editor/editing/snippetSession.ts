@@ -6,7 +6,7 @@ import {
   resolveAnchor,
 } from '@singapore-editor/textbuffer'
 
-import type { TextEdit } from '../../tokens'
+import type { TextEdit } from '@singapore-editor/core'
 
 export type SnippetStopRange = {
   readonly start: number

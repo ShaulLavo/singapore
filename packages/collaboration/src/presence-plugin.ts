@@ -1,4 +1,4 @@
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
+import type { EditorPlugin } from '@singapore-editor/dom'
 import type { GapResolver, Presence } from './presence'
 import { PresenceView } from './presence-view'
 import './presence.css'

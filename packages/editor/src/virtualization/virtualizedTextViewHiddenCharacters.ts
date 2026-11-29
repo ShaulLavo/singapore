@@ -1,10 +1,5 @@
-import { isSimpleRowText } from '../text/textCharacters'
-import type { EditorMarkerHit } from '../pointQueries'
-import type { TextContent } from '../text/textContent'
-import { measureWhitespaceDotGlyph, type WhitespaceDotGlyph } from './browserMetrics'
-import { setStyleValue } from './virtualizedTextViewHelpers'
-import { rangeSegments, unitRectForOffset } from './virtualizedTextViewGeometry'
 import {
+  isSimpleRowText,
   loadSuspiciousCharacterData,
   normalizeSuspiciousCharactersOptions,
   type ResolvedSuspiciousCharactersOptions,
@@ -14,7 +9,13 @@ import {
   type SuspiciousCharacterKind,
   type SuspiciousCharacterRange,
   suspiciousCharactersEnabled,
-} from '../text/unicodeHighlight'
+} from '@singapore-editor/core/internals'
+import type { EditorMarkerHit } from '../pointQueries'
+import type { TextContent } from '@singapore-editor/core'
+import { measureWhitespaceDotGlyph, type WhitespaceDotGlyph } from './browserMetrics'
+import { setStyleValue } from './virtualizedTextViewHelpers'
+import { rangeSegments, unitRectForOffset } from './virtualizedTextViewGeometry'
+
 import type {
   VirtualizedStoredSelection,
   VirtualizedTextViewInternal,

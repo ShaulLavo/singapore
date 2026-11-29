@@ -1,4 +1,4 @@
-import { createStringTextSnapshot } from '@singapore-editor/core/document'
+import { createStringTextSnapshot } from '@singapore-editor/core'
 import { arrayLspLineStarts, type LspWorkspace } from '@singapore-editor/lsp'
 
 export function syncedDocument(workspace: LspWorkspace | undefined, uri: string, text: string) {

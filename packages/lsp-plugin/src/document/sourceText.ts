@@ -1,4 +1,4 @@
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 import type { LspTextDocumentSnapshot } from '@singapore-editor/lsp'
 import type { OffsetRange } from '@singapore-editor/plugin-ui/offset-range'
 

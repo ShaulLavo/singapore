@@ -1,6 +1,5 @@
-import type { TextContent } from './text/textContent'
+import { type TextContent, isWholeWordRange, wordRangeAtOffset } from '@singapore-editor/core'
 import type { EditorVisibleRowSnapshot } from './plugins'
-import { isWholeWordRange, wordRangeAtOffset } from './text/textRanges'
 
 export type OccurrenceHighlightRange = {
   readonly start: number

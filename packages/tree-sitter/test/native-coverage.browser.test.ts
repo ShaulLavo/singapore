@@ -7,15 +7,17 @@ afterEach(() => {
   disposeTreeSources()
 })
 import { expect, it } from 'vitest'
-import { styleForTreeSitterCapture, type EditorSyntaxResult } from '@singapore-editor/core/syntax'
 import {
+  styleForTreeSitterCapture,
+  type EditorSyntaxResult,
   createDocumentSession,
   createEditorTextBuffer,
   createPieceTableSnapshot,
   createDocumentTextSnapshot,
   createStringTextSnapshot,
-} from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+} from '@singapore-editor/core'
+
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { createTreeSitterSyntaxProvider, createTreeSitterWorkerOwner } from '../src/index'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'

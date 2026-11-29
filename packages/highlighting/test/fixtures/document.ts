@@ -1,6 +1,5 @@
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
-import type { EditorHighlighterProvider } from '@singapore-editor/core/extensions'
+import { createEditorTextBuffer, type EditorHighlighterProvider } from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 
 export function retainHighlighter(provider: EditorHighlighterProvider, text: string) {
   const buffer = createEditorTextBuffer(text)

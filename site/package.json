@@ -18,6 +18,7 @@
     "@singapore-editor/collab": "workspace:*",
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/diff": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
     "@singapore-editor/file-animation": "workspace:*",
     "@singapore-editor/find": "workspace:*",
     "@singapore-editor/gutters": "workspace:*",

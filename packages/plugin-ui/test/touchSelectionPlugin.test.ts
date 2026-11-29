@@ -3,11 +3,11 @@ import type {
   EditorInputCommandState,
   EditorTouchSelectionEvent,
   EditorViewContribution,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import {
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 import { createTouchHaptics, createTouchSelectionPlugin } from '../src/touchSelectionPlugin'
 
 const owned: { dispose(): void }[] = []

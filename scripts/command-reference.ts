@@ -2,7 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { format } from 'oxfmt'
-import { EDITOR_COMMANDS } from '../packages/editor/src/editor/commandText'
+import { EDITOR_COMMANDS } from '@singapore-editor/core'
 
 const target = resolve(import.meta.dir, '../docs/commands.md')
 const check = process.argv.includes('--check')
@@ -14,7 +14,7 @@ const rows = EDITOR_COMMANDS.map((command) => {
 const text = [
   '# Editor commands',
   '',
-  'Generated from `packages/editor/src/editor/commandCatalog.ts` by `bun run commands:reference`;',
+  'Generated from `packages/core/src/editor/commandCatalog.ts` by `bun run commands:reference`;',
   'edit the catalog, not this file. A plugin adds its own commands through `createPlugin({ commands })`,',
   'each id starting with the plugin name and a dot.',
   '',

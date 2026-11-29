@@ -1,9 +1,12 @@
-import { waitForDocumentWork } from '../src/document/analysis/documentWork'
-import type { EditorHighlighterOperationContext } from '../src/document/analysis/operations'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import {
+  waitForDocumentWork,
+  type EditorHighlighterOperationContext,
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-} from '../src/editor/language/syntaxOperations'
+  type EditorHighlighterRuntime,
+} from '@singapore-editor/core/internals'
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
@@ -14,17 +17,18 @@ import type {
   EditorInitialHighlightStatus,
   EditorViewContributionUpdateKind,
 } from '../src/plugins'
-import type { EditorHighlightResult, EditorHighlighterRuntime } from '../src/syntax/highlighter'
-import { createEditorLoggingPlugin } from '../src/logging'
-import type { EditorTheme } from '../src/theme'
 import {
+  type EditorHighlightResult,
+  type EditorTheme,
   createEmptySyntaxResult,
   EditorTokenStore,
   type EditorSyntaxResult,
   type EditorSyntaxRuntime,
   styleForTreeSitterCapture,
   treeSitterCapturesToEditorTokens,
-} from '../src/public/syntax'
+} from '@singapore-editor/core'
+
+import { createEditorLoggingPlugin } from '../src/logging'
 
 const TEXT = 'const value = 1'
 
@@ -455,26 +459,29 @@ describe('authoritative initial paint', () => {
     let syntaxSessionCount = 0
     const structuralPlugin: EditorPlugin = {
       activate: (context) =>
-        context.registerSyntaxProvider({
-          operation: createEditorStructuralOperation(() => {
-            syntaxSessionCount += 1
-            const failEdits = syntaxSessionCount === 1
-            return {
-              analyze: (read) =>
-                read.revision.point.revision === 0
-                  ? (async () => createEmptySyntaxResult())()
-                  : (async () => {
-                      if (failEdits) throw new Error('edit parse failed')
-                      return createEmptySyntaxResult()
-                    })(),
-              getResult: () => createEmptySyntaxResult(),
-              getTokens: () => [],
-              foldingSupport: 'supported',
-              getSnapshotVersion: () => 0,
-              dispose: () => undefined,
-            }
-          }),
-        }),
+        context.registerSyntaxProvider(
+          {
+            operation: createEditorStructuralOperation(() => {
+              syntaxSessionCount += 1
+              const failEdits = syntaxSessionCount === 1
+              return {
+                analyze: (read) =>
+                  read.revision.point.revision === 0
+                    ? (async () => createEmptySyntaxResult())()
+                    : (async () => {
+                        if (failEdits) throw new Error('edit parse failed')
+                        return createEmptySyntaxResult()
+                      })(),
+                getResult: () => createEmptySyntaxResult(),
+                getTokens: () => [],
+                foldingSupport: 'supported',
+                getSnapshotVersion: () => 0,
+                dispose: () => undefined,
+              }
+            }),
+          },
+          createEditorSyntaxController,
+        ),
     }
     const highlighter: EditorHighlighterRuntime = {
       analyze: (read) =>
@@ -522,9 +529,12 @@ describe('authoritative initial paint', () => {
       plugins: [
         {
           activate: (context) =>
-            context.registerHighlighter({
-              operation: createEditorHighlighterOperation(() => sessions.shift() ?? null),
-            }),
+            context.registerHighlighter(
+              {
+                operation: createEditorHighlighterOperation(() => sessions.shift() ?? null),
+              },
+              createEditorSyntaxController,
+            ),
         },
       ],
       onInitialPaint: (event) => events.push(event),
@@ -788,9 +798,12 @@ describe('authoritative initial paint', () => {
 
     editor.addPlugin({
       activate: (context) =>
-        context.registerSyntaxProvider({
-          operation: createEditorStructuralOperation(() => null),
-        }),
+        context.registerSyntaxProvider(
+          {
+            operation: createEditorStructuralOperation(() => null),
+          },
+          createEditorSyntaxController,
+        ),
     })
 
     expect(editor.getState().initialHighlightStatus).toBe('painted')
@@ -820,9 +833,12 @@ describe('authoritative initial paint', () => {
 
     editor.addPlugin({
       activate: (context) =>
-        context.registerSyntaxProvider({
-          operation: createEditorStructuralOperation(() => null),
-        }),
+        context.registerSyntaxProvider(
+          {
+            operation: createEditorStructuralOperation(() => null),
+          },
+          createEditorSyntaxController,
+        ),
     })
 
     expect(editor.getState().initialHighlightStatus).toBe('error')
@@ -1163,12 +1179,15 @@ function mountRetryEditor(
   const initialPlugins: EditorPlugin[] = [
     {
       activate: (context) =>
-        context.registerHighlighter({
-          operation: createEditorHighlighterOperation((context) => {
-            sessions += 1
-            return openRuntime(context)
-          }),
-        }),
+        context.registerHighlighter(
+          {
+            operation: createEditorHighlighterOperation((context) => {
+              sessions += 1
+              return openRuntime(context)
+            }),
+          },
+          createEditorSyntaxController,
+        ),
     },
     themeSnapshotPlugin(snapshots),
     createEditorLoggingPlugin((event) => events.push(event)),
@@ -1204,8 +1223,8 @@ function highlighterPlugin(
       const provider = {
         operation: createEditorHighlighterOperation(() => session),
       }
-      if (!loadTheme) return context.registerHighlighter(provider)
-      return context.registerHighlighter({ ...provider, loadTheme })
+      if (!loadTheme) return context.registerHighlighter(provider, createEditorSyntaxController)
+      return context.registerHighlighter({ ...provider, loadTheme }, createEditorSyntaxController)
     },
   }
 }
@@ -1225,9 +1244,12 @@ function highlighterSession(
 function syntaxPlugin(session: EditorSyntaxRuntime): EditorPlugin {
   return {
     activate: (context) =>
-      context.registerSyntaxProvider({
-        operation: createEditorStructuralOperation(() => session),
-      }),
+      context.registerSyntaxProvider(
+        {
+          operation: createEditorStructuralOperation(() => session),
+        },
+        createEditorSyntaxController,
+      ),
   }
 }
 

@@ -1,6 +1,6 @@
 import './style.css'
-import { TextBlockReader, type TextReadSnapshot } from '@singapore-editor/core/document'
-import type { InlineReplacementSpec } from '@singapore-editor/core/rendering'
+import { TextBlockReader, type TextReadSnapshot } from '@singapore-editor/core'
+import type { InlineReplacementSpec } from '@singapore-editor/dom'
 import { Kind } from 'tree-sitter-md'
 import { indexMarkdownDefinitions, markdownLinkDestination } from './linkDestination'
 import { renderMarkdownLinks, type MarkdownLink, type MarkdownLinkOptions } from './linkRender'

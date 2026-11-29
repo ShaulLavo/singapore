@@ -68,7 +68,7 @@ test.each([4095, 16383])(
   async (prefixLength) => {
     const { DisplayProjection } = await import('../src/virtualization/projection/displayProjection')
     const { createDocumentTextSnapshot } =
-      await import('../src/document/model/documentTextSnapshot')
+      await import('../../core/src/document/model/documentTextSnapshot')
     const { createPieceTableSnapshot } = await import('@singapore-editor/textbuffer')
     const { createInlineMap } = await import('../src/text/inlineMap')
     const text = `${'a'.repeat(prefixLength)}😀bbbb`

@@ -1,4 +1,4 @@
-import type { PreparedDocumentWorkerRead } from '@singapore-editor/core/internal/document-worker'
+import type { PreparedDocumentWorkerRead } from '@singapore-editor/core/internals'
 import { createTreeSitterEditPayload } from '../../src/session'
 import type {
   TreeSitterWorkerClient,

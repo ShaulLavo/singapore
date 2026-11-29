@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import { createEditorTextBuffer } from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { createShikiHighlighterProvider } from '../src/plugin'
 import type { ShikiWorkerRequest } from '../src/workerTypes'
 import { createShikiWorkerOwner, type ShikiResolvedRegistrations } from '../src/index'

@@ -1,5 +1,5 @@
 import { Editor } from '../src/editor/Editor'
-import type { EditorToken } from '../src/tokens'
+import type { EditorToken } from '@singapore-editor/core/internals'
 import '../src/style.css'
 
 const rowHeight = 22

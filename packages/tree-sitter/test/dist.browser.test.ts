@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 // Package exports exercise the built distribution and its emitted worker.
 import {
   TreeSitterWorkerOwner,

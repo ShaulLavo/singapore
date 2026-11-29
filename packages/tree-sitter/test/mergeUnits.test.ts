@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createStringTextSnapshot } from '@singapore-editor/core/document'
+import { createStringTextSnapshot } from '@singapore-editor/core'
 import { lineMergeUnit } from '../src/treeSitter/mergeUnits'
 
 it.each([

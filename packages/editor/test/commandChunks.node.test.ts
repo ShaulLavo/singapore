@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   createStringTextSnapshot,
   type TextReadSnapshot,
-} from '../src/document/model/documentTextSnapshot'
+  createDocumentSession,
+  type TextEdit,
+  isWholeWordRange,
+  wordRangeAtOffset,
+} from '@singapore-editor/core'
 import { trimTrailingWhitespaceAction } from '../src/editor/editing/editActions'
 import {
   findAllExactOccurrences,
@@ -14,10 +18,9 @@ import {
 } from '../src/editor/editing/occurrences'
 import { documentSelectionEditForCommand } from '../src/editor/editing/reindent'
 import { CURSOR_PAGE, TextCursor } from '../src/editor/editing/textCursor'
-import { createDocumentSession } from '../src/public/document'
-import { SelectionGoal, type ResolvedSelection } from '../src/text/selections'
-import type { TextEdit } from '../src/tokens'
-import { isWholeWordRange, wordRangeAtOffset } from '../src/text/textRanges'
+
+import { SelectionGoal, type ResolvedSelection } from '@singapore-editor/core/internals'
+
 import { readAll } from './factories/snapshotText'
 
 /**

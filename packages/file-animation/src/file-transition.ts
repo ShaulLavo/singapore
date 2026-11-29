@@ -4,7 +4,7 @@ import type {
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import { TextMeasurer, canvasFont, renderedTabColumns } from './measure'
 import { buildFrame, frameMoved, recolorFrame } from './morph-frame'
 import { matchPieces } from './morph-match'

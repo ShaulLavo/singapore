@@ -49,7 +49,8 @@
     "format:check": "oxfmt --check ."
   },
   "dependencies": {
-    "@singapore-editor/core": "workspace:*"
+    "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*"
   },
   "devDependencies": {
     "happy-dom": "^20.14.5",

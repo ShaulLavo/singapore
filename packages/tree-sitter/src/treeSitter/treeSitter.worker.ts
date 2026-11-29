@@ -32,7 +32,7 @@ import {
   readTreeSitterPieceTableInput,
   limitTreeSitterInput,
 } from './source'
-import { DocumentWorkerReader } from '@singapore-editor/core/internal/document-worker'
+import { DocumentWorkerReader } from '@singapore-editor/core/internals'
 import {
   SyntaxRequestCancelled,
   type CancellationContext,
@@ -134,7 +134,7 @@ import { inspectRetention } from './workerRetention'
 import type { TreeSitterLanguageDescriptor } from './registry'
 import { collectBracket, collectError, collectTreeData } from './workerTreeDiagnostics'
 import { collectCaptures, collectFolds } from './workerQueries'
-import { packedEditorTokenTransfers } from '@singapore-editor/core/syntax'
+import { packedEditorTokenTransfers } from '@singapore-editor/core'
 
 type BootstrapPreview = Omit<ParsedDocument, 'layers'> & {
   readonly layers: readonly [ParsedLayer]

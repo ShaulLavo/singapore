@@ -4,9 +4,10 @@ import type {
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
-import type { InlineReplacementSpec } from '@singapore-editor/core/rendering'
+  InlineReplacementSpec,
+} from '@singapore-editor/dom'
+import type { TextReadSnapshot } from '@singapore-editor/core'
+
 import { Kind } from 'tree-sitter-md'
 
 export type MarkdownHeadings = {

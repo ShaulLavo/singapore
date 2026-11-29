@@ -1,12 +1,16 @@
-import type { TextEdit } from '@singapore-editor/core/document'
-import type { EditorTheme } from '@singapore-editor/core/rendering'
-import type { PackedEditorTokenPatch, PackedEditorTokens } from '@singapore-editor/core/syntax'
+import type {
+  TextEdit,
+  EditorTheme,
+  PackedEditorTokenPatch,
+  PackedEditorTokens,
+} from '@singapore-editor/core'
+
 import type {
   DocumentWorkerPoint,
   DocumentWorkerReadReference,
   DocumentWorkerSourceCommand,
   DocumentWorkerSourceResult,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
 import type { EditorShikiThemeSettingLike } from './theme'
 
 export type ShikiWorkerThemeRegistration = {

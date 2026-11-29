@@ -1,5 +1,5 @@
 import { inlineColumnToSourceColumn } from '../../text/displayTransforms'
-import type { TextLineRange, TextSnapshot } from '../../document/model/documentTextSnapshot'
+import type { TextLineRange, TextSnapshot } from '@singapore-editor/core'
 import {
   wrappedRowPrefix,
   wrappedSourceLine,

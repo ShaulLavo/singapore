@@ -12,6 +12,7 @@ import type { GrammarCoverageManifest } from './release-consumer/coverage-manife
 
 export const PUBLICATION_ORDER = [
   'packages/textbuffer',
+  'packages/core',
   'packages/lsp',
   'packages/panes',
   'packages/collab',
@@ -76,6 +77,10 @@ interface ReleaseManifest {
 
 async function main(): Promise<void> {
   const args = new Set(Bun.argv.slice(2))
+  if (args.has('--check-packed-workers')) {
+    await checkPackedWorkers()
+    return
+  }
   const output = path.resolve(repositoryRoot, argValue('--out') ?? 'release')
   const commit = argValue('--commit') ?? process.env.GITHUB_SHA ?? null
   const tag = argValue('--tag') ?? releaseTagFromEnvironment()
@@ -238,11 +243,17 @@ async function prepareOutputDirectory(output: string): Promise<void> {
   }
 }
 
-async function packPackage(directory: string, filename: string, output: string): Promise<string> {
+async function packPackage(
+  directory: string,
+  filename: string,
+  output: string,
+  signal?: AbortSignal,
+): Promise<string> {
   const before = new Set((await readdir(output)).filter((entry) => entry.endsWith('.tgz')))
   await run(
     ['bun', 'pm', 'pack', '--cwd', directory, '--destination', output, '--quiet'],
     repositoryRoot,
+    signal,
   )
   const created = (await readdir(output))
     .filter((entry) => entry.endsWith('.tgz') && !before.has(entry))
@@ -256,11 +267,8 @@ async function packPackage(directory: string, filename: string, output: string):
   return path.join(output, filename)
 }
 
-async function testCleanConsumer(
-  output: string,
-  releasePackages: readonly ReleasePackage[],
-  packages: readonly PackageInfo[],
-  grammarCoverage?: GrammarCoverageManifest,
+async function withTemporaryConsumer(
+  test: (consumer: string, signal: AbortSignal) => Promise<void>,
 ): Promise<void> {
   const consumer = await mkdtemp(path.join(tmpdir(), 'singapore-release-consumer-'))
   const abort = new AbortController()
@@ -268,31 +276,71 @@ async function testCleanConsumer(
   const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(300_000)])
   process.once('SIGINT', interrupt)
   process.once('SIGTERM', interrupt)
+  try {
+    await test(consumer, signal)
+  } finally {
+    process.off('SIGINT', interrupt)
+    process.off('SIGTERM', interrupt)
+    await rm(consumer, { recursive: true, force: true })
+  }
+}
+
+async function writeConsumerManifest(
+  consumer: string,
+  packages: readonly PackageInfo[],
+  dependencies: Record<string, string>,
+  tools: Record<string, string> = {},
+): Promise<void> {
   const packageNames = new Set(packages.map((packageInfo) => packageInfo.manifest.name))
   const peerDependencies = externalPeerDependencies(packages, packageNames)
+  await writeFile(
+    path.join(consumer, 'package.json'),
+    `${JSON.stringify(
+      {
+        name: 'singapore-release-consumer',
+        private: true,
+        type: 'module',
+        dependencies,
+        devDependencies: { ...peerDependencies, ...tools },
+        overrides: dependencies,
+      },
+      null,
+      2,
+    )}\n`,
+  )
+}
 
-  try {
+async function checkPackedWorkers(): Promise<void> {
+  const packages = await readPackageInfos()
+  await withTemporaryConsumer(async (consumer, signal) => {
+    const archives = path.join(consumer, 'archives')
+    await mkdir(archives)
+    const dependencies: Record<string, string> = {}
+    for (const { directory, manifest } of packages) {
+      const archive = await packPackage(directory, filenameFor(manifest), archives, signal)
+      dependencies[manifest.name] = pathToFileURL(archive).href
+    }
+    await writeConsumerManifest(consumer, packages, dependencies)
+    await writeFile(path.join(consumer, 'bun-worker-smoke.mjs'), bunWorkerSmokeScript())
+    await run(['bun', 'install', '--no-progress'], consumer, signal)
+    await run(['bun', 'bun-worker-smoke.mjs'], consumer, signal)
+  })
+}
+
+async function testCleanConsumer(
+  output: string,
+  releasePackages: readonly ReleasePackage[],
+  packages: readonly PackageInfo[],
+  grammarCoverage?: GrammarCoverageManifest,
+): Promise<void> {
+  await withTemporaryConsumer(async (consumer, signal) => {
     const dependencies = Object.fromEntries(
       releasePackages.map((releasePackage) => [
         releasePackage.name,
         pathToFileURL(path.join(output, releasePackage.filename)).href,
       ]),
     )
-    await writeFile(
-      path.join(consumer, 'package.json'),
-      `${JSON.stringify(
-        {
-          name: 'singapore-release-consumer',
-          private: true,
-          type: 'module',
-          dependencies,
-          devDependencies: { ...peerDependencies, ...(await releaseConsumerTools()) },
-          overrides: dependencies,
-        },
-        null,
-        2,
-      )}\n`,
-    )
+    await writeConsumerManifest(consumer, packages, dependencies, await releaseConsumerTools())
     await writeFile(path.join(consumer, 'smoke.mjs'), smokeScript(releasePackages, packages))
     await writeFile(path.join(consumer, 'node-grammar-smoke.mjs'), nodeGrammarSmokeScript())
     await writeFile(path.join(consumer, 'bun-worker-smoke.mjs'), bunWorkerSmokeScript())
@@ -310,11 +358,7 @@ async function testCleanConsumer(
       signal,
     )
     await run(['node', 'browser.mjs'], consumer, signal)
-  } finally {
-    process.off('SIGINT', interrupt)
-    process.off('SIGTERM', interrupt)
-    await rm(consumer, { recursive: true, force: true })
-  }
+  })
 }
 
 function smokeScript(
@@ -374,8 +418,8 @@ function nodeGrammarSmokeScript(): string {
 
 function bunWorkerSmokeScript(): string {
   return (
-    `import { createEditorTextBuffer } from '@singapore-editor/core/document'\n` +
-    `import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'\n` +
+    `import { createEditorTextBuffer } from '@singapore-editor/core'\n` +
+    `import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'\n` +
     `import { createHighlightingService } from '@singapore-editor/highlighting'\n` +
     `import { createShikiHighlighterProvider, createShikiWorkerOwner, editorThemeToShikiTheme, loadShikiGrammar } from '@singapore-editor/shiki'\n` +
     `import { createTreeSitterSyntaxProvider, createTreeSitterWorkerOwner } from '@singapore-editor/tree-sitter'\n` +

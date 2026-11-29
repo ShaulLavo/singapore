@@ -1,14 +1,41 @@
-import type { DocumentChangesSinceSyncPoint } from '../src/document/model/editChain'
-import type { DocumentRead } from '../src/document/analysis/documentDelivery'
-import type { EditorHighlighterRuntime } from '../src/syntax/highlighter'
 import {
+  type PortableAbortSignal,
+  type DocumentChangesSinceSyncPoint,
+  createDocumentSession,
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  createEditorViewSession,
+  type DocumentSessionChange,
+  type TextEdit,
+  type DocumentTextSnapshot,
+  createEmptySyntaxResult,
+  type EditorSyntaxRange,
+  type EditorSyntaxResult,
+  type EditorSyntaxRuntime,
+  EditorTokenStore,
+  resolveSelection,
+  createStringTextSnapshot,
+} from '@singapore-editor/core'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+
+import {
+  type DocumentRead,
+  type EditorHighlighterRuntime,
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-} from '../src/editor/language/syntaxOperations'
-import type {
-  EditorStructuralOperationContext,
-  EditorHighlighterOperationContext,
-} from '../src/document/analysis/operations'
+  type EditorStructuralOperationContext,
+  type EditorHighlighterOperationContext,
+  createEditorDocumentAnalysis,
+  type EditorDocumentAnalysis,
+  acquireDocumentMutationLease,
+  commitPreparedDocumentTransaction,
+  prepareDocumentTransaction,
+  releaseDocumentMutationLease,
+  reverseDocumentTransaction,
+  type EditorToken,
+  SelectionGoal,
+} from '@singapore-editor/core/internals'
+
 import { defaultKeyBindings, keyboardEvent } from './factories/keymap'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectPlatform, parseHotkey } from '@shaulavo/hotkeys'
@@ -26,35 +53,11 @@ import {
   type EditorLogEvent,
   type EditorState,
 } from '../src/editor'
-import {
-  createEditorDocumentAnalysis,
-  type EditorDocumentAnalysis,
-} from '../src/document/analysis/documentAnalysis'
+
 import { EDITOR_OPTION_DESCRIPTORS } from '../src/editor/optionDescriptors'
 import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
-import {
-  acquireDocumentMutationLease,
-  commitPreparedDocumentTransaction,
-  createDocumentSession,
-  createEditorBufferSession,
-  createEditorTextBuffer,
-  createEditorViewSession,
-  prepareDocumentTransaction,
-  releaseDocumentMutationLease,
-  reverseDocumentTransaction,
-  type DocumentSessionChange,
-  type TextEdit,
-  type DocumentTextSnapshot,
-} from '../src/public/document'
-import {
-  createEmptySyntaxResult,
-  type EditorSyntaxRange,
-  type EditorSyntaxResult,
-  type EditorSyntaxRuntime,
-  type EditorToken,
-  EditorTokenStore,
-} from '../src/public/syntax'
+
 import type { EditorTheme } from '../src/public/rendering'
 import type {
   EditorHighlightResult,
@@ -65,11 +68,10 @@ import type {
 } from '../src/public/extensions'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import { createFoldMap } from '../src/foldMap'
-import { SelectionGoal, resolveSelection } from '../src/text/selections'
+
 import type { VirtualizedTextView } from '../src/virtualization'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { readAll } from './factories/snapshotText'
-import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
 
 // Mock HighlightRegistry backed by a Map, used to assert highlight state.
 const highlightsMap = new Map<string, Highlight>()
@@ -149,7 +151,7 @@ function createMockHighlighterRuntime(
   }
 }
 
-function controlledAnalysis<T>(result: Promise<T>, signal?: AbortSignal): Promise<T> {
+function controlledAnalysis<T>(result: Promise<T>, signal?: PortableAbortSignal): Promise<T> {
   if (!signal) return result
   return new Promise((resolve, reject) => {
     const abort = () => reject(new DOMException('Controlled analysis cancelled', 'AbortError'))
@@ -170,11 +172,15 @@ function createHighlighterPlugin(
       const provider = {
         operation: createEditorHighlighterOperation(openRuntime),
       }
-      if (!options.loadTheme) return context.registerHighlighter(provider)
-      return context.registerHighlighter({
-        ...provider,
-        loadTheme: options.loadTheme,
-      })
+      if (!options.loadTheme)
+        return context.registerHighlighter(provider, createEditorSyntaxController)
+      return context.registerHighlighter(
+        {
+          ...provider,
+          loadTheme: options.loadTheme,
+        },
+        createEditorSyntaxController,
+      )
     },
   }
 }
@@ -6490,7 +6496,7 @@ describe('Editor', () => {
 
     it('sends a look-ahead asked for again while on its way only once', async () => {
       const asked: EditorSyntaxRange[] = []
-      const signals: (AbortSignal | undefined)[] = []
+      const signals: (PortableAbortSignal | undefined)[] = []
       editor.addPlugin(
         createSyntaxPlugin(() =>
           createMockSyntaxRuntime({
@@ -6803,8 +6809,8 @@ describe('Editor', () => {
       }
       const plugin: EditorPlugin = {
         activate: (context) => [
-          context.registerSyntaxProvider(structural),
-          context.registerHighlighter(highlighterProvider),
+          context.registerSyntaxProvider(structural, createEditorSyntaxController),
+          context.registerHighlighter(highlighterProvider, createEditorSyntaxController),
         ],
       }
       const text = '# Retained document\n\n**bold** and `code`\n\n'.repeat(25000)
@@ -8163,29 +8169,32 @@ describe('Editor', () => {
       let disposeCount = 0
       const plugin: EditorPlugin = {
         activate: (context) =>
-          context.registerHighlighter({
-            operation: createEditorHighlighterOperation((options) => {
-              createdTexts.push(readAll(options.initialRead.text))
-              const isInitialSession = createdTexts.length === 1
+          context.registerHighlighter(
+            {
+              operation: createEditorHighlighterOperation((options) => {
+                createdTexts.push(readAll(options.initialRead.text))
+                const isInitialSession = createdTexts.length === 1
 
-              return createMockHighlighterRuntime({
-                analyze: (read) =>
-                  read.revision === options.initialRead.revision
-                    ? (async () =>
-                        createHighlightResult(
-                          isInitialSession
-                            ? []
-                            : [{ start: 0, end: 5, style: { color: '#00ff00' } }],
-                        ))()
-                    : (async () => {
-                        throw new Error('incremental highlighting failed')
-                      })(),
-                dispose: () => {
-                  disposeCount += 1
-                },
-              })
-            }),
-          }),
+                return createMockHighlighterRuntime({
+                  analyze: (read) =>
+                    read.revision === options.initialRead.revision
+                      ? (async () =>
+                          createHighlightResult(
+                            isInitialSession
+                              ? []
+                              : [{ start: 0, end: 5, style: { color: '#00ff00' } }],
+                          ))()
+                      : (async () => {
+                          throw new Error('incremental highlighting failed')
+                        })(),
+                  dispose: () => {
+                    disposeCount += 1
+                  },
+                })
+              }),
+            },
+            createEditorSyntaxController,
+          ),
       }
       editor.dispose()
       editor = createVisibleEditor(container, {
@@ -8466,5 +8475,8 @@ function createSyntaxPlugin(
   open: (context: EditorStructuralOperationContext) => EditorSyntaxRuntime | null,
 ): EditorPlugin {
   const operation = createEditorStructuralOperation(open)
-  return { activate: (context) => context.registerSyntaxProvider({ operation }) }
+  return {
+    activate: (context) =>
+      context.registerSyntaxProvider({ operation }, createEditorSyntaxController),
+  }
 }

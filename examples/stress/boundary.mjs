@@ -22,7 +22,7 @@ const { values } = parseArgs({
     warmups: { type: 'string', default: '20' },
     'key-delay': { type: 'string', default: '0' },
     views: { type: 'string', default: '2' },
-    'core-directory': { type: 'string', default: resolve(root, '../../packages/editor') },
+    'core-directory': { type: 'string', default: resolve(root, '../../packages/core') },
   },
 })
 if (!values.output) fail('--output is required')

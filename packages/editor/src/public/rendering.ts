@@ -1,5 +1,5 @@
+export { applyEditorTheme } from '../theme'
 export {
-  applyEditorTheme,
   darkenEditorColor,
   editorColorReference,
   editorColorValue,
@@ -11,14 +11,14 @@ export {
   mergeEditorThemes,
   registerEditorColor,
   transparentEditorColor,
-} from '../theme'
+} from '@singapore-editor/core'
 export type {
   EditorColorDefaults,
   EditorColorId,
   EditorColorTransform,
   EditorColorValue,
   EditorThemeType,
-} from '../theme'
+} from '@singapore-editor/core'
 export {
   createInlineMap,
   inlineReplacementsForBufferRow,
@@ -42,14 +42,14 @@ export type {
   InlineRowSegment,
   MaterializedInlineRow,
 } from '../text/displayTransforms'
-export type { RangeText, TextContent } from '../text/textContent'
-export type { EditorSyntaxTheme, EditorSyntaxThemeColor, EditorTheme } from '../theme'
-export { EDITOR_SYNTAX_COLOR_VARIABLES } from '../theme'
+export type { RangeText, TextContent } from '@singapore-editor/core'
+export type { EditorSyntaxTheme, EditorSyntaxThemeColor, EditorTheme } from '@singapore-editor/core'
+export { EDITOR_SYNTAX_COLOR_VARIABLES } from '@singapore-editor/core'
 export {
   EDITOR_VSCODE_SYNTAX_SCOPE_MAPPINGS,
   editorThemeFromVscodeTheme,
   VSCODE_THEMES,
-} from '../vscodeThemes'
+} from '@singapore-editor/core'
 export type {
   EditorVscodeSyntaxScopeMapping,
   VscodeThemeColorMode,
@@ -57,7 +57,7 @@ export type {
   VscodeThemeLike,
   VscodeThemeRegistration,
   VscodeThemeTokenSetting,
-} from '../vscodeThemes'
+} from '@singapore-editor/core'
 export type {
   EditorCursorLineHighlightOptions,
   HiddenCharactersMode,

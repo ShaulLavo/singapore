@@ -1,7 +1,10 @@
-import { getPieceTreeSnapshot, type TextSnapshot } from '../../document/model/documentTextSnapshot'
-import type { FoldRange } from '../../syntax/session'
-import type { TextEditBatch } from '../../document/model/textEditBatch'
-import { indentationFoldingRules, type EditorFoldingRules } from '../languageConfiguration'
+import {
+  getPieceTreeSnapshot,
+  type TextEditBatch,
+  indentationFoldingRules,
+} from '@singapore-editor/core/internals'
+import type { TextSnapshot, FoldRange, EditorFoldingRules } from '@singapore-editor/core'
+
 import {
   FOLD_FACT_BLOCK_SIZE,
   FoldFactReader,

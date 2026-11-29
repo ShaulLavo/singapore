@@ -1,4 +1,4 @@
-import { SEMANTIC_TOKEN_Z_INDEX } from '@singapore-editor/core/extensions'
+import { SEMANTIC_TOKEN_Z_INDEX } from '@singapore-editor/dom'
 import { FIND_HIGHLIGHT_Z_INDEX } from '@singapore-editor/find'
 import { BRACKET_COLOR_Z_INDEX } from '@singapore-editor/scope-lines'
 import { describe, expect, it } from 'vitest'

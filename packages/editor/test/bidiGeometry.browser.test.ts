@@ -4,13 +4,18 @@ import '../src/style.css'
 
 import { Editor, type EditorOptions } from '../src/editor'
 import { createInlineMap } from '../src/text/inlineMap'
-import { createDocumentSession, createPieceTableSnapshot } from '../src/public/document'
-import { resolveSelection } from '../src/text/selections'
-import { suspiciousCharacterRanges } from '../src/text/suspiciousCharacterRanges'
 import {
+  createDocumentSession,
+  createPieceTableSnapshot,
+  resolveSelection,
+} from '@singapore-editor/core'
+
+import {
+  suspiciousCharacterRanges,
   loadSuspiciousCharacterData,
   normalizeSuspiciousCharactersOptions,
-} from '../src/text/unicodeHighlight'
+} from '@singapore-editor/core/internals'
+
 import { VirtualizedTextView } from '../src/virtualization'
 import {
   BIDI_LINE_MEASUREMENT_CEILING,

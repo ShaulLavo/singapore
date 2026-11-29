@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { commands, userEvent } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
-import { createDocumentSession, createPieceTableSnapshot } from '../src/public/document'
+import { createDocumentSession, createPieceTableSnapshot } from '@singapore-editor/core'
 import { createInlineMap } from '../src/text/inlineMap'
 import { createEditorFindPlugin } from '../../find/src/plugin'
 import '../src/style.css'

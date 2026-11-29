@@ -1,4 +1,4 @@
-import { createError } from '@singapore-editor/core/logging/evlog'
+import { createError } from '@singapore-editor/core/internals'
 
 // Supported-tier Shiki startup takes over 30 seconds under same-core CPU load.
 export const inputReadinessTimeoutMs = 120_000

@@ -3,7 +3,7 @@ import type {
   EditorPlugin,
   EditorTouchSelectionEvent,
   EditorViewContributionContext,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import { TouchSelectionMenu, type TouchMenuItem } from './touchSelectionMenu'
 import { TOUCH_SELECTION_STYLES } from './touchSelectionStyles'
 

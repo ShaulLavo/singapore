@@ -11,7 +11,7 @@ npm install @singapore-editor/core @singapore-editor/lsp @singapore-editor/lsp-p
 ```
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createLanguageServerPlugin } from '@singapore-editor/lsp-plugin'
 
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
@@ -40,7 +40,7 @@ Use `onOpenDefinition` and `onOpenReferences` to open files in your application.
 `@singapore-editor/typescript-lsp` runs the TypeScript language service in the browser and supplies its standard-library declarations. Pass the other virtual files so imports resolve.
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createTypeScriptLspPlugin } from '@singapore-editor/typescript-lsp'
 
 const typescript = createTypeScriptLspPlugin()

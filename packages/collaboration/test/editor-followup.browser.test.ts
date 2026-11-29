@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import {
   acquireDocumentMutationLease,
-  createEditorBufferSession,
   releaseDocumentMutationLease,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core/internals'
+import { createEditorBufferSession } from '@singapore-editor/core'
 import {
   applyBatchToPieceTable,
   materializePieceTableFullText,

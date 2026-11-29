@@ -1,23 +1,10 @@
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type EditorTextBuffer,
-} from '../src/document/model/documentSession'
-import {
-  createEditorDocumentAnalysis,
-  retainedSyntaxCanWarm,
-  setRetainedSyntaxDisplayDemand,
-  type EditorDocumentAnalysis,
-} from '../src/document/analysis/documentAnalysis'
-import { EditorSyntaxController } from '../src/editor/language/syntaxController'
-import { EditorPlainSyntax } from '../src/editor/language/syntaxPipeline'
-import { compactSyntaxRangeTokens } from '../src/editor/language/syntaxRangeProjection'
-import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
-import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
-import { EditorPluginHost } from '../src/plugins'
-import type { EditorHighlighterProvider } from '../src/syntax/highlighter'
-import {
+  type EditorHighlighterProvider,
   createEmptySyntaxResult,
   type EditorSyntaxCapture,
   type EditorSyntaxInjection,
@@ -25,9 +12,23 @@ import {
   type EditorSyntaxRange,
   type EditorSyntaxResult,
   type FoldRange,
-} from '../src/syntax/session'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
-import type { TextEdit } from '../src/tokens'
+  EditorTokenStore,
+  type TextEdit,
+} from '@singapore-editor/core'
+import {
+  createEditorDocumentAnalysis,
+  retainedSyntaxCanWarm,
+  setRetainedSyntaxDisplayDemand,
+  type EditorDocumentAnalysis,
+  compactSyntaxRangeTokens,
+  createEditorStructuralOperation,
+  projectTokensThroughEdit,
+} from '@singapore-editor/core/internals'
+import { EditorSyntaxController } from '../src/editor/language/syntaxController'
+import { EditorPlainSyntax } from '../src/editor/language/syntaxPipeline'
+
+import { EditorPluginHost } from '../src/plugins'
+
 import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
 
 const firstFrame: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
@@ -78,9 +79,9 @@ function createView(
   const pluginHost = new EditorPluginHost([
     {
       activate: (context) => {
-        const syntax = context.registerSyntaxProvider(provider)
+        const syntax = context.registerSyntaxProvider(provider, createEditorSyntaxController)
         return options.highlighter
-          ? [syntax, context.registerHighlighter(options.highlighter)]
+          ? [syntax, context.registerHighlighter(options.highlighter, createEditorSyntaxController)]
           : syntax
       },
     },
@@ -700,7 +701,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       // Create a view without frame display-demand trimming so the warm tile remains cached.
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(structuralProvider(query)) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(structuralProvider(query), createEditorSyntaxController),
+        },
       ])
       let range: EditorSyntaxRange = { startIndex: 0, endIndex: 512 }
       const syntax = new EditorSyntaxController({
@@ -1872,7 +1876,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const syntax = new EditorSyntaxController({
         pluginHost,
@@ -1978,7 +1985,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const readyResult = await retained.refresh(buffer.getTextSnapshot())
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let viewport: EditorSyntaxRange = firstFrame
       const syntax = new EditorSyntaxController({
@@ -2123,7 +2133,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const degradedResult = await retained.refresh(buffer.getTextSnapshot())
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const syntax = new EditorSyntaxController({
         pluginHost,
@@ -2394,7 +2407,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
       const sessionA = createEditorBufferSession(buffer)
       const pluginHostA = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRangeA = rangeA
       const syntaxA = new EditorSyntaxController({
@@ -2526,7 +2542,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = range0
       let textVersion = 0
@@ -2640,7 +2659,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 40 }
       let demandRanges: readonly EditorSyntaxRange[] = [
@@ -2753,7 +2775,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
       const sessionA = createEditorBufferSession(buffer)
       const pluginHostA = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const syntaxA = new EditorSyntaxController({
         pluginHost: pluginHostA,
@@ -2875,7 +2900,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       }
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       let textVersion = 0
@@ -2976,7 +3004,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       const syntax = new EditorSyntaxController({
@@ -3060,7 +3091,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const provider = structuralProvider(query)
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange | null = null
       const syntax = new EditorSyntaxController({
@@ -3450,7 +3484,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       allowRange = false
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 500, endIndex: 520 }
       const syntax = new EditorSyntaxController({
@@ -3827,7 +3864,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let paintedTokens: EditorTokenStore = EditorTokenStore.empty()
       const syntax = new EditorSyntaxController({
@@ -4042,7 +4082,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
         .then(() => retained.queryRange(range0))
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const syntax = new EditorSyntaxController({
         pluginHost,
@@ -4400,7 +4443,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 40 }
       let demandRanges: readonly EditorSyntaxRange[] = [
@@ -4508,7 +4554,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 40 }
       let demandRanges: readonly EditorSyntaxRange[] = [
@@ -4601,7 +4650,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 20, endIndex: 40 }
       const syntax = new EditorSyntaxController({
@@ -4672,7 +4724,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 20, endIndex: 40 }
       const syntax = new EditorSyntaxController({
@@ -4758,7 +4813,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const visibleRange: EditorSyntaxRange = { startIndex: 0, endIndex: 5000 }
       const syntax = new EditorSyntaxController({
@@ -4826,7 +4884,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 100 }
       let demandRanges: readonly EditorSyntaxRange[] = [{ startIndex: 0, endIndex: 100 }]
@@ -4929,7 +4990,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 100 }
       let demandRanges: readonly EditorSyntaxRange[] = [{ startIndex: 0, endIndex: 100 }]
@@ -5572,7 +5636,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       let demandRanges: readonly EditorSyntaxRange[] = [viewport]
@@ -5667,7 +5734,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       let demandRanges: readonly EditorSyntaxRange[] = [viewport]
@@ -5762,7 +5832,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       let demandRanges: readonly EditorSyntaxRange[] = [viewport]
@@ -6006,7 +6079,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 40 }
       const syntax = new EditorSyntaxController({
@@ -6153,7 +6229,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       const syntax = new EditorSyntaxController({
@@ -6253,7 +6332,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       let lastAdopted = EditorTokenStore.empty()
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       const syntax = new EditorSyntaxController({
@@ -6332,7 +6414,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 5000 }
       const syntax = new EditorSyntaxController({
@@ -6426,7 +6511,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 5000 }
       const syntax = new EditorSyntaxController({
@@ -6522,7 +6610,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       let lastAdopted = EditorTokenStore.empty()
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       const syntax = new EditorSyntaxController({
@@ -6593,7 +6684,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       let lastAdopted = EditorTokenStore.empty()
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const syntax = new EditorSyntaxController({
         pluginHost,
@@ -6669,7 +6763,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const provider = structuralProvider(query)
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const syntax = new EditorSyntaxController({
         pluginHost,
@@ -6789,7 +6886,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       let lastAdopted = EditorTokenStore.empty()
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       const syntax = new EditorSyntaxController({
         pluginHost,
@@ -6886,7 +6986,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const provider = structuralProvider(query)
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       const syntax = new EditorSyntaxController({
@@ -6996,7 +7099,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       const syntax = new EditorSyntaxController({
@@ -7067,7 +7173,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const provider = structuralProvider(query)
       const session = createEditorBufferSession(buffer)
       const pluginHost = new EditorPluginHost([
-        { activate: (context) => context.registerSyntaxProvider(provider) },
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
+        },
       ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 5000 }
       const syntax = new EditorSyntaxController({
@@ -7162,7 +7271,8 @@ describe('viewport syntax readiness state machine (#169)', () => {
       syntax.adoptPlainState(plain.handOver())
       try {
         pluginHost.addPlugin({
-          activate: (context) => context.registerSyntaxProvider(provider),
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, createEditorSyntaxController),
         })
         syntax.reloadSyntaxSession()
         await vi.waitFor(() => expect(syntax.status).toBe('ready'))

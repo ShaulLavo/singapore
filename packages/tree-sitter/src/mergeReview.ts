@@ -1,9 +1,6 @@
-import { diffPieceTableSnapshots, type PieceTableSnapshot } from '@singapore-editor/core/document'
+import { diffPieceTableSnapshots, type PieceTableSnapshot } from '@singapore-editor/core'
 import { createTreeSitterInputEdits } from './treeSitter/edits'
-import {
-  DocumentDelivery,
-  createEditorSnapshotBuffer,
-} from '@singapore-editor/core/internal/document-worker'
+import { DocumentDelivery, createEditorSnapshotBuffer } from '@singapore-editor/core/internals'
 import { TreeSitterWorkerClient, type TreeSitterBackend } from './treeSitter/workerClient'
 import type { TreeSitterLanguageDescriptor } from './treeSitter/registry'
 import type {

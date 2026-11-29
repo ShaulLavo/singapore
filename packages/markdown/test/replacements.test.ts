@@ -1,10 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { init, MarkdownDocument } from 'tree-sitter-md'
-import { createInlineMap, inlineRowForBufferRow } from '@singapore-editor/core/rendering'
-import { createPieceTableSnapshot, createStringTextSnapshot } from '@singapore-editor/core/document'
+import {
+  createInlineMap,
+  inlineRowForBufferRow,
+  type InlineReplacementSpec,
+} from '@singapore-editor/dom'
+import { createPieceTableSnapshot, createStringTextSnapshot } from '@singapore-editor/core'
 import { markdownInlineReplacements } from '../src/replacements'
 import { renderMarkdownLinks, type MarkdownLink } from '../src/linkRender'
-import type { InlineReplacementSpec } from '@singapore-editor/core/rendering'
 
 beforeAll(() => init())
 

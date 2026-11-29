@@ -1,5 +1,6 @@
-import { createStringTextSnapshot, type DocumentSyncSegment } from '@singapore-editor/core/document'
-import type { EditorViewSnapshot } from '@singapore-editor/core/extensions'
+import { createStringTextSnapshot } from '@singapore-editor/core'
+import type { DocumentSyncSegment } from '@singapore-editor/core/internals'
+import type { EditorViewSnapshot } from '@singapore-editor/dom'
 
 type EditorLineStartsView = EditorViewSnapshot['lineStartsView']
 

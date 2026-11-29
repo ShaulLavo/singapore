@@ -138,6 +138,7 @@
   },
   "devDependencies": {
     "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
     "@types/node": "^26.6.3",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",
@@ -147,6 +148,7 @@
   },
   "peerDependencies": {
     "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
     "@singapore-editor/tree-sitter": "workspace:*"
   },
   "engines": {

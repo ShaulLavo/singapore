@@ -1,22 +1,24 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTestViewSnapshotSource } from '@singapore-editor/core/testing'
-import { Editor } from '@singapore-editor/core/editor'
-import { VirtualizedTextView } from '@singapore-editor/core/testing'
-import type { VirtualizedFoldMarker } from '@singapore-editor/core/rendering'
-import { EditorTokenStore, type EditorToken } from '@singapore-editor/core/syntax'
-import type {
-  EditorPluginContext,
-  EditorViewContributionContext,
-  EditorViewContributionProvider,
-  EditorViewSnapshot,
-  EditorVisibleRowSnapshot,
-} from '@singapore-editor/core/extensions'
+import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
+import {
+  Editor,
+  type VirtualizedFoldMarker,
+  type EditorPluginContext,
+  type EditorViewContributionContext,
+  type EditorViewContributionProvider,
+  type EditorViewSnapshot,
+  type EditorVisibleRowSnapshot,
+} from '@singapore-editor/dom'
+import { VirtualizedTextView } from '../../editor/src/public/testing'
+
+import { EditorTokenStore, type EditorToken } from '@singapore-editor/core'
+
 import {
   createTestPluginContext,
   createTestViewContributionContext,
   resetEditorInstanceCount,
   setHighlightRegistry,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 import { createStickyScrollPlugin } from '../src/stickyScroll'
 
 const LINES = [

@@ -1,7 +1,11 @@
 import { initLog, log as evlog } from 'evlog/client'
 import type { EditorLogEvent, EditorLogLevel, EditorLogger, EditorPlugin } from '../plugins'
 
-export * from './errors'
+export {
+  createEvlogError,
+  EditorEvlogError,
+  type EditorEvlogErrorOptions,
+} from '@singapore-editor/core/internals'
 
 type EvlogClient = {
   debug(event: Record<string, unknown>): void

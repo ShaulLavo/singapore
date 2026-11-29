@@ -3,10 +3,12 @@ import {
   commitPreparedDocumentTransaction,
   prepareDocumentTransaction,
   reverseDocumentTransaction,
+} from '@singapore-editor/core/internals'
+import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type EditorTextBufferChange,
-} from '../src/document/model/documentSession'
+} from '@singapore-editor/core'
 
 describe('committed document publication', () => {
   it('delivers captured revisions and source snapshots through a nested commit', () => {

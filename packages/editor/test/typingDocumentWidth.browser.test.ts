@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
-import { createEmptySyntaxResult, type FoldRange } from '../src/syntax/session'
+import { createEmptySyntaxResult, type FoldRange } from '@singapore-editor/core'
 import { createSyntaxPlugin } from './factories/syntaxRuntime'
 import '../src/style.css'
 

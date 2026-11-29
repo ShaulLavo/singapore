@@ -1,4 +1,4 @@
-import { nowMs } from '../runtime/clock'
+import { nowMs } from '@singapore-editor/core/internals'
 
 /** Present on the caret layer during the hidden half of a blink. */
 export const CARET_BLINK_OFF_ATTRIBUTE = 'data-editor-caret-blink-off'

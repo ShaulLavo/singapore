@@ -1,8 +1,8 @@
 import '../src/presence.css'
 import { afterEach, expect, test } from 'vitest'
 import { commands, page } from 'vitest/browser'
-import { Editor } from '@singapore-editor/core/editor'
-import { createPlugin, textInput, type EditorViewScope } from '@singapore-editor/core/extensions'
+import { Editor, createPlugin, textInput, type EditorViewScope } from '@singapore-editor/dom'
+
 import { EditorRoom } from './editor-fixture'
 import { createCollaborationPlugin } from '../src/plugin'
 
