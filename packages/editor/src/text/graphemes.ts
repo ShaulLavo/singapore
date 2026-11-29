@@ -33,6 +33,9 @@ const ZERO_WIDTH_JOINER = 0x200d
 const ENCLOSING_KEYCAP = 0x20e3
 const SKIN_TONE_FIRST = 0x1f3fb
 const SKIN_TONE_LAST = 0x1f3ff
+const REGIONAL_INDICATOR_FIRST = 0x1f1e6
+const REGIONAL_INDICATOR_LAST = 0x1f1ff
+const INDIC_LINKER_PREFIX = '\u0915\u094d'
 
 const BOUNDARY_WINDOW = 8
 export const MAX_BOUNDARY_WINDOW = 4096
@@ -124,22 +127,41 @@ function segmentationRestart(text: string): number {
   return 0
 }
 
-const RESTART_CHARACTER = /^[\p{Letter}\p{Number}\p{Punctuation}\p{White_Space}]$/u
-const GRAPHEME_EXTEND = /\p{Grapheme_Extend}/u
-
 function canRestartBetween(text: string, left: number, right: number, end: number): boolean {
   const code = text.charCodeAt(left)
   if (code === 0x0a) return true
   if (isSoloCodeUnit(code) && isSoloCodeUnit(text.charCodeAt(right))) return true
 
-  // UAX #29 needs context beyond the pair for RI parity, emoji ZWJ and Indic conjuncts.
-  // Letters, numbers, punctuation and whitespace outside Grapheme_Extend exclude the
-  // left-hand context needed by those rules. The segmenter handles the pair
-  // rules, including Prepend and Hangul, and the pattern rejects half a surrogate.
-  const before = text.slice(left, right)
-  if (!RESTART_CHARACTER.test(before) || GRAPHEME_EXTEND.test(before)) return false
-  if (!RESTART_CHARACTER.test(text.slice(right, end))) return false
-  return firstSegmentEndAfter(text.slice(left, end), 0) === right - left
+  if (isSplitSurrogate(text, left, right) || isSplitSurrogate(text, right, end)) return false
+  if (code === ZERO_WIDTH_JOINER || isRegionalIndicatorPair(text, left, right)) return false
+
+  const pair = text.slice(left, end)
+  const boundary = right - left
+  if (!hasBoundary(pair, boundary)) return false
+
+  // The other context-sensitive UAX #29 rule is GB9c. A consonant and linker
+  // supply its left context, so the pair cannot restart if that context joins it.
+  return hasBoundary(INDIC_LINKER_PREFIX + pair, INDIC_LINKER_PREFIX.length + boundary)
+}
+
+function isSplitSurrogate(text: string, start: number, end: number): boolean {
+  const code = text.charCodeAt(start)
+  return end - start === 1 && code >= 0xd800 && code <= 0xdfff
+}
+
+function isRegionalIndicatorPair(text: string, left: number, right: number): boolean {
+  const first = text.codePointAt(left) ?? 0
+  const second = text.codePointAt(right) ?? 0
+  return (
+    first >= REGIONAL_INDICATOR_FIRST &&
+    first <= REGIONAL_INDICATOR_LAST &&
+    second >= REGIONAL_INDICATOR_FIRST &&
+    second <= REGIONAL_INDICATOR_LAST
+  )
+}
+
+function hasBoundary(text: string, offset: number): boolean {
+  return firstSegmentEndAfter(text, offset - 1) === offset
 }
 
 function alignSegmentationEnd(text: GraphemeText, end: number): number {

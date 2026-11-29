@@ -219,17 +219,19 @@ describe('backspace reads', () => {
   })
 })
 
-it.each(['漢', '。漢', ' 漢', '　漢'])(
+it.each(['漢', '。漢', ' 漢', '　漢', '🙂', 'e\u0301', '漢￥'])(
   'reads only local context when deleting after repeated %s',
   (pattern) => {
     const text = pattern.repeat(100_000 / pattern.length)
     const snapshot = createPieceTableSnapshot(text)
-    const set = createSelectionSet([createAnchorSelection(snapshot, text.length - 1)])
+    const trailing = pattern === '🙂' || pattern === 'e\u0301' ? 2 : 1
+    const end = text.length - trailing
+    const set = createSelectionSet([createAnchorSelection(snapshot, end)])
 
     readCounter.characters = 0
     const result = forwardDeleteSelections(snapshot, set)
     expect(readCounter.characters).toBeLessThanOrEqual(32)
-    expect(materializePieceTableFullText(result.snapshot)).toBe(text.slice(0, -1))
+    expect(materializePieceTableFullText(result.snapshot)).toBe(text.slice(0, end))
   },
 )
 
