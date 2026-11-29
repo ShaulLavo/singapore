@@ -73,3 +73,27 @@ it('stops retrying a failed worker while real keyboard input remains usable', as
   expect(factory).toHaveBeenCalledOnce()
   expect(feature().issueAt(10)).toBeNull()
 })
+
+it.each(['crash', 'timeout'])('restarts after a worker %s for the same editors', async (fault) => {
+  const broken = new Worker(new URL('./fault.worker.ts', import.meta.url), { type: 'module' })
+  broken.addEventListener('error', (event) => event.preventDefault())
+  const factory = vi.fn(() =>
+    new Worker(new URL('../src/spellcheck.worker.ts', import.meta.url), { type: 'module' }),
+  )
+  factory.mockReturnValueOnce(broken)
+  const options = { workerFactory: factory, requestDeadlineMs: fault === 'timeout' ? 1_000 : 5_000 }
+  const service = new SpellcheckService(options)
+  services.push(service)
+  const plugin = createSpellcheckPlugin({ service })
+  const first = mountEditor([plugin])
+  const second = mountEditor([plugin])
+  first.editor.setText('the list befor ')
+  second.editor.setText('another list befor ')
+  await until(() => factory.mock.calls.length === 1)
+  if (fault === 'crash') broken.postMessage('crash')
+
+  await until(() => first.feature().issueAt(10) !== null && second.feature().issueAt(15) !== null)
+  expect(factory).toHaveBeenCalledTimes(2)
+  expect(await first.feature().suggestions(10)).toContain('before')
+  expect(spellingInk(await rowPixels(first.host.id))).toBeGreaterThan(20)
+})

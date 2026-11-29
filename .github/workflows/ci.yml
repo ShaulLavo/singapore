@@ -167,7 +167,6 @@ jobs:
           --filter=@singapore-editor/lsp
           --filter=@singapore-editor/lsp-plugin
           --filter=@singapore-editor/markdown
-          --filter=@singapore-editor/panes
           --filter=@singapore-editor/textbuffer
           --filter=@singapore-editor/tree-sitter-languages
           --filter=@singapore-editor/typescript-lsp
@@ -183,7 +182,6 @@ jobs:
           --filter=!@singapore-editor/lsp
           --filter=!@singapore-editor/lsp-plugin
           --filter=!@singapore-editor/markdown
-          --filter=!@singapore-editor/panes
           --filter=!@singapore-editor/textbuffer
           --filter=!@singapore-editor/tree-sitter-languages
           --filter=!@singapore-editor/typescript-lsp

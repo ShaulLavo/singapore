@@ -1,0 +1,90 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { commands } from 'vitest/browser'
+import { ResizablePaneGroup } from '../src'
+
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    startPaneDrag(): Promise<void>
+    nudgePanePointer(): Promise<void>
+    stopPaneDrag(): Promise<void>
+  }
+}
+
+const cleanups: (() => void)[] = []
+afterEach(async () => {
+  await commands.stopPaneDrag()
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup()
+})
+
+it.each(['pointercancel', 'lostpointercapture'])('finishes a drag on %s', async (event) => {
+  const { host, handle, mount, committed } = fixture()
+  const group = mount()
+  let pointerId = 0
+  handle.addEventListener('pointerdown', (down) => (pointerId = down.pointerId), { once: true })
+
+  await commands.startPaneDrag()
+  expect(handle.hasPointerCapture(pointerId)).toBe(true)
+  expect(group.getLayout().left).toBe(60)
+  expect(committed).not.toHaveBeenCalled()
+
+  if (event === 'lostpointercapture') {
+    handle.releasePointerCapture(pointerId)
+    await commands.nudgePanePointer()
+  } else {
+    handle.dispatchEvent(new PointerEvent(event, { bubbles: true, pointerId }))
+  }
+  await expect.poll(() => handle.dataset.editorPaneHandleState).toBe('focus')
+  expect(handle.hasPointerCapture(pointerId)).toBe(false)
+  expect(committed).toHaveBeenCalledExactlyOnceWith({ left: 60, right: 40 })
+
+  host.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId, clientX: 500 }))
+  await commands.stopPaneDrag()
+  expect(group.getLayout().left).toBe(60)
+  expect(committed).toHaveBeenCalledTimes(1)
+
+  await commands.startPaneDrag()
+  await commands.stopPaneDrag()
+  expect(committed).toHaveBeenLastCalledWith({ left: 70, right: 30 })
+})
+
+it('restores the borrowed host, panes, and handle before remounting them', async () => {
+  const { original, root, handle, mount, committed } = fixture()
+  const group = mount()
+  await commands.startPaneDrag()
+  group.dispose()
+  await commands.stopPaneDrag()
+
+  expect(root.innerHTML).toBe(original)
+  expect(committed).not.toHaveBeenCalled()
+
+  const remounted = mount()
+  expect(handle.getAttribute('aria-valuenow')).toBe('50')
+  await commands.startPaneDrag()
+  await commands.stopPaneDrag()
+  expect(remounted.getLayout()).toEqual({ left: 60, right: 40 })
+  remounted.dispose()
+  expect(root.innerHTML).toBe(original)
+})
+
+function fixture() {
+  const root = document.createElement('div')
+  root.innerHTML = `<div class="host" style="width: 600px; height: 100px; display: grid;"><i></i><section id="right" style="flex-grow: 2;">R</section></div><section style="min-width: 4px;">L</section><button tabindex="7" role="button" style="width: 20px;">split</button><span></span>`
+  const original = root.innerHTML
+  const host = root.querySelector<HTMLElement>('.host')!
+  const left = root.querySelector<HTMLElement>('section:not([id])')!
+  const right = root.querySelector<HTMLElement>('#right')!
+  const handle = root.querySelector('button')!
+  document.body.append(root)
+  cleanups.push(() => root.remove())
+  const committed = vi.fn()
+  const mount = () => {
+    const group = new ResizablePaneGroup(host, {
+      panes: [{ id: 'left', element: left }, { id: 'right', element: right }],
+      createHandle: () => handle,
+      onLayoutChanged: committed,
+    })
+    cleanups.push(() => group.dispose())
+    return group
+  }
+  return { committed, handle, host, mount, original, root }
+}
