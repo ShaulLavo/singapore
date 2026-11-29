@@ -5,6 +5,8 @@ export type SpellDictionaryUrls = {
   readonly suggestionWeights: SpellEngineSource['suggestionWeights']
 }
 
+export class RetryableDictionaryFetchError extends Error {}
+
 /** Fetches and inflates each dictionary. Every fetch starts before any is awaited. */
 export async function loadSpellEngineSource(urls: SpellDictionaryUrls): Promise<SpellEngineSource> {
   const dictionaries = await Promise.all(urls.dictionaries.map(fetchDictionary))
@@ -12,9 +14,22 @@ export async function loadSpellEngineSource(urls: SpellDictionaryUrls): Promise<
 }
 
 async function fetchDictionary(url: string): Promise<Uint8Array<ArrayBuffer>> {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`Spellcheck dictionary failed to load: HTTP ${response.status}`)
-  return inflateDictionary(new Uint8Array(await response.arrayBuffer()))
+  const response = await fetch(url).catch(rethrowTransportFailure)
+  if (!response.ok) {
+    const { status } = response
+    const message = `Spellcheck dictionary failed to load: HTTP ${status}`
+    if (status >= 500 || status === 408 || status === 429)
+      throw new RetryableDictionaryFetchError(message)
+    throw new Error(message)
+  }
+  const bytes = await response.arrayBuffer().catch(rethrowTransportFailure)
+  return inflateDictionary(new Uint8Array(bytes))
+}
+
+function rethrowTransportFailure(error: unknown): never {
+  throw new RetryableDictionaryFetchError('Spellcheck dictionary transport failed', {
+    cause: error,
+  })
 }
 
 /**

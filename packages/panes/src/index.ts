@@ -417,7 +417,16 @@ function borrowContainer(element: HTMLElement): () => void {
     element,
     'editor-resizable-pane-group',
     ['data-editor-pane-group', 'data-editor-pane-orientation'],
-    ['display', 'flex-direction', 'flex-wrap', 'overflow-x', 'overflow-y', 'touch-action'],
+    [
+      'display',
+      'flex-flow',
+      'flex-direction',
+      'flex-wrap',
+      'overflow',
+      'overflow-x',
+      'overflow-y',
+      'touch-action',
+    ],
   )
 }
 
@@ -441,7 +450,7 @@ function borrowPane(element: HTMLElement): () => void {
     element,
     'editor-resizable-pane',
     ['id', 'data-editor-pane', 'data-editor-pane-index', 'data-disabled'],
-    ['min-height', 'min-width', 'flex-grow', 'flex-shrink', 'flex-basis'],
+    ['min-height', 'min-width', 'flex', 'flex-grow', 'flex-shrink', 'flex-basis'],
   )
 }
 
@@ -488,7 +497,7 @@ function borrowHandle(element: HTMLElement): () => void {
       'role',
       'tabindex',
     ],
-    ['flex-grow', 'flex-shrink', 'touch-action', 'width', 'height', 'cursor'],
+    ['flex', 'flex-grow', 'flex-shrink', 'flex-basis', 'touch-action', 'width', 'height', 'cursor'],
   )
 }
 

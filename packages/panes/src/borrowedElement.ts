@@ -19,8 +19,9 @@ export function borrowElement(
       if (value === null) element.removeAttribute(name)
       else element.setAttribute(name, value)
     }
+    for (const { name } of originalStyles) element.style.removeProperty(name)
     for (const { name, value, priority } of originalStyles) {
-      element.style.setProperty(name, value, priority)
+      if (value) element.style.setProperty(name, value, priority)
     }
     element.classList.toggle(className, hadClass)
     if (!hadClassAttribute && element.classList.length === 0) element.removeAttribute('class')

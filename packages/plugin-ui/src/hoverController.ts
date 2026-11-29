@@ -3,7 +3,7 @@ import type {
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from '@singapore-editor/core/extensions'
-import type { EditorTheme } from '@singapore-editor/core/rendering'
+import { editorThemesEqual, type EditorTheme } from '@singapore-editor/core/rendering'
 
 import { EDITOR_SNIPPET_TOKENS_FEATURE } from '@singapore-editor/core/extensions'
 
@@ -507,7 +507,7 @@ export function createHoverController(options: HoverControllerOptions): HoverCon
   return {
     update: (snapshot, kind) => {
       const nextTheme = snapshot.theme ?? null
-      const themeChanged = nextTheme !== theme
+      const themeChanged = !editorThemesEqual(nextTheme, theme)
       theme = nextTheme
       if (shouldHideOnUpdate(kind)) hide()
       if (themeChanged) refreshCodeColors()

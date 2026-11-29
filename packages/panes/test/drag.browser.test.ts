@@ -71,6 +71,32 @@ it('restores the borrowed host, panes, and handle before remounting them', async
   expect(root.innerHTML).toBe(original)
 })
 
+it('restores variable-backed inline styles on the borrowed elements', () => {
+  const { host, handle, root, mount } = fixture()
+  const pane = root.querySelector<HTMLElement>('#right')!
+  host.style.setProperty('--original-overflow', 'auto')
+  host.style.setProperty('--original-flow', 'row wrap')
+  host.style.overflow = 'var(--original-overflow)'
+  host.style.flexFlow = 'var(--original-flow)'
+  for (const element of [pane, handle]) {
+    element.style.setProperty('--original-flex', '2 3 20px')
+    element.style.flex = 'var(--original-flex)'
+  }
+
+  const group = mount()
+  pane.style.color = 'purple'
+  group.dispose()
+
+  expect(host.style.overflow).toBe('var(--original-overflow)')
+  expect(host.style.flexFlow).toBe('var(--original-flow)')
+  expect(getComputedStyle(host).overflow).toBe('auto')
+  for (const element of [pane, handle]) {
+    expect(element.style.flex).toBe('var(--original-flex)')
+    expect(getComputedStyle(element).flex).toBe('2 3 20px')
+  }
+  expect(pane.style.color).toBe('purple')
+})
+
 function fixture() {
   const root = document.createElement('div')
   root.innerHTML = `<div class="host" style="width: 600px; height: 100px; display: grid;"><i></i><section id="right" style="flex-grow: 2;">R</section></div><section style="min-width: 4px;">L</section><button tabindex="7" role="button" style="width: 20px;">split</button><span></span>`

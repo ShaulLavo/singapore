@@ -87,6 +87,31 @@ describe('worker failures', () => {
     service.dispose()
   })
 
+  it('replays owned snapshots of checked and accepted words', async () => {
+    const current = worker()
+    const fresh = worker()
+    const service = new SpellcheckService({
+      workerFactory: vi.fn().mockReturnValueOnce(current).mockReturnValue(fresh),
+    })
+    const accepted = ['accepted']
+    const words = ['befor']
+    try {
+      service.setAcceptedWords(accepted)
+      const result = service.check(words)
+      accepted[0] = 'changed'
+      words[0] = 'before'
+      receive(current, { type: 'error', id: null, message: 'stopped' })
+      receive(fresh, { type: 'check', id: 1, misspelled: ['befor'] })
+      await expect(result).resolves.toEqual(['befor'])
+      expect(fresh.postMessage.mock.calls).toEqual([
+        [{ type: 'setAcceptedWords', words: ['accepted'] }],
+        [{ type: 'check', id: 1, words: ['befor'] }],
+      ])
+    } finally {
+      service.dispose()
+    }
+  })
+
   it('settles a terminal dictionary failure without starting another worker', async () => {
     const broken = worker()
     const workerFactory = vi.fn(() => broken)

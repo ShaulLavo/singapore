@@ -51,7 +51,7 @@ export class SpellcheckService {
   /** The words among `words` that are misspelled. */
   public check(words: readonly string[]): Promise<readonly string[]> {
     if (words.length === 0) return Promise.resolve([])
-    return this.request((id) => ({ type: 'check', id, words }))
+    return this.request((id) => ({ type: 'check', id, words: words.slice() }))
   }
 
   public suggest(word: string, limit = DEFAULT_SUGGESTIONS): Promise<readonly string[]> {
@@ -60,11 +60,11 @@ export class SpellcheckService {
 
   /** Replaces the accepted list for every editor sharing the service; it survives a worker restart. */
   public setAcceptedWords(words: readonly string[]): void {
-    this.acceptedWords = words
-    this.accepted = new Set(words)
+    this.acceptedWords = words.slice()
+    this.accepted = new Set(this.acceptedWords)
     if (this.worker) {
       try {
-        this.worker.postMessage({ type: 'setAcceptedWords', words })
+        this.worker.postMessage({ type: 'setAcceptedWords', words: this.acceptedWords })
       } catch (error) {
         this.recover(workerError(error))
       }

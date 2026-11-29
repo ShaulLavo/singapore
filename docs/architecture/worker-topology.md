@@ -21,12 +21,12 @@ There is no separate document worker owner. The main-thread document engine is t
 service. The service keeps accepted words and sends them to a replacement worker before replaying
 pending checks and suggestions.
 
-A crash, message transport failure, or expired request deadline retires the worker. The service
+A crash, message transport failure, expired request deadline, or temporary dictionary fetch failure retires the worker. The service
 starts one replacement for all pending requests. Each request gets at most one replay and each
 attempt has its own deadline. After two consecutive failed workers, requests fail for five seconds.
 The next request after that cooldown can start a fresh worker. A successful reply resets the failure
-count. If the worker reports that its dictionary could not load, the service records the failure and
-editors clear their spelling marks. To use a repaired dictionary, create a new service.
+count. Network interruptions, HTTP 408 and 429, and server errors can retry. A permanent HTTP failure
+or unreadable dictionary clears spelling marks and stops the service. Create a new service after the dictionary is repaired.
 
 ## Explicit Worker Owners
 

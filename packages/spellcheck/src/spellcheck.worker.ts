@@ -1,5 +1,5 @@
 import { ENGLISH_DICTIONARIES } from './dictionaryAssets'
-import { loadSpellEngineSource } from './dictionaryData'
+import { loadSpellEngineSource, RetryableDictionaryFetchError } from './dictionaryData'
 import { createSpellEngine, type SpellEngine } from './engine'
 import type { SpellcheckWorkerRequest, SpellcheckWorkerResponse } from './protocol'
 
@@ -8,7 +8,12 @@ const scope = self as unknown as DedicatedWorkerGlobalScope
 const engine = loadSpellEngineSource(ENGLISH_DICTIONARIES)
   .then(createSpellEngine)
   .catch((error: unknown) => {
-    post({ type: 'dictionary-error', message: errorMessage(error) })
+    const message = errorMessage(error)
+    post(
+      error instanceof RetryableDictionaryFetchError
+        ? { type: 'error', id: null, message }
+        : { type: 'dictionary-error', message },
+    )
     return null
   })
 

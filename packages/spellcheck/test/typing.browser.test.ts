@@ -100,6 +100,22 @@ it.each(['crash', 'timeout'])('restarts after a worker %s for the same editors',
   expect(spellingInk(await rowPixels(first.host.id))).toBeGreaterThan(20)
 })
 
+it('retries a temporary dictionary fetch failure for the same editor', async () => {
+  await commands.proofFailDictionaryFetchOnce()
+  const workerFactory = vi.fn(
+    () => new Worker(new URL('../src/spellcheck.worker.ts', import.meta.url), { type: 'module' }),
+  )
+  const service = new SpellcheckService({ workerFactory })
+  services.push(service)
+  const { editor, feature } = mountEditor([createSpellcheckPlugin({ service })])
+  editor.setText('the list befor ')
+
+  await expect(service.check(['befor'])).resolves.toEqual(['befor'])
+  await until(() => feature().issueAt(10) !== null)
+  expect(service.dictionaryFailure).toBeNull()
+  expect(workerFactory).toHaveBeenCalledTimes(2)
+})
+
 it('clears existing spelling marks in every view after a terminal dictionary error', async () => {
   const worker = new Worker(new URL('../src/spellcheck.worker.ts', import.meta.url), {
     type: 'module',

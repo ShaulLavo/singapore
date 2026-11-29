@@ -70,6 +70,36 @@ it('recolors the open hover after a theme change or a replacement snippet provid
   await expect.poll(hoverCodeColor).toBeNull()
 })
 
+it('preserves selected hover text when document tokens change under the same theme', async () => {
+  const harness = await mountEditor('const alphaToken = 1')
+  const editor = harness.editor
+  const snippets = editor.getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)!
+  const answers = vi.fn(async () => 'blue')
+  const registration = snippets.addSource({ highlighter: colorProvider(answers) })
+  const selection = document.getSelection()!
+  try {
+    const anchor = harness.tokenRect('alphaToken')
+    await commands.movePointer(centerX(anchor), centerY(anchor))
+    await expect.poll(hoverCodeColor).toBe('blue')
+    const code = hoverDialog().querySelector('pre code')!
+    const range = document.createRange()
+    range.selectNodeContents(code)
+    selection.removeAllRanges()
+    selection.addRange(range)
+    const selected = selection.toString()
+    expect(selected.length).toBeGreaterThan(0)
+
+    editor.setTokens([{ start: 0, end: 5, style: { color: 'purple' } }])
+
+    expect(hoverDialog().querySelector('pre code')).toBe(code)
+    expect(selection.toString()).toBe(selected)
+    expect(answers).toHaveBeenCalledOnce()
+  } finally {
+    selection.removeAllRanges()
+    registration.dispose()
+  }
+})
+
 function colorProvider(color: () => Promise<string>) {
   return {
     operation: createEditorHighlighterOperation(() => ({
