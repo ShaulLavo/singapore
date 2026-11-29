@@ -22,7 +22,7 @@ it.each(['top', 'transform'] as const)(
       const text = 'x\n'.repeat(3_000_000) + 'final'
       view.setText(text)
       await settle()
-      view.scrollElement.scrollTop = 59_999_620
+      view.setScrollPosition({ top: 59_999_620 })
       await settle()
       const initialScroll = view.getState().scrollTop
       const offset = Math.floor(initialScroll / 20) * 2 + 1
@@ -30,9 +30,9 @@ it.each(['top', 'transform'] as const)(
       view.setCompositionPreedit('candidate')
       const candidate = host.querySelector<HTMLElement>('.editor-virtualized-composition')!
       expect(candidate.hidden).toBe(false)
-      view.scrollElement.scrollTop = 0
+      view.setScrollPosition({ top: 0 })
       await settle()
-      view.scrollElement.scrollTop = initialScroll
+      view.setScrollPosition({ top: initialScroll })
       await settle()
       expect(candidate.hidden).toBe(false)
       const row = host.querySelector<HTMLElement>(
@@ -60,7 +60,7 @@ it.each(['top', 'transform'] as const)(
     try {
       view.setText('x\n'.repeat(3_000_000) + 'final')
       await settle()
-      view.scrollElement.scrollTop = 15_999_999
+      view.setScrollPosition({ top: 15_999_999 })
       view.setSelections([
         { anchorOffset: 1_600_001, headOffset: 1_600_001 },
         { anchorOffset: 1_600_000, headOffset: 1_600_000 },
@@ -75,7 +75,7 @@ it.each(['top', 'transform'] as const)(
       }
       const delta = await new Promise<number[]>((resolve) =>
         requestAnimationFrame(() => {
-          view.scrollElement.scrollTop = 16_000_001
+          view.setScrollPosition({ top: 16_000_001 })
           resolve(
             carets.map(
               (caret) => caret.getBoundingClientRect().top - row.getBoundingClientRect().top,

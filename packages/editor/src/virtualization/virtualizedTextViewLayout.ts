@@ -522,7 +522,7 @@ export function rowForViewportY(view: VirtualizedTextViewInternal, y: number): n
 }
 
 export function scrollOffsetForPoint(view: VirtualizedTextViewInternal): number {
-  if (view.scrollMode !== 'content') return view.scrollElement.scrollTop
+  if (view.scrollMode !== 'content') return view.virtualizer.logicalScrollTop
   const snapshot = view.virtualizer.getViewportSnapshot()
   return snapshot.scrollTop - snapshot.nativeScrollTop
 }

@@ -557,13 +557,15 @@ test('delayed files retain nonzero saved scroll and extent without changing the 
   const saved = decodePaintSnapshot(capture.paint)!
   const restored = mount({ documentKey: 'file-a', snapshot: capture.paint })
   const scroller = restored.host.querySelector<HTMLElement>('.editor-virtualized')!
+  const extent = scroller.querySelector<HTMLElement>('.editor-virtualized-extent')!
   expect(scroller.scrollTop).toBe(600)
-  expect(scroller.scrollHeight).toBe(saved.scrollHeight)
+  expect(extent.style.height).toBe(`${saved.scrollHeight}px`)
   scroller.scrollTop = 1000
   scroller.dispatchEvent(new Event('scroll'))
   await nextTask()
   expect(scroller.scrollTop).toBe(600)
-  expect(scroller.scrollHeight).toBe(saved.scrollHeight)
+  expect(restored.editor.getScrollPosition().top).toBe(600)
+  expect(extent.style.height).toBe(`${saved.scrollHeight}px`)
   expect(restored.editor.materializeFullText()).toBe('')
 
   restored.editor.openDocument({ documentId: 'file-a', text })

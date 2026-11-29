@@ -582,8 +582,8 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')(
       setHighlightedText(view, text)
       await browserFrames(3)
       expect(view.getState().totalHeight).toBe(18_000_020)
-      view.scrollElement.scrollTop = 17_000_000
-      view.scrollElement.dispatchEvent(new Event('scroll'))
+      view.setScrollPosition({ top: 17_000_000 })
+      expect(view.scrollElement.scrollTop).toBeLessThan(17_000_000)
       await browserFrames(3)
       const state = view.getState()
       const viewport = view.scrollElement.getBoundingClientRect()

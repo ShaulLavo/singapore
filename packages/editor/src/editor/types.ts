@@ -95,6 +95,7 @@ export type EditorRangeDecoration = {
   readonly zIndex?: number
 }
 
+/** Offsets in logical editor pixels. */
 export type EditorScrollPosition = {
   readonly top?: number
   readonly left?: number

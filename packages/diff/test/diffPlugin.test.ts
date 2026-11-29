@@ -124,7 +124,7 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
     view.scrollToRow(target)
     const row = view.getState().mountedRows.find((row) => row.bufferRow === target)!
     expect(row.index).toBeGreaterThan(target)
-    const event = pointerEvent('mousedown', rowY(row.element) - queryScrollElement(host).scrollTop)
+    const event = pointerEvent('mousedown', rowY(row.element) - editor.getScrollPosition().top)
     queryScrollElement(host).dispatchEvent(event)
     expect(diffRowAtEvent(event)?.rowIndex).toBe(target)
   })

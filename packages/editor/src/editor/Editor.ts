@@ -112,11 +112,7 @@ import {
   type EditorDisplayProjectionSource,
 } from './view/displayProjectionRegistry'
 import { getHighlightRegistry, nextEditorHighlightPrefix, recordEditorMountTiming } from './runtime'
-import {
-  DOCUMENT_START_SCROLL_POSITION,
-  normalizeScrollOffset,
-  preservedScrollPosition,
-} from './view/scroll'
+import { DOCUMENT_START_SCROLL_POSITION, preservedScrollPosition } from './view/scroll'
 import {
   normalizeEditorDocumentMode,
   normalizeEditorSelectionSyncMode,
@@ -2031,7 +2027,7 @@ export class Editor {
   }
 
   /**
-   * Called when the editor's own scroll position changes, including after a programmatic move or
+   * Called when the editor's logical scroll position changes, including after a programmatic move or
    * clamp. View contributions receive the visible viewport when an outside ancestor scrolls.
    */
   onDidScroll(listener: (position: Required<EditorScrollPosition>) => void): EditorDisposable {
@@ -2060,15 +2056,9 @@ export class Editor {
     }
   }
 
+  /** Logical offsets of the editor's own scroll viewport. */
   getScrollPosition(): Required<EditorScrollPosition> {
-    if (this.view.isPageScrolled) return DOCUMENT_START_SCROLL_POSITION
-    const provisional = this.view.provisionalScrollPosition
-    if (provisional) return provisional
-    const viewState = this.view.getState()
-    return {
-      top: viewState.scrollTop,
-      left: viewState.scrollLeft,
-    }
+    return this.view.getScrollPosition()
   }
 
   setScrollPosition(scrollPosition: EditorScrollPosition): void {
@@ -2695,29 +2685,7 @@ export class Editor {
       this.pendingDocumentScroll = scrollPosition
       return
     }
-    const viewState = this.view.getState()
-    const scrollTop = normalizeScrollOffset(
-      scrollPosition.top,
-      viewState.scrollTop,
-      viewState.scrollHeight - viewState.viewportHeight,
-    )
-    const scrollLeft = normalizeScrollOffset(
-      scrollPosition.left,
-      viewState.scrollLeft,
-      viewState.scrollWidth - viewState.viewportWidth,
-    )
-    if (scrollTop === viewState.scrollTop && scrollLeft === viewState.scrollLeft) return
-
-    // Both axes first: the element's scrollTop setter is the virtualizer's, and on its own it would
-    // publish a position with the old scrollLeft to anything following the scroll.
-    this.view.setScrollMetrics(
-      scrollTop,
-      viewState.viewportHeight,
-      viewState.viewportWidth,
-      scrollLeft,
-    )
-    this.el.scrollTop = scrollTop
-    this.el.scrollLeft = scrollLeft
+    this.view.setScrollPosition(scrollPosition)
   }
 
   private currentSessionDocumentId(): string {

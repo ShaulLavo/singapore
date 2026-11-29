@@ -2,6 +2,7 @@ import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
 import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../../runtime/workScheduler'
 import { installNativeWheelScrollOwner } from './wheelScrollTarget'
 import { observePageViewport, readPageViewport, type PageViewportMetrics } from './pageViewport'
+import type { EditorScrollPosition } from '../../editor/types'
 import {
   createRowHeightIndex,
   rowHeightIndexRowAfterOffset,
@@ -178,11 +179,9 @@ export class FixedRowVirtualizer {
   #cachedRowHeight = DEFAULT_ROW_HEIGHT
   #cachedRowGap = DEFAULT_ROW_GAP
   #stableVirtualWindow: FixedRowVisibleRange | null = null
-  #logicalScrollProperties: LogicalScrollProperties | null = null
-  #provisionalScrollGeometry: {
-    readonly scrollTop: number
-    readonly scrollHeight: number
-  } | null = null
+  #observedNativeScrollTop = 0
+  #nativeScrollWrite: { readonly requested: number; readonly actual: number } | null = null
+  #provisionalNativeScrollTop: number | null = null
   #requestedScrollTop: number | null = null
 
   public constructor(options: FixedRowVirtualizerOptions) {
@@ -246,16 +245,12 @@ export class FixedRowVirtualizer {
     const onScroll = (): void => this.#scheduleScrollSync()
     const resizeObserver = createResizeObserver((entries) => this.#syncFromResizeEntries(entries))
     const wheelScrollOwner = installNativeWheelScrollOwner(element, {
-      readScrollTop: () =>
-        this.#logicalScrollProperties?.readNativeScrollTop() ?? element.scrollTop,
-      readScrollHeight: () =>
-        this.#logicalScrollProperties?.readNativeScrollHeight() ?? element.scrollHeight,
       lineHeight: () => this.options.rowHeight,
       isEnabled: () =>
         this.options.scrollMode !== 'content' &&
         this.#viewportMeasured &&
         this.options.enabled &&
-        !this.#provisionalScrollGeometry &&
+        this.#provisionalNativeScrollTop === null &&
         !this.#isHidden() &&
         !this.#nativeScrollNeedsRestore,
       canScrollVertically: () => this.options.scrollMode === 'virtualized',
@@ -303,6 +298,39 @@ export class FixedRowVirtualizer {
     this.#applyScrollMetrics(metrics)
   }
 
+  public get logicalScrollTop(): number {
+    return this.#snapshotScrollTop()
+  }
+
+  /** Apply both editor axes in one update. Omitted axes keep their logical offsets. */
+  public setLogicalScrollPosition({ top, left }: EditorScrollPosition): boolean {
+    if (this.options.scrollMode === 'content' || this.#provisionalNativeScrollTop !== null)
+      return false
+
+    const previousTop = this.scrollTop
+    const previousLeft = this.scrollLeft
+    const resize = this.#takePendingResizeMetrics()
+    this.#applyScrollMetrics(
+      {
+        scrollTop: top !== undefined && Number.isFinite(top) ? top : previousTop,
+        scrollLeft: left,
+        viewportHeight: resize?.viewportHeight ?? this.viewportHeight,
+        viewportWidth: resize?.viewportWidth ?? this.viewportWidth,
+        borderBoxHeight: resize?.borderBoxHeight ?? this.borderBoxHeight,
+        borderBoxWidth: resize?.borderBoxWidth ?? this.borderBoxWidth,
+      },
+      resize !== null,
+      left !== undefined,
+    )
+    if (top !== undefined && this.scrollTop === previousTop) this.#syncAttachedNativeScrollTop()
+    return this.scrollTop !== previousTop || this.scrollLeft !== previousLeft
+  }
+
+  /** Restore the browser offset if it changes during provisional paint. */
+  public restoreNativeScrollTop(): void {
+    this.#syncAttachedNativeScrollTop(true)
+  }
+
   public hasMeasuredViewport(): boolean {
     return this.#viewportMeasured
   }
@@ -322,7 +350,11 @@ export class FixedRowVirtualizer {
     return nativeScrollTopForLogical(position, geometry) + alignment
   }
 
-  #applyScrollMetrics(metrics: FixedRowScrollMetrics, viewportMeasured = true): void {
+  #applyScrollMetrics(
+    metrics: FixedRowScrollMetrics,
+    viewportMeasured = true,
+    writeScrollLeft = false,
+  ): void {
     const nextViewportMeasured = this.#viewportMeasured || viewportMeasured
     const measurementChanged = nextViewportMeasured !== this.#viewportMeasured
     const nextViewportHeight = Math.max(0, normalizeNumber(metrics.viewportHeight))
@@ -381,6 +413,9 @@ export class FixedRowVirtualizer {
     if (viewportBoxChanged && this.options.scrollMode === 'virtualized')
       this.#synchronizeNativeClip(false)
     this.#finishScrollMetrics(previousScrollTop, geometryChanged, restoreScrollPosition)
+    if ((writeScrollLeft || restoreScrollPosition) && this.attached && !this.#isHidden()) {
+      this.attached.element.scrollLeft = this.scrollLeft
+    }
     if (this.scrollTop !== previousScrollTop || this.scrollLeft !== previousScrollLeft) {
       this.#scrollHandler?.()
     }
@@ -395,7 +430,6 @@ export class FixedRowVirtualizer {
       this.#nativeScrollNeedsRestore = false
       this.#emitChange()
       this.#syncAttachedNativeScrollTop(true)
-      if (this.attached && !this.#isHidden()) this.attached.element.scrollLeft = this.scrollLeft
       return
     }
 
@@ -607,10 +641,8 @@ export class FixedRowVirtualizer {
     this.#stableVirtualWindow = null
   }
 
-  public setProvisionalScrollGeometry(
-    geometry: { readonly scrollTop: number; readonly scrollHeight: number } | null,
-  ): void {
-    this.#provisionalScrollGeometry = geometry
+  public setProvisionalNativeScrollTop(top: number | null): void {
+    this.#provisionalNativeScrollTop = top
     this.#syncAttachedNativeScrollTop(true)
   }
 
@@ -622,9 +654,10 @@ export class FixedRowVirtualizer {
     const viewportHeight = resizeMetrics?.viewportHeight ?? this.viewportHeight
     this.#applyScrollMetrics(
       {
-        scrollTop: this.#provisionalScrollGeometry
-          ? this.scrollTop
-          : this.#logicalScrollTopFromNativeElement(viewportHeight),
+        scrollTop:
+          this.#provisionalNativeScrollTop !== null
+            ? this.scrollTop
+            : this.#logicalScrollTopFromNativeElement(viewportHeight),
         scrollLeft: this.#scrollLeftFromElement(viewportHeight),
         borderBoxHeight: resizeMetrics?.borderBoxHeight ?? this.borderBoxHeight,
         borderBoxWidth: resizeMetrics?.borderBoxWidth ?? this.borderBoxWidth,
@@ -742,9 +775,18 @@ export class FixedRowVirtualizer {
       return this.scrollTop
     }
 
-    const nativeScrollTop =
-      this.#logicalScrollProperties?.readNativeScrollTop() ?? this.attached?.element.scrollTop ?? 0
-    return logicalScrollTopForNative(nativeScrollTop, this.#scrollGeometry(viewportHeight))
+    const nativeScrollTop = Math.max(0, this.attached?.element.scrollTop ?? 0)
+    this.#observedNativeScrollTop = nativeScrollTop
+    const geometry = this.#scrollGeometry(viewportHeight)
+    const write = this.#nativeScrollWrite
+    if (
+      write?.actual === nativeScrollTop &&
+      write.requested === nativeScrollTopForLogical(this.scrollTop, geometry)
+    )
+      return this.scrollTop
+
+    this.#nativeScrollWrite = null
+    return logicalScrollTopForNative(nativeScrollTop, geometry)
   }
 
   #scrollLeftFromElement(viewportHeight: number): number {
@@ -754,39 +796,28 @@ export class FixedRowVirtualizer {
     return this.attached?.element.scrollLeft ?? this.scrollLeft
   }
 
-  #setScrollTopFromElement(value: number): void {
-    if (this.#provisionalScrollGeometry) {
-      this.#syncAttachedNativeScrollTop(true)
-      return
-    }
-    if (this.#isAllRowsMode()) return
-
-    const resizeMetrics = this.#takePendingResizeMetrics()
-    const viewportHeight = resizeMetrics?.viewportHeight ?? this.viewportHeight
-    this.#applyScrollMetrics(
-      {
-        borderBoxHeight: resizeMetrics?.borderBoxHeight ?? this.borderBoxHeight,
-        borderBoxWidth: resizeMetrics?.borderBoxWidth ?? this.borderBoxWidth,
-        scrollLeft: this.scrollLeft,
-        scrollTop: value,
-        viewportHeight,
-        viewportWidth: resizeMetrics?.viewportWidth ?? this.viewportWidth,
-      },
-      resizeMetrics !== null,
-    )
-  }
-
-  #syncAttachedNativeScrollTop(force = false): void {
+  #syncAttachedNativeScrollTop(readCurrent = false): void {
     if (this.options.scrollMode !== 'virtualized' || this.#isHidden()) return
 
-    const properties = this.#logicalScrollProperties
-    if (!properties) return
+    const element = this.attached?.element
+    if (!element) return
+    const requested =
+      this.#provisionalNativeScrollTop ??
+      nativeScrollTopForLogical(this.scrollTop, this.#scrollGeometry())
+    if (readCurrent) this.#observedNativeScrollTop = element.scrollTop
+    const actual = this.#observedNativeScrollTop
+    if (requested === actual) return
+    const write = this.#nativeScrollWrite
+    if (write?.requested === requested && write.actual === actual) return
 
-    properties.writeNativeScrollTop(
-      this.#provisionalScrollGeometry?.scrollTop ??
-        nativeScrollTopForLogical(this.scrollTop, this.#scrollGeometry()),
-      force,
-    )
+    element.scrollTop = requested
+    this.#observedNativeScrollTop = element.scrollTop
+    // Keep the logical request when the browser rounds it. A write clamped to an old extent
+    // must remain retryable once the spacer is laid out.
+    this.#nativeScrollWrite =
+      Math.abs(this.#observedNativeScrollTop - requested) <= 1
+        ? { requested, actual: this.#observedNativeScrollTop }
+        : null
   }
 
   #syncAttachedScrollMode(): void {
@@ -860,12 +891,6 @@ export class FixedRowVirtualizer {
   #enableAttachedScrollElement(attached: AttachedScrollElement): void {
     if (attached.scrollListenerAttached) return
 
-    this.#logicalScrollProperties = installLogicalScrollProperties(attached.element, {
-      getScrollHeight: () =>
-        this.#provisionalScrollGeometry?.scrollHeight ?? this.#scrollGeometry().scrollHeight,
-      getScrollTop: () => this.#provisionalScrollGeometry?.scrollTop ?? this.scrollTop,
-      setScrollTop: (value) => this.#setScrollTopFromElement(value),
-    })
     attached.element.addEventListener('scroll', attached.onScroll, { passive: true })
     attached.scrollListenerAttached = true
   }
@@ -876,8 +901,8 @@ export class FixedRowVirtualizer {
       attached.scrollListenerAttached = false
     }
 
-    this.#logicalScrollProperties?.restore()
-    this.#logicalScrollProperties = null
+    this.#observedNativeScrollTop = 0
+    this.#nativeScrollWrite = null
     this.#cancelScheduledScrollSync()
   }
 
@@ -1496,147 +1521,4 @@ function resizeObserverBox(
 function createResizeObserver(callback: ResizeObserverCallback): ResizeObserver | null {
   if (typeof ResizeObserver === 'undefined') return null
   return new ResizeObserver(callback)
-}
-
-type LogicalScrollProperties = {
-  restore(): void
-  readNativeScrollTop(): number
-  readNativeScrollHeight(): number
-  writeNativeScrollTop(value: number, force?: boolean): void
-}
-
-type LogicalScrollPropertyHandlers = {
-  getScrollHeight(): number
-  getScrollTop(): number
-  setScrollTop(value: number): void
-}
-
-function installLogicalScrollProperties(
-  element: HTMLElement,
-  handlers: LogicalScrollPropertyHandlers,
-): LogicalScrollProperties {
-  const originalScrollTop = Object.getOwnPropertyDescriptor(element, 'scrollTop')
-  const originalScrollHeight = Object.getOwnPropertyDescriptor(element, 'scrollHeight')
-  const nativeScrollTop = createNativeScrollTopAccess(element)
-  const nativeScrollHeight = findPropertyDescriptor(element, 'scrollHeight')
-  const scrollTopGet = (): number => handlers.getScrollTop()
-  const scrollTopSet = (value: number): void => handlers.setScrollTop(value)
-  const scrollHeightGet = (): number => handlers.getScrollHeight()
-
-  tryDefineProperty(element, 'scrollTop', {
-    configurable: true,
-    get: scrollTopGet,
-    set: scrollTopSet,
-  })
-  tryDefineProperty(element, 'scrollHeight', {
-    configurable: true,
-    get: scrollHeightGet,
-  })
-
-  return {
-    readNativeScrollTop: nativeScrollTop.read,
-    readNativeScrollHeight: () =>
-      (nativeScrollHeight?.get?.call(element) ?? nativeScrollHeight?.value ?? 0) as number,
-    writeNativeScrollTop: nativeScrollTop.write,
-    restore: () => {
-      restoreInstalledProperty(element, 'scrollTop', originalScrollTop, scrollTopGet, scrollTopSet)
-      restoreInstalledProperty(element, 'scrollHeight', originalScrollHeight, scrollHeightGet)
-    },
-  }
-}
-
-function createNativeScrollTopAccess(element: HTMLElement): {
-  readonly read: () => number
-  readonly write: (value: number, force?: boolean) => void
-} {
-  const descriptor = findPropertyDescriptor(element, 'scrollTop')
-  let lastKnownValue = 0
-
-  return {
-    read: () => {
-      lastKnownValue = normalizeNativeScrollTop(
-        readNativeScrollTop(element, descriptor, lastKnownValue),
-      )
-      return lastKnownValue
-    },
-    write: (value, force = false) => {
-      const nextValue = normalizeNativeScrollTop(value)
-      if (!force && nextValue === lastKnownValue) return
-
-      writeNativeScrollTop(element, descriptor, nextValue)
-      // The browser clamps the write to the scrollable range that exists right
-      // now. Caching the request rather than the result strands a restored
-      // offset at 0 forever: the spacer grows a frame later, and every retry
-      // short-circuits because the cache already claims the write landed.
-      lastKnownValue = normalizeNativeScrollTop(readNativeScrollTop(element, descriptor, nextValue))
-    },
-  }
-}
-
-function normalizeNativeScrollTop(value: number): number {
-  return Math.max(0, normalizeNumber(value))
-}
-
-function readNativeScrollTop(
-  element: HTMLElement,
-  descriptor: PropertyDescriptor | undefined,
-  fallback: number,
-): number {
-  if (descriptor?.get) return descriptor.get.call(element) as number
-  return fallback
-}
-
-function writeNativeScrollTop(
-  element: HTMLElement,
-  descriptor: PropertyDescriptor | undefined,
-  value: number,
-): void {
-  if (descriptor?.set) {
-    descriptor.set.call(element, value)
-    return
-  }
-}
-
-function findPropertyDescriptor(
-  element: HTMLElement,
-  property: 'scrollTop' | 'scrollHeight',
-): PropertyDescriptor | undefined {
-  let current: unknown = element
-  while (current) {
-    const descriptor = Object.getOwnPropertyDescriptor(current, property)
-    if (descriptor) return descriptor
-    current = Object.getPrototypeOf(current)
-  }
-
-  return undefined
-}
-
-function tryDefineProperty(
-  element: HTMLElement,
-  property: 'scrollTop' | 'scrollHeight',
-  descriptor: PropertyDescriptor,
-): void {
-  try {
-    Object.defineProperty(element, property, descriptor)
-  } catch {
-    return
-  }
-}
-
-function restoreInstalledProperty(
-  element: HTMLElement,
-  property: 'scrollTop' | 'scrollHeight',
-  original: PropertyDescriptor | undefined,
-  installedGet: (() => number) | undefined,
-  installedSet?: (value: number) => void,
-): void {
-  const current = Object.getOwnPropertyDescriptor(element, property)
-  if (!current || current.get !== installedGet || current.set !== installedSet) return
-
-  if (original) {
-    Object.defineProperty(element, property, original)
-    return
-  }
-
-  Reflect.deleteProperty(element, property)
 }

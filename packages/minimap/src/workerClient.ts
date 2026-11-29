@@ -605,8 +605,6 @@ export class MinimapWorkerClient {
         : Math.max(0, this.host.colorScope.clientWidth - this.reservedLane())
     const clientHeight = positiveOrFallback(snapshotViewport.clientHeight, fallbackClientHeight)
     const clientWidth = positiveOrFallback(snapshotViewport.clientWidth, fallbackClientWidth)
-    const fallbackScrollHeight =
-      snapshotViewport.scrollHeight > 0 ? 0 : this.host.colorScope.scrollHeight
     const fallbackScrollWidth =
       snapshotViewport.scrollWidth > 0 ? 0 : this.host.colorScope.scrollWidth
 
@@ -615,7 +613,7 @@ export class MinimapWorkerClient {
       scrollTop: snapshotViewport.scrollTop,
       scrollRow: snapshotViewport.scrollRow,
       scrollLeft: snapshotViewport.scrollLeft,
-      scrollHeight: Math.max(snapshotViewport.scrollHeight, fallbackScrollHeight, clientHeight),
+      scrollHeight: Math.max(snapshotViewport.scrollHeight, snapshot.totalHeight, clientHeight),
       scrollWidth: Math.max(snapshotViewport.scrollWidth, fallbackScrollWidth, clientWidth),
       clientHeight,
       clientWidth,

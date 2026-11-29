@@ -3731,7 +3731,7 @@ describe('Editor', () => {
         editor.setText(text)
         editor.setSelection(offset, offset, { reveal: false })
         editor.focus()
-        root.scrollTop = 30
+        editor.setScrollPosition({ top: 30 })
 
         editorInput().dispatchEvent(createPasteEvent('!'))
 
