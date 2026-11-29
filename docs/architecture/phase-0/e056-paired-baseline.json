@@ -780,5 +780,395 @@
         "sha256": "d0a8fbd09ba37403df918f24510d3ce33291c561d2937c93746d3a1c5e6d3785"
       }
     }
+  },
+  "scopeCompatReplay": {
+    "directory": "/work/reports/singapore-e056-qualified-ucE6uu",
+    "singapore": {
+      "commit": "90d511640097a723de8f4dc630d1f12702d69471",
+      "dirtyDiffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lockHash": "16d5aaf5895ca3e6690daafd661344404758ae3bf08d8214ed016dc7c049680e",
+      "status": "clean"
+    },
+    "build": {
+      "command": "bun run build --force",
+      "completedTasks": 27,
+      "cacheHits": 0,
+      "log": {
+        "artifact": "producer-build.log",
+        "sha256": "7acf20ff80ffddacc2f37d181ec1cde706cb478c9d4d793de012fe6ef75369fe"
+      }
+    },
+    "product": {
+      "capsule": "/work/reports/singapore-e056-qualified-ucE6uu/capsule/packages",
+      "sourceHash": "7c2ab485be354f37c23fd07b072218d34f32f6b2dfe4525bc2737f81ab1bd99e",
+      "buildHash": "675edf504c5918e632f4e4e970557e3af76b5be83fd90b0aad26665c8c2c6cd2",
+      "externalHash": "434e94be7407760771ab6e15c9df9862e35d19863705c7ec1a277b77f203bfb5",
+      "packages": 24,
+      "externalRoots": 153,
+      "unresolvedExternalRoots": [],
+      "manifest": {
+        "artifact": "capsule/packages/package-set.json",
+        "sha256": "b085fee259ce9d10419acf680f3e23af41f094604c466a94e6f7162ca6d71466"
+      },
+      "freezeReceipt": {
+        "artifact": "capsule-verification.json",
+        "sha256": "3153ee35184f9f2f689a9d957008b2516e9bfbab9dcba5a6dd0d0e7cee85958e"
+      },
+      "relocation": {
+        "symlinks": 1540,
+        "escapedSymlinks": 0,
+        "brokenSymlinks": 0,
+        "peerInclusiveExternalHash": "d6ab78f1142b5e87b787b7bf23ef9e60e86525a7548e6416a00553ce4c645c5d",
+        "peerInclusiveExternalRoots": 196,
+        "proof": {
+          "artifact": "capsule-relocation.json",
+          "sha256": "74d4ee6b97e5c40d93021625887675843f80581756b6aabfccd8bec664db389c"
+        }
+      }
+    },
+    "scopeCompat": {
+      "artifact": "97d49257852882f8c800678c2b53131d7888d3be",
+      "source": "c43a833166b6bfe7acda1d57de006f3ba244ebf9",
+      "artifactTree": "98bf73e31b163eae63982c9b60635b63d5672b47",
+      "artifactBlobs": 48,
+      "wasmInputs": 36,
+      "sessionSha256": "4b73ace7baf87be6504f727ef63c4452a4934c920697b23173c75ecaf1766f69",
+      "wasmSha256": "94efc88752468b1f5246c449b10f05c61dd6e10b05d5c471f3f37d1350b407c8",
+      "workerScopeChunk": "scopeCompat-D4GUdigd.js",
+      "workerScopeChunkSha256": "394f0c15b9e7e3aea4d884fa08f4d5bed74579ff8b1877fe81603f249ef4ce92",
+      "verification": {
+        "artifact": "scope-compat-provenance.json",
+        "sha256": "8cc3e247658ff7d6d0eaa2a69fe775f62d4805ec17fb67e819db9d69116f6323"
+      }
+    },
+    "execution": {
+      "runtime": "v26.12.1",
+      "browser": {
+        "engine": "chromium",
+        "version": "156.0.8078.4",
+        "headless": true
+      },
+      "hardware": {
+        "cpu": "Intel(R) Core(TM) i7-14700K",
+        "logicalCpus": 28,
+        "memoryBytes": 33368604672,
+        "architecture": "x64",
+        "platform": "linux",
+        "release": "7.2.11-arch1-1"
+      },
+      "instrumentHash": "49a407bda6cf362466b96e135fe98b99c01c70211c3ba5a23d9959180ce8a579",
+      "measurementHash": "aa7c1a39fd901157a53948ac65aea171c06127211f94954f7e52ddd519aae8fd",
+      "validationHash": "891ccda99443a9e28ec674e0f1f0c4d3c117017a2f69e6736d33c977765b8efe",
+      "instrumentExternal": "b634262ba03ad213d1f987bd4eeea486ccaf0528393cda045be2a39b5a24bfe2",
+      "bun": "1.4.4",
+      "playwright": "1.64.1",
+      "heavyRunnerCommit": "001a521b49e46abb5d2254280c47583c7be484c8"
+    },
+    "composition": {
+      "colorScheme": "light",
+      "workbenchColorTheme": "system",
+      "plugin": "platform.syntax",
+      "format": "vscode",
+      "theme": "light-plus",
+      "themePackage": "@shikijs/themes@4.4.3",
+      "paletteProvenance": {
+        "artifact": "palette-provenance.txt",
+        "sha256": "8d7ee0e12ca6a6094f8c03faee7f87be22febfa4c5e3445671691d136f0c2360"
+      },
+      "themeModuleSha256": "0265d40427c4e3dc36611bcc722a0777703b5f0612318b84b0e86f8e615d0041",
+      "maxTokenizationLineLength": 20000,
+      "fregatInstalledTheme": {
+        "artifact": "fregat/fregat-theme.sha256",
+        "sha256": "e2006f80d514ecdf3d4b8457d132241265448e75179f3c6504f58208f87f5010"
+      },
+      "strictWorkerSourceReceipts": true
+    },
+    "frozenBudgetSha256": "1c88378fa615c1d3890cb3f2224ddb0f7a255b358aeedcaadc4761904b0c7a30",
+    "native": {
+      "artifact": "native/paired.json.gz",
+      "sha256": "ca28e504572040cf6d96b6427e9f3dfc004fe6b5b4b9c713627f8b735bc13bae",
+      "rawCapture": {
+        "artifact": "native/paired.json.gz.native.0input-0frame.raw.json.gz",
+        "sha256": "8db45abe474ce80c056890d0c948072b88518996f435ae1d02ba2128dbefceae"
+      },
+      "log": {
+        "artifact": "native/run.log",
+        "sha256": "78d86686946955e52bf7d903267aedcd6b637163f6b94ec51c3852903fab12b4"
+      },
+      "passed": true,
+      "wallSeconds": 555.372237685,
+      "measuredWallSeconds": 62.45448092800006,
+      "measuredPairs": 76,
+      "startupReceiptsPerSide": 6,
+      "blocking": {
+        "count": 108,
+        "passed": 108,
+        "rejected": []
+      },
+      "advisoryExceedances": [
+        {
+          "key": "ordinary/single/typing/burstToPaintUpperBound",
+          "differenceMs": 2.0500000715255737,
+          "budgetMs": 0.6000000089406967,
+          "interval": {
+            "confidence": 0.95,
+            "lowMs": 0.8999998569488525,
+            "highMs": 3.200000286102295,
+            "draws": 10000
+          }
+        },
+        {
+          "key": "long-line/multiple/composition-update/burstToPaintUpperBound",
+          "differenceMs": 8.149999976158142,
+          "budgetMs": 0.8999999910593033,
+          "interval": {
+            "confidence": 0.95,
+            "lowMs": 0.20000004768371582,
+            "highMs": 16.09999990463257,
+            "draws": 10000
+          }
+        }
+      ],
+      "escapedModules": [],
+      "cleanup": {
+        "baseline": {
+          "trackedObjects": 15,
+          "retainedObjects": 0,
+          "hosts": 0,
+          "pendingFrames": 0,
+          "active": false,
+          "liveWorkers": 0,
+          "beforeListeners": 28,
+          "afterListeners": 26,
+          "scope": "configuration",
+          "ownerIdentity": "3456a1b9-8ace-4285-9806-45c2852af9a4",
+          "contextClosed": true
+        },
+        "candidate": {
+          "trackedObjects": 15,
+          "retainedObjects": 0,
+          "hosts": 0,
+          "pendingFrames": 0,
+          "active": false,
+          "liveWorkers": 0,
+          "beforeListeners": 28,
+          "afterListeners": 26,
+          "scope": "configuration",
+          "ownerIdentity": "cc707208-d6f3-4f79-95b9-9ef45e2fa8d5",
+          "contextClosed": true
+        }
+      }
+    },
+    "platform": {
+      "artifact": "platform/paired.json.gz",
+      "sha256": "659efa3fc0ce9a7412c8d007c9c35572031a7413cab72f0909ab85f4e304d02b",
+      "rawCapture": {
+        "artifact": "platform/paired.json.gz.platform.0input-0frame.raw.json.gz",
+        "sha256": "e1603ed929872ad6477d79ea862832d29eb78a2d69f15a3dfdfe3708d5032956"
+      },
+      "log": {
+        "artifact": "platform/run.log",
+        "sha256": "01772b24941fa50824eb92eb7d9d8c2eed4332b3e0cf075847a3beeae540c1a0"
+      },
+      "passed": true,
+      "wallSeconds": 268.273145801,
+      "measuredWallSeconds": 250.272283775,
+      "measuredPairs": 78,
+      "startupReceiptsPerSide": 6,
+      "blocking": {
+        "count": 108,
+        "passed": 108,
+        "rejected": []
+      },
+      "advisoryExceedances": [
+        {
+          "key": "ordinary/single/composition-commit/burstToPaintUpperBound",
+          "differenceMs": 8.200000166893005,
+          "budgetMs": 1.5,
+          "interval": {
+            "confidence": 0.95,
+            "lowMs": 0.6000001430511475,
+            "highMs": 15.800000190734863,
+            "draws": 10000
+          }
+        },
+        {
+          "key": "short-lines/multiple/repeat/burstToPaintUpperBound",
+          "differenceMs": 2.5500000715255737,
+          "budgetMs": 1.5,
+          "interval": {
+            "confidence": 0.95,
+            "lowMs": 0.2999999523162842,
+            "highMs": 4.800000190734863,
+            "draws": 10000
+          }
+        }
+      ],
+      "escapedModules": [],
+      "cleanup": {
+        "baseline": {
+          "trackedObjects": 15,
+          "retainedObjects": 0,
+          "hosts": 0,
+          "pendingFrames": 0,
+          "active": false,
+          "liveWorkers": 0,
+          "beforeListeners": 27,
+          "afterListeners": 27,
+          "scope": "configuration",
+          "ownerIdentity": "3be066d4-a432-47b1-9748-40ba0dd86bb3",
+          "contextClosed": true
+        },
+        "candidate": {
+          "trackedObjects": 15,
+          "retainedObjects": 0,
+          "hosts": 0,
+          "pendingFrames": 0,
+          "active": false,
+          "liveWorkers": 0,
+          "beforeListeners": 27,
+          "afterListeners": 27,
+          "scope": "configuration",
+          "ownerIdentity": "cffc7ffc-d4f0-4b81-ad38-4ae4096adc56",
+          "contextClosed": true
+        }
+      },
+      "sourceReceipts": {
+        "baseline": {
+          "observations": 158,
+          "bootstrapOpenedAtRevision": 0,
+          "bootstrapSettledAtRevision": 24,
+          "bootstrapStructuralVersion": 2,
+          "bootstrapSharedTheme": "light-plus",
+          "bootstrapMinimapRenderedCurrentSource": true,
+          "scopeWasm": {
+            "file": "assets/scope-compat-CIPjndeI-CIPjndeI.wasm",
+            "sha256": "94efc88752468b1f5246c449b10f05c61dd6e10b05d5c471f3f37d1350b407c8",
+            "source": "/work/reports/singapore-e056-qualified-ucE6uu/capsule/packages/tree-sitter/dist/assets/scope-compat-CIPjndeI.wasm"
+          }
+        },
+        "candidate": {
+          "observations": 158,
+          "bootstrapOpenedAtRevision": 0,
+          "bootstrapSettledAtRevision": 24,
+          "bootstrapStructuralVersion": 2,
+          "bootstrapSharedTheme": "light-plus",
+          "bootstrapMinimapRenderedCurrentSource": true,
+          "scopeWasm": {
+            "file": "assets/scope-compat-CIPjndeI-CIPjndeI.wasm",
+            "sha256": "94efc88752468b1f5246c449b10f05c61dd6e10b05d5c471f3f37d1350b407c8",
+            "source": "/work/reports/singapore-e056-qualified-ucE6uu/capsule/packages/tree-sitter/dist/assets/scope-compat-CIPjndeI.wasm"
+          }
+        }
+      }
+    },
+    "controls": {
+      "input20ms": {
+        "artifact": "native/sensitivity-input.json.gz",
+        "sha256": "8be9f94c1545650ba1f0dcca41fa6dee69805c524b3b57cf2a374eadaf8feef1",
+        "targeted": 72,
+        "rejected": 72
+      },
+      "frame20ms": {
+        "artifact": "native/sensitivity-frame.json.gz",
+        "sha256": "a3efde4c5ba3353fcc1888f37d625376354c101abdd4b1cd529045982b9a4812",
+        "targeted": 36,
+        "rejected": 36
+      },
+      "frameFloor": {
+        "key": "ordinary/multiple/repeat/inputToFrame",
+        "delayMs": 25,
+        "artifact": "native/sensitivity-frame-25ms.json.gz",
+        "sha256": "547732da93aa3a1acc48d253a6953aba11619167491a78a8965a21a6e063b345",
+        "targeted": 1,
+        "rejected": 1
+      },
+      "cache": {
+        "artifact": "sensitivity/aa7c1a39fd901157a53948ac65aea171c06127211f94954f7e52ddd519aae8fd.json.gz",
+        "sha256": "791fadafae6f1239b6cc66bf6535f649dc699ef4ea5c85e23ba67d9688eb31c0"
+      }
+    },
+    "browserVerification": {
+      "artifact": "browser-verification.json",
+      "sha256": "e7c6dba49251e68383a6329933ceb5eabcdbe50e597f7c52f3b98551a2952a05"
+    },
+    "runnerReceipts": {
+      "artifact": "runner-receipts.json",
+      "sha256": "d74e798fc29d3b1e59683393dfbf57c7b568af7a302a557b36f2478b513e96e1"
+    },
+    "cleanup": {
+      "artifact": "cleanup-and-preservation.log",
+      "sha256": "6e67792783b4ee1358e76f0902bbe142d6027450aa0f9c7ae5cb591d6a3954fa"
+    },
+    "fregat": {
+      "commit": "f7eaf295c4b34955d8fd108764ee927bec951b7d",
+      "lockHash": "36f05e735e8057ce11fed29810ab68fd0d85bc812b8e6b250ddf7d4de2edbe7e",
+      "linkedConsumer": {
+        "loadedCore": "node_modules/.singapore-e056/packages/editor/dist/public/document.js",
+        "packages": 24,
+        "hotkeys": "0.0.5",
+        "react": "19.3.1",
+        "reactDom": "19.3.1"
+      },
+      "linkedConsumerProof": {
+        "artifact": "fregat/fregat-link.json",
+        "sha256": "b82dfd4f59839f3ba681c5ee8e826697e715998c824f8f1004464c5e86510ecc"
+      },
+      "suites": [
+        {
+          "suite": "web node and DOM",
+          "files": 7,
+          "passed": 105,
+          "proof": {
+            "artifact": "fregat/fregat-web.log",
+            "sha256": "a82250f0df220fea72269f80318675ea9cd0a67248dd1f1f3c3f6c2d7858d178"
+          }
+        },
+        {
+          "suite": "server WorkspaceEdit",
+          "files": 1,
+          "passed": 60,
+          "proof": {
+            "artifact": "fregat/fregat-server.log",
+            "sha256": "27110fb761a84caac625a41b41c12e629bbd340c6e76ece843b8541aa1932664"
+          }
+        },
+        {
+          "suite": "Chromium",
+          "files": 4,
+          "passed": 22,
+          "proof": {
+            "artifact": "fregat/fregat-browser.log",
+            "sha256": "70c7faa9e355aabcc2f512c840f878e9d286ce117c008e9f7b833fb8a56e228e"
+          }
+        }
+      ]
+    },
+    "replay": {
+      "browser": {
+        "artifact": "replay-browser.sh",
+        "sha256": "0b67a14f73f6dd6cd775a537a21f14a81701838f9f1f7d7f7db8df3360088fcf"
+      },
+      "fregat": {
+        "artifact": "replay-fregat.sh",
+        "sha256": "b193d8d69d0f55cee3decb298e29a29ebadb081a449be5e27fd5631dcdc002bb"
+      },
+      "freeze": {
+        "artifact": "freeze-capsule.sh",
+        "sha256": "db8983b3e109c7fc864abb6984f3b68c6ba19fbf28d89340275e2f5e16de70eb"
+      },
+      "verifyCapsule": {
+        "artifact": "verify-capsule.sh",
+        "sha256": "67a777a225646cdeb0abd7affb2a1b11b76b1dfd7a4a9a2b1b88487643fcb172"
+      },
+      "verifyScopeCompat": {
+        "artifact": "verify-scope-compat.sh",
+        "sha256": "5d8ddcf3a163e1131b32719686b24012778c5e6cb0218a36d218cd44ef6b6354"
+      },
+      "verifyBrowserResults": {
+        "artifact": "verify-browser-results.sh",
+        "sha256": "728394709334ffb9b44fe0bc08ea658e5bdad3c61c3543af78354bf2b313562f"
+      }
+    }
   }
 }
