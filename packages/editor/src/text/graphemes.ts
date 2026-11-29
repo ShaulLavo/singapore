@@ -33,9 +33,9 @@ const ZERO_WIDTH_JOINER = 0x200d
 const ENCLOSING_KEYCAP = 0x20e3
 const SKIN_TONE_FIRST = 0x1f3fb
 const SKIN_TONE_LAST = 0x1f3ff
-const REGIONAL_INDICATOR_FIRST = 0x1f1e6
-const REGIONAL_INDICATOR_LAST = 0x1f1ff
-const INDIC_LINKER_PREFIX = '\u0915\u094d'
+// These prefixes supply the three kinds of history that can change a break
+// inside a window under UAX #29: RI parity, emoji ZWJ, and Indic conjuncts.
+const GRAPHEME_CONTEXTS = ['\u{1f1e6}', '\u{1f469}', '\u0915\u094d'] as const
 
 const BOUNDARY_WINDOW = 8
 export const MAX_BOUNDARY_WINDOW = 4096
@@ -107,61 +107,59 @@ function segmentationPrefixAt(text: GraphemeText, offset: number) {
 
 function readSegmentationPrefix(text: Pick<GraphemeText, 'slice'>, end: number): string {
   for (let window = BOUNDARY_WINDOW; ; window *= 2) {
-    const start = Math.max(0, end - window)
-    const prefix = text.slice(start, end)
+    let start = Math.max(0, end - window)
+    let prefix = text.slice(start, end)
+    if (start === 0) return prefix
+    const first = prefix.charCodeAt(0)
+    if (first >= 0xdc00 && first <= 0xdfff) {
+      start--
+      prefix = text.slice(start, end)
+    }
     const restart = segmentationRestart(prefix)
     if (restart > 0) return prefix.slice(restart)
-    if (start === 0) return prefix
   }
 }
 
 function segmentationRestart(text: string): number {
-  let end = text.length
-  let right = previousCodePointBoundary(text, end)
-  while (right > 0) {
-    const left = previousCodePointBoundary(text, right)
-    if (canRestartBetween(text, left, right, end)) return right
-    end = right
-    right = left
+  const right = previousCodePointBoundary(text, text.length)
+  if (right <= 0) return 0
+  const left = text.charCodeAt(previousCodePointBoundary(text, right))
+  if (left === 0x0a || (isSoloCodeUnit(left) && isSoloCodeUnit(text.charCodeAt(right))))
+    return right
+
+  const flagRestart = regionalIndicatorRestart(text)
+  if (flagRestart !== undefined) return flagRestart
+
+  const candidates = segmentStarts(text, '')
+  for (const context of GRAPHEME_CONTEXTS) {
+    if (candidates.size === 0) return 0
+    const boundaries = segmentStarts(text, context)
+    for (const offset of candidates) {
+      if (!boundaries.has(offset)) candidates.delete(offset)
+    }
   }
-  return 0
+  return candidates.values().next().value ?? 0
 }
 
-function canRestartBetween(text: string, left: number, right: number, end: number): boolean {
-  const code = text.charCodeAt(left)
-  if (code === 0x0a) return true
-  if (isSoloCodeUnit(code) && isSoloCodeUnit(text.charCodeAt(right))) return true
-
-  if (isSplitSurrogate(text, left, right) || isSplitSurrogate(text, right, end)) return false
-  if (code === ZERO_WIDTH_JOINER || isRegionalIndicatorPair(text, left, right)) return false
-
-  const pair = text.slice(left, end)
-  const boundary = right - left
-  if (!hasBoundary(pair, boundary)) return false
-
-  // The other context-sensitive UAX #29 rule is GB9c. A consonant and linker
-  // supply its left context, so the pair cannot restart if that context joins it.
-  return hasBoundary(INDIC_LINKER_PREFIX + pair, INDIC_LINKER_PREFIX.length + boundary)
+function regionalIndicatorRestart(text: string): number | undefined {
+  let start = text.length
+  while (start >= 2) {
+    const codePoint = text.codePointAt(start - 2) ?? 0
+    if (codePoint < 0x1f1e6 || codePoint > 0x1f1ff) break
+    start -= 2
+  }
+  if (start === 0) return 0
+  return text.length - start > 4 ? start + 4 : undefined
 }
 
-function isSplitSurrogate(text: string, start: number, end: number): boolean {
-  const code = text.charCodeAt(start)
-  return end - start === 1 && code >= 0xd800 && code <= 0xdfff
-}
-
-function isRegionalIndicatorPair(text: string, left: number, right: number): boolean {
-  const first = text.codePointAt(left) ?? 0
-  const second = text.codePointAt(right) ?? 0
-  return (
-    first >= REGIONAL_INDICATOR_FIRST &&
-    first <= REGIONAL_INDICATOR_LAST &&
-    second >= REGIONAL_INDICATOR_FIRST &&
-    second <= REGIONAL_INDICATOR_LAST
-  )
-}
-
-function hasBoundary(text: string, offset: number): boolean {
-  return firstSegmentEndAfter(text, offset - 1) === offset
+function segmentStarts(text: string, context: string): Set<number> {
+  const input = context + text
+  const segments = segmenter()?.segment(input) ?? fallbackTextSegments(input)
+  const starts = new Set<number>()
+  for (const { index } of segments) {
+    if (index > context.length) starts.add(index - context.length)
+  }
+  return starts
 }
 
 function alignSegmentationEnd(text: GraphemeText, end: number): number {
