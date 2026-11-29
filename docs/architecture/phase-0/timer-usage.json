@@ -364,6 +364,14 @@
     },
     {
       "api": "setTimeout",
+      "file": "packages/find/src/findRegexWorker.ts",
+      "id": "packages/find/src/findRegexWorker.ts:setTimeout:7eb8a7c8b9",
+      "justification": "The editor thread must terminate a worker that is blocked inside RegExp.exec. Completion and cancellation both clear this deadline.",
+      "line": 48,
+      "snippet": "const timeout = setTimeout(() => finish({ type: 'timeout' }), FIND_REGEX_DEADLINE_MS)"
+    },
+    {
+      "api": "setTimeout",
       "file": "packages/lsp-plugin/src/codeActions.ts",
       "id": "packages/lsp-plugin/src/codeActions.ts:setTimeout:add08e7112",
       "justification": "Debounces a question to the language server against the caret and the diagnostics, not against rendering, and `clear()` withdraws it on every further change — so a fix is never computed against text the reader has already moved past.",

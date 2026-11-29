@@ -572,15 +572,17 @@ export type EditorPasteTarget = {
  * either nothing at all or as something that reads wrong where it lands.
  */
 export type EditorPasteContext = {
-  /** The transfer itself, for a type nothing named here carries. */
-  readonly dataTransfer: DataTransfer
+  /** Read a MIME representation from a clipboard event or an asynchronous clipboard read. */
+  readonly dataTransfer: Pick<DataTransfer, 'getData' | 'types'> & {
+    readonly files: ArrayLike<File>
+  }
   /** Types the transfer reports; `'Files'` is the one a browser uses for the files below. */
   readonly types: readonly string[]
   readonly files: readonly File[]
   /** `text/plain` with its line endings already flattened — what the default path would insert. */
   readonly text: string
   readonly languageId: EditorSyntaxLanguageId | null
-  /** The payload was copied out of an editor in this process, so a move within one is visible. */
+  /** The payload carries valid metadata for an editor copy. */
   readonly internal: boolean
   /** A drop lands at the pointer: its one target is the caret the drop placed there. */
   readonly source: 'paste' | 'drop'

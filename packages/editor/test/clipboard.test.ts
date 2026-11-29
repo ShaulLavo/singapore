@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '../src/editor'
+import { clipboardHtml } from '../src/editor/editing/clipboardMetadata'
 import { createDocumentSession } from '../src/public/document'
 import { setHighlightRegistry } from '../src/public/testing'
 import { resolveSelection } from '../src/text/selections'
@@ -173,6 +174,30 @@ describe('clipboard', () => {
       expect(clipboard.html()).toBe('')
       expect(clipboard.text()).toBe(text)
     })
+
+    it('leaves oversized whole-line copies on the plain and custom clipboard formats', () => {
+      const clipboard = createClipboard()
+      const text = '漢'.repeat(100_000)
+      editor.setText(text)
+      editor.setSelection(0)
+
+      clipboard.copy()
+
+      expect(clipboard.html()).toBe('')
+      expect(clipboard.text()).toBe(`${text}\n`)
+      editor.setText('abc')
+      editor.setSelection(1)
+      clipboard.paste()
+      expect(editor.materializeFullText()).toBe(`${text}\nabc`)
+    })
+
+    it('counts metadata and UTF-8 markup together against the HTML cap', () => {
+      const richBody = `<div>${'漢'.repeat(349_500)}</div>`
+      const text = 'abc'
+      expect(
+        clipboardHtml(text, { perSelection: [text], pasteOnNewLine: false }, richBody),
+      ).toBeNull()
+    })
   })
 
   describe('paste', () => {
@@ -198,7 +223,7 @@ describe('clipboard', () => {
       expect(selectionHeads(session)).toEqual([17, 21, 27])
     })
 
-    it('recognizes its own payload when the clipboard keeps only the text', () => {
+    it('pastes all the plain text at each cursor when metadata was dropped', () => {
       const clipboard = createClipboard()
       const session = createDocumentSession('one two three\nA B C')
       session.setSelections([
@@ -217,7 +242,9 @@ describe('clipboard', () => {
 
       clipboard.paste()
 
-      expect(editor.materializeFullText()).toBe('one two three\none two three')
+      expect(editor.materializeFullText()).toBe(
+        'one two three\none\ntwo\nthree one\ntwo\nthree one\ntwo\nthree',
+      )
     })
 
     it('recognizes a payload this process has since copied over', () => {
@@ -246,12 +273,17 @@ describe('clipboard', () => {
       expect(editor.materializeFullText()).toBe('one two three\none two three')
     })
 
-    it('ignores a payload another application left under the same type', () => {
+    it.each([
+      { perSelection: [1, 2, 3], pasteOnNewLine: false },
+      { perSelection: ['a', 'b', 'c'], pasteOnNewLine: false },
+      { perSelection: ['p\nq\n', 'r'], pasteOnNewLine: true },
+    ])('ignores invalid or mismatched metadata %j', (metadata) => {
       const clipboard = createClipboard()
       clipboard.write('text/plain', 'p\nq\nr')
-      // Nothing stops another application from claiming the type, and what it writes there is its
-      // own shape, so a payload that is not a list of fragments is not one.
-      clipboard.write('application/x-editor-clipboard', JSON.stringify({ perSelection: [1, 2, 3] }))
+      clipboard.write(
+        'text/html',
+        `<div data-singapore-clipboard-v1="${encodeURIComponent(JSON.stringify(metadata))}">p\nq\nr</div>`,
+      )
       const session = createDocumentSession('A B C')
       session.setSelections([
         { anchor: 0, head: 1 },
@@ -381,10 +413,10 @@ describe('clipboard', () => {
 
         editor.setSelection(8, 8)
         expect(editor.dispatchCommand('paste')).toBe(true)
-        await vi.waitFor(() => expect(editor.materializeFullText()).toBe('alpha\nalpha\nbeta'))
+        await vi.waitFor(() => expect(editor.materializeFullText()).toBe('alpha\nbealpha\nta'))
         expect(execCommand).not.toHaveBeenCalled()
 
-        editor.setSelection(0, 6)
+        editor.setSelection(8, 14)
         expect(editor.dispatchCommand('cut')).toBe(true)
         await vi.waitFor(() => expect(editor.materializeFullText()).toBe('alpha\nbeta'))
         expect(writeText).toHaveBeenLastCalledWith('alpha\n')
@@ -537,19 +569,19 @@ describe('clipboard', () => {
       let clipboardText = ''
       class MockClipboardItem {
         readonly types: readonly string[]
-        readonly #entries: Record<string, Blob>
-        constructor(entries: Record<string, Blob>) {
+        readonly #entries: Record<string, string | Blob>
+        constructor(entries: Record<string, string | Blob>) {
           this.#entries = entries
           this.types = Object.keys(entries)
         }
-        async getType(type: string): Promise<Blob> {
+        async getType(type: string): Promise<string | Blob> {
           return this.#entries[type]!
         }
       }
       const write = vi.fn(async (items: MockClipboardItem[]) => {
         const plain = await items[0]!.getType('text/plain')
         // Simulate Chromium's ClipboardItem UTF-8 BOM-stripping decode on text/plain Blobs.
-        clipboardText = await plain.text()
+        clipboardText = typeof plain === 'string' ? plain : await plain.text()
       })
       const writeText = vi.fn(async (value: string) => {
         clipboardText = value
@@ -587,13 +619,14 @@ describe('clipboard', () => {
         expect(editor.dispatchCommand('paste')).toBe(true)
         await vi.waitFor(() => expect(editor.materializeFullText()).toBe('A\uFEFFhello'))
 
-        // Highlighted copy starting with U+FEFF also uses writeText to avoid Chromium BOM stripping.
+        // Highlighted copy uses a string entry to retain the BOM alongside HTML.
+        clipboardText = ''
         editor.setTokens([{ start: 1, end: 7, style: { color: '#569cd6' } }])
         editor.setSelection(1, 7)
         expect(editor.dispatchCommand('copy')).toBe(true)
-        await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
-        expect(clipboardText).toBe('\uFEFFhello')
-        expect(write).not.toHaveBeenCalled()
+        await vi.waitFor(() => expect(clipboardText).toBe('\uFEFFhello'))
+        expect(writeText).toHaveBeenCalledOnce()
+        expect(write).toHaveBeenCalledOnce()
       } finally {
         if (previousClipboard) Object.defineProperty(navigator, 'clipboard', previousClipboard)
         else Reflect.deleteProperty(navigator, 'clipboard')

@@ -1,5 +1,12 @@
 import type { ClipboardPayload } from './clipboardEdits'
-import { CLIPBOARD_METADATA_TYPE, rememberClipboardPayload } from '../editing/clipboardMetadata'
+import {
+  CLIPBOARD_METADATA_TYPE,
+  clipboardHtml,
+  readClipboardPayload,
+  type ClipboardReadPayload,
+} from '../editing/clipboardMetadata'
+
+const WEB_METADATA_TYPE = `web ${CLIPBOARD_METADATA_TYPE}`
 
 export function asyncClipboard(
   window: (Window & typeof globalThis) | null,
@@ -26,62 +33,91 @@ export async function writeAsyncClipboard(
 ): Promise<void> {
   const ClipboardItemCtor = window?.ClipboardItem ?? globalThis.ClipboardItem
   const BlobCtor = window?.Blob ?? globalThis.Blob
-  const html = action === 'copy' ? richTextHtml() : null
-  // Chromium decodes text/plain Blobs in ClipboardItem with BOM stripping, which silently drops
-  // a leading U+FEFF. Use writeText directly when no HTML is needed or a leading BOM must survive.
+  const html = clipboardHtml(
+    payload.text,
+    payload.metadata,
+    action === 'copy' ? richTextHtml() : null,
+  )
+  const carryMetadata = html === null && ClipboardItemCtor?.supports?.(WEB_METADATA_TYPE)
   const preferClipboardItem =
-    (html !== null && !payload.text.startsWith('\uFEFF')) ||
-    typeof clipboard.writeText !== 'function'
+    html !== null || carryMetadata || typeof clipboard.writeText !== 'function'
   if (
     preferClipboardItem &&
     typeof clipboard.write === 'function' &&
     typeof ClipboardItemCtor === 'function' &&
     typeof BlobCtor === 'function'
   ) {
-    const items: Record<string, Blob> = {
-      'text/plain': new BlobCtor([payload.text], { type: 'text/plain' }),
+    // Chromium strips the leading BOM when it decodes a Blob, but preserves string entries.
+    const items: Record<string, string | Blob> = {
+      'text/plain': payload.text.startsWith('\uFEFF')
+        ? payload.text
+        : new BlobCtor([payload.text], { type: 'text/plain' }),
     }
     if (html) items['text/html'] = new BlobCtor([html], { type: 'text/html' })
-    try {
-      await clipboard.write([new ClipboardItemCtor(items)])
-      rememberClipboardPayload(payload.text, payload.metadata)
-      return
-    } catch (error) {
-      if (typeof clipboard.writeText !== 'function') throw error
-    }
+    const metadata = carryMetadata
+      ? new BlobCtor([JSON.stringify(payload.metadata)], { type: CLIPBOARD_METADATA_TYPE })
+      : null
+    await writeClipboardItem(clipboard, ClipboardItemCtor, items, metadata, payload.text)
+    return
   }
   await clipboard.writeText(payload.text)
-  rememberClipboardPayload(payload.text, payload.metadata)
+}
+
+async function writeClipboardItem(
+  clipboard: Clipboard,
+  Item: typeof ClipboardItem,
+  items: Record<string, string | Blob>,
+  metadata: Blob | null,
+  text: string,
+): Promise<void> {
+  if (metadata) {
+    try {
+      await clipboard.write([new Item({ ...items, [WEB_METADATA_TYPE]: metadata })])
+      return
+    } catch {
+      // Support for the format does not guarantee that the platform will accept it.
+    }
+  }
+  try {
+    await clipboard.write([new Item(items)])
+  } catch (error) {
+    if (typeof clipboard.writeText !== 'function') throw error
+    await clipboard.writeText(text)
+  }
 }
 
 export async function readAsyncClipboard(
   window: (Window & typeof globalThis) | null,
   clipboard: Clipboard,
-): Promise<DataTransfer | null> {
+): Promise<ClipboardReadPayload | null> {
   if (!window) return null
   if (typeof clipboard.read === 'function') {
     try {
-      const transfer = await readClipboardItems(window, clipboard)
-      if (transfer) return transfer
+      const payload = await readClipboardItems(window, clipboard)
+      if (payload) return payload
     } catch (error) {
       if (typeof clipboard.readText !== 'function') throw error
     }
   }
-  const text = await clipboard.readText()
-  return createClipboardDataTransfer(window, new Map([['text/plain', text]]), [])
+  if (typeof clipboard.readText !== 'function') return null
+  return clipboardPayloadFromItems(new Map([['text/plain', await clipboard.readText()]]), [])
 }
 
 async function readClipboardItems(
   window: Window & typeof globalThis,
   clipboard: Clipboard,
-): Promise<DataTransfer | null> {
+): Promise<ClipboardReadPayload | null> {
   const items = await clipboard.read()
   const values = new Map<string, string>()
   const files: File[] = []
   const FileCtor = window.File ?? globalThis.File
-  for (const item of items) await readClipboardItem(item, values, files, FileCtor)
+  let metadataHtml: string | null = null
+  for (const item of items) {
+    const html = await readClipboardItem(item, values, files, FileCtor)
+    metadataHtml ??= html
+  }
   if (values.size === 0 && files.length === 0) return null
-  return createClipboardDataTransfer(window, values, files)
+  return clipboardPayloadFromItems(values, files, metadataHtml)
 }
 
 async function readClipboardItem(
@@ -89,16 +125,26 @@ async function readClipboardItem(
   values: Map<string, string>,
   files: File[],
   FileCtor: typeof File,
-): Promise<void> {
+): Promise<string | null> {
+  const carriesPlain = !values.has('text/plain') && item.types.includes('text/plain')
+  let metadataHtml: string | null = null
   for (const rawType of item.types) {
-    const blob = await item.getType(rawType)
     const type = rawType.startsWith('web ') ? rawType.slice(4) : rawType
+    if (type === CLIPBOARD_METADATA_TYPE && !carriesPlain) continue
+    const metadataType = carriesPlain && rawType === 'text/html'
     const isText = type.startsWith('text/') || type === CLIPBOARD_METADATA_TYPE
-    if (isText && !values.has(type)) values.set(type, await readClipboardTextBlob(blob))
-    if (!isText && typeof FileCtor === 'function') {
-      files.push(new FileCtor([blob], clipboardFilenameForType(type), { type }))
+    if (isText && values.has(type) && !metadataType) continue
+    const blob = await item.getType(rawType)
+    if (isText) {
+      const value = await readClipboardTextBlob(blob)
+      if (!values.has(type)) values.set(type, value)
+      if (metadataType) metadataHtml = value
+      continue
     }
+    if (typeof FileCtor === 'function')
+      files.push(new FileCtor([blob], clipboardFilenameForType(type), { type }))
   }
+  return metadataHtml
 }
 
 /**
@@ -122,52 +168,17 @@ function clipboardFilenameForType(type: string): string {
   return `clipboard.${extension}`
 }
 
-function createClipboardDataTransfer(
-  window: Window & typeof globalThis,
+function clipboardPayloadFromItems(
   values: ReadonlyMap<string, string>,
   files: readonly File[],
-): DataTransfer {
-  if (typeof window.DataTransfer === 'function') {
-    const transfer = new window.DataTransfer()
-    for (const [type, value] of values) transfer.setData(type, value)
-    if (files.length === 0 || addClipboardFiles(transfer, files)) return transfer
-  }
-  const map = new Map(values)
-  return {
-    files,
-    getData: (format: string): string => map.get(format) ?? '',
-    setData: (format: string, value: string): void => {
-      map.set(format, value)
+  metadataHtml: string | null = null,
+): ClipboardReadPayload {
+  return readClipboardPayload(
+    {
+      files,
+      getData: (format) => values.get(format) ?? '',
+      types: Array.from(values.keys()).concat(files.length > 0 ? ['Files'] : []),
     },
-    get types(): readonly string[] {
-      return Array.from(map.keys()).concat(files.length > 0 ? ['Files'] : [])
-    },
-  } as unknown as DataTransfer
-}
-
-function addClipboardFiles(transfer: DataTransfer, files: readonly File[]): boolean {
-  if (typeof transfer.items?.add !== 'function') return false
-  try {
-    for (const file of files) transfer.items.add(file)
-    return transfer.files.length === files.length && transfer.types.includes('Files')
-  } catch {
-    return false
-  }
-}
-
-export function createSyntheticPasteEvent(
-  window: Window & typeof globalThis,
-  transfer: DataTransfer,
-): ClipboardEvent {
-  if (typeof window.ClipboardEvent === 'function') {
-    try {
-      const event = new window.ClipboardEvent('paste', { clipboardData: transfer })
-      if (event.clipboardData === transfer) return event
-    } catch {
-      // Fall through when the environment's ClipboardEvent constructor rejects non-native transfers.
-    }
-  }
-  const event = new window.Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent
-  Object.defineProperty(event, 'clipboardData', { configurable: true, value: transfer })
-  return event
+    metadataHtml,
+  )
 }

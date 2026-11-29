@@ -26,9 +26,7 @@ export const FIND_REPLACE_ALL_LIMIT = 1_073_741_824
 // document is never joined into one string the size of the file.
 export const FIND_WINDOW_UNITS = 65_536
 
-// Documents (or active scopes) up to this size run synchronously so small and
-// medium searches keep zero scheduling overhead. Larger targets scan the
-// visible viewport synchronously first and yield across background slices.
+// Literal searches over documents or scopes up to this size run synchronously.
 export const FIND_SYNC_THRESHOLD = 262_144
 
 // Maximum synchronous viewport-first scan span, bounding frame-0 work even in
@@ -40,8 +38,7 @@ const FIND_VIEWPORT_FALLBACK_HALF_UNITS = 16_384
 
 // Cooperative slice budgets for large-file scanning. Frame 0 always scans the
 // visible viewport first and may spend up to FIND_INITIAL_SLICE_BUDGET_MS
-// advancing off-screen windows before yielding, so fast 1-2 MiB searches finish
-// in the first frame while multi-megabyte files or slow regexes stay non-blocking.
+// advancing off-screen windows before yielding.
 export const FIND_INITIAL_SLICE_BUDGET_MS = 4
 export const FIND_CHUNK_SLICE_BUDGET_MS = 4
 export const FIND_CHUNK_MAX_WINDOWS_PER_SLICE = 32
@@ -457,7 +454,7 @@ function firstMatchInRange(
   captureMatches: boolean,
 ): FindMatch | null {
   let found: FindMatch | null = null
-  const scanned = { start: forwardScanStart(source, query, range, offset), end: range.end }
+  const scanned = { start: forwardScanStart(source, query.plan, range, offset), end: range.end }
   scanRange(source, query, scanned, captureMatches, (start, end, captures) => {
     if (start < offset) return true
 
@@ -471,20 +468,20 @@ function firstMatchInRange(
 // Lines in front of the cursor are skipped rather than searched: a match that
 // cannot hold a break cannot reach out of the line it starts on, so none of them
 // could answer at or after the offset anyway.
-function forwardScanStart(
+export function forwardScanStart(
   source: FindTextSource,
-  query: CompiledFindQuery,
+  plan: FindQueryPlan,
   range: FindRange,
   offset: number,
 ): number {
-  if (!isLineLocalPlan(query.plan)) return range.start
+  if (!isLineLocalPlan(plan)) return range.start
 
   const lineStartsView = source.lineStartsView
   const line = lineStartsView.indexForOffset(Math.max(range.start, offset))
   return Math.max(range.start, lineStartsView.at(line) ?? 0)
 }
 
-function isLineLocalPlan(plan: FindQueryPlan): boolean {
+export function isLineLocalPlan(plan: FindQueryPlan): boolean {
   return plan.kind === 'lines' || plan.kind === 'anchored-lines'
 }
 
@@ -521,6 +518,18 @@ function lastMatchInRange(
   if (!isLineLocalPlan(query.plan))
     return lastMatchInWindow(source, query, searched, offset, options)
 
+  for (const window of reverseLineRanges(source, searched, offset)) {
+    const found = lastMatchInWindow(source, query, window, offset, options)
+    if (found) return found
+  }
+  return null
+}
+
+export function* reverseLineRanges(
+  source: FindTextSource,
+  searched: FindRange,
+  offset: number,
+): IterableIterator<FindRange> {
   const range = { start: searched.start, end: Math.min(searched.end, offset) }
   const lineStartsView = source.lineStartsView
   let last = lineStartsView.indexForOffset(range.end)
@@ -532,15 +541,11 @@ function lastMatchInRange(
       start: Math.max(range.start, firstStart),
       end: Math.min(range.end, lineEndAt(source, last)),
     }
-    const found =
-      window.end < window.start ? null : lastMatchInWindow(source, query, window, offset, options)
-    if (found) return found
-    if (firstStart <= range.start) return null
+    if (window.end >= window.start) yield window
+    if (firstStart <= range.start) return
 
     last = first - 1
   }
-
-  return null
 }
 
 // The last match in one window, escaping the same way stepping an ordered list
@@ -612,7 +617,9 @@ function isLineSafePattern(pattern: string): boolean {
 
     index += 1
     const escaped = pattern[index]
-    if (escaped === undefined) return false
+    if (escaped === undefined || escaped === '\n') return false
+    // The flagless fallback accepts octal escapes, including \012 for LF.
+    if (escaped === '0' && /[0-9]/u.test(pattern[index + 1] ?? '')) return false
     // A hex or unicode escape can spell the break itself, and reading which one
     // it spells is more machinery than routing it to the correct path costs.
     if (!LINE_SAFE_ESCAPES.has(escaped) && /[\p{L}\p{N}]/u.test(escaped)) return false
@@ -693,7 +700,7 @@ function compileFindQuery(query: FindQuery): CompiledFindQuery | null {
   }
 }
 
-function planFindQuery(query: FindQuery): FindQueryPlan {
+export function planFindQuery(query: FindQuery): FindQueryPlan {
   if (!query.isRegex) {
     const lineBreaks = query.searchString.split('\n').length - 1
     return lineBreaks === 0 ? { kind: 'lines' } : { kind: 'literal-lines', lineBreaks }
@@ -744,7 +751,7 @@ function compileRegex(source: string, flags: string): RegExp | null {
   }
 }
 
-function searchRanges(
+export function searchRanges(
   source: FindTextSource,
   ranges: readonly FindRange[] | null,
 ): readonly FindRange[] {
@@ -812,19 +819,27 @@ function scanLines(
   captureMatches: boolean,
   visit: FindMatchVisitor,
 ): boolean {
+  for (const span of lineScanWindows(source, range)) {
+    const window = readWindow(source, span.start, span.end, range)
+    if (!scanLineWindow(window, query, range, captureMatches, visit)) return false
+  }
+  return true
+}
+
+export function* lineScanWindows(
+  source: FindTextSource,
+  range: FindRange,
+): IterableIterator<FindRange> {
   const lineStartsView = source.lineStartsView
   let index = lineStartsView.indexForOffset(range.start)
   while (index < lineStartsView.length) {
     const start = lineStartsView.at(index)
-    if (start === undefined || start > range.end) return true
+    if (start === undefined || start > range.end) return
 
     const last = lastWindowLine(source, index, start, range.end)
-    const window = readWindow(source, start, lineEndAt(source, last), range)
-    if (!scanLineWindow(window, query, range, captureMatches, visit)) return false
+    yield { start, end: lineEndAt(source, last) }
     index = last + 1
   }
-
-  return true
 }
 
 function lastWindowLine(
@@ -936,11 +951,30 @@ function scanWholeRange(
   captureMatches: boolean,
   visit: FindMatchVisitor,
 ): boolean {
+  const { start, end } = wholeRangeWindow(source, range)
+  return scanWindow(readWindow(source, start, end, range), query, range, captureMatches, visit)
+}
+
+export function wholeRangeWindow(source: FindTextSource, range: FindRange): FindRange {
   const lineStartsView = source.lineStartsView
   const start = lineStartsView.at(lineStartsView.indexForOffset(range.start)) ?? 0
   const end = lineEndAt(source, lineStartsView.indexForOffset(range.end))
-  const window = readWindow(source, start, Math.max(start, end), range)
-  return scanWindow(window, query, range, captureMatches, visit)
+  return { start, end: Math.max(start, end) }
+}
+
+export function compileFindWindowMatcher(query: FindQuery) {
+  const compiled = compileFindQuery(query)
+  if (!compiled) return null
+  return (
+    text: string,
+    start: number,
+    range: FindRange,
+    captureMatches: boolean,
+    visit: FindMatchVisitor,
+  ): void => {
+    const window = { text, start, from: Math.max(0, range.start - start) }
+    scanLineWindow(window, compiled, range, captureMatches, visit)
+  }
 }
 
 function readWindow(

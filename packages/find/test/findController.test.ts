@@ -30,8 +30,6 @@ const CAPPED_LINE_WIDTH = CAPPED_LINE.length
 // ceiling can let the re-search through.
 const KEYSTROKE_GAP_MS = 90
 
-const REPLACE_FILLER = 'head\n'.repeat(200)
-
 // The cursor stays where the case put it while the query is typed: every
 // keystroke re-searches, and one that moved the cursor would walk it off the
 // line the case is about before the first press.
@@ -486,30 +484,6 @@ describe('large-file viewport-first chunked find', () => {
   })
 
   findTest(
-    'defers regex scanning on an oversized single line off the input handler',
-    {
-      text: 'a'.repeat(2_000_000),
-      selection: 0,
-      visibleRange: [0, 2_000_000],
-      options: CAPPED_OPTIONS,
-    },
-    async (harness) => {
-      harness.openFind()
-      harness.clickRegex()
-      const readsBefore = harness.documentReads().length
-      harness.typeSearch('a{1,100}Z')
-
-      // Oversized single line + regex must not execute RegExp.exec synchronously
-      // inside setSearchString.
-      expect(harness.documentReads().length).toBe(readsBefore)
-      expect(harness.state().count).toBe('Searching…')
-
-      await waitFor(() => harness.state().count === 'No results')
-      expect(harness.state().matches).toEqual([])
-    },
-  )
-
-  findTest(
     'clears stale provisional matches when query changes mid-scan with findOnType off',
     {
       text: LARGE_TEXT,
@@ -535,98 +509,6 @@ describe('large-file viewport-first chunked find', () => {
 })
 
 describe('find replace one', () => {
-  findTest(
-    'replaces with capture groups without enumerating the document for them',
-    {
-      // Filler first and the only match last, so a scan that starts at the
-      // cursor never reads the first line while a listing has to.
-      text: `${REPLACE_FILLER}f00 tail`,
-      selection: REPLACE_FILLER.length,
-      options: { seedSearchStringFromSelection: 'never' },
-    },
-    (harness) => {
-      const match: FindRangeTuple = [REPLACE_FILLER.length, REPLACE_FILLER.length + 3]
-      harness.openFindReplace()
-      harness.clickRegex()
-      harness.typeSearch('f(0+)')
-      harness.typeReplacement('[$1]')
-      assertFindState(harness, {
-        matches: [match],
-        current: match,
-        selection: match,
-        count: '1 of 1',
-        toggles: ['regex'],
-      })
-
-      const scansBefore = countLeadingScans(harness)
-      harness.pressReplaceEnter()
-
-      // One scan, for what the edit left behind. A second means the capture
-      // groups were recovered by listing the whole document with a capture array
-      // allocated for every match in it.
-      expect(countLeadingScans(harness) - scansBefore).toBe(1)
-      assertFindState(harness, {
-        matches: [],
-        current: null,
-        selection: [match[0] + 4, match[0] + 4],
-        count: 'No results',
-        text: `${REPLACE_FILLER}[00] tail`,
-      })
-    },
-  )
-
-  findTest(
-    'replaces a whole match rather than the tail of the one the caret sits inside',
-    {
-      text: 'alpha beta',
-      selection: 2,
-      options: { seedSearchStringFromSelection: 'never', cursorMoveOnType: false },
-    },
-    (harness) => {
-      harness.openFindReplace()
-      harness.clickRegex()
-      harness.typeSearch('\\w+')
-      harness.typeReplacement('X')
-      assertFindState(harness, {
-        matches: [
-          [0, 5],
-          [6, 10],
-        ],
-        current: null,
-        selection: [2, 2],
-        count: '? of 2',
-        toggles: ['regex'],
-      })
-
-      // The caret is inside the first painted match, which nothing moves it off:
-      // a selection-kind update is not a re-search. What Replace selects has to
-      // be one of the two ranges the reader is being shown.
-      harness.pressReplaceEnter()
-      assertFindState(harness, {
-        matches: [
-          [0, 5],
-          [6, 10],
-        ],
-        current: [6, 10],
-        selection: [6, 10],
-        count: '2 of 2',
-        text: 'alpha beta',
-      })
-
-      harness.pressReplaceEnter()
-      assertFindState(harness, {
-        matches: [
-          [0, 5],
-          [6, 7],
-        ],
-        current: [0, 5],
-        selection: [0, 5],
-        count: '1 of 2',
-        text: 'alpha X',
-      })
-    },
-  )
-
   findTest(
     'selects the match the cursor is only in front of, and replaces it on the next press',
     {

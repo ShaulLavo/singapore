@@ -65,7 +65,7 @@ function open(text: string, languageId: string, plugins: readonly EditorPlugin[]
 }
 
 describe('paste handlers', () => {
-  it('preserves whole-line metadata when copying through an input command', async () => {
+  it('pastes text at the caret when Async Clipboard only offers plain text', async () => {
     const opened = open('abc\ndef', 'typescript')
     opened.select({ anchor: 1, head: 1 })
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
@@ -84,7 +84,7 @@ describe('paste handlers', () => {
       await Reflect.get(controller, 'applyClipboardAction').call(controller, 'copy')
       opened.select({ anchor: 5, head: 5 })
       await Reflect.get(controller, 'applyClipboardAction').call(controller, 'paste')
-      expect(opened.text()).toBe('abc\nabc\ndef')
+      expect(opened.text()).toBe('abc\ndabc\nef')
     } finally {
       if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor)
       else Reflect.deleteProperty(navigator, 'clipboard')

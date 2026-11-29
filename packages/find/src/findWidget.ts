@@ -97,12 +97,14 @@ export class EditorFindWidget {
       this.replaceInput.value = state.replaceString
     this.replaceRow.hidden = !state.replaceRevealed
     setToggleExpanded(this.replaceToggleButton, state.replaceRevealed, 'Replace')
-    this.count.textContent = resultCountText(
-      state.matchesPosition,
-      state.matchesCount,
-      state.highlightsTruncated,
-      state.searching === true,
-    )
+    this.count.textContent =
+      state.searchError ??
+      resultCountText(
+        state.matchesPosition,
+        state.matchesCount,
+        state.highlightsTruncated,
+        state.searching === true,
+      )
     this.count.title = state.highlightsTruncated
       ? TRUNCATED_HIGHLIGHTS_TITLE
       : this.count.textContent

@@ -1,4 +1,7 @@
-/** What a copied payload carried beyond its text, kept so a paste can hand it back per cursor. */
+import { normalizeLineEndings } from '@singapore-editor/textbuffer'
+import type { EditorPasteContext } from '../../plugins'
+import { BoundedMarkup, escapeHtmlText, MAX_RICH_TEXT_SOURCE_LENGTH } from './richText'
+
 export type ClipboardMetadata = {
   /** The text each selection contributed, in document order. */
   readonly perSelection: readonly string[]
@@ -6,53 +9,83 @@ export type ClipboardMetadata = {
   readonly pasteOnNewLine: boolean
 }
 
+const METADATA_ATTRIBUTE = 'data-singapore-clipboard-v1'
+const METADATA_MARKER = /<div data-singapore-clipboard-v1="([^"]+)"/u
 export const CLIPBOARD_METADATA_TYPE = 'application/x-editor-clipboard'
 
-/**
- * The last copy this process wrote, keyed by the exact text that went out with it.
- *
- * A private data type only survives where nothing sanitises the clipboard, and plenty of real
- * routes do — another application, an OS clipboard history, a browser that drops types it does not
- * recognise. Matching on the text is what still identifies the payload once only the text is left.
- */
-let lastCopied: { readonly text: string; readonly metadata: ClipboardMetadata } | null = null
+export type ClipboardReadPayload = {
+  readonly data: EditorPasteContext['dataTransfer']
+  readonly text: string
+  readonly metadata: ClipboardMetadata | null
+}
 
 export function writeClipboardPayload(
   data: DataTransfer,
   text: string,
   metadata: ClipboardMetadata,
+  styledHtml: string | null = null,
 ): void {
   data.setData('text/plain', text)
-  data.setData(CLIPBOARD_METADATA_TYPE, JSON.stringify(metadata))
-  rememberClipboardPayload(text, metadata)
+  const html = clipboardHtml(text, metadata, styledHtml)
+  if (html) data.setData('text/html', html)
+  else data.setData(CLIPBOARD_METADATA_TYPE, JSON.stringify(metadata))
 }
 
-export function rememberClipboardPayload(text: string, metadata: ClipboardMetadata): void {
-  lastCopied = { text, metadata }
-}
-
-export function readClipboardMetadata(
-  data: DataTransfer | null,
+export function clipboardHtml(
   text: string,
-): ClipboardMetadata | null {
-  const encoded = data?.getData(CLIPBOARD_METADATA_TYPE) ?? ''
-  const carried = encoded.length === 0 ? null : parseClipboardMetadata(encoded)
-  if (carried) return carried
-  if (lastCopied?.text === text) return lastCopied.metadata
+  metadata: ClipboardMetadata,
+  styledHtml: string | null,
+): string | null {
+  if (text.length > MAX_RICH_TEXT_SOURCE_LENGTH) return null
+  if (!styledHtml && !metadata.pasteOnNewLine && metadata.perSelection.length === 1) return null
 
-  return null
+  // Chromium gives ClipboardEvent and Async Clipboard different custom format
+  // stores. Both routes carry this attribute on the standard HTML flavor.
+  const encoded = encodeURIComponent(JSON.stringify(metadata))
+  const output = new BoundedMarkup()
+  if (!output.append(`<div ${METADATA_ATTRIBUTE}="${encoded}" style="white-space: pre-wrap;">`))
+    return null
+  if (!output.append(styledHtml ?? escapeHtmlText(text))) return null
+  return output.append('</div>') ? output.toString() : null
 }
 
-/** Anything at all can be sitting under that data type, so nothing about its shape is assumed. */
-function parseClipboardMetadata(encoded: string): ClipboardMetadata | null {
+export function readClipboardPayload(
+  data: EditorPasteContext['dataTransfer'],
+  metadataHtml: string | null = data.getData('text/html'),
+): ClipboardReadPayload {
+  const text = normalizeLineEndings(data.getData('text/plain'))
+  const encoded = metadataHtml?.match(METADATA_MARKER)?.[1]
+  const json = decodeMetadataAttribute(encoded) ?? data.getData(CLIPBOARD_METADATA_TYPE)
+  return { data, text, metadata: json ? parseClipboardMetadata(json, text) : null }
+}
+
+function decodeMetadataAttribute(encoded: string | undefined): string | null {
+  if (!encoded) return null
+  try {
+    return decodeURIComponent(encoded)
+  } catch {
+    return null
+  }
+}
+
+function parseClipboardMetadata(encoded: string, text: string): ClipboardMetadata | null {
   const parsed = parseJson(encoded)
   if (typeof parsed !== 'object' || parsed === null) return null
+  if (!('perSelection' in parsed) || !('pasteOnNewLine' in parsed)) return null
 
-  const { perSelection, pasteOnNewLine } = parsed as Partial<ClipboardMetadata>
-  if (!Array.isArray(perSelection)) return null
-  if (!perSelection.every((entry) => typeof entry === 'string')) return null
+  const { perSelection, pasteOnNewLine } = parsed
+  if (typeof pasteOnNewLine !== 'boolean') return null
+  if (!Array.isArray(perSelection) || perSelection.length === 0) return null
+  if (!perSelection.every((entry): entry is string => typeof entry === 'string')) return null
+  const fragments = perSelection.map(normalizeLineEndings)
+  if (
+    pasteOnNewLine &&
+    fragments.some((line) => !line.endsWith('\n') || line.indexOf('\n') !== line.length - 1)
+  )
+    return null
+  if (fragments.join(pasteOnNewLine ? '' : '\n') !== text) return null
 
-  return { perSelection, pasteOnNewLine: pasteOnNewLine === true }
+  return { perSelection: fragments, pasteOnNewLine }
 }
 
 function parseJson(encoded: string): unknown {
