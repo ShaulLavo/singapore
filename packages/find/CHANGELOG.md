@@ -1,5 +1,13 @@
 # @singapore-editor/find
 
+## 0.2.16
+
+### Patch Changes
+
+- Run regex searches in a cancellable worker with a two-second deadline. Literal viewport search still paints synchronously.
+- Updated dependencies
+  - @singapore-editor/core@0.2.16
+
 ## 0.2.15
 
 ### Patch Changes

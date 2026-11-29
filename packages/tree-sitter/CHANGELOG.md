@@ -1,5 +1,14 @@
 # @singapore-editor/tree-sitter
 
+## 0.2.19
+
+### Patch Changes
+
+- Release together with core 0.2.16 so workspace dependencies and peer pins resolve to one editor runtime. Core can mark the snapshot written by a save as clean while later edits stay dirty.
+- dd9fedd: Added `highlight` counts (`documentCount`, `packCount`, and `themeCount`) to `TreeSitterWorkerRetentionSnapshot` so `inspectRetention()` reports live and released imported-theme highlighting sessions without eagerly loading scope-compat support.
+- Updated dependencies
+  - @singapore-editor/core@0.2.16
+
 ## 0.2.18
 
 ### Patch Changes

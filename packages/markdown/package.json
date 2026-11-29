@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/markdown",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "description": "Markdown preview and editing commands for the Singapore editor.",
   "keywords": [
     "browser",

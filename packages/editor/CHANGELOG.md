@@ -1,5 +1,13 @@
 # @singapore-editor/core
 
+## 0.2.16
+
+### Patch Changes
+
+- Capture a save checkpoint and mark that revision clean after the write completes. Later edits stay dirty, and shared views receive the checkpoint change without an extra content notification.
+- Keep caret motion and Backspace on grapheme boundaries across pieces, including regional-indicator runs.
+- Require clipboard metadata for whole-line and multicursor paste. External text matching a previous copy pastes as plain text.
+
 ## 0.2.15
 
 ### Patch Changes
