@@ -389,21 +389,17 @@ describe('editor operations', () => {
   })
 
   it('infers selection-head affinity while retaining viewport-end reveal placement', () => {
-    const session = createDocumentSession('abc')
-    editor = new Editor(container)
-    editor.attachSession(session)
+    const capture: ViewContributionContextCapture = { context: null }
+    editor = new Editor(container, {
+      defaultText: 'abc',
+      plugins: [captureViewContributionPlugin(capture)],
+    })
     const revealCaret = vi.spyOn(VirtualizedTextView.prototype, 'revealCaret')
     const revealOffset = vi.spyOn(VirtualizedTextView.prototype, 'revealOffset')
-    const controller = Reflect.get(editor, 'inputSelection') as InputSelectionController
-    const applyChange = Reflect.get(controller, 'applyChange') as (
-      change: DocumentSessionChange,
-      totalName: string,
-      totalStart: number,
-      options: { readonly revealBlock: 'end'; readonly revealOffset: number },
-    ) => void
-    const change = session.setSelection(1, 1, { affinity: 'before' })
+    const context = requireViewContributionContext(capture.context)
 
-    applyChange.call(controller, change, 'test.headReveal', 0, {
+    context.setSelection(1, 1, 'test.headReveal', {
+      affinity: 'before',
       revealBlock: 'end',
       revealOffset: 1,
     })

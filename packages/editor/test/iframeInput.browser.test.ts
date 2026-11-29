@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
 import type { InputSelectionController } from '../src/editor/input/inputSelectionController'
@@ -36,7 +36,11 @@ describe.each<EditorInputRoute>(['textarea', 'edit-context'])('%s input in an if
     }
   })
 
-  function open(inFrame = true) {
+  function open(
+    inFrame = true,
+    mountEditor = (host: HTMLDivElement, options: ConstructorParameters<typeof Editor>[1]) =>
+      new Editor(host, options),
+  ) {
     if (inFrame) {
       frame = document.createElement('iframe')
       frame.style.cssText = 'width:720px;height:400px'
@@ -54,7 +58,7 @@ describe.each<EditorInputRoute>(['textarea', 'edit-context'])('%s input in an if
     hostElement = host
     host.style.cssText = 'width:700px;height:380px;display:flex;flex-direction:column'
     nativeDocument.body.append(host)
-    editor = new Editor(host, {
+    editor = mountEditor(host, {
       inputRoute: route,
       textMetrics: { rowHeight: 20, characterWidth: 8 },
       scrollPastEnd: false,
@@ -207,18 +211,32 @@ describe.each<EditorInputRoute>(['textarea', 'edit-context'])('%s input in an if
   })
 
   it('handles retained key and drag callbacks after iframe removal', () => {
-    const { instance, host, nativeDocument } = open()
+    const listeners: { target: unknown; type: string; listener: EventListener }[] = []
+    const { instance, host, nativeDocument } = open(true, (host, options) => {
+      const nativeWindow = host.ownerDocument.defaultView!
+      const registration = vi.spyOn(nativeWindow.EventTarget.prototype, 'addEventListener')
+      try {
+        return new Editor(host, options)
+      } finally {
+        registration.mock.calls.forEach(([type, listener], index) => {
+          if (typeof listener !== 'function') return
+          listeners.push({ type, listener, target: registration.mock.contexts[index] })
+        })
+        registration.mockRestore()
+      }
+    })
     instance.setText('alpha')
     const nativeWindow = nativeDocument.defaultView!
-    const inputSelection = Reflect.get(instance, 'inputSelection') as InputSelectionController
-    const keyHandler = Reflect.get(inputSelection, 'handleKeyDown') as (
-      event: KeyboardEvent,
-    ) => void
-    const leaveHandler = Reflect.get(inputSelection, 'handleDragLeave') as (
-      event: DragEvent,
-    ) => void
     const button = nativeDocument.createElement('button')
     const scroll = host.querySelector<HTMLDivElement>('.editor-virtualized')!
+    const keyHandler = listeners.find(
+      ({ target, type }) => target === nativeDocument && type === 'keydown',
+    )
+    const leaveHandler = listeners.find(
+      ({ target, type }) => target === scroll && type === 'dragleave',
+    )
+    if (!keyHandler || !leaveHandler)
+      throw new Error('Expected the editor to subscribe to keydown and dragleave')
     scroll.append(button)
     const key = new nativeWindow.KeyboardEvent('keydown', {
       key: 'x',
@@ -235,8 +253,8 @@ describe.each<EditorInputRoute>(['textarea', 'edit-context'])('%s input in an if
     })
     frame!.remove()
     // Removing the browsing context disables dispatch; exercise retained callbacks directly.
-    expect(() => keyHandler(key)).not.toThrow()
-    expect(() => leaveHandler(leave)).not.toThrow()
+    expect(() => keyHandler.listener.call(nativeDocument, key)).not.toThrow()
+    expect(() => leaveHandler.listener.call(scroll, leave)).not.toThrow()
     expect(key.defaultPrevented).toBe(false)
     expect(instance.materializeFullText()).toBe('alpha')
   })
