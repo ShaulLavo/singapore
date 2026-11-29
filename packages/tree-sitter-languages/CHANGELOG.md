@@ -1,5 +1,18 @@
 # @singapore-editor/tree-sitter-languages
 
+## 0.2.19
+
+### Patch Changes
+
+- Register `.scss` syntax support across the Tree-sitter grammar catalog and highlighter.
+
+  - `@singapore-editor/tree-sitter-languages` adds the `scss` grammar for `.scss` files, built at ABI 14 from unchanged MIT `serenadeai/tree-sitter-scss` sources with a local adapted highlight query.
+  - `@singapore-editor/tree-sitter` maps `scss` to `source.css.scss` and `.scss` in the existing Zed-plus capture fallback so imported VS Code themes color SCSS documents and `<style lang="scss">` blocks.
+  - `@singapore-editor/highlighting` resolves `scss` through `TREE_SITTER_LANGUAGE_METADATA` in `highlightingGrammar` and `HIGHLIGHTING_DOCUMENT_LANGUAGES`.
+
+- Updated dependencies
+  - @singapore-editor/tree-sitter@0.2.18
+
 ## 0.2.18
 
 ### Patch Changes
