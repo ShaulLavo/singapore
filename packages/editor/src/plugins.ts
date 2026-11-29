@@ -1043,6 +1043,7 @@ export class EditorPluginHost implements EditorDisposable {
   private readonly loggers: EditorLogger[] = []
   private readonly highlighters: EditorHighlighterProvider[] = []
   private readonly syntaxProviders: EditorSyntaxProvider[] = []
+  private readonly highlightProviderListeners = new Set<() => void>()
   private readonly viewContributions: EditorViewContributionProvider[] = []
   private readonly commandContributions: EditorCommandContributionProvider[] = []
   private readonly capabilityContributions: EditorCapabilityContributionProvider[] = []
@@ -1114,6 +1115,11 @@ export class EditorPluginHost implements EditorDisposable {
 
   public getHighlighterProviders(): readonly EditorHighlighterProvider[] {
     return this.highlighters
+  }
+
+  public onDidChangeHighlightProviders(listener: () => void): EditorDisposable {
+    this.highlightProviderListeners.add(listener)
+    return disposableOnce(() => this.highlightProviderListeners.delete(listener))
   }
 
   public getHighlighterProvider(): {
@@ -1276,6 +1282,7 @@ export class EditorPluginHost implements EditorDisposable {
     this.loggers.length = 0
     this.highlighters.length = 0
     this.syntaxProviders.length = 0
+    this.highlightProviderListeners.clear()
     this.viewContributions.length = 0
     this.commandContributions.length = 0
     this.capabilityContributions.length = 0
@@ -1563,7 +1570,7 @@ export class EditorPluginHost implements EditorDisposable {
     requireEditorSyntaxRuntime()
     this.highlighters.push(provider)
     const disposable = disposableOnce(() => this.unregisterHighlighter(provider))
-    notifyRegistrationAdded(disposable, () => this.events.onHighlighterProvidersChanged?.())
+    notifyRegistrationAdded(disposable, () => this.notifyHighlightProvidersChanged('highlighter'))
 
     return disposable
   }
@@ -1573,14 +1580,14 @@ export class EditorPluginHost implements EditorDisposable {
     if (index === -1) return
 
     this.highlighters.splice(index, 1)
-    this.events.onHighlighterProvidersChanged?.()
+    this.notifyHighlightProvidersChanged('highlighter')
   }
 
   private registerSyntaxProvider(provider: EditorSyntaxProvider): EditorDisposable {
     requireEditorSyntaxRuntime()
     this.syntaxProviders.push(provider)
     const disposable = disposableOnce(() => this.unregisterSyntaxProvider(provider))
-    notifyRegistrationAdded(disposable, () => this.events.onSyntaxProvidersChanged?.())
+    notifyRegistrationAdded(disposable, () => this.notifyHighlightProvidersChanged('syntax'))
 
     return disposable
   }
@@ -1590,7 +1597,13 @@ export class EditorPluginHost implements EditorDisposable {
     if (index === -1) return
 
     this.syntaxProviders.splice(index, 1)
-    this.events.onSyntaxProvidersChanged?.()
+    this.notifyHighlightProvidersChanged('syntax')
+  }
+
+  private notifyHighlightProvidersChanged(kind: 'highlighter' | 'syntax'): void {
+    if (kind === 'highlighter') this.events.onHighlighterProvidersChanged?.()
+    if (kind === 'syntax') this.events.onSyntaxProvidersChanged?.()
+    for (const listener of this.highlightProviderListeners) listener()
   }
 
   private registerViewContribution(provider: EditorViewContributionProvider): EditorDisposable {

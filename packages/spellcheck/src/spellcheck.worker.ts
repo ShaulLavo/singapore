@@ -1,20 +1,31 @@
 import { ENGLISH_DICTIONARIES } from './dictionaryAssets'
-import { loadSpellEngineSource } from './dictionaryData'
+import { loadSpellEngineSource, RetryableDictionaryFetchError } from './dictionaryData'
 import { createSpellEngine, type SpellEngine } from './engine'
 import type { SpellcheckWorkerRequest, SpellcheckWorkerResponse } from './protocol'
 
 const scope = self as unknown as DedicatedWorkerGlobalScope
 // Every request waits on the one load, so requests are answered in the order they were posted.
-const engine: Promise<SpellEngine> =
-  loadSpellEngineSource(ENGLISH_DICTIONARIES).then(createSpellEngine)
+const engine = loadSpellEngineSource(ENGLISH_DICTIONARIES)
+  .then(createSpellEngine)
+  .catch((error: unknown) => {
+    const message = errorMessage(error)
+    post(
+      error instanceof RetryableDictionaryFetchError
+        ? { type: 'error', id: null, message }
+        : { type: 'dictionary-error', message },
+    )
+    return null
+  })
 
 scope.onmessage = (event: MessageEvent<SpellcheckWorkerRequest>) => {
   const request = event.data
-  engine.then(
-    (loaded) => respond(loaded, request),
-    (error: unknown) =>
+  void engine
+    .then((loaded) => {
+      if (loaded) respond(loaded, request)
+    })
+    .catch((error: unknown) =>
       post({ type: 'error', id: requestId(request), message: errorMessage(error) }),
-  )
+    )
 }
 
 function respond(loaded: SpellEngine, request: SpellcheckWorkerRequest): void {

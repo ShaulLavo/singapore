@@ -160,6 +160,7 @@ Each entry names its source and whether the limit is expected to change.
 ### Spellcheck exclusions
 
 - Limits. Spellcheck skips lines and supplied text regions strictly longer than **16,384 code units**. Tokenization also skips non-whitespace chunks strictly longer than **256 code units**.
+- Worker deadlines. Each check or suggestion attempt has **5 seconds** by default. `SpellcheckService` can override `requestDeadlineMs` when constructed. See [worker recovery](architecture/worker-topology.md#spellcheck-worker).
 - Source. `MAX_SPELLCHECK_LINE_LENGTH` and `MAX_STRUCTURED_LENGTH` in [tokenizer.ts](https://github.com/ShaulLavo/singapore/blob/main/packages/spellcheck/src/tokenizer.ts#L26), with line and region checks in [controller.ts](https://github.com/ShaulLavo/singapore/blob/main/packages/spellcheck/src/controller.ts#L191).
 - What you see. Skipped text has no spelling diagnostics from this package. Other regions remain checked.
 - Why. Generated and minified text should not force large text reads and repeated token scans on each keystroke.

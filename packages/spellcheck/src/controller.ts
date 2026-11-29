@@ -20,7 +20,8 @@ import {
 export type SpellcheckChecker = Pick<
   SpellcheckService,
   'check' | 'suggest' | 'isAccepted' | 'setAcceptedWords' | 'onDidChangeAcceptedWords'
->
+> &
+  Partial<Pick<SpellcheckService, 'dictionaryFailure' | 'onDidFailDictionary'>>
 
 const DEFAULT_SUGGESTIONS = 5
 // Lines keyed by their text: typing re-tokenizes the line it changes, never the whole window.
@@ -54,8 +55,8 @@ export class SpellcheckController {
   private wordsKey = ''
   private wordsCaptures: readonly unknown[] | null = null
   private cachedWords: readonly SpellWord[] = []
-  private failed = false
   private disposed = false
+  private lastFailure: unknown = null
 
   public constructor(
     private readonly checker: SpellcheckChecker,
@@ -73,10 +74,12 @@ export class SpellcheckController {
       this.verdictVersion += 1
       this.refresh()
     })
+    const dictionary = this.checker.onDidFailDictionary?.(() => this.paint([], null))
     return {
       dispose: () => {
         captures.dispose()
         accepted.dispose()
+        dictionary?.dispose()
         context.clearRangeHighlight(this.highlightName)
         this.view = null
         this.disposed = true
@@ -117,7 +120,8 @@ export class SpellcheckController {
 
   private recheck(snapshot: EditorViewSnapshot, edited: boolean): void {
     const context = this.view
-    if (!context || !context.hasDocument()) return this.paint([], null)
+    if (!context || !context.hasDocument() || this.checker.dictionaryFailure)
+      return this.paint([], null)
 
     const window = checkWindow(snapshot)
     const words = window ? this.windowWords(snapshot, context, window) : []
@@ -223,8 +227,7 @@ export class SpellcheckController {
   }
 
   private request(unknown: ReadonlySet<string>): void {
-    if (this.failed) return
-    const words = [...unknown].filter((word) => !this.pending.has(word))
+    const words = Array.from(unknown).filter((word) => !this.pending.has(word))
     if (words.length === 0) return
 
     for (const word of words) this.pending.add(word)
@@ -244,19 +247,19 @@ export class SpellcheckController {
       this.pending.delete(word)
       this.verdicts.set(word, misspelled.has(word))
     }
+    this.lastFailure = null
     this.verdictVersion += 1
     if (!this.disposed) this.refresh()
   }
 
-  /** A failed worker is not asked again by this editor: every keystroke would start another. */
   private fail(words: readonly string[], error: unknown): void {
     for (const word of words) this.pending.delete(word)
-    if (this.disposed || this.failed) return
-    this.failed = true
+    if (this.disposed || error === this.lastFailure) return
+    this.lastFailure = error
     this.view?.log({
       action: 'spellcheck.check',
       level: 'warn',
-      message: 'Spellcheck stopped: the dictionary worker failed',
+      message: 'The spellcheck worker could not check words',
       reason: error instanceof Error ? error.message : String(error),
     })
   }

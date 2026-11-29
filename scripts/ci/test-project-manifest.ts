@@ -33,13 +33,12 @@ const defaultConfigurations: Configuration[] = [
   'gutters',
   'lsp',
   'lsp-plugin',
-  'panes',
   'solid',
   'textbuffer',
 ]
   .map((name) => ordinary(`packages/${name}`))
   .concat(
-    ['find', 'plugin-ui', 'react', 'scope-lines', 'shiki'].map((name) =>
+    ['find', 'panes', 'plugin-ui', 'react', 'scope-lines', 'shiki'].map((name) =>
       ordinary(`packages/${name}`, domBrowser),
     ),
   )
@@ -188,6 +187,7 @@ export const scheduledStress = [
 ]
 
 export const fileRestrictions = [
+  { directory: 'packages/panes', engine: 'chromium', pattern: 'test/**/*.browser.test.ts' },
   {
     directory: 'packages/typescript-lsp',
     engine: 'chromium',

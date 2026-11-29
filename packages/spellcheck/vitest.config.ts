@@ -24,6 +24,11 @@ const browser = (instances: { browser: 'chromium' | 'firefox' | 'webkit'; name?:
   commands: {
     proofRowScreenshot,
     proofType,
+    proofFailDictionaryFetchOnce: async ({ page }) => {
+      await page.route('**/english.trie.gz*', (route) => route.fulfill({ status: 503 }), {
+        times: 1,
+      })
+    },
     proofProfileStart: async ({ page }) => {
       profiling = await page.context().newCDPSession(page)
       await profiling.send('Profiler.enable')

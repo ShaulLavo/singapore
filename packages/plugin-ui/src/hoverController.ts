@@ -3,7 +3,7 @@ import type {
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from '@singapore-editor/core/extensions'
-import type { EditorTheme } from '@singapore-editor/core/rendering'
+import { editorThemesEqual, type EditorTheme } from '@singapore-editor/core/rendering'
 
 import { EDITOR_SNIPPET_TOKENS_FEATURE } from '@singapore-editor/core/extensions'
 
@@ -121,6 +121,7 @@ export function createHoverController(options: HoverControllerOptions): HoverCon
   let hideScheduled = false
   let nextOperationId = 0
   let theme: EditorTheme | null = context.getSnapshot().theme ?? null
+  let codeRevision = 0
   let disposed = false
   const snippetTokens = context.getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)
   const codeTokenizer = snippetTokens ? createTooltipCodeTokenizer(snippetTokens) : null
@@ -218,7 +219,7 @@ export function createHoverController(options: HoverControllerOptions): HoverCon
     return isPointInCachedRange(context, snapshot, cachedRangeFor(current), clientX, clientY)
   }
 
-  const render = (current: HoverOperation): void => {
+  const render = (current: HoverOperation, skipTokenHold = false): void => {
     if (!isCurrent(current)) return
 
     const parts = orderedParts(current)
@@ -230,8 +231,9 @@ export function createHoverController(options: HoverControllerOptions): HoverCon
     if (parts.length === 0 && pending && !current.loading) return
     if (parts.length === 0 && !pending) return hide()
 
-    const tokens = codeTokenizer?.prepare(blocks)
-    if (tokens) return void tokens.then(() => render(current))
+    const tokens = skipTokenHold ? null : codeTokenizer?.prepare(blocks)
+    const revision = codeRevision
+    if (tokens) return void tokens.then(() => render(current, revision === codeRevision))
 
     const range = unionOffsetRange(parts.map((part) => part.range)) ?? current.anchor.range
     const rect = context.getRangeClientRect(range.start, range.end)
@@ -258,6 +260,12 @@ export function createHoverController(options: HoverControllerOptions): HoverCon
       preferredPlacement: parts.some((part) => part.presentation === 'controls') ? 'bottom' : 'top',
     })
     current.shown = true
+  }
+
+  const refreshCodeColors = (): void => {
+    codeRevision += 1
+    codeTokenizer?.clear()
+    if (operation?.shown) render(operation, true)
   }
 
   const runAsync = (current: HoverOperation, request: HoverRequest): void => {
@@ -494,13 +502,15 @@ export function createHoverController(options: HoverControllerOptions): HoverCon
   element.addEventListener('pointermove', handlePointerMove)
   element.addEventListener('pointerleave', handlePointerLeave)
   ownerDocument.addEventListener('pointerdown', handleDocumentPointerDown, { capture: true })
+  const providers = snippetTokens?.onDidChangeProviders(refreshCodeColors)
 
   return {
     update: (snapshot, kind) => {
       const nextTheme = snapshot.theme ?? null
-      if (nextTheme !== theme) codeTokenizer?.clear()
+      const themeChanged = !editorThemesEqual(nextTheme, theme)
       theme = nextTheme
       if (shouldHideOnUpdate(kind)) hide()
+      if (themeChanged) refreshCodeColors()
     },
     showAtOffset: (offset, showOptions = {}) => {
       if (disposed || !context.hasDocument()) return false
@@ -518,6 +528,8 @@ export function createHoverController(options: HoverControllerOptions): HoverCon
       keymap.dispose()
       ownerDocument.removeEventListener('pointerdown', handleDocumentPointerDown, { capture: true })
       hide()
+      providers?.dispose()
+      codeTokenizer?.clear()
       tooltip.dispose()
     },
   }

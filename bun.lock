@@ -314,6 +314,7 @@
         "@shaulavo/hotkeys": "catalog:",
       },
       "devDependencies": {
+        "@vitest/browser-playwright": "5.0.2",
         "happy-dom": "^20.14.5",
         "oxfmt": "0.70.0",
         "oxlint": "1.85.0",

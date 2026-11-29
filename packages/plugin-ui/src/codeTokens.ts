@@ -28,25 +28,26 @@ export type TooltipCodeTokenizer = {
   clear(): void
 }
 
+type TokenCache = {
+  readonly entries: Map<string, readonly EditorToken[] | null>
+  readonly inFlight: Map<string, Promise<readonly EditorToken[]>>
+  readonly holds: Set<() => void>
+}
+
 export function createTooltipCodeTokenizer(
   feature: Pick<EditorSnippetTokensFeature, 'tokenize'>,
 ): TooltipCodeTokenizer {
-  const settled = new Map<string, readonly EditorToken[]>()
-  const inFlight = new Map<string, Promise<readonly EditorToken[]>>()
-  const heldOnce = new Set<string>()
+  const cache: TokenCache = { entries: new Map(), inFlight: new Map(), holds: new Set() }
+  let revision = 0
   const keyFor = (text: string, languageId: string): string => `${languageId}\n${text}`
 
-  const remember = (key: string, tokens: readonly EditorToken[]): void => {
-    if (settled.size >= MAX_CACHED_SNIPPETS) settled.delete(settled.keys().next().value!)
-    settled.set(key, tokens)
-  }
-
   const tokenize = (text: string, languageId: string): Promise<readonly EditorToken[]> => {
+    const requestedRevision = revision
     const key = keyFor(text, languageId)
-    const known = settled.get(key)
+    const known = cache.entries.get(key)
     if (known) return Promise.resolve(known)
 
-    const running = inFlight.get(key)
+    const running = cache.inFlight.get(key)
     if (running) return running
 
     // A failed parse settles as plain, so a broken grammar is not asked again on every render.
@@ -54,41 +55,59 @@ export function createTooltipCodeTokenizer(
       .tokenize(text, languageId)
       .catch((): readonly EditorToken[] => [])
       .then((tokens) => {
-        inFlight.delete(key)
-        remember(key, tokens)
+        if (requestedRevision !== revision) return []
+        cache.inFlight.delete(key)
+        remember(cache, key, tokens)
         return tokens
       })
-    inFlight.set(key, request)
+    cache.inFlight.set(key, request)
     return request
   }
 
   return {
-    cached: (text, languageId) => settled.get(keyFor(text, languageId)) ?? null,
+    cached: (text, languageId) => cache.entries.get(keyFor(text, languageId)) ?? null,
     tokenize,
     prepare: (blocks) => {
       const waiting: Promise<unknown>[] = []
       for (const block of blocks) {
         const key = keyFor(block.text, block.languageId)
-        if (settled.has(key) || heldOnce.has(key)) continue
+        if (cache.entries.has(key)) continue
 
-        heldOnce.add(key)
+        remember(cache, key, null)
         waiting.push(tokenize(block.text, block.languageId))
       }
       if (waiting.length === 0) return null
 
-      return Promise.race([Promise.all(waiting), holdTimeout()]).then(() => undefined)
+      return holdForTokens(cache, waiting)
     },
     clear: () => {
-      settled.clear()
-      heldOnce.clear()
+      revision += 1
+      cache.entries.clear()
+      cache.inFlight.clear()
+      for (const finish of cache.holds) finish()
     },
   }
 }
 
-function holdTimeout(): Promise<void> {
-  // @justification Caps how long a hover waits for tokens before painting plain; it only resolves
-  // the losing side of a race.
-  return new Promise((resolve) => setTimeout(resolve, TOKEN_HOLD_MS))
+function remember(cache: TokenCache, key: string, tokens: readonly EditorToken[] | null): void {
+  cache.entries.delete(key)
+  cache.entries.set(key, tokens)
+  const oldest = cache.entries.keys().next().value
+  if (cache.entries.size > MAX_CACHED_SNIPPETS && oldest !== undefined) cache.entries.delete(oldest)
+}
+
+function holdForTokens(cache: TokenCache, waiting: readonly Promise<unknown>[]): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = (): void => {
+      if (!cache.holds.delete(finish)) return
+      clearTimeout(timer)
+      resolve()
+    }
+    // @justification Bounds the hover reveal wait. Completion and invalidation clear the timer.
+    const timer = setTimeout(finish, TOKEN_HOLD_MS)
+    cache.holds.add(finish)
+    void Promise.all(waiting).then(finish)
+  })
 }
 
 export function paintCodeTokens(

@@ -6,6 +6,7 @@ import { EDITOR_SPELLCHECK_FEATURE, type EditorSpellcheckFeature } from '../src/
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
+    proofFailDictionaryFetchOnce: () => Promise<void>
     proofRowScreenshot: (hostId: string) => Promise<string>
     proofPaste: (text: string) => Promise<void>
     proofProfileStart: () => Promise<void>

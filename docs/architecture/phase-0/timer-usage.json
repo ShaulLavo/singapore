@@ -469,17 +469,17 @@
     {
       "api": "setTimeout",
       "file": "packages/plugin-ui/src/codeTokens.ts",
-      "id": "packages/plugin-ui/src/codeTokens.ts:setTimeout:f780e5534f",
-      "justification": "Caps how long a hover waits for tokens before painting plain; it only resolves the losing side of a race.",
-      "line": 91,
-      "snippet": "return new Promise((resolve) => setTimeout(resolve, TOKEN_HOLD_MS))"
+      "id": "packages/plugin-ui/src/codeTokens.ts:setTimeout:daef738add",
+      "justification": "Bounds the hover reveal wait. Completion and invalidation clear the timer.",
+      "line": 107,
+      "snippet": "const timer = setTimeout(finish, TOKEN_HOLD_MS)"
     },
     {
       "api": "setTimeout",
       "file": "packages/plugin-ui/src/hoverController.ts",
       "id": "packages/plugin-ui/src/hoverController.ts:setTimeout:017e4b5257",
       "justification": "Enforces the hover dwell before paint; the pointer leaving the target clears it.",
-      "line": 348,
+      "line": 356,
       "snippet": "current.revealTimer = setTimeout(() => {"
     },
     {
@@ -487,7 +487,7 @@
       "file": "packages/plugin-ui/src/hoverController.ts",
       "id": "packages/plugin-ui/src/hoverController.ts:setTimeout:ceab8e0fd3",
       "justification": "Delays the loading row until the participants are observably slow; every target change cancels it.",
-      "line": 334,
+      "line": 342,
       "snippet": "current.loadingTimer = setTimeout(() => revealLoading(current), HOVER_LOADING_DELAY_MS)"
     },
     {
@@ -495,7 +495,7 @@
       "file": "packages/plugin-ui/src/hoverController.ts",
       "id": "packages/plugin-ui/src/hoverController.ts:setTimeout:f83b59645d",
       "justification": "Starts server work midway through the pointer dwell so transient targets are skipped while network time overlaps the rest of the dwell.",
-      "line": 343,
+      "line": 351,
       "snippet": "current.dispatchTimer = setTimeout(() => {"
     },
     {
@@ -537,6 +537,14 @@
       "justification": "Defers delivery until the mount survives React's synchronous StrictMode replay; the incarnation guard cancels disposed mounts, and no editor work is scheduled.",
       "line": 579,
       "snippet": "queueMicrotask(() => {"
+    },
+    {
+      "api": "setTimeout",
+      "file": "packages/spellcheck/src/service.ts",
+      "id": "packages/spellcheck/src/service.ts:setTimeout:02529b76d2",
+      "justification": "Retires a silent worker. Settlement, restart, and disposal clear its timers.",
+      "line": 123,
+      "snippet": "pending.deadline = setTimeout("
     },
     {
       "api": "setTimeout",
