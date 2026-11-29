@@ -7,6 +7,7 @@ import { injectedMarkdownDocument, retainedMarkdownSnapshots } from './workerMar
 import {
   inspectWasmMemory,
   languageRuntimeCounts,
+  scopeCompatRetentionCounts,
   settledLanguageRuntimes,
 } from './workerLanguageRuntime'
 import { inspectSliceHandles, sliceRuntimeCounts } from './workerSliceLanguages'
@@ -146,6 +147,7 @@ export const inspectRetention = async (
       markdownDocumentCount: resources.markdown.size,
       injectedMarkdownDocumentCount: resources.injectedMarkdown.size,
       documents: documents.concat(previews),
+      highlight: scopeCompatRetentionCounts(),
       source: inspectSourceRetention(sourceReader),
       shared,
       unmeasuredResources: ['markdown-parser-language-query-handles', 'markdown-tree-handles'],
