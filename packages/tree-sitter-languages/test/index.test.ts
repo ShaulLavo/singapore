@@ -120,6 +120,7 @@ describe('Tree-sitter language contributions', () => {
       expect(registerSyntaxProvider).toHaveBeenCalledTimes(1)
       expect(registerSyntaxProvider).toHaveBeenCalledWith(
         expect.objectContaining({ operation: expect.any(Object) }),
+        expect.objectContaining({ load: expect.any(Function) }),
       )
       const provider = registerSyntaxProvider.mock.calls[0]?.[0]
       if (!provider)

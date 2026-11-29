@@ -2415,7 +2415,10 @@ export class Editor {
         snapshot: attachment.session.getSnapshot(),
       }
       const { preparedDocument } = options
-      if (preparedDocument) this.syntaxWithProviders(preparedDocument.createSyntaxController)
+      if (preparedDocument) {
+        this.pluginHost.rememberSyntaxControllerFactory(preparedDocument.createSyntaxController)
+        this.syntaxWithProviders(preparedDocument.createSyntaxController)
+      }
       const prepared =
         preparedDocument?.borrow(
           this.syntax.preparedDocumentMatch(syntaxDocument, {

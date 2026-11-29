@@ -40,21 +40,19 @@ export type EditorSyntaxPipeline = Pick<
 type PendingInitialHighlightReplacement = NonNullable<EditorPlainSyntaxState['pendingReplacement']>
 type InitialHighlightReplacement = PendingInitialHighlightReplacement['kind']
 
+function hasAnalysisProviders(pluginHost: EditorSyntaxControllerOptions['pluginHost']): boolean {
+  return pluginHost.hasSyntaxProviders() || pluginHost.getHighlighterProvider() !== null
+}
+
 export function createEditorSyntaxHost(plugins: readonly EditorPlugin[] | undefined) {
-  let factory: EditorSyntaxControllerFactory | undefined
-  const capture = (create?: EditorSyntaxControllerFactory): void => {
-    factory ??= create
-  }
-  const pluginHost = new EditorPluginHost(plugins, {
-    onHighlighterProvidersChanged: capture,
-    onSyntaxProvidersChanged: capture,
-  })
+  const pluginHost = new EditorPluginHost(plugins)
   return {
     pluginHost,
     createPipeline(options: EditorSyntaxControllerOptions): EditorSyntaxPipeline {
-      if (factory && (pluginHost.hasSyntaxProviders() || pluginHost.hasHighlighterProviders()))
-        return factory(options)
-      return new EditorPlainSyntax(options)
+      const create = pluginHost.getSyntaxControllerFactory()
+      return create && hasAnalysisProviders(pluginHost)
+        ? create(options)
+        : new EditorPlainSyntax(options)
     },
   }
 }
@@ -252,7 +250,9 @@ export class EditorPlainSyntax implements EditorSyntaxPipeline {
     this.#initialTextPaintEmitted = false
     this.#initialHighlightPaintEmitted = false
     this.#pendingReplacement = null
-    this.#initialHighlightState = 'plain'
+    this.#initialHighlightState = hasAnalysisProviders(this.options.pluginHost)
+      ? 'loading'
+      : 'plain'
     this.#logStatus('editor.syntax.document_started')
   }
 
@@ -301,8 +301,6 @@ export class EditorPlainSyntax implements EditorSyntaxPipeline {
     this.reloadSyntaxSession()
   }
 
-  // Reached only with no provider registered (the plugin host refuses one until the full controller
-  // is installed, and the editor hands over before telling it about a provider).
   reloadHighlighterAndSyntax(): void {
     this.#beginInitialHighlightReplacement('all')
     if (this.#handedOver) return
@@ -417,7 +415,7 @@ export class EditorPlainSyntax implements EditorSyntaxPipeline {
   }
 
   #settlePlainInitialHighlight(): void {
-    if (!this.options.getSession()) return
+    if (!this.options.getSession() || hasAnalysisProviders(this.options.pluginHost)) return
 
     this.#commitInitialHighlightStatus(
       () => this.options.notifyViewUpdate(),
