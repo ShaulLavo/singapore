@@ -1,17 +1,15 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   Editor,
+  setHighlightRegistry,
   type EditorPlugin,
   type EditorViewContributionContext,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
 import { EditorWorkScheduler } from '@singapore-editor/core'
 
-import {
-  createTestCapabilityContributionContext,
-  setHighlightRegistry,
-  VirtualizedTextView,
-} from '../../editor/src/public/testing'
+import { createTestCapabilityContributionContext } from '../../editor/src/public/testing'
+import { getTestTextView } from '../../editor/test/testTextView'
 import {
   createEditorFindContributionProviders,
   createEditorFindPlugin,
@@ -323,9 +321,8 @@ function editorProbe(text: string, plugins: readonly EditorPlugin[] = []): Edito
   }
 
   const editor = new Editor(container, { defaultText: text, plugins: plugins.concat([capture]) })
-  const view: unknown = Reflect.get(editor, 'view')
   // happy-dom has no layout, so deliver the first visible viewport measurement explicitly.
-  if (view instanceof VirtualizedTextView) view.setScrollMetrics(0, 24)
+  getTestTextView(editor).setScrollMetrics(0, 24)
   openProbes.push(() => {
     editor.dispose()
     container.remove()

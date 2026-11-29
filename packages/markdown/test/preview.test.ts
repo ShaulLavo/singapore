@@ -3,12 +3,13 @@ import {
   Editor,
   type EditorPlugin,
   markdownPack,
+  setHighlightRegistry,
 } from '@singapore-editor/dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
 
-import { setHighlightRegistry, VirtualizedTextView } from '../../editor/src/public/testing'
+import { getTestTextView } from '../../editor/test/testTextView'
 import {
   createEmptySyntaxResult,
   type EditorSyntaxResult,
@@ -91,9 +92,8 @@ describe('markdown preview plugin', () => {
         createMarkdownAuthoringPlugin(),
       ],
     })
-    const view: unknown = Reflect.get(editor, 'view')
     // happy-dom has no layout, so deliver the first visible viewport measurement explicitly.
-    if (view instanceof VirtualizedTextView) view.setScrollMetrics(0, 240, 640)
+    getTestTextView(editor).setScrollMetrics(0, 240, 640)
   })
 
   afterEach(() => {

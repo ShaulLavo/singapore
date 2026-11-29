@@ -5,9 +5,7 @@ import {
   createEditorViewSession,
   type EditorCommandId,
 } from '@singapore-editor/core'
-import { Editor, type EditorOptions } from '@singapore-editor/dom'
-
-import { setHighlightRegistry } from '../../editor/src/public/testing'
+import { Editor, type EditorOptions, setHighlightRegistry } from '@singapore-editor/dom'
 import { createEditorFindPlugin } from '../src/plugin'
 
 const editors: Editor[] = []

@@ -1,7 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as dom from '@singapore-editor/dom'
 import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
 import {
   Editor,
+  resetEditorInstanceCount,
+  setHighlightRegistry,
   type VirtualizedFoldMarker,
   type EditorPluginContext,
   type EditorViewContributionContext,
@@ -9,17 +12,31 @@ import {
   type EditorViewSnapshot,
   type EditorVisibleRowSnapshot,
 } from '@singapore-editor/dom'
-import { VirtualizedTextView } from '../../editor/src/public/testing'
+import { getTestTextView } from '../../editor/test/testTextView'
 
-import { EditorTokenStore, type EditorToken } from '@singapore-editor/core'
+import { EditorTokenStore, type EditorToken, type EditorTokenInput } from '@singapore-editor/core'
 
 import {
   createTestPluginContext,
   createTestViewContributionContext,
-  resetEditorInstanceCount,
-  setHighlightRegistry,
 } from '../../editor/src/public/testing'
 import { createStickyScrollPlugin } from '../src/stickyScroll'
+
+function observeSecondaryTokens() {
+  const received: EditorTokenInput[] = []
+  const create = dom.createEditorSecondaryTextView
+  const spy = vi.spyOn(dom, 'createEditorSecondaryTextView').mockImplementation((...args) => {
+    const view = create(...args)
+    return {
+      ...view,
+      setTokens(tokens) {
+        received.push(tokens)
+        view.setTokens(tokens)
+      },
+    }
+  })
+  return { last: () => received.at(-1), restore: () => spy.mockRestore() }
+}
 
 const LINES = [
   'function outer() {',
@@ -266,7 +283,7 @@ describe('createStickyScrollPlugin', () => {
   })
 
   it('keeps token offsets on the innermost row after inserting a collapsed row', () => {
-    const setTokens = vi.spyOn(VirtualizedTextView.prototype, 'setTokens')
+    const observed = observeSecondaryTokens()
     const registration = registeredProvider(createStickyScrollPlugin())
     const source = deepSnapshot(180)
     const start = source.lineStartsView.at(6)! + 12
@@ -280,11 +297,9 @@ describe('createStickyScrollPlugin', () => {
       registration?.createContribution(testContext)
 
       const shiftedStart = `${DEEP_LINES[0]}\n⋯ 5 scopes\n${' '.repeat(12)}`.length
-      expect(setTokens.mock.lastCall?.[0]).toEqual([
-        { start: shiftedStart, end: shiftedStart + 6, style },
-      ])
+      expect(observed.last()).toEqual([{ start: shiftedStart, end: shiftedStart + 6, style }])
     } finally {
-      setTokens.mockRestore()
+      observed.restore()
     }
   })
 
@@ -311,8 +326,11 @@ describe('createStickyScrollPlugin', () => {
     contribution?.dispose()
   })
 
-  it('carries the tokens of the rows it mirrors, rewritten into the stack', () => {
-    const setTokens = vi.spyOn(VirtualizedTextView.prototype, 'setTokens')
+  it('carries the tokens of the rows it mirrors, rewritten into the stack', ({
+    onTestFinished,
+  }) => {
+    const observed = observeSecondaryTokens()
+    onTestFinished(() => observed.restore())
     const registration = registeredProvider(createStickyScrollPlugin())
     const testContext = context({
       ...scrolledSnapshot(60),
@@ -323,11 +341,10 @@ describe('createStickyScrollPlugin', () => {
 
     // 'function' keeps its offsets; 'if' moves to the second line of the stack; 'inner' is on a row
     // the stack does not show at all.
-    expect(setTokens.mock.lastCall?.[0]).toEqual([
+    expect(observed.last()).toEqual([
       { start: 0, end: 8, style: { color: 'keyword' } },
       { start: 21, end: 23, style: { color: 'control' } },
     ])
-    setTokens.mockRestore()
   })
 })
 
@@ -361,8 +378,7 @@ describe('sticky scroll in a mounted editor', () => {
       lineHeight: ROW_HEIGHT,
       plugins: [createStickyScrollPlugin()],
     })
-    const view: unknown = Reflect.get(editor, 'view')
-    if (view instanceof VirtualizedTextView) view.setScrollMetrics(0, 120, 600)
+    getTestTextView(editor).setScrollMetrics(0, 120, 600)
     editor.openDocument({
       documentId: 'main.ts',
       languageId: 'typescript',

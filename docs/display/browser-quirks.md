@@ -779,7 +779,7 @@ source line ends, and an editor contributes the document text between the select
 boundaries. Hidden snapshot alternatives and editors that are still preparing are
 skipped. A selection inside one editor stays with that editor's own copy handler.
 Editors install the handler; pages showing snapshots alone call
-`installPaintSnapshotCopy(document)` from `@singapore-editor/core/paint`.
+`installPaintSnapshotCopy(document)` from `@singapore-editor/dom`.
 
 Shift-click inside an unfocused editor, with the page selection anchored outside it,
 extends that page selection. The editor places the new end through its own hit test

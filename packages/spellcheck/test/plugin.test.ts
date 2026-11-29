@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Editor } from '@singapore-editor/dom'
-import { setHighlightRegistry } from '../../editor/src/public/testing'
+import { Editor, setHighlightRegistry } from '@singapore-editor/dom'
 import { EDITOR_SPELLCHECK_FEATURE, type EditorSpellcheckFeature } from '../src/feature'
 import { createSpellcheckPlugin } from '../src/plugin'
 import { FakeChecker } from './fakeChecker'

@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-// NOT-PORTABLE: Direct tests require built sibling workspace packages.
-import { VirtualizedTextView } from '../../editor/src/public/testing'
+import { getTestTextView } from '../../editor/test/testTextView'
 import { Editor } from '@singapore-editor/dom'
 import {
   createEditorHighlighterOperation,
@@ -120,8 +119,7 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
     })
     editor.setWordWrap(true)
     const target = plugin.getRows().findIndex((row) => row.type === 'addition')
-    const view: unknown = Reflect.get(editor, 'view')
-    if (!(view instanceof VirtualizedTextView)) throw new Error('Expected text view')
+    const view = getTestTextView(editor)
     view.scrollToRow(target)
     const row = view.getState().mountedRows.find((row) => row.bufferRow === target)!
     expect(row.index).toBeGreaterThan(target)

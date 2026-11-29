@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createPaintSnapshotPlugin, Editor } from '@singapore-editor/dom'
-import { VirtualizedTextView } from '../../editor/src/public/testing'
+import { getTestTextView } from '../../editor/test/testTextView'
 import { createDiffEditorOptions, createDiffPlugin, createTextDiff, joinRenderLines } from '../src'
 
 const editors: Editor[] = []
@@ -61,8 +61,7 @@ function mount(options: ConstructorParameters<typeof Editor>[1]) {
     ...options,
     plugins: (options?.plugins ?? []).concat([createPaintSnapshotPlugin()]),
   })
-  const view: unknown = Reflect.get(editor, 'view')
-  if (view instanceof VirtualizedTextView) view.setScrollMetrics(0, 240, 640)
+  getTestTextView(editor).setScrollMetrics(0, 240, 640)
   editors.push(editor)
   return { host, editor }
 }

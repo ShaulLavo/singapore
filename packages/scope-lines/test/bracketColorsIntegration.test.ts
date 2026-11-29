@@ -1,8 +1,12 @@
-import { createEditorSyntaxController, Editor } from '@singapore-editor/dom'
+import {
+  createEditorSyntaxController,
+  Editor,
+  resetEditorInstanceCount,
+  setHighlightRegistry,
+} from '@singapore-editor/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
-import { resetEditorInstanceCount, setHighlightRegistry } from '../../editor/src/public/testing'
 import {
   createEmptySyntaxResult,
   type BracketInfo,
