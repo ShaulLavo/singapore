@@ -4,6 +4,9 @@ Research from 2026-09-20. This is a design proposal; implementation has not star
 
 Machine-readable evidence: [source ledger](e056-platform-agnostic-core-sources.json).
 
+The [Phase 0 gate](e056-phase-0.md) records the updated import census, export map
+and checks for the headless and DOM extraction milestone.
+
 **Proposed direction:** make Singapore's editor engine independent of React, DOM and browser worker construction; retain the existing fast DOM renderer; build a Strict DOM host only against capabilities demonstrated on the intended native runtime. Fregat remains the compatibility contract, not collateral damage.
 
 This document preserves the detailed research, contracts and delivery units behind platform-agnostic core. It is not a report of implemented or passing changes. Source references resolve to pinned source URLs; the companion JSON ledger preserves all 57 source descriptions, reviewed ranges, evidence classes and research limitations.

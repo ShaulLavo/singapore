@@ -314,32 +314,35 @@ Not covered: full historical agreement, expanded final-identity loaded and histo
 full-matrix timing. Minimap acceptance is excluded until its undo source-correctness fix lands.
 See the [acceptance record](../../../../docs/document-contributions/paired-input-latency.md#minimap-proof-retention-correction).
 
-Compare complete frozen package sets from the Fregat or Editor root. Replace the example paths
-with your frozen baseline and candidate directories. Follow the execution host's resource policy
-for the benchmark.
+Run the comparison from the Singapore harness checkout. Replace the example paths with the
+baseline and candidate package freezes. Follow the execution host's resource policy.
 
 ```sh
 bun run bench:input:paired --baseline /path/to/frozen-baseline \
   --candidate /path/to/frozen-candidate
 ```
 
-The quiet default runs Platform's shipping composition and native input. The loaded default
-runs native and disabled input. Package changes do not expand these defaults. Platform already
-includes Tree-sitter, Shiki and minimap; individual compositions supply attribution in `--full`,
-which runs all ten configurations. `--configurations shiki` extends a default explicitly;
-worker-backed Tree-sitter compositions require loaded full or focused verification.
+The quiet default runs Platform and native input. Platform uses Fregat's default TypeScript
+highlighting. Its light Chromium context selects `light-plus` through the VS Code theme path.
+The shared Tree-sitter worker supplies structure and theme colors alongside minimap, find, gutters,
+and the analysis plugins. See the [E056 baseline](../../docs/architecture/phase-0/e056-paired-baseline.md)
+for the default run and the earlier editor-palette comparison.
+
+The loaded default runs native and disabled input. The full matrix
+includes all ten configurations, including the Shiki attribution cases. `--configurations shiki`
+extends a default explicitly. Worker-backed Tree-sitter compositions require loaded full or focused verification.
 A focused `--only native,disabled` run is diagnostic.
 
-Before freezing either package set, verify that the destination has enough space. Build the public
-packages using the execution host's resource policy. From the Editor root, freeze each product
-revision. Replace `/path/to/frozen-baseline` with your baseline directory:
+Before freezing either package set, verify that the destination has enough space. Build and freeze
+the public packages from each producer checkout. Replace `/path/to/frozen-baseline` with your baseline
+directory:
 
 ```sh
 bun run build
 node examples/stress/package-set.mjs "$PWD/packages" /path/to/frozen-baseline \
   "$(git rev-parse HEAD)" \
   "$(git diff HEAD --binary -- packages | sha256sum | cut -d ' ' -f 1)" \
-  "$(sha256sum ../bun.lock | cut -d ' ' -f 1)"
+  "$(sha256sum bun.lock | cut -d ' ' -f 1)"
 ```
 
 Freeze the candidate in a separate directory after building it. Keep both sets and their external
@@ -382,8 +385,8 @@ and 113.2 ms at 25 ms; phase/batching variability remains recorded, with every b
 A failure at 30 ms blocks sensitivity. Both controls and all floor
 attempts are keyed by the measurement hash; reuse recomputes their verdicts. Schema-4 caches
 record the validation hash their controls used. Measurement covers all sources except
-`input-output.mjs` and `src/input-output.ts`, plus external bytes and browser/runner versions.
-Those two modules hold output predicates and post-interval receipt readers. Unknown files,
+`input-output.mjs`, plus external bytes and browser/runner versions.
+The postcapture predicates in that file are validation only. Receipt readers,
 readiness fences, worker interception, marks/delays, pairing/statistics, budgets and launch all
 belong to measurement. A validation-only change keeps controls valid and requires new
 acceptance for each configuration whose predicate changed. Tests prove assertion-only reuse
@@ -417,10 +420,10 @@ Setup, fixture attachment, reset and settlement are recorded outside input inter
 cleanup verifies all released buffers/Editors, hosts, frames, workers and listener counts before
 closing the configuration's contexts. More independent measured pairs improve near-budget resolution.
 
-One disposed ordinary-code bootstrap initializes Playwright worlds and page-scoped workers. Its
-raw receipt must show zero retained Editors/buffers; final listeners cannot exceed that receipt's
-count. The old cold runner also initialized these globals in its first unrecorded warmup. There
-is no listener allowance. Consumer/source readiness has a bounded 120-second deadline; disposal
+One disposed bootstrap initializes both Playwright worlds. Platform types into `short-lines`
+to initialize the Tree-sitter session's page-scoped range-analysis `MessageChannel`. Other
+configurations use `ordinary`. The raw receipt must show zero retained Editors and buffers, and
+final listeners cannot exceed the receipt's count. Consumer/source readiness has a bounded 120-second deadline; disposal
 keeps its separate 30-second deadline. Quiet margins stay frozen; declared loaded Tree-sitter uses
 the blocking floor described below.
 

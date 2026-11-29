@@ -21,6 +21,10 @@ export function inputHasWorkerTreeSitter(id) {
   return id !== 'native' && inputConsumerConfiguration(id, 'ordinary', 1).treeSitter
 }
 
+export function inputBootstrapFixtureId(id) {
+  return id === 'platform' ? 'short-lines' : 'ordinary'
+}
+
 export function inputConsumerConfiguration(id, fixture, length) {
   if (!inputConsumerIds.includes(id))
     throw new TypeError(`Unknown input consumer configuration: ${id}`)
@@ -34,12 +38,12 @@ export function inputConsumerConfiguration(id, fixture, length) {
     treeSitter: native
       ? fixture === 'ordinary'
       : analysis && (id.includes('tree-sitter') || id === 'all' || platform),
-    shiki: analysis && (id.includes('shiki') || id === 'all' || platform),
+    shiki: analysis && (id.includes('shiki') || id === 'all'),
     minimap:
       length <= minimapLimitCodeUnits && (id.includes('minimap') || id === 'all' || platform),
     find: native || platform,
     platform,
     language: 'typescript',
-    theme: 'github-dark',
+    theme: platform ? 'light-plus' : 'github-dark',
   }
 }

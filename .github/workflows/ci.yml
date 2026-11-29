@@ -114,6 +114,10 @@ jobs:
         if: *code
         run: bun scripts/check-turbo-inputs.mjs
 
+      - name: Check built headless declarations and runtime
+        if: *code
+        run: bun run check:headless
+
       - name: Check native language catalog
         if: *code
         run: bun run --cwd packages/tree-sitter-languages languages:generate -- --check

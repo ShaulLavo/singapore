@@ -1,5 +1,6 @@
 import { fail } from './errors.mjs'
 import { correlateInputEvents } from './input-correlation.mjs'
+import { inputBootstrapFixtureId } from './input-configurations.mjs'
 
 export const inputScenarios = Object.freeze([
   'typing',
@@ -260,8 +261,9 @@ function validateWarmupResets(result) {
 function validateInputBootstrap(result) {
   const bootstrap = result.bootstrap
   record(bootstrap, 'input bootstrap')
-  const fixture = result.manifest.fixtures.find((entry) => entry.id === 'ordinary')
-  same(bootstrap.fixture, 'ordinary', 'bootstrap fixture')
+  const fixtureId = inputBootstrapFixtureId(result.config.consumers)
+  const fixture = result.manifest.fixtures.find((entry) => entry.id === fixtureId)
+  same(bootstrap.fixture, fixtureId, 'bootstrap fixture')
   same(bootstrap.fixtureHash, fixture.sha256, 'bootstrap fixture hash')
   same(bootstrap.views, 'single', 'bootstrap views')
   same(bootstrap.scenario, 'typing', 'bootstrap scenario')
