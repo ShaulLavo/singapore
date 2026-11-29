@@ -272,6 +272,61 @@ it.each([
   },
 )
 
+it('captures a deferred selection before another view publishes a checkpoint and edit', () => {
+  const buffer = createEditorTextBuffer('aaaa')
+  const firstSession = createEditorBufferSession(buffer)
+  const secondSession = createEditorBufferSession(buffer)
+  const first = mountEditor()
+  let appendOnSelection = true
+  const onChange = vi.fn<EditorChangeHandler>((_state, change) => {
+    if (change?.kind !== 'selection' || !appendOnSelection) return
+    appendOnSelection = false
+    firstSession.applyEdits([{ from: 4, to: 4, text: 'X' }])
+  })
+  const second = mountEditor(onChange)
+  first.attachSession(firstSession, {
+    onChange: (change) => {
+      if (change.textSnapshot.length !== 5) return
+      if (change.kind === 'edit') {
+        second.setSelection(3)
+        first.setSelection(1)
+      }
+      if (change.kind === 'selection') {
+        firstSession.markClean()
+        firstSession.applyEdits([{ from: 0, to: 0, text: 'YY' }])
+      }
+    },
+  })
+  second.attachSession(secondSession)
+  onChange.mockClear()
+
+  second.setSelection(0)
+
+  const received = onChange.mock.calls.map(([state, change]) => [
+    change?.kind,
+    change?.textSnapshot.materializeFullText(),
+    state.cursor.column,
+    state.isDirty,
+  ])
+  expect(received.map(([kind]) => kind)).toEqual([
+    'selection',
+    'edit',
+    'selection',
+    'save-checkpoint',
+    'edit',
+  ])
+  expect(received.slice(-3)).toEqual([
+    ['selection', 'aaaaX', 3, true],
+    ['save-checkpoint', 'aaaaX', 3, false],
+    ['edit', 'YYaaaaX', 5, true],
+  ])
+  expect(second.getState()).toMatchObject({
+    length: 7,
+    cursor: { row: 0, column: 5 },
+    isDirty: true,
+  })
+})
+
 it('delivers an edit before a checkpoint marked by the session change callback', () => {
   const onChange = vi.fn()
   const editor = mountEditor(onChange)

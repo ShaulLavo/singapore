@@ -121,10 +121,17 @@ export class EditorOperation {
   }
 }
 
+type EditorNotification = {
+  readonly state: EditorState
+  readonly change: DocumentSessionChange | null
+  readonly notify: EditorChangeHandler
+  readonly session?: EditorBufferSession
+}
+
 export class EditorOperationFlushScope {
   private depth = 0
   private notifying = false
-  private readonly notifications: (() => void)[] = []
+  private readonly notifications: EditorNotification[] = []
 
   constructor(
     private readonly getSession: () => EditorBufferSession | null,
@@ -151,31 +158,29 @@ export class EditorOperationFlushScope {
   ): void {
     if (!notify) return
     if (change?.kind === 'selection' && this.deferSelection(change, notify)) return
-    this.enqueue(() => notify(state, change))
+    this.enqueue({ state, change, notify })
   }
 
   private deferSelection(change: DocumentSessionChange, notify: EditorChangeHandler): boolean {
     const session = this.getSession()
     if (!session) return false
     return afterPendingBufferChanges(session.buffer, () => {
-      this.enqueue(() => {
-        if (this.getSession() !== session) return
-        const selection = {
-          ...change,
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-          selections: session.getSelections(),
-          canUndo: session.canUndo(),
-          canRedo: session.canRedo(),
-          isDirty: session.isDirty(),
-        }
-        notify(this.captureState(selection), selection)
-      })
+      if (this.getSession() !== session) return
+      const selection = {
+        ...change,
+        snapshot: session.getSnapshot(),
+        textSnapshot: session.getTextSnapshot(),
+        selections: session.getSelections(),
+        canUndo: session.canUndo(),
+        canRedo: session.canRedo(),
+        isDirty: session.isDirty(),
+      }
+      this.enqueue({ state: this.captureState(selection), change: selection, notify, session })
     })
   }
 
-  private enqueue(notify: () => void): void {
-    this.notifications.push(notify)
+  private enqueue(notification: EditorNotification): void {
+    this.notifications.push(notification)
     if (this.notifying) return
     this.notifying = true
     try {
@@ -188,9 +193,10 @@ export class EditorOperationFlushScope {
 
   private drain(): void {
     let failure: { readonly error: unknown } | null = null
-    for (const notify of this.notifications) {
+    for (const { state, change, notify, session } of this.notifications) {
+      if (session && this.getSession() !== session) continue
       try {
-        notify()
+        notify(state, change)
       } catch (error) {
         failure ??= { error }
       }
