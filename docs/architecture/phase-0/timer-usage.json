@@ -294,7 +294,7 @@
       "api": "setTimeout",
       "file": "packages/editor/src/semanticTokenLayer.ts",
       "id": "packages/editor/src/semanticTokenLayer.ts:setTimeout:7075ce6e49",
-      "justification": "Coalesces the demand signal against the viewport rather than against rendering. `'viewport'` is fired once per scroll event and is not throttled at source, so a flung scroll is one update per frame; `cancel()` on every input is what turns that into one question per pause. The delay itself is the host's number \u2014 this editor names none.",
+      "justification": "Coalesces the demand signal against the viewport rather than against rendering. `'viewport'` is fired once per scroll event and is not throttled at source, so a flung scroll is one update per frame; `cancel()` on every input is what turns that into one question per pause. The delay itself is the host's number — this editor names none.",
       "line": 176,
       "snippet": "demandTimer = setTimeout(() => {"
     },
@@ -374,7 +374,7 @@
       "api": "setTimeout",
       "file": "packages/lsp-plugin/src/codeActions.ts",
       "id": "packages/lsp-plugin/src/codeActions.ts:setTimeout:add08e7112",
-      "justification": "Debounces a question to the language server against the caret and the diagnostics, not against rendering, and `clear()` withdraws it on every further change \u2014 so a fix is never computed against text the reader has already moved past.",
+      "justification": "Debounces a question to the language server against the caret and the diagnostics, not against rendering, and `clear()` withdraws it on every further change — so a fix is never computed against text the reader has already moved past.",
       "line": 186,
       "snippet": "this.timer = setTimeout(() => {"
     },
@@ -414,7 +414,7 @@
       "api": "setTimeout",
       "file": "packages/lsp-plugin/src/documentHighlightController.ts",
       "id": "packages/lsp-plugin/src/documentHighlightController.ts:setTimeout:72bc987661",
-      "justification": "Debounces a request to the language server against the caret, not against rendering, and `cancel()` clears it on every move \u2014 so the server sees one question per pause rather than one per keystroke.",
+      "justification": "Debounces a request to the language server against the caret, not against rendering, and `cancel()` clears it on every move — so the server sees one question per pause rather than one per keystroke.",
       "line": 71,
       "snippet": "this.timer = setTimeout(() => {"
     },
@@ -548,19 +548,19 @@
     },
     {
       "api": "setTimeout",
-      "file": "packages/tree-sitter/src/defaultProvider.ts",
-      "id": "packages/tree-sitter/src/defaultProvider.ts:setTimeout:4447a06b30",
-      "justification": "Keeps the shared default Tree-sitter worker warm across brief SPA route transitions after the final editor context, highlighter session, and language registrations release. Re-acquiring cancels the timer, and disposal rechecks active context, highlighter, and language counts plus global registration identity before terminating the worker.",
-      "line": 121,
-      "snippet": "const timer = setTimeout(() => {"
-    },
-    {
-      "api": "setTimeout",
       "file": "packages/tree-sitter/src/treeSitter/treeSitter.worker.ts",
       "id": "packages/tree-sitter/src/treeSitter/treeSitter.worker.ts:setTimeout:12f91c71b2",
       "justification": "One quiet round before a closed document is freed. A timer, not a posted message: it has to outlast the round trips between the requests of a document opened in its place. `waitForQuiet` bounds the rounds.",
       "line": 1264,
       "snippet": "setTimeout(resolve, DOCUMENT_RELEASE_QUIET_MS)"
+    },
+    {
+      "api": "setTimeout",
+      "file": "packages/tree-sitter/src/workerResource.ts",
+      "id": "packages/tree-sitter/src/workerResource.ts:setTimeout:a999442cc9",
+      "justification": "Idle retirement measures elapsed time after the last lease. A new lease or provider disposal cancels the timer.",
+      "line": 78,
+      "snippet": "this.idleTimer = setTimeout(() => {"
     },
     {
       "api": "setTimeout",

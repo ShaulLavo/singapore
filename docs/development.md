@@ -88,7 +88,9 @@ the source files, imports every package entry point, then builds a Vite browser 
 packed highlighting, language catalog and metadata entry points. Headless Chromium
 loads every lazy catalog grammar and the simple JavaScript, JSX, TypeScript and
 TSX variants in a worker, initializes their WASM, parses samples and compiles and
-executes their queries. The consumer has its own dependencies outside the producer
+executes their queries. The browser also loads a second physical copy of the installed
+Tree-sitter runtime and checks grammar, failure, and worker isolation across editor views.
+The consumer has its own dependencies outside the producer
 workspace and is removed, along with its server and browser, after qualification.
 The command then writes and validates `release-manifest.json` and `SHA256SUMS`.
 The validator checks the exact package directories, names, versions, source commit,

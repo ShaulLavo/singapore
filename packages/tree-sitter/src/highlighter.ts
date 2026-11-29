@@ -1,6 +1,7 @@
 import {
   withAbortSignals,
   defineHighlighterOperation,
+  EditorDisposableStore,
   waitForDocumentWork,
   type DocumentRead,
   type EditorHighlighterRuntime,
@@ -18,7 +19,8 @@ import {
 } from '@singapore-editor/core'
 import type { EditorPlugin } from '@singapore-editor/dom'
 
-import { retainDefaultTreeSitterOwner, type DefaultTreeSitterOwnerLease } from './defaultProvider'
+import { TreeSitterWorkerResource, type TreeSitterWorkerLease } from './workerResource'
+import { createViewTreeSitterProvider, type TreeSitterSyntaxProvider } from './syntaxProvider'
 import { editorSyntaxBinding } from './editorSyntaxBinding'
 import { createTreeSitterInputEdits } from './treeSitter/edits'
 import {
@@ -55,10 +57,16 @@ export type TreeSitterHighlighterProviderOptions = {
   readonly languages?: TreeSitterHighlightLanguageMap
   readonly languageResolver?: TreeSitterLanguageResolver
   readonly onThemeChanged?: (listener: () => void) => (() => void) | void
-  readonly workerOwner?: TreeSitterWorkerOwner
   readonly warmLanguages?: () => readonly TreeSitterLanguageId[]
   readonly maxTokenizationLineLength?: () => number
-}
+} & (
+  | {
+      /** Shares the worker and, by default, the language registry with this syntax provider. */
+      readonly syntaxProvider: TreeSitterSyntaxProvider
+      readonly workerOwner?: never
+    }
+  | { readonly syntaxProvider?: never; readonly workerOwner?: TreeSitterWorkerOwner }
+)
 
 export type TreeSitterHighlighterPluginOptions = TreeSitterHighlighterProviderOptions & {
   readonly name?: string
@@ -72,77 +80,93 @@ export function createTreeSitterHighlighterPlugin(
   return {
     name: options.name ?? 'tree-sitter-highlighter',
     activate(context) {
-      if (options.workerOwner) {
+      const { workerOwner, ...themeOptions } = options
+      if (workerOwner) {
         return context.registerHighlighter(
           createTreeSitterHighlighterProvider(options),
           editorSyntaxBinding,
         )
       }
-      const lease = retainDefaultTreeSitterOwner()
+      const registrations = new EditorDisposableStore()
       try {
-        const registration = context.registerHighlighter(
-          createTreeSitterHighlighterProvider({ ...options, workerOwner: lease.owner }),
-          editorSyntaxBinding,
+        const syntaxProvider =
+          options.syntaxProvider ??
+          registrations.add(context.acquireViewResource(createViewTreeSitterProvider)).value
+            .provider
+        const lease = syntaxProvider.acquireWorker()
+        if (!lease) throw new Error('Tree-sitter syntax provider is disposed')
+        registrations.add(lease)
+        registrations.add(
+          context.registerHighlighter(
+            createTreeSitterHighlighterProvider({ ...themeOptions, syntaxProvider }),
+            editorSyntaxBinding,
+          ),
         )
-        let disposed = false
-        return {
-          dispose: () => {
-            if (disposed) return
-            disposed = true
-            try {
-              registration.dispose()
-            } finally {
-              lease.release()
-            }
-          },
-        }
+        return registrations
       } catch (error) {
-        lease.release()
+        registrations.dispose()
         throw error
       }
     },
   }
 }
 
-/**
- * Builds a VS Code-theme highlighter provider backed by the shared Tree-sitter worker and
- * `@shaulavo/tree-sitter-scope-compat` (Wave 1 native packs + universal Zed-plus capture fallback).
- */
+/** Builds a VS Code theme highlighter using Tree-sitter and its scope compatibility queries. */
 export function createTreeSitterHighlighterProvider(
   options: TreeSitterHighlighterProviderOptions,
 ): EditorHighlighterProvider {
+  const owned = options.syntaxProvider
+    ? null
+    : new TreeSitterWorkerResource(
+        options.workerOwner ? { workerOwner: options.workerOwner } : { idleTimeoutMs: 0 },
+      )
+  const acquire = () => options.syntaxProvider?.acquireWorker() ?? owned?.acquire()
+  const languageResolver = options.languageResolver ?? options.syntaxProvider
   const themeCache = createThemeResolverCache(options.resolveTheme)
-  let warmedKey: string | null = null
+  const warmed = new WeakMap<TreeSitterWorkerClient, string>()
   const warm = (backend: TreeSitterWorkerClient) => {
     const languageIds = options.warmLanguages?.() ?? []
-    const key = languageIds.join('\n')
-    if (languageIds.length === 0 || key === warmedKey || !options.languageResolver) return
-    warmedKey = key
-    void warmHighlightLanguages(options.languageResolver, backend, languageIds)
+    const key = JSON.stringify([backend.generation, languageIds])
+    if (languageIds.length === 0 || key === warmed.get(backend) || !languageResolver) return
+    warmed.set(backend, key)
+    void warmHighlightLanguages(languageResolver, backend, languageIds)
   }
 
   return {
     loadTheme: async () => {
-      const lease = options.workerOwner ? null : retainDefaultTreeSitterOwner()
-      const owner = options.workerOwner ?? lease!.owner
+      const lease = acquire()
+      if (!lease) return undefined
       try {
-        return await loadConfiguredTheme(options, themeCache, treeSitterBackendForOwner(owner))
+        const backend = treeSitterBackendForOwner(lease.workerOwner)
+        return await loadConfiguredTheme(options, themeCache, backend)
       } finally {
-        lease?.release()
+        lease.dispose()
       }
     },
     operation: defineHighlighterOperation((context) => {
-      const lease = options.workerOwner ? null : retainDefaultTreeSitterOwner()
-      const owner = options.workerOwner ?? lease!.owner
-      const backend = treeSitterBackendForOwner(owner)
+      const lease = acquire()
+      if (!lease) return null
       try {
-        const session = createSession(context, options, themeCache, backend, lease, () =>
-          warm(backend),
-        )
-        if (!session) lease?.release()
-        return session
+        const backend = treeSitterBackendForOwner(lease.workerOwner)
+        const resolved = backend.canUseWorker()
+          ? resolveTreeSitterSourceLanguage(context, options.languages, languageResolver)
+          : null
+        if (!resolved) {
+          lease.dispose()
+          return null
+        }
+        return new TreeSitterHighlighterSession({
+          context,
+          ...resolved,
+          options,
+          languageResolver,
+          themeCache,
+          backend,
+          lease,
+          onFirstHighlight: () => warm(backend),
+        })
       } catch (error) {
-        lease?.release()
+        lease.dispose()
         throw error
       }
     }),
@@ -192,35 +216,6 @@ const loadConfiguredTheme = async (
   return result?.theme
 }
 
-const createSession = (
-  context: HighlighterOperationContext,
-  options: TreeSitterHighlighterProviderOptions,
-  themeCache: ThemeResolverCache,
-  backend: TreeSitterWorkerClient,
-  ownerLease: DefaultTreeSitterOwnerLease | null,
-  onFirstHighlight: () => void,
-): EditorHighlighterRuntime | null => {
-  if (!backend.canUseWorker()) return null
-  const resolved = resolveTreeSitterSourceLanguage(
-    context,
-    options.languages,
-    options.languageResolver,
-  )
-  if (!resolved) return null
-
-  return new TreeSitterHighlighterSession({
-    context,
-    languageId: resolved.languageId,
-    packLanguageId: resolved.packLanguageId,
-    fallbackLanguageId: resolved.fallbackLanguageId,
-    options,
-    themeCache,
-    backend,
-    ownerLease,
-    onFirstHighlight,
-  })
-}
-
 type SessionInit = {
   readonly context: HighlighterOperationContext
   readonly languageId: TreeSitterLanguageId
@@ -229,7 +224,8 @@ type SessionInit = {
   readonly options: TreeSitterHighlighterProviderOptions
   readonly themeCache: ThemeResolverCache
   readonly backend: TreeSitterWorkerClient
-  readonly ownerLease: DefaultTreeSitterOwnerLease | null
+  readonly lease: TreeSitterWorkerLease
+  readonly languageResolver: TreeSitterLanguageResolver | undefined
   readonly onFirstHighlight: () => void
 }
 
@@ -307,14 +303,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
       () => this.init.backend.disposeDocument(this.runtimeSessionId),
       () => this.init.backend.disposeDocument(this.runtimeSessionId),
     )
-    this.task = release.then(
-      () => {
-        this.init.ownerLease?.release()
-      },
-      () => {
-        this.init.ownerLease?.release()
-      },
-    )
+    this.task = release.then(this.init.lease.dispose, this.init.lease.dispose)
   }
 
   private enqueueRequest(
@@ -364,7 +353,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
         maxLineLength,
         work,
       )
-      if (!this.init.options.languageResolver && this.selectRegisteredLanguage()) {
+      if (!this.init.languageResolver && this.selectRegisteredLanguage()) {
         work.throwIfAborted()
         result = await this.init.backend.highlightOpen(
           {
@@ -433,7 +422,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
     languageIds: readonly TreeSitterLanguageId[],
     signal: PortableAbortSignal,
   ): Promise<boolean> {
-    const resolver = this.init.options.languageResolver
+    const resolver = this.init.languageResolver
     if (!resolver) return false
     const closures = await Promise.allSettled(
       languageIds.map((languageId) =>
@@ -585,7 +574,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
   }
 
   private async ensureLanguageRegistered(signal: PortableAbortSignal): Promise<boolean> {
-    const resolver = this.init.options.languageResolver
+    const resolver = this.init.languageResolver
     if (!resolver) {
       this.selectRegisteredLanguage()
       return true

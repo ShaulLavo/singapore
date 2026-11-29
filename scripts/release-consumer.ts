@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { cp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import shikiInventory from './fixtures/shiki-cutover-inventory.json'
 import {
@@ -71,6 +71,15 @@ export async function prepareBrowserConsumer(
     path.join(consumer, 'index.html'),
     '<!doctype html><html><body><script type="module" src="/main.ts"></script></body></html>\n',
   )
+}
+
+export async function duplicateInstalledTreeSitter(consumer: string): Promise<void> {
+  const scope = path.join(consumer, 'node_modules', '@singapore-editor')
+  const original = path.join(scope, 'tree-sitter')
+  const copy = path.join(scope, 'tree-sitter-copy')
+  await mkdir(copy)
+  await cp(path.join(original, 'package.json'), path.join(copy, 'package.json'))
+  await cp(path.join(original, 'dist'), path.join(copy, 'dist'), { recursive: true })
 }
 
 async function prepareNoticeInventory(consumer: string): Promise<void> {

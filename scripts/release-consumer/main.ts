@@ -1,15 +1,16 @@
 import { Editor } from '@singapore-editor/dom'
 import { createHighlightingPlugin, createHighlightingService } from '@singapore-editor/highlighting'
 import type { VscodeThemeRegistration } from '@singapore-editor/core'
-import { flushDefaultTreeSitterProvider } from '@singapore-editor/tree-sitter'
 import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 import { grammarCoverage } from './coverage-input'
 import { qualifyGrammarCoverage } from './coverage'
 import { describeSource, type RequiredGrammar } from './coverage-manifest'
+import { qualifyWorkerOwnership } from './worker-ownership'
 
 async function qualify() {
   const coverage = await qualifyGrammarCoverage(grammarCoverage)
   const editorCases = await qualifyEditors(grammarCoverage.required)
+  await qualifyWorkerOwnership()
   return { assets: await qualifyGrammarAssets(), coverage, editorCases }
 }
 
@@ -49,7 +50,7 @@ async function qualifyEditors(entries: readonly RequiredGrammar[]): Promise<numb
     )
     return entries.length * 2 + 1
   } finally {
-    await Promise.all([service.dispose(), flushDefaultTreeSitterProvider()])
+    await service.dispose()
   }
 }
 
