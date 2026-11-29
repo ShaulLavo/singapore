@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import {
+  createEditorDocumentAnalysis,
   defineDocumentOperation,
   DocumentWorkerReader,
   type DocumentSourceConnection,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
+
 import {
   createTreeSitterInput,
   readTreeSitterInputRange,

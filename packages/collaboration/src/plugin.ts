@@ -4,10 +4,11 @@ import {
   type EditorViewSnapshot,
   type EditorInput,
   type EditorPlugin,
-  type DocumentEditAuthor,
-} from '@singapore-editor/core/extensions'
+  type Editor,
+} from '@singapore-editor/dom'
+import type { DocumentEditAuthor } from '@singapore-editor/core'
 import { CollabFailure, TextbufferEngine, type Envelope } from '@singapore-editor/collab'
-import type { Editor } from '@singapore-editor/core/editor'
+
 import {
   createPieceTableSnapshot,
   diffPieceTableSnapshots,

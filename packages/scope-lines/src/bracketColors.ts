@@ -1,18 +1,18 @@
-import type { BracketInfo } from '@singapore-editor/core/syntax'
-import { collectBracketLevels } from '@singapore-editor/core/editor'
 import {
+  type BracketInfo,
   editorColorReference,
   firstEditorColor,
   registerEditorColor,
+} from '@singapore-editor/core'
+import {
+  collectBracketLevels,
   type VirtualizedTextHighlightStyle,
-} from '@singapore-editor/core/rendering'
-import type {
-  EditorPlugin,
-  EditorViewContribution,
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+  type EditorPlugin,
+  type EditorViewContribution,
+  type EditorViewContributionContext,
+  type EditorViewContributionUpdateKind,
+  type EditorViewSnapshot,
+} from '@singapore-editor/dom'
 
 export type BracketColorsPluginOptions = {
   readonly enabled?: boolean

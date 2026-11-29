@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import type { Editor } from '@singapore-editor/core/editor'
+import type { Editor, VirtualizedTextRowDecoration } from '@singapore-editor/dom'
 import { createVisibleEditor } from './support/visibleEditor'
-import type { EditorToken } from '@singapore-editor/core/syntax'
-import type { VirtualizedTextRowDecoration } from '@singapore-editor/core/rendering'
+import type { EditorToken } from '@singapore-editor/core'
+
 import { createDiffEditorOptions, createTextDiff } from '../src'
 import { joinRenderLines } from '../src/lines'
 import { createStackedProjection } from '../src/projection'

@@ -1,4 +1,4 @@
-import type { EditorToken, EditorTokenStyle } from '@singapore-editor/core/syntax'
+import type { EditorToken, EditorTokenStyle } from '@singapore-editor/core'
 
 export type HighlightSegment = {
   /** UTF-16 offset of the segment in the highlighted text; unique within the text. */

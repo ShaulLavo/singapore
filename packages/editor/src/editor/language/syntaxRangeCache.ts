@@ -1,15 +1,16 @@
-import type { DocumentTextSnapshot } from '../../document/model/documentTextSnapshot'
 import type {
+  DocumentTextSnapshot,
   BracketInfo,
   EditorSyntaxCapture,
   EditorSyntaxInjection,
   EditorSyntaxRange,
   EditorSyntaxResult,
   FoldRange,
-} from '../../syntax/session'
-import type { EditorTokenStore } from '../../syntax/tokenStore'
-import { foldRangeKey } from '../../syntax/foldRangeKey'
+  EditorTokenStore,
+} from '@singapore-editor/core'
+
 import {
+  foldRangeKey,
   compareFoldRanges,
   foldIntersectsSyntaxRange,
   intersectSyntaxRanges,
@@ -22,7 +23,7 @@ import {
   syntaxRangeListsIntersect,
   syntaxRangesIntersect,
   type IncrementalInvalidationStep,
-} from './syntaxRangeProjection'
+} from '@singapore-editor/core/internals'
 
 export type CachedSyntaxRangeEntry = {
   readonly range: EditorSyntaxRange

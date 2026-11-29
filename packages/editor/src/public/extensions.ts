@@ -4,7 +4,7 @@ export type {
   DocumentSessionReconcileOptions,
   EditorTextOrigin,
   EditorTextTransaction,
-} from '../document/model/documentSession'
+} from '@singapore-editor/core'
 export { createEditorWidgetKeymap } from '../editor/hotkeys'
 export type { EditorRowPresentation } from '../rowPresentation'
 export type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
@@ -41,7 +41,7 @@ export type {
   SemanticTokenPushResult,
   SemanticTokenRangeRequest,
   SemanticTokenSpan,
-} from '../syntax'
+} from '@singapore-editor/core'
 export { EDITOR_FIND_FEATURE, EDITOR_FIND_FEATURE_ID } from '../editor/findFeature'
 export type { EditorFindFeature } from '../editor/findFeature'
 export {
@@ -55,7 +55,7 @@ export type {
 export {
   editorLanguageConfiguration,
   registerEditorLanguageConfiguration,
-} from '../editor/languageConfiguration'
+} from '@singapore-editor/core'
 export type {
   EditorAutoClosingPair,
   EditorBlockCommentTokens,
@@ -66,7 +66,7 @@ export type {
   EditorIndentationRules,
   EditorLanguageConfiguration,
   EditorOnEnterRule,
-} from '../editor/languageConfiguration'
+} from '@singapore-editor/core'
 export type { EditorSnippetMirror, EditorSnippetStop } from '../plugins'
 // Experimental: the one authoring model for plugins (Plan 122 phase 3).
 export {
@@ -173,17 +173,17 @@ export type {
   EditorVisibleSnapshot,
   EditorVisibleSnapshotJSON,
 } from '../plugins'
-export type { EditorDisposable } from '../runtime/disposables'
+export type { EditorDisposable } from '@singapore-editor/core'
 export type {
   EditorHighlighterProvider,
   EditorHighlighterSession,
   EditorHighlighterSessionOptions,
   EditorHighlightResult,
-} from '../syntax/highlighter'
+} from '@singapore-editor/core'
 export { registerWheelScrollTarget } from '../virtualization/viewport/wheelScrollTarget'
 export { parseSnippet, snippetInitialSelection } from '../editor/editing/snippet'
 export { serializeEditorViewSnapshot } from '../editor/view/viewSnapshot'
-export type { TextReadSnapshot } from '../document/model/documentTextSnapshot'
+export type { TextReadSnapshot } from '@singapore-editor/core'
 export type { EditorContributionChange, EditorLineStartsView } from '../plugins'
 export type { ParsedSnippet, SnippetRange } from '../editor/editing/snippet'
 

@@ -1,12 +1,12 @@
-import type { TextContent } from '../text/textContent'
+import type { TextContent } from '@singapore-editor/core'
 import {
   type DisplayRow,
   type InlineRow,
-  type TransformBias,
   inlineColumnToSourceColumn,
   isDocumentTextDisplayRow,
   sourceColumnToInlineColumn,
 } from '../text/displayTransforms'
+import { type TransformBias } from '@singapore-editor/core/internals'
 
 /**
  * What a mounted row needs to convert between buffer offsets and indices into its own rendered text.

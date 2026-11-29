@@ -91,7 +91,7 @@ async function runCandidates(scratch, repetitions) {
     entry,
     [
       `export { createPieceTableSnapshot } from ${JSON.stringify(root + 'packages/textbuffer/dist/index.js')}`,
-      `export { createDocumentTextSnapshot } from ${JSON.stringify(root + 'packages/editor/src/document/model/documentTextSnapshot.ts')}`,
+      `export { createDocumentTextSnapshot } from ${JSON.stringify(root + 'packages/core/src/document/model/documentTextSnapshot.ts')}`,
       `export { DisplayProjection } from ${JSON.stringify(root + 'packages/editor/src/virtualization/projection/displayProjection.ts')}`,
     ].join('\n'),
   )

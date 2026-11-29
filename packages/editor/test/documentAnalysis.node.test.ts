@@ -1,27 +1,25 @@
-import type { DocumentRead } from '../src/document/analysis/documentDelivery'
 import {
-  createEditorHighlighterOperation,
-  createEditorStructuralOperation,
-} from '../src/document/analysis/operationDefinitions'
-import { describe, expect, it, vi } from 'vitest'
-import {
+  type PortableAbortSignal,
   createEditorBufferSession,
   createEditorTextBuffer,
-} from '../src/document/model/documentSession'
-import {
-  createEditorDocumentAnalysis,
-  retainedSyntaxCanWarm,
-  setRetainedSyntaxDisplayDemand,
-} from '../src/document/analysis/documentAnalysis'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
-import type { EditorHighlighterProvider } from '../src/syntax/highlighter'
-import {
+  EditorTokenStore,
+  type EditorHighlighterProvider,
   createEmptySyntaxResult,
   type EditorSyntaxProvider,
   type EditorSyntaxRuntime,
   type EditorSyntaxRange,
   type EditorSyntaxResult,
-} from '../src/syntax/session'
+} from '@singapore-editor/core'
+import {
+  type DocumentRead,
+  createEditorHighlighterOperation,
+  createEditorStructuralOperation,
+  createEditorDocumentAnalysis,
+  retainedSyntaxCanWarm,
+  setRetainedSyntaxDisplayDemand,
+} from '@singapore-editor/core/internals'
+
+import { describe, expect, it, vi } from 'vitest'
 
 describe('active range retention', () => {
   it.each(['cancelled', 'partial', 'range-unavailable'] as const)(
@@ -381,7 +379,7 @@ describe('active range retention', () => {
       [],
     )
     const signalOf = (call: number) =>
-      (parser.ranges.mock.calls[call] as unknown[])[1] as AbortSignal
+      (parser.ranges.mock.calls[call] as unknown[])[1] as PortableAbortSignal
     const first = new AbortController()
     void lease
       .queryRange({ startIndex: 20, endIndex: 40 }, { signal: first.signal })
@@ -402,7 +400,7 @@ describe('active range retention', () => {
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'two-generations' })
     let publish: ((read: DocumentRead, result: EditorSyntaxResult) => void) | null = null
     let analyzed: DocumentRead | null = null
-    const signals: AbortSignal[] = []
+    const signals: PortableAbortSignal[] = []
     const provider = {
       operation: createEditorStructuralOperation(() => ({
         ...emptyStructuralRuntime(),
@@ -414,7 +412,7 @@ describe('active range retention', () => {
           publish = listener
           return () => undefined
         },
-        queryRange: (_range: EditorSyntaxRange, signal?: AbortSignal) => {
+        queryRange: (_range: EditorSyntaxRange, signal?: PortableAbortSignal) => {
           if (signal) signals.push(signal)
           return new Promise<EditorSyntaxResult>(() => undefined)
         },
@@ -462,7 +460,7 @@ describe('active range retention', () => {
     const asked = lease.queryRange({ startIndex: 50, endIndex: 60 }, { signal: abort.signal })
     const rejected = expect(asked).rejects.toMatchObject({ name: 'AbortError' })
     await vi.waitFor(() => expect(parser.ranges).toHaveBeenCalledTimes(1))
-    const providerSignal = (parser.ranges.mock.calls[0] as unknown[])[1] as AbortSignal
+    const providerSignal = (parser.ranges.mock.calls[0] as unknown[])[1] as PortableAbortSignal
     abort.abort()
     await rejected
     // Briefly joinable for a caller asking for the same range again, then released.
@@ -1893,10 +1891,10 @@ function provider(initial?: Promise<EditorSyntaxResult>, canQueryRange?: () => b
   )
   const started = deferred<void>()
   const transitions = vi.fn(
-    (_change: import('../src/document/model/editChain').DocumentChangesSinceSyncPoint | null) => {},
+    (_change: import('@singapore-editor/core').DocumentChangesSinceSyncPoint | null) => {},
   )
   const create = vi.fn(
-    (context: import('../src/document/analysis/operations').EditorStructuralOperationContext) => {
+    (context: import('@singapore-editor/core/internals').EditorStructuralOperationContext) => {
       let initialized = false
       let previous: DocumentRead | null = null
       return {

@@ -1,17 +1,19 @@
-import type { TextEdit } from '@singapore-editor/core/document'
-import type { EditorTheme, VscodeThemeRegistration } from '@singapore-editor/core/rendering'
 import type {
+  TextEdit,
+  EditorTheme,
+  VscodeThemeRegistration,
   EditorToken,
   PackedEditorTokens,
   EditorSyntaxAnalysis,
-} from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core'
+
 import type { TreeSitterLanguageDescriptor, TreeSitterLanguageId } from './registry'
 import type {
   DocumentWorkerPoint,
   DocumentWorkerReadReference,
   DocumentWorkerSourceCommand,
   DocumentWorkerSourceResult,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
 
 export type { TreeSitterLanguageId } from './registry'
 

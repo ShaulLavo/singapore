@@ -1,19 +1,24 @@
-import { type DisplayRow, type TransformBias } from '../../text/displayTransforms'
+import { type DisplayRow } from '../../text/displayTransforms'
 import {
-  createStringTextSnapshot,
+  type TransformBias,
   getPieceTreeSnapshot,
   measureTextSnapshotRange,
-  type TextSnapshot,
-} from '../../document/model/documentTextSnapshot'
-import { updateFoldMapForEdit } from '../../foldMap'
-import { updateInlineMapForEdit } from '../../text/inlineMap'
-import { measureString, TextMeasurements } from '../../text/textMeasurements'
-import { RangeText, type TextContent } from '../../text/textContent'
-import {
+  measureString,
+  TextMeasurements,
   createTextEditBatch,
   mapTextEditBatchOffset,
   type TextEditBatch,
-} from '../../document/model/textEditBatch'
+} from '@singapore-editor/core/internals'
+import {
+  createStringTextSnapshot,
+  type TextSnapshot,
+  RangeText,
+  type TextContent,
+} from '@singapore-editor/core'
+
+import { updateFoldMapForEdit } from '../../foldMap'
+import { updateInlineMapForEdit } from '../../text/inlineMap'
+
 import {
   buildContext,
   buildSpan,

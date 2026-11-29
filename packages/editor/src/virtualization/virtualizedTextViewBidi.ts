@@ -1,7 +1,7 @@
-import type { TextContent } from '../text/textContent'
-import type { SelectionAffinity } from '../text/selections'
-import { containsRTL, isSimpleRowText } from '../text/textCharacters'
-import type { MeasuredText } from '../text/textMeasurements'
+import type { TextContent, SelectionAffinity } from '@singapore-editor/core'
+
+import { containsRTL, isSimpleRowText, type MeasuredText } from '@singapore-editor/core/internals'
+
 import type { VirtualizedBidiRun } from './virtualizedTextViewTypes'
 
 type BidiClassifierMemo = {

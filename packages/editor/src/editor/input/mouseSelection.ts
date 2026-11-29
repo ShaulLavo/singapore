@@ -1,7 +1,7 @@
-import type { TextOffsetRange } from '../../text/textRanges'
-import type { SelectionAffinity } from '../../text/selections'
+import type { TextOffsetRange, SelectionAffinity, TextEdit } from '@singapore-editor/core'
+
 import { clamp } from '../../style-utils'
-import type { TextEdit } from '../../tokens'
+
 import type {
   VirtualizedBidiSelectionAnchor,
   VirtualizedTextHitPosition,

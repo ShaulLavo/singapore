@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createEditorBufferSession, createEditorTextBuffer } from '../src/public/document'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 
 it.each(['redo', 'checkout'] as const)('ends typing at no-op %s', (command) => {
   const buffer = createEditorTextBuffer('')

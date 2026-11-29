@@ -1,4 +1,4 @@
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
+import type { EditorPlugin } from '@singapore-editor/dom'
 import type { TreeSitterLanguagePluginOptions } from '@singapore-editor/tree-sitter'
 import {
   tsxContribution,

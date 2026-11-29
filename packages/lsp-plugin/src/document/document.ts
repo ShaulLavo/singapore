@@ -1,8 +1,6 @@
-import type { EditorTextBuffer } from '@singapore-editor/core/document'
-import type {
-  EditorDisposable,
-  EditorViewContributionUpdateKind,
-} from '@singapore-editor/core/extensions'
+import type { EditorTextBuffer, EditorDisposable } from '@singapore-editor/core'
+
+import type { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 import type { LspTextDocumentSnapshot } from '@singapore-editor/lsp'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { DocumentSync } from '../documentSync'

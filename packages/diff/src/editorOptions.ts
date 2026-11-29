@@ -1,6 +1,9 @@
-import type { EditorOptions } from '@singapore-editor/core/editor'
-import { readonlyDiffPack, type EditorKeymapOptions } from '@singapore-editor/core/keymap'
-import type { EditorCursorLineHighlightOptions } from '@singapore-editor/core/rendering'
+import {
+  type EditorOptions,
+  readonlyDiffPack,
+  type EditorKeymapOptions,
+  type EditorCursorLineHighlightOptions,
+} from '@singapore-editor/dom'
 
 // Every nested field is present, so a host extends `keymap.packs` or one highlight part in place.
 export type DiffEditorOptions = Required<

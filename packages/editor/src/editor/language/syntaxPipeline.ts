@@ -1,10 +1,22 @@
-import type { DocumentSessionChange } from '../../document/model/documentSession'
-import type { DocumentTextSnapshot } from '../../document/model/documentTextSnapshot'
-import type { EditorInitialHighlightStatus } from '../../plugins'
-import type { EditorSyntaxInjection, BracketInfo } from '../../syntax/session'
-import { EditorTokenStore } from '../../syntax/tokenStore'
-import type { EditorDocumentAnalysis } from '../../document/analysis/documentAnalysis'
-import { recordEditorPerformanceDiagnostic } from '../../runtime/performanceDiagnostics'
+import {
+  type DocumentSessionChange,
+  type DocumentTextSnapshot,
+  type EditorSyntaxInjection,
+  type BracketInfo,
+  EditorTokenStore,
+} from '@singapore-editor/core'
+
+import {
+  EditorPluginHost,
+  type EditorInitialHighlightStatus,
+  type EditorPlugin,
+} from '../../plugins'
+
+import {
+  type EditorDocumentAnalysis,
+  recordEditorPerformanceDiagnostic,
+} from '@singapore-editor/core/internals'
+
 import type { EditorPreparedTagValue } from '../preparedDocument'
 import type {
   EditorFallbackFoldReason,
@@ -15,7 +27,6 @@ import type {
   EditorSyntaxDocumentStartOptions,
   EditorSyntaxRefreshOptions,
 } from './syntaxController'
-import { installedEditorSyntaxRuntime } from './syntaxRuntime'
 
 /**
  * What the editor asks of its syntax and highlighting machinery. Until a syntax or highlighter
@@ -29,35 +40,31 @@ export type EditorSyntaxPipeline = Pick<
 type PendingInitialHighlightReplacement = NonNullable<EditorPlainSyntaxState['pendingReplacement']>
 type InitialHighlightReplacement = PendingInitialHighlightReplacement['kind']
 
-/**
- * The syntax controller is kept out of an editor that only ever shows plain text. The helpers that
- * build syntax and highlighter providers install it (see `syntaxOperations.ts`), so the provider's
- * own bundle carries that code, and the plugin host refuses a provider registered before it is
- * installed. An editor given a provider therefore always finds the controller already loaded: no
- * request, and no frame where the provider waits for code.
- */
-function syntaxControllerFactory(): EditorSyntaxControllerFactory | null {
-  return installedEditorSyntaxRuntime() as EditorSyntaxControllerFactory | null
+export function createEditorSyntaxHost(plugins: readonly EditorPlugin[] | undefined) {
+  let factory: EditorSyntaxControllerFactory | undefined
+  const capture = (create?: EditorSyntaxControllerFactory): void => {
+    factory ??= create
+  }
+  const pluginHost = new EditorPluginHost(plugins, {
+    onHighlighterProvidersChanged: capture,
+    onSyntaxProvidersChanged: capture,
+  })
+  return {
+    pluginHost,
+    createPipeline(options: EditorSyntaxControllerOptions): EditorSyntaxPipeline {
+      if (factory && (pluginHost.hasSyntaxProviders() || pluginHost.hasHighlighterProviders()))
+        return factory(options)
+      return new EditorPlainSyntax(options)
+    },
+  }
 }
 
-export function createEditorSyntaxPipeline(
-  options: EditorSyntaxControllerOptions,
-): EditorSyntaxPipeline {
-  return syntaxControllerFactory()?.(options) ?? new EditorPlainSyntax(options)
-}
-
-/**
- * The full controller in place of a plain pipeline, carrying on from where the plain one was, once
- * the full one is installed. Anything else comes back unchanged.
- */
 export function upgradeEditorSyntaxPipeline(
   current: EditorSyntaxPipeline,
   options: EditorSyntaxControllerOptions,
+  create?: EditorSyntaxControllerFactory,
 ): EditorSyntaxPipeline {
-  if (!(current instanceof EditorPlainSyntax)) return current
-  const create = syntaxControllerFactory()
-  if (!create) return current
-
+  if (!(current instanceof EditorPlainSyntax) || !create) return current
   const controller = create(options)
   controller.adoptPlainState(current.handOver())
   return controller
@@ -221,13 +228,11 @@ export class EditorPlainSyntax implements EditorSyntaxPipeline {
     this.setTokens(tokens)
   }
 
-  // A prepared document is made by `createEditorPreparedDocument`, which installs the full
-  // controller, and the editor takes that one before it borrows the document.
   stagePreparedReadyTokens(): never {
     throw new Error('Prepared documents are opened by the full syntax controller')
   }
 
-  borrowPreparedDocument(): never {
+  preparedDocumentMatch(): never {
     throw new Error('Prepared documents are opened by the full syntax controller')
   }
 

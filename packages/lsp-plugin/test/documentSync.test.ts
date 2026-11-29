@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createDocumentLogicalRevisionScope } from '@singapore-editor/core/document'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import { createDocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
 import { LspWorkspace } from '@singapore-editor/lsp'
 import { DocumentSync, activeDocumentForSnapshot } from '../src/documentSync'
 import { bufferDocumentSnapshot } from '../src/document/documentSnapshot'

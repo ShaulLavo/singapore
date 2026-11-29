@@ -6,14 +6,14 @@ import {
   deleteFromPieceTable,
   offsetToPoint,
   resolveAnchor,
-} from '../src/public/document'
+  type FoldRange,
+} from '@singapore-editor/core'
 import {
   bufferPointToFoldPoint,
   createFoldMap,
   foldPointToBufferPoint,
   updateFoldMapForEdit,
 } from '../src/foldMap'
-import type { FoldRange } from '../src/syntax'
 
 describe('FoldMap', () => {
   it('converts syntax folds into anchor-backed ranges', () => {

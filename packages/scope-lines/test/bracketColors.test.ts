@@ -1,21 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createTestViewSnapshotSource } from '@singapore-editor/core/testing'
-import { EditorTokenStore, type BracketInfo } from '@singapore-editor/core/syntax'
+import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
+import { EditorTokenStore, type BracketInfo } from '@singapore-editor/core'
 import {
   applyEditorTheme,
   type VirtualizedTextHighlightStyle,
-} from '@singapore-editor/core/rendering'
-import type {
-  EditorPlugin,
-  EditorPluginContext,
-  EditorViewContributionProvider,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+  type EditorPlugin,
+  type EditorPluginContext,
+  type EditorViewContributionProvider,
+  type EditorViewSnapshot,
+} from '@singapore-editor/dom'
+
 import { createBracketColorsPlugin, createScopeLinesPlugin } from '../src/index'
 import {
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 type PaintedHighlight = {
   readonly name: string

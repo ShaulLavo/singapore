@@ -10,15 +10,14 @@ import {
   createDocumentSession,
   createPieceTableSnapshot,
   createDocumentTextSnapshot,
-} from '@singapore-editor/core/document'
-import {
   styleForTreeSitterCapture,
   toEditorTokenStore,
   treeSitterCapturesToEditorTokens,
-  type EditorToken,
   type EditorTokenInput,
-} from '@singapore-editor/core/syntax'
-import { EditorPluginHost } from '@singapore-editor/core/testing'
+  type EditorToken,
+} from '@singapore-editor/core'
+
+import { EditorPluginHost } from '../../editor/src/public/testing'
 import {
   createTreeSitterLanguagePlugin,
   createTreeSitterSyntaxPlugin,
@@ -30,7 +29,7 @@ import {
   type TreeSitterLanguageContribution,
 } from '../src'
 import { createTreeSitterEditPayload } from '../src/session'
-import type { DocumentWorkerReadReference } from '@singapore-editor/core/internal/document-worker'
+import type { DocumentWorkerReadReference } from '@singapore-editor/core/internals'
 const messageSource: DocumentWorkerReadReference = {
   identity: {
     documentId: 'message-doc',

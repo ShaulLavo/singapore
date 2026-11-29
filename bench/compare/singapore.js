@@ -1,5 +1,4 @@
-import '@singapore-editor/core/style.css'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { html } from '@singapore-editor/tree-sitter-languages/html'
 import { markdown } from '@singapore-editor/tree-sitter-languages/markdown'
 import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'

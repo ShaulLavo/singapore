@@ -7,7 +7,7 @@ export const EDITOR_FOLD_LEVELS = [1, 2, 3, 4, 5, 6, 7] as const
 
 export type EditorFoldLevel = (typeof EDITOR_FOLD_LEVELS)[number]
 
-export type { EditorCommandId } from './commandCatalog'
+export type { EditorCommandId } from '@singapore-editor/core'
 
 export type EditorCommandContext = {
   readonly event?: KeyboardEvent

@@ -1,32 +1,33 @@
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-} from '../src/editor/language/syntaxOperations'
-import type {
-  EditorStructuralOperationContext,
-  EditorHighlighterOperationContext,
-} from '../src/document/analysis/operations'
-import type { DocumentRead } from '../src/document/analysis/documentDelivery'
-import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
+  type EditorStructuralOperationContext,
+  type EditorHighlighterOperationContext,
+  type DocumentRead,
+  createEditorDocumentAnalysis,
+} from '@singapore-editor/core/internals'
+
 import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '../src/document/model/documentSession'
-import { createVisibleEditor } from './factories/visibleEditor'
-import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
-import type { EditorPlugin } from '../src/plugins'
-import type { EditorHighlightResult, EditorHighlighterProvider } from '../src/syntax/highlighter'
-import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
-import {
+  type EditorHighlightResult,
+  type EditorHighlighterProvider,
   createEmptySyntaxResult,
   type EditorSyntaxProvider,
   type EditorSyntaxRange,
   type EditorSyntaxRuntime,
-} from '../src/syntax/session'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
+  EditorTokenStore,
+} from '@singapore-editor/core'
+import { createVisibleEditor } from './factories/visibleEditor'
+import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
+import type { EditorPlugin } from '../src/plugins'
+
+import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
+
 import type { EditorInitialPaintEvent } from '../src/plugins'
 
 describe('prepared editor documents', () => {
@@ -68,7 +69,12 @@ describe('prepared editor documents', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const editor = createVisibleEditor(container, {
-      plugins: [{ activate: (context) => context.registerHighlighter(provider) }],
+      plugins: [
+        {
+          activate: (context) =>
+            context.registerHighlighter(provider, createEditorSyntaxController),
+        },
+      ],
     })
     try {
       await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(2))
@@ -103,7 +109,12 @@ describe('prepared editor documents', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const editor = createVisibleEditor(container, {
-      plugins: [{ activate: (context) => context.registerHighlighter(provider) }],
+      plugins: [
+        {
+          activate: (context) =>
+            context.registerHighlighter(provider, createEditorSyntaxController),
+        },
+      ],
     })
     try {
       await vi.waitFor(() =>
@@ -222,7 +233,12 @@ describe('prepared editor documents', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const editor = createVisibleEditor(container, {
-      plugins: [{ activate: (context) => context.registerHighlighter(provider) }],
+      plugins: [
+        {
+          activate: (context) =>
+            context.registerHighlighter(provider, createEditorSyntaxController),
+        },
+      ],
     })
     try {
       editor.attachSession(createEditorBufferSession(buffer), {
@@ -366,8 +382,10 @@ describe('prepared editor documents', () => {
         plugins: [
           {
             activate: (context) =>
-              [context.registerSyntaxProvider(structural)].concat(
-                providers.map((provider) => context.registerHighlighter(provider)),
+              [context.registerSyntaxProvider(structural, createEditorSyntaxController)].concat(
+                providers.map((provider) =>
+                  context.registerHighlighter(provider, createEditorSyntaxController),
+                ),
               ),
           },
         ],
@@ -473,8 +491,8 @@ describe('prepared editor documents', () => {
       const plugin: EditorPlugin = {
         activate: (context) =>
           family === 'structural'
-            ? context.registerSyntaxProvider(structuralProvider)
-            : context.registerHighlighter(highlighterProvider),
+            ? context.registerSyntaxProvider(structuralProvider, createEditorSyntaxController)
+            : context.registerHighlighter(highlighterProvider, createEditorSyntaxController),
       }
       const editor = createVisibleEditor(host, { plugins: [plugin] })
       try {
@@ -1114,8 +1132,8 @@ describe('prepared editor documents', () => {
       await Promise.all([structuralOutcome, highlighterOutcome])
       const plugin: EditorPlugin = {
         activate: (context) => [
-          context.registerSyntaxProvider(structuralProvider),
-          context.registerHighlighter(highlighterProvider),
+          context.registerSyntaxProvider(structuralProvider, createEditorSyntaxController),
+          context.registerHighlighter(highlighterProvider, createEditorSyntaxController),
         ],
       }
       const container = document.createElement('div')
@@ -1186,7 +1204,7 @@ describe('prepared editor documents', () => {
       const observedTokenColors: Array<readonly (string | undefined)[]> = []
       const plugin: EditorPlugin = {
         activate: (context) => [
-          context.registerHighlighter(highlighterProvider),
+          context.registerHighlighter(highlighterProvider, createEditorSyntaxController),
           context.registerViewContribution({
             createContribution: () => ({
               update: (snapshot) => {
@@ -1272,7 +1290,7 @@ describe('prepared editor documents', () => {
     const colors: Array<readonly (string | undefined)[]> = []
     const plugin: EditorPlugin = {
       activate: (context) => [
-        context.registerSyntaxProvider(provider),
+        context.registerSyntaxProvider(provider, createEditorSyntaxController),
         context.registerViewContribution({
           createContribution: () => ({
             update: (snapshot) =>
@@ -1423,7 +1441,7 @@ describe('prepared editor documents', () => {
     const foldCounts: number[] = []
     const plugin: EditorPlugin = {
       activate: (context) => [
-        context.registerSyntaxProvider(structuralProvider),
+        context.registerSyntaxProvider(structuralProvider, createEditorSyntaxController),
         context.registerViewContribution({
           createContribution: () => ({
             dispose: () => undefined,
@@ -1504,7 +1522,8 @@ describe('prepared editor documents', () => {
     })
     await expect(outcome).resolves.toBe('ready')
     const plugin: EditorPlugin = {
-      activate: (context) => context.registerSyntaxProvider(structuralProvider),
+      activate: (context) =>
+        context.registerSyntaxProvider(structuralProvider, createEditorSyntaxController),
     }
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -1580,7 +1599,8 @@ describe('prepared editor documents', () => {
       range: { startIndex: 0, endIndex: buffer.getSnapshot().length },
     })
     const plugin: EditorPlugin = {
-      activate: (context) => context.registerSyntaxProvider(structuralProvider),
+      activate: (context) =>
+        context.registerSyntaxProvider(structuralProvider, createEditorSyntaxController),
     }
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -1622,7 +1642,7 @@ describe('prepared editor documents', () => {
     const observedTokenColors: Array<readonly (string | undefined)[]> = []
     const plugin: EditorPlugin = {
       activate: (context) => [
-        context.registerHighlighter(highlighterProvider),
+        context.registerHighlighter(highlighterProvider, createEditorSyntaxController),
         context.registerViewContribution({
           createContribution: () => ({
             update: (snapshot) => {

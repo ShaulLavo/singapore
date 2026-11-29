@@ -8,13 +8,16 @@ import {
   bufferColumnToVisualColumn,
   visualColumnLength,
   visualColumnToBufferColumn,
-} from '../../text/displayTransforms'
-import type {
-  DocumentSession,
-  DocumentSessionChange,
-  DocumentSessionSelectionRange,
-} from '../../document/model/documentSession'
-import { lastAddedSelectionIndex, resolveSelection, type SelectionSet } from '../../text/selections'
+  lastAddedSelectionIndex,
+} from '@singapore-editor/core/internals'
+import {
+  type DocumentSession,
+  type DocumentSessionChange,
+  type DocumentSessionSelectionRange,
+  resolveSelection,
+  type SelectionSet,
+} from '@singapore-editor/core'
+
 import { clamp } from '../../style-utils'
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorCommandId } from '../commands'

@@ -1,5 +1,5 @@
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import { createEditorTextBuffer } from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { viewSnapshot } from './documentHarness'
 import { describe, expect, it } from 'vitest'
 import { resolveMinimapOptions } from '../src/options'

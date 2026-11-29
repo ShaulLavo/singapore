@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import type { EditorSyntaxCapture } from '../src/syntax'
-import { styleForTreeSitterCapture, treeSitterCapturesToEditorTokens } from '../src/syntax'
+import {
+  type EditorSyntaxCapture,
+  styleForTreeSitterCapture,
+  treeSitterCapturesToEditorTokens,
+} from '@singapore-editor/core'
+
 import { type VirtualizedTextHighlightRegistry, VirtualizedTextView } from '../src/virtualization'
 
 /**

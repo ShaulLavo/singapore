@@ -4,7 +4,7 @@ import {
   isVariationSelector,
   segmentGraphemes,
   type TextSegment,
-} from '../../text/graphemes'
+} from '@singapore-editor/core/internals'
 
 /**
  * Soft-wrap row ends for one line, fed a chunk of code units at a time, in columns or in measured

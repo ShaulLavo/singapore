@@ -1,16 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { snapshotText } from './factories/snapshotText'
-import type { EditorViewSnapshot } from '@singapore-editor/core/extensions'
+import {
+  type EditorViewSnapshot,
+  createEditorSecondaryTextView,
+  createEditorSecondaryViewProjection,
+  EditorSecondaryViewScheduler,
+} from '@singapore-editor/dom'
 import {
   TEST_DOCUMENT_SYNC_POINT,
   unchangedChangesSinceDocumentSyncPoint,
 } from './factories/documentSync'
-import {
-  createEditorSecondaryTextView,
-  createEditorSecondaryViewProjection,
-  EditorSecondaryViewScheduler,
-} from '@singapore-editor/core/secondary-views'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+
+import { EditorTokenStore } from '@singapore-editor/core'
 
 describe('secondary view projections', () => {
   it('reads fold summaries only when a consumer requests them and reuses the result', () => {

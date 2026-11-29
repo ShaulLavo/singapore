@@ -1,4 +1,4 @@
-import type { EditorState } from '@singapore-editor/core/editor'
+import type { EditorState } from '@singapore-editor/dom'
 import type {
   TypeScriptLspDiagnosticSummary,
   TypeScriptLspStatus,

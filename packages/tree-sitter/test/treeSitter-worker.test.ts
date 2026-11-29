@@ -4,7 +4,7 @@ import type { Node, Query, Range as TreeSitterRange, Tree } from 'web-tree-sitte
 import {
   DocumentWorkerReader,
   type DocumentWorkerReadReference,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
 import { createTreeSitterInput, readTreeSitterInputRange } from '../src/treeSitter/source.ts'
 import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitter.worker.ts'
 

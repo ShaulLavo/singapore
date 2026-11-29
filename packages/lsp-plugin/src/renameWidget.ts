@@ -1,5 +1,5 @@
-import { createEditorWidgetKeymap } from '@singapore-editor/core/extensions'
-import type { EditorViewContributionContext } from '@singapore-editor/core/extensions'
+import { createEditorWidgetKeymap, type EditorViewContributionContext } from '@singapore-editor/dom'
+
 import { createAnchoredSurface } from '@singapore-editor/plugin-ui/anchored-surface'
 
 export type RenameWidgetOptions = {

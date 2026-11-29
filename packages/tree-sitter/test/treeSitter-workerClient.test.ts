@@ -1,6 +1,6 @@
-import type { DocumentWorkerReadReference } from '@singapore-editor/core/internal/document-worker'
+import type { DocumentWorkerReadReference } from '@singapore-editor/core/internals'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createPieceTableSnapshot } from '@singapore-editor/core/document'
+import { createPieceTableSnapshot } from '@singapore-editor/core'
 import type { TreeSitterLanguageDescriptor } from '../src'
 import type {
   TreeSitterParseRequest,

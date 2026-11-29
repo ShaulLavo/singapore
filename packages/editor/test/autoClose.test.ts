@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import type { DocumentSessionChange } from '../src/document/model/documentSession'
+import {
+  type DocumentSessionChange,
+  createDocumentSession,
+  resolveSelection,
+} from '@singapore-editor/core'
 import { Editor } from '../src/editor/Editor'
-import { createDocumentSession } from '../src/public/document'
+
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
-import { resolveSelection } from '../src/text/selections'
+
 import { editorElement } from './editorElement'
 
 /**

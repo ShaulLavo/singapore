@@ -1,20 +1,23 @@
-import { normalizeTabSize, visualColumnLength } from '../../text/displayTransforms'
+import {
+  normalizeTabSize,
+  visualColumnLength,
+  type ResolvedSelection,
+  matches,
+} from '@singapore-editor/core/internals'
 import {
   createStringTextSnapshot,
   type TextReadSnapshot,
-} from '../../document/model/documentTextSnapshot'
-import type { ResolvedSelection } from '../../text/selections'
-import type { TextOffsetRange } from '../../text/textRanges'
-import type { TextEdit } from '../../tokens'
+  type TextOffsetRange,
+  type TextEdit,
+  editorLanguageConfiguration,
+  type EditorIndentationRules,
+  type EditorLanguageConfiguration,
+} from '@singapore-editor/core'
+
 import type { EditorCommandId } from '../commands'
 import type { EditorEditActionOptions, EditorEditActionResult } from './editActions'
 import { leadingWhitespace } from './indentation'
-import {
-  editorLanguageConfiguration,
-  matches,
-  type EditorIndentationRules,
-  type EditorLanguageConfiguration,
-} from '../languageConfiguration'
+
 import { TextCursor } from './textCursor'
 
 /**

@@ -1,4 +1,4 @@
-import { createStringTextSnapshot } from '@singapore-editor/core/document'
+import { createStringTextSnapshot } from '@singapore-editor/core'
 import { describe, expect, it } from 'vitest'
 
 import {

@@ -2,17 +2,18 @@ import {
   wordRangeAtOffset,
   type TextEdit,
   type TextReadSnapshot,
-} from '@singapore-editor/core/document'
-import type { EditorSetSelectionOptions } from '@singapore-editor/core/editor'
-import type {
-  EditorContributionChange,
-  EditorDisposable,
-  EditorResolvedSelection,
-  EditorSelectionRange,
-  EditorViewContributionUpdateKind,
-} from '@singapore-editor/core/extensions'
-import type { VirtualizedTextHighlightStyle } from '@singapore-editor/core/rendering'
-import { EditorSecondaryViewScheduler } from '@singapore-editor/core/secondary-views'
+  type EditorDisposable,
+} from '@singapore-editor/core'
+import {
+  type EditorSetSelectionOptions,
+  type EditorContributionChange,
+  type EditorResolvedSelection,
+  type EditorSelectionRange,
+  type EditorViewContributionUpdateKind,
+  type VirtualizedTextHighlightStyle,
+  EditorSecondaryViewScheduler,
+} from '@singapore-editor/dom'
+
 import {
   createFindRangeScanner,
   escapeRegExpCharacters,

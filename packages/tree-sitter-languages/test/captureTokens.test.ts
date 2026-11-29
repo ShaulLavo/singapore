@@ -3,11 +3,12 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { Language, Parser, Query } from 'web-tree-sitter'
 import { init, MarkdownDocument, CAPTURES } from 'tree-sitter-md'
 
-import type { EditorSyntaxCapture, EditorToken } from '@singapore-editor/core/syntax'
 import {
+  type EditorSyntaxCapture,
+  type EditorToken,
   styleForTreeSitterCapture,
   treeSitterCapturesToEditorTokens,
-} from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core'
 
 /**
  * Capture-to-token conversion against the grammars and queries this package actually ships.

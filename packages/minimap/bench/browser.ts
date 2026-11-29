@@ -1,7 +1,7 @@
-import { Editor } from '@singapore-editor/core/editor'
-import { createError } from '@singapore-editor/core/logging/evlog'
-import type { EditorToken } from '@singapore-editor/core/syntax'
-import '@singapore-editor/core/style.css'
+import { Editor } from '@singapore-editor/dom'
+import { createError } from '@singapore-editor/core/internals'
+import type { EditorToken } from '@singapore-editor/core'
+
 import { createMinimapPlugin } from '../src/index'
 import { MinimapWorkerClient } from '../src/workerClient'
 

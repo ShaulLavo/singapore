@@ -1,72 +1,22 @@
 import '../style.css'
 import { editorSizing, type EditorHeight } from '../virtualization/viewport/editorHeight'
-import { projectReconciliationEdits } from '../document/model/reconciliation'
 import {
+  projectReconciliationEdits,
   acquireEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
-} from '../document/analysis/documentAnalysis'
-import { normalizeGutterLeadingInset } from '../virtualization/virtualizedTextViewHelpers'
-import { captureJumpLocation, JumpHistory, type JumpLocation, type JumpCause } from './jumpHistory'
-import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
-import type { DocumentPaintCapture } from '../paint/documentPaint'
-import { appearanceDifference, EditorPaintCapture } from './view/paintCapture'
-import { EDITOR_PAINT_SNAPSHOT_FEATURE } from './view/paintSnapshotSupport'
-import { detectPlatform } from '@shaulavo/hotkeys'
-import {
   attachBufferWorkScheduler,
-  documentSessionChangeTextSnapshot,
   getDocumentMutationLeaseState,
   subscribeDocumentMutationLeaseState,
   subscribeDocumentTransactions,
-  type DocumentSession,
-  type DocumentSessionChange,
-  type DocumentSessionReconcileOptions,
-  type DocumentEditAuthor,
-  type EditorTextTransaction,
-  type EditorBufferSession,
-  type EditorTextBufferChange,
-} from '../document/model/documentSession'
-import {
-  foldRangesEqual,
-  projectSyntaxFoldsThroughEdit,
-  projectSyntaxFoldsThroughEdits,
-  rejectCrossingFoldRanges,
-} from './folding/folds'
-import { EditorFallbackFoldController } from './folding/fallbackFoldController'
-import type { IndentationFoldIndex } from './folding/indentationFoldIndex'
-import { EditorFoldState } from './folding/foldState'
-import {
   anchorManualFolds,
   resolveManualFolds,
-  type EditorViewFoldState,
-} from '../document/model/viewFolds'
-import { guessedTabSize } from './editing/indentationGuess'
-import { EditorHotkeys, type EditorKeymapNodeOptions } from './hotkeys'
-import type { EditorKeymapContext } from './hotkeys'
-import { InputSelectionController } from './input/inputSelectionController'
-import { defaultRtlMoveVisually } from './navigationTargets'
-import type { EditorSyntaxControllerOptions } from './language/syntaxController'
-import {
-  createEditorSyntaxPipeline,
-  upgradeEditorSyntaxPipeline,
-  type EditorSyntaxPipeline,
-} from './language/syntaxPipeline'
-import { createEditorViewSnapshot } from './view/viewSnapshot'
-import {
   DocumentEditChain,
   type DocumentLogicalRevisionScope,
-  type DocumentSyncPoint,
-} from '../document/model/editChain'
-import { LineStartsView } from '../virtualization/lineStartIndex'
-import { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
-import { EditorWorkScheduler } from '../runtime/workScheduler'
-import { nowMs } from '../runtime/clock'
-import { appendTiming } from './timing'
-import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
-import { projectTokensThroughEdit, projectTokensThroughEdits } from '../syntax/tokenProjection'
-import { createTextEditBatch, type TextEditBatch } from '../document/model/textEditBatch'
-import { EditorRowDecorations } from './view/rowDecorations'
-import {
+  nowMs,
+  projectTokensThroughEdit,
+  projectTokensThroughEdits,
+  createTextEditBatch,
+  type TextEditBatch,
   beginEditorPerformanceBatch,
   beginEditorPerformanceCommand,
   beginEditorPerformancePass,
@@ -79,15 +29,98 @@ import {
   markEditorPerformanceFlush,
   recordEditorPerformanceDiagnostic,
   traceEditorPerformanceTask,
-} from '../runtime/performanceDiagnostics'
-import type { EditorCommandContext } from './commands'
+  publishedSelectionForView,
+  type EditorSyntaxRecords,
+  normalizeTabSize,
+  EditorEventSource,
+  lastAddedSelectionIndex,
+  markSelectionSetDirty,
+  getPieceTreeSnapshot,
+  normalizeSuspiciousCharactersOptions,
+  EditorDisposableStore,
+  createError,
+} from '@singapore-editor/core/internals'
+
+import { normalizeGutterLeadingInset } from '../virtualization/virtualizedTextViewHelpers'
+import { captureJumpLocation, JumpHistory, type JumpLocation, type JumpCause } from './jumpHistory'
+import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
+import type { DocumentPaintCapture } from '../paint/documentPaint'
+import { appearanceDifference, EditorPaintCapture } from './view/paintCapture'
+import { EDITOR_PAINT_SNAPSHOT_FEATURE } from './view/paintSnapshotSupport'
+import { detectPlatform } from '@shaulavo/hotkeys'
+
 import {
+  documentSessionChangeTextSnapshot,
+  type DocumentSession,
+  type DocumentSessionChange,
+  type DocumentSessionReconcileOptions,
+  type DocumentEditAuthor,
+  type EditorTextTransaction,
+  type EditorBufferSession,
+  type EditorTextBufferChange,
+  type EditorViewFoldState,
+  type DocumentSyncPoint,
+  EditorWorkScheduler,
   EDITOR_COMMAND_IDS,
   editorCommandMutates,
   isEditorCommandId,
   type EditorAnyCommandId,
   type EditorContributedCommandDeclaration,
-} from './commandCatalog'
+  type BracketInfo,
+  type EditorSyntaxCapture,
+  type TextOffsetRange,
+  type EditorDisposable,
+  resolveSelection,
+  type EditorSyntaxLanguageId,
+  type EditorSyntaxRange,
+  type FoldRange,
+  type EditorTheme,
+  editorThemesEqual,
+  mergeEditorThemes,
+  EditorTokenStore,
+  toEditorTokenStore,
+  type EditorTokenInput,
+  type EditorDocument,
+  type TextEdit,
+  createStringTextSnapshot,
+  type TextReadSnapshot,
+  type TextSnapshot,
+} from '@singapore-editor/core'
+import {
+  foldRangesEqual,
+  projectSyntaxFoldsThroughEdit,
+  projectSyntaxFoldsThroughEdits,
+  rejectCrossingFoldRanges,
+} from './folding/folds'
+import { EditorFallbackFoldController } from './folding/fallbackFoldController'
+import type { IndentationFoldIndex } from './folding/indentationFoldIndex'
+import { EditorFoldState } from './folding/foldState'
+
+import { guessedTabSize } from './editing/indentationGuess'
+import { EditorHotkeys, type EditorKeymapContext, type EditorKeymapNodeOptions } from './hotkeys'
+import { InputSelectionController } from './input/inputSelectionController'
+import { defaultRtlMoveVisually } from './navigationTargets'
+import type {
+  EditorSyntaxControllerFactory,
+  EditorSyntaxControllerOptions,
+} from './language/syntaxController'
+import {
+  createEditorSyntaxHost,
+  upgradeEditorSyntaxPipeline,
+  type EditorSyntaxPipeline,
+} from './language/syntaxPipeline'
+import { createEditorViewSnapshot } from './view/viewSnapshot'
+
+import { LineStartsView } from '../virtualization/lineStartIndex'
+import { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
+
+import { appendTiming } from './timing'
+import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
+
+import { EditorRowDecorations } from './view/rowDecorations'
+
+import type { EditorCommandContext } from './commands'
+
 import { normalizeEditorEditInput } from './input/editInput'
 import { EditorAmbientPluginController } from './ambientPlugins'
 import { EditorCommandRouter } from './commandRouter'
@@ -103,7 +136,7 @@ import {
   type EditorOperationFlush,
 } from './operation'
 import { CursorHistory, sameCursorSelections, type CursorHistoryEntry } from './cursorHistory'
-import { publishedSelectionForView } from '../document/viewSession'
+
 import {
   EditorDisplayProjectionRegistry,
   FULL_DISPLAY_PROJECTION_INVALIDATION,
@@ -178,16 +211,7 @@ import {
   type InlineMap,
   type InlineReplacementSpec,
 } from '../text/inlineMap'
-import type { BracketInfo, EditorSyntaxCapture, EditorSyntaxRecords } from '../syntax/session'
-import type {
-  EditorContributionChange,
-  EditorInlineReplacementContext,
-  EditorInlineReplacementProvider,
-  EditorInlineReplacementProviderOptions,
-  EditorInlineReplacementSource,
-  EditorResolvedSelection,
-} from '../plugins'
-import { normalizeTabSize } from '../text/displayTransforms'
+
 import type { InjectedTextRow } from '../text/displayTransforms'
 import {
   anchorAt,
@@ -199,11 +223,16 @@ import {
   pieceTableSnapshotsHaveSameText,
 } from '@singapore-editor/textbuffer'
 
-import type { TextOffsetRange } from '../text/textRanges'
 import {
   EDITOR_PASTE_HANDLER,
+  type EditorContributionChange,
+  type EditorInlineReplacementContext,
+  type EditorInlineReplacementProvider,
+  type EditorInlineReplacementProviderOptions,
+  type EditorInlineReplacementSource,
+  type EditorResolvedSelection,
   EditorLanguageFeatureRegistry,
-  EditorPluginHost,
+  type EditorPluginHost,
   type EditorCapabilityContributionContext,
   type EditorCapabilityContributionProvider,
   type EditorCapabilityToken,
@@ -236,26 +265,7 @@ import {
   type EditorVisibleRowSnapshot,
   type EditorViewportSnapshot,
 } from '../plugins'
-import { type EditorDisposable } from '../runtime/disposables'
-import { EditorEventSource } from '../runtime/emitter'
-import {
-  lastAddedSelectionIndex,
-  markSelectionSetDirty,
-  resolveSelection,
-} from '../text/selections'
-import { type EditorSyntaxLanguageId } from '../syntax/session'
-import type { EditorSyntaxRange } from '../syntax/session'
-import type { FoldRange } from '../syntax/session'
-import type { EditorTheme } from '../theme'
-import { editorThemesEqual, mergeEditorThemes } from '../theme'
-import { EditorTokenStore, toEditorTokenStore, type EditorTokenInput } from '../syntax/tokenStore'
-import type { EditorDocument, TextEdit } from '../tokens'
-import {
-  createStringTextSnapshot,
-  getPieceTreeSnapshot,
-  type TextReadSnapshot,
-  type TextSnapshot,
-} from '../document/model/documentTextSnapshot'
+
 import { clamp } from '../style-utils'
 import {
   VirtualizedTextView,
@@ -268,13 +278,12 @@ import {
   endRowRectMeasurements,
   invalidateRowRectMeasurements,
 } from '../virtualization/virtualizedTextViewGeometry'
-import { normalizeSuspiciousCharactersOptions } from '../text/unicodeHighlight'
+
 import {
   observeBrowserTextMetricsInvalidation,
   type BrowserTextMetrics,
 } from '../virtualization/browserMetrics'
-import { EditorDisposableStore } from '../runtime/disposables'
-import { createError } from '../logging/errors'
+
 import type { EditorPreparedDocumentPayload } from './preparedDocument'
 
 const RAPID_INPUT_SECONDARY_WORK_DELAY_MS = 150
@@ -559,7 +568,8 @@ export class Editor {
     // layers the view mounts and measures, and what the editor has to say is none of the document.
     this.announcer = new EditorAnnouncer(container)
     this.configuredTheme = options.theme ?? null
-    this.pluginHost = new EditorPluginHost(options.plugins)
+    const { pluginHost, createPipeline } = createEditorSyntaxHost(options.plugins)
+    this.pluginHost = pluginHost
     this.editorFeatures.set(
       EDITOR_SNIPPET_TOKENS_FEATURE,
       createSnippetTokensFeature(this.pluginHost),
@@ -674,7 +684,7 @@ export class Editor {
       notifyThemeChanged: () => this.applyResolvedTheme(),
       log: (event) => this.telemetry.syntaxEvent(event),
     }
-    this.syntax = createEditorSyntaxPipeline(this.syntaxOptions)
+    this.syntax = createPipeline(this.syntaxOptions)
     this.fallbackFolds = new EditorFallbackFoldController({
       scheduler: this.secondaryWork,
       context: () => ({
@@ -831,8 +841,9 @@ export class Editor {
     )
     this.pluginHost.setEvents({
       ...this.telemetry.pluginEvents(),
-      onHighlighterProvidersChanged: () => this.syntaxWithProviders().reloadHighlighterAndSyntax(),
-      onSyntaxProvidersChanged: () => this.syntaxWithProviders().reloadSyntaxSession(),
+      onHighlighterProvidersChanged: (create) =>
+        this.syntaxWithProviders(create).reloadHighlighterAndSyntax(),
+      onSyntaxProvidersChanged: (create) => this.syntaxWithProviders(create).reloadSyntaxSession(),
       onViewContributionProviderAdded: (provider) => this.addViewContributionProvider(provider),
       onViewContributionProviderRemoved: (provider) =>
         this.removeViewContributionProvider(provider),
@@ -2340,7 +2351,7 @@ export class Editor {
 
   /**
    * The commands this editor knows: every built-in, then those its plugins contribute. The
-   * built-ins' titles are in `EDITOR_COMMANDS` from `@singapore-editor/core/keymap`, which only a
+   * built-ins' titles are in `EDITOR_COMMANDS` from `@singapore-editor/core`, which only a
    * palette or shortcut UI needs to load.
    */
   getCommandIds(): readonly EditorAnyCommandId[] {
@@ -2403,17 +2414,18 @@ export class Editor {
         textSnapshot: attachment.textSnapshot,
         snapshot: attachment.session.getSnapshot(),
       }
-      // A prepared document is borrowed by the full controller, which preparing it installed.
-      if (options.preparedDocument) this.syntaxWithProviders()
-      const prepared = options.preparedDocument
-        ? this.syntax.borrowPreparedDocument(syntaxDocument, options.preparedDocument, {
+      const { preparedDocument } = options
+      if (preparedDocument) this.syntaxWithProviders(preparedDocument.createSyntaxController)
+      const prepared =
+        preparedDocument?.borrow(
+          this.syntax.preparedDocumentMatch(syntaxDocument, {
             configuredTabSize: this.configuredTabSize,
             tabSizePolicy: this.detectIndentation ? 'detect-indentation' : 'fixed',
             documentConfigurationTag: options.documentConfigurationTag ?? [],
             highlighterConfigurationTag: options.highlighterConfigurationTag ?? [],
             structuralConfigurationTag: options.structuralConfigurationTag ?? [],
-          })
-        : null
+          }),
+        ) ?? null
       recordEditorPerformanceDiagnostic('editor.document.attach', {
         prepared: prepared !== null,
         structural: preparedTransferStage(prepared?.structural),
@@ -3344,12 +3356,8 @@ export class Editor {
     this.analysis = null
   }
 
-  /**
-   * The syntax controller to hand a provider to: the full one in place of the plain one. A provider
-   * can only be registered once the helpers it is built with have installed the full controller.
-   */
-  private syntaxWithProviders(): EditorSyntaxPipeline {
-    this.syntax = upgradeEditorSyntaxPipeline(this.syntax, this.syntaxOptions)
+  private syntaxWithProviders(create?: EditorSyntaxControllerFactory): EditorSyntaxPipeline {
+    this.syntax = upgradeEditorSyntaxPipeline(this.syntax, this.syntaxOptions, create)
     return this.syntax
   }
 

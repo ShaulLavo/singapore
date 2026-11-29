@@ -1,11 +1,12 @@
-import { createEditorHighlighterOperation } from '../src/editor/language/syntaxOperations'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Editor } from '../src/editor/Editor'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import type { EditorPlugin } from '../src/plugins'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
+import { EditorTokenStore } from '@singapore-editor/core'
 import type { VirtualizedTextView } from '../src/virtualization/virtualizedTextView'
 import type { VirtualizedTextViewInternal } from '../src/virtualization/virtualizedTextViewInternals'
 
@@ -313,12 +314,15 @@ function highlighterPlugin(): EditorPlugin {
   return {
     name: 'test.highlighter',
     activate: (context) =>
-      context.registerHighlighter({
-        operation: createEditorHighlighterOperation(() => ({
-          analyze: async () => ({ tokens: EditorTokenStore.fromTokens(tokens) }),
-          dispose: () => undefined,
-        })),
-      }),
+      context.registerHighlighter(
+        {
+          operation: createEditorHighlighterOperation(() => ({
+            analyze: async () => ({ tokens: EditorTokenStore.fromTokens(tokens) }),
+            dispose: () => undefined,
+          })),
+        },
+        createEditorSyntaxController,
+      ),
   }
 }
 

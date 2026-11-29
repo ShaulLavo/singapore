@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Editor } from '../src/editor'
-import { createDocumentSession } from '../src/public/document'
+import { createDocumentSession } from '@singapore-editor/core'
 import {
   EDITOR_PASTE_HANDLER,
   type EditorLanguageFeatureSelector,

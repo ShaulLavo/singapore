@@ -3,7 +3,7 @@ import { commands, page } from 'vitest/browser'
 
 import { init, MarkdownDocument } from 'tree-sitter-md'
 import { markdownInlineReplacements } from '../../markdown/src/replacements'
-import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import { createStringTextSnapshot } from '@singapore-editor/core'
 import { Editor } from '../src/editor/Editor'
 import {
   glyphAdvancesFor,

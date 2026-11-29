@@ -1,17 +1,19 @@
-import { scheduleFrame, type ScheduledFrame } from '@singapore-editor/core/rendering'
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
-import type { VirtualizedFoldMarker } from '@singapore-editor/core/rendering'
-import type {
-  EditorContributionChange,
-  EditorPlugin,
-  EditorViewContribution,
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-  EditorVisiblePaintCapture,
-  EditorVisiblePaintRectangle,
-  EditorVisibleRowSnapshot,
-} from '@singapore-editor/core/extensions'
+import {
+  scheduleFrame,
+  type ScheduledFrame,
+  type VirtualizedFoldMarker,
+  type EditorContributionChange,
+  type EditorPlugin,
+  type EditorViewContribution,
+  type EditorViewContributionContext,
+  type EditorViewContributionUpdateKind,
+  type EditorViewSnapshot,
+  type EditorVisiblePaintCapture,
+  type EditorVisiblePaintRectangle,
+  type EditorVisibleRowSnapshot,
+} from '@singapore-editor/dom'
+import type { TextReadSnapshot } from '@singapore-editor/core'
+
 import './style.css'
 
 export { BRACKET_COLOR_Z_INDEX, createBracketColorsPlugin } from './bracketColors'

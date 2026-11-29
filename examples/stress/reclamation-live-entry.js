@@ -1,15 +1,16 @@
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import {
   acquireDocumentMutationLease,
   releaseDocumentMutationLease,
   rotateDocumentSyncSegment,
+} from '@singapore-editor/core/internals'
+import {
   createEditorTextBuffer,
   createEditorBufferSession,
   readPieceTableTextRange,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
 import { measureTextSnapshotRange } from '../../packages/editor/dist/document/model/documentTextSnapshot.js'
 import { bufferStoreExtent } from '../../packages/textbuffer/dist/buffers.js'
-import '@singapore-editor/core/style.css'
 
 const workload = new URLSearchParams(location.search).get('workload') ?? 'aligned'
 const ORIGINAL_UNITS = 4 * 1024 * 1024

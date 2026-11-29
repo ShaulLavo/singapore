@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '@singapore-editor/core'
 import { createInlineMap, type InlineReplacementSpec } from '../src/text/inlineMap'
 import { applyBatchToPieceTable, createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import * as packs from '../src/keymap/presets'
-import * as keymap from '@singapore-editor/core/keymap'
+import * as keymap from '@singapore-editor/dom'
 
 test('the public keymap entry exposes named data and command metadata', () => {
   expect(keymap.markdownPack).toEqual(packs.markdownPack)

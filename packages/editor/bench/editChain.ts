@@ -1,4 +1,4 @@
-import { DocumentEditChain } from '../src/document/model/editChain'
+import { DocumentEditChain } from '@singapore-editor/core/internals'
 
 const samples = 7
 const iterations = 25_600

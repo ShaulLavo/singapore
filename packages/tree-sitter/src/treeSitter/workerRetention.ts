@@ -1,4 +1,4 @@
-import type { DocumentWorkerReader } from '@singapore-editor/core/internal/document-worker'
+import type { DocumentWorkerReader } from '@singapore-editor/core/internals'
 import type { MarkdownDocument } from 'tree-sitter-md'
 import type { Parser, Tree, Language, Query } from 'web-tree-sitter'
 import type { ParsedDocument } from './parsedDocument'

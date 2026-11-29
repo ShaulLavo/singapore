@@ -1,5 +1,5 @@
-import type { EditorAnyCommandId } from '@singapore-editor/core/editor'
-import type { EditorCommandHandler } from '@singapore-editor/core/extensions'
+import type { EditorAnyCommandId } from '@singapore-editor/core'
+import type { EditorCommandHandler } from '@singapore-editor/dom'
 import type { CompletionController } from '../src/completionController'
 import { COMPLETION_KEY_COMMANDS, type CompletionKeyCommand } from '../src/keyCommands'
 

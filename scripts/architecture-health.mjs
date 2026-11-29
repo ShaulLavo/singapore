@@ -23,6 +23,7 @@ const config = {
   ],
   expectedPackageScripts: ['build', 'test', 'typecheck', 'lint', 'format', 'format:check'],
   sourceCycleScopes: [
+    { name: 'core', root: 'packages/core/src' },
     { name: 'editor', root: 'packages/editor/src' },
     { name: 'editor-virtualization', root: 'packages/editor/src/virtualization' },
     { name: 'lsp-core', root: 'packages/lsp/src' },

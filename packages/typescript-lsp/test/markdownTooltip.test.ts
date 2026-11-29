@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { EditorTheme } from '@singapore-editor/core/rendering'
+import type { EditorTheme } from '@singapore-editor/core'
 import {
   createTooltipCodeTokenizer,
   normalizeTooltipMarkdown,

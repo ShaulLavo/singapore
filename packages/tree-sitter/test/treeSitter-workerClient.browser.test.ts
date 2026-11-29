@@ -1,5 +1,16 @@
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import {
+  createEditorTextBuffer,
+  applyBatchToPieceTable,
+  createAnchorSelection,
+  createPieceTableSnapshot,
+  createDocumentTextSnapshot,
+  createSelectionSet,
+  insertIntoPieceTable,
+  resolveSelection,
+  type TextEdit,
+  toEditorTokenStore,
+} from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { createTreeSitterWorkerOwner } from '../src'
 import {
   parseTreeDocument,
@@ -11,21 +22,11 @@ import {
 } from './factories/transport'
 import { readAll } from '../../editor/test/factories/snapshotText'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import documentSessionSource from '../../editor/src/document/model/documentSession.ts?raw'
+import documentSessionSource from '../../core/src/document/model/documentSession.ts?raw'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 
-import {
-  applyBatchToPieceTable,
-  createAnchorSelection,
-  createPieceTableSnapshot,
-  createDocumentTextSnapshot,
-  createSelectionSet,
-  insertIntoPieceTable,
-  resolveSelection,
-  type TextEdit,
-} from '@singapore-editor/core/document'
-import { reclaimPieceTableText } from '@singapore-editor/core/testing'
-import { toEditorTokenStore } from '@singapore-editor/core/syntax'
+import { reclaimPieceTableText } from '@singapore-editor/textbuffer/internal/reclamation'
+
 import {
   expandTreeSitterSelection,
   createTreeSitterSyntaxProvider,

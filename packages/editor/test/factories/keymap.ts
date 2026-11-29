@@ -1,7 +1,6 @@
 import { compileKeymap, detectPlatform, type Platform, type KeymapEntry } from '@shaulavo/hotkeys'
 import { baseEditorKeymap, defaultEditorPacks } from '../../src/keymap/presets'
-import { isEditorCommandId } from '../../src/editor/commandCatalog'
-import { editorCommandDeclaration } from '../../src/editor/commandText'
+import { isEditorCommandId, editorCommandDeclaration } from '@singapore-editor/core'
 
 export function defaultKeyBindings(platform: Platform = detectPlatform()) {
   const base: readonly KeymapEntry[] = baseEditorKeymap[platform]

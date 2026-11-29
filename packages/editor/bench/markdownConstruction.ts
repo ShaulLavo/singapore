@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict'
 import { cpus } from 'node:os'
 import { init, MarkdownDocument } from 'tree-sitter-md'
-import {
-  createPieceTableSnapshot,
-  createDocumentTextSnapshot,
-} from '@singapore-editor/core/document'
-import { createInlineMap } from '@singapore-editor/core/rendering'
+import { createPieceTableSnapshot, createDocumentTextSnapshot } from '@singapore-editor/core'
+import { createInlineMap } from '@singapore-editor/dom'
 import { DisplayProjection } from '../src/virtualization/projection/displayProjection'
 import { markdownInlineReplacements } from '../../markdown/src/replacements'
 

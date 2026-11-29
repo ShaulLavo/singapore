@@ -5,7 +5,7 @@ import {
   deleteFromPieceTable,
   insertIntoPieceTable,
   isWholeWordRange,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
 import {
   countMatches,
   createFindRangeScanner,

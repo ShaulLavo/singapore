@@ -1,11 +1,8 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
-import { Editor } from '@singapore-editor/core/editor'
-import { createPlugin, textInput, type EditorViewScope } from '@singapore-editor/core/extensions'
-import {
-  createPieceTableSnapshot,
-  type EditorTextTransaction,
-} from '@singapore-editor/core/document'
+import { Editor, createPlugin, textInput, type EditorViewScope } from '@singapore-editor/dom'
+
+import { createPieceTableSnapshot, type EditorTextTransaction } from '@singapore-editor/core'
 import {
   createTreeSitterSyntaxPlugin,
   createTreeSitterSyntaxProvider,

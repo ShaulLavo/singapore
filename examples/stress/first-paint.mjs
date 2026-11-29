@@ -20,7 +20,7 @@ const repository = resolve(root, '../..')
 const { values } = parseArgs({
   options: {
     output: { type: 'string', default: '/work/tmp/editor-e003/result.json' },
-    'core-directory': { type: 'string', default: resolve(repository, 'packages/editor') },
+    'core-directory': { type: 'string', default: resolve(repository, 'packages/core') },
     repetitions: { type: 'string', default: '3' },
     fixtures: { type: 'string', default: 'ordinary,short-lines' },
     plugins: { type: 'string', default: 'none,tree-sitter' },

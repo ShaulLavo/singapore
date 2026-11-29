@@ -1,13 +1,14 @@
-import type { EditorDocumentContributions } from '@singapore-editor/core/editor'
 import {
+  type EditorDocumentContributions,
   defineDocumentOperation,
   type DocumentOperationContext,
   type DocumentProjectionConnection,
   type DocumentProjectionReceipt,
   type DocumentProjectionUpdate,
   type DocumentWorkerIdentity,
-} from '@singapore-editor/core/internal/document-worker'
-import { createError } from '@singapore-editor/core/logging/evlog'
+  createError,
+} from '@singapore-editor/core/internals'
+
 import { sourceIdentitiesEqual } from './sourceIdentity'
 import {
   documentSummaryPayload,

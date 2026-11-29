@@ -20,10 +20,10 @@ The [README](README.md) has a package diagram. Each layer below names its packag
 - **Storage** (`textbuffer`): piece table, snapshots, anchors, line mapping. [Piece table](docs/storage/piece-table.md).
 - **Positions** (`textbuffer`, `core`): offset, point, and anchor types and conversions. [Types and conversions](docs/positions/types-and-conversions.md), [Anchors](docs/positions/anchors.md).
 - **Editing** (`core`): selections, multi-cursor, batch edits, undo. [Selections and undo](docs/editing/selections-and-undo.md).
-- **Display** (`core`): row virtualization, folds, browser-owned geometry, CSS Custom Highlight paint. [Browser layout and virtualizer](docs/display/browser-virtualization.md), [Transforms](docs/display/transforms.md).
+- **Display** (`dom`): row virtualization, folds, browser-owned geometry, CSS Custom Highlight paint. [Browser layout and virtualizer](docs/display/browser-virtualization.md), [Transforms](docs/display/transforms.md).
 - **Syntax** (`tree-sitter`, `highlighting`): parsing, highlight queries, folds, structural selection, injections. [Tree-sitter](docs/syntax/tree-sitter.md).
-- **Workers** (`tree-sitter`, `minimap`, `spellcheck`, `typescript-lsp`, `core/shiki`): one owner object per worker for start, requests and disposal. [Worker topology](docs/architecture/worker-topology.md).
-- **Extension host** (`core/extensions`): plugin lifecycle and the contribution registries. [Extension hooks](docs/architecture/extension-hooks.md).
+- **Workers** (`tree-sitter`, `minimap`, `spellcheck`, `typescript-lsp`, `shiki`): one owner object per worker for start, requests and disposal. [Worker topology](docs/architecture/worker-topology.md).
+- **Extension host** (`dom`): plugin lifecycle and the contribution registries. [Extension hooks](docs/architecture/extension-hooks.md).
 
 ## What happens when you type
 
@@ -52,16 +52,14 @@ The main thread owns the document, selections, undo, row mounting and paint. Wor
 
 - Tree-sitter parsing and queries: `TreeSitterWorkerClient`, in `tree-sitter`.
 - Minimap drawing (OffscreenCanvas): `MinimapWorkerOwner`, in `minimap`.
-- Shiki tokenizing: `ShikiWorkerOwner`, in `core/shiki`.
+- Shiki tokenizing: `ShikiWorkerOwner`, in `shiki`.
 - TypeScript language service: `TypeScriptLspWorkerOwner`, in `typescript-lsp`.
-
-`core/shiki` is the `@singapore-editor/core/shiki` entry point inside the `core` package, not a separate package. See the [Shiki entry point](packages/editor/README.md#shiki-entry-point).
 
 Each owner starts its worker, tracks requests, and disposes it. The plugin or service that creates an owner disposes it at teardown, and the package-level worker singletons are gone. [Worker topology](docs/architecture/worker-topology.md) lists each owner's cache limits and what happens after a crash. [ADR 003](docs/adr/003-document-on-main-thread.md) explains why the document stays on the main thread.
 
 ## Plugins
 
-A plugin is an object with `activate` and optional `install`, `update`, `deactivate`, and `dispose` hooks. Each editor gets its own install of a plugin and its own context. Whatever a plugin registers through that context is released when the plugin goes. Plugins reach the editor through typed registries (commands, decorations, gutters, language features) exported from `@singapore-editor/core/extensions`, not through a general editor object. A view contribution is the escape hatch for features that need mounted DOM or viewport snapshots. [Extension hooks](docs/architecture/extension-hooks.md) maps every hook, its scope and ordering.
+A plugin is an object with `activate` and optional `install`, `update`, `deactivate`, and `dispose` hooks. Each editor gets its own install of a plugin and its own context. Whatever a plugin registers through that context is released when the plugin goes. Plugins reach the editor through typed registries (commands, decorations, gutters, language features) exported from `@singapore-editor/dom`, not through a general editor object. A view contribution is the escape hatch for features that need mounted DOM or viewport snapshots. [Extension hooks](docs/architecture/extension-hooks.md) maps every hook, its scope and ordering.
 
 ## Open design questions
 

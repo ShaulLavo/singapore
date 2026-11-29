@@ -1,5 +1,5 @@
-import { createError } from '../../logging/errors'
-import type { TextReadSnapshot } from '../../document/model/documentTextSnapshot'
+import { createError } from '@singapore-editor/core/internals'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 import type { DocumentPaintRow } from '../../paint/documentPaint'
 import type {
   EditorContributionChange,

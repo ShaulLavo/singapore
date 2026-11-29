@@ -1,4 +1,5 @@
-import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Kind } from 'tree-sitter-md'
 
@@ -10,18 +11,17 @@ import {
   createEditorTextBuffer,
   createEditorViewSession,
   type EditorTextBuffer,
-} from '../src/document/model/documentSession'
+  createEmptySyntaxResult,
+  type EditorSyntaxCapture,
+  type EditorSyntaxResult,
+  type EditorSyntaxRuntime,
+} from '@singapore-editor/core'
 import type { Editor } from '../src/editor'
 import { createMergeConflictPlugin } from '../src/mergeConflictPlugin'
 import type { EditorPlugin, EditorViewSnapshot } from '../src/plugins'
 import { serializeEditorViewSnapshot } from '../src/public/extensions'
 import { setHighlightRegistry } from '../src/public/testing'
-import {
-  createEmptySyntaxResult,
-  type EditorSyntaxCapture,
-  type EditorSyntaxResult,
-  type EditorSyntaxRuntime,
-} from '../src/syntax'
+
 import { createVisibleEditor } from './factories/visibleEditor'
 
 /**
@@ -315,7 +315,10 @@ function markdownCaptures(): EditorPlugin {
   }
   return {
     activate: (context) =>
-      context.registerSyntaxProvider({ operation: createEditorStructuralOperation(() => session) }),
+      context.registerSyntaxProvider(
+        { operation: createEditorStructuralOperation(() => session) },
+        createEditorSyntaxController,
+      ),
   }
 }
 

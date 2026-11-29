@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Language, Parser, type Tree } from 'web-tree-sitter'
 import parserWasmUrl from 'web-tree-sitter/web-tree-sitter.wasm?url'
-import { DocumentWorkerReader } from '@singapore-editor/core/internal/document-worker'
+import { DocumentWorkerReader } from '@singapore-editor/core/internals'
 import {
   toEditorTokenStore,
   type EditorSyntaxRange,
   type EditorSyntaxResult,
-} from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core'
 import { resolveTreeSitterLanguageContribution } from '../src'
 import { createTreeSitterInput } from '../src/treeSitter/source'
 import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitter.worker'

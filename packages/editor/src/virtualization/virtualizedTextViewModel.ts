@@ -1,5 +1,5 @@
 import type { InjectedTextRow } from '../text/displayTransforms'
-import type { TextSnapshot } from '../document/model/documentTextSnapshot'
+import type { TextSnapshot } from '@singapore-editor/core'
 import type { FoldMap } from '../foldMap'
 import type { InlineMap } from '../text/inlineMap'
 import { DisplayProjection } from './projection/displayProjection'

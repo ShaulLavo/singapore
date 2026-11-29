@@ -1,6 +1,6 @@
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+import { EditorTokenStore } from '@singapore-editor/core'
 import { describe, expect, it, vi } from 'vitest'
-import { createTestViewSnapshotSource } from '@singapore-editor/core/testing'
+import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
 import type {
   EditorCapabilityContributionProvider,
   EditorCommandContributionProvider,
@@ -10,7 +10,7 @@ import type {
   EditorViewContributionContext,
   EditorViewContributionProvider,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import {
   createEditorFindContributionProviders,
   createEditorFindPlugin,
@@ -21,7 +21,7 @@ import {
   createTestCapabilityContributionContext,
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 describe('createEditorFindPlugin', () => {
   it('registers public find contribution providers', () => {

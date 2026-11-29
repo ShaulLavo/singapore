@@ -4,7 +4,7 @@ import {
   createOccurrenceHighlightPlugin,
   createPaintSnapshotPlugin,
   Editor,
-} from '@singapore-editor/core/editor'
+} from '@singapore-editor/dom'
 import { createTreeSitterLanguagePlugin } from '@singapore-editor/tree-sitter'
 import { createLineGutterPlugin } from '@singapore-editor/gutters'
 import { fenceLanguage, languageContribution } from './languages'

@@ -1,18 +1,23 @@
 import type { DisplayTextRowSource } from '../../text/displayTransforms'
-import type { TextReadSnapshot } from '../../document/model/documentTextSnapshot'
-import type { SelectionAffinity } from '../../text/selections'
-import type { BracketInfo, EditorSyntaxLanguageId } from '../../syntax/session'
-import type { EditorTokenStore } from '../../syntax/tokenStore'
-import type { TextContent } from '../../text/textContent'
-import type { EditorSyntaxThemeColor, EditorTheme, EditorThemeType } from '../../theme'
+import type {
+  TextReadSnapshot,
+  SelectionAffinity,
+  BracketInfo,
+  EditorSyntaxLanguageId,
+  EditorTokenStore,
+  TextContent,
+  EditorSyntaxThemeColor,
+  EditorTheme,
+  EditorThemeType,
+  DocumentChangesSinceSyncPoint,
+  DocumentSyncPoint,
+} from '@singapore-editor/core'
+
 import type { BrowserTextMetrics } from '../../virtualization/browserMetrics'
 import type { FixedRowVisibleRange } from '../../virtualization/viewport/fixedRowVirtualizer'
 import type { VirtualizedFoldMarker } from '../../virtualization/virtualizedTextViewTypes'
-import type {
-  DocumentChangesSinceSyncPoint,
-  DocumentLogicalRevisionScope,
-  DocumentSyncPoint,
-} from '../../document/model/editChain'
+
+import type { DocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
 import type { EditorSyntaxStatus } from '../types'
 
 export type EditorResolvedSelection = {

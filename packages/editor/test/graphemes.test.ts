@@ -4,20 +4,20 @@ import {
   nextGraphemeBoundary,
   previousGraphemeBoundary,
   previousGraphemeStepper,
-} from '../src/text/graphemes'
+  type ResolvedSelection,
+} from '@singapore-editor/core/internals'
 import type { EditorCommandId } from '../src/editor/commands'
 import {
   createNavigationLineReader,
   navigationTargetForCommand,
 } from '../src/editor/navigationTargets'
-import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
-import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-editor/textbuffer'
-import { materializePieceTableFullText } from '../src/public/document'
 import {
+  createDocumentTextSnapshot,
+  materializePieceTableFullText,
   createAnchorSelection,
   createSelectionSet,
-  type ResolvedSelection,
-} from '../src/text/selections'
+} from '@singapore-editor/core'
+import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-editor/textbuffer'
 
 const readCounter = vi.hoisted(() => ({ characters: 0 }))
 
@@ -35,7 +35,7 @@ vi.mock('@singapore-editor/textbuffer/internal/reads', async (importOriginal) =>
 })
 
 const { backspaceSelections, forwardDeleteSelections } =
-  await import('../src/document/model/documentSelectionEdits')
+  await import('../../core/src/document/model/documentSelectionEdits')
 
 const ZWJ = '\u200d'
 const FAMILY = `\u{1F468}${ZWJ}\u{1F469}${ZWJ}\u{1F467}`

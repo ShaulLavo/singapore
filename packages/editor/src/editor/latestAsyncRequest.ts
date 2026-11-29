@@ -1,12 +1,13 @@
+import { type PortableAbortSignal, EditorWorkScheduler } from '@singapore-editor/core'
+
 import {
-  EditorWorkScheduler,
   nextWorkSchedulerScopeId,
   type EditorScheduledWorkHandle,
   type EditorWorkPriority,
   type EditorWorkTags,
   type EditorWorkTaskClass,
-} from '../runtime/workScheduler'
-import { nowMs } from '../runtime/clock'
+  nowMs,
+} from '@singapore-editor/core/internals'
 
 export type LatestAsyncRequestOptions<T> = {
   readonly delayMs?: number
@@ -16,7 +17,7 @@ export type LatestAsyncRequestOptions<T> = {
   readonly taskClass?: EditorWorkTaskClass
   readonly priority?: EditorWorkPriority
   readonly tags?: EditorWorkTags
-  readonly run: (signal: AbortSignal) => Promise<T>
+  readonly run: (signal: PortableAbortSignal) => Promise<T>
   readonly apply: (result: T, startedAt: number) => void
   readonly fail?: (error: unknown, startedAt: number) => void
 }
@@ -28,7 +29,7 @@ export type SingleFlightAsyncRequestOptions<T> = {
   readonly taskClass?: EditorWorkTaskClass
   readonly priority?: EditorWorkPriority
   readonly tags?: EditorWorkTags
-  readonly run: (signal: AbortSignal) => Promise<T>
+  readonly run: (signal: PortableAbortSignal) => Promise<T>
   readonly apply: (result: T, startedAt: number) => void
   readonly fail?: (error: unknown, startedAt: number) => void
 }

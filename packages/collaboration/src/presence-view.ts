@@ -3,7 +3,7 @@ import type {
   EditorViewContributionContext,
   EditorViewSnapshot,
   EditorViewContributionUpdateKind,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import type { PresenceState } from './presence'
 import type { PresencePluginOptions } from './presence-plugin'
 

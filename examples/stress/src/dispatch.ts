@@ -1,6 +1,4 @@
-import '@singapore-editor/core/style.css'
-import { Editor } from '@singapore-editor/core'
-import type { EditorPlugin, EditorViewContributionInput } from '@singapore-editor/core/extensions'
+import { Editor, type EditorPlugin, type EditorViewContributionInput } from '@singapore-editor/dom'
 
 type Setup = { readonly interested: number; readonly irrelevant: number }
 type Sample = { readonly medianUs: number; readonly calls: number }

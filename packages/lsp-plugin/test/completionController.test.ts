@@ -1,18 +1,22 @@
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
-import type { DocumentSessionChange, TextEdit } from '@singapore-editor/core/document'
+import {
+  EditorTokenStore,
+  type DocumentSessionChange,
+  type TextEdit,
+  type EditorAnyCommandId,
+} from '@singapore-editor/core'
+
 import type {
   EditorCommandHandler,
   EditorViewContributionContext,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
-import type { EditorAnyCommandId } from '@singapore-editor/core/editor'
 
 import { LANGUAGE_SERVER_COMPLETION_EDIT_FEATURE } from '../src/completion'
 import { CompletionController } from '../src/completionController'
 import { completionCommandHandlers } from './completionCommandHandlers'
-import { createTestKeymap, type TestKeymap } from '@singapore-editor/core/testing'
+import { createTestKeymap, type TestKeymap } from '../../editor/src/public/testing'
 import type { ActiveDocument } from '../src/pluginTypes'
 import {
   documentSyncSnapshotFields,
@@ -21,7 +25,7 @@ import {
 } from './documentSyncSnapshot'
 import { textDocument } from './snapshotDocument'
 import { connectedEditor, COMPLETION_ACCEPT_TIMING_NAME } from './connectedEditor'
-import { createTestViewContributionContext } from '@singapore-editor/core/testing'
+import { createTestViewContributionContext } from '../../editor/src/public/testing'
 
 // Each harness's keymap listens on the document too, so it goes with the test that made it.
 const keymaps: TestKeymap[] = []

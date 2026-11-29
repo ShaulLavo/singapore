@@ -1,50 +1,39 @@
 import {
-  installSyntaxRangeProjector,
+  type PortableAbortSignal,
+  type DocumentSession,
+  type DocumentSessionChange,
+  type DocumentTextSnapshot,
+  type EditorHighlightResult,
+  type EditorHighlighterSession,
+  createEmptySyntaxResult,
+  isTerminalIncompleteSyntaxResult,
+  type BracketInfo,
+  type EditorSyntaxCapture,
+  type EditorSyntaxInjection,
+  type EditorSyntaxRange,
+  type EditorSyntaxResult,
+  type EditorSyntaxSession,
+  type EditorSyntaxLanguageId,
+  type FoldRange,
+  type EditorTheme,
+  editorThemesEqual,
+  EditorTokenStore,
+  toEditorTokenStore,
+  EditorWorkScheduler,
+} from '@singapore-editor/core'
+import {
   readRetainedHighlighterResult,
   retainedSyntaxCanWarm,
   setRetainedSyntaxDisplayDemand,
-} from '../../document/analysis/documentAnalysis'
-import { installEditorSyntaxRuntime } from './syntaxRuntime'
-import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
-import type {
-  EditorDocumentAnalysis,
-  EditorRetainedSyntaxSession,
-  EditorRetainedHighlighterSession,
-  EditorAnalysisDisplayDemand,
-} from '../../document/analysis/documentAnalysis'
-import type { DocumentSession, DocumentSessionChange } from '../../document/model/documentSession'
-import type { DocumentTextSnapshot } from '../../document/model/documentTextSnapshot'
-import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
-import type {
-  EditorInitialHighlightStatus,
-  EditorInitialPaintEvent,
-  EditorLogInput,
-  EditorPluginHost,
-} from '../../plugins'
-import type { EditorHighlightResult, EditorHighlighterSession } from '../../syntax/highlighter'
-import {
-  createEmptySyntaxResult,
-  isTerminalIncompleteSyntaxResult,
+  type EditorDocumentAnalysis,
+  type EditorRetainedSyntaxSession,
+  type EditorRetainedHighlighterSession,
+  type EditorAnalysisDisplayDemand,
   syntaxResultCoversRange,
-} from '../../syntax/session'
-import type {
-  BracketInfo,
-  EditorSyntaxCapture,
-  EditorSyntaxInjection,
-  EditorSyntaxRange,
-  EditorSyntaxResult,
-  EditorSyntaxSession,
-} from '../../syntax/session'
-import type { EditorSyntaxLanguageId, FoldRange } from '../../syntax/session'
-import type { EditorTheme } from '../../theme'
-import { editorThemesEqual } from '../../theme'
-import { EditorTokenStore, toEditorTokenStore } from '../../syntax/tokenStore'
-import { createTextEditBatch } from '../../document/model/textEditBatch'
-import { projectTokensThroughEdit, projectTokensThroughEdits } from '../../syntax/tokenProjection'
-import type { EditorSyntaxStatus } from '../types'
-import { LatestAsyncRequest, SingleFlightAsyncRequest } from '../latestAsyncRequest'
-import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../../runtime/workScheduler'
-import {
+  createTextEditBatch,
+  projectTokensThroughEdit,
+  projectTokensThroughEdits,
+  nextWorkSchedulerScopeId,
   appendCachedSyntaxRange,
   compactSyntaxRangeTokens,
   firstUncoveredSyntaxRange,
@@ -52,7 +41,6 @@ import {
   mergeSyntaxRanges,
   mergeTokensOnStrips,
   projectRangesThroughEdits,
-  projectResultThroughSteps,
   sameSyntaxRange,
   sameSyntaxRanges,
   subtractSyntaxRange,
@@ -60,7 +48,24 @@ import {
   syntaxRangeCoverage,
   syntaxRangeListsIntersect,
   syntaxRangesIntersect,
-} from './syntaxRangeProjection'
+  nowMs,
+  editorPerformanceDiagnosticsEnabled,
+  recordEditorPerformanceDiagnostic,
+  traceEditorPerformanceTask,
+} from '@singapore-editor/core/internals'
+import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
+
+import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
+import type {
+  EditorInitialHighlightStatus,
+  EditorInitialPaintEvent,
+  EditorLogInput,
+  EditorPluginHost,
+} from '../../plugins'
+
+import type { EditorSyntaxStatus } from '../types'
+import { LatestAsyncRequest, SingleFlightAsyncRequest } from '../latestAsyncRequest'
+
 import {
   composeViewportScope,
   entriesNeedAuthoritativeRecordsQuery,
@@ -69,7 +74,7 @@ import {
   type CachedSyntaxRangeEntry,
 } from './syntaxRangeCache'
 import type {
-  EditorPreparedDocument,
+  EditorPreparedDocumentMatch,
   EditorPreparedDocumentPayload,
   EditorPreparedHighlighterBorrow,
   EditorPreparedStructuralConfiguration,
@@ -77,12 +82,6 @@ import type {
   EditorPreparedTagValue,
   EditorPreparedTabSizePolicy,
 } from '../preparedDocument'
-import { nowMs } from '../../runtime/clock'
-import {
-  editorPerformanceDiagnosticsEnabled,
-  recordEditorPerformanceDiagnostic,
-  traceEditorPerformanceTask,
-} from '../../runtime/performanceDiagnostics'
 
 export type EditorSyntaxDocumentStartOptions = {
   readonly analysis?: EditorDocumentAnalysis | null
@@ -102,8 +101,13 @@ export type EditorPreparedDocumentBorrowOptions = {
   readonly structuralConfigurationTag: readonly EditorPreparedTagValue[]
 }
 
+type PreparedSyntax = Pick<EditorPreparedDocumentPayload, 'structural' | 'highlighter'>
+
 export type EditorSyntaxControllerOptions = {
-  readonly pluginHost: EditorPluginHost
+  readonly pluginHost: Pick<
+    EditorPluginHost,
+    'getHighlighterProvider' | 'getSyntaxProvider' | 'hasSyntaxProviders' | 'loadHighlighterTheme'
+  >
   readonly workScheduler?: EditorWorkScheduler
   getDocumentVersion(): number
   getDocumentId(): string | null
@@ -136,7 +140,7 @@ export type EditorSyntaxControllerOptions = {
 
 export type EditorSyntaxControllerFactory = (
   options: EditorSyntaxControllerOptions,
-) => EditorSyntaxController
+) => Pick<EditorSyntaxController, keyof EditorSyntaxController>
 
 /**
  * What the editor's plain pipeline (`syntaxPipeline.ts`) hands over when this controller takes the
@@ -447,7 +451,6 @@ export class EditorSyntaxController {
   #warmGeneration = 0
 
   constructor(private readonly options: EditorSyntaxControllerOptions) {
-    installSyntaxRangeProjector(projectResultThroughSteps)
     const scheduler = options.workScheduler ?? new EditorWorkScheduler()
     const keyPrefix = options.workScheduler
       ? `syntax.${nextWorkSchedulerScopeId(options.workScheduler)}:`
@@ -978,7 +981,7 @@ export class EditorSyntaxController {
     )
   }
 
-  stagePreparedReadyTokens(prepared: EditorPreparedDocumentPayload | null): EditorTokenStore {
+  stagePreparedReadyTokens(prepared: PreparedSyntax | null): EditorTokenStore {
     const highlighterResult = prepared?.highlighter?.readyResult
     const canRange = Boolean(this.syntaxSession?.queryRange && this.#canProviderQuerySyntaxRange())
     const readyStructural = prepared?.structural?.readyResult
@@ -1004,11 +1007,10 @@ export class EditorSyntaxController {
     return tokens
   }
 
-  borrowPreparedDocument(
+  preparedDocumentMatch(
     document: EditorSyntaxDocumentStartOptions,
-    preparedDocument: EditorPreparedDocument,
     tags: EditorPreparedDocumentBorrowOptions,
-  ): EditorPreparedDocumentPayload | null {
+  ): EditorPreparedDocumentMatch {
     const highlighter = this.options.pluginHost.getHighlighterProvider()
     const structuralProvider = this.options.pluginHost.getSyntaxProvider()
     const structuralConfiguration = this.#preparedStructuralConfiguration(
@@ -1016,7 +1018,7 @@ export class EditorSyntaxController {
       structuralProvider !== null,
       highlighter !== null,
     )
-    return preparedDocument.borrow({
+    return {
       configuredTabSize: tags.configuredTabSize,
       tabSizePolicy: tags.tabSizePolicy,
       documentId: document.documentId,
@@ -1030,12 +1032,12 @@ export class EditorSyntaxController {
       structuralConfiguration,
       structuralConfigurationTag: tags.structuralConfigurationTag,
       highlighterConfigurationTag: tags.highlighterConfigurationTag,
-    })
+    }
   }
 
   startDocument(
     document: EditorSyntaxDocumentStartOptions,
-    prepared: EditorPreparedDocumentPayload | null = null,
+    prepared: PreparedSyntax | null = null,
   ): void {
     if (this.disposed) return
 
@@ -1104,7 +1106,7 @@ export class EditorSyntaxController {
   }
 
   adoptPreparedReadyResults(
-    prepared: EditorPreparedDocumentPayload | null,
+    prepared: PreparedSyntax | null,
     prefetchRange?: EditorSyntaxRange | null,
   ): void {
     if (!prepared) return
@@ -1883,7 +1885,7 @@ export class EditorSyntaxController {
     )
   }
 
-  #observePreparedResults(prepared: EditorPreparedDocumentPayload | null): void {
+  #observePreparedResults(prepared: PreparedSyntax | null): void {
     if (!prepared) return
 
     const guard = this.#captureRequestGuard()
@@ -2097,19 +2099,22 @@ export class EditorSyntaxController {
     bypassCache = false,
   ): void {
     const guard = this.#captureRequestGuard(documentVersion)
-    let requestSignal: AbortSignal | null = null
+    let requestSignal: PortableAbortSignal | null = null
     request.schedule({
       delayMs: options.delayMs ?? 50,
       tags: syntaxWorkTags(documentVersion, guard.contentVersion, kind, range),
-      run: traceEditorPerformanceTask('editor.syntax.range.request', (signal: AbortSignal) => {
-        requestSignal = signal
-        return this.loadSyntaxRangeResult(range, kind, {
-          contentVersion: guard.contentVersion,
-          parseGeneration: guard.parseGeneration,
-          signal,
-          bypassCache,
-        })
-      }),
+      run: traceEditorPerformanceTask(
+        'editor.syntax.range.request',
+        (signal: PortableAbortSignal) => {
+          requestSignal = signal
+          return this.loadSyntaxRangeResult(range, kind, {
+            contentVersion: guard.contentVersion,
+            parseGeneration: guard.parseGeneration,
+            signal,
+            bypassCache,
+          })
+        },
+      ),
       apply: traceEditorPerformanceTask('editor.syntax.range.apply', (result, startedAt) => {
         if (!this.#isRequestCurrent(guard)) return
         if (
@@ -2357,16 +2362,18 @@ export class EditorSyntaxController {
       defer: isEdit && delayMs === 0,
       replaceInFlight: !isEdit,
       tags: syntaxWorkTags(documentVersion, guard.contentVersion, 'full'),
-      run: traceEditorPerformanceTask('editor.syntax.structural.request', (signal: AbortSignal) =>
-        this.#loadSyntaxResult(
-          guard,
-          change,
-          forceRetry,
-          replacePending,
-          replaceFirstRows,
-          publishToken,
-          signal,
-        ),
+      run: traceEditorPerformanceTask(
+        'editor.syntax.structural.request',
+        (signal: PortableAbortSignal) =>
+          this.#loadSyntaxResult(
+            guard,
+            change,
+            forceRetry,
+            replacePending,
+            replaceFirstRows,
+            publishToken,
+            signal,
+          ),
       ),
       apply: traceEditorPerformanceTask('editor.syntax.structural.apply', (result, startedAt) => {
         if (!this.#isRequestCurrent(guard)) return
@@ -2574,7 +2581,7 @@ export class EditorSyntaxController {
     replacePending: boolean,
     replaceFirstRows: boolean,
     publishToken: number,
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
   ): Promise<EditorSyntaxLoadResult> {
     if (!this.syntaxSession) throw new Error('No syntax session')
     const base = this.retainedSyntax
@@ -2785,7 +2792,7 @@ export class EditorSyntaxController {
     parseId: number | null,
     baseResult: EditorSyntaxResult,
     publishToken: number,
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
     replaceQuery = false,
   ): Promise<void> {
     const range = this.#firstRowsRange()
@@ -2828,7 +2835,7 @@ export class EditorSyntaxController {
     base: { readonly parseId: number | null; readonly result: EditorSyntaxResult },
     promotedEntries: readonly CachedSyntaxRangeEntry[],
     guard: RequestGuard,
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
     replacePending: boolean,
     change: DocumentSessionChange | null,
   ): Promise<EditorSyntaxLoadResult> {
@@ -2894,7 +2901,7 @@ export class EditorSyntaxController {
       readonly contentVersion?: number
       readonly parseGeneration?: number
       readonly updatesDocument?: boolean
-      readonly signal?: AbortSignal
+      readonly signal?: PortableAbortSignal
       readonly bypassCache?: boolean
       readonly replaceQuery?: boolean
     } = {},
@@ -4678,7 +4685,7 @@ export class EditorSyntaxController {
     this.#warmRangeRequests.schedule({
       delayMs: pending.delayMs,
       tags: syntaxWorkTags(pending.documentVersion, pending.contentVersion, 'warm', range),
-      run: traceEditorPerformanceTask('editor.syntax.warm.request', (signal: AbortSignal) =>
+      run: traceEditorPerformanceTask('editor.syntax.warm.request', (signal: PortableAbortSignal) =>
         this.loadSyntaxRangeResult(range, 'warm', {
           contentVersion: pending.contentVersion,
           parseGeneration: pending.parseGeneration,
@@ -5230,11 +5237,8 @@ type EditorSyntaxDebugPayload = Record<string, unknown>
  * Makes this controller what editors on the page run once they have a provider. Called by what
  * providers are built with, so the code travels with the providers rather than with every editor.
  */
-export function installEditorSyntaxController(): void {
-  installSyntaxRangeProjector(projectResultThroughSteps)
-  const create: EditorSyntaxControllerFactory = (options) => new EditorSyntaxController(options)
-  installEditorSyntaxRuntime(create)
-}
+export const createEditorSyntaxController: EditorSyntaxControllerFactory = (options) =>
+  new EditorSyntaxController(options)
 
 const replacementPriority = (replacement: InitialHighlightReplacement): number => {
   if (replacement === 'all') return 2

@@ -4,10 +4,14 @@ import { detectPlatform } from '@shaulavo/hotkeys'
 import { Editor } from '../src/editor'
 import { defaultKeyBindings, commandCategory, keyboardEvent } from './factories/keymap'
 import type { EditorPlugin } from '../src/plugins'
-import { createDocumentSession, type DocumentSession } from '../src/public/document'
+import {
+  createDocumentSession,
+  type DocumentSession,
+  resolveSelection,
+  type EditorSyntaxLanguageId,
+  type FoldRange,
+} from '@singapore-editor/core'
 import { resetEditorInstanceCount } from '../src/public/testing'
-import { resolveSelection } from '../src/text/selections'
-import type { EditorSyntaxLanguageId, FoldRange } from '../src/syntax/session'
 
 // Indented so that 'the line without its indentation' and 'the whole line' are distinguishable.
 const TEXT = '  const alpha = 1\nconst beta = 2\n'

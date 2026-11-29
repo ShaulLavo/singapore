@@ -1,5 +1,5 @@
-import type { EditorEditContributionContext } from '@singapore-editor/core/extensions'
-import type { SelectionAffinity } from '@singapore-editor/core/document'
+import type { EditorEditContributionContext } from '@singapore-editor/dom'
+import type { SelectionAffinity } from '@singapore-editor/core'
 import { describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 
@@ -12,7 +12,7 @@ import {
   createCompletionEditFeature,
   createCompletionWidgetController,
 } from '../src/completion'
-import { createTestEditContributionContext } from '@singapore-editor/core/testing'
+import { createTestEditContributionContext } from '../../editor/src/public/testing'
 import { textDocument } from './snapshotDocument'
 
 describe('completion helpers', () => {

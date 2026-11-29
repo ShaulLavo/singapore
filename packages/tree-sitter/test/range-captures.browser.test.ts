@@ -8,7 +8,7 @@ import {
   packEditorTokens,
   treeSitterCapturesToEditorTokens,
   type PackedEditorTokens,
-} from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import { resolveTreeSitterLanguageContribution } from '../src'
 import type { TreeSitterLanguageDescriptor } from '../src/treeSitter/registry'
@@ -16,7 +16,7 @@ import type { TreeSitterCapture } from '../src/treeSitter/types'
 import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitter.worker.ts'
 import workerSource from '../src/treeSitter/treeSitter.worker.ts?raw'
 import sliceQuerySource from '../src/treeSitter/sliceQueryPolicy.ts?raw'
-import capturesSource from '../../editor/src/syntax/captures.ts?raw'
+import capturesSource from '../../core/src/syntax/captures.ts?raw'
 import frameworksMarkdown from '../../../site/src/content/docs/docs/guides/frameworks.md?raw'
 import designMarkdown from '../../textbuffer/docs/design.md?raw'
 

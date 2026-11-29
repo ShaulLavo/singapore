@@ -1,20 +1,26 @@
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
 import {
+  createEditorSyntaxController,
   Editor,
-  createEditorHighlighterOperation,
   observeEditorMountTiming,
-  type EditorHighlightResult,
-  type DocumentRead,
-} from '@singapore-editor/core/editor'
-import { waitForDocumentWork } from '@singapore-editor/core/internal/document-worker'
-import { createPaintSnapshotPlugin } from '@singapore-editor/core/editor'
-import type { EditorInitialPaintEvent, EditorPlugin } from '@singapore-editor/core/extensions'
+  createPaintSnapshotPlugin,
+  type EditorInitialPaintEvent,
+  type EditorPlugin,
+  type EditorResolvedSelection,
+} from '@singapore-editor/dom'
 import {
+  EditorTokenStore,
+  type EditorHighlightResult,
   createDocumentSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '@singapore-editor/core/document'
-import type { EditorResolvedSelection } from '@singapore-editor/core/extensions'
+} from '@singapore-editor/core'
+
+import {
+  createEditorHighlighterOperation,
+  type DocumentRead,
+  waitForDocumentWork,
+} from '@singapore-editor/core/internals'
+
 import { act, createElement, StrictMode, useLayoutEffect, useState, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1457,9 +1463,12 @@ function delayedHighlighter() {
   }
   const plugin: EditorPlugin = {
     activate: (context) =>
-      context.registerHighlighter({
-        operation: createEditorHighlighterOperation(() => session),
-      }),
+      context.registerHighlighter(
+        {
+          operation: createEditorHighlighterOperation(() => session),
+        },
+        createEditorSyntaxController,
+      ),
   }
 
   return {

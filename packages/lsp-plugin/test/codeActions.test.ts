@@ -1,8 +1,4 @@
-import {
-  defaultEditorPacks,
-  vscodeLspEditingPack,
-  readonlyDiffPack,
-} from '@singapore-editor/core/keymap'
+import { defaultEditorPacks, vscodeLspEditingPack, readonlyDiffPack } from '@singapore-editor/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LspWorkspace } from '@singapore-editor/lsp'
 import type * as lsp from 'vscode-languageserver-protocol'

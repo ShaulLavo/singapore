@@ -1,11 +1,16 @@
-import type { TextReadSnapshot } from './document/model/documentTextSnapshot'
 import {
-  carryMergeConflicts,
+  type TextReadSnapshot,
   parseMergeConflicts,
   resolveMergeConflict,
   type MergeConflictRegion,
   type MergeConflictResolution,
-} from './mergeConflicts'
+  type EditorDisposable,
+  type TextEdit,
+  type DocumentChangesSinceSyncPoint,
+  type DocumentSyncPoint,
+} from '@singapore-editor/core'
+import { carryMergeConflicts } from '@singapore-editor/core/internals'
+
 import type {
   EditorContributionChange,
   EditorDecorationContributionContext,
@@ -20,10 +25,9 @@ import type {
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from './plugins'
-import type { EditorDisposable } from './runtime/disposables'
+
 import { createEditorCapabilityToken, EDITOR_MINIMAP_FEATURE } from './plugins'
-import type { TextEdit } from './tokens'
-import type { DocumentChangesSinceSyncPoint, DocumentSyncPoint } from './document/model/editChain'
+
 import type { VirtualizedTextRowDecoration } from './virtualization'
 import type { EditorSetSelectionOptions } from './editor/view/selectionReveal'
 

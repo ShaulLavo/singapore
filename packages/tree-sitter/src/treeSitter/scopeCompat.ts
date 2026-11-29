@@ -42,13 +42,15 @@ import {
   type Query,
   type Tree,
 } from 'web-tree-sitter'
-import type { TextEdit } from '@singapore-editor/core/document'
 import {
+  type TextEdit,
   editorThemeFromVscodeTheme,
   type EditorTheme,
   type VscodeThemeRegistration,
-} from '@singapore-editor/core/rendering'
-import type { EditorTokenStyle, PackedEditorTokens } from '@singapore-editor/core/syntax'
+  type EditorTokenStyle,
+  type PackedEditorTokens,
+} from '@singapore-editor/core'
+
 import type {
   TreeSitterCapture,
   TreeSitterHighlightResult,

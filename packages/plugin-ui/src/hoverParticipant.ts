@@ -1,4 +1,4 @@
-import type { EditorViewSnapshot } from '@singapore-editor/core/extensions'
+import type { EditorViewSnapshot } from '@singapore-editor/dom'
 
 import type { OffsetRange } from './offsetRange'
 import type { TooltipPart } from './tooltip'

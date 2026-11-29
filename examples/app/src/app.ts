@@ -1,9 +1,14 @@
 import { createTouchSelectionPlugin } from '@singapore-editor/plugin-ui/touch-selection-plugin'
-import { defaultEditorPacks } from '@singapore-editor/core/keymap'
+import {
+  defaultEditorPacks,
+  createMergeConflictPlugin,
+  Editor,
+  type EditorPlugin,
+} from '@singapore-editor/dom'
 import { createModalEditingPlugin, modalPack } from './modal/modalPlugin'
-import { createMergeConflictPlugin, Editor, type EditorPlugin } from '@singapore-editor/core/editor'
+
 import { createDiffPlugin } from '@singapore-editor/diff'
-import '@singapore-editor/core/style.css'
+
 import '@singapore-editor/diff/style.css'
 import '@singapore-editor/find/style.css'
 import '@singapore-editor/minimap/style.css'
@@ -165,7 +170,7 @@ export function mountApp(): void {
     if (document.querySelector('dialog[aria-label="Piece tree inspector"]')) return
     const [{ openPieceTreeInspector }, { getPieceTreeSnapshot }] = await Promise.all([
       import('./components/pieceTreeInspector.ts'),
-      import('@singapore-editor/core/debug'),
+      import('@singapore-editor/core/internals'),
     ])
     if (document.querySelector('dialog[aria-label="Piece tree inspector"]')) return
     openPieceTreeInspector(() => getPieceTreeSnapshot(editor.getTextSnapshot()))

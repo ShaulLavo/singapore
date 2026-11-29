@@ -1,12 +1,8 @@
 import type { TooltipAction } from '@singapore-editor/plugin-ui/tooltip'
 import type { LanguageServerDocument } from './document/document'
-import type { DocumentLogicalRevisionScope } from '@singapore-editor/core/document'
-import type {
-  EditorDisposable,
-  EditorPlugin,
-  EditorTextAnchor,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+import type { DocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
+import type { EditorDisposable } from '@singapore-editor/core'
+import type { EditorPlugin, EditorTextAnchor, EditorViewSnapshot } from '@singapore-editor/dom'
 import type {
   LspClient,
   LspNotificationHandler,

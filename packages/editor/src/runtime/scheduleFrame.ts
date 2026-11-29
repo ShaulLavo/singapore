@@ -1,4 +1,4 @@
-import { nowMs } from './clock'
+import { nowMs } from '@singapore-editor/core/internals'
 
 export type ScheduledFrame = { cancel(): void }
 

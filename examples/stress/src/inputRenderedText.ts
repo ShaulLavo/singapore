@@ -1,4 +1,4 @@
-import { createError } from '@singapore-editor/core/logging/evlog'
+import { createError } from '@singapore-editor/core/internals'
 
 type RenderedChunk = {
   readonly start: number

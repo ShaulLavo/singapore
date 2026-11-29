@@ -1,4 +1,4 @@
-import type { TextReadSnapshot } from '../../document/model/documentTextSnapshot'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 
 export const CURSOR_PAGE = 16_384
 const CURSOR_PAGES = 4

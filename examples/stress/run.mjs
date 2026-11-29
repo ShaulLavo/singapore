@@ -77,7 +77,7 @@ if (values['core-directory'] && values.url)
   fail('--core-directory requires a runner build, not --url')
 const core = await loadCorePackage(
   values['core-directory'] ??
-    (packageSet ? resolve(packageSet.directory, 'editor') : resolve(repository, 'packages/editor')),
+    (packageSet ? resolve(packageSet.directory, 'core') : resolve(repository, 'packages/core')),
 )
 const inputSuite = values.suite === 'input-latency'
 if (!inputSuite && (values['input-smoke'] || Number(values['slowdown-ms']) !== 0))

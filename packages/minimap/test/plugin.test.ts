@@ -1,23 +1,24 @@
 import { documentRow } from './visibleRows'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
-import { createTestViewSnapshotSource } from '@singapore-editor/core/testing'
+import { EditorTokenStore, createEditorTextBuffer } from '@singapore-editor/core'
+import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
+
 import {
   createEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
-} from '@singapore-editor/core/editor'
+} from '@singapore-editor/core/internals'
 import { installDocumentWorker, type ProjectionWorker } from './documentHarness'
-import type {
-  EditorCapabilityContributionProvider,
-  EditorMinimapDecoration,
-  EditorMinimapFeature,
-  EditorPluginContext,
-  EditorViewContributionContext,
-  EditorViewContributionProvider,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
-import { EDITOR_MINIMAP_FEATURE } from '@singapore-editor/core/extensions'
+import {
+  type EditorCapabilityContributionProvider,
+  type EditorMinimapDecoration,
+  type EditorMinimapFeature,
+  type EditorPluginContext,
+  type EditorViewContributionContext,
+  type EditorViewContributionProvider,
+  type EditorViewSnapshot,
+  EDITOR_MINIMAP_FEATURE,
+} from '@singapore-editor/dom'
+
 import { MINIMAP_DECORATION_MERGE_LIMIT } from '../src/decorationMerge'
 import { createMinimapPlugin } from '../src/plugin'
 import { RenderMinimap } from '../src/types'
@@ -27,7 +28,7 @@ import {
   createTestCapabilityContributionContext,
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 // One band past the merge limit, every fifth line: 6000 lines projected onto the
 // 600px the editor is tall leave 30 lines inside one band's width, so the run

@@ -1,10 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { beforeAll, expect, it } from 'vitest'
 import { Language, Parser, Query } from 'web-tree-sitter'
-import {
-  styleForTreeSitterCapture,
-  treeSitterCapturesToEditorTokens,
-} from '@singapore-editor/core/syntax'
+import { styleForTreeSitterCapture, treeSitterCapturesToEditorTokens } from '@singapore-editor/core'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../src/catalog.generated'
 import { SQL_CATEGORIES, SQL_FIXTURE } from './fixtures/sql'
 

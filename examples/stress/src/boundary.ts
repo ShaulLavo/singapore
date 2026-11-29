@@ -1,18 +1,20 @@
-import { createEditorStructuralOperation } from '@singapore-editor/core/editor'
+import {
+  createEditorSyntaxController,
+  createMergeConflictPlugin,
+  Editor,
+  type EditorPlugin,
+} from '@singapore-editor/dom'
+import { createEditorStructuralOperation, createError } from '@singapore-editor/core/internals'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type EditorTextBuffer,
-} from '@singapore-editor/core/document'
-import { createMergeConflictPlugin, Editor } from '@singapore-editor/core/editor'
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
-import { createError } from '@singapore-editor/core/logging/evlog'
-import {
   createEmptySyntaxResult,
   type EditorSyntaxCapture,
   type EditorSyntaxResult,
   type EditorSyntaxRuntime,
-} from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core'
+
 import { createFileTransitionPlugin } from '@singapore-editor/file-animation'
 import { createMinimapPlugin } from '@singapore-editor/minimap'
 import '@singapore-editor/minimap/style.css'
@@ -21,7 +23,7 @@ import { createMarkdownPreviewPlugin } from '@singapore-editor/markdown'
 import '@singapore-editor/markdown/style.css'
 import { createScopeLinesPlugin } from '@singapore-editor/scope-lines'
 import '@singapore-editor/scope-lines/style.css'
-import '@singapore-editor/core/style.css'
+
 import { createInputLatencyProbe } from './inputLatency.ts'
 
 // E033's workload: fixed content above a filler whose length alone grows, so every size shows the
@@ -116,7 +118,10 @@ function markdownCaptures(): EditorPlugin {
   }
   return {
     activate: (context) =>
-      context.registerSyntaxProvider({ operation: createEditorStructuralOperation(() => session) }),
+      context.registerSyntaxProvider(
+        { operation: createEditorStructuralOperation(() => session) },
+        createEditorSyntaxController,
+      ),
   }
 }
 

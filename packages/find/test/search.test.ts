@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createStringTextSnapshot } from '@singapore-editor/core/document'
+import { createStringTextSnapshot } from '@singapore-editor/core'
 import { parseReplaceString } from '../src/replacePattern'
 import {
   FIND_MATCHES_LIMIT,

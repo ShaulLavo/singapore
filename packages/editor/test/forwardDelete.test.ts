@@ -3,9 +3,9 @@ import { Editor } from '../src/editor/Editor'
 import {
   createDocumentSession,
   createStaticDocumentSession,
-} from '../src/document/model/documentSession'
+  resolveSelection,
+} from '@singapore-editor/core'
 import type { EditorOptions } from '../src/editor/types'
-import { resolveSelection } from '../src/text/selections'
 
 let editor: Editor | undefined
 let host: HTMLDivElement | undefined

@@ -1,11 +1,10 @@
 import { afterEach, expect, test } from 'vitest'
 import { page } from 'vitest/browser'
-import { Editor } from '@singapore-editor/core'
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
+import { Editor } from '@singapore-editor/dom'
+import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import type { LspWorkerLike } from '@singapore-editor/lsp'
 import type { LanguageServerConnectionContext } from '@singapore-editor/lsp-plugin'
 import { createTypeScriptLspPlugin } from '../src'
-import '@singapore-editor/core/style.css'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {

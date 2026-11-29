@@ -1,11 +1,18 @@
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+import {
+  createEditorSyntaxController,
+  Editor,
+  type EditorPlugin,
+  createPaintSnapshotPlugin,
+} from '@singapore-editor/dom'
+import { EditorTokenStore, type EditorHighlightResult } from '@singapore-editor/core'
 import { afterEach, expect, test } from 'vitest'
-import { Editor, createEditorHighlighterOperation } from '@singapore-editor/core/editor'
-import { waitForDocumentWork } from '@singapore-editor/core/internal/document-worker'
-import type { EditorHighlightResult, EditorPlugin } from '@singapore-editor/core/extensions'
-import { createPaintSnapshotPlugin } from '@singapore-editor/core/editor'
+
+import {
+  createEditorHighlighterOperation,
+  waitForDocumentWork,
+} from '@singapore-editor/core/internals'
+
 import { createScopeLinesPlugin } from '../src/index'
-import '@singapore-editor/core/style.css'
 
 const editors: Editor[] = []
 const elements: HTMLElement[] = []
@@ -32,12 +39,15 @@ test('native capture retains committed guide paint and replaces it synchronously
   })
   const highlighter: EditorPlugin = {
     activate: (context) =>
-      context.registerHighlighter({
-        operation: createEditorHighlighterOperation(() => ({
-          analyze: (_read, signal) => waitForDocumentWork(pending, signal),
-          dispose() {},
-        })),
-      }),
+      context.registerHighlighter(
+        {
+          operation: createEditorHighlighterOperation(() => ({
+            analyze: (_read, signal) => waitForDocumentWork(pending, signal),
+            dispose() {},
+          })),
+        },
+        createEditorSyntaxController,
+      ),
   }
   const restored = mount([createScopeLinesPlugin(), highlighter], capture.paint)
   expect(restored.editor.getPresentationState()).toBe('provisional')
@@ -71,12 +81,15 @@ test('late admission hides already mounted guides until authoritative takeover',
   })
   const highlighter: EditorPlugin = {
     activate: (context) =>
-      context.registerHighlighter({
-        operation: createEditorHighlighterOperation(() => ({
-          analyze: (_read, signal) => waitForDocumentWork(pending, signal),
-          dispose() {},
-        })),
-      }),
+      context.registerHighlighter(
+        {
+          operation: createEditorHighlighterOperation(() => ({
+            analyze: (_read, signal) => waitForDocumentWork(pending, signal),
+            dispose() {},
+          })),
+        },
+        createEditorSyntaxController,
+      ),
   }
   const restored = mount([createScopeLinesPlugin(), highlighter])
   restored.editor.openDocument({ text: source, documentId: 'file-a', languageId: 'typescript' })

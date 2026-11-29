@@ -1,4 +1,5 @@
-import { applyEditorTheme, type EditorTheme } from '@singapore-editor/core/rendering'
+import { applyEditorTheme } from '@singapore-editor/dom'
+import type { EditorTheme } from '@singapore-editor/core'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import remarkStringify from 'remark-stringify'

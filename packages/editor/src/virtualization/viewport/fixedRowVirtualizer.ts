@@ -1,5 +1,6 @@
 import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
-import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../../runtime/workScheduler'
+import { EditorWorkScheduler } from '@singapore-editor/core'
+import { nextWorkSchedulerScopeId } from '@singapore-editor/core/internals'
 import { installNativeWheelScrollOwner } from './wheelScrollTarget'
 import { observePageViewport, readPageViewport, type PageViewportMetrics } from './pageViewport'
 import {

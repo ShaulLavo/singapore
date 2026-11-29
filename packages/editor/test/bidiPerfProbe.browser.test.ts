@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import '../src/style.css'
 
 import { createInlineMap } from '../src/text/inlineMap'
-import { createPieceTableSnapshot } from '../src/public/document'
+import { createPieceTableSnapshot } from '@singapore-editor/core'
 import { VirtualizedTextView } from '../src/virtualization'
 import {
   getRtlTextClassificationScanCount,

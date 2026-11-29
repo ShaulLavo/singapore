@@ -1,9 +1,10 @@
-import { createEditorTextBuffer } from '../../src/document/model/documentSession'
-import type {
-  DocumentChangesSinceSyncPoint,
-  DocumentLogicalRevisionScope,
-  DocumentSyncPoint,
-} from '../../src/document/model/editChain'
+import {
+  createEditorTextBuffer,
+  type DocumentChangesSinceSyncPoint,
+  type DocumentSyncPoint,
+} from '@singapore-editor/core'
+
+import type { DocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
 
 const buffer = createEditorTextBuffer('')
 

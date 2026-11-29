@@ -1,7 +1,4 @@
-import {
-  createStringTextSnapshot,
-  type TextReadSnapshot,
-} from '../../src/document/model/documentTextSnapshot'
+import { createStringTextSnapshot, type TextReadSnapshot } from '@singapore-editor/core'
 import type { EditorViewSnapshot } from '../../src/plugins'
 import { LineStartsView } from '../../src/virtualization/lineStartIndex'
 

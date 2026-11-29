@@ -21,7 +21,7 @@ const { values } = parseArgs({
     },
     repetitions: { type: 'string', default: '3' },
     'font-check': { type: 'string' },
-    'core-directory': { type: 'string', default: resolve(root, '../../packages/editor') },
+    'core-directory': { type: 'string', default: resolve(root, '../../packages/core') },
   },
 })
 if (!values.output) fail('--output is required')

@@ -1,6 +1,6 @@
 import '../src/presence.css'
 import { afterEach, expect, test } from 'vitest'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import {
   createTreeSitterReviewSyntax,
   resolveTreeSitterLanguageContribution,

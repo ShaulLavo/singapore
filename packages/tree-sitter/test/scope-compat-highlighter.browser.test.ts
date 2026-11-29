@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Editor, createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core/document'
-import type { VscodeThemeRegistration } from '@singapore-editor/core/rendering'
+import { Editor } from '@singapore-editor/dom'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  type VscodeThemeRegistration,
+} from '@singapore-editor/core'
+
 import githubDark from '@shikijs/themes/github-dark'
 import githubLight from '@shikijs/themes/github-light'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'

@@ -4,9 +4,8 @@ import {
   createDocumentLogicalRevisionScope,
   DocumentEditChain,
   type DocumentLogicalRevisionScope,
-  type DocumentSyncPoint,
-} from '../src/document/model/editChain'
-import type { TextEdit } from '../src/tokens'
+} from '@singapore-editor/core/internals'
+import type { DocumentSyncPoint, TextEdit } from '@singapore-editor/core'
 
 const apply = (text: string, edits: readonly TextEdit[]) => {
   let result = text

@@ -1,10 +1,10 @@
-import { getPieceTreeSnapshot, type TextSnapshot } from '../../document/model/documentTextSnapshot'
-import { createPieceTableWalker } from '@singapore-editor/textbuffer'
 import {
+  getPieceTreeSnapshot,
   EditorRegionMarkerClassifier,
-  type EditorFoldingRules,
   type EditorRegionMarker,
-} from '../languageConfiguration'
+} from '@singapore-editor/core/internals'
+import type { TextSnapshot, EditorFoldingRules } from '@singapore-editor/core'
+import { createPieceTableWalker } from '@singapore-editor/textbuffer'
 
 export const FOLD_FACT_BLOCK_SIZE = 128
 export type FoldLineOwner = { readonly id: number }

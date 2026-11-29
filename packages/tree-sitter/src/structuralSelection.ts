@@ -1,12 +1,14 @@
-import type { PieceTableSnapshot, TextOffsetRange } from '@singapore-editor/core/document'
-import type { FoldRange } from '@singapore-editor/core/syntax'
 import {
+  type PieceTableSnapshot,
+  type TextOffsetRange,
+  type FoldRange,
   createAnchorSelection,
   normalizeSelectionSet,
   type PieceTableAnchor,
   resolveSelection,
   type SelectionSet,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
+
 import type { TreeSitterBackend } from './treeSitter/workerClient'
 import type {
   TreeSitterLanguageId,

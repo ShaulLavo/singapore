@@ -1,7 +1,7 @@
 import { assert } from 'vitest'
 import { commands } from 'vitest/browser'
-import { Editor, type EditorPlugin } from '@singapore-editor/core/editor'
-import '@singapore-editor/core/style.css'
+import { Editor, type EditorPlugin } from '@singapore-editor/dom'
+
 import { EDITOR_SPELLCHECK_FEATURE, type EditorSpellcheckFeature } from '../src/feature'
 
 declare module 'vitest/browser' {

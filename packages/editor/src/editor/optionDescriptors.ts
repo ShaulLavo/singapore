@@ -10,7 +10,7 @@ import {
   type EditorSuspiciousCharactersOptions,
   normalizeSuspiciousCharactersOptions,
   sameSuspiciousCharactersOptions,
-} from '../text/unicodeHighlight'
+} from '@singapore-editor/core/internals'
 import type { Editor } from './Editor'
 import type { EditorKeymapOptions } from '../keymap/presets'
 import type { EditorSetSelectionOptions } from './view/selectionReveal'
@@ -20,7 +20,7 @@ import type {
   EditorRangeDecoration,
   EditorScrollPosition,
 } from './types'
-import type { EditorTheme } from '../theme'
+import type { EditorTheme } from '@singapore-editor/core'
 import type { HiddenCharactersMode } from '../virtualization/virtualizedTextViewTypes'
 
 /** Selection driven from outside the editor, in the shape `setSelection` consumes. */

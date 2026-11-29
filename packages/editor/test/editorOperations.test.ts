@@ -1,24 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import {
+  createStringTextSnapshot,
+  createDocumentSession,
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  type DocumentSessionChange,
+  resolveSelection,
+} from '@singapore-editor/core'
 import { readAll } from './factories/snapshotText'
 
 import { Editor } from '../src/editor'
 import { InputSelectionController } from '../src/editor/input/inputSelectionController'
 import { VirtualizedTextView } from '../src/virtualization'
 import { resetEditorInstanceCount } from '../src/public/testing'
-import {
-  createDocumentSession,
-  createEditorBufferSession,
-  createEditorTextBuffer,
-  type DocumentSessionChange,
-} from '../src/public/document'
+
 import type {
   EditorEditContributionContext,
   EditorPlugin,
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
 } from '../src/public/extensions'
-import { resolveSelection } from '../src/text/selections'
 
 // Non-ASCII forces the measured geometry path, where a row is measured one
 // grapheme at a time against its own rect.

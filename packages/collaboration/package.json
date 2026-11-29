@@ -78,6 +78,7 @@
     "@noble/hashes": "2.4.0",
     "@singapore-editor/collab": "workspace:*",
     "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
     "@singapore-editor/plugin-ui": "workspace:*",
     "@singapore-editor/textbuffer": "workspace:*"
   },

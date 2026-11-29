@@ -1,11 +1,7 @@
 import { assert, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
-import {
-  Editor,
-  type EditorInitialPaintEvent,
-  type EditorPlugin,
-} from '@singapore-editor/core/editor'
-import type { EditorSyntaxCapture } from '@singapore-editor/core/syntax'
+import { Editor, type EditorInitialPaintEvent, type EditorPlugin } from '@singapore-editor/dom'
+import type { EditorSyntaxCapture } from '@singapore-editor/core'
 import {
   createTreeSitterLanguagePlugin,
   type TreeSitterLanguageContribution,

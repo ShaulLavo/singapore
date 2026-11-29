@@ -1,11 +1,16 @@
 import { afterEach, expect, it } from 'vitest'
-import type { EditorSyntaxRange, EditorSyntaxResult } from '@singapore-editor/core/syntax'
-import { createDocumentSession, type TextEdit } from '@singapore-editor/core/document'
+import {
+  type EditorSyntaxRange,
+  type EditorSyntaxResult,
+  createDocumentSession,
+  type TextEdit,
+} from '@singapore-editor/core'
+
 import {
   commitPreparedDocumentTransaction,
   prepareDocumentTransaction,
-} from '@singapore-editor/core'
-import { Editor } from '@singapore-editor/core/editor'
+} from '@singapore-editor/core/internals'
+import { Editor } from '@singapore-editor/dom'
 import { createTreeSitterLanguagePlugin } from '../src/index'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'

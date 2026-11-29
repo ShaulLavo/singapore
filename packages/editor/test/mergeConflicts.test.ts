@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { carryMergeConflicts } from '../src/mergeConflicts'
+import { carryMergeConflicts } from '@singapore-editor/core/internals'
 import {
   createMergeConflictDocumentText,
   parseMergeConflicts as parseMergeConflictSource,
@@ -7,8 +7,7 @@ import {
   type MergeConflictRegion,
   type MergeConflictResolution,
 } from '../src/editor'
-import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
-import { createDocumentSession } from '../src/public/document'
+import { createStringTextSnapshot, createDocumentSession } from '@singapore-editor/core'
 
 describe('merge conflict document text', () => {
   it('wraps only a one-line replacement', () => {

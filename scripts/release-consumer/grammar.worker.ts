@@ -1,14 +1,11 @@
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
-import { javaScript } from '@singapore-editor/tree-sitter-languages/javascript'
-import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
-import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
+import { JAVASCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/javascript'
+import { TSX_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/tsx'
+import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/typescript'
 import { TREE_SITTER_LANGUAGE_METADATA } from '@singapore-editor/tree-sitter-languages/metadata'
-import { createTestPluginContext } from '@singapore-editor/core/testing'
-import type { EditorSyntaxProvider } from '@singapore-editor/core/syntax'
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
 import type {
   TreeSitterLanguageAssets,
-  TreeSitterSyntaxProvider,
+  TreeSitterLanguageContribution,
 } from '@singapore-editor/tree-sitter'
 import { Language, Parser, Query } from 'web-tree-sitter'
 import runtimeWasm from 'web-tree-sitter/web-tree-sitter.wasm?url'
@@ -76,31 +73,12 @@ function qualifyQuery(
   }
 }
 
-function isLanguageProvider(value: EditorSyntaxProvider): value is TreeSitterSyntaxProvider {
-  return (
-    'resolveTreeSitterLanguage' in value &&
-    typeof value.resolveTreeSitterLanguage === 'function' &&
-    'registerLanguage' in value &&
-    typeof value.registerLanguage === 'function'
-  )
-}
-
-async function qualifyPlugin(plugin: EditorPlugin, id: string, source?: string): Promise<number> {
-  let provider: TreeSitterSyntaxProvider | undefined
-  const context = createTestPluginContext({
-    registerSyntaxProvider(value) {
-      if (isLanguageProvider(value)) provider = value
-      return { dispose() {} }
-    },
-  })
-  const handles = plugin.activate(context)
-  try {
-    const assets = await provider?.resolveTreeSitterLanguage(id)
-    if (!assets) throw new Error(`Packed plugin did not register language: ${id}`)
-    return await qualifyAssets(id, assets, source)
-  } finally {
-    for (const handle of Array.isArray(handles) ? handles : []) handle.dispose()
-  }
+async function qualifyContribution(
+  contribution: TreeSitterLanguageContribution,
+  source?: string,
+): Promise<number> {
+  const assets = contribution.load ? await contribution.load() : contribution
+  return qualifyAssets(contribution.id, assets, source)
 }
 
 async function qualify() {
@@ -109,13 +87,14 @@ async function qualify() {
     throw new Error('Packed catalog and metadata differ')
   await Parser.init({ locateFile: () => runtimeWasm })
   let queries = 0
-  for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS) {
-    const assets = contribution.load ? await contribution.load() : contribution
-    queries += await qualifyAssets(contribution.id, assets)
-  }
-  queries += await qualifyPlugin(javaScript(), 'javascript', 'const node = <div>Hello</div>;')
-  queries += await qualifyPlugin(typeScript(), 'typescript')
-  queries += await qualifyPlugin(tsx(), 'tsx')
+  for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS)
+    queries += await qualifyContribution(contribution)
+  queries += await qualifyContribution(
+    JAVASCRIPT_TREE_SITTER_LANGUAGE,
+    'const node = <div>Hello</div>;',
+  )
+  queries += await qualifyContribution(TYPESCRIPT_TREE_SITTER_LANGUAGE)
+  queries += await qualifyContribution(TSX_TREE_SITTER_LANGUAGE)
   return { catalog: ids, simpleVariants: 3, queries }
 }
 

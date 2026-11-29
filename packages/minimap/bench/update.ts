@@ -1,5 +1,5 @@
-import type { TextEdit } from '@singapore-editor/core/document'
-import { createError } from '@singapore-editor/core/logging/evlog'
+import type { TextEdit } from '@singapore-editor/core'
+import { createError } from '@singapore-editor/core/internals'
 import { resolveMinimapOptions } from '../src/options'
 import { MinimapWorkerRenderer } from '../src/renderer'
 import type {

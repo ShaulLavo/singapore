@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
-import { createDocumentSession } from '../src/document/model/documentSession'
+import { createDocumentSession } from '@singapore-editor/core'
 import { Editor } from '../src/editor/Editor'
 import '../src/style.css'
 

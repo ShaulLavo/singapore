@@ -1,8 +1,9 @@
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Editor } from '../src/editor'
-import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
-import { createEmptySyntaxResult, type EditorSyntaxRuntime } from '../src/syntax/session'
+import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
+import { createEmptySyntaxResult, type EditorSyntaxRuntime } from '@singapore-editor/core'
 import {
   EditorSecondaryWorkScheduler,
   type EditorSecondaryWorkOptions,
@@ -133,9 +134,12 @@ describe('single-flight syntax refresh during typing', () => {
       plugins: [
         {
           activate: (context) =>
-            context.registerSyntaxProvider({
-              operation: createEditorStructuralOperation(() => session),
-            }),
+            context.registerSyntaxProvider(
+              {
+                operation: createEditorStructuralOperation(() => session),
+              },
+              createEditorSyntaxController,
+            ),
         },
       ],
     })
@@ -254,9 +258,12 @@ describe('feature debounce preservation during 0 ms syntax publication', () => {
       plugins: [
         {
           activate: (context) => [
-            context.registerSyntaxProvider({
-              operation: createEditorStructuralOperation(() => session),
-            }),
+            context.registerSyntaxProvider(
+              {
+                operation: createEditorStructuralOperation(() => session),
+              },
+              createEditorSyntaxController,
+            ),
             context.registerDecorationContribution({
               createContribution: () => ({
                 handleEditorChange: () => {
@@ -316,9 +323,12 @@ describe('feature debounce preservation during 0 ms syntax publication', () => {
       plugins: [
         {
           activate: (context) =>
-            context.registerSyntaxProvider({
-              operation: createEditorStructuralOperation(() => session),
-            }),
+            context.registerSyntaxProvider(
+              {
+                operation: createEditorStructuralOperation(() => session),
+              },
+              createEditorSyntaxController,
+            ),
         },
       ],
     })
@@ -414,9 +424,12 @@ describe('feature debounce preservation during 0 ms syntax publication', () => {
       plugins: [
         {
           activate: (context) =>
-            context.registerSyntaxProvider({
-              operation: createEditorStructuralOperation(() => session),
-            }),
+            context.registerSyntaxProvider(
+              {
+                operation: createEditorStructuralOperation(() => session),
+              },
+              createEditorSyntaxController,
+            ),
         },
       ],
     })

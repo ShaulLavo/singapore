@@ -1,18 +1,16 @@
-import type {
-  EditorTextBuffer,
-  DocumentLogicalRevisionScope,
-  DocumentSyncPoint,
-  TextEdit,
-} from '@singapore-editor/core/document'
-import type { EditorDocumentContributions, EditorAnalysisRead } from '@singapore-editor/core/editor'
+import type { EditorTextBuffer, DocumentSyncPoint, TextEdit } from '@singapore-editor/core'
 import {
+  type DocumentLogicalRevisionScope,
+  type EditorDocumentContributions,
+  type EditorAnalysisRead,
   acquireEditorDocumentAnalysis,
   defineDocumentOperation,
   type DocumentOperationContext,
   type DocumentProjectionConnection,
   type DocumentProjectionReceipt,
   type DocumentProjectionUpdate,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
+
 import type {
   LspDocument,
   LspPreparedDocumentSource,

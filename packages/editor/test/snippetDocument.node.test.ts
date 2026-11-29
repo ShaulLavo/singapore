@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { createSnippetDocument } from '../src/document/model/snippetDocument'
-import type { EditorToken } from '../src/tokens'
+import { createSnippetDocument, type EditorToken } from '@singapore-editor/core'
 
 const STYLE = { color: '#ff0000' }
 

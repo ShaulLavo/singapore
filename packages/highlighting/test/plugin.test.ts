@@ -1,8 +1,5 @@
-import type {
-  EditorDisposable,
-  EditorHighlighterProvider,
-  EditorPluginContext,
-} from '@singapore-editor/core/extensions'
+import type { EditorDisposable, EditorHighlighterProvider } from '@singapore-editor/core'
+import type { EditorPluginContext } from '@singapore-editor/dom'
 import { describe, expect, test } from 'vitest'
 
 import {

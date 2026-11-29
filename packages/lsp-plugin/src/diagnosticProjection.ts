@@ -1,8 +1,8 @@
-import type { TextEdit } from '@singapore-editor/core/document'
+import type { TextEdit } from '@singapore-editor/core'
 import {
   type EditorContributionChange,
   projectDecorationRangeThroughEdits,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import {
   lspPositionToOffsetInSnapshot,
   offsetToLspPositionInSnapshot,

@@ -1,7 +1,42 @@
 import { isTextareaElement } from '../../dom'
 import { registerSelectionCopySource, selectionLeavesElement } from '../editing/selectionCopy'
 import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
-import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../../runtime/workScheduler'
+import {
+  EditorWorkScheduler,
+  type DocumentSession,
+  type DocumentSessionChange,
+  type DocumentSessionApplyEditsOptions,
+  type DocumentSessionSelectionRange,
+  resolveSelection,
+  type SelectionAffinity,
+  type SelectionSet,
+  type EditorTokenStore,
+  type TextEdit,
+  type EditorTheme,
+  type EditorSyntaxInjection,
+  type EditorSyntaxLanguageId,
+  wordRangeAtOffset,
+  type TextOffsetRange,
+  editorLanguageConfiguration,
+  type EditorAutoClosingPair,
+  type TextReadSnapshot,
+} from '@singapore-editor/core'
+import {
+  nextWorkSchedulerScopeId,
+  characterDeleteStart,
+  forwardDeleteRange,
+  SelectionGoal,
+  lastAddedSelectionIndex,
+  selectionOffsetsWithAffinity,
+  selectionRangeWithAffinity,
+  type ResolvedSelection,
+  type SelectionGoal as SelectionGoalValue,
+  type SelectionOffsetsWithAffinity,
+  wordSeparatorsForLanguage,
+  nowMs,
+  measureEditorPerformance,
+  traceEditorInput,
+} from '@singapore-editor/core/internals'
 import {
   TouchSelectionController,
   type TouchSelectionGranularity,
@@ -13,16 +48,7 @@ import type {
   EditorInputCommand,
   EditorInputCommandState,
 } from '../types'
-import type {
-  DocumentSession,
-  DocumentSessionChange,
-  DocumentSessionApplyEditsOptions,
-  DocumentSessionSelectionRange,
-} from '../../document/model/documentSession'
-import {
-  characterDeleteStart,
-  forwardDeleteRange,
-} from '../../document/model/documentSelectionEdits'
+
 import {
   normalizeLineEndings,
   offsetToPoint,
@@ -33,22 +59,8 @@ import {
 } from '@singapore-editor/textbuffer'
 import { splitsSurrogatePair } from '@singapore-editor/textbuffer/internal/reads'
 
-import {
-  SelectionGoal,
-  lastAddedSelectionIndex,
-  resolveSelection,
-  selectionOffsetsWithAffinity,
-  selectionRangeWithAffinity,
-  type ResolvedSelection,
-  type SelectionAffinity,
-  type SelectionGoal as SelectionGoalValue,
-  type SelectionOffsetsWithAffinity,
-  type SelectionSet,
-} from '../../text/selections'
 import { clamp } from '../../style-utils'
-import type { EditorTokenStore } from '../../syntax/tokenStore'
-import type { TextEdit } from '../../tokens'
-import type { EditorTheme } from '../../theme'
+
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type {
   EditorPasteContext,
@@ -69,7 +81,7 @@ import {
 import { asyncClipboard, readAsyncClipboard, writeAsyncClipboard } from './asyncClipboard'
 import { COLUMN_SELECTION_COMMANDS, ColumnSelection } from './columnSelection'
 import { readRichTextFont, richTextForCopy } from '../editing/richText'
-import type { EditorSyntaxInjection, EditorSyntaxLanguageId } from '../../syntax/session'
+
 import {
   readClipboardPayload,
   writeClipboardPayload,
@@ -138,14 +150,9 @@ import {
   occurrenceSelectTimingName,
   selectExactOccurrences,
 } from '../editing/occurrences'
-import {
-  wordRangeAtOffset,
-  wordSeparatorsForLanguage,
-  type TextOffsetRange,
-} from '../../text/textRanges'
-import { nowMs } from '../../runtime/clock'
+
 import { appendTiming, eventStartMs, mergeChangeTimings } from '../timing'
-import { measureEditorPerformance, traceEditorInput } from '../../runtime/performanceDiagnostics'
+
 import {
   createEditorInputState,
   selectionBeforeEditSource,
@@ -169,7 +176,7 @@ import {
   type AutoCloseContext,
 } from '../editing/autoClose'
 import { AutoCloseStore, characterAt, characterBefore } from '../editing/autoCloseStore'
-import { editorLanguageConfiguration, type EditorAutoClosingPair } from '../languageConfiguration'
+
 import {
   LinkedEditingSession,
   linkedEditingChange,
@@ -184,7 +191,7 @@ import {
   type SnippetStopRange,
 } from '../editing/snippetSession'
 import { GhostTextSession, type EditorInlineSuggestCommandId } from '../view/ghostText'
-import type { TextReadSnapshot } from '../../document/model/documentTextSnapshot'
+
 import type { InlineReplacementSpec } from '../../text/inlineMap'
 
 import { lineBreakIndent } from '../editing/indentation'

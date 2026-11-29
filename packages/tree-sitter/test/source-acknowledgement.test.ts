@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { DocumentWorkerReader } from '@singapore-editor/core/internal/document-worker'
+import { DocumentWorkerReader } from '@singapore-editor/core/internals'
 import type { TreeSitterWorkerRequest, TreeSitterWorkerResponse } from '../src/treeSitter/types'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 

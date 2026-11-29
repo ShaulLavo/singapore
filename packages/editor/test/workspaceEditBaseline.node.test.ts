@@ -6,8 +6,6 @@ import {
   completePreparedDocumentTransactionSequence,
   completeReverseDocumentTransactionSequence,
   createDocumentLogicalRevisionScope,
-  createEditorBufferSession,
-  createEditorTextBuffer,
   getDocumentMutationLeaseState,
   prepareDocumentTransaction,
   prepareDocumentTransactionSequence,
@@ -15,7 +13,8 @@ import {
   reverseDocumentTransaction,
   reverseNextDocumentTransactionSequenceSegment,
   type DocumentTransactionCommitOptions,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core/internals'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import { expect, test } from 'vitest'
 
 const ownerId = 'workspace-edit'

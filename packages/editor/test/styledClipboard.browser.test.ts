@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
-import { createDocumentSession } from '../src/public/document'
+import { createDocumentSession } from '@singapore-editor/core'
 import '../src/style.css'
 
 declare module 'vitest/browser' {

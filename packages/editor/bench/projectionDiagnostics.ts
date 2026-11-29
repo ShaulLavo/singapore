@@ -1,4 +1,4 @@
-import type { EditorPerformanceDiagnostic } from '../src/runtime/performanceDiagnostics'
+import type { EditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
 
 export type SourceReadCounters = {
   sourceIndexBytesRead: number

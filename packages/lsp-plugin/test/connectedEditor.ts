@@ -7,17 +7,21 @@
  * stay green.
  */
 
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
 import {
+  EditorTokenStore,
   createEditorTextBuffer,
   createEditorBufferSession,
   type SelectionAffinity,
   type TextEdit,
   type TextReadSnapshot,
-} from '@singapore-editor/core/document'
-import type { EditorAnyCommandId } from '@singapore-editor/core/editor'
-import type { EditorDocumentContributions } from '@singapore-editor/core/editor'
-import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internal/document-worker'
+  type EditorAnyCommandId,
+} from '@singapore-editor/core'
+
+import {
+  type EditorDocumentContributions,
+  acquireEditorDocumentAnalysis,
+} from '@singapore-editor/core/internals'
+
 import type {
   EditorCommandHandler,
   EditorEditContributionContext,
@@ -27,14 +31,14 @@ import type {
   EditorViewContributionContext,
   EditorViewContributionProvider,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import { createHoverPlugin } from '@singapore-editor/plugin-ui'
 import type { LspManagedTransport, LspTransportHandler } from '@singapore-editor/lsp'
 import { afterEach, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 
 import { createLanguageServerAdapterPlugin } from '../src/plugin'
-import { createTestKeymap } from '@singapore-editor/core/testing'
+import { createTestKeymap } from '../../editor/src/public/testing'
 import type {
   ApplyWorkspaceEditRequest,
   ApplyWorkspaceEditResult,
@@ -51,7 +55,7 @@ import {
   createTestEditContributionContext,
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 type JsonMessage = Record<string, unknown>
 

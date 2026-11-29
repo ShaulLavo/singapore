@@ -1,4 +1,4 @@
-import type { BracketInfo } from '../syntax/session'
+import type { BracketInfo } from '@singapore-editor/core'
 
 /**
  * Closing character for each opening bracket. The tree-sitter worker uses the same table to *tag*

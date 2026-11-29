@@ -1,21 +1,23 @@
-import type {
-  EditorHighlightResult,
-  EditorHighlighterProvider,
-  EditorPlugin,
-} from '@singapore-editor/core/extensions'
 import {
+  withAbortSignals,
   defineHighlighterOperation,
   waitForDocumentWork,
   type DocumentRead,
   type EditorHighlighterRuntime,
   type HighlighterOperationContext,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
 import {
+  type PortableAbortSignal,
+  type EditorHighlightResult,
+  type EditorHighlighterProvider,
   editorThemeFromVscodeTheme,
   type EditorTheme,
   type VscodeThemeRegistration,
-} from '@singapore-editor/core/rendering'
-import { EditorTokenStore, createEditorRuntimeSessionId } from '@singapore-editor/core/syntax'
+  EditorTokenStore,
+  createEditorRuntimeSessionId,
+} from '@singapore-editor/core'
+import { createEditorSyntaxController, type EditorPlugin } from '@singapore-editor/dom'
+
 import { retainDefaultTreeSitterOwner, type DefaultTreeSitterOwnerLease } from './defaultProvider'
 import { createTreeSitterInputEdits } from './treeSitter/edits'
 import {
@@ -70,12 +72,16 @@ export function createTreeSitterHighlighterPlugin(
     name: options.name ?? 'tree-sitter-highlighter',
     activate(context) {
       if (options.workerOwner) {
-        return context.registerHighlighter(createTreeSitterHighlighterProvider(options))
+        return context.registerHighlighter(
+          createTreeSitterHighlighterProvider(options),
+          createEditorSyntaxController,
+        )
       }
       const lease = retainDefaultTreeSitterOwner()
       try {
         const registration = context.registerHighlighter(
           createTreeSitterHighlighterProvider({ ...options, workerOwner: lease.owner }),
+          createEditorSyntaxController,
         )
         let disposed = false
         return {
@@ -269,8 +275,20 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
     return this.disposed ? null : this.lineLimit()
   }
 
-  public async analyze(read: DocumentRead, signal?: AbortSignal): Promise<EditorHighlightResult> {
-    const work = signal ? AbortSignal.any([this.lifetime.signal, signal]) : this.lifetime.signal
+  public async analyze(
+    read: DocumentRead,
+    signal?: PortableAbortSignal,
+  ): Promise<EditorHighlightResult> {
+    if (!signal) return this.analyzeWithSignal(read, this.lifetime.signal)
+    return withAbortSignals([this.lifetime.signal, signal], (work) =>
+      this.analyzeWithSignal(read, work),
+    )
+  }
+
+  private async analyzeWithSignal(
+    read: DocumentRead,
+    work: PortableAbortSignal,
+  ): Promise<EditorHighlightResult> {
     work.throwIfAborted()
     if (this.init.context.source.read(read.revision) !== read) {
       throw new DOMException('Document revision belongs to another source', 'InvalidStateError')
@@ -309,7 +327,10 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
     return result
   }
 
-  private async runAnalyze(read: DocumentRead, work: AbortSignal): Promise<EditorHighlightResult> {
+  private async runAnalyze(
+    read: DocumentRead,
+    work: PortableAbortSignal,
+  ): Promise<EditorHighlightResult> {
     work.throwIfAborted()
     const recolored = await this.synchronizeTheme(read, work)
     if (recolored) return recolored
@@ -379,7 +400,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
     source: Parameters<TreeSitterWorkerClient['highlightOpen']>[0]['source'],
     themeRegistration: VscodeThemeRegistration,
     maxLineLength: number,
-    work: AbortSignal,
+    work: PortableAbortSignal,
   ): Promise<Awaited<ReturnType<TreeSitterWorkerClient['highlightOpen']>>> {
     let result = initial
     const attempted = new Set<TreeSitterLanguageId>()
@@ -409,7 +430,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
 
   private async registerMissingLanguages(
     languageIds: readonly TreeSitterLanguageId[],
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
   ): Promise<boolean> {
     const resolver = this.init.options.languageResolver
     if (!resolver) return false
@@ -439,7 +460,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
     source: Parameters<TreeSitterWorkerClient['highlightOpen']>[0]['source'],
     themeRegistration: VscodeThemeRegistration,
     maxLineLength: number,
-    work: AbortSignal,
+    work: PortableAbortSignal,
   ) {
     const changes = this.analysedRead
       ? this.init.context.source.changesBetween(this.analysedRead.revision, read.revision)
@@ -489,7 +510,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
 
   private async synchronizeTheme(
     read: DocumentRead,
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
   ): Promise<EditorHighlightResult | null> {
     signal.throwIfAborted()
     const snapshot = this.init.backend.inspect()
@@ -562,7 +583,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
     return languageId === this.languageId ? this.packLanguageId : undefined
   }
 
-  private async ensureLanguageRegistered(signal: AbortSignal): Promise<boolean> {
+  private async ensureLanguageRegistered(signal: PortableAbortSignal): Promise<boolean> {
     const resolver = this.init.options.languageResolver
     if (!resolver) {
       this.selectRegisteredLanguage()
@@ -599,7 +620,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
   private adoptPlainResult(
     read: DocumentRead,
     themeRegistration: VscodeThemeRegistration,
-    work: AbortSignal,
+    work: PortableAbortSignal,
   ): EditorHighlightResult {
     this.lifetime.signal.throwIfAborted()
     const theme = editorThemeFromVscodeTheme(themeRegistration)

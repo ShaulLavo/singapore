@@ -1,6 +1,11 @@
-import { EDITOR_OPTION_DESCRIPTORS, type EditorControlledOptionName } from '@singapore-editor/core'
-import { Editor, type EditorScrollPosition } from '@singapore-editor/core/editor'
-import type { EditorTheme } from '@singapore-editor/core/rendering'
+import {
+  EDITOR_OPTION_DESCRIPTORS,
+  type EditorControlledOptionName,
+  Editor,
+  type EditorScrollPosition,
+} from '@singapore-editor/dom'
+
+import type { EditorTheme } from '@singapore-editor/core'
 import { createReaction, createRoot, createSignal, getListener, type Accessor } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {

@@ -1,7 +1,7 @@
 import './style.css'
-import type { EditorViewContributionContext } from '@singapore-editor/core/extensions'
-import type { InlineReplacementSpec } from '@singapore-editor/core/rendering'
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
+import type { EditorViewContributionContext, InlineReplacementSpec } from '@singapore-editor/dom'
+
+import type { TextReadSnapshot } from '@singapore-editor/core'
 import type { MarkdownSpan } from './linkDestination'
 import { radixOrderByOffset } from './radixOrder'
 

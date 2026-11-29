@@ -11,8 +11,7 @@ import {
   pagedHiddenInputContent,
   type HiddenInputState,
 } from '../src/editor/input'
-import { createDocumentSession } from '../src/public/document'
-import { resolveSelection } from '../src/text/selections'
+import { createDocumentSession, resolveSelection } from '@singapore-editor/core'
 
 function hiddenInputState(value: string, selectionStart: number, selectionEnd = selectionStart) {
   return { selectionEnd, selectionStart, value } satisfies HiddenInputState

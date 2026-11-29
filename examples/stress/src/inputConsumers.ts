@@ -1,6 +1,6 @@
-import type { Editor } from '@singapore-editor/core/editor'
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
-import { editorThemeFromVscodeTheme } from '@singapore-editor/core/rendering'
+import type { Editor, EditorPlugin } from '@singapore-editor/dom'
+
+import { editorThemeFromVscodeTheme } from '@singapore-editor/core'
 import { createHighlightingPlugin, createHighlightingService } from '@singapore-editor/highlighting'
 import { createShikiHighlighterPlugin, createShikiWorkerOwner } from '@singapore-editor/shiki'
 import { createEditorFindPlugin } from '@singapore-editor/find'

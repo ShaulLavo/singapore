@@ -4,7 +4,7 @@ import {
   type LspTextDocumentSnapshot,
 } from '@singapore-editor/lsp'
 import { type OffsetRange, identifierRangeAtOffset } from '@singapore-editor/plugin-ui/offset-range'
-import type { EditorSetSelectionOptions } from '@singapore-editor/core/editor'
+import type { EditorSetSelectionOptions } from '@singapore-editor/dom'
 import type * as lsp from 'vscode-languageserver-protocol'
 
 import { documentUriToFileName, sameFileUri } from './paths'

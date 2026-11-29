@@ -1,7 +1,6 @@
-import '@singapore-editor/core/style.css'
 import '@singapore-editor/collaboration/style.css'
 import './collaboration.css'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import {
   createCollaborationPlugin,
   type CollaborationConnection,

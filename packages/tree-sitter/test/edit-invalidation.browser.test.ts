@@ -4,9 +4,12 @@ import {
   createDocumentTextSnapshot,
   createEditorBufferSession,
   createEditorTextBuffer,
-} from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis, Editor } from '@singapore-editor/core/editor'
-import { toEditorTokenStore, type EditorSyntaxResult } from '@singapore-editor/core/syntax'
+  toEditorTokenStore,
+  type EditorSyntaxResult,
+} from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import { Editor } from '@singapore-editor/dom'
+
 import {
   createTreeSitterSyntaxPlugin,
   createTreeSitterSyntaxProvider,

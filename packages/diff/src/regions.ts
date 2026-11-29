@@ -1,4 +1,4 @@
-import type { EditorDisposable } from '@singapore-editor/core/extensions'
+import type { EditorDisposable } from '@singapore-editor/core'
 import type { DiffFile, DiffHunk } from './types'
 
 /**

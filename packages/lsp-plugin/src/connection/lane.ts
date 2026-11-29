@@ -1,7 +1,7 @@
 import {
   createDocumentLogicalRevisionScope,
   type DocumentLogicalRevisionScope,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core/internals'
 import {
   composeWorkspaceEditClientCapabilities,
   type LspClient,

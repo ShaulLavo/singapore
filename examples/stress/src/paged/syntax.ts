@@ -1,5 +1,5 @@
-import { applyEditorTheme } from '@singapore-editor/core/rendering'
-import type { EditorTokenStore } from '@singapore-editor/core/syntax'
+import { applyEditorTheme } from '@singapore-editor/dom'
+import type { EditorTokenStore } from '@singapore-editor/core'
 import type { PagedFragment, PagedWindow } from '@singapore-editor/paged'
 import {
   createTreeSitterSliceHighlighter,

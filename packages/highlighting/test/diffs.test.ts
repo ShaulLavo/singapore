@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from 'vitest'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
-import { createEditorHighlighterOperation, type DocumentRead } from '@singapore-editor/core/editor'
+import { EditorTokenStore } from '@singapore-editor/core'
+import {
+  createEditorHighlighterOperation,
+  type DocumentRead,
+} from '@singapore-editor/core/internals'
 import {
   createDiffRegionStore,
   createDiffPlugin,

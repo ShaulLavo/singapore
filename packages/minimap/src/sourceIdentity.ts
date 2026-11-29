@@ -1,7 +1,4 @@
-import type {
-  DocumentWorkerIdentity,
-  DocumentWorkerPoint,
-} from '@singapore-editor/core/internal/document-worker'
+import type { DocumentWorkerIdentity, DocumentWorkerPoint } from '@singapore-editor/core/internals'
 
 export function sourceIdentitiesEqual(
   left: DocumentWorkerIdentity,

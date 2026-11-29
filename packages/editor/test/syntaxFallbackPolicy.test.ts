@@ -1,23 +1,23 @@
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import {
   createEditorHighlighterOperation,
   createEditorStructuralOperation,
-} from '../src/editor/language/syntaxOperations'
+  createEditorDocumentAnalysis,
+} from '@singapore-editor/core/internals'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
+
 import {
   createEditorTextBuffer,
   createEditorBufferSession,
-} from '../src/document/model/documentSession'
-import { EditorSyntaxController, fallbackFoldReason } from '../src/editor/language/syntaxController'
-import { EditorPluginHost, type EditorLogInput, type EditorPlugin } from '../src/plugins'
-import {
   createEmptySyntaxResult,
   type EditorSyntaxFoldingSupport,
   type EditorSyntaxRange,
   type EditorSyntaxResult,
   type EditorSyntaxRuntime,
-} from '../src/syntax/session'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
+  EditorTokenStore,
+} from '@singapore-editor/core'
+import { EditorSyntaxController, fallbackFoldReason } from '../src/editor/language/syntaxController'
+import { EditorPluginHost, type EditorLogInput, type EditorPlugin } from '../src/plugins'
 
 const disposers: Array<() => void> = []
 
@@ -44,12 +44,15 @@ describe('fallback folding ownership', () => {
       plugins: [
         {
           activate: (context) =>
-            context.registerHighlighter({
-              operation: createEditorHighlighterOperation(() => ({
-                analyze: async () => ({ tokens: EditorTokenStore.empty() }),
-                dispose: () => undefined,
-              })),
-            }),
+            context.registerHighlighter(
+              {
+                operation: createEditorHighlighterOperation(() => ({
+                  analyze: async () => ({ tokens: EditorTokenStore.empty() }),
+                  dispose: () => undefined,
+                })),
+              },
+              createEditorSyntaxController,
+            ),
         },
       ],
     })
@@ -199,7 +202,10 @@ function controller(options: {
 function structuralPlugin(session: EditorSyntaxRuntime | null): EditorPlugin {
   return {
     activate: (context) =>
-      context.registerSyntaxProvider({ operation: createEditorStructuralOperation(() => session) }),
+      context.registerSyntaxProvider(
+        { operation: createEditorStructuralOperation(() => session) },
+        createEditorSyntaxController,
+      ),
   }
 }
 

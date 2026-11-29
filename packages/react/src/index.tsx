@@ -4,14 +4,10 @@ import {
   type EditorControlledSelection,
   type EditorOptionDescriptor,
   type EditorOptionSync,
-} from '@singapore-editor/core'
-import {
   Editor,
   type EditorChangeHandler,
   type EditorCommandContext,
-  type EditorCommandId,
   type EditorDocumentMode,
-  type EditorDocumentAnalysis,
   type EditorEditInput,
   type EditorEditOptions,
   type EditorOpenDocumentOptions,
@@ -22,8 +18,16 @@ import {
   type EditorSetSelectionOptions,
   type EditorSetTextOptions,
   type EditorState,
-} from '@singapore-editor/core/editor'
+  type HiddenCharactersMode,
+  type EditorContributionChange,
+  type EditorInitialPaintEvent,
+  type EditorPlugin,
+  type EditorViewContributionUpdateKind,
+  type EditorViewSnapshot,
+} from '@singapore-editor/dom'
+
 import {
+  type EditorCommandId,
   createEditorBufferSession,
   type DocumentSession,
   type EditorBufferSession,
@@ -31,16 +35,11 @@ import {
   type EditorViewSession,
   type TextReadSnapshot,
   type TextSnapshot,
-} from '@singapore-editor/core/document'
-import type { EditorSyntaxLanguageId } from '@singapore-editor/core/syntax'
-import type { EditorTheme, HiddenCharactersMode } from '@singapore-editor/core/rendering'
-import type {
-  EditorContributionChange,
-  EditorInitialPaintEvent,
-  EditorPlugin,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+  type EditorSyntaxLanguageId,
+  type EditorTheme,
+} from '@singapore-editor/core'
+import type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
+
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
 type ReactEditorDocumentFields = {

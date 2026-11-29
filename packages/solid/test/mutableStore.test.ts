@@ -1,6 +1,6 @@
 import { createMutable } from 'solid-js/store'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 
 class MockHighlight extends Set<Range> {}
 

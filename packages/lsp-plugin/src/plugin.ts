@@ -1,23 +1,31 @@
 import { LanguageServerDocument, type DocumentLanguageServerLane } from './document/document'
 import type { LanguageServerDocumentPluginOptions } from './types'
-import type { EditorCommandId } from '@singapore-editor/core/editor'
+import {
+  type EditorCommandId,
+  type EditorDisposable,
+  wordRangeAtOffset,
+  type TextEdit,
+} from '@singapore-editor/core'
 import type {
   EditorContributionChange,
   EditorCapabilityToken,
   EditorCommandContributionContext,
-  EditorDisposable,
   EditorEditContribution,
   EditorEditContributionContext,
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
-import type {
-  LspClient,
-  LspNotificationHandler,
-  LspServerRequestHandler,
-  LspPreparedDocumentSource,
+} from '@singapore-editor/dom'
+
+import {
+  type LspClient,
+  type LspNotificationHandler,
+  type LspServerRequestHandler,
+  type LspPreparedDocumentSource,
+  lspPositionToOffsetInSnapshot,
+  offsetToLspPositionInSnapshot,
+  type LspTextDocumentSnapshot,
 } from '@singapore-editor/lsp'
 import type * as lsp from 'vscode-languageserver-protocol'
 
@@ -65,12 +73,7 @@ import {
 import { createRenameWidgetController, type RenameWidgetController } from './renameWidget'
 import { parseWorkspaceEdit } from './workspaceEdit'
 import { currentWorkspaceEditOrigin } from './workspaceEditProvenance'
-import { wordRangeAtOffset } from '@singapore-editor/core/document'
-import {
-  lspPositionToOffsetInSnapshot,
-  offsetToLspPositionInSnapshot,
-  type LspTextDocumentSnapshot,
-} from '@singapore-editor/lsp'
+
 import { rangeAroundOffset } from './document/sourceText'
 import type {
   LspConnectionProvider,
@@ -94,7 +97,7 @@ import type {
   LanguageServerNavigationCommand,
 } from './pluginTypes'
 import { formattingChangesText, formattingOptions, prepareFormattingEdits } from './formatting'
-import type { TextEdit } from '@singapore-editor/core'
+
 import type {
   LanguageServerConnectionContext,
   LanguageServerDefinitionTarget,

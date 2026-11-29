@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Editor } from '../src/editor'
 import type { EditorCommandId } from '../src/editor/commands'
-import { createDocumentSession, type DocumentSession } from '../src/public/document'
+import {
+  createDocumentSession,
+  type DocumentSession,
+  resolveSelection,
+} from '@singapore-editor/core'
 import { setHighlightRegistry } from '../src/public/testing'
-import { resolveSelection } from '../src/text/selections'
+
 import { createVisibleEditor } from './factories/visibleEditor'
 
 /**

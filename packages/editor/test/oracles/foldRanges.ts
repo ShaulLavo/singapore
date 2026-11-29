@@ -1,4 +1,4 @@
-import type { EditorSyntaxLanguageId, FoldRange } from '../../src/syntax/session'
+import type { EditorSyntaxLanguageId, FoldRange } from '@singapore-editor/core'
 type EditorFoldingRules = { offSide: boolean; regionStart: RegExp; regionEnd: RegExp }
 const matches = (pattern: RegExp, text: string): boolean => pattern.test(text)
 

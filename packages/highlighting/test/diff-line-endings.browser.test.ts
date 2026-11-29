@@ -1,6 +1,6 @@
-import { Editor } from '@singapore-editor/core'
-import type { VscodeThemeRegistration } from '@singapore-editor/core/rendering'
-import type { EditorToken } from '@singapore-editor/core/syntax'
+import { Editor } from '@singapore-editor/dom'
+import type { VscodeThemeRegistration, EditorToken } from '@singapore-editor/core'
+
 import {
   createDiffEditorOptions,
   createDiffPlugin,

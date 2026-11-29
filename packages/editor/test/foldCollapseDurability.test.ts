@@ -11,9 +11,9 @@ import {
   createEmptySyntaxResult,
   type EditorSyntaxResult,
   type EditorSyntaxRuntime,
-} from '../src/public/syntax'
+  type FoldRange,
+} from '@singapore-editor/core'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
-import type { FoldRange } from '../src/syntax'
 
 /**
  * The gutter package types itself against the published `@singapore-editor/core` facade, so the plugin

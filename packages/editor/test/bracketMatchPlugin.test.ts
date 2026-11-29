@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { snapshotText } from './factories/snapshotText'
 
 import { createBracketMatchPlugin } from '../src/bracketMatchPlugin'
-import type { EditorAnyCommandId as EditorCommandId } from '../src/editor/commandCatalog'
+import {
+  type EditorAnyCommandId as EditorCommandId,
+  type BracketInfo,
+  EditorTokenStore,
+} from '@singapore-editor/core'
 import type {
   EditorCommandContribution,
   EditorCommandContributionProvider,
@@ -14,8 +18,7 @@ import {
   TEST_DOCUMENT_SYNC_POINT,
   unchangedChangesSinceDocumentSyncPoint,
 } from './factories/documentSync'
-import type { BracketInfo } from '../src/syntax/session'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
+
 import { createTestPluginContext, createTestViewContributionContext } from '../src/testContexts'
 
 const TEXT = 'fn(a)'

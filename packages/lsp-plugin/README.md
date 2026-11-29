@@ -15,7 +15,7 @@ npm install @singapore-editor/core @singapore-editor/lsp-plugin
 Run a language server that accepts LSP JSON-RPC over WebSocket at the example URL.
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createLanguageServerPlugin } from '@singapore-editor/lsp-plugin'
 
 const host = document.createElement('div')

@@ -1,19 +1,21 @@
-import { EditorTokenStore } from '../src/syntax/tokenStore'
-import { expect, it, vi } from 'vitest'
 import {
+  EditorTokenStore,
   createEditorBufferSession,
   createEditorTextBuffer,
+} from '@singapore-editor/core'
+import { expect, it, vi } from 'vitest'
+
+import {
   acquireDocumentMutationLease,
   rotateDocumentSyncSegment,
   releaseDocumentMutationLease,
-} from '../src/document/model/documentSession'
-import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
-import { defineDocumentOperation } from '../src/document/analysis/operationDefinitions'
-import { createEditorHighlighterOperation } from '../src/editor/language/syntaxOperations'
-import type {
-  DocumentProjectionEndpoint,
-  DocumentProjectionUpdate,
-} from '../src/document/analysis/documentDelivery'
+  createEditorDocumentAnalysis,
+  defineDocumentOperation,
+  createEditorHighlighterOperation,
+  type DocumentProjectionEndpoint,
+  type DocumentProjectionUpdate,
+} from '@singapore-editor/core/internals'
+
 import type { EditorViewContributionContext, EditorPlugin } from '../src/plugins'
 import { createVisibleEditor } from './factories/visibleEditor'
 

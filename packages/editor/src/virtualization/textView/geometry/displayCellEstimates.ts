@@ -1,8 +1,13 @@
-import type { TextContent } from '../../../text/textContent'
-import type { MeasuredText } from '../../../text/textMeasurements'
-import { isSimpleRowText, estimatedCodePointWidth } from '../../../text/textCharacters'
-import { visualColumnToBufferColumn, type TransformBias } from '../../../text/displayTransforms'
-import { codePointLength } from '../../../text/graphemes'
+import type { TextContent } from '@singapore-editor/core'
+import {
+  type MeasuredText,
+  isSimpleRowText,
+  estimatedCodePointWidth,
+  visualColumnToBufferColumn,
+  type TransformBias,
+  codePointLength,
+} from '@singapore-editor/core/internals'
+
 import { clamp } from '../../../style-utils'
 import type { MountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
 

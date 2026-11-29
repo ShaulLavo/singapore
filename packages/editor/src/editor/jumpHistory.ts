@@ -2,7 +2,7 @@ import {
   captureCharacterGap,
   resolveCharacterGap,
   type CharacterGap,
-} from '../document/model/authoredHistory'
+} from '@singapore-editor/core/internals'
 import {
   Anchor,
   anchorAt,

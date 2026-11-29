@@ -1,10 +1,10 @@
-import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '../src/document/model/documentSession'
+} from '@singapore-editor/core'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import { createFoldSessionEditor } from './factories/foldSessionEditor'
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'

@@ -1,6 +1,7 @@
 import type { TypeScriptLspWorkspace, TypeScriptLspSourceFile } from './workspace'
 export type { TypeScriptLspSourceFile } from './workspace'
-import type { EditorDisposable, EditorPlugin } from '@singapore-editor/core/extensions'
+import type { EditorDisposable } from '@singapore-editor/core'
+import type { EditorPlugin } from '@singapore-editor/dom'
 import type { LspWorkerLike } from '@singapore-editor/lsp'
 import type {
   LanguageServerConnectionContext,

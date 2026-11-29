@@ -1,12 +1,12 @@
 import { afterEach, expect, test } from 'vitest'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { applyBatchToPieceTable, materializePieceTableFullText } from '@singapore-editor/textbuffer'
+import { createEditorBufferSession } from '@singapore-editor/core'
 import {
-  createEditorBufferSession,
   acquireDocumentMutationLease,
   releaseDocumentMutationLease,
   prepareDocumentTransaction,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core/internals'
 import { CollaborationDocument } from '../src/document'
 import { createCollaborationPlugin } from '../src/plugin'
 import { EditorRoom } from './editor-fixture'

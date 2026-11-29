@@ -13,7 +13,7 @@ npm install @singapore-editor/core @singapore-editor/find
 ## Usage
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createEditorFindPlugin } from '@singapore-editor/find'
 
 const host = document.createElement('div')

@@ -3,12 +3,12 @@ import {
   formatPieceInspectionNode,
   validatePieceTreeInvariants,
   type PieceInspectionNode,
-  type PieceTableSnapshot,
   type PieceTreeComparison,
   type PieceTreeInspection,
   type PieceTreeValidation,
   type PieceNodeChange,
-} from '@singapore-editor/core/debug'
+} from '@singapore-editor/textbuffer/debug'
+import { type PieceTableSnapshot } from '@singapore-editor/core'
 import { el } from './dom.ts'
 
 const ROW_LIMIT = 200

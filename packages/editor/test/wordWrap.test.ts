@@ -3,10 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { EDITOR_OPTION_DESCRIPTORS } from '../src/editor/optionDescriptors'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
-import {
-  createEditorBufferSession,
-  createEditorTextBuffer,
-} from '../src/document/model/documentSession'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 
 /**
  * The wrap machinery (WrapMap, setWrapEnabledLayout) was already built and covered; what was

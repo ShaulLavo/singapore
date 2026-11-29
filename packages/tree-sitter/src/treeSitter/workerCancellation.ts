@@ -1,4 +1,4 @@
-import type { EditorSyntaxAnalysis } from '@singapore-editor/core/syntax'
+import type { EditorSyntaxAnalysis } from '@singapore-editor/core'
 import type { TreeSitterParseResult, TreeSitterDegradedState } from './types'
 
 export type CancellationContext = {
