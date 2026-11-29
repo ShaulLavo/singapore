@@ -97,7 +97,9 @@ import { EditorDecorationStore, type EditorDecorationRange } from './view/decora
 import {
   coalescedPassChange,
   EditorOperation,
+  EditorOperationFlushScope,
   isTextSessionChange,
+  stateForChange,
   type EditorOperationFlush,
 } from './operation'
 import { CursorHistory, sameCursorSelections, type CursorHistoryEntry } from './cursorHistory'
@@ -448,7 +450,7 @@ export class Editor {
   private tabMovesFocus: boolean
   private readonly announcer: EditorAnnouncer
   private operation: EditorOperation | null = null
-  private operationFlushDepth = 0
+  private readonly operationFlush = new EditorOperationFlushScope()
   private readonly publishedBufferSnapshots = new WeakSet<TextSnapshot>()
   private readonly pendingBufferChangeOptions = new WeakMap<
     TextSnapshot,
@@ -3371,10 +3373,11 @@ export class Editor {
   private handleBufferChange(session: EditorBufferSession, event: EditorTextBufferChange): void {
     if (this.session !== session) return
     if (event.change.kind === 'save-checkpoint') {
-      const change = { ...event.change, selections: session.view.getSelections() }
-      this.withOperation((operation) =>
-        operation.record(change, 'editor.saveCheckpoint', nowMs(), {}),
-      )
+      this.operationFlush.publishSaveCheckpoint(this.operation !== null, () => {
+        if (this.disposed || this.session !== session) return
+        const change = { ...event.change, selections: session.view.getSelections() }
+        this.withOperation((pass) => pass.record(change, 'editor.saveCheckpoint', nowMs(), {}))
+      })
       return
     }
     const attachment = this.transactionAttachment
@@ -4137,18 +4140,16 @@ export class Editor {
 
   private runDocumentReplacement<T>(run: () => T): T {
     return this.withTransactionPublication(() => {
-      if (this.operationFlushDepth > 0) return this.runInOperation(run)
+      if (this.operationFlush.active) return this.runInOperation(run)
       return run()
     })
   }
 
   private flushOperation(operation: EditorOperation): void {
     const scope = this.beginPerformanceView()
-    this.operationFlushDepth += 1
     try {
-      this.flushViewOperation(operation)
+      this.operationFlush.run(() => this.flushViewOperation(operation))
     } finally {
-      this.operationFlushDepth -= 1
       endEditorPerformanceScope(scope)
     }
   }
@@ -4171,7 +4172,7 @@ export class Editor {
     if (!contributionKind) {
       const { change } = flush.latest
       this.sessionOptions.onChange?.(change)
-      this.options.onChange?.(this.getState(), change)
+      this.options.onChange?.(stateForChange(this.getState(), change), change)
       return
     }
     const documentVersion = this.documentVersion
@@ -4540,7 +4541,7 @@ export class Editor {
   private notifyChangeWithTiming(change: DocumentSessionChange): void {
     this.publishSyntaxDisplayDemand()
     const notifyStart = nowMs()
-    const state = this.getState()
+    const state = stateForChange(this.getState(), change)
     const timedChange = appendTiming(change, 'editor.notify', notifyStart)
     this.options.onChange?.(state, timedChange)
   }

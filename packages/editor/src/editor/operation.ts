@@ -5,6 +5,7 @@ import {
 import type { EditorViewContributionUpdateKind } from '../plugins'
 import type { TextSnapshot } from '../document/model/documentTextSnapshot'
 import { viewContributionKindForChange, type SessionChangeOptions } from './editorUtils'
+import type { EditorState } from './types'
 
 type EditorOperationChange = {
   readonly change: DocumentSessionChange
@@ -73,8 +74,12 @@ export class EditorOperation {
   }
 
   flush(): EditorOperationFlush | null {
-    const latest = this.changes.at(-1)
-    if (!latest) return null
+    const last = this.changes.at(-1)
+    if (!last) return null
+    const latest =
+      last.change.kind === 'save-checkpoint'
+        ? (this.changes.findLast(({ change }) => change.kind !== 'save-checkpoint') ?? last)
+        : last
 
     let contributionKind: EditorViewContributionUpdateKind | null = null
     let revealOffset: number | null = null
@@ -109,27 +114,57 @@ export class EditorOperation {
   }
 }
 
+export class EditorOperationFlushScope {
+  private flushing = false
+  private readonly checkpoints: (() => void)[] = []
+
+  get active(): boolean {
+    return this.flushing
+  }
+
+  run(flush: () => void): void {
+    if (this.flushing) return flush()
+    this.flushing = true
+    try {
+      flush()
+    } finally {
+      this.finish()
+    }
+  }
+
+  publishSaveCheckpoint(inOperation: boolean, publish: () => void): void {
+    if (!this.flushing || inOperation) return publish()
+    this.checkpoints.push(publish)
+  }
+
+  private finish(): void {
+    try {
+      for (const publish of this.checkpoints) publish()
+    } finally {
+      this.checkpoints.length = 0
+      this.flushing = false
+    }
+  }
+}
+
+export function stateForChange(state: EditorState, change: DocumentSessionChange): EditorState {
+  if (state.isDirty === change.isDirty) return state
+  return { ...state, isDirty: change.isDirty }
+}
+
 /** Report the final state and all the edits that produced it. */
 export function coalescedPassChange(
   flush: EditorOperationFlush,
   finalChange: DocumentSessionChange,
 ): DocumentSessionChange {
-  const latest = coalescedViewChange(flush, finalChange)
+  const last = flush.changes.at(-1)?.change
+  const latest =
+    last?.kind === 'save-checkpoint' ? { ...finalChange, isDirty: last.isDirty } : finalChange
   const edits = flush.changes.flatMap((pending) => pending.change.edits)
   if (edits.length === latest.edits.length) return latest
 
   const lastEditing = flush.changes.findLast((pending) => pending.change.edits.length > 0)
   return { ...latest, edits, kind: lastEditing?.change.kind ?? latest.kind }
-}
-
-function coalescedViewChange(
-  flush: EditorOperationFlush,
-  finalChange: DocumentSessionChange,
-): DocumentSessionChange {
-  if (finalChange.kind !== 'save-checkpoint') return finalChange
-  const previous = flush.changes.findLast(({ change }) => change.kind !== 'save-checkpoint')
-  if (!previous) return finalChange
-  return { ...previous.change, isDirty: finalChange.isDirty }
 }
 
 export function isTextSessionChange(change: DocumentSessionChange): boolean {

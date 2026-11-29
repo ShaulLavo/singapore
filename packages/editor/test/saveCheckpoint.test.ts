@@ -4,6 +4,7 @@ import {
   createDocumentSession,
   createEditorBufferSession,
   createEditorTextBuffer,
+  type DocumentSessionChange,
 } from '@singapore-editor/core/document'
 
 const editors: Editor[] = []
@@ -176,6 +177,41 @@ it('coalesces a save checkpoint with edits in the same editor operation', () => 
       edits: [{ from: 1, to: 1, text: 'b' }],
       logicalRevisionCount: 1,
       transaction: expect.any(Object),
+      timings: expect.arrayContaining([
+        expect.objectContaining({ name: 'editor.syncDomSelection' }),
+        expect.objectContaining({ name: 'editor.bufferChange' }),
+      ]),
     }),
   )
+})
+
+it('delivers an edit before a checkpoint marked by the session change callback', () => {
+  const onChange = vi.fn()
+  const editor = mountEditor(onChange)
+  const session = createDocumentSession('a')
+  const sessionChange = vi.fn((change: DocumentSessionChange) => {
+    if (change.kind === 'edit') session.markClean(session.captureSaveCheckpoint())
+  })
+  editor.attachSession(session, { onChange: sessionChange })
+  onChange.mockClear()
+  sessionChange.mockClear()
+
+  editor.edit({ from: 1, to: 1, text: 'b' })
+
+  expect(sessionChange.mock.calls.map(([change]) => change.kind)).toEqual([
+    'edit',
+    'save-checkpoint',
+  ])
+  expect(onChange).toHaveBeenCalledTimes(2)
+  expect(onChange).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ isDirty: true }),
+    expect.objectContaining({ kind: 'edit', isDirty: true }),
+  )
+  expect(onChange).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ isDirty: false }),
+    expect.objectContaining({ kind: 'save-checkpoint', isDirty: false }),
+  )
+  expect(editor.getState().isDirty).toBe(false)
 })
