@@ -117,7 +117,7 @@ it('captures Astro markup and discovers all embedded regions with the real parse
   }
 })
 
-it('captures Sass directives and loop keywords without capturing loop bounds as keywords', async () => {
+it('captures Sass directives, loop bindings, and named arguments', async () => {
   const language = await Language.load(
     await readFile(resolve(root, 'src/grammars/tree-sitter-scss.wasm')),
   )
@@ -126,15 +126,16 @@ it('captures Sass directives and loop keywords without capturing loop bounds as 
   const parser = new Parser().setLanguage(language)
   const highlights = new Query(language, assets.highlightQuerySource!)
   const source = `@use "sass:math";
-@mixin card { color: red; }
-.card { @include card; }
-@for $i from 1 through 3 { .card { width: 1px; } }
+@mixin card($tone) { color: $tone; }
+.card { @include card($tone: blue); }
+@for $i from 1 through 3 { .card { width: $i; } }
+@each $key, $value in $items { .card { color: $value; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }`
   const tree = parser.parse(source)!
   try {
     expect(tree.rootNode.hasError).toBe(false)
-    const keywords = highlights
-      .captures(tree.rootNode)
+    const captures = highlights.captures(tree.rootNode)
+    const keywords = captures
       .filter((capture) => capture.name === 'keyword')
       .map((capture) => capture.node.text)
     expect(keywords).toEqual([
@@ -144,9 +145,25 @@ it('captures Sass directives and loop keywords without capturing loop bounds as 
       '@for',
       'from',
       'through',
+      '@each',
+      'in',
       '@keyframes',
       'from',
       'to',
+    ])
+    const variables = captures
+      .filter((capture) => capture.name === 'variable')
+      .map((capture) => capture.node.text)
+    expect(variables).toEqual([
+      '$tone',
+      '$tone',
+      '$tone',
+      '$i',
+      '$i',
+      '$key',
+      '$value',
+      '$items',
+      '$value',
     ])
   } finally {
     tree.delete()

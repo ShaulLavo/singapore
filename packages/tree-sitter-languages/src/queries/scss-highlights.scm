@@ -40,6 +40,9 @@
 
 (variable_name) @variable
 (variable_value) @variable
+(for_statement (variable) @variable)
+(each_statement [(key) (value)] @variable)
+(argument_name) @variable
 ((property_name) @variable
  (#match? @variable "^--"))
 ((plain_value) @variable
