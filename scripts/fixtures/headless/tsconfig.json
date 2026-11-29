@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2024"],
     "types": [],
+    "allowImportingTsExtensions": true,
     "strict": true,
     "skipLibCheck": false,
     "noUncheckedSideEffectImports": true,

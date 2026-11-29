@@ -20,6 +20,7 @@ import { validatePieceTreeInvariants } from '@singapore-editor/textbuffer/debug'
 import { setTextBufferDiagnosticSink } from '@singapore-editor/textbuffer/diagnostics'
 import { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internal/lineEndings'
 import { Host, Participant, TextbufferEngine } from '@singapore-editor/collab'
+import './collaboration.ts'
 
 type AssertNever<T extends never> = T
 export type UnexpectedAmbientGlobals = AssertNever<
