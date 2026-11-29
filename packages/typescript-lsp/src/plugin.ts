@@ -1,16 +1,19 @@
 import { TypeScriptLspWorkspace } from './workspace'
 import type { EditorDisposable } from '@singapore-editor/core'
 import { createEditorCapabilityToken } from '@singapore-editor/dom'
-import type { LspClient, LspServerRequestHandler, LspWorkerLike } from '@singapore-editor/lsp'
+import type { LspClient, LspServerRequestHandler } from '@singapore-editor/lsp'
+import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import {
   createLanguageServerAdapterPlugin,
-  createWebSocketLspTransportFactory,
-  createWorkerLspTransportFactory,
   type LanguageServerConnectionContext,
-  type LspConnectionTransportFactory,
+} from '@singapore-editor/lsp/editor'
+import {
+  createWebSocketLspTransportFactory,
   type LspWebSocketFactoryOptions,
-} from '@singapore-editor/lsp-plugin'
-import type { LanguageServerCompletionEditFeature } from '@singapore-editor/lsp-plugin/completion'
+} from '@singapore-editor/lsp/websocket'
+import { createWorkerLspTransportFactory } from '@singapore-editor/lsp/worker'
+import { type LspConnectionTransportFactory } from '@singapore-editor/lsp'
+import type { LanguageServerCompletionEditFeature } from '@singapore-editor/lsp/editor'
 
 import { isTypeScriptLspSourceFileName } from './paths'
 import { LIBRARY_FILES_REQUEST } from './worker/customMethods'
@@ -25,6 +28,7 @@ const TYPESCRIPT_LSP_COMPLETION_EDIT_FEATURE =
   )
 
 export type TypeScriptLspResolvedOptions = {
+  readonly uri: TypeScriptLspPluginOptions['uri']
   readonly connectionProvider: TypeScriptLspPluginOptions['connectionProvider']
   readonly documentSync: TypeScriptLspPluginOptions['documentSync']
   readonly rootUri: string | null
@@ -57,6 +61,7 @@ export function createTypeScriptLspPlugin(
   const workspaceFiles = options.workspace ?? new TypeScriptLspWorkspace()
   const plugin = createLanguageServerAdapterPlugin({
     name: 'editor.typescript-lsp',
+    uri: resolved.uri,
     rootUri: resolved.rootUri,
     initializationOptions: typeScriptInitializationOptions(resolved),
     serverRequestHandlers: libraryRequestHandlers(resolved.libraryFiles),
@@ -183,6 +188,7 @@ function libraryNames(params: unknown): readonly string[] {
 
 function resolveOptions(options: TypeScriptLspPluginOptions): TypeScriptLspResolvedOptions {
   return {
+    uri: options.uri,
     documentSync: options.documentSync,
     connectionProvider: options.connectionProvider,
     rootUri: options.rootUri ?? 'file:///',

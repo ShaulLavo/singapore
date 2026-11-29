@@ -2,9 +2,9 @@ import {
   LspFrameDecoder,
   createStdioLspTransport,
   encodeLspFrame,
-  type LspManagedTransport,
   type LspStdioOptions,
-} from '../src/index.ts'
+} from '../src/stdio.ts'
+import { type LspManagedTransport } from '../src/index.ts'
 
 export type JsonRpcMessage = {
   readonly id?: number | string

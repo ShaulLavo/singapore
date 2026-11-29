@@ -1,3 +1,4 @@
+import { pathOrUriToDocumentUri } from '@singapore-editor/lsp'
 import {
   EditorTokenStore,
   createStringTextSnapshot,
@@ -32,11 +33,11 @@ import {
 
 import {
   type LspClient,
-  type LspWebSocketLike,
-  type LspWorkerLike,
   LspServerExitedError,
   semanticTokensClientCapability,
 } from '@singapore-editor/lsp'
+import { type LspWebSocketLike } from '@singapore-editor/lsp/websocket'
+import { type LspWorkerLike } from '@singapore-editor/lsp/worker'
 
 import {
   createHoverPlugin,
@@ -45,7 +46,7 @@ import {
   type HoverPluginOptions,
 } from '@singapore-editor/plugin-ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LspConnectionPool } from '@singapore-editor/lsp-plugin'
+import { LspConnectionPool } from '@singapore-editor/lsp/editor'
 import type * as lsp from 'vscode-languageserver-protocol'
 import {
   createTypeScriptLspPlugin as createBaseTypeScriptLspPlugin,
@@ -64,7 +65,7 @@ type Listener = (event: Event) => void
 type JsonMessage = Record<string, unknown>
 const loadingConnections = new Set<object>()
 const connectedSources = new Set<
-  import('@singapore-editor/lsp-plugin').LanguageServerConnectionContext
+  import('@singapore-editor/lsp/editor').LanguageServerConnectionContext
 >()
 function createTypeScriptLspPlugin(
   options: Parameters<typeof createBaseTypeScriptLspPlugin>[0] = {},
@@ -1943,6 +1944,7 @@ function editorSnapshot(options: SnapshotOptions = {}): EditorViewSnapshot {
     syntaxStatus: 'ready',
     paintLayers: [],
     documentId: 'src/index.ts',
+    documentUri: pathOrUriToDocumentUri(options.documentId ?? 'src/index.ts'),
     languageId: 'typescript',
     ...textFields(createStringTextSnapshot(text)),
     textVersion,

@@ -3,12 +3,8 @@
  * positions in multi-line files, through the real client and the real TypeScript service.
  */
 
-import {
-  createWorkerLspTransport,
-  LspClient,
-  offsetToLspPosition,
-  type LspRequestHandle,
-} from '@singapore-editor/lsp'
+import { createWorkerLspTransport } from '@singapore-editor/lsp/worker'
+import { LspClient, offsetToLspPosition, type LspRequestHandle } from '@singapore-editor/lsp'
 import { afterEach, describe, expect, it } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { InProcessTypeScriptWorker } from './inProcessWorker'

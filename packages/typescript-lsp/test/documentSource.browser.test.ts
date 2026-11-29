@@ -2,8 +2,8 @@ import { afterEach, expect, test } from 'vitest'
 import { page } from 'vitest/browser'
 import { Editor } from '@singapore-editor/dom'
 import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
-import type { LspWorkerLike } from '@singapore-editor/lsp'
-import type { LanguageServerConnectionContext } from '@singapore-editor/lsp-plugin'
+import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
+import type { LanguageServerConnectionContext } from '@singapore-editor/lsp/editor'
 import { createTypeScriptLspPlugin } from '../src'
 
 const cleanup: (() => void)[] = []
@@ -11,7 +11,7 @@ afterEach(() => {
   for (const dispose of cleanup.splice(0)) dispose()
 })
 
-function fixture(fileName = 'main.ts') {
+function fixture(fileName = 'main.ts', useDocumentMetadata = false) {
   const uri = `file:///${fileName}`
   const host = document.createElement('div')
   host.style.cssText = 'display:flex;width:600px;height:200px'
@@ -25,8 +25,8 @@ function fixture(fileName = 'main.ts') {
   } = { context: null, terminated: 0, sent: [], errors: [], ready: 0 }
   const plugin = createTypeScriptLspPlugin({
     diagnosticDelayMs: 0,
+    uri: useDocumentMetadata ? undefined : uri,
     documentSync: {
-      uriForDocument: () => uri,
       shouldSyncUri: () => true,
       shouldSyncLanguageId: () => true,
       languageIdForDocument: () => (fileName.endsWith('.tsx') ? 'typescriptreact' : 'typescript'),
@@ -59,7 +59,8 @@ function fixture(fileName = 'main.ts') {
       return handle
     },
   })
-  const editor = new Editor(host, { plugins: [plugin] })
+  const editor = new Editor(host)
+  editor.addPlugin(plugin)
   cleanup.push(() => {
     editor.dispose()
     host.remove()
@@ -137,10 +138,14 @@ test('plain Editor setText reaches the real TypeScript worker and replacement re
 }, 15000)
 
 test('shared buffer edits, undo and save synchronize once before real worker queries', async () => {
-  const { editor, state, context, symbols } = fixture()
+  const { editor, state, context, symbols, uri } = fixture('main.ts', true)
   const buffer = createEditorTextBuffer('export const alpha = 1')
   const session = createEditorBufferSession(buffer)
-  editor.attachSession(session, { languageId: 'typescript' })
+  editor.attachSession(session, {
+    documentId: 'workspace:opaque-id',
+    documentUri: uri,
+    languageId: 'typescript',
+  })
   await expect
     .poll(() => ({ ready: state.ready, errors: state.errors }), { timeout: 10000 })
     .toEqual({ ready: 1, errors: [] })

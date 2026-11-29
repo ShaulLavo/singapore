@@ -281,6 +281,7 @@ export type EditorLineStartsView = {
 
 export type EditorViewSnapshot = {
   readonly documentId: string | null
+  readonly documentUri?: string
   readonly languageId: EditorSyntaxLanguageId | null
   readonly theme?: EditorTheme | null
   readonly textSnapshot: TextReadSnapshot

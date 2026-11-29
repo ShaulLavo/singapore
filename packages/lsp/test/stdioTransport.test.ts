@@ -1,12 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import {
-  LspClient,
-  LspFramingError,
-  LspRequestCancelledError,
-  LspTransportClosedError,
-  encodeLspFrame,
-} from '../src/index.ts'
+import { LspClient, LspRequestCancelledError, LspTransportClosedError } from '../src/index.ts'
+import { LspFramingError, encodeLspFrame } from '../src/stdio.ts'
 import { ServerProcess, initializingServer } from './stdioServer.ts'
 
 const encoder = new TextEncoder()

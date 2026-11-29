@@ -3497,7 +3497,6 @@ export class Editor {
   private createViewSnapshot(): EditorViewSnapshot {
     const viewState = this.view.getState()
     const textSnapshot = this.textSnapshot
-    const viewport = this.view.getViewport()
 
     // One view per text version: repeat snapshots share the same lazily
     // materialized array instead of rebuilding it.
@@ -3560,6 +3559,7 @@ export class Editor {
     return createEditorViewSnapshot(
       {
         documentId: this.documentId,
+        documentUri: this.document.documentUri,
         languageId: this.languageId,
         theme: this.resolvedTheme(),
         textSnapshot,
@@ -3595,7 +3595,7 @@ export class Editor {
           return viewState.foldMarkers
         },
         visibleRows,
-        viewport,
+        viewport: this.view.getViewport(),
       },
       { paintPending: true },
     )

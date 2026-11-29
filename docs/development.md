@@ -61,7 +61,7 @@ bun run --cwd site test:browser
 
 ## Release package tarballs
 
-A Singapore release contains all 23 package tarballs from one verified build. It
+A Singapore release contains all workspace package tarballs from one verified build. It
 is distributed as a draft GitHub Release, not as npm artifacts. The manifest
 records the exact source commit, tag, package versions, release URLs and
 checksums; `SHA256SUMS` covers every tarball.
@@ -117,7 +117,7 @@ records historical labels and reports optional Shiki coverage separately.
 
 Published artifacts are immutable. For a packaging replacement, bump the patch
 version of each changed public package and any package whose runtime dependency
-pin changes. Keep the complete 23-package manifest and use a new commit tag.
+pin changes. Keep the complete package manifest and use a new commit tag.
 
 To create the draft release through GitHub Actions, push the tag for the commit
 that was verified locally:

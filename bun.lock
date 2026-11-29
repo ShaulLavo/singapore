@@ -13,6 +13,7 @@
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/diff": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
+        "@singapore-editor/lsp": "workspace:*",
         "@singapore-editor/textbuffer": "workspace:*",
         "knip": "6.38.0",
         "oxfmt": "0.70.0",
@@ -68,7 +69,6 @@
         "@singapore-editor/gutters": "workspace:*",
         "@singapore-editor/highlighting": "workspace:*",
         "@singapore-editor/lsp": "workspace:*",
-        "@singapore-editor/lsp-plugin": "workspace:*",
         "@singapore-editor/markdown": "workspace:*",
         "@singapore-editor/minimap": "workspace:*",
         "@singapore-editor/paged": "workspace:*",
@@ -259,9 +259,14 @@
       "name": "@singapore-editor/lsp",
       "version": "0.2.14",
       "dependencies": {
+        "@singapore-editor/core": "workspace:*",
+        "@singapore-editor/plugin-ui": "workspace:*",
         "vscode-languageserver-protocol": "^3.18.4",
       },
       "devDependencies": {
+        "@singapore-editor/dom": "workspace:*",
+        "@singapore-editor/find": "workspace:*",
+        "@singapore-editor/scope-lines": "workspace:*",
         "@types/node": "^26.6.3",
         "happy-dom": "^20.14.5",
         "oxfmt": "0.70.0",
@@ -269,30 +274,12 @@
         "typescript": "7.0.2",
         "vitest": "5.0.2",
       },
-    },
-    "packages/lsp-plugin": {
-      "name": "@singapore-editor/lsp-plugin",
-      "version": "0.2.19",
-      "dependencies": {
-        "@singapore-editor/lsp": "workspace:*",
-        "@singapore-editor/plugin-ui": "workspace:*",
-        "vscode-languageserver-protocol": "^3.18.4",
-      },
-      "devDependencies": {
-        "@singapore-editor/core": "workspace:*",
-        "@singapore-editor/dom": "workspace:*",
-        "@singapore-editor/find": "workspace:*",
-        "@singapore-editor/scope-lines": "workspace:*",
-        "happy-dom": "^20.14.5",
-        "oxfmt": "0.70.0",
-        "oxlint": "1.85.0",
-        "typescript": "7.0.2",
-        "vitest": "5.0.2",
-      },
       "peerDependencies": {
-        "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
       },
+      "optionalPeers": [
+        "@singapore-editor/dom",
+      ],
     },
     "packages/markdown": {
       "name": "@singapore-editor/markdown",
@@ -603,7 +590,6 @@
       "version": "0.2.19",
       "dependencies": {
         "@singapore-editor/lsp": "workspace:*",
-        "@singapore-editor/lsp-plugin": "workspace:*",
         "typescript-api": "npm:typescript@6.0.3",
         "vscode-languageserver-protocol": "^3.18.4",
       },
@@ -637,7 +623,6 @@
         "@singapore-editor/gutters": "workspace:*",
         "@singapore-editor/highlighting": "workspace:*",
         "@singapore-editor/lsp": "workspace:*",
-        "@singapore-editor/lsp-plugin": "workspace:*",
         "@singapore-editor/markdown": "workspace:*",
         "@singapore-editor/minimap": "workspace:*",
         "@singapore-editor/paged": "workspace:*",
@@ -1201,8 +1186,6 @@
     "@singapore-editor/highlighting": ["@singapore-editor/highlighting@workspace:packages/highlighting"],
 
     "@singapore-editor/lsp": ["@singapore-editor/lsp@workspace:packages/lsp"],
-
-    "@singapore-editor/lsp-plugin": ["@singapore-editor/lsp-plugin@workspace:packages/lsp-plugin"],
 
     "@singapore-editor/markdown": ["@singapore-editor/markdown@workspace:packages/markdown"],
 

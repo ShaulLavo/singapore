@@ -16,8 +16,6 @@ const SOURCE_PATHS = [
   'scripts/workspace-root.ts',
   'packages/lsp/src',
   'packages/lsp/package.json',
-  'packages/lsp-plugin/src',
-  'packages/lsp-plugin/package.json',
   'packages/typescript-lsp/src',
   'packages/typescript-lsp/package.json',
   'packages/typescript-lsp/test',
