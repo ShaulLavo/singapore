@@ -1,5 +1,6 @@
 import { createTextDiff, type PreparedDiffSyntaxInput } from '@singapore-editor/diff'
 import { JAVASCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/javascript'
+import { JSON_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/json'
 import { afterEach, describe, expect, test } from 'vitest'
 
 import {
@@ -44,27 +45,49 @@ function styleAt(result: HighlightResult, text: string, word: string) {
 
 describe('built-in palettes color through Tree-sitter captures', () => {
   test.each([
-    ['jsx', 'jsx'],
-    ['js', 'javascript'],
-  ] as const)('reports the live parser for %s in both themes', async (language, alias) => {
+    ['jsx', 'jsx', undefined],
+    ['js', 'javascript', undefined],
+    ['jsx', 'javascript', undefined],
+    ['javascriptreact', 'javascript', undefined],
+    ['js', 'javascript', 'view.jsx'],
+  ] as const)(
+    'reports the live parser for %s and alias %s in both themes',
+    async (language, alias, filename) => {
+      const highlighting = service()
+      const id = `custom-${alias}`
+      const parser = highlighting.syntaxProvider().registerLanguage({
+        ...JAVASCRIPT_TREE_SITTER_LANGUAGE,
+        id,
+        aliases: [alias],
+      })
+      try {
+        const text = 'const node = <div />'
+        expect(highlighting.grammarFor(language, filename)).toBe(id)
+        const results = await Promise.all([
+          highlighting.highlight(text, { language, filename, theme: PALETTE }),
+          highlighting.highlight(text, { language, filename }),
+        ])
+        for (const result of results) {
+          expect(result.language).toBe(id)
+          expect(result.tokens.length).toBeGreaterThan(0)
+        }
+      } finally {
+        parser.dispose()
+      }
+    },
+  )
+
+  test('does not apply a bundled JSX pack to a replacement parser', async () => {
     const highlighting = service()
-    const id = `custom-${alias}`
     const parser = highlighting.syntaxProvider().registerLanguage({
-      ...JAVASCRIPT_TREE_SITTER_LANGUAGE,
-      id,
-      aliases: [alias],
+      ...JSON_TREE_SITTER_LANGUAGE,
+      id: 'custom-json',
+      aliases: ['javascript'],
     })
     try {
-      const text = 'const node = <div />'
-      expect(highlighting.grammarFor(language)).toBe(id)
-      const results = await Promise.all([
-        highlighting.highlight(text, { language, theme: PALETTE }),
-        highlighting.highlight(text, { language }),
-      ])
-      for (const result of results) {
-        expect(result.language).toBe(id)
-        expect(result.tokens.length).toBeGreaterThan(0)
-      }
+      const result = await highlighting.highlight('{"value": 1}', { language: 'jsx' })
+      expect(result.language).toBe('custom-json')
+      expect(result.tokens.length).toBeGreaterThan(0)
     } finally {
       parser.dispose()
     }

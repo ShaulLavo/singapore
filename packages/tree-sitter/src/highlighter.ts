@@ -551,11 +551,15 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
 
   private selectRegisteredLanguage(): boolean {
     const primary = this.init.backend.resolveRegisteredLanguage(this.languageId)
-    if (primary) return this.applyRegisteredLanguage(primary, this.packLanguageId)
+    if (primary) return this.applyRegisteredLanguage(primary, this.packForParser(primary))
     if (!this.fallbackLanguageId) return false
     const fallback = this.init.backend.resolveRegisteredLanguage(this.fallbackLanguageId)
     if (!fallback) return false
     return this.applyRegisteredLanguage(fallback, undefined)
+  }
+
+  private packForParser(languageId: TreeSitterLanguageId): string | undefined {
+    return languageId === this.languageId ? this.packLanguageId : undefined
   }
 
   private async ensureLanguageRegistered(signal: AbortSignal): Promise<boolean> {
@@ -569,7 +573,6 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
       return this.languageSupported
     }
 
-    this.activePackLanguageId = this.packLanguageId
     let descriptors = await waitForDocumentWork(
       resolveTreeSitterLanguageClosure(resolver, this.languageId),
       signal,
@@ -579,16 +582,14 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
         resolveTreeSitterLanguageClosure(resolver, this.fallbackLanguageId),
         signal,
       )
-      if (descriptors.length > 0) {
-        this.activePackLanguageId = undefined
-      }
     }
     if (descriptors.length === 0) {
       this.languageSupported = false
       this.registeredGeneration = currentGen
       return false
     }
-    this.resolvedLanguageId = descriptors[0]!.id
+    const languageId = descriptors[0]!.id
+    this.applyRegisteredLanguage(languageId, this.packForParser(languageId))
     await waitForDocumentWork(this.init.backend.registerLanguages(descriptors), signal)
     this.languageSupported = true
     this.registeredGeneration = this.init.backend.generation
