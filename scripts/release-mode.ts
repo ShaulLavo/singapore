@@ -30,6 +30,24 @@ export async function versionBranchIsCurrent(
   return stdout.split(/\s/u, 1)[0] === commit
 }
 
+export async function releaseCanAdvanceLatest(
+  directory: string,
+  latestTag: string,
+  commit: string,
+): Promise<boolean> {
+  const process = Bun.spawn(
+    ['git', 'merge-base', '--is-ancestor', `refs/tags/${latestTag}^{commit}`, commit],
+    {
+      cwd: directory,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+  )
+  const [exit, stderr] = await Promise.all([process.exited, new Response(process.stderr).text()])
+  if (exit === 0 || exit === 1) return exit === 0
+  throw new Error(`Could not compare latest release ${latestTag}: ${stderr.trim()}`)
+}
+
 async function main(): Promise<void> {
   if (Bun.argv.includes('--version-head')) {
     const current = await versionBranchIsCurrent(

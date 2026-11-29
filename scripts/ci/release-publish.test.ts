@@ -3,7 +3,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../../packages/editor/node_modules/vitest/dist/index.js'
-import { hasPendingChangesets, versionBranchIsCurrent } from '../release-mode'
+import {
+  hasPendingChangesets,
+  releaseCanAdvanceLatest,
+  versionBranchIsCurrent,
+} from '../release-mode'
 import { readPackageInfos } from '../release-tarballs'
 
 const firstName = '@singapore-editor/highlighting'
@@ -345,6 +349,19 @@ test.each(['latest', 'next'])(
   45_000,
 )
 
+test('publishes to an empty dist-tag list on a known package', async () => {
+  await withFixture(async ({ out, commit, checkout, packages }, registry, directory) => {
+    const options = { directory, out, commit, checkout, registry: registry.server.url }
+    registry.visible.get(lastName)?.tags.clear()
+    expect((await publish(options)).output).toContain('Test interruption')
+    const result = await publish(options)
+    expect(result.code, result.output).toBe(0)
+    expect(registry.visible.get(lastName)?.tags.get('latest')).toBe(
+      packages.find(({ name }) => name === lastName)?.version,
+    )
+  })
+}, 45_000)
+
 test('tags fully published versions only from their release commit', async () => {
   await withFixture(async ({ out, commit, checkout, packages }, registry, directory) => {
     const options = { directory, out, commit, checkout, registry: registry.server.url }
@@ -431,5 +448,15 @@ test('an old publication retry loses authority to update the version PR', async 
     expect(await versionBranchIsCurrent(checkout, ref, commit)).toBe(false)
     const tip = fixtureGit(checkout, ['rev-parse', 'HEAD'])
     expect(await versionBranchIsCurrent(checkout, ref, tip)).toBe(true)
+  })
+}, 30_000)
+
+test('GitHub Latest can advance past an earlier release even when the branch has moved', async () => {
+  await withFixture(async ({ checkout, commit }) => {
+    fixtureGit(checkout, ['tag', 'older-release', 'HEAD^'])
+    fixtureGit(checkout, ['commit', '--allow-empty', '-m', 'Unrelated work on main'])
+    expect(await releaseCanAdvanceLatest(checkout, 'older-release', commit)).toBe(true)
+    fixtureGit(checkout, ['tag', 'newer-release'])
+    expect(await releaseCanAdvanceLatest(checkout, 'newer-release', commit)).toBe(false)
   })
 }, 30_000)

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { versionBranchIsCurrent } from './release-mode'
+import { releaseCanAdvanceLatest } from './release-mode'
 import {
   createReleaseArtifacts,
   PUBLICATION_ORDER,
@@ -79,16 +79,12 @@ async function tagIntroducedVersions(
   if (tags.exitCode !== 0) throw new Error(`Could not list release tags: ${tags.stderr.trim()}`)
   const existing = new Set(tags.stdout.split('\n'))
   const hosted = process.env.GITHUB_ACTIONS === 'true'
-  const currentMain =
-    hosted &&
-    process.env.GITHUB_REF === 'refs/heads/main' &&
-    (await versionBranchIsCurrent(repositoryRoot, 'refs/heads/main', commit))
   for (const manifest of packages) {
     const tagName = specFor(manifest)
     const tagRef = `refs/tags/${tagName}`
     if (existing.has(tagName)) await assertTagCommit(tagRef, commit)
     else await run(['git', 'tag', '-a', '-m', tagName, tagName, commit])
-    if (hosted) await publishGitHubRelease(manifest, tagRef, currentMain)
+    if (hosted) await publishGitHubRelease(manifest, tagRef, commit)
   }
 }
 
@@ -101,7 +97,7 @@ async function assertTagCommit(tagRef: string, commit: string): Promise<void> {
 async function publishGitHubRelease(
   manifest: PackageLocation,
   tagRef: string,
-  currentMain: boolean,
+  commit: string,
 ): Promise<void> {
   await run(['git', 'push', 'origin', tagRef])
   const changelog = path.join(repositoryRoot, manifest.directory, 'CHANGELOG.md')
@@ -110,13 +106,22 @@ async function publishGitHubRelease(
   const tagName = specFor(manifest)
   const repo = process.env.GITHUB_REPOSITORY
   if (!repo) throw new Error('GITHUB_REPOSITORY is required to publish GitHub releases')
+  const prerelease = manifest.version.includes('-')
+  const latest = prerelease ? null : await readLatestReleaseTag(repo)
+  const advance =
+    !prerelease &&
+    latest !== tagName &&
+    (latest === null || (await releaseCanAdvanceLatest(repositoryRoot, latest, commit)))
   const status = await runCaptured([
     'gh',
     'api',
     '--silent',
     `repos/${repo}/releases/tags/${encodeURIComponent(tagName)}`,
   ])
-  if (status.exitCode === 0) return
+  if (status.exitCode === 0) {
+    if (advance) await run(['gh', 'release', 'edit', '--repo', repo, '--latest', '--', tagName])
+    return
+  }
   if (!status.stderr.includes('(HTTP 404)')) throw new Error(status.stderr.trim())
 
   const notes = releaseNotes(await readFile(changelog, 'utf8'), manifest.version)
@@ -127,7 +132,7 @@ async function publishGitHubRelease(
     '--repo',
     repo,
     '--verify-tag',
-    `--latest=${currentMain && !manifest.version.includes('-')}`,
+    `--latest=${advance}`,
     '--title',
     tagName,
     '--notes',
@@ -135,11 +140,24 @@ async function publishGitHubRelease(
     '--',
     tagName,
   ]
-  if (manifest.version.includes('-')) command.splice(-2, 0, '--prerelease')
+  if (prerelease) command.splice(-2, 0, '--prerelease')
   const created = await runCaptured(command)
   if (created.exitCode !== 0)
     throw new Error(`Could not create ${tagName}: ${created.stderr.trim()}`)
   console.log(created.stdout.trim())
+}
+
+async function readLatestReleaseTag(repo: string): Promise<string | null> {
+  const result = await runCaptured([
+    'gh',
+    'api',
+    `repos/${repo}/releases/latest`,
+    '--jq',
+    '.tag_name',
+  ])
+  if (result.exitCode === 0 && result.stdout.trim()) return result.stdout.trim()
+  if (result.stderr.includes('(HTTP 404)')) return null
+  throw new Error(`Could not read the latest GitHub release: ${result.stderr.trim()}`)
 }
 
 function releaseNotes(changelog: string, version: string): string {
@@ -217,7 +235,8 @@ async function publishVersion(
 async function readDistTags(name: string): Promise<ReadonlyMap<string, string>> {
   const result = await runCaptured(['npm', 'dist-tag', 'ls', name, '--registry', registry])
   if (result.exitCode !== 0) {
-    if (isRegistryMissing(result.stderr)) return new Map()
+    const empty = result.stderr.split('\n').includes(`npm error No dist-tags found for ${name}`)
+    if (empty || isRegistryMissing(result.stderr)) return new Map()
     throw new Error(`Could not read npm dist-tags for ${name}: ${result.stderr.trim()}`)
   }
   const tags = new Map<string, string>()
