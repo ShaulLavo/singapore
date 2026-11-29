@@ -255,6 +255,15 @@ it('reuses regional-indicator context across a backward word scan', () => {
   expect(unitsRead).toBeLessThanOrEqual(text.length * 4)
 })
 
+it('keeps a supplementary Prepend character before a lone surrogate when moving or deleting', () => {
+  const text = 'x\u{110bd}\udc00' + '\u0301'.repeat(6) + '\ufe0f'
+  const snapshot = createPieceTableSnapshot(text)
+  const caret = createSelectionSet([createAnchorSelection(snapshot, text.length)])
+
+  expect(previousGraphemeBoundary(text, text.length)).toBe(1)
+  expect(materializePieceTableFullText(backspaceSelections(snapshot, caret).snapshot)).toBe('x')
+})
+
 it('reads a complete grapheme when its surrogate pair and combining mark cross pieces', () => {
   const prefix = '漢'.repeat(20)
   let snapshot = createPieceTableSnapshot(`${prefix}\ud840!`)

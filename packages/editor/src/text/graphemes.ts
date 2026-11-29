@@ -107,13 +107,13 @@ function segmentationPrefixAt(text: GraphemeText, offset: number) {
 
 function readSegmentationPrefix(text: Pick<GraphemeText, 'slice'>, end: number): string {
   for (let window = BOUNDARY_WINDOW; ; window *= 2) {
-    let start = Math.max(0, end - window)
+    const start = Math.max(0, end - window)
     let prefix = text.slice(start, end)
     if (start === 0) return prefix
     const first = prefix.charCodeAt(0)
     if (first >= 0xdc00 && first <= 0xdfff) {
-      start--
-      prefix = text.slice(start, end)
+      const previous = text.slice(start - 1, start).charCodeAt(0)
+      if (previous >= 0xd800 && previous <= 0xdbff) prefix = text.slice(start - 1, end)
     }
     const restart = segmentationRestart(prefix)
     if (restart > 0) return prefix.slice(restart)
