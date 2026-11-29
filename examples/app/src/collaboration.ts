@@ -1,15 +1,15 @@
-import '@singapore-editor/collaboration/style.css'
 import './collaboration.css'
 import { Editor } from '@singapore-editor/dom'
-import {
-  createCollaborationPlugin,
-  type CollaborationConnection,
-} from '@singapore-editor/collaboration'
+import { CollaborationSession } from '@singapore-editor/collaboration'
+import { createCollaborationPlugin } from '@singapore-editor/collaboration/editor'
 import {
   BroadcastTransport,
-  RoomCrypto,
-  TransportRouter,
   WebRTCTransport,
+  type BroadcastTransportOptions,
+  type WebRTCTransportOptions,
+} from '@singapore-editor/collaboration/browser-transports'
+import {
+  RoomCrypto,
   WebSocketSignaling,
   createRoomInvitation,
 } from '@singapore-editor/collaboration/transports'
@@ -36,7 +36,7 @@ const linked = fragment.has('room') && fragment.has('secret')
 if (linked) start.textContent = 'Join session'
 
 const mounted: (() => Promise<void>)[] = []
-const connections = new Set<CollaborationConnection>()
+const connections = new Set<CollaborationSession>()
 const failures = new Map<string, string>()
 const readyStatus = 'Session ready. Share the invitation link to add peers.'
 
@@ -59,6 +59,25 @@ function refreshStatus(): void {
     status.textContent = readyStatus
 }
 
+function connectTransports(
+  broadcastOptions: BroadcastTransportOptions<Envelope>,
+  rtcOptions?: WebRTCTransportOptions<Envelope>,
+): { close(): Promise<void> } {
+  const broadcast = new BroadcastTransport(broadcastOptions)
+  const closeBroadcast = () => broadcast.close().catch(report)
+  try {
+    const rtc = rtcOptions ? new WebRTCTransport(rtcOptions) : undefined
+    return {
+      async close() {
+        await Promise.all([closeBroadcast(), rtc?.close().catch(report)])
+      },
+    }
+  } catch (error) {
+    void closeBroadcast()
+    throw error
+  }
+}
+
 async function mountPeer(
   name: string,
   room: string,
@@ -70,7 +89,7 @@ async function mountPeer(
 ): Promise<void> {
   const peer = crypto.randomUUID()
   const displayName = `${name} · ${peer.slice(0, 8)}`
-  let connection!: CollaborationConnection
+  let connection: CollaborationSession | undefined
   const failureKeys = new Set<string>()
   const clearFailures = () => {
     for (const key of failureKeys) failures.delete(key)
@@ -142,56 +161,60 @@ async function mountPeer(
       ],
     })
     cleanups.push(() => syntax.dispose())
-    let router: TransportRouter<Envelope> | undefined
+    const host = new CollaborationSession({
+      peer,
+      room,
+      document: 'example-document',
+      epoch: room,
+      text: initialText,
+      transport: (router) =>
+        connectTransports(
+          {
+            router,
+            crypto: roomCrypto,
+            heartbeatInterval: 500,
+            peerTimeout: 2000,
+            ...transportStatus('broadcast'),
+          },
+          signalingClient
+            ? {
+                router,
+                crypto: roomCrypto,
+                signaling: signalingClient,
+                iceServers,
+                transportPolicy,
+                credentials: {},
+                announceInterval: 1000,
+                connectionTimeout: 10_000,
+                ...rtcStatus,
+                onPeerLeft: rtcStatus.onRecovery,
+              }
+            : undefined,
+        ),
+    })
+    connection = host
+    cleanups.push(() => host.dispose())
     const editor = new Editor(element, {
       defaultText: initialText,
       theme: { type: 'dark' },
       wordWrap: true,
       plugins: [
         createCollaborationPlugin({
-          session: { peer, room, document: 'example-document', epoch: room, text: initialText },
+          host,
           presence: { displayName, colour: name === 'Peer one' ? '#a8ddc4' : '#e8be82' },
           mergeReview: { syntax, onError: report },
-          transport: { send: (target, message) => router?.send(target, message) },
-          onReady: (ready) => {
-            connection = ready
-          },
         }),
       ],
     })
-    connections.add(connection)
+    connections.add(host)
     cleanups.push(() => {
-      connections.delete(connection)
+      connections.delete(host)
       editor.dispose()
     })
-    router = new TransportRouter({ room, document: 'example-document', peer }, connection.session)
-    const broadcast = new BroadcastTransport({
-      router,
-      crypto: roomCrypto,
-      heartbeatInterval: 500,
-      peerTimeout: 2000,
-      ...transportStatus('broadcast'),
-    })
-    cleanups.push(() => broadcast.close())
-    const rtc = signalingClient
-      ? new WebRTCTransport({
-          router,
-          crypto: roomCrypto,
-          signaling: signalingClient,
-          iceServers,
-          transportPolicy,
-          credentials: {},
-          announceInterval: 1000,
-          connectionTimeout: 10_000,
-          ...rtcStatus,
-          onPeerLeft: rtcStatus.onRecovery,
-        })
-      : undefined
-    if (rtc) cleanups.push(() => rtc.close())
+    const { session } = host
     // @justification Session roles change outside editor events; this small status clock
     // is cleared on departure and page teardown.
     const timer = setInterval(() => {
-      const session = connection.session
       const role = session.isHost ? 'Ordering host' : 'Participant'
       state.textContent =
         session.status === 'stable' ? `${role} · ${session.members.size} peers` : session.status
@@ -201,12 +224,11 @@ async function mountPeer(
       clearFailures()
       editor.setPlugins([])
       leave.disabled = true
-      void broadcast.close().catch(report)
-      void rtc?.close().catch(report)
+      void host.dispose().catch(report)
     }, 100)
     leave.addEventListener('click', () => {
-      const successor = [...connection.session.members].filter((id) => id !== peer).sort()[0]
-      connection.session.leave(connection.session.isHost ? successor : undefined)
+      const successor = [...session.members].filter((id) => id !== peer).sort()[0]
+      session.leave(session.isHost ? successor : undefined)
       leave.disabled = true
     })
     cleanups.push(() => clearInterval(timer))

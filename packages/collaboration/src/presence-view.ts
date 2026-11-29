@@ -1,11 +1,16 @@
+import './presence.css'
 import type {
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewSnapshot,
   EditorViewContributionUpdateKind,
 } from '@singapore-editor/dom'
-import type { PresenceState } from './presence'
-import type { PresencePluginOptions } from './presence-plugin'
+import type { GapResolver, Presence, PresenceState } from './presence'
+
+export type PresencePluginOptions = {
+  readonly presence: Presence
+  readonly resolver: GapResolver
+}
 
 type Caret = {
   readonly peer: PresenceState
