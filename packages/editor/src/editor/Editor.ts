@@ -1,5 +1,3 @@
-import '../style.css'
-
 import { EditorSecondaryChangeWork } from './document/secondaryChangeWork'
 import { EditorDocumentViewBinding } from './view/documentViewBinding'
 import { EditorViewportNotifications } from './view/viewportNotifications'

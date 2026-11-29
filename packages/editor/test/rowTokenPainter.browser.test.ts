@@ -2,14 +2,12 @@ import { afterEach, assert, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { init, MarkdownDocument } from 'tree-sitter-md'
 import { markdownInlineReplacements } from '../../markdown/src/replacements'
-import '../../markdown/src/style.css'
 import { Editor } from '../src/editor/Editor'
 import { createInlineMap } from '../src/text/inlineMap'
 import { decodePaintSnapshot, mountPaintSnapshot } from '../src/paint'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 import { createPieceTableSnapshot } from '@singapore-editor/core'
 import { VirtualizedTextView } from '../src/virtualization'
-import '../src/style.css'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {

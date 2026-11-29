@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { analysisLimitCodeUnits, inputConsumerConfiguration } from '../input-configurations.mjs'
 import { inputPlatformPlugins } from '../src/inputPlatformPlugins.ts'
-import { createLineGutterPlugin } from '@singapore-editor/gutters/line-gutter'
+import { createLineGutterPlugin } from '@singapore-editor/gutters'
 
 const analysisPlugins = [
   'editor.mergeConflicts',

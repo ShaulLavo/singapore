@@ -1,4 +1,3 @@
-import './style.css'
 export type { EditorPointHit, EditorMarkerHit } from './pointQueries'
 export { createBracketMatchPlugin, EDITOR_BRACKET_MATCH_PLUGIN_ID } from './bracketMatchPlugin'
 export type { EditorBracketMatchPluginOptions } from './bracketMatchPlugin'

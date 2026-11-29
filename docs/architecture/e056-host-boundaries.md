@@ -46,10 +46,10 @@ It asks TypeScript to resolve each declaration graph with ES2024 and an empty
 references that need host resolution. It also loads each default runtime
 target in plain Node and records the first import failure.
 
-The frozen gutters stylesheet imports both `lineGutter.css` and
-`foldGutter.css`. The site examples and iOS scroll fixture load the combined
-entry. Both sheets must be accounted for when those callers move to automatic
-styles. [Combined sheet](../../packages/gutters/src/style.css) · [Site styles](../../site/src/manual/example-styles.ts) · [Scroll fixture](../../bench/ios-scroll/page.ts)
+The frozen package set exposed a combined gutters stylesheet. The current
+gutters entry re-exports both plugins. Each plugin imports its own stylesheet,
+so the site examples and iOS scroll fixture load only the line gutter styles.
+[Line gutter](../../packages/gutters/src/lineGutter.ts) · [Fold gutter](../../packages/gutters/src/foldGutter.ts) · [Scroll fixture](../../bench/ios-scroll/page.ts)
 
 ```sh
 bun scripts/ci/e056-built-entry-census.ts "$capsule/packages" \

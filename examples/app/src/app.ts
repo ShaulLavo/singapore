@@ -9,9 +9,6 @@ import { createModalEditingPlugin, modalPack } from './modal/modalPlugin'
 
 import { createDiffPlugin } from '@singapore-editor/diff/editor'
 
-import '@singapore-editor/find/style.css'
-import '@singapore-editor/minimap/style.css'
-import '@singapore-editor/scope-lines/style.css'
 import { createEditorFindPlugin } from '@singapore-editor/find'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '@singapore-editor/gutters'
 import { createMinimapPlugin } from '@singapore-editor/minimap'

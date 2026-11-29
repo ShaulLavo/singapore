@@ -16,15 +16,14 @@ let runtime: Promise<typeof import('./example-editor')> | undefined
 let failedLoads = 0
 const load = () => {
   if (runtime) return runtime
-  const url = failedLoads ? `${runtimeUrl}?retry=${failedLoads}` : runtimeUrl
-  const request = import(/* @vite-ignore */ url) as Promise<typeof import('./example-editor')>
-  runtime = Promise.all([import('./example-styles'), request])
-    .then(([, editor]) => editor)
-    .catch((error: unknown) => {
-      runtime = undefined
-      failedLoads++
-      throw error
-    })
+  const request: Promise<typeof import('./example-editor')> = failedLoads
+    ? import(/* @vite-ignore */ `${runtimeUrl}?retry=${failedLoads}`)
+    : import('./example-editor')
+  runtime = request.catch((error: unknown) => {
+    runtime = undefined
+    failedLoads++
+    throw error
+  })
   return runtime
 }
 function exampleFontChosen() {

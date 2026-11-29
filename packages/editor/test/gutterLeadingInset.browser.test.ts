@@ -10,8 +10,6 @@ import {
 } from '../../diff/dist/editor.js'
 import { createDiffRegionStore, createTextDiff } from '../../diff/dist/index.js'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '../../gutters/dist/index.js'
-import '../src/style.css'
-import '../../gutters/src/style.css'
 
 // A phone-width pane pinned to the page's left edge, the case the inset exists for.
 const PANE = 'display:flex;position:fixed;left:0;top:0;width:390px;height:320px'

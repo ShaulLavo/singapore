@@ -21,8 +21,7 @@ import {
 } from '@singapore-editor/tree-sitter'
 import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/typescript'
 
-import { createFoldGutterPlugin } from '../../../packages/gutters/dist/index.js'
-import '../../../packages/gutters/dist/style.css'
+import { createFoldGutterPlugin } from '@singapore-editor/gutters'
 import { generateFallbackFixture } from './fallbackFixture.ts'
 import { fixtureFacts, generateFixture, type FixtureId } from './fixtures.ts'
 
