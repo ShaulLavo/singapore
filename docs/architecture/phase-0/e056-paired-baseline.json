@@ -601,5 +601,184 @@
         "failure": "Error: Timeout 120000ms exceeded while waiting on the predicate"
       }
     }
+  },
+  "platformDefaultReplay": {
+    "directory": "/work/reports/singapore-e056-default-pWFyYm",
+    "harnessParent": "553879ba9c8af7f7028352aae1641dc9b1ec6ce3",
+    "harnessDiff": {
+      "artifact": "harness.diff",
+      "sha256": "0629aa3bcd6b8ac7c24328c6b9726729ab185e796c0fc812a71bec36294481fc"
+    },
+    "replay": {
+      "artifact": "replay-browser.sh",
+      "sha256": "182597462a7f4bfbe1188126eb8da34ab1509a03e1c7f07e459f97db3205b3eb"
+    },
+    "execution": {
+      "runtime": "v26.12.1",
+      "browser": {
+        "engine": "chromium",
+        "version": "156.0.8078.4",
+        "headless": true
+      },
+      "hardware": {
+        "cpu": "Intel(R) Core(TM) i7-14700K",
+        "logicalCpus": 28,
+        "memoryBytes": 33368604672,
+        "architecture": "x64",
+        "platform": "linux",
+        "release": "7.2.11-arch1-1"
+      },
+      "instrumentHash": "49a407bda6cf362466b96e135fe98b99c01c70211c3ba5a23d9959180ce8a579",
+      "measurementHash": "aa7c1a39fd901157a53948ac65aea171c06127211f94954f7e52ddd519aae8fd",
+      "validationHash": "891ccda99443a9e28ec674e0f1f0c4d3c117017a2f69e6736d33c977765b8efe",
+      "instrumentExternal": "b634262ba03ad213d1f987bd4eeea486ccaf0528393cda045be2a39b5a24bfe2"
+    },
+    "quietReceipts": {
+      "artifact": "runner-receipts.json",
+      "sha256": "439101077421ea570d5da979d8c3eed4f1a9e502d1b6017ff07a6437cdbd0906"
+    },
+    "product": {
+      "capsule": "/work/reports/singapore-e056-p00-Q26Eps/capsule/packages",
+      "sourceHash": "847499e7e6e48ecfc8edd444e755a111795ca5acb5959ec64d6d4e174e92f16d",
+      "buildHash": "57fbeee059d3086205fda50a024fa42ffd1f09750f4d3f3f2a7686a646ac7802",
+      "externalHash": "af8045edb994d1452caf4f1865ced065361164585f0a1a0b788a30828b345488"
+    },
+    "composition": {
+      "colorScheme": "light",
+      "workbenchColorTheme": "system",
+      "plugin": "platform.syntax",
+      "format": "vscode",
+      "theme": "light-plus",
+      "themePackage": "@shikijs/themes@4.4.3",
+      "paletteProvenance": {
+        "artifact": "palette-provenance.txt",
+        "sha256": "8d7ee0e12ca6a6094f8c03faee7f87be22febfa4c5e3445671691d136f0c2360"
+      },
+      "themeModuleSha256": "0265d40427c4e3dc36611bcc722a0777703b5f0612318b84b0e86f8e615d0041",
+      "maxTokenizationLineLength": 20000
+    },
+    "frozenBudgetSha256": "1c88378fa615c1d3890cb3f2224ddb0f7a255b358aeedcaadc4761904b0c7a30",
+    "result": {
+      "status": "blocked-before-measurement",
+      "failure": "Error: Timeout 120000ms exceeded while waiting on the predicate",
+      "rawCapture": {
+        "artifact": "platform/paired.json.gz.platform.0input-0frame.raw.json.gz",
+        "sha256": "4a3cb54e68ff038fee20920dd942ae00deb2313478405d01a307c1e0930695b7"
+      },
+      "log": {
+        "artifact": "platform/run.log",
+        "sha256": "4b6f27811c31e8e395aad9ee542ecad86f650fab554d9ddaeb19c06118bcf6d5"
+      },
+      "failedStage": "short-lines/single/typing bootstrap post-input",
+      "readinessDeadlineMs": 120000,
+      "measuredPairs": 0,
+      "blockingTimingVerdict": null,
+      "lifetimeReceipt": null,
+      "escapedModules": []
+    },
+    "diagnostics": {
+      "log": {
+        "artifact": "worker-trace.log",
+        "sha256": "8045e5c3cdde04c4885f3a2181f3e5754a3a338510220f9fa8ccae40bc5d20c2"
+      },
+      "probe": {
+        "artifact": "probe.ts",
+        "sha256": "4b33573822a281cd70a60d73f7302bf320bebeb85d364cfd029826118f835fcf"
+      },
+      "debugger": {
+        "artifact": "worker-sample.ts",
+        "sha256": "f67daf84e93ff83899a1896866dab379abe6f17f138583ec9eb662e8f44846d8"
+      },
+      "replay": {
+        "artifact": "replay-probe.sh",
+        "sha256": "29518d48d41e1185da0eb4abf92d76f1f9ece7ff62eff45e6307c185fb60c642"
+      },
+      "ordinaryTyping": {
+        "artifact": "probe-ordinary-PHNCTp/run.log",
+        "sha256": "79edfc9d4fa86d167fb9435fe233e3444517752c86659b7d822862a3bff43d95"
+      },
+      "workerStackSamples": 12,
+      "workerStack": "highlightEdit > editScopeDocument > ScopeHighlightSession.update > computeLocalWindow > widenSiblingBounds > ts_node_named_child_wasm",
+      "scopeCompatRelease": "5525cb7bc63e7ceb0ab7bba53159d128c37aae7b",
+      "scopeCompatSource": "0c96fbfcfb4344692ffb866b0a2b26e67a85e59a",
+      "highlightOpen": {
+        "request": 10,
+        "answered": true
+      },
+      "highlightEdit": {
+        "request": 27,
+        "edits": 1,
+        "answered": false
+      },
+      "structureEdit": {
+        "request": 28,
+        "answered": false
+      },
+      "contextClosed": true
+    },
+    "nativeReplay": {
+      "artifact": "native/paired.json.gz",
+      "sha256": "39c1ec6769fb57ac79d6f73f3261df0ed25d3bb28ac6aa11a795c13e73cd0673",
+      "passed": true,
+      "measuredPairs": 76,
+      "blocking": {
+        "count": 108,
+        "passed": 108
+      },
+      "cleanup": {
+        "baseline": {
+          "trackedObjects": 15,
+          "retainedObjects": 0,
+          "hosts": 0,
+          "pendingFrames": 0,
+          "active": false,
+          "liveWorkers": 0,
+          "beforeListeners": 28,
+          "afterListeners": 26,
+          "scope": "configuration",
+          "ownerIdentity": "c6fb139a-d863-44bd-ab92-2e6ea4b10d49",
+          "contextClosed": true
+        },
+        "candidate": {
+          "trackedObjects": 15,
+          "retainedObjects": 0,
+          "hosts": 0,
+          "pendingFrames": 0,
+          "active": false,
+          "liveWorkers": 0,
+          "beforeListeners": 28,
+          "afterListeners": 26,
+          "scope": "configuration",
+          "ownerIdentity": "466b70c3-4c11-4754-aa53-5d29ae1800b0",
+          "contextClosed": true
+        }
+      }
+    },
+    "controls": {
+      "input20ms": {
+        "artifact": "native/sensitivity-input.json.gz",
+        "sha256": "b5309c1108c849f930f83d087b4cc76ba1c56b6d1acfd165c3747bd5e45f5fe7",
+        "targeted": 72,
+        "rejected": 72
+      },
+      "frame20ms": {
+        "artifact": "native/sensitivity-frame.json.gz",
+        "sha256": "4f12ca47da8a0f62bd15b0d5a0511b5cbb048854a1144d4a4ea8e137b39ee3b0",
+        "targeted": 36,
+        "rejected": 36
+      },
+      "frameFloor": {
+        "key": "ordinary/multiple/repeat/inputToFrame",
+        "delayMs": 25,
+        "artifact": "native/sensitivity-frame-25ms.json.gz",
+        "sha256": "680b93912c22e1295bd190b1a7beef0674b18e508583de3b49a614eb6c9d7cf1",
+        "targeted": 1,
+        "rejected": 1
+      },
+      "cache": {
+        "artifact": "sensitivity/aa7c1a39fd901157a53948ac65aea171c06127211f94954f7e52ddd519aae8fd.json.gz",
+        "sha256": "d0a8fbd09ba37403df918f24510d3ce33291c561d2937c93746d3a1c5e6d3785"
+      }
+    }
   }
 }

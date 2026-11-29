@@ -44,6 +44,6 @@ export function inputConsumerConfiguration(id, fixture, length) {
     find: native || platform,
     platform,
     language: 'typescript',
-    theme: platform ? 'editor' : 'github-dark',
+    theme: platform ? 'light-plus' : 'github-dark',
   }
 }

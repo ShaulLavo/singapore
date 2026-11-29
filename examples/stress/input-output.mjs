@@ -182,6 +182,7 @@ function consumerReceipts(readiness, expected, check) {
   const sessions = readiness.sessions ?? []
   for (const [kind, active] of [
     ['treeSitter', expected.treeSitter],
+    ['treeSitterHighlight', expected.platform && expected.treeSitter],
     ['shiki', expected.shiki],
   ]) {
     const own = sessions.filter((session) => session.kind === kind)
@@ -193,13 +194,17 @@ function consumerReceipts(readiness, expected, check) {
     if (kind === 'shiki')
       check(
         own.length === readiness.views.length,
-        `shiki has ${own.length} sessions for ${readiness.views.length} views`,
+        `${kind} has ${own.length} sessions for ${readiness.views.length} views`,
       )
+    if (kind === 'treeSitterHighlight')
+      check(own.length === 1, `expected one shared theme session, got ${own.length}`)
     for (const [index, session] of own.entries()) {
       const label = `${kind} session ${index}`
       check(!session.failed, `${label} last source request failed`)
       check(session.answered, `${label} last source request is unanswered`)
       check(session.current, `${label} received text that differs from the document`)
+      if (kind === 'treeSitterHighlight')
+        check(session.theme === expected.theme, `${label} used palette ${session.theme}`)
       if (kind === 'treeSitter')
         check(
           session.answeredVersion === session.requestedVersion,

@@ -16,7 +16,8 @@ import {
 } from '../input-worker-proof.mjs'
 
 type ConsumerSession = {
-  readonly kind: string
+  readonly kind: 'shiki' | 'treeSitter' | 'treeSitterHighlight'
+  readonly theme?: string
   readonly worker: { readonly terminated: boolean }
   readonly log: readonly unknown[]
   readonly requested: number
@@ -48,12 +49,7 @@ type SourceIdentity = ReturnType<typeof createInputSourceIdentity>
 function consumerSessions(text: string, point: InputPublicationPoint, identity: SourceIdentity) {
   const sessions: Iterable<ConsumerSession> = globalThis.__inputWorkerSources?.values() ?? []
   return [...sessions]
-    .filter(
-      (session) =>
-        !session.disposed &&
-        !session.worker.terminated &&
-        (session.kind === 'shiki' || session.kind === 'treeSitter'),
-    )
+    .filter((session) => !session.disposed && !session.worker.terminated)
     .map((session) => {
       let source: string | null
       if (session.canonical) {
@@ -65,6 +61,7 @@ function consumerSessions(text: string, point: InputPublicationPoint, identity: 
       }
       return {
         kind: session.kind,
+        ...(session.kind === 'treeSitterHighlight' ? { theme: session.theme } : {}),
         current:
           source === text &&
           (!session.canonical ||

@@ -187,6 +187,7 @@ function createInputEditor(index: number, highlight: boolean) {
   const { consumers, buffer, analysis } = current()
   const editor = new Editor(createHost(index), {
     lineHeight: 20,
+    theme: consumers?.editorTheme,
     plugins:
       consumers?.plugins ??
       (highlight ? [typeScript(), createEditorFindPlugin()] : [createEditorFindPlugin()]),

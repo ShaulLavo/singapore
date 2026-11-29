@@ -7,7 +7,7 @@ export type InputConsumerConfiguration = {
   readonly find: boolean
   readonly platform: boolean
   readonly language: 'typescript'
-  readonly theme: 'editor' | 'github-dark'
+  readonly theme: 'light-plus' | 'github-dark'
 }
 
 export const inputConsumerIds: readonly string[]

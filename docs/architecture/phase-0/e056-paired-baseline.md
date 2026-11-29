@@ -25,11 +25,18 @@ freeze. Both sides still load the frozen product bytes.
 
 ## Repeat the paired comparison
 
-Use a clean checkout at the producer commit and the runtime versions in the
-manifest. Install with `bun install --frozen-lockfile` and run `bun run build`.
-Then freeze the built packages with the existing runner.
+Use the retained `capsule/packages` directory to replay the exact E056 bytes.
+It includes the resolved external dependencies. Start the browser runner from
+the harness checkout that corresponds to the result you want to reproduce.
+
+To regenerate the package freeze, use a separate clean checkout at the
+`singapore.commit` producer revision in the manifest. Install with
+`bun install --frozen-lockfile` and run `bun run build` with the recorded runtime
+versions. Run the following from that producer checkout. Keep its installed
+dependencies available while using a newly generated freeze.
 
 ```bash
+evidence=$(mktemp -d /work/reports/singapore-e056-freeze-XXXXXX)
 git diff HEAD --binary > "$evidence/singapore.diff"
 node examples/stress/package-set.mjs "$PWD/packages" "$evidence/packages" \
   "$(git rev-parse HEAD)" \
@@ -37,13 +44,15 @@ node examples/stress/package-set.mjs "$PWD/packages" "$evidence/packages" \
   "$(sha256sum bun.lock | cut -d' ' -f1)"
 ```
 
-Collect the two default quiet configurations under the execution host's
-resource policy. Run them separately when the host bounds each quiet hold.
-When reusing the retained capsule, set `packages` to its `capsule/packages`
-directory and write the new evidence to a fresh directory.
+Switch to the revised harness checkout containing these instructions and
+install its lockfile with `bun install --frozen-lockfile`. The paired command
+builds the browser instrument against the package freeze. Run both
+configurations under the host's quiet admission policy. Collect Native first
+to generate the three delay controls, then reuse them for Platform in a
+separate quiet hold. Write each run to a fresh directory.
 
 ```bash
-packages="$evidence/packages"
+packages=/work/reports/singapore-e056-p00-Q26Eps/capsule/packages
 results=$(mktemp -d /work/reports/singapore-e056-paired-XXXXXX)
 for configuration in native platform; do
   bun run bench:input:paired \
@@ -72,13 +81,52 @@ The runner rejected both captures before a timing verdict. Both raw captures
 are retained. The repeat used the same frozen bytes, runner, and budgets. Both
 runs used the benchmark's earlier configuration, which started a Shiki worker.
 
-## Tree-sitter Platform replay
+## Pinned Fregat default
 
-Platform now uses the same `platform.syntax` plugin setup as pinned Fregat.
-Its shared Tree-sitter worker supplies structure and colors through Fregat's
-built-in editor-palette mode. At startup, the runner reveals the third split
-view so it can paint the fixture. The input reset hides it before measurement.
-[Fregat plugin composition](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/apps/web/src/features/editor/utils/plugins.ts)
+The pinned Fregat checkout defaults to `workbench.colorTheme = system`.
+Chromium's paired contexts request light appearance, so Fregat selects
+`light-plus` for TypeScript. The runner uses the `format: 'vscode'` route of
+`platform.syntax` and supplies the `light-plus` registration from
+`@shikijs/themes@4.4.3`, the version in Fregat's `packages/client-core`.
+The runner checks the theme registration and the current source on the shared
+Tree-sitter color session. Each view must still paint tokens, and the
+structural session and minimap workers must still finish their own work.
+[Fregat color mode default](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/packages/contracts/src/settings/boot-defaults.ts)
+[Fregat editor defaults](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/packages/contracts/src/settings/keys.ts)
+[Fregat theme registration](https://github.com/ShaulLavo/fregat/blob/f7eaf295c4b34955d8fd108764ee927bec951b7d/packages/client-core/src/themes/registration.ts)
+
+The pinned default has no passing Platform baseline. Chromium opened and
+painted the frozen `short-lines` fixture with `light-plus`. The first
+`highlightEdit` request carried one edit and remained pending at the
+120-second post-input readiness deadline. The structural edit behind it
+also remained pending. The fixture has 500,000 two-character comment lines
+and 1,499,999 UTF-16 code units. It is inside Fregat's 10 Mi analysis tier
+and its lines are below the 20,000-code-unit tokenization limit. A separate
+typing probe on the frozen `ordinary` fixture completed with the same theme.
+
+Debugger samples caught `computeLocalWindow` calling `widenSiblingBounds`
+on each pause. The scope-compat code treats comments
+as attached siblings. It walks the long run of adjacent comments and calls
+`namedChild(index)` for each, which scans siblings from the start. This
+makes the scan quadratic in the number of adjacent comments. It blocks the
+worker before recoloring or replying, leaving the benchmark unable to
+finish the disposed bootstrap. The paired runner produced zero measured
+pairs and no editor lifetime receipt. The browser closed, and the heavy
+runner found zero leftover processes. The manifest records the worker
+trace and the paired capture. [Pinned scope-compat source](https://github.com/ShaulLavo/tree-sitter-x/blob/0c96fbfcfb4344692ffb866b0a2b26e67a85e59a/lib/scope-compat/js/session.ts)
+
+The revised Native run passed all 108 blocking timing checks across 76 pairs.
+The 20 ms controls rejected all 72 input keys and 36 frame keys. The named
+frame floor rejected at 25 ms. The `platformDefaultReplay` entry records the
+captures under `/work/reports/singapore-e056-default-pWFyYm`.
+
+## Tree-sitter editor-palette replay
+
+The qualified editor-palette replay used `platform.syntax` with
+`format: 'editor'`. Reproduce it with the harness at
+`553879ba9c8af7f7028352aae1641dc9b1ec6ce3` and the original capsule.
+At startup, the runner reveals the third split view so it can paint the
+fixture. The input reset hides it before measurement.
 
 The editor-palette replay reproduced the listener increase with Shiki absent.
 Chromium found the added `message` handler on Tree-sitter's page-scoped
@@ -93,7 +141,7 @@ edit and a queued structural parse after the first `short-lines` typing burst.
 The focused reproduction left both requests pending at the 120-second deadline.
 The manifest links those captures alongside the editor-palette replay.
 
-The unchanged Platform comparison passed all 108 blocking metrics across 76
+The unchanged editor-palette comparison passed all 108 blocking metrics across 76
 measured pairs. The runner used the original capsule on both sides and applied
 every frozen budget. Two screenshot-completion metrics exceeded their advisory
 thresholds. Both contexts finished with 27 listeners, matching the observed
