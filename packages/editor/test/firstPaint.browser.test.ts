@@ -32,6 +32,43 @@ import {
 import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/src/typescript'
 import '../src/style.css'
 
+test('a rejected syntax controller load removes its operation listener', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const listeners = new Set<() => void>()
+  const loader = Promise.withResolvers<never>()
+  const editor = new Editor(host, {
+    plugins: [
+      {
+        activate(context) {
+          return context.registerSyntaxProvider(
+            {
+              operation: createEditorStructuralOperation(() => null),
+              onDidChangeOperation(listener) {
+                listeners.add(listener)
+                return {
+                  dispose: () => {
+                    listeners.delete(listener)
+                  },
+                }
+              },
+            },
+            { load: () => loader.promise },
+          )
+        },
+      },
+    ],
+  })
+  try {
+    expect(listeners.size).toBe(1)
+    loader.reject(new Error('controller unavailable'))
+    await expect.poll(() => listeners.size).toBe(0)
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
+
 declare module 'vitest/browser' {
   interface BrowserCommands {
     proofRowScreenshot: (hostId: string) => Promise<string>
