@@ -2673,19 +2673,17 @@ export class Editor {
   }
 
   private applyDocumentScrollPosition(scrollPosition?: EditorScrollPosition): void {
-    this.applyScrollPosition({
-      top: scrollPosition?.top ?? DOCUMENT_START_SCROLL_POSITION.top,
-      left: scrollPosition?.left ?? DOCUMENT_START_SCROLL_POSITION.left,
-    })
+    const position = preservedScrollPosition(DOCUMENT_START_SCROLL_POSITION, scrollPosition)
+    this.applyScrollPosition(position, 'restore')
   }
 
-  private applyScrollPosition(scrollPosition: EditorScrollPosition): void {
+  private applyScrollPosition(scrollPosition: EditorScrollPosition, intent?: 'restore'): void {
     if (this.view.isPageScrolled) return
     if (this.view.isProvisional) {
       this.pendingDocumentScroll = scrollPosition
       return
     }
-    this.view.setScrollPosition(scrollPosition)
+    this.view.setScrollPosition(scrollPosition, intent)
   }
 
   private currentSessionDocumentId(): string {

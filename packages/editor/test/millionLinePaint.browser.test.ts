@@ -18,6 +18,25 @@ afterEach(() => {
   host?.remove()
 })
 
+test('keeps a pending native scroll when the revealed selection is already visible', async () => {
+  host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:600px;height:240px'
+  document.body.append(host)
+  editor = new Editor(host, { lineHeight: 20 })
+  const line = `${'x'.repeat(200)}\n`
+  editor.setText(line.repeat(200))
+  editor.setScrollPosition({ top: 200, left: 200 })
+  await frames()
+
+  const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
+  scroller.scrollTo({ top: 240, left: 240, behavior: 'instant' })
+  const offset = 13 * line.length + 50
+  editor.setSelection(offset, offset, { revealBlock: 'center-if-outside' })
+  expect([scroller.scrollTop, scroller.scrollLeft]).toEqual([240, 240])
+  await frames()
+  expect(editor.getScrollPosition()).toEqual({ top: 240, left: 240 })
+})
+
 test.each([1_000, 1_000_000])(
   'restores and navigates a %s-line document through logical scroll positions',
   async (lines) => {

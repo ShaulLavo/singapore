@@ -6,6 +6,8 @@ export type EditorScrollPosition = {
   readonly left?: number
 }
 
+export type EditorScrollIntent = 'explicit' | 'restore'
+
 export const DOCUMENT_START_SCROLL_POSITION = {
   top: 0,
   left: 0,

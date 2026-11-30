@@ -358,7 +358,14 @@ export function scrollOffsetIntoView(
   const bottom = top + getRowHeight(view)
   const scrollTop = scrollTopForVisibleRow(view, top, bottom, snapshot)
   const scrollLeft = scrollLeftForVisibleOffset(view, row, offset, snapshot, affinity)
-  view.virtualizer.setLogicalScrollPosition({ top: scrollTop, left: scrollLeft })
+  const topChanged = scrollTop !== snapshot.scrollTop
+  const leftChanged = scrollLeft !== snapshot.scrollLeft
+  if (!topChanged && !leftChanged) return
+
+  view.virtualizer.setLogicalScrollPosition({
+    top: topChanged ? scrollTop : undefined,
+    left: leftChanged ? scrollLeft : undefined,
+  })
 }
 
 /** The block a reveal acts on, once a conditional one has looked at the viewport. */
@@ -405,7 +412,8 @@ export function scrollOffsetToViewportBlock(
   }
 
   const scrollLeft = scrollLeftForVisibleOffset(view, row, offset, snapshot, affinity)
-  view.virtualizer.setLogicalScrollPosition({ left: scrollLeft })
+  if (scrollLeft !== snapshot.scrollLeft)
+    view.virtualizer.setLogicalScrollPosition({ left: scrollLeft })
 }
 
 function scrollTopForVisibleRow(

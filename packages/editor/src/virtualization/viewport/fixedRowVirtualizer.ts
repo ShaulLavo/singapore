@@ -2,7 +2,7 @@ import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
 import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../../runtime/workScheduler'
 import { installNativeWheelScrollOwner } from './wheelScrollTarget'
 import { observePageViewport, readPageViewport, type PageViewportMetrics } from './pageViewport'
-import type { EditorScrollPosition } from '../../scroll'
+import type { EditorScrollIntent, EditorScrollPosition } from '../../scroll'
 import {
   createRowHeightIndex,
   rowHeightIndexRowAfterOffset,
@@ -303,7 +303,10 @@ export class FixedRowVirtualizer {
   }
 
   /** Apply both editor axes in one update. Omitted axes keep their logical offsets. */
-  public setLogicalScrollPosition({ top, left }: EditorScrollPosition): boolean {
+  public setLogicalScrollPosition(
+    { top, left }: EditorScrollPosition,
+    intent: EditorScrollIntent = 'explicit',
+  ): boolean {
     if (this.options.scrollMode === 'content' || this.#provisionalNativeScrollTop !== null)
       return false
 
@@ -311,8 +314,14 @@ export class FixedRowVirtualizer {
     const previousLeft = this.scrollLeft
     const resize = this.#takePendingResizeMetrics()
     const element = this.attached?.element
-    // A native scroll can move the element before its scroll event reaches us.
-    if (top !== undefined && element && this.options.scrollMode === 'virtualized') {
+    // Explicit requests supersede native offsets even before the browser delivers its scroll event.
+    if (
+      intent === 'explicit' &&
+      top !== undefined &&
+      element &&
+      this.options.scrollMode === 'virtualized' &&
+      !this.#isHidden()
+    ) {
       this.#observedNativeScrollTop = element.scrollTop
     }
     this.#applyScrollMetrics(
@@ -328,6 +337,9 @@ export class FixedRowVirtualizer {
       left !== undefined,
     )
     if (top !== undefined && this.scrollTop === previousTop) this.#syncAttachedNativeScrollTop()
+    if (intent === 'explicit' && left !== undefined && this.scrollLeft === previousLeft) {
+      this.#syncAttachedNativeScrollLeft()
+    }
     return this.scrollTop !== previousTop || this.scrollLeft !== previousLeft
   }
 
@@ -393,10 +405,8 @@ export class FixedRowVirtualizer {
       nextViewportHeight === this.viewportHeight &&
       nextBorderBoxWidth === this.borderBoxWidth &&
       nextBorderBoxHeight === this.borderBoxHeight
-    ) {
-      if (writeScrollLeft) this.#syncAttachedNativeScrollLeft()
+    )
       return
-    }
 
     const previousScrollTop = this.scrollTop
     const previousScrollLeft = this.scrollLeft
@@ -420,7 +430,9 @@ export class FixedRowVirtualizer {
     if (viewportBoxChanged && this.options.scrollMode === 'virtualized')
       this.#synchronizeNativeClip(false)
     this.#finishScrollMetrics(previousScrollTop, geometryChanged, restoreScrollPosition)
-    if (writeScrollLeft || restoreScrollPosition) this.#syncAttachedNativeScrollLeft()
+    if ((writeScrollLeft || restoreScrollPosition) && this.attached && !this.#isHidden()) {
+      this.attached.element.scrollLeft = this.scrollLeft
+    }
     if (this.scrollTop !== previousScrollTop || this.scrollLeft !== previousScrollLeft) {
       this.#scrollHandler?.()
     }

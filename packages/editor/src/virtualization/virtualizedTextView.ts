@@ -3,6 +3,7 @@ import type { EditorSizing } from './viewport/editorHeight'
 import {
   DOCUMENT_START_SCROLL_POSITION,
   normalizeScrollOffset,
+  type EditorScrollIntent,
   type EditorScrollPosition,
 } from '../scroll'
 import type { RevealBlock } from './revealBlock'
@@ -894,10 +895,11 @@ export class VirtualizedTextView {
     return { top: scrollTop, left: scrollLeft }
   }
 
-  public setScrollPosition(position: EditorScrollPosition): boolean {
+  public setScrollPosition(position: EditorScrollPosition, intent?: EditorScrollIntent): boolean {
     const view = this.view
     if (this.isPageScrolled || view.provisional) return false
-    if (position.left === undefined) return view.virtualizer.setLogicalScrollPosition(position)
+    if (position.left === undefined)
+      return view.virtualizer.setLogicalScrollPosition(position, intent)
 
     const { viewportWidth, scrollLeft } = view.virtualizer.getViewportSnapshot()
     const left = normalizeScrollOffset(
@@ -905,7 +907,7 @@ export class VirtualizedTextView {
       scrollLeft,
       spacerWidth(view, viewportWidth) - viewportWidth,
     )
-    return view.virtualizer.setLogicalScrollPosition({ top: position.top, left })
+    return view.virtualizer.setLogicalScrollPosition({ top: position.top, left }, intent)
   }
 
   public setScrollMetrics(
