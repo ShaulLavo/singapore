@@ -12,8 +12,11 @@ import { EditorTokenStore } from '@singapore-editor/core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 
-import type { HoverPart, HoverRequest } from '../src/hoverParticipant'
-import { EDITOR_HOVER_PARTICIPANT } from '../src/hoverToken'
+import {
+  EDITOR_HOVER_PARTICIPANT,
+  type HoverPart,
+  type HoverRequest,
+} from '../src/hoverParticipant'
 import { HOVER_REQUEST_DEBOUNCE_MS, TOOLTIP_HIDE_DELAY_MS } from '../src/tooltip'
 import { deferred } from './deferred'
 

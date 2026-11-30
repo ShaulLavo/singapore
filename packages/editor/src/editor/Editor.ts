@@ -122,7 +122,7 @@ import { EditorRowDecorations } from './view/rowDecorations'
 import type { EditorCommandContext } from './commands'
 
 import { normalizeEditorEditInput } from './input/editInput'
-import { EditorAmbientPluginController } from './ambientPlugins'
+import { EditorDemandPlugins } from './demandPlugins'
 import { EditorCommandRouter } from './commandRouter'
 import { EditorAnnouncer } from './announce'
 import { SelectionRangeStore } from './editing/selectionRanges'
@@ -359,7 +359,7 @@ export class Editor {
   private pendingWordWrapOverride: boolean | undefined
   private wordWrapOwner: 'host' | 'external-view' = 'host'
   private readonly pluginHost: EditorPluginHost
-  private readonly ambientPlugins: EditorAmbientPluginController
+  private readonly demandPlugins: EditorDemandPlugins
   private readonly commandRouter: EditorCommandRouter
   private analysis: EditorDocumentAnalysis | null = null
   private analysisInterest: { dispose(): void } | null = null
@@ -869,19 +869,16 @@ export class Editor {
       onInjectedTextRowProvidersChanged: () => this.handleInjectedTextRowProvidersChanged(),
       onInlineReplacementProvidersChanged: () => this.handleInlineReplacementProvidersChanged(),
     })
-    // After the host reports provider changes to this editor: an ambient plugin installed before
-    // that would register its contributions into silence.
-    this.ambientPlugins = new EditorAmbientPluginController(
-      this.languageFeatures,
-      this.pluginHost,
-      (ambient, error) =>
-        this.telemetry.pluginFailure('editor.plugin.install_failed', ambient.demand.id, error, 0),
-    )
     this.inputSelection.install()
     // Authors bind initialized text; saved paint must see every installed layer's identity.
     this.initializeDefaultText()
     for (const provider of this.pluginHost.getViewContributionProviders())
       this.addViewContributionProvider(provider)
+    this.demandPlugins = new EditorDemandPlugins(
+      this.languageFeatures,
+      this.pluginHost,
+      (id, error) => this.telemetry.pluginFailure('editor.plugin.install_failed', id, error, 0),
+    )
     this.setSnapshot(options.snapshot ?? null, options.documentKey ?? null)
     this.setRangeDecorations(options.rangeDecorations ?? [])
     const mountDurationMs = nowMs() - mountStart
@@ -2529,6 +2526,7 @@ export class Editor {
     this.lastSnapshot = null
     this.disconnectSnapshotAppearanceObserver()
     this.telemetry.beginDisposal()
+    this.demandPlugins.dispose()
     this.environmentRegistrations.dispose()
     this.secondaryWork.dispose()
     this.fallbackFolds.reset()
@@ -2550,7 +2548,6 @@ export class Editor {
     // takes the host with it. The host contains a throwing dispose per plugin; this catches what
     // escapes that — a throwing installation disposable, or a host-owned registration.
     try {
-      this.ambientPlugins.dispose()
       this.pluginHost.dispose()
     } finally {
       try {

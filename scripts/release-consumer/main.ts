@@ -6,11 +6,13 @@ import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 import { grammarCoverage } from './coverage-input'
 import { qualifyGrammarCoverage } from './coverage'
 import { describeSource, type RequiredGrammar } from './coverage-manifest'
+import { qualifyHoverDemand } from './hover-demand'
 
 async function qualify() {
+  const hoverDemand = await qualifyHoverDemand()
   const coverage = await qualifyGrammarCoverage(grammarCoverage)
   const editorCases = await qualifyEditors(grammarCoverage.required)
-  return { assets: await qualifyGrammarAssets(), coverage, editorCases }
+  return { assets: await qualifyGrammarAssets(), coverage, editorCases, hoverDemand }
 }
 
 function qualifyGrammarAssets(): Promise<unknown> {

@@ -131,13 +131,39 @@ export function createEditorCapabilityToken<T>(id: string): EditorCapabilityToke
 export type EditorLanguageFeatureToken<T> = {
   readonly id: string
   readonly __languageFeature?: T
+  readonly loadPlugin?: EditorDemandPluginLoader
 }
 
-export function createEditorLanguageFeatureToken<T>(id: string): EditorLanguageFeatureToken<T> {
+type EditorPluginFactory = () => EditorPlugin
+export type EditorDemandPluginLoader = () => EditorPluginFactory | Promise<EditorPluginFactory>
+
+/** The optional loader supplies a new plugin per editor when the first provider registers. */
+export function createEditorLanguageFeatureToken<T>(
+  id: string,
+  loadPlugin?: EditorDemandPluginLoader,
+): EditorLanguageFeatureToken<T> {
   const normalized = id.trim()
   if (!normalized) throw new Error('Editor language feature token id cannot be empty')
 
-  return Object.freeze({ id: normalized }) as EditorLanguageFeatureToken<T>
+  if (!loadPlugin) return Object.freeze({ id: normalized })
+  return Object.freeze({ id: normalized, loadPlugin: cacheDemandPluginFactory(loadPlugin) })
+}
+
+function cacheDemandPluginFactory(load: EditorDemandPluginLoader): EditorDemandPluginLoader {
+  let cached: ReturnType<EditorDemandPluginLoader> | undefined
+  return () => {
+    if (cached) return cached
+    const result = load()
+    if (typeof result === 'function') return (cached = result)
+    cached = result.then(
+      (factory) => (cached = factory),
+      (error: unknown) => {
+        cached = undefined
+        throw error
+      },
+    )
+    return cached
+  }
 }
 
 /** Which documents a provider answers for. */
@@ -877,6 +903,7 @@ type LanguageFeatureEntry = {
 type LanguageFeatureChannel = {
   readonly entries: LanguageFeatureEntry[]
   readonly ordered: Map<EditorSyntaxLanguageId | null, readonly unknown[]>
+  loadPlugin?: EditorDemandPluginLoader
 }
 
 /**
@@ -888,22 +915,21 @@ type LanguageFeatureChannel = {
  * Priority separates only providers that fit equally well, and registration order separates the
  * rest — leaving the sequence a consumer walks the same on every query.
  */
-export type EditorLanguageFeatureRegistryListener = (tokenId: string, count: number) => void
-
 export class EditorLanguageFeatureRegistry {
   readonly #channels = new Map<string, LanguageFeatureChannel>()
-  private readonly listeners = new Set<EditorLanguageFeatureRegistryListener>()
+  private readonly demandListeners = new Set<(id: string) => void>()
   private sequence = 0
 
-  /** How many providers answer for a token, whatever the document. */
-  public count(token: EditorLanguageFeatureToken<unknown>): number {
-    return this.#channels.get(token.id)?.entries.length ?? 0
+  public demandFor(id: string): EditorDemandPluginLoader | undefined {
+    return this.#channels.get(id)?.loadPlugin
   }
 
-  /** Told after every registration and removal with the token's new provider count. */
-  public subscribe(listener: EditorLanguageFeatureRegistryListener): EditorDisposable {
-    this.listeners.add(listener)
-    return disposableOnce(() => this.listeners.delete(listener))
+  public subscribeToDemand(listener: (id: string) => void): EditorDisposable {
+    this.demandListeners.add(listener)
+    for (const [id, channel] of this.#channels) {
+      if (channel.loadPlugin) listener(id)
+    }
+    return disposableOnce(() => this.demandListeners.delete(listener))
   }
 
   public register<T>(
@@ -912,10 +938,11 @@ export class EditorLanguageFeatureRegistry {
     provider: T,
   ): EditorDisposable {
     const channel = this.#channelFor(token.id)
+    channel.loadPlugin ??= token.loadPlugin
     const entry: LanguageFeatureEntry = { provider, selector, sequence: this.sequence++ }
     channel.entries.push(entry)
     channel.ordered.clear()
-    this.notify(token.id, channel.entries.length)
+    if (channel.loadPlugin) this.notifyDemand(token.id)
 
     return disposableOnce(() => this.unregister(token.id, entry))
   }
@@ -957,11 +984,12 @@ export class EditorLanguageFeatureRegistry {
 
     channel.entries.splice(index, 1)
     channel.ordered.clear()
-    this.notify(id, channel.entries.length)
+    if (channel.entries.length === 0) this.#channels.delete(id)
+    if (channel.loadPlugin) this.notifyDemand(id)
   }
 
-  private notify(tokenId: string, count: number): void {
-    for (const listener of this.listeners) listener(tokenId, count)
+  private notifyDemand(id: string): void {
+    for (const listener of this.demandListeners) listener(id)
   }
 }
 
@@ -1020,42 +1048,6 @@ type EditorPluginActivation = {
 type EditorPluginInstallation = {
   readonly installed: boolean
   readonly disposable: EditorDisposable | null
-}
-
-/**
- * A plugin an editor installs by itself, for as long as something in that editor asks for what it
- * serves. This is how a package that is not the editor gives the editor a capability of its own:
- * the shared hover registers itself here when its participant token is imported, and an editor
- * loads and installs it the moment the first hover participant registers, and drops it when the
- * last one goes. A host wires nothing, and an editor with no participants pays nothing.
- */
-export type AmbientEditorPlugin = {
-  /** The language feature whose providers are the demand: installed while any is registered. */
-  readonly demand: EditorLanguageFeatureToken<unknown>
-  /** Called once, on first demand from any editor; the plugin is shared by every editor after. */
-  load(): EditorPlugin | Promise<EditorPlugin>
-}
-
-const ambientPlugins = new Set<AmbientEditorPlugin>()
-const ambientListeners = new Set<() => void>()
-
-export function registerAmbientEditorPlugin(ambient: AmbientEditorPlugin): EditorDisposable {
-  ambientPlugins.add(ambient)
-  for (const listener of ambientListeners) listener()
-  return disposableOnce(() => {
-    ambientPlugins.delete(ambient)
-    for (const listener of ambientListeners) listener()
-  })
-}
-
-export function ambientEditorPlugins(): readonly AmbientEditorPlugin[] {
-  return Array.from(ambientPlugins)
-}
-
-/** Told after every registration and removal, so a live editor follows the list. */
-export function subscribeAmbientEditorPlugins(listener: () => void): EditorDisposable {
-  ambientListeners.add(listener)
-  return disposableOnce(() => ambientListeners.delete(listener))
 }
 
 export class EditorPluginHost implements EditorDisposable {
@@ -1344,11 +1336,16 @@ export class EditorPluginHost implements EditorDisposable {
 
     installedPlugin.active = true
     installedPlugin.activationDisposable = activation.disposable
+    if (this.installedPlugins.get(plugin) !== installedPlugin) {
+      this.deactivatePlugin(plugin, installedPlugin)
+      return false
+    }
     if (plugin.commands?.length) this.events.onContributedCommandsChanged?.()
     return true
   }
 
   private ensurePluginInstalled(plugin: EditorPlugin): InstalledEditorPlugin | null {
+    if (this.disposed) return null
     const installedPlugin = this.installedPlugins.get(plugin)
     if (installedPlugin) return installedPlugin
 
@@ -1361,7 +1358,9 @@ export class EditorPluginHost implements EditorDisposable {
 
     nextInstalledPlugin.installationDisposable = installation.disposable
     this.installedPlugins.set(plugin, nextInstalledPlugin)
-    return nextInstalledPlugin
+    if (!this.disposed) return nextInstalledPlugin
+    this.disposeInstalledPlugin(plugin)
+    return null
   }
 
   // Each plugin gets its own context, so a registration it makes from a timer or a promise is its
@@ -1455,8 +1454,10 @@ export class EditorPluginHost implements EditorDisposable {
     }
   }
 
-  private deactivatePlugin(plugin: EditorPlugin): void {
-    const installedPlugin = this.installedPlugins.get(plugin)
+  private deactivatePlugin(
+    plugin: EditorPlugin,
+    installedPlugin = this.installedPlugins.get(plugin),
+  ): void {
     if (!installedPlugin?.active) return
 
     const start = nowMs()
