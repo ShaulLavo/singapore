@@ -11,7 +11,8 @@ export function mountDiffSplit(
   scope: EditorViewScope,
   pane: DiffPane,
   layout: DiffSplitLayout | undefined,
-): MountedDiffSplit {
+  isCurrent: () => boolean,
+): MountedDiffSplit | null {
   const { container, scrollElement } = scope.view
   const document = container.ownerDocument
   const elements = {
@@ -25,15 +26,20 @@ export function mountDiffSplit(
   let scroll: EditorDisposable | undefined
   let appearance: EditorDisposable | undefined
   let wrapping: EditorDisposable | undefined
+  let mounted = false
+  const canMount = () => isCurrent() && scrollElement.parentNode !== null
   const dispose = () => {
     const restoreFocus =
       elements.original.contains(document.activeElement) ||
       scrollElement.contains(document.activeElement)
     scroll?.dispose()
     original?.dispose()
-    appearance?.dispose()
-    if (scrollElement.parentNode) placeholder.replaceWith(scrollElement)
-    else placeholder.remove()
+    if (scrollElement.parentNode) {
+      appearance?.dispose()
+      placeholder.replaceWith(scrollElement)
+    } else {
+      placeholder.remove()
+    }
     wrapper?.remove()
     elements.original.remove()
     elements.modified.remove()
@@ -41,11 +47,21 @@ export function mountDiffSplit(
     if (restoreFocus && scrollElement.isConnected) scope.editor.focus()
   }
 
+  if (!canMount()) return null
   scrollElement.before(placeholder)
   try {
     wrapping = scope.suspendWordWrap()
-    wrapper = mountPanes(container, elements, layout?.renderPanes)
+    if (!canMount()) return null
+
+    const rendered = layout?.renderPanes?.(elements)
+    wrapper = rendered && !rendered.contains(container) ? rendered : undefined
+    if (!canMount()) return null
+
+    wrapper = mountPanes(container, elements, rendered)
+    if (!canMount()) return null
     elements.modified.append(scrollElement)
+    if (!canMount()) return null
+
     const originalAppearance = layout?.paneOptions?.original
     const snapshot = scope.view.getSnapshot()
     original = new Editor(elements.original, {
@@ -57,23 +73,26 @@ export function mountDiffSplit(
       ...originalAppearance,
       plugins: (originalAppearance?.plugins ?? []).concat(pane.plugin('singapore.diff.original')),
     })
+    if (!canMount()) return null
+
     scroll = linkScroll(original, scope.editor)
     const modified = layout?.paneOptions?.modified
     if (modified) appearance = applyModifiedAppearance(scope, modified)
-    if (hadFocus) scope.editor.focus()
+    if (hadFocus && canMount()) scope.editor.focus()
+    if (!canMount()) return null
+
+    mounted = true
     return { original, modified: scope.editor, elements, dispose }
-  } catch (error) {
-    dispose()
-    throw error
+  } finally {
+    if (!mounted) dispose()
   }
 }
 
 function mountPanes(
   container: HTMLElement,
   elements: DiffPaneElements,
-  render: DiffSplitLayout['renderPanes'],
+  wrapper: HTMLElement | void,
 ): HTMLElement | undefined {
-  const wrapper = render?.(elements)
   if (wrapper) {
     if (!wrapper.contains(elements.original) || !wrapper.contains(elements.modified))
       throw new Error('Diff split layout must contain both pane elements')

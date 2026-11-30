@@ -132,6 +132,8 @@ class DiffRuntime {
     if (this.options.source.kind === 'live') this.liveTokens = scope.read(tokensInput)
     this.updateFile()
     this.render()
+    if (this.scope !== scope || !scope.view.scrollElement.parentNode) return
+
     scope.watch(textInput, (snapshot, state) => this.handleText(snapshot, state.tokens))
     scope.watch(tokensInput, (tokens) => {
       if (this.options.source.kind !== 'live') return
@@ -197,7 +199,7 @@ class DiffRuntime {
     this.rendering = true
     const opened = this.mode === 'split' && !this.split
     try {
-      if (opened) this.openSplit(this.scope)
+      if (opened && !this.openSplit(this.scope)) return
       this.renderPanes(this.file, this.offsets)
     } finally {
       this.rendering = false
@@ -262,13 +264,22 @@ class DiffRuntime {
     this.options.onProjectionChange?.(projection)
   }
 
-  private openSplit(scope: EditorViewScope): void {
+  private openSplit(scope: EditorViewScope): boolean {
     const original = new DiffPane(
       (key) => this.toggleRegion(key),
       () => this.publish(),
     )
-    this.split = mountDiffSplit(scope, original, this.options.splitLayout)
+    const split = mountDiffSplit(
+      scope,
+      original,
+      this.options.splitLayout,
+      () => this.scope === scope,
+    )
+    if (!split) return false
+
+    this.split = split
     this.originalPane = original
+    return true
   }
 
   private closeSplit(layout: DiffSplitLayout | undefined): void {
