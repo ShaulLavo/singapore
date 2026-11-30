@@ -12,7 +12,7 @@ Editor owns the presentation and interaction ordering; hosts no longer need thei
 | Register pointer listeners before core           | `registerPressParticipant` claims presses; `registerNonCaretRows` handles keyboard navigation.          |
 | Race completion and signature-help key listeners | Extensible keymap contexts and commands in the `suggest` pack.                                          |
 | Observe inline style to find reservation changes | `onDidChangeReservedOverlayWidth` reports changes, including reentrant layout.                          |
-| Read raw scroll before the virtualizer updates   | `Editor.onDidScroll` reports the current position; contribution `setScrollPosition` updates both axes.  |
+| Convert native scroll coordinates                | `Editor.onDidScroll` reports logical offsets. Contribution `setScrollPosition` accepts those offsets.   |
 | Punch through gutter pointer-event CSS           | Gutter contributions declare `interactive`.                                                             |
 | Retain recycled row elements during animation    | Contribution `getRowPresentation(displayRow)` returns a disposable element handle with an abort signal. |
 | Guess when syntax highlighting has settled       | `initialHighlightStatus` exposes pending, ready and error outcomes.                                     |

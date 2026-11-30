@@ -7,7 +7,7 @@ import { build } from 'vite'
 const root = dirname(fileURLToPath(import.meta.url))
 const outDir = resolve(process.argv[2] ?? resolve(root, 'dist'))
 const alias = []
-for (const folder of ['editor', 'textbuffer', 'gutters', '../../hotkeys/packages/hotkeys']) {
+for (const folder of ['editor', 'textbuffer', 'gutters']) {
   const directory = resolve(root, '../../packages', folder)
   const manifest = JSON.parse(await readFile(resolve(directory, 'package.json'), 'utf8'))
   for (const [key, target] of Object.entries(manifest.exports)) {

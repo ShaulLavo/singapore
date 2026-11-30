@@ -108,12 +108,12 @@ describe('point queries', () => {
     expect(view.rowAtPoint(rect.left + 2, rect.top + 80)).toBeNull()
   })
 
-  it('uses current scroll coordinates before the next render frame', () => {
+  it('uses logical scroll coordinates immediately after a scroll request', () => {
     view.setWrapEnabled(false)
     view.setText(Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n'))
     const rect = view.scrollElement.getBoundingClientRect()
     expect(view.rowAtPoint(rect.left + 2, rect.top + 10)?.bufferRow).toBe(0)
-    view.scrollElement.scrollTop = 400
+    view.setScrollPosition({ top: 400 })
     expect(view.rowAtPoint(rect.left + 2, rect.top + 10)?.bufferRow).toBe(20)
   })
 

@@ -55,6 +55,17 @@ Pushing the same file content and hunks keeps the expansion state.
 Changing the content or hunk positions clears it. Each active pane releases
 its subscription when the editor removes the plugin or disposes.
 
+Use matching line heights and viewport heights. Synchronize the logical
+vertical offsets through the editor API. Each pane can have a different
+native scroll range once the browser caps its height.
+
+```ts
+const leftScroll = leftEditor.onDidScroll(({ top }) => rightEditor.setScrollPosition({ top }))
+const rightScroll = rightEditor.onDidScroll(({ top }) => leftEditor.setScrollPosition({ top }))
+```
+
+Dispose both scroll subscriptions when you unmount the panes.
+
 ## Read projections before mounting
 
 Call `createSplitProjection(file)` or `createStackedProjection(file)` for a
