@@ -10,7 +10,12 @@ export type RuntimePackage = {
   buildDirectory: string
 }
 
-export function recordRuntime(root: string, ids: Set<string>, assets: Set<string>): Plugin {
+export function recordRuntime(
+  root: string,
+  ids: Set<string>,
+  assets: Set<string>,
+  chunks: Set<string>,
+): Plugin {
   return {
     name: 'stress-runtime-graph',
     moduleParsed(info) {
@@ -18,7 +23,10 @@ export function recordRuntime(root: string, ids: Set<string>, assets: Set<string
     },
     generateBundle(_options, bundle) {
       for (const output of Object.values(bundle)) {
-        if (output.type !== 'asset') continue
+        if (output.type === 'chunk') {
+          chunks.add(output.fileName)
+          continue
+        }
         for (const source of output.originalFileNames) assets.add(resolve(root, source))
       }
     },
@@ -60,6 +68,7 @@ const sha256 = async (path: string) =>
 export async function verifyRuntimeGraph({
   ids,
   assetPaths = [],
+  chunks = new Set(),
   outDir,
   instrumentRoot,
   packages,
@@ -67,6 +76,7 @@ export async function verifyRuntimeGraph({
 }: {
   ids: Iterable<string>
   assetPaths?: Iterable<string>
+  chunks?: ReadonlySet<string>
   outDir: string
   instrumentRoot: string
   packages: readonly RuntimePackage[]
@@ -103,7 +113,10 @@ export async function verifyRuntimeGraph({
     buildDirectory,
     sourceDirectory,
   ])
-  const sourceRoots = packageRoots.map(({ directory }) => directory).concat(roots)
+  const sourceRoots = [instrument].concat(
+    packageRoots.map(({ directory }) => directory),
+    roots,
+  )
   let modules = 0
   // Read the hidden maps as well, including sources of prebuilt workers.
   const sources = new Set(ids)
@@ -131,7 +144,7 @@ export async function verifyRuntimeGraph({
     if (pkg) usedPackages.set(pkg.name, pkg)
   }
   const assets: { file: string; sha256: string; source: string | null }[] = []
-  // Binary assets, and scripts copied without a map (prebuilt package workers), must be exact copies.
+  // A generated facade may have no map. Assets and copied scripts still need an exact source.
   const output = await files(outDir)
   const mapped = new Set(
     output.filter((path) => path.endsWith('.map')).map((path) => path.slice(0, -4)),
@@ -139,7 +152,9 @@ export async function verifyRuntimeGraph({
   const emitted = output.filter(
     (path) =>
       !codeExtensions.has(extname(path)) ||
-      (['.js', '.mjs'].includes(extname(path)) && !mapped.has(path)),
+      (['.js', '.mjs'].includes(extname(path)) &&
+        !mapped.has(path) &&
+        !chunks.has(relative(outDir, path).split(sep).join('/'))),
   )
   if (emitted.length) {
     await traceAssets(emitted, packageFiles.concat(roots), allowed, outDir, assets, escaped)

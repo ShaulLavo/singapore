@@ -1,17 +1,14 @@
 import { observeWorkerTransport } from './workerObservation'
-import { createEditorDocumentAnalysis, createError } from '@singapore-editor/core/internals'
 import {
   Editor,
+  createEditorDocumentAnalysis,
   createEditorPreparedDocument,
-  type EditorInitialPaintEvent,
-  type EditorPreparedDocument,
-} from '@singapore-editor/dom'
-import {
   createEditorBufferSession,
   createEditorTextBuffer,
-  type EditorTextBuffer,
-} from '@singapore-editor/core'
-
+  createError,
+} from './benchmarkEditor'
+import type { EditorInitialPaintEvent, EditorPreparedDocument } from '@singapore-editor/dom'
+import type { EditorTextBuffer } from '@singapore-editor/core'
 import {
   createTreeSitterSyntaxPlugin,
   createTreeSitterSyntaxProvider,
@@ -21,8 +18,8 @@ import {
 } from '@singapore-editor/tree-sitter'
 import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/typescript'
 
-import { createFoldGutterPlugin } from '../../../packages/gutters/dist/index.js'
-import '../../../packages/gutters/dist/style.css'
+import { createFoldGutterPlugin } from '@singapore-editor/gutters'
+import '@singapore-editor/gutters/style.css'
 import { generateFallbackFixture } from './fallbackFixture.ts'
 import { fixtureFacts, generateFixture, type FixtureId } from './fixtures.ts'
 

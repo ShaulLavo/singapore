@@ -1,5 +1,9 @@
+import { createEditorSyntaxController, type EditorPluginContext } from '@singapore-editor/dom'
+import type { EditorStructuralOperation } from '@singapore-editor/core/internals'
+
 export {
   Editor,
+  createEditorPreparedDocument,
   createBracketMatchPlugin,
   createDocumentLinkPlugin,
   createMergeConflictPlugin,
@@ -13,9 +17,21 @@ export type {
 export {
   createEditorBufferSession,
   createEditorTextBuffer,
+  createEmptySyntaxResult,
   editorThemeFromVscodeTheme,
   pointToOffset,
 } from '@singapore-editor/core'
 export type { EditorTextBuffer } from '@singapore-editor/core'
-export { createEditorDocumentAnalysis, createError } from '@singapore-editor/core/internals'
+export {
+  createEditorDocumentAnalysis,
+  createEditorStructuralOperation,
+  createError,
+} from '@singapore-editor/core/internals'
 export type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
+
+export function registerBenchmarkSyntax(
+  context: EditorPluginContext,
+  operation: EditorStructuralOperation,
+) {
+  return context.registerSyntaxProvider({ operation }, createEditorSyntaxController)
+}

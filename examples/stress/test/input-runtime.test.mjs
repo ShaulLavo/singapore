@@ -92,6 +92,18 @@ async function exportRuntimeFixture(exports, { folder = 'core', asset } = {}) {
   return { root, set, buildImport }
 }
 
+test('selects a complete frozen runtime through its core directory', async () => {
+  const { set } = await exportRuntimeFixture({ '.': './dist/index.js' }, { folder: 'editor' })
+  const selected = await runtime.selectBenchmarkRuntime({
+    coreDirectory: join(set.directory, 'editor'),
+  })
+  expect(selected.runtime.kind).toBe('frozen')
+  expect(selected.runtime.layout).toBe('combined')
+  expect(selected.packageSet.sourceHash).toBe(set.sourceHash)
+  expect(selected.packageSet.buildHash).toBe(set.buildHash)
+  expect(selected.core.directory).toBe(join(set.directory, 'editor'))
+})
+
 test.each([
   { specifier: '@singapore-editor/dom', worker: false },
   { specifier: '@singapore-editor/dom', worker: true },

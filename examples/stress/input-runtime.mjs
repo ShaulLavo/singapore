@@ -5,14 +5,19 @@ import { cp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { cpus, platform, release, totalmem, arch } from 'node:os'
 import { dirname, resolve, relative, sep, extname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { externalReceipt, loadPackageSet, packageExportAlias } from './package-set.mjs'
+import {
+  externalReceipt,
+  loadPackageSet,
+  loadPackageSetContainingCore,
+  packageExportAlias,
+} from './package-set.mjs'
 import {
   benchmarkPackageFolders,
   buildBenchmarkRuntime,
   frozenBenchmarkRuntime,
   workspaceBenchmarkRuntime,
 } from './benchmark-runtime.ts'
-import { loadCorePackage } from './core-package.mjs'
+import { hashBenchmarkSource, loadCorePackage } from './core-package.mjs'
 import { installInputWorkerProof } from './input-worker-proof.mjs'
 import { fail } from './errors.mjs'
 import { inputSourceIdentity } from './input-identity.mjs'
@@ -32,7 +37,10 @@ export async function selectBenchmarkRuntime({ packagesDirectory, coreDirectory,
       { from: root, name: '@shikijs/themes' },
     ],
   )
-  const packageSet = packagesDirectory ? await loadPackageSet(packagesDirectory) : null
+  let packageSet = null
+  if (packagesDirectory) packageSet = await loadPackageSet(packagesDirectory)
+  else if (coreDirectory && !coreDist)
+    packageSet = await loadPackageSetContainingCore(coreDirectory)
   const runtime = packageSet
     ? frozenBenchmarkRuntime(packageSet)
     : await workspaceRuntime(coreDirectory, coreDist)
@@ -110,6 +118,25 @@ export async function inputInstrument(launch = { runner: process.version }) {
     files,
     sources,
     launch,
+  }
+}
+
+export async function benchmarkRuntimeFingerprint({ core, packageSet }, files) {
+  if (!packageSet) {
+    return { sourceHash: await hashBenchmarkSource(repository, files, core.sourceDirectory) }
+  }
+
+  const instrument = await inputInstrument()
+  const current = await loadPackageSet(packageSet.directory)
+  const { sourceHash, buildHash, externalHash } = current
+  return {
+    sourceHash: createHash('sha256')
+      .update(instrument.hash)
+      .update(sourceHash)
+      .update(buildHash)
+      .update(externalHash)
+      .digest('hex'),
+    packageSet: { sourceHash, buildHash, externalHash },
   }
 }
 

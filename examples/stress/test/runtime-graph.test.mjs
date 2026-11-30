@@ -51,6 +51,19 @@ test('accepts modules from the instrument, the frozen set and receipt roots', as
   expect(graph.receiptPackagesUsed).toEqual(['covered'])
 })
 
+test('resolves a displaced worker source-map path against the instrument root', async () => {
+  const root = await tree()
+  await writeFile(join(root, 'out/assets/worker.js'), 'instrument worker')
+  await writeFile(
+    join(root, 'out/assets/worker.js.map'),
+    JSON.stringify({
+      sources: [join(root, 'missing-prefix/instrument/page.ts')],
+    }),
+  )
+
+  expect((await verify(root, [])).escaped).toEqual([])
+})
+
 test.each(['direct', 'symlink'])('accepts a selected %s build directory', async (kind) => {
   const root = await tree()
   const dist = join(root, 'frozen/core/dist')

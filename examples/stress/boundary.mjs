@@ -4,8 +4,8 @@ import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { build } from 'vite'
-import { loadCorePackage } from './core-package.mjs'
+import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { selectBenchmarkRuntime } from './input-runtime.mjs'
 import { fail } from './errors.mjs'
 import { workerHeaps } from './worker-memory.mjs'
 
@@ -22,7 +22,8 @@ const { values } = parseArgs({
     warmups: { type: 'string', default: '20' },
     'key-delay': { type: 'string', default: '0' },
     views: { type: 'string', default: '2' },
-    'core-directory': { type: 'string', default: resolve(root, '../../packages/core') },
+    'core-directory': { type: 'string' },
+    'packages-directory': { type: 'string' },
   },
 })
 if (!values.output) fail('--output is required')
@@ -40,18 +41,25 @@ if (!configs.every((config) => ['plain', 'contributions', 'minimap', 'folds'].in
   fail('Configs are plain, contributions, minimap and folds')
 
 // NOT-PORTABLE: Scratch creation requires /work/tmp.
+const { core, packageSet, runtime, instrumentReceipt } = await selectBenchmarkRuntime({
+  coreDirectory: values['core-directory'],
+  packagesDirectory: values['packages-directory'],
+})
 await mkdir('/work/tmp', { recursive: true })
 const directory = await mkdtemp('/work/tmp/editor-e033-build-')
-const core = await loadCorePackage(values['core-directory'])
 let browser
 const result = {
-  commit: execFileSync('git', ['rev-parse', 'HEAD'], {
-    cwd: core.directory,
-    encoding: 'utf8',
-  }).trim(),
-  dirtyFiles: execFileSync('git', ['status', '--short'], { cwd: core.directory, encoding: 'utf8' })
-    .split('\n')
-    .filter(Boolean).length,
+  commit:
+    packageSet?.manifest.origin.commit ??
+    execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: core.directory,
+      encoding: 'utf8',
+    }).trim(),
+  dirtyFiles: packageSet
+    ? null
+    : execFileSync('git', ['status', '--short'], { cwd: core.directory, encoding: 'utf8' })
+        .split('\n')
+        .filter(Boolean).length,
   diagnostics: values.diagnostics,
   operations,
   warmups,
@@ -64,13 +72,12 @@ const result = {
   samples: [],
 }
 try {
-  await build({
+  result.runtimeGraph = await buildBenchmarkRuntime({
     root,
-    configFile: false,
-    logLevel: 'error',
-    resolve: { alias: core.aliases },
-    worker: { format: 'es' },
-    build: { outDir: directory, rolldownOptions: { input: resolve(root, 'boundary.html') } },
+    outDir: directory,
+    runtime,
+    receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
+    entry: 'boundary.html',
   })
   browser = await chromium.launch({
     headless: true,

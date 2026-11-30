@@ -94,7 +94,13 @@ export async function benchmarkPackageFolders(directory: string) {
 
 const combinedEditor = `
 import '@singapore-editor/core/style.css'
-export { Editor, createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+export {
+  Editor,
+  createEditorDocumentAnalysis,
+  createEditorPreparedDocument,
+  createEditorStructuralOperation,
+} from '@singapore-editor/core/editor'
+export { createEmptySyntaxResult } from '@singapore-editor/core/syntax'
 export {
   createBracketMatchPlugin,
   createDocumentLinkPlugin,
@@ -104,6 +110,9 @@ export {
 export { createEditorBufferSession, createEditorTextBuffer, pointToOffset } from '@singapore-editor/core/document'
 export { editorThemeFromVscodeTheme } from '@singapore-editor/core/rendering'
 export { createError } from '@singapore-editor/core/logging/evlog'
+export function registerBenchmarkSyntax(context, operation) {
+  return context.registerSyntaxProvider({ operation })
+}
 `
 
 function benchmarkImports(runtime: BenchmarkRuntime, root: string): Plugin {
@@ -147,7 +156,11 @@ export async function buildBenchmarkRuntime({
 }) {
   const modules = new Set<string>()
   const assetPaths = new Set<string>()
-  const plugins = () => [benchmarkImports(runtime, root), recordRuntime(root, modules, assetPaths)]
+  const chunks = new Set<string>()
+  const plugins = () => [
+    benchmarkImports(runtime, root),
+    recordRuntime(root, modules, assetPaths, chunks),
+  ]
   await build({
     root,
     configFile: false,
@@ -169,6 +182,7 @@ export async function buildBenchmarkRuntime({
   const graph = await verifyRuntimeGraph({
     ids: modules,
     assetPaths,
+    chunks,
     outDir,
     instrumentRoot: root,
     packages: runtime.packages,

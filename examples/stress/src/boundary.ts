@@ -1,18 +1,19 @@
 import {
-  createEditorSyntaxController,
-  createMergeConflictPlugin,
   Editor,
-  type EditorPlugin,
-} from '@singapore-editor/dom'
-import { createEditorStructuralOperation, createError } from '@singapore-editor/core/internals'
-import {
+  registerBenchmarkSyntax,
+  createMergeConflictPlugin,
+  createEditorStructuralOperation,
   createEditorBufferSession,
   createEditorTextBuffer,
-  type EditorTextBuffer,
   createEmptySyntaxResult,
-  type EditorSyntaxCapture,
-  type EditorSyntaxResult,
-  type EditorSyntaxRuntime,
+  createError,
+} from './benchmarkEditor'
+import type { EditorPlugin } from '@singapore-editor/dom'
+import type {
+  EditorTextBuffer,
+  EditorSyntaxCapture,
+  EditorSyntaxResult,
+  EditorSyntaxRuntime,
 } from '@singapore-editor/core'
 
 import { createFileTransitionPlugin } from '@singapore-editor/file-animation'
@@ -118,9 +119,9 @@ function markdownCaptures(): EditorPlugin {
   }
   return {
     activate: (context) =>
-      context.registerSyntaxProvider(
-        { operation: createEditorStructuralOperation(() => session) },
-        createEditorSyntaxController,
+      registerBenchmarkSyntax(
+        context,
+        createEditorStructuralOperation(() => session),
       ),
   }
 }

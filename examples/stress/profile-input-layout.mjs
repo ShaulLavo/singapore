@@ -6,8 +6,8 @@ import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { build } from 'vite'
-import { hashBenchmarkSource, loadCorePackage } from './core-package.mjs'
+import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { benchmarkRuntimeFingerprint, selectBenchmarkRuntime } from './input-runtime.mjs'
 import { fail } from './errors.mjs'
 import { createManifest } from './fixtures.mjs'
 import { createTraceLocation, summarizeLayoutTrace } from './input-layout-summary.mjs'
@@ -30,6 +30,7 @@ const { values } = parseArgs({
     warmups: { type: 'string', default: '1' },
     seed: { type: 'string', default: '60061' },
     'core-directory': { type: 'string' },
+    'packages-directory': { type: 'string' },
   },
 })
 if (!values.output) fail('--output must name a new profiling directory')
@@ -38,7 +39,10 @@ const directory = resolve(values.output)
 const buildDirectory = resolve(directory, 'build')
 const temporaryDirectory = resolve(directory, 'browser')
 const tracing = values.mode === 'trace'
-const core = await loadCorePackage(values['core-directory'] ?? resolve(repository, 'packages/core'))
+const { core, runtime, packageSet, instrumentReceipt } = await selectBenchmarkRuntime({
+  coreDirectory: values['core-directory'],
+  packagesDirectory: values['packages-directory'],
+})
 const manifest = createManifest(integer(values.seed, 'seed'))
 manifest.fixtures = manifest.fixtures.filter((fixture) =>
   ['ordinary', 'short-lines', 'long-line'].includes(fixture.id),
@@ -95,14 +99,12 @@ const location = createTraceLocation(buildDirectory)
 let browser
 try {
   result.environment = await environment()
-  await build({
+  result.environment.runtimeGraph = await buildBenchmarkRuntime({
     root,
-    configFile: false,
-    logLevel: 'warn',
-    resolve: { alias: core.aliases },
-    plugins: tracing ? [profileSourceMaps()] : [],
-    worker: { format: 'es' },
-    build: { outDir: buildDirectory, emptyOutDir: true, minify: !tracing, sourcemap: tracing },
+    outDir: buildDirectory,
+    runtime,
+    receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
+    profile: tracing ? profileSourceMaps() : undefined,
   })
   browser = await chromium.launch({
     headless: true,
@@ -312,11 +314,12 @@ async function environment() {
     'packages',
     'examples/stress',
   ).split('\n')
+  const fingerprint = await benchmarkRuntimeFingerprint({ core, packageSet }, files)
   return {
+    ...fingerprint,
     repository,
     commit: git('rev-parse', 'HEAD'),
     dirty: Boolean(git('status', '--porcelain')),
-    sourceHash: await hashBenchmarkSource(repository, files, core.sourceDirectory),
     coreDirectory: core.directory,
     runtime: process.version,
     hardware: {

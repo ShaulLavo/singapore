@@ -224,6 +224,18 @@ export async function freezePackageSet(source, destination, origin) {
   return loadPackageSet(directory)
 }
 
+export async function loadPackageSetContainingCore(path) {
+  const coreDirectory = await realpath(path)
+  const parent = dirname(coreDirectory)
+  if (!(await stat(resolve(parent, manifestName)).catch(() => null))) return null
+
+  const set = await loadPackageSet(parent)
+  const core = set.manifest.packages.find(({ name }) => name === '@singapore-editor/core')
+  if (!core || resolve(parent, core.folder) !== coreDirectory)
+    fail('--core-directory must select the frozen core package')
+  return set
+}
+
 export async function loadPackageSet(path) {
   const directory = resolve(path)
   const manifest = JSON.parse(await readFile(resolve(directory, manifestName), 'utf8'))

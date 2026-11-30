@@ -173,8 +173,9 @@ pixels in the first text screenshot. The matrix uses a fixed four-space tab poli
 Asset request/response times use a runner wall-clock origin; browser durations use performance.now.
 The artifact retains both clocks without treating them as interchangeable.
 
-Use `--core-directory /tmp/editor-first-paint-baseline` for a preserved core package containing
-matching `src`, `dist`, and `package.json`. Dependencies must remain resolvable from that directory.
+Use `--packages-directory /path/to/frozen/packages` for a verified package set.
+`--core-directory /path/to/frozen/packages/editor` also selects the set that contains that editor.
+The build records the runtime graph for each selection.
 Record baseline, unchanged control, and candidate with the same options. `--diagnostics` adds
 the existing opt-in sink plus language asset, worker registration, parse, and range-query phases;
 diagnostic timings are a separate configuration. `--repetitions 1 --fixtures ordinary` provides
@@ -200,8 +201,8 @@ documents for each direct/prepared and cold/warm group. It starts no server and 
 capture outputs. Keep source and built dependencies unchanged until capture finishes.
 
 Use an isolated checkout for a long comparison if other work may change the repository.
-`--core-directory` freezes the selected core; the source hash still covers other workspace packages.
-Copy their built outputs and point workspace dependency links at the isolated checkout too.
+Use a verified package set when replaying a combined editor.
+A headless core override in a split workspace uses the other packages from that workspace.
 
 ```sh
 node examples/stress/fallback-validation-design.mjs /tmp/e034-design.json /tmp/e034-captures
@@ -296,8 +297,10 @@ For latency measurements without profiling instrumentation, use `--mode timing`:
 bun run --cwd examples/stress profile:input --mode timing --output /tmp/editor-layout-timing
 ```
 
-Add `--core-directory /path/to/frozen/packages/editor` to compare a frozen core through the same
-harness. Runs record the selected source hash and reject source changes during measurement.
+Use `--packages-directory /path/to/frozen/packages` to replay a verified package set.
+The documented `--core-directory /path/to/frozen/packages/editor` form selects that same set
+when the editor directory belongs to its manifest. Measurements record the selected runtime
+graph and reject changes to the recorded fingerprint.
 Both modes reuse the native input suite's text, selection, rendering, and cleanup checks. These
 focused artifacts are not budget acceptance runs; trace timings include instrumentation overhead.
 Use the complete input suite below for budget comparisons.
