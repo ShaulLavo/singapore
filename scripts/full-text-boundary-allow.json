@@ -16,7 +16,7 @@
   },
   {
     "file": "packages/diff/src/editorDiffPlugin.ts",
-    "function": "liveDiffDocumentText",
+    "function": "liveDiffText",
     "reason": "The live diff compares whole documents and the diff library takes strings."
   },
   {

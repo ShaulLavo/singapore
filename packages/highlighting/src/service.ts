@@ -1,4 +1,4 @@
-import type { DiffFile, DiffGutterSide } from '@singapore-editor/diff'
+import type { DiffFile, DiffPreparedSyntax } from '@singapore-editor/diff'
 import {
   createEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
@@ -28,7 +28,7 @@ import {
 } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 
-import { DiffSyntaxStore, type DiffSyntaxSnapshot, type HighlightingDiffView } from './diffs'
+import { DiffSyntaxStore, type DiffSyntaxSnapshot } from './diffs'
 import { catalogLanguage } from './languages'
 import { revisionName, workerThemeRegistration, type HighlightTheme } from './theme'
 
@@ -114,13 +114,8 @@ export interface HighlightingService {
     theme: HighlightingThemeSource,
     signal?: AbortSignal,
   ): Promise<boolean>
-  /** Configures shared source readers for an active diff pane. Dispose to end the binding. */
-  showDiff(
-    view: HighlightingDiffView,
-    file: DiffFile,
-    side: DiffGutterSide,
-    theme: HighlightingThemeSource,
-  ): { dispose(): void }
+  /** A stable factory for borrowing source readers during diff pane activation. */
+  borrowDiffSyntax(theme: HighlightingThemeSource): DiffPreparedSyntax
   awaitIdle(): Promise<void>
   awaitRuntimeSessionIdle(runtimeSessionId: string): Promise<void>
   inspect(): HighlightingServiceSnapshot
@@ -178,6 +173,7 @@ class EditorHighlightingService implements HighlightingService {
   >()
   private readonly sourceIds = new WeakMap<HighlightingThemeSource, number>()
   private readonly diffs = new DiffSyntaxStore()
+  private readonly diffBorrowers = new WeakMap<HighlightingThemeSource, DiffPreparedSyntax>()
   private defaultTheme: Promise<HighlightTheme> | null = null
   private snippetSessions = 0
   private nextSnippetId = 1
@@ -274,14 +270,23 @@ class EditorHighlightingService implements HighlightingService {
     return this.diffs.prepare(file, this.diffScope(theme), this.documentBackend(theme), signal)
   }
 
-  public showDiff(
-    view: HighlightingDiffView,
-    file: DiffFile,
-    side: DiffGutterSide,
-    theme: HighlightingThemeSource,
-  ): { dispose(): void } {
+  public borrowDiffSyntax(theme: HighlightingThemeSource): DiffPreparedSyntax {
     this.assertLive()
-    return this.diffs.show(view, file, side, this.diffScope(theme), this.documentBackend(theme))
+    const current = this.diffBorrowers.get(theme)
+    if (current) return current
+
+    const borrow: DiffPreparedSyntax = ({ file, side, signal }) => {
+      if (this.disposeTask) return null
+      return this.diffs.borrow(
+        file,
+        side,
+        this.diffScope(theme),
+        this.documentBackend(theme),
+        signal,
+      )
+    }
+    this.diffBorrowers.set(theme, borrow)
+    return borrow
   }
 
   public async awaitIdle(): Promise<void> {

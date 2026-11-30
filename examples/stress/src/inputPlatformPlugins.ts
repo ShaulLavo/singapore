@@ -6,8 +6,7 @@ import {
   createOccurrenceHighlightPlugin,
 } from './benchmarkEditor.ts'
 
-import { createLineGutterPlugin } from '@singapore-editor/gutters/line-gutter'
-import { createFoldGutterPlugin } from '@singapore-editor/gutters/fold-gutter'
+import { createFoldGutterPlugin, createLineGutterPlugin } from '@singapore-editor/gutters'
 import { createScopeLinesPlugin } from '@singapore-editor/scope-lines'
 
 export function inputPlatformPlugins(analysis: boolean): EditorPlugin[] {

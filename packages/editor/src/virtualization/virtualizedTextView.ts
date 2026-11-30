@@ -1,3 +1,4 @@
+import '../style.css'
 import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
 import type { EditorSizing } from './viewport/editorHeight'
 import {
@@ -681,8 +682,14 @@ export class VirtualizedTextView {
     return this.remeasureMetrics() !== null
   }
 
-  public setLineHeight(lineHeight: number): boolean {
+  public setLineHeight(lineHeight: number | undefined): boolean {
     const view = this.view
+    if (lineHeight === undefined) {
+      if (view.lineHeightOverride === null) return false
+      view.lineHeightOverride = null
+      return this.remeasureMetrics() !== null
+    }
+
     const rowHeightValue = normalizeRowHeight(lineHeight)
     view.lineHeightOverride = rowHeightValue
     if (view.metrics.rowHeight === rowHeightValue) return false
@@ -1297,7 +1304,12 @@ export class VirtualizedTextView {
     const { bounds, metrics, row } = point
     const displayRow = row.index
     const view = this.view
-    const base = { bufferRow: row.bufferRow, displayRow, source: row.source }
+    const base = {
+      bufferRow: row.bufferRow,
+      displayRow,
+      source: row.source,
+      ...(row.source === 'injected' ? { injectedTextRowId: row.id } : {}),
+    }
     if (
       (clientX - bounds.left) / bounds.scale <
       visibleGutterWidth(view, view.scrollElement.scrollLeft)

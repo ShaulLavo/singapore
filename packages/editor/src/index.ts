@@ -1,4 +1,3 @@
-import './style.css'
 export type { EditorPointHit, EditorMarkerHit } from './pointQueries'
 export { createBracketMatchPlugin, EDITOR_BRACKET_MATCH_PLUGIN_ID } from './bracketMatchPlugin'
 export type { EditorBracketMatchPluginOptions } from './bracketMatchPlugin'
@@ -22,6 +21,16 @@ export {
 } from './mergeConflictPlugin'
 export type { EditorFindFeature } from './editor/findFeature'
 export { Editor } from './editor/Editor'
+export { defineEditorFeature } from './editor/configuration/editorKit'
+export type { EditorConfigurationOptions } from './editor/configuration/editorConfiguration'
+export {
+  createEditorDocumentOptionSync,
+  type EditorBindingControlledDocument,
+  type EditorBindingDocument,
+  type EditorBindingLiveDocument,
+  type EditorBindingUncontrolledDocument,
+  type EditorDocumentOptionSync,
+} from './editor/documentOptionSync'
 export { createPaintSnapshotPlugin } from './paintSnapshotPlugin'
 export { EDITOR_PAINT_SNAPSHOT_FEATURE_ID } from './editor/view/paintSnapshotSupport'
 export { createEditorPreparedDocument } from './editor/preparedDocument'
@@ -51,7 +60,10 @@ export {
 export type { EditorSetSelectionOptions } from './editor/view/selectionReveal'
 export type {
   EditorChangeHandler,
+  EditorDocumentConfiguration,
   EditorDocumentMode,
+  EditorFeature,
+  EditorKit,
   EditorEditability,
   EditorEditHistoryMode,
   EditorEditInput,
@@ -65,10 +77,6 @@ export type {
   EditorGutterScroll,
   EditorScrollPosition,
   EditorSelectionSyncMode,
-  EditorTouchSelectionAnchor,
-  EditorTouchSelectionEvent,
-  EditorInputCommand,
-  EditorInputCommandState,
   EditorSessionChangeHandler,
   EditorSessionOptions,
   EditorSetTextOptions,
@@ -175,7 +183,6 @@ export type { EditorRowPresentation } from './rowPresentation'
 export {
   createEditorCapabilityToken,
   createEditorLanguageFeatureToken,
-  registerAmbientEditorPlugin,
   EDITOR_MINIMAP_FEATURE,
   EDITOR_MINIMAP_FEATURE_ID,
   EDITOR_PASTE_HANDLER,
@@ -185,7 +192,7 @@ export {
   EditorDecorationStore,
   projectDecorationRangeThroughEdits,
 } from './editor/view/decorationStore'
-export type { AmbientEditorPlugin } from './plugins'
+export type { EditorDemandPluginLoader } from './plugins'
 export type {
   EditorDecoration,
   EditorDecorationRange,

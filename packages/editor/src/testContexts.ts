@@ -92,6 +92,8 @@ export function createTestViewContributionContext(
 
   const defaults: EditorInternalViewContributionContext = {
     unstableEditor: null,
+    requireReadOnly: () => noDisposal,
+    suspendWordWrap: () => noDisposal,
     getSelections: () => [],
     applyEdits: () => false,
     registerCommand: () => noDisposal,
@@ -111,11 +113,6 @@ export function createTestViewContributionContext(
     onDidTransaction: () => noDisposal,
     reconcile: () => undefined,
     onDidType: () => noDisposal,
-    onDidTouchSelection: () => noDisposal,
-    getTouchSelectionAnchor: () => null,
-    getSelectedText: () => '',
-    getInputCommandState: () => ({ editable: true, canUndo: false, canRedo: false }),
-    runInputCommand: () => undefined,
     registerPressParticipant: () => noDisposal,
     registerKeymapNode: () => noDisposal,
     registerKeymapContextKey: () => noDisposal,

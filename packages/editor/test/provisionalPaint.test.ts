@@ -546,9 +546,9 @@ test('explicit navigation requested before the file arrives takes priority over 
   restored.editor.setScrollPosition({ top: 240 })
   restored.editor.openDocument({ documentId: 'file-a', text })
   expect(restored.editor.getScrollPosition().top).toBe(240)
-  expect(Reflect.get(restored.editor, 'lastSnapshot')).toBeNull()
+  expect(Reflect.get(Reflect.get(restored.editor, 'presentation'), 'lastSnapshot')).toBeNull()
   restored.editor.setSnapshot(saved.paint, 'file-a')
-  expect(Reflect.get(restored.editor, 'lastSnapshot')).toBeNull()
+  expect(Reflect.get(Reflect.get(restored.editor, 'presentation'), 'lastSnapshot')).toBeNull()
 })
 
 test('delayed files retain nonzero saved scroll and extent without changing the empty model', async () => {

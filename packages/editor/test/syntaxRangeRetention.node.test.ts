@@ -1164,10 +1164,10 @@ describe('syntax range contributor lifetime', () => {
       // and retires warming on the same source.
       await vi.waitFor(() => expect(ranges).toHaveBeenCalledTimes(2))
       await vi.waitFor(() =>
-        expect(retainedSyntaxCanWarm(Reflect.get(view.syntax, 'retainedSyntax'))).toBe(false),
+        expect(retainedSyntaxCanWarm(view.syntax['revision'].retained!)).toBe(false),
       )
-      expect(Reflect.get(view.syntax, 'pendingWarm')).toBeNull()
-      expect(Reflect.get(view.syntax, 'stoppedWarm')).toBeNull()
+      expect(view.syntax['requests']['pendingWarm']).toBeNull()
+      expect(view.syntax['requests']['stoppedWarm']).toBeNull()
       expect(view.syntax.copyTokens.startAt(0)).toBe(0)
       expect(view.syntax.tokens.toTokens().map((token) => token.start)).toEqual([0])
       expect(analysis.inspectRetention().entries[0]!.cachedRangeCount).toBe(1)
@@ -1215,7 +1215,8 @@ describe('syntax range contributor lifetime', () => {
       )
       try {
         view.syntax.refresh(1, null, { delayMs: 0 })
-        const outgoing = Reflect.get(view.syntax, 'retainedSyntax')
+        const outgoing = view.syntax['revision'].retained
+        if (!outgoing) throw new Error('Expected a retained syntax lease')
         await vi.waitFor(() => expect(retainedSyntaxCanWarm(outgoing)).toBe(false))
         expect(view.syntax.copyTokens.startAt(0)).toBe(0)
         if (boundary === 'clear') view.syntax.clearDocument()
@@ -1235,12 +1236,12 @@ describe('syntax range contributor lifetime', () => {
           const change = createEditorBufferSession(buffer).applyText('!')
           view.syntax.acceptChange(change)
         }
-        expect(Reflect.get(view.syntax, 'stoppedWarm')).toBeNull()
+        expect(view.syntax['requests']['stoppedWarm']).toBeNull()
         if (boundary === 'text-change') {
-          expect(Reflect.get(view.syntax, 'retainedSyntax')).toBe(outgoing)
+          expect(view.syntax['revision'].retained).toBe(outgoing)
           expect(retainedSyntaxCanWarm(outgoing)).toBe(true)
         } else {
-          expect(Reflect.get(view.syntax, 'retainedSyntax')).not.toBe(outgoing)
+          expect(view.syntax['revision'].retained).not.toBe(outgoing)
           expect(retainedSyntaxCanWarm(outgoing)).toBe(false)
         }
       } finally {

@@ -7,8 +7,10 @@ import { qualifyGrammarCoverage } from './coverage'
 import { describeSource, type RequiredGrammar } from './coverage-manifest'
 import { qualifyPlainEditorLanguageServer } from './lsp'
 import { qualifyWorkerOwnership } from './worker-ownership'
+import { qualifyHoverDemand } from './hover-demand'
 
 async function qualify() {
+  const hoverDemand = await qualifyHoverDemand()
   const coverage = await qualifyGrammarCoverage(grammarCoverage)
   const editorCases = await qualifyEditors(grammarCoverage.required)
   await qualifyWorkerOwnership()
@@ -16,6 +18,7 @@ async function qualify() {
     assets: await qualifyGrammarAssets(),
     coverage,
     editorCases,
+    hoverDemand,
     plainEditorLanguageServer: await qualifyPlainEditorLanguageServer(),
   }
 }

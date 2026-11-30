@@ -19,10 +19,8 @@ type LiveHover = {
 }
 
 /**
- * The one hover per view and the command that summons it from the caret. Participants register
- * through EDITOR_HOVER_PARTICIPANT; this plugin has no content of its own. An editor installs it by
- * itself once a participant registers (see hoverToken.ts); a test with a hand-made view context
- * installs it directly.
+ * Creates the hover and its keyboard command for one editor. Register a provider for
+ * EDITOR_HOVER_PARTICIPANT to let the editor call this factory on demand.
  */
 export function createHoverPlugin(options: HoverPluginOptions = {}): EditorPlugin {
   return {

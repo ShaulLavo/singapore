@@ -63,7 +63,7 @@ test('setText without tokens still clears the outgoing document’s', () => {
 
   editor.setText('two', { languageId: null })
 
-  expect(editor['tokens'].toTokens()).toEqual([])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([])
 })
 
 test('syncText takes the host’s tokens over the ones it projected through the edit', () => {
@@ -76,7 +76,7 @@ test('syncText takes the host’s tokens over the ones it projected through the 
   })
 
   expect(editor.materializeFullText()).toBe('head\nbody\ntail')
-  expect(editor['tokens'].toTokens()).toEqual([{ start: 5, end: 9, style: red }])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 5, end: 9, style: red }])
 })
 
 test('syncText with tokens never shows the new text under the projected ones', () => {

@@ -6,7 +6,7 @@ import {
   createDiffPlugin,
   type DiffPlugin,
 } from '@singapore-editor/diff/editor'
-import { createTextDiff, joinRenderLines, type DiffGutterSide } from '@singapore-editor/diff'
+import { createTextDiff, type DiffGutterSide } from '@singapore-editor/diff'
 import githubDarkTheme from '@shikijs/themes/github-dark'
 import { afterEach, describe, expect, test } from 'vitest'
 
@@ -88,11 +88,10 @@ function mount(plugin: DiffPlugin): Editor {
   return editor
 }
 
-/** Pushes the plugin's rows and tokens the way the diff pane does; returns what the editor holds. */
-function paint(editor: Editor, plugin: DiffPlugin) {
-  const tokens = plugin.getTokens()
-  editor.setText(joinRenderLines(plugin.getRows()), { tokens })
-  return { buffer: editor.getTextSnapshot().materializeFullText(), tokens }
+function paint(editor: Editor, plugin: DiffPlugin, side: DiffGutterSide) {
+  const active = side === 'old' ? plugin.originalEditor! : editor
+  const pane = plugin.getPaneProjection(side === 'old' ? 'original' : 'modified')!
+  return { buffer: active.getTextSnapshot().materializeFullText(), tokens: pane.tokens }
 }
 
 /** For each `const` in the editor's text, the token painted over it, as the editor slices it. */
@@ -107,17 +106,10 @@ function constStarts(buffer: string) {
   return Array.from(buffer.matchAll(/const/g), ({ index }) => [index, 'const'])
 }
 
-function waitForSyntax(plugin: DiffPlugin): Promise<void> {
-  if (plugin.isSyntaxReady()) return Promise.resolve()
-
-  return new Promise((resolve) => {
-    const subscription = plugin.onDidChangeTokens(() => {
-      if (!plugin.isSyntaxReady()) return
-      subscription.dispose()
-      resolve()
-    })
-    cleanups.push(() => subscription.dispose())
-  })
+function waitForSyntax(plugin: DiffPlugin, side: DiffGutterSide) {
+  return expect
+    .poll(() => plugin.getPaneProjection(side === 'old' ? 'original' : 'modified')?.syntaxReady)
+    .toBe(true)
 }
 
 describe.each(Object.entries(DIFFS))('%s diff', (_name, texts) => {
@@ -128,32 +120,29 @@ describe.each(Object.entries(DIFFS))('%s diff', (_name, texts) => {
       const file = diffOf(texts)
       expect(await highlighting.prepareDiff(file, source)).toBe(true)
       const plugin = createDiffPlugin({
-        mode: 'document',
-        side,
+        mode: side === 'stacked' ? 'unified' : 'split',
+        source: { kind: 'patch', file },
         syntaxBackend: highlighting.documentBackend(source),
+        borrowPreparedSyntax: highlighting.borrowDiffSyntax(source),
       })
-      const shown = highlighting.showDiff(plugin, file, side, source)
-      cleanups.push(() => shown.dispose())
       const editor = mount(plugin)
-      await waitForSyntax(plugin)
+      await waitForSyntax(plugin, side)
 
-      const { buffer, tokens } = paint(editor, plugin)
+      const { buffer, tokens } = paint(editor, plugin, side)
       expect(paintedConsts(buffer, tokens)).toEqual(constStarts(buffer))
     })
 
     test.each(SIDES)('a %s pane parsed on display paints each const whole', async (side) => {
       const highlighting = service()
       const plugin = createDiffPlugin({
-        mode: 'document',
-        side,
+        mode: side === 'stacked' ? 'unified' : 'split',
+        source: { kind: 'patch', file: diffOf(texts) },
         syntaxBackend: highlighting.documentBackend(themeSource(selection)),
       })
-      plugin.setFile(diffOf(texts))
-      cleanups.push(() => plugin.setFile(null))
       const editor = mount(plugin)
-      await waitForSyntax(plugin)
+      await waitForSyntax(plugin, side)
 
-      const { buffer, tokens } = paint(editor, plugin)
+      const { buffer, tokens } = paint(editor, plugin, side)
       expect(paintedConsts(buffer, tokens)).toEqual(constStarts(buffer))
     })
   })

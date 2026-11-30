@@ -308,36 +308,19 @@ describe('diff projections', () => {
     expect(createStackedProjection(file!).rows.at(-1)?.type).not.toBe('hunk')
   })
 
-  it('does not render raw hunk headers if they appear in parsed line content', () => {
-    const projection = createStackedProjection({
-      path: 'note.patch',
-      oldPath: 'note.patch',
-      newPath: 'note.patch',
-      changeType: 'change',
-      oldLines: ['@@ -255,6 +261,20 @@'],
-      newLines: ['@@ -255,6 +261,20 @@'],
-      hunks: [
-        {
-          oldStart: 255,
-          oldLines: 1,
-          newStart: 261,
-          newLines: 1,
-          header: '@@ -255,6 +261,20 @@',
-          lines: [
-            {
-              type: 'context',
-              text: '@@ -255,6 +261,20 @@',
-              oldLineNumber: 255,
-              newLineNumber: 261,
-            },
-          ],
-        },
-      ],
-      isPartial: true,
-      languageId: null,
+  it('keeps hunk header syntax when it is real source text', () => {
+    const before = '@@ -255,6 +261,20 @@'
+    const after = '@@ -255,6 +261,21 @@'
+    const [patch] = parseGitPatch(
+      `--- a/note.patch\n+++ b/note.patch\n@@ -1 +1 @@\n-${before}\n+${after}\n`,
+    )
+    const snapshot = createTextDiff({
+      oldFile: { path: 'note.patch', text: before },
+      newFile: { path: 'note.patch', text: after },
     })
-
-    expect(projection.rows.some((row) => row.text.includes('@@ -255'))).toBe(false)
+    for (const file of [patch!, snapshot]) {
+      expect(createStackedProjection(file).rows.map((row) => row.text)).toEqual([before, after])
+    }
   })
 
   it('keeps large split diffs compact while preserving deep line numbers', () => {

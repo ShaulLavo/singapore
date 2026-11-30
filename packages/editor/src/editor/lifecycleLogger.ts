@@ -1,6 +1,7 @@
 import type {
   EditorLogError,
   EditorLogInput,
+  EditorPlugin,
   EditorPluginHost,
   EditorPluginHostEvents,
 } from '../plugins'
@@ -79,6 +80,14 @@ export class EditorLifecycleLogger {
       onPluginDisposeFailed: (name, error, durationMs) =>
         this.pluginFailure('editor.plugin.dispose_failed', name, error, durationMs),
     }
+  }
+
+  pluginsSet(plugins: readonly EditorPlugin[]): void {
+    this.log({
+      action: 'editor.plugins.set',
+      level: 'info',
+      plugins: plugins.map((plugin) => plugin.name ?? 'anonymous'),
+    })
   }
 
   documentEvent(counter: keyof EditorLifecycleSummary['document']): void {

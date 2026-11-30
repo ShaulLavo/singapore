@@ -13,7 +13,6 @@ import {
 import { createEditorFindPlugin } from '@singapore-editor/find'
 import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
 
-import '@singapore-editor/find/style.css'
 import { createInputLatencyProbe } from './inputLatency.ts'
 import { createInputConsumers, inputConsumersForFixture } from './inputConsumers.ts'
 import { readInputOutput } from './input-output.ts'

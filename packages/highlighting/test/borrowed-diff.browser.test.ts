@@ -3,9 +3,10 @@ import { Editor } from '@singapore-editor/dom'
 import {
   createDiffEditorOptions,
   createDiffPlugin,
+  type DiffOptions,
   type DiffPlugin,
 } from '@singapore-editor/diff/editor'
-import { createTextDiff, joinRenderLines, prepareDiffSyntax } from '@singapore-editor/diff'
+import { createTextDiff, prepareDiffSyntax } from '@singapore-editor/diff'
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
 
 const listeners = new Set<() => void>()
@@ -91,104 +92,109 @@ test.each([
       newFile: { path: `input.${plain}`, text: 'const after = <After />;', languageId },
     })
     const next = { ...first, path: `input.${react}` }
-    const plugin = createDiffPlugin({ mode: 'document', syntaxBackend: backend })
-    const reference = createDiffPlugin({ mode: 'document', syntaxBackend: backend })
-    mount(plugin)
-    mount(reference)
-    let shown: { dispose(): void } | undefined
     try {
       const standalone = await prepareDiffSyntax(next, { backend })
       expect(opened).toEqual([react, react])
-      reference.setFile(next, () => standalone)
-      expect(reference.isSyntaxReady()).toBe(true)
-      const expected = reference.getTokens()
-      reference.setFile(null)
+      const reference = createDiffPlugin({
+        source: { kind: 'patch', file: next },
+        syntaxBackend: backend,
+        borrowPreparedSyntax: () => standalone,
+      })
+      const referenceEditor = mount(reference)
+      expect(pane(reference).syntaxReady).toBe(true)
+      const expected = pane(reference).tokens
+      unmount(referenceEditor)
       opened.length = 0
 
       expect(await service.prepareDiff(first, theme)).toBe(true)
       expect(opened).toEqual([languageId, languageId])
       expect(service.canPrepareDiff({ ...first }, theme)).toBe(false)
       expect(service.canPrepareDiff(next, theme)).toBe(true)
-      shown = service.showDiff(plugin, next, 'stacked', theme)
-      await expect.poll(() => plugin.isSyntaxReady()).toBe(true)
+      const plugin = createDiffPlugin(options(service, next))
+      const editor = mount(plugin)
+      await expect.poll(() => pane(plugin).syntaxReady).toBe(true)
       expect(opened).toEqual([languageId, languageId, react, react])
-      expect(plugin.getTokens().length).toBeGreaterThan(0)
-      expect(plugin.getTokens()).toEqual(expected)
+      expect(pane(plugin).tokens.length).toBeGreaterThan(0)
+      expect(pane(plugin).tokens).toEqual(expected)
+      unmount(editor)
     } finally {
-      shown?.dispose()
-      plugin.setFile(null)
-      reference.setFile(null)
       await service.dispose()
     }
   },
 )
 
-test('known-good real worker prepared view paints synchronously and retains its owner', async () => {
-  const { service, sent } = workerBoundary()
-  const plugin = createDiffPlugin({
-    mode: 'document',
+function options(
+  service: ReturnType<typeof createHighlightingService>,
+  current = file(),
+): DiffOptions {
+  return {
+    source: { kind: 'patch', file: current },
     syntaxBackend: service.documentBackend(theme),
-  })
-  let shown: { dispose(): void } | undefined
+    borrowPreparedSyntax: service.borrowDiffSyntax(theme),
+  }
+}
+
+function pane(plugin: DiffPlugin) {
+  return plugin.getPaneProjection('modified')!
+}
+
+test('prepared worker syntax remains warm through split, unified and remount', async () => {
+  const { service, sent } = workerBoundary()
+  const settings = options(service)
+  const plugin = createDiffPlugin(settings)
   try {
     expect(await service.prepareDiff(file(), theme)).toBe(true)
     const requests = sent.filter((type) => type === 'highlightOpen').length
-    shown = service.showDiff(plugin, file(), 'stacked', theme)
     expect(service.inspect().diffs).toMatchObject({ viewed: 0, borrowed: 0, prepared: 2 })
     const editor = mount(plugin)
-    expect(plugin.isSyntaxReady()).toBe(true)
-    expect(plugin.getTokens().length).toBeGreaterThan(0)
-    editor.setText(joinRenderLines(plugin.getRows()), { tokens: plugin.getTokens() })
+    expect(pane(plugin).syntaxReady).toBe(true)
+    expect(pane(plugin).tokens.length).toBeGreaterThan(0)
     expect(editor.materializeFullText()).toBe('const before = 1;\nconst after = 2;')
     expect(service.inspect().diffs).toMatchObject({ viewed: 1, borrowed: 2 })
+
+    plugin.configure({ ...settings, mode: 'split' })
+    expect(plugin.originalEditor?.materializeFullText()).toBe('const before = 1;')
+    expect(plugin.getPaneProjection('original')?.tokens.length).toBeGreaterThan(0)
+    expect(pane(plugin).tokens.length).toBeGreaterThan(0)
+    expect(service.inspect().diffs).toMatchObject({ viewed: 2, borrowed: 2 })
+    plugin.configure(settings)
+    expect(service.inspect().diffs).toMatchObject({ viewed: 1, borrowed: 2 })
+
     unmount(editor)
     expect(service.inspect().diffs).toMatchObject({ viewed: 0, borrowed: 0, prepared: 2 })
     const remounted = mount(plugin)
-    expect(plugin.isSyntaxReady()).toBe(true)
-    expect(plugin.getTokens().length).toBeGreaterThan(0)
+    expect(pane(plugin).syntaxReady).toBe(true)
+    expect(pane(plugin).tokens.length).toBeGreaterThan(0)
     await service.awaitIdle()
     expect(sent.filter((type) => type === 'highlightOpen')).toHaveLength(requests)
     unmount(remounted)
-    shown.dispose()
-    plugin.setFile(null)
     expect(service.inspect().disposed).toBe(false)
   } finally {
-    shown?.dispose()
-    plugin.setFile(null)
     await service.dispose()
   }
 })
 
-test('bounded real worker two-view requests share active immutable sources', async () => {
+test('two mounted views share immutable worker sources', async () => {
   const { service, sent, recolor } = workerBoundary()
-  const backend = service.documentBackend(theme)
-  const first = createDiffPlugin({ mode: 'document', syntaxBackend: backend })
-  const second = createDiffPlugin({ mode: 'document', syntaxBackend: backend })
-  mount(first)
-  mount(second)
-  let a: { dispose(): void } | undefined
-  let b: { dispose(): void } | undefined
+  const settings = options(service)
+  const first = createDiffPlugin(settings)
+  const second = createDiffPlugin(settings)
   try {
     await service.prepareDiff(file(), theme)
-    a = service.showDiff(first, file(), 'stacked', theme)
-    b = service.showDiff(second, file(), 'stacked', theme)
-    await expect.poll(() => second.isSyntaxReady()).toBe(true)
+    const firstEditor = mount(first)
+    const secondEditor = mount(second)
+    await expect.poll(() => pane(second).syntaxReady).toBe(true)
     await service.awaitIdle()
     expect(sent.filter((type) => type === 'highlightOpen')).toHaveLength(2)
-    expect(second.getTokens()).toEqual(first.getTokens())
-    a.dispose()
-    first.setFile(null)
-    expect(second.getTokens().length).toBeGreaterThan(0)
+    expect(pane(second).tokens).toEqual(pane(first).tokens)
+    unmount(firstEditor)
+    expect(pane(second).tokens.length).toBeGreaterThan(0)
     expect(service.inspect().diffs).toMatchObject({ viewed: 1, borrowed: 2 })
-    expect(service.inspect().disposed).toBe(false)
     recolor('#0000ff')
-    await expect.poll(() => second.getTokens()[0]?.style.color?.toLowerCase()).toBe('#0000ff')
-    expect(first.getTokens()).toEqual([])
+    await expect.poll(() => pane(second).tokens[0]?.style.color?.toLowerCase()).toBe('#0000ff')
+    expect(first.getProjection()).toBeNull()
+    unmount(secondEditor)
   } finally {
-    a?.dispose()
-    b?.dispose()
-    first.setFile(null)
-    second.setFile(null)
     await service.dispose()
   }
 })

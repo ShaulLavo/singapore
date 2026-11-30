@@ -11,7 +11,6 @@ import {
   normalizeSuspiciousCharactersOptions,
   sameSuspiciousCharactersOptions,
 } from '@singapore-editor/core/internals'
-import type { Editor } from './Editor'
 import type { EditorKeymapOptions } from '../keymap/presets'
 import type { EditorSetSelectionOptions } from './view/selectionReveal'
 import type {
@@ -57,6 +56,29 @@ type EditorControlledInputName = EditorControlledOptionName | 'maxHeight' | 'scr
 
 type EditorControlledOptionValue = EditorControlledOptions[EditorControlledOptionName]
 
+export type EditorOptionTarget = {
+  setDetectIndentation(value: boolean): void
+  setEditability(value: EditorEditability): void
+  setFolding(value: boolean): void
+  setFontFamily(value: string | undefined): void
+  setFontSize(value: number | undefined): void
+  setGutterLeadingInset(value: number): void
+  setGutterScroll(value: EditorGutterScroll): void
+  setHeight(height: EditorSizing['height'], maxHeight?: number): void
+  setHiddenCharacters(value: HiddenCharactersMode): void
+  setKeymap(value: EditorKeymapOptions | undefined): void
+  setLineHeight(value: number | undefined): void
+  setRangeDecorations(value: readonly EditorRangeDecoration[]): void
+  setRowGap(value: number): void
+  setScrollPosition(value: EditorScrollPosition): void
+  setSelection(anchor: number, head?: number, options?: EditorSetSelectionOptions): void
+  setSuspiciousCharacters(value: EditorSuspiciousCharactersOptions): void
+  setTabMovesFocus(value: boolean): void
+  setTabSize(value: number | undefined): void
+  setTheme(value: EditorTheme | null | undefined): void
+  setWordWrap(value: boolean): boolean
+}
+
 type EditorOptionDefinition<K extends EditorControlledOptionName> = {
   readonly name: K
   // Read by nothing on the way to the editor: it stands next to the validator that has to
@@ -79,7 +101,7 @@ type EditorOptionDefinition<K extends EditorControlledOptionName> = {
    * Reports whether the value reached the editor, which is the only thing the change tracker can
    * safely remember: a value it turned away left the editor on whatever it had before.
    */
-  applyTo(editor: Editor, value: EditorControlledOptions[K]): boolean
+  applyTo(editor: EditorOptionTarget, value: EditorControlledOptions[K]): boolean
 }
 
 export type EditorOptionDescriptor<
@@ -92,7 +114,7 @@ export type EditorOptionDescriptor<
 }
 
 export type EditorOptionSync = {
-  apply(editor: Editor | null, descriptor: EditorOptionDescriptor, input: unknown): void
+  apply(editor: EditorOptionTarget | null, descriptor: EditorOptionDescriptor, input: unknown): void
   reset(): void
 }
 
@@ -221,8 +243,6 @@ export const EDITOR_OPTION_DESCRIPTORS: readonly EditorOptionDescriptor[] = [
     validate: (input) => (input === undefined ? undefined : normalizeRowHeight(input as number)),
     equals: Object.is,
     applyTo: (editor, lineHeight) => {
-      if (lineHeight === undefined) return false
-
       editor.setLineHeight(lineHeight)
       return true
     },

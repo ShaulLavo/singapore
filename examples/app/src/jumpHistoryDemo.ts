@@ -2,7 +2,6 @@ import { Editor } from '@singapore-editor/dom'
 import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import { createEditorFindPlugin } from '@singapore-editor/find'
 
-import '@singapore-editor/find/style.css'
 import './jumpHistoryDemo.css'
 
 const buffer = createEditorTextBuffer(

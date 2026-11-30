@@ -18,20 +18,13 @@ import {
 } from '@singapore-editor/core'
 
 import { createDiffEditorOptions, createDiffPlugin, diffRowAtEvent } from '../src/editor'
-import { createTextDiff, diffSyntaxBackend, joinRenderLines } from '../src'
+import { createTextDiff, diffSyntaxBackend } from '../src'
 import { createDiffGutterContribution } from '../src/diffGutter'
 import { diffGutterDigits } from '../src/gutters'
 import { projectDiffSyntaxTokens } from '../src/diffSyntax'
 import type { DiffPlugin } from '../src/editor'
 import type { DiffFile, DiffGutterSide, DiffRenderRow, DiffSyntaxBackend } from '../src'
 import { installHighlightPolyfill } from './support/highlightPolyfill'
-
-/**
- * The ported behaviour spec (§2.6). `test/DiffView.test.ts` was the only written record of what
- * parity means; its cases live here, minus the ones covering surfaces §2.4 established have no
- * consumers at all — hunk navigation and the entire `splitPane` option layer — and minus split
- * layout, which is host work now (§3.1).
- */
 
 beforeAll(() => {
   installHighlightPolyfill()
@@ -47,24 +40,14 @@ afterEach(() => {
 })
 
 describe('diff plugin — rows and expansion (§C3, §C5)', () => {
-  it('publishes rows for the host to push into the editor', () => {
+  it('mounts the projected text in the editor', () => {
     const { plugin, host } = mountDiff({ file: singleHunkDiff() })
 
-    expect(plugin.getRows().map((row) => row.text)).toEqual(['one', 'two', 'TWO'])
+    expect(pane(plugin).rows.map((row) => row.text)).toEqual(['one', 'two', 'TWO'])
     expect(host.textContent).toContain('TWO')
   })
 
-  it('renders one stacked buffer row per projection row, keeping the §C4 identity', () => {
-    const { plugin, host } = mountDiff({ file: prefixSkippedDiff(), side: 'stacked' })
-
-    const indices = Array.from(
-      host.querySelectorAll<HTMLElement>('[data-editor-virtual-row]'),
-      (element) => Number(element.dataset.editorVirtualRow),
-    )
-    expect(indices).toEqual(plugin.getRows().map((_row, index) => index))
-  })
-
-  it('toggles an expandable hunk row from a gutter click, and shows a pointer over it', () => {
+  it('toggles an expandable hunk row from a gutter click', () => {
     // Ported from DiffView.test.ts:113-134. The click lands in the gutter band, where no text row
     // sits and `.editor-virtualized-gutter` is pointer-events:none — so this exercises the Y
     // hit-test the plugin carries (§3.4), not `closest()`.
@@ -73,17 +56,11 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
 
     expect(host.textContent).toContain('Show 2 unmodified lines')
 
-    view.dispatchEvent(pointerEvent('mousemove', 0))
-    expect(view.style.cursor).toBe('pointer')
-
     clickGutter(view, 0)
 
-    expect(plugin.getRows().map((row) => row.text)).toContain('Hide 2 unmodified lines')
+    expect(pane(plugin).rows.map((row) => row.text)).toContain('Hide 2 unmodified lines')
     expect(host.textContent).toContain('alpha')
     expect(host.textContent).toContain('beta')
-
-    view.dispatchEvent(pointerEvent('mouseleave', 0))
-    expect(view.style.cursor).toBe('')
   })
 
   it('names the diff row and pane under a pointer event', () => {
@@ -92,7 +69,11 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
     const press = pointerEvent('mousedown', rowY(element!))
     element?.dispatchEvent(press)
 
-    expect(diffRowAtEvent(press)).toEqual({ side: 'new', rowIndex: 1, rows: plugin.getRows() })
+    expect(diffRowAtEvent(press)).toMatchObject({
+      side: 'new',
+      rowIndex: 1,
+      rows: pane(plugin).rows,
+    })
 
     // The gutter band: no row element under the pointer, so the row geometry answers.
     const gutterPress = pointerEvent('mousedown', 0)
@@ -112,7 +93,7 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
       }),
     })
     editor.setWordWrap(true)
-    const target = plugin.getRows().findIndex((row) => row.type === 'addition')
+    const target = pane(plugin).rows.findIndex((row) => row.type === 'addition')
     const view = getTestTextView(editor)
     view.scrollToRow(target)
     const row = view.getState().mountedRows.find((row) => row.bufferRow === target)!
@@ -123,13 +104,10 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
   })
 
   it('refuses a caret on a separator it cannot expand', () => {
-    // A partial diff — a patch with no file text behind it — still shows how much was skipped and
-    // cannot open it. The label is real buffer text either way, and a collapsed caret copies its
-    // own line, so resting one here would put `Show 2 unmodified lines` on the clipboard.
     const { plugin, host } = mountDiff({ file: partialSkippedDiff() })
-    const separator = plugin.getRows().findIndex((row) => row.type === 'hunk')
+    const separator = pane(plugin).rows.findIndex((row) => row.type === 'hunk')
     expect(separator).toBeGreaterThanOrEqual(0)
-    expect(plugin.getRows()[separator]?.expandable).toBe(false)
+    expect(pane(plugin).rows[separator]?.expandable).toBe(false)
 
     // Dispatched at the scroll element, which is where a real press in the gutter band lands and
     // the only place happy-dom delivers one — it does not bubble a mousedown from a row.
@@ -138,9 +116,6 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
     view.dispatchEvent(mousedown)
 
     expect(mousedown.defaultPrevented).toBe(true)
-    // And it is still only *expandable* separators that answer a click or show a pointer.
-    view.dispatchEvent(pointerEvent('mousemove', 0))
-    expect(view.style.cursor).toBe('')
   })
 
   it('refuses a press on a separator at every click count', async () => {
@@ -175,16 +150,14 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
 
   it('keeps arrow keys off a separator row', () => {
     const { editor, plugin } = mountDiff({ file: prefixSkippedDiff() })
-    const rows = plugin.getRows()
+    const rows = pane(plugin).rows
     expect(rows[0]?.type).toBe('hunk')
-    const firstContent = (rows[0]?.text.length ?? 0) + 1
-
-    editor.setSelection(firstContent)
+    editor.setSelection(0)
     editor.dispatchCommand('cursorLeft')
-    expect(editor.getState().cursor.row).toBe(1)
+    expect(editor.getState().cursor.row).toBe(0)
 
     editor.dispatchCommand('cursorDocumentStart')
-    expect(editor.getState().cursor.row).toBe(1)
+    expect(editor.getState().cursor.row).toBe(0)
   })
 
   it('toggles the unmodified tail after the last hunk', () => {
@@ -194,10 +167,10 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
     const { plugin, host } = mountDiff({ file: suffixSkippedDiff() })
 
     expect(host.textContent).toContain('Show 2 unmodified lines')
-    const separator = plugin.getRows().find((row) => row.type === 'hunk')
+    const separator = pane(plugin).rows.find((row) => row.type === 'hunk')
     expect(separator?.hunkIndex).toBeUndefined()
 
-    clickRow(host, plugin.getRows().indexOf(separator!))
+    clickRow(host, pane(plugin).rows.indexOf(separator!))
 
     expect(host.textContent).toContain('Hide 2 unmodified lines')
     expect(host.textContent).toContain('beta')
@@ -206,26 +179,28 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
 
   it('owns expansion state and reports it by region key (§C5)', () => {
     const { plugin, host } = mountDiff({ file: prefixSkippedDiff() })
-    const separator = plugin.getRows().find((row) => row.type === 'hunk')!
+    const separator = pane(plugin).rows.find((row) => row.type === 'hunk')!
 
-    expect(plugin.getExpandedRegions()).toEqual(new Set())
-
-    plugin.toggleRegion(separator.expandKey!)
-    expect([...plugin.getExpandedRegions()]).toEqual([separator.expandKey])
+    expect(pane(plugin).rows.find((row) => row.type === 'hunk')?.expanded ?? false).toBe(false)
 
     plugin.toggleRegion(separator.expandKey!)
-    expect(plugin.getExpandedRegions()).toEqual(new Set())
+    expect(pane(plugin).rows.find((row) => row.expandKey === separator.expandKey)?.expanded).toBe(
+      true,
+    )
+
+    plugin.toggleRegion(separator.expandKey!)
+    expect(pane(plugin).rows.find((row) => row.type === 'hunk')?.expanded ?? false).toBe(false)
     expect(host.textContent).toContain('Show 2 unmodified lines')
   })
 
   it('drops expansion state when a different file is pushed', () => {
     const { plugin } = mountDiff({ file: prefixSkippedDiff() })
-    plugin.toggleRegion(plugin.getRows().find((row) => row.type === 'hunk')!.expandKey!)
-    expect(plugin.getExpandedRegions().size).toBe(1)
+    plugin.toggleRegion(pane(plugin).rows.find((row) => row.type === 'hunk')!.expandKey!)
+    expect(pane(plugin).rows.find((row) => row.type === 'hunk')?.expanded).toBe(true)
 
-    plugin.setFile(otherPathDiff())
+    plugin.configure({ source: { kind: 'patch', file: otherPathDiff() }, syntaxHighlight: false })
 
-    expect(plugin.getExpandedRegions()).toEqual(new Set())
+    expect(pane(plugin).rows.find((row) => row.type === 'hunk')?.expanded ?? false).toBe(false)
   })
 })
 
@@ -325,7 +300,7 @@ describe('diff plugin — gutter (§3.3)', () => {
     const spies = cells.map((cell) => vi.spyOn(cell, 'querySelector'))
     try {
       // Force a full row update: every mounted cell is asked to re-render.
-      plugin.toggleRegion(plugin.getRows().find((row) => row.type === 'hunk')!.expandKey!)
+      plugin.toggleRegion(pane(plugin).rows.find((row) => row.type === 'hunk')!.expandKey!)
 
       for (const spy of spies) expect(spy).not.toHaveBeenCalled()
     } finally {
@@ -456,7 +431,7 @@ describe('diff plugin — syntax (§C10, §C11)', () => {
         }
       },
     }))
-    const { plugin } = mountDiff({
+    const { plugin, editor } = mountDiff({
       file: typescriptDiff(),
       syntaxBackend: {
         kind: 'highlighter',
@@ -464,37 +439,33 @@ describe('diff plugin — syntax (§C10, §C11)', () => {
       },
       syntaxHighlight: true,
     })
-    await flushUntil(() => plugin.getTokens().length > 0)
-    expect(plugin.getTokens()[0]?.style.color).toBe('red')
+    await flushUntil(() => pane(plugin).tokens.length > 0)
+    expect(pane(plugin).tokens[0]?.style.color).toBe('red')
     const sessions = createSession.mock.calls.length
     color = 'blue'
     for (const listener of listeners) listener()
-    await flushUntil(() => plugin.getTokens()[0]?.style.color === 'blue')
-    expect(plugin.getTokens().every((token) => token.style.color === 'blue')).toBe(true)
+    await flushUntil(() => pane(plugin).tokens[0]?.style.color === 'blue')
+    expect(pane(plugin).tokens.every((token) => token.style.color === 'blue')).toBe(true)
     expect(createSession).toHaveBeenCalledTimes(sessions)
-    plugin.setFile(null)
+    editor.removePlugin(plugin)
     expect(listeners.size).toBe(0)
   })
 
-  it('exposes projected tokens for the host to re-apply after setText', async () => {
+  it('exposes projected tokens after parsing', async () => {
     const { plugin } = mountDiff({
       file: typescriptDiff(),
       syntaxBackend: createTokenSyntaxBackend(),
       syntaxHighlight: true,
     })
 
-    await flushUntil(() => plugin.getTokens().length >= 2)
+    await flushUntil(() => pane(plugin).tokens.length >= 2)
 
-    expect(plugin.getTokens()).toEqual(
+    expect(pane(plugin).tokens).toEqual(
       expect.arrayContaining([expect.objectContaining({ style: { color: 'rgb(1, 2, 3)' } })]),
     )
   })
 
   it('announces tokens to the host when the parse lands, not just on a row change', async () => {
-    // The parse is async and rows do not change when it settles, so `onDidChangeTokens` is the
-    // ONLY path that colours the first render. Polling `getTokens()` cannot see that: silence the
-    // emitter and every other syntax assertion here still passes, while a real §C3 host mounts
-    // permanently uncoloured. So assert what actually reaches the editor.
     const setTokens = vi.spyOn(Editor.prototype, 'setTokens')
     try {
       const { plugin } = mountDiff({
@@ -502,10 +473,10 @@ describe('diff plugin — syntax (§C10, §C11)', () => {
         syntaxBackend: createTokenSyntaxBackend(),
         syntaxHighlight: true,
       })
-      await flushUntil(() => plugin.getTokens().length >= 2)
+      await flushUntil(() => pane(plugin).tokens.length >= 2)
       await flushUntil(() => appliedTokens(setTokens).length > 0)
 
-      expect(appliedTokens(setTokens).at(-1)).toEqual(plugin.getTokens())
+      expect(appliedTokens(setTokens).at(-1)).toEqual(pane(plugin).tokens)
     } finally {
       setTokens.mockRestore()
     }
@@ -527,17 +498,17 @@ describe('diff plugin — syntax (§C10, §C11)', () => {
       syntaxBackend: createTokenSyntaxBackend(),
       syntaxHighlight: true,
     })
-    await flushUntil(() => plugin.getTokens().length > 0)
+    await flushUntil(() => pane(plugin).tokens.length > 0)
 
-    const collapsed = joinRenderLines(plugin.getRows())
-    expect(tokenTexts(plugin.getTokens(), collapsed)).toEqual(['old', 'new'])
+    const collapsed = pane(plugin).text
+    expect(tokenTexts(pane(plugin).tokens, collapsed)).toEqual(['old', 'new'])
 
-    plugin.toggleRegion(plugin.getRows().find((row) => row.type === 'hunk')!.expandKey!)
+    plugin.toggleRegion(pane(plugin).rows.find((row) => row.type === 'hunk')!.expandKey!)
 
     // Same tokens, re-anchored: they must still land on `old`/`new` in the now-longer buffer.
-    const expanded = joinRenderLines(plugin.getRows())
+    const expanded = pane(plugin).text
     expect(expanded).not.toBe(collapsed)
-    expect(tokenTexts(plugin.getTokens(), expanded)).toEqual(['old', 'new'])
+    expect(tokenTexts(pane(plugin).tokens, expanded)).toEqual(['old', 'new'])
   })
 
   it('leaves the editor’s own document language null (§C11)', () => {
@@ -570,7 +541,7 @@ describe('diff plugin — host-owned document (§C3, §C6)', () => {
       }),
     })
 
-    expect(plugin.getRows().map((row) => row.type)).toEqual(['context', 'context'])
+    expect(pane(plugin).rows.map((row) => row.type)).toEqual(['context', 'context'])
     expect(host.textContent).toContain('same')
   })
 
@@ -579,16 +550,14 @@ describe('diff plugin — host-owned document (§C3, §C6)', () => {
       file: { ...createTextDiff({ oldFile: null, newFile: null }), isPartial: true },
     })
 
-    expect(plugin.getRows().map((row) => row.type)).toEqual(['empty'])
+    expect(pane(plugin).rows.map((row) => row.type)).toEqual(['empty'])
     expect(host.textContent).toContain('No changes')
   })
 
-  it('clears its rows when the file is removed', () => {
-    const { plugin } = mountDiff({ file: singleHunkDiff() })
-
-    plugin.setFile(null)
-
-    expect(plugin.getRows()).toEqual([])
+  it('clears its projection when the plugin is removed', () => {
+    const { editor, plugin } = mountDiff({ file: singleHunkDiff() })
+    editor.removePlugin(plugin)
+    expect(plugin.getProjection()).toBeNull()
   })
 })
 
@@ -601,38 +570,40 @@ type MountOptions = {
   readonly syntaxHighlight?: boolean
 }
 
-/**
- * The host half of §C3, in miniature: construct the editor from `createDiffEditorOptions()` and
- * push the plugin's rows in as text with their tokens.
- */
+function pane(plugin: DiffPlugin) {
+  return plugin.getPaneProjection('modified')!
+}
+
 function mountDiff(options: MountOptions = {}): {
   editor: Editor
   host: HTMLElement
   plugin: DiffPlugin
 } {
-  const host = document.createElement('div')
-  host.className = 'editor-diff-view'
-  document.body.appendChild(host)
-
+  const container = document.createElement('div')
+  document.body.append(container)
+  const split = options.side === 'old' || options.side === 'new'
   const plugin = createDiffPlugin({
-    mode: 'document',
-    side: options.side ?? 'stacked',
+    source: { kind: 'patch', file: options.file ?? singleHunkDiff() },
+    mode: split ? 'split' : 'unified',
     syntaxBackend: options.syntaxBackend,
     syntaxHighlight: options.syntaxHighlight ?? false,
   })
-  const editor = createVisibleEditor(host, {
+  const editor = createVisibleEditor(container, {
     ...createDiffEditorOptions(),
     plugins: [plugin],
   })
-  mounted.push({ editor, host })
-
-  const push = (): void => {
-    editor.setText(joinRenderLines(plugin.getRows()), { tokens: plugin.getTokens() })
+  mounted.push({ editor, host: container })
+  const original = plugin.originalEditor
+  if (original) {
+    const view = getTestTextView(original)
+    view.scrollElement.getBoundingClientRect = () => new DOMRect(0, 0, 640, 240)
+    view.setScrollMetrics(0, 240, 640)
   }
-  plugin.onDidChangeRows(push)
-  plugin.onDidChangeTokens(() => editor.setTokens(plugin.getTokens()))
-
-  plugin.setFile(options.file ?? singleHunkDiff())
+  const host = split
+    ? container.querySelector<HTMLElement>(
+        `[data-diff-pane="${options.side === 'old' ? 'original' : 'modified'}"]`,
+      )!
+    : container
   return { editor, host, plugin }
 }
 

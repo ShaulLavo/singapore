@@ -36,7 +36,12 @@ If you specifically need Shiki or TextMate grammars instead of Tree-sitter, use 
 
 ## Diffs and prepared documents
 
-`service.documentBackend(theme)` returns the syntax backend for that theme. Pass it to `createDiffPlugin()` from `@singapore-editor/diff/editor`. `prepareDiff(file, theme)` parses the source files ahead of display. `showDiff(view, file, side, theme)` configures a borrow. An active pane acquires the readers and releases them when it changes files or unmounts. Dispose the handle from `showDiff()` to end the binding explicitly.
+`service.documentBackend(theme)` returns the backend for that theme. Pass it as
+`syntaxBackend` to `createDiffPlugin()` from `@singapore-editor/diff/editor`.
+Use `prepareDiff(file, theme)` to parse full sources ahead of display. To share the
+prepared sources with the editor, pass `service.borrowDiffSyntax(theme)` as
+`borrowPreparedSyntax`. The pane releases its readers on a file change,
+orientation change, or unmount.
 
 ## Snippets
 

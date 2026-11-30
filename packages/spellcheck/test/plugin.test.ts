@@ -184,7 +184,7 @@ describe('spellcheck plugin', () => {
     const checker = new FakeChecker(['befor'])
     const { editor, feature, painted } = mount(checker, 'say befor today')
     editor.setText('say befor today', { languageId: 'markdown' })
-    editor['setSyntaxCaptures']([])
+    editor['inline'].setSyntaxCaptures([])
     await checker.answerAll()
     expect(feature.issueAt(5)?.word).toBe('befor')
 
@@ -193,9 +193,11 @@ describe('spellcheck plugin', () => {
       { from: 9, to: 9, text: '`' },
     ])
     editor.setSelection(0)
-    editor['setSyntaxCaptures']([])
+    editor['inline'].setSyntaxCaptures([])
     expect(feature.issueAt(6)?.word).toBe('befor')
-    editor['setSyntaxCaptures']([{ startIndex: 4, endIndex: 11, captureName: 'text.literal' }])
+    editor['inline'].setSyntaxCaptures([
+      { startIndex: 4, endIndex: 11, captureName: 'text.literal' },
+    ])
     expect(painted.ranges).toEqual([])
     expect(feature.issueAt(6)).toBeNull()
   })

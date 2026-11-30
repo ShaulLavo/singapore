@@ -1,8 +1,4 @@
-import {
-  createTextDiff,
-  type BorrowPreparedDiffSyntax,
-  type PreparedDiffSyntaxInput,
-} from '@singapore-editor/diff'
+import { createTextDiff } from '@singapore-editor/diff'
 import { expect, test } from 'vitest'
 
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
@@ -13,17 +9,6 @@ const file = () =>
     newFile: { path: 'd.ts', languageId: 'typescript', text: 'const d = 2\n' },
   })
 
-function recordingView() {
-  const shown: PreparedDiffSyntaxInput[] = []
-  return {
-    shown,
-    view: {
-      setFile: (_file: unknown, borrow?: BorrowPreparedDiffSyntax) =>
-        void shown.push(borrow?.(new AbortController().signal) ?? []),
-    },
-  }
-}
-
 for (const cached of [true, false]) {
   test(`a disposed service admits no diff or backend for a ${cached ? 'cached' : 'new'} theme source`, async () => {
     const service = createHighlightingService()
@@ -31,17 +16,15 @@ for (const cached of [true, false]) {
     if (cached) expect(service.canPrepareDiff(file(), palette)).toBe(true)
     await service.dispose()
 
-    const { shown, view } = recordingView()
     for (const admit of [
       () => service.canPrepareDiff(file(), palette),
       () => service.documentBackend(palette),
       () => service.syntaxProvider(),
-      () => service.showDiff(view, file(), 'stacked', palette),
+      () => service.borrowDiffSyntax(palette),
     ]) {
       expect(admit).toThrow(expect.objectContaining({ code: 'disposed' }))
     }
     await expect(service.prepareDiff(file(), palette)).rejects.toMatchObject({ code: 'disposed' })
-    expect(shown).toEqual([])
     expect(service.inspect()).toMatchObject({
       disposed: true,
       pendingHighlights: 0,

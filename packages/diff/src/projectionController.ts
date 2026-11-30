@@ -5,7 +5,7 @@ import {
   type SplitDiffProjection,
   type StackedDiffProjection,
 } from './projection'
-import type { DiffRegionStore } from './regions'
+import { notifyRegionListeners, type DiffRegionStore } from './regions'
 import type { DiffFile } from './types'
 
 export type DiffProjectionController = EditorDisposable & {
@@ -25,16 +25,28 @@ export function createDiffProjectionController(
   let split: SplitDiffProjection | undefined
   let stacked: StackedDiffProjection | undefined
   let expandedRegions = regions.getExpandedRegions()
-  const subscription = regions.onDidChange(() => {
-    expandedRegions = regions.getExpandedRegions()
+  const refreshRegions = (changed = false): void => {
+    if (disposed) return
+    const latest = regions.getExpandedRegions()
+    if (!changed && sameRegions(latest, expandedRegions)) return
+    expandedRegions = latest
     split = undefined
     stacked = undefined
-    for (const listener of listeners) listener()
+  }
+  const subscription = regions.onDidChange(() => {
+    refreshRegions(true)
+    notifyRegionListeners(listeners)
   })
 
   return {
-    getSplitProjection: () => (split ??= createSplitProjection(file, { expandedRegions })),
-    getStackedProjection: () => (stacked ??= createStackedProjection(file, { expandedRegions })),
+    getSplitProjection() {
+      refreshRegions()
+      return (split ??= createSplitProjection(file, { expandedRegions }))
+    },
+    getStackedProjection() {
+      refreshRegions()
+      return (stacked ??= createStackedProjection(file, { expandedRegions }))
+    },
     onDidChange(listener) {
       if (disposed) return { dispose() {} }
       listeners.add(listener)
@@ -42,10 +54,21 @@ export function createDiffProjectionController(
     },
     dispose() {
       if (disposed) return
-      disposed = true
-      subscription.dispose()
-      listeners.clear()
-      expandedRegions = new Set(expandedRegions)
+      try {
+        refreshRegions()
+      } finally {
+        disposed = true
+        listeners.clear()
+        expandedRegions = new Set(expandedRegions)
+        subscription.dispose()
+      }
     },
   }
+}
+
+function sameRegions(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  if (left === right) return true
+  if (left.size !== right.size) return false
+  for (const key of left) if (!right.has(key)) return false
+  return true
 }

@@ -16,4 +16,4 @@ export { highlightingGrammar, HIGHLIGHTING_DOCUMENT_LANGUAGES } from './language
 export type { HighlightTheme } from './theme'
 export { highlightLines } from './lines'
 export type { HighlightSegment } from './lines'
-export type { DiffSyntaxSnapshot, HighlightingDiffView } from './diffs'
+export type { DiffSyntaxSnapshot } from './diffs'

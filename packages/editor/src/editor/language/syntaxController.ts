@@ -1,130 +1,69 @@
 import {
-  type PortableAbortSignal,
   type DocumentSessionChange,
-  type DocumentTextSnapshot,
-  type EditorHighlightResult,
-  type EditorHighlighterSession,
-  createEmptySyntaxResult,
   isTerminalIncompleteSyntaxResult,
   type BracketInfo,
-  type EditorSyntaxCapture,
   type EditorSyntaxInjection,
   type EditorSyntaxRange,
   type EditorSyntaxResult,
   type EditorSyntaxSession,
   type EditorSyntaxLanguageId,
-  type FoldRange,
   type EditorTheme,
-  editorThemesEqual,
-  EditorTokenStore,
-  toEditorTokenStore,
+  type EditorTokenStore,
   EditorWorkScheduler,
 } from '@singapore-editor/core'
 import {
-  readRetainedHighlighterResult,
-  retainedSyntaxCanWarm,
-  setRetainedSyntaxDisplayDemand,
-  type EditorRetainedSyntaxSession,
-  type EditorRetainedHighlighterSession,
   type EditorAnalysisDisplayDemand,
   syntaxResultCoversRange,
   nextWorkSchedulerScopeId,
-  appendCachedSyntaxRange,
-  compactSyntaxRangeTokens,
-  firstUncoveredSyntaxRange,
   intersectSyntaxRanges,
-  mergeSyntaxRanges,
-  mergeTokensOnStrips,
-  projectRangesThroughEdits,
   sameSyntaxRange,
-  sameSyntaxRanges,
-  subtractSyntaxRange,
-  subtractSyntaxRanges,
   syntaxRangeCoverage,
-  syntaxRangeListsIntersect,
-  syntaxRangesIntersect,
   nowMs,
   editorPerformanceDiagnosticsEnabled,
   recordEditorPerformanceDiagnostic,
-  traceEditorPerformanceTask,
 } from '@singapore-editor/core/internals'
-import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
-
-import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
-import type { EditorInitialHighlightStatus, EditorLogInput, EditorPluginHost } from '../../plugins'
-
-import type { EditorSyntaxStatus } from '../types'
+import type { EditorLogInput } from '../../plugins'
+import type {
+  EditorSyntaxStatus,
+  SyntaxHostOptions,
+  EditorPreparedDocumentBorrowOptions,
+  EditorSyntaxDocumentStartOptions,
+  EditorSyntaxRefreshOptions,
+  PreparedSyntax,
+  RequestGuard,
+  EditorSyntaxLoadResult,
+} from './syntaxControllerTypes'
 import {
   EditorSyntaxPublication,
-  type CopyTokenOwner,
+  type EditorInitialHighlightStatus,
   type InitialHighlightReplacement,
   type SettledHighlightStatus,
-  type SyntaxDocumentContext,
   type SyntaxPublication,
-  type SyntaxPublicationOptions,
 } from './syntaxPublication'
-import { LatestAsyncRequest, SingleFlightAsyncRequest } from '../latestAsyncRequest'
-
-import {
-  composeViewportScope,
-  entriesNeedAuthoritativeRecordsQuery,
-  nextUncachedSyntaxWarmRange,
-  promoteSyntaxRangeEntries,
-  type CachedSyntaxRangeEntry,
-} from './syntaxRangeCache'
 import type {
   EditorPreparedDocumentMatch,
-  EditorPreparedDocumentPayload,
-  EditorPreparedHighlighterBorrow,
   EditorPreparedStructuralConfiguration,
   EditorPreparedStructuralBorrow,
-  EditorPreparedTagValue,
-  EditorPreparedTabSizePolicy,
 } from '../preparedDocument'
+import { SyntaxViewport } from './syntaxViewport'
+import { SyntaxRequests } from './syntaxRequests'
+import { SyntaxRevision } from './syntaxRevision'
+import { SyntaxHighlighter } from './syntaxHighlighter'
+import {
+  type EditorSyntaxDebugPayload,
+  warnEditorSyntax,
+  syntaxLogError,
+  syntaxDebugError,
+  syntaxErrorMessage,
+} from './syntaxDiagnostics'
 
-export type EditorSyntaxDocumentStartOptions = SyntaxDocumentContext & {
-  readonly documentId: string
-  readonly languageId: EditorSyntaxLanguageId | null
-  readonly snapshot: PieceTableSnapshot
-  readonly textSnapshot: DocumentTextSnapshot
-}
+export type {
+  EditorPreparedDocumentBorrowOptions,
+  EditorSyntaxDocumentStartOptions,
+  EditorSyntaxRefreshOptions,
+} from './syntaxControllerTypes'
 
-export type EditorPreparedDocumentBorrowOptions = {
-  readonly configuredTabSize: number
-  readonly tabSizePolicy: EditorPreparedTabSizePolicy
-  readonly documentConfigurationTag: readonly EditorPreparedTagValue[]
-  readonly highlighterConfigurationTag: readonly EditorPreparedTagValue[]
-  readonly structuralConfigurationTag: readonly EditorPreparedTagValue[]
-}
-
-type PreparedSyntax = Pick<EditorPreparedDocumentPayload, 'structural' | 'highlighter'>
-
-export type EditorSyntaxControllerOptions = SyntaxPublicationOptions & {
-  readonly pluginHost: Pick<
-    EditorPluginHost,
-    'getHighlighterProvider' | 'getSyntaxProvider' | 'hasSyntaxProviders' | 'loadHighlighterTheme'
-  >
-  readonly workScheduler?: EditorWorkScheduler
-  readonly publication?: SyntaxPublication
-  getFilename?(): string | undefined
-  getCurrentSessionDocumentId(): string
-  getLanguageId(): EditorSyntaxLanguageId | null
-  getVisibleSyntaxRange(): EditorSyntaxRange | null
-  /** Just the rows on screen, without the text kept ready around them for scrolling. */
-  getMountedSyntaxRange?(): EditorSyntaxRange | null
-  clearSyntaxFolds(): void
-  setSyntaxFolds(folds: readonly FoldRange[]): void
-  notifyChange(change: DocumentSessionChange | null): void
-  setSyntaxCaptures?(
-    captures: readonly EditorSyntaxCapture[],
-    records?: EditorSyntaxResult['records'],
-  ): void
-  /**
-   * Whether anything downstream reads raw captures. Captures cost payload on every parse, so a
-   * session asks for them only while an inline replacement provider is registered to consume them.
-   */
-  needsSyntaxCaptures?(): boolean
-  notifyThemeChanged(): void
+export type EditorSyntaxControllerOptions = Omit<SyntaxHostOptions, 'log'> & {
   log?(event: EditorLogInput): void
 }
 
@@ -135,12 +74,6 @@ export type EditorSyntaxControllerFactory = (
 export type SyntaxControllerInstaller = {
   isInstalled(): boolean
   install(create: EditorSyntaxControllerFactory, isActive: () => boolean): boolean
-}
-
-export type EditorSyntaxRefreshOptions = {
-  readonly delayMs?: number
-  readonly range?: EditorSyntaxRange | null
-  readonly replacePending?: boolean
 }
 
 export type EditorFallbackFoldReason =
@@ -160,226 +93,16 @@ export function fallbackFoldReason(options: {
   return null
 }
 
-type DocumentParseState =
-  | { readonly kind: 'plain' }
-  | { readonly kind: 'loading'; readonly contentVersion: number; readonly parseGeneration: number }
-  | {
-      readonly kind: 'parsed'
-      readonly contentVersion: number
-      readonly parseGeneration: number
-      readonly parseId: number | null
-      readonly mode: 'full' | 'range'
-      readonly parseKind: 'full' | 'partial'
-      readonly fullResult: EditorSyntaxResult | null
-    }
-  | { readonly kind: 'error'; readonly contentVersion: number; readonly parseGeneration: number }
-
-type PublishedViewportScope =
-  | { readonly kind: 'full'; readonly degraded: boolean }
-  | {
-      readonly kind: 'range'
-      readonly range: EditorSyntaxRange
-      readonly degraded: boolean
-      readonly unavailable: boolean
-    }
-
-type RangeAdmission = {
-  readonly admitted: boolean
-  readonly entry: CachedSyntaxRangeEntry | null
-  readonly copyStoreChanged: boolean
-  readonly primaryCopyContributor: CachedSyntaxRangeEntry | null
-}
-
-type CarriedRangeCache = {
-  readonly parseId: number | null
-  readonly entries: readonly CachedSyntaxRangeEntry[]
-}
-
-type RequestGuard = {
-  readonly documentVersion: number
-  readonly contentVersion: number
-  readonly configurationGeneration: number
-  readonly parseGeneration: number
-}
-
-type EditorSyntaxLoadSource = 'full' | 'visible' | 'prefetch' | 'warm'
-
-type EditorSyntaxLoadResult = {
-  readonly contentVersion: number
-  readonly parseGeneration: number
-  readonly parseId?: number | null
-  readonly baseResult?: EditorSyntaxResult
-  readonly range: EditorSyntaxRange | null
-  readonly result: EditorSyntaxResult
-  readonly source: EditorSyntaxLoadSource
-  readonly skipApply?: boolean
-  readonly suppressWarm?: boolean
-  readonly updatesDocument?: boolean
-  /** The rows on screen, asked for ahead of the visible range that is already on its way. */
-  readonly firstRows?: boolean
-  readonly promotedEntries?: readonly CachedSyntaxRangeEntry[]
-  readonly promotedOnly?: boolean
-  readonly visibleSequence?: number
-  readonly rangeFailure?: {
-    readonly range: EditorSyntaxRange
-    readonly error: unknown
-    readonly change: DocumentSessionChange | null
-  }
-}
-
-type ReconcileViewportResult =
-  | {
-      readonly kind: 'settled'
-      readonly degraded: boolean
-      readonly contributors: readonly CachedSyntaxRangeEntry[]
-      readonly promoted: boolean
-      readonly scopeChanged: boolean
-    }
-  | { readonly kind: 'settled-degraded' }
-  | { readonly kind: 'needs-authoritative-records-query' }
-  | { readonly kind: 'incomplete' }
-
-/**
- * A document with no colors yet is asked for the rows on screen before the full visible range,
- * when that leaves at least this much text for the second request. A smaller difference is not
- * worth a second answer.
- */
-const FIRST_ROWS_MIN_SAVED_CHARS = 4_096
-
-type PendingSyntaxPrefetch = {
-  readonly contentVersion: number
-  readonly documentVersion: number
-  readonly parseGeneration: number
-  readonly options: EditorSyntaxRefreshOptions
-  readonly range: EditorSyntaxRange
-}
-
-type PendingSyntaxWarm = {
-  readonly configurationGeneration: number
-  readonly contentVersion: number
-  readonly parseGeneration: number
-  readonly delayMs: number
-  readonly documentVersion: number
-  readonly generation: number
-  readonly seedRange: EditorSyntaxRange
-}
-
-// Cap consecutive recoveries from external retained-layer AbortErrors (e.g. logical-only
-// synchronize) per (contentVersion, parseGeneration) so a permanently aborting runtime cannot spin.
-const MAX_EXTERNAL_ABORT_RECOVERIES = 4
-
-// Backoff before each retry of a failed highlight refresh. The last rung retries on a new
-// highlighter session; the failure after it is terminal.
-const HIGHLIGHT_RETRY_DELAYS_MS: readonly number[] = [100, 400]
-
-const syntaxWorkTags = (
-  documentVersion: number,
-  contentVersion: number,
-  source: EditorSyntaxLoadSource,
-  range?: EditorSyntaxRange,
-) => ({
-  version: documentVersion,
-  snapshotVersion: contentVersion,
-  configuration: source,
-  viewport: range ? `${range.startIndex}:${range.endIndex}` : null,
-})
-
 export class EditorSyntaxController {
   readonly #publication: SyntaxPublication
-  private retainedSyntax: EditorRetainedSyntaxSession | null = null
-  #retainedHighlighter: EditorRetainedHighlighterSession | null = null
+  private readonly viewport: SyntaxViewport
+  private readonly revision: SyntaxRevision
+  private readonly requests: SyntaxRequests
+  readonly #highlighter: SyntaxHighlighter
   private disposed = false
-  #parseState: DocumentParseState = { kind: 'plain' }
-  #parseGeneration = 0
-  #acceptedContentVersion: number | null = null
-  #acceptedParseGeneration: number | null = null
-  #acceptedParseId: number | null = null
-  #publishedScope: PublishedViewportScope | null = null
-  #applyingRenderData = false
-  #highlighterThemePending = false
-  #externalAbortRecoveryCount = 0
-  #externalAbortRecoveryStateKey: string | null = null
-  #structuralPublishToken = 0
-  #pendingEditApplies: Array<{
-    readonly token: number
-    readonly guard: RequestGuard
-    readonly parseId: number | null
-    readonly run: () => void
-  }> = []
-  #pendingKeystrokeFrame: { cancel(): void } | null = null
-  private syntaxSession: EditorSyntaxSession | null = null
-  #syntaxSessionIncludesCaptures = false
-  #highlighterSession: EditorHighlighterSession | null = null
-  // Refresh failures since the last success or re-entry (document, provider or highlighter theme).
-  #failedHighlightRefreshes = 0
-  #unsubscribeHighlighterTheme: (() => void) | null = null
-  #unsubscribeProducedSyntax: (() => void) | null = null
-  #unsubscribeProducedTokens: (() => void) | null = null
-  #preparedSyntaxDisposer: (() => void) | null = null
-  #preparedHighlighterDisposer: (() => void) | null = null
-  #preparedInitialTokensInstalled = false
-  #preparedStructuralContentVersion: number | null = null
-  #preparedHighlighterContentVersion: number | null = null
-  #providerHighlighterTheme: EditorTheme | null = null
-  #highlighterTheme: EditorTheme | null = null
-  #rangeEntries: readonly CachedSyntaxRangeEntry[] = []
-  #carriedEntries: CarriedRangeCache | null = null
-  #unavailableRanges: readonly EditorSyntaxRange[] = []
-  #unavailableClearsScopeRanges: readonly EditorSyntaxRange[] = []
-  #unavailableEmptyRange: EditorSyntaxRange | null = null
-  #unavailableEmptyClearsScope = false
-  #unavailableRecordsRange: EditorSyntaxRange | null = null
-  #unavailableRecordsClearsScope = false
   #observingPreparedStructural = false
   readonly #workScheduler: EditorWorkScheduler
   readonly #ownsWorkScheduler: boolean
-  readonly #syntaxRequests: SingleFlightAsyncRequest<EditorSyntaxLoadResult>
-  private readonly rangeRequests: LatestAsyncRequest<EditorSyntaxLoadResult>
-  readonly #prefetchRangeRequests: LatestAsyncRequest<EditorSyntaxLoadResult>
-  readonly #warmRangeRequests: LatestAsyncRequest<EditorSyntaxLoadResult>
-  readonly #highlightRequests: SingleFlightAsyncRequest<EditorHighlightResult>
-  readonly #highlighterThemeRequests: LatestAsyncRequest<EditorTheme | null | undefined>
-  #rangeTokenOwner: {
-    readonly store: EditorTokenStore
-    readonly snapshot: DocumentTextSnapshot
-  } | null = null
-  #pendingUnownedStrips: readonly EditorSyntaxRange[] = []
-  #projectedRangeTokens: EditorTokenStore | null = null
-  #awaitingProjectedEditTokens = false
-  #rangeCopyTokens = EditorTokenStore.empty()
-  private rangeCopyOwner: {
-    readonly store: EditorTokenStore
-    readonly contributor: CachedSyntaxRangeEntry
-  } | null = null
-  #rangeScopeOwners: readonly CachedSyntaxRangeEntry[] = []
-  private stoppedWarm: {
-    readonly snapshot: DocumentTextSnapshot
-    readonly configurationGeneration: number
-  } | null = null
-  #lastFrameDemand: {
-    readonly kind: 'frame'
-    readonly snapshot: DocumentTextSnapshot
-    readonly ranges: readonly EditorSyntaxRange[]
-  } | null = null
-  #lastRangeTrim: {
-    readonly snapshot: DocumentTextSnapshot
-    readonly ranges: readonly EditorSyntaxRange[]
-    readonly cache: readonly CachedSyntaxRangeEntry[]
-    readonly store: EditorTokenStore
-  } | null = null
-  #currentBrackets: readonly BracketInfo[] = []
-  #currentInjections: readonly EditorSyntaxInjection[] = []
-  #visibleRangeSequence = 0
-  #pendingVisibleRange: {
-    readonly documentVersion: number
-    readonly contentVersion: number
-    readonly parseGeneration: number
-    readonly range: EditorSyntaxRange
-    readonly bypassCache: boolean
-  } | null = null
-  #pendingPrefetch: PendingSyntaxPrefetch | null = null
-  private pendingWarm: PendingSyntaxWarm | null = null
-  #warmGeneration = 0
 
   constructor(private readonly options: EditorSyntaxControllerOptions) {
     this.#publication = options.publication ?? new EditorSyntaxPublication(options)
@@ -389,338 +112,58 @@ export class EditorSyntaxController {
       : ''
     this.#workScheduler = scheduler
     this.#ownsWorkScheduler = !options.workScheduler
-    this.#syntaxRequests = new SingleFlightAsyncRequest<EditorSyntaxLoadResult>({
-      key: `${keyPrefix}editor.syntax.document`,
-      taskClass: 'viewport-derived',
-      scheduler,
-    })
-    this.rangeRequests = new LatestAsyncRequest<EditorSyntaxLoadResult>({
-      key: `${keyPrefix}editor.syntax.visibleRange`,
-      taskClass: 'viewport-derived',
-      scheduler,
-    })
-    this.#prefetchRangeRequests = new LatestAsyncRequest<EditorSyntaxLoadResult>({
-      key: `${keyPrefix}editor.syntax.prefetchRange`,
-      taskClass: 'idle-cache',
-      scheduler,
-    })
-    this.#warmRangeRequests = new LatestAsyncRequest<EditorSyntaxLoadResult>({
-      key: `${keyPrefix}editor.syntax.warmRange`,
-      taskClass: 'idle-cache',
-      scheduler,
-    })
-    this.#highlightRequests = new SingleFlightAsyncRequest<EditorHighlightResult>({
-      key: `${keyPrefix}editor.syntax.highlight`,
-      taskClass: 'viewport-derived',
-      scheduler,
-    })
-    this.#highlighterThemeRequests = new LatestAsyncRequest<EditorTheme | null | undefined>({
-      key: `${keyPrefix}editor.syntax.highlighterTheme`,
-      taskClass: 'background-derived',
-      scheduler,
-    })
-  }
-
-  setDisplayDemand(demand: EditorAnalysisDisplayDemand): void {
-    if (demand.kind === 'frame') {
-      this.#lastFrameDemand = {
-        kind: 'frame',
-        snapshot: demand.snapshot,
-        ranges: demand.ranges,
-      }
-    } else if (demand.kind === 'unknown') {
-      this.#lastFrameDemand = null
-    }
-    const tokens = this.#publication.tokens
-    const discarded = this.#trimRangeCache(demand)
-    if (this.retainedSyntax) {
-      setRetainedSyntaxDisplayDemand(
-        this.retainedSyntax,
-        demand,
-        this.#rangeContributors(demand),
-        discarded,
-      )
-      if (this.pendingWarm && !retainedSyntaxCanWarm(this.retainedSyntax))
-        this.#cancelOptionalWarm()
-    }
-    if (tokens !== this.#publication.tokens) this.#publication.publishTokens()
-  }
-
-  #rangeContributors(
-    demand: EditorAnalysisDisplayDemand,
-  ): readonly CachedSyntaxRangeEntry[] | null {
-    if (demand.kind !== 'frame' || demand.snapshot !== this.options.getSession()?.getTextSnapshot())
-      return null
-    const seen = new Set<CachedSyntaxRangeEntry>()
-    const contributors: CachedSyntaxRangeEntry[] = []
-    const add = (entry: CachedSyntaxRangeEntry): void => {
-      if (entry.snapshot !== demand.snapshot || seen.has(entry)) return
-      seen.add(entry)
-      contributors.push(entry)
-    }
-    for (const entry of this.#rangeEntries) add(entry)
-    if (this.rangeCopyOwner?.store === this.copyTokens) add(this.rangeCopyOwner.contributor)
-    for (const owner of this.#rangeScopeOwners) add(owner)
-    return contributors
-  }
-
-  #trimRangeCache(demand: EditorAnalysisDisplayDemand): readonly CachedSyntaxRangeEntry[] | null {
-    if (demand.kind !== 'frame') return null
-    if (demand.snapshot !== this.options.getSession()?.getTextSnapshot()) return null
-    if (this.#applyingRenderData) return null
-    const visible = this.options.getVisibleSyntaxRange()
-    const shown = visible ? appendCachedSyntaxRange(demand.ranges, visible) : demand.ranges
-    const previous = this.#lastRangeTrim
-    if (
-      previous?.snapshot === demand.snapshot &&
-      previous.cache === this.#rangeEntries &&
-      previous.store === this.#publication.tokens &&
-      sameSyntaxRanges(previous.ranges, shown)
+    this.revision = new SyntaxRevision(
+      options,
+      this.#publication,
+      () => this.#highlighter.active,
+      () => this.disposed,
+      (version) => this.#resetForProducedStructuralSyntax(version),
     )
-      return null
-
-    const oldCache = this.#rangeEntries
-    const rangeOwned =
-      !this.#highlighterSession &&
-      this.#rangeTokenOwner?.store === this.#publication.tokens &&
-      this.#rangeTokenOwner.snapshot === demand.snapshot
-    const retained = new Set<CachedSyntaxRangeEntry>()
-
-    // 1. Authoritative token owners (and fold/scope owners, since scopeOwnedRanges ⊆ tokenOwnedRanges)
-    //    for shown text.
-    for (const entry of oldCache) {
-      if (
-        syntaxRangeListsIntersect(entry.tokenOwnedRanges, shown) ||
-        (entry.range.endIndex <= entry.range.startIndex &&
-          visible !== null &&
-          sameSyntaxRange(entry.range, visible))
-      ) {
-        retained.add(entry)
-      }
-    }
-
-    // 2. Active viewport scope owners.
-    for (const owner of this.#rangeScopeOwners) {
-      if (owner.snapshot === demand.snapshot && oldCache.includes(owner)) retained.add(owner)
-    }
-
-    // 4. Single most recent prefetch intersecting shown.
-    for (let index = oldCache.length - 1; index >= 0; index -= 1) {
-      const entry = oldCache[index]!
-      if (entry.source === 'prefetch' && syntaxRangeListsIntersect([entry.range], shown)) {
-        retained.add(entry)
-        break
-      }
-    }
-
-    // 5. Active range copy owner (only when still matching copyTokens and current snapshot).
-    const copyContributor =
-      this.rangeCopyOwner?.store === this.copyTokens ? this.rangeCopyOwner.contributor : null
-    if (copyContributor && copyContributor.snapshot === demand.snapshot) {
-      for (const entry of oldCache) {
-        if (
-          entry === copyContributor ||
-          (entry.result === copyContributor.result &&
-            sameSyntaxRange(entry.range, copyContributor.range))
-        ) {
-          retained.add(entry)
-        }
-      }
-    }
-
-    const nextCache = oldCache.filter((entry) => retained.has(entry))
-    const discardedOffDemand = oldCache.filter(
-      (entry) => !retained.has(entry) && !syntaxRangeListsIntersect([entry.range], shown),
+    this.#highlighter = new SyntaxHighlighter(
+      options,
+      {
+        isDisposed: () => this.disposed,
+        setTokens: (tokens, current) => this.setTokens(tokens, current),
+        beginInitialHighlightReplacement: (kind) => this.#beginInitialHighlightReplacement(kind),
+        settlePlainInitialHighlightIfNeeded: () => this.#settlePlainInitialHighlightIfNeeded(),
+        debugContext: (version) => this.#debugContext(version),
+      },
+      this.#publication,
+      scheduler,
+      keyPrefix,
     )
-
-    // Prune unavailable markers outside shown demand.
-    this.#unavailableRanges = this.#unavailableRanges.filter((range) =>
-      syntaxRangeListsIntersect([range], shown),
+    this.viewport = new SyntaxViewport(
+      options,
+      this.#publication,
+      this.revision,
+      this.#highlighter,
+      {
+        hasPendingWarm: () => this.requests.hasPendingWarm,
+        stopOptionalWarm: (snapshot) => this.requests.stopOptionalWarm(snapshot),
+        cancelOptionalWarm: () => this.requests.cancelOptionalWarm(),
+      },
+      () => this.disposed,
     )
-    this.#unavailableClearsScopeRanges = this.#unavailableClearsScopeRanges.filter((range) =>
-      syntaxRangeListsIntersect([range], shown),
+    this.requests = new SyntaxRequests(
+      options,
+      {
+        applySyntaxResult: (...args) => this.#applySyntaxResult(...args),
+        recoverSyntaxError: (...args) => this.#recoverSyntaxError(...args),
+        handleVisibleRangeRejection: (...args) => this.#handleVisibleRangeRejection(...args),
+        handleRequiredRangeFailure: (...args) => this.#handleRequiredRangeFailure(...args),
+        settleCancelledOrTerminalPartialBase: (...args) =>
+          this.#settleCancelledOrTerminalPartialBase(...args),
+        resetForProducedStructuralSyntax: (...args) =>
+          this.#resetForProducedStructuralSyntax(...args),
+        debugContext: (...args) => this.#debugContext(...args),
+      },
+      this.#publication,
+      this.revision,
+      this.viewport,
+      () => this.#highlighter.active,
+      scheduler,
+      keyPrefix,
     )
-    if (
-      this.#unavailableEmptyRange &&
-      (!visible || !sameSyntaxRange(this.#unavailableEmptyRange, visible))
-    ) {
-      this.#unavailableEmptyRange = null
-      this.#unavailableEmptyClearsScope = false
-    }
-    if (
-      this.#unavailableRecordsRange &&
-      !syntaxRangeListsIntersect([this.#unavailableRecordsRange], shown) &&
-      (!visible || !sameSyntaxRange(this.#unavailableRecordsRange, visible))
-    ) {
-      this.#unavailableRecordsRange = null
-      this.#unavailableRecordsClearsScope = false
-    }
-
-    const removed = nextCache.length !== oldCache.length
-    this.#rangeEntries = nextCache
-    if (removed) {
-      if (rangeOwned) {
-        const tokenRanges = this.#tokenCoverage(nextCache)
-        const tokens = compactSyntaxRangeTokens(this.#publication.tokens, tokenRanges)
-        this.#publication.stageTokens(tokens)
-        this.#rangeTokenOwner = { store: tokens, snapshot: demand.snapshot }
-      } else if (!this.#highlighterSession) {
-        const removedEntries = oldCache.filter((entry) => !retained.has(entry))
-        const evictedRanges = this.#tokenCoverage(removedEntries)
-        if (evictedRanges.length > 0) {
-          const fallback = this.#publication.externalTokensFor(demand.snapshot)
-          this.#publication.stageTokens(
-            mergeTokensOnStrips(this.#publication.tokens, fallback, evictedRanges),
-          )
-        }
-      }
-      if (!this.#highlighterSession && this.#publication.copyOwner === 'range') {
-        this.#compactRangeCopyStore(nextCache, this.#publication.tokens, rangeOwned)
-      }
-    }
-    if (discardedOffDemand.length > 0 && !this.retainedSyntax)
-      this.#stopOptionalWarm(demand.snapshot)
-    this.#lastRangeTrim = {
-      snapshot: demand.snapshot,
-      ranges: shown,
-      cache: nextCache,
-      store: this.#publication.tokens,
-    }
-    return discardedOffDemand
-  }
-
-  #tokensAfterRangeGaps(
-    ownsProjectedPaint: boolean,
-    rangeOwned: boolean,
-    fallback: EditorTokenStore,
-    gaps: readonly EditorSyntaxRange[],
-  ): EditorTokenStore {
-    if ((ownsProjectedPaint || rangeOwned) && this.#rangeEntries.length === 0) {
-      return EditorTokenStore.empty()
-    }
-    if (rangeOwned) {
-      return compactSyntaxRangeTokens(
-        this.#publication.tokens,
-        this.#tokenCoverage(this.#rangeEntries),
-      )
-    }
-    return mergeTokensOnStrips(this.#publication.tokens, fallback, gaps)
-  }
-
-  #baseTokensAfterEvictions(
-    evictedPrefetches: readonly CachedSyntaxRangeEntry[],
-    keptEntries: readonly CachedSyntaxRangeEntry[],
-    canOwnRanges: boolean,
-    snapshot: DocumentTextSnapshot | null,
-  ): EditorTokenStore {
-    if (evictedPrefetches.length === 0) return this.#publication.tokens
-    if (canOwnRanges) {
-      return compactSyntaxRangeTokens(this.#publication.tokens, this.#tokenCoverage(keptEntries))
-    }
-    const fallbackBase = this.#publication.externalTokensFor(snapshot)
-    return mergeTokensOnStrips(
-      this.#publication.tokens,
-      fallbackBase,
-      this.#tokenCoverage(evictedPrefetches),
-    )
-  }
-
-  #compactRangeCopyStore(
-    entries: readonly CachedSyntaxRangeEntry[],
-    currentTokens: EditorTokenStore,
-    rangeOwned: boolean,
-  ): void {
-    const copyEntries = entries.filter((entry) => entry.copyEligible)
-    const allCopyEligible = copyEntries.length === entries.length
-    const nextCopyTokens =
-      allCopyEligible && rangeOwned
-        ? currentTokens
-        : compactSyntaxRangeTokens(this.#rangeCopyTokens, this.#tokenCoverage(copyEntries))
-    this.#rangeCopyTokens = nextCopyTokens
-    const currentContributor = this.rangeCopyOwner?.contributor ?? null
-    const nextContributor =
-      currentContributor && copyEntries.includes(currentContributor)
-        ? currentContributor
-        : this.#primaryCopyContributor(copyEntries)
-    this.rangeCopyOwner = nextContributor
-      ? { store: nextCopyTokens, contributor: nextContributor }
-      : null
-    this.#publication.replaceAcceptedCopyTokens(nextCopyTokens)
-  }
-
-  #primaryCopyContributor(
-    entries: readonly CachedSyntaxRangeEntry[],
-  ): CachedSyntaxRangeEntry | null {
-    const visibleRange = this.options.getVisibleSyntaxRange()
-    if (visibleRange) {
-      const visibleCovering = entries.find(
-        (entry) =>
-          entry.copyEligible &&
-          entry.source === 'visible' &&
-          (visibleRange.endIndex <= visibleRange.startIndex
-            ? sameSyntaxRange(entry.range, visibleRange)
-            : syntaxRangeListsIntersect(entry.tokenOwnedRanges, [visibleRange])),
-      )
-      if (visibleCovering) return visibleCovering
-    }
-    for (let index = entries.length - 1; index >= 0; index -= 1) {
-      const entry = entries[index]!
-      if (entry.copyEligible && entry.source !== 'prefetch') return entry
-    }
-    for (let index = entries.length - 1; index >= 0; index -= 1) {
-      const entry = entries[index]!
-      if (entry.copyEligible) return entry
-    }
-    return null
-  }
-
-  #stopOptionalWarm(snapshot: DocumentTextSnapshot): void {
-    this.stoppedWarm = {
-      snapshot,
-      configurationGeneration: this.#publication.configurationGeneration,
-    }
-    this.#cancelOptionalWarm()
-  }
-
-  #cancelOptionalWarm(): void {
-    this.#nextWarmGeneration()
-    this.pendingWarm = null
-    this.#warmRangeRequests.cancel()
-  }
-
-  #structuralBaseStatus(): EditorSyntaxStatus {
-    const state = this.#parseState
-    if (state.kind === 'plain') return 'plain'
-    if (state.kind === 'error') return 'error'
-    if (state.kind === 'loading') return 'loading'
-    const scope = this.#publishedScope
-    if (!scope) return 'loading'
-    if (scope.kind === 'full') {
-      if (state.parseKind === 'partial' && !scope.degraded) return 'loading'
-      return scope.degraded ? 'degraded' : 'ready'
-    }
-    return scope.degraded ? 'degraded' : 'ready'
-  }
-
-  get status(): EditorSyntaxStatus {
-    const state = this.#parseState
-    if (state.kind === 'plain') return 'plain'
-    if (state.kind === 'error') return 'error'
-    if (state.kind === 'loading') return 'loading'
-    const scope = this.#publishedScope
-    if (!scope) return 'loading'
-    if (scope.kind === 'full') {
-      if (state.parseKind === 'partial' && !scope.degraded) return 'loading'
-      return scope.degraded ? 'degraded' : 'ready'
-    }
-    const visible = this.options.getVisibleSyntaxRange()
-    if (visible === null) return 'loading'
-    if (visible.endIndex <= visible.startIndex) {
-      if (!sameSyntaxRange(visible, scope.range)) return 'loading'
-      return scope.degraded ? 'degraded' : 'ready'
-    }
-    if (syntaxRangeCoverage(visible, [scope.range]) !== 'full') return 'loading'
-    return scope.degraded ? 'degraded' : 'ready'
   }
 
   get usesFallbackFolds(): boolean {
@@ -730,8 +173,8 @@ export class EditorSyntaxController {
   get fallbackFoldReason(): EditorFallbackFoldReason | null {
     return fallbackFoldReason({
       languageId: this.options.getLanguageId(),
-      session: this.syntaxSession,
-      status: this.#structuralBaseStatus(),
+      session: this.revision.session,
+      status: this.viewport.structuralBaseStatus(),
     })
   }
 
@@ -739,9 +182,9 @@ export class EditorSyntaxController {
     return {
       reason: this.fallbackFoldReason,
       provider: this.#structuralProviderKind(),
-      foldingSupport: this.syntaxSession?.foldingSupport ?? null,
-      structuralStatus: this.#structuralBaseStatus(),
-      structuralSession: this.syntaxSession !== null,
+      foldingSupport: this.revision.session?.foldingSupport ?? null,
+      structuralStatus: this.viewport.structuralBaseStatus(),
+      structuralSession: this.revision.session !== null,
       structuralSuppression: this.fallbackFoldReason === null,
       configurationGeneration: this.#publication.configurationGeneration,
     }
@@ -752,24 +195,9 @@ export class EditorSyntaxController {
     return null
   }
 
-  #publishedScopeCoversViewport(): boolean {
-    const scope = this.#publishedScope
-    if (!scope) return false
-    if (scope.kind === 'full') {
-      return (
-        this.#parseState.kind === 'parsed' &&
-        (this.#parseState.parseKind !== 'partial' || scope.degraded)
-      )
-    }
-    const visible = this.options.getVisibleSyntaxRange()
-    if (!visible) return false
-    if (visible.endIndex <= visible.startIndex) return sameSyntaxRange(visible, scope.range)
-    return syntaxRangeCoverage(visible, [scope.range]) === 'full'
-  }
-
   get renderDataReady(): boolean {
     return (
-      !this.#applyingRenderData &&
+      !this.viewport.applyingRenderData &&
       this.#publication.initialHighlightStatus !== 'loading' &&
       this.status !== 'loading'
     )
@@ -795,65 +223,44 @@ export class EditorSyntaxController {
     return this.#publication.tokens
   }
 
-  /**
-   * Bracket positions from the last structural parse, sorted by offset. Empty while a windowed
-   * parse is in flight, because a partial list would pair brackets across a hole it cannot see.
-   */
-  get brackets(): readonly BracketInfo[] {
-    return this.#currentBrackets
+  setDisplayDemand(demand: EditorAnalysisDisplayDemand): void {
+    this.viewport.setDisplayDemand(demand)
   }
 
-  /**
-   * The stretches the last structural parse handed to another grammar, so that anything acting on a
-   * position can ask which language actually owns it instead of assuming the file's own.
-   */
+  get status(): EditorSyntaxStatus {
+    return this.viewport.status
+  }
+
+  get brackets(): readonly BracketInfo[] {
+    return this.viewport.brackets
+  }
+
   get injections(): readonly EditorSyntaxInjection[] {
-    return this.#currentInjections
+    return this.viewport.injections
+  }
+
+  stagePreparedReadyTokens(prepared: PreparedSyntax | null): EditorTokenStore {
+    return this.viewport.stagePreparedReadyTokens(prepared)
   }
 
   get providerTheme(): EditorTheme | null {
-    return this.#providerHighlighterTheme
+    return this.#highlighter.providerTheme
   }
 
   get theme(): EditorTheme | null {
-    return this.#highlighterTheme
+    return this.#highlighter.theme
+  }
+
+  refreshHighlighterTheme(retryFailed = true): void {
+    this.#highlighter.refreshHighlighterTheme(retryFailed)
   }
 
   setTokens(tokens: EditorTokenStore, current = true, copyTokens = tokens): void {
-    this.#applyTokens(tokens, current, copyTokens, 'external')
-  }
-
-  #applyTokens(
-    tokens: EditorTokenStore,
-    current: boolean,
-    copyTokens: EditorTokenStore,
-    owner: CopyTokenOwner,
-  ): void {
-    if (this.#rangeTokenOwner?.store !== tokens) this.#rangeTokenOwner = null
-    if (current) {
-      this.#projectedRangeTokens = null
-      this.#awaitingProjectedEditTokens = false
-    } else if (this.#awaitingProjectedEditTokens) {
-      this.#awaitingProjectedEditTokens = false
-      this.#projectedRangeTokens = tokens
-    } else if (tokens !== this.#publication.tokens) {
-      this.#projectedRangeTokens = null
-    }
-    if (!current || owner !== 'range' || this.rangeCopyOwner?.store !== copyTokens) {
-      this.rangeCopyOwner = null
-    }
-    const previousTokens = this.#publication.tokens
-    this.#publication.setTokens(tokens, current, copyTokens, owner)
-    if (current) this.#pendingUnownedStrips = []
-    if (this.#preparedInitialTokensInstalled) {
-      this.#preparedInitialTokensInstalled = false
-      if (tokens === previousTokens) return
-    }
-    this.#publication.publishTokens()
+    this.viewport.paint.applyTokens(tokens, current, copyTokens, 'external')
   }
 
   setExternalTokens(tokens: EditorTokenStore): void {
-    if (!this.#highlighterSession) {
+    if (!this.#highlighter.active) {
       this.setTokens(tokens)
       return
     }
@@ -862,32 +269,6 @@ export class EditorSyntaxController {
       () => this.setTokens(tokens),
       this.#publication.configurationGeneration,
     )
-  }
-
-  stagePreparedReadyTokens(prepared: PreparedSyntax | null): EditorTokenStore {
-    const highlighterResult = prepared?.highlighter?.readyResult
-    const canRange = Boolean(this.syntaxSession?.queryRange && this.#canProviderQuerySyntaxRange())
-    const readyStructural = prepared?.structural?.readyResult
-    const structuralResult =
-      readyStructural && !canRange
-        ? (this.retainedSyntax?.readBaseResult() ?? readyStructural)
-        : readyStructural
-    const structuralTokens = prepared?.highlighter ? undefined : structuralResult?.tokens
-    const tokens = highlighterResult?.tokens ?? toEditorTokenStore(structuralTokens ?? [])
-
-    this.#publication.stageTokens(tokens)
-    const structural = prepared?.structural
-    const read = canRange ? structural?.session.read(structural.range) : undefined
-    this.#rangeTokenOwner =
-      !prepared?.highlighter &&
-      canRange &&
-      read?.kind === 'ready' &&
-      read.result === structuralResult
-        ? { store: tokens, snapshot: read.snapshot }
-        : null
-    this.#preparedInitialTokensInstalled = Boolean(highlighterResult || structuralTokens)
-    if (highlighterResult?.theme !== undefined) this.#setHighlighterTheme(highlighterResult.theme)
-    return tokens
   }
 
   preparedDocumentMatch(
@@ -926,53 +307,26 @@ export class EditorSyntaxController {
 
     this.#advanceInitialHighlightConfigurationGeneration()
     this.#disposeSyntaxSession()
-    this.#disposeHighlighterSession()
-    this.#pendingUnownedStrips = []
-    this.#clearSyntaxRangeCache()
-    this.#parseGeneration += 1
-    this.#lastFrameDemand = null
-    this.#currentBrackets = []
-    this.#currentInjections = []
+    this.#highlighter.disposeHighlighterSession()
+    this.viewport.paint.clearPendingStrips()
+    this.viewport.clearSyntaxRangeCache()
+    this.revision.advance()
+    this.viewport.resetFrameDemand()
+    this.viewport.clearBracketAndInjectionFacts()
     this.#publication.resetDocument(document)
-    this.#failedHighlightRefreshes = 0
-    this.#highlighterSession =
-      prepared?.highlighter?.session ?? this.#createHighlighterSession(document.languageId)
-    if (prepared?.highlighter) this.#retainedHighlighter = prepared.highlighter.session
-    this.#preparedHighlighterDisposer = prepared?.highlighter?.dispose ?? null
-    this.#observeHighlighterTheme()
-    this.syntaxSession = prepared?.structural?.session ?? this.#createSyntaxSession(document)
-    if (prepared?.structural) this.retainedSyntax = prepared.structural.session
-    this.retainedSyntax?.setDisplayDemand({ kind: 'unknown' })
-    this.#preparedSyntaxDisposer = prepared?.structural?.dispose ?? null
-    this.#preparedStructuralContentVersion = prepared?.structural
-      ? this.#publication.contentVersion
-      : null
-    this.#preparedHighlighterContentVersion = prepared?.highlighter
-      ? this.#publication.contentVersion
-      : null
-    if (prepared?.structural) {
-      this.#syntaxSessionIncludesCaptures = prepared.structural.configuration.includeCaptures
-    }
-    this.#parseState = this.syntaxSession
-      ? {
-          kind: 'loading',
-          contentVersion: this.#publication.contentVersion,
-          parseGeneration: this.#parseGeneration,
-        }
-      : { kind: 'plain' }
-    this.#preparedInitialTokensInstalled = false
+    this.#highlighter.startDocument(document.languageId, prepared?.highlighter)
+    this.revision.start(document, prepared?.structural)
+    this.#highlighter.markPreparedContent(prepared?.highlighter)
+    this.revision.trackSession()
+    this.viewport.paint.beginDocument()
     this.#publication.resetPaint(
-      this.#highlighterSession || this.syntaxSession || this.#highlighterThemePending
+      this.#highlighter.active || this.revision.session || this.#highlighter.themePending
         ? 'loading'
         : 'plain',
     )
-    this.#externalAbortRecoveryCount = 0
-    this.#externalAbortRecoveryStateKey = null
-    if (this.#retainedHighlighter) {
-      this.refreshHighlighterTheme(false)
-    }
-    this.#observeProducedHighlighterTokens()
-    this.#observeProducedStructuralSyntax()
+    this.requests.resetAbortRecovery()
+    this.#highlighter.refreshAfterStart()
+    this.revision.observeProducedStructuralSyntax()
     this.#observePreparedResults(prepared)
     this.#logSyntaxStatus('editor.syntax.document_started')
   }
@@ -983,50 +337,34 @@ export class EditorSyntaxController {
   ): void {
     if (!prepared) return
 
-    const guard = this.#captureRequestGuard()
-    const readyStructural = prepared.structural?.readyResult ?? null
-    if (prepared.structural && readyStructural) {
-      this.#applyPreparedStructuralResult(prepared.structural, readyStructural, guard)
-      this.#adoptReadyPrefetch(prefetchRange, guard)
-    } else if (prepared.structural) {
-      if (!this.#observingPreparedStructural) {
-        this.#observePreparedStructural(prepared.structural, guard)
-      }
-    } else {
+    const guard = this.revision.captureRequestGuard()
+    const structural = prepared.structural
+    if (!structural) {
       this.#adoptReadyStructuralAnalysis(prefetchRange, guard)
+    } else if (structural.readyResult) {
+      this.#applyPreparedStructuralResult(structural, structural.readyResult, guard)
+      this.#adoptReadyPrefetch(prefetchRange, guard)
+    } else {
+      if (!this.#observingPreparedStructural) this.#observePreparedStructural(structural, guard)
     }
-    if (prepared.highlighter?.readyResult) {
-      this.#applyHighlightResult(
-        prepared.highlighter.readyResult,
-        guard.documentVersion,
-        nowMs(),
-        guard.configurationGeneration,
-      )
-    }
+    this.#highlighter.adoptReadyPrepared(prepared.highlighter, guard)
   }
 
   adoptReadyAnalysis(prefetchRange?: EditorSyntaxRange | null): void {
-    const guard = this.#captureRequestGuard()
+    const guard = this.revision.captureRequestGuard()
     this.#adoptReadyStructuralAnalysis(prefetchRange, guard)
-    const highlighter = this.#retainedHighlighter?.read()
-    if (highlighter?.kind === 'ready') {
-      this.#consumeRetainedProviderTheme()
-      this.#applyHighlightResult(
-        highlighter.result,
-        guard.documentVersion,
-        nowMs(),
-        guard.configurationGeneration,
-      )
-    }
+    this.#highlighter.adoptReadyAnalysis(guard)
   }
 
   #adoptReadyStructuralAnalysis(
     prefetchRange: EditorSyntaxRange | null | undefined,
     guard: RequestGuard,
   ): void {
-    const canRange = Boolean(this.syntaxSession?.queryRange && this.#canProviderQuerySyntaxRange())
+    const canRange = Boolean(
+      this.revision.session?.queryRange && this.revision.canProviderQuerySyntaxRange(),
+    )
     const visible = canRange ? this.options.getVisibleSyntaxRange() : null
-    const structural = this.retainedSyntax?.read(visible ?? undefined)
+    const structural = this.revision.retained?.read(visible ?? undefined)
     if (structural?.kind !== 'ready') return
     const cachedRange = structural.range ?? structural.result.projection.requestedRanges[0]
     const adoptedRange =
@@ -1038,12 +376,12 @@ export class EditorSyntaxController {
         ? cachedRange
         : visible
     const range = canRange ? adoptedRange : null
-    const baseResult = this.retainedSyntax?.readBaseResult() ?? structural.result
+    const baseResult = this.revision.retained?.readBaseResult() ?? structural.result
     this.#applySyntaxResult(
       {
         contentVersion: guard.contentVersion,
         parseGeneration: guard.parseGeneration,
-        parseId: this.retainedSyntax?.currentParseId() ?? null,
+        parseId: this.revision.retained?.currentParseId() ?? null,
         baseResult,
         range,
         result: range ? structural.result : baseResult,
@@ -1061,9 +399,10 @@ export class EditorSyntaxController {
     prefetchRange: EditorSyntaxRange | null | undefined,
     guard: RequestGuard,
   ): void {
-    if (!prefetchRange || !this.retainedSyntax || !this.#canQueryCurrentSyntaxRange()) return
-    if (this.#rangeCoveredByTokens(prefetchRange)) return
-    const ready = this.retainedSyntax.read(prefetchRange)
+    if (!prefetchRange || !this.revision.retained || !this.revision.canQueryCurrentSyntaxRange())
+      return
+    if (this.viewport.rangeCoveredByTokens(prefetchRange)) return
+    const ready = this.revision.retained.read(prefetchRange)
     if (ready.kind !== 'ready' || ready.result.projection.analysis?.kind === 'partial') return
     const cachedRange = ready.range ?? prefetchRange
     if (syntaxRangeCoverage(prefetchRange, [cachedRange]) !== 'full') return
@@ -1071,7 +410,7 @@ export class EditorSyntaxController {
       {
         contentVersion: guard.contentVersion,
         parseGeneration: guard.parseGeneration,
-        parseId: this.retainedSyntax.currentParseId(),
+        parseId: this.revision.retained.currentParseId(),
         baseResult: ready.result,
         range: cachedRange,
         result: ready.result,
@@ -1090,41 +429,34 @@ export class EditorSyntaxController {
 
   clearDocument(): void {
     this.#advanceInitialHighlightConfigurationGeneration()
-    this.#parseGeneration += 1
-    this.#externalAbortRecoveryCount = 0
-    this.#externalAbortRecoveryStateKey = null
-    this.#parseState = { kind: 'plain' }
-    this.#lastFrameDemand = null
+    this.revision.advance()
+    this.requests.resetAbortRecovery()
+    this.revision.markPlain()
+    this.viewport.resetFrameDemand()
     this.#publication.resetPaint('idle')
-    this.#failedHighlightRefreshes = 0
-    this.#preparedInitialTokensInstalled = false
-    this.#currentBrackets = []
-    this.#currentInjections = []
-    this.#pendingUnownedStrips = []
-    this.#clearSyntaxRangeCache()
+    this.#highlighter.resetFailures()
+    this.viewport.paint.beginDocument()
+    this.viewport.clearBracketAndInjectionFacts()
+    this.viewport.paint.clearPendingStrips()
+    this.viewport.clearSyntaxRangeCache()
     this.#publication.resetDocument(null)
     this.#disposeSyntaxSession()
-    this.#disposeHighlighterSession()
-    this.refreshHighlighterTheme()
+    this.#highlighter.disposeHighlighterSession()
+    this.#highlighter.refreshHighlighterTheme()
     this.#logSyntaxStatus('editor.syntax.document_cleared')
   }
 
   dispose(): void {
     this.disposed = true
-    this.#parseGeneration += 1
-    this.#externalAbortRecoveryCount = 0
-    this.#externalAbortRecoveryStateKey = null
-    this.#parseState = { kind: 'plain' }
-    this.#lastFrameDemand = null
+    this.revision.advance()
+    this.requests.resetAbortRecovery()
+    this.revision.markPlain()
+    this.viewport.resetFrameDemand()
     if (!this.options.publication) this.#publication.dispose()
-    this.#syntaxRequests.dispose()
-    this.rangeRequests.dispose()
-    this.#prefetchRangeRequests.dispose()
-    this.#warmRangeRequests.dispose()
-    this.#highlightRequests.dispose()
-    this.#highlighterThemeRequests.dispose()
+    this.requests.dispose()
+    this.#highlighter.disposeRequests()
     this.#disposeSyntaxSession()
-    this.#disposeHighlighterSession()
+    this.#highlighter.disposeHighlighterSession()
     if (this.#ownsWorkScheduler) this.#workScheduler.dispose()
   }
 
@@ -1135,8 +467,7 @@ export class EditorSyntaxController {
    */
   syncCaptureRequirement(): void {
     if (this.disposed) return
-    if ((this.options.needsSyntaxCaptures?.() ?? false) === this.#syntaxSessionIncludesCaptures)
-      return
+    if ((this.options.needsSyntaxCaptures?.() ?? false) === this.revision.includesCaptures) return
 
     this.reloadSyntaxSession()
   }
@@ -1145,10 +476,10 @@ export class EditorSyntaxController {
     this.#beginInitialHighlightReplacement('all')
     if (this.disposed) return
 
-    this.#failedHighlightRefreshes = 0
-    this.#reloadHighlighterSession()
+    this.#highlighter.resetFailures()
+    this.#highlighter.reloadHighlighterSession()
     this.reloadSyntaxSession(false)
-    if (!this.options.getSession()) this.refreshHighlighterTheme()
+    if (!this.options.getSession()) this.#highlighter.refreshHighlighterTheme()
     this.#settlePlainInitialHighlightIfNeeded()
   }
 
@@ -1161,41 +492,31 @@ export class EditorSyntaxController {
     if (resetInitialHighlight) this.#beginInitialHighlightReplacement('syntax')
     if (this.disposed) return
 
-    this.#parseGeneration += 1
-    this.#externalAbortRecoveryCount = 0
-    this.#externalAbortRecoveryStateKey = null
+    this.revision.advance()
+    this.requests.resetAbortRecovery()
     this.#disposeSyntaxSession()
-    this.#clearSyntaxRangeCache()
-    this.#currentBrackets = []
-    this.#currentInjections = []
+    this.viewport.clearSyntaxRangeCache()
+    this.viewport.clearBracketAndInjectionFacts()
 
     const session = this.options.getSession()
     if (!session) {
-      this.#parseState = { kind: 'plain' }
+      this.revision.markPlain()
       this.#settlePlainInitialHighlightIfNeeded()
       return
     }
 
-    this.syntaxSession = this.#createSyntaxSession({
+    this.revision.reopen({
       documentId: this.options.getCurrentSessionDocumentId(),
       languageId: this.options.getLanguageId(),
       textSnapshot: session.getTextSnapshot(),
       snapshot: session.getSnapshot(),
     })
-    this.#observeProducedStructuralSyntax()
-    this.#parseState = this.syntaxSession
-      ? {
-          kind: 'loading',
-          contentVersion: this.#publication.contentVersion,
-          parseGeneration: this.#parseGeneration,
-        }
-      : { kind: 'plain' }
     this.options.clearSyntaxFolds()
     this.#logSyntaxStatus('editor.syntax.reloaded')
     const configurationGeneration = this.#publication.configurationGeneration
     if (
-      !this.syntaxSession &&
-      this.#highlighterSession &&
+      !this.revision.session &&
+      this.#highlighter.active &&
       this.#publication.pendingReplacementMatches('syntax', configurationGeneration)
     ) {
       const terminalStatus = this.#publication.lastTerminalStatus ?? 'painted'
@@ -1207,7 +528,7 @@ export class EditorSyntaxController {
     }
     const documentVersion = this.options.getDocumentVersion()
     if (resetInitialHighlight) this.refresh(documentVersion, null)
-    else this.#refreshStructuralSyntax(documentVersion, null)
+    else this.requests.refreshStructuralSyntax(documentVersion, null)
     this.options.notifyChange(null)
     this.#settlePlainInitialHighlightIfNeeded()
   }
@@ -1230,59 +551,6 @@ export class EditorSyntaxController {
     return true
   }
 
-  refreshHighlighterTheme(retryFailed = true): void {
-    if (this.#retainedHighlighter) {
-      const retained = this.#retainedHighlighter
-      this.#highlighterThemeRequests.cancel()
-      this.#highlighterThemePending = true
-      const read = retained.read()
-      if (read.kind === 'ready' && read.providerTheme.kind === 'ready') {
-        this.#consumeRetainedProviderTheme()
-        return
-      }
-      const session = this.options.getSession()
-      if (!session) return
-      const documentVersion = this.options.getDocumentVersion()
-      const generation = this.#beginInitialHighlightReplacement('theme')
-      const retry = retryFailed && read.kind === 'ready' && read.providerTheme.kind === 'failed'
-      this.#highlighterThemeRequests.schedule({
-        tags: { configuration: 'highlighterTheme' },
-        run: async (signal) => {
-          if (retry) await retained.refresh(session.getTextSnapshot())
-          const outcome = await retained.waitForProviderTheme(signal)
-          return outcome.kind === 'ready' ? outcome.theme : null
-        },
-        apply: (theme) => {
-          if (!this.#preparedResultStillCurrent(retained, documentVersion, generation)) return
-          this.#completeProviderHighlighterTheme(theme)
-          const current = retained.read()
-          if (retry && current.kind === 'ready')
-            this.#applyHighlightResult(current.result, documentVersion, nowMs(), generation)
-        },
-        fail: (error) => {
-          if (error instanceof DOMException && error.name === 'AbortError') return
-          if (!this.#preparedResultStillCurrent(retained, documentVersion, generation)) return
-          this.#completeProviderHighlighterTheme(null)
-        },
-      })
-      return
-    }
-    const context = this.options.pluginHost.getHighlighterProvider()
-    if (!context?.themeProviders.some((provider) => provider.loadTheme !== undefined)) {
-      this.#highlighterThemeRequests.cancel()
-      this.#completeProviderHighlighterTheme(null)
-      return
-    }
-
-    this.#highlighterThemePending = true
-    this.#highlighterThemeRequests.schedule({
-      tags: { configuration: 'highlighterTheme' },
-      run: (signal) => this.options.pluginHost.loadHighlighterTheme(signal),
-      apply: (theme) => this.#completeProviderHighlighterTheme(theme),
-      fail: () => this.#completeProviderHighlighterTheme(null),
-    })
-  }
-
   refresh(
     documentVersion: number,
     change: DocumentSessionChange | null,
@@ -1299,18 +567,13 @@ export class EditorSyntaxController {
     const explicitRetry = change === null
     const retryDegradedPrepared =
       explicitRetry &&
-      (this.#parseState.kind === 'error' ||
-        this.#publishedScope?.degraded === true ||
-        this.retainedSyntax?.hasDegradedOrFailedBase() === true)
+      (this.revision.state.kind === 'error' ||
+        this.viewport.degraded ||
+        this.revision.retained?.hasDegradedOrFailedBase() === true)
     if (explicitRetry) {
-      this.#unavailableRanges = []
-      this.#unavailableClearsScopeRanges = []
-      this.#unavailableEmptyRange = null
-      this.#unavailableEmptyClearsScope = false
-      this.#unavailableRecordsRange = null
-      this.#unavailableRecordsClearsScope = false
-      this.#pruneDegradedAndPartialRangeEntries()
-      this.retainedSyntax?.clearDegradedOrPartialRanges()
+      this.viewport.clearUnavailable()
+      this.viewport.pruneDegradedAndPartialRangeEntries()
+      this.revision.retained?.clearDegradedOrPartialRanges()
     }
 
     this.options.log?.({
@@ -1323,375 +586,60 @@ export class EditorSyntaxController {
         range: options.range ?? null,
       },
     })
-    const skipPreparedStructural =
-      this.#publication.contentVersion === this.#preparedStructuralContentVersion &&
-      !retryDegradedPrepared
+    const skipPreparedStructural = this.revision.preparedForCurrentContent && !retryDegradedPrepared
     if (!skipPreparedStructural) {
-      this.#preparedStructuralContentVersion = null
-      this.#refreshStructuralSyntax(documentVersion, change, options, explicitRetry)
+      this.revision.forgetPreparedContent()
+      this.requests.refreshStructuralSyntax(documentVersion, change, options, explicitRetry)
     }
-    if (
-      this.#publication.contentVersion !== this.#preparedHighlighterContentVersion &&
-      (!this.#retainedHighlighter || change === null)
-    ) {
-      this.#refreshHighlightTokens(documentVersion, change, options)
-    }
+    this.#highlighter.refreshAfterStructure(documentVersion, change, options)
   }
 
   acceptChange(change: DocumentSessionChange): void {
     if (change.kind === 'none' || change.kind === 'selection' || change.kind === 'synchronize') {
       return
     }
-    this.stoppedWarm = null
+    this.requests.clearWarmStop()
     this.#publication.advanceContentVersion()
-    this.#parseGeneration += 1
-    this.#externalAbortRecoveryCount = 0
-    this.#externalAbortRecoveryStateKey = null
-    this.#invalidatePendingEditApply()
-    this.#armKeystrokePaintGate()
-    this.#lastFrameDemand = null
-    this.#lastRangeTrim = null
-    this.rangeRequests.cancel()
-    this.#prefetchRangeRequests.cancel()
-    this.#warmRangeRequests.cancel()
-    this.#pendingVisibleRange = null
-    this.#pendingPrefetch = null
-    this.pendingWarm = null
-    this.#publishedScope = null
-    this.#unavailableRanges = []
-    this.#unavailableClearsScopeRanges = []
-    this.#unavailableEmptyRange = null
-    this.#unavailableEmptyClearsScope = false
-    this.#unavailableRecordsRange = null
-    this.#unavailableRecordsClearsScope = false
-    // Immediately clear stale pre-edit brackets and injections while reanalysis is in flight.
-    this.#currentBrackets = []
-    this.#currentInjections = []
-
-    // Preserve the earliest accepted parse's complete entries across rapid edits so incremental
-    // promotion replays every intervening parse step once parsing catches up.
-    if (
-      this.#carriedEntries === null &&
-      this.#parseState.kind === 'parsed' &&
-      this.#parseState.mode === 'range'
-    ) {
-      const complete = this.#rangeEntries.filter((entry) => !entry.tokensOnly)
-      if (complete.length > 0) {
-        this.#carriedEntries = {
-          parseId: this.#parseState.parseId,
-          entries: complete,
-        }
-      }
-    }
-
-    const hadRangeOwnedPaint =
-      !this.#highlighterSession &&
-      (this.#rangeTokenOwner?.store === this.#publication.tokens ||
-        (this.#projectedRangeTokens !== null &&
-          this.#projectedRangeTokens === this.#publication.tokens))
-    if (!this.#highlighterSession && !hadRangeOwnedPaint) {
-      const priorStrips = mergeSyntaxRanges(
-        this.#tokenCoverage(this.#rangeEntries).concat(this.#pendingUnownedStrips),
-      )
-      this.#pendingUnownedStrips =
-        priorStrips.length > 0
-          ? projectRangesThroughEdits(priorStrips, change.edits, change.textSnapshot.length)
-          : []
-      this.#publication.projectExternalBaseTokens(change)
-    } else {
-      this.#pendingUnownedStrips = []
-      this.#publication.clearExternalBaseTokens()
-    }
-    this.#rangeEntries = []
-    this.#rangeScopeOwners = []
-    this.rangeCopyOwner = null
-    this.#rangeTokenOwner = null
-    this.#projectedRangeTokens = hadRangeOwnedPaint ? this.#publication.tokens : null
-    this.#awaitingProjectedEditTokens = hadRangeOwnedPaint
-    this.#rangeCopyTokens = EditorTokenStore.empty()
-    if (!this.#highlighterSession) this.#publication.setCopyOwner('none')
-
-    if (this.syntaxSession) {
-      this.#parseState = {
-        kind: 'loading',
-        contentVersion: this.#publication.contentVersion,
-        parseGeneration: this.#parseGeneration,
-      }
-    }
-    if (this.#retainedHighlighter) {
-      this.#refreshHighlightTokens(this.options.getDocumentVersion(), change, { delayMs: 0 })
-    }
+    this.revision.advance()
+    this.requests.resetAbortRecovery()
+    this.requests.invalidatePendingEditApply()
+    this.requests.armKeystrokePaintGate()
+    this.viewport.invalidateFrameDemand()
+    this.requests.cancelRanges()
+    this.viewport.acceptEdit(change)
+    if (this.revision.session) this.revision.markLoading()
+    this.#highlighter.acceptChange(change)
   }
 
-  refreshVisibleRange(documentVersion: number, options: EditorSyntaxRefreshOptions = {}): void {
-    if (!this.syntaxSession?.queryRange) return
-    if (!this.options.getSession()) return
-    if (!this.#canQueryCurrentSyntaxRange()) {
-      if (!this.#isParseIdCurrent()) {
-        this.#resetForProducedStructuralSyntax(documentVersion)
-        return
-      }
-      if (
-        this.#canProviderQuerySyntaxRange() &&
-        this.#parseState.kind === 'parsed' &&
-        this.#parseState.mode === 'full' &&
-        this.#parseState.parseKind === 'full' &&
-        this.#parseState.contentVersion === this.#publication.contentVersion &&
-        this.#parseState.parseGeneration === this.#parseGeneration
-      ) {
-        this.#parseState = {
-          ...this.#parseState,
-          mode: 'range',
-          fullResult: null,
-        }
-      } else {
-        // If range capability was disabled after an earlier range-mode parse settled, scrolling to an
-        // uncached or unavailable viewport must transition cleanly to full-document publication
-        // instead of stranding the editor in `loading` or stale range degradation.
-        if (
-          !this.#publishedScopeCoversViewport() ||
-          (this.#publishedScope?.kind === 'range' && this.#publishedScope.unavailable)
-        ) {
-          this.#transitionRangeToFullOnCapabilityLoss(documentVersion, options.delayMs ?? 0)
-        }
-        return
-      }
-    }
-
-    const range = options.range ?? this.options.getVisibleSyntaxRange()
-    if (!range) return
-    const configurationGeneration = this.#publication.configurationGeneration
-
-    // Cache hit check (promotes copy eligibility for warmed/prefetched ranges when scrolled onto,
-    // and honors terminal authoritative records failure when multi-strip coverage is unavailable).
-    if (this.#repaintCachedVisibleSyntaxRange(range, configurationGeneration)) {
-      this.#visibleRangeSequence += 1
-      return
-    }
-
-    // If all missing parts of `range` are already terminally unavailable, reconcile & settle.
-    if (!this.#needsAuthoritativeRecordsQuery(range) && this.#rangeCoveredBySettled(range)) {
-      this.#reconcileViewportScope(range, { configurationGeneration })
-      return
-    }
-
-    const bypassCache = this.#needsAuthoritativeRecordsQuery(range)
-    const queryRange = this.#nextRequiredVisibleRange(range)
-    if (!queryRange) return
-
-    const pending = this.#pendingVisibleRange
-    if (
-      this.rangeRequests.isActive() &&
-      pending?.documentVersion === documentVersion &&
-      pending.contentVersion === this.#publication.contentVersion &&
-      pending.parseGeneration === this.#parseGeneration
-    ) {
-      if (bypassCache) {
-        if (pending.bypassCache && sameSyntaxRange(queryRange, pending.range)) return
-      } else if (queryRange.endIndex <= queryRange.startIndex) {
-        if (sameSyntaxRange(queryRange, pending.range)) return
-      } else if (syntaxRangeCoverage(queryRange, [pending.range]) === 'full') {
-        return
-      }
-    }
-
-    this.#visibleRangeSequence += 1
-    this.#pendingVisibleRange = {
-      documentVersion,
-      contentVersion: this.#publication.contentVersion,
-      parseGeneration: this.#parseGeneration,
-      range: queryRange,
-      bypassCache,
-    }
-
-    this.#scheduleSyntaxRangeRequest(
-      this.rangeRequests,
-      documentVersion,
-      queryRange,
-      options,
-      'visible',
-      bypassCache,
-    )
+  refreshVisibleRange(documentVersion: number, options?: EditorSyntaxRefreshOptions): void {
+    this.requests.refreshVisibleRange(documentVersion, options)
   }
 
   prefetchVisibleRange(
     documentVersion: number,
     range: EditorSyntaxRange | null,
-    options: EditorSyntaxRefreshOptions = {},
+    options?: EditorSyntaxRefreshOptions,
   ): boolean {
-    if (!this.syntaxSession?.queryRange) return false
-    if (!this.options.getSession()) return false
-    if (!this.#canQueryCurrentSyntaxRange()) return false
-    if (!range) return false
-    if (this.#rangeCoveredByTokens(range)) return false
-    if (this.rangeRequests.isActive()) {
-      this.#pendingPrefetch = {
-        contentVersion: this.#publication.contentVersion,
-        documentVersion,
-        parseGeneration: this.#parseGeneration,
-        options,
-        range,
-      }
-      return true
-    }
-
-    this.#scheduleSyntaxRangeRequest(
-      this.#prefetchRangeRequests,
-      documentVersion,
-      range,
-      options,
-      'prefetch',
-    )
-    return true
+    return this.requests.prefetchVisibleRange(documentVersion, range, options)
   }
 
   warmSyntaxAroundRange(
     documentVersion: number,
-    seedRange: EditorSyntaxRange | null,
-    options: EditorSyntaxRefreshOptions = {},
+    range: EditorSyntaxRange | null,
+    options?: EditorSyntaxRefreshOptions,
   ): void {
-    if (!this.syntaxSession?.queryRange) return
-    if (!this.options.getSession()) return
-    if (!this.#canQueryCurrentSyntaxRange()) return
-    if (!seedRange) return
-    if (!this.#canWarmSyntax()) return
-    const snapshot = this.options.getSession()?.getTextSnapshot()
-    if (
-      this.stoppedWarm &&
-      this.stoppedWarm.snapshot === snapshot &&
-      this.stoppedWarm.configurationGeneration === this.#publication.configurationGeneration
-    )
-      return
-
-    const pendingWarm: PendingSyntaxWarm = {
-      configurationGeneration: this.#publication.configurationGeneration,
-      contentVersion: this.#publication.contentVersion,
-      parseGeneration: this.#parseGeneration,
-      delayMs: options.delayMs ?? 120,
-      documentVersion,
-      generation: this.#nextWarmGeneration(),
-      seedRange,
-    }
-    this.pendingWarm = pendingWarm
-    this.#warmRangeRequests.cancel()
-    this.#scheduleNextWarmRange(pendingWarm)
-  }
-
-  #reloadHighlighterSession(options: EditorSyntaxRefreshOptions = {}): void {
-    if (this.disposed) return
-
-    this.#disposeHighlighterSession()
-
-    const session = this.options.getSession()
-    if (!session) return
-
-    this.#highlighterSession = this.#createHighlighterSession()
-    this.refreshHighlighterTheme()
-    this.#refreshHighlightTokens(this.options.getDocumentVersion(), null, options)
-    this.#observeHighlighterTheme()
-    this.#observeProducedHighlighterTokens()
-  }
-
-  #observeProducedStructuralSyntax(): void {
-    this.#unsubscribeProducedSyntax?.()
-    this.#unsubscribeProducedSyntax = null
-    const retained = this.retainedSyntax
-    if (!retained) return
-    this.#unsubscribeProducedSyntax = retained.onDidProduceSyntax(() => {
-      if (this.retainedSyntax !== retained || this.disposed) return
-      this.#resetForProducedStructuralSyntax(this.options.getDocumentVersion())
-    })
+    this.requests.warmSyntaxAroundRange(documentVersion, range, options)
   }
 
   #resetForProducedStructuralSyntax(documentVersion: number): void {
-    const hadRangeOwnedPaint =
-      !this.#highlighterSession &&
-      (this.#rangeTokenOwner?.store === this.#publication.tokens ||
-        (this.#projectedRangeTokens !== null &&
-          this.#projectedRangeTokens === this.#publication.tokens))
-    if (!this.#highlighterSession && !hadRangeOwnedPaint) {
-      this.#pendingUnownedStrips = mergeSyntaxRanges(
-        this.#tokenCoverage(this.#rangeEntries).concat(this.#pendingUnownedStrips),
-      )
-    }
-    this.#parseGeneration += 1
-    this.#invalidatePendingEditApply()
-    this.rangeRequests.cancel()
-    this.#prefetchRangeRequests.cancel()
-    this.#warmRangeRequests.cancel()
-    this.#pendingVisibleRange = null
-    this.#pendingPrefetch = null
-    this.pendingWarm = null
-    this.#clearSyntaxRangeCache()
-    if (hadRangeOwnedPaint) this.#projectedRangeTokens = this.#publication.tokens
-    this.#parseState = {
-      kind: 'loading',
-      contentVersion: this.#publication.contentVersion,
-      parseGeneration: this.#parseGeneration,
-    }
-    this.#refreshStructuralSyntax(documentVersion, null, { delayMs: 0 }, false)
-  }
-
-  #observeProducedHighlighterTokens(): void {
-    this.#unsubscribeProducedTokens?.()
-    this.#unsubscribeProducedTokens = null
-    const retained = this.#retainedHighlighter
-    if (!retained) return
-    const apply = () => {
-      if (this.#retainedHighlighter !== retained) return
-      const result = retained.readProducedTokens()
-      if (!result) return
-      this.#applyHighlightResult(
-        result,
-        this.options.getDocumentVersion(),
-        nowMs(),
-        this.#publication.configurationGeneration,
-      )
-    }
-    this.#unsubscribeProducedTokens = retained.onDidProduceTokens(apply)
-    apply()
-  }
-
-  #createSyntaxSession(document: EditorSyntaxDocumentStartOptions): EditorSyntaxSession | null {
-    if (!document.languageId) return null
-
-    const includeCaptures = this.options.needsSyntaxCaptures?.() ?? false
-    this.#syntaxSessionIncludesCaptures = includeCaptures
-    const provider = this.options.pluginHost.getSyntaxProvider()
-    const context = this.#publication.document
-    this.retainedSyntax =
-      context?.analysis && provider
-        ? context.analysis.borrowStructural({
-            provider,
-            languageId: document.languageId,
-            filename: this.options.getFilename?.(),
-            includeHighlights: !this.#highlighterSession,
-            includeCaptures,
-            syntaxMode: 'range',
-            configurationTag: context.structuralConfigurationTag ?? [],
-          })
-        : null
-    this.retainedSyntax?.setDisplayDemand({ kind: 'unknown' })
-    const session = this.retainedSyntax
-    if (session) {
-      recordEditorPerformanceDiagnostic('editor.syntax.session_created', {
-        family: 'structural',
-      })
-    }
-    return session
-  }
-
-  #observeHighlighterTheme(): void {
-    this.#unsubscribeHighlighterTheme?.()
-    this.#unsubscribeHighlighterTheme =
-      this.#highlighterSession?.onDidChangeTheme?.(() => {
-        this.#failedHighlightRefreshes = 0
-        if (this.#retainedHighlighter) {
-          this.#beginInitialHighlightReplacement('theme')
-          this.refreshHighlighterTheme()
-        }
-        this.#refreshHighlightTokens(this.options.getDocumentVersion(), null, { delayMs: 0 })
-      }) ?? null
+    const hadRangeOwnedPaint = this.viewport.prepareProducedSyntaxReset()
+    this.revision.advance()
+    this.requests.invalidatePendingEditApply()
+    this.requests.cancelRanges()
+    this.viewport.clearSyntaxRangeCache()
+    if (hadRangeOwnedPaint) this.viewport.paint.preserveProducedSyntaxPaint()
+    this.revision.markLoading()
+    this.requests.refreshStructuralSyntax(documentVersion, null, { delayMs: 0 }, false)
   }
 
   #preparedStructuralConfiguration(
@@ -1722,46 +670,12 @@ export class EditorSyntaxController {
   #observePreparedResults(prepared: PreparedSyntax | null): void {
     if (!prepared) return
 
-    const guard = this.#captureRequestGuard()
+    const guard = this.revision.captureRequestGuard()
     const structural = prepared.structural
     if (structural && !structural.readyResult) {
       this.#observePreparedStructural(structural, guard)
     }
-    const highlighter = prepared.highlighter
-    if (!highlighter || highlighter.readyResult) return
-    void highlighter.result.then(
-      (result) =>
-        this.#applyPreparedHighlighterResult(
-          highlighter,
-          result,
-          guard.documentVersion,
-          guard.configurationGeneration,
-          guard.contentVersion,
-        ),
-      () =>
-        this.#recoverPreparedHighlighter(
-          highlighter,
-          guard.documentVersion,
-          guard.configurationGeneration,
-        ),
-    )
-  }
-
-  #applyPreparedHighlighterResult(
-    transfer: EditorPreparedHighlighterBorrow,
-    result: EditorHighlightResult,
-    documentVersion: number,
-    configurationGeneration: number,
-    contentVersion: number,
-  ): void {
-    if (
-      !this.#preparedResultStillCurrent(transfer.session, documentVersion, configurationGeneration)
-    ) {
-      return
-    }
-    if (contentVersion !== this.#publication.contentVersion) return
-
-    this.#applyHighlightResult(result, documentVersion, nowMs(), configurationGeneration)
+    this.#highlighter.observePrepared(prepared.highlighter, guard)
   }
 
   #applyPreparedStructuralResult(
@@ -1769,17 +683,19 @@ export class EditorSyntaxController {
     result: EditorSyntaxResult,
     guard: RequestGuard,
   ): void {
-    if (this.syntaxSession !== transfer.session) return
-    if (!this.#isRequestCurrent(guard)) return
+    if (this.revision.session !== transfer.session) return
+    if (!this.revision.isRequestCurrent(guard)) return
 
-    const canRange = Boolean(this.syntaxSession?.queryRange && this.#canProviderQuerySyntaxRange())
+    const canRange = Boolean(
+      this.revision.session?.queryRange && this.revision.canProviderQuerySyntaxRange(),
+    )
     const range = canRange ? transfer.range : null
-    const baseResult = this.retainedSyntax?.readBaseResult() ?? result
+    const baseResult = this.revision.retained?.readBaseResult() ?? result
     this.#applySyntaxResult(
       {
         contentVersion: guard.contentVersion,
         parseGeneration: guard.parseGeneration,
-        parseId: this.retainedSyntax?.currentParseId() ?? null,
+        parseId: this.revision.retained?.currentParseId() ?? null,
         baseResult,
         range,
         result: range ? result : baseResult,
@@ -1802,232 +718,42 @@ export class EditorSyntaxController {
     ) {
       return
     }
-    if (guard.parseGeneration !== this.#parseGeneration) return
+    if (guard.parseGeneration !== this.revision.generation) return
 
-    this.#parseGeneration += 1
-    this.#externalAbortRecoveryCount = 0
-    this.#externalAbortRecoveryStateKey = null
+    this.revision.advance()
+    this.requests.resetAbortRecovery()
     this.#disposeSyntaxSession()
     const session = this.options.getSession()
     if (!session) return
-    this.syntaxSession = this.#createSyntaxSession({
+    this.revision.reopen({
       documentId: this.options.getCurrentSessionDocumentId(),
       languageId: this.options.getLanguageId(),
       textSnapshot: session.getTextSnapshot(),
       snapshot: session.getSnapshot(),
     })
-    this.#observeProducedStructuralSyntax()
-    this.#parseState = this.syntaxSession
-      ? {
-          kind: 'loading',
-          contentVersion: this.#publication.contentVersion,
-          parseGeneration: this.#parseGeneration,
-        }
-      : { kind: 'plain' }
-    this.#refreshStructuralSyntax(guard.documentVersion, null)
-  }
-
-  #recoverPreparedHighlighter(
-    transfer: EditorPreparedHighlighterBorrow,
-    documentVersion: number,
-    configurationGeneration: number,
-  ): void {
-    if (
-      !this.#preparedResultStillCurrent(transfer.session, documentVersion, configurationGeneration)
-    ) {
-      return
-    }
-
-    this.#disposeHighlighterSession()
-    const session = this.options.getSession()
-    if (!session) return
-    this.#highlighterSession = this.#createHighlighterSession()
-    this.#refreshHighlightTokens(documentVersion, null)
-    this.#observeHighlighterTheme()
-    this.#observeProducedHighlighterTokens()
+    this.requests.refreshStructuralSyntax(guard.documentVersion, null)
   }
 
   #preparedResultStillCurrent(
-    session: EditorSyntaxSession | EditorHighlighterSession,
+    session: EditorSyntaxSession,
     documentVersion: number,
     configurationGeneration: number,
   ): boolean {
     if (documentVersion !== this.options.getDocumentVersion()) return false
     if (configurationGeneration !== this.#publication.configurationGeneration) return false
-    return this.syntaxSession === session || this.#highlighterSession === session
-  }
-
-  #createHighlighterSession(
-    languageId = this.options.getLanguageId(),
-  ): EditorHighlighterSession | null {
-    const provider = this.options.pluginHost.getHighlighterProvider()
-    const context = this.#publication.document
-    this.#retainedHighlighter =
-      context?.analysis && provider
-        ? context.analysis.borrowHighlighter({
-            provider: provider.provider,
-            themeProviders: provider.themeProviders,
-            languageId,
-            filename: this.options.getFilename?.(),
-            configurationTag: context.highlighterConfigurationTag ?? [],
-          })
-        : null
-    const session = this.#retainedHighlighter
-    if (session) {
-      recordEditorPerformanceDiagnostic('editor.syntax.session_created', {
-        family: 'highlighter',
-      })
-    }
-    return session
+    return this.revision.session === session
   }
 
   #disposeSyntaxSession(): void {
-    this.#invalidatePendingEditApply()
-    this.#clearKeystrokePaintGate()
-    this.#unsubscribeProducedSyntax?.()
-    this.#unsubscribeProducedSyntax = null
-    this.stoppedWarm = null
-    this.#syntaxRequests.cancel()
-    this.rangeRequests.cancel()
-    this.#prefetchRangeRequests.cancel()
-    this.#warmRangeRequests.cancel()
-    this.#pendingVisibleRange = null
-    this.#pendingPrefetch = null
-    this.pendingWarm = null
-    this.#clearSyntaxRangeCache()
-    if (this.#preparedSyntaxDisposer) this.#preparedSyntaxDisposer()
-    else this.syntaxSession?.dispose()
-    this.#preparedSyntaxDisposer = null
-    this.#preparedStructuralContentVersion = null
+    this.requests.invalidatePendingEditApply()
+    this.requests.clearKeystrokePaintGate()
+    this.revision.stopObserving()
+    this.requests.clearWarmStop()
+    this.requests.cancelDocument()
+    this.requests.cancelRanges()
+    this.viewport.clearSyntaxRangeCache()
+    this.revision.release()
     this.#observingPreparedStructural = false
-    this.syntaxSession = null
-    this.retainedSyntax = null
-    this.#syntaxSessionIncludesCaptures = false
-  }
-
-  #captureRequestGuard(documentVersion = this.options.getDocumentVersion()): RequestGuard {
-    return {
-      documentVersion,
-      contentVersion: this.#publication.contentVersion,
-      configurationGeneration: this.#publication.configurationGeneration,
-      parseGeneration: this.#parseGeneration,
-    }
-  }
-
-  #isRequestCurrent(guard: RequestGuard): boolean {
-    return (
-      !this.disposed &&
-      this.options.getSession() !== null &&
-      guard.documentVersion === this.options.getDocumentVersion() &&
-      guard.contentVersion === this.#publication.contentVersion &&
-      guard.configurationGeneration === this.#publication.configurationGeneration &&
-      guard.parseGeneration === this.#parseGeneration
-    )
-  }
-
-  #scheduleSyntaxRangeRequest(
-    request: LatestAsyncRequest<EditorSyntaxLoadResult>,
-    documentVersion: number,
-    range: EditorSyntaxRange,
-    options: EditorSyntaxRefreshOptions,
-    kind: 'visible' | 'prefetch',
-    bypassCache = false,
-  ): void {
-    const guard = this.#captureRequestGuard(documentVersion)
-    let requestSignal: PortableAbortSignal | null = null
-    request.schedule({
-      delayMs: options.delayMs ?? 50,
-      tags: syntaxWorkTags(documentVersion, guard.contentVersion, kind, range),
-      run: traceEditorPerformanceTask(
-        'editor.syntax.range.request',
-        (signal: PortableAbortSignal) => {
-          requestSignal = signal
-          return this.loadSyntaxRangeResult(range, kind, {
-            contentVersion: guard.contentVersion,
-            parseGeneration: guard.parseGeneration,
-            signal,
-            bypassCache,
-          })
-        },
-      ),
-      apply: traceEditorPerformanceTask('editor.syntax.range.apply', (result, startedAt) => {
-        if (!this.#isRequestCurrent(guard)) return
-        if (
-          kind === 'visible' &&
-          !this.#canProviderQuerySyntaxRange() &&
-          (result.skipApply ||
-            result.result.projection.analysis?.kind === 'partial' ||
-            result.result.projection.analysis?.kind === 'cancelled' ||
-            result.result.degraded?.kind === 'range-unavailable' ||
-            !syntaxResultCoversRange(result.result, result.range)) &&
-          this.#transitionRangeToFullOnCapabilityLoss(documentVersion, 0)
-        ) {
-          return
-        }
-        const applied = this.#applySyntaxResult(result, guard, startedAt)
-        if (applied && kind === 'visible' && this.#publishedScopeCoversViewport()) {
-          if (!this.#flushPendingPrefetch()) this.#flushPendingWarm()
-        }
-        if (applied && kind === 'prefetch') this.#flushPendingWarm()
-      }),
-      fail: traceEditorPerformanceTask('editor.syntax.range.fail', (error, startedAt) => {
-        if (!this.#isRequestCurrent(guard)) return
-        if (kind === 'prefetch') {
-          this.#logOptionalSyntaxFailure(documentVersion, error, startedAt)
-          return
-        }
-        if (
-          error instanceof DOMException &&
-          error.name === 'AbortError' &&
-          !requestSignal?.aborted
-        ) {
-          this.#recoverVisibleRangeAbort(range, guard)
-          return
-        }
-        if (
-          !(error instanceof DOMException && error.name === 'AbortError') &&
-          !this.#canProviderQuerySyntaxRange() &&
-          this.#transitionRangeToFullOnCapabilityLoss(documentVersion, 0)
-        ) {
-          return
-        }
-        this.#handleVisibleRangeRejection(range, error, startedAt, guard)
-      }),
-    })
-  }
-
-  #recoverVisibleRangeAbort(range: EditorSyntaxRange, guard: RequestGuard): void {
-    if (this.#publishedScopeCoversViewport()) return
-    if (!this.#canRecoverExternalAbort(guard)) {
-      this.#handleRequiredRangeFailure(range, guard, { preserveProvisionalPaint: true })
-      return
-    }
-    if (!this.#isParseIdCurrent()) {
-      this.#resetForProducedStructuralSyntax(guard.documentVersion)
-      return
-    }
-    this.refreshVisibleRange(guard.documentVersion, { delayMs: 0 })
-  }
-
-  #transitionRangeToFullOnCapabilityLoss(documentVersion: number, delayMs: number): boolean {
-    if (
-      this.#canProviderQuerySyntaxRange() ||
-      this.#parseState.kind !== 'parsed' ||
-      this.#parseState.mode !== 'range' ||
-      this.#parseState.contentVersion !== this.#publication.contentVersion ||
-      this.#parseState.parseGeneration !== this.#parseGeneration ||
-      this.#syntaxRequests.isActive()
-    ) {
-      return false
-    }
-    this.rangeRequests.cancel()
-    this.#prefetchRangeRequests.cancel()
-    this.#warmRangeRequests.cancel()
-    this.#pendingVisibleRange = null
-    this.#pendingPrefetch = null
-    this.pendingWarm = null
-    this.#refreshStructuralSyntax(documentVersion, null, { delayMs }, false)
-    return true
   }
 
   #handleVisibleRangeRejection(
@@ -2038,11 +764,17 @@ export class EditorSyntaxController {
     change: DocumentSessionChange | null = null,
   ): void {
     if (error instanceof DOMException && error.name === 'AbortError') return
-    if (!this.#isRequestCurrent(guard)) return
-    if (this.#parseState.kind === 'parsed' && this.#parseState.mode === 'full') return
-    const { gaps, emptyGap, recordsGap } = this.#stillRequiredGaps(range, guard)
+    if (!this.revision.isRequestCurrent(guard)) return
+    if (this.revision.state.kind === 'parsed' && this.revision.state.mode === 'full') return
+    const { gaps, emptyGap, recordsGap } = this.viewport.stillRequiredGaps(
+      range,
+      this.requests.activePendingVisibleRange(guard),
+    )
     if (gaps.length === 0 && !emptyGap && !recordsGap) {
-      if (!this.#publishedScopeCoversViewport() && !this.#activePendingVisibleRange(guard)) {
+      if (
+        !this.viewport.publishedScopeCoversViewport() &&
+        !this.requests.activePendingVisibleRange(guard)
+      ) {
         this.refreshVisibleRange(guard.documentVersion, { delayMs: 0 })
       }
       return
@@ -2050,753 +782,10 @@ export class EditorSyntaxController {
     if (recordsGap) {
       const visible = this.options.getVisibleSyntaxRange()
       if (visible) {
-        this.#unavailableRecordsRange = visible
-        this.#unavailableRecordsClearsScope = true
+        this.viewport.markUnavailableRecords(visible, true)
       }
     }
     this.#recoverSyntaxError(change, error, startedAt, guard)
-  }
-
-  /**
-   * A look-ahead or background answer that fails leaves the viewport's state alone: the rows on
-   * screen have their own request, and that one reports its failure.
-   */
-  #logOptionalSyntaxFailure(documentVersion: number, error: unknown, startedAt: number): void {
-    if (error instanceof DOMException && error.name === 'AbortError') return
-    this.options.log?.({
-      action: 'editor.syntax.optional_request_failed',
-      level: 'warn',
-      error: syntaxLogError(error),
-      syntax: { ...this.#debugContext(documentVersion), startedAt },
-    })
-  }
-
-  #repaintCachedVisibleSyntaxRange(
-    range: EditorSyntaxRange,
-    configurationGeneration: number,
-  ): boolean {
-    if (!this.#rangeCoveredByComplete(range)) {
-      if (this.#rangeIntersectsTokens(range)) this.#publication.publishTokens()
-      return false
-    }
-
-    const reconciled = this.#reconcileViewportScope(range, {
-      configurationGeneration,
-    })
-    if (reconciled.kind === 'needs-authoritative-records-query') {
-      this.#publication.publishTokens()
-      return false
-    }
-    if (reconciled.kind === 'settled-degraded') {
-      this.rangeRequests.cancel()
-      this.options.notifyChange(null)
-      return true
-    }
-    if (reconciled.kind !== 'settled') return false
-
-    this.rangeRequests.cancel()
-    let notifyUpdate = reconciled.scopeChanged || reconciled.promoted
-    if (!this.#highlighterSession) {
-      const status: SettledHighlightStatus = reconciled.degraded ? 'degraded' : 'painted'
-      const copyCurrent =
-        this.#publication.copyOwner === 'range' && this.#publication.hasCurrentCopyTokens()
-      const needsStatusCommit =
-        this.#publication.initialHighlightStatus !== status ||
-        this.#publication.pendingReplacement !== null
-      const needsCopyOrStatusUpdate =
-        this.#publication.copyOwner !== 'external' &&
-        (reconciled.promoted || !copyCurrent || needsStatusCommit)
-      if (needsCopyOrStatusUpdate) {
-        const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
-        const primary =
-          reconciled.contributors[0] ?? this.#primaryCopyContributor(this.#rangeEntries)
-        const nextCopyTokens =
-          reconciled.promoted || !copyCurrent
-            ? this.#rebuildRangeCopyTokens(this.#rangeEntries, this.#publication.tokens)
-            : this.#rangeCopyTokens
-        this.#rangeCopyTokens = nextCopyTokens
-        this.#publication.setCopyOwner('range')
-        this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
-        if (snapshot && this.#rangeTokenOwner?.store === this.#publication.tokens) {
-          this.#rangeTokenOwner = { store: this.#publication.tokens, snapshot }
-        }
-        if (needsStatusCommit) {
-          this.#commitInitialHighlightStatus(
-            status,
-            () => this.#applyTokens(this.#publication.tokens, true, nextCopyTokens, 'range'),
-            configurationGeneration,
-          )
-        } else {
-          this.#applyTokens(this.#publication.tokens, true, nextCopyTokens, 'range')
-        }
-        notifyUpdate = true
-      } else if (this.#publication.copyOwner === 'external' && needsStatusCommit) {
-        this.#commitInitialHighlightStatus(
-          status,
-          () => this.#publication.publishTokens(),
-          configurationGeneration,
-        )
-        notifyUpdate = true
-      } else {
-        this.#publication.publishTokens()
-      }
-    } else {
-      this.#publication.publishTokens()
-      if (this.#publication.pendingReplacementMatches('syntax', configurationGeneration)) {
-        this.#commitInitialHighlightStatus(
-          this.#publication.lastTerminalStatus ?? 'painted',
-          () => this.setTokens(this.#publication.tokens, false),
-          configurationGeneration,
-        )
-        notifyUpdate = true
-      }
-    }
-    if (notifyUpdate) this.options.notifyViewUpdate()
-    return true
-  }
-
-  #disposeHighlighterSession(): void {
-    this.#unsubscribeProducedTokens?.()
-    this.#unsubscribeProducedTokens = null
-    this.#unsubscribeHighlighterTheme?.()
-    this.#unsubscribeHighlighterTheme = null
-    this.#highlightRequests.cancel()
-    if (this.#preparedHighlighterDisposer) this.#preparedHighlighterDisposer()
-    else this.#highlighterSession?.dispose()
-    this.#preparedHighlighterDisposer = null
-    this.#preparedHighlighterContentVersion = null
-    this.#highlighterSession = null
-    this.#retainedHighlighter = null
-    this.#setHighlighterTheme(null)
-  }
-
-  #refreshStructuralSyntax(
-    documentVersion: number,
-    change: DocumentSessionChange | null,
-    options: EditorSyntaxRefreshOptions = {},
-    forceRetry = false,
-  ): void {
-    const session = this.options.getSession()
-    if (!this.syntaxSession || !session || !this.options.getLanguageId()) return
-
-    const guard = this.#captureRequestGuard(documentVersion)
-    this.#parseState = {
-      kind: 'loading',
-      contentVersion: guard.contentVersion,
-      parseGeneration: guard.parseGeneration,
-    }
-
-    const delayMs = options.delayMs ?? 0
-    const isEdit = change !== null
-    const replacePending =
-      options.replacePending ?? (forceRetry && this.#syntaxRequests.isInFlight())
-    const replaceFirstRows = options.replacePending === true
-    const publishToken = this.#advanceStructuralPublishToken()
-    this.#syntaxRequests.schedule({
-      delayMs,
-      defer: isEdit && delayMs === 0,
-      replaceInFlight: !isEdit,
-      tags: syntaxWorkTags(documentVersion, guard.contentVersion, 'full'),
-      run: traceEditorPerformanceTask(
-        'editor.syntax.structural.request',
-        (signal: PortableAbortSignal) =>
-          this.#loadSyntaxResult(
-            guard,
-            change,
-            forceRetry,
-            replacePending,
-            replaceFirstRows,
-            publishToken,
-            signal,
-          ),
-      ),
-      apply: traceEditorPerformanceTask('editor.syntax.structural.apply', (result, startedAt) => {
-        if (!this.#isRequestCurrent(guard)) return
-        const parseId = result.updatesDocument ? (result.parseId ?? null) : null
-        this.#deliverStructuralOutcome(publishToken, guard, parseId, () => {
-          this.#applySyntaxResult(result, guard, startedAt)
-        })
-      }),
-      fail: traceEditorPerformanceTask('editor.syntax.structural.fail', (error, startedAt) => {
-        if (!this.#isRequestCurrent(guard)) return
-        if (error instanceof DOMException && error.name === 'AbortError') {
-          if (this.#canRecoverExternalAbort(guard)) {
-            this.#refreshStructuralSyntax(guard.documentVersion, null, { delayMs: 0 }, false)
-          } else {
-            this.#settleCancelledOrTerminalPartialBase(
-              guard,
-              this.retainedSyntax?.currentParseId() ?? null,
-            )
-          }
-          return
-        }
-        this.#deliverStructuralOutcome(publishToken, guard, null, () => {
-          this.#recoverSyntaxError(change, error, startedAt, guard)
-        })
-      }),
-    })
-  }
-
-  #advanceStructuralPublishToken(): number {
-    this.#structuralPublishToken += 1
-    this.#pendingEditApplies = []
-    return this.#structuralPublishToken
-  }
-
-  #invalidatePendingEditApply(): void {
-    this.#structuralPublishToken += 1
-    this.#pendingEditApplies = []
-  }
-
-  #armKeystrokePaintGate(): void {
-    if (
-      typeof globalThis.requestAnimationFrame !== 'function' ||
-      typeof globalThis.MessageChannel !== 'function' ||
-      globalThis.document?.visibilityState === 'hidden'
-    ) {
-      this.#clearKeystrokePaintGate()
-      return
-    }
-    this.#clearKeystrokePaintGate()
-    let cancelled = false
-    let scheduledFrame: ScheduledFrame | null = null
-    let port1: MessagePort | null = null
-    const doc = globalThis.document
-    const cleanup = () => {
-      scheduledFrame?.cancel()
-      scheduledFrame = null
-      if (port1) {
-        port1.onmessage = null
-        port1.close()
-        port1 = null
-      }
-      doc?.removeEventListener('visibilitychange', onVisibilityChange)
-    }
-    const finish = () => {
-      if (cancelled) return
-      cancelled = true
-      cleanup()
-      this.#pendingKeystrokeFrame = null
-      this.#drainPendingEditApply()
-    }
-    const onVisibilityChange = () => {
-      if (doc?.visibilityState === 'hidden') finish()
-    }
-    doc?.addEventListener('visibilitychange', onVisibilityChange)
-    scheduledFrame = scheduleFrame(() => {
-      scheduledFrame = null
-      if (cancelled) return
-      const channel = new globalThis.MessageChannel()
-      port1 = channel.port1
-      channel.port1.onmessage = () => finish()
-      channel.port2.postMessage(0)
-    })
-    this.#pendingKeystrokeFrame = {
-      cancel: () => {
-        if (cancelled) return
-        cancelled = true
-        cleanup()
-      },
-    }
-  }
-
-  #clearKeystrokePaintGate(): void {
-    this.#pendingKeystrokeFrame?.cancel()
-    this.#pendingKeystrokeFrame = null
-  }
-
-  #deliverStructuralOutcome(
-    token: number,
-    guard: RequestGuard,
-    parseId: number | null,
-    run: () => void,
-  ): void {
-    if (token !== this.#structuralPublishToken || !this.#isRequestCurrent(guard)) return
-    if (
-      parseId !== null &&
-      this.retainedSyntax &&
-      this.retainedSyntax.currentParseId() !== parseId
-    ) {
-      if (this.#canRecoverExternalAbort(guard)) {
-        this.#refreshStructuralSyntax(guard.documentVersion, null, { delayMs: 0 }, false)
-      } else {
-        this.#settleCancelledOrTerminalPartialBase(guard, this.retainedSyntax.currentParseId())
-      }
-      return
-    }
-    if (!this.#pendingKeystrokeFrame || globalThis.document?.visibilityState === 'hidden') {
-      run()
-      return
-    }
-    if (this.#pendingEditApplies.length > 0 && this.#pendingEditApplies[0]!.token !== token) {
-      this.#pendingEditApplies = []
-    }
-    this.#pendingEditApplies.push({ token, guard, parseId, run })
-  }
-
-  #drainPendingEditApply(): void {
-    const pendingList = this.#pendingEditApplies
-    this.#pendingEditApplies = []
-    for (const pending of pendingList) {
-      if (pending.token !== this.#structuralPublishToken) return
-      if (!this.#isRequestCurrent(pending.guard)) return
-      if (
-        pending.parseId !== null &&
-        this.retainedSyntax &&
-        this.retainedSyntax.currentParseId() !== pending.parseId
-      ) {
-        if (this.#canRecoverExternalAbort(pending.guard)) {
-          this.#refreshStructuralSyntax(pending.guard.documentVersion, null, { delayMs: 0 }, false)
-        } else {
-          this.#settleCancelledOrTerminalPartialBase(
-            pending.guard,
-            this.retainedSyntax.currentParseId(),
-          )
-        }
-        return
-      }
-      pending.run()
-    }
-  }
-
-  #canRecoverExternalAbort(guard: RequestGuard): boolean {
-    if (!this.#isRequestCurrent(guard)) return false
-    if (!this.retainedSyntax) return false
-    const retainedState = this.retainedSyntax.read()
-    if (retainedState.kind === 'failed') return false
-    const stateKey = `${retainedState.revision}:${this.retainedSyntax.currentParseId() ?? 'pending'}`
-    if (stateKey !== this.#externalAbortRecoveryStateKey) {
-      this.#externalAbortRecoveryStateKey = stateKey
-      this.#externalAbortRecoveryCount = 0
-    }
-    if (this.#externalAbortRecoveryCount >= MAX_EXTERNAL_ABORT_RECOVERIES) return false
-    this.#externalAbortRecoveryCount += 1
-    return true
-  }
-
-  #refreshHighlightTokens(
-    documentVersion: number,
-    change: DocumentSessionChange | null,
-    options: EditorSyntaxRefreshOptions = {},
-  ): void {
-    const session = this.options.getSession()
-    if (!this.#highlighterSession || !session) return
-
-    if (change) this.#publication.markHighlightLoading()
-    const configurationGeneration = this.#publication.configurationGeneration
-    const delayMs = options.delayMs ?? 0
-    const isEdit = change !== null
-    this.#highlightRequests.schedule({
-      delayMs,
-      defer: isEdit && delayMs === 0,
-      replaceInFlight: !isEdit,
-      tags: { version: documentVersion, configuration: 'highlight' },
-      run: traceEditorPerformanceTask('editor.syntax.highlight.request', () =>
-        this.#loadHighlightResult(),
-      ),
-      apply: traceEditorPerformanceTask('editor.syntax.highlight.apply', (result, startedAt) =>
-        this.#applyHighlightResult(result, documentVersion, startedAt, configurationGeneration),
-      ),
-      fail: traceEditorPerformanceTask('editor.syntax.highlight.fail', (_error, startedAt) =>
-        this.#recoverHighlightError(
-          documentVersion,
-          change,
-          _error,
-          startedAt,
-          configurationGeneration,
-        ),
-      ),
-    })
-  }
-
-  async #loadSyntaxResult(
-    guard: RequestGuard,
-    change: DocumentSessionChange | null,
-    forceRetry: boolean,
-    replacePending: boolean,
-    replaceFirstRows: boolean,
-    publishToken: number,
-    signal: PortableAbortSignal,
-  ): Promise<EditorSyntaxLoadResult> {
-    if (!this.syntaxSession) throw new Error('No syntax session')
-    const base = this.retainedSyntax
-      ? await this.retainedSyntax.refreshBase({ forceRetry, replacePending })
-      : {
-          parseId: null,
-          snapshot: this.options.getSession()?.getTextSnapshot() ?? null,
-          result: await this.#loadSyntaxBaseResult(),
-        }
-    if (signal.aborted || !this.#isRequestCurrent(guard)) {
-      throw new DOMException('Syntax request was superseded', 'AbortError')
-    }
-
-    // Cancelled or terminal partial base parse settles directly without issuing a range query.
-    if (isTerminalIncompleteSyntaxResult(base.result)) {
-      return {
-        contentVersion: guard.contentVersion,
-        parseGeneration: guard.parseGeneration,
-        parseId: base.parseId,
-        baseResult: base.result,
-        range: null,
-        result: base.result,
-        source: 'full',
-        updatesDocument: true,
-      }
-    }
-
-    if (this.syntaxSession?.queryRange && this.#canProviderQuerySyntaxRange()) {
-      const promotedEntries = this.#computePromotedEntries(base.snapshot)
-      const visibleRange = this.options.getVisibleSyntaxRange()
-      if (!visibleRange) {
-        return {
-          contentVersion: guard.contentVersion,
-          parseGeneration: guard.parseGeneration,
-          parseId: base.parseId,
-          baseResult: base.result,
-          range: null,
-          result: base.result,
-          source: 'full',
-          updatesDocument: true,
-          promotedEntries,
-        }
-      }
-
-      const promotedCompleteCoverage = this.#completeScopeCoverage(promotedEntries)
-      const promotedCoversVisible =
-        visibleRange.endIndex <= visibleRange.startIndex
-          ? promotedEntries.some(
-              (entry) => !entry.tokensOnly && sameSyntaxRange(entry.range, visibleRange),
-            )
-          : syntaxRangeCoverage(visibleRange, promotedCompleteCoverage) === 'full'
-      const needsAuthoritativeRecords = this.#entriesNeedAuthoritativeRecordsQuery(
-        visibleRange,
-        promotedEntries,
-      )
-
-      // Skip `queryRange` IPC completely when promoted surviving ranges already cover the viewport.
-      if (promotedCoversVisible && !needsAuthoritativeRecords) {
-        return {
-          contentVersion: guard.contentVersion,
-          parseGeneration: guard.parseGeneration,
-          parseId: base.parseId,
-          baseResult: base.result,
-          range: visibleRange,
-          result: base.result,
-          source: 'visible',
-          updatesDocument: true,
-          promotedEntries,
-          promotedOnly: true,
-        }
-      }
-
-      // Partially covered by promoted entries (non-records): query only the first uncovered strip.
-      if (
-        promotedEntries.length > 0 &&
-        visibleRange.endIndex > visibleRange.startIndex &&
-        !needsAuthoritativeRecords
-      ) {
-        const uncovered =
-          firstUncoveredSyntaxRange(visibleRange, promotedCompleteCoverage) ?? visibleRange
-        return this.#loadUncoveredVisibleRange(
-          uncovered,
-          base,
-          promotedEntries,
-          guard,
-          signal,
-          replacePending,
-          change,
-        )
-      }
-
-      // Default refresh(docVersion, null) joins an in-flight first-rows query (see
-      // firstRowsHighlight.test.ts); pass `{ replacePending: true }` to replace a stuck one.
-      await this.#paintFirstRows(
-        guard,
-        base.parseId,
-        base.result,
-        publishToken,
-        signal,
-        replaceFirstRows,
-      )
-      // A newer request took this one's place while the rows were on their way, or a logical-only
-      // synchronize replaced the retained base. The range around them is that request's to ask for.
-      if (
-        signal.aborted ||
-        !this.#isRequestCurrent(guard) ||
-        (base.parseId !== null &&
-          this.retainedSyntax &&
-          this.retainedSyntax.currentParseId() !== base.parseId)
-      ) {
-        throw new DOMException('Syntax request was superseded', 'AbortError')
-      }
-      const queryTarget = this.options.getVisibleSyntaxRange()
-      if (!queryTarget || !this.syntaxSession?.queryRange || !this.#canProviderQuerySyntaxRange()) {
-        return {
-          contentVersion: guard.contentVersion,
-          parseGeneration: guard.parseGeneration,
-          parseId: base.parseId,
-          baseResult: base.result,
-          range: null,
-          result: base.result,
-          source: 'full',
-          updatesDocument: true,
-          promotedEntries,
-        }
-      }
-      const visibleSequence = this.#visibleRangeSequence
-      try {
-        const bypassCache =
-          this.#entriesNeedAuthoritativeRecordsQuery(queryTarget, promotedEntries) ||
-          this.#entriesNeedAuthoritativeRecordsQuery(queryTarget, this.#rangeEntries)
-        const loaded = await this.loadSyntaxRangeResult(queryTarget, 'visible', {
-          contentVersion: guard.contentVersion,
-          parseGeneration: guard.parseGeneration,
-          updatesDocument: true,
-          signal,
-          bypassCache,
-          replaceQuery: replacePending,
-        })
-        if (!this.#canProviderQuerySyntaxRange()) {
-          return {
-            contentVersion: guard.contentVersion,
-            parseGeneration: guard.parseGeneration,
-            parseId: base.parseId,
-            baseResult: base.result,
-            range: null,
-            result: base.result,
-            source: 'full',
-            updatesDocument: true,
-            promotedEntries,
-          }
-        }
-        return {
-          ...loaded,
-          parseId: base.parseId,
-          baseResult: base.result,
-          promotedEntries,
-          visibleSequence,
-        }
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') throw error
-        return {
-          contentVersion: guard.contentVersion,
-          parseGeneration: guard.parseGeneration,
-          parseId: base.parseId,
-          baseResult: base.result,
-          range: queryTarget,
-          result: base.result,
-          source: 'visible',
-          updatesDocument: true,
-          promotedEntries,
-          visibleSequence,
-          rangeFailure: { range: queryTarget, error, change },
-        }
-      }
-    }
-
-    return {
-      contentVersion: guard.contentVersion,
-      parseGeneration: guard.parseGeneration,
-      parseId: base.parseId,
-      baseResult: base.result,
-      range: null,
-      result: base.result,
-      source: 'full',
-      updatesDocument: true,
-    }
-  }
-
-  #computePromotedEntries(
-    currentSnapshot: DocumentTextSnapshot | null,
-  ): readonly CachedSyntaxRangeEntry[] {
-    const carried = this.#carriedEntries
-    if (!carried || carried.parseId === null || !this.retainedSyntax) return []
-    const steps = this.retainedSyntax.invalidationStepsSince(carried.parseId)
-    if (steps === null) return []
-    return promoteSyntaxRangeEntries(carried.entries, steps, currentSnapshot)
-  }
-
-  /**
-   * The first colors of a document: asks for only the rows on screen and paints their tokens. The
-   * visible range, which also covers the text around those rows and carries folds and brackets,
-   * is asked for right after, as it always was, and it is that answer which settles the
-   * document's highlight. A failure here is left to that request to report.
-   */
-  async #paintFirstRows(
-    guard: RequestGuard,
-    parseId: number | null,
-    baseResult: EditorSyntaxResult,
-    publishToken: number,
-    signal: PortableAbortSignal,
-    replaceQuery = false,
-  ): Promise<void> {
-    const range = this.#firstRowsRange()
-    if (!range || signal.aborted || !this.#isRequestCurrent(guard)) return
-
-    const firstRows = await this.loadSyntaxRangeResult(range, 'visible', {
-      contentVersion: guard.contentVersion,
-      parseGeneration: guard.parseGeneration,
-      updatesDocument: true,
-      signal,
-      replaceQuery,
-    }).catch((error: unknown) => {
-      if (error instanceof DOMException && error.name === 'AbortError') throw error
-      return null
-    })
-    if (!firstRows || signal.aborted || !this.#isRequestCurrent(guard)) return
-
-    this.#deliverStructuralOutcome(publishToken, guard, parseId, () => {
-      this.#applySyntaxResult(
-        { ...firstRows, parseId, baseResult, firstRows: true, suppressWarm: true },
-        guard,
-        nowMs(),
-      )
-    })
-  }
-
-  #firstRowsRange(): EditorSyntaxRange | null {
-    if (!this.awaitingFirstHighlight || this.#highlighterSession) return null
-
-    const rows = this.options.getMountedSyntaxRange?.()
-    const visible = this.options.getVisibleSyntaxRange()
-    if (!rows || !visible) return null
-
-    const saved = visible.endIndex - visible.startIndex - (rows.endIndex - rows.startIndex)
-    return saved >= FIRST_ROWS_MIN_SAVED_CHARS ? rows : null
-  }
-
-  async #loadUncoveredVisibleRange(
-    uncovered: EditorSyntaxRange,
-    base: { readonly parseId: number | null; readonly result: EditorSyntaxResult },
-    promotedEntries: readonly CachedSyntaxRangeEntry[],
-    guard: RequestGuard,
-    signal: PortableAbortSignal,
-    replacePending: boolean,
-    change: DocumentSessionChange | null,
-  ): Promise<EditorSyntaxLoadResult> {
-    const visibleSequence = this.#visibleRangeSequence
-    try {
-      const loaded = await this.loadSyntaxRangeResult(uncovered, 'visible', {
-        contentVersion: guard.contentVersion,
-        parseGeneration: guard.parseGeneration,
-        updatesDocument: true,
-        signal,
-        replaceQuery: replacePending,
-      })
-      if (!this.#canProviderQuerySyntaxRange()) {
-        return {
-          contentVersion: guard.contentVersion,
-          parseGeneration: guard.parseGeneration,
-          parseId: base.parseId,
-          baseResult: base.result,
-          range: null,
-          result: base.result,
-          source: 'full',
-          updatesDocument: true,
-          promotedEntries,
-        }
-      }
-      return {
-        ...loaded,
-        parseId: base.parseId,
-        baseResult: base.result,
-        promotedEntries,
-        visibleSequence,
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') throw error
-      return {
-        contentVersion: guard.contentVersion,
-        parseGeneration: guard.parseGeneration,
-        parseId: base.parseId,
-        baseResult: base.result,
-        range: uncovered,
-        result: base.result,
-        source: 'visible',
-        updatesDocument: true,
-        promotedEntries,
-        visibleSequence,
-        rangeFailure: { range: uncovered, error, change },
-      }
-    }
-  }
-
-  #loadSyntaxBaseResult(): Promise<EditorSyntaxResult> {
-    if (!this.syntaxSession) return Promise.reject(new Error('No syntax session'))
-    const session = this.options.getSession()
-    if (!session) return Promise.reject(new Error('No document snapshot'))
-
-    return this.syntaxSession.refresh(session.getTextSnapshot())
-  }
-
-  private loadSyntaxRangeResult(
-    range: EditorSyntaxRange,
-    source: EditorSyntaxLoadSource,
-    options: {
-      readonly contentVersion?: number
-      readonly parseGeneration?: number
-      readonly updatesDocument?: boolean
-      readonly signal?: PortableAbortSignal
-      readonly bypassCache?: boolean
-      readonly replaceQuery?: boolean
-    } = {},
-  ): Promise<EditorSyntaxLoadResult> {
-    const contentVersion = options.contentVersion ?? this.#publication.contentVersion
-    const parseGeneration = options.parseGeneration ?? this.#parseGeneration
-    if (!this.syntaxSession?.queryRange) {
-      return Promise.resolve({
-        contentVersion,
-        parseGeneration,
-        range: null,
-        result: this.syntaxSession?.getResult() ?? createEmptySyntaxResult(),
-        source: 'full',
-        updatesDocument: options.updatesDocument,
-      })
-    }
-    if (
-      !this.#canQuerySyntaxRangeForRequest(options.updatesDocument === true) ||
-      (source === 'warm' && !this.#canWarmSyntax())
-    ) {
-      return Promise.resolve({
-        contentVersion,
-        parseGeneration,
-        range: null,
-        result: createEmptySyntaxResult(),
-        source,
-        skipApply: true,
-        updatesDocument: options.updatesDocument,
-      })
-    }
-
-    // A replaced look-ahead keeps running: when the scroll turns back, its answer is what the next
-    // look-ahead needs, and a request for the same window joins it. Edits and disposal still stop
-    // it. Requests for shown rows and background tiles are cancelled once nobody waits for them.
-    const signal = source === 'prefetch' ? undefined : options.signal
-    const result = this.retainedSyntax
-      ? this.retainedSyntax.queryRange(range, {
-          signal,
-          bypassCache: options.bypassCache,
-          replaceQuery: options.replaceQuery,
-        })
-      : this.syntaxSession.queryRange(range)
-    return result.then((answer) => ({
-      contentVersion,
-      parseGeneration,
-      range,
-      result: answer,
-      source,
-      updatesDocument: options.updatesDocument,
-    }))
-  }
-
-  #loadHighlightResult(): Promise<EditorHighlightResult> {
-    if (!this.#highlighterSession) return Promise.reject(new Error('No highlighter session'))
-    const session = this.options.getSession()
-    if (!session) return Promise.reject(new Error('No document snapshot'))
-
-    return this.#retainedHighlighter?.read().kind === 'ready'
-      ? readRetainedHighlighterResult(this.#retainedHighlighter, session.getTextSnapshot())
-      : this.#highlighterSession.refresh(session.getTextSnapshot())
   }
 
   #applySyntaxResult(
@@ -2805,31 +794,30 @@ export class EditorSyntaxController {
     startedAt: number,
   ): boolean {
     if (loadResult.skipApply) return false
-    if (!this.#isRequestCurrent(guard)) return false
+    if (!this.revision.isRequestCurrent(guard)) return false
     if (loadResult.contentVersion !== this.#publication.contentVersion) return false
-    if (loadResult.parseGeneration !== this.#parseGeneration) return false
-    if (!loadResult.updatesDocument && loadResult.range !== null && !this.#isParseIdCurrent()) {
+    if (loadResult.parseGeneration !== this.revision.generation) return false
+    if (
+      !loadResult.updatesDocument &&
+      loadResult.range !== null &&
+      !this.revision.isParseIdCurrent()
+    ) {
       return false
     }
     if (
       loadResult.updatesDocument &&
       loadResult.parseId !== undefined &&
       loadResult.parseId !== null &&
-      this.retainedSyntax &&
-      this.retainedSyntax.currentParseId() !== loadResult.parseId
+      this.revision.retained &&
+      this.revision.retained.currentParseId() !== loadResult.parseId
     ) {
       return false
     }
 
-    this.#externalAbortRecoveryCount = 0
-    this.#externalAbortRecoveryStateKey = null
-    this.#applyingRenderData = true
-    try {
-      return this.#publishSyntaxResult(loadResult, guard, startedAt)
-    } finally {
-      this.#applyingRenderData = false
-      this.options.notifyViewUpdate()
-    }
+    this.requests.resetAbortRecovery()
+    return this.viewport.duringPublication(() =>
+      this.#publishSyntaxResult(loadResult, guard, startedAt),
+    )
   }
 
   #publishSyntaxResult(
@@ -2844,18 +832,9 @@ export class EditorSyntaxController {
 
     // Optional requests (prefetch / warm) that returned cancelled, terminal partial, or
     // range-unavailable are silent no-ops.
+    // The visible request also reports failures from the first-rows shortcut.
     if (
-      isOptional &&
-      (isTerminalIncompleteSyntaxResult(result) ||
-        !syntaxResultCoversRange(result, loadResult.range))
-    ) {
-      return false
-    }
-
-    // firstRows that failed, cancelled, or returned terminal partial is ignored; the visible
-    // request right after reports failure.
-    if (
-      isFirstRows &&
+      (isOptional || isFirstRows) &&
       (isTerminalIncompleteSyntaxResult(result) ||
         !syntaxResultCoversRange(result, loadResult.range))
     ) {
@@ -2869,54 +848,22 @@ export class EditorSyntaxController {
       loadResult.range !== null &&
       !isFirstRows &&
       loadResult.visibleSequence !== undefined &&
-      loadResult.visibleSequence !== this.#visibleRangeSequence
+      loadResult.visibleSequence !== this.requests.visibleSequence
     ) {
       return false
     }
 
-    // Handle base parse / document acceptance FIRST when updatesDocument is true.
+    // Accept the base before admitting range answers from its parse.
     if (loadResult.updatesDocument) {
-      const baseResult = loadResult.baseResult ?? result
-      const baseAnalysis = baseResult.projection.analysis
-      if (baseAnalysis?.kind === 'cancelled') {
-        if (baseAnalysis.reason === 'superseded') return false
-        this.#settleCancelledOrTerminalPartialBase(guard, loadResult.parseId ?? null)
-        return true
-      }
-      const canRange = Boolean(
-        this.syntaxSession?.queryRange && this.#canProviderQuerySyntaxRange(),
-      )
-      if (
-        isTerminalIncompleteSyntaxResult(baseResult) &&
-        (loadResult.range === null || !canRange)
-      ) {
-        this.#settleCancelledOrTerminalPartialBase(guard, loadResult.parseId ?? null)
-        return true
-      }
-
-      const mode: 'full' | 'range' = canRange ? 'range' : 'full'
-      const parseKind: 'full' | 'partial' =
-        baseAnalysis?.kind === 'partial' || (canRange && analysis?.kind === 'partial')
-          ? 'partial'
-          : 'full'
-      this.#acceptSyntaxDocument(
-        guard,
-        loadResult.parseId ?? null,
-        mode,
-        parseKind,
-        mode === 'full' ? baseResult : null,
-        loadResult.promotedEntries ?? [],
-      )
-      if (!canRange) {
-        return this.#publishFullDocumentResult(baseResult, guard)
-      }
+      const published = this.#acceptBaseResult(loadResult, guard)
+      if (published !== null) return published
     }
 
     // Never apply late range-scoped replies or failures once the accepted parse is in full-document mode.
     if (
       loadResult.range !== null &&
-      this.#parseState.kind === 'parsed' &&
-      this.#parseState.mode === 'full'
+      this.revision.state.kind === 'parsed' &&
+      this.revision.state.mode === 'full'
     ) {
       return false
     }
@@ -2957,7 +904,10 @@ export class EditorSyntaxController {
 
     // Never allow a late degraded range reply to overwrite already-settled complete coverage.
     if (loadResult.range !== null && !isOptional && !isFirstRows && result.degraded !== null) {
-      const { gaps, emptyGap, recordsGap } = this.#stillRequiredGaps(loadResult.range, guard)
+      const { gaps, emptyGap, recordsGap } = this.viewport.stillRequiredGaps(
+        loadResult.range,
+        this.requests.activePendingVisibleRange(guard),
+      )
       if (gaps.length === 0 && !emptyGap && !recordsGap) {
         return false
       }
@@ -2978,20 +928,12 @@ export class EditorSyntaxController {
     }
 
     if (!loadResult.promotedOnly && !syntaxResultCoversRange(result, loadResult.range)) {
-      if (terminalPartial && partial && loadResult.range !== null && !isOptional && !isFirstRows) {
-        if (!coveredPartialRange) {
-          this.#handleRequiredRangeFailure(loadResult.range, guard, {
-            preserveProvisionalPaint: true,
-          })
-          return true
-        }
-      } else {
-        if (loadResult.range && !isOptional && !isFirstRows) {
-          this.#handleRequiredRangeFailure(loadResult.range, guard, {
-            preserveProvisionalPaint: false,
-          })
-        }
-        return false
+      const requiredRange = !isOptional && !isFirstRows ? loadResult.range : null
+      if (!requiredRange) return false
+      const preserveProvisionalPaint = terminalPartial && partial
+      if (!preserveProvisionalPaint || !coveredPartialRange) {
+        this.#handleRequiredRangeFailure(requiredRange, guard, { preserveProvisionalPaint })
+        return preserveProvisionalPaint
       }
     }
 
@@ -3008,13 +950,7 @@ export class EditorSyntaxController {
     // accept the base parse without publishing full-document coverage so the editor stays loading
     // until an actual viewport range settles.
     if (loadResult.range === null) {
-      if (this.#parseState.kind === 'parsed' && this.#parseState.mode === 'range') {
-        const visibleRange = this.options.getVisibleSyntaxRange()
-        if (visibleRange) return this.#publishPromotedViewport(visibleRange, guard)
-        this.options.notifyChange(null)
-        return true
-      }
-      return this.#publishFullDocumentResult(result, guard)
+      return this.#publishUnscopedResult(result, guard)
     }
 
     // Promoted-only fast path (incremental edit where surviving cached entries cover the viewport).
@@ -3027,7 +963,7 @@ export class EditorSyntaxController {
     if (!snapshot) return false
     if (
       loadResult.source === 'warm' &&
-      this.#tryRetireOffScreenWarm(loadResult.range, result, snapshot)
+      this.viewport.tryRetireOffScreenWarm(loadResult.range, result, snapshot)
     ) {
       return false
     }
@@ -3036,14 +972,14 @@ export class EditorSyntaxController {
       terminalPartial && partial && coveredPartialRange ? coveredPartialRange : loadResult.range
 
     // Admit range entry according to strict disjoint ownership & copy-eligibility rules.
-    const admitted = this.#admitRangeEntry(
+    const admitted = this.viewport.admitRangeEntry(
       admitRange,
       result,
       loadResult.source === 'full' ? 'visible' : loadResult.source,
       isFirstRows,
       snapshot,
     )
-    if (!admitted.admitted || !admitted.entry) {
+    if (!admitted) {
       // Even when a terminal partial claims no uncovered token strips (e.g. an authoritative
       // Markdown records query over already-covered strips), still record its failure outcome so
       // the viewport settles instead of staying in `loading`.
@@ -3059,8 +995,8 @@ export class EditorSyntaxController {
     const visibleRange = this.options.getVisibleSyntaxRange()
 
     // Paint tokens & copy store (updating `rangeCopyOwner` BEFORE painting for `firstRows` provenance).
-    if (!this.#highlighterSession) {
-      this.#paintAfterRangeAdmission(
+    if (!this.#highlighter.active) {
+      this.viewport.paint.paintAfterRangeAdmission(
         admitted,
         isFirstRows,
         partial,
@@ -3078,43 +1014,29 @@ export class EditorSyntaxController {
     }
 
     // Reconcile viewport scope (F1 hole-free composition, prefetch promotion, Markdown records).
-    let settledStatus: SettledHighlightStatus | null = null
+    let scopeFactsApplied = false
     if (!partial && !isFirstRows && visibleRange) {
-      const reconciled = this.#reconcileViewportScope(visibleRange, {
-        configurationGeneration: guard.configurationGeneration,
-      })
-      if (reconciled.kind === 'settled') {
-        settledStatus = reconciled.degraded ? 'degraded' : 'painted'
-        this.#settleReconciledHighlight(reconciled, settledStatus, guard.configurationGeneration)
-      } else if (
-        reconciled.kind === 'needs-authoritative-records-query' ||
-        (!isOptional && reconciled.kind === 'incomplete')
-      ) {
-        this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: visibleRange })
-      }
+      scopeFactsApplied = this.#reconcilePublishedRange(visibleRange, guard, isOptional)
     } else if (
-      !this.#highlighterSession &&
+      !this.#highlighter.active &&
       !isFirstRows &&
       !isOptional &&
       partial &&
       !terminalPartial
     ) {
-      // Non-terminal partial on a required visible query: provisional tokens painted; settle
-      // initialHighlightStatus to 'painted' without clobbering external/host copy ownership.
-      const status: SettledHighlightStatus = result.degraded ? 'degraded' : 'painted'
-      const publish =
-        this.#publication.copyOwner === 'external'
-          ? () => this.#publication.publishTokens()
-          : () => this.#applyTokens(this.#publication.tokens, true, this.#rangeCopyTokens, 'range')
-      this.#commitInitialHighlightStatus(status, publish, guard.configurationGeneration)
+      // Provisional tokens have painted. Settle while preserving external copy ownership.
+      this.viewport.paint.settlePartialTokens(
+        result.degraded ? 'degraded' : 'painted',
+        guard.configurationGeneration,
+      )
     }
 
     // Settle pending structural replacement when an external highlighter owns colors.
     if (
-      this.#highlighterSession &&
+      this.#highlighter.active &&
       !isFirstRows &&
       !partial &&
-      this.#publishedScopeCoversViewport() &&
+      this.viewport.publishedScopeCoversViewport() &&
       this.#publication.pendingReplacementMatches('syntax', guard.configurationGeneration)
     ) {
       this.#commitInitialHighlightStatus(
@@ -3126,11 +1048,11 @@ export class EditorSyntaxController {
 
     // Start background warming after visible/full range settles.
     if (
-      !this.#highlighterSession &&
+      !this.#highlighter.active &&
       loadResult.source === 'visible' &&
       !isFirstRows &&
       !loadResult.suppressWarm &&
-      !this.pendingWarm
+      !this.requests.hasPendingWarm
     ) {
       this.warmSyntaxAroundRange(guard.documentVersion, loadResult.range)
     }
@@ -3143,10 +1065,10 @@ export class EditorSyntaxController {
         documentVersion: guard.documentVersion,
         contentVersion: loadResult.contentVersion,
         source: loadResult.source,
-        foldingSupport: this.syntaxSession?.foldingSupport ?? 'unsupported',
+        foldingSupport: this.revision.session?.foldingSupport ?? 'unsupported',
         foldCount: result.folds.length,
-        viewportCovered: this.#publishedScopeCoversViewport(),
-        scopeFactsApplied: settledStatus !== null,
+        viewportCovered: this.viewport.publishedScopeCoversViewport(),
+        scopeFactsApplied,
         status: this.status,
       },
     })
@@ -3156,8 +1078,8 @@ export class EditorSyntaxController {
     if (
       !isFirstRows &&
       !isOptional &&
-      !this.#publishedScopeCoversViewport() &&
-      !(partial && visibleRange && this.#rangeCoveredByTokens(visibleRange))
+      !this.viewport.publishedScopeCoversViewport() &&
+      !(partial && visibleRange && this.viewport.rangeCoveredByTokens(visibleRange))
     ) {
       this.refreshVisibleRange(guard.documentVersion, { delayMs: 0 })
     }
@@ -3165,50 +1087,90 @@ export class EditorSyntaxController {
     return true
   }
 
+  #reconcilePublishedRange(
+    range: EditorSyntaxRange,
+    guard: RequestGuard,
+    optional: boolean,
+  ): boolean {
+    const reconciled = this.viewport.reconcileViewportScope(range, {
+      configurationGeneration: guard.configurationGeneration,
+    })
+    if (reconciled.kind === 'settled') {
+      this.viewport.settleReconciledHighlight(
+        reconciled,
+        reconciled.degraded ? 'degraded' : 'painted',
+        guard.configurationGeneration,
+      )
+      return true
+    }
+    if (
+      reconciled.kind === 'needs-authoritative-records-query' ||
+      (!optional && reconciled.kind === 'incomplete')
+    ) {
+      this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range })
+    }
+    return false
+  }
+
+  /** Returns null when the accepted base still needs its range outcome. */
+  #acceptBaseResult(loadResult: EditorSyntaxLoadResult, guard: RequestGuard): boolean | null {
+    const baseResult = loadResult.baseResult ?? loadResult.result
+    const baseAnalysis = baseResult.projection.analysis
+    if (baseAnalysis?.kind === 'cancelled') {
+      if (baseAnalysis.reason === 'superseded') return false
+      this.#settleCancelledOrTerminalPartialBase(guard, loadResult.parseId ?? null)
+      return true
+    }
+    const canRange = Boolean(
+      this.revision.session?.queryRange && this.revision.canProviderQuerySyntaxRange(),
+    )
+    if (isTerminalIncompleteSyntaxResult(baseResult) && (loadResult.range === null || !canRange)) {
+      this.#settleCancelledOrTerminalPartialBase(guard, loadResult.parseId ?? null)
+      return true
+    }
+
+    const mode: 'full' | 'range' = canRange ? 'range' : 'full'
+    const parseKind: 'full' | 'partial' =
+      baseAnalysis?.kind === 'partial' ||
+      (canRange && loadResult.result.projection.analysis?.kind === 'partial')
+        ? 'partial'
+        : 'full'
+    this.viewport.acceptSyntaxDocument(
+      guard,
+      loadResult.parseId ?? null,
+      mode,
+      parseKind,
+      mode === 'full' ? baseResult : null,
+      loadResult.promotedEntries ?? [],
+    )
+    if (!canRange) {
+      return this.#publishFullDocumentResult(baseResult, guard)
+    }
+    return null
+  }
+
+  #publishUnscopedResult(result: EditorSyntaxResult, guard: RequestGuard): boolean {
+    if (this.revision.state.kind !== 'parsed' || this.revision.state.mode !== 'range') {
+      return this.#publishFullDocumentResult(result, guard)
+    }
+    const visibleRange = this.options.getVisibleSyntaxRange()
+    if (visibleRange) return this.#publishPromotedViewport(visibleRange, guard)
+    this.options.notifyChange(null)
+    return true
+  }
+
   #publishFullDocumentResult(result: EditorSyntaxResult, guard: RequestGuard): boolean {
     const partial = result.projection.analysis?.kind === 'partial'
     const degraded = result.degraded !== null
-    this.rangeRequests.cancel()
-    this.#prefetchRangeRequests.cancel()
-    this.#warmRangeRequests.cancel()
-    this.#pendingVisibleRange = null
-    this.#pendingPrefetch = null
-    this.pendingWarm = null
-    if (!partial) {
-      this.#rangeEntries = []
-      this.#rangeScopeOwners = []
-      this.#currentBrackets = result.brackets
-      this.#currentInjections = result.injections
-      this.#publishedScope = { kind: 'full', degraded }
-      this.options.setSyntaxFolds(result.folds)
-      this.options.setSyntaxCaptures?.(result.captures, result.records)
-    } else if (degraded) {
-      this.#publishedScope = { kind: 'full', degraded: true }
-    }
+    this.requests.cancelRanges()
+    this.viewport.publishFullScope(result, partial, degraded)
 
-    if (!this.#highlighterSession) {
-      const tokens = toEditorTokenStore(result.tokens)
-      this.#rangeTokenOwner = null
-      this.#projectedRangeTokens = null
-      this.#awaitingProjectedEditTokens = false
-      this.rangeCopyOwner = null
-      const status: SettledHighlightStatus = degraded ? 'degraded' : 'painted'
-      if (this.#publication.copyOwner === 'external') {
-        this.#commitInitialHighlightStatus(
-          status,
-          () => {
-            this.#publication.stageTokens(tokens)
-            this.#publication.publishTokens()
-          },
-          guard.configurationGeneration,
-        )
-      } else {
-        this.#commitInitialHighlightStatus(
-          status,
-          () => this.#applyTokens(tokens, true, tokens, 'none'),
-          guard.configurationGeneration,
-        )
-      }
+    if (!this.#highlighter.active) {
+      this.viewport.paint.applyFullTokens(
+        result,
+        degraded ? 'degraded' : 'painted',
+        guard.configurationGeneration,
+      )
     } else if (
       this.#publication.pendingReplacementMatches('syntax', guard.configurationGeneration)
     ) {
@@ -3224,34 +1186,12 @@ export class EditorSyntaxController {
 
   #publishPromotedViewport(sampledRange: EditorSyntaxRange, guard: RequestGuard): boolean {
     const visibleRange = this.options.getVisibleSyntaxRange() ?? sampledRange
-    const reconciled = this.#reconcileViewportScope(visibleRange, {
+    const reconciled = this.viewport.reconcileViewportScope(visibleRange, {
       configurationGeneration: guard.configurationGeneration,
     })
     if (reconciled.kind === 'settled') {
-      if (!this.#highlighterSession) {
-        const status: SettledHighlightStatus = reconciled.degraded ? 'degraded' : 'painted'
-        if (this.#publication.copyOwner !== 'external') {
-          const nextCopyTokens = this.#rebuildRangeCopyTokens(
-            this.#rangeEntries,
-            this.#publication.tokens,
-          )
-          const primary =
-            reconciled.contributors[0] ?? this.#primaryCopyContributor(this.#rangeEntries)
-          this.#rangeCopyTokens = nextCopyTokens
-          this.#publication.setCopyOwner('range')
-          this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
-          this.#commitInitialHighlightStatus(
-            status,
-            () => this.#applyTokens(this.#publication.tokens, true, nextCopyTokens, 'range'),
-            guard.configurationGeneration,
-          )
-        } else {
-          this.#commitInitialHighlightStatus(
-            status,
-            () => this.#publication.publishTokens(),
-            guard.configurationGeneration,
-          )
-        }
+      if (!this.#highlighter.active) {
+        this.viewport.publishPromotedTokens(reconciled, guard.configurationGeneration)
       } else if (
         this.#publication.pendingReplacementMatches('syntax', guard.configurationGeneration)
       ) {
@@ -3261,7 +1201,7 @@ export class EditorSyntaxController {
           guard.configurationGeneration,
         )
       }
-      if (!this.#highlighterSession && !this.pendingWarm) {
+      if (!this.#highlighter.active && !this.requests.hasPendingWarm) {
         this.warmSyntaxAroundRange(guard.documentVersion, visibleRange)
       }
     } else if (
@@ -3275,20 +1215,10 @@ export class EditorSyntaxController {
   }
 
   #settleCancelledOrTerminalPartialBase(guard: RequestGuard, parseId: number | null): void {
-    this.#carriedEntries = null
-    this.#parseState = {
-      kind: 'parsed',
-      contentVersion: guard.contentVersion,
-      parseGeneration: guard.parseGeneration,
-      parseId,
-      mode: 'full',
-      parseKind: 'partial',
-      fullResult: null,
-    }
-    this.#publishedScope = { kind: 'full', degraded: true }
-    this.#currentBrackets = []
-    this.#currentInjections = []
-    if (!this.#highlighterSession) {
+    this.viewport.forgetCarriedRanges()
+    this.revision.markTerminalPartial(guard, parseId)
+    this.viewport.markFullScopeDegraded()
+    if (!this.#highlighter.active) {
       this.#commitInitialHighlightStatus(
         'degraded',
         () => this.options.notifyViewUpdate(),
@@ -3311,99 +1241,33 @@ export class EditorSyntaxController {
     guard: RequestGuard,
     options: { readonly preserveProvisionalPaint: boolean },
   ): void {
-    if (this.#parseState.kind === 'parsed' && this.#parseState.mode === 'full') return
-    const { gaps, emptyGap, recordsGap } = this.#stillRequiredGaps(requestRange, guard)
+    if (this.revision.state.kind === 'parsed' && this.revision.state.mode === 'full') return
+    const { gaps, emptyGap, recordsGap } = this.viewport.stillRequiredGaps(
+      requestRange,
+      this.requests.activePendingVisibleRange(guard),
+    )
     if (gaps.length === 0 && !emptyGap && !recordsGap) {
-      if (!this.#publishedScopeCoversViewport() && !this.#activePendingVisibleRange(guard)) {
+      if (
+        !this.viewport.publishedScopeCoversViewport() &&
+        !this.requests.activePendingVisibleRange(guard)
+      ) {
         this.refreshVisibleRange(guard.documentVersion, { delayMs: 0 })
       }
       return
     }
 
-    for (const gap of gaps) {
-      this.#unavailableRanges = appendCachedSyntaxRange(this.#unavailableRanges, gap)
-      if (!options.preserveProvisionalPaint) {
-        this.#unavailableClearsScopeRanges = appendCachedSyntaxRange(
-          this.#unavailableClearsScopeRanges,
-          gap,
-        )
-      }
-    }
-    if (emptyGap) {
-      this.#unavailableEmptyRange = requestRange
-      if (!options.preserveProvisionalPaint) this.#unavailableEmptyClearsScope = true
-    }
-    if (!options.preserveProvisionalPaint && (gaps.length > 0 || emptyGap)) {
-      const nextEntries: CachedSyntaxRangeEntry[] = []
-      let entriesChanged = false
-      for (const existing of this.#rangeEntries) {
-        if (!existing.tokensOnly) {
-          nextEntries.push(existing)
-          continue
-        }
-        if (
-          emptyGap &&
-          existing.range.endIndex <= existing.range.startIndex &&
-          sameSyntaxRange(existing.range, requestRange)
-        ) {
-          entriesChanged = true
-          continue
-        }
-        if (gaps.length === 0) {
-          nextEntries.push(existing)
-          continue
-        }
-        const nextTokenOwned = subtractSyntaxRanges(existing.tokenOwnedRanges, gaps)
-        if (
-          nextTokenOwned.length === existing.tokenOwnedRanges.length &&
-          nextTokenOwned.every((item, index) =>
-            sameSyntaxRange(item, existing.tokenOwnedRanges[index]!),
-          )
-        ) {
-          nextEntries.push(existing)
-          continue
-        }
-        entriesChanged = true
-        if (nextTokenOwned.length === 0 && existing.range.endIndex > existing.range.startIndex) {
-          continue
-        }
-        nextEntries.push({ ...existing, tokenOwnedRanges: nextTokenOwned })
-      }
-      if (entriesChanged) {
-        this.#rangeEntries = nextEntries
-        this.#lastRangeTrim = null
-      }
-
-      if (!this.#highlighterSession) {
-        const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
-        if (gaps.length > 0) {
-          this.#paintAfterRangeGaps(snapshot, gaps)
-        }
-        if (this.#publication.copyOwner !== 'external' && (gaps.length > 0 || entriesChanged)) {
-          const currentRangeOwned =
-            snapshot !== null &&
-            this.#rangeTokenOwner?.store === this.#publication.tokens &&
-            this.#rangeTokenOwner.snapshot === snapshot
-          this.#compactRangeCopyStore(
-            this.#rangeEntries,
-            this.#publication.tokens,
-            currentRangeOwned,
-          )
-        }
-      }
-    }
-    const visibleRange = this.options.getVisibleSyntaxRange()
-    if (recordsGap && visibleRange) {
-      this.#unavailableRecordsRange = visibleRange
-      this.#unavailableRecordsClearsScope = !options.preserveProvisionalPaint
-    }
+    const visibleRange = this.viewport.applyRequiredRangeFailure(
+      requestRange,
+      { gaps, emptyGap, recordsGap },
+      options.preserveProvisionalPaint,
+    )
 
     if (!visibleRange) {
       this.options.notifyChange(null)
       return
     }
 
-    const reconciled = this.#reconcileViewportScope(visibleRange, {
+    const reconciled = this.viewport.reconcileViewportScope(visibleRange, {
       configurationGeneration: guard.configurationGeneration,
     })
     if (reconciled.kind === 'incomplete') {
@@ -3412,1294 +1276,18 @@ export class EditorSyntaxController {
     this.options.notifyChange(null)
   }
 
-  #paintAfterRangeGaps(
-    snapshot: DocumentTextSnapshot | null,
-    gaps: readonly EditorSyntaxRange[],
-  ): void {
-    const ownsProjectedPaint =
-      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#publication.tokens
-    const rangeOwned =
-      snapshot !== null &&
-      this.#rangeTokenOwner?.store === this.#publication.tokens &&
-      this.#rangeTokenOwner.snapshot === snapshot
-    const fallback = this.#publication.externalTokensFor(snapshot)
-    const nextTokens = this.#tokensAfterRangeGaps(ownsProjectedPaint, rangeOwned, fallback, gaps)
-    if (nextTokens === this.#publication.tokens) return
-    this.#publication.stageTokens(nextTokens)
-    if (ownsProjectedPaint || this.#rangeTokenOwner !== null) {
-      this.#rangeTokenOwner = snapshot ? { store: nextTokens, snapshot } : null
-      this.#projectedRangeTokens = null
-      this.#awaitingProjectedEditTokens = false
-    }
-    this.#publication.publishTokens()
-  }
-
-  #activePendingVisibleRange(guard: RequestGuard): EditorSyntaxRange | null {
-    if (!this.rangeRequests.isActive()) return null
-    const pending = this.#pendingVisibleRange
-    if (!pending) return null
-    if (
-      pending.documentVersion !== guard.documentVersion ||
-      pending.contentVersion !== guard.contentVersion ||
-      pending.parseGeneration !== guard.parseGeneration
-    ) {
-      return null
-    }
-    return pending.range
-  }
-
-  #stillRequiredGaps(
-    range: EditorSyntaxRange,
-    guard?: RequestGuard,
-  ): {
-    readonly gaps: readonly EditorSyntaxRange[]
-    readonly emptyGap: boolean
-    readonly recordsGap: boolean
-  } {
-    const visible = this.options.getVisibleSyntaxRange()
-    if (!visible) return { gaps: [], emptyGap: false, recordsGap: false }
-    const pendingVisible = guard ? this.#activePendingVisibleRange(guard) : null
-    const recordsCoveredByPending =
-      pendingVisible !== null &&
-      (visible.endIndex <= visible.startIndex
-        ? sameSyntaxRange(pendingVisible, visible)
-        : syntaxRangeCoverage(visible, [pendingVisible]) === 'full')
-    const recordsGap =
-      !recordsCoveredByPending &&
-      this.#needsAuthoritativeRecordsQuery(visible) &&
-      (visible.endIndex <= visible.startIndex
-        ? sameSyntaxRange(range, visible)
-        : syntaxRangeCoverage(visible, [range]) === 'full')
-    if (visible.endIndex <= visible.startIndex) {
-      return {
-        gaps: [],
-        emptyGap:
-          sameSyntaxRange(range, visible) &&
-          !this.#hasCompleteEmptyEntry(visible) &&
-          !(pendingVisible !== null && sameSyntaxRange(pendingVisible, visible)),
-        recordsGap,
-      }
-    }
-    const required = intersectSyntaxRanges([range], [visible])
-    if (required.length === 0) {
-      return { gaps: [], emptyGap: false, recordsGap }
-    }
-    const excluded = pendingVisible
-      ? appendCachedSyntaxRange(this.#completeScopeCoverage(), pendingVisible)
-      : this.#completeScopeCoverage()
-    return {
-      gaps: subtractSyntaxRanges(required, excluded),
-      emptyGap: false,
-      recordsGap,
-    }
-  }
-
-  #tryRetireOffScreenWarm(
-    range: EditorSyntaxRange,
-    result: EditorSyntaxResult,
-    snapshot: DocumentTextSnapshot,
-  ): boolean {
-    const demand = this.#lastFrameDemand
-    if (!demand || demand.snapshot !== snapshot) return false
-    const visible = this.options.getVisibleSyntaxRange()
-    const shown = visible ? appendCachedSyntaxRange(demand.ranges, visible) : demand.ranges
-    if (syntaxRangeListsIntersect([range], shown)) return false
-
-    const discarded: CachedSyntaxRangeEntry = {
-      range,
-      result,
-      snapshot,
-      tokensOnly: result.projection.analysis?.kind === 'partial',
-      firstRows: false,
-      source: 'warm',
-      copyEligible: false,
-      tokenOwnedRanges: [],
-      scopeOwnedRanges: [],
-      folds: result.folds,
-      brackets: result.brackets,
-      injections: result.injections,
-      captures: result.captures,
-      tokens: EditorTokenStore.empty(),
-    }
-    if (this.retainedSyntax) {
-      setRetainedSyntaxDisplayDemand(this.retainedSyntax, demand, this.#rangeContributors(demand), [
-        discarded,
-      ])
-      if (!retainedSyntaxCanWarm(this.retainedSyntax)) this.#cancelOptionalWarm()
-    } else {
-      this.#stopOptionalWarm(snapshot)
-    }
-    return true
-  }
-
-  #clearUnavailableEmptyRange(range: EditorSyntaxRange): void {
-    if (!this.#unavailableEmptyRange || !sameSyntaxRange(this.#unavailableEmptyRange, range)) return
-    this.#unavailableEmptyRange = null
-    this.#unavailableEmptyClearsScope = false
-  }
-
-  #admitRangeEntry(
-    range: EditorSyntaxRange,
-    result: EditorSyntaxResult,
-    source: 'visible' | 'prefetch' | 'warm',
-    firstRows: boolean,
-    snapshot: DocumentTextSnapshot,
-  ): RangeAdmission {
-    const partial = result.projection.analysis?.kind === 'partial'
-    const tokensOnly = partial || firstRows
-    const incomingTokens = toEditorTokenStore(result.tokens)
-    const isEmptyRange = range.endIndex <= range.startIndex
-    const visibleRange = this.options.getVisibleSyntaxRange()
-    const intersectsVisible =
-      visibleRange !== null &&
-      (isEmptyRange
-        ? sameSyntaxRange(range, visibleRange)
-        : syntaxRangesIntersect(range, visibleRange))
-    const copyEligible = source === 'visible' || (source === 'prefetch' && intersectsVisible)
-    const ownsProjectedPaint =
-      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#publication.tokens
-    const canOwnRanges =
-      !this.#highlighterSession &&
-      (this.#rangeTokenOwner?.store === this.#publication.tokens ||
-        ownsProjectedPaint ||
-        this.#publication.tokens.length === 0 ||
-        (range.startIndex === 0 && range.endIndex >= snapshot.length))
-    const setRangeTokenOwner = (store: EditorTokenStore): void => {
-      this.#rangeTokenOwner = canOwnRanges ? { store, snapshot } : null
-      if (canOwnRanges) {
-        this.#projectedRangeTokens = null
-        this.#awaitingProjectedEditTokens = false
-      }
-    }
-
-    const makeEntry = (
-      tokenOwnedRanges: readonly EditorSyntaxRange[],
-      scopeOwnedRanges: readonly EditorSyntaxRange[],
-    ): CachedSyntaxRangeEntry => ({
-      range,
-      result,
-      snapshot,
-      tokensOnly,
-      firstRows,
-      source,
-      copyEligible,
-      tokenOwnedRanges,
-      scopeOwnedRanges,
-      folds: result.folds,
-      brackets: result.brackets,
-      injections: result.injections,
-      captures: result.captures,
-      tokens: incomingTokens,
-    })
-
-    // Authoritative complete visible answer.
-    if (source === 'visible' && !tokensOnly) {
-      const nextEntries: CachedSyntaxRangeEntry[] = []
-      for (const existing of this.#rangeEntries) {
-        if (isEmptyRange && sameSyntaxRange(existing.range, range)) continue
-        if (isEmptyRange) {
-          nextEntries.push(existing)
-          continue
-        }
-        const nextTokenOwned = subtractSyntaxRange(existing.tokenOwnedRanges, range)
-        if (nextTokenOwned.length === 0 && existing.range.endIndex > existing.range.startIndex) {
-          continue
-        }
-        const nextScopeOwned = existing.tokensOnly
-          ? []
-          : subtractSyntaxRange(existing.scopeOwnedRanges, range)
-        nextEntries.push({
-          ...existing,
-          tokenOwnedRanges: nextTokenOwned,
-          scopeOwnedRanges: nextScopeOwned,
-        })
-      }
-      const owned = isEmptyRange ? [] : [range]
-      const entry = makeEntry(owned, owned)
-      nextEntries.push(entry)
-      this.#rangeEntries = nextEntries
-
-      // Clear any unavailable markers covered by this complete answer.
-      if (isEmptyRange) {
-        this.#clearUnavailableEmptyRange(range)
-      } else {
-        this.#unavailableRanges = subtractSyntaxRange(this.#unavailableRanges, range)
-        this.#unavailableClearsScopeRanges = subtractSyntaxRange(
-          this.#unavailableClearsScopeRanges,
-          range,
-        )
-      }
-      if (
-        this.#unavailableRecordsRange &&
-        result.records !== undefined &&
-        (isEmptyRange
-          ? sameSyntaxRange(range, this.#unavailableRecordsRange)
-          : syntaxRangeCoverage(this.#unavailableRecordsRange, [range]) === 'full')
-      ) {
-        this.#unavailableRecordsRange = null
-        this.#unavailableRecordsClearsScope = false
-      }
-
-      if (!this.#highlighterSession) {
-        const previousTokens = this.#publication.tokens
-        const singleRangeOwned = nextEntries.length === 1 && canOwnRanges && !isEmptyRange
-        const nextTokens = singleRangeOwned
-          ? mergeTokensOnStrips(EditorTokenStore.empty(), incomingTokens, owned)
-          : mergeTokensOnStrips(previousTokens, incomingTokens, owned)
-        this.#publication.stageTokens(nextTokens)
-        setRangeTokenOwner(nextTokens)
-
-        if (this.#publication.copyOwner !== 'external') {
-          const baseCopyTokens =
-            this.#publication.copyOwner === 'range'
-              ? this.#rangeCopyTokens
-              : EditorTokenStore.empty()
-          const allCopyEligible = nextEntries.every((item) => item.copyEligible)
-          const nextCopyTokens =
-            allCopyEligible &&
-            canOwnRanges &&
-            (singleRangeOwned ||
-              (this.#publication.copyOwner === 'range' && baseCopyTokens === previousTokens))
-              ? nextTokens
-              : mergeTokensOnStrips(baseCopyTokens, incomingTokens, owned)
-          this.#rangeCopyTokens = nextCopyTokens
-          this.#publication.setCopyOwner('range')
-          return {
-            admitted: true,
-            entry,
-            copyStoreChanged: true,
-            primaryCopyContributor: entry,
-          }
-        }
-      }
-      return { admitted: true, entry, copyStoreChanged: false, primaryCopyContributor: null }
-    }
-
-    // Authoritative partial visible answer or firstRows.
-    if (source === 'visible' && tokensOnly) {
-      const completeCoverage = this.#completeScopeCoverage()
-      const claimable = isEmptyRange ? [] : subtractSyntaxRanges([range], completeCoverage)
-      if (!isEmptyRange && claimable.length === 0) {
-        return {
-          admitted: false,
-          entry: null,
-          copyStoreChanged: false,
-          primaryCopyContributor: null,
-        }
-      }
-      const nextEntries: CachedSyntaxRangeEntry[] = []
-      for (const existing of this.#rangeEntries) {
-        if (!existing.tokensOnly) {
-          nextEntries.push(existing)
-          continue
-        }
-        if (isEmptyRange && sameSyntaxRange(existing.range, range)) continue
-        if (isEmptyRange) {
-          nextEntries.push(existing)
-          continue
-        }
-        const nextTokenOwned = subtractSyntaxRanges(existing.tokenOwnedRanges, claimable)
-        if (nextTokenOwned.length === 0 && existing.range.endIndex > existing.range.startIndex) {
-          continue
-        }
-        nextEntries.push({ ...existing, tokenOwnedRanges: nextTokenOwned })
-      }
-      const entry = makeEntry(claimable, [])
-      nextEntries.push(entry)
-      this.#rangeEntries = nextEntries
-
-      if (!this.#highlighterSession) {
-        const previousTokens = this.#publication.tokens
-        const baseWasEmpty = previousTokens.length === 0
-        const nextTokens = mergeTokensOnStrips(previousTokens, incomingTokens, claimable)
-        this.#publication.stageTokens(nextTokens)
-        setRangeTokenOwner(nextTokens)
-
-        if (this.#publication.copyOwner !== 'external') {
-          const baseCopyTokens =
-            this.#publication.copyOwner === 'range'
-              ? this.#rangeCopyTokens
-              : EditorTokenStore.empty()
-          const allCopyEligible = nextEntries.every((item) => item.copyEligible)
-          const nextCopyTokens =
-            allCopyEligible &&
-            canOwnRanges &&
-            ((nextEntries.length === 1 && baseWasEmpty && baseCopyTokens.length === 0) ||
-              (this.#publication.copyOwner === 'range' && baseCopyTokens === previousTokens))
-              ? nextTokens
-              : mergeTokensOnStrips(baseCopyTokens, incomingTokens, claimable)
-          this.#rangeCopyTokens = nextCopyTokens
-          this.#publication.setCopyOwner('range')
-          return {
-            admitted: true,
-            entry,
-            copyStoreChanged: true,
-            primaryCopyContributor: entry,
-          }
-        }
-      }
-      return { admitted: true, entry, copyStoreChanged: false, primaryCopyContributor: null }
-    }
-
-    // Unified optional `prefetch` rule (both complete and `partial` — DESIGN §2.2 Revision 7).
-    if (source === 'prefetch') {
-      const protectedRanges = this.#tokenCoverage(
-        this.#rangeEntries.filter((existing) => existing.source !== 'prefetch'),
-      )
-      const claimable = isEmptyRange ? [] : subtractSyntaxRanges([range], protectedRanges)
-      const emptyAlreadyOwned =
-        isEmptyRange &&
-        this.#rangeEntries.some(
-          (existing) => existing.source !== 'prefetch' && sameSyntaxRange(existing.range, range),
-        )
-      if (isEmptyRange ? emptyAlreadyOwned : claimable.length === 0) {
-        // Pure no-op: do not evict anything, do not touch tokens or copy store.
-        return {
-          admitted: false,
-          entry: null,
-          copyStoreChanged: false,
-          primaryCopyContributor: null,
-        }
-      }
-
-      const evictedPrefetches = this.#rangeEntries.filter(
-        (existing) => existing.source === 'prefetch',
-      )
-      const evictedCopyEligible = evictedPrefetches.some((existing) => existing.copyEligible)
-      const keptEntries = this.#rangeEntries.filter((existing) => existing.source !== 'prefetch')
-      const entry = makeEntry(claimable, tokensOnly ? [] : claimable)
-      const nextEntries = keptEntries.concat(entry)
-      this.#rangeEntries = nextEntries
-      if (!tokensOnly) {
-        if (isEmptyRange) {
-          this.#clearUnavailableEmptyRange(range)
-        } else {
-          this.#unavailableRanges = subtractSyntaxRanges(this.#unavailableRanges, claimable)
-          this.#unavailableClearsScopeRanges = subtractSyntaxRanges(
-            this.#unavailableClearsScopeRanges,
-            claimable,
-          )
-        }
-      }
-
-      if (!this.#highlighterSession) {
-        const baseTokens = this.#baseTokensAfterEvictions(
-          evictedPrefetches,
-          keptEntries,
-          canOwnRanges,
-          snapshot,
-        )
-        const nextTokens = mergeTokensOnStrips(baseTokens, incomingTokens, claimable)
-        this.#publication.stageTokens(nextTokens)
-        setRangeTokenOwner(nextTokens)
-
-        return this.#admitPrefetchCopy(entry, keptEntries, evictedCopyEligible)
-      }
-
-      return {
-        admitted: true,
-        entry,
-        copyStoreChanged: false,
-        primaryCopyContributor: this.rangeCopyOwner?.contributor ?? null,
-      }
-    }
-
-    // Optional `warm` rule (never overwrites complete coverage, never contributes to copyTokens).
-    if (!tokensOnly) {
-      const completeCoverage = this.#completeScopeCoverage()
-      const claimable = isEmptyRange ? [] : subtractSyntaxRanges([range], completeCoverage)
-      if (claimable.length === 0) {
-        return {
-          admitted: false,
-          entry: null,
-          copyStoreChanged: false,
-          primaryCopyContributor: null,
-        }
-      }
-      const nextEntries: CachedSyntaxRangeEntry[] = []
-      let trimmedCopyEligible = false
-      for (const existing of this.#rangeEntries) {
-        if (!existing.tokensOnly) {
-          nextEntries.push(existing)
-          continue
-        }
-        const nextTokenOwned = subtractSyntaxRanges(existing.tokenOwnedRanges, claimable)
-        const changed =
-          nextTokenOwned.length !== existing.tokenOwnedRanges.length ||
-          nextTokenOwned.some(
-            (item, index) => !sameSyntaxRange(item, existing.tokenOwnedRanges[index]!),
-          )
-        if (changed && existing.copyEligible) trimmedCopyEligible = true
-        if (nextTokenOwned.length === 0 && existing.range.endIndex > existing.range.startIndex) {
-          continue
-        }
-        nextEntries.push(changed ? { ...existing, tokenOwnedRanges: nextTokenOwned } : existing)
-      }
-      const entry = makeEntry(claimable, claimable)
-      nextEntries.push(entry)
-      this.#rangeEntries = nextEntries
-      this.#unavailableRanges = subtractSyntaxRanges(this.#unavailableRanges, claimable)
-      this.#unavailableClearsScopeRanges = subtractSyntaxRanges(
-        this.#unavailableClearsScopeRanges,
-        claimable,
-      )
-
-      if (!this.#highlighterSession) {
-        const nextTokens = mergeTokensOnStrips(this.#publication.tokens, incomingTokens, claimable)
-        this.#publication.stageTokens(nextTokens)
-        setRangeTokenOwner(nextTokens)
-
-        if (trimmedCopyEligible && this.#publication.copyOwner === 'range') {
-          const copyEntries = nextEntries.filter((item) => item.copyEligible)
-          const nextCopyTokens = compactSyntaxRangeTokens(
-            this.#rangeCopyTokens,
-            this.#tokenCoverage(copyEntries),
-          )
-          const currentContributor = this.rangeCopyOwner?.contributor ?? null
-          const nextContributor =
-            currentContributor && copyEntries.includes(currentContributor)
-              ? currentContributor
-              : this.#primaryCopyContributor(copyEntries)
-          this.#rangeCopyTokens = nextCopyTokens
-          return {
-            admitted: true,
-            entry,
-            copyStoreChanged: true,
-            primaryCopyContributor: nextContributor,
-          }
-        }
-      }
-      return {
-        admitted: true,
-        entry,
-        copyStoreChanged: false,
-        primaryCopyContributor: this.rangeCopyOwner?.contributor ?? null,
-      }
-    }
-
-    // Optional partial `warm`.
-    const tokenCoverage = this.#tokenCoverage()
-    const claimable = isEmptyRange ? [] : subtractSyntaxRanges([range], tokenCoverage)
-    if (claimable.length === 0) {
-      return { admitted: false, entry: null, copyStoreChanged: false, primaryCopyContributor: null }
-    }
-    const entry = makeEntry(claimable, [])
-    this.#rangeEntries = this.#rangeEntries.concat(entry)
-    if (!this.#highlighterSession) {
-      const nextTokens = mergeTokensOnStrips(this.#publication.tokens, incomingTokens, claimable)
-      this.#publication.stageTokens(nextTokens)
-      setRangeTokenOwner(nextTokens)
-    }
-    return {
-      admitted: true,
-      entry,
-      copyStoreChanged: false,
-      primaryCopyContributor: this.rangeCopyOwner?.contributor ?? null,
-    }
-  }
-
-  #admitPrefetchCopy(
-    entry: CachedSyntaxRangeEntry,
-    keptEntries: readonly CachedSyntaxRangeEntry[],
-    evictedCopyEligible: boolean,
-  ): RangeAdmission {
-    let nextCopyContributor = this.rangeCopyOwner?.contributor ?? null
-    if (this.#publication.copyOwner === 'external') {
-      return {
-        admitted: true,
-        entry,
-        copyStoreChanged: false,
-        primaryCopyContributor: nextCopyContributor,
-      }
-    }
-
-    let copyStoreChanged = false
-    let nextCopyTokens = this.#rangeCopyTokens
-    if (evictedCopyEligible && this.#publication.copyOwner === 'range') {
-      const keptCopyEntries = keptEntries.filter((item) => item.copyEligible)
-      nextCopyTokens = compactSyntaxRangeTokens(
-        nextCopyTokens,
-        this.#tokenCoverage(keptCopyEntries),
-      )
-      if (nextCopyContributor && !keptCopyEntries.includes(nextCopyContributor)) {
-        nextCopyContributor = this.#primaryCopyContributor(keptCopyEntries)
-      }
-      copyStoreChanged = true
-    }
-
-    if (entry.copyEligible) {
-      nextCopyTokens = mergeTokensOnStrips(nextCopyTokens, entry.tokens, entry.tokenOwnedRanges)
-      this.#publication.setCopyOwner('range')
-      nextCopyContributor ??= entry
-      copyStoreChanged = true
-    }
-
-    if (copyStoreChanged) this.#rangeCopyTokens = nextCopyTokens
-    return { admitted: true, entry, copyStoreChanged, primaryCopyContributor: nextCopyContributor }
-  }
-
-  #paintAfterRangeAdmission(
-    admitted: RangeAdmission,
-    firstRows: boolean,
-    partial: boolean,
-    terminalPartial: boolean,
-    configurationGeneration: number,
-  ): void {
-    const entry = admitted.entry
-    if (!entry) return
-
-    if (admitted.copyStoreChanged && this.#publication.copyOwner === 'range') {
-      const copyStore = this.#rangeCopyTokens
-      this.rangeCopyOwner = admitted.primaryCopyContributor
-        ? { store: copyStore, contributor: admitted.primaryCopyContributor }
-        : null
-      if (firstRows) {
-        // Set rangeCopyOwner BEFORE painting so adoptTokens sees exact paint provenance.
-        this.#paintAheadOfSettlement(
-          () => this.#applyTokens(this.#publication.tokens, true, copyStore, 'range'),
-          configurationGeneration,
-        )
-        return
-      }
-      if (!partial && !terminalPartial) {
-        // Complete visible/intersecting-prefetch paint: update tokens and copy store without
-        // prematurely settling initialHighlightStatus if the viewport isn't settled yet.
-        const currentCopyAccepted = this.#publication.hasCurrentCopyTokens()
-        if (currentCopyAccepted || entry.copyEligible) {
-          this.#applyTokens(this.#publication.tokens, true, copyStore, 'range')
-        } else {
-          this.#publication.publishTokens()
-        }
-        return
-      }
-      // Partial (non-terminal or terminal): paint provisional tokens without losing copy store.
-      this.#applyTokens(this.#publication.tokens, true, copyStore, 'range')
-      return
-    }
-
-    // Off-screen warm/prefetch or external copy owner: adopt display tokens without modifying copyTokens.
-    this.#publication.publishTokens()
-  }
-
-  #settleReconciledHighlight(
-    reconciled: Extract<ReconcileViewportResult, { kind: 'settled' }>,
-    status: SettledHighlightStatus,
-    configurationGeneration: number,
-  ): void {
-    if (this.#highlighterSession) return
-    const needsStatusCommit =
-      this.#publication.initialHighlightStatus !== status ||
-      this.#publication.pendingReplacement !== null
-    if (this.#publication.copyOwner === 'external') {
-      // Settling structural highlighting must preserve host-installed copyTokens.
-      if (needsStatusCommit) {
-        this.#commitInitialHighlightStatus(
-          status,
-          () => this.#publication.publishTokens(),
-          configurationGeneration,
-        )
-      }
-      return
-    }
-
-    if (reconciled.promoted || this.#publication.copyOwner !== 'range') {
-      const nextCopyTokens = this.#rebuildRangeCopyTokens(
-        this.#rangeEntries,
-        this.#publication.tokens,
-      )
-      const primary = reconciled.contributors[0] ?? this.#primaryCopyContributor(this.#rangeEntries)
-      this.#rangeCopyTokens = nextCopyTokens
-      this.#publication.setCopyOwner('range')
-      this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
-      this.#commitInitialHighlightStatus(
-        status,
-        () => this.#applyTokens(this.#publication.tokens, true, nextCopyTokens, 'range'),
-        configurationGeneration,
-      )
-      return
-    }
-
-    if (needsStatusCommit) {
-      this.#commitInitialHighlightStatus(
-        status,
-        () => this.#applyTokens(this.#publication.tokens, true, this.#rangeCopyTokens, 'range'),
-        configurationGeneration,
-      )
-    }
-  }
-
-  #rebuildRangeCopyTokens(
-    entries: readonly CachedSyntaxRangeEntry[],
-    currentTokens: EditorTokenStore,
-  ): EditorTokenStore {
-    const copyEntries = entries.filter((entry) => entry.copyEligible)
-    if (copyEntries.length === 0) return EditorTokenStore.empty()
-    if (copyEntries.length === entries.length && this.#rangeTokenOwner?.store === currentTokens) {
-      return currentTokens
-    }
-    let store = EditorTokenStore.empty()
-    for (const entry of copyEntries) {
-      store = mergeTokensOnStrips(store, entry.tokens, entry.tokenOwnedRanges)
-    }
-    return store
-  }
-
-  #publishUnavailableRecords(range: EditorSyntaxRange, configurationGeneration: number): void {
-    this.#currentBrackets = []
-    this.#currentInjections = []
-    this.#publishedScope = { kind: 'range', range, degraded: true, unavailable: true }
-    if (this.#unavailableRecordsClearsScope) {
-      this.#rangeScopeOwners = []
-      this.options.clearSyntaxFolds()
-      this.options.setSyntaxCaptures?.([], undefined)
-    }
-    this.#settleDegradedHighlight(configurationGeneration)
-  }
-
-  #reconcileViewportScope(
-    visibleRange: EditorSyntaxRange,
-    options: {
-      readonly configurationGeneration: number
-    },
-  ): ReconcileViewportResult {
-    if (this.#parseState.kind !== 'parsed' || this.#parseState.mode !== 'range') {
-      return { kind: 'incomplete' }
-    }
-
-    // 1. Check full complete coverage of the viewport.
-    if (this.#rangeCoveredByComplete(visibleRange)) {
-      const composed = composeViewportScope(this.#rangeEntries, visibleRange, {
-        consumesRecords: this.#consumesSyntaxRecords(),
-        needsSyntaxCaptures: () => this.options.needsSyntaxCaptures?.() ?? false,
-      })
-      if (composed.kind === 'needs-authoritative-records-query') {
-        if (!this.#isRecordsUnavailableFor(visibleRange)) return composed
-        this.#publishUnavailableRecords(visibleRange, options.configurationGeneration)
-        return { kind: 'settled-degraded' }
-      }
-
-      // Viewport-settled promotion: any prefetch/warm contributor that settled the viewport is
-      // promoted to `visible` (for prefetches) and `copyEligible = true`.
-      const promotedMap = new Map<CachedSyntaxRangeEntry, CachedSyntaxRangeEntry>()
-      let entriesChanged = false
-      const nextEntries = this.#rangeEntries.map((entry) => {
-        if (!composed.contributors.includes(entry)) return entry
-        const nextSource = entry.source === 'prefetch' ? 'visible' : entry.source
-        if (nextSource === entry.source && entry.copyEligible) return entry
-        entriesChanged = true
-        const promoted: CachedSyntaxRangeEntry = {
-          ...entry,
-          source: nextSource,
-          copyEligible: true,
-        }
-        promotedMap.set(entry, promoted)
-        return promoted
-      })
-      if (entriesChanged) this.#rangeEntries = nextEntries
-      const finalContributors = composed.contributors.map(
-        (entry) => promotedMap.get(entry) ?? entry,
-      )
-
-      const sole = finalContributors[0]
-      const unsupersededSole =
-        finalContributors.length === 1 &&
-        sole !== undefined &&
-        (visibleRange.endIndex <= visibleRange.startIndex ||
-          sameSyntaxRanges(sole.scopeOwnedRanges, [sole.range]))
-      const sameSingleOwner =
-        !entriesChanged &&
-        unsupersededSole &&
-        this.#rangeScopeOwners.length === 1 &&
-        this.#rangeScopeOwners[0] === sole &&
-        this.#publishedScope?.kind === 'range' &&
-        !this.#publishedScope.unavailable &&
-        this.#publishedScope.degraded === composed.degraded
-
-      this.#publishedScope = {
-        kind: 'range',
-        range: visibleRange,
-        degraded: composed.degraded,
-        unavailable: false,
-      }
-      if (!sameSingleOwner) {
-        this.#rangeScopeOwners = finalContributors
-        this.#currentBrackets = composed.brackets
-        this.#currentInjections = composed.injections
-        this.options.setSyntaxFolds(composed.folds)
-        this.options.setSyntaxCaptures?.(composed.captures, composed.records)
-      }
-      return {
-        kind: 'settled',
-        degraded: composed.degraded,
-        contributors: finalContributors,
-        promoted: entriesChanged,
-        scopeChanged: !sameSingleOwner,
-      }
-    }
-
-    // 3. Check whether complete ∪ unavailable covers ALL of the viewport (terminal degraded settlement).
-    if (this.#rangeCoveredBySettled(visibleRange)) {
-      const clearsScope =
-        visibleRange.endIndex <= visibleRange.startIndex
-          ? this.#unavailableEmptyClearsScope &&
-            this.#unavailableEmptyRange !== null &&
-            sameSyntaxRange(this.#unavailableEmptyRange, visibleRange)
-          : syntaxRangeListsIntersect(this.#unavailableClearsScopeRanges, [visibleRange])
-      this.#currentBrackets = []
-      this.#currentInjections = []
-      this.#publishedScope = {
-        kind: 'range',
-        range: visibleRange,
-        degraded: true,
-        unavailable: true,
-      }
-      if (clearsScope) {
-        this.#rangeScopeOwners = []
-        this.options.clearSyntaxFolds()
-        this.options.setSyntaxCaptures?.([], undefined)
-      }
-      this.#settleDegradedHighlight(options.configurationGeneration)
-      return { kind: 'settled-degraded' }
-    }
-
-    return { kind: 'incomplete' }
-  }
-
-  #settleDegradedHighlight(configurationGeneration: number): void {
-    if (!this.#highlighterSession) {
-      this.#commitInitialHighlightStatus(
-        'degraded',
-        () => this.options.notifyViewUpdate(),
-        configurationGeneration,
-      )
-      return
-    }
-    if (this.#publication.pendingReplacementMatches('syntax', configurationGeneration)) {
-      this.#commitInitialHighlightStatus(
-        this.#publication.lastTerminalStatus ?? 'painted',
-        () => this.setTokens(this.#publication.tokens, false),
-        configurationGeneration,
-      )
-    }
-  }
-
-  #isRecordsUnavailableFor(range: EditorSyntaxRange): boolean {
-    const marker = this.#unavailableRecordsRange
-    if (!marker) return false
-    if (range.endIndex <= range.startIndex) return sameSyntaxRange(marker, range)
-    return syntaxRangeCoverage(range, [marker]) === 'full'
-  }
-
-  #consumesSyntaxRecords(): boolean {
-    return this.options.setSyntaxCaptures !== undefined
-  }
-
-  #needsAuthoritativeRecordsQuery(visibleRange: EditorSyntaxRange): boolean {
-    if (!this.#consumesSyntaxRecords()) return false
-    if (this.#isRecordsUnavailableFor(visibleRange)) return false
-    if (this.#parseState.kind === 'error') return false
-    return entriesNeedAuthoritativeRecordsQuery(visibleRange, this.#rangeEntries)
-  }
-
-  #entriesNeedAuthoritativeRecordsQuery(
-    visibleRange: EditorSyntaxRange,
-    entries: readonly CachedSyntaxRangeEntry[],
-  ): boolean {
-    return (
-      this.#consumesSyntaxRecords() && entriesNeedAuthoritativeRecordsQuery(visibleRange, entries)
-    )
-  }
-
-  #nextRequiredVisibleRange(range: EditorSyntaxRange): EditorSyntaxRange | null {
-    if (this.#needsAuthoritativeRecordsQuery(range)) return range
-
-    const isEmpty = range.endIndex <= range.startIndex
-    if (isEmpty) {
-      if (this.#hasCompleteEmptyEntry(range)) return null
-      if (this.#unavailableEmptyRange && sameSyntaxRange(this.#unavailableEmptyRange, range)) {
-        return null
-      }
-      if (
-        this.#rangeEntries.some(
-          (entry) =>
-            entry.tokensOnly &&
-            !entry.firstRows &&
-            entry.result.projection.analysis?.kind === 'partial' &&
-            !isTerminalIncompleteSyntaxResult(entry.result) &&
-            sameSyntaxRange(entry.range, range),
-        )
-      ) {
-        return null
-      }
-      return range
-    }
-
-    const covered = mergeSyntaxRanges(
-      this.#settledCoverage().concat(this.#provisionalPartialCoverage()),
-    )
-    return firstUncoveredSyntaxRange(range, covered)
-  }
-
-  #provisionalPartialCoverage(): readonly EditorSyntaxRange[] {
-    const ranges: EditorSyntaxRange[] = []
-    for (const entry of this.#rangeEntries) {
-      if (
-        entry.tokensOnly &&
-        !entry.firstRows &&
-        entry.result.projection.analysis?.kind === 'partial' &&
-        !isTerminalIncompleteSyntaxResult(entry.result)
-      ) {
-        for (const owned of entry.tokenOwnedRanges) ranges.push(owned)
-      }
-    }
-    return mergeSyntaxRanges(ranges)
-  }
-
-  #completeScopeCoverage(
-    entries: readonly CachedSyntaxRangeEntry[] = this.#rangeEntries,
-  ): readonly EditorSyntaxRange[] {
-    const ranges: EditorSyntaxRange[] = []
-    for (const entry of entries) {
-      if (entry.tokensOnly) continue
-      for (const owned of entry.scopeOwnedRanges) ranges.push(owned)
-    }
-    return mergeSyntaxRanges(ranges)
-  }
-
-  #tokenCoverage(
-    entries: readonly CachedSyntaxRangeEntry[] = this.#rangeEntries,
-  ): readonly EditorSyntaxRange[] {
-    const ranges: EditorSyntaxRange[] = []
-    for (const entry of entries) {
-      for (const owned of entry.tokenOwnedRanges) ranges.push(owned)
-    }
-    return mergeSyntaxRanges(ranges)
-  }
-
-  #settledCoverage(): readonly EditorSyntaxRange[] {
-    return mergeSyntaxRanges(this.#completeScopeCoverage().concat(this.#unavailableRanges))
-  }
-
-  #hasCompleteEmptyEntry(range: EditorSyntaxRange): boolean {
-    return this.#rangeEntries.some(
-      (entry) => !entry.tokensOnly && sameSyntaxRange(entry.range, range),
-    )
-  }
-
-  #hasAnyEmptyEntry(range: EditorSyntaxRange): boolean {
-    return this.#rangeEntries.some((entry) => sameSyntaxRange(entry.range, range))
-  }
-
-  #rangeCoveredByComplete(range: EditorSyntaxRange): boolean {
-    if (range.endIndex <= range.startIndex) return this.#hasCompleteEmptyEntry(range)
-    return syntaxRangeCoverage(range, this.#completeScopeCoverage()) === 'full'
-  }
-
-  #rangeCoveredBySettled(range: EditorSyntaxRange): boolean {
-    if (range.endIndex <= range.startIndex) {
-      return (
-        this.#hasCompleteEmptyEntry(range) ||
-        (this.#unavailableEmptyRange !== null &&
-          sameSyntaxRange(this.#unavailableEmptyRange, range))
-      )
-    }
-    return syntaxRangeCoverage(range, this.#settledCoverage()) === 'full'
-  }
-
-  #rangeCoveredByTokens(range: EditorSyntaxRange): boolean {
-    if (range.endIndex <= range.startIndex) return this.#hasAnyEmptyEntry(range)
-    return syntaxRangeCoverage(range, this.#tokenCoverage()) === 'full'
-  }
-
-  #rangeIntersectsTokens(range: EditorSyntaxRange): boolean {
-    if (range.endIndex <= range.startIndex) return this.#hasAnyEmptyEntry(range)
-    return syntaxRangeCoverage(range, this.#tokenCoverage()) !== 'none'
-  }
-
-  #canProviderQuerySyntaxRange(): boolean {
-    return this.syntaxSession?.canQueryRange?.() ?? true
-  }
-
-  #isParseIdCurrent(): boolean {
-    if (!this.retainedSyntax || this.#parseState.kind !== 'parsed') return true
-    if (this.#parseState.parseId === null) return true
-    return this.retainedSyntax.currentParseId() === this.#parseState.parseId
-  }
-
-  #canQueryCurrentSyntaxRange(): boolean {
-    return (
-      this.#canProviderQuerySyntaxRange() &&
-      this.#parseState.kind === 'parsed' &&
-      this.#parseState.mode === 'range' &&
-      this.#parseState.contentVersion === this.#publication.contentVersion &&
-      this.#parseState.parseGeneration === this.#parseGeneration &&
-      this.#isParseIdCurrent()
-    )
-  }
-
-  #canQuerySyntaxRangeForRequest(updatesDocument: boolean): boolean {
-    if (updatesDocument) return this.#canProviderQuerySyntaxRange()
-    return this.#canQueryCurrentSyntaxRange()
-  }
-
-  #acceptSyntaxDocument(
-    guard: RequestGuard,
-    parseId: number | null,
-    mode: 'full' | 'range',
-    parseKind: 'full' | 'partial',
-    fullResult: EditorSyntaxResult | null,
-    promotedEntries: readonly CachedSyntaxRangeEntry[],
-  ): void {
-    const alreadyAcceptedThisParse =
-      this.#acceptedContentVersion === guard.contentVersion &&
-      this.#acceptedParseGeneration === guard.parseGeneration &&
-      this.#acceptedParseId === parseId
-
-    this.#carriedEntries = null
-    this.#acceptedContentVersion = guard.contentVersion
-    this.#acceptedParseGeneration = guard.parseGeneration
-    this.#acceptedParseId = parseId
-    this.#parseState = {
-      kind: 'parsed',
-      contentVersion: guard.contentVersion,
-      parseGeneration: guard.parseGeneration,
-      parseId,
-      mode,
-      parseKind,
-      fullResult,
-    }
-
-    if (alreadyAcceptedThisParse) return
-
-    const previousEntries = this.#rangeEntries
-    this.#publishedScope = null
-    this.#unavailableRanges = []
-    this.#unavailableClearsScopeRanges = []
-    this.#unavailableEmptyRange = null
-    this.#unavailableEmptyClearsScope = false
-    this.#unavailableRecordsRange = null
-    this.#unavailableRecordsClearsScope = false
-    this.#rangeScopeOwners = []
-    this.#rangeEntries = promotedEntries
-
-    if (this.#highlighterSession || mode !== 'range') return
-    const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
-    const ownsProjectedPaint =
-      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#publication.tokens
-    const canOwnRanges =
-      this.#publication.copyOwner !== 'external' &&
-      (this.#rangeTokenOwner?.store === this.#publication.tokens ||
-        ownsProjectedPaint ||
-        this.#publication.tokens.length === 0)
-    const priorUnownedStrips =
-      !canOwnRanges && (this.#pendingUnownedStrips.length > 0 || previousEntries.length > 0)
-        ? mergeSyntaxRanges(this.#pendingUnownedStrips.concat(this.#tokenCoverage(previousEntries)))
-        : []
-    if (promotedEntries.length > 0) {
-      this.#acceptPromotedRangeTokens(promotedEntries, snapshot, canOwnRanges, priorUnownedStrips)
-      return
-    }
-
-    if (!canOwnRanges && priorUnownedStrips.length > 0) {
-      const fallback = this.#publication.externalTokensFor(snapshot)
-      this.#publication.stageTokens(
-        mergeTokensOnStrips(this.#publication.tokens, fallback, priorUnownedStrips),
-      )
-      this.#pendingUnownedStrips = []
-      this.#clearCopyAfterRangeParse()
-      this.#publication.publishTokens()
-      return
-    }
-
-    this.#pendingUnownedStrips = []
-    if (previousEntries.length === 0) return
-    this.#clearCopyAfterRangeParse()
-    if (!canOwnRanges) return
-    this.#publication.stageTokens(EditorTokenStore.empty())
-    this.#rangeTokenOwner = snapshot ? { store: this.#publication.tokens, snapshot } : null
-    this.#projectedRangeTokens = null
-    this.#awaitingProjectedEditTokens = false
-    this.#publication.publishTokens()
-  }
-
-  #acceptPromotedRangeTokens(
-    promotedEntries: readonly CachedSyntaxRangeEntry[],
-    snapshot: DocumentTextSnapshot | null,
-    canOwnRanges: boolean,
-    priorUnownedStrips: readonly EditorSyntaxRange[],
-  ): void {
-    let nextTokens = canOwnRanges ? EditorTokenStore.empty() : this.#publication.tokens
-    const staleStrips =
-      !canOwnRanges && priorUnownedStrips.length > 0
-        ? subtractSyntaxRanges(priorUnownedStrips, this.#tokenCoverage(promotedEntries))
-        : []
-    if (staleStrips.length > 0) {
-      const fallback = this.#publication.externalTokensFor(snapshot)
-      nextTokens = mergeTokensOnStrips(nextTokens, fallback, staleStrips)
-    }
-
-    this.#pendingUnownedStrips = []
-    for (const entry of promotedEntries) {
-      nextTokens = mergeTokensOnStrips(nextTokens, entry.tokens, entry.tokenOwnedRanges)
-    }
-    const previousTokens = this.#publication.tokens
-    this.#publication.stageTokens(nextTokens)
-    this.#rangeTokenOwner = canOwnRanges && snapshot ? { store: nextTokens, snapshot } : null
-    if (canOwnRanges) {
-      this.#projectedRangeTokens = null
-      this.#awaitingProjectedEditTokens = false
-    }
-    if (this.#publication.copyOwner !== 'external') {
-      const nextCopyTokens = this.#rebuildRangeCopyTokens(promotedEntries, nextTokens)
-      this.#rangeCopyTokens = nextCopyTokens
-      this.#publication.setCopyOwner('range')
-      const primary = this.#primaryCopyContributor(promotedEntries)
-      this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
-      this.#publication.replaceAcceptedCopyTokens(nextCopyTokens)
-    }
-    if (staleStrips.length > 0 || nextTokens !== previousTokens) {
-      this.#publication.publishTokens()
-    }
-  }
-
-  #clearCopyAfterRangeParse(): void {
-    if (this.#publication.copyOwner === 'external') return
-    this.#rangeCopyTokens = EditorTokenStore.empty()
-    this.rangeCopyOwner = null
-    this.#publication.setCopyOwner('none')
-    this.#publication.replaceAcceptedCopyTokens(this.#rangeCopyTokens)
-  }
-
-  #flushPendingPrefetch(): boolean {
-    const pending = this.#pendingPrefetch
-    this.#pendingPrefetch = null
-    if (!pending) return false
-    if (pending.documentVersion !== this.options.getDocumentVersion()) return false
-    if (pending.contentVersion !== this.#publication.contentVersion) return false
-    if (pending.parseGeneration !== this.#parseGeneration) return false
-
-    const scheduled = this.prefetchVisibleRange(
-      pending.documentVersion,
-      pending.range,
-      pending.options,
-    )
-    if (!scheduled) this.#flushPendingWarm()
-    return scheduled
-  }
-
-  #flushPendingWarm(): void {
-    const pending = this.pendingWarm
-    if (!pending) return
-    if (pending.documentVersion !== this.options.getDocumentVersion()) return
-    if (pending.contentVersion !== this.#publication.contentVersion) return
-    if (pending.parseGeneration !== this.#parseGeneration) return
-    if (pending.configurationGeneration !== this.#publication.configurationGeneration) return
-
-    this.#scheduleNextWarmRange(pending)
-  }
-
-  #scheduleNextWarmRange(pending: PendingSyntaxWarm): void {
-    if (pending.generation !== this.#warmGeneration) return
-    if (!this.#canRunWarmRangeRequest()) return
-
-    const range = this.#nextWarmRange(pending.seedRange)
-    if (!range) {
-      this.pendingWarm = null
-      return
-    }
-
-    const guard: RequestGuard = {
-      documentVersion: pending.documentVersion,
-      contentVersion: pending.contentVersion,
-      configurationGeneration: pending.configurationGeneration,
-      parseGeneration: pending.parseGeneration,
-    }
-    this.#warmRangeRequests.schedule({
-      delayMs: pending.delayMs,
-      tags: syntaxWorkTags(pending.documentVersion, pending.contentVersion, 'warm', range),
-      run: traceEditorPerformanceTask('editor.syntax.warm.request', (signal: PortableAbortSignal) =>
-        this.loadSyntaxRangeResult(range, 'warm', {
-          contentVersion: pending.contentVersion,
-          parseGeneration: pending.parseGeneration,
-          signal,
-        }),
-      ),
-      apply: traceEditorPerformanceTask('editor.syntax.warm.apply', (result, startedAt) => {
-        if (pending.generation !== this.#warmGeneration) return
-        if (!this.#isRequestCurrent(guard)) return
-        const applied = this.#applySyntaxResult(result, guard, startedAt)
-        if (applied) this.#scheduleNextWarmRange(pending)
-      }),
-      fail: traceEditorPerformanceTask('editor.syntax.warm.fail', (error, startedAt) => {
-        if (!this.#isRequestCurrent(guard)) return
-        this.#logOptionalSyntaxFailure(pending.documentVersion, error, startedAt)
-      }),
-    })
-  }
-
-  #canRunWarmRangeRequest(): boolean {
-    if (!this.syntaxSession?.queryRange) return false
-    if (!this.options.getSession()) return false
-    if (!this.#canQueryCurrentSyntaxRange()) return false
-    if (!this.#canWarmSyntax()) return false
-    if (this.rangeRequests.isActive()) return false
-    return !this.#prefetchRangeRequests.isActive()
-  }
-
-  #canWarmSyntax(): boolean {
-    return !this.retainedSyntax || retainedSyntaxCanWarm(this.retainedSyntax)
-  }
-
-  #nextWarmRange(seedRange: EditorSyntaxRange): EditorSyntaxRange | null {
-    const session = this.options.getSession()
-    const documentLength = session?.getSnapshot().length ?? 0
-    return nextUncachedSyntaxWarmRange(documentLength, seedRange, this.#tokenCoverage())
-  }
-
-  #nextWarmGeneration(): number {
-    this.#warmGeneration += 1
-    return this.#warmGeneration
-  }
-
-  #pruneDegradedAndPartialRangeEntries(): void {
-    const previousEntries = this.#rangeEntries
-    const kept = previousEntries.filter(
-      (entry) => entry.result.degraded === null && !entry.tokensOnly,
-    )
-    if (kept.length === previousEntries.length) return
-    const keptSet = new Set(kept)
-    this.#rangeEntries = kept
-    this.#lastRangeTrim = null
-    if (this.#rangeScopeOwners.some((owner) => !keptSet.has(owner))) {
-      this.#rangeScopeOwners = this.#rangeScopeOwners.filter((owner) => keptSet.has(owner))
-      this.#publishedScope = null
-    } else if (this.#publishedScope?.degraded) {
-      this.#publishedScope = null
-    }
-    const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
-    const rangeOwned =
-      !this.#highlighterSession &&
-      snapshot !== null &&
-      this.#rangeTokenOwner?.store === this.#publication.tokens &&
-      this.#rangeTokenOwner.snapshot === snapshot
-    let adoptedUpdatedTokens = false
-    if (rangeOwned) {
-      const tokens = compactSyntaxRangeTokens(this.#publication.tokens, this.#tokenCoverage(kept))
-      this.#publication.stageTokens(tokens)
-      this.#rangeTokenOwner = { store: tokens, snapshot }
-      adoptedUpdatedTokens = true
-    } else if (!this.#highlighterSession) {
-      const removed = previousEntries.filter((entry) => !keptSet.has(entry))
-      const evictedRanges = this.#tokenCoverage(removed)
-      if (evictedRanges.length > 0) {
-        const fallback = this.#publication.externalTokensFor(snapshot)
-        this.#publication.stageTokens(
-          mergeTokensOnStrips(this.#publication.tokens, fallback, evictedRanges),
-        )
-        adoptedUpdatedTokens = true
-      }
-    }
-    if (!this.#highlighterSession && this.#publication.copyOwner === 'range') {
-      this.#compactRangeCopyStore(kept, this.#publication.tokens, rangeOwned)
-    }
-    if (adoptedUpdatedTokens) {
-      this.#publication.publishTokens()
-    }
-  }
-
-  #clearSyntaxRangeCache(): void {
-    this.#lastRangeTrim = null
-    this.#acceptedContentVersion = null
-    this.#acceptedParseGeneration = null
-    this.#acceptedParseId = null
-    this.#rangeTokenOwner = null
-    this.#projectedRangeTokens = null
-    this.#awaitingProjectedEditTokens = false
-    this.rangeCopyOwner = null
-    this.#rangeCopyTokens = EditorTokenStore.empty()
-    if (!this.disposed && this.#publication.copyOwner === 'range')
-      this.#publication.setCopyOwner('none')
-    this.#rangeScopeOwners = []
-    this.#publishedScope = null
-    this.#rangeEntries = []
-    this.#carriedEntries = null
-    this.#unavailableRanges = []
-    this.#unavailableClearsScopeRanges = []
-    this.#unavailableEmptyRange = null
-    this.#unavailableEmptyClearsScope = false
-    this.#unavailableRecordsRange = null
-    this.#unavailableRecordsClearsScope = false
-  }
-
-  #applyHighlightResult(
-    result: EditorHighlightResult,
-    documentVersion: number,
-    _startedAt: number,
-    configurationGeneration: number,
-  ): void {
-    const session = this.options.getSession()
-    if (!session || documentVersion !== this.options.getDocumentVersion()) return
-    if (configurationGeneration !== this.#publication.configurationGeneration) return
-
-    if (editorPerformanceDiagnosticsEnabled()) {
-      recordEditorPerformanceDiagnostic('editor.syntax.highlight.accepted', () => ({
-        documentVersion,
-        configurationGeneration,
-      }))
-    }
-    const failedRefreshes = this.#failedHighlightRefreshes
-    this.#failedHighlightRefreshes = 0
-    this.#consumeRetainedProviderTheme()
-    if (result.theme !== undefined) this.#setHighlighterTheme(result.theme)
-    if (
-      this.#publication.tokens === result.tokens &&
-      this.#publication.hasCurrentCopyTokens(documentVersion) &&
-      this.#publication.initialHighlightStatus === 'painted' &&
-      this.#publication.pendingReplacement === null
-    )
-      return
-    this.#commitInitialHighlightStatus(
-      'painted',
-      () => this.setTokens(result.tokens),
-      configurationGeneration,
-    )
-    this.options.log?.({
-      action: 'editor.syntax.highlight_applied',
-      level: 'debug',
-      syntax: {
-        documentVersion,
-        tokenCount: result.tokens.length,
-      },
-    })
-    if (failedRefreshes > 0) {
-      this.options.log?.({
-        action: 'editor.syntax.highlight_recovered',
-        level: 'info',
-        syntax: { ...this.#debugContext(documentVersion), attempts: failedRefreshes + 1 },
-      })
-    }
-    this.options.notifyChange(null)
-  }
-
   #applySyntaxError(guard: RequestGuard): void {
-    if (!this.#isRequestCurrent(guard)) return
+    if (!this.revision.isRequestCurrent(guard)) return
 
-    this.#carriedEntries = null
-    this.#parseState = {
-      kind: 'error',
-      contentVersion: guard.contentVersion,
-      parseGeneration: guard.parseGeneration,
-    }
-    this.#publishedScope = null
-    this.#rangeScopeOwners = []
-    this.#currentBrackets = []
-    this.#currentInjections = []
+    this.viewport.forgetCarriedRanges()
+    this.revision.markError(guard)
+    this.viewport.clearScope()
     this.options.clearSyntaxFolds()
     this.options.setSyntaxCaptures?.([], undefined)
     this.options.notifyViewUpdate()
-    if (!this.#highlighterSession) this.#commitInitialHighlightError(guard.configurationGeneration)
+    if (!this.#highlighter.active) this.#commitInitialHighlightError(guard.configurationGeneration)
     if (
-      this.#highlighterSession &&
+      this.#highlighter.active &&
       this.#publication.pendingReplacementMatches('syntax', guard.configurationGeneration)
     ) {
       const terminalStatus = this.#publication.lastTerminalStatus ?? 'painted'
@@ -4720,12 +1308,12 @@ export class EditorSyntaxController {
     guard: RequestGuard,
   ): void {
     if (error instanceof DOMException && error.name === 'AbortError') return
-    if (!this.#isRequestCurrent(guard)) return
+    if (!this.revision.isRequestCurrent(guard)) return
     const changeKind = change?.kind ?? 'refresh'
 
     if (!change) this.#applySyntaxError(guard)
     if (change) {
-      this.#carriedEntries = null
+      this.viewport.forgetCarriedRanges()
       warnEditorSyntax('reload structural syntax after edit failure', {
         ...this.#debugContext(guard.documentVersion),
         changeKind,
@@ -4751,102 +1339,6 @@ export class EditorSyntaxController {
     })
   }
 
-  #applyHighlightError(
-    documentVersion: number,
-    error: unknown,
-    configurationGeneration: number,
-  ): void {
-    const session = this.options.getSession()
-    if (!session || documentVersion !== this.options.getDocumentVersion()) return
-    if (configurationGeneration !== this.#publication.configurationGeneration) return
-
-    const attempts = this.#failedHighlightRefreshes
-    this.options.log?.({
-      action: 'editor.syntax.highlight_retries_exhausted',
-      level: 'warn',
-      error: syntaxLogError(error),
-      syntax: { ...this.#debugContext(documentVersion), attempts },
-    })
-    warnEditorSyntax(
-      `plugin highlighting failed ${attempts} times, clearing it: ${syntaxErrorMessage(error)}`,
-      this.#debugContext(documentVersion),
-    )
-    this.#setHighlighterTheme(null)
-    this.#commitInitialHighlightStatus(
-      'error',
-      () => this.setTokens(EditorTokenStore.empty()),
-      configurationGeneration,
-    )
-    this.options.notifyChange(null)
-  }
-
-  #recoverHighlightError(
-    documentVersion: number,
-    change: DocumentSessionChange | null,
-    error: unknown,
-    startedAt: number,
-    configurationGeneration: number,
-  ): void {
-    if (error instanceof DOMException && error.name === 'AbortError') return
-    if (documentVersion !== this.options.getDocumentVersion()) return
-    if (configurationGeneration !== this.#publication.configurationGeneration) return
-    if (!change) this.#failedHighlightRefreshes += 1
-    this.options.log?.({
-      action: 'editor.syntax.highlight_request_failed',
-      level: 'warn',
-      error: syntaxLogError(error),
-      syntax: {
-        ...this.#debugContext(documentVersion),
-        changeKind: change?.kind ?? 'refresh',
-        failedRefreshes: this.#failedHighlightRefreshes,
-        startedAt,
-      },
-    })
-    warnEditorSyntax(`plugin highlighting request failed: ${syntaxErrorMessage(error)}`, {
-      ...this.#debugContext(documentVersion),
-      changeKind: change?.kind ?? 'refresh',
-      error: syntaxDebugError(error),
-      startedAt,
-    })
-
-    if (!change) {
-      this.#retryHighlightRefresh(documentVersion, error, configurationGeneration)
-      return
-    }
-
-    warnEditorSyntax('reload plugin highlighter after edit failure', {
-      ...this.#debugContext(documentVersion),
-      changeKind: change.kind,
-    })
-    // The reloaded session's refresh starts a fresh ladder, even after an earlier one ran out.
-    this.#failedHighlightRefreshes = 0
-    this.#reloadHighlighterSession()
-  }
-
-  // Each retry lands through applyHighlightResult or recoverHighlightError, which drop it once
-  // the document version has moved on.
-  #retryHighlightRefresh(
-    documentVersion: number,
-    error: unknown,
-    configurationGeneration: number,
-  ): void {
-    const rung = this.#failedHighlightRefreshes - 1
-    const delayMs = HIGHLIGHT_RETRY_DELAYS_MS[rung]
-    if (delayMs === undefined) {
-      this.#applyHighlightError(documentVersion, error, configurationGeneration)
-      return
-    }
-    if (rung === HIGHLIGHT_RETRY_DELAYS_MS.length - 1) {
-      this.#reloadHighlighterSession({ delayMs })
-      // A provider that declines the new session leaves nothing to retry.
-      if (!this.#highlighterSession) {
-        this.#applyHighlightError(documentVersion, error, configurationGeneration)
-      }
-      return
-    }
-    this.#refreshHighlightTokens(documentVersion, null, { delayMs })
-  }
-
   #debugContext(documentVersion: number): EditorSyntaxDebugPayload {
     const session = this.options.getSession()
     return {
@@ -4854,78 +1346,23 @@ export class EditorSyntaxController {
       documentId: this.options.getCurrentSessionDocumentId(),
       documentLength: session?.getSnapshot().length ?? null,
       documentVersion,
-      hasHighlighterSession: Boolean(this.#highlighterSession),
-      hasSyntaxSession: Boolean(this.syntaxSession),
+      hasHighlighterSession: Boolean(this.#highlighter.active),
+      hasSyntaxSession: Boolean(this.revision.session),
       languageId: this.options.getLanguageId(),
-      syntaxStatus: this.#structuralBaseStatus(),
+      syntaxStatus: this.viewport.structuralBaseStatus(),
       ...this.fallbackFoldSelection,
     }
   }
 
-  #setHighlighterTheme(theme: EditorTheme | null | undefined): void {
-    const nextTheme = theme ?? null
-    if (editorThemesEqual(this.#highlighterTheme, nextTheme)) return
-
-    this.#highlighterTheme = nextTheme
-    this.options.log?.({
-      action: 'editor.syntax.highlighter_theme_changed',
-      level: 'debug',
-      syntax: { hasTheme: nextTheme !== null },
-    })
-    this.options.notifyThemeChanged()
-  }
-
-  #setProviderHighlighterTheme(theme: EditorTheme | null | undefined): void {
-    const nextTheme = theme ?? null
-    if (editorThemesEqual(this.#providerHighlighterTheme, nextTheme)) return
-
-    this.#providerHighlighterTheme = nextTheme
-    this.options.log?.({
-      action: 'editor.syntax.provider_theme_changed',
-      level: 'debug',
-      syntax: { hasTheme: nextTheme !== null },
-    })
-    this.options.notifyThemeChanged()
-  }
-
-  #completeProviderHighlighterTheme(theme: EditorTheme | null | undefined): void {
-    this.#highlighterThemePending = false
-    this.#setProviderHighlighterTheme(theme)
-
-    const terminal = this.#publication.takeThemeTerminal()
-    if (
-      terminal &&
-      terminal.configurationGeneration === this.#publication.configurationGeneration
-    ) {
-      this.#commitInitialHighlightStatus(
-        terminal.status,
-        () => this.setTokens(this.#publication.tokens, false),
-        terminal.configurationGeneration,
-      )
-      return
-    }
-
-    this.#settlePlainInitialHighlightIfNeeded()
-  }
-
-  #consumeRetainedProviderTheme(): void {
-    const read = this.#retainedHighlighter?.read()
-    if (read?.kind !== 'ready') return
-    this.#completeProviderHighlighterTheme(
-      read.providerTheme.kind === 'ready' ? read.providerTheme.theme : null,
-    )
-  }
-
   #beginInitialHighlightReplacement(replacement: InitialHighlightReplacement): number {
     const generation = this.#publication.beginReplacement(replacement)
-    if (this.stoppedWarm?.configurationGeneration !== this.#publication.configurationGeneration)
-      this.stoppedWarm = null
+    this.requests.clearObsoleteWarmStop()
     return generation
   }
 
   #settlePlainInitialHighlightIfNeeded(): void {
     if (!this.options.getSession()) return
-    if (this.#highlighterSession || this.syntaxSession) return
+    if (this.#highlighter.active || this.revision.session) return
 
     this.#commitInitialHighlightStatus(
       'plain',
@@ -4935,12 +1372,12 @@ export class EditorSyntaxController {
   }
 
   #currentApplicableTerminalStatus(): SettledHighlightStatus | null {
-    if (this.#highlighterSession) {
+    if (this.#highlighter.active) {
       if (this.#publication.initialHighlightStatus === 'error') return 'error'
       if (this.#publication.initialHighlightStatus === 'loading') return null
       return 'painted'
     }
-    if (this.syntaxSession) {
+    if (this.revision.session) {
       const status = this.status
       if (status === 'loading') return null
       if (status === 'degraded') return 'degraded'
@@ -4958,31 +1395,16 @@ export class EditorSyntaxController {
     )
   }
 
-  /**
-   * Puts tokens on screen without settling the document's highlight: the status stays `loading`
-   * and no initial-paint event is sent, because the answer that covers the visible range is
-   * still on its way.
-   */
-  #paintAheadOfSettlement(paint: () => void, configurationGeneration: number): void {
-    if (configurationGeneration !== this.#publication.configurationGeneration) return
-    paint()
-  }
-
   #commitInitialHighlightStatus(
     status: SettledHighlightStatus,
     publish: () => void,
     configurationGeneration: number,
   ): void {
-    this.#publication.commit(
-      status,
-      publish,
-      configurationGeneration,
-      this.#highlighterThemePending,
-    )
+    this.#highlighter.commit(status, publish, configurationGeneration)
   }
 
   #advanceInitialHighlightConfigurationGeneration(): void {
-    this.stoppedWarm = null
+    this.requests.clearWarmStop()
     this.#publication.advanceConfiguration()
   }
 
@@ -4998,42 +1420,5 @@ export class EditorSyntaxController {
   }
 }
 
-type EditorSyntaxDebugPayload = Record<string, unknown>
-
 export const createEditorSyntaxController: EditorSyntaxControllerFactory = (options) =>
   new EditorSyntaxController(options)
-
-const warnEditorSyntax = (message: string, payload: EditorSyntaxDebugPayload): void => {
-  console.warn(`[editor-syntax] ${message}\n${JSON.stringify(payload, null, 2)}`)
-}
-
-const syntaxDebugError = (error: unknown): EditorSyntaxDebugPayload => {
-  if (error instanceof Error) {
-    return {
-      message: error.message,
-      name: error.name,
-      stack: error.stack,
-    }
-  }
-
-  return { value: String(error) }
-}
-
-const syntaxLogError = (
-  error: unknown,
-): { readonly message: string; readonly name?: string; readonly stack?: string } => {
-  if (error instanceof Error) {
-    return {
-      message: error.message,
-      name: error.name,
-      stack: error.stack,
-    }
-  }
-
-  return { message: String(error) }
-}
-
-const syntaxErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message
-  return String(error)
-}

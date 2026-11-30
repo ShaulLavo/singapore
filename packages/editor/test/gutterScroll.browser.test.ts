@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '../../gutters/src/index'
-import '../src/style.css'
-import '../../gutters/src/style.css'
 
 const mounted: { editor: Editor; host: HTMLElement }[] = []
 

@@ -8,6 +8,11 @@ import {
 import { type EditorInitialHighlightStatus } from '../../plugins'
 
 import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
+import type {
+  EditorPreparedDocumentMatch,
+  EditorPreparedDocumentPayload,
+} from '../preparedDocument'
+import type { EditorDocumentConfiguration } from '../types'
 
 import type {
   EditorFallbackFoldReason,
@@ -57,6 +62,26 @@ export class EditorSyntaxInstallation {
     this.#pipeline = controller
     plain.dispose()
     return true
+  }
+
+  borrowPreparedDocument(
+    source: EditorSyntaxDocumentStartOptions,
+    options: EditorDocumentConfiguration,
+    tabSize: Pick<EditorPreparedDocumentMatch, 'configuredTabSize' | 'tabSizePolicy'>,
+  ): EditorPreparedDocumentPayload | null {
+    const { preparedDocument } = options
+    if (!preparedDocument || this.#disposed) return null
+
+    this.install(preparedDocument.createSyntaxController)
+    if (!this.installed) return null
+    return preparedDocument.borrow(
+      this.#pipeline.preparedDocumentMatch(source, {
+        ...tabSize,
+        documentConfigurationTag: options.documentConfigurationTag ?? [],
+        highlighterConfigurationTag: options.highlighterConfigurationTag ?? [],
+        structuralConfigurationTag: options.structuralConfigurationTag ?? [],
+      }),
+    )
   }
 
   dispose(): void {

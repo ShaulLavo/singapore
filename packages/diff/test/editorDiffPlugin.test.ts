@@ -14,15 +14,15 @@ describe('createDiffPlugin (overlay mode)', () => {
     container = null
   })
 
-  it('renders live injected deletions, recomputes after edits, and clears when disabled', () => {
+  it('renders live injected deletions, recomputes after edits, and clears on removal', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
-    const plugin = createDiffPlugin({ mode: 'overlay' })
+    const plugin = createDiffPlugin({
+      source: { kind: 'live', path: 'note.txt', original: 'a\nremove\nb\n' },
+    })
     editor = createVisibleEditor(container, { plugins: [plugin] })
 
     editor.openDocument({ documentId: 'note.txt', text: 'a\nb\nadd\n' })
-    plugin.setBaseFile({ path: 'note.txt', text: 'a\nremove\nb\n' })
-    plugin.setEnabled(true)
 
     expect(container.querySelector('.editor-diff-row-deletion')?.textContent).toBe('remove')
     expect(container.querySelector('.editor-diff-row-addition')?.textContent).toBe('add')
@@ -30,7 +30,26 @@ describe('createDiffPlugin (overlay mode)', () => {
     // gutter whose numbers have all slid down a row, which is exactly the regression that reached
     // review: overlay's projection array interleaves injected deletions, so indexing it by buffer
     // row labels `b` as the deleted line and steals `add`'s `+`.
-    expect(visibleDiffGutterTexts()).toEqual(['11', '2-', '32', '3+', '44'])
+    expect({
+      gutter: visibleDiffGutterTexts(),
+      mapped: plugin
+        .getPaneProjection('modified')
+        ?.mappings.map(({ row, buffer }) => [row.text, buffer?.row]),
+      rendered: Array.from(
+        container.querySelectorAll('[data-editor-virtual-row]'),
+        (row) => row.textContent,
+      ),
+    }).toEqual({
+      gutter: ['11', '2-', '32', '3+', '44'],
+      mapped: [
+        ['a', 0],
+        ['remove', undefined],
+        ['b', 1],
+        ['add', 2],
+        ['', 3],
+      ],
+      rendered: ['a', 'remove', 'b', 'add', ''],
+    })
     // The diff lane shares this gutter with the host's lanes, so only its own cell is tinted.
     expect(container.querySelector('.editor-diff-gutter')?.classList).toContain(
       'editor-diff-gutter-tinted',
@@ -47,7 +66,7 @@ describe('createDiffPlugin (overlay mode)', () => {
       'more',
     )
 
-    plugin.setEnabled(false)
+    editor.removePlugin(plugin)
 
     expect(container.querySelector('.editor-diff-row-deletion')).toBeNull()
     expect(container.querySelector('.editor-diff-row-addition')).toBeNull()
@@ -57,6 +76,6 @@ describe('createDiffPlugin (overlay mode)', () => {
 
 function visibleDiffGutterTexts(): string[] {
   return [...document.querySelectorAll<HTMLElement>('.editor-diff-gutter')]
-    .filter((element) => !element.hidden)
+    .filter((element) => !element.closest('[hidden]'))
     .map((element) => element.textContent ?? '')
 }

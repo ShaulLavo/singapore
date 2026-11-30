@@ -100,6 +100,7 @@ export class BrowserInput {
   #releaseSelectionCopy: (() => void) | null = null
   #inputState: EditorInputState = createEditorInputState()
   #nativeInputHandlersInstalled = false
+  #pendingDocumentSync: (() => void) | null = null
   // What the editor last wrote into the hidden input, which is the other half of every diff: an
   // input event only says the element changed, never what it changed from. Nothing but a write
   // advances it — an event the editor decides not to act on leaves the element holding text it can
@@ -166,6 +167,7 @@ export class BrowserInput {
   }
 
   dispose(): void {
+    this.clearPendingDocumentSync()
     const { el } = this.options
     this.#releaseSelectionCopy?.()
     this.#releaseSelectionCopy = null
@@ -424,8 +426,28 @@ export class BrowserInput {
     }
   }
 
+  runWhenCompositionEnds(run: () => void): void {
+    this.#pendingDocumentSync = run
+    this.#flushDocumentSync()
+  }
+
+  clearPendingDocumentSync(): void {
+    this.#pendingDocumentSync = null
+  }
+
+  #flushDocumentSync = (): void => {
+    if (this.#inputState.compositionActive) return
+    const run = this.#pendingDocumentSync
+    this.#pendingDocumentSync = null
+    run?.()
+  }
+
   transitionInputState(transition: EditorInputStateTransition): void {
     this.#inputState = transitionEditorInputState(this.#inputState, transition)
+    if (transition.type !== 'composition-end' || !this.#pendingDocumentSync) return
+    // @justification The current input operation publishes the IME edit. The next microtask
+    // applies the parent value after that publication.
+    queueMicrotask(this.#flushDocumentSync)
   }
 
   markSessionSelectionForNextInput(): void {

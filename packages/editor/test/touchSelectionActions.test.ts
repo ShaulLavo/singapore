@@ -1,80 +1,65 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type {
-  EditorInputCommandState,
-  EditorTouchSelectionEvent,
-  EditorViewContribution,
-} from '@singapore-editor/dom'
+import type { TouchSelectionPhase } from '../src/editor/input/touchSelection'
 import {
-  createTestPluginContext,
-  createTestViewContributionContext,
-} from '../../editor/src/public/testing'
-import { createTouchHaptics, createTouchSelectionPlugin } from '../src/touchSelectionPlugin'
+  TouchSelectionActions,
+  type TouchInputCommandState,
+} from '../src/editor/input/touchSelectionActions'
 
 const owned: { dispose(): void }[] = []
 afterEach(() => {
   for (const entry of owned) entry.dispose()
   owned.length = 0
-  document.body.replaceChildren()
   vi.restoreAllMocks()
 })
 
 function touchFixture(haptics = false) {
-  let listener: ((event: EditorTouchSelectionEvent) => void) | null = null
-  let contribution: EditorViewContribution | null = null
-  const state: { current: EditorInputCommandState } = {
+  const element = document.createElement('div')
+  document.body.append(element)
+  let headOffset = 11
+  const state: { current: TouchInputCommandState } = {
     current: { editable: true, canUndo: false, canRedo: false },
   }
-  const run = vi.fn()
-  const context = createTestViewContributionContext({
-    onDidTouchSelection: (next) => {
-      listener = next
-      return {
-        dispose: () => {
-          listener = null
-        },
-      }
+  const runInputCommand = vi.fn()
+  const actions = new TouchSelectionActions(
+    {
+      element,
+      selectionAnchor: () => ({ x: 100, y: 100, bottom: 120 }),
+      selectionOffsets: () => ({ anchorOffset: 6, headOffset }),
+      selectedText: () => 'bravo',
+      inputCommandState: () => state.current,
+      runInputCommand,
     },
-    getTouchSelectionAnchor: () => ({ x: 100, y: 100, bottom: 120 }),
-    getSelectedText: () => 'bravo',
-    getInputCommandState: () => state.current,
-    runInputCommand: run,
-  })
-  createTouchSelectionPlugin({ haptics }).activate!(
-    createTestPluginContext({
-      registerViewContribution: (provider) => {
-        contribution = provider.createContribution(context)
-        return { dispose: () => undefined }
-      },
-    }),
+    { haptics },
   )
-  owned.push({ dispose: () => contribution?.dispose() })
-  const emit = (phase: EditorTouchSelectionEvent['phase'], head = 11) =>
-    listener?.({
-      phase,
-      kind: phase === 'cancel' ? null : 'word',
-      anchor: { x: 100, y: 100, bottom: 120 },
-      selections: [
-        { anchorOffset: 6, headOffset: head, startOffset: 6, endOffset: head, affinity: 'after' },
-      ],
-    })
-  return { emit, run, state, context }
+  owned.push({ dispose: () => element.remove() }, actions)
+  return {
+    actions,
+    runInputCommand,
+    state,
+    emit(phase: TouchSelectionPhase, head = 11) {
+      headOffset = head
+      actions.gesture(phase)
+    },
+  }
 }
 
 it('opens only after a settled gesture and disposes all owned chrome', () => {
   const fixture = touchFixture()
   fixture.emit('start')
   expect(document.querySelector('.editor-touch-menu')).toBeNull()
+  expect(document.querySelector('style[data-editor-touch-menu]')).toBeNull()
   fixture.emit('end')
   expect(document.querySelector('.editor-touch-menu')).not.toBeNull()
+  expect(document.querySelector('style[data-editor-touch-menu]')).not.toBeNull()
   fixture.emit('cancel')
   expect(document.querySelector('.editor-touch-menu')).toBeNull()
-  owned[0]!.dispose()
+  fixture.actions.dispose()
   expect(document.querySelector('style[data-editor-touch-menu]')).toBeNull()
   fixture.emit('end')
   expect(document.querySelector('.editor-touch-menu')).toBeNull()
 })
 
-it('shows history actions from current command availability and uses the core command', async () => {
+it('shows history actions from current command availability and uses the editor command', async () => {
   const fixture = touchFixture()
   fixture.emit('end')
   expect(document.querySelector('[data-action="undo"]')).toBeNull()
@@ -82,13 +67,13 @@ it('shows history actions from current command availability and uses the core co
   fixture.state.current = { editable: true, canUndo: true, canRedo: false }
   fixture.emit('end')
   document.querySelector<HTMLButtonElement>('[data-action="undo"]')!.click()
-  expect(fixture.run).toHaveBeenCalledWith('undo')
+  expect(fixture.runInputCommand).toHaveBeenCalledWith('undo')
   await Promise.resolve()
   fixture.state.current = { editable: true, canUndo: false, canRedo: true }
   fixture.emit('end')
   expect(document.querySelector('[data-action="undo"]')).toBeNull()
   document.querySelector<HTMLButtonElement>('[data-action="redo"]')!.click()
-  expect(fixture.run).toHaveBeenLastCalledWith('redo')
+  expect(fixture.runInputCommand).toHaveBeenLastCalledWith('redo')
   fixture.state.current = { editable: false, canUndo: true, canRedo: true }
   fixture.emit('end')
   expect(document.querySelector('[data-action="undo"]')).toBeNull()
@@ -107,7 +92,9 @@ it('gives one supported tick per selection start, changed snap and menu appearan
     fixture.emit('update', 19)
     fixture.emit('end', 19)
     expect(vibrate.mock.calls).toEqual([[8], [8], [8]])
-    createTouchHaptics(fixture.context, false).tick()
+    const silent = touchFixture()
+    silent.emit('start')
+    silent.emit('end')
     expect(vibrate).toHaveBeenCalledTimes(3)
   } finally {
     if (descriptor) Object.defineProperty(navigator, 'vibrate', descriptor)
