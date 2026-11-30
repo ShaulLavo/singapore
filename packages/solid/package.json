@@ -50,7 +50,9 @@
     "@singapore-editor/dom": "workspace:*"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.3",
+    "@vitest/browser-playwright": "5.0.2",
     "happy-dom": "^20.14.5",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",
@@ -62,5 +64,10 @@
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/dom": "workspace:*",
     "solid-js": ">=1.8 <2"
+  },
+  "peerDependenciesMeta": {
+    "solid-js": {
+      "optional": true
+    }
   }
 }

@@ -401,6 +401,10 @@
         "react": ">=19.0.0",
         "react-dom": ">=19.0.0",
       },
+      "optionalPeers": [
+        "react",
+        "react-dom",
+      ],
     },
     "packages/scope-lines": {
       "name": "@singapore-editor/scope-lines",
@@ -453,7 +457,9 @@
         "@singapore-editor/dom": "workspace:*",
       },
       "devDependencies": {
+        "@playwright/test": "^1.63.0",
         "@types/node": "^26.6.3",
+        "@vitest/browser-playwright": "5.0.2",
         "happy-dom": "^20.14.5",
         "oxfmt": "0.70.0",
         "oxlint": "1.85.0",
@@ -466,6 +472,9 @@
         "@singapore-editor/dom": "workspace:*",
         "solid-js": ">=1.8 <2",
       },
+      "optionalPeers": [
+        "solid-js",
+      ],
     },
     "packages/spellcheck": {
       "name": "@singapore-editor/spellcheck",
