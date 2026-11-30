@@ -840,13 +840,10 @@ export class FixedRowVirtualizer {
     if (nativeScrollTop === mappedTop || nativeScrollTop === previousNativeTop)
       return this.scrollTop
 
-    // When the viewport grows, the browser can clamp the old native position before resize delivery.
-    if (element && viewportHeight > this.viewportHeight && nativeScrollTop < previousNativeTop) {
-      const nativeMax = Math.max(0, element.scrollHeight - element.clientHeight)
-      if (
-        previousNativeTop > nativeMax &&
-        Math.abs(nativeScrollTop - nativeMax) <= NATIVE_SCROLL_ROUNDING_TOLERANCE
-      )
+    // A scroll event can arrive before resize delivery. The live endpoint identifies a clamp.
+    if (element && nativeScrollTop < previousNativeTop) {
+      const clientHeight = element.clientHeight
+      if (clientHeight > 0 && nativeScrollTop === element.scrollHeight - clientHeight)
         return this.scrollTop
     }
 
