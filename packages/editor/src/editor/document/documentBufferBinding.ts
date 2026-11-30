@@ -37,6 +37,14 @@ type BufferBindingHooks = {
   readonly acceptReconcile: () => void
 }
 
+export function requireAnalysisBuffer(
+  session: DocumentSession,
+  analysis?: EditorDocumentAnalysis | null,
+): void {
+  if (analysis && analysis.buffer !== editorBufferSession(session)?.buffer)
+    throw new TypeError('Document analysis must reference the attached buffer')
+}
+
 export class EditorDocumentBufferBinding {
   constructor(
     private readonly document: EditorDocumentController,
@@ -129,9 +137,8 @@ export class EditorDocumentBufferBinding {
   }
 
   attachAnalysis(session: DocumentSession, analysis?: EditorDocumentAnalysis | null): void {
+    requireAnalysisBuffer(session, analysis)
     const buffer = editorBufferSession(session)?.buffer
-    if (analysis && analysis.buffer !== buffer)
-      throw new TypeError('Document analysis must reference the attached buffer')
     this.releaseAnalysis()
     if (analysis || !buffer) {
       this.currentAnalysis = analysis ?? null

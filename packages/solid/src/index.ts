@@ -1,42 +1,39 @@
 import {
   createEditorOptionSync,
+  createEditorDocumentOptionSync,
+  type EditorBindingControlledDocument,
+  type EditorBindingDocument,
+  type EditorBindingLiveDocument,
+  type EditorBindingUncontrolledDocument,
+  type EditorDocumentOptionSync,
+  type EditorConfigurationOptions,
   EDITOR_OPTION_DESCRIPTORS,
   type EditorControlledSelection,
   type EditorOptionSync,
   Editor,
   type EditorChangeHandler,
   type EditorCommandContext,
-  type EditorDocumentMode,
-  type EditorEditability,
   type EditorEditInput,
   type EditorEditOptions,
-  type EditorKeymapOptions,
   type EditorOpenDocumentOptions,
   type EditorOptions,
   type EditorRangeDecoration,
-  type EditorScrollMode,
   type EditorScrollPosition,
   type EditorSetSelectionOptions,
   type EditorSetTextOptions,
   type EditorState,
-  type EditorSuspiciousCharactersOptions,
-  type HiddenCharactersMode,
   type EditorContributionChange,
   type EditorPlugin,
   type EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
 
-import type {
-  EditorCommandId,
-  TextReadSnapshot,
-  EditorSyntaxLanguageId,
-  EditorTheme,
-} from '@singapore-editor/core'
+import type { EditorCommandId, TextReadSnapshot } from '@singapore-editor/core'
 
 import {
   batch,
   createEffect,
+  createMemo,
   createSignal,
   onCleanup,
   onMount,
@@ -46,89 +43,43 @@ import {
 
 export type SolidEditorReactiveValue<T> = T | Accessor<T>
 
-type SolidEditorDocumentFields = {
-  readonly documentId?: string
-  readonly documentMode?: EditorDocumentMode
-  readonly languageId?: EditorSyntaxLanguageId | null
-  readonly scrollPosition?: EditorScrollPosition
-}
+/** Reads `defaultText` once when opening each document identity. */
+export type SolidEditorUncontrolledDocument = EditorBindingUncontrolledDocument
 
-/**
- * The editor owns the text. `defaultText` is read when the document opens, that is on mount and
- * whenever `documentId` changes; later changes to it are ignored.
- */
-export type SolidEditorUncontrolledDocument = SolidEditorDocumentFields & {
-  readonly defaultText?: string
-  readonly text?: never
-}
+/** Applies authoritative text incrementally and suppresses change echoes. */
+export type SolidEditorControlledDocument = EditorBindingControlledDocument
 
-/**
- * The source owns the text: each new `text` is applied to the editor as an edit. Pair it with
- * `onTextChange` for an editable editor. Every change then copies the whole text, so prefer
- * `defaultText` for anything but small documents and read-only views.
- */
-export type SolidEditorControlledDocument = SolidEditorDocumentFields & {
-  readonly text: string
-  readonly defaultText?: never
-}
+/** Uses a session or a shared buffer and view for live text. */
+export type SolidEditorLiveDocument = EditorBindingLiveDocument
 
-export type SolidEditorDocument = SolidEditorUncontrolledDocument | SolidEditorControlledDocument
+export type SolidEditorDocument = EditorBindingDocument
 
 export type SolidEditorSelection = EditorControlledSelection
 
+type SolidEditorConfiguration = {
+  readonly [Name in keyof EditorConfigurationOptions]: SolidEditorReactiveValue<
+    EditorConfigurationOptions[Name]
+  >
+}
+
 export type SolidEditorOptions = Omit<
   EditorOptions,
-  | 'editability'
-  | 'fontFamily'
-  | 'fontSize'
-  | 'gutterLeadingInset'
-  | 'gutterScroll'
-  | 'height'
-  | 'hiddenCharacters'
-  | 'keymap'
-  | 'lineHeight'
-  | 'maxHeight'
-  | 'onChange'
-  | 'rangeDecorations'
-  | 'rowGap'
-  | 'scrollMode'
-  | 'suspiciousCharacters'
-  | 'tabMovesFocus'
-  | 'tabSize'
-  | 'theme'
-  | 'wordWrap'
-> & {
-  readonly document?: SolidEditorReactiveValue<SolidEditorDocument | null | undefined>
-  readonly editability?: SolidEditorReactiveValue<EditorEditability | undefined>
-  readonly fontFamily?: SolidEditorReactiveValue<string | undefined>
-  readonly fontSize?: SolidEditorReactiveValue<number | undefined>
-  readonly gutterLeadingInset?: SolidEditorReactiveValue<number | undefined>
-  readonly gutterScroll?: SolidEditorReactiveValue<EditorOptions['gutterScroll']>
-  readonly height?: SolidEditorReactiveValue<EditorOptions['height']>
-  readonly theme?: SolidEditorReactiveValue<EditorTheme | null | undefined>
-  readonly hiddenCharacters?: SolidEditorReactiveValue<HiddenCharactersMode | undefined>
-  readonly keymap?: SolidEditorReactiveValue<EditorKeymapOptions | undefined>
-  readonly lineHeight?: SolidEditorReactiveValue<number | undefined>
-  readonly maxHeight?: SolidEditorReactiveValue<number | undefined>
-  readonly rangeDecorations?: SolidEditorReactiveValue<readonly EditorRangeDecoration[] | undefined>
-  readonly rowGap?: SolidEditorReactiveValue<number | undefined>
-  /** @deprecated Use `height`. Explicit height takes precedence. */
-  readonly scrollMode?: SolidEditorReactiveValue<EditorScrollMode | undefined>
-  readonly selection?: SolidEditorReactiveValue<SolidEditorSelection | null | undefined>
-  readonly scrollPosition?: SolidEditorReactiveValue<EditorScrollPosition | null | undefined>
-  readonly suspiciousCharacters?: SolidEditorReactiveValue<
-    EditorSuspiciousCharactersOptions | undefined
-  >
-  readonly tabMovesFocus?: SolidEditorReactiveValue<boolean | undefined>
-  readonly tabSize?: SolidEditorReactiveValue<number | undefined>
-  readonly wordWrap?: SolidEditorReactiveValue<boolean | undefined>
-  readonly onChange?: EditorChangeHandler
-  /**
-   * Receives the whole text after each change that did not come from `document.text` or
-   * `document.defaultText`. Copies the document every time: O(document length) per change.
-   */
-  readonly onTextChange?: (text: string) => void
-}
+  keyof EditorConfigurationOptions | 'onChange' | 'rangeDecorations'
+> &
+  SolidEditorConfiguration & {
+    readonly document?: SolidEditorReactiveValue<SolidEditorDocument | null | undefined>
+    readonly rangeDecorations?: SolidEditorReactiveValue<
+      readonly EditorRangeDecoration[] | undefined
+    >
+    readonly selection?: SolidEditorReactiveValue<SolidEditorSelection | null | undefined>
+    readonly scrollPosition?: SolidEditorReactiveValue<EditorScrollPosition | null | undefined>
+    readonly onChange?: EditorChangeHandler
+    /**
+     * Receives the whole text after each change that did not come from `document.text` or
+     * `document.defaultText`. Copies the document every time: O(document length) per change.
+     */
+    readonly onTextChange?: (text: string) => void
+  }
 
 export type SolidEditorCommands = {
   focus(): void
@@ -173,7 +124,9 @@ type SolidEditorRuntime = {
   readonly setUpdateKind: (kind: EditorViewContributionUpdateKind | null) => void
 }
 
-const NO_DOCUMENT = Symbol('no-document')
+const DOCUMENT_OPTIONS = EDITOR_OPTION_DESCRIPTORS.filter(
+  ({ name }) => name === 'rangeDecorations' || name === 'selection' || name === 'scrollPosition',
+)
 
 export function createEditor(options: SolidEditorOptions = {}): SolidEditorController {
   const [editor, setEditor] = createSignal<Editor | null>(null)
@@ -197,7 +150,9 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
     setLastChange,
     setUpdateKind,
   } satisfies SolidEditorRuntime
-  const documentState = createDocumentState()
+  const configuration = bindConfigurationOptions(options, createSolidSyncPlugin(runtime))
+  const documentState = createEditorDocumentOptionSync()
+  let warnedUnheardTextEdit = false
   const optionSync = createEditorOptionSync()
 
   let lifecycle: 'pending' | 'ready' | 'disposed' = 'pending'
@@ -218,14 +173,18 @@ export function createEditor(options: SolidEditorOptions = {}): SolidEditorContr
       return
     }
     dispose()
-    mountEditor(element, options, runtime, documentState, optionSync)
+    mountEditor(element, options, runtime, documentState, optionSync, configuration.read, () => {
+      if (warnedUnheardTextEdit) return
+      warnedUnheardTextEdit = warnUnheardControlledEdit(options)
+    })
   }
 
   onMount(() => {
     lifecycle = 'ready'
     if (pendingHost) mount(pendingHost)
+    configuration.track()
   })
-  createReactiveEffects(options, runtime, documentState, optionSync)
+  createReactiveEffects(options, runtime, documentState, optionSync, configuration.read)
   onCleanup(() => {
     lifecycle = 'disposed'
     dispose()
@@ -281,10 +240,15 @@ function mountEditor(
   element: HTMLElement,
   options: SolidEditorOptions,
   runtime: SolidEditorRuntime,
-  documentState: SolidEditorDocumentState,
+  documentState: EditorDocumentOptionSync,
   optionSync: EditorOptionSync,
+  configuration: Accessor<EditorConfigurationOptions>,
+  warnUnheardEdit: () => void,
 ): void {
-  const instance = new Editor(element, createConstructorOptions(options, runtime, documentState))
+  const instance = new Editor(
+    element,
+    createConstructorOptions(options, runtime, documentState, configuration, warnUnheardEdit),
+  )
 
   batch(() => {
     runtime.setEditor(instance)
@@ -293,8 +257,8 @@ function mountEditor(
   })
 
   untrack(() => {
-    syncDocument(instance, readReactive(options.document), documentState)
-    for (const descriptor of EDITOR_OPTION_DESCRIPTORS) {
+    documentState.sync(instance, readReactive(options.document))
+    for (const descriptor of DOCUMENT_OPTIONS) {
       optionSync.apply(instance, descriptor, controlledOptionInput(options, descriptor))
     }
   })
@@ -303,76 +267,130 @@ function mountEditor(
 function createConstructorOptions(
   options: SolidEditorOptions,
   runtime: SolidEditorRuntime,
-  documentState: SolidEditorDocumentState,
+  documentState: EditorDocumentOptionSync,
+  configuration: Accessor<EditorConfigurationOptions>,
+  warnUnheardEdit: () => void,
 ): EditorOptions {
   const {
     document: _document,
-    editability,
-    fontFamily,
-    fontSize,
-    gutterLeadingInset,
-    gutterScroll,
-    height,
-    hiddenCharacters,
-    keymap,
-    lineHeight,
-    maxHeight,
+    detectIndentation: _detectIndentation,
+    documentMode: _documentMode,
+    folding: _folding,
+    languageId: _languageId,
+    editability: _editability,
+    fontFamily: _fontFamily,
+    fontSize: _fontSize,
+    gutterLeadingInset: _gutterLeadingInset,
+    gutterScroll: _gutterScroll,
+    height: _height,
+    hiddenCharacters: _hiddenCharacters,
+    keymap: _keymap,
+    lineHeight: _lineHeight,
+    maxHeight: _maxHeight,
     onChange,
     onTextChange,
-    plugins,
+    kit: _kit,
+    features: _features,
+    plugins: _plugins,
     rangeDecorations,
-    rowGap,
-    scrollMode,
+    rowGap: _rowGap,
+    scrollMode: _scrollMode,
     scrollPosition: _scrollPosition,
     selection: _selection,
-    suspiciousCharacters,
-    tabMovesFocus,
-    tabSize,
-    theme,
-    wordWrap,
+    suspiciousCharacters: _suspiciousCharacters,
+    tabMovesFocus: _tabMovesFocus,
+    tabSize: _tabSize,
+    theme: _theme,
+    wordWrap: _wordWrap,
     ...constructorOptions
   } = options
 
   return untrack((): EditorOptions => ({
     ...constructorOptions,
-    editability: readReactive(editability),
-    fontFamily: readReactive(fontFamily),
-    fontSize: readReactive(fontSize),
-    gutterLeadingInset: readReactive(gutterLeadingInset),
-    gutterScroll: readReactive(gutterScroll),
-    height: readReactive(height),
-    hiddenCharacters: readReactive(hiddenCharacters),
-    keymap: readReactive(keymap),
-    lineHeight: readReactive(lineHeight),
-    maxHeight: readReactive(maxHeight),
+    ...configuration(),
     rangeDecorations: readReactive(rangeDecorations),
-    rowGap: readReactive(rowGap),
-    scrollMode: readReactive(scrollMode),
-    suspiciousCharacters: readReactive(suspiciousCharacters),
-    tabMovesFocus: readReactive(tabMovesFocus),
-    tabSize: readReactive(tabSize),
-    theme: readReactive(theme) ?? undefined,
-    wordWrap: readReactive(wordWrap),
-    plugins: [createSolidSyncPlugin(runtime)].concat(plugins ?? []),
     onChange: (state, change) => {
       syncChange(runtime, state, change)
-      reportTextChange(runtime, options, onTextChange, documentState, change)
+      reportTextChange(runtime, onTextChange, documentState, change, warnUnheardEdit)
       onChange?.(state, change)
     },
   }))
 }
 
+const CONFIGURATION_KEYS = [
+  'kit',
+  'features',
+  'plugins',
+  'detectIndentation',
+  'documentMode',
+  'editability',
+  'folding',
+  'fontFamily',
+  'fontSize',
+  'gutterLeadingInset',
+  'gutterScroll',
+  'height',
+  'hiddenCharacters',
+  'keymap',
+  'languageId',
+  'lineHeight',
+  'maxHeight',
+  'rowGap',
+  'scrollMode',
+  'suspiciousCharacters',
+  'tabMovesFocus',
+  'tabSize',
+  'theme',
+  'wordWrap',
+] satisfies readonly (keyof EditorConfigurationOptions)[]
+
+type ResolvedConfiguration = {
+  -readonly [Name in keyof EditorConfigurationOptions]: EditorConfigurationOptions[Name]
+}
+
+function bindConfigurationOptions(options: SolidEditorConfiguration, syncPlugin: EditorPlugin) {
+  function bind<Name extends keyof EditorConfigurationOptions>(name: Name) {
+    const input = () => readReactive<EditorConfigurationOptions[Name]>(options[name])
+    let read = input
+    return {
+      track() {
+        read = createMemo(input)
+      },
+      read(resolved: ResolvedConfiguration) {
+        resolved[name] = read()
+      },
+    }
+  }
+
+  const bindings = CONFIGURATION_KEYS.map(bind)
+  return {
+    track() {
+      for (const binding of bindings) binding.track()
+    },
+    read(): EditorConfigurationOptions {
+      const resolved: ResolvedConfiguration = {}
+      for (const binding of bindings) binding.read(resolved)
+      resolved.plugins = [syncPlugin].concat(resolved.plugins ?? [])
+      return resolved
+    },
+  }
+}
+
 function createReactiveEffects(
   options: SolidEditorOptions,
   runtime: SolidEditorRuntime,
-  documentState: SolidEditorDocumentState,
+  documentState: EditorDocumentOptionSync,
   optionSync: EditorOptionSync,
+  configuration: Accessor<EditorConfigurationOptions>,
 ): void {
-  createEffect(() =>
-    syncDocument(runtime.getEditor(), readReactive(options.document), documentState),
-  )
+  createEffect(() => {
+    const instance = runtime.getEditor()
+    const next = configuration()
+    untrack(() => instance?.reconfigure(next))
+  })
+  createEffect(() => documentState.sync(runtime.getEditor(), readReactive(options.document)))
   // One effect per descriptor, so each option tracks only the source it was given.
-  for (const descriptor of EDITOR_OPTION_DESCRIPTORS) {
+  for (const descriptor of DOCUMENT_OPTIONS) {
     createEffect(() =>
       optionSync.apply(runtime.getEditor(), descriptor, controlledOptionInput(options, descriptor)),
     )
@@ -429,93 +447,40 @@ function syncChange(
   })
 }
 
-function syncDocument(
-  editor: Editor | null,
-  document: SolidEditorDocument | null | undefined,
-  state: SolidEditorDocumentState,
-): void {
-  if (!editor) return
-
-  const key = documentKey(document)
-  if (key !== state.key()) {
-    state.setKey(key)
-    state.applyDocumentText(() => openDocument(editor, document, state))
-    return
-  }
-
-  if (!document || document.text === undefined) return
-  if (document.text === state.knownText()) return
-
-  const text = document.text
-  state.setKnownText(text)
-  state.applyDocumentText(() =>
-    editor.syncText(text, {
-      documentMode: document.documentMode,
-      languageId: document.languageId,
-    }),
-  )
-}
-
-function openDocument(
-  editor: Editor,
-  document: SolidEditorDocument | null | undefined,
-  state: SolidEditorDocumentState,
-): void {
-  if (!document) {
-    state.setKnownText(null)
-    editor.clearDocument()
-    return
-  }
-
-  const text = document.text ?? document.defaultText ?? ''
-  state.setKnownText(text)
-  editor.openDocument({
-    documentId: document.documentId,
-    documentMode: document.documentMode,
-    languageId: document.languageId,
-    scrollPosition: document.scrollPosition,
-    text,
-  })
-}
-
 function reportTextChange(
   runtime: SolidEditorRuntime,
-  options: SolidEditorOptions,
   onTextChange: ((text: string) => void) | undefined,
-  state: SolidEditorDocumentState,
+  state: EditorDocumentOptionSync,
   change: Parameters<EditorChangeHandler>[1],
+  warnUnheardEdit: () => void,
 ): void {
   if (state.applyingDocumentText()) return
   if (change && change.edits.length === 0) return
 
+  const editor = runtime.getEditor()
+  if (!editor || state.hasKnownSource(editor)) return
+
   if (!onTextChange) {
-    if (change) warnUnheardControlledEdit(options, state)
+    state.setKnownText(null)
+    if (change) warnUnheardEdit()
     return
   }
 
-  const editor = runtime.getEditor()
-  if (!editor) return
   const text = editor.materializeFullText()
-  // A change without edits, such as an editability switch, can leave the text as it was.
-  if (text === state.knownText()) return
-
-  state.setKnownText(text)
-  onTextChange(text)
+  const previous = state.knownText()
+  state.setKnownText(text, editor.getTextSnapshot())
+  if (text !== previous) onTextChange(text)
 }
 
-function warnUnheardControlledEdit(
-  options: SolidEditorOptions,
-  state: SolidEditorDocumentState,
-): void {
-  if (state.warnedUnheardTextEdit()) return
-  if (untrack(() => readReactive(options.document))?.text === undefined) return
+function warnUnheardControlledEdit(options: SolidEditorOptions): boolean {
+  if (untrack(() => readReactive(options.document))?.text === undefined) return false
 
-  state.markWarnedUnheardTextEdit()
   console.warn(
     '[singapore-editor/solid] The editor was edited while `document.text` controls it and no ' +
       '`onTextChange` is set. The next `text` will replace those edits. Pass `onTextChange`, ' +
       "use `defaultText`, or set `editability: 'readonly'`.",
   )
+  return true
 }
 
 function disposeEditor(runtime: SolidEditorRuntime): void {
@@ -535,13 +500,12 @@ function disposeEditor(runtime: SolidEditorRuntime): void {
 
 function createCommands(
   editor: Accessor<Editor | null>,
-  documentState: SolidEditorDocumentState,
+  documentState: EditorDocumentOptionSync,
 ): SolidEditorCommands {
   return {
     focus: () => editor()?.focus(),
     openDocument: (document) => {
-      documentState.setKey(documentKey(document))
-      documentState.setKnownText(document.text ?? null)
+      documentState.openImperatively(document)
       editor()?.openDocument(document)
     },
     setText: (text, options) => editor()?.setText(text, options),
@@ -558,64 +522,6 @@ function createCommands(
     replaceAll: () => editor()?.replaceAll() ?? false,
     selectAllMatches: () => editor()?.selectAllMatches() ?? false,
   }
-}
-
-type SolidEditorDocumentState = {
-  key(): SolidEditorDocumentKey
-  setKey(key: SolidEditorDocumentKey): void
-  /** The text the editor is known to hold, or null when it was not read. */
-  knownText(): string | null
-  setKnownText(text: string | null): void
-  /** True while the adapter itself writes `document.text` or `document.defaultText`. */
-  applyingDocumentText(): boolean
-  applyDocumentText(run: () => void): void
-  warnedUnheardTextEdit(): boolean
-  markWarnedUnheardTextEdit(): void
-  clear(): void
-}
-
-type SolidEditorDocumentKey = string | typeof NO_DOCUMENT
-
-function createDocumentState(): SolidEditorDocumentState {
-  let key: SolidEditorDocumentKey = NO_DOCUMENT
-  let knownText: string | null = null
-  let applying = false
-  let warned = false
-
-  return {
-    key: () => key,
-    setKey: (nextKey) => {
-      key = nextKey
-    },
-    knownText: () => knownText,
-    setKnownText: (text) => {
-      knownText = text
-    },
-    applyingDocumentText: () => applying,
-    applyDocumentText: (run) => {
-      const previous = applying
-      applying = true
-      try {
-        run()
-      } finally {
-        applying = previous
-      }
-    },
-    warnedUnheardTextEdit: () => warned,
-    markWarnedUnheardTextEdit: () => {
-      warned = true
-    },
-    clear: () => {
-      key = NO_DOCUMENT
-      knownText = null
-    },
-  }
-}
-
-function documentKey(document: SolidEditorDocument | null | undefined): SolidEditorDocumentKey {
-  if (!document) return NO_DOCUMENT
-
-  return `${document.documentId ?? ''}\u0000${document.documentMode ?? ''}`
 }
 
 function readReactive<T>(value: SolidEditorReactiveValue<T> | undefined): T | undefined {

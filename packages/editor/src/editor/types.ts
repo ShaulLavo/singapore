@@ -137,6 +137,21 @@ export type EditorState = {
 
 export type EditorChangeHandler = (state: EditorState, change: DocumentSessionChange | null) => void
 
+export interface EditorFeature {
+  /** Matches the name of the plugin this feature creates. */
+  readonly name: string
+  create(): EditorPlugin
+  /** Return true when the active plugin can keep its current installation. */
+  reconfigure(active: EditorPlugin, previous: EditorFeature): boolean
+}
+
+export interface EditorKit {
+  readonly name: string
+  /** The host's explicit options take precedence. Mount-only options apply at construction. */
+  readonly defaults?: Partial<EditorOptions>
+  readonly features: readonly EditorFeature[]
+}
+
 export type EditorOptions = {
   readonly documentKey?: string | null
   /**
@@ -148,11 +163,14 @@ export type EditorOptions = {
   readonly presentationReady?: boolean
   readonly onPresentationChange?: (state: 'provisional' | 'live' | 'empty') => void
   readonly defaultText?: string
+  readonly languageId?: EditorSyntaxLanguageId | null
   readonly documentMode?: EditorDocumentMode
   readonly editability?: EditorEditability
-  readonly theme?: EditorTheme
+  readonly theme?: EditorTheme | null
   readonly onChange?: EditorChangeHandler
   readonly onInitialPaint?: (event: EditorInitialPaintEvent) => void
+  readonly kit?: EditorKit
+  readonly features?: readonly EditorFeature[]
   readonly plugins?: readonly EditorPlugin[]
   /** Touch selection actions are enabled by default. False hides the menu and keeps touch input. */
   readonly touchSelection?: boolean | TouchSelectionMenuOptions
@@ -251,12 +269,25 @@ export type EditorOptions = {
   readonly workScheduler?: EditorWorkScheduler
 }
 
-export type EditorSetTextOptions = {
+type EditorDocumentTextConfiguration = {
   readonly filename?: string
   readonly documentMode?: EditorDocumentMode
   /** Resource URI for integrations that address this text. */
   readonly documentUri?: string
   readonly languageId?: EditorSyntaxLanguageId | null
+}
+
+export type EditorDocumentConfiguration = EditorDocumentTextConfiguration &
+  Pick<
+    EditorSessionOptions,
+    | 'analysis'
+    | 'documentConfigurationTag'
+    | 'highlighterConfigurationTag'
+    | 'preparedDocument'
+    | 'structuralConfigurationTag'
+  >
+
+export type EditorSetTextOptions = EditorDocumentTextConfiguration & {
   readonly scrollPosition?: EditorScrollPosition
   /** Painted with the text. Without them the text arrives uncoloured until a highlighter answers. */
   readonly tokens?: EditorTokenInput

@@ -126,6 +126,14 @@ export class InputSelectionController {
     return this.options.getSession()
   }
 
+  runWhenCompositionEnds(run: () => void): void {
+    this.#browser.runWhenCompositionEnds(run)
+  }
+
+  clearPendingDocumentSync(): void {
+    this.#browser.clearPendingDocumentSync()
+  }
+
   syncNativeInputHandlers(editable: boolean): void {
     this.#browser.syncNativeInputHandlers(editable)
   }

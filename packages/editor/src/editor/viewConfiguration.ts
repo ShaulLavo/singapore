@@ -168,7 +168,7 @@ export class EditorViewConfiguration {
     })
   }
 
-  setLineHeight(lineHeight: number): void {
+  setLineHeight(lineHeight: number | undefined): void {
     if (!this.view.setLineHeight(lineHeight)) return
 
     this.notify('layout')

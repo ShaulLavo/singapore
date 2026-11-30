@@ -1,34 +1,33 @@
 import { StrictMode } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
+import { createRoot } from 'react-dom/client'
 import githubDarkTheme from '@shikijs/themes/github-dark'
 import typeScriptWasmUrl from 'tree-sitter-typescript/tree-sitter-typescript.wasm?url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createShikiHighlighterPlugin } from '@singapore-editor/shiki'
+import type { EditorPlugin } from '@singapore-editor/dom'
 
 import { useEditor } from '../src'
-import { createTreeSitterLanguagePlugin } from '../../tree-sitter/src/index'
+import {
+  createTreeSitterLanguagePlugin,
+  createTreeSitterSyntaxProvider,
+  type TreeSitterSyntaxProvider,
+} from '../../tree-sitter/src/index'
 
 const EDITOR_COUNT = 6
 type WorkerKind = 'shiki' | 'tree-sitter' | 'unknown'
 
 const liveWorkers = new Map<Worker, WorkerKind>()
 const createdWorkers = new Map<WorkerKind, number>()
-const STRICT_MODE_PLUGINS = [
-  createTypeScriptPlugin(),
-  createShikiHighlighterPlugin({
-    resolveLanguage: async () => (await import('@shikijs/langs/typescript')).default,
-    resolveTheme: async () => ({
-      ...githubDarkTheme,
-      name: githubDarkTheme.name ?? 'github-dark',
-    }),
+const SHIKI_PLUGIN = createShikiHighlighterPlugin({
+  resolveLanguage: async () => (await import('@shikijs/langs/typescript')).default,
+  resolveTheme: async () => ({
+    ...githubDarkTheme,
+    name: githubDarkTheme.name ?? 'github-dark',
   }),
-]
-let root: Root | null = null
+})
 
 describe('Shiki worker ownership', () => {
   afterEach(() => {
-    root?.unmount()
-    root = null
     for (const worker of liveWorkers.keys()) worker.terminate()
     liveWorkers.clear()
     createdWorkers.clear()
@@ -39,28 +38,41 @@ describe('Shiki worker ownership', () => {
     trackLiveWorkers()
     const container = document.createElement('div')
     document.body.append(container)
-    root = createRoot(container)
+    const root = createRoot(container)
+    const provider = createTreeSitterSyntaxProvider()
+    const plugins = [createTypeScriptPlugin(provider), SHIKI_PLUGIN]
+    try {
+      root.render(
+        <StrictMode>
+          {Array.from({ length: EDITOR_COUNT }, (_value, index) => (
+            <ShikiEditor index={index} key={index} plugins={plugins} />
+          ))}
+        </StrictMode>,
+      )
 
-    root.render(
-      <StrictMode>
-        {Array.from({ length: EDITOR_COUNT }, (_value, index) => (
-          <ShikiEditor index={index} key={index} />
-        ))}
-      </StrictMode>,
-    )
-
-    await expect.poll(liveEditorCount, { timeout: 20_000 }).toBe(EDITOR_COUNT)
-    await expect.poll(shikiTokensApplied, { timeout: 20_000 }).toBe(true)
-    await expect.poll(() => liveWorkerCount('tree-sitter'), { timeout: 20_000 }).toBe(1)
-    await expect.poll(() => liveWorkerCount('shiki'), { timeout: 20_000 }).toBe(1)
-    expect(liveWorkers.size).toBe(2)
-    expect(createdWorkers.get('tree-sitter')).toBe(1)
-    expect(createdWorkers.get('shiki')).toBe(1)
-    expect(createdWorkers.get('unknown')).toBeUndefined()
+      await expect.poll(liveEditorCount, { timeout: 20_000 }).toBe(EDITOR_COUNT)
+      await expect.poll(shikiTokensApplied, { timeout: 20_000 }).toBe(true)
+      await expect.poll(() => liveWorkerCount('tree-sitter'), { timeout: 20_000 }).toBe(1)
+      await expect.poll(() => liveWorkerCount('shiki'), { timeout: 20_000 }).toBe(1)
+      expect(liveWorkers.size).toBe(2)
+      expect(createdWorkers.get('tree-sitter')).toBe(1)
+      expect(createdWorkers.get('shiki')).toBe(1)
+      expect(createdWorkers.get('unknown')).toBeUndefined()
+    } finally {
+      root.unmount()
+      await provider.dispose()
+      container.remove()
+    }
   }, 30_000)
 })
 
-function ShikiEditor({ index }: { readonly index: number }) {
+function ShikiEditor({
+  index,
+  plugins,
+}: {
+  readonly index: number
+  readonly plugins: readonly EditorPlugin[]
+}) {
   const text = `export const value${index} = ${index}`
   const controller = useEditor({
     document: {
@@ -68,7 +80,7 @@ function ShikiEditor({ index }: { readonly index: number }) {
       languageId: 'typescript',
       defaultText: text,
     },
-    plugins: STRICT_MODE_PLUGINS,
+    plugins,
   })
 
   return <div ref={controller.ref} style={{ height: 80, width: 320 }} />
@@ -94,7 +106,7 @@ function trackLiveWorkers(): void {
   vi.stubGlobal('Worker', TrackingWorker)
 }
 
-function createTypeScriptPlugin() {
+function createTypeScriptPlugin(provider: TreeSitterSyntaxProvider) {
   return createTreeSitterLanguagePlugin(
     [
       {
@@ -104,7 +116,7 @@ function createTypeScriptPlugin() {
         wasmUrl: typeScriptWasmUrl,
       },
     ],
-    { name: 'strict-mode-tree-sitter-typescript' },
+    { name: 'strict-mode-tree-sitter-typescript', provider },
   )
 }
 

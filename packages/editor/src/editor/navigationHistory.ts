@@ -55,6 +55,10 @@ export class EditorNavigationHistory {
     this.cursorHistoryBefore = this.captureCursorHistoryBefore()
   }
 
+  finishOperation(): void {
+    this.cursorHistoryBefore = null
+  }
+
   private readonly jumpHistory = new JumpHistory()
 
   private pendingJump: {

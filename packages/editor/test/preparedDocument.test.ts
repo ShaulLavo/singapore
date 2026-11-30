@@ -1000,6 +1000,75 @@ describe('prepared editor documents', () => {
     expect(highlighterSession.dispose).toHaveBeenCalledTimes(1)
   })
 
+  it('releases prepared language work when configuring the same attached document', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const buffer = createEditorTextBuffer('alpha')
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' })
+    const oldRuntime = highlightSession()
+    const nextRuntime = highlightSession()
+    const launch = vi.fn((context: EditorHighlighterOperationContext) =>
+      context.languageId === 'typescript' ? oldRuntime : nextRuntime,
+    )
+    const provider: EditorHighlighterProvider = {
+      operation: createEditorHighlighterOperation(launch),
+    }
+    const prepared = createEditorPreparedDocument({
+      buffer,
+      analysis,
+      configuredTabSize: 4,
+      tabSizePolicy: 'detect-indentation',
+      documentConfigurationTag: [],
+      documentId: 'file.ts',
+      languageId: 'typescript',
+    })
+    const borrow = vi.spyOn(prepared, 'borrow')
+    const editor = createVisibleEditor(container, {
+      plugins: [
+        {
+          name: 'highlighter',
+          activate: (context) =>
+            context.registerHighlighter(provider, createEditorSyntaxController),
+        },
+      ],
+    })
+    try {
+      await prepared.startStage({
+        family: 'highlighter',
+        provider,
+        configurationTag: [],
+        range: 'full',
+        abortSignal: new AbortController().signal,
+      })
+      const session = createEditorBufferSession(buffer)
+      editor.attachSession(session, {
+        documentId: 'file.ts',
+        languageId: 'typescript',
+        preparedDocument: prepared,
+      })
+      expect(borrow).toHaveBeenCalledTimes(1)
+      editor.setSelection(2, 4)
+      const selection = editor.getSelections()
+
+      editor.configureDocument({ languageId: 'markdown', preparedDocument: prepared })
+      expect(borrow).toHaveBeenCalledTimes(1)
+      expect(editor.getBufferSession()).toBe(session)
+      expect(editor.getSelections()).toEqual(selection)
+      expect(launch.mock.calls.map(([input]) => input.languageId)).toEqual([
+        'typescript',
+        'markdown',
+      ])
+      expect(editor.getState().languageId).toBe('markdown')
+    } finally {
+      editor.dispose()
+      prepared.dispose()
+      analysis.dispose()
+      container.remove()
+    }
+    expect(oldRuntime.dispose).toHaveBeenCalledTimes(1)
+    expect(nextRuntime.dispose).toHaveBeenCalledTimes(1)
+  })
+
   it('rejects a stale prepared snapshot while retaining document analysis', () => {
     const buffer = createEditorTextBuffer('alpha\n')
     const session = syntaxSession()

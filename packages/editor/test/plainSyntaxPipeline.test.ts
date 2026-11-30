@@ -100,7 +100,7 @@ test('an editor given only text runs without the syntax controller', async () =>
   await vi.advanceTimersByTimeAsync(200)
 
   expect(syntaxOf(editor)).toBeInstanceOf(pipeline.EditorPlainSyntax)
-  expect(editor['syntax'].status).toBe('plain')
+  expect(editor.getState().syntaxStatus).toBe('plain')
   expect(paintPhases(events)).toEqual([
     ['text', undefined],
     ['highlight-settled', 'plain'],

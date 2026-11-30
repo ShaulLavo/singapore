@@ -1,4 +1,5 @@
 import {
+  EditorTokenStore,
   toEditorTokenStore,
   type DocumentSession,
   type EditorTokenInput,
@@ -28,7 +29,7 @@ export class EditorDocumentViewBinding {
     private readonly projections: EditorDisplayProjections,
     private readonly decorations: EditorDecorationStore,
     private readonly applyScrollPosition: (position: EditorScrollPosition) => void,
-    private readonly notify: (kind: 'document' | 'content' | 'clear') => void,
+    private readonly notify: (kind: 'document' | 'content' | 'clear' | 'layout') => void,
   ) {}
 
   get provisional(): boolean {
@@ -51,6 +52,28 @@ export class EditorDocumentViewBinding {
 
   invalidateCaptures(): void {
     this.inline.invalidateCaptures()
+  }
+
+  restartSyntax(start: () => void, adoptReadySyntax: () => void): void {
+    this.view.runAtomicRender(() => {
+      this.invalidateCaptures()
+      this.view.adoptTokens(EditorTokenStore.empty())
+      start()
+      this.folds.clearSyntaxFolds()
+      adoptReadySyntax()
+    })
+  }
+
+  notifyConfigurationChanged(): void {
+    this.notify('layout')
+  }
+
+  runWhenCompositionEnds(run: () => void): void {
+    this.input.runWhenCompositionEnds(run)
+  }
+
+  clearPendingDocumentSync(): void {
+    this.input.clearPendingDocumentSync()
   }
 
   renderAttached(

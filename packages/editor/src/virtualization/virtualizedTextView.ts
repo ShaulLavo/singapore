@@ -674,8 +674,14 @@ export class VirtualizedTextView {
     return this.remeasureMetrics() !== null
   }
 
-  public setLineHeight(lineHeight: number): boolean {
+  public setLineHeight(lineHeight: number | undefined): boolean {
     const view = this.view
+    if (lineHeight === undefined) {
+      if (view.lineHeightOverride === null) return false
+      view.lineHeightOverride = null
+      return this.remeasureMetrics() !== null
+    }
+
     const rowHeightValue = normalizeRowHeight(lineHeight)
     view.lineHeightOverride = rowHeightValue
     if (view.metrics.rowHeight === rowHeightValue) return false
