@@ -85,6 +85,7 @@ export function measureTreeDepth(tree: AvlNode): number {
 export type KitSnippet = {
   readonly id: KitSnippetId
   readonly label: string
+  readonly language: 'tsx' | 'typescript'
   readonly subpath: string
   readonly code: string
 }
@@ -93,6 +94,7 @@ export const KIT_SNIPPETS: readonly KitSnippet[] = [
   {
     id: 'react',
     label: 'React',
+    language: 'tsx',
     subpath: '@singapore-editor/singapore/react',
     code: `import { Editor } from '@singapore-editor/singapore/react'
 import { codeEditor } from '@singapore-editor/singapore/code'
@@ -115,6 +117,7 @@ export function CodePanel({ text }: { text: string }) {
   {
     id: 'code',
     label: 'Code',
+    language: 'typescript',
     subpath: '@singapore-editor/singapore/code',
     code: `import { Editor } from '@singapore-editor/singapore'
 import { codeEditor } from '@singapore-editor/singapore/code'
@@ -128,6 +131,7 @@ editor.setText('const version = 1\\n', { languageId: 'typescript' })`,
   {
     id: 'markdown',
     label: 'Markdown',
+    language: 'typescript',
     subpath: '@singapore-editor/singapore/markdown',
     code: `import { Editor } from '@singapore-editor/singapore'
 import { markdownEditor } from '@singapore-editor/singapore/markdown'
@@ -140,6 +144,7 @@ editor.setText('# Notes\\n\\nSome **bold** text.')`,
   {
     id: 'composer',
     label: 'Composer',
+    language: 'typescript',
     subpath: '@singapore-editor/singapore/composer',
     code: `import { Editor } from '@singapore-editor/singapore'
 import { composer } from '@singapore-editor/singapore/composer'
@@ -155,6 +160,7 @@ const editor = new Editor(host, {
   {
     id: 'diff',
     label: 'Diff',
+    language: 'typescript',
     subpath: '@singapore-editor/singapore/diff',
     code: `import { Editor } from '@singapore-editor/singapore'
 import { diff } from '@singapore-editor/singapore/diff'
@@ -169,6 +175,7 @@ const editor = new Editor(host, {
   {
     id: 'solid',
     label: 'Solid',
+    language: 'tsx',
     subpath: '@singapore-editor/singapore/solid',
     code: `import { Editor } from '@singapore-editor/singapore/solid'
 import { markdownEditor } from '@singapore-editor/singapore/markdown'

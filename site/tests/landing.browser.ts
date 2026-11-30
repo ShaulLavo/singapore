@@ -162,10 +162,26 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
       await page.locator('#kit-tab-react').focus()
       await page.keyboard.press('ArrowRight')
       expect(await page.evaluate(() => document.activeElement?.id)).toBe('kit-tab-code')
+      expect(await page.locator('[data-kit-pre="code"]').isVisible()).toBe(true)
+      expect(
+        await page
+          .locator('[data-kit-pre="code"] span')
+          .evaluateAll((nodes) => new Set(nodes.map((node) => getComputedStyle(node).color)).size),
+      ).toBeGreaterThanOrEqual(3)
       await page.click('[data-kit-tab="react"]')
-      expect(await page.locator('[data-kit-code]').innerText()).toContain(
+      expect(await page.locator('[data-kit-pre="react"]').innerText()).toContain(
         '@singapore-editor/singapore/react',
       )
+      expect(
+        await page
+          .locator('[data-kit-pre="react"] span')
+          .evaluateAll((nodes) => new Set(nodes.map((node) => getComputedStyle(node).color)).size),
+      ).toBeGreaterThanOrEqual(4)
+      expect(
+        await page
+          .locator('.install-cmd span')
+          .evaluateAll((nodes) => new Set(nodes.map((node) => getComputedStyle(node).color)).size),
+      ).toBeGreaterThanOrEqual(2)
       await page.locator('[data-kit-copy]').focus()
       await page.keyboard.press('Tab')
       expect(await page.evaluate(() => document.activeElement?.classList.contains('kit-pre'))).toBe(

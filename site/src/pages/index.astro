@@ -2,7 +2,11 @@
 import Manual from '../layouts/Manual.astro'
 import '../styles/landing.css'
 import { NAV } from '../manual/content'
-import { renderExample, renderWorkbenchPaint } from '../manual/examples'
+import {
+  renderExample,
+  renderHighlightedCode,
+  renderWorkbenchPaint,
+} from '../manual/examples'
 import hero from '../examples/hero.ts?raw'
 import {
   BENCHMARK_SLICES,
@@ -41,6 +45,16 @@ const pieceTableExample = (await renderExample(heroSource, 'typescript'))
 const start = NAV.find((section) => section.label === 'Start here')!
 const initialBench = findBenchmarkSlice(100)
 const initialKit = KIT_SNIPPETS[0]!
+const installCommandHtml = await renderHighlightedCode(
+  'bun install --frozen-lockfile && bun run release:tarballs',
+  'shellscript',
+)
+const highlightedKits = await Promise.all(
+  KIT_SNIPPETS.map(async (snippet) => ({
+    ...snippet,
+    html: await renderHighlightedCode(snippet.code, snippet.language),
+  })),
+)
 
 function barScale(row: EditorMetricRow, value: number): string {
   const max = Math.max(row.singapore, row.monaco, row.codemirror, 0.1)
@@ -692,7 +706,7 @@ const description =
             <pre
               class="install-cmd"
               tabindex="0"
-              aria-label="Build staged tarballs command"><code>bun install --frozen-lockfile &amp;&amp; bun run release:tarballs</code></pre>
+              aria-label="Build staged tarballs command"><code set:html={installCommandHtml} /></pre>
             <p class="install-note">
               <strong>Published portable packages.</strong> Core storage and protocol packages including{' '}
               <code>@singapore-editor/core</code>, <code>@singapore-editor/textbuffer</code>, and{' '}
@@ -736,7 +750,17 @@ const description =
                 <span data-kit-subpath>{initialKit.subpath}</span>
                 <span>Auto-imported CSS</span>
               </div>
-              <pre class="kit-pre" tabindex="0" aria-label="Kit code snippet"><code data-kit-code>{initialKit.code}</code></pre>
+              {
+                highlightedKits.map((snippet, index) => (
+                  <pre
+                    class="kit-pre"
+                    tabindex="0"
+                    aria-label={`${snippet.label} kit code snippet`}
+                    data-kit-pre={snippet.id}
+                    hidden={index !== 0}
+                  ><code data-kit-code={snippet.id} set:html={snippet.html} /></pre>
+                ))
+              }
             </div>
           </div>
         </div>

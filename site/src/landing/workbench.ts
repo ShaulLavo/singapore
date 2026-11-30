@@ -604,12 +604,12 @@ function updateMetricGroup(
 function initKitSnippets(): void {
   const root = document.querySelector<HTMLElement>('[data-kit-snippets]')
   if (!root) return
-  const codeNode = root.querySelector<HTMLElement>('[data-kit-code]')
   const subpathNode = root.querySelector<HTMLElement>('[data-kit-subpath]')
   const panelNode = root.querySelector<HTMLElement>('[data-kit-panel]')
   const copyButton = root.querySelector<HTMLButtonElement>('[data-kit-copy]')
   const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-kit-tab]'))
-  if (!codeNode || !subpathNode) return
+  const blocks = Array.from(root.querySelectorAll<HTMLElement>('[data-kit-pre]'))
+  if (!subpathNode || blocks.length === 0) return
 
   let activeCode = KIT_SNIPPETS[0]!.code
   let resetTimer: number | undefined
@@ -618,8 +618,10 @@ function initKitSnippets(): void {
     const snippet = KIT_SNIPPETS.find((item) => item.id === id)
     if (!snippet) return
     activeCode = snippet.code
-    codeNode.textContent = snippet.code
     subpathNode.textContent = snippet.subpath
+    for (const block of blocks) {
+      block.hidden = block.dataset.kitPre !== id
+    }
     for (const tab of tabs) {
       const active = tab.dataset.kitTab === id
       tab.setAttribute('aria-selected', String(active))

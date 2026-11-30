@@ -27,6 +27,48 @@ async function captureExample(text: string, language: string): Promise<ExampleCa
   }
   return result
 }
+type PaintRun = { text: string; style: { color: string; textDecoration?: string } }
+type DecodedPaint = { format: number; rows: { runs: PaintRun[] }[] }
+
+function escapeHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+function renderTokenSpan(light: PaintRun, dark: PaintRun | undefined): string {
+  const darkColor = dark?.style.color ?? light.style.color
+  const color =
+    light.style.color === darkColor
+      ? light.style.color
+      : `light-dark(${light.style.color}, ${darkColor})`
+  const deco =
+    light.style.textDecoration && light.style.textDecoration !== 'none'
+      ? `;text-decoration:${escape(light.style.textDecoration)}`
+      : ''
+  return `<span style="color:${escape(color)}${deco}">${escapeHtml(light.text)}</span>`
+}
+
+function renderPaintRows(light: DecodedPaint, dark: DecodedPaint): string {
+  return light.rows
+    .map((row, rowIndex) => {
+      const darkRuns = dark.rows[rowIndex]?.runs ?? []
+      return row.runs
+        .map((run, runIndex) => {
+          const matchingDark =
+            darkRuns[runIndex]?.text === run.text ? darkRuns[runIndex] : undefined
+          return renderTokenSpan(run, matchingDark)
+        })
+        .join('')
+    })
+    .join('\n')
+}
+
+export async function renderHighlightedCode(text: string, language: string): Promise<string> {
+  const capture = await captureExample(text, language)
+  const light = JSON.parse(capture.light.paint) as DecodedPaint
+  const dark = JSON.parse(capture.dark.paint) as DecodedPaint
+  return renderPaintRows(light, dark)
+}
+
 export async function renderWorkbenchPaint(text: string, language: string): Promise<string> {
   const capture = await captureExample(text, language)
   const variants = Object.keys(capture.light.html)
