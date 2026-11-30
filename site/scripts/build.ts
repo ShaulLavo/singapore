@@ -18,7 +18,9 @@ try {
 }
 const baseIndex = process.argv.indexOf('--base')
 const base = baseIndex === -1 ? '/' : process.argv[baseIndex + 1]
-const result = await checkInternalLinks(fileURLToPath(new URL('../dist/', import.meta.url)), base)
+const result = await checkInternalLinks(fileURLToPath(new URL('../dist/', import.meta.url)), base, [
+  '/demo/',
+])
 if (result.problems.length) {
   console.error(result.problems.join('\n'))
   process.exit(1)

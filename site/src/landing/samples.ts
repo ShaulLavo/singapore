@@ -1,0 +1,178 @@
+export type WorkbenchMode = 'code' | 'markdown' | 'composer' | 'diff'
+
+export type KitSnippetId = 'code' | 'markdown' | 'composer' | 'diff' | 'react' | 'solid'
+
+export const WORKBENCH_CODE_SAMPLE = `import { Editor } from '@singapore-editor/singapore'
+import { codeEditor } from '@singapore-editor/singapore/code'
+import {
+  anchorAfter,
+  createPieceTableSnapshot,
+  insertIntoPieceTable,
+  resolveAnchor,
+} from '@singapore-editor/textbuffer'
+
+// Every edit returns a new snapshot; prior versions stay readable.
+export function editSnapshot(source: string, prefix: string) {
+  const base = createPieceTableSnapshot(source)
+  const mark = anchorAfter(base, 0)
+  const next = insertIntoPieceTable(base, 0, prefix)
+
+  return {
+    previousLength: base.length,
+    nextLength: next.length,
+    shiftedMark: resolveAnchor(next, mark),
+  }
+}
+
+export function mountCodeView(host: HTMLElement) {
+  const editor = new Editor(host, { kit: codeEditor() })
+  editor.setText(editSnapshot('singapore', 'hello ').nextLength.toString())
+  return editor
+}
+`
+
+export const WORKBENCH_MARKDOWN_SAMPLE = `# Release notes
+
+Click any formatted line to reveal its raw Markdown syntax.
+
+## Highlights
+
+- **Persistent AVL buffer** keeps every snapshot and stable anchor.
+- *CSS Custom Highlights* paint syntax without per-token DOM spans.
+- Switch between \`reveal\`, \`visual\`, and \`source\` over the same buffer.
+
+> Read the [architecture notes](https://singapore.shaulavo.dev/docs/concepts/architecture/) for buffer and worker details.
+
+- [x] Tree-sitter highlighting with 65 VS Code themes
+- [x] Unified and split live diff projections
+- [ ] Publish umbrella \`@singapore-editor/singapore\` tarball to npm
+`
+
+export const WORKBENCH_COMPOSER_SAMPLE =
+  'Review @textbuffer/avl.ts and @adr/001-piece-table.md before cutting the release.\nPress Enter to submit or Shift+Enter for a newline.'
+
+export const COMPOSER_QUICK_CHIPS = [
+  '@markdown/plugin.ts',
+  '@diff/editor.ts',
+  '@collab/session.ts',
+] as const
+
+export const WORKBENCH_DIFF_ORIGINAL = `export function insertPiece(tree: PieceNode, offset: number, text: string) {
+  const [left, right] = splitTreap(tree, offset)
+  const leaf = createPieceLeaf(text)
+  return mergeTreap(mergeTreap(left, leaf), right)
+}
+
+export function measureTreeDepth(tree: PieceNode): number {
+  return tree.height // 26 to 33 levels under treap split/merge
+}
+`
+
+export const WORKBENCH_DIFF_MODIFIED = `export function insertPiece(tree: AvlNode, offset: number, text: string) {
+  // Single root-to-leaf descent with path copying and AVL rebalancing.
+  const leaf = createPieceLeaf(text)
+  return insertAvlInOneDescent(tree, offset, leaf)
+}
+
+export function measureTreeDepth(tree: AvlNode): number {
+  return tree.height // 12 to 15 levels; 22% to 34% faster random edits
+}
+`
+
+export type KitSnippet = {
+  readonly id: KitSnippetId
+  readonly label: string
+  readonly subpath: string
+  readonly code: string
+}
+
+export const KIT_SNIPPETS: readonly KitSnippet[] = [
+  {
+    id: 'code',
+    label: 'Code',
+    subpath: '@singapore-editor/singapore/code',
+    code: `import { Editor } from '@singapore-editor/singapore'
+import { codeEditor } from '@singapore-editor/singapore/code'
+import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/typescript'
+
+const editor = new Editor(host, {
+  kit: codeEditor({ languages: [TYPESCRIPT_TREE_SITTER_LANGUAGE] }),
+})
+editor.setText('const version = 1\\n', { languageId: 'typescript' })`,
+  },
+  {
+    id: 'markdown',
+    label: 'Markdown',
+    subpath: '@singapore-editor/singapore/markdown',
+    code: `import { Editor } from '@singapore-editor/singapore'
+import { markdownEditor } from '@singapore-editor/singapore/markdown'
+
+const editor = new Editor(host, {
+  kit: markdownEditor({ mode: 'reveal', authoring: true }),
+})
+editor.setText('# Notes\\n\\nSome **bold** text.')`,
+  },
+  {
+    id: 'composer',
+    label: 'Composer',
+    subpath: '@singapore-editor/singapore/composer',
+    code: `import { Editor } from '@singapore-editor/singapore'
+import { composer } from '@singapore-editor/singapore/composer'
+
+const editor = new Editor(host, {
+  kit: composer({
+    placeholder: 'Write a message',
+    maxHeight: 240,
+    onSubmit: () => send(editor.materializeFullText()),
+  }),
+})`,
+  },
+  {
+    id: 'diff',
+    label: 'Diff',
+    subpath: '@singapore-editor/singapore/diff',
+    code: `import { Editor } from '@singapore-editor/singapore'
+import { diff } from '@singapore-editor/singapore/diff'
+
+const editor = new Editor(host, {
+  kit: diff({
+    mode: 'split',
+    source: { kind: 'snapshot', original, modified, languageId: 'typescript' },
+  }),
+})`,
+  },
+  {
+    id: 'react',
+    label: 'React',
+    subpath: '@singapore-editor/singapore/react',
+    code: `import { Editor } from '@singapore-editor/singapore/react'
+import { codeEditor } from '@singapore-editor/singapore/code'
+
+export function CodePanel({ text }: { text: string }) {
+  return (
+    <Editor
+      kit={codeEditor()}
+      document={{ documentId: 'app.ts', defaultText: text, languageId: 'typescript' }}
+      style={{ height: '32rem' }}
+    />
+  )
+}`,
+  },
+  {
+    id: 'solid',
+    label: 'Solid',
+    subpath: '@singapore-editor/singapore/solid',
+    code: `import { Editor } from '@singapore-editor/singapore/solid'
+import { markdownEditor } from '@singapore-editor/singapore/markdown'
+
+export function NoteEditor(props: { text: string }) {
+  return (
+    <Editor
+      kit={markdownEditor({ mode: 'reveal' })}
+      document={{ documentId: 'note.md', defaultText: props.text, languageId: 'markdown' }}
+      style={{ height: '28rem' }}
+    />
+  )
+}`,
+  },
+] as const

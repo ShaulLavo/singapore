@@ -68,6 +68,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
             await page.evaluate(() => document.fonts.ready)
             const example = page.locator('[data-example]').first()
             const label = `${engine}-${path === '/' ? 'home' : 'playground'}`
+            await example.scrollIntoViewIfNeeded()
             await expect
               .poll(() => example.getAttribute('data-example-ready'), { timeout: 20000 })
               .toBe('')

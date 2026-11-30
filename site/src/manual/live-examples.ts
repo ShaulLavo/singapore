@@ -136,19 +136,7 @@ const idle = () => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue
         const example = entry.target as HTMLElement
-        const state = prepare(example)
-        if (
-          example.hasAttribute('data-home-example') &&
-          matchMedia('(pointer: fine) and (min-width: 761px)').matches &&
-          new URLSearchParams(location.search).get('editor') !== 'off'
-        ) {
-          void state.ready
-            .then((editor) => {
-              reveal(example, editor, false)
-              example.querySelector<HTMLButtonElement>('.make-live')!.hidden = true
-            })
-            .catch(() => {})
-        }
+        prepare(example)
         observer.unobserve(entry.target)
       }
     },
