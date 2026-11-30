@@ -58,6 +58,7 @@ import {
   loadMarkdown,
   ensureRuntime,
   resolveRegisteredLanguageAlias,
+  isLanguageRegistered,
   type Runtime,
   disposeScopeDocument,
   disposeAllScopeDocuments,
@@ -396,7 +397,9 @@ const reusableParsedDocument = async (
   if (cached.size === source.length) {
     if (
       !cached.missingLanguages.some((id) =>
-        resolveRegisteredLanguageAlias(id, request.languageScope),
+        request.languageScope
+          ? isLanguageRegistered(id, request.languageScope)
+          : resolveRegisteredLanguageAlias(id) !== null,
       )
     )
       return cached
