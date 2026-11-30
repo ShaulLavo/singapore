@@ -13,6 +13,7 @@ export type InputConsumerConfiguration = {
 export const inputConsumerIds: readonly string[]
 export const analysisLimitCodeUnits: number
 export const minimapLimitCodeUnits: number
+export const inputReadinessTimeoutMs: number
 export function inputBootstrapFixtureId(id: string): 'ordinary' | 'short-lines'
 export function inputConsumerConfiguration(
   id: string,

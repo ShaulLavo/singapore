@@ -4,8 +4,8 @@ import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { build } from 'vite'
-import { loadCorePackage } from './core-package.mjs'
+import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { selectBenchmarkRuntime } from './input-runtime.mjs'
 import { fail } from './errors.mjs'
 
 // E036 step 1: row geometry path mix and measured-path cost per click, caret move and keystroke.
@@ -21,7 +21,8 @@ const { values } = parseArgs({
     },
     repetitions: { type: 'string', default: '3' },
     'font-check': { type: 'string' },
-    'core-directory': { type: 'string', default: resolve(root, '../../packages/core') },
+    'core-directory': { type: 'string' },
+    'packages-directory': { type: 'string' },
   },
 })
 if (!values.output) fail('--output is required')
@@ -40,26 +41,28 @@ const metricNames = [
 ]
 
 // NOT-PORTABLE: Scratch creation requires /work/tmp.
+const { core, packageSet, runtime, instrumentReceipt } = await selectBenchmarkRuntime({
+  coreDirectory: values['core-directory'],
+  packagesDirectory: values['packages-directory'],
+})
 await mkdir('/work/tmp', { recursive: true })
 const directory = await mkdtemp('/work/tmp/editor-e036-build-')
-const core = await loadCorePackage(values['core-directory'])
 const git = (args) => execFileSync('git', args, { cwd: core.directory, encoding: 'utf8' })
 let browser
 const result = {
-  commit: git(['rev-parse', 'HEAD']).trim(),
-  dirtyFiles: git(['status', '--short']).split('\n').filter(Boolean).length,
+  commit: packageSet?.manifest.origin.commit ?? git(['rev-parse', 'HEAD']).trim(),
+  dirtyFiles: packageSet ? null : git(['status', '--short']).split('\n').filter(Boolean).length,
   repetitions,
   viewport,
   fixtures: [],
 }
 try {
-  await build({
+  result.runtimeGraph = await buildBenchmarkRuntime({
     root,
-    configFile: false,
-    logLevel: 'error',
-    resolve: { alias: core.aliases },
-    worker: { format: 'es' },
-    build: { outDir: directory, rolldownOptions: { input: resolve(root, 'geometry.html') } },
+    outDir: directory,
+    runtime,
+    receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
+    entry: 'geometry.html',
   })
   browser = await chromium.launch({ headless: true, env: { ...process.env, TMPDIR: directory } })
   result.browser = browser.version()

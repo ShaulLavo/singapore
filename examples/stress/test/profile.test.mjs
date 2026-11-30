@@ -4,6 +4,25 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
+import { profileSourceMaps } from '../profile.mjs'
+
+it('loads maps from the build directory of an archive with any name', async () => {
+  const root = await mkdtemp(resolve(tmpdir(), 'editor-profile-maps-'))
+  try {
+    const buildDirectory = resolve(root, 'archive/editor/dist')
+    await mkdir(buildDirectory, { recursive: true })
+    const path = resolve(buildDirectory, 'rowMeasurement.js')
+    const code = 'export const measure = 1\n//# sourceMappingURL=rowMeasurement.js.map\n'
+    const map = { version: 3, sources: ['../src/rowMeasurement.ts'], names: [], mappings: 'AAAA' }
+    await writeFile(path, code)
+    await writeFile(path + '.map', JSON.stringify(map))
+
+    const plugin = await profileSourceMaps({ packages: [{ buildDirectory }] })
+    expect(await plugin.load(path)).toEqual({ code, map })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 it('weights active samples, deduplicates recursive stacks, and resolves source locations', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'editor-profile-test-'))
