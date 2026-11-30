@@ -7,7 +7,11 @@ import type {
   EditorSyntaxAnalysis,
 } from '@singapore-editor/core'
 
-import type { TreeSitterLanguageDescriptor, TreeSitterLanguageId } from './registry'
+import type {
+  TreeSitterLanguageDescriptor,
+  TreeSitterLanguageId,
+  TreeSitterLanguageScope,
+} from './registry'
 import type {
   DocumentWorkerPoint,
   DocumentWorkerReadReference,
@@ -281,6 +285,7 @@ export type TreeSitterParseRequest = {
   readonly runtimeSessionId: string
   readonly snapshotVersion: number
   readonly languageId: TreeSitterLanguageId
+  readonly languageScope?: TreeSitterLanguageScope
   readonly includeHighlights: boolean
   readonly includeCaptures?: boolean
   readonly resultMode?: 'full' | 'parseOnly' | 'bootstrap'

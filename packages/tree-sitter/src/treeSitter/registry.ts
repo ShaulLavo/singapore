@@ -55,11 +55,17 @@ export type TreeSitterLanguageDisposable = {
   dispose(): void
 }
 
+export type TreeSitterLanguageScope = {
+  readonly ids: Readonly<Record<TreeSitterLanguageId, true>>
+  readonly aliases: Readonly<Record<string, TreeSitterLanguageId>>
+}
+
 export type TreeSitterLanguageResolver = {
   resolveTreeSitterLanguage(
     languageId: TreeSitterLanguageId,
   ): Promise<TreeSitterLanguageDescriptor | null>
   resolveLanguageAlias?(alias: string | null | undefined): TreeSitterLanguageId | null
+  languageScope?(): TreeSitterLanguageScope
 }
 
 type TreeSitterLanguageRegistration = {
@@ -89,6 +95,22 @@ export class TreeSitterLanguageRegistry implements TreeSitterLanguageResolver {
     const id = normalizeOptionalLanguageId(languageId)
     if (!id) return false
     return this.activeRegistrationForId(id) !== null
+  }
+
+  public languageScope(): TreeSitterLanguageScope {
+    const ids = new Set<TreeSitterLanguageId>()
+    const aliases = new Map<string, TreeSitterLanguageId>()
+    for (const registration of this.registrations.toReversed()) {
+      if (ids.has(registration.id)) continue
+      ids.add(registration.id)
+      for (const name of registration.aliases.concat(registration.id.toLowerCase())) {
+        if (!aliases.has(name)) aliases.set(name, registration.id)
+      }
+    }
+    return {
+      ids: Object.fromEntries(Array.from(ids, (id) => [id, true] as const)),
+      aliases: Object.fromEntries(aliases),
+    }
   }
 
   public resolveLanguageAlias(alias: string | null | undefined): TreeSitterLanguageId | null {

@@ -10,6 +10,7 @@ import {
   appendItems,
 } from './parsedDocument'
 import { loadMarkdown, loadedMarkdown } from './workerLanguageRuntime'
+import type { TreeSitterLanguageScope } from './registry'
 
 const injectedMarkdown = new WeakMap<
   Tree,
@@ -19,6 +20,7 @@ const injectedMarkdown = new WeakMap<
 type MarkdownSnapshot = {
   readonly document: MarkdownDocument
   readonly snapshotVersion: number
+  readonly languageScope?: TreeSitterLanguageScope
 }
 
 const markdownDocuments = new Map<string, MarkdownSnapshot>()

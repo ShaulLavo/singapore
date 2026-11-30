@@ -22,6 +22,7 @@ import {
   javaScript,
 } from '../../tree-sitter-languages/dist/javascript.js'
 import { typeScript } from '../../tree-sitter-languages/dist/typescript.js'
+import { MARKDOWN_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/dist/markdown.js'
 
 function hasPaintedSyntax(host: HTMLElement): boolean {
   return Array.from(CSS.highlights.values()).some((group) =>
@@ -46,6 +47,39 @@ it('replaces the live syntax operation when a second grammar is installed or rem
   } finally {
     editor.dispose()
     host.remove()
+  }
+})
+
+it('does not use a removed grammar for injections in a fresh managed session', async () => {
+  const owner = new TreeSitterWorkerOwner()
+  const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+  provider.registerLanguage(MARKDOWN_TREE_SITTER_LANGUAGE)
+  const javascript = provider.registerLanguage(JAVASCRIPT_TREE_SITTER_LANGUAGE)
+  const buffer = createEditorTextBuffer('~~~javascript\nconst answer = 42;\n~~~\n')
+  const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'fences.md' })
+  const injectedLanguages = async () => {
+    const session = analysis.borrowStructural({
+      provider,
+      languageId: 'markdown',
+      includeCaptures: true,
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
+    try {
+      const result = await session.refresh(buffer.getTextSnapshot())
+      return result.injections.map(({ languageId }) => languageId)
+    } finally {
+      session.dispose()
+    }
+  }
+  try {
+    expect(await injectedLanguages()).toContain('javascript')
+    javascript.dispose()
+    expect(await injectedLanguages()).not.toContain('javascript')
+  } finally {
+    analysis.dispose()
+    await provider.dispose()
+    await owner.dispose()
   }
 })
 
