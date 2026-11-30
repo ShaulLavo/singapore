@@ -212,6 +212,102 @@ test('applies the unified request from renderPanes without publishing a split', 
   expect(editor.materializeFullText()).toBe(modified)
 })
 
+test('applies the accepted mode change before rethrowing a publication error', () => {
+  const source = { kind: 'live', original } as const
+  const { diff, host } = mount({ source }, modified)
+  const failure = new Error('Host rejected publication')
+  let accepted = false
+
+  expect(() =>
+    diff.configure({
+      source,
+      mode: 'split',
+      onProjectionChange(projection) {
+        if (projection.mode !== 'split') return
+        accepted = diff.configure({ source, mode: 'unified' })
+        throw failure
+      },
+    }),
+  ).toThrow(failure)
+  expect(accepted).toBe(true)
+  expect(diff.getProjection()?.mode).toBe('unified')
+  expect(diff.originalEditor).toBeNull()
+  expect(host.querySelector('[data-diff-pane]')).toBeNull()
+})
+
+test('mounts the split request renewed during layout rollback', () => {
+  const source = { kind: 'live', original } as const
+  const { diff, host } = mount({ source }, modified)
+  const responses: boolean[] = []
+  let cancelOnce = true
+  let restoreOnDetach = false
+  class ReentrantDiffLayout extends HTMLElement {
+    connectedCallback() {
+      if (!cancelOnce) return
+      cancelOnce = false
+      restoreOnDetach = true
+      responses.push(diff.configure({ source, mode: 'unified' }))
+    }
+
+    disconnectedCallback() {
+      if (!restoreOnDetach) return
+      restoreOnDetach = false
+      responses.push(diff.configure(options))
+    }
+  }
+  customElements.define('test-reentrant-diff-layout', ReentrantDiffLayout)
+  const options: DiffOptions = {
+    source,
+    mode: 'split',
+    splitLayout: {
+      renderPanes({ original, modified }) {
+        const wrapper = document.createElement('test-reentrant-diff-layout')
+        wrapper.append(original, modified)
+        return wrapper
+      },
+    },
+  }
+
+  expect(diff.configure(options)).toBe(true)
+  expect(responses).toEqual([true, true])
+  expect(diff.getProjection()?.mode).toBe('split')
+  expect(diff.originalEditor).not.toBeNull()
+  expect(host.querySelectorAll('[data-diff-pane]')).toHaveLength(2)
+})
+
+test('publishes matching rows after a syntax borrower edits during a live split render', () => {
+  const source = { kind: 'live', original: 'old' } as const
+  const { editor, diff } = mount({ source }, 'first')
+  let borrowed = false
+  const published: { file: string; pane: string; row: string | undefined }[] = []
+
+  expect(
+    diff.configure({
+      source,
+      mode: 'split',
+      borrowPreparedSyntax() {
+        if (!borrowed) {
+          borrowed = true
+          editor.edit({ from: 0, to: 5, text: 'second' })
+        }
+        return null
+      },
+      onProjectionChange(projection) {
+        published.push({
+          file: projection.file.newLines.join('\n'),
+          pane: projection.modified.text,
+          row: projection.modified.rows.find((row) => row.newLineNumber === 1)?.text,
+        })
+      },
+    }),
+  ).toBe(true)
+
+  expect(borrowed).toBe(true)
+  expect(editor.materializeFullText()).toBe('second')
+  expect(diff.getPaneProjection('modified')?.text).toBe('second')
+  expect(published).toEqual([{ file: 'second', pane: 'second', row: 'second' }])
+})
+
 test.each([true, false])('aligns split rows and restores a wrap preference of %s', (wrap) => {
   const text = `${'x'.repeat(180)}\nmarker`
   const { editor, diff } = mount({ source: { kind: 'live', original: text } }, text)

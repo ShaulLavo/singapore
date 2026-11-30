@@ -120,9 +120,17 @@ class DiffRuntime {
     const syntaxChanged = !sameSyntax(previous, options)
     if (sourceChanged) this.updateFile()
     else if (regionsChanged) this.trackRegions()
-    if (modeChanged || layoutChanged) this.closeSplit(previous.splitLayout)
-    if (sourceChanged || regionsChanged || modeChanged || layoutChanged || syntaxChanged)
+    const splitMissing = this.mode === 'split' && !this.split
+    if (
+      sourceChanged ||
+      regionsChanged ||
+      modeChanged ||
+      layoutChanged ||
+      syntaxChanged ||
+      splitMissing
+    )
       this.renderPending = true
+    if (modeChanged || layoutChanged) this.closeSplit(previous.splitLayout)
   }
 
   private get mode() {
@@ -137,12 +145,11 @@ class DiffRuntime {
     this.scope = scope
     scope.onDispose(() => this.unmount())
     if (this.options.source.kind !== 'live') scope.requireReadOnly()
-    if (this.options.source.kind === 'live') this.liveTokens = scope.read(tokensInput)
     this.updateFile()
     this.render()
     if (this.scope !== scope || !scope.view.scrollElement.parentNode) return
 
-    scope.watch(textInput, (snapshot, state) => this.handleText(snapshot, state.tokens))
+    scope.watch(textInput, (snapshot) => this.handleText(snapshot))
     scope.watch(tokensInput, (tokens) => {
       if (this.options.source.kind !== 'live') return
       this.liveTokens = tokens
@@ -168,11 +175,17 @@ class DiffRuntime {
     this.originalSyntaxFile = null
   }
 
-  private handleText(snapshot: TextReadSnapshot, tokens: EditorTokenStore): void {
+  private handleText(snapshot: TextReadSnapshot): void {
     if (!this.scope || this.options.source.kind !== 'live' || this.liveSnapshot === snapshot) return
-    this.liveTokens = tokens
-    this.updateFile()
     this.render()
+  }
+
+  private liveTextChanged(): boolean {
+    return (
+      this.options.source.kind === 'live' &&
+      this.scope !== null &&
+      this.liveSnapshot !== this.scope.editor.getTextSnapshot()
+    )
   }
 
   private updateFile(): void {
@@ -181,6 +194,7 @@ class DiffRuntime {
     if (!scope) return
     if (source.kind === 'live') {
       this.liveSnapshot = scope.editor.getTextSnapshot()
+      this.liveTokens = scope.read(tokensInput)
       this.liveText = liveDiffText(this.liveSnapshot)
       this.file = liveFile(source, this.liveText)
       if (!sameOriginal(this.originalSyntaxFile, this.file)) this.originalSyntaxFile = this.file
@@ -198,7 +212,6 @@ class DiffRuntime {
   }
 
   private render(): void {
-    if (this.rendering) return
     this.renderPending = true
     this.flushUpdates()
   }
@@ -206,25 +219,34 @@ class DiffRuntime {
   private flushUpdates(): void {
     if (this.updating) return
     this.updating = true
+    let failure: { readonly error: unknown } | undefined
     try {
       while (this.pendingOptions || this.renderPending) {
-        const options = this.pendingOptions
-        if (options) {
-          this.pendingOptions = null
-          this.applyOptions(options)
-          continue
+        try {
+          this.applyNextUpdate()
+        } catch (error) {
+          failure ??= { error }
         }
-        this.renderPending = false
-        this.renderCurrent()
       }
     } finally {
       this.updating = false
-      this.pendingOptions = null
-      this.renderPending = false
     }
+    if (failure) throw failure.error
+  }
+
+  private applyNextUpdate(): void {
+    const options = this.pendingOptions
+    if (options) {
+      this.pendingOptions = null
+      this.applyOptions(options)
+      return
+    }
+    this.renderPending = false
+    this.renderCurrent()
   }
 
   private renderCurrent(): void {
+    if (this.liveTextChanged()) this.updateFile()
     if (!this.scope || !this.file || !this.offsets) return
     this.rendering = true
     const opened = this.mode === 'split' && !this.split
@@ -278,6 +300,8 @@ class DiffRuntime {
 
   private publish(): void {
     if (!this.scope || !this.file || this.rendering) return
+    if (this.liveTextChanged()) return this.render()
+
     const modified = this.primary.projection(this.liveTokens)
     if (!modified) return
     const original = this.originalPane?.projection() ?? null
