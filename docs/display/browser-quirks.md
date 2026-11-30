@@ -629,7 +629,10 @@ logical request. Larger differences leave the write eligible for retry after
 the scrollable extent is laid out. Native input retains the sampled offset
 through the inverse mapping so a floating-point round trip cannot interrupt
 a browser scroll animation. The sticky height limit uses the zoom of the
-editor's scrollport.
+editor's scrollport. WebKit can lack `currentCSSZoom`, so the editor reads the
+computed zoom values along the element's ancestor chain. Viewport layout and
+explicit vertical scroll requests refresh the limit for large documents.
+[CSS Viewport Module](https://drafts.csswg.org/css-viewport/#zoom-property)
 
 When a viewport grows, the browser can clamp the old native position before
 `ResizeObserver` delivers the new size. A scroll event can arrive first.
