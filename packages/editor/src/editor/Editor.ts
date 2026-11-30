@@ -1,3 +1,6 @@
+import { EditorInlinePresentation } from './view/inlinePresentation'
+import { EditorDisplayProjections } from './view/displayProjections'
+import { EditorFolds } from './folding/editorFolds'
 import { EditorPresentation } from './view/presentation'
 import { EditorDocumentAnchors } from './documentAnchors'
 import {
@@ -12,8 +15,6 @@ import {
   attachBufferWorkScheduler,
   getDocumentMutationLeaseState,
   subscribeDocumentMutationLeaseState,
-  anchorManualFolds,
-  resolveManualFolds,
   DocumentEditChain,
   type DocumentLogicalRevisionScope,
   nowMs,
@@ -59,7 +60,6 @@ import {
   type EditorTextTransaction,
   type EditorBufferSession,
   type EditorTextBufferChange,
-  type EditorViewFoldState,
   type DocumentSyncPoint,
   EditorWorkScheduler,
   EDITOR_COMMAND_IDS,
@@ -68,7 +68,6 @@ import {
   type EditorAnyCommandId,
   type EditorContributedCommandDeclaration,
   type BracketInfo,
-  type EditorSyntaxCapture,
   type EditorDisposable,
   resolveSelection,
   type EditorSyntaxLanguageId,
@@ -83,18 +82,8 @@ import {
   type EditorDocument,
   type TextEdit,
   createStringTextSnapshot,
-  type TextReadSnapshot,
   type TextSnapshot,
 } from '@singapore-editor/core'
-import {
-  foldRangesEqual,
-  projectSyntaxFoldsThroughEdit,
-  projectSyntaxFoldsThroughEdits,
-  rejectCrossingFoldRanges,
-} from './folding/folds'
-import { EditorFallbackFoldController } from './folding/fallbackFoldController'
-import type { IndentationFoldIndex } from './folding/indentationFoldIndex'
-import { EditorFoldState } from './folding/foldState'
 import { guessedTabSize } from './editing/indentationGuess'
 import { EditorHotkeys, type EditorKeymapContext, type EditorKeymapNodeOptions } from './hotkeys'
 import { InputSelectionController } from './input/inputSelectionController'
@@ -105,7 +94,6 @@ import { LineStartsView } from '../virtualization/lineStartIndex'
 import { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
 import { appendTiming } from './timing'
 import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
-import { EditorRowDecorations } from './view/rowDecorations'
 import type { EditorCommandContext } from './commands'
 import { normalizeEditorEditInput } from './input/editInput'
 import { EditorAmbientPluginController } from './ambientPlugins'
@@ -122,13 +110,6 @@ import {
   type EditorOperationFlush,
 } from './operation'
 import { CursorHistory, sameCursorSelections, type CursorHistoryEntry } from './cursorHistory'
-import {
-  EditorDisplayProjectionRegistry,
-  FULL_DISPLAY_PROJECTION_INVALIDATION,
-  NO_DISPLAY_PROJECTION_DISPOSAL,
-  type EditorDisplayProjection,
-  type EditorDisplayProjectionSource,
-} from './view/displayProjectionRegistry'
 import { getHighlightRegistry, nextEditorHighlightPrefix, recordEditorMountTiming } from './runtime'
 import {
   DOCUMENT_START_SCROLL_POSITION,
@@ -141,7 +122,7 @@ import {
   type ResetOwnedDocumentOptions,
 } from './editorDocument'
 import { EditorDocumentController, editorBufferSession } from './documentController'
-import { EditorLifecycleLogger, editorLogError, foldLogContext } from './lifecycleLogger'
+import { EditorLifecycleLogger, editorLogError } from './lifecycleLogger'
 import { removeArrayItem, type SessionChangeOptions } from './editorUtils'
 import {
   disposableOnce,
@@ -153,23 +134,6 @@ import {
   createSnippetTokensFeature,
   EDITOR_SNIPPET_TOKENS_FEATURE,
 } from './language/snippetTokensFeature'
-import {
-  foldCandidateAtLocation,
-  foldRangesOutsideSpans,
-  manualFoldRangesForSpans,
-  nestableFoldRanges,
-  planFoldCommand,
-  type EditorFoldCommandId,
-  type EditorFoldPlanCommandId,
-  type FoldCommandLocation,
-  type FoldOperation,
-  type ManualFoldSpan,
-} from './folding/foldOperations'
-import {
-  groupedRangeDecorations,
-  rangeDecorationsWithProjectionStacking,
-  sameEditorRangeDecorations,
-} from './view/rangeDecorations'
 import { selectionRevealOffset, type EditorSetSelectionOptions } from './view/selectionReveal'
 import { syncTextEdit } from './editing/textEdits'
 import type {
@@ -189,22 +153,13 @@ import type {
 import { registerBuiltInPasteHandlers } from './input/pasteHandlers'
 import { EditorViewContributionController } from './view/viewContributions'
 import type { FoldMap } from '../foldMap'
-import {
-  createInlineMap,
-  inlineSpecsAfterRewrite,
-  inlineSpecsAtSnapshot,
-  type InlineMap,
-  type InlineReplacementSpec,
-} from '../text/inlineMap'
-import type { InjectedTextRow } from '../text/displayTransforms'
-import { offsetToPoint, type PieceTableSnapshot, pointToOffset } from '@singapore-editor/textbuffer'
+import { type InlineMap } from '../text/inlineMap'
+import { offsetToPoint, type PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import {
   EDITOR_PASTE_HANDLER,
   type EditorContributionChange,
-  type EditorInlineReplacementContext,
   type EditorInlineReplacementProvider,
   type EditorInlineReplacementProviderOptions,
-  type EditorInlineReplacementSource,
   type EditorResolvedSelection,
   EditorLanguageFeatureRegistry,
   EditorPluginHost,
@@ -219,8 +174,6 @@ import {
   type EditorDecorationContributionProvider,
   type EditorEditContributionContext,
   type EditorEditContributionProvider,
-  type EditorGutterContribution,
-  type EditorInjectedTextRowProviderContext,
   type EditorLanguageFeatureSelector,
   type EditorLanguageFeatureToken,
   type EditorLogInput,
@@ -277,11 +230,6 @@ const VISIBLE_SYNTAX_LEAD_CHARS = 64_000
 const VISIBLE_SYNTAX_MAX_LEAD_CHARS = 192_000
 const VISIBLE_SYNTAX_SCROLL_DELAY_MS = 16
 const BACKGROUND_SYNTAX_WARM_DELAY_MS = 80
-const SYNTAX_FOLD_PROJECTION_OWNER = 'editor.folds.syntax'
-const MANUAL_FOLD_PROJECTION_OWNER = 'editor.folds.manual'
-const DIRECT_RANGE_DECORATION_OWNER = 'editor.rangeDecorations.direct'
-const PLUGIN_GUTTER_PROJECTION_OWNER = 'editor.gutters.plugins'
-const PLUGIN_INJECTED_ROWS_PROJECTION_OWNER = 'editor.injectedRows.plugins'
 
 type SyntaxScrollDirection = -1 | 0 | 1
 
@@ -290,9 +238,10 @@ export class Editor {
   private remeasuringFace = false
   private readonly pendingOverlayWidths = new Map<EditorOverlaySide, number>()
   private overlayReservationFrame: ScheduledFrame | null = null
+  private readonly projections: EditorDisplayProjections
+  private readonly inline: EditorInlinePresentation
+  private readonly folds: EditorFolds
   private readonly view: VirtualizedTextView
-  private readonly foldState: EditorFoldState
-  private readonly fallbackFolds: EditorFallbackFoldController
   private readonly el: HTMLDivElement
   private lastSyntaxScrollTop: number | null = null
   private syntaxScrollDeltaPx = 0
@@ -358,47 +307,17 @@ export class Editor {
     textVersion: number
     view: LineStartsView
   } | null = null
-  private readonly displayProjections = new EditorDisplayProjectionRegistry()
-  private readonly rowDecorations = new EditorRowDecorations(
-    this.displayProjections,
-    () => this.currentDisplayProjectionSource(),
-    (decorations) => {
-      this.view.setRowDecorations(decorations)
-      this.view.refreshGutterWidth()
-      this.notifyViewContributions('layout', null)
-    },
-  )
   private readonly decorations = new EditorDecorationStore()
   private readonly highlightPrefix: string
   private sessionChangeVersion = 0
-  private inlineReplacementProvider: EditorInlineReplacementSource | null = null
-  private syntaxInlineMap: InlineMap | null = null
-  /** What edit-triggered providers that need syntax derived from the last current records. */
-  private recordsInlineMap: InlineMap | null = null
-  private recordsSource: TextReadSnapshot | null = null
-  private syntaxCaptures: readonly EditorSyntaxCapture[] = []
-  private syntaxRecords: EditorSyntaxRecords | undefined
-  private syntaxCaptureDemand = 0
-  // The text version whose parse supplied the requested captures.
-  private syntaxCapturesVersion: number | null = null
-  /**
-   * Regions the user drew rather than any provider describing them. They are held here and merged in
-   * at the fan-in instead of being registered as a contribution, because the contribution set is
-   * refused whole when two of its ranges cross, and a hand-drawn region cannot promise anything about
-   * ranges a provider has not produced yet.
-   */
-  private manualFolds: readonly FoldRange[] = []
   private readonly syntaxInstallation: EditorSyntaxInstallation
   private readonly inputSelection: InputSelectionController
   private readonly selectionRanges: SelectionRangeStore
   private configuredTheme: EditorTheme | null = null
-  private appliedRangeDecorationNames: readonly string[] = []
-  private appliedInjectedTextRows: readonly InjectedTextRow[] = []
   private readonly telemetry: EditorLifecycleLogger
   /** The width a host named, which no document may contradict. */
   private configuredTabSize: number
   private detectIndentation: boolean
-  private folding: boolean
   /** The width in effect: the host's when it named one, otherwise the loaded document's own. */
   private tabSize: number
   private tabMovesFocus: boolean
@@ -472,10 +391,6 @@ export class Editor {
     return this.document.textVersion
   }
 
-  // Set once a parse has described a fold for this document, and never for a language whose grammar
-  // ships no fold query. Cleared with the document rather than with the parse.
-  private grammarDescribedFolds = false
-
   private get syntax(): EditorSyntaxPipeline {
     return this.syntaxInstallation.pipeline
   }
@@ -499,7 +414,6 @@ export class Editor {
     this.pendingWordWrapOverride = options.wordWrap
     this.configuredTabSize = normalizeTabSize(options.tabSize)
     this.detectIndentation = options.detectIndentation ?? true
-    this.folding = options.folding ?? true
     this.tabSize = this.configuredTabSize
     this.tabMovesFocus = options.tabMovesFocus ?? false
     // On the host's container rather than on the scrolling element: everything under that element is
@@ -563,7 +477,7 @@ export class Editor {
       onContentHeightChange: (height) => this.notifyContentHeight(height),
       wrap: options.wordWrap ?? false,
       wrapBreak: options.wordWrapBreak,
-      onFoldToggle: this.handleFoldToggle,
+      onFoldToggle: (marker) => this.folds.handleFoldToggle(marker),
       onViewportChange: this.handleViewportChange,
       onViewportScroll: this.handleViewportScroll,
       selectionHighlightName: `${this.highlightPrefix}-selection`,
@@ -576,23 +490,44 @@ export class Editor {
       contributions: () => this.viewContributions,
       syncViewEditability: () => this.syncViewEditability(),
       publishSyntaxDisplayDemand: () => this.publishSyntaxDisplayDemand(),
-      flushFallbackFoldProjection: () => this.flushFallbackFoldProjection(),
+      flushFallbackFoldProjection: () => this.folds.flushFallbackFoldProjection(),
       applyScrollPosition: (position) => this.applyScrollPosition(position),
       syncDomSelection: () => this.inputSelection.syncDomSelection(),
       remeasureTextMetrics: () => this.remeasureTextMetrics(),
       log: (event) => this.log(event),
     })
-    this.foldState = new EditorFoldState(
+    this.projections = new EditorDisplayProjections(
+      this.document,
       this.view,
-      () => this.session?.getSnapshot() ?? null,
-      () => this.foldCommandLocations().map((location) => location.row),
-      (collapsedRegions) => {
-        const session = editorBufferSession(this.session)
-        if (!session || this.presentation.preparing) return
-        session.view.setFoldState({
-          ...session.view.getFoldState(),
-          collapsedRegions,
-        })
+      this.pluginHost,
+      this.telemetry,
+      this.highlightPrefix,
+      {
+        layoutChanged: () => this.notifyViewContributions('layout', null),
+        syncDomSelection: () => this.inputSelection.syncDomSelection(),
+        runInOperation: (run) => this.runInOperation(run),
+      },
+    )
+    this.folds = new EditorFolds(
+      this.view,
+      this.document,
+      this.projections.registry,
+      this.telemetry,
+      this.announcer,
+      this.secondaryWork,
+      options.folding ?? true,
+      {
+        preparingDocument: () => this.presentation.preparing,
+        syntax: () => this.syntax,
+        selections: () => this.inputSelection.resolveViewSelections(),
+        tabSize: () => this.tabSize,
+        isDisposed: () => this.disposed,
+        loggingEnabled: () => this.pluginHost.hasLoggers(),
+        layoutChanged: () => this.notifyViewContributions('layout', null),
+        projectionSource: () => this.projections.currentDisplayProjectionSource(),
+        setSelections: (selections, timingName, revealOffset) =>
+          this.applyRequestedSelections(selections, timingName, revealOffset),
+        runInOperation: (run) => this.runInOperation(run),
       },
     )
     this.el = this.view.scrollElement
@@ -601,6 +536,15 @@ export class Editor {
     )
     this.environmentRegistrations.add(
       observeBrowserTextMetricsInvalidation(this.el, () => this.remeasureTextMetrics()),
+    )
+    this.inline = new EditorInlinePresentation(
+      this.document,
+      this.view,
+      this.pluginHost,
+      () => this.inputSelection,
+      () => this.syntax.syncCaptureRequirement(),
+      (options) => this.registerKeymapNode(options),
+      () => this.notifyViewContributions('tokens', null),
     )
     this.syntaxInstallation = new EditorSyntaxInstallation({
       pluginHost: this.pluginHost,
@@ -618,14 +562,10 @@ export class Editor {
         this.view.adoptTokens(tokens)
         this.notifyViewContributions('tokens', null)
       },
-      clearSyntaxFolds: () => this.clearSyntaxFolds(),
-      setSyntaxFolds: (folds) => this.setSyntaxFolds(folds),
-      setSyntaxCaptures: (captures, records) => this.setSyntaxCaptures(captures, records),
-      needsSyntaxCaptures: () =>
-        this.syntaxCaptureDemand > 0 ||
-        this.inlineReplacementProviders().some(
-          (source) => source.trigger === 'syntax' || source.requiresSyntax,
-        ),
+      clearSyntaxFolds: () => this.folds.clearSyntaxFolds(),
+      setSyntaxFolds: (folds) => this.folds.setSyntaxFolds(folds),
+      setSyntaxCaptures: (captures, records) => this.inline.setSyntaxCaptures(captures, records),
+      needsSyntaxCaptures: () => this.inline.needsCaptures(),
       notifyChange: (change) => this.notifySyntaxChange(change),
       notifyViewUpdate: () => this.notifyViewContributions('tokens', null),
       onInitialPaint: (event) => this.presentation.onInitialPaint(event),
@@ -633,24 +573,6 @@ export class Editor {
       log: (event) => this.telemetry.syntaxEvent(event),
     })
     this.pluginHost.setPlugins(options.plugins ?? [])
-    this.fallbackFolds = new EditorFallbackFoldController({
-      scheduler: this.secondaryWork,
-      context: () => ({
-        snapshot: this.textSnapshot,
-        languageId: this.languageId,
-        tabSize: this.tabSize,
-        documentId: this.documentId,
-        documentVersion: this.documentVersion,
-        selection: this.syntax.fallbackFoldSelection,
-        grammarProjectionSuppression:
-          this.grammarDescribedFolds || this.syntaxFoldProjection().length > 0,
-        active: this.session !== null && !this.disposed && this.folding,
-      }),
-      publish: (index) => this.foldState.setFoldProjections(this.foldProjections(index), index),
-      changed: () => this.notifyViewContributions('layout', null),
-      loggingEnabled: () => this.pluginHost.hasLoggers(),
-      log: (fold) => this.log({ action: 'editor.folds.fallback', level: 'debug', fold }),
-    })
     // Read per press rather than copied: outdent, backspace-through-indentation and the indentation
     // a line break copies all have to measure in the width the open document actually uses, and that
     // is only known once one has been loaded.
@@ -709,7 +631,7 @@ export class Editor {
     this.selectionRanges = new SelectionRangeStore({
       getSession: () => this.session,
       getLanguageId: () => this.languageId,
-      getSyntaxFolds: () => this.syntaxFoldProjection(),
+      getSyntaxFolds: () => this.folds.syntaxFoldProjection(),
       getProviders: () => this.pluginHost.getSelectionRangeProviders(),
       setSelections: (selections, timingName, revealOffset) =>
         this.applyRequestedSelections(selections, timingName, revealOffset),
@@ -724,7 +646,7 @@ export class Editor {
       indent: (direction, context) => this.inputSelection.applyIndentCommand(direction, context),
       editAction: (command, context) =>
         this.inputSelection.applyEditActionCommand(command, context),
-      fold: (command) => this.applyFoldCommand(command),
+      fold: (command) => this.folds.applyFoldCommand(command),
       inlineSuggest: (command, context) =>
         this.inputSelection.applyInlineSuggestCommand(command, context),
       selectAll: (context) => this.inputSelection.applySelectAllCommand(context),
@@ -781,13 +703,12 @@ export class Editor {
       },
       (contribution) => this.contributionLifetime.releaseOf(contribution, 'view'),
     )
-    if (this.setGutterProjection(this.pluginHost.getGutterContributions()))
-      this.view.setGutterContributions(this.composedGutterContributions())
+    this.projections.initializeGutters()
     this.paintCapture = new EditorPaintCapture(
       this.view,
       this.viewContributions,
       () => this.resolvedTheme(),
-      () => this.composedGutterContributions(),
+      () => this.projections.composedGutterContributions(),
     )
     this.pluginHost.setEvents({
       ...this.telemetry.pluginEvents(),
@@ -813,9 +734,11 @@ export class Editor {
         this.addDecorationContributionProvider(provider),
       onDecorationContributionProviderRemoved: (provider) =>
         this.removeDecorationContributionProvider(provider),
-      onGutterContributionsChanged: () => this.syncGutterContributions(),
-      onInjectedTextRowProvidersChanged: () => this.handleInjectedTextRowProvidersChanged(),
-      onInlineReplacementProvidersChanged: () => this.handleInlineReplacementProvidersChanged(),
+      onGutterContributionsChanged: () => this.projections.syncGutterContributions(),
+      onInjectedTextRowProvidersChanged: () =>
+        this.projections.handleInjectedTextRowProvidersChanged(),
+      onInlineReplacementProvidersChanged: () =>
+        this.inline.handleInlineReplacementProvidersChanged(),
     })
     // After the host reports provider changes to this editor: an ambient plugin installed before
     // that would register its contributions into silence.
@@ -872,7 +795,7 @@ export class Editor {
 
   private renderContent(text: string | TextSnapshot, tokens?: EditorTokenStore): void {
     const savedFolds = editorBufferSession(this.session)?.view.getFoldState()
-    this.fallbackFolds.reset()
+    this.folds.resetFallback()
     this.view.measureInitialViewport()
     const textSnapshot = typeof text === 'string' ? createStringTextSnapshot(text) : text
     this.document.setRenderedTextSnapshot(textSnapshot)
@@ -880,14 +803,14 @@ export class Editor {
     // One render, or the view paints the new text under the outgoing document's tokens first.
     this.view.runAtomicRender(() => {
       this.view.setText(textSnapshot)
-      this.retagDisplayProjectionSources()
-      this.syncInjectedTextRows()
+      this.projections.retagDisplayProjectionSources()
+      this.projections.syncInjectedTextRows()
       this.adoptTokens(tokens ?? EditorTokenStore.empty(), tokens !== undefined)
     })
-    this.dropManualFolds()
-    this.clearSyntaxFolds()
-    this.restoreViewFolds(savedFolds)
-    this.applyRangeDecorations()
+    this.folds.dropManualFolds()
+    this.folds.clearSyntaxFolds()
+    this.folds.restoreViewFolds(savedFolds)
+    this.projections.applyRangeDecorations()
     this.notifyViewContributions('content', null)
     this.telemetry.contentSet()
   }
@@ -961,11 +884,11 @@ export class Editor {
       const batch = createTextEditBatch(this.textSnapshot, nextTextSnapshot, [edit])
       this.document.setRenderedTextSnapshot(nextTextSnapshot)
       this.recordDetachedTextChange([edit])
-      this.retagDisplayProjectionSources()
+      this.projections.retagDisplayProjectionSources()
       measureEditorPerformance('editor.view.applyEdit', () =>
-        this.view.applyEdit(edit, nextTextSnapshot, () => this.fallbackFolds.update(batch)),
+        this.view.applyEdit(edit, nextTextSnapshot, () => this.folds.updateFallback(batch)),
       )
-      this.syncInjectedTextRows()
+      this.projections.syncInjectedTextRows()
       measureEditorPerformance(
         'editor.tokens.adoptProjected',
         () => this.adoptTokens(tokens, currentTokens),
@@ -1121,234 +1044,47 @@ export class Editor {
 
   /**
    * Registers a provider that turns the document's syntax captures into inline replacements. The map
-   * is rebuilt whenever fresh captures land, so a markdown view stays in step with the parse without
-   * the host scheduling anything itself. Passing null removes the transform.
+   * is rebuilt whenever fresh captures land. Passing null removes the transform.
    */
   setInlineReplacementProvider(
     provider: EditorInlineReplacementProvider | null,
     options: EditorInlineReplacementProviderOptions = {},
   ): void {
-    this.inlineReplacementProvider = provider
-      ? {
-          provide: provider,
-          trigger: options.trigger ?? 'syntax',
-          requiresSyntax: options.requiresSyntax,
-        }
-      : null
-    this.handleInlineReplacementProvidersChanged()
-  }
-
-  /**
-   * The first provider turns raw captures on, and the last one to go turns them off again. The
-   * reparse is what hands a provider the captures its map is derived from, so it has to come first.
-   */
-  private handleInlineReplacementProvidersChanged(): void {
-    this.syntax.syncCaptureRequirement()
-    this.refreshInlineMap('rerun')
+    this.inline.setInlineReplacementProvider(provider, options)
   }
 
   /** Parsed records for this exact text revision; absent while analysis catches up. */
   getSyntaxRecords(): EditorSyntaxRecords | null {
-    return this.syntaxCapturesVersion === this.textVersion ? (this.syntaxRecords ?? null) : null
+    return this.inline.getSyntaxRecords()
   }
 
-  private setSyntaxCaptures(
-    captures: readonly EditorSyntaxCapture[],
-    records?: EditorSyntaxRecords,
-  ): void {
-    this.syntaxCaptures = captures
-    this.syntaxRecords = records
-    this.syntaxCapturesVersion = this.textVersion
-    this.refreshInlineMap('rerun')
-    if (this.syntaxCaptureDemand === 0) return
-    // With a highlighter attached, no token adoption follows a structural parse to say it landed.
-    this.notifyViewContributions('tokens', null)
-  }
-
-  private requestSyntaxCaptures(): EditorDisposable {
-    // A parse from before the first request carried none, whatever it left in `syntaxCaptures`.
-    if (this.syntaxCaptureDemand === 0) this.syntaxCapturesVersion = null
-    this.syntaxCaptureDemand += 1
-    this.syntax.syncCaptureRequirement()
-    let released = false
-    return {
-      dispose: () => {
-        if (released) return
-        released = true
-        this.syntaxCaptureDemand -= 1
-        this.syntax.syncCaptureRequirement()
-      },
-    }
-  }
-
-  /**
-   * Offers an inline suggestion, drawn in front of the reader as the part of it the document does
-   * not already hold. Passing null takes back whatever is showing.
-   */
+  /** Offers an inline suggestion. Passing null takes back whatever is showing. */
   setInlineSuggestion(edit: TextEdit | null): boolean {
-    const shown = this.inputSelection.setInlineSuggestion(edit)
-    this.refreshInlineMap()
-    return shown
-  }
-
-  /**
-   * Syntax-triggered providers read captures, which describe the text of the last parse: they run
-   * only when captures land or providers change (`'rerun'`), and between parses their map is carried
-   * to the current text by its anchors (`'carry'`). A new document drops it (`'drop'`). Edit-triggered
-   * providers run every time, except that one needing syntax is carried the same way while the
-   * records trail the text: rerun without them, it would show the document unrendered until the
-   * parse lands.
-   */
-  private refreshInlineMap(syntax: 'rerun' | 'carry' | 'drop' = 'carry'): void {
-    const snapshot = this.session?.getSnapshot()
-    if (!snapshot) {
-      this.syntaxInlineMap = null
-      this.recordsInlineMap = null
-      this.view.setInlineMap(null)
-      return
-    }
-
-    const providers = this.inlineReplacementProviders()
-    const context = this.inlineReplacementContext()
-    if (syntax === 'drop') {
-      this.syntaxInlineMap = null
-      this.recordsInlineMap = null
-    }
-    if (syntax === 'rerun') this.syntaxInlineMap = this.syntaxDerivedInlineMap(providers, context)
-    const carried = this.syntaxInlineMap
-      ? inlineSpecsAtSnapshot(this.syntaxInlineMap, snapshot)
-      : []
-    const editSources = providers.filter((source) => source.trigger === 'edit')
-    const derived = editSources
-      .filter((source) => !source.requiresSyntax)
-      .flatMap((source) => source.provide(context))
-      .concat(
-        this.recordsDerivedSpecs(
-          editSources.filter((source) => source.requiresSyntax),
-          context,
-          snapshot,
-        ),
-      )
-    // The suggestion joins the same map rather than one of its own: a document rendering itself
-    // through replacements is still that document, and ghost text has to take its columns from what
-    // is on screen rather than from text the reader cannot see.
-    const specs = carried.concat(derived, this.inputSelection.inlineSuggestionSpecs())
-    this.view.setInlineMap(specs.length === 0 ? null : createInlineMap(snapshot, specs))
-  }
-
-  private recordsDerivedSpecs(
-    sources: readonly EditorInlineReplacementSource[],
-    context: EditorInlineReplacementContext,
-    snapshot: PieceTableSnapshot,
-  ): readonly InlineReplacementSpec[] {
-    if (sources.length === 0) {
-      this.recordsInlineMap = null
-      return []
-    }
-    if (!context.records) {
-      const map = this.recordsInlineMap
-      const source = this.recordsSource
-      if (!map || !source) return []
-      return inlineSpecsAfterRewrite(map, source, snapshot, context.textSnapshot)
-    }
-    const specs = sources.flatMap((source) => source.provide(context))
-    this.recordsInlineMap = specs.length > 0 ? createInlineMap(snapshot, specs) : null
-    this.recordsSource = context.textSnapshot
-    return specs
-  }
-
-  private syntaxDerivedInlineMap(
-    providers: readonly EditorInlineReplacementSource[],
-    context: EditorInlineReplacementContext,
-  ): InlineMap | null {
-    const snapshot = this.session?.getSnapshot()
-    const specs = providers
-      .filter((source) => source.trigger === 'syntax')
-      .flatMap((source) => source.provide(context))
-    return snapshot && specs.length > 0 ? createInlineMap(snapshot, specs) : null
-  }
-
-  private inlineReplacementContext(): EditorInlineReplacementContext {
-    return {
-      registerKeymapNode: (options) => this.registerKeymapNode(options),
-      textSnapshot: this.getTextSnapshot(),
-      languageId: this.languageId,
-      captures: this.syntaxCaptures,
-      records: this.syntaxCapturesVersion === this.textVersion ? this.syntaxRecords : undefined,
-      selections: this.inputSelection.resolveViewSelections(),
-    }
-  }
-
-  private editRederivesInlineMap(changes: readonly unknown[]): boolean {
-    if (changes.length === 0) return false
-    return this.inlineReplacementProviders().some((source) => source.trigger === 'edit')
-  }
-
-  private inlineReplacementProviders(): readonly EditorInlineReplacementSource[] {
-    const registered = this.pluginHost.getInlineReplacementProviders()
-    const direct = this.inlineReplacementProvider
-    if (!direct) return registered
-    return [direct].concat(registered)
+    return this.inline.setInlineSuggestion(edit)
   }
 
   setSyntaxFolds(folds: readonly FoldRange[]): void {
-    if (
-      folds.length > 0 &&
-      this.grammarDescribedFolds &&
-      foldRangesEqual(this.syntaxFoldProjection(), folds)
-    ) {
-      return
-    }
-    this.runInOperation(() => {
-      if (folds.length > 0) this.grammarDescribedFolds = true
-      this.setSyntaxFoldProjection(folds)
-      this.scheduleFallbackFoldProjection()
-    })
+    this.folds.setSyntaxFolds(folds)
   }
 
   toggleFold(offset?: number): boolean {
-    return this.applyFoldOperation('toggle', offset)
+    return this.folds.toggleFold(offset)
   }
 
   fold(offset?: number): boolean {
-    return this.applyFoldOperation('fold', offset)
+    return this.folds.fold(offset)
   }
 
   unfold(offset?: number): boolean {
-    return this.applyFoldOperation('unfold', offset)
+    return this.folds.unfold(offset)
   }
 
   foldAll(): boolean {
-    if (!this.session) return false
-
-    this.flushFallbackFoldProjection()
-    const changed = this.foldState.foldAll()
-    if (changed) {
-      this.announcer.status(`Folded all, ${this.foldState.collapsedFoldCount} regions collapsed`)
-      this.notifyViewContributions('layout', null)
-      this.log({
-        action: 'editor.fold.all',
-        level: 'info',
-        fold: { collapsedCount: this.foldState.collapsedFoldCount },
-      })
-    }
-    return changed
+    return this.folds.foldAll()
   }
 
   unfoldAll(): boolean {
-    if (!this.session) return false
-
-    const changed = this.foldState.unfoldAll()
-    if (changed) {
-      this.announcer.status('Unfolded all')
-      this.notifyViewContributions('layout', null)
-      this.log({
-        action: 'editor.unfold.all',
-        level: 'info',
-        fold: { collapsedCount: this.foldState.collapsedFoldCount },
-      })
-    }
-    return changed
+    return this.folds.unfoldAll()
   }
 
   setText(text: string, options: EditorSetTextOptions = {}): void {
@@ -1717,37 +1453,11 @@ export class Editor {
   }
 
   setRangeDecorations(decorations: readonly EditorRangeDecoration[]): void {
-    if (sameEditorRangeDecorations(this.directRangeDecorations(), decorations)) return
-
-    this.runInOperation(() => {
-      this.displayProjections.set({
-        kind: 'rangeDecorations',
-        owner: DIRECT_RANGE_DECORATION_OWNER,
-        source: this.currentDisplayProjectionSource(),
-        invalidationRange: FULL_DISPLAY_PROJECTION_INVALIDATION,
-        layer: 0,
-        priority: 0,
-        disposal: NO_DISPLAY_PROJECTION_DISPOSAL,
-        value: [...decorations],
-      })
-      this.applyRangeDecorations()
-      this.log({
-        action: 'editor.decorations.range.changed',
-        level: 'info',
-        decorations: { count: decorations.length },
-      })
-    })
+    this.projections.setRangeDecorations(decorations)
   }
 
   setRowDecorations(decorations: ReadonlyMap<number, VirtualizedTextRowDecoration>): void {
-    this.runInOperation(() => {
-      this.rowDecorations.setDirect(decorations)
-      this.log({
-        action: 'editor.decorations.row.changed',
-        level: 'info',
-        decorations: { count: decorations.size },
-      })
-    })
+    this.projections.setRowDecorations(decorations)
   }
 
   setLineHeight(lineHeight: number): void {
@@ -1809,7 +1519,7 @@ export class Editor {
       ? guessedTabSize(this.getTextSnapshot(), configured)
       : configured
     // Indentation folds are measured in the width in effect.
-    this.scheduleFallbackFoldProjection()
+    this.folds.scheduleFallbackFoldProjection()
     this.notifyViewContributions('layout', null)
     this.log({
       action: 'editor.layout.tab_size_changed',
@@ -1824,15 +1534,12 @@ export class Editor {
     this.tabSize = enabled
       ? guessedTabSize(this.getTextSnapshot(), this.configuredTabSize)
       : this.configuredTabSize
-    this.scheduleFallbackFoldProjection()
+    this.folds.scheduleFallbackFoldProjection()
     this.notifyViewContributions('layout', null)
   }
 
   setFolding(enabled: boolean): void {
-    if (this.folding === enabled) return
-    this.folding = enabled
-    this.scheduleFallbackFoldProjection()
-    this.notifyViewContributions('layout', null)
+    this.folds.setFolding(enabled)
   }
 
   /** Undefined hands the size back to the stylesheet. */
@@ -2003,7 +1710,7 @@ export class Editor {
         structural: preparedTransferStage(prepared?.structural),
         highlighter: preparedTransferStage(prepared?.highlighter),
       })
-      this.syntaxCapturesVersion = null
+      this.inline.invalidateCaptures()
       this.syntax.startDocument(syntaxDocument, prepared)
       this.telemetry.documentEvent('startedCount')
       this.syncViewEditability()
@@ -2043,8 +1750,7 @@ export class Editor {
       this.jumpHistory.clear()
       this.pendingJump = null
       this.pendingPointerJump = null
-      this.fallbackFolds.reset()
-      this.foldState.clear()
+      this.folds.reset()
       this.disposeBufferSubscriptions()
       this.syntax.clearDocument()
       this.releaseAnalysis()
@@ -2093,9 +1799,8 @@ export class Editor {
     this.telemetry.beginDisposal()
     this.environmentRegistrations.dispose()
     this.secondaryWork.dispose()
-    this.fallbackFolds.reset()
-    this.foldState.clear()
-    this.displayProjections.clear()
+    this.folds.reset()
+    this.projections.registry.clear()
     this.inputSelection.dispose()
     this.viewContributions.dispose()
     this.disposeDecorationContributions()
@@ -2147,7 +1852,7 @@ export class Editor {
     this.attachAnalysis(attachment.session)
     this.subscribeToBufferSession(attachment.session)
     this.presentation.adoptDocument(attachment.documentVersion)
-    this.syntaxCapturesVersion = null
+    this.inline.invalidateCaptures()
     this.syntax.startDocument({
       analysis: this.analysis,
       documentId: attachment.internalDocumentId,
@@ -2166,7 +1871,7 @@ export class Editor {
     )
     // After the text is in, so what is rebuilt here is measured against the document that arrived.
     if (replacingDocument) this.forgetOutgoingDocumentProjections()
-    this.applyRangeDecorations()
+    this.projections.applyRangeDecorations()
     this.applyDocumentScrollPosition(options.scrollPosition)
     this.inputSelection.syncDomSelection()
     this.notifyViewContributions('document', null)
@@ -2223,21 +1928,13 @@ export class Editor {
     this.recordDetachedTextChange(null)
     const tokens = this.syntax.stagePreparedReadyTokens(prepared)
     this.view.setText(textSnapshot, prepared.lineStarts, tokens)
-    this.retagDisplayProjectionSources()
-    this.syncInjectedTextRows()
-    this.dropManualFolds()
-    this.installPreparedFallbackFolds(prepared.fallbackFoldIndex)
-    this.restoreViewFolds(savedFolds)
-    this.applyRangeDecorations()
+    this.projections.retagDisplayProjectionSources()
+    this.projections.syncInjectedTextRows()
+    this.folds.dropManualFolds()
+    this.folds.installPreparedFallbackFolds(prepared.fallbackFoldIndex)
+    this.folds.restoreViewFolds(savedFolds)
+    this.projections.applyRangeDecorations()
     this.telemetry.contentSet()
-  }
-
-  private installPreparedFallbackFolds(index: IndentationFoldIndex | null): void {
-    this.grammarDescribedFolds = false
-    this.displayProjections.delete('folds', SYNTAX_FOLD_PROJECTION_OWNER)
-    this.foldState.clear()
-    this.fallbackFolds.adopt(index)
-    this.foldState.setFoldProjections(this.foldProjections(), this.fallbackFolds.index)
   }
 
   private initializeDefaultText(): void {
@@ -2353,7 +2050,7 @@ export class Editor {
     )
     // Rows are claimed against an owner rather than handed back as something to dispose, so they
     // are swept by that owner instead of unwinding with the rest of what the factory took.
-    if (!contribution) this.rowDecorations.clearOwner(owner)
+    if (!contribution) this.projections.rowDecorations.clearOwner(owner)
 
     return contribution
   }
@@ -2385,212 +2082,12 @@ export class Editor {
     this.telemetry.log(event)
   }
 
-  private syncGutterContributions(): void {
-    const contributions = this.pluginHost.getGutterContributions()
-    if (!this.setGutterProjection(contributions)) return
-    if (!this.view.setGutterContributions(this.composedGutterContributions())) return
-
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.plugins.gutters.changed',
-      level: 'info',
-      plugins: {
-        gutterContributionCount: this.composedGutterContributions().length,
-      },
-    })
-  }
-
-  private setGutterProjection(contributions: readonly EditorGutterContribution[]): boolean {
-    if (sameGutterContributions(this.pluginGutterContributions(), contributions)) return false
-    if (contributions.length === 0) {
-      return this.displayProjections.delete('gutters', PLUGIN_GUTTER_PROJECTION_OWNER)
-    }
-
-    this.displayProjections.set({
-      kind: 'gutters',
-      owner: PLUGIN_GUTTER_PROJECTION_OWNER,
-      source: this.currentDisplayProjectionSource(),
-      invalidationRange: FULL_DISPLAY_PROJECTION_INVALIDATION,
-      layer: 0,
-      priority: 0,
-      disposal: NO_DISPLAY_PROJECTION_DISPOSAL,
-      value: [...contributions],
-    })
-    return true
-  }
-
-  private pluginGutterContributions(): readonly EditorGutterContribution[] {
-    return this.displayProjections.get('gutters', PLUGIN_GUTTER_PROJECTION_OWNER)?.value ?? []
-  }
-
-  private composedGutterContributions(): readonly EditorGutterContribution[] {
-    const contributions: EditorGutterContribution[] = []
-    for (const projection of this.displayProjections.values('gutters')) {
-      contributions.push(...projection.value)
-    }
-
-    return contributions
-  }
-
-  private setSyntaxFoldProjection(folds: readonly FoldRange[]): boolean {
-    const result = rejectCrossingFoldRanges(folds)
-    if (result.rejected.length > 0) this.telemetry.rejectedSyntaxFolds(result.rejected)
-
-    const acceptedFolds = result.folds
-    if (foldRangesEqual(this.syntaxFoldProjection(), acceptedFolds)) return false
-    if (acceptedFolds.length === 0) {
-      return this.displayProjections.delete('folds', SYNTAX_FOLD_PROJECTION_OWNER)
-    }
-
-    this.displayProjections.set({
-      kind: 'folds',
-      owner: SYNTAX_FOLD_PROJECTION_OWNER,
-      source: this.currentDisplayProjectionSource(),
-      invalidationRange: FULL_DISPLAY_PROJECTION_INVALIDATION,
-      layer: 0,
-      priority: 0,
-      disposal: NO_DISPLAY_PROJECTION_DISPOSAL,
-      value: acceptedFolds,
-    })
-    return true
-  }
-
-  private syntaxFoldProjection(): readonly FoldRange[] {
-    return this.displayProjections.get('folds', SYNTAX_FOLD_PROJECTION_OWNER)?.value ?? []
-  }
-
-  /**
-   * Hand-drawn regions join the contributed ones here, and only the ones that still take a place in
-   * the nesting: a provider is free to describe a block that half-overlaps one the user drew, and
-   * when it does, the drawn region sits out rather than leaving the set with a range that has no
-   * level. Its collapse outlives the eclipse, so the region comes back folded when the parse moves on.
-   */
-  private foldProjections(
-    index = this.fallbackFolds.index,
-  ): readonly EditorDisplayProjection<'folds'>[] {
-    if (!this.folding) return []
-
-    const contributed = this.displayProjections.values('folds')
-    if (this.manualFolds.length === 0) return contributed
-
-    const contributedFolds = contributed.flatMap((projection) => projection.value)
-    const compatibleManualFolds = this.manualFolds.filter(
-      (fold) =>
-        !index || nestableFoldRanges([fold], index.ranges(fold.startLine, fold.endLine)).length > 0,
-    )
-    const manualFolds = nestableFoldRanges(compatibleManualFolds, contributedFolds)
-    if (manualFolds.length === 0) return contributed
-
-    return contributed.concat([
-      {
-        kind: 'folds',
-        owner: MANUAL_FOLD_PROJECTION_OWNER,
-        source: this.currentDisplayProjectionSource(),
-        invalidationRange: FULL_DISPLAY_PROJECTION_INVALIDATION,
-        layer: 0,
-        priority: 2,
-        disposal: NO_DISPLAY_PROJECTION_DISPOSAL,
-        value: manualFolds,
-      },
-    ])
-  }
-
-  private syncFoldStateFromProjections(): void {
-    this.fallbackFolds.flush()
-    this.foldState.setFoldProjections(this.foldProjections(), this.fallbackFolds.index)
-  }
-
-  private flushFallbackFoldProjection(): void {
-    this.fallbackFolds.flush()
-  }
-
-  private scheduleFallbackFoldProjection(): void {
-    this.fallbackFolds.schedule()
-  }
-
-  private handleInjectedTextRowProvidersChanged(): void {
-    if (!this.syncInjectedTextRows()) return
-
-    this.notifyViewContributions('layout', null)
-    this.inputSelection.syncDomSelection()
-    this.log({
-      action: 'editor.plugins.injected_rows.changed',
-      level: 'info',
-      plugins: {
-        injectedTextRowProviderCount: this.pluginHost.getInjectedTextRowProviders().length,
-        rowCount: this.appliedInjectedTextRows.length,
-      },
-    })
-  }
-
-  private syncInjectedTextRows(): boolean {
-    const rows = this.injectedTextRowsForProviders()
-    if (!this.setInjectedRowsProjection(rows)) return false
-
-    this.appliedInjectedTextRows = this.composedInjectedTextRows()
-    this.view.setInjectedTextRows(this.appliedInjectedTextRows)
-    return true
-  }
-
-  private setInjectedRowsProjection(rows: readonly InjectedTextRow[]): boolean {
-    if (sameInjectedTextRows(this.pluginInjectedTextRows(), rows)) return false
-    if (rows.length === 0) {
-      return this.displayProjections.delete('injectedRows', PLUGIN_INJECTED_ROWS_PROJECTION_OWNER)
-    }
-
-    this.displayProjections.set({
-      kind: 'injectedRows',
-      owner: PLUGIN_INJECTED_ROWS_PROJECTION_OWNER,
-      source: this.currentDisplayProjectionSource(),
-      invalidationRange: FULL_DISPLAY_PROJECTION_INVALIDATION,
-      layer: 0,
-      priority: 0,
-      disposal: NO_DISPLAY_PROJECTION_DISPOSAL,
-      value: [...rows],
-    })
-    return true
-  }
-
-  private pluginInjectedTextRows(): readonly InjectedTextRow[] {
-    return (
-      this.displayProjections.get('injectedRows', PLUGIN_INJECTED_ROWS_PROJECTION_OWNER)?.value ??
-      []
-    )
-  }
-
-  private composedInjectedTextRows(): readonly InjectedTextRow[] {
-    const rows: InjectedTextRow[] = []
-    for (const projection of this.displayProjections.values('injectedRows')) {
-      rows.push(...projection.value)
-    }
-
-    return rows
-  }
-
-  private injectedTextRowsForProviders(): readonly InjectedTextRow[] {
-    const providers = this.pluginHost.getInjectedTextRowProviders()
-    if (providers.length === 0) return []
-
-    const context = this.createInjectedTextRowProviderContext()
-    const rows: InjectedTextRow[] = []
-    for (const provider of providers) rows.push(...provider.getInjectedTextRows(context))
-    return rows
-  }
-
-  private createInjectedTextRowProviderContext(): EditorInjectedTextRowProviderContext {
-    return {
-      documentId: this.documentId,
-      textSnapshot: this.getTextSnapshot(),
-      lineCount: this.view.getLineCount(),
-    }
-  }
-
   private clearContributionRowDecorationSources(contribution: EditorDecorationContribution): void {
     const owner = this.rowDecorationContributionOwners.get(contribution)
     if (!owner) return
 
     this.rowDecorationContributionOwners.delete(contribution)
-    this.rowDecorations.clearOwner(owner)
+    this.projections.rowDecorations.clearOwner(owner)
   }
 
   private createViewContributionContext(
@@ -2677,9 +2174,8 @@ export class Editor {
       trackRanges: (ranges, bias) => this.anchors.trackDocumentRanges(ranges, bias),
       setRangeHighlight: (name, ranges, style) => this.view.setRangeHighlight(name, ranges, style),
       clearRangeHighlight: (name) => this.view.clearRangeHighlight(name),
-      requestSyntaxCaptures: () => this.requestSyntaxCaptures(),
-      getSyntaxCaptures: () =>
-        this.syntaxCapturesVersion === this.textVersion ? this.syntaxCaptures : null,
+      requestSyntaxCaptures: () => this.inline.requestSyntaxCaptures(),
+      getSyntaxCaptures: () => this.inline.getCurrentCaptures(),
       getInlineReplacementRanges: () => this.view.inlineReplacementRanges(),
     }
   }
@@ -2744,8 +2240,9 @@ export class Editor {
       setRangeHighlight: (name, ranges, style) => this.view.setRangeHighlight(name, ranges, style),
       clearRangeHighlight: (name) => this.view.clearRangeHighlight(name),
       setRowDecorations: (sourceId, decorations) =>
-        this.rowDecorations.setSource(sourceId, decorations, owner),
-      clearRowDecorations: (sourceId) => this.rowDecorations.clearSource(sourceId, owner),
+        this.projections.rowDecorations.setSource(sourceId, decorations, owner),
+      clearRowDecorations: (sourceId) =>
+        this.projections.rowDecorations.clearSource(sourceId, owner),
     }
   }
 
@@ -2900,65 +2397,6 @@ export class Editor {
     const editable = this.canEditDocument()
     this.view.setEditable(editable)
     this.inputSelection.syncNativeInputHandlers(editable)
-  }
-
-  private applyRangeDecorations(): void {
-    const decorations = this.composedRangeDecorations()
-    if (this.textSnapshot.length === 0 || decorations.length === 0) {
-      this.clearAppliedRangeDecorations()
-      return
-    }
-
-    const groups = groupedRangeDecorations(decorations, this.highlightPrefix)
-    const names: string[] = []
-
-    for (const group of groups) {
-      names.push(group.name)
-      this.view.setRangeHighlight(group.name, group.ranges, group.style)
-    }
-
-    this.clearStaleAppliedRangeDecorations(new Set(names))
-    this.appliedRangeDecorationNames = names
-  }
-
-  private clearAppliedRangeDecorations(): void {
-    for (const name of this.appliedRangeDecorationNames) this.view.clearRangeHighlight(name)
-    this.appliedRangeDecorationNames = []
-  }
-
-  private clearStaleAppliedRangeDecorations(nextNames: ReadonlySet<string>): void {
-    for (const name of this.appliedRangeDecorationNames) {
-      if (!nextNames.has(name)) this.view.clearRangeHighlight(name)
-    }
-  }
-
-  private directRangeDecorations(): readonly EditorRangeDecoration[] {
-    return (
-      this.displayProjections.get('rangeDecorations', DIRECT_RANGE_DECORATION_OWNER)?.value ?? []
-    )
-  }
-
-  private composedRangeDecorations(): readonly EditorRangeDecoration[] {
-    return rangeDecorationsWithProjectionStacking(
-      this.displayProjections.values('rangeDecorations').map((projection) => projection.value),
-    )
-  }
-
-  private retagDisplayProjectionSources(): void {
-    const source = this.currentDisplayProjectionSource()
-    this.displayProjections.retagKind('folds', source)
-    this.displayProjections.retagKind('rangeDecorations', source)
-    this.displayProjections.retagKind('rowDecorations', source)
-    this.displayProjections.retagKind('injectedRows', source)
-    this.displayProjections.retagKind('gutters', source)
-  }
-
-  private currentDisplayProjectionSource(): EditorDisplayProjectionSource {
-    return {
-      documentId: this.documentId,
-      documentVersion: this.documentVersion,
-      textVersion: this.textVersion,
-    }
   }
 
   private createViewSnapshot(): EditorViewSnapshot {
@@ -3662,7 +3100,8 @@ export class Editor {
 
     let timedChange = flush.latest.change
     const suggestionMoved = this.inputSelection.syncInlineSuggestion(timedChange.snapshot)
-    if (suggestionMoved || this.editRederivesInlineMap(flush.changes)) this.refreshInlineMap()
+    if (suggestionMoved || this.inline.editRederivesInlineMap(flush.changes))
+      this.inline.refreshInlineMap()
     if (flush.revealOffset !== null) {
       const revealStart = nowMs()
       if (flush.revealAffinity) {
@@ -3887,32 +3326,22 @@ export class Editor {
 
     if (edit && change.edits.length === 1) {
       const previousTextSnapshot = this.textSnapshot
-      const syntaxFolds = this.syntaxFoldProjection()
-      const foldProjection = measureEditorPerformance(
-        'editor.projectSyntaxFolds',
-        () => projectSyntaxFoldsThroughEdit(syntaxFolds, edit, previousTextSnapshot),
-        () => ({ foldCount: syntaxFolds.length }),
-      )
+      const foldProjection = this.folds.projectSyntaxEdit(edit, previousTextSnapshot)
       const projectedTokens = measureEditorPerformance(
         'editor.projectTokens',
         () => projectTokensThroughEdit(this.tokens, edit, previousTextSnapshot),
         () => ({ tokenCount: this.tokens.length }),
       )
-      const rowDecorationsProjected = this.rowDecorations.projectLineEdit(
+      const rowDecorationsProjected = this.projections.rowDecorations.projectLineEdit(
         edit,
         previousTextSnapshot,
         this.view.getLineStartsView(),
       )
-      const manualFolds = projectSyntaxFoldsThroughEdit(
-        this.manualFolds,
-        edit,
-        previousTextSnapshot,
-      )
-      if (manualFolds) this.manualFolds = manualFolds
-      if (foldProjection) this.setSyntaxFoldProjection(foldProjection)
+      this.folds.adoptEditProjection(edit, previousTextSnapshot, foldProjection)
       this.renderEdit(edit, projectedTokens, documentSessionChangeTextSnapshot(change), false)
-      this.scheduleFallbackFoldProjection()
-      if (rowDecorationsProjected) this.view.setRowDecorations(this.rowDecorations.compose())
+      this.folds.scheduleFallbackFoldProjection()
+      if (rowDecorationsProjected)
+        this.view.setRowDecorations(this.projections.rowDecorations.compose())
       return
     }
 
@@ -3927,23 +3356,19 @@ export class Editor {
   }
 
   private renderSessionBatch(batch: TextEditBatch): void {
-    const folds = projectSyntaxFoldsThroughEdits(this.syntaxFoldProjection(), batch)
-    const manualFolds = projectSyntaxFoldsThroughEdits(this.manualFolds, batch)
+    const folds = this.folds.projectBatch(batch)
     const tokens = measureEditorPerformance('editor.projectTokens', () =>
       projectTokensThroughEdits(this.tokens, batch),
     )
     this.view.runAtomicRender(() => {
       this.document.setRenderedTextSnapshot(batch.after)
       this.recordDetachedTextChange(batch.edits)
-      this.retagDisplayProjectionSources()
+      this.projections.retagDisplayProjectionSources()
       measureEditorPerformance('editor.view.applyEditBatch', () => this.view.applyEditBatch(batch))
-      this.syncInjectedTextRows()
-      if (manualFolds) this.manualFolds = manualFolds
-      if (folds) this.setSyntaxFoldProjection(folds)
-      this.fallbackFolds.update(batch)
-      this.scheduleFallbackFoldProjection()
-      if (this.rowDecorations.projectBatch(batch)) {
-        this.view.setRowDecorations(this.rowDecorations.compose())
+      this.projections.syncInjectedTextRows()
+      this.folds.adoptBatch(batch, folds)
+      if (this.projections.rowDecorations.projectBatch(batch)) {
+        this.view.setRowDecorations(this.projections.rowDecorations.compose())
       }
       this.adoptTokens(tokens, false)
     })
@@ -3997,7 +3422,7 @@ export class Editor {
     // A new document: edit-triggered replacements are derived from its text at once, and the old
     // document's syntax-derived ones go.
     if (!change) {
-      this.refreshInlineMap('drop')
+      this.inline.refreshInlineMap('drop')
       this.secondaryWork.cancel('editor.featureContributions')
     }
     this.syntax.refresh(documentVersion, change, options)
@@ -4071,56 +3496,6 @@ export class Editor {
     return RAPID_INPUT_TIMING_NAMES.has(timingName)
   }
 
-  private handleFoldToggle = (marker: VirtualizedFoldMarker): void => {
-    if (!this.foldState.toggle(marker)) return
-
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.fold.toggled',
-      level: 'info',
-      fold: foldLogContext(marker),
-    })
-  }
-
-  private applyFoldCommand(command: EditorFoldCommandId): boolean {
-    this.flushFallbackFoldProjection()
-    if (command === 'editor.foldAll') return this.foldAll()
-    if (command === 'editor.unfoldAll') return this.unfoldAll()
-    if (command === 'editor.createFoldingRangeFromSelection') return this.createManualFolds()
-    if (command === 'editor.removeManualFoldingRanges') return this.removeManualFolds()
-
-    return this.applyFoldPlan(command)
-  }
-
-  private applyFoldPlan(command: EditorFoldPlanCommandId): boolean {
-    const locations = this.foldCommandLocations()
-    if (locations.length === 0) return false
-
-    const plan = planFoldCommand(command, {
-      folds: this.foldState.folds,
-      locations,
-      isCollapsed: (fold) => this.foldState.isCollapsed(fold),
-    })
-    let collapsed = 0
-    let expanded = 0
-    for (const fold of plan.collapse) if (this.foldState.fold(fold)) collapsed += 1
-    for (const fold of plan.expand) if (this.foldState.unfold(fold)) expanded += 1
-    if (collapsed === 0 && expanded === 0) return false
-
-    this.announceFoldChange(collapsed, expanded)
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.fold.command',
-      level: 'info',
-      fold: {
-        collapsedCount: this.foldState.collapsedFoldCount,
-        command,
-        foldCount: plan.collapse.length + plan.expand.length,
-      },
-    })
-    return true
-  }
-
   /**
    * Moves the selection somewhere this editor was asked to go, opening whatever hides it on the way.
    *
@@ -4141,7 +3516,7 @@ export class Editor {
     revealByDefault = false,
   ): void {
     if (options?.jumpCause) this.beginJump()
-    this.revealFoldedOffset(head)
+    this.folds.revealFoldedOffset(head)
     this.inputSelection.applyFindSelection(anchor, head, timingName, {
       affinity: options?.affinity,
       revealBlock: options?.revealBlock,
@@ -4157,227 +3532,8 @@ export class Editor {
     lastAddedIndex?: number,
   ): void {
     const primary = selections[0]
-    if (primary) this.revealFoldedOffset(primary.head)
+    if (primary) this.folds.revealFoldedOffset(primary.head)
     this.inputSelection.applyFindSelections(selections, timingName, revealOffset, lastAddedIndex)
-  }
-
-  /**
-   * Only a request that names a destination opens anything. Walking into a region with the arrow keys
-   * is the reader moving through a document they folded themselves, and motion already steps over the
-   * rows a region hides rather than stalling on its header — a key that opened them would be undoing
-   * the fold on the way past.
-   */
-  private revealFoldedOffset(offset: number): void {
-    const location = this.foldLocation(offset)
-    if (!location) return
-
-    const expanded = this.foldState.revealRow(location.row)
-    if (expanded === 0) return
-
-    this.announceFoldChange(0, expanded)
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.fold.revealed',
-      level: 'info',
-      fold: {
-        collapsedCount: this.foldState.collapsedFoldCount,
-        foldCount: expanded,
-      },
-    })
-  }
-
-  /**
-   * Rows leave the document without the caret moving, so a reader who cannot see the rows go has
-   * nothing to tell them how much of the file just stopped being there.
-   */
-  private announceFoldChange(collapsed: number, expanded: number): void {
-    const parts: string[] = []
-    if (collapsed > 0) parts.push(`Folded ${collapsed} ${collapsed === 1 ? 'region' : 'regions'}`)
-    if (expanded > 0) parts.push(`Unfolded ${expanded} ${expanded === 1 ? 'region' : 'regions'}`)
-
-    this.announcer.status(parts.join(', '))
-  }
-
-  /**
-   * The caret goes to the head row of each region drawn, which stays visible when the region folds.
-   * Left where the gesture ended it would be inside rows the fold hides, and a caret in hidden rows
-   * is what unfolds them again — the fold would come back open the moment it was made.
-   */
-  private createManualFolds(): boolean {
-    if (!this.folding) return false
-
-    const snapshot = this.session?.getSnapshot()
-    if (!snapshot) return false
-
-    const created = manualFoldRangesForSpans(
-      this.selectionFoldSpans(snapshot),
-      this.foldState.folds,
-    )
-    if (created.length === 0) return false
-
-    const carets = created.map((fold) =>
-      pointToOffset(snapshot, { row: fold.startLine, column: 0 }),
-    )
-    this.applyRequestedSelections(
-      carets.map((offset) => ({ anchor: offset, head: offset })),
-      'editor.fold.manual',
-      carets[0],
-    )
-    this.manualFolds = this.manualFolds.concat(created)
-    this.persistManualFolds()
-    this.syncFoldStateFromProjections()
-    for (const fold of created) this.foldState.fold(fold)
-
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.fold.manual.created',
-      level: 'info',
-      fold: {
-        collapsedCount: this.foldState.collapsedFoldCount,
-        foldCount: created.length,
-      },
-    })
-    return true
-  }
-
-  private removeManualFolds(): boolean {
-    const snapshot = this.session?.getSnapshot()
-    if (!snapshot || this.manualFolds.length === 0) return false
-
-    const kept = foldRangesOutsideSpans(this.manualFolds, this.selectionFoldSpans(snapshot))
-    if (kept.length === this.manualFolds.length) return false
-
-    const removedCount = this.manualFolds.length - kept.length
-    this.manualFolds = kept
-    this.persistManualFolds()
-    this.syncFoldStateFromProjections()
-
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.fold.manual.removed',
-      level: 'info',
-      fold: {
-        collapsedCount: this.foldState.collapsedFoldCount,
-        foldCount: removedCount,
-      },
-    })
-    return true
-  }
-
-  /** Text this editor did not arrive at one edit at a time is text those regions no longer describe. */
-  private dropManualFolds(): void {
-    this.manualFolds = []
-  }
-
-  private persistManualFolds(): void {
-    const session = editorBufferSession(this.session)
-    if (!session) return
-    session.view.setFoldState({
-      ...session.view.getFoldState(),
-      manualFolds: anchorManualFolds(session.getSnapshot(), this.manualFolds),
-    })
-  }
-
-  private restoreViewFolds(state: EditorViewFoldState | undefined): void {
-    const session = editorBufferSession(this.session)
-    if (!session || !state) return
-    session.view.setFoldState(state)
-    this.manualFolds = resolveManualFolds(session.getSnapshot(), state.manualFolds)
-    this.foldState.restore(state.collapsedRegions)
-    this.foldState.setFoldProjections(this.foldProjections(), this.fallbackFolds.index)
-  }
-
-  private foldCommandLocations(): readonly FoldCommandLocation[] {
-    const snapshot = this.session?.getSnapshot()
-    if (!snapshot) return []
-
-    return this.inputSelection.resolveViewSelections().map((selection) => ({
-      offset: selection.headOffset,
-      row: offsetToPoint(snapshot, selection.headOffset).row,
-    }))
-  }
-
-  private selectionFoldSpans(snapshot: PieceTableSnapshot): readonly ManualFoldSpan[] {
-    return this.inputSelection.resolveViewSelections().map((selection) => {
-      const startRow = offsetToPoint(snapshot, selection.startOffset).row
-      const end = offsetToPoint(snapshot, selection.endOffset)
-      // A selection stopping at the head of a row has not taken any of that row's text with it.
-      const endRow = end.column === 0 ? Math.max(startRow, end.row - 1) : end.row
-
-      return {
-        startRow,
-        endRow,
-        startIndex: rowEndOffset(snapshot, startRow),
-        endIndex: rowEndOffset(snapshot, endRow),
-      }
-    })
-  }
-
-  private applyFoldOperation(operation: FoldOperation, offset?: number): boolean {
-    this.flushFallbackFoldProjection()
-    const location = this.foldLocation(offset)
-    if (!location) return false
-
-    const fold = foldCandidateAtLocation(
-      this.foldState.ranges(location.row, location.row),
-      location.row,
-      location.offset,
-      (candidate) => this.foldState.isCollapsed(candidate),
-      operation,
-    )
-    if (!fold) return false
-
-    const changed = this.applyFoldStateChange(operation, fold)
-    if (changed) {
-      this.notifyViewContributions('layout', null)
-      this.log({
-        action: `editor.fold.${operation}`,
-        level: 'info',
-        fold: foldLogContext(fold),
-      })
-    }
-    return changed
-  }
-
-  private foldLocation(offset?: number): { readonly offset: number; readonly row: number } | null {
-    const snapshot = this.session?.getSnapshot()
-    if (!snapshot) return null
-
-    const locationOffset = clamp(
-      offset ?? this.primarySelectionHeadOffsetFromSession(),
-      0,
-      snapshot.length,
-    )
-    return {
-      offset: locationOffset,
-      row: offsetToPoint(snapshot, locationOffset).row,
-    }
-  }
-
-  private primarySelectionHeadOffsetFromSession(): number {
-    const snapshot = this.session?.getSnapshot()
-    const selection = this.session?.getSelections().selections[0]
-    if (!snapshot || !selection) return this.getTextSnapshot().length
-
-    return resolveSelection(snapshot, selection).headOffset
-  }
-
-  private applyFoldStateChange(operation: FoldOperation, fold: FoldRange): boolean {
-    if (operation === 'fold') return this.foldState.fold(fold)
-    if (operation === 'unfold') return this.foldState.unfold(fold)
-    return this.foldState.toggleFold(fold)
-  }
-
-  private clearSyntaxFolds(): void {
-    this.grammarDescribedFolds = false
-    this.displayProjections.delete('folds', SYNTAX_FOLD_PROJECTION_OWNER)
-    this.foldState.clear()
-    if (!this.session || !this.syntax.usesFallbackFolds) {
-      this.syncFoldStateFromProjections()
-      return
-    }
-
-    this.scheduleFallbackFoldProjection()
   }
 
   private applyResolvedTheme(): void {
@@ -4396,14 +3552,6 @@ function syntaxScrollDirection(delta: number): SyntaxScrollDirection {
   return 0
 }
 
-/**
- * Where a row's text ends. A fold starting here keeps its own row on screen and hides the rest, which
- * is what a region drawn over whole rows means.
- */
-function rowEndOffset(snapshot: PieceTableSnapshot, row: number): number {
-  return pointToOffset(snapshot, { row, column: Number.MAX_SAFE_INTEGER })
-}
-
 function anyReaderHolds(readers: ReadonlySet<() => boolean>): boolean {
   for (const read of readers) {
     if (read()) return true
@@ -4418,22 +3566,6 @@ function deleteMapValue<Key, Value>(map: Map<Key, Value>, value: Value): void {
     map.delete(key)
     return
   }
-}
-
-function sameInjectedTextRows(
-  left: readonly InjectedTextRow[],
-  right: readonly InjectedTextRow[],
-): boolean {
-  if (left.length !== right.length) return false
-  return left.every((row, index) => row === right[index])
-}
-
-function sameGutterContributions(
-  left: readonly EditorGutterContribution[],
-  right: readonly EditorGutterContribution[],
-): boolean {
-  if (left.length !== right.length) return false
-  return left.every((contribution, index) => contribution === right[index])
 }
 
 function preparedTransferStage(
