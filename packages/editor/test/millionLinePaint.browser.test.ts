@@ -157,15 +157,7 @@ test.each([
 ])(
   'keeps the logical anchor at $top when resizing a capped scroll window',
   async ({ top, nativeClamp }) => {
-    const { editor, scroller, host } = mountWideDocument()
-    const firstWideRow = Math.floor(top / 20) - 5
-    const wideRows = Math.min(100, 1_000_000 - firstWideRow)
-    editor.setText(
-      'line\n'.repeat(firstWideRow) +
-        `${'x'.repeat(200)}\n`.repeat(wideRows) +
-        'line\n'.repeat(1_000_000 - firstWideRow - wideRows),
-    )
-    editor.setScrollPosition({ top, left: 0 })
+    const { editor, scroller, host } = mountCappedDocument(top)
     await frames()
     const beforeResize = scroller.scrollTop
     expect(beforeResize).toBeLessThan(top)
@@ -199,6 +191,59 @@ test.each([
     }
   },
 )
+
+test('keeps the logical anchor when layout clamps the native scroller before resize delivery', async () => {
+  const top = 19_999_900
+  const { editor, scroller, host } = mountCappedDocument(top)
+  await frames()
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  const beforeResize = scroller.scrollTop
+  expect(editor.getScrollPosition().top).toBe(top)
+
+  const published: number[] = []
+  const subscription = editor.onDidScroll(({ top }) => published.push(top))
+  try {
+    host.style.height = '420px'
+    const maximum = scroller.scrollHeight - scroller.clientHeight
+    expect(scroller.scrollTop).toBe(maximum)
+    expect(maximum).toBeLessThan(beforeResize)
+    await frames()
+    expect(editor.getScrollPosition().top).toBe(top)
+    expect(published.every((offset) => offset === top)).toBe(true)
+  } finally {
+    subscription.dispose()
+  }
+})
+
+test('keeps native movement immediately inside a resized endpoint', async () => {
+  const { editor, scroller, host } = mountCappedDocument(19_999_900)
+  await frames()
+  const beforeResize = scroller.scrollTop
+  const resize = Promise.withResolvers<{ maximum: number; input: number; after: number }>()
+  const observer = new ResizeObserver(() => {
+    if (scroller.clientHeight < 400) return
+    observer.disconnect()
+    const maximum = scroller.scrollHeight - scroller.clientHeight
+    scroller.scrollTo({ top: maximum - 1, behavior: 'instant' })
+    if (scroller.scrollTop === maximum) scroller.scrollTo({ top: maximum - 2, behavior: 'instant' })
+    const input = scroller.scrollTop
+    editor.setScrollPosition({ left: 100 })
+    resize.resolve({ maximum, input, after: scroller.scrollTop })
+  })
+  try {
+    observer.observe(scroller)
+    host.style.height = '420px'
+    const { maximum, input, after } = await resize.promise
+    await frames()
+    expect(maximum).toBeLessThan(beforeResize)
+    expect(input).toBeLessThan(maximum)
+    expect(maximum - input).toBeLessThanOrEqual(2)
+    expect(after).toBe(input)
+    expect(scroller.scrollTop).toBe(input)
+  } finally {
+    observer.disconnect()
+  }
+})
 
 test.each([
   {
@@ -252,6 +297,19 @@ function mountWideDocument(lineLength = 200, scrollPastEnd = true) {
   editor.setScrollPosition({ top: 200, left: 200 })
   const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
   return { editor, scroller, line, host }
+}
+
+function mountCappedDocument(top: number) {
+  const fixture = mountWideDocument()
+  const firstWideRow = Math.floor(top / 20) - 5
+  const wideRows = Math.min(100, 1_000_000 - firstWideRow)
+  fixture.editor.setText(
+    'line\n'.repeat(firstWideRow) +
+      `${'x'.repeat(200)}\n`.repeat(wideRows) +
+      'line\n'.repeat(1_000_000 - firstWideRow - wideRows),
+  )
+  fixture.editor.setScrollPosition({ top, left: 0 })
+  return fixture
 }
 
 test.each([1_000, 1_000_000])(
