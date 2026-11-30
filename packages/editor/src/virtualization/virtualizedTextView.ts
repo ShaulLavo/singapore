@@ -47,6 +47,7 @@ import { applyEditorTheme } from '../theme'
 import { type BrowserTextMetrics } from './browserMetrics'
 import {
   DEFAULT_MAX_SCROLL_HEIGHT,
+  readNativeScrollportHeight,
   type FixedRowVirtualizerSnapshot,
 } from './viewport/fixedRowVirtualizer'
 import {
@@ -432,6 +433,7 @@ export class VirtualizedTextView {
       viewportHeight: Math.max(0, clientHeight - padding.top - padding.bottom),
       borderBoxWidth: this.scrollElement.offsetWidth,
       borderBoxHeight: this.scrollElement.offsetHeight,
+      observedScrollportHeight: readNativeScrollportHeight(this.scrollElement, clientHeight),
     })
   }
 
