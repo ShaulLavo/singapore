@@ -6,8 +6,8 @@ import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, expect } from '@playwright/test'
-import { build } from 'vite'
-import { loadCorePackage, hashBenchmarkSource } from './core-package.mjs'
+import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { benchmarkRuntimeFingerprint, selectBenchmarkRuntime } from './input-runtime.mjs'
 import { createManifest } from './fixtures.mjs'
 import { fail } from './errors.mjs'
 import { paintEvidence } from './scenarios.mjs'
@@ -20,7 +20,8 @@ const repository = resolve(root, '../..')
 const { values } = parseArgs({
   options: {
     output: { type: 'string', default: '/work/tmp/editor-e003/result.json' },
-    'core-directory': { type: 'string', default: resolve(repository, 'packages/editor') },
+    'core-directory': { type: 'string' },
+    'packages-directory': { type: 'string' },
     repetitions: { type: 'string', default: '3' },
     fixtures: { type: 'string', default: 'ordinary,short-lines' },
     plugins: { type: 'string', default: 'none,tree-sitter' },
@@ -43,7 +44,10 @@ const plugins = select(values.plugins, ['none', 'tree-sitter'])
 const modes = select(values.modes, ['direct', 'prepared'])
 if (values['fallback-cases'] && plugins.some((plugin) => plugin !== 'none'))
   fail('Fallback cases require --plugins none')
-const core = await loadCorePackage(values['core-directory'])
+const { core, packageSet, runtime, instrumentReceipt } = await selectBenchmarkRuntime({
+  coreDirectory: values['core-directory'],
+  packagesDirectory: values['packages-directory'],
+})
 const manifest = createManifest(60061)
 manifest.fixtures = manifest.fixtures.filter((fixture) => fixtures.includes(fixture.id))
 if (values['fallback-cases']) {
@@ -62,7 +66,7 @@ const files = git(
   'packages',
   'examples/stress',
 ).split('\n')
-const sourceHash = await hashBenchmarkSource(repository, files, core.sourceDirectory)
+const fingerprint = await benchmarkRuntimeFingerprint({ core, packageSet }, files)
 await mkdir('/work/tmp', { recursive: true })
 const temporaryDirectory = await mkdtemp('/work/tmp/editor-first-paint-')
 const directory = resolve(temporaryDirectory, 'build')
@@ -79,17 +83,12 @@ process.on('SIGTERM', interrupt)
 
 try {
   await mkdir(browserDirectory)
-  await build({
+  const runtimeGraph = await buildBenchmarkRuntime({
     root,
-    configFile: false,
-    logLevel: 'warn',
-    resolve: { alias: core.aliases },
-    worker: { format: 'es' },
-    build: {
-      outDir: directory,
-      emptyOutDir: true,
-      rollupOptions: { input: resolve(root, 'first-paint.html') },
-    },
+    outDir: directory,
+    runtime,
+    receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
+    entry: 'first-paint.html',
   })
   browser = await chromium.launch({
     headless: true,
@@ -124,7 +123,8 @@ try {
     },
     environment: {
       commit: git('rev-parse', 'HEAD'),
-      sourceHash,
+      ...fingerprint,
+      runtimeGraph,
       bundleHash: await hashDirectory(directory),
       coreBuildHash: await hashDirectory(resolve(core.directory, 'dist')),
       coreDirectory: core.directory,
@@ -145,7 +145,8 @@ try {
   for (const fixture of manifest.fixtures) await runFixture(fixture, result)
   const expected = fixtures.length * plugins.length * modes.length * 2 * repetitions
   if (result.samples.length !== expected) fail('Missing first-paint samples')
-  if (sourceHash !== (await hashBenchmarkSource(repository, files, core.sourceDirectory)))
+  const finalFingerprint = await benchmarkRuntimeFingerprint({ core, packageSet }, files)
+  if (fingerprint.sourceHash !== finalFingerprint.sourceHash)
     fail('Measured sources changed during the run')
   if (interrupted) fail('Run interrupted')
   await mkdir(dirname(resolve(values.output)), { recursive: true })

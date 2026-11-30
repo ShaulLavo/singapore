@@ -1,3 +1,5 @@
+import type { PortableAbortSignal } from '@singapore-editor/core'
+import { createPortableAbortController } from '@singapore-editor/core/internals'
 import type { SealedPacket } from './room-crypto'
 
 export interface SignalingClient {
@@ -10,7 +12,9 @@ export interface WebSocketSignalingOptions {
   readonly urls: readonly string[]
   readonly room: string
   readonly credentials: {
-    readonly protocols: (signal: AbortSignal) => readonly string[] | Promise<readonly string[]>
+    readonly protocols: (
+      signal: PortableAbortSignal,
+    ) => readonly string[] | Promise<readonly string[]>
   }
   readonly reconnectInterval: number
   readonly onError: (error: unknown, url: string, direction: 'send' | 'receive') => void
@@ -19,7 +23,7 @@ export interface WebSocketSignalingOptions {
 
 export class WebSocketSignaling implements SignalingClient {
   private readonly sockets = new Map<string, WebSocket>()
-  private readonly pending = new Map<string, AbortController>()
+  private readonly pending = new Map<string, ReturnType<typeof createPortableAbortController>>()
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>()
   private callbacks: { receive: (packet: unknown) => void; ready: () => void } | undefined
   private closed = false
@@ -73,7 +77,7 @@ export class WebSocketSignaling implements SignalingClient {
   private async connect(url: string): Promise<void> {
     if (this.closed) return
     this.retries.delete(url)
-    const abort = new AbortController()
+    const abort = createPortableAbortController()
     this.pending.set(url, abort)
     try {
       const protocols = await this.options.credentials.protocols(abort.signal)
@@ -89,7 +93,10 @@ export class WebSocketSignaling implements SignalingClient {
   }
 
   private openSocket(url: string, protocols: readonly string[]): void {
-    const socket = new WebSocket(url, [...new Set(['singapore-collaboration'].concat(protocols))])
+    const socket = new WebSocket(
+      url,
+      Array.from(new Set(['singapore-collaboration'].concat(protocols))),
+    )
     this.sockets.set(url, socket)
     socket.onopen = () => {
       if (this.closed || this.sockets.get(url) !== socket) return

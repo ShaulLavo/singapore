@@ -1,10 +1,10 @@
+import { DEFAULT_AUTO_CLOSING_PAIRS } from '@singapore-editor/core/internals'
 import {
-  DEFAULT_AUTO_CLOSING_PAIRS,
   editorLanguageConfiguration,
   type EditorAutoClosingPair,
   type EditorBlockCommentTokens,
   type EditorLanguageConfiguration,
-} from '../languageConfiguration'
+} from '@singapore-editor/core'
 
 /**
  * Characters a pair may be auto-closed *before*: whitespace and the closers of

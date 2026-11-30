@@ -1,9 +1,10 @@
-import type { EditorHighlighterProvider, EditorPlugin } from '@singapore-editor/core/extensions'
-import type { EditorSyntaxLanguageId } from '@singapore-editor/core/syntax'
+import { createEditorSyntaxController, type EditorPlugin } from '@singapore-editor/dom'
+import type { EditorHighlighterProvider, EditorSyntaxLanguageId } from '@singapore-editor/core'
+
 import {
   defineHighlighterOperation,
   type HighlighterOperationContext,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
 import {
   createShikiWorkerOwner,
   createShikiDocumentOperation,
@@ -55,7 +56,10 @@ export function createShikiHighlighterPlugin(options: ShikiHighlighterPluginOpti
   return {
     name: 'shiki-highlighter',
     activate(context) {
-      return context.registerHighlighter(createShikiHighlighterProvider(options))
+      return context.registerHighlighter(
+        createShikiHighlighterProvider(options),
+        createEditorSyntaxController,
+      )
     },
   }
 }

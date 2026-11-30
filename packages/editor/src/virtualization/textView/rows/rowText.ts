@@ -1,15 +1,19 @@
-import { recordEditorPerformanceDiagnostic } from '../../../runtime/performanceDiagnostics'
-import type { MeasuredText } from '../../../text/textMeasurements'
-import { sliceTextContent, type TextContent } from '../../../text/textContent'
-import { isSimpleRowText } from '../../../text/textCharacters'
-import { visualColumnToBufferColumn } from '../../../text/displayTransforms'
-import { clamp } from '../../../style-utils'
-import type { EditorMountedChunkPaintJSON } from '../../../plugins'
 import {
+  recordEditorPerformanceDiagnostic,
+  type MeasuredText,
+  sliceTextContent,
+  isSimpleRowText,
+  visualColumnToBufferColumn,
   nextGraphemeBoundary,
   previousGraphemeBoundary,
   segmentGraphemes,
-} from '../../../text/graphemes'
+} from '@singapore-editor/core/internals'
+
+import type { TextContent } from '@singapore-editor/core'
+
+import { clamp } from '../../../style-utils'
+import type { EditorMountedChunkPaintJSON } from '../../../plugins'
+
 import type {
   FixedRowVirtualItem,
   FixedRowVirtualizerSnapshot,

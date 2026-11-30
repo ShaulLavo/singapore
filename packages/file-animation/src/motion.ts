@@ -1,4 +1,4 @@
-import type { EditorViewContributionContext } from '@singapore-editor/core/extensions'
+import type { EditorViewContributionContext } from '@singapore-editor/dom'
 import { drawsAsPlainText, type PaintRow } from './morph-frame'
 
 export type TextOffsetRange = ReturnType<

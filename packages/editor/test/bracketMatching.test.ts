@@ -5,7 +5,7 @@ import {
   collectBracketLevels,
   findBracketMatchAtCaret,
 } from '../src/editor/bracketMatching'
-import type { BracketInfo } from '../src/syntax/session'
+import type { BracketInfo } from '@singapore-editor/core'
 
 /**
  * Builds the bracket list the syntax worker would ship for `text`, mirroring its rules: sorted by

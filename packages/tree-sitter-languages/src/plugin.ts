@@ -1,9 +1,9 @@
-import { createTreeSitterLanguagePlugin } from '@singapore-editor/tree-sitter'
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
-import type {
-  TreeSitterLanguageContribution,
-  TreeSitterLanguagePluginOptions,
+import {
+  createTreeSitterLanguagePlugin,
+  type TreeSitterLanguageContribution,
+  type TreeSitterLanguagePluginOptions,
 } from '@singapore-editor/tree-sitter'
+import type { EditorPlugin } from '@singapore-editor/dom'
 
 export function createLanguagePlugin(
   root: TreeSitterLanguageContribution,

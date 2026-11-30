@@ -5,7 +5,7 @@ import {
   insertIntoPieceTable,
   type PieceTableSnapshot,
   type TextSnapshot,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
 import { generateFixture } from '../../../examples/stress/src/fixtures'
 import {
   FIND_MATCHES_LIMIT,

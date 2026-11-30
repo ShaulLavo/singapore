@@ -1,6 +1,6 @@
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+import { createEditorTextBuffer, EditorTokenStore } from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+
 import { describe, expect, it, vi } from 'vitest'
 import { documentSummaryPayload } from '../src/summary'
 import { createViewHarness, minimapHost, viewSnapshot } from './documentHarness'

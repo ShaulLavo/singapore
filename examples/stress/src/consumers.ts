@@ -1,10 +1,9 @@
-import { Editor } from '@singapore-editor/core/editor'
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
+import { Editor, createEditorTextBuffer, createEditorBufferSession } from './benchmarkEditor'
 import { createShikiWorkerOwner, createShikiHighlighterPlugin } from '@singapore-editor/shiki'
 import { createEditorFindPlugin } from '@singapore-editor/find'
 import { createMinimapPlugin } from '@singapore-editor/minimap'
 import { createLspConsumer } from './lspConsumer'
-import '@singapore-editor/core/style.css'
+
 import '@singapore-editor/find/style.css'
 
 type Diagnostic = { readonly name: string; readonly detail?: Readonly<Record<string, unknown>> }

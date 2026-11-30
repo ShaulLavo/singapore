@@ -1,5 +1,5 @@
 import * as treeModule from '@singapore-editor/tree-sitter'
-import { createError } from '@singapore-editor/core/logging/evlog'
+import { createError } from './src/benchmarkEditor.ts'
 
 export function createInputProductTree() {
   const ownedFactory = Reflect.get(treeModule, 'createTreeSitterWorkerOwner')

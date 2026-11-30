@@ -25,7 +25,7 @@ import {
   type PackedEditorTokens,
   treeSitterCapturesToEditorTokens,
   packEditorTokens,
-} from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core'
 
 export const queryOptions = (
   context: CancellationContext,

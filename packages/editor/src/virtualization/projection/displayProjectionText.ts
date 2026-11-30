@@ -1,7 +1,6 @@
 import {
   inlineColumnToSourceColumn,
   type InlineRow,
-  type TransformBias,
   inlineReplacementSegment,
   inlineSourceSegment,
   normalizeInlineReplacements,
@@ -9,10 +8,13 @@ import {
   type InlineRowSegment,
 } from '../../text/displayTransforms'
 import {
+  type TransformBias,
   measureTextSnapshotRange,
-  type TextSnapshot,
-} from '../../document/model/documentTextSnapshot'
-import type { TextMeasurements } from '../../text/textMeasurements'
+  type TextMeasurements,
+} from '@singapore-editor/core/internals'
+
+import type { TextSnapshot } from '@singapore-editor/core'
+
 import type {
   InlineSummary,
   InlineTextPart,

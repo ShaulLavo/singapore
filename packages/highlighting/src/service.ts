@@ -2,15 +2,17 @@ import type { DiffFile, DiffGutterSide } from '@singapore-editor/diff'
 import {
   createEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
-} from '@singapore-editor/core/editor'
-import type { EditorHighlighterProvider } from '@singapore-editor/core/extensions'
+} from '@singapore-editor/core/internals'
 import {
+  type EditorHighlighterProvider,
   effectiveEditorTheme,
   resolveEditorThemeColor,
   type EditorTheme,
   type VscodeThemeRegistration,
-} from '@singapore-editor/core/rendering'
-import { createSnippetDocument, type EditorToken } from '@singapore-editor/core/syntax'
+  createSnippetDocument,
+  type EditorToken,
+} from '@singapore-editor/core'
+
 import {
   createTreeSitterHighlighterProvider,
   createTreeSitterSyntaxProvider,

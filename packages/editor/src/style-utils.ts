@@ -1,4 +1,4 @@
-import type { EditorTokenStyle } from './tokens'
+import type { EditorTokenStyle } from '@singapore-editor/core/internals'
 
 /**
  * Every field that makes a style its own style.

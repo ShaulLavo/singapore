@@ -4,8 +4,8 @@ import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { build } from 'vite'
-import { loadCorePackage } from './core-package.mjs'
+import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { selectBenchmarkRuntime } from './input-runtime.mjs'
 import { fail } from './errors.mjs'
 
 // E036 candidate 5: CPU the whole browser spends while a focused editor sits idle with its caret
@@ -17,7 +17,8 @@ const { values } = parseArgs({
     seconds: { type: 'string', default: '20' },
     rounds: { type: 'string', default: '3' },
     headed: { type: 'boolean', default: false },
-    'core-directory': { type: 'string', default: resolve(root, '../../packages/editor') },
+    'core-directory': { type: 'string' },
+    'packages-directory': { type: 'string' },
   },
 })
 if (!values.output) fail('--output is required')
@@ -27,19 +28,21 @@ const variants = ['css', 'interval', 'none']
 const ticksPerSecond = Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }))
 
 // NOT-PORTABLE: Scratch creation requires /work/tmp.
+const { runtime, instrumentReceipt } = await selectBenchmarkRuntime({
+  coreDirectory: values['core-directory'],
+  packagesDirectory: values['packages-directory'],
+})
 await mkdir('/work/tmp', { recursive: true })
 const directory = await mkdtemp('/work/tmp/editor-e036-blink-')
-const core = await loadCorePackage(values['core-directory'])
 let server
 const result = { seconds, rounds, headed: values.headed, samples: [] }
 try {
-  await build({
+  result.runtimeGraph = await buildBenchmarkRuntime({
     root,
-    configFile: false,
-    logLevel: 'error',
-    resolve: { alias: core.aliases },
-    worker: { format: 'es' },
-    build: { outDir: directory, rolldownOptions: { input: resolve(root, 'geometry.html') } },
+    outDir: directory,
+    runtime,
+    receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
+    entry: 'geometry.html',
   })
   server = await chromium.launchServer({
     headless: !values.headed,

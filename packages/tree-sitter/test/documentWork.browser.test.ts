@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core/document'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import {
   acquireEditorDocumentAnalysis,
   defineDocumentOperation,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
 import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/src/typescript'
 import { resolveTreeSitterLanguageContribution } from '../src/treeSitter/registry'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'

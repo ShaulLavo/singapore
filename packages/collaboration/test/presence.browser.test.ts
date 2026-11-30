@@ -1,13 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { page, commands } from 'vitest/browser'
-import { Editor } from '@singapore-editor/core/editor'
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
-import { Presence, type PresenceChannel } from '../src/presence'
+import { Editor, type EditorPlugin } from '@singapore-editor/dom'
+
+import { Presence, type PresenceChannel } from '@singapore-editor/collaboration'
 import { Session } from '../src/session'
 import { BrowserEngine, browserGenesis } from './browser-engine'
-import { createPresencePlugin } from '../src/presence-plugin'
+import { createPresencePlugin } from '@singapore-editor/collaboration/editor'
 import { presenceNetwork, ReferenceResolver, remoteState } from './presence-fixtures'
-import '@singapore-editor/core/style.css'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {

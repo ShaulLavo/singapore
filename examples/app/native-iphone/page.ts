@@ -1,7 +1,6 @@
 import { cleanupStorage, startPage } from 'waffle/testing/page-runner/page'
 import { caseIds } from './contract'
 import { installWorkload } from './workload'
-import '@singapore-editor/core/style.css'
 
 declare global {
   interface Window {

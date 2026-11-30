@@ -6,7 +6,7 @@ import type {
   RawHotkey,
   RawModifiers,
 } from '@shaulavo/hotkeys'
-import type { EditorAnyCommandId } from '../editor/commandCatalog'
+import type { EditorAnyCommandId } from '@singapore-editor/core'
 
 export type EditorKeymapPack = Readonly<Record<Platform, readonly Binding[]>>
 export type EditorKeymapOptions = {

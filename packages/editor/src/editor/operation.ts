@@ -1,18 +1,20 @@
 import {
   withDocumentSessionChangeTimings,
-  type DocumentSessionChange,
-  type EditorBufferSession,
-} from '../document/model/documentSession'
-import { afterPendingBufferChanges } from '../document/pieceTableTextBuffer'
+  afterPendingBufferChanges,
+  editorPerformanceDiagnosticsEnabled,
+  recordEditorPerformanceDiagnostic,
+} from '@singapore-editor/core/internals'
+import type {
+  DocumentSessionChange,
+  EditorBufferSession,
+  TextSnapshot,
+} from '@singapore-editor/core'
+
 import type { EditorViewContributionUpdateKind } from '../plugins'
-import type { TextSnapshot } from '../document/model/documentTextSnapshot'
+
 import { viewContributionKindForChange, type SessionChangeOptions } from './editorUtils'
 import { appendTiming } from './timing'
 import type { EditorChangeHandler, EditorState } from './types'
-import {
-  editorPerformanceDiagnosticsEnabled,
-  recordEditorPerformanceDiagnostic,
-} from '../runtime/performanceDiagnostics'
 
 type EditorOperationChange = {
   readonly change: DocumentSessionChange

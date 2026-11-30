@@ -1,13 +1,24 @@
 import { isTextareaElement } from '../../dom'
 import { registerSelectionCopySource, selectionLeavesElement } from '../editing/selectionCopy'
-import { nextWorkSchedulerScopeId, type EditorWorkScheduler } from '../../runtime/workScheduler'
-import type { DocumentSession, DocumentSessionChange } from '../../document/model/documentSession'
+import {
+  resolveSelection,
+  type DocumentSession,
+  type DocumentSessionChange,
+  type EditorWorkScheduler,
+  type SelectionAffinity,
+  type SelectionSet,
+} from '@singapore-editor/core'
+import {
+  nextWorkSchedulerScopeId,
+  nowMs,
+  measureEditorPerformance,
+  traceEditorInput,
+} from '@singapore-editor/core/internals'
 import {
   type PieceTableAnchor,
   type PieceTableSnapshot,
   readPieceTableTextRange,
 } from '@singapore-editor/textbuffer'
-import { resolveSelection, type SelectionAffinity, type SelectionSet } from '../../text/selections'
 import { clamp } from '../../style-utils'
 import { childContainingNode, childNodeIndex, elementBoundaryToTextOffset } from './domBoundary'
 import {
@@ -28,9 +39,7 @@ import type {
   EditorCharacterBoundsUpdateEvent,
   EditorTextUpdateEvent,
 } from '../../virtualization/editContext'
-import { nowMs } from '../../runtime/clock'
 import { appendTiming, eventStartMs, mergeChangeTimings } from '../timing'
-import { measureEditorPerformance, traceEditorInput } from '../../runtime/performanceDiagnostics'
 import {
   createEditorInputState,
   selectionBeforeEditSource,

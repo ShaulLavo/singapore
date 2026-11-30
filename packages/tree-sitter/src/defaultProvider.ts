@@ -1,4 +1,5 @@
-import type { EditorDisposable, EditorPluginContext } from '@singapore-editor/core/extensions'
+import type { EditorDisposable } from '@singapore-editor/core'
+import type { EditorPluginContext } from '@singapore-editor/dom'
 import type {
   TreeSitterLanguageAssets,
   TreeSitterLanguageContribution,

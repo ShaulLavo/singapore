@@ -1,5 +1,4 @@
-import type { TextLineRange, TextReadSnapshot } from '../../document/model/documentTextSnapshot'
-import { TextBlockReader } from '../../text/textWindows'
+import { type TextLineRange, type TextReadSnapshot, TextBlockReader } from '@singapore-editor/core'
 
 /**
  * The indentation width a document is already written in, read off its own text.

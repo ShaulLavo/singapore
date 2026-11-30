@@ -2,10 +2,19 @@ import {
   isEditorCommandId,
   type EditorAnyCommandId,
   type EditorContributedCommandDeclaration,
-} from './editor/commandCatalog'
+  type EditorDisposable,
+  type EditorTheme,
+  type EditorTokenStore,
+  type TextReadSnapshot,
+  type TextEdit,
+  type DocumentSessionApplyEditsOptions,
+  type DocumentSessionReconcileOptions,
+  type DocumentEditAuthor,
+  type EditorTextTransaction,
+} from '@singapore-editor/core'
 import type { Editor } from './editor/Editor'
-import { EditorDisposableStore } from './runtime/disposables'
-import { createError } from './logging/errors'
+import { EditorDisposableStore, createError } from '@singapore-editor/core/internals'
+
 import type {
   EditorCommandHandler,
   EditorCursorStyle,
@@ -22,17 +31,7 @@ import type {
   EditorViewSnapshot,
   EditorVisibleRowSnapshot,
 } from './plugins'
-import type { EditorDisposable } from './runtime/disposables'
-import type { EditorTheme } from './theme'
-import type { EditorTokenStore } from './syntax/tokenStore'
-import type { TextReadSnapshot } from './document/model/documentTextSnapshot'
-import type { TextEdit } from './tokens'
-import type {
-  DocumentSessionApplyEditsOptions,
-  DocumentSessionReconcileOptions,
-  DocumentEditAuthor,
-  EditorTextTransaction,
-} from './document/model/documentSession'
+
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 
 /**

@@ -6,13 +6,14 @@ import {
   overlayColorStyle,
   validateHighlightOverlay,
 } from './highlightOverlay'
-import { EditorTokenStore, toEditorTokenStore, type EditorTokenInput } from '../syntax/tokenStore'
-import type { EditorTokenStyle } from '../tokens'
+import { EditorTokenStore, toEditorTokenStore, type EditorTokenInput } from '@singapore-editor/core'
 import {
+  type EditorTokenStyle,
   editorPerformanceDiagnosticsEnabled,
   recordEditorPerformanceDiagnostic,
-} from '../runtime/performanceDiagnostics'
-import { tokenProjectionLiveRangeStatus } from '../syntax/tokenProjection'
+  tokenProjectionLiveRangeStatus,
+} from '@singapore-editor/core/internals'
+
 import { clamp } from '../style-utils'
 import { lowerBound, upperBound } from './viewport/rowHeightIndex'
 import { SHARED_TOKEN_HIGHLIGHT_PREFIX } from './sharedTokenHighlights'

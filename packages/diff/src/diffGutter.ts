@@ -1,7 +1,4 @@
-import type {
-  EditorGutterContribution,
-  EditorGutterRowContext,
-} from '@singapore-editor/core/extensions'
+import type { EditorGutterContribution, EditorGutterRowContext } from '@singapore-editor/dom'
 import {
   diffGutterIndicatorText,
   diffGutterLaneTone,

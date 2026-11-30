@@ -1,4 +1,4 @@
-import type { EditorDisposable } from '../runtime/disposables'
+import type { EditorDisposable } from '@singapore-editor/core'
 import { removeArrayItem } from './editorUtils'
 import type { EditorViewContributionFailurePhase } from './view/viewContributions'
 

@@ -1,50 +1,34 @@
 import {
-  installSyntaxRangeProjector,
+  type PortableAbortSignal,
+  type DocumentSessionChange,
+  type DocumentTextSnapshot,
+  type EditorHighlightResult,
+  type EditorHighlighterSession,
+  createEmptySyntaxResult,
+  isTerminalIncompleteSyntaxResult,
+  type BracketInfo,
+  type EditorSyntaxCapture,
+  type EditorSyntaxInjection,
+  type EditorSyntaxRange,
+  type EditorSyntaxResult,
+  type EditorSyntaxSession,
+  type EditorSyntaxLanguageId,
+  type FoldRange,
+  type EditorTheme,
+  editorThemesEqual,
+  EditorTokenStore,
+  toEditorTokenStore,
+  EditorWorkScheduler,
+} from '@singapore-editor/core'
+import {
   readRetainedHighlighterResult,
   retainedSyntaxCanWarm,
   setRetainedSyntaxDisplayDemand,
-} from '../../document/analysis/documentAnalysis'
-import { installEditorSyntaxRuntime } from './syntaxRuntime'
-import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
-import type {
-  EditorDocumentAnalysis,
-  EditorRetainedSyntaxSession,
-  EditorRetainedHighlighterSession,
-  EditorAnalysisDisplayDemand,
-} from '../../document/analysis/documentAnalysis'
-import type { DocumentSession, DocumentSessionChange } from '../../document/model/documentSession'
-import type { DocumentTextSnapshot } from '../../document/model/documentTextSnapshot'
-import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
-import type {
-  EditorInitialHighlightStatus,
-  EditorInitialPaintEvent,
-  EditorLogInput,
-  EditorPluginHost,
-} from '../../plugins'
-import type { EditorHighlightResult, EditorHighlighterSession } from '../../syntax/highlighter'
-import {
-  createEmptySyntaxResult,
-  isTerminalIncompleteSyntaxResult,
+  type EditorRetainedSyntaxSession,
+  type EditorRetainedHighlighterSession,
+  type EditorAnalysisDisplayDemand,
   syntaxResultCoversRange,
-} from '../../syntax/session'
-import type {
-  BracketInfo,
-  EditorSyntaxCapture,
-  EditorSyntaxInjection,
-  EditorSyntaxRange,
-  EditorSyntaxResult,
-  EditorSyntaxSession,
-} from '../../syntax/session'
-import type { EditorSyntaxLanguageId, FoldRange } from '../../syntax/session'
-import type { EditorTheme } from '../../theme'
-import { editorThemesEqual } from '../../theme'
-import { EditorTokenStore, toEditorTokenStore } from '../../syntax/tokenStore'
-import { createTextEditBatch } from '../../document/model/textEditBatch'
-import { projectTokensThroughEdit, projectTokensThroughEdits } from '../../syntax/tokenProjection'
-import type { EditorSyntaxStatus } from '../types'
-import { LatestAsyncRequest, SingleFlightAsyncRequest } from '../latestAsyncRequest'
-import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../../runtime/workScheduler'
-import {
+  nextWorkSchedulerScopeId,
   appendCachedSyntaxRange,
   compactSyntaxRangeTokens,
   firstUncoveredSyntaxRange,
@@ -52,7 +36,6 @@ import {
   mergeSyntaxRanges,
   mergeTokensOnStrips,
   projectRangesThroughEdits,
-  projectResultThroughSteps,
   sameSyntaxRange,
   sameSyntaxRanges,
   subtractSyntaxRange,
@@ -60,7 +43,28 @@ import {
   syntaxRangeCoverage,
   syntaxRangeListsIntersect,
   syntaxRangesIntersect,
-} from './syntaxRangeProjection'
+  nowMs,
+  editorPerformanceDiagnosticsEnabled,
+  recordEditorPerformanceDiagnostic,
+  traceEditorPerformanceTask,
+} from '@singapore-editor/core/internals'
+import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
+
+import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
+import type { EditorInitialHighlightStatus, EditorLogInput, EditorPluginHost } from '../../plugins'
+
+import type { EditorSyntaxStatus } from '../types'
+import {
+  EditorSyntaxPublication,
+  type CopyTokenOwner,
+  type InitialHighlightReplacement,
+  type SettledHighlightStatus,
+  type SyntaxDocumentContext,
+  type SyntaxPublication,
+  type SyntaxPublicationOptions,
+} from './syntaxPublication'
+import { LatestAsyncRequest, SingleFlightAsyncRequest } from '../latestAsyncRequest'
+
 import {
   composeViewportScope,
   entriesNeedAuthoritativeRecordsQuery,
@@ -69,7 +73,7 @@ import {
   type CachedSyntaxRangeEntry,
 } from './syntaxRangeCache'
 import type {
-  EditorPreparedDocument,
+  EditorPreparedDocumentMatch,
   EditorPreparedDocumentPayload,
   EditorPreparedHighlighterBorrow,
   EditorPreparedStructuralConfiguration,
@@ -77,17 +81,8 @@ import type {
   EditorPreparedTagValue,
   EditorPreparedTabSizePolicy,
 } from '../preparedDocument'
-import { nowMs } from '../../runtime/clock'
-import {
-  editorPerformanceDiagnosticsEnabled,
-  recordEditorPerformanceDiagnostic,
-  traceEditorPerformanceTask,
-} from '../../runtime/performanceDiagnostics'
 
-export type EditorSyntaxDocumentStartOptions = {
-  readonly analysis?: EditorDocumentAnalysis | null
-  readonly structuralConfigurationTag?: readonly EditorPreparedTagValue[]
-  readonly highlighterConfigurationTag?: readonly EditorPreparedTagValue[]
+export type EditorSyntaxDocumentStartOptions = SyntaxDocumentContext & {
   readonly documentId: string
   readonly languageId: EditorSyntaxLanguageId | null
   readonly snapshot: PieceTableSnapshot
@@ -102,25 +97,24 @@ export type EditorPreparedDocumentBorrowOptions = {
   readonly structuralConfigurationTag: readonly EditorPreparedTagValue[]
 }
 
-export type EditorSyntaxControllerOptions = {
-  readonly pluginHost: EditorPluginHost
+type PreparedSyntax = Pick<EditorPreparedDocumentPayload, 'structural' | 'highlighter'>
+
+export type EditorSyntaxControllerOptions = SyntaxPublicationOptions & {
+  readonly pluginHost: Pick<
+    EditorPluginHost,
+    'getHighlighterProvider' | 'getSyntaxProvider' | 'hasSyntaxProviders' | 'loadHighlighterTheme'
+  >
   readonly workScheduler?: EditorWorkScheduler
-  getDocumentVersion(): number
-  getDocumentId(): string | null
+  readonly publication?: SyntaxPublication
   getFilename?(): string | undefined
-  getTextVersion(): number
   getCurrentSessionDocumentId(): string
   getLanguageId(): EditorSyntaxLanguageId | null
-  getSession(): DocumentSession | null
   getVisibleSyntaxRange(): EditorSyntaxRange | null
   /** Just the rows on screen, without the text kept ready around them for scrolling. */
   getMountedSyntaxRange?(): EditorSyntaxRange | null
-  adoptTokens(tokens: EditorTokenStore): void
   clearSyntaxFolds(): void
   setSyntaxFolds(folds: readonly FoldRange[]): void
   notifyChange(change: DocumentSessionChange | null): void
-  notifyViewUpdate(): void
-  onInitialPaint?(event: EditorInitialPaintEvent): void
   setSyntaxCaptures?(
     captures: readonly EditorSyntaxCapture[],
     records?: EditorSyntaxResult['records'],
@@ -136,35 +130,11 @@ export type EditorSyntaxControllerOptions = {
 
 export type EditorSyntaxControllerFactory = (
   options: EditorSyntaxControllerOptions,
-) => EditorSyntaxController
+) => Pick<EditorSyntaxController, keyof EditorSyntaxController>
 
-/**
- * What the editor's plain pipeline (`syntaxPipeline.ts`) hands over when this controller takes the
- * document from it.
- */
-export type EditorPlainSyntaxState = {
-  readonly analysis: EditorDocumentAnalysis | null
-  readonly structuralConfigurationTag: readonly EditorPreparedTagValue[]
-  readonly highlighterConfigurationTag: readonly EditorPreparedTagValue[]
-  readonly disposed: boolean
-  readonly initialHighlightState: EditorInitialHighlightStatus
-  readonly initialPaintDocumentVersion: number
-  readonly initialTextPainted: boolean
-  readonly initialTextPaintEmitted: boolean
-  readonly initialHighlightPaintEmitted: boolean
-  readonly configurationGeneration: number
-  readonly pendingReplacement: PendingInitialHighlightReplacement | null
-  readonly includesCaptures: boolean
-  readonly contentVersion: number
-  readonly tokens: EditorTokenStore
-  readonly acceptedCopyTokens: EditorTokenStore
-  readonly acceptedTokensDocumentVersion: number
-  readonly acceptedTokensTextVersion: number
-  readonly copyOwner: 'none' | 'external'
-  readonly externalBaseTokens: {
-    readonly store: EditorTokenStore
-    readonly snapshot: DocumentTextSnapshot
-  } | null
+export type SyntaxControllerInstaller = {
+  isInstalled(): boolean
+  install(create: EditorSyntaxControllerFactory, isActive: () => boolean): boolean
 }
 
 export type EditorSyntaxRefreshOptions = {
@@ -294,20 +264,6 @@ type PendingSyntaxWarm = {
   readonly seedRange: EditorSyntaxRange
 }
 
-type InitialHighlightReplacement = 'all' | 'syntax' | 'theme'
-
-type PendingInitialHighlightReplacement = {
-  readonly generation: number
-  readonly kind: InitialHighlightReplacement
-}
-
-type SettledHighlightStatus = Exclude<EditorInitialHighlightStatus, 'idle' | 'loading'>
-
-type PendingInitialHighlightThemeTerminal = {
-  readonly configurationGeneration: number
-  readonly status: SettledHighlightStatus
-}
-
 // Cap consecutive recoveries from external retained-layer AbortErrors (e.g. logical-only
 // synchronize) per (contentVersion, parseGeneration) so a permanently aborting runtime cannot spin.
 const MAX_EXTERNAL_ABORT_RECOVERIES = 4
@@ -329,11 +285,9 @@ const syntaxWorkTags = (
 })
 
 export class EditorSyntaxController {
-  private analysis: EditorDocumentAnalysis | null = null
+  readonly #publication: SyntaxPublication
   private retainedSyntax: EditorRetainedSyntaxSession | null = null
   #retainedHighlighter: EditorRetainedHighlighterSession | null = null
-  private structuralConfigurationTag: readonly EditorPreparedTagValue[] = []
-  private highlighterConfigurationTag: readonly EditorPreparedTagValue[] = []
   private disposed = false
   #parseState: DocumentParseState = { kind: 'plain' }
   #parseGeneration = 0
@@ -342,16 +296,7 @@ export class EditorSyntaxController {
   #acceptedParseId: number | null = null
   #publishedScope: PublishedViewportScope | null = null
   #applyingRenderData = false
-  #initialHighlightState: EditorInitialHighlightStatus = 'idle'
-  #initialPaintDocumentVersion = 0
-  #initialTextPainted = false
-  #initialTextPaintEmitted = false
-  #initialHighlightPaintEmitted = false
-  #initialHighlightConfigurationGeneration = 0
-  private pendingInitialHighlightReplacement: PendingInitialHighlightReplacement | null = null
-  #pendingInitialHighlightThemeTerminal: PendingInitialHighlightThemeTerminal | null = null
   #highlighterThemePending = false
-  #lastInitialHighlightTerminalStatus: SettledHighlightStatus | null = 'plain'
   #externalAbortRecoveryCount = 0
   #externalAbortRecoveryStateKey: string | null = null
   #structuralPublishToken = 0
@@ -394,19 +339,13 @@ export class EditorSyntaxController {
   readonly #warmRangeRequests: LatestAsyncRequest<EditorSyntaxLoadResult>
   readonly #highlightRequests: SingleFlightAsyncRequest<EditorHighlightResult>
   readonly #highlighterThemeRequests: LatestAsyncRequest<EditorTheme | null | undefined>
-  #currentTokens = EditorTokenStore.empty()
   #rangeTokenOwner: {
-    readonly store: EditorTokenStore
-    readonly snapshot: DocumentTextSnapshot
-  } | null = null
-  #externalBaseTokens: {
     readonly store: EditorTokenStore
     readonly snapshot: DocumentTextSnapshot
   } | null = null
   #pendingUnownedStrips: readonly EditorSyntaxRange[] = []
   #projectedRangeTokens: EditorTokenStore | null = null
   #awaitingProjectedEditTokens = false
-  #copyOwner: 'none' | 'range' | 'external' = 'none'
   #rangeCopyTokens = EditorTokenStore.empty()
   private rangeCopyOwner: {
     readonly store: EditorTokenStore
@@ -428,12 +367,8 @@ export class EditorSyntaxController {
     readonly cache: readonly CachedSyntaxRangeEntry[]
     readonly store: EditorTokenStore
   } | null = null
-  #acceptedCopyTokens = EditorTokenStore.empty()
-  #acceptedTokensDocumentVersion = -1
-  #acceptedTokensTextVersion = -1
   #currentBrackets: readonly BracketInfo[] = []
   #currentInjections: readonly EditorSyntaxInjection[] = []
-  #syntaxContentVersion = 0
   #visibleRangeSequence = 0
   #pendingVisibleRange: {
     readonly documentVersion: number
@@ -447,7 +382,7 @@ export class EditorSyntaxController {
   #warmGeneration = 0
 
   constructor(private readonly options: EditorSyntaxControllerOptions) {
-    installSyntaxRangeProjector(projectResultThroughSteps)
+    this.#publication = options.publication ?? new EditorSyntaxPublication(options)
     const scheduler = options.workScheduler ?? new EditorWorkScheduler()
     const keyPrefix = options.workScheduler
       ? `syntax.${nextWorkSchedulerScopeId(options.workScheduler)}:`
@@ -486,32 +421,6 @@ export class EditorSyntaxController {
     })
   }
 
-  /**
-   * Takes the document over from the plain pipeline the editor ran before its first provider was
-   * installed, as though this controller had been running it with no provider all along.
-   */
-  adoptPlainState(state: EditorPlainSyntaxState): void {
-    this.analysis = state.analysis
-    this.structuralConfigurationTag = state.structuralConfigurationTag
-    this.highlighterConfigurationTag = state.highlighterConfigurationTag
-    this.disposed = state.disposed
-    this.#initialHighlightState = state.initialHighlightState
-    this.#initialPaintDocumentVersion = state.initialPaintDocumentVersion
-    this.#initialTextPainted = state.initialTextPainted
-    this.#initialTextPaintEmitted = state.initialTextPaintEmitted
-    this.#initialHighlightPaintEmitted = state.initialHighlightPaintEmitted
-    this.#initialHighlightConfigurationGeneration = state.configurationGeneration
-    this.pendingInitialHighlightReplacement = state.pendingReplacement
-    this.#syntaxSessionIncludesCaptures = state.includesCaptures
-    this.#syntaxContentVersion = state.contentVersion
-    this.#currentTokens = state.tokens
-    this.#acceptedCopyTokens = state.acceptedCopyTokens
-    this.#acceptedTokensDocumentVersion = state.acceptedTokensDocumentVersion
-    this.#acceptedTokensTextVersion = state.acceptedTokensTextVersion
-    this.#copyOwner = state.copyOwner
-    this.#externalBaseTokens = state.externalBaseTokens
-  }
-
   setDisplayDemand(demand: EditorAnalysisDisplayDemand): void {
     if (demand.kind === 'frame') {
       this.#lastFrameDemand = {
@@ -522,7 +431,7 @@ export class EditorSyntaxController {
     } else if (demand.kind === 'unknown') {
       this.#lastFrameDemand = null
     }
-    const tokens = this.#currentTokens
+    const tokens = this.#publication.tokens
     const discarded = this.#trimRangeCache(demand)
     if (this.retainedSyntax) {
       setRetainedSyntaxDisplayDemand(
@@ -534,7 +443,7 @@ export class EditorSyntaxController {
       if (this.pendingWarm && !retainedSyntaxCanWarm(this.retainedSyntax))
         this.#cancelOptionalWarm()
     }
-    if (tokens !== this.#currentTokens) this.options.adoptTokens(this.#currentTokens)
+    if (tokens !== this.#publication.tokens) this.#publication.publishTokens()
   }
 
   #rangeContributors(
@@ -565,7 +474,7 @@ export class EditorSyntaxController {
     if (
       previous?.snapshot === demand.snapshot &&
       previous.cache === this.#rangeEntries &&
-      previous.store === this.#currentTokens &&
+      previous.store === this.#publication.tokens &&
       sameSyntaxRanges(previous.ranges, shown)
     )
       return null
@@ -573,7 +482,7 @@ export class EditorSyntaxController {
     const oldCache = this.#rangeEntries
     const rangeOwned =
       !this.#highlighterSession &&
-      this.#rangeTokenOwner?.store === this.#currentTokens &&
+      this.#rangeTokenOwner?.store === this.#publication.tokens &&
       this.#rangeTokenOwner.snapshot === demand.snapshot
     const retained = new Set<CachedSyntaxRangeEntry>()
 
@@ -652,22 +561,21 @@ export class EditorSyntaxController {
     if (removed) {
       if (rangeOwned) {
         const tokenRanges = this.#tokenCoverage(nextCache)
-        const tokens = compactSyntaxRangeTokens(this.#currentTokens, tokenRanges)
-        this.#currentTokens = tokens
+        const tokens = compactSyntaxRangeTokens(this.#publication.tokens, tokenRanges)
+        this.#publication.stageTokens(tokens)
         this.#rangeTokenOwner = { store: tokens, snapshot: demand.snapshot }
       } else if (!this.#highlighterSession) {
         const removedEntries = oldCache.filter((entry) => !retained.has(entry))
         const evictedRanges = this.#tokenCoverage(removedEntries)
         if (evictedRanges.length > 0) {
-          const fallback =
-            this.#externalBaseTokens?.snapshot === demand.snapshot
-              ? this.#externalBaseTokens.store
-              : EditorTokenStore.empty()
-          this.#currentTokens = mergeTokensOnStrips(this.#currentTokens, fallback, evictedRanges)
+          const fallback = this.#publication.externalTokensFor(demand.snapshot)
+          this.#publication.stageTokens(
+            mergeTokensOnStrips(this.#publication.tokens, fallback, evictedRanges),
+          )
         }
       }
-      if (!this.#highlighterSession && this.#copyOwner === 'range') {
-        this.#compactRangeCopyStore(nextCache, this.#currentTokens, rangeOwned)
+      if (!this.#highlighterSession && this.#publication.copyOwner === 'range') {
+        this.#compactRangeCopyStore(nextCache, this.#publication.tokens, rangeOwned)
       }
     }
     if (discardedOffDemand.length > 0 && !this.retainedSyntax)
@@ -676,7 +584,7 @@ export class EditorSyntaxController {
       snapshot: demand.snapshot,
       ranges: shown,
       cache: nextCache,
-      store: this.#currentTokens,
+      store: this.#publication.tokens,
     }
     return discardedOffDemand
   }
@@ -691,9 +599,12 @@ export class EditorSyntaxController {
       return EditorTokenStore.empty()
     }
     if (rangeOwned) {
-      return compactSyntaxRangeTokens(this.#currentTokens, this.#tokenCoverage(this.#rangeEntries))
+      return compactSyntaxRangeTokens(
+        this.#publication.tokens,
+        this.#tokenCoverage(this.#rangeEntries),
+      )
     }
-    return mergeTokensOnStrips(this.#currentTokens, fallback, gaps)
+    return mergeTokensOnStrips(this.#publication.tokens, fallback, gaps)
   }
 
   #baseTokensAfterEvictions(
@@ -702,16 +613,13 @@ export class EditorSyntaxController {
     canOwnRanges: boolean,
     snapshot: DocumentTextSnapshot | null,
   ): EditorTokenStore {
-    if (evictedPrefetches.length === 0) return this.#currentTokens
+    if (evictedPrefetches.length === 0) return this.#publication.tokens
     if (canOwnRanges) {
-      return compactSyntaxRangeTokens(this.#currentTokens, this.#tokenCoverage(keptEntries))
+      return compactSyntaxRangeTokens(this.#publication.tokens, this.#tokenCoverage(keptEntries))
     }
-    const fallbackBase =
-      this.#externalBaseTokens?.snapshot === snapshot
-        ? this.#externalBaseTokens.store
-        : EditorTokenStore.empty()
+    const fallbackBase = this.#publication.externalTokensFor(snapshot)
     return mergeTokensOnStrips(
-      this.#currentTokens,
+      this.#publication.tokens,
       fallbackBase,
       this.#tokenCoverage(evictedPrefetches),
     )
@@ -737,7 +645,7 @@ export class EditorSyntaxController {
     this.rangeCopyOwner = nextContributor
       ? { store: nextCopyTokens, contributor: nextContributor }
       : null
-    this.#updateAcceptedCopyTokens(nextCopyTokens)
+    this.#publication.replaceAcceptedCopyTokens(nextCopyTokens)
   }
 
   #primaryCopyContributor(
@@ -769,7 +677,7 @@ export class EditorSyntaxController {
   #stopOptionalWarm(snapshot: DocumentTextSnapshot): void {
     this.stoppedWarm = {
       snapshot,
-      configurationGeneration: this.#initialHighlightConfigurationGeneration,
+      configurationGeneration: this.#publication.configurationGeneration,
     }
     this.#cancelOptionalWarm()
   }
@@ -835,7 +743,7 @@ export class EditorSyntaxController {
       structuralStatus: this.#structuralBaseStatus(),
       structuralSession: this.syntaxSession !== null,
       structuralSuppression: this.fallbackFoldReason === null,
-      configurationGeneration: this.#initialHighlightConfigurationGeneration,
+      configurationGeneration: this.#publication.configurationGeneration,
     }
   }
 
@@ -862,13 +770,13 @@ export class EditorSyntaxController {
   get renderDataReady(): boolean {
     return (
       !this.#applyingRenderData &&
-      this.#initialHighlightState !== 'loading' &&
+      this.#publication.initialHighlightStatus !== 'loading' &&
       this.status !== 'loading'
     )
   }
 
   get initialHighlightStatus(): EditorInitialHighlightStatus {
-    return this.#initialHighlightState
+    return this.#publication.initialHighlightStatus
   }
 
   /**
@@ -876,20 +784,15 @@ export class EditorSyntaxController {
    * colors are on screen for an edit to leave stale.
    */
   get awaitingFirstHighlight(): boolean {
-    return this.#lastInitialHighlightTerminalStatus === null
+    return this.#publication.lastTerminalStatus === null
   }
 
   get copyTokens(): EditorTokenStore {
-    if (
-      this.#acceptedTokensDocumentVersion !== this.options.getDocumentVersion() ||
-      this.#acceptedTokensTextVersion !== this.options.getTextVersion()
-    )
-      return EditorTokenStore.empty()
-    return this.#acceptedCopyTokens
+    return this.#publication.copyTokens
   }
 
   get tokens(): EditorTokenStore {
-    return this.#currentTokens
+    return this.#publication.tokens
   }
 
   /**
@@ -924,7 +827,7 @@ export class EditorSyntaxController {
     tokens: EditorTokenStore,
     current: boolean,
     copyTokens: EditorTokenStore,
-    owner: 'none' | 'range' | 'external',
+    owner: CopyTokenOwner,
   ): void {
     if (this.#rangeTokenOwner?.store !== tokens) this.#rangeTokenOwner = null
     if (current) {
@@ -933,37 +836,20 @@ export class EditorSyntaxController {
     } else if (this.#awaitingProjectedEditTokens) {
       this.#awaitingProjectedEditTokens = false
       this.#projectedRangeTokens = tokens
-    } else if (tokens !== this.#currentTokens) {
+    } else if (tokens !== this.#publication.tokens) {
       this.#projectedRangeTokens = null
     }
     if (!current || owner !== 'range' || this.rangeCopyOwner?.store !== copyTokens) {
       this.rangeCopyOwner = null
     }
-    if (!current && tokens !== this.#currentTokens) {
-      this.#acceptedCopyTokens = EditorTokenStore.empty()
-      if (this.#copyOwner === 'range') this.#copyOwner = 'none'
-    }
-    const previousTokens = this.#currentTokens
-    this.#currentTokens = tokens
-    if (current) {
-      this.#copyOwner = owner
-      this.#pendingUnownedStrips = []
-      if (owner === 'external') {
-        const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
-        this.#externalBaseTokens = snapshot ? { store: tokens, snapshot } : null
-      } else {
-        this.#externalBaseTokens = null
-      }
-      if (owner !== 'range') this.rangeCopyOwner = null
-      this.#acceptedCopyTokens = copyTokens
-      this.#acceptedTokensDocumentVersion = this.options.getDocumentVersion()
-      this.#acceptedTokensTextVersion = this.options.getTextVersion()
-    }
+    const previousTokens = this.#publication.tokens
+    this.#publication.setTokens(tokens, current, copyTokens, owner)
+    if (current) this.#pendingUnownedStrips = []
     if (this.#preparedInitialTokensInstalled) {
       this.#preparedInitialTokensInstalled = false
       if (tokens === previousTokens) return
     }
-    this.options.adoptTokens(tokens)
+    this.#publication.publishTokens()
   }
 
   setExternalTokens(tokens: EditorTokenStore): void {
@@ -974,11 +860,11 @@ export class EditorSyntaxController {
     this.#commitInitialHighlightStatus(
       'painted',
       () => this.setTokens(tokens),
-      this.#initialHighlightConfigurationGeneration,
+      this.#publication.configurationGeneration,
     )
   }
 
-  stagePreparedReadyTokens(prepared: EditorPreparedDocumentPayload | null): EditorTokenStore {
+  stagePreparedReadyTokens(prepared: PreparedSyntax | null): EditorTokenStore {
     const highlighterResult = prepared?.highlighter?.readyResult
     const canRange = Boolean(this.syntaxSession?.queryRange && this.#canProviderQuerySyntaxRange())
     const readyStructural = prepared?.structural?.readyResult
@@ -989,7 +875,7 @@ export class EditorSyntaxController {
     const structuralTokens = prepared?.highlighter ? undefined : structuralResult?.tokens
     const tokens = highlighterResult?.tokens ?? toEditorTokenStore(structuralTokens ?? [])
 
-    this.#currentTokens = tokens
+    this.#publication.stageTokens(tokens)
     const structural = prepared?.structural
     const read = canRange ? structural?.session.read(structural.range) : undefined
     this.#rangeTokenOwner =
@@ -1004,11 +890,10 @@ export class EditorSyntaxController {
     return tokens
   }
 
-  borrowPreparedDocument(
+  preparedDocumentMatch(
     document: EditorSyntaxDocumentStartOptions,
-    preparedDocument: EditorPreparedDocument,
     tags: EditorPreparedDocumentBorrowOptions,
-  ): EditorPreparedDocumentPayload | null {
+  ): EditorPreparedDocumentMatch {
     const highlighter = this.options.pluginHost.getHighlighterProvider()
     const structuralProvider = this.options.pluginHost.getSyntaxProvider()
     const structuralConfiguration = this.#preparedStructuralConfiguration(
@@ -1016,7 +901,7 @@ export class EditorSyntaxController {
       structuralProvider !== null,
       highlighter !== null,
     )
-    return preparedDocument.borrow({
+    return {
       configuredTabSize: tags.configuredTabSize,
       tabSizePolicy: tags.tabSizePolicy,
       documentId: document.documentId,
@@ -1030,30 +915,25 @@ export class EditorSyntaxController {
       structuralConfiguration,
       structuralConfigurationTag: tags.structuralConfigurationTag,
       highlighterConfigurationTag: tags.highlighterConfigurationTag,
-    })
+    }
   }
 
   startDocument(
     document: EditorSyntaxDocumentStartOptions,
-    prepared: EditorPreparedDocumentPayload | null = null,
+    prepared: PreparedSyntax | null = null,
   ): void {
     if (this.disposed) return
 
     this.#advanceInitialHighlightConfigurationGeneration()
     this.#disposeSyntaxSession()
     this.#disposeHighlighterSession()
-    this.#externalBaseTokens = null
     this.#pendingUnownedStrips = []
     this.#clearSyntaxRangeCache()
-    this.#copyOwner = 'none'
-    this.#resetSyntaxContentVersion()
     this.#parseGeneration += 1
     this.#lastFrameDemand = null
     this.#currentBrackets = []
     this.#currentInjections = []
-    this.analysis = document.analysis ?? null
-    this.structuralConfigurationTag = document.structuralConfigurationTag ?? []
-    this.highlighterConfigurationTag = document.highlighterConfigurationTag ?? []
+    this.#publication.resetDocument(document)
     this.#failedHighlightRefreshes = 0
     this.#highlighterSession =
       prepared?.highlighter?.session ?? this.#createHighlighterSession(document.languageId)
@@ -1065,10 +945,10 @@ export class EditorSyntaxController {
     this.retainedSyntax?.setDisplayDemand({ kind: 'unknown' })
     this.#preparedSyntaxDisposer = prepared?.structural?.dispose ?? null
     this.#preparedStructuralContentVersion = prepared?.structural
-      ? this.#syntaxContentVersion
+      ? this.#publication.contentVersion
       : null
     this.#preparedHighlighterContentVersion = prepared?.highlighter
-      ? this.#syntaxContentVersion
+      ? this.#publication.contentVersion
       : null
     if (prepared?.structural) {
       this.#syntaxSessionIncludesCaptures = prepared.structural.configuration.includeCaptures
@@ -1076,22 +956,16 @@ export class EditorSyntaxController {
     this.#parseState = this.syntaxSession
       ? {
           kind: 'loading',
-          contentVersion: this.#syntaxContentVersion,
+          contentVersion: this.#publication.contentVersion,
           parseGeneration: this.#parseGeneration,
         }
       : { kind: 'plain' }
-    this.#initialPaintDocumentVersion = this.options.getDocumentVersion()
-    this.#initialTextPainted = false
-    this.#initialTextPaintEmitted = false
-    this.#initialHighlightPaintEmitted = false
-    this.pendingInitialHighlightReplacement = null
     this.#preparedInitialTokensInstalled = false
-    this.#initialHighlightState =
+    this.#publication.resetPaint(
       this.#highlighterSession || this.syntaxSession || this.#highlighterThemePending
         ? 'loading'
-        : 'plain'
-    this.#lastInitialHighlightTerminalStatus =
-      this.#initialHighlightState === 'plain' ? 'plain' : null
+        : 'plain',
+    )
     this.#externalAbortRecoveryCount = 0
     this.#externalAbortRecoveryStateKey = null
     if (this.#retainedHighlighter) {
@@ -1104,7 +978,7 @@ export class EditorSyntaxController {
   }
 
   adoptPreparedReadyResults(
-    prepared: EditorPreparedDocumentPayload | null,
+    prepared: PreparedSyntax | null,
     prefetchRange?: EditorSyntaxRange | null,
   ): void {
     if (!prepared) return
@@ -1211,14 +1085,7 @@ export class EditorSyntaxController {
   }
 
   notifyBaseTextPainted(): void {
-    if (this.#initialPaintDocumentVersion !== this.options.getDocumentVersion()) return
-
-    this.#initialTextPainted = true
-    if (!this.#initialTextPaintEmitted) {
-      this.#initialTextPaintEmitted = true
-      this.options.onInitialPaint?.({ ...this.#initialPaintEventBase(), phase: 'text' })
-    }
-    this.#emitInitialHighlightPaintIfReady()
+    this.#publication.notifyBaseTextPainted()
   }
 
   clearDocument(): void {
@@ -1228,25 +1095,16 @@ export class EditorSyntaxController {
     this.#externalAbortRecoveryStateKey = null
     this.#parseState = { kind: 'plain' }
     this.#lastFrameDemand = null
-    this.#initialHighlightState = 'idle'
+    this.#publication.resetPaint('idle')
     this.#failedHighlightRefreshes = 0
-    this.#initialPaintDocumentVersion = this.options.getDocumentVersion()
-    this.#initialTextPainted = false
-    this.#initialTextPaintEmitted = false
-    this.#initialHighlightPaintEmitted = false
-    this.pendingInitialHighlightReplacement = null
     this.#preparedInitialTokensInstalled = false
-    this.#lastInitialHighlightTerminalStatus = 'plain'
     this.#currentBrackets = []
     this.#currentInjections = []
-    this.#externalBaseTokens = null
     this.#pendingUnownedStrips = []
     this.#clearSyntaxRangeCache()
-    this.#copyOwner = 'none'
-    this.#resetSyntaxContentVersion()
+    this.#publication.resetDocument(null)
     this.#disposeSyntaxSession()
     this.#disposeHighlighterSession()
-    this.analysis = null
     this.refreshHighlighterTheme()
     this.#logSyntaxStatus('editor.syntax.document_cleared')
   }
@@ -1258,7 +1116,7 @@ export class EditorSyntaxController {
     this.#externalAbortRecoveryStateKey = null
     this.#parseState = { kind: 'plain' }
     this.#lastFrameDemand = null
-    this.analysis = null
+    if (!this.options.publication) this.#publication.dispose()
     this.#syntaxRequests.dispose()
     this.rangeRequests.dispose()
     this.#prefetchRangeRequests.dispose()
@@ -1285,6 +1143,8 @@ export class EditorSyntaxController {
 
   reloadHighlighterAndSyntax(): void {
     this.#beginInitialHighlightReplacement('all')
+    if (this.disposed) return
+
     this.#failedHighlightRefreshes = 0
     this.#reloadHighlighterSession()
     this.reloadSyntaxSession(false)
@@ -1299,6 +1159,7 @@ export class EditorSyntaxController {
     if (this.disposed) return
 
     if (resetInitialHighlight) this.#beginInitialHighlightReplacement('syntax')
+    if (this.disposed) return
 
     this.#parseGeneration += 1
     this.#externalAbortRecoveryCount = 0
@@ -1325,22 +1186,22 @@ export class EditorSyntaxController {
     this.#parseState = this.syntaxSession
       ? {
           kind: 'loading',
-          contentVersion: this.#syntaxContentVersion,
+          contentVersion: this.#publication.contentVersion,
           parseGeneration: this.#parseGeneration,
         }
       : { kind: 'plain' }
     this.options.clearSyntaxFolds()
     this.#logSyntaxStatus('editor.syntax.reloaded')
-    const configurationGeneration = this.#initialHighlightConfigurationGeneration
+    const configurationGeneration = this.#publication.configurationGeneration
     if (
       !this.syntaxSession &&
       this.#highlighterSession &&
-      this.#pendingReplacementMatches('syntax', configurationGeneration)
+      this.#publication.pendingReplacementMatches('syntax', configurationGeneration)
     ) {
-      const terminalStatus = this.#lastInitialHighlightTerminalStatus ?? 'painted'
+      const terminalStatus = this.#publication.lastTerminalStatus ?? 'painted'
       this.#commitInitialHighlightStatus(
         terminalStatus,
-        () => this.setTokens(this.#currentTokens, false),
+        () => this.setTokens(this.#publication.tokens, false),
         configurationGeneration,
       )
     }
@@ -1357,14 +1218,13 @@ export class EditorSyntaxController {
 
   completeThemeReplacement(configurationGeneration: number): boolean {
     if (!this.options.getSession()) return false
-    if (!this.#pendingReplacementMatches('theme', configurationGeneration)) return false
+    if (!this.#publication.pendingReplacementMatches('theme', configurationGeneration)) return false
 
-    const status =
-      this.#lastInitialHighlightTerminalStatus ?? this.#currentApplicableTerminalStatus()
+    const status = this.#publication.lastTerminalStatus ?? this.#currentApplicableTerminalStatus()
     if (status === null) return false
     this.#commitInitialHighlightStatus(
       status,
-      () => this.setTokens(this.#currentTokens, false),
+      () => this.setTokens(this.#publication.tokens, false),
       configurationGeneration,
     )
     return true
@@ -1464,14 +1324,14 @@ export class EditorSyntaxController {
       },
     })
     const skipPreparedStructural =
-      this.#syntaxContentVersion === this.#preparedStructuralContentVersion &&
+      this.#publication.contentVersion === this.#preparedStructuralContentVersion &&
       !retryDegradedPrepared
     if (!skipPreparedStructural) {
       this.#preparedStructuralContentVersion = null
       this.#refreshStructuralSyntax(documentVersion, change, options, explicitRetry)
     }
     if (
-      this.#syntaxContentVersion !== this.#preparedHighlighterContentVersion &&
+      this.#publication.contentVersion !== this.#preparedHighlighterContentVersion &&
       (!this.#retainedHighlighter || change === null)
     ) {
       this.#refreshHighlightTokens(documentVersion, change, options)
@@ -1483,7 +1343,7 @@ export class EditorSyntaxController {
       return
     }
     this.stoppedWarm = null
-    this.#syntaxContentVersion += 1
+    this.#publication.advanceContentVersion()
     this.#parseGeneration += 1
     this.#externalAbortRecoveryCount = 0
     this.#externalAbortRecoveryStateKey = null
@@ -1497,8 +1357,6 @@ export class EditorSyntaxController {
     this.#pendingVisibleRange = null
     this.#pendingPrefetch = null
     this.pendingWarm = null
-    this.pendingInitialHighlightReplacement = null
-    this.#pendingInitialHighlightThemeTerminal = null
     this.#publishedScope = null
     this.#unavailableRanges = []
     this.#unavailableClearsScopeRanges = []
@@ -1528,8 +1386,9 @@ export class EditorSyntaxController {
 
     const hadRangeOwnedPaint =
       !this.#highlighterSession &&
-      (this.#rangeTokenOwner?.store === this.#currentTokens ||
-        (this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#currentTokens))
+      (this.#rangeTokenOwner?.store === this.#publication.tokens ||
+        (this.#projectedRangeTokens !== null &&
+          this.#projectedRangeTokens === this.#publication.tokens))
     if (!this.#highlighterSession && !hadRangeOwnedPaint) {
       const priorStrips = mergeSyntaxRanges(
         this.#tokenCoverage(this.#rangeEntries).concat(this.#pendingUnownedStrips),
@@ -1538,49 +1397,24 @@ export class EditorSyntaxController {
         priorStrips.length > 0
           ? projectRangesThroughEdits(priorStrips, change.edits, change.textSnapshot.length)
           : []
-      if (this.#externalBaseTokens) {
-        if (change.edits.length === 1) {
-          this.#externalBaseTokens = {
-            store: projectTokensThroughEdit(
-              this.#externalBaseTokens.store,
-              change.edits[0]!,
-              this.#externalBaseTokens.snapshot,
-            ),
-            snapshot: change.textSnapshot,
-          }
-        } else if (change.edits.length > 1) {
-          this.#externalBaseTokens = {
-            store: projectTokensThroughEdits(
-              this.#externalBaseTokens.store,
-              createTextEditBatch(
-                this.#externalBaseTokens.snapshot,
-                change.textSnapshot,
-                change.edits,
-              ),
-            ),
-            snapshot: change.textSnapshot,
-          }
-        } else {
-          this.#externalBaseTokens = null
-        }
-      }
+      this.#publication.projectExternalBaseTokens(change)
     } else {
       this.#pendingUnownedStrips = []
-      this.#externalBaseTokens = null
+      this.#publication.clearExternalBaseTokens()
     }
     this.#rangeEntries = []
     this.#rangeScopeOwners = []
     this.rangeCopyOwner = null
     this.#rangeTokenOwner = null
-    this.#projectedRangeTokens = hadRangeOwnedPaint ? this.#currentTokens : null
+    this.#projectedRangeTokens = hadRangeOwnedPaint ? this.#publication.tokens : null
     this.#awaitingProjectedEditTokens = hadRangeOwnedPaint
     this.#rangeCopyTokens = EditorTokenStore.empty()
-    if (!this.#highlighterSession) this.#copyOwner = 'none'
+    if (!this.#highlighterSession) this.#publication.setCopyOwner('none')
 
     if (this.syntaxSession) {
       this.#parseState = {
         kind: 'loading',
-        contentVersion: this.#syntaxContentVersion,
+        contentVersion: this.#publication.contentVersion,
         parseGeneration: this.#parseGeneration,
       }
     }
@@ -1602,7 +1436,7 @@ export class EditorSyntaxController {
         this.#parseState.kind === 'parsed' &&
         this.#parseState.mode === 'full' &&
         this.#parseState.parseKind === 'full' &&
-        this.#parseState.contentVersion === this.#syntaxContentVersion &&
+        this.#parseState.contentVersion === this.#publication.contentVersion &&
         this.#parseState.parseGeneration === this.#parseGeneration
       ) {
         this.#parseState = {
@@ -1626,7 +1460,7 @@ export class EditorSyntaxController {
 
     const range = options.range ?? this.options.getVisibleSyntaxRange()
     if (!range) return
-    const configurationGeneration = this.#initialHighlightConfigurationGeneration
+    const configurationGeneration = this.#publication.configurationGeneration
 
     // Cache hit check (promotes copy eligibility for warmed/prefetched ranges when scrolled onto,
     // and honors terminal authoritative records failure when multi-strip coverage is unavailable).
@@ -1649,7 +1483,7 @@ export class EditorSyntaxController {
     if (
       this.rangeRequests.isActive() &&
       pending?.documentVersion === documentVersion &&
-      pending.contentVersion === this.#syntaxContentVersion &&
+      pending.contentVersion === this.#publication.contentVersion &&
       pending.parseGeneration === this.#parseGeneration
     ) {
       if (bypassCache) {
@@ -1664,7 +1498,7 @@ export class EditorSyntaxController {
     this.#visibleRangeSequence += 1
     this.#pendingVisibleRange = {
       documentVersion,
-      contentVersion: this.#syntaxContentVersion,
+      contentVersion: this.#publication.contentVersion,
       parseGeneration: this.#parseGeneration,
       range: queryRange,
       bypassCache,
@@ -1692,7 +1526,7 @@ export class EditorSyntaxController {
     if (this.#rangeCoveredByTokens(range)) return false
     if (this.rangeRequests.isActive()) {
       this.#pendingPrefetch = {
-        contentVersion: this.#syntaxContentVersion,
+        contentVersion: this.#publication.contentVersion,
         documentVersion,
         parseGeneration: this.#parseGeneration,
         options,
@@ -1725,13 +1559,13 @@ export class EditorSyntaxController {
     if (
       this.stoppedWarm &&
       this.stoppedWarm.snapshot === snapshot &&
-      this.stoppedWarm.configurationGeneration === this.#initialHighlightConfigurationGeneration
+      this.stoppedWarm.configurationGeneration === this.#publication.configurationGeneration
     )
       return
 
     const pendingWarm: PendingSyntaxWarm = {
-      configurationGeneration: this.#initialHighlightConfigurationGeneration,
-      contentVersion: this.#syntaxContentVersion,
+      configurationGeneration: this.#publication.configurationGeneration,
+      contentVersion: this.#publication.contentVersion,
       parseGeneration: this.#parseGeneration,
       delayMs: options.delayMs ?? 120,
       documentVersion,
@@ -1772,8 +1606,9 @@ export class EditorSyntaxController {
   #resetForProducedStructuralSyntax(documentVersion: number): void {
     const hadRangeOwnedPaint =
       !this.#highlighterSession &&
-      (this.#rangeTokenOwner?.store === this.#currentTokens ||
-        (this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#currentTokens))
+      (this.#rangeTokenOwner?.store === this.#publication.tokens ||
+        (this.#projectedRangeTokens !== null &&
+          this.#projectedRangeTokens === this.#publication.tokens))
     if (!this.#highlighterSession && !hadRangeOwnedPaint) {
       this.#pendingUnownedStrips = mergeSyntaxRanges(
         this.#tokenCoverage(this.#rangeEntries).concat(this.#pendingUnownedStrips),
@@ -1788,10 +1623,10 @@ export class EditorSyntaxController {
     this.#pendingPrefetch = null
     this.pendingWarm = null
     this.#clearSyntaxRangeCache()
-    if (hadRangeOwnedPaint) this.#projectedRangeTokens = this.#currentTokens
+    if (hadRangeOwnedPaint) this.#projectedRangeTokens = this.#publication.tokens
     this.#parseState = {
       kind: 'loading',
-      contentVersion: this.#syntaxContentVersion,
+      contentVersion: this.#publication.contentVersion,
       parseGeneration: this.#parseGeneration,
     }
     this.#refreshStructuralSyntax(documentVersion, null, { delayMs: 0 }, false)
@@ -1810,7 +1645,7 @@ export class EditorSyntaxController {
         result,
         this.options.getDocumentVersion(),
         nowMs(),
-        this.#initialHighlightConfigurationGeneration,
+        this.#publication.configurationGeneration,
       )
     }
     this.#unsubscribeProducedTokens = retained.onDidProduceTokens(apply)
@@ -1823,16 +1658,17 @@ export class EditorSyntaxController {
     const includeCaptures = this.options.needsSyntaxCaptures?.() ?? false
     this.#syntaxSessionIncludesCaptures = includeCaptures
     const provider = this.options.pluginHost.getSyntaxProvider()
+    const context = this.#publication.document
     this.retainedSyntax =
-      this.analysis && provider
-        ? this.analysis.borrowStructural({
+      context?.analysis && provider
+        ? context.analysis.borrowStructural({
             provider,
             languageId: document.languageId,
             filename: this.options.getFilename?.(),
             includeHighlights: !this.#highlighterSession,
             includeCaptures,
             syntaxMode: 'range',
-            configurationTag: this.structuralConfigurationTag,
+            configurationTag: context.structuralConfigurationTag ?? [],
           })
         : null
     this.retainedSyntax?.setDisplayDemand({ kind: 'unknown' })
@@ -1883,7 +1719,7 @@ export class EditorSyntaxController {
     )
   }
 
-  #observePreparedResults(prepared: EditorPreparedDocumentPayload | null): void {
+  #observePreparedResults(prepared: PreparedSyntax | null): void {
     if (!prepared) return
 
     const guard = this.#captureRequestGuard()
@@ -1923,7 +1759,7 @@ export class EditorSyntaxController {
     ) {
       return
     }
-    if (contentVersion !== this.#syntaxContentVersion) return
+    if (contentVersion !== this.#publication.contentVersion) return
 
     this.#applyHighlightResult(result, documentVersion, nowMs(), configurationGeneration)
   }
@@ -1984,7 +1820,7 @@ export class EditorSyntaxController {
     this.#parseState = this.syntaxSession
       ? {
           kind: 'loading',
-          contentVersion: this.#syntaxContentVersion,
+          contentVersion: this.#publication.contentVersion,
           parseGeneration: this.#parseGeneration,
         }
       : { kind: 'plain' }
@@ -2017,22 +1853,23 @@ export class EditorSyntaxController {
     configurationGeneration: number,
   ): boolean {
     if (documentVersion !== this.options.getDocumentVersion()) return false
-    if (configurationGeneration !== this.#initialHighlightConfigurationGeneration) return false
+    if (configurationGeneration !== this.#publication.configurationGeneration) return false
     return this.syntaxSession === session || this.#highlighterSession === session
   }
 
   #createHighlighterSession(
     languageId = this.options.getLanguageId(),
   ): EditorHighlighterSession | null {
-    const context = this.options.pluginHost.getHighlighterProvider()
+    const provider = this.options.pluginHost.getHighlighterProvider()
+    const context = this.#publication.document
     this.#retainedHighlighter =
-      this.analysis && context
-        ? this.analysis.borrowHighlighter({
-            provider: context.provider,
-            themeProviders: context.themeProviders,
+      context?.analysis && provider
+        ? context.analysis.borrowHighlighter({
+            provider: provider.provider,
+            themeProviders: provider.themeProviders,
             languageId,
             filename: this.options.getFilename?.(),
-            configurationTag: this.highlighterConfigurationTag,
+            configurationTag: context.highlighterConfigurationTag ?? [],
           })
         : null
     const session = this.#retainedHighlighter
@@ -2071,8 +1908,8 @@ export class EditorSyntaxController {
   #captureRequestGuard(documentVersion = this.options.getDocumentVersion()): RequestGuard {
     return {
       documentVersion,
-      contentVersion: this.#syntaxContentVersion,
-      configurationGeneration: this.#initialHighlightConfigurationGeneration,
+      contentVersion: this.#publication.contentVersion,
+      configurationGeneration: this.#publication.configurationGeneration,
       parseGeneration: this.#parseGeneration,
     }
   }
@@ -2082,8 +1919,8 @@ export class EditorSyntaxController {
       !this.disposed &&
       this.options.getSession() !== null &&
       guard.documentVersion === this.options.getDocumentVersion() &&
-      guard.contentVersion === this.#syntaxContentVersion &&
-      guard.configurationGeneration === this.#initialHighlightConfigurationGeneration &&
+      guard.contentVersion === this.#publication.contentVersion &&
+      guard.configurationGeneration === this.#publication.configurationGeneration &&
       guard.parseGeneration === this.#parseGeneration
     )
   }
@@ -2097,19 +1934,22 @@ export class EditorSyntaxController {
     bypassCache = false,
   ): void {
     const guard = this.#captureRequestGuard(documentVersion)
-    let requestSignal: AbortSignal | null = null
+    let requestSignal: PortableAbortSignal | null = null
     request.schedule({
       delayMs: options.delayMs ?? 50,
       tags: syntaxWorkTags(documentVersion, guard.contentVersion, kind, range),
-      run: traceEditorPerformanceTask('editor.syntax.range.request', (signal: AbortSignal) => {
-        requestSignal = signal
-        return this.loadSyntaxRangeResult(range, kind, {
-          contentVersion: guard.contentVersion,
-          parseGeneration: guard.parseGeneration,
-          signal,
-          bypassCache,
-        })
-      }),
+      run: traceEditorPerformanceTask(
+        'editor.syntax.range.request',
+        (signal: PortableAbortSignal) => {
+          requestSignal = signal
+          return this.loadSyntaxRangeResult(range, kind, {
+            contentVersion: guard.contentVersion,
+            parseGeneration: guard.parseGeneration,
+            signal,
+            bypassCache,
+          })
+        },
+      ),
       apply: traceEditorPerformanceTask('editor.syntax.range.apply', (result, startedAt) => {
         if (!this.#isRequestCurrent(guard)) return
         if (
@@ -2174,7 +2014,7 @@ export class EditorSyntaxController {
       this.#canProviderQuerySyntaxRange() ||
       this.#parseState.kind !== 'parsed' ||
       this.#parseState.mode !== 'range' ||
-      this.#parseState.contentVersion !== this.#syntaxContentVersion ||
+      this.#parseState.contentVersion !== this.#publication.contentVersion ||
       this.#parseState.parseGeneration !== this.#parseGeneration ||
       this.#syntaxRequests.isActive()
     ) {
@@ -2236,7 +2076,7 @@ export class EditorSyntaxController {
     configurationGeneration: number,
   ): boolean {
     if (!this.#rangeCoveredByComplete(range)) {
-      if (this.#rangeIntersectsTokens(range)) this.options.adoptTokens(this.#currentTokens)
+      if (this.#rangeIntersectsTokens(range)) this.#publication.publishTokens()
       return false
     }
 
@@ -2244,7 +2084,7 @@ export class EditorSyntaxController {
       configurationGeneration,
     })
     if (reconciled.kind === 'needs-authoritative-records-query') {
-      this.options.adoptTokens(this.#currentTokens)
+      this.#publication.publishTokens()
       return false
     }
     if (reconciled.kind === 'settled-degraded') {
@@ -2259,53 +2099,53 @@ export class EditorSyntaxController {
     if (!this.#highlighterSession) {
       const status: SettledHighlightStatus = reconciled.degraded ? 'degraded' : 'painted'
       const copyCurrent =
-        this.#copyOwner === 'range' &&
-        this.#acceptedTokensDocumentVersion === this.options.getDocumentVersion() &&
-        this.#acceptedTokensTextVersion === this.options.getTextVersion()
+        this.#publication.copyOwner === 'range' && this.#publication.hasCurrentCopyTokens()
       const needsStatusCommit =
-        this.#initialHighlightState !== status || this.pendingInitialHighlightReplacement !== null
+        this.#publication.initialHighlightStatus !== status ||
+        this.#publication.pendingReplacement !== null
       const needsCopyOrStatusUpdate =
-        this.#copyOwner !== 'external' && (reconciled.promoted || !copyCurrent || needsStatusCommit)
+        this.#publication.copyOwner !== 'external' &&
+        (reconciled.promoted || !copyCurrent || needsStatusCommit)
       if (needsCopyOrStatusUpdate) {
         const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
         const primary =
           reconciled.contributors[0] ?? this.#primaryCopyContributor(this.#rangeEntries)
         const nextCopyTokens =
           reconciled.promoted || !copyCurrent
-            ? this.#rebuildRangeCopyTokens(this.#rangeEntries, this.#currentTokens)
+            ? this.#rebuildRangeCopyTokens(this.#rangeEntries, this.#publication.tokens)
             : this.#rangeCopyTokens
         this.#rangeCopyTokens = nextCopyTokens
-        this.#copyOwner = 'range'
+        this.#publication.setCopyOwner('range')
         this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
-        if (snapshot && this.#rangeTokenOwner?.store === this.#currentTokens) {
-          this.#rangeTokenOwner = { store: this.#currentTokens, snapshot }
+        if (snapshot && this.#rangeTokenOwner?.store === this.#publication.tokens) {
+          this.#rangeTokenOwner = { store: this.#publication.tokens, snapshot }
         }
         if (needsStatusCommit) {
           this.#commitInitialHighlightStatus(
             status,
-            () => this.#applyTokens(this.#currentTokens, true, nextCopyTokens, 'range'),
+            () => this.#applyTokens(this.#publication.tokens, true, nextCopyTokens, 'range'),
             configurationGeneration,
           )
         } else {
-          this.#applyTokens(this.#currentTokens, true, nextCopyTokens, 'range')
+          this.#applyTokens(this.#publication.tokens, true, nextCopyTokens, 'range')
         }
         notifyUpdate = true
-      } else if (this.#copyOwner === 'external' && needsStatusCommit) {
+      } else if (this.#publication.copyOwner === 'external' && needsStatusCommit) {
         this.#commitInitialHighlightStatus(
           status,
-          () => this.options.adoptTokens(this.#currentTokens),
+          () => this.#publication.publishTokens(),
           configurationGeneration,
         )
         notifyUpdate = true
       } else {
-        this.options.adoptTokens(this.#currentTokens)
+        this.#publication.publishTokens()
       }
     } else {
-      this.options.adoptTokens(this.#currentTokens)
-      if (this.#pendingReplacementMatches('syntax', configurationGeneration)) {
+      this.#publication.publishTokens()
+      if (this.#publication.pendingReplacementMatches('syntax', configurationGeneration)) {
         this.#commitInitialHighlightStatus(
-          this.#lastInitialHighlightTerminalStatus ?? 'painted',
-          () => this.setTokens(this.#currentTokens, false),
+          this.#publication.lastTerminalStatus ?? 'painted',
+          () => this.setTokens(this.#publication.tokens, false),
           configurationGeneration,
         )
         notifyUpdate = true
@@ -2357,16 +2197,18 @@ export class EditorSyntaxController {
       defer: isEdit && delayMs === 0,
       replaceInFlight: !isEdit,
       tags: syntaxWorkTags(documentVersion, guard.contentVersion, 'full'),
-      run: traceEditorPerformanceTask('editor.syntax.structural.request', (signal: AbortSignal) =>
-        this.#loadSyntaxResult(
-          guard,
-          change,
-          forceRetry,
-          replacePending,
-          replaceFirstRows,
-          publishToken,
-          signal,
-        ),
+      run: traceEditorPerformanceTask(
+        'editor.syntax.structural.request',
+        (signal: PortableAbortSignal) =>
+          this.#loadSyntaxResult(
+            guard,
+            change,
+            forceRetry,
+            replacePending,
+            replaceFirstRows,
+            publishToken,
+            signal,
+          ),
       ),
       apply: traceEditorPerformanceTask('editor.syntax.structural.apply', (result, startedAt) => {
         if (!this.#isRequestCurrent(guard)) return
@@ -2540,8 +2382,8 @@ export class EditorSyntaxController {
     const session = this.options.getSession()
     if (!this.#highlighterSession || !session) return
 
-    if (change) this.#initialHighlightState = 'loading'
-    const configurationGeneration = this.#initialHighlightConfigurationGeneration
+    if (change) this.#publication.markHighlightLoading()
+    const configurationGeneration = this.#publication.configurationGeneration
     const delayMs = options.delayMs ?? 0
     const isEdit = change !== null
     this.#highlightRequests.schedule({
@@ -2574,7 +2416,7 @@ export class EditorSyntaxController {
     replacePending: boolean,
     replaceFirstRows: boolean,
     publishToken: number,
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
   ): Promise<EditorSyntaxLoadResult> {
     if (!this.syntaxSession) throw new Error('No syntax session')
     const base = this.retainedSyntax
@@ -2785,7 +2627,7 @@ export class EditorSyntaxController {
     parseId: number | null,
     baseResult: EditorSyntaxResult,
     publishToken: number,
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
     replaceQuery = false,
   ): Promise<void> {
     const range = this.#firstRowsRange()
@@ -2828,7 +2670,7 @@ export class EditorSyntaxController {
     base: { readonly parseId: number | null; readonly result: EditorSyntaxResult },
     promotedEntries: readonly CachedSyntaxRangeEntry[],
     guard: RequestGuard,
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
     replacePending: boolean,
     change: DocumentSessionChange | null,
   ): Promise<EditorSyntaxLoadResult> {
@@ -2894,12 +2736,12 @@ export class EditorSyntaxController {
       readonly contentVersion?: number
       readonly parseGeneration?: number
       readonly updatesDocument?: boolean
-      readonly signal?: AbortSignal
+      readonly signal?: PortableAbortSignal
       readonly bypassCache?: boolean
       readonly replaceQuery?: boolean
     } = {},
   ): Promise<EditorSyntaxLoadResult> {
-    const contentVersion = options.contentVersion ?? this.#syntaxContentVersion
+    const contentVersion = options.contentVersion ?? this.#publication.contentVersion
     const parseGeneration = options.parseGeneration ?? this.#parseGeneration
     if (!this.syntaxSession?.queryRange) {
       return Promise.resolve({
@@ -2964,7 +2806,7 @@ export class EditorSyntaxController {
   ): boolean {
     if (loadResult.skipApply) return false
     if (!this.#isRequestCurrent(guard)) return false
-    if (loadResult.contentVersion !== this.#syntaxContentVersion) return false
+    if (loadResult.contentVersion !== this.#publication.contentVersion) return false
     if (loadResult.parseGeneration !== this.#parseGeneration) return false
     if (!loadResult.updatesDocument && loadResult.range !== null && !this.#isParseIdCurrent()) {
       return false
@@ -3261,9 +3103,9 @@ export class EditorSyntaxController {
       // initialHighlightStatus to 'painted' without clobbering external/host copy ownership.
       const status: SettledHighlightStatus = result.degraded ? 'degraded' : 'painted'
       const publish =
-        this.#copyOwner === 'external'
-          ? () => this.options.adoptTokens(this.#currentTokens)
-          : () => this.#applyTokens(this.#currentTokens, true, this.#rangeCopyTokens, 'range')
+        this.#publication.copyOwner === 'external'
+          ? () => this.#publication.publishTokens()
+          : () => this.#applyTokens(this.#publication.tokens, true, this.#rangeCopyTokens, 'range')
       this.#commitInitialHighlightStatus(status, publish, guard.configurationGeneration)
     }
 
@@ -3273,11 +3115,11 @@ export class EditorSyntaxController {
       !isFirstRows &&
       !partial &&
       this.#publishedScopeCoversViewport() &&
-      this.#pendingReplacementMatches('syntax', guard.configurationGeneration)
+      this.#publication.pendingReplacementMatches('syntax', guard.configurationGeneration)
     ) {
       this.#commitInitialHighlightStatus(
-        this.#lastInitialHighlightTerminalStatus ?? 'painted',
-        () => this.setTokens(this.#currentTokens, false),
+        this.#publication.lastTerminalStatus ?? 'painted',
+        () => this.setTokens(this.#publication.tokens, false),
         guard.configurationGeneration,
       )
     }
@@ -3351,12 +3193,12 @@ export class EditorSyntaxController {
       this.#awaitingProjectedEditTokens = false
       this.rangeCopyOwner = null
       const status: SettledHighlightStatus = degraded ? 'degraded' : 'painted'
-      if (this.#copyOwner === 'external') {
+      if (this.#publication.copyOwner === 'external') {
         this.#commitInitialHighlightStatus(
           status,
           () => {
-            this.#currentTokens = tokens
-            this.options.adoptTokens(tokens)
+            this.#publication.stageTokens(tokens)
+            this.#publication.publishTokens()
           },
           guard.configurationGeneration,
         )
@@ -3367,10 +3209,12 @@ export class EditorSyntaxController {
           guard.configurationGeneration,
         )
       }
-    } else if (this.#pendingReplacementMatches('syntax', guard.configurationGeneration)) {
+    } else if (
+      this.#publication.pendingReplacementMatches('syntax', guard.configurationGeneration)
+    ) {
       this.#commitInitialHighlightStatus(
-        this.#lastInitialHighlightTerminalStatus ?? 'painted',
-        () => this.setTokens(this.#currentTokens, false),
+        this.#publication.lastTerminalStatus ?? 'painted',
+        () => this.setTokens(this.#publication.tokens, false),
         guard.configurationGeneration,
       )
     }
@@ -3386,32 +3230,34 @@ export class EditorSyntaxController {
     if (reconciled.kind === 'settled') {
       if (!this.#highlighterSession) {
         const status: SettledHighlightStatus = reconciled.degraded ? 'degraded' : 'painted'
-        if (this.#copyOwner !== 'external') {
+        if (this.#publication.copyOwner !== 'external') {
           const nextCopyTokens = this.#rebuildRangeCopyTokens(
             this.#rangeEntries,
-            this.#currentTokens,
+            this.#publication.tokens,
           )
           const primary =
             reconciled.contributors[0] ?? this.#primaryCopyContributor(this.#rangeEntries)
           this.#rangeCopyTokens = nextCopyTokens
-          this.#copyOwner = 'range'
+          this.#publication.setCopyOwner('range')
           this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
           this.#commitInitialHighlightStatus(
             status,
-            () => this.#applyTokens(this.#currentTokens, true, nextCopyTokens, 'range'),
+            () => this.#applyTokens(this.#publication.tokens, true, nextCopyTokens, 'range'),
             guard.configurationGeneration,
           )
         } else {
           this.#commitInitialHighlightStatus(
             status,
-            () => this.options.adoptTokens(this.#currentTokens),
+            () => this.#publication.publishTokens(),
             guard.configurationGeneration,
           )
         }
-      } else if (this.#pendingReplacementMatches('syntax', guard.configurationGeneration)) {
+      } else if (
+        this.#publication.pendingReplacementMatches('syntax', guard.configurationGeneration)
+      ) {
         this.#commitInitialHighlightStatus(
-          this.#lastInitialHighlightTerminalStatus ?? 'painted',
-          () => this.setTokens(this.#currentTokens, false),
+          this.#publication.lastTerminalStatus ?? 'painted',
+          () => this.setTokens(this.#publication.tokens, false),
           guard.configurationGeneration,
         )
       }
@@ -3448,10 +3294,12 @@ export class EditorSyntaxController {
         () => this.options.notifyViewUpdate(),
         guard.configurationGeneration,
       )
-    } else if (this.#pendingReplacementMatches('syntax', guard.configurationGeneration)) {
+    } else if (
+      this.#publication.pendingReplacementMatches('syntax', guard.configurationGeneration)
+    ) {
       this.#commitInitialHighlightStatus(
-        this.#lastInitialHighlightTerminalStatus ?? 'painted',
-        () => this.setTokens(this.#currentTokens, false),
+        this.#publication.lastTerminalStatus ?? 'painted',
+        () => this.setTokens(this.#publication.tokens, false),
         guard.configurationGeneration,
       )
     }
@@ -3531,12 +3379,16 @@ export class EditorSyntaxController {
         if (gaps.length > 0) {
           this.#paintAfterRangeGaps(snapshot, gaps)
         }
-        if (this.#copyOwner !== 'external' && (gaps.length > 0 || entriesChanged)) {
+        if (this.#publication.copyOwner !== 'external' && (gaps.length > 0 || entriesChanged)) {
           const currentRangeOwned =
             snapshot !== null &&
-            this.#rangeTokenOwner?.store === this.#currentTokens &&
+            this.#rangeTokenOwner?.store === this.#publication.tokens &&
             this.#rangeTokenOwner.snapshot === snapshot
-          this.#compactRangeCopyStore(this.#rangeEntries, this.#currentTokens, currentRangeOwned)
+          this.#compactRangeCopyStore(
+            this.#rangeEntries,
+            this.#publication.tokens,
+            currentRangeOwned,
+          )
         }
       }
     }
@@ -3565,24 +3417,21 @@ export class EditorSyntaxController {
     gaps: readonly EditorSyntaxRange[],
   ): void {
     const ownsProjectedPaint =
-      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#currentTokens
+      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#publication.tokens
     const rangeOwned =
       snapshot !== null &&
-      this.#rangeTokenOwner?.store === this.#currentTokens &&
+      this.#rangeTokenOwner?.store === this.#publication.tokens &&
       this.#rangeTokenOwner.snapshot === snapshot
-    const fallback =
-      snapshot !== null && this.#externalBaseTokens?.snapshot === snapshot
-        ? this.#externalBaseTokens.store
-        : EditorTokenStore.empty()
+    const fallback = this.#publication.externalTokensFor(snapshot)
     const nextTokens = this.#tokensAfterRangeGaps(ownsProjectedPaint, rangeOwned, fallback, gaps)
-    if (nextTokens === this.#currentTokens) return
-    this.#currentTokens = nextTokens
+    if (nextTokens === this.#publication.tokens) return
+    this.#publication.stageTokens(nextTokens)
     if (ownsProjectedPaint || this.#rangeTokenOwner !== null) {
       this.#rangeTokenOwner = snapshot ? { store: nextTokens, snapshot } : null
       this.#projectedRangeTokens = null
       this.#awaitingProjectedEditTokens = false
     }
-    this.options.adoptTokens(nextTokens)
+    this.#publication.publishTokens()
   }
 
   #activePendingVisibleRange(guard: RequestGuard): EditorSyntaxRange | null {
@@ -3708,12 +3557,12 @@ export class EditorSyntaxController {
         : syntaxRangesIntersect(range, visibleRange))
     const copyEligible = source === 'visible' || (source === 'prefetch' && intersectsVisible)
     const ownsProjectedPaint =
-      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#currentTokens
+      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#publication.tokens
     const canOwnRanges =
       !this.#highlighterSession &&
-      (this.#rangeTokenOwner?.store === this.#currentTokens ||
+      (this.#rangeTokenOwner?.store === this.#publication.tokens ||
         ownsProjectedPaint ||
-        this.#currentTokens.length === 0 ||
+        this.#publication.tokens.length === 0 ||
         (range.startIndex === 0 && range.endIndex >= snapshot.length))
     const setRangeTokenOwner = (store: EditorTokenStore): void => {
       this.#rangeTokenOwner = canOwnRanges ? { store, snapshot } : null
@@ -3792,26 +3641,29 @@ export class EditorSyntaxController {
       }
 
       if (!this.#highlighterSession) {
-        const previousTokens = this.#currentTokens
+        const previousTokens = this.#publication.tokens
         const singleRangeOwned = nextEntries.length === 1 && canOwnRanges && !isEmptyRange
         const nextTokens = singleRangeOwned
           ? mergeTokensOnStrips(EditorTokenStore.empty(), incomingTokens, owned)
           : mergeTokensOnStrips(previousTokens, incomingTokens, owned)
-        this.#currentTokens = nextTokens
+        this.#publication.stageTokens(nextTokens)
         setRangeTokenOwner(nextTokens)
 
-        if (this.#copyOwner !== 'external') {
+        if (this.#publication.copyOwner !== 'external') {
           const baseCopyTokens =
-            this.#copyOwner === 'range' ? this.#rangeCopyTokens : EditorTokenStore.empty()
+            this.#publication.copyOwner === 'range'
+              ? this.#rangeCopyTokens
+              : EditorTokenStore.empty()
           const allCopyEligible = nextEntries.every((item) => item.copyEligible)
           const nextCopyTokens =
             allCopyEligible &&
             canOwnRanges &&
-            (singleRangeOwned || (this.#copyOwner === 'range' && baseCopyTokens === previousTokens))
+            (singleRangeOwned ||
+              (this.#publication.copyOwner === 'range' && baseCopyTokens === previousTokens))
               ? nextTokens
               : mergeTokensOnStrips(baseCopyTokens, incomingTokens, owned)
           this.#rangeCopyTokens = nextCopyTokens
-          this.#copyOwner = 'range'
+          this.#publication.setCopyOwner('range')
           return {
             admitted: true,
             entry,
@@ -3857,25 +3709,27 @@ export class EditorSyntaxController {
       this.#rangeEntries = nextEntries
 
       if (!this.#highlighterSession) {
-        const previousTokens = this.#currentTokens
+        const previousTokens = this.#publication.tokens
         const baseWasEmpty = previousTokens.length === 0
         const nextTokens = mergeTokensOnStrips(previousTokens, incomingTokens, claimable)
-        this.#currentTokens = nextTokens
+        this.#publication.stageTokens(nextTokens)
         setRangeTokenOwner(nextTokens)
 
-        if (this.#copyOwner !== 'external') {
+        if (this.#publication.copyOwner !== 'external') {
           const baseCopyTokens =
-            this.#copyOwner === 'range' ? this.#rangeCopyTokens : EditorTokenStore.empty()
+            this.#publication.copyOwner === 'range'
+              ? this.#rangeCopyTokens
+              : EditorTokenStore.empty()
           const allCopyEligible = nextEntries.every((item) => item.copyEligible)
           const nextCopyTokens =
             allCopyEligible &&
             canOwnRanges &&
             ((nextEntries.length === 1 && baseWasEmpty && baseCopyTokens.length === 0) ||
-              (this.#copyOwner === 'range' && baseCopyTokens === previousTokens))
+              (this.#publication.copyOwner === 'range' && baseCopyTokens === previousTokens))
               ? nextTokens
               : mergeTokensOnStrips(baseCopyTokens, incomingTokens, claimable)
           this.#rangeCopyTokens = nextCopyTokens
-          this.#copyOwner = 'range'
+          this.#publication.setCopyOwner('range')
           return {
             admitted: true,
             entry,
@@ -3936,7 +3790,7 @@ export class EditorSyntaxController {
           snapshot,
         )
         const nextTokens = mergeTokensOnStrips(baseTokens, incomingTokens, claimable)
-        this.#currentTokens = nextTokens
+        this.#publication.stageTokens(nextTokens)
         setRangeTokenOwner(nextTokens)
 
         return this.#admitPrefetchCopy(entry, keptEntries, evictedCopyEligible)
@@ -3991,11 +3845,11 @@ export class EditorSyntaxController {
       )
 
       if (!this.#highlighterSession) {
-        const nextTokens = mergeTokensOnStrips(this.#currentTokens, incomingTokens, claimable)
-        this.#currentTokens = nextTokens
+        const nextTokens = mergeTokensOnStrips(this.#publication.tokens, incomingTokens, claimable)
+        this.#publication.stageTokens(nextTokens)
         setRangeTokenOwner(nextTokens)
 
-        if (trimmedCopyEligible && this.#copyOwner === 'range') {
+        if (trimmedCopyEligible && this.#publication.copyOwner === 'range') {
           const copyEntries = nextEntries.filter((item) => item.copyEligible)
           const nextCopyTokens = compactSyntaxRangeTokens(
             this.#rangeCopyTokens,
@@ -4032,8 +3886,8 @@ export class EditorSyntaxController {
     const entry = makeEntry(claimable, [])
     this.#rangeEntries = this.#rangeEntries.concat(entry)
     if (!this.#highlighterSession) {
-      const nextTokens = mergeTokensOnStrips(this.#currentTokens, incomingTokens, claimable)
-      this.#currentTokens = nextTokens
+      const nextTokens = mergeTokensOnStrips(this.#publication.tokens, incomingTokens, claimable)
+      this.#publication.stageTokens(nextTokens)
       setRangeTokenOwner(nextTokens)
     }
     return {
@@ -4050,7 +3904,7 @@ export class EditorSyntaxController {
     evictedCopyEligible: boolean,
   ): RangeAdmission {
     let nextCopyContributor = this.rangeCopyOwner?.contributor ?? null
-    if (this.#copyOwner === 'external') {
+    if (this.#publication.copyOwner === 'external') {
       return {
         admitted: true,
         entry,
@@ -4061,7 +3915,7 @@ export class EditorSyntaxController {
 
     let copyStoreChanged = false
     let nextCopyTokens = this.#rangeCopyTokens
-    if (evictedCopyEligible && this.#copyOwner === 'range') {
+    if (evictedCopyEligible && this.#publication.copyOwner === 'range') {
       const keptCopyEntries = keptEntries.filter((item) => item.copyEligible)
       nextCopyTokens = compactSyntaxRangeTokens(
         nextCopyTokens,
@@ -4075,7 +3929,7 @@ export class EditorSyntaxController {
 
     if (entry.copyEligible) {
       nextCopyTokens = mergeTokensOnStrips(nextCopyTokens, entry.tokens, entry.tokenOwnedRanges)
-      this.#copyOwner = 'range'
+      this.#publication.setCopyOwner('range')
       nextCopyContributor ??= entry
       copyStoreChanged = true
     }
@@ -4094,7 +3948,7 @@ export class EditorSyntaxController {
     const entry = admitted.entry
     if (!entry) return
 
-    if (admitted.copyStoreChanged && this.#copyOwner === 'range') {
+    if (admitted.copyStoreChanged && this.#publication.copyOwner === 'range') {
       const copyStore = this.#rangeCopyTokens
       this.rangeCopyOwner = admitted.primaryCopyContributor
         ? { store: copyStore, contributor: admitted.primaryCopyContributor }
@@ -4102,7 +3956,7 @@ export class EditorSyntaxController {
       if (firstRows) {
         // Set rangeCopyOwner BEFORE painting so adoptTokens sees exact paint provenance.
         this.#paintAheadOfSettlement(
-          () => this.#applyTokens(this.#currentTokens, true, copyStore, 'range'),
+          () => this.#applyTokens(this.#publication.tokens, true, copyStore, 'range'),
           configurationGeneration,
         )
         return
@@ -4110,23 +3964,21 @@ export class EditorSyntaxController {
       if (!partial && !terminalPartial) {
         // Complete visible/intersecting-prefetch paint: update tokens and copy store without
         // prematurely settling initialHighlightStatus if the viewport isn't settled yet.
-        const currentCopyAccepted =
-          this.#acceptedTokensDocumentVersion === this.options.getDocumentVersion() &&
-          this.#acceptedTokensTextVersion === this.options.getTextVersion()
+        const currentCopyAccepted = this.#publication.hasCurrentCopyTokens()
         if (currentCopyAccepted || entry.copyEligible) {
-          this.#applyTokens(this.#currentTokens, true, copyStore, 'range')
+          this.#applyTokens(this.#publication.tokens, true, copyStore, 'range')
         } else {
-          this.options.adoptTokens(this.#currentTokens)
+          this.#publication.publishTokens()
         }
         return
       }
       // Partial (non-terminal or terminal): paint provisional tokens without losing copy store.
-      this.#applyTokens(this.#currentTokens, true, copyStore, 'range')
+      this.#applyTokens(this.#publication.tokens, true, copyStore, 'range')
       return
     }
 
     // Off-screen warm/prefetch or external copy owner: adopt display tokens without modifying copyTokens.
-    this.options.adoptTokens(this.#currentTokens)
+    this.#publication.publishTokens()
   }
 
   #settleReconciledHighlight(
@@ -4136,28 +3988,32 @@ export class EditorSyntaxController {
   ): void {
     if (this.#highlighterSession) return
     const needsStatusCommit =
-      this.#initialHighlightState !== status || this.pendingInitialHighlightReplacement !== null
-    if (this.#copyOwner === 'external') {
+      this.#publication.initialHighlightStatus !== status ||
+      this.#publication.pendingReplacement !== null
+    if (this.#publication.copyOwner === 'external') {
       // Settling structural highlighting must preserve host-installed copyTokens.
       if (needsStatusCommit) {
         this.#commitInitialHighlightStatus(
           status,
-          () => this.options.adoptTokens(this.#currentTokens),
+          () => this.#publication.publishTokens(),
           configurationGeneration,
         )
       }
       return
     }
 
-    if (reconciled.promoted || this.#copyOwner !== 'range') {
-      const nextCopyTokens = this.#rebuildRangeCopyTokens(this.#rangeEntries, this.#currentTokens)
+    if (reconciled.promoted || this.#publication.copyOwner !== 'range') {
+      const nextCopyTokens = this.#rebuildRangeCopyTokens(
+        this.#rangeEntries,
+        this.#publication.tokens,
+      )
       const primary = reconciled.contributors[0] ?? this.#primaryCopyContributor(this.#rangeEntries)
       this.#rangeCopyTokens = nextCopyTokens
-      this.#copyOwner = 'range'
+      this.#publication.setCopyOwner('range')
       this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
       this.#commitInitialHighlightStatus(
         status,
-        () => this.#applyTokens(this.#currentTokens, true, nextCopyTokens, 'range'),
+        () => this.#applyTokens(this.#publication.tokens, true, nextCopyTokens, 'range'),
         configurationGeneration,
       )
       return
@@ -4166,7 +4022,7 @@ export class EditorSyntaxController {
     if (needsStatusCommit) {
       this.#commitInitialHighlightStatus(
         status,
-        () => this.#applyTokens(this.#currentTokens, true, this.#rangeCopyTokens, 'range'),
+        () => this.#applyTokens(this.#publication.tokens, true, this.#rangeCopyTokens, 'range'),
         configurationGeneration,
       )
     }
@@ -4318,10 +4174,10 @@ export class EditorSyntaxController {
       )
       return
     }
-    if (this.#pendingReplacementMatches('syntax', configurationGeneration)) {
+    if (this.#publication.pendingReplacementMatches('syntax', configurationGeneration)) {
       this.#commitInitialHighlightStatus(
-        this.#lastInitialHighlightTerminalStatus ?? 'painted',
-        () => this.setTokens(this.#currentTokens, false),
+        this.#publication.lastTerminalStatus ?? 'painted',
+        () => this.setTokens(this.#publication.tokens, false),
         configurationGeneration,
       )
     }
@@ -4475,7 +4331,7 @@ export class EditorSyntaxController {
       this.#canProviderQuerySyntaxRange() &&
       this.#parseState.kind === 'parsed' &&
       this.#parseState.mode === 'range' &&
-      this.#parseState.contentVersion === this.#syntaxContentVersion &&
+      this.#parseState.contentVersion === this.#publication.contentVersion &&
       this.#parseState.parseGeneration === this.#parseGeneration &&
       this.#isParseIdCurrent()
     )
@@ -4529,12 +4385,12 @@ export class EditorSyntaxController {
     if (this.#highlighterSession || mode !== 'range') return
     const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
     const ownsProjectedPaint =
-      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#currentTokens
+      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.#publication.tokens
     const canOwnRanges =
-      this.#copyOwner !== 'external' &&
-      (this.#rangeTokenOwner?.store === this.#currentTokens ||
+      this.#publication.copyOwner !== 'external' &&
+      (this.#rangeTokenOwner?.store === this.#publication.tokens ||
         ownsProjectedPaint ||
-        this.#currentTokens.length === 0)
+        this.#publication.tokens.length === 0)
     const priorUnownedStrips =
       !canOwnRanges && (this.#pendingUnownedStrips.length > 0 || previousEntries.length > 0)
         ? mergeSyntaxRanges(this.#pendingUnownedStrips.concat(this.#tokenCoverage(previousEntries)))
@@ -4545,14 +4401,13 @@ export class EditorSyntaxController {
     }
 
     if (!canOwnRanges && priorUnownedStrips.length > 0) {
-      const fallback =
-        this.#externalBaseTokens?.snapshot === snapshot
-          ? this.#externalBaseTokens.store
-          : EditorTokenStore.empty()
-      this.#currentTokens = mergeTokensOnStrips(this.#currentTokens, fallback, priorUnownedStrips)
+      const fallback = this.#publication.externalTokensFor(snapshot)
+      this.#publication.stageTokens(
+        mergeTokensOnStrips(this.#publication.tokens, fallback, priorUnownedStrips),
+      )
       this.#pendingUnownedStrips = []
       this.#clearCopyAfterRangeParse()
-      this.options.adoptTokens(this.#currentTokens)
+      this.#publication.publishTokens()
       return
     }
 
@@ -4560,11 +4415,11 @@ export class EditorSyntaxController {
     if (previousEntries.length === 0) return
     this.#clearCopyAfterRangeParse()
     if (!canOwnRanges) return
-    this.#currentTokens = EditorTokenStore.empty()
-    this.#rangeTokenOwner = snapshot ? { store: this.#currentTokens, snapshot } : null
+    this.#publication.stageTokens(EditorTokenStore.empty())
+    this.#rangeTokenOwner = snapshot ? { store: this.#publication.tokens, snapshot } : null
     this.#projectedRangeTokens = null
     this.#awaitingProjectedEditTokens = false
-    this.options.adoptTokens(this.#currentTokens)
+    this.#publication.publishTokens()
   }
 
   #acceptPromotedRangeTokens(
@@ -4573,16 +4428,13 @@ export class EditorSyntaxController {
     canOwnRanges: boolean,
     priorUnownedStrips: readonly EditorSyntaxRange[],
   ): void {
-    let nextTokens = canOwnRanges ? EditorTokenStore.empty() : this.#currentTokens
+    let nextTokens = canOwnRanges ? EditorTokenStore.empty() : this.#publication.tokens
     const staleStrips =
       !canOwnRanges && priorUnownedStrips.length > 0
         ? subtractSyntaxRanges(priorUnownedStrips, this.#tokenCoverage(promotedEntries))
         : []
     if (staleStrips.length > 0) {
-      const fallback =
-        this.#externalBaseTokens?.snapshot === snapshot
-          ? this.#externalBaseTokens.store
-          : EditorTokenStore.empty()
+      const fallback = this.#publication.externalTokensFor(snapshot)
       nextTokens = mergeTokensOnStrips(nextTokens, fallback, staleStrips)
     }
 
@@ -4590,45 +4442,32 @@ export class EditorSyntaxController {
     for (const entry of promotedEntries) {
       nextTokens = mergeTokensOnStrips(nextTokens, entry.tokens, entry.tokenOwnedRanges)
     }
-    const previousTokens = this.#currentTokens
-    this.#currentTokens = nextTokens
+    const previousTokens = this.#publication.tokens
+    this.#publication.stageTokens(nextTokens)
     this.#rangeTokenOwner = canOwnRanges && snapshot ? { store: nextTokens, snapshot } : null
     if (canOwnRanges) {
       this.#projectedRangeTokens = null
       this.#awaitingProjectedEditTokens = false
     }
-    if (this.#copyOwner !== 'external') {
+    if (this.#publication.copyOwner !== 'external') {
       const nextCopyTokens = this.#rebuildRangeCopyTokens(promotedEntries, nextTokens)
       this.#rangeCopyTokens = nextCopyTokens
-      this.#copyOwner = 'range'
+      this.#publication.setCopyOwner('range')
       const primary = this.#primaryCopyContributor(promotedEntries)
       this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
-      this.#updateAcceptedCopyTokens(nextCopyTokens)
+      this.#publication.replaceAcceptedCopyTokens(nextCopyTokens)
     }
     if (staleStrips.length > 0 || nextTokens !== previousTokens) {
-      this.options.adoptTokens(this.#currentTokens)
+      this.#publication.publishTokens()
     }
   }
 
   #clearCopyAfterRangeParse(): void {
-    if (this.#copyOwner === 'external') return
+    if (this.#publication.copyOwner === 'external') return
     this.#rangeCopyTokens = EditorTokenStore.empty()
     this.rangeCopyOwner = null
-    this.#copyOwner = 'none'
-    this.#updateAcceptedCopyTokens(this.#rangeCopyTokens)
-  }
-
-  #updateAcceptedCopyTokens(tokens: EditorTokenStore): void {
-    if (
-      this.#acceptedTokensDocumentVersion === this.options.getDocumentVersion() &&
-      this.#acceptedTokensTextVersion === this.options.getTextVersion()
-    ) {
-      this.#acceptedCopyTokens = tokens
-    }
-  }
-
-  #resetSyntaxContentVersion(): void {
-    this.#syntaxContentVersion += 1
+    this.#publication.setCopyOwner('none')
+    this.#publication.replaceAcceptedCopyTokens(this.#rangeCopyTokens)
   }
 
   #flushPendingPrefetch(): boolean {
@@ -4636,7 +4475,7 @@ export class EditorSyntaxController {
     this.#pendingPrefetch = null
     if (!pending) return false
     if (pending.documentVersion !== this.options.getDocumentVersion()) return false
-    if (pending.contentVersion !== this.#syntaxContentVersion) return false
+    if (pending.contentVersion !== this.#publication.contentVersion) return false
     if (pending.parseGeneration !== this.#parseGeneration) return false
 
     const scheduled = this.prefetchVisibleRange(
@@ -4652,9 +4491,9 @@ export class EditorSyntaxController {
     const pending = this.pendingWarm
     if (!pending) return
     if (pending.documentVersion !== this.options.getDocumentVersion()) return
-    if (pending.contentVersion !== this.#syntaxContentVersion) return
+    if (pending.contentVersion !== this.#publication.contentVersion) return
     if (pending.parseGeneration !== this.#parseGeneration) return
-    if (pending.configurationGeneration !== this.#initialHighlightConfigurationGeneration) return
+    if (pending.configurationGeneration !== this.#publication.configurationGeneration) return
 
     this.#scheduleNextWarmRange(pending)
   }
@@ -4678,7 +4517,7 @@ export class EditorSyntaxController {
     this.#warmRangeRequests.schedule({
       delayMs: pending.delayMs,
       tags: syntaxWorkTags(pending.documentVersion, pending.contentVersion, 'warm', range),
-      run: traceEditorPerformanceTask('editor.syntax.warm.request', (signal: AbortSignal) =>
+      run: traceEditorPerformanceTask('editor.syntax.warm.request', (signal: PortableAbortSignal) =>
         this.loadSyntaxRangeResult(range, 'warm', {
           contentVersion: pending.contentVersion,
           parseGeneration: pending.parseGeneration,
@@ -4741,31 +4580,30 @@ export class EditorSyntaxController {
     const rangeOwned =
       !this.#highlighterSession &&
       snapshot !== null &&
-      this.#rangeTokenOwner?.store === this.#currentTokens &&
+      this.#rangeTokenOwner?.store === this.#publication.tokens &&
       this.#rangeTokenOwner.snapshot === snapshot
     let adoptedUpdatedTokens = false
     if (rangeOwned) {
-      const tokens = compactSyntaxRangeTokens(this.#currentTokens, this.#tokenCoverage(kept))
-      this.#currentTokens = tokens
+      const tokens = compactSyntaxRangeTokens(this.#publication.tokens, this.#tokenCoverage(kept))
+      this.#publication.stageTokens(tokens)
       this.#rangeTokenOwner = { store: tokens, snapshot }
       adoptedUpdatedTokens = true
     } else if (!this.#highlighterSession) {
       const removed = previousEntries.filter((entry) => !keptSet.has(entry))
       const evictedRanges = this.#tokenCoverage(removed)
       if (evictedRanges.length > 0) {
-        const fallback =
-          snapshot !== null && this.#externalBaseTokens?.snapshot === snapshot
-            ? this.#externalBaseTokens.store
-            : EditorTokenStore.empty()
-        this.#currentTokens = mergeTokensOnStrips(this.#currentTokens, fallback, evictedRanges)
+        const fallback = this.#publication.externalTokensFor(snapshot)
+        this.#publication.stageTokens(
+          mergeTokensOnStrips(this.#publication.tokens, fallback, evictedRanges),
+        )
         adoptedUpdatedTokens = true
       }
     }
-    if (!this.#highlighterSession && this.#copyOwner === 'range') {
-      this.#compactRangeCopyStore(kept, this.#currentTokens, rangeOwned)
+    if (!this.#highlighterSession && this.#publication.copyOwner === 'range') {
+      this.#compactRangeCopyStore(kept, this.#publication.tokens, rangeOwned)
     }
     if (adoptedUpdatedTokens) {
-      this.options.adoptTokens(this.#currentTokens)
+      this.#publication.publishTokens()
     }
   }
 
@@ -4779,7 +4617,8 @@ export class EditorSyntaxController {
     this.#awaitingProjectedEditTokens = false
     this.rangeCopyOwner = null
     this.#rangeCopyTokens = EditorTokenStore.empty()
-    if (this.#copyOwner === 'range') this.#copyOwner = 'none'
+    if (!this.disposed && this.#publication.copyOwner === 'range')
+      this.#publication.setCopyOwner('none')
     this.#rangeScopeOwners = []
     this.#publishedScope = null
     this.#rangeEntries = []
@@ -4800,7 +4639,7 @@ export class EditorSyntaxController {
   ): void {
     const session = this.options.getSession()
     if (!session || documentVersion !== this.options.getDocumentVersion()) return
-    if (configurationGeneration !== this.#initialHighlightConfigurationGeneration) return
+    if (configurationGeneration !== this.#publication.configurationGeneration) return
 
     if (editorPerformanceDiagnosticsEnabled()) {
       recordEditorPerformanceDiagnostic('editor.syntax.highlight.accepted', () => ({
@@ -4813,11 +4652,10 @@ export class EditorSyntaxController {
     this.#consumeRetainedProviderTheme()
     if (result.theme !== undefined) this.#setHighlighterTheme(result.theme)
     if (
-      this.#currentTokens === result.tokens &&
-      this.#acceptedTokensDocumentVersion === documentVersion &&
-      this.#acceptedTokensTextVersion === this.options.getTextVersion() &&
-      this.#initialHighlightState === 'painted' &&
-      this.pendingInitialHighlightReplacement === null
+      this.#publication.tokens === result.tokens &&
+      this.#publication.hasCurrentCopyTokens(documentVersion) &&
+      this.#publication.initialHighlightStatus === 'painted' &&
+      this.#publication.pendingReplacement === null
     )
       return
     this.#commitInitialHighlightStatus(
@@ -4862,12 +4700,12 @@ export class EditorSyntaxController {
     if (!this.#highlighterSession) this.#commitInitialHighlightError(guard.configurationGeneration)
     if (
       this.#highlighterSession &&
-      this.#pendingReplacementMatches('syntax', guard.configurationGeneration)
+      this.#publication.pendingReplacementMatches('syntax', guard.configurationGeneration)
     ) {
-      const terminalStatus = this.#lastInitialHighlightTerminalStatus ?? 'painted'
+      const terminalStatus = this.#publication.lastTerminalStatus ?? 'painted'
       this.#commitInitialHighlightStatus(
         terminalStatus,
-        () => this.setTokens(this.#currentTokens, false),
+        () => this.setTokens(this.#publication.tokens, false),
         guard.configurationGeneration,
       )
     }
@@ -4920,7 +4758,7 @@ export class EditorSyntaxController {
   ): void {
     const session = this.options.getSession()
     if (!session || documentVersion !== this.options.getDocumentVersion()) return
-    if (configurationGeneration !== this.#initialHighlightConfigurationGeneration) return
+    if (configurationGeneration !== this.#publication.configurationGeneration) return
 
     const attempts = this.#failedHighlightRefreshes
     this.options.log?.({
@@ -4951,7 +4789,7 @@ export class EditorSyntaxController {
   ): void {
     if (error instanceof DOMException && error.name === 'AbortError') return
     if (documentVersion !== this.options.getDocumentVersion()) return
-    if (configurationGeneration !== this.#initialHighlightConfigurationGeneration) return
+    if (configurationGeneration !== this.#publication.configurationGeneration) return
     if (!change) this.#failedHighlightRefreshes += 1
     this.options.log?.({
       action: 'editor.syntax.highlight_request_failed',
@@ -5054,15 +4892,14 @@ export class EditorSyntaxController {
     this.#highlighterThemePending = false
     this.#setProviderHighlighterTheme(theme)
 
-    const terminal = this.#pendingInitialHighlightThemeTerminal
-    this.#pendingInitialHighlightThemeTerminal = null
+    const terminal = this.#publication.takeThemeTerminal()
     if (
       terminal &&
-      terminal.configurationGeneration === this.#initialHighlightConfigurationGeneration
+      terminal.configurationGeneration === this.#publication.configurationGeneration
     ) {
       this.#commitInitialHighlightStatus(
         terminal.status,
-        () => this.setTokens(this.#currentTokens, false),
+        () => this.setTokens(this.#publication.tokens, false),
         terminal.configurationGeneration,
       )
       return
@@ -5080,29 +4917,9 @@ export class EditorSyntaxController {
   }
 
   #beginInitialHighlightReplacement(replacement: InitialHighlightReplacement): number {
-    if (!this.options.getSession()) return this.#initialHighlightConfigurationGeneration
-
-    const pending = this.pendingInitialHighlightReplacement
-    if (!pending && this.#initialHighlightState === 'loading' && replacement !== 'all') {
-      return this.#initialHighlightConfigurationGeneration
-    }
-    if (pending && replacementPriority(replacement) < replacementPriority(pending.kind)) {
-      return pending.generation
-    }
-
-    if (replacement === 'theme') {
-      const generation = this.#initialHighlightConfigurationGeneration
-      this.pendingInitialHighlightReplacement = { generation, kind: replacement }
-      this.#initialHighlightState = 'loading'
-      this.options.notifyViewUpdate()
-      return generation
-    }
-
-    const generation = this.#advanceInitialHighlightConfigurationGeneration()
-    this.pendingInitialHighlightReplacement = { generation, kind: replacement }
-    this.#initialHighlightState = 'loading'
-    this.#initialHighlightPaintEmitted = false
-    this.options.notifyViewUpdate()
+    const generation = this.#publication.beginReplacement(replacement)
+    if (this.stoppedWarm?.configurationGeneration !== this.#publication.configurationGeneration)
+      this.stoppedWarm = null
     return generation
   }
 
@@ -5113,14 +4930,14 @@ export class EditorSyntaxController {
     this.#commitInitialHighlightStatus(
       'plain',
       () => this.options.notifyViewUpdate(),
-      this.#initialHighlightConfigurationGeneration,
+      this.#publication.configurationGeneration,
     )
   }
 
   #currentApplicableTerminalStatus(): SettledHighlightStatus | null {
     if (this.#highlighterSession) {
-      if (this.#initialHighlightState === 'error') return 'error'
-      if (this.#initialHighlightState === 'loading') return null
+      if (this.#publication.initialHighlightStatus === 'error') return 'error'
+      if (this.#publication.initialHighlightStatus === 'loading') return null
       return 'painted'
     }
     if (this.syntaxSession) {
@@ -5147,7 +4964,7 @@ export class EditorSyntaxController {
    * still on its way.
    */
   #paintAheadOfSettlement(paint: () => void, configurationGeneration: number): void {
-    if (configurationGeneration !== this.#initialHighlightConfigurationGeneration) return
+    if (configurationGeneration !== this.#publication.configurationGeneration) return
     paint()
   }
 
@@ -5156,60 +4973,17 @@ export class EditorSyntaxController {
     publish: () => void,
     configurationGeneration: number,
   ): void {
-    if (configurationGeneration !== this.#initialHighlightConfigurationGeneration) return
-
-    if (this.#highlighterThemePending) {
-      this.#lastInitialHighlightTerminalStatus = status
-      this.pendingInitialHighlightReplacement = null
-      publish()
-      this.#pendingInitialHighlightThemeTerminal = {
-        configurationGeneration,
-        status,
-      }
-      return
-    }
-
-    this.#initialHighlightState = status
-    this.#lastInitialHighlightTerminalStatus = status
-    this.pendingInitialHighlightReplacement = null
-    publish()
-    this.#emitInitialHighlightPaintIfReady()
+    this.#publication.commit(
+      status,
+      publish,
+      configurationGeneration,
+      this.#highlighterThemePending,
+    )
   }
 
-  #pendingReplacementMatches(
-    kind: InitialHighlightReplacement,
-    configurationGeneration: number,
-  ): boolean {
-    const pending = this.pendingInitialHighlightReplacement
-    return pending?.generation === configurationGeneration && pending.kind === kind
-  }
-
-  #advanceInitialHighlightConfigurationGeneration(): number {
+  #advanceInitialHighlightConfigurationGeneration(): void {
     this.stoppedWarm = null
-    this.#initialHighlightConfigurationGeneration += 1
-    this.#pendingInitialHighlightThemeTerminal = null
-    return this.#initialHighlightConfigurationGeneration
-  }
-
-  #emitInitialHighlightPaintIfReady(): void {
-    if (!this.#initialTextPainted || this.#initialHighlightPaintEmitted) return
-    if (this.#initialHighlightState === 'loading' || this.#initialHighlightState === 'idle') return
-    if (this.#initialPaintDocumentVersion !== this.options.getDocumentVersion()) return
-
-    this.#initialHighlightPaintEmitted = true
-    this.options.onInitialPaint?.({
-      ...this.#initialPaintEventBase(),
-      phase: 'highlight-settled',
-      status: this.#initialHighlightState,
-    })
-  }
-
-  #initialPaintEventBase(): Omit<EditorInitialPaintEvent, 'phase' | 'status'> {
-    return {
-      documentId: this.options.getDocumentId(),
-      documentGeneration: this.#initialPaintDocumentVersion,
-      textVersion: this.options.getTextVersion(),
-    }
+    this.#publication.advanceConfiguration()
   }
 
   #logSyntaxStatus(action: string, level: 'debug' | 'info' | 'warn' | 'error' = 'info'): void {
@@ -5226,21 +5000,8 @@ export class EditorSyntaxController {
 
 type EditorSyntaxDebugPayload = Record<string, unknown>
 
-/**
- * Makes this controller what editors on the page run once they have a provider. Called by what
- * providers are built with, so the code travels with the providers rather than with every editor.
- */
-export function installEditorSyntaxController(): void {
-  installSyntaxRangeProjector(projectResultThroughSteps)
-  const create: EditorSyntaxControllerFactory = (options) => new EditorSyntaxController(options)
-  installEditorSyntaxRuntime(create)
-}
-
-const replacementPriority = (replacement: InitialHighlightReplacement): number => {
-  if (replacement === 'all') return 2
-  if (replacement === 'syntax') return 1
-  return 0
-}
+export const createEditorSyntaxController: EditorSyntaxControllerFactory = (options) =>
+  new EditorSyntaxController(options)
 
 const warnEditorSyntax = (message: string, payload: EditorSyntaxDebugPayload): void => {
   console.warn(`[editor-syntax] ${message}\n${JSON.stringify(payload, null, 2)}`)

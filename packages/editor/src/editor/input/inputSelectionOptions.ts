@@ -1,14 +1,18 @@
-import type { DocumentSession, DocumentSessionChange } from '../../document/model/documentSession'
-import type { TextReadSnapshot } from '../../document/model/documentTextSnapshot'
+import type {
+  DocumentSession,
+  DocumentSessionChange,
+  EditorAutoClosingPair,
+  EditorSyntaxInjection,
+  EditorSyntaxLanguageId,
+  EditorTheme,
+  EditorTokenStore,
+  EditorWorkScheduler,
+  TextReadSnapshot,
+} from '@singapore-editor/core'
 import type { EditorPasteHandler, EditorViewContributionUpdateKind } from '../../plugins'
-import type { EditorWorkScheduler } from '../../runtime/workScheduler'
-import type { EditorSyntaxInjection, EditorSyntaxLanguageId } from '../../syntax/session'
-import type { EditorTokenStore } from '../../syntax/tokenStore'
-import type { EditorTheme } from '../../theme'
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorAnnouncer } from '../announce'
 import type { SessionChangeOptions } from '../editorUtils'
-import type { EditorAutoClosingPair } from '../languageConfiguration'
 import type { EditorSelectionSyncMode, EditorSessionOptions } from '../types'
 
 export type InputSelectionControllerOptions = {
@@ -39,7 +43,7 @@ export type InputSelectionControllerOptions = {
   canEditDocument(): boolean
   /** False while a plugin's text gate refuses typed, composed, pasted or dropped text. */
   acceptsText(): boolean
-  /** Offers a key to plugin key participants first; true when one took it. */
+  /** Captures the cursor position before pointer selection changes it. */
   beginPointerJump?(): void
   finishPointerJump?(): void
   cancelPointerJump?(): void

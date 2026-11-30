@@ -1,17 +1,21 @@
 import { computeFrameLayout, computeRenderLayout, visibleDocumentLineRange } from './layout'
 import { retainMinimapDocumentSource, type MinimapSourceResult } from './documentSource'
-import type { EditorDocumentContributions } from '@singapore-editor/core/editor'
-import type { DocumentProjectionReceipt } from '@singapore-editor/core/internal/document-worker'
-import { sourceIdentitiesEqual, sourcePointsEqual } from './sourceIdentity'
-import type { EditorTokenStore } from '@singapore-editor/core/syntax'
-import type { MinimapWorkerOwnerSnapshot } from './workerOwner'
 import type {
-  EditorMinimapDecoration,
-  EditorResolvedSelection,
-  EditorViewportSnapshot,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
-import { EditorSecondaryViewScheduler } from '@singapore-editor/core/secondary-views'
+  EditorDocumentContributions,
+  DocumentProjectionReceipt,
+} from '@singapore-editor/core/internals'
+
+import { sourceIdentitiesEqual, sourcePointsEqual } from './sourceIdentity'
+import type { EditorTokenStore } from '@singapore-editor/core'
+import type { MinimapWorkerOwnerSnapshot } from './workerOwner'
+import {
+  type EditorMinimapDecoration,
+  type EditorResolvedSelection,
+  type EditorViewportSnapshot,
+  type EditorViewSnapshot,
+  EditorSecondaryViewScheduler,
+} from '@singapore-editor/dom'
+
 import { parseCssColor, RGBA_BLACK, RGBA_WHITE, transparent } from './color'
 import type {
   MinimapBaseStyles,

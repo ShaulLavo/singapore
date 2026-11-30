@@ -1,6 +1,6 @@
 import type { Node, Query, QueryMatch, TreeCursor } from 'web-tree-sitter'
 import type { TreeSitterMergeUnit, TreeSitterSyntaxRange } from './types'
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 
 const QUERY_OPTIONS = { maxStartDepth: 0, matchLimit: 128 }
 

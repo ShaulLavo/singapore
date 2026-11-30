@@ -5,7 +5,7 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type DocumentSessionChange,
-} from '../src/document/model/documentSession'
+} from '@singapore-editor/core'
 import { VirtualizedTextView } from '../src/virtualization'
 import {
   estimatedDisplayCellForColumn,

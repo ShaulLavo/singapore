@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTestPluginContext } from '@singapore-editor/core/testing'
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
+import { createTestPluginContext } from '../../editor/src/public/testing'
+import {
+  createEditorTextBuffer,
+  packEditorTokens,
+  type EditorHighlighterProvider,
+} from '@singapore-editor/core'
 import {
   createEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
-} from '@singapore-editor/core/editor'
-import { DocumentWorkerReader } from '@singapore-editor/core/internal/document-worker'
-import { packEditorTokens } from '@singapore-editor/core/syntax'
-import type { EditorHighlighterProvider } from '@singapore-editor/core/extensions'
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
+  DocumentWorkerReader,
+} from '@singapore-editor/core/internals'
+
+import type { EditorPlugin } from '@singapore-editor/dom'
 import {
   createShikiHighlighterPlugin,
   createShikiHighlighterProvider,

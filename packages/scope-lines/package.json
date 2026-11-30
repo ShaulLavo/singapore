@@ -50,7 +50,8 @@
     "format:check": "oxfmt --check ."
   },
   "dependencies": {
-    "@singapore-editor/core": "workspace:*"
+    "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

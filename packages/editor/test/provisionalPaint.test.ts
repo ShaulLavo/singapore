@@ -1,13 +1,18 @@
-import { createEditorHighlighterOperation } from '../src/editor/language/syntaxOperations'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import { createEditorHighlighterOperation, createError } from '@singapore-editor/core/internals'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { VirtualizedTextView } from '../src/virtualization'
-import { createEditorBufferSession, createEditorTextBuffer } from '../src/public/document'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  type EditorHighlightResult,
+  EditorTokenStore,
+} from '@singapore-editor/core'
 import type { EditorInitialPaintEvent, EditorPlugin, EditorViewSnapshot } from '../src/plugins'
-import type { EditorHighlightResult } from '../src/syntax/highlighter'
+
 import { setHighlightRegistry } from '../src/public/testing'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
-import { createError } from '../src/logging/evlog'
+
 import { decodePaintSnapshot } from '../src/paint/paintSnapshot'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 
@@ -632,12 +637,15 @@ function capture(text: string) {
 function delayedHighlighter(result: Promise<EditorHighlightResult>): EditorPlugin {
   return {
     activate: (context) =>
-      context.registerHighlighter({
-        operation: createEditorHighlighterOperation(() => ({
-          analyze: () => result,
-          dispose: () => undefined,
-        })),
-      }),
+      context.registerHighlighter(
+        {
+          operation: createEditorHighlighterOperation(() => ({
+            analyze: () => result,
+            dispose: () => undefined,
+          })),
+        },
+        createEditorSyntaxController,
+      ),
   }
 }
 

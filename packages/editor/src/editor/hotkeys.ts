@@ -10,7 +10,7 @@ import {
   type HostedFocusNode,
   type KeyContextInit,
 } from '@shaulavo/hotkeys'
-import type { EditorAnyCommandId } from './commandCatalog'
+import type { EditorAnyCommandId } from '@singapore-editor/core'
 import type { EditorCommandContext } from './commands'
 import { editorKeymapBindings, type EditorKeymapOptions } from '../keymap/presets'
 

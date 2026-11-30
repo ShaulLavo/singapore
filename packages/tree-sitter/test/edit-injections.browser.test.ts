@@ -1,6 +1,10 @@
 import { afterEach, expect, it } from 'vitest'
-import type { EditorSyntaxResult } from '@singapore-editor/core/syntax'
-import { createDocumentSession, createDocumentTextSnapshot } from '@singapore-editor/core/document'
+import {
+  type EditorSyntaxResult,
+  createDocumentSession,
+  createDocumentTextSnapshot,
+} from '@singapore-editor/core'
+
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'

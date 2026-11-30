@@ -1,4 +1,4 @@
-import type { EditorViewSnapshot } from '@singapore-editor/core/extensions'
+import type { EditorViewSnapshot } from '@singapore-editor/dom'
 import type { TextMeasurer } from './measure'
 
 /** One visible run of text that moves, enters or leaves as a unit. */

@@ -1,4 +1,17 @@
 import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  type PortableAbortSignal,
+} from '@singapore-editor/core'
+import {
+  commitPreparedDocumentTransaction,
+  prepareDocumentTransaction,
+  reverseDocumentTransaction,
+  createPortableAbortController,
+  waitForDocumentWork,
+  isAbortError,
+} from '@singapore-editor/core/internals'
+import {
   createPieceTableSnapshot,
   insertIntoPieceTable,
   materializePieceTableFullText,
@@ -7,12 +20,19 @@ import { validatePieceTreeInvariants } from '@singapore-editor/textbuffer/debug'
 import { setTextBufferDiagnosticSink } from '@singapore-editor/textbuffer/diagnostics'
 import { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internal/lineEndings'
 import { Host, Participant, TextbufferEngine } from '@singapore-editor/collab'
+import './collaboration.ts'
 
 type AssertNever<T extends never> = T
 export type UnexpectedAmbientGlobals = AssertNever<
   Extract<
     keyof typeof globalThis,
-    'document' | 'WorkerGlobalScope' | 'RTCPeerConnection' | 'AbortSignal' | 'Bun' | 'process'
+    | 'document'
+    | 'HTMLElement'
+    | 'WorkerGlobalScope'
+    | 'RTCPeerConnection'
+    | 'AbortSignal'
+    | 'Bun'
+    | 'process'
   >
 >
 
@@ -45,3 +65,33 @@ participant.receive([acknowledgement])
 if (host.text() !== 'portable 😀' || participant.text() !== host.text())
   throw new Error('The edit did not converge')
 if (participant.state().pending.length !== 0) throw new Error('The edit was not confirmed')
+
+const buffer = createEditorTextBuffer('one\ntwo')
+const view = createEditorBufferSession(buffer)
+const target = { buffer, sourceView: null }
+const originalText = buffer.getTextSnapshot()
+const transaction = prepareDocumentTransaction(buffer, [{ from: 4, to: 7, text: 'three' }], 1, null)
+const committed = commitPreparedDocumentTransaction(target, transaction, {
+  history: { kind: 'external-barrier', groupId: 'smoke' },
+})
+if (committed.status !== 'committed') throw new Error('The prepared edit did not commit')
+if (buffer.getTextSnapshot().readRange(0, 9) !== 'one\nthree')
+  throw new Error('The buffer did not publish the prepared edit')
+if (originalText.readRange(0, 7) !== 'one\ntwo') throw new Error('The old snapshot changed')
+if (reverseDocumentTransaction(target, committed.receipt).status !== 'reversed')
+  throw new Error('The prepared edit did not reverse')
+if (view.getTextSnapshot().readRange(0, 7) !== 'one\ntwo')
+  throw new Error('The view did not see the reversal')
+
+const cancellation = createPortableAbortController()
+const signal: PortableAbortSignal = cancellation.signal
+const work = waitForDocumentWork(new Promise<never>(() => {}), signal)
+cancellation.abort()
+await work.then(
+  () => {
+    throw new Error('Cancelled analysis work resolved')
+  },
+  (error: unknown) => {
+    if (!isAbortError(error)) throw error
+  },
+)

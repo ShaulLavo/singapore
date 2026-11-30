@@ -15,32 +15,42 @@
  * files are the worker's bundled ones, so nothing reaches the network.
  */
 
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
-import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internal/document-worker'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+import {
+  createEditorTextBuffer,
+  createEditorBufferSession,
+  EditorTokenStore,
+  type SemanticTokenDropReason,
+  type SemanticTokenPushResult,
+  type SemanticTokenRangeRequest,
+  type SemanticTokenSpan,
+  editorColorValue,
+} from '@singapore-editor/core'
+import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+
 import type {
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewContributionProvider,
   EditorViewSnapshot,
   EditorVisibleRowSnapshot,
-  SemanticTokenDropReason,
   SemanticTokenLayer,
-  SemanticTokenPushResult,
-  SemanticTokenRangeRequest,
-  SemanticTokenSpan,
-} from '@singapore-editor/core/extensions'
-import type { VirtualizedTextHighlightStyle } from '@singapore-editor/core/rendering'
-import { editorColorValue } from '@singapore-editor/core/rendering'
-import type { LspClient, LspWebSocketConstructor, LspWebSocketLike } from '@singapore-editor/lsp'
-import { semanticTokensClientCapability } from '@singapore-editor/lsp'
+  VirtualizedTextHighlightStyle,
+} from '@singapore-editor/dom'
+
+import {
+  type LspClient,
+  type LspWebSocketConstructor,
+  type LspWebSocketLike,
+  semanticTokensClientCapability,
+} from '@singapore-editor/lsp'
+
 import { createLanguageServerPlugin, decodeSemanticTokens } from '@singapore-editor/lsp-plugin'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import {
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 /**
  * A real TypeScript file, chosen so the fixture legend's three awkward shapes are all reachable.

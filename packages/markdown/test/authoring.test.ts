@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { init, MarkdownDocument, Kind } from 'tree-sitter-md'
-import { createStringTextSnapshot } from '@singapore-editor/core/document'
+import { createStringTextSnapshot } from '@singapore-editor/core'
 import { planMarkdownEdit, type MarkdownAuthoringCommand } from '../src/authoring'
 
 beforeAll(() => init())

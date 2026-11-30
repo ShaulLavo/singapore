@@ -1,22 +1,22 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-// NOT-PORTABLE: Direct tests require built sibling workspace packages.
-import { VirtualizedTextView } from '@singapore-editor/core/testing'
+import { getTestTextView } from '../../editor/test/testTextView'
+import { Editor } from '@singapore-editor/dom'
 import {
-  Editor,
   createEditorHighlighterOperation,
   createEditorStructuralOperation,
   type EditorStructuralOperationContext,
   type EditorHighlighterOperationContext,
   type DocumentRead,
-} from '@singapore-editor/core/editor'
+} from '@singapore-editor/core/internals'
 import { createVisibleEditor } from './support/visibleEditor'
 import {
   createEmptySyntaxResult,
   EditorTokenStore,
   toEditorTokenStore,
-  type EditorToken,
   type EditorTokenInput,
-} from '@singapore-editor/core/syntax'
+  type EditorToken,
+} from '@singapore-editor/core'
+
 import {
   createDiffEditorOptions,
   createDiffPlugin,
@@ -119,8 +119,7 @@ describe('diff plugin — rows and expansion (§C3, §C5)', () => {
     })
     editor.setWordWrap(true)
     const target = plugin.getRows().findIndex((row) => row.type === 'addition')
-    const view: unknown = Reflect.get(editor, 'view')
-    if (!(view instanceof VirtualizedTextView)) throw new Error('Expected text view')
+    const view = getTestTextView(editor)
     view.scrollToRow(target)
     const row = view.getState().mountedRows.find((row) => row.bufferRow === target)!
     expect(row.index).toBeGreaterThan(target)

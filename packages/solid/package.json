@@ -46,7 +46,8 @@
     "format:check": "oxfmt --check ."
   },
   "dependencies": {
-    "@singapore-editor/core": "workspace:*"
+    "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",
@@ -59,6 +60,7 @@
   },
   "peerDependencies": {
     "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
     "solid-js": ">=1.8 <2"
   }
 }

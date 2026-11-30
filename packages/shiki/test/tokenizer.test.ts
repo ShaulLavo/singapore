@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createHighlighter } from 'shiki'
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 
 import {
   createIncrementalTokenizer as createCoreIncrementalTokenizer,

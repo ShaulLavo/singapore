@@ -1,4 +1,4 @@
-import { createStringTextSnapshot, type TextReadSnapshot } from '@singapore-editor/core/document'
+import { createStringTextSnapshot, type TextReadSnapshot } from '@singapore-editor/core'
 import { expect, it } from 'vitest'
 import {
   documentSummaryPayload,

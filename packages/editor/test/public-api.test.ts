@@ -1,56 +1,46 @@
 import { describe, expect, it } from 'vitest'
 
 import * as core from '@singapore-editor/core'
+import * as dom from '@singapore-editor/dom'
+import * as internals from '@singapore-editor/core/internals'
+import coreManifest from '../../core/package.json'
+import domManifest from '../package.json'
 import {
-  acquireDocumentMutationLease,
-  beginReverseDocumentTransactionSequence,
   characterClassAt,
-  commitPreparedDocumentTransaction,
-  commitPreparedDocumentTransactionSequenceSegment,
-  completePreparedDocumentTransactionSequence,
-  completeReverseDocumentTransactionSequence,
-  createDocumentLogicalRevisionScope,
   createPieceTableSnapshot,
   documentTextRoundTripStatus,
-  getDocumentMutationLeaseState,
   materializePieceTableFullText,
   nextWordOffset,
   previousWordOffset,
-  prepareDocumentTransaction,
-  prepareDocumentTransactionSequence,
   readPieceTableTextRange,
-  releaseDocumentMutationLease,
-  releaseDocumentTransactionReceipt,
-  reverseDocumentTransaction,
-  reverseNextDocumentTransactionSequenceSegment,
-  rotateDocumentSyncSegment,
-  sealDocumentTransactionReceipt,
-  subscribeDocumentMutationLeaseState,
   wordRangeAtOffset,
-  type DocumentChangesSinceSyncPoint,
-  type DocumentLogicalRevisionScope,
-  type DocumentMutationLease,
-  type DocumentSyncPoint,
-  type DocumentSyncSegment,
-  type DocumentTextRoundTripIssue,
-  type DocumentTextRoundTripStatus,
-  type DocumentTransactionReceipt,
-  type PreparedDocumentTransaction,
-  type PreparedDocumentTransactionSequence,
   type TextCharacterClass,
   type TextEdit,
   type TextOffsetRange,
   createSelectionSet,
   type SelectionSet,
-} from '@singapore-editor/core/document'
+  type EditorAutoClosingPair,
+  type EditorBlockCommentTokens,
+  type EditorBracketPair,
+  type EditorCommentTokens,
+  type EditorEnterAction,
+  type EditorFoldingRules,
+  type EditorIndentationRules,
+  type EditorLanguageConfiguration,
+  editorLanguageConfiguration,
+  type EditorOnEnterRule,
+  createStringTextSnapshot,
+  editorThemeFromVscodeTheme,
+  type EditorTheme,
+  createEmptySyntaxResult,
+  treeSitterCapturesToEditorTokens,
+  createMergeConflictDocumentText,
+  parseMergeConflicts,
+  type MergeConflictRegion,
+} from '@singapore-editor/core'
 import {
   Editor,
-  type EditorInitialPaintEvent as EditorInitialPaintEventFromEditor,
   type EditorSetSelectionOptions,
-  type EditorViewSnapshotJSON as EditorViewSnapshotJSONFromEditor,
-  type EditorVisibleSnapshotJSON as EditorVisibleSnapshotJSONFromEditor,
-} from '@singapore-editor/core/editor'
-import {
   createEditorCapabilityToken,
   createEditorLanguageFeatureToken,
   createChannel,
@@ -60,25 +50,15 @@ import {
   type EditorViewScope,
   EDITOR_FIND_FEATURE,
   EDITOR_FIND_FEATURE_ID,
-  type EditorAutoClosingPair,
-  type EditorBlockCommentTokens,
-  type EditorBracketPair,
-  type EditorCommentTokens,
   type EditorDecoration,
   EditorDecorationStore,
   type EditorDecorationRange,
   type EditorDecorationSpec,
   type EditorDecorationSurface,
   type EditorEditContributionContext,
-  type EditorEnterAction,
   type EditorFindFeature,
-  type EditorFoldingRules,
-  type EditorIndentationRules,
-  type EditorLanguageConfiguration,
   type EditorLanguageFeatureSelector,
   type EditorLanguageFeatureToken,
-  editorLanguageConfiguration,
-  type EditorOnEnterRule,
   EDITOR_MINIMAP_FEATURE,
   EDITOR_MINIMAP_FEATURE_ID,
   EDITOR_PASTE_HANDLER,
@@ -95,37 +75,19 @@ import {
   type EditorTextAnchor,
   type EditorTrackedPoint,
   type EditorTrackedRanges,
-  type EditorInitialPaintEvent as EditorInitialPaintEventFromExtensions,
-  type EditorViewSnapshotJSON as EditorViewSnapshotJSONFromExtensions,
-  type EditorVisibleSnapshotJSON as EditorVisibleSnapshotJSONFromExtensions,
   type EditorViewContributionContext,
   projectDecorationRangeThroughEdits,
   reindentEditsForRanges,
-} from '@singapore-editor/core/extensions'
-import { serializeEditorViewSnapshot } from '@singapore-editor/core/extensions'
-import { createStringTextSnapshot } from '@singapore-editor/core/document'
-import {
+  serializeEditorViewSnapshot,
   applyEditorTheme,
-  editorThemeFromVscodeTheme,
-  type EditorTheme,
-} from '@singapore-editor/core/rendering'
-import {
   createEditorSecondaryTextView,
   EditorSecondaryViewScheduler,
-} from '@singapore-editor/core/secondary-views'
-import {
-  createEmptySyntaxResult,
-  treeSitterCapturesToEditorTokens,
-} from '@singapore-editor/core/syntax'
-import { EditorPluginHost, VirtualizedTextView } from '@singapore-editor/core/testing'
-import { debugPieceTable } from '@singapore-editor/core/debug'
-import {
-  createMergeConflictDocumentText,
   EDITOR_MERGE_CONFLICT_FEATURE,
-  parseMergeConflicts,
   type EditorState,
-  type MergeConflictRegion,
-} from '@singapore-editor/core'
+} from '@singapore-editor/dom'
+
+import { EditorPluginHost, VirtualizedTextView } from '../src/public/testing'
+import { debugPieceTable } from '@singapore-editor/textbuffer/debug'
 
 /** The keys a consumer cannot leave out, so that a field turning optional shows up as a break. */
 type RequiredFields<T> = {
@@ -136,94 +98,51 @@ type RequiredFields<T> = {
 type OptionalFields<T> = Exclude<keyof T, RequiredFields<T>>
 
 describe('public API facade', () => {
-  it('exports explicit JSON snapshot and authoritative-paint contracts from every facade', () => {
+  it('exports the locked portable and browser entries', () => {
+    expect(Object.keys(coreManifest.exports).sort()).toEqual(['.', './internals'])
+    expect(Object.keys(domManifest.exports).sort()).toEqual(['.', './logging/evlog'])
+    expect(domManifest.private).toBe(true)
+    expect(core).not.toHaveProperty('Editor')
+    expect(core).not.toHaveProperty('prepareDocumentTransaction')
+    expect(dom).not.toHaveProperty('createEditorTextBuffer')
+    expect(internals).not.toHaveProperty('createEditorSyntaxController')
+    expect(internals.commitPreparedDocumentTransaction).toBeTypeOf('function')
+    expect(internals.DocumentWorkerReader).toBeTypeOf('function')
+    expect(documentTextRoundTripStatus('line\r\n').ok).toBe(true)
+  })
+
+  it('exports the DOM snapshot and authoritative paint contracts', () => {
     type SnapshotContracts = [
-      core.EditorViewSnapshotJSON,
-      core.EditorVisibleSnapshotJSON,
-      core.EditorInitialPaintEvent,
-      EditorViewSnapshotJSONFromEditor,
-      EditorVisibleSnapshotJSONFromEditor,
-      EditorInitialPaintEventFromEditor,
-      EditorViewSnapshotJSONFromExtensions,
-      EditorVisibleSnapshotJSONFromExtensions,
-      EditorInitialPaintEventFromExtensions,
+      dom.EditorViewSnapshotJSON,
+      dom.EditorVisibleSnapshotJSON,
+      dom.EditorInitialPaintEvent,
     ]
     const contracts = null as unknown as SnapshotContracts
-    const fullJSON = (snapshot: core.EditorViewSnapshot): core.EditorViewSnapshotJSON =>
+    const fullJSON = (snapshot: dom.EditorViewSnapshot): dom.EditorViewSnapshotJSON =>
       serializeEditorViewSnapshot(snapshot)
-    const visibleJSON = (
-      snapshot: core.EditorViewSnapshot,
-    ): core.EditorVisibleSnapshotJSON | null => snapshot.toVisibleSnapshot()?.toJSON() ?? null
+    const visibleJSON = (snapshot: dom.EditorViewSnapshot): dom.EditorVisibleSnapshotJSON | null =>
+      snapshot.toVisibleSnapshot()?.toJSON() ?? null
 
     expect(contracts).toBeNull()
     expect(fullJSON).toBeTypeOf('function')
     expect(visibleJSON).toBeTypeOf('function')
   })
 
-  it('exports the exact document transaction and sync surface from root and document', () => {
-    type DocumentTransactionTypes = [
-      DocumentChangesSinceSyncPoint,
-      DocumentLogicalRevisionScope,
-      DocumentMutationLease,
-      DocumentSyncPoint,
-      DocumentSyncSegment,
-      DocumentTextRoundTripIssue,
-      DocumentTextRoundTripStatus,
-      DocumentTransactionReceipt,
-      PreparedDocumentTransaction,
-      PreparedDocumentTransactionSequence,
-    ]
-    type RootLogicalRevisionScope = core.DocumentLogicalRevisionScope
-    const types = null as unknown as DocumentTransactionTypes
-    const rootScope = null as unknown as RootLogicalRevisionScope
-
-    expect(types).toBeNull()
-    expect(rootScope).toBeNull()
-    expect(core.createDocumentLogicalRevisionScope).toBe(createDocumentLogicalRevisionScope)
-    expect(core.prepareDocumentTransaction).toBe(prepareDocumentTransaction)
-    expect(core.prepareDocumentTransactionSequence).toBe(prepareDocumentTransactionSequence)
-    expect(core.acquireDocumentMutationLease).toBe(acquireDocumentMutationLease)
-    expect(core.commitPreparedDocumentTransaction).toBe(commitPreparedDocumentTransaction)
-    expect(core.commitPreparedDocumentTransactionSequenceSegment).toBe(
-      commitPreparedDocumentTransactionSequenceSegment,
-    )
-    expect(core.completePreparedDocumentTransactionSequence).toBe(
-      completePreparedDocumentTransactionSequence,
-    )
-    expect(core.beginReverseDocumentTransactionSequence).toBe(
-      beginReverseDocumentTransactionSequence,
-    )
-    expect(core.reverseNextDocumentTransactionSequenceSegment).toBe(
-      reverseNextDocumentTransactionSequenceSegment,
-    )
-    expect(core.completeReverseDocumentTransactionSequence).toBe(
-      completeReverseDocumentTransactionSequence,
-    )
-    expect(core.reverseDocumentTransaction).toBe(reverseDocumentTransaction)
-    expect(core.sealDocumentTransactionReceipt).toBe(sealDocumentTransactionReceipt)
-    expect(core.releaseDocumentTransactionReceipt).toBe(releaseDocumentTransactionReceipt)
-    expect(core.releaseDocumentMutationLease).toBe(releaseDocumentMutationLease)
-    expect(core.getDocumentMutationLeaseState).toBe(getDocumentMutationLeaseState)
-    expect(core.subscribeDocumentMutationLeaseState).toBe(subscribeDocumentMutationLeaseState)
-    expect(core.rotateDocumentSyncSegment).toBe(rotateDocumentSyncSegment)
-    expect(core.documentTextRoundTripStatus).toBe(documentTextRoundTripStatus)
-  })
-
-  it('exports reviewed root entrypoints without internal debug surfaces', () => {
+  it('keeps browser contributions on the DOM root', () => {
     const snapshot = createPieceTableSnapshot('abc')
     const edit: TextEdit = { from: 1, to: 2, text: 'B' }
     const state = { documentId: null } as EditorState
     // The category entrypoint is not the only door: hosts and framework bindings reach decorations
     // through the package root, so a name that survives only in `./extensions` still breaks them.
-    const rootSpec: core.EditorDecorationSpec = { owner: 'test.root', start: 0, end: 3, text: {} }
-    const rootDecoration: core.EditorDecoration = {
+    const rootSpec: dom.EditorDecorationSpec = { owner: 'test.root', start: 0, end: 3, text: {} }
+    const rootDecoration: dom.EditorDecoration = {
       ...rootSpec,
       id: 'test.root#0',
       startBias: 'right',
       endBias: 'left',
     }
-    const rootSurfaces: core.EditorDecorationSurface[] = ['text', 'row', 'minimap']
-    const rootRange: core.EditorDecorationRange | null = core.projectDecorationRangeThroughEdits(
+    const rootSurfaces: dom.EditorDecorationSurface[] = ['text', 'row', 'minimap']
+    const rootRange: dom.EditorDecorationRange | null = dom.projectDecorationRangeThroughEdits(
       rootDecoration,
       [edit],
     )
@@ -243,7 +162,7 @@ describe('public API facade', () => {
     expect(readPieceTableTextRange(snapshot, 1, 3)).toBe('bc')
     expect(wordRangeAtOffset('abc', 1)).toEqual({ start: 0, end: 3 })
     expect(edit).toEqual({ from: 1, to: 2, text: 'B' })
-    expect(core.EditorDecorationStore).toBeTypeOf('function')
+    expect(dom.EditorDecorationStore).toBeTypeOf('function')
     expect(rootSurfaces).toHaveLength(3)
     expect(rootRange?.end).toBe(3)
     expect({ index: 0 } as MergeConflictRegion).toMatchObject({ index: 0 })
@@ -253,7 +172,7 @@ describe('public API facade', () => {
     expect('EditorPluginHost' in core).toBe(false)
     expect('defineLazyTextProperty' in core).toBe(false)
     expect('getPieceTableText' in core).toBe(false)
-    expect('createAnchorSelection' in core).toBe(false)
+    expect('createAnchorSelection' in core).toBe(true)
   })
 
   it('exports the language configuration a host describes its own language with', () => {
@@ -352,8 +271,8 @@ describe('public API facade', () => {
     // names the feature and says which documents it speaks for, so the constructor and both types
     // are in that package's build. It reaches the same feature as the plugin it joins by naming the
     // same id, which is why the two doors have to hand back the same identity for one.
-    const throughRoot: core.EditorLanguageFeatureToken<{ readonly name: string }> =
-      core.createEditorLanguageFeatureToken(' test.completionSources ')
+    const throughRoot: dom.EditorLanguageFeatureToken<{ readonly name: string }> =
+      dom.createEditorLanguageFeatureToken(' test.completionSources ')
     const restated: EditorLanguageFeatureToken<{ readonly name: string }> =
       createEditorLanguageFeatureToken('test.completionSources')
     const forLanguage: EditorLanguageFeatureSelector = { language: 'typescript', priority: 10 }
@@ -369,22 +288,22 @@ describe('public API facade', () => {
     // Both bindings drive controlled options from this list rather than from a
     // hand-written effect each, so it is their contract with the editor and not
     // an internal detail: dropping or renaming it breaks their builds.
-    expect(core.EDITOR_OPTION_DESCRIPTORS.length).toBeGreaterThan(0)
-    expect(core.createEditorOptionSync).toBeTypeOf('function')
-    for (const descriptor of core.EDITOR_OPTION_DESCRIPTORS) {
+    expect(dom.EDITOR_OPTION_DESCRIPTORS.length).toBeGreaterThan(0)
+    expect(dom.createEditorOptionSync).toBeTypeOf('function')
+    for (const descriptor of dom.EDITOR_OPTION_DESCRIPTORS) {
       expect(descriptor.name).toBeTypeOf('string')
       expect(descriptor.applyTo).toBeTypeOf('function')
     }
   })
 
   it('exports affinity through public selection, edit, and contribution contracts', () => {
-    const rootOptions: core.EditorSetSelectionOptions = {
+    const rootOptions: dom.EditorSetSelectionOptions = {
       affinity: 'before',
       reveal: false,
       revealOffset: 12,
     }
     const categoryOptions: EditorSetSelectionOptions = rootOptions
-    const editSelection: core.EditorEditSelection = {
+    const editSelection: dom.EditorEditSelection = {
       affinity: 'after',
       anchor: 3,
       head: 7,
@@ -411,7 +330,7 @@ describe('public API facade', () => {
   it('exports the whitespace modes a host can select', () => {
     // The union is part of EditorOptions, so a mode dropped back out of it is a
     // break in the bindings' builds rather than in anything here.
-    const modes: core.HiddenCharactersMode[] = [
+    const modes: dom.HiddenCharactersMode[] = [
       'hidden',
       'show',
       'show-on-selection',
@@ -502,7 +421,7 @@ describe('public API facade', () => {
     // it never sees, and the two want opposite things at their edges, so the accessor, the bias it
     // takes and the handle it returns are all in that plugin's build.
     const region: EditorTrackedRanges = { resolve: () => [{ start: 0, end: 4 }] }
-    const throughRoot: core.EditorTrackedRanges = region
+    const throughRoot: dom.EditorTrackedRanges = region
     const track: NonNullable<EditorViewContributionContext['trackRanges']> = (ranges, bias) =>
       bias ? { resolve: () => ranges } : throughRoot
 
@@ -551,7 +470,7 @@ describe('public API facade', () => {
     expect(copies).toEqual(['name', 'NAME'])
   })
 
-  it('exports the experimental plugin authoring model from the extensions entrypoint', () => {
+  it('exports the experimental plugin authoring model from DOM', () => {
     const caret = derive([selectionInput], (selections) => selections[0]?.headOffset ?? null)
     const setup = (scope: EditorViewScope) => void scope.watch(caret, () => undefined)
     const plugin = createPlugin({ name: 'test.caret', view: setup })
@@ -568,11 +487,11 @@ describe('public API facade', () => {
     for (const method of ['runInOperation', 'cursorUndo', 'cursorRedo', 'setTokenPainting']) {
       expect(Editor.prototype[method as keyof Editor]).toBeTypeOf('function')
     }
-    const tokenPainting: core.EditorTokenPainting = 'auto'
+    const tokenPainting: dom.EditorTokenPainting = 'auto'
     expect(tokenPainting).toBe('auto')
   })
 
-  it('exposes named category entrypoints for public, test, internal, and debug consumers', () => {
+  it('exposes browser extensions, secondary views, and portable themes', () => {
     const host = new EditorPluginHost([])
     const syntax = createEmptySyntaxResult()
     const theme: EditorTheme = { foregroundColor: 'red' }

@@ -6,7 +6,7 @@ import {
   resolveAnchor,
 } from '@singapore-editor/textbuffer'
 
-import type { TextEdit } from '../../tokens'
+import type { TextEdit } from '@singapore-editor/core'
 
 /**
  * Ranges holding one name in two places, which have to go on holding the same one: a markup

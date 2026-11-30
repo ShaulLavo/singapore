@@ -1,13 +1,14 @@
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import {
+  createEditorTextBuffer,
+  createDocumentTextSnapshot,
+  createPieceTableSnapshot,
+} from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { createShikiHighlighterProvider } from '../src/plugin'
 import type { ShikiWorkerRequest, ShikiWorkerRequestPayload } from '../src/workerTypes'
 import { createHighlighterDocument, readAll } from './documentFixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  createDocumentTextSnapshot,
-  createPieceTableSnapshot,
-} from '@singapore-editor/core/document'
+
 import { createShikiWorkerOwner, type ShikiWorkerOwner } from '../src/workerClient'
 import type { ShikiWorkerResponse } from '../src/workerTypes'
 

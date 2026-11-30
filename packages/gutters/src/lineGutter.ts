@@ -2,7 +2,7 @@ import type {
   EditorGutterContribution,
   EditorGutterRowContext,
   EditorPlugin,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import { normalizeNonNegativeNumber, normalizePositiveInteger, setElementHidden } from './utils'
 import './lineGutter.css'
 

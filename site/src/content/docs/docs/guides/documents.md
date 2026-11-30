@@ -7,7 +7,7 @@ Open a named document when text needs an identity shared with tabs, persistence 
 `setText` works for unnamed text. `openDocument` adds `documentId` and optional language metadata.
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!)
 editor.openDocument({ documentId: '/notes/todo.txt', text: 'Ship the docs\n' })
@@ -21,7 +21,7 @@ Read the text when your application's save action runs. The editor's document id
 
 ## 3. Share deliberately
 
-The `@singapore-editor/core/document` entry point exposes document sessions and snapshots. A shared session lets several views refer to one buffer. Keep its owner alive while views need it, and close it through that owner after the last view releases it. Consult the generated document reference before building split-view ownership.
+The `@singapore-editor/core` entry point exposes document sessions and snapshots. A shared session lets several views refer to one buffer. Keep its owner alive while views need it, and close it through that owner after the last view releases it. Consult the generated document reference before building split-view ownership.
 
 Sharing text and sharing an LSP session are separate decisions. The language-server packages expose shared sessions and connection pools for hosts with many tabs. Follow their ownership contracts when supplying external sessions.
 

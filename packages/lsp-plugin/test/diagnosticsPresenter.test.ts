@@ -1,9 +1,6 @@
-import type {
-  EditorViewContributionContext,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+import type { EditorViewContributionContext, EditorViewSnapshot } from '@singapore-editor/dom'
 import { describe, expect, it, vi } from 'vitest'
-import { createTestViewContributionContext } from '@singapore-editor/core/testing'
+import { createTestViewContributionContext } from '../../editor/src/public/testing'
 import type * as lsp from 'vscode-languageserver-protocol'
 
 import { DiagnosticsPresenter } from '../src/diagnosticsPresenter'

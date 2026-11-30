@@ -6,8 +6,11 @@ Part of [Singapore](https://singapore.shaulavo.dev/). A code editor for the brow
 
 ## Install
 
+Run these commands from a Singapore checkout.
+
 ```sh
-npm install @singapore-editor/core @singapore-editor/plugin-ui
+bun install --frozen-lockfile
+bun run build
 ```
 
 ## Usage
@@ -16,7 +19,6 @@ Show a standalone tooltip. Editor plugins can also register shared hover partici
 
 ```ts
 import { createTooltipController } from '@singapore-editor/plugin-ui/tooltip'
-import '@singapore-editor/core/style.css'
 
 const tooltip = createTooltipController({
   document,
@@ -42,7 +44,7 @@ tooltip.show({
 
 ## Touch selection menu
 
-Status: experimental. The menu is in the source only: `@singapore-editor/plugin-ui` 0.1.0 on npm has no touch plugin, and mobile is not a supported target. The gestures it reacts to live in `@singapore-editor/core`. See [Touch selection](https://github.com/ShaulLavo/singapore/blob/main/packages/editor/README.md#touch-selection) for what tests cover.
+The experimental menu responds to touch selection gestures from `@singapore-editor/dom`. See [Browser quirks](../../docs/display/browser-quirks.md) for the interaction checks.
 
 Add `createTouchSelectionPlugin({ haptics: true })` to the editor's `plugins` option. Import the factory from `@singapore-editor/plugin-ui/touch-selection-plugin`.
 
@@ -54,7 +56,7 @@ The plugin opens a light/dark touch menu after a word, line or document selectio
 
 ## In the Singapore family
 
-`@singapore-editor/core` owns the editor view. Plugins use this package to share hover content and position popups.
+`@singapore-editor/dom` owns the editor view. Plugins use this package to share hover content and position popups.
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)
 

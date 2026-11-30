@@ -3,12 +3,9 @@ import {
   EDITOR_OPTION_DESCRIPTORS,
   type EditorControlledSelection,
   type EditorOptionSync,
-} from '@singapore-editor/core'
-import {
   Editor,
   type EditorChangeHandler,
   type EditorCommandContext,
-  type EditorCommandId,
   type EditorDocumentMode,
   type EditorEditability,
   type EditorEditInput,
@@ -23,16 +20,20 @@ import {
   type EditorSetTextOptions,
   type EditorState,
   type EditorSuspiciousCharactersOptions,
-} from '@singapore-editor/core/editor'
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
-import type { EditorSyntaxLanguageId } from '@singapore-editor/core/syntax'
-import type { EditorTheme, HiddenCharactersMode } from '@singapore-editor/core/rendering'
+  type HiddenCharactersMode,
+  type EditorContributionChange,
+  type EditorPlugin,
+  type EditorViewContributionUpdateKind,
+  type EditorViewSnapshot,
+} from '@singapore-editor/dom'
+
 import type {
-  EditorContributionChange,
-  EditorPlugin,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+  EditorCommandId,
+  TextReadSnapshot,
+  EditorSyntaxLanguageId,
+  EditorTheme,
+} from '@singapore-editor/core'
+
 import {
   batch,
   createEffect,

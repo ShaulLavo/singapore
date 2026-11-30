@@ -1,21 +1,27 @@
-import { expect, test } from 'vitest'
 import {
+  createEditorSyntaxController,
   Editor,
-  createEditorDocumentAnalysis,
   createEditorPreparedDocument,
   createPaintSnapshotPlugin,
-} from '@singapore-editor/core/editor'
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
+  type EditorInitialPaintEvent,
+} from '@singapore-editor/dom'
+import { expect, test } from 'vitest'
+
+import {
+  createEditorDocumentAnalysis,
+  type EditorPerformanceDiagnostic,
+} from '@singapore-editor/core/internals'
+import {
+  createEditorTextBuffer,
+  createEditorBufferSession,
+  type EditorHighlighterProvider,
+} from '@singapore-editor/core'
 import { createShikiHighlighterProvider, createShikiWorkerOwner } from '../src/index'
 import {
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
 } from '../../tree-sitter/dist/index.js'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/dist/catalog.generated.js'
-import type { EditorHighlighterProvider } from '@singapore-editor/core/extensions'
-import type { EditorInitialPaintEvent } from '@singapore-editor/core/extensions'
-import type { EditorPerformanceDiagnostic } from '../../editor/src/runtime/performanceDiagnostics'
-import '@singapore-editor/core/style.css'
 
 test.each(['typescript', 'markdown'] as const)(
   'attaches public Shiki %s preparation with synchronous theme, paint and capture',
@@ -120,8 +126,8 @@ test.each(['typescript', 'markdown'] as const)(
           createPaintSnapshotPlugin(),
           {
             activate: (context) => [
-              context.registerSyntaxProvider(structural),
-              context.registerHighlighter(provider),
+              context.registerSyntaxProvider(structural, createEditorSyntaxController),
+              context.registerHighlighter(provider, createEditorSyntaxController),
             ],
           },
         ],
@@ -194,7 +200,10 @@ test.each(['typescript', 'markdown'] as const)(
         pendingEditor = new Editor(pendingHost, {
           plugins: [
             createPaintSnapshotPlugin(),
-            { activate: (context) => context.registerHighlighter(pendingProvider) },
+            {
+              activate: (context) =>
+                context.registerHighlighter(pendingProvider, createEditorSyntaxController),
+            },
           ],
         })
         pendingEditor.attachSession(createEditorBufferSession(pendingBuffer), {

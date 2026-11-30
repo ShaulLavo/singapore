@@ -1,7 +1,5 @@
-import {
-  createDocumentLogicalRevisionScope,
-  createStringTextSnapshot,
-} from '@singapore-editor/core/document'
+import { createDocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
+import { createStringTextSnapshot } from '@singapore-editor/core'
 import { arrayLspLineStarts, LspWorkspace, type LspClient } from '@singapore-editor/lsp'
 import { describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'

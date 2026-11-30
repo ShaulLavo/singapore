@@ -1,10 +1,7 @@
-import { createStringTextSnapshot } from '@singapore-editor/core/document'
-import type {
-  EditorViewContributionContext,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+import { createStringTextSnapshot } from '@singapore-editor/core'
+import type { EditorViewContributionContext, EditorViewSnapshot } from '@singapore-editor/dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createTestViewContributionContext } from '@singapore-editor/core/testing'
+import { createTestViewContributionContext } from '../../editor/src/public/testing'
 
 import { createHoverController } from '../src/hoverController'
 import type { EditorHoverParticipant, HoverPart } from '../src/hoverParticipant'

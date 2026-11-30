@@ -1,9 +1,9 @@
 import {
   createEditorLanguageFeatureToken,
-  type EditorDisposable,
   type EditorViewContributionContext,
   type EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
+import type { EditorDisposable } from '@singapore-editor/core'
 import {
   offsetToLspPositionInSnapshot,
   type LspClient,

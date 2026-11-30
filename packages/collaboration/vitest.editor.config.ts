@@ -5,25 +5,14 @@ import { defineConfig } from 'vitest/config'
 import { workspaceRoot } from '../../scripts/workspace-root.ts'
 
 export default defineConfig({
-  // This config resolves editor source; transport tests resolve its built package.
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite-editor'),
-  resolve: {
-    alias: {
-      '@singapore-editor/core/document': resolve(
-        import.meta.dirname,
-        '../editor/src/public/document.ts',
-      ),
-      '@singapore-editor/core/editor': resolve(import.meta.dirname, '../editor/src/editor.ts'),
-      '@singapore-editor/core/extensions': resolve(
-        import.meta.dirname,
-        '../editor/src/public/extensions.ts',
-      ),
-      '@singapore-editor/collaboration/transports': resolve(
-        import.meta.dirname,
-        'src/transports.ts',
-      ),
-      '@singapore-editor/collaboration': resolve(import.meta.dirname, 'src/index.ts'),
-    },
+  optimizeDeps: {
+    include: [
+      '@singapore-editor/plugin-ui > remark-gfm',
+      '@singapore-editor/plugin-ui > remark-parse',
+      '@singapore-editor/plugin-ui > remark-stringify',
+      '@singapore-editor/plugin-ui > unified',
+    ],
   },
   define: { __COLLABORATION_MEASURE__: JSON.stringify(Boolean(process.env.COLLABORATION_MEASURE)) },
   server: { fs: { allow: [workspaceRoot] } },

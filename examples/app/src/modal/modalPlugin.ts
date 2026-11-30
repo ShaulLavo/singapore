@@ -1,17 +1,18 @@
-import type { EditorKeymapPack } from '@singapore-editor/core/keymap'
+import {
+  type EditorKeymapPack,
+  type Editor,
+  createPlugin,
+  documentInput,
+  type EditorPlugin,
+  type EditorViewScope,
+} from '@singapore-editor/dom'
 import {
   nextWordOffset,
   previousWordOffset,
   wordRangeAtOffset,
   type TextEdit,
-} from '@singapore-editor/core/document'
-import type { Editor } from '@singapore-editor/core/editor'
-import {
-  createPlugin,
-  documentInput,
-  type EditorPlugin,
-  type EditorViewScope,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/core'
+
 import {
   modalHandles,
   modalStep,

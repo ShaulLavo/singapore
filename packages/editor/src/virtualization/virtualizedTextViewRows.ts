@@ -1,6 +1,6 @@
 import { completeRowPresentation, invalidateRowPresentations } from '../rowPresentation'
-import { createError } from '../logging/errors'
-import type { MeasuredText } from '../text/textMeasurements'
+import { createError, type MeasuredText } from '@singapore-editor/core/internals'
+
 import {
   isDocumentTextDisplayRow,
   isInjectedTextDisplayRow,

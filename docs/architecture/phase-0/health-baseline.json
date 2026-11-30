@@ -34,30 +34,43 @@
   "packageCycles": [],
   "schemaVersion": 1,
   "sourceCycles": {
-    "editor": [
+    "core": [
       [
-        "packages/editor/src/document/analysis/contributionDemand.ts",
-        "packages/editor/src/document/analysis/contributionOperation.ts",
-        "packages/editor/src/document/analysis/documentAnalysis.ts",
-        "packages/editor/src/document/analysis/documentDelivery.ts",
-        "packages/editor/src/document/analysis/entry.ts",
-        "packages/editor/src/document/analysis/highlighter.ts",
-        "packages/editor/src/document/analysis/operationDefinitions.ts",
-        "packages/editor/src/document/analysis/operations.ts",
-        "packages/editor/src/document/analysis/workerReader.ts",
-        "packages/editor/src/document/historyEdits.ts",
-        "packages/editor/src/document/model/documentSession.ts",
-        "packages/editor/src/document/model/historySerialization.ts",
-        "packages/editor/src/document/model/viewFolds.ts",
-        "packages/editor/src/document/pieceTableTextBuffer.ts",
-        "packages/editor/src/document/sessionChange.ts",
-        "packages/editor/src/document/textEdits.ts",
-        "packages/editor/src/document/transactionReceipts.ts",
-        "packages/editor/src/document/viewSession.ts",
-        "packages/editor/src/syntax/highlighter.ts",
-        "packages/editor/src/syntax/providerTheme.ts",
-        "packages/editor/src/syntax/session.ts"
+        "packages/core/src/document/analysis/contributionDemand.ts",
+        "packages/core/src/document/analysis/contributionOperation.ts",
+        "packages/core/src/document/analysis/documentAnalysis.ts",
+        "packages/core/src/document/analysis/documentDelivery.ts",
+        "packages/core/src/document/analysis/entry.ts",
+        "packages/core/src/document/analysis/highlighter.ts",
+        "packages/core/src/document/analysis/operationDefinitions.ts",
+        "packages/core/src/document/analysis/operations.ts",
+        "packages/core/src/document/historyEdits.ts",
+        "packages/core/src/document/model/documentSession.ts",
+        "packages/core/src/document/model/historySerialization.ts",
+        "packages/core/src/document/model/viewFolds.ts",
+        "packages/core/src/document/pieceTableTextBuffer.ts",
+        "packages/core/src/document/sessionChange.ts",
+        "packages/core/src/document/textEdits.ts",
+        "packages/core/src/document/transactionReceipts.ts",
+        "packages/core/src/document/viewSession.ts",
+        "packages/core/src/syntax/highlighter.ts",
+        "packages/core/src/syntax/providerTheme.ts",
+        "packages/core/src/syntax/session.ts"
       ],
+      [
+        "packages/core/src/syntax/packedTokens.ts",
+        "packages/core/src/syntax/tokenStore.ts",
+        "packages/core/src/tokens.ts"
+      ],
+      [
+        "packages/core/src/text/graphemes.ts",
+        "packages/core/src/text/tabColumns.ts",
+        "packages/core/src/text/textCharacters.ts",
+        "packages/core/src/text/textContent.ts",
+        "packages/core/src/text/textMeasurements.ts"
+      ]
+    ],
+    "editor": [
       [
         "packages/editor/src/editor/cursorHistory.ts",
         "packages/editor/src/editor/jumpHistory.ts",
@@ -73,18 +86,6 @@
         "packages/editor/src/virtualization/viewport/fixedRowVirtualizer.ts",
         "packages/editor/src/virtualization/viewport/wheelScrollTarget.ts",
         "packages/editor/src/virtualization/virtualizedTextViewTypes.ts"
-      ],
-      [
-        "packages/editor/src/syntax/packedTokens.ts",
-        "packages/editor/src/syntax/tokenStore.ts",
-        "packages/editor/src/tokens.ts"
-      ],
-      [
-        "packages/editor/src/text/displayTransforms.ts",
-        "packages/editor/src/text/graphemes.ts",
-        "packages/editor/src/text/textCharacters.ts",
-        "packages/editor/src/text/textContent.ts",
-        "packages/editor/src/text/textMeasurements.ts"
       ],
       [
         "packages/editor/src/virtualization/rowTokenPainter.ts",

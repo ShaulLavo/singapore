@@ -1,6 +1,6 @@
 import { TypeScriptLspWorkspace } from './workspace'
-import type { EditorDisposable } from '@singapore-editor/core/extensions'
-import { createEditorCapabilityToken } from '@singapore-editor/core/extensions'
+import type { EditorDisposable } from '@singapore-editor/core'
+import { createEditorCapabilityToken } from '@singapore-editor/dom'
 import type { LspClient, LspServerRequestHandler, LspWorkerLike } from '@singapore-editor/lsp'
 import {
   createLanguageServerAdapterPlugin,

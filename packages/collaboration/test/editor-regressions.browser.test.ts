@@ -1,14 +1,15 @@
 import { afterEach, expect, test } from 'vitest'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { applyBatchToPieceTable, materializePieceTableFullText } from '@singapore-editor/textbuffer'
+import { createEditorBufferSession } from '@singapore-editor/core'
 import {
-  createEditorBufferSession,
   acquireDocumentMutationLease,
   releaseDocumentMutationLease,
   prepareDocumentTransaction,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core/internals'
 import { CollaborationDocument } from '../src/document'
-import { createCollaborationPlugin } from '../src/plugin'
+import { createCollaborationPlugin } from '../src/editor'
+import { CollaborationSession } from '../src/index'
 import { EditorRoom } from './editor-fixture'
 let room: EditorRoom | undefined
 const standalone: Editor[] = []
@@ -103,15 +104,15 @@ test('review: syncText supports valid emoji replacement', () => {
 test('review: native undo after detachment publishes matching inverse and preserves remote insertion', () => {
   const editor = mount('seed')
   editor.edit({ from: 4, to: 4, text: 'own' })
-  let connection: import('../src/plugin').CollaborationConnection | undefined
-  const plugin = createCollaborationPlugin({
-    session: { peer: 'a', room: 'r', document: 'd', epoch: 'e', text: 'seedown' },
-    transport: { send() {} },
-    manualClock: true,
-    onReady(c) {
-      connection = c
-    },
+  const host = new CollaborationSession({
+    peer: 'a',
+    room: 'r',
+    document: 'd',
+    epoch: 'e',
+    text: 'seedown',
+    clock: 'manual',
   })
+  const plugin = createCollaborationPlugin({ host })
   editor.addPlugin(plugin)
   const remote = new CollaborationDocument({
     peer: 'b',
@@ -119,7 +120,7 @@ test('review: native undo after detachment publishes matching inverse and preser
     epoch: 'e',
     text: 'seedown',
   })
-  connection!.document.apply(
+  host.document.apply(
     remote.sequence(remote.participant.local({ offset: 7, deleteCount: 0, text: 'remote' })),
   )
   expect(text(editor)).toBe('seedownremote')
@@ -224,15 +225,14 @@ test('failed competing binding leaves the existing author and shared buffer unch
   let ready = false
   second.addPlugin(
     createCollaborationPlugin({
-      session: {
+      host: new CollaborationSession({
         peer: 'fresh-peer',
         room: 'test-room',
         document: 'test-document',
         epoch: 'test-epoch',
         text: 'seed',
-      },
-      transport: { send() {} },
-      manualClock: true,
+        clock: 'manual',
+      }),
       onReady() {
         ready = true
       },

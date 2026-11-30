@@ -1,5 +1,4 @@
 export type { EditorPointHit, EditorMarkerHit } from './pointQueries'
-
 export { createBracketMatchPlugin, EDITOR_BRACKET_MATCH_PLUGIN_ID } from './bracketMatchPlugin'
 export type { EditorBracketMatchPluginOptions } from './bracketMatchPlugin'
 export {
@@ -15,12 +14,10 @@ export {
   EDITOR_OCCURRENCE_HIGHLIGHT_PLUGIN_ID,
 } from './occurrenceHighlightPlugin'
 export type { EditorOccurrenceHighlightPluginOptions } from './occurrenceHighlightPlugin'
-export type {
-  EditorSuspiciousCharactersOptions,
-  SuspiciousCharacterKind,
-  SuspiciousCharacterRange,
-} from './text/unicodeHighlight'
-export { suspiciousCharacterRanges } from './text/suspiciousCharacterRanges'
+export type { EditorSuspiciousCharactersOptions } from '@singapore-editor/core/internals'
+export type { SuspiciousCharacterKind } from '@singapore-editor/core/internals'
+export type { SuspiciousCharacterRange } from '@singapore-editor/core/internals'
+export { suspiciousCharacterRanges } from '@singapore-editor/core/internals'
 export {
   createMergeConflictPlugin,
   EDITOR_MERGE_CONFLICT_FEATURE,
@@ -28,9 +25,8 @@ export {
 } from './mergeConflictPlugin'
 export type { EditorFindFeature } from './editor/findFeature'
 export { Editor } from './editor/Editor'
-export { EditorWorkScheduler } from './runtime/workScheduler'
-export type { EditorWorkSchedulerOptions } from './runtime/workScheduler'
-// Here, not in `./paint`: that entry shows saved paint without loading the editor.
+export { EditorWorkScheduler } from '@singapore-editor/core'
+export type { EditorWorkSchedulerOptions } from '@singapore-editor/core'
 export { createPaintSnapshotPlugin } from './paintSnapshotPlugin'
 export { EDITOR_PAINT_SNAPSHOT_FEATURE_ID } from './editor/view/paintSnapshotSupport'
 export { createEditorPreparedDocument } from './editor/preparedDocument'
@@ -57,8 +53,9 @@ export {
   createEditorConsoleLoggingPlugin,
   createEditorLoggingPlugin,
 } from './logging'
-export { createMergeConflictDocumentText } from './mergeConflictDocument'
-export { parseMergeConflicts, resolveMergeConflict } from './mergeConflicts'
+export { createMergeConflictDocumentText } from '@singapore-editor/core'
+export { parseMergeConflicts } from '@singapore-editor/core'
+export { resolveMergeConflict } from '@singapore-editor/core'
 export type { EditorSetSelectionOptions } from './editor/view/selectionReveal'
 export type {
   EditorChangeHandler,
@@ -89,7 +86,7 @@ export type {
   HighlightRegistry,
 } from './editor/types'
 export type { EditorCommandContext, EditorCommandId } from './editor/commands'
-export type { EditorAnyCommandId } from './editor/commandCatalog'
+export type { EditorAnyCommandId } from '@singapore-editor/core'
 export {
   baseEditorKeymap,
   defaultEditorPacks,
@@ -118,20 +115,20 @@ export type {
   EditorMergeConflictFeature,
   EditorMergeConflictPluginOptions,
 } from './mergeConflictPlugin'
-export type { CreateMergeConflictDocumentTextOptions } from './mergeConflictDocument'
-export type {
-  MergeConflictRegion,
-  MergeConflictResolution,
-  MergeConflictResolutionResult,
-  MergeConflictSide,
-  TextOffsetRange,
-} from './mergeConflicts'
+export type { CreateMergeConflictDocumentTextOptions } from '@singapore-editor/core'
+export type { MergeConflictRegion } from '@singapore-editor/core'
+export type { MergeConflictResolution } from '@singapore-editor/core'
+export type { MergeConflictResolutionResult } from '@singapore-editor/core'
+export type { MergeConflictSide } from '@singapore-editor/core'
+export type { TextOffsetRange } from '@singapore-editor/core'
 export type {
   EditorCursorLineHighlightOptions,
   HiddenCharactersMode,
 } from './virtualization/virtualizedTextViewTypes'
-export type { EditorSyntaxTheme, EditorSyntaxThemeColor, EditorTheme } from './theme'
-export type { EditorSyntaxProvider } from './syntax'
+export type { EditorSyntaxTheme } from '@singapore-editor/core'
+export type { EditorSyntaxThemeColor } from '@singapore-editor/core'
+export type { EditorTheme } from '@singapore-editor/core'
+export type { EditorSyntaxProvider } from '@singapore-editor/core'
 export type {
   EditorCapabilityContribution,
   EditorCapabilityContributionContext,
@@ -191,58 +188,39 @@ export type {
   EditorVisibleSnapshot,
   EditorVisibleSnapshotJSON,
 } from './plugins'
-export type { EditorDisposable } from './runtime/disposables'
-export type {
-  EditorHighlightResult,
-  EditorHighlighterProvider,
-  EditorHighlighterSession,
-  EditorHighlighterSessionOptions,
-} from './syntax/highlighter'
-
+export type { EditorDisposable } from '@singapore-editor/core'
+export type { EditorHighlightResult } from '@singapore-editor/core'
+export type { EditorHighlighterProvider } from '@singapore-editor/core'
+export type { EditorHighlighterSession } from '@singapore-editor/core'
+export type { EditorHighlighterSessionOptions } from '@singapore-editor/core'
 export type { JumpCause } from './editor/jumpHistory'
-
-export { createEditorDocumentAnalysis } from './document/analysis/documentAnalysis'
-export type {
-  EditorDocumentAnalysis,
-  EditorDocumentContributions,
-  EditorStructuralContributionRequest,
-  EditorHighlighterContributionRequest,
-  EditorAnalysisRead,
-  EditorAnalysisStructuralRequest,
-  EditorAnalysisHighlighterRequest,
-  EditorRetainedSyntaxSession,
-  EditorRetainedHighlighterSession,
-  EditorAnalysisDisplayDemand,
-  EditorAnalysisRangeInterest,
-} from './document/analysis/documentAnalysis'
-
-export { editorCommandMutates } from './editor/commandCatalog'
-export { editorCommandDeclaration } from './editor/commandText'
-
-export type { DocumentRead, DocumentRevision } from './document/analysis/documentDelivery'
-export type {
-  EditorStructuralOperation,
-  EditorHighlighterOperation,
-} from './document/analysis/operations'
-export {
-  createEditorStructuralOperation,
-  createEditorHighlighterOperation,
-} from './editor/language/syntaxOperations'
-export type {
-  EditorStructuralOperationContext,
-  EditorHighlighterOperationContext,
-} from './document/analysis/operations'
-
-export type {
-  DocumentOperation,
-  DocumentOperationOptions,
-  DocumentContributionLease,
-} from './document/analysis/contributionOperation'
-
-export type {
-  DocumentContributionAudience,
-  DocumentContributionOwner,
-  DocumentContributionDemand,
-  DocumentContributionTask,
-  DocumentContributionOutcome,
-} from './document/analysis/contributionDemand'
+export { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+export type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
+export type { EditorDocumentContributions } from '@singapore-editor/core/internals'
+export type { EditorStructuralContributionRequest } from '@singapore-editor/core/internals'
+export type { EditorHighlighterContributionRequest } from '@singapore-editor/core/internals'
+export type { EditorAnalysisRead } from '@singapore-editor/core/internals'
+export type { EditorAnalysisStructuralRequest } from '@singapore-editor/core/internals'
+export type { EditorAnalysisHighlighterRequest } from '@singapore-editor/core/internals'
+export type { EditorRetainedSyntaxSession } from '@singapore-editor/core/internals'
+export type { EditorRetainedHighlighterSession } from '@singapore-editor/core/internals'
+export type { EditorAnalysisDisplayDemand } from '@singapore-editor/core/internals'
+export type { EditorAnalysisRangeInterest } from '@singapore-editor/core/internals'
+export { editorCommandMutates } from '@singapore-editor/core'
+export { editorCommandDeclaration } from '@singapore-editor/core'
+export type { DocumentRead } from '@singapore-editor/core/internals'
+export type { DocumentRevision } from '@singapore-editor/core/internals'
+export type { EditorStructuralOperation } from '@singapore-editor/core/internals'
+export type { EditorHighlighterOperation } from '@singapore-editor/core/internals'
+export { createEditorStructuralOperation } from '@singapore-editor/core/internals'
+export { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
+export type { EditorStructuralOperationContext } from '@singapore-editor/core/internals'
+export type { EditorHighlighterOperationContext } from '@singapore-editor/core/internals'
+export type { DocumentOperation } from '@singapore-editor/core/internals'
+export type { DocumentOperationOptions } from '@singapore-editor/core/internals'
+export type { DocumentContributionLease } from '@singapore-editor/core/internals'
+export type { DocumentContributionAudience } from '@singapore-editor/core/internals'
+export type { DocumentContributionOwner } from '@singapore-editor/core/internals'
+export type { DocumentContributionDemand } from '@singapore-editor/core/internals'
+export type { DocumentContributionTask } from '@singapore-editor/core/internals'
+export type { DocumentContributionOutcome } from '@singapore-editor/core/internals'

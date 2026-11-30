@@ -1,4 +1,4 @@
-import type { EditorTextBuffer, EditorTextBufferChange } from '@singapore-editor/core/document'
+import type { EditorTextBuffer, EditorTextBufferChange } from '@singapore-editor/core'
 import type { LanguageServerDocumentSnapshot } from '../types'
 
 export function bufferDocumentSnapshot({

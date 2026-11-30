@@ -1,4 +1,4 @@
-import { hasByteOrderMark, normalizeLineEndings } from '@singapore-editor/core/document'
+import { hasByteOrderMark, normalizeLineEndings } from '@singapore-editor/core'
 
 const CARRIAGE_RETURN = 0x0d
 

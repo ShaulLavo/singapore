@@ -342,7 +342,7 @@ it('touching selection returns every intersected unit', async () => {
 it('the live review reader admits snapshots and retires worker sources', async () => {
   const { createTreeSitterReviewSyntax } = await import('../src/mergeReview')
   const { createPieceTableSnapshot, applyBatchToPieceTable } =
-    await import('@singapore-editor/core/document')
+    await import('@singapore-editor/core')
   const descriptor = await resolveTreeSitterLanguageContribution(
     TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((language) => language.id === 'typescript')!,
   )
@@ -775,7 +775,7 @@ it('releases request-owned projections when a merge query throws', async () => {
 it('the live review reader preserves nested fence languages in projected units', async () => {
   const { createTreeSitterReviewSyntax } = await import('../src/mergeReview')
   const { createPieceTableSnapshot, applyBatchToPieceTable } =
-    await import('@singapore-editor/core/document')
+    await import('@singapore-editor/core')
   const languages = await Promise.all(
     ['markdown', 'javascript', 'json'].map((id) =>
       resolveTreeSitterLanguageContribution(
@@ -821,7 +821,7 @@ it.each(['stale', 'cancelled'] as const)(
   async (status) => {
     const { createTreeSitterReviewSyntax } = await import('../src/mergeReview')
     const { createPieceTableSnapshot, applyBatchToPieceTable } =
-      await import('@singapore-editor/core/document')
+      await import('@singapore-editor/core')
     const descriptor = await resolveTreeSitterLanguageContribution(
       TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((language) => language.id === 'typescript')!,
     )
@@ -864,7 +864,7 @@ it.each(['stale', 'cancelled'] as const)(
 it('groups current ranges and independent projections without changing units or retaining sources', async () => {
   const { createTreeSitterReviewSyntax } = await import('../src/mergeReview')
   const { createPieceTableSnapshot, applyBatchToPieceTable } =
-    await import('@singapore-editor/core/document')
+    await import('@singapore-editor/core')
   const descriptor = await resolveTreeSitterLanguageContribution(
     TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((language) => language.id === 'typescript')!,
   )
@@ -989,7 +989,7 @@ it('cancels a posted batch when its runtime is disposed and waits for cleanup', 
 it('retires every projected source when a loan release rejects', async () => {
   const { createTreeSitterReviewSyntax } = await import('../src/mergeReview')
   const { createPieceTableSnapshot, applyBatchToPieceTable } =
-    await import('@singapore-editor/core/document')
+    await import('@singapore-editor/core')
   const descriptor = await resolveTreeSitterLanguageContribution(
     TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((language) => language.id === 'typescript')!,
   )
@@ -1151,7 +1151,7 @@ it.each([0, 3_000_000])(
   async (paddingSize) => {
     const { createTreeSitterReviewSyntax } = await import('../src/mergeReview')
     const { createPieceTableSnapshot, applyBatchToPieceTable } =
-      await import('@singapore-editor/core/document')
+      await import('@singapore-editor/core')
     const descriptor = await resolveTreeSitterLanguageContribution(
       TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((language) => language.id === 'typescript')!,
     )
@@ -1274,7 +1274,7 @@ it.each(['cancel', 'supersede'] as const)(
 
 it('declares retained review snapshots immutable before parsing them', async () => {
   const { createTreeSitterReviewSyntax } = await import('../src/mergeReview')
-  const { createPieceTableSnapshot } = await import('@singapore-editor/core/document')
+  const { createPieceTableSnapshot } = await import('@singapore-editor/core')
   const descriptor = await resolveTreeSitterLanguageContribution(
     TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((language) => language.id === 'typescript')!,
   )

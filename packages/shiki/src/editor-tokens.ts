@@ -2,11 +2,11 @@ import {
   createPackedEditorTokenWriter,
   finishPackedEditorTokenWriter,
   writePackedEditorToken,
-  type EditorToken,
-  type EditorTokenStyle,
   type PackedEditorTokens,
   type PackedEditorTokenWriter,
-} from '@singapore-editor/core/syntax'
+  type EditorToken,
+  type EditorTokenStyle,
+} from '@singapore-editor/core'
 
 import type { IncrementalTokenizerSnapshot, TokenLineSnapshot } from './tokenizer'
 

@@ -1,5 +1,5 @@
-import type { TextEdit } from '@singapore-editor/core/document'
-import { createError } from '@singapore-editor/core/logging/evlog'
+import type { TextEdit } from '@singapore-editor/core'
+import { createError } from '@singapore-editor/core/internals'
 import { parseCssColor, relativeLuminance, rgbaToCss, transparent } from './color'
 import {
   computeFrameLayout,

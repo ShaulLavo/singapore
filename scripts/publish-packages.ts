@@ -7,6 +7,7 @@ import {
   PUBLICATION_ORDER,
   readPackageInfos,
   releaseVersionsIntroduced,
+  stagedReleaseWorkspaces,
   validateArtifacts,
 } from './release-tarballs'
 
@@ -29,6 +30,9 @@ interface PackageManifest {
 type PackageLocation = PackageManifest & { readonly directory: string }
 
 async function main(): Promise<void> {
+  const staged = await stagedReleaseWorkspaces()
+  if (staged.length > 0)
+    throw new Error(`Release set contains private workspaces: ${staged.join(', ')}`)
   if (args.has('--prepare')) {
     await prepareIfUnpublished()
     return

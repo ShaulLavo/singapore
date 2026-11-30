@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { EditorGutterRowContext, EditorPluginContext } from '@singapore-editor/core/extensions'
+import type { EditorGutterRowContext, EditorPluginContext } from '@singapore-editor/dom'
 import {
   createFoldGutterContribution,
   createFoldGutterPlugin,
@@ -7,7 +7,7 @@ import {
   createLineGutterPlugin,
   type FoldGutterSvgIcon,
 } from '../src/index'
-import { createTestPluginContext } from '@singapore-editor/core/testing'
+import { createTestPluginContext } from '../../editor/src/public/testing'
 
 const foldSvgIcon = {
   kind: 'svg',

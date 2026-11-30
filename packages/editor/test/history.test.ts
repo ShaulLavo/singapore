@@ -13,7 +13,7 @@ import {
   replaceEditorHistoryState,
   undoEditorHistory,
   type EditorHistory,
-} from '../src/document/model/history'
+} from '@singapore-editor/core/internals'
 
 type Snapshot = { readonly id: number }
 type Selections = { readonly caret: number }

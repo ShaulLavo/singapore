@@ -1,5 +1,5 @@
-import type { EditorAnyCommandId } from '@singapore-editor/core/editor'
-import type { EditorCommandHandler } from '@singapore-editor/core/extensions'
+import type { EditorAnyCommandId } from '@singapore-editor/core'
+import type { EditorCommandHandler } from '@singapore-editor/dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { connectedEditor, flushPromises } from './connectedEditor'

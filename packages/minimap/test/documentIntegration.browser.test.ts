@@ -1,7 +1,6 @@
-import { createDocumentSession } from '@singapore-editor/core/document'
-import { Editor } from '@singapore-editor/core/editor'
-import type { EditorViewContributionContext } from '@singapore-editor/core/extensions'
-import '@singapore-editor/core/style.css'
+import { createDocumentSession } from '@singapore-editor/core'
+import { Editor, type EditorViewContributionContext } from '@singapore-editor/dom'
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMinimapPlugin } from '../src/index'
 import { canUseMinimapWorker } from '../src/workerClient'

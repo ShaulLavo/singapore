@@ -10,7 +10,7 @@ Not on npm yet. Build it from source with the [development guide](https://github
 
 ## Usage
 
-This example validates a presence message. A room needs a document engine, authenticated links, and a clock supplied by your app.
+This example validates a presence message. Use `CollaborationSession` to own a room peer's document, clock, and transport.
 
 ```ts
 import { Presence, parsePresence } from '@singapore-editor/collaboration'
@@ -42,9 +42,9 @@ peers are:
 Pass the broker URLs, ICE servers and credentials to the transports when joining. The
 [integration guide](https://github.com/ShaulLavo/singapore/blob/main/packages/collaboration/docs/integration.md#browser-transports) covers each option.
 
-## No end-to-end quick start yet
+## Attach an editor
 
-There is no step-by-step guide that takes two editors from nothing to a synchronized document, and the example above does not start a session. To see the pieces wired together, read the demo app's collaboration page: [`collaboration.html`](https://github.com/ShaulLavo/singapore/blob/main/examples/app/collaboration.html) and [`collaboration.ts`](https://github.com/ShaulLavo/singapore/blob/main/examples/app/src/collaboration.ts). It is source to read, not a tested tutorial. The [integration guide](https://github.com/ShaulLavo/singapore/blob/main/packages/collaboration/docs/integration.md#editor-attachment) covers attaching the plugin to an editor.
+Import `createCollaborationPlugin` or `createPresencePlugin` from `@singapore-editor/collaboration/editor`. The editor entry loads its styles. See [the two-editor example](docs/integration.md#editor-attachment).
 
 ## API highlights
 
@@ -60,7 +60,7 @@ There is no step-by-step guide that takes two editors from nothing to a synchron
 
 ## Confirmed merge review
 
-Import `MergeReviewDetector` from `@singapore-editor/collaboration/merge-review` and supply a
+Import `MergeReviewDetector` from `@singapore-editor/collaboration` and supply a
 `MergeReviewSyntax` reader. `detect(window, confirmedSnapshot, batch?)` returns `overlap`,
 `parse`, `signature` and `orphan` marks. Pass the snapshot produced by the accepted history;
 local pending typing stays outside that input. Each mark contains a unit ID built from the
@@ -162,7 +162,7 @@ connect fails the test.
 
 ## In the Singapore family
 
-You can use this package on its own. `@singapore-editor/core` owns editor views; optional packages add syntax, search, gutters, and language features.
+You can use this package on its own. `@singapore-editor/dom` owns editor views; optional packages add syntax, search, gutters, and language features.
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)
 

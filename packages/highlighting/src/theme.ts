@@ -4,7 +4,7 @@ import {
   type EditorTheme,
   type VscodeThemeRegistration,
   type VscodeThemeTokenSetting,
-} from '@singapore-editor/core/rendering'
+} from '@singapore-editor/core'
 
 /** Theme data for a highlight: an Editor palette or an imported VS Code theme. */
 export type HighlightTheme =

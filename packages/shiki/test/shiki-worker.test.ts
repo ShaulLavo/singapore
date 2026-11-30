@@ -10,9 +10,8 @@ import type {
   DocumentWorkerSourceCommand,
   DocumentWorkerPoint,
   DocumentWorkerReadReference,
-} from '@singapore-editor/core/internal/document-worker'
-import type { TextEdit } from '@singapore-editor/core/document'
-import { unpackEditorTokens } from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core/internals'
+import { type TextEdit, unpackEditorTokens } from '@singapore-editor/core'
 
 const createShikiPrimitiveAsync = vi.hoisted(() => vi.fn())
 const createOnigurumaEngine = vi.hoisted(() => vi.fn(() => Promise.resolve('oniguruma')))
@@ -636,7 +635,7 @@ describe('shiki worker', () => {
         },
       }),
     })
-    const workerEntry = await import('@singapore-editor/core/internal/document-worker')
+    const workerEntry = await import('@singapore-editor/core/internals')
     const realAcquire = workerEntry.DocumentWorkerReader.prototype.acquire
     vi.spyOn(workerEntry.DocumentWorkerReader.prototype, 'acquire').mockImplementation(function (
       this: InstanceType<typeof workerEntry.DocumentWorkerReader>,

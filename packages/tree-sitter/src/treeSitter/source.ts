@@ -1,5 +1,5 @@
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import type { DocumentWorkerRead } from '@singapore-editor/core/internal/document-worker'
+import { createEditorTextBuffer } from '@singapore-editor/core'
+import type { DocumentWorkerRead } from '@singapore-editor/core/internals'
 
 export const TREE_SITTER_BOOTSTRAP_UNITS = 65_536
 

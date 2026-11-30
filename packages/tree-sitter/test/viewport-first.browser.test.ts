@@ -1,11 +1,11 @@
 import { afterEach, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import {
   toEditorTokenStore,
   type EditorSyntaxRange,
   type EditorSyntaxResult,
-} from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core'
 import { createTreeSitterLanguagePlugin } from '../src/index'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
@@ -323,41 +323,42 @@ it('keeps painting frames while scrolling a large file after its preview is repl
   const editor = new Editor(host, {
     plugins: [createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS)],
   })
-  // The freeze this guards against was a range request loop: the view kept asking for the same few
-  // ranges and starved the page, timers included. Past the cap the requests stop being answered,
-  // which ends such a loop so the assertions below can report it instead of hanging the run.
-  const syntax = editor['syntax']
-  const loadRange = syntax.loadSyntaxRangeResult.bind(syntax)
-  const rangeRequestCap = 2_000
-  const answers: {
-    readonly kind: string
-    readonly source: string
-    readonly range: EditorSyntaxRange
-    /** The number of counted requests when this one started. */
-    readonly request: number
-  }[] = []
-  let rangeRequests = 0
-  // While held, look-ahead answers do not arrive either, so only the answers to shown text do.
-  let lookAheadHeld = false
-  // While set, every range the view asks for is listed.
-  let neighbours: string[] | null = null
-  syntax.loadSyntaxRangeResult = (...args: Parameters<typeof loadRange>) => {
-    const [range, source] = args as unknown as [EditorSyntaxRange, string]
-    // Background warming is held: it can answer so much around the viewport that the scroll never
-    // needs the range answers that looped.
-    if (source === 'warm') return new Promise<never>(() => undefined)
-    if (lookAheadHeld && source === 'prefetch') return new Promise<never>(() => undefined)
-    if (neighbours && source === 'visible') neighbours.push(`${range.startIndex}-${range.endIndex}`)
-    rangeRequests++
-    const request = rangeRequests
-    if (rangeRequests > rangeRequestCap) return new Promise<never>(() => undefined)
-    return loadRange(...args).then((loaded: { readonly result: EditorSyntaxResult }) => {
+  try {
+    await expect.poll(() => typeof editor['syntax'].loadSyntaxRangeResult).toBe('function')
+    // The freeze this guards against was a range request loop: the view kept asking for the same few
+    // ranges and starved the page, timers included. Past the cap the requests stop being answered,
+    // which ends such a loop so the assertions below can report it instead of hanging the run.
+    const syntax = editor['syntax']
+    const loadRange = syntax.loadSyntaxRangeResult.bind(syntax)
+    const rangeRequestCap = 2_000
+    const answers: {
+      readonly kind: string
+      readonly source: string
+      readonly range: EditorSyntaxRange
+      /** The number of counted requests when this one started. */
+      readonly request: number
+    }[] = []
+    let rangeRequests = 0
+    // While held, look-ahead answers do not arrive either, so only the answers to shown text do.
+    let lookAheadHeld = false
+    // While set, every range the view asks for is listed.
+    let neighbours: string[] | null = null
+    syntax.loadSyntaxRangeResult = async (...args: Parameters<typeof loadRange>) => {
+      const [range, source] = args as unknown as [EditorSyntaxRange, string]
+      // Background warming is held: it can answer so much around the viewport that the scroll never
+      // needs the range answers that looped.
+      if (source === 'warm') return new Promise<never>(() => undefined)
+      if (lookAheadHeld && source === 'prefetch') return new Promise<never>(() => undefined)
+      if (neighbours && source === 'visible')
+        neighbours.push(`${range.startIndex}-${range.endIndex}`)
+      rangeRequests++
+      const request = rangeRequests
+      if (rangeRequests > rangeRequestCap) return new Promise<never>(() => undefined)
+      const loaded: { readonly result: EditorSyntaxResult } = await loadRange(...args)
       const kind = loaded.result.projection.analysis?.kind ?? 'none'
       answers.push({ kind, source, range, request })
       return loaded
-    })
-  }
-  try {
+    }
     editor.setText(generatedModule(50_000), { languageId: 'typescript' })
     // The loop began after the complete analysis replaced the painted preview, and after typing:
     // both leave a token store the range answers no longer own, and the frame trim then kept only

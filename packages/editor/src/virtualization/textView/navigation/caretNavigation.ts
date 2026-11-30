@@ -2,9 +2,15 @@ import { clamp } from '../../../style-utils'
 import { contentReadingBounds } from '../../viewport/contentLayout'
 import { isElementNode } from '../../../dom'
 import { pointViewport } from '../../viewport/pointViewport'
-import type { TextContent } from '../../../text/textContent'
-import { nextGraphemeBoundary, previousGraphemeBoundary } from '../../../text/graphemes'
-import type { SelectionAffinity, SelectionGoal } from '../../../text/selections'
+import type { TextContent, SelectionAffinity } from '@singapore-editor/core'
+import {
+  nextGraphemeBoundary,
+  previousGraphemeBoundary,
+  type SelectionGoal,
+  BIDI_CONTROL_CODE_POINTS,
+  isSimpleRowText,
+} from '@singapore-editor/core/internals'
+
 import { hitTestBoundaryFromPoint } from '../../virtualizedTextViewHelpers'
 import {
   lineEndOffset,
@@ -39,7 +45,7 @@ import {
   rowLocalIndexForOffset,
   rowOffsetForLocalIndex,
 } from '../../virtualizedTextViewInlineMapping'
-import { BIDI_CONTROL_CODE_POINTS, isSimpleRowText } from '../../../text/textCharacters'
+
 import { gutterWidth, viewportPointMetrics } from '../../virtualizedTextViewRows'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 import type {

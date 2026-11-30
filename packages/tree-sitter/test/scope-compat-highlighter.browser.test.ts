@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Editor, createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core/document'
-import type { VscodeThemeRegistration } from '@singapore-editor/core/rendering'
+import { Editor } from '@singapore-editor/dom'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  type VscodeThemeRegistration,
+} from '@singapore-editor/core'
+
 import githubDark from '@shikijs/themes/github-dark'
 import githubLight from '@shikijs/themes/github-light'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
@@ -183,9 +188,9 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
 
     editor.setText('export const answer = 42\n', { languageId: 'typescript' })
     await owner.awaitIdleFence()
-    await vi.waitFor(() => {
-      expect(editor.getState().initialHighlightStatus).toBe('painted')
-    })
+    await expect
+      .poll(() => editor.getState().initialHighlightStatus, { timeout: 5_000 })
+      .toBe('painted')
   })
 
   it('recovers exact offsets after an aborted edit that already ran in the worker', async () => {
@@ -470,10 +475,11 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         }),
       ],
     })
+    cleanups.push(() => editor.dispose())
     editor.setText('const ok = 1\n', { languageId: 'typescript' })
-    await vi.waitFor(() => {
-      expect(editor.getState().initialHighlightStatus).toBe('painted')
-    })
+    await expect
+      .poll(() => editor.getState().initialHighlightStatus, { timeout: 5_000 })
+      .toBe('painted')
     expect(state[key]).toBeDefined()
 
     editor.dispose()

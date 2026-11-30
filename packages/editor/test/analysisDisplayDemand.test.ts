@@ -1,21 +1,24 @@
-import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  createEditorStructuralOperation,
+  createEditorDocumentAnalysis,
+} from '@singapore-editor/core/internals'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
-} from '../src/document/model/documentSession'
-import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
-import type { Editor } from '../src/editor'
-import type { EditorPlugin } from '../src/plugins'
-import {
   createEmptySyntaxResult,
   createEmptySyntaxSession,
   type EditorSyntaxProvider,
   type EditorSyntaxRuntime,
   type FoldRange,
   type EditorSyntaxRange,
-} from '../src/syntax/session'
+} from '@singapore-editor/core'
+
+import type { Editor } from '../src/editor'
+import type { EditorPlugin } from '../src/plugins'
+
 import { VirtualizedTextView } from '../src/virtualization'
 import { createVisibleEditor } from './factories/visibleEditor'
 
@@ -60,7 +63,7 @@ describe('analysis display demand', () => {
       }[] = []
       const plugin: EditorPlugin = {
         activate: (context) => [
-          context.registerSyntaxProvider(provider),
+          context.registerSyntaxProvider(provider, createEditorSyntaxController),
           context.registerViewContribution({
             createContribution: () => ({
               inputs: ['viewport'],
@@ -192,7 +195,9 @@ describe('analysis display demand', () => {
     })!
     await warm.queryRange({ startIndex: 0, endIndex: buffer.getTextSnapshot().length })
     warm.dispose()
-    const plugin: EditorPlugin = { activate: (context) => context.registerSyntaxProvider(provider) }
+    const plugin: EditorPlugin = {
+      activate: (context) => context.registerSyntaxProvider(provider, createEditorSyntaxController),
+    }
     const hosts = [document.createElement('div'), document.createElement('div')]
     hosts.forEach((host) => document.body.appendChild(host))
     const editors: Editor[] = []

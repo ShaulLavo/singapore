@@ -55,6 +55,7 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
     "@singapore-editor/tree-sitter-languages": "workspace:*",
     "@types/node": "^26.6.3",
     "@vitest/browser-playwright": "5.0.2",
@@ -65,6 +66,7 @@
     "vitest": "5.0.2"
   },
   "peerDependencies": {
-    "@singapore-editor/core": "workspace:*"
+    "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*"
   }
 }

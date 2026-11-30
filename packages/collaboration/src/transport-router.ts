@@ -1,7 +1,7 @@
 import type { EditEnvelope, Message } from './protocol'
 import { prunePeerHistory } from './peer-history'
 
-export type TransportKind = 'broadcast' | 'webrtc'
+export type TransportKind = 'memory' | 'broadcast' | 'webrtc'
 export interface SessionEndpoint<E extends EditEnvelope> {
   connect(peer: string): void
   disconnect(peer: string): void
@@ -57,7 +57,7 @@ export class TransportRouter<E extends EditEnvelope = EditEnvelope> {
 
   send(peer: string, message: Message<E>): void {
     const paths = this.peers.get(peer)
-    const send = paths?.get('broadcast') ?? paths?.get('webrtc')
+    const send = paths?.get('memory') ?? paths?.get('broadcast') ?? paths?.get('webrtc')
     send?.(message)
   }
 

@@ -5,7 +5,7 @@ const UNICODE_VERSION = '17.0.0'
 const SOURCE_URL = `https://www.unicode.org/Public/${UNICODE_VERSION}/ucd/extracted/DerivedBidiClass.txt`
 const SOURCE_SHA256 = '4867b4b7f0731ed1bfcd34cc6251211ff1542541fce0734b6fbda139ee80b3a4'
 const SOURCE_PATH = new URL(`./unicode/DerivedBidiClass-${UNICODE_VERSION}.txt`, import.meta.url)
-const OUTPUT_PATH = new URL('../src/text/bidiClassData.ts', import.meta.url)
+const OUTPUT_PATH = new URL('../../core/src/text/bidiClassData.ts', import.meta.url)
 const CODE_POINT_COUNT = 0x110000
 const EXPECTED_RTL_CODE_POINT_COUNT = 5_362
 const EXPECTED_RTL_RANGE_COUNT = 60
@@ -91,7 +91,7 @@ function generatedSource(source) {
   const ranges = collectRanges(values)
   verifyRanges(ranges)
   const pattern = ranges.map(formatRange).join('')
-  return `/** Generated from Unicode ${UNICODE_VERSION} DerivedBidiClass.txt.\n * Source: ${SOURCE_URL}\n * License: scripts/unicode/LICENSE.txt (published with @singapore-editor/core).\n * Run \`bun run bidi:generate\` to update.\n */\nexport const RTL_BIDI_CHARACTER =\n  /[${pattern}]/u\n`
+  return `/** Generated from Unicode ${UNICODE_VERSION} DerivedBidiClass.txt.\n * Source: ${SOURCE_URL}\n * License: UNICODE-LICENSE (published with @singapore-editor/core).\n * Run \`bun run bidi:generate\` to update.\n */\nexport const RTL_BIDI_CHARACTER =\n  /[${pattern}]/u\n`
 }
 
 function verifySource(source) {

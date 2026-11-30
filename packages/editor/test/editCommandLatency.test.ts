@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import type { Editor } from '../src/editor'
 import type { EditorCommandId } from '../src/editor/commands'
-import { createDocumentSession, type DocumentSession } from '../src/public/document'
+import { createDocumentSession, type DocumentSession } from '@singapore-editor/core'
 import { setHighlightRegistry } from '../src/public/testing'
 import { createVisibleEditor } from './factories/visibleEditor'
 

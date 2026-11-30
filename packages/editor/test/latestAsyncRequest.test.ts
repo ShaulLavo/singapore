@@ -1,3 +1,4 @@
+import type { PortableAbortSignal } from '@singapore-editor/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { LatestAsyncRequest, SingleFlightAsyncRequest } from '../src/editor/latestAsyncRequest'
@@ -37,7 +38,7 @@ describe('LatestAsyncRequest', () => {
     vi.useFakeTimers()
     const first = createDeferred<string>()
     const second = createDeferred<string>()
-    const signals: AbortSignal[] = []
+    const signals: PortableAbortSignal[] = []
     const request = new LatestAsyncRequest<string>()
     request.schedule({
       run: (signal) => {
@@ -215,7 +216,7 @@ describe('SingleFlightAsyncRequest', () => {
     vi.useFakeTimers()
     const first = createDeferred<string>()
     const last = createDeferred<string>()
-    const signals: AbortSignal[] = []
+    const signals: PortableAbortSignal[] = []
     const started: string[] = []
     const applied: string[] = []
     const failed: unknown[] = []
@@ -272,7 +273,7 @@ describe('SingleFlightAsyncRequest', () => {
     vi.useFakeTimers()
     const first = createDeferred<string>()
     const second = createDeferred<string>()
-    const signals: AbortSignal[] = []
+    const signals: PortableAbortSignal[] = []
     const applied: string[] = []
     const request = new SingleFlightAsyncRequest<string>()
 
@@ -306,7 +307,7 @@ describe('SingleFlightAsyncRequest', () => {
     const first = createDeferred<string>()
     const second = createDeferred<string>()
     const applied: string[] = []
-    const signals: AbortSignal[] = []
+    const signals: PortableAbortSignal[] = []
     const request = new SingleFlightAsyncRequest<string>()
 
     request.schedule({

@@ -1,22 +1,24 @@
 import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
-import type { EditorWorkScheduler } from '../../runtime/workScheduler'
+import {
+  wordRangeAtOffset,
+  type DocumentSession,
+  type EditorWorkScheduler,
+  type SelectionAffinity,
+  type SelectionSet,
+  type TextOffsetRange,
+} from '@singapore-editor/core'
+import { nowMs, type SelectionOffsetsWithAffinity } from '@singapore-editor/core/internals'
 import {
   TouchSelectionController,
   type TouchSelectionGranularity,
   type TouchSelectionPhase,
 } from './touchSelection'
 import type { EditorTouchSelectionAnchor, EditorTouchSelectionEvent } from '../types'
-import type { DocumentSession } from '../../document/model/documentSession'
 import {
   type PieceTableAnchor,
   type PieceTableSnapshot,
   readPieceTableTextRange,
 } from '@singapore-editor/textbuffer'
-import type {
-  SelectionAffinity,
-  SelectionOffsetsWithAffinity,
-  SelectionSet,
-} from '../../text/selections'
 import { ColumnSelection } from './columnSelection'
 import {
   NO_MOUSE_SELECTION_AUTO_SCROLL,
@@ -31,8 +33,6 @@ import {
   type MouseTextMoveDrag,
 } from './mouseSelection'
 import type { VirtualizedTextHitPosition } from '../../virtualization/virtualizedTextViewTypes'
-import { wordRangeAtOffset, type TextOffsetRange } from '../../text/textRanges'
-import { nowMs } from '../../runtime/clock'
 import { eventStartMs } from '../timing'
 import type { EditorCommandContext, EditorCommandId } from '../commands'
 import type { InputEditing } from './inputEditing'

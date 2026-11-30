@@ -1,4 +1,4 @@
-import type { TextBlockReader, TextReadSnapshot } from '@singapore-editor/core/document'
+import type { TextBlockReader, TextReadSnapshot } from '@singapore-editor/core'
 import { decodeString } from 'micromark-util-decode-string'
 import { normalizeIdentifier } from 'micromark-util-normalize-identifier'
 import { Kind } from 'tree-sitter-md'

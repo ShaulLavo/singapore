@@ -13,7 +13,7 @@ npm install @singapore-editor/core @singapore-editor/minimap
 ## Usage
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createMinimapPlugin } from '@singapore-editor/minimap'
 
 const host = document.createElement('div')

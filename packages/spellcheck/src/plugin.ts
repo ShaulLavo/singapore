@@ -1,4 +1,4 @@
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
+import type { EditorPlugin } from '@singapore-editor/dom'
 import { SpellcheckController, type SpellcheckChecker } from './controller'
 import { EDITOR_SPELLCHECK_FEATURE } from './feature'
 import type { SpellcheckScope } from './proseRanges'

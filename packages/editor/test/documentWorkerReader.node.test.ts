@@ -5,7 +5,7 @@ import {
   type DocumentWorkerIdentity,
   type DocumentWorkerPoint,
   type DocumentWorkerSourceCommand,
-} from '../src/document/analysis/workerReader'
+} from '@singapore-editor/core/internals'
 
 const identity: DocumentWorkerIdentity = {
   documentId: 'document',

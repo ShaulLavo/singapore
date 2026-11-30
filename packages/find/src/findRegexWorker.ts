@@ -1,4 +1,4 @@
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 import type { FindTextSource } from './search'
 import {
   regexSearchWindows,

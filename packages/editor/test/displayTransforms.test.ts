@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  bufferColumnToVisualColumn,
   bufferPointToTabPoint,
   createInlineRow,
   createWrapMap,
@@ -13,9 +12,12 @@ import {
   sourceRangeToInlineRanges,
   tabPointToBufferPoint,
   tabPointToWrapPoint,
-  visualColumnToBufferColumn,
   wrapPointToTabPoint,
 } from '../src/text/displayTransforms'
+import {
+  bufferColumnToVisualColumn,
+  visualColumnToBufferColumn,
+} from '@singapore-editor/core/internals'
 import { createDisplayRows, isDocumentTextDisplayRow } from './oracles/displayTransforms'
 import { computeLineStarts } from '../src/virtualization/virtualizedTextViewHelpers'
 

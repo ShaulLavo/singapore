@@ -2,8 +2,7 @@
 
 The proof is
 [`examples/app/src/modal/`](../../examples/app/src/modal/): `grammar.ts` (a pure state machine) and
-`modalPlugin.ts` (the plugin). It imports only public entry points: `@singapore-editor/core/document`,
-`/editor` and `/extensions`. Turn it on in the example app with `?modal`.
+`modalPlugin.ts` (the plugin). It uses the public `@singapore-editor/core` and `@singapore-editor/dom` entries. Turn it on in the example app with `?modal`.
 
 **Verdict: go.** The experimental `createPlugin` scope carries the bounded grammar (normal and insert
 modes, `h j k l w b 0 $`, counts, `d` with a motion, `dd`, `diw`, Escape, `u`) with no internal import.

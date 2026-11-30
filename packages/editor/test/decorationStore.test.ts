@@ -14,7 +14,7 @@ import {
   resolveAnchor,
 } from '@singapore-editor/textbuffer'
 
-import type { TextEdit } from '../src/tokens'
+import type { TextEdit } from '@singapore-editor/core'
 
 type Diagnostic = {
   readonly name: string

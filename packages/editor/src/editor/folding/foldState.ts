@@ -7,7 +7,7 @@ import {
   resolveAnchor,
 } from '@singapore-editor/textbuffer'
 
-import type { FoldRange } from '../../syntax/session'
+import type { FoldRange, EditorCollapsedRegion } from '@singapore-editor/core'
 import type {
   VirtualizedFoldMarker,
   VirtualizedTextView,
@@ -17,7 +17,6 @@ import { EMPTY_FOLD_MARKERS, foldMarkerFromRange, foldRangeKey, foldRangesEqual 
 import { collapsedFoldsHidingRow, foldSpanHidesRow } from './foldOperations'
 import type { IndentationFoldIndex } from './indentationFoldIndex'
 import type { FoldMarkerSource } from '../../virtualization/foldMarkerSource'
-import type { EditorCollapsedRegion } from '../../document/model/viewFolds'
 
 type FoldView = Pick<VirtualizedTextView, 'setFoldState' | 'setIndexedFoldState'>
 type FoldDisplayProjection = EditorDisplayProjection<'folds'>

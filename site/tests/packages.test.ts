@@ -6,11 +6,9 @@ import { packages } from '../scripts/packages'
 
 const root = fileURLToPath(new URL('../../packages/', import.meta.url))
 
-test('includes normalized nested core declaration exports', () => {
+test('documents the portable core entry and omits its internal declarations', () => {
   const core = packages.find((entry) => entry.name === '@singapore-editor/core')
-  expect(core?.entryPoints).toContain(resolve(root, 'editor/dist/public/document.d.ts'))
-  expect(core?.entryPoints).toContain(resolve(root, 'editor/dist/public/extensions.d.ts'))
-  expect(core?.entryPoints).toContain(resolve(root, 'editor/dist/editor.d.ts'))
+  expect(core?.entryPoints).toEqual([resolve(root, 'core/dist/index.d.ts')])
 })
 
 test('published package groups have existing public declaration entry points', () => {

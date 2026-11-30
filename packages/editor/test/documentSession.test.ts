@@ -10,17 +10,9 @@ import {
   completePreparedDocumentTransactionSequence,
   completeReverseDocumentTransactionSequence,
   createDocumentLogicalRevisionScope,
-  createDocumentSession,
-  createEditorBufferSession,
-  createEditorTextBuffer,
-  createEditorViewSession,
-  documentTextRoundTripStatus,
   getDocumentMutationLeaseState,
-  materializePieceTableFullText,
-  offsetToPoint,
   prepareDocumentTransaction,
   prepareDocumentTransactionSequence,
-  pointToOffset,
   releaseDocumentMutationLease,
   releaseDocumentTransactionReceipt,
   reverseDocumentTransaction,
@@ -28,29 +20,36 @@ import {
   rotateDocumentSyncSegment,
   sealDocumentTransactionReceipt,
   subscribeDocumentMutationLeaseState,
-  type DocumentSession,
   type DocumentTransactionCommitTarget,
   type DocumentTransactionReceipt,
+  exceedsHeapOperationBudget,
+  MAX_HEAP_OPERATION_LENGTH,
+  EditorEventSource,
+  type EditorEventSubscription,
+} from '@singapore-editor/core/internals'
+import {
+  createDocumentSession,
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  createEditorViewSession,
+  documentTextRoundTripStatus,
+  materializePieceTableFullText,
+  offsetToPoint,
+  pointToOffset,
+  type DocumentSession,
   type EditorViewSession,
   type EditorTextBuffer,
   type TextEdit,
-} from '../src/public/document'
+  createAnchorSelection,
+  createSelectionSet,
+  resolveSelection,
+  type SelectionSet,
+} from '@singapore-editor/core'
 import {
   type PieceTableAnchor,
   pieceTableDocumentText,
   UTF8_BYTE_ORDER_MARK,
 } from '@singapore-editor/textbuffer'
-import {
-  exceedsHeapOperationBudget,
-  MAX_HEAP_OPERATION_LENGTH,
-} from '../src/document/model/documentSession'
-import { EditorEventSource, type EditorEventSubscription } from '../src/runtime/emitter'
-import {
-  createAnchorSelection,
-  createSelectionSet,
-  resolveSelection,
-  type SelectionSet,
-} from '../src/text/selections'
 
 import { createVisibleEditor } from './factories/visibleEditor'
 

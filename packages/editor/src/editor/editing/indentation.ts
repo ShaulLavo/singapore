@@ -7,11 +7,10 @@
 
 import {
   editorLanguageConfiguration,
-  matches,
-  onEnterAction,
   type EditorEnterAction,
   type EditorLanguageConfiguration,
-} from '../languageConfiguration'
+} from '@singapore-editor/core'
+import { matches, onEnterAction } from '@singapore-editor/core/internals'
 
 export type LineBreakIndent = {
   /** Text inserted at the caret: the newline and the new line's indentation. */

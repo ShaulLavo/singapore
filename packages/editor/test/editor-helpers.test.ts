@@ -19,25 +19,26 @@ import {
   rejectCrossingFoldRanges,
 } from '../src/editor/folding/folds'
 import { mouseSelectionAutoScrollDelta } from '../src/editor/input/mouseSelection'
-import { nextWordOffset, previousWordOffset } from '../src/text/textRanges'
-import { lineRangeAtOffset, wordRangeAtOffset } from '../src/editor/editing/textRanges'
-import { appendTiming, eventStartMs, mergeChangeTimings } from '../src/editor/timing'
 import {
+  nextWordOffset,
+  previousWordOffset,
   createDocumentSession,
   type DocumentSessionChange,
-} from '../src/document/model/documentSession'
+  EditorTokenStore,
+  createStringTextSnapshot,
+  type TextSnapshot,
+  type FoldRange,
+} from '@singapore-editor/core'
+import { lineRangeAtOffset, wordRangeAtOffset } from '../src/editor/editing/textRanges'
+import { appendTiming, eventStartMs, mergeChangeTimings } from '../src/editor/timing'
+
 import {
   projectTokensThroughEdit,
   tokenProjectionLiveRangeStatus,
-} from '../src/syntax/tokenProjection'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
-import {
-  createStringTextSnapshot,
-  type TextSnapshot,
-} from '../src/document/model/documentTextSnapshot'
+  type EditorToken,
+} from '@singapore-editor/core/internals'
+
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
-import type { FoldRange } from '../src/syntax'
-import type { EditorToken } from '../src/tokens'
 
 describe('editor DOM boundary helpers', () => {
   it('maps element boundaries and child nodes to text positions', () => {

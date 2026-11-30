@@ -45,6 +45,7 @@ const defaultConfigurations: Configuration[] = [
 
 export const configurations: readonly Configuration[] = defaultConfigurations.concat(
   [
+    { directory: 'packages/core', config: '', projects: node },
     { directory: 'packages/paged', config: '', projects: node },
     { directory: 'packages/tree-sitter-languages', config: '', projects: node },
     { directory: 'examples/stress', config: '', projects: node },

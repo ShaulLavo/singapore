@@ -1,14 +1,15 @@
-import type { TextSnapshot } from '../../document/model/documentTextSnapshot'
-import type { TextEditBatch } from '../../document/model/textEditBatch'
-import { IndentationFoldIndex, sameIndentationSnapshot } from './indentationFoldIndex'
+import type { TextSnapshot } from '@singapore-editor/core'
 import {
+  type TextEditBatch,
   editorPerformanceDiagnosticsEnabled,
   recordEditorPerformanceDiagnostic,
   traceEditorPerformanceTask,
-} from '../../runtime/performanceDiagnostics'
+  nowMs,
+} from '@singapore-editor/core/internals'
+import { IndentationFoldIndex, sameIndentationSnapshot } from './indentationFoldIndex'
+
 import type { EditorSecondaryWorkScheduler } from '../secondaryWorkScheduler'
 import type { EditorSyntaxController } from '../language/syntaxController'
-import { nowMs } from '../../runtime/clock'
 
 type FallbackFoldContext = {
   readonly snapshot: TextSnapshot

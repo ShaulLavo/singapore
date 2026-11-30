@@ -1,4 +1,4 @@
-import type { EditorVisibleRowSnapshot } from '@singapore-editor/core/extensions'
+import type { EditorVisibleRowSnapshot } from '@singapore-editor/dom'
 
 export function documentRow(
   bufferRow: number,

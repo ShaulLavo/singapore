@@ -1,6 +1,7 @@
-import type { TextOffsetRange } from '../../text/textRanges'
+import { type TextOffsetRange, EditorWorkScheduler } from '@singapore-editor/core'
 import type { VirtualizedTextHitPosition } from '../../virtualization/virtualizedTextViewTypes'
-import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../../runtime/workScheduler'
+
+import { nextWorkSchedulerScopeId } from '@singapore-editor/core/internals'
 import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
 
 // A stationary hold selects; a swipe crossing the slop stays with the browser's scroll gesture.

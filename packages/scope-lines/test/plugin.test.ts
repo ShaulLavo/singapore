@@ -1,19 +1,24 @@
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
-import { createTestViewSnapshotSource } from '@singapore-editor/core/testing'
+import {
+  EditorTokenStore,
+  createStringTextSnapshot,
+  type TextSnapshot,
+} from '@singapore-editor/core'
+import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
 import { describe, expect, it, vi } from 'vitest'
-import { createStringTextSnapshot, type TextSnapshot } from '@singapore-editor/core/document'
-import type { VirtualizedFoldMarker } from '@singapore-editor/core/rendering'
+
 import type {
+  VirtualizedFoldMarker,
   EditorPluginContext,
   EditorViewContributionContext,
   EditorViewContributionProvider,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
+
 import { createScopeLinesPlugin } from '../src/index'
 import {
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 const TEST_DOCUMENT_SYNC_SEGMENT = Object.freeze(
   {},

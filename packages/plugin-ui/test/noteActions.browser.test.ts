@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { commands, page } from 'vitest/browser'
 import { createTooltipController } from '../src/tooltip'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {

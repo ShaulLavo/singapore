@@ -1,10 +1,13 @@
 import { createEditorCapabilityToken, type EditorPluginHost } from '../../plugins'
-import type { EditorDisposable } from '../../runtime/disposables'
-import type { EditorHighlighterProvider } from '../../syntax/highlighter'
-import { createSnippetDocument } from '../../document/model/snippetDocument'
-import type { EditorSyntaxLanguageId, EditorSyntaxProvider } from '../../syntax/session'
-import { createEditorDocumentAnalysis } from '../../document/analysis/documentAnalysis'
-import type { EditorToken } from '../../tokens'
+import {
+  type EditorDisposable,
+  type EditorHighlighterProvider,
+  createSnippetDocument,
+  type EditorSyntaxLanguageId,
+  type EditorSyntaxProvider,
+} from '@singapore-editor/core'
+
+import { createEditorDocumentAnalysis, type EditorToken } from '@singapore-editor/core/internals'
 
 export const EDITOR_SNIPPET_TOKENS_FEATURE_ID = 'editor.snippetTokens'
 

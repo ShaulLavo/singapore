@@ -13,7 +13,7 @@ npm install @singapore-editor/core @singapore-editor/scope-lines
 ## Usage
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import {
   createBracketColorsPlugin,
   createScopeLinesPlugin,

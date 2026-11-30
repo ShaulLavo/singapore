@@ -1,4 +1,4 @@
-import type { EditorViewSnapshot, EditorViewportSnapshot } from '@singapore-editor/core/extensions'
+import type { EditorViewSnapshot, EditorViewportSnapshot } from '@singapore-editor/dom'
 import { Constants } from './minimapCharSheet'
 import type {
   MinimapMetrics,

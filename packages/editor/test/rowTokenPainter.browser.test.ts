@@ -7,7 +7,7 @@ import { Editor } from '../src/editor/Editor'
 import { createInlineMap } from '../src/text/inlineMap'
 import { decodePaintSnapshot, mountPaintSnapshot } from '../src/paint'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
-import { createPieceTableSnapshot } from '../src/public/document'
+import { createPieceTableSnapshot } from '@singapore-editor/core'
 import { VirtualizedTextView } from '../src/virtualization'
 import '../src/style.css'
 

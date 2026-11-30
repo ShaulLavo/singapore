@@ -1,16 +1,16 @@
 {
-  "name": "@singapore-editor/core",
+  "name": "@singapore-editor/dom",
   "version": "0.2.16",
-  "description": "The browser editor at the core of Singapore, with text editing, selections, undo history, themes, and plugins.",
+  "private": true,
+  "description": "The Singapore browser editor, with input, layout, paint, and view plugins.",
   "keywords": [
-    "browser",
     "code-editor",
     "editor",
     "singapore",
     "typescript",
     "undo"
   ],
-  "homepage": "https://singapore.shaulavo.dev/docs/reference/api/core/overview/",
+  "homepage": "https://singapore.shaulavo.dev/docs/reference/packages/",
   "bugs": {
     "url": "https://github.com/ShaulLavo/singapore/issues"
   },
@@ -22,90 +22,23 @@
   "files": [
     "README.md",
     "dist",
-    "scripts/unicode/LICENSE.txt",
-    "scripts/unicode/README.md"
+    "LICENSE"
   ],
   "type": "module",
   "sideEffects": [
     "./dist/style.css"
   ],
   "exports": {
-    "./internal/document-worker": {
-      "types": "./dist/document/workerEntry.d.ts",
-      "import": "./dist/document/workerEntry.js",
-      "default": "./dist/document/workerEntry.js"
-    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./debug": {
-      "types": "./dist/debug.d.ts",
-      "import": "./dist/debug.js",
-      "default": "./dist/debug.js"
-    },
-    "./document": {
-      "types": "./dist/public/document.d.ts",
-      "import": "./dist/public/document.js",
-      "default": "./dist/public/document.js"
-    },
-    "./editor": {
-      "types": "./dist/editor.d.ts",
-      "import": "./dist/editor.js",
-      "default": "./dist/editor.js"
-    },
-    "./extensions": {
-      "types": "./dist/public/extensions.d.ts",
-      "import": "./dist/public/extensions.js",
-      "default": "./dist/public/extensions.js"
-    },
-    "./logging": {
-      "types": "./dist/logging/index.d.ts",
-      "import": "./dist/logging/index.js",
-      "default": "./dist/logging/index.js"
-    },
     "./logging/evlog": {
       "types": "./dist/logging/evlog.d.ts",
       "import": "./dist/logging/evlog.js",
       "default": "./dist/logging/evlog.js"
-    },
-    "./rendering": {
-      "types": "./dist/public/rendering.d.ts",
-      "import": "./dist/public/rendering.js",
-      "default": "./dist/public/rendering.js"
-    },
-    "./secondary-views": {
-      "types": "./dist/public/secondaryViews.d.ts",
-      "import": "./dist/public/secondaryViews.js",
-      "default": "./dist/public/secondaryViews.js"
-    },
-    "./syntax": {
-      "types": "./dist/public/syntax.d.ts",
-      "import": "./dist/public/syntax.js",
-      "default": "./dist/public/syntax.js"
-    },
-    "./testing": {
-      "types": "./dist/public/testing.d.ts",
-      "import": "./dist/public/testing.js",
-      "default": "./dist/public/testing.js"
-    },
-    "./style.css": "./dist/style.css",
-    "./keymap": {
-      "types": "./dist/public/keymap.d.ts",
-      "import": "./dist/public/keymap.js",
-      "default": "./dist/public/keymap.js"
-    },
-    "./paint": {
-      "types": "./dist/paint.d.ts",
-      "import": "./dist/paint.js",
-      "default": "./dist/paint.js"
     }
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true,
-    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "build": "bun ../../scripts/build-package.ts",
@@ -134,14 +67,15 @@
   },
   "dependencies": {
     "@shaulavo/hotkeys": "catalog:",
+    "@singapore-editor/core": "workspace:*",
     "@singapore-editor/textbuffer": "workspace:*",
-    "diff": "^9.0.0",
     "evlog": "^2.29.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@types/bun": "catalog:",
     "@vitest/browser-playwright": "5.0.2",
+    "diff": "^9.0.0",
     "happy-dom": "^20.14.5",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",

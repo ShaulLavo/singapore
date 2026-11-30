@@ -1,13 +1,20 @@
+import {
+  createEditorSyntaxController,
+  Editor,
+  type EditorPlugin,
+  markdownPack,
+  setHighlightRegistry,
+} from '@singapore-editor/dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Editor, createEditorStructuralOperation } from '@singapore-editor/core/editor'
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
-import { markdownPack } from '@singapore-editor/core/keymap'
-import { setHighlightRegistry, VirtualizedTextView } from '@singapore-editor/core/testing'
+
+import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
+
+import { getTestTextView } from '../../editor/test/testTextView'
 import {
   createEmptySyntaxResult,
   type EditorSyntaxResult,
   type EditorSyntaxRuntime,
-} from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core'
 import { init, MarkdownDocument } from 'tree-sitter-md'
 import { createMarkdownAuthoringPlugin, createMarkdownPreviewPlugin } from '../src/index'
 
@@ -38,9 +45,12 @@ const markdownSyntaxSession = (): EditorSyntaxRuntime => {
 
 const markdownSyntaxPlugin: EditorPlugin = {
   activate: (context) =>
-    context.registerSyntaxProvider({
-      operation: createEditorStructuralOperation(() => markdownSyntaxSession()),
-    }),
+    context.registerSyntaxProvider(
+      {
+        operation: createEditorStructuralOperation(() => markdownSyntaxSession()),
+      },
+      createEditorSyntaxController,
+    ),
 }
 
 const highlights = new Map<string, Highlight>()
@@ -82,9 +92,8 @@ describe('markdown preview plugin', () => {
         createMarkdownAuthoringPlugin(),
       ],
     })
-    const view: unknown = Reflect.get(editor, 'view')
     // happy-dom has no layout, so deliver the first visible viewport measurement explicitly.
-    if (view instanceof VirtualizedTextView) view.setScrollMetrics(0, 240, 640)
+    getTestTextView(editor).setScrollMetrics(0, 240, 640)
   })
 
   afterEach(() => {

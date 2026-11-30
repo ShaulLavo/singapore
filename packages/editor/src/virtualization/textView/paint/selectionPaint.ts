@@ -1,5 +1,5 @@
 import { isElementNode } from '../../../dom'
-import type { SelectionAffinity } from '../../../text/selections'
+import type { SelectionAffinity } from '@singapore-editor/core'
 import { scheduleFrame } from '../../../runtime/scheduleFrame'
 import { clamp } from '../../../style-utils'
 import { rowForCaretPosition } from '../../virtualizedTextViewLayout'

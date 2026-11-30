@@ -4,7 +4,7 @@ import '../src/style.css'
 
 import { createLineGutterPlugin } from '../../gutters/src/index.ts'
 import { Editor } from '../src/editor'
-import { createDocumentSession } from '../src/public/document'
+import { createDocumentSession } from '@singapore-editor/core'
 import { editorElement } from './editorElement'
 
 it.each([1_000, 900_000])('selects text while dragging below a %s-line viewport', async (lines) => {

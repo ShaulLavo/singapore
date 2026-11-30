@@ -7,8 +7,8 @@
  * put its characters in the document rather than lose them.
  */
 
-import type { TextReadSnapshot } from '../../document/model/documentTextSnapshot'
-import { readLeadingWhitespace } from '../../text/textWindows'
+import type { TextReadSnapshot } from '@singapore-editor/core'
+import { readLeadingWhitespace } from '@singapore-editor/core/internals'
 import { leadingWhitespace } from './indentation'
 import { guessedTabSize } from './indentationGuess'
 

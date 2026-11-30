@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core/document'
-import { DocumentDelivery } from '@singapore-editor/core/internal/document-worker'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import { DocumentDelivery, createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { createShikiDocumentOperation, createShikiWorkerOwner } from '../src/workerClient'
 import type { ShikiWorkerRequest, ShikiWorkerResponse } from '../src/workerTypes'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+
 import { createShikiHighlighterProvider } from '../src/plugin'
 
 it.each([false, true])('rejects work queued before owner disposal, cached=%s', async (cached) => {

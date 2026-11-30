@@ -1,12 +1,14 @@
 import {
   commitPreparedDocumentTransaction,
   createDocumentLogicalRevisionScope,
-  createEditorBufferSession,
-  createEditorTextBuffer,
   prepareDocumentTransaction,
   type DocumentLogicalRevisionScope,
+} from '@singapore-editor/core/internals'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
   type TextEdit,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
 import {
   LspWorkspace,
   type LspDocument,

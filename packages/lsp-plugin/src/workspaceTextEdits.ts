@@ -5,19 +5,19 @@ import {
   offsetToPoint,
   pieceTableSnapshotsHaveSameText,
   pointToOffset,
-  prepareDocumentTransactionSequence,
   readPieceTableTextRange,
-} from '@singapore-editor/core/document'
-import type {
-  DocumentLogicalRevisionScope,
-  DocumentSyncPoint,
-  DocumentTextSnapshot,
-  EditorTextBuffer,
-  PieceTableSnapshot,
-  PreparedDocumentTransactionSequence,
-  TextEdit,
-  TextSnapshot,
-} from '@singapore-editor/core/document'
+  type DocumentSyncPoint,
+  type DocumentTextSnapshot,
+  type EditorTextBuffer,
+  type PieceTableSnapshot,
+  type TextEdit,
+  type TextSnapshot,
+} from '@singapore-editor/core'
+import {
+  prepareDocumentTransactionSequence,
+  type DocumentLogicalRevisionScope,
+  type PreparedDocumentTransactionSequence,
+} from '@singapore-editor/core/internals'
 
 import type { LspTextSnapshot } from '@singapore-editor/lsp'
 

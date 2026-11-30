@@ -1,13 +1,13 @@
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internal/document-worker'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+import { createEditorTextBuffer, EditorTokenStore } from '@singapore-editor/core'
+import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+
 import type {
   EditorViewContributionContext,
   EditorViewContributionProvider,
   EditorViewSnapshot,
   EditorVisibleRowSnapshot,
   SemanticTokenLayer,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import type {
   LspClient,
   LspNotificationHandler,
@@ -29,7 +29,7 @@ import {
 import {
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 /**
  * The narrow `createLanguageServerPlugin` factory, driven end to end over a stub socket.

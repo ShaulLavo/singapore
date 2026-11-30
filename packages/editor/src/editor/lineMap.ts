@@ -1,7 +1,6 @@
-import type { TextReadSnapshot } from '../document/model/documentTextSnapshot'
-import type { ResolvedSelection } from '../text/selections'
+import type { TextReadSnapshot, TextEdit } from '@singapore-editor/core'
+import type { ResolvedSelection } from '@singapore-editor/core/internals'
 import { clamp } from '../style-utils'
-import type { TextEdit } from '../tokens'
 
 /** Row positions without text, which is all a command needs of the document its edits produce. */
 export type LineGeometry = {

@@ -4,12 +4,12 @@ import { expect, it } from 'vitest'
 import {
   createPieceTableSnapshot,
   createDocumentTextSnapshot,
-} from '@singapore-editor/core/document'
+  applyBatchToPieceTable,
+} from '@singapore-editor/core'
 import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/src/typescript'
 import { resolveTreeSitterLanguageContribution } from '../src/treeSitter/registry'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { createTreeSitterEditPayload } from '../src/session'
-import { applyBatchToPieceTable } from '@singapore-editor/core/document'
 
 const browserTest = it.skipIf(typeof Worker === 'undefined')
 

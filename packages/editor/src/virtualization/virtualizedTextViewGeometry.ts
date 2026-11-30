@@ -1,18 +1,20 @@
 import { PROPORTIONAL_INTACT_NODE_CEILING } from './nativeCarets'
-import type { TextContent } from '../text/textContent'
-import { isSimpleRowText } from '../text/textCharacters'
-import { bufferColumnToVisualColumn, visualColumnToBufferColumn } from '../text/displayTransforms'
+import type { TextContent, SelectionAffinity } from '@singapore-editor/core'
 import {
+  isSimpleRowText,
+  bufferColumnToVisualColumn,
+  visualColumnToBufferColumn,
   codePointLength,
   isCombiningMark,
   isVariationSelector,
   nextGraphemeBoundary,
   previousGraphemeBoundary,
-} from '../text/graphemes'
-import type { SelectionAffinity } from '../text/selections'
-import { recordEditorPerformanceDiagnostic } from '../runtime/performanceDiagnostics'
+  recordEditorPerformanceDiagnostic,
+  RTL_BIDI_CHARACTER,
+} from '@singapore-editor/core/internals'
+
 import { clamp } from '../style-utils'
-import { RTL_BIDI_CHARACTER } from '../text/bidiClassData'
+
 import { rowLocalIndexForOffset, rowOffsetForLocalIndex } from './virtualizedTextViewInlineMapping'
 import type {
   MountedVirtualizedTextRow,

@@ -1,6 +1,4 @@
-import type { Editor } from '@singapore-editor/core/editor'
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
-import { editorThemeFromVscodeTheme } from '@singapore-editor/core/rendering'
+import { editorThemeFromVscodeTheme, type Editor, type EditorPlugin } from './benchmarkEditor.ts'
 import { createHighlightingPlugin, createHighlightingService } from '@singapore-editor/highlighting'
 import { createShikiHighlighterPlugin, createShikiWorkerOwner } from '@singapore-editor/shiki'
 import { createEditorFindPlugin } from '@singapore-editor/find'
@@ -14,15 +12,11 @@ import githubDark from '@shikijs/themes/github-dark'
 import lightPlus from '@shikijs/themes/light-plus'
 import {
   inputConsumerConfiguration,
+  inputReadinessTimeoutMs,
   type InputConsumerConfiguration,
 } from '../input-configurations.mjs'
 import { inputPlatformPlugins } from './inputPlatformPlugins.ts'
-import {
-  awaitInputStage,
-  inputReadinessTimeoutMs,
-  inputReadyDelay,
-  waitForInputReady,
-} from './inputReadiness.ts'
+import { awaitInputStage, inputReadyDelay, waitForInputReady } from './inputReadiness.ts'
 
 export function createInputConsumers(id: string, fixture: string, length: number) {
   const configuration = inputConsumerConfiguration(id, fixture, length)

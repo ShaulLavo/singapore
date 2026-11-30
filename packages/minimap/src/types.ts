@@ -2,13 +2,13 @@ import type {
   DocumentProjectionReceipt,
   DocumentWorkerIdentity,
   DocumentWorkerPoint,
-} from '@singapore-editor/core/internal/document-worker'
-import type { TextEdit } from '@singapore-editor/core/document'
+} from '@singapore-editor/core/internals'
+import type { TextEdit } from '@singapore-editor/core'
 import type {
   EditorMinimapDecoration as CoreEditorMinimapDecoration,
   EditorMinimapDecorationPosition as CoreEditorMinimapDecorationPosition,
   EditorMinimapSectionHeaderStyle as CoreEditorMinimapSectionHeaderStyle,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 
 export const enum RenderMinimap {
   None = 0,

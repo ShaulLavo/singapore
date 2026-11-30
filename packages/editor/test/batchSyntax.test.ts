@@ -1,16 +1,25 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { DocumentRead } from '../src/document/analysis/documentDelivery'
-import type { DocumentChangesSinceSyncPoint } from '../src/document/model/editChain'
 import {
+  type PortableAbortSignal,
+  type DocumentChangesSinceSyncPoint,
+  type EditorHighlightResult,
+  createEmptySyntaxResult,
+  type EditorSyntaxResult,
+  EditorTokenStore,
+} from '@singapore-editor/core'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import {
+  type DocumentRead,
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-} from '../src/editor/language/syntaxOperations'
-import { waitForDocumentWork } from '../src/document/analysis/documentWork'
+  waitForDocumentWork,
+} from '@singapore-editor/core/internals'
+
 import type { Editor } from '../src/editor'
 import type { EditorPlugin } from '../src/plugins'
-import type { EditorHighlightResult } from '../src/syntax/highlighter'
+
 import { setHighlightRegistry } from '../src/public/testing'
-import { createEmptySyntaxResult, type EditorSyntaxResult, EditorTokenStore } from '../src/syntax'
+
 import { createVisibleEditor } from './factories/visibleEditor'
 
 type PendingResult<T> = {
@@ -40,7 +49,7 @@ function enqueueResult<T>(
   pending: PendingResult<T>[],
   read: DocumentRead,
   changes: DocumentChangesSinceSyncPoint,
-  signal: AbortSignal,
+  signal: PortableAbortSignal,
 ): Promise<T> {
   const result = new Promise<T>((resolve) => pending.push({ read, changes, resolve }))
   return waitForDocumentWork(result, signal)
@@ -79,8 +88,14 @@ async function syntaxEditor() {
   }))
   const plugin: EditorPlugin = {
     activate: (context) => [
-      context.registerSyntaxProvider({ operation: structuralOperation }),
-      context.registerHighlighter({ operation: highlighterOperation }),
+      context.registerSyntaxProvider(
+        { operation: structuralOperation },
+        createEditorSyntaxController,
+      ),
+      context.registerHighlighter(
+        { operation: highlighterOperation },
+        createEditorSyntaxController,
+      ),
     ],
   }
   const container = document.createElement('div')

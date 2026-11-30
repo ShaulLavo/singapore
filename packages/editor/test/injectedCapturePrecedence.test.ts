@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { styleForTreeSitterCapture, treeSitterCapturesToEditorTokens } from '../src/syntax'
+import { styleForTreeSitterCapture, treeSitterCapturesToEditorTokens } from '@singapore-editor/core'
 
 it.each([
   ['comment', 'keyword'],

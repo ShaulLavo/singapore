@@ -1,7 +1,7 @@
 import type { ExampleEditor } from './example-editor'
 import type { ExampleCapture } from './examples'
 import runtimeUrl from 'virtual:example-editor-url'
-import { installPaintSnapshotCopy } from '@singapore-editor/core/paint'
+import { installPaintSnapshotCopy } from '@singapore-editor/dom'
 import { onThemeChange } from './theme-toggle'
 
 // Static examples copy with their line breaks, and so do selections that run into them from the page.

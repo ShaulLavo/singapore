@@ -1,5 +1,5 @@
 import type { EditorViewContributionContext } from '../../plugins'
-import type { EditorDisposable } from '../../runtime/disposables'
+import type { EditorDisposable } from '@singapore-editor/core'
 
 export type NativeWheelScrollOptions = {
   lineHeight(): number

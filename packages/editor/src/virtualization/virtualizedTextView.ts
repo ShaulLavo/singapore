@@ -20,19 +20,28 @@ import type { FoldMarkerSource } from './foldMarkerSource'
 import type { DocumentPaintCapture, DocumentPaintRow, PaintSnapshot } from '../paint/documentPaint'
 import type { EditorPaintSnapshotSupport } from './virtualizedTextViewInternals'
 import type { FoldMap } from '../foldMap'
-import type { ResolvedSuspiciousCharactersOptions } from '../text/unicodeHighlight'
+import {
+  type ResolvedSuspiciousCharactersOptions,
+  normalizeTabSize,
+  type TextEditBatch,
+} from '@singapore-editor/core/internals'
 import { type AtomicRanges, atomicRangesForInlineMap } from '../text/atomicRanges'
 import { glyphAdvancesFor, type GlyphAdvances } from './projection/glyphAdvances'
 import { type InlineMap } from '../text/inlineMap'
-import type { TextOffsetRange } from '../text/textRanges'
-import { normalizeTabSize, type InjectedTextRow } from '../text/displayTransforms'
-import { createStringTextSnapshot, type TextSnapshot } from '../document/model/documentTextSnapshot'
-import { type TextEditBatch } from '../document/model/textEditBatch'
-import type { EditorTheme } from '../theme'
+import {
+  type TextOffsetRange,
+  createStringTextSnapshot,
+  type TextSnapshot,
+  type EditorTheme,
+  type SelectionAffinity,
+  EditorTokenStore,
+  type EditorTokenInput,
+  type TextEdit,
+} from '@singapore-editor/core'
+import { type InjectedTextRow } from '../text/displayTransforms'
+
 import type { EditorGutterContribution, EditorViewportSnapshot } from '../plugins'
-import type { SelectionAffinity } from '../text/selections'
-import { EditorTokenStore, type EditorTokenInput } from '../syntax/tokenStore'
-import type { TextEdit } from '../tokens'
+
 import { applyEditorTheme } from '../theme'
 import { type BrowserTextMetrics } from './browserMetrics'
 import {

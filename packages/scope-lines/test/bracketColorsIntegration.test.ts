@@ -1,12 +1,19 @@
+import {
+  createEditorSyntaxController,
+  Editor,
+  resetEditorInstanceCount,
+  setHighlightRegistry,
+} from '@singapore-editor/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Editor, createEditorStructuralOperation } from '@singapore-editor/core/editor'
-import { resetEditorInstanceCount, setHighlightRegistry } from '@singapore-editor/core/testing'
-import { createEmptySyntaxResult } from '@singapore-editor/core/syntax'
-import type {
-  BracketInfo,
-  EditorSyntaxResult,
-  EditorSyntaxRuntime,
-} from '@singapore-editor/core/syntax'
+
+import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
+import {
+  createEmptySyntaxResult,
+  type BracketInfo,
+  type EditorSyntaxResult,
+  type EditorSyntaxRuntime,
+} from '@singapore-editor/core'
+
 import { createBracketColorsPlugin } from '../src/index'
 
 /**
@@ -51,9 +58,12 @@ describe('bracket colours inside a real editor', () => {
       plugins: [
         {
           activate: (context) =>
-            context.registerSyntaxProvider({
-              operation: createEditorStructuralOperation(() => bracketSyntaxSession()),
-            }),
+            context.registerSyntaxProvider(
+              {
+                operation: createEditorStructuralOperation(() => bracketSyntaxSession()),
+              },
+              createEditorSyntaxController,
+            ),
         },
         createBracketColorsPlugin(),
       ],

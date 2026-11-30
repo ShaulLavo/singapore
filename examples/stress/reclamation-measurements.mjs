@@ -76,7 +76,7 @@ async function runCandidates(scratch, pages, repetitions) {
     entry,
     [
       `export { createPieceTableSnapshot, insertIntoPieceTable } from ${JSON.stringify(root + 'packages/textbuffer/dist/index.js')}`,
-      `export { createDocumentTextSnapshot, measureTextSnapshotRange } from ${JSON.stringify(root + 'packages/editor/src/document/model/documentTextSnapshot.ts')}`,
+      `export { createDocumentTextSnapshot, measureTextSnapshotRange } from ${JSON.stringify(root + 'packages/core/src/document/model/documentTextSnapshot.ts')}`,
     ].join('\n'),
   )
   const rows = []

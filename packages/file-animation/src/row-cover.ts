@@ -2,7 +2,7 @@ import type {
   EditorRowPresentation,
   EditorViewContributionContext,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 
 /** A mounted row's handle, with the display row it was taken for. */
 export type CoveredRow = {

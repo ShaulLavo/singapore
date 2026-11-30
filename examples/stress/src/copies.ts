@@ -1,8 +1,11 @@
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import {
+  createEditorTextBuffer,
+  createEditorBufferSession,
+  createEditorDocumentAnalysis,
+  createError,
+} from './benchmarkEditor'
 import { createShikiWorkerOwner, createShikiHighlighterProvider } from '@singapore-editor/shiki'
 import { observeWorkerTransport } from './workerObservation'
-import { createError } from '@singapore-editor/core/logging/evlog'
 
 type Diagnostic = { readonly name: string; readonly detail?: Readonly<Record<string, unknown>> }
 type Sample = {
@@ -53,6 +56,8 @@ async function setup(size: number, instrumented: boolean) {
     view.applyEdits([{ from: offset, to: offset + 1, text: 'y' }], { history: 'skip' })
   }
   const provider = createShikiHighlighterProvider({
+    languages: { 'copy-proof': 'copy-proof' },
+    theme: 'copy-proof',
     workerOwner: owner,
     resolveLanguage: async () => [language],
     resolveTheme: async () => theme,

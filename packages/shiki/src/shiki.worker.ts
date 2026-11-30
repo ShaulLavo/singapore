@@ -8,13 +8,13 @@ import {
 import { instantiateOnigWasmModule, loadOnigWasmModule } from './onigWasm'
 import { createIncrementalTokenizer, type CreateIncrementalTokenizerResult } from './tokenizer'
 import { packTokenLines } from './editor-tokens'
-import type { EditorTheme } from '@singapore-editor/core/rendering'
-import { packedEditorTokenTransfers } from '@singapore-editor/core/syntax'
+import { type EditorTheme, packedEditorTokenTransfers } from '@singapore-editor/core'
+
 import {
   DocumentWorkerReader,
   documentWorkerPointsEqual,
   type DocumentWorkerRead,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
 import { editorThemeFromShikiTheme, type ShikiThemeLike } from './theme-extract'
 import type {
   ShikiWorkerDocumentOptions,

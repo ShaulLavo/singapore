@@ -1,7 +1,12 @@
-import { BIDI_CONTROL_CODE_POINTS } from '../../../text/textCharacters'
-import { segmentGraphemes, type TextSegment } from '../../../text/graphemes'
+import {
+  BIDI_CONTROL_CODE_POINTS,
+  segmentGraphemes,
+  type TextSegment,
+  RTL_BIDI_CHARACTER,
+} from '@singapore-editor/core/internals'
+
 import { clamp } from '../../../style-utils'
-import { RTL_BIDI_CHARACTER } from '../../../text/bidiClassData'
+
 import {
   rowLocalIndexForOffset,
   rowOffsetForLocalIndex,

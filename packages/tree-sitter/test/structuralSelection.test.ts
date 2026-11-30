@@ -5,10 +5,11 @@ import {
   createStringTextSnapshot,
   createSelectionSet,
   resolveSelection,
-} from '@singapore-editor/core/document'
-import type { EditorPlugin, EditorPluginContext } from '@singapore-editor/core/extensions'
-import { createTestPluginContext } from '@singapore-editor/core/testing'
-import type { FoldRange } from '@singapore-editor/core/syntax'
+  type FoldRange,
+} from '@singapore-editor/core'
+import type { EditorPlugin, EditorPluginContext } from '@singapore-editor/dom'
+import { createTestPluginContext } from '../../editor/src/public/testing'
+
 import { createTreeSitterLanguagePlugin } from '../src/index'
 import {
   expandTreeSitterSelection,

@@ -3,7 +3,7 @@ import {
   packEditorTokens,
   packedEditorTokenTransfers,
   unpackEditorTokens,
-} from '../src/syntax/packedTokens'
+} from '@singapore-editor/core'
 
 describe('packed editor token transport', () => {
   it('shares numeric packing, transfer buffers, and exact ordering metadata', () => {

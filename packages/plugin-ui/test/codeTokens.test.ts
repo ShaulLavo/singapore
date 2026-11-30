@@ -1,4 +1,4 @@
-import type { EditorToken } from '@singapore-editor/core/syntax'
+import type { EditorToken } from '@singapore-editor/core'
 import { expect, it, vi } from 'vitest'
 import { createTooltipCodeTokenizer } from '../src/codeTokens'
 import { deferred } from './deferred'

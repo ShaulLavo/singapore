@@ -1,8 +1,7 @@
-import type { EditorViewContributionContext } from '@singapore-editor/core/extensions'
+import { type EditorViewContributionContext, Editor } from '@singapore-editor/dom'
 import { visibleDocumentLineRange } from '../src/layout'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Editor } from '@singapore-editor/core/editor'
-import '@singapore-editor/core/style.css'
+
 import { createMinimapPlugin } from '../src/index'
 import { canUseMinimapWorker } from '../src/workerClient'
 

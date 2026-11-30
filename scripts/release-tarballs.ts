@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import {
   prepareBrowserConsumer,
   readGrammarCoverage,
@@ -12,6 +13,7 @@ import type { GrammarCoverageManifest } from './release-consumer/coverage-manife
 
 export const PUBLICATION_ORDER = [
   'packages/textbuffer',
+  'packages/core',
   'packages/lsp',
   'packages/panes',
   'packages/collab',
@@ -45,6 +47,7 @@ const repositoryRoot = path.resolve(import.meta.dirname, '..')
 interface PackageJson {
   readonly name: string
   readonly version: string
+  readonly private: boolean
   readonly peerDependencies?: Record<string, string>
 }
 
@@ -75,6 +78,10 @@ interface ReleaseManifest {
 
 async function main(): Promise<void> {
   const args = new Set(Bun.argv.slice(2))
+  if (args.has('--check-packed-workers')) {
+    await checkPackedWorkers()
+    return
+  }
   const output = path.resolve(repositoryRoot, argValue('--out') ?? 'release')
   const commit = argValue('--commit') ?? process.env.GITHUB_SHA ?? null
   const tag = argValue('--tag') ?? releaseTagFromEnvironment()
@@ -196,16 +203,29 @@ export async function readPackageInfos(): Promise<readonly PackageInfo[]> {
 export async function releaseVersionsIntroduced<T extends Pick<ReleasePackage, 'name' | 'version'>>(
   packages: readonly T[],
 ): Promise<T[]> {
-  const previousPaths = (await git(['ls-tree', '-r', '--name-only', 'HEAD^', '--', 'packages']))
+  const previous = await packageManifestsAt('HEAD^')
+  const olderVersions = new Set(
+    previous
+      .filter((manifest) => !manifest.private)
+      .map(({ name, version }) => `${name}@${version}`),
+  )
+  return packages.filter(({ name, version }) => !olderVersions.has(`${name}@${version}`))
+}
+
+export async function stagedReleaseWorkspaces(): Promise<string[]> {
+  const current = await packageManifestsAt('HEAD')
+  return current.filter((manifest) => manifest.private).map(({ name }) => name)
+}
+
+async function packageManifestsAt(revision: 'HEAD' | 'HEAD^'): Promise<PackageJson[]> {
+  const paths = (await git(['ls-tree', '-r', '--name-only', revision, '--', 'packages']))
     .split('\n')
     .filter((filename) => /^packages\/[^/]+\/package\.json$/.test(filename))
-  const previous = await Promise.all(
-    previousPaths.map(async (filename) =>
-      parsePackageJson(await git(['show', `HEAD^:${filename}`]), filename),
+  return Promise.all(
+    paths.map(async (filename) =>
+      parsePackageJson(await git(['show', `${revision}:${filename}`]), filename),
     ),
   )
-  const olderVersions = new Set(previous.map(({ name, version }) => `${name}@${version}`))
-  return packages.filter(({ name, version }) => !olderVersions.has(`${name}@${version}`))
 }
 
 async function prepareOutputDirectory(output: string): Promise<void> {
@@ -224,11 +244,17 @@ async function prepareOutputDirectory(output: string): Promise<void> {
   }
 }
 
-async function packPackage(directory: string, filename: string, output: string): Promise<string> {
+async function packPackage(
+  directory: string,
+  filename: string,
+  output: string,
+  signal?: AbortSignal,
+): Promise<string> {
   const before = new Set((await readdir(output)).filter((entry) => entry.endsWith('.tgz')))
   await run(
     ['bun', 'pm', 'pack', '--cwd', directory, '--destination', output, '--quiet'],
     repositoryRoot,
+    signal,
   )
   const created = (await readdir(output))
     .filter((entry) => entry.endsWith('.tgz') && !before.has(entry))
@@ -242,11 +268,8 @@ async function packPackage(directory: string, filename: string, output: string):
   return path.join(output, filename)
 }
 
-async function testCleanConsumer(
-  output: string,
-  releasePackages: readonly ReleasePackage[],
-  packages: readonly PackageInfo[],
-  grammarCoverage?: GrammarCoverageManifest,
+async function withTemporaryConsumer(
+  test: (consumer: string, signal: AbortSignal) => Promise<void>,
 ): Promise<void> {
   const consumer = await mkdtemp(path.join(tmpdir(), 'singapore-release-consumer-'))
   const abort = new AbortController()
@@ -254,31 +277,149 @@ async function testCleanConsumer(
   const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(300_000)])
   process.once('SIGINT', interrupt)
   process.once('SIGTERM', interrupt)
+  try {
+    await test(consumer, signal)
+  } finally {
+    process.off('SIGINT', interrupt)
+    process.off('SIGTERM', interrupt)
+    await rm(consumer, { recursive: true, force: true })
+  }
+}
+
+async function writeConsumerManifest(
+  consumer: string,
+  packages: readonly PackageInfo[],
+  dependencies: Record<string, string>,
+  tools: Record<string, string> = {},
+): Promise<void> {
   const packageNames = new Set(packages.map((packageInfo) => packageInfo.manifest.name))
   const peerDependencies = externalPeerDependencies(packages, packageNames)
+  await writeFile(
+    path.join(consumer, 'package.json'),
+    `${JSON.stringify(
+      {
+        name: 'singapore-release-consumer',
+        private: true,
+        type: 'module',
+        dependencies,
+        devDependencies: { ...peerDependencies, ...tools },
+        overrides: dependencies,
+      },
+      null,
+      2,
+    )}\n`,
+  )
+}
 
-  try {
+async function checkPackedWorkers(): Promise<void> {
+  const packages = await readPackageInfos()
+  await withTemporaryConsumer(async (consumer, signal) => {
+    const archives = path.join(consumer, 'archives')
+    await mkdir(archives)
+    const dependencies: Record<string, string> = {}
+    for (const { directory, manifest } of packages) {
+      const archive = await packPackage(directory, filenameFor(manifest), archives, signal)
+      dependencies[manifest.name] = pathToFileURL(archive).href
+    }
+    await writeConsumerManifest(consumer, packages, dependencies)
+    await writeFile(path.join(consumer, 'node-grammar-smoke.mjs'), nodeGrammarSmokeScript())
+    await writeFile(path.join(consumer, 'bun-worker-smoke.mjs'), bunWorkerSmokeScript())
+    await run(['bun', 'install', '--no-progress'], consumer, signal)
+    await run(['node', 'node-grammar-smoke.mjs'], consumer, signal)
+    await run(['bun', 'bun-worker-smoke.mjs'], consumer, signal)
+    await checkPackedEditorBundle(consumer)
+  })
+}
+
+async function checkPackedEditorBundle(consumer: string): Promise<void> {
+  const { build } = await import('vite')
+  const domDist = (await realpath(path.join(consumer, 'node_modules/@singapore-editor/dom/dist')))
+    .split(path.sep)
+    .join('/')
+  const editorModule = domDist + '/editor/Editor.js'
+  const controllerModule = domDist + '/editor/language/syntaxController.js'
+  const plainSource = [
+    "import { Editor } from '@singapore-editor/dom'",
+    'export function mount(element) {',
+    '  const editor = new Editor(element)',
+    "  editor.setText('const value = 1')",
+    '  return editor',
+    '}',
+  ].join('\n')
+  const parsedSource = [
+    "import { Editor } from '@singapore-editor/dom'",
+    "import { javaScript } from '@singapore-editor/tree-sitter-languages/javascript'",
+    'export function mount(element) {',
+    '  const editor = new Editor(element, { plugins: [javaScript()] })',
+    "  editor.setText('const value = 1', { languageId: 'javascript' })",
+    '  return editor',
+    '}',
+  ].join('\n')
+
+  async function measure(name: string, source: string) {
+    const entry = path.join(consumer, name + '.js')
+    await writeFile(entry, source)
+    const result = await build({
+      root: consumer,
+      configFile: false,
+      logLevel: 'silent',
+      build: {
+        write: false,
+        minify: true,
+        rollupOptions: { input: entry, preserveEntrySignatures: 'strict' },
+      },
+    })
+    const output = (Array.isArray(result) ? result : [result]).flatMap((bundle) =>
+      'output' in bundle ? bundle.output : [],
+    )
+    const chunks = output.filter((entry) => entry.type === 'chunk')
+    const modules = new Set(chunks.flatMap((chunk) => Object.keys(chunk.modules)))
+    if (!modules.has(editorModule))
+      throw new Error(name + ' did not bundle the installed DOM editor')
+    if (!output.some((entry) => entry.type === 'asset' && entry.fileName.endsWith('.css')))
+      throw new Error(name + ' did not emit the editor stylesheet')
+    return {
+      modules,
+      bytes: chunks.reduce((total, chunk) => total + Buffer.byteLength(chunk.code), 0),
+      gzipBytes: chunks.reduce((total, chunk) => total + gzipSync(chunk.code).byteLength, 0),
+    }
+  }
+
+  const plain = await measure('plain-editor', plainSource)
+  const parsed = await measure('parsed-editor', parsedSource)
+  if (plain.modules.has(controllerModule))
+    throw new Error('The plain editor bundled the syntax controller')
+  if (!parsed.modules.has(controllerModule))
+    throw new Error('The syntax fixture did not bundle its controller')
+  if (plain.bytes >= parsed.bytes)
+    throw new Error('The plain editor bundle was not smaller than the syntax fixture')
+  console.log(
+    'Verified packed editor bundles: plain ' +
+      plain.bytes +
+      ' B (' +
+      plain.gzipBytes +
+      ' B gzip), syntax ' +
+      parsed.bytes +
+      ' B (' +
+      parsed.gzipBytes +
+      ' B gzip)',
+  )
+}
+
+async function testCleanConsumer(
+  output: string,
+  releasePackages: readonly ReleasePackage[],
+  packages: readonly PackageInfo[],
+  grammarCoverage?: GrammarCoverageManifest,
+): Promise<void> {
+  await withTemporaryConsumer(async (consumer, signal) => {
     const dependencies = Object.fromEntries(
       releasePackages.map((releasePackage) => [
         releasePackage.name,
         pathToFileURL(path.join(output, releasePackage.filename)).href,
       ]),
     )
-    await writeFile(
-      path.join(consumer, 'package.json'),
-      `${JSON.stringify(
-        {
-          name: 'singapore-release-consumer',
-          private: true,
-          type: 'module',
-          dependencies,
-          devDependencies: { ...peerDependencies, ...(await releaseConsumerTools()) },
-          overrides: dependencies,
-        },
-        null,
-        2,
-      )}\n`,
-    )
+    await writeConsumerManifest(consumer, packages, dependencies, await releaseConsumerTools())
     await writeFile(path.join(consumer, 'smoke.mjs'), smokeScript(releasePackages, packages))
     await writeFile(path.join(consumer, 'node-grammar-smoke.mjs'), nodeGrammarSmokeScript())
     await writeFile(path.join(consumer, 'bun-worker-smoke.mjs'), bunWorkerSmokeScript())
@@ -296,11 +437,7 @@ async function testCleanConsumer(
       signal,
     )
     await run(['node', 'browser.mjs'], consumer, signal)
-  } finally {
-    process.off('SIGINT', interrupt)
-    process.off('SIGTERM', interrupt)
-    await rm(consumer, { recursive: true, force: true })
-  }
+  })
 }
 
 function smokeScript(
@@ -360,8 +497,8 @@ function nodeGrammarSmokeScript(): string {
 
 function bunWorkerSmokeScript(): string {
   return (
-    `import { createEditorTextBuffer } from '@singapore-editor/core/document'\n` +
-    `import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'\n` +
+    `import { createEditorTextBuffer } from '@singapore-editor/core'\n` +
+    `import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'\n` +
     `import { createHighlightingService } from '@singapore-editor/highlighting'\n` +
     `import { createShikiHighlighterProvider, createShikiWorkerOwner, editorThemeToShikiTheme, loadShikiGrammar } from '@singapore-editor/shiki'\n` +
     `import { createTreeSitterSyntaxProvider, createTreeSitterWorkerOwner } from '@singapore-editor/tree-sitter'\n` +
@@ -479,9 +616,12 @@ function parsePackageJson(content: string, source: string): PackageJson {
   if (!isRecord(value) || typeof value.name !== 'string' || typeof value.version !== 'string') {
     throw new Error(`Invalid package manifest: ${source}`)
   }
+  if (value.private !== undefined && typeof value.private !== 'boolean')
+    throw new Error(`Invalid private flag in ${source}`)
   return {
     name: value.name,
     version: value.version,
+    private: value.private === true,
     peerDependencies: parseStringMap(value.peerDependencies, source),
   }
 }
@@ -641,7 +781,7 @@ function assertEqualArrays(
   )
 }
 
-function filenameFor(manifest: PackageJson): string {
+function filenameFor(manifest: Pick<PackageJson, 'name' | 'version'>): string {
   return `${manifest.name.replace(/^@/, '').replaceAll('/', '-')}-${manifest.version}.tgz`
 }
 

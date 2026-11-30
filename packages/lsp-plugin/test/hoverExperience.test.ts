@@ -2,10 +2,10 @@ import type {
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import type { LspClient } from '@singapore-editor/lsp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createTestViewContributionContext } from '@singapore-editor/core/testing'
+import { createTestViewContributionContext } from '../../editor/src/public/testing'
 import type * as lsp from 'vscode-languageserver-protocol'
 
 import {

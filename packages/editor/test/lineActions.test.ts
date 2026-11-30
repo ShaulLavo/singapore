@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { createStringTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import {
+  createStringTextSnapshot,
+  registerEditorLanguageConfiguration,
+  type SelectionAffinity,
+  type EditorSyntaxInjection,
+} from '@singapore-editor/core'
 import {
   editActionForCommand as editActionForSnapshot,
   isEditorEditActionCommand,
@@ -10,13 +15,8 @@ import {
   type EditorEditActionOptions,
 } from '../src/editor/editing/editActions'
 import { defaultKeyBindings, commandCategory } from './factories/keymap'
-import { registerEditorLanguageConfiguration } from '../src/editor/languageConfiguration'
-import {
-  SelectionGoal,
-  type ResolvedSelection,
-  type SelectionAffinity,
-} from '../src/text/selections'
-import type { EditorSyntaxInjection } from '../src/syntax/session'
+
+import { SelectionGoal, type ResolvedSelection } from '@singapore-editor/core/internals'
 
 /** A resolved selection over [start, end); collapsed when they match. */
 function selection(

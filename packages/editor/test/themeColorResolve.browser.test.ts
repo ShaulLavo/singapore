@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 
-import { applyEditorTheme, resolveEditorThemeColor } from '../src/theme'
+import { applyEditorTheme } from '../src/theme'
+import { resolveEditorThemeColor } from '@singapore-editor/core'
 
 test('standalone resolution paints what a themed element paints when fields and names conflict', () => {
   const theme = {

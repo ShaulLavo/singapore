@@ -1,20 +1,24 @@
-import { waitForDocumentWork } from '../src/document/analysis/documentWork'
-import { createEditorHighlighterOperation } from '../src/editor/language/syntaxOperations'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  waitForDocumentWork,
+  createEditorHighlighterOperation,
+  recordEditorPerformanceDiagnostic,
+  type EditorPerformanceDiagnostic,
+} from '@singapore-editor/core/internals'
+
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
   type DocumentSessionChange,
-} from '../src/document/model/documentSession'
+  type EditorHighlightResult,
+  EditorTokenStore,
+} from '@singapore-editor/core'
 import type { Editor, EditorOptions } from '../src/editor'
-import type { EditorHighlightResult } from '../src/syntax/highlighter'
-import {
-  recordEditorPerformanceDiagnostic,
-  type EditorPerformanceDiagnostic,
-} from '../src/runtime/performanceDiagnostics'
+
 import { setHighlightRegistry } from '../src/public/testing'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
+
 import { createVisibleEditor } from './factories/visibleEditor'
 
 const editors: Editor[] = []
@@ -356,7 +360,12 @@ test('late highlighter results keep their origin and cannot apply after newer ed
     dispose: disposed,
   }))
   const editor = mountEditor({
-    plugins: [{ activate: (context) => context.registerHighlighter({ operation }) }],
+    plugins: [
+      {
+        activate: (context) =>
+          context.registerHighlighter({ operation }, createEditorSyntaxController),
+      },
+    ],
   })
   editor.openDocument({ documentId: 'first.txt', text: 'abc' })
   await vi.runAllTimersAsync()

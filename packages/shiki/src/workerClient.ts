@@ -1,4 +1,5 @@
 import {
+  withAbortSignals,
   decodeDocumentWorkerReply,
   waitForDocumentWork,
   type DocumentRead,
@@ -7,10 +8,15 @@ import {
   type DocumentWorkerReadReference,
   type EditorHighlighterRuntime,
   type HighlighterOperationContext,
-} from '@singapore-editor/core/internal/document-worker'
-import type { EditorHighlightResult } from '@singapore-editor/core/extensions'
-import type { EditorTheme } from '@singapore-editor/core/rendering'
-import { createEditorRuntimeSessionId, EditorTokenStore } from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core/internals'
+import {
+  type PortableAbortSignal,
+  type EditorHighlightResult,
+  type EditorTheme,
+  createEditorRuntimeSessionId,
+  EditorTokenStore,
+} from '@singapore-editor/core'
+
 import type {
   ShikiWorkerDocumentOptions,
   ShikiWorkerEditRequest,
@@ -333,7 +339,7 @@ export class ShikiWorkerOwner {
   private postRequest(
     payload: ShikiWorkerRequestPayload,
     createIfMissing: boolean,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<ShikiWorkerTransportResult | undefined> {
     const handle = this.getWorker(createIfMissing)
     if (!handle) return Promise.resolve(undefined)
@@ -489,8 +495,20 @@ class ShikiHighlighterSession implements EditorHighlighterRuntime {
     return this.disposed ? null : this.owner.maxTokenizationLineLength()
   }
 
-  public async analyze(read: DocumentRead, signal?: AbortSignal): Promise<EditorHighlightResult> {
-    const work = signal ? AbortSignal.any([this.lifetime.signal, signal]) : this.lifetime.signal
+  public async analyze(
+    read: DocumentRead,
+    signal?: PortableAbortSignal,
+  ): Promise<EditorHighlightResult> {
+    if (!signal) return this.analyzeWithSignal(read, this.lifetime.signal)
+    return withAbortSignals([this.lifetime.signal, signal], (work) =>
+      this.analyzeWithSignal(read, work),
+    )
+  }
+
+  private async analyzeWithSignal(
+    read: DocumentRead,
+    work: PortableAbortSignal,
+  ): Promise<EditorHighlightResult> {
     work.throwIfAborted()
     if (this.options.source.read(read.revision) !== read)
       throw new DOMException('Document revision belongs to another source', 'InvalidStateError')
@@ -567,7 +585,7 @@ class ShikiHighlighterSession implements EditorHighlighterRuntime {
     return result
   }
 
-  private async synchronizeTheme(signal?: AbortSignal): Promise<void> {
+  private async synchronizeTheme(signal?: PortableAbortSignal): Promise<void> {
     signal?.throwIfAborted()
     const worker = this.owner.inspect()
     if (worker.lifecycle !== 'ready' || worker.workerGeneration !== this.workerGeneration) {
@@ -646,7 +664,7 @@ class ShikiHighlighterSession implements EditorHighlighterRuntime {
     }
   }
 
-  private async documentOptions(signal?: AbortSignal): Promise<ShikiWorkerDocumentOptions> {
+  private async documentOptions(signal?: PortableAbortSignal): Promise<ShikiWorkerDocumentOptions> {
     const registrations = await waitForDocumentWork(this.registrations, signal)
     this.openedLineLimit = this.owner.maxTokenizationLineLength()
     return {

@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { leadingWhitespace, lineBreakIndent } from './indentation'
-import {
-  registerEditorLanguageConfiguration,
-  type EditorEnterAction,
-} from '../languageConfiguration'
+import { registerEditorLanguageConfiguration, type EditorEnterAction } from '@singapore-editor/core'
 
 const options = (overrides: Partial<Parameters<typeof lineBreakIndent>[0]> = {}) => ({
   languageId: 'typescript',

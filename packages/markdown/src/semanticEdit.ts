@@ -1,7 +1,7 @@
 import { Kind } from 'tree-sitter-md'
 import { destinationEnd } from './linkDestination'
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
-import type { EditorSelectionRange } from '@singapore-editor/core/extensions'
+import type { TextReadSnapshot } from '@singapore-editor/core'
+import type { EditorSelectionRange } from '@singapore-editor/dom'
 import type { MarkdownAuthoringCommand, MarkdownEdit } from './authoring'
 
 export function semanticMarkdownEdit(

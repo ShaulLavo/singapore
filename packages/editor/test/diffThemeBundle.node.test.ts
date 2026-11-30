@@ -18,7 +18,7 @@ it('executes default palette registration from a minified package consumer bundl
           if (id !== entry) return;
           return ${JSON.stringify(`
             import { createDiffPlugin } from ${JSON.stringify(fileURLToPath(new URL('../../diff/dist/index.js', import.meta.url)))};
-            import { applyEditorTheme } from ${JSON.stringify(fileURLToPath(new URL('../dist/public/rendering.js', import.meta.url)))};
+            import { applyEditorTheme } from ${JSON.stringify(fileURLToPath(new URL('../dist/index.js', import.meta.url)))};
             export function paint(element) {
               createDiffPlugin({ mode: 'document' });
               applyEditorTheme(element, { type: 'dark' });

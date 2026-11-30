@@ -1,21 +1,20 @@
 import './style.css'
-import type {
-  EditorDisposable,
-  EditorCapabilityContribution,
-  EditorCapabilityContributionContext,
-  EditorMinimapDecoration,
-  EditorMinimapFeature,
-  EditorPlugin,
-  EditorViewContribution,
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-  EditorViewportSnapshot,
-} from '@singapore-editor/core/extensions'
+import type { EditorDisposable } from '@singapore-editor/core'
 import {
+  type EditorCapabilityContribution,
+  type EditorCapabilityContributionContext,
+  type EditorMinimapDecoration,
+  type EditorMinimapFeature,
+  type EditorPlugin,
+  type EditorViewContribution,
+  type EditorViewContributionContext,
+  type EditorViewContributionUpdateKind,
+  type EditorViewSnapshot,
+  type EditorViewportSnapshot,
   EDITOR_MINIMAP_FEATURE,
   registerWheelScrollTarget,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
+
 import { mergeDenseDecorations } from './decorationMerge'
 import { computeRenderLayout, documentLineForSliderY, visibleDocumentLineRange } from './layout'
 import { resolveMinimapOptions } from './options'

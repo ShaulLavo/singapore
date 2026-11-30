@@ -1,15 +1,22 @@
+import type { EditorPluginContext } from '../src/plugins'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
-} from '../src/document/model/documentSession'
+  EditorWorkScheduler,
+  createEmptySyntaxResult,
+  type EditorSyntaxRuntime,
+} from '@singapore-editor/core'
 import { Editor } from '../src/editor'
 import { LatestAsyncRequest } from '../src/editor/latestAsyncRequest'
 import { EditorSecondaryWorkScheduler } from '../src/editor/secondaryWorkScheduler'
-import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
-import { EditorWorkScheduler, type EditorWorkEvent } from '../src/runtime/workScheduler'
-import { createEmptySyntaxResult, type EditorSyntaxRuntime } from '../src/syntax/session'
+import {
+  createEditorStructuralOperation,
+  type EditorWorkEvent,
+} from '@singapore-editor/core/internals'
+
 import { resetEditorInstanceCount } from '../src/public/testing'
 
 describe('shared EditorWorkScheduler per Editor', () => {
@@ -56,12 +63,15 @@ describe('shared EditorWorkScheduler per Editor', () => {
       plugins: [
         {
           activate: (context) =>
-            context.registerSyntaxProvider({
-              operation: createEditorStructuralOperation((ctx) => {
-                runtimeSessionId = ctx.runtimeSessionId
-                return runtime
-              }),
-            }),
+            context.registerSyntaxProvider(
+              {
+                operation: createEditorStructuralOperation((ctx) => {
+                  runtimeSessionId = ctx.runtimeSessionId
+                  return runtime
+                }),
+              },
+              createEditorSyntaxController,
+            ),
         },
       ],
     })
@@ -120,9 +130,12 @@ describe('shared EditorWorkScheduler per Editor', () => {
       plugins: [
         {
           activate: (context) =>
-            context.registerSyntaxProvider({
-              operation: createEditorStructuralOperation(() => runtime),
-            }),
+            context.registerSyntaxProvider(
+              {
+                operation: createEditorStructuralOperation(() => runtime),
+              },
+              createEditorSyntaxController,
+            ),
         },
       ],
     })
@@ -275,14 +288,13 @@ describe('shared EditorWorkScheduler per Editor', () => {
       dispose: () => undefined,
     }
     const syntaxPlugin = {
-      activate: (context: {
-        registerSyntaxProvider: (provider: {
-          operation: ReturnType<typeof createEditorStructuralOperation>
-        }) => { dispose(): void }
-      }) =>
-        context.registerSyntaxProvider({
-          operation: createEditorStructuralOperation(() => runtime),
-        }),
+      activate: (context: EditorPluginContext) =>
+        context.registerSyntaxProvider(
+          {
+            operation: createEditorStructuralOperation(() => runtime),
+          },
+          createEditorSyntaxController,
+        ),
     }
 
     // Two editors with independent default schedulers sharing one underlying EditorTextBuffer.
@@ -329,14 +341,13 @@ describe('shared EditorWorkScheduler per Editor', () => {
       dispose: () => undefined,
     }
     const syntaxPlugin = {
-      activate: (context: {
-        registerSyntaxProvider: (provider: {
-          operation: ReturnType<typeof createEditorStructuralOperation>
-        }) => { dispose(): void }
-      }) =>
-        context.registerSyntaxProvider({
-          operation: createEditorStructuralOperation(() => runtime),
-        }),
+      activate: (context: EditorPluginContext) =>
+        context.registerSyntaxProvider(
+          {
+            operation: createEditorStructuralOperation(() => runtime),
+          },
+          createEditorSyntaxController,
+        ),
     }
 
     let detachFirst = false
@@ -395,17 +406,16 @@ describe('shared EditorWorkScheduler per Editor', () => {
       dispose: () => undefined,
     }
     const syntaxPlugin = {
-      activate: (context: {
-        registerSyntaxProvider: (provider: {
-          operation: ReturnType<typeof createEditorStructuralOperation>
-        }) => { dispose(): void }
-      }) =>
-        context.registerSyntaxProvider({
-          operation: createEditorStructuralOperation((ctx) => {
-            runtimeSessionId = ctx.runtimeSessionId
-            return runtime
-          }),
-        }),
+      activate: (context: EditorPluginContext) =>
+        context.registerSyntaxProvider(
+          {
+            operation: createEditorStructuralOperation((ctx) => {
+              runtimeSessionId = ctx.runtimeSessionId
+              return runtime
+            }),
+          },
+          createEditorSyntaxController,
+        ),
     }
 
     const editorA = mountEditor({ workScheduler: schedulerA, plugins: [syntaxPlugin] })
@@ -475,14 +485,13 @@ describe('shared EditorWorkScheduler per Editor', () => {
     }
     const operation = createEditorStructuralOperation(() => runtime)
     const syntaxPlugin = {
-      activate: (context: {
-        registerSyntaxProvider: (provider: {
-          operation: ReturnType<typeof createEditorStructuralOperation>
-        }) => { dispose(): void }
-      }) =>
-        context.registerSyntaxProvider({
-          operation,
-        }),
+      activate: (context: EditorPluginContext) =>
+        context.registerSyntaxProvider(
+          {
+            operation,
+          },
+          createEditorSyntaxController,
+        ),
     }
 
     let triggerDetachOnStart = false

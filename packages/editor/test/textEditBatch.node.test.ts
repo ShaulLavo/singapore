@@ -3,17 +3,22 @@ import {
   createDocumentSession,
   createEditorBufferSession,
   createEditorTextBuffer,
-} from '../src/document/model/documentSession'
-import {
   createDocumentTextSnapshot,
   type TextSnapshot,
-} from '../src/document/model/documentTextSnapshot'
+  type FoldRange,
+  EditorTokenStore,
+  type TextEdit,
+  resolveSelection,
+} from '@singapore-editor/core'
+
 import { projectSyntaxFoldsThroughEdits } from '../src/editor/folding/folds'
 import { MANUAL_FOLD_TYPE } from '../src/editor/folding/foldOperations'
 import {
   projectTokensThroughEdits,
   tokenProjectionLiveRangeStatus,
-} from '../src/syntax/tokenProjection'
+  createTextEditBatch,
+  mapTextEditBatchOffset,
+} from '@singapore-editor/core/internals'
 import {
   applyBatchToPieceTable,
   createPieceTableSnapshot,
@@ -21,11 +26,6 @@ import {
   snapBatchEditRanges,
 } from '@singapore-editor/textbuffer'
 
-import type { FoldRange } from '../src/syntax/session'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
-import { createTextEditBatch, mapTextEditBatchOffset } from '../src/document/model/textEditBatch'
-import type { TextEdit } from '../src/tokens'
-import { resolveSelection } from '../src/text/selections'
 import { projectRowDecorationMapThroughEdits } from '../src/virtualization/rowDecorationProjection'
 
 function committedBatch(text: string, edits: readonly TextEdit[]) {

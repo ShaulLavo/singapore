@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDocumentSession } from '../src/document/model/documentSession'
+import { createDocumentSession } from '@singapore-editor/core'
 import { EditorFallbackFoldController } from '../src/editor/folding/fallbackFoldController'
 import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex'
 import { EditorSecondaryWorkScheduler } from '../src/editor/secondaryWorkScheduler'
-import { createTextEditBatch } from '../src/document/model/textEditBatch'
+import { createTextEditBatch } from '@singapore-editor/core/internals'
 
 type Context = ReturnType<ConstructorParameters<typeof EditorFallbackFoldController>[0]['context']>
 

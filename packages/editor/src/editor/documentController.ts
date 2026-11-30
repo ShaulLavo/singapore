@@ -1,12 +1,12 @@
+import { createEditorDocumentSession } from '@singapore-editor/core/internals'
 import {
-  createEditorDocumentSession,
   type DocumentSession,
-} from '../document/model/documentSession'
-import {
   createStringTextSnapshot,
   type DocumentTextSnapshot,
   type TextSnapshot,
-} from '../document/model/documentTextSnapshot'
+  type EditorSyntaxLanguageId,
+} from '@singapore-editor/core'
+
 import {
   normalizeEditorDocumentMode,
   normalizeEditorEditability,
@@ -19,7 +19,6 @@ import type {
   EditorSessionOptions,
   EditorSetTextOptions,
 } from './types'
-import type { EditorSyntaxLanguageId } from '../syntax/session'
 
 export type EditorDocumentControllerOptions = {
   readonly defaultDocumentMode?: EditorDocumentMode

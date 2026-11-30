@@ -1,7 +1,7 @@
 import {
   createEditorLanguageFeatureToken,
   registerAmbientEditorPlugin,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 
 import type { EditorHoverParticipant } from './hoverParticipant'
 

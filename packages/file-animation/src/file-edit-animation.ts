@@ -5,8 +5,8 @@ import type {
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+} from '@singapore-editor/dom'
+import { EditorTokenStore } from '@singapore-editor/core'
 import { TextMeasurer, canvasFont, renderedTabColumns } from './measure'
 import { buildFrame, frameMoved, recolorFrame, type MorphFrame, type PaintRow } from './morph-frame'
 import { matchPieces } from './morph-match'

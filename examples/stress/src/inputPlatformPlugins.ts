@@ -1,10 +1,11 @@
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
 import {
+  type EditorPlugin,
   createBracketMatchPlugin,
   createDocumentLinkPlugin,
   createMergeConflictPlugin,
   createOccurrenceHighlightPlugin,
-} from '@singapore-editor/core'
+} from './benchmarkEditor.ts'
+
 import { createLineGutterPlugin } from '@singapore-editor/gutters/line-gutter'
 import { createFoldGutterPlugin } from '@singapore-editor/gutters/fold-gutter'
 import { createScopeLinesPlugin } from '@singapore-editor/scope-lines'
