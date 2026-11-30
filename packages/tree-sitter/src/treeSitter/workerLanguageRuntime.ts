@@ -29,8 +29,17 @@ let languageRegistryVersion = 0
 
 const runtimePromises = new Map<TreeSitterLanguageId, Promise<Runtime>>()
 
-export const isLanguageRegistered = (languageId: TreeSitterLanguageId): boolean =>
-  languageDescriptors.has(languageId)
+export const isLanguageRegistered = (
+  languageId: TreeSitterLanguageId,
+  scope?: TreeSitterLanguageScope,
+): boolean => {
+  const descriptor = languageDescriptors.get(languageId)
+  if (!descriptor) return false
+  return (
+    !scope ||
+    (Object.hasOwn(scope.ids, languageId) && descriptor.registrationKey === scope.ids[languageId])
+  )
+}
 
 export const currentLanguageRegistryVersion = (): number => languageRegistryVersion
 
@@ -222,14 +231,20 @@ export const resolveRegisteredLanguageAlias = (
   alias: string | null | undefined,
   scope?: TreeSitterLanguageScope,
 ): TreeSitterLanguageId | null => {
+  const id = resolveInjectionLanguageId(alias, scope)
+  return id && isLanguageRegistered(id, scope) ? id : null
+}
+
+/** Resolves a scoped name even if its configured grammar still needs to be loaded. */
+export const resolveInjectionLanguageId = (
+  alias: string | null | undefined,
+  scope?: TreeSitterLanguageScope,
+): TreeSitterLanguageId | null => {
   if (!alias) return null
 
   const normalized = alias.trim().toLowerCase()
   if (!normalized) return null
-  if (scope) {
-    const id = Object.hasOwn(scope.aliases, normalized) ? scope.aliases[normalized] : undefined
-    return id && languageDescriptors.has(id) ? id : null
-  }
+  if (scope) return Object.hasOwn(scope.aliases, normalized) ? scope.aliases[normalized]! : null
 
   for (let index = languageDescriptorOrder.length - 1; index >= 0; index -= 1) {
     const languageId = languageDescriptorOrder[index]!
@@ -314,6 +329,7 @@ const normalizeLanguageDescriptor = (
   descriptor: TreeSitterLanguageDescriptor,
 ): TreeSitterLanguageDescriptor => ({
   id: normalizeLanguageId(descriptor.id),
+  registrationKey: descriptor.registrationKey,
   wasmUrl: normalizeWasmUrl(descriptor.wasmUrl, descriptor.id),
   extensions: uniqueItems(descriptor.extensions.map(normalizeExtension)),
   aliases: uniqueItems(descriptor.aliases.map(normalizeAlias)),

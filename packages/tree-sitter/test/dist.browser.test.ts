@@ -15,6 +15,8 @@ import {
   TreeSitterWorkerOwner,
   createTreeSitterSyntaxProvider,
   createTreeSitterSyntaxPlugin,
+  resolveTreeSitterLanguageContribution,
+  type TreeSitterSyntaxProvider,
 } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/dist/catalog.generated.js'
 import {
@@ -23,6 +25,8 @@ import {
 } from '../../tree-sitter-languages/dist/javascript.js'
 import { typeScript } from '../../tree-sitter-languages/dist/typescript.js'
 import { MARKDOWN_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/dist/markdown.js'
+import { JSON_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/dist/json.js'
+import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/dist/typescript.js'
 
 function hasPaintedSyntax(host: HTMLElement): boolean {
   return Array.from(CSS.highlights.values()).some((group) =>
@@ -79,6 +83,99 @@ it('does not use a removed grammar for injections in a fresh managed session', a
   } finally {
     analysis.dispose()
     await provider.dispose()
+    await owner.dispose()
+  }
+})
+
+async function readManagedSyntax(
+  provider: TreeSitterSyntaxProvider,
+  text: string,
+  languageId: string,
+) {
+  const buffer = createEditorTextBuffer(text)
+  const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'scoped-injections' })
+  const session = analysis.borrowStructural({
+    provider,
+    languageId,
+    includeCaptures: true,
+    includeHighlights: true,
+    syntaxMode: 'full',
+  })!
+  try {
+    return await session.refresh(buffer.getTextSnapshot())
+  } finally {
+    session.dispose()
+    analysis.dispose()
+  }
+}
+
+it('loads replaced injection queries even when the worker already has the language id', async () => {
+  const owner = new TreeSitterWorkerOwner()
+  const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+  const text = '~~~javascript\nconst answer = 42;\n~~~\n'
+  const javascript = await resolveTreeSitterLanguageContribution(JAVASCRIPT_TREE_SITTER_LANGUAGE)
+  try {
+    provider.registerLanguage(MARKDOWN_TREE_SITTER_LANGUAGE)
+    provider.registerLanguage({
+      ...javascript,
+      highlightQuerySource: '(identifier) @review.original',
+    })
+    const before = await readManagedSyntax(provider, text, 'markdown')
+    expect(before.captures.map(({ captureName }) => captureName)).toContain('review.original')
+
+    provider.registerLanguage(
+      { ...javascript, highlightQuerySource: '(identifier) @review.replacement' },
+      { replace: true },
+    )
+    const after = await readManagedSyntax(provider, text, 'markdown')
+    expect(after.captures.map(({ captureName }) => captureName)).toContain('review.replacement')
+    expect(after.captures.map(({ captureName }) => captureName)).not.toContain('review.original')
+  } finally {
+    await provider.dispose()
+    await owner.dispose()
+  }
+})
+
+it('loads a reassigned injection alias instead of using the cached raw language id', async () => {
+  const owner = new TreeSitterWorkerOwner()
+  const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+  const text = 'const data = json`{"answer": 42}`;'
+  const json = await resolveTreeSitterLanguageContribution(JSON_TREE_SITTER_LANGUAGE)
+  try {
+    provider.registerLanguage(TYPESCRIPT_TREE_SITTER_LANGUAGE)
+    provider.registerLanguage(json)
+    const before = await readManagedSyntax(provider, text, 'typescript')
+    expect(before.injections.map(({ languageId }) => languageId)).toContain('json')
+
+    provider.registerLanguage({ ...json, id: 'review-json', aliases: ['json'] })
+    const after = await readManagedSyntax(provider, text, 'typescript')
+    expect(after.injections.map(({ languageId }) => languageId)).toContain('review-json')
+    expect(after.injections.map(({ languageId }) => languageId)).not.toContain('json')
+  } finally {
+    await provider.dispose()
+    await owner.dispose()
+  }
+})
+
+it('keeps equivalent injected grammars available to both scopes on a shared worker', async () => {
+  const owner = new TreeSitterWorkerOwner()
+  const providers = Array.from({ length: 2 }, () =>
+    createTreeSitterSyntaxProvider({ workerOwner: owner }),
+  )
+  try {
+    for (const provider of providers) {
+      provider.registerLanguage(MARKDOWN_TREE_SITTER_LANGUAGE)
+      provider.registerLanguage(JAVASCRIPT_TREE_SITTER_LANGUAGE)
+    }
+    const text = '~~~javascript\nconst answer = 42;\n~~~\n'
+    const results = await Promise.all(
+      providers.map((provider) => readManagedSyntax(provider, text, 'markdown')),
+    )
+    for (const result of results) {
+      expect(result.injections.map(({ languageId }) => languageId)).toContain('javascript')
+    }
+  } finally {
+    await Promise.all(providers.map((provider) => provider.dispose()))
     await owner.dispose()
   }
 })

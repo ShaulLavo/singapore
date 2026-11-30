@@ -27,6 +27,7 @@ import {
 import {
   currentLanguageRegistryVersion,
   resolveRegisteredLanguageAlias,
+  resolveInjectionLanguageId,
   loadedMarkdown,
   isLanguageRegistered,
   ensureRuntime,
@@ -476,10 +477,7 @@ const appendInjectionLayers = async (
       })
       break
     }
-    if (
-      !isLanguageRegistered(plan.languageId) ||
-      (options.languageScope && !Object.hasOwn(options.languageScope.ids, plan.languageId))
-    ) {
+    if (!isLanguageRegistered(plan.languageId, options.languageScope)) {
       options.missingLanguages.add(plan.languageId)
       continue
     }
@@ -1098,7 +1096,7 @@ const languageIdForInjectionMatch = (
   languageScope?: TreeSitterLanguageScope,
 ): TreeSitterLanguageId | null => {
   const setLanguage = propertyValue(match.setProperties, ['injection.language', 'language'])
-  const languageId = resolveRegisteredLanguageAlias(setLanguage, languageScope)
+  const languageId = resolveInjectionLanguageId(setLanguage, languageScope)
   if (languageId) return languageId
   if (setLanguage?.trim()) return setLanguage.trim().toLowerCase()
 
@@ -1111,7 +1109,7 @@ const languageIdForInjectionMatch = (
     languageCapture.node.endIndex,
   )
   return (
-    resolveRegisteredLanguageAlias(languageName, languageScope) ??
+    resolveInjectionLanguageId(languageName, languageScope) ??
     (languageName.trim().toLowerCase() || null)
   )
 }
