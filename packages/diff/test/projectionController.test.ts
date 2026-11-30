@@ -81,3 +81,43 @@ it('restores a published projection even when its observer rejected the new file
     controller.dispose()
   }
 })
+
+it('restores every controller observer when an earlier callback throws during rollback', () => {
+  const regions = createDiffRegionStore()
+  const controller = createDiffProjectionController(file, regions)
+  try {
+    const key = controller.getStackedProjection().rows.find((row) => row.expandable)?.expandKey
+    if (!key) throw new Error('Expected an expandable region')
+    regions.toggleRegion(key)
+    const expanded = controller.getStackedProjection()
+    let published = expanded
+    let restoring = false
+    const rejection = new Error('Host rejected the proposed file')
+    controller.onDidChange(() => {
+      if (restoring) throw new Error('Earlier observer failed during restoration')
+    })
+    controller.onDidChange(() => {
+      published = controller.getStackedProjection()
+    })
+    const rejecting = regions.onDidChange(() => {
+      if (regions.isExpanded(key)) return
+      restoring = true
+      throw rejection
+    })
+    const replacement = createTextDiff({
+      contextLines: 0,
+      oldFile: { path: 'note.txt', text: 'alpha\nbeta\ngamma\n' },
+      newFile: { path: 'note.txt', text: 'alpha\nbeta\nchanged\n' },
+    })
+    try {
+      expect(() => regions.setFile(replacement)).toThrow(rejection)
+    } finally {
+      rejecting.dispose()
+    }
+    expect(restoring).toBe(true)
+    expect(regions.isExpanded(key)).toBe(true)
+    expect(published).toEqual(expanded)
+  } finally {
+    controller.dispose()
+  }
+})
