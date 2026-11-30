@@ -33,12 +33,11 @@ const defaultConfigurations: Configuration[] = [
   'gutters',
   'lsp',
   'lsp-plugin',
-  'solid',
   'textbuffer',
 ]
   .map((name) => ordinary(`packages/${name}`))
   .concat(
-    ['find', 'panes', 'plugin-ui', 'react', 'scope-lines', 'shiki'].map((name) =>
+    ['find', 'panes', 'plugin-ui', 'react', 'scope-lines', 'shiki', 'solid'].map((name) =>
       ordinary(`packages/${name}`, domBrowser),
     ),
   )
