@@ -92,9 +92,14 @@ type NativeScrollportHeight = {
   readonly usedHeight: string | undefined
 }
 
+type ObservedScrollMetrics = FixedRowScrollMetrics & {
+  readonly observedScrollportHeight?: NativeScrollportHeight
+}
+
 type PendingResizeMetrics = {
   readonly borderBoxHeight: number
   readonly borderBoxWidth: number
+  readonly observedScrollportHeight: NativeScrollportHeight
   readonly scrollLeft: number
   readonly viewportHeight: number
   readonly viewportWidth: number
@@ -275,7 +280,7 @@ export class FixedRowVirtualizer {
       resizeObserver,
       wheelScrollOwner,
       observeNativeClip: options.observeNativeClip ?? false,
-      scrollportHeight: this.#viewportMeasured ? readNativeScrollportHeight(element) : null,
+      scrollportHeight: null,
       scrollListenerAttached: false,
     }
     this.#syncAttachedScrollMode()
@@ -377,6 +382,7 @@ export class FixedRowVirtualizer {
         viewportWidth,
         borderBoxHeight: resize?.borderBoxHeight ?? this.borderBoxHeight,
         borderBoxWidth: resize?.borderBoxWidth ?? this.borderBoxWidth,
+        observedScrollportHeight: resize?.observedScrollportHeight,
       },
       resize !== null,
       left !== undefined,
@@ -413,10 +419,13 @@ export class FixedRowVirtualizer {
   }
 
   #applyScrollMetrics(
-    metrics: FixedRowScrollMetrics,
+    metrics: ObservedScrollMetrics,
     viewportMeasured = true,
     writeScrollLeft = false,
   ): void {
+    if (this.attached && metrics.observedScrollportHeight)
+      this.attached.scrollportHeight = metrics.observedScrollportHeight
+
     const nextViewportMeasured = this.#viewportMeasured || viewportMeasured
     const measurementChanged = nextViewportMeasured !== this.#viewportMeasured
     const nextViewportHeight = Math.max(0, normalizeNumber(metrics.viewportHeight))
@@ -477,9 +486,6 @@ export class FixedRowVirtualizer {
     this.#finishScrollMetrics(previousScrollTop, geometryChanged, restoreScrollPosition)
     if ((writeScrollLeft || restoreScrollPosition) && this.attached && !this.#isHidden()) {
       this.attached.element.scrollLeft = this.scrollLeft
-    }
-    if (viewportBoxChanged && this.attached && this.options.scrollMode === 'virtualized') {
-      this.attached.scrollportHeight = readNativeScrollportHeight(this.attached.element)
     }
     if (this.scrollTop !== previousScrollTop || this.scrollLeft !== previousScrollLeft) {
       this.#scrollHandler?.()
@@ -728,6 +734,7 @@ export class FixedRowVirtualizer {
         borderBoxWidth: resizeMetrics?.borderBoxWidth ?? this.borderBoxWidth,
         viewportHeight,
         viewportWidth: resizeMetrics?.viewportWidth ?? this.viewportWidth,
+        observedScrollportHeight: resizeMetrics?.observedScrollportHeight,
       },
       resizeMetrics !== null,
     )
@@ -748,6 +755,8 @@ export class FixedRowVirtualizer {
       borderBoxWidth: size.border.width,
       viewportHeight: size.content.height,
       viewportWidth: size.content.width,
+      // Seeded viewport metrics bypass this browser sample and remain layout-free.
+      observedScrollportHeight: readNativeScrollportHeight(element),
     }
     this.#scheduleResizeSync()
   }
@@ -788,12 +797,8 @@ export class FixedRowVirtualizer {
     if (!resizeMetrics) return
 
     this.#applyScrollMetrics({
+      ...resizeMetrics,
       scrollTop: this.scrollTop,
-      scrollLeft: resizeMetrics.scrollLeft,
-      borderBoxHeight: resizeMetrics.borderBoxHeight,
-      borderBoxWidth: resizeMetrics.borderBoxWidth,
-      viewportHeight: resizeMetrics.viewportHeight,
-      viewportWidth: resizeMetrics.viewportWidth,
     })
   }
 
@@ -974,6 +979,7 @@ export class FixedRowVirtualizer {
         (this.#viewportMeasured ? this.viewportWidth : element.clientWidth),
       borderBoxHeight: resize?.borderBoxHeight ?? this.borderBoxHeight,
       borderBoxWidth: resize?.borderBoxWidth ?? this.borderBoxWidth,
+      observedScrollportHeight: resize?.observedScrollportHeight,
     })
   }
 
