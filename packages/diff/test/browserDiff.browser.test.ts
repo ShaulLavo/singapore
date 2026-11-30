@@ -118,6 +118,43 @@ test('disposes both panes when the editor is disposed from the initial split cal
   expect(host.childNodes).toHaveLength(0)
 })
 
+test.each(['configure', 'addPlugin'] as const)(
+  'cancels a custom layout when renderPanes disposes the editor during %s',
+  (entry) => {
+    const source = { kind: 'live', original } as const
+    const { editor, host, diff: existing } = mount({ source }, modified)
+    const wrapper = document.createElement('div')
+    const paneStates: unknown[] = []
+    let renders = 0
+    const options: DiffOptions = {
+      source,
+      mode: 'split',
+      splitLayout: {
+        renderPanes({ original, modified }) {
+          renders += 1
+          wrapper.append(original, modified)
+          editor.dispose()
+          return wrapper
+        },
+        onPaneStateChange: (state) => paneStates.push(state),
+      },
+    }
+    const diff = entry === 'configure' ? existing : createDiffPlugin(options)
+    if (entry === 'configure') {
+      expect(diff.configure(options)).toBe(true)
+    } else {
+      editor.removePlugin(existing)
+      editor.addPlugin(diff)
+    }
+
+    expect(renders).toBe(1)
+    expect(paneStates).toEqual([])
+    expect(diff.originalEditor).toBeNull()
+    expect(wrapper.childNodes).toHaveLength(0)
+    expect(host.childNodes).toHaveLength(0)
+  },
+)
+
 test.each([true, false])('aligns split rows and restores a wrap preference of %s', (wrap) => {
   const text = `${'x'.repeat(180)}\nmarker`
   const { editor, diff } = mount({ source: { kind: 'live', original: text } }, text)
