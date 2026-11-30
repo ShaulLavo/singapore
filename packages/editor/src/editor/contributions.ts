@@ -43,12 +43,16 @@ function deleteMapValue<Key, Value>(map: Map<Key, Value>, value: Value): void {
   }
 }
 
+type ViewContributionRegistration = { contribution: EditorViewContribution | null }
+
 type CreateViewContext = (
   container: HTMLElement,
   owner: () => EditorViewContribution | null,
 ) => EditorInternalViewContributionContext
 
 export class EditorContributions {
+  private disposed = false
+
   constructor(
     private readonly view: VirtualizedTextView,
     private readonly container: HTMLElement,
@@ -91,6 +95,9 @@ export class EditorContributions {
   }
 
   dispose(): void {
+    this.disposed = true
+    this.viewContributionsByProvider.clear()
+    this.getViewContributions().dispose()
     this.disposeDecorationContributions()
     this.editContributions.dispose()
     this.capabilityContributions.dispose()
@@ -118,7 +125,7 @@ export class EditorContributions {
 
   private readonly viewContributionsByProvider = new Map<
     EditorViewContributionProvider,
-    EditorViewContribution
+    ViewContributionRegistration
   >()
 
   private readonly decorationContributionsByProvider = new Map<
@@ -127,20 +134,29 @@ export class EditorContributions {
   >()
 
   addViewContributionProvider(provider: EditorViewContributionProvider): void {
-    if (this.viewContributionsByProvider.has(provider)) return
+    if (this.disposed || this.viewContributionsByProvider.has(provider)) return
+    const registration: ViewContributionRegistration = { contribution: null }
+    this.viewContributionsByProvider.set(provider, registration)
     const contribution = this.createViewContribution(provider)
-    if (!contribution) return
+    if (this.viewContributionsByProvider.get(provider) !== registration) {
+      if (contribution) this.contributionLifetime.dispose(contribution, 'view')
+      return
+    }
+    if (!contribution) {
+      this.viewContributionsByProvider.delete(provider)
+      return
+    }
 
-    this.viewContributionsByProvider.set(provider, contribution)
+    registration.contribution = contribution
     this.getViewContributions().add(contribution)
   }
 
   removeViewContributionProvider(provider: EditorViewContributionProvider): void {
-    const contribution = this.viewContributionsByProvider.get(provider)
-    if (!contribution) return
+    const registration = this.viewContributionsByProvider.get(provider)
+    if (!registration) return
 
     this.viewContributionsByProvider.delete(provider)
-    this.getViewContributions().remove(contribution)
+    if (registration.contribution) this.getViewContributions().remove(registration.contribution)
   }
 
   private createViewContribution(

@@ -109,6 +109,10 @@ export class EditorViewConfiguration {
     return this.view.isWrapEnabled()
   }
 
+  get wordWrapPreference(): boolean {
+    return this.suspendedWrapPreference ?? this.isWordWrapEnabled()
+  }
+
   suspendWordWrap(): EditorDisposable {
     this.wrapSuspensions += 1
     const release = disposableOnce(() => {
@@ -144,10 +148,7 @@ export class EditorViewConfiguration {
       return
     }
     const enabled =
-      this.pendingWordWrapOverride ??
-      logicalView.getWordWrap() ??
-      this.suspendedWrapPreference ??
-      this.isWordWrapEnabled()
+      this.pendingWordWrapOverride ?? logicalView.getWordWrap() ?? this.wordWrapPreference
     logicalView.setWordWrap(this.applyWrapPreference(enabled))
     this.pendingWordWrapOverride = undefined
     this.wordWrapOwner = 'external-view'
