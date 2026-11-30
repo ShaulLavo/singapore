@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 import '../src/style.css'
 
@@ -89,6 +89,51 @@ it.each([
     }
   },
 )
+
+it('stops scheduling drag frames at the native right edge', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'position:fixed;left:0;top:0;display:flex;width:400px;height:140px'
+  document.body.append(host)
+  const editor = new Editor(host, { lineHeight: 20, scrollPastEnd: false })
+  const scroller = editorElement(editor)
+  const requestFrame = window.requestAnimationFrame.bind(window)
+  const settle = async () => {
+    for (let frame = 0; frame < 8; frame++) await new Promise(requestFrame)
+  }
+  const frames = vi.spyOn(window, 'requestAnimationFrame')
+  try {
+    editor.setText(`${'x'.repeat(200)}\n`.repeat(200))
+    editor.setScrollPosition({ top: 200, left: Number.MAX_VALUE })
+    await settle()
+    const atRightEdge = scroller.scrollLeft
+    expect(atRightEdge).toBeGreaterThan(0)
+    const rect = scroller.getBoundingClientRect()
+    const middle = rect.top + rect.height / 2
+    scroller.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + 70,
+        clientY: middle,
+        detail: 1,
+      }),
+    )
+    document.dispatchEvent(
+      new MouseEvent('mousemove', { cancelable: true, clientX: rect.right + 28, clientY: middle }),
+    )
+
+    await settle()
+    const scheduled = frames.mock.calls.length
+    await settle()
+    expect(scroller.scrollLeft).toBe(atRightEdge)
+    expect(frames.mock.calls).toHaveLength(scheduled)
+  } finally {
+    document.dispatchEvent(new MouseEvent('mouseup', { cancelable: true }))
+    editor.dispose()
+    frames.mockRestore()
+    host.remove()
+  }
+})
 
 /**
  * Auto-scroll only means anything against a real scrollport: what it compares are `scrollWidth`
