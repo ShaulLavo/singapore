@@ -53,3 +53,31 @@ it('shares expansion and caches projections until the store changes', () => {
     independent.dispose()
   }
 })
+
+it('restores a published projection even when its observer rejected the new file', () => {
+  const regions = createDiffRegionStore()
+  const controller = createDiffProjectionController(file, regions)
+  try {
+    const key = controller.getStackedProjection().rows.find((row) => row.expandable)?.expandKey
+    if (!key) throw new Error('Expected an expandable region')
+    regions.toggleRegion(key)
+    const expanded = controller.getStackedProjection()
+    let published = expanded
+    const failure = new Error('Observer rejected the new file')
+    controller.onDidChange(() => {
+      published = controller.getStackedProjection()
+      if (!regions.isExpanded(key)) throw failure
+    })
+    const replacement = createTextDiff({
+      contextLines: 0,
+      oldFile: { path: 'note.txt', text: 'alpha\nbeta\ngamma\n' },
+      newFile: { path: 'note.txt', text: 'alpha\nbeta\nchanged\n' },
+    })
+
+    expect(() => regions.setFile(replacement)).toThrow(failure)
+    expect(regions.isExpanded(key)).toBe(true)
+    expect(published).toEqual(expanded)
+  } finally {
+    controller.dispose()
+  }
+})
