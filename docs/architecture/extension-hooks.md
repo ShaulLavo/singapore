@@ -146,9 +146,11 @@ If the last provider leaves before the load completes, the editor discards its p
 | `registerWheelScrollTarget`                              | External overlay joins native scrolling.              | Dispose with the contribution.                 | find widget            | supported |
 | `Editor.onDidScroll`                                     | Host. Tracks the editor's own scroll position.        | After the virtualizer folds the scroll in.     | Platform               | host      |
 
-`snapshot.viewport` reports the visible row window for both editor and page scrolling. Mount
-viewport-fixed paint in `viewportOverlayElement`. Mount paint that moves with document rows in
-`contentElement`.
+`snapshot.viewport` reports the visible row window and offsets in logical editor pixels for both
+editor and page scrolling. `scrollElement` exposes native browser measurements. Use
+`setScrollPosition` to move to a logical offset and `registerWheelScrollTarget` to forward wheel
+input from an external overlay. Mount viewport-fixed paint in `viewportOverlayElement`. Mount
+paint that moves with document rows in `contentElement`.
 
 ### Document lifecycle
 

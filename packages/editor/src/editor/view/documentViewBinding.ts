@@ -15,7 +15,7 @@ import type { EditorDecorationStore } from './decorationStore'
 import type { EditorDisplayProjections } from './displayProjections'
 import type { EditorDocumentRenderer } from './documentRenderer'
 import type { EditorInlinePresentation } from './inlinePresentation'
-import { DOCUMENT_START_SCROLL_POSITION } from './scroll'
+import { DOCUMENT_START_SCROLL_POSITION, preservedScrollPosition } from '../../scroll'
 import type { EditorViewConfiguration } from '../viewConfiguration'
 
 export class EditorDocumentViewBinding {
@@ -28,7 +28,7 @@ export class EditorDocumentViewBinding {
     private readonly inline: EditorInlinePresentation,
     private readonly projections: EditorDisplayProjections,
     private readonly decorations: EditorDecorationStore,
-    private readonly applyScrollPosition: (position: EditorScrollPosition) => void,
+    private readonly restoreScrollPosition: (position: Required<EditorScrollPosition>) => void,
     private readonly notify: (kind: 'document' | 'content' | 'clear' | 'layout') => void,
   ) {}
 
@@ -122,10 +122,7 @@ export class EditorDocumentViewBinding {
   }
 
   applyDocumentScrollPosition(scroll?: EditorScrollPosition): void {
-    this.applyScrollPosition({
-      top: scroll?.top ?? DOCUMENT_START_SCROLL_POSITION.top,
-      left: scroll?.left ?? DOCUMENT_START_SCROLL_POSITION.left,
-    })
+    this.restoreScrollPosition(preservedScrollPosition(DOCUMENT_START_SCROLL_POSITION, scroll))
   }
 
   resetFolds(): void {

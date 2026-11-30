@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
+import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 import '../src/style.css'
 
 declare module 'vitest/browser' {
@@ -18,27 +19,161 @@ afterEach(() => {
   host?.remove()
 })
 
-test('paints and hit-tests the last rows after typing in a million-line document', async () => {
+test('keeps a pending native scroll when the revealed selection is already visible', async () => {
+  const { editor, scroller, line } = mountWideDocument()
+  await frames()
+
+  scroller.scrollTo({ top: 240, left: 240, behavior: 'instant' })
+  const offset = 13 * line.length + 50
+  editor.setSelection(offset, offset, { revealBlock: 'center-if-outside' })
+  expect([scroller.scrollTop, scroller.scrollLeft]).toEqual([240, 240])
+  await frames()
+  expect(editor.getScrollPosition()).toEqual({ top: 240, left: 240 })
+})
+
+test('reveals an offscreen column without superseding native vertical scrolling', async () => {
+  const { editor, scroller, line } = mountWideDocument(4097)
+  editor.setScrollPosition({ left: 16000 })
+  await frames()
+
+  const positions: number[] = []
+  const subscription = editor.onDidScroll(({ left }) => positions.push(left))
+  try {
+    scroller.scrollTo({ top: 160, behavior: 'instant' })
+    const offset = 11 * line.length - 1
+    editor.setSelection(offset, offset, { revealBlock: 'center-if-outside' })
+    const maximum = scroller.scrollWidth - scroller.clientWidth
+    expect(positions.length).toBeGreaterThan(0)
+    expect(Math.max(...positions)).toBeLessThanOrEqual(maximum)
+    await frames()
+    expect(editor.getScrollPosition()).toEqual({ top: 160, left: scroller.scrollLeft })
+    expect(maximum - scroller.scrollLeft).toBeLessThanOrEqual(1)
+  } finally {
+    subscription.dispose()
+  }
+})
+
+test.each([
+  { request: { top: NaN, left: Infinity }, expected: { top: 400, left: 400 } },
+  { request: { top: 200, left: -Infinity }, expected: { top: 200, left: 400 } },
+  { request: { top: NaN, left: 200 }, expected: { top: 400, left: 200 } },
+])('leaves pending native scroll on non-finite axes $request', async ({ request, expected }) => {
+  const { editor, scroller } = mountWideDocument()
+  await frames()
+
+  scroller.scrollTo({ top: 400, left: 400, behavior: 'instant' })
+  editor.setScrollPosition(request)
+  expect([scroller.scrollTop, scroller.scrollLeft]).toEqual([expected.top, expected.left])
+  await frames()
+  expect(editor.getScrollPosition()).toEqual(expected)
+})
+
+test('bounds a scroll request before a hidden editor becomes visible', async () => {
   host = document.createElement('div')
-  host.style.cssText = 'display:flex;width:600px;height:200px'
+  host.style.cssText = 'display:none;width:600px;height:240px'
   document.body.append(host)
-  editor = new Editor(host, { lineHeight: 20, inputRoute: 'textarea' })
-  editor.openDocument({ documentId: 'million.txt', text: 'line\n'.repeat(999_999) + 'final' })
-  await frames()
-  assertPaintedRow(0)
-  editor.focus()
-  await commands.proofKeyPress('Control+End')
-  await commands.proofType(' edited')
-  await frames()
-  expect(editor.getTextSnapshot().lineCount).toBe(1_000_000)
-  expect(editor.getState().cursor.row).toBe(999_999)
-  expect(host.querySelector('[data-editor-virtual-row="999999"]')?.textContent).toBe('final edited')
-  assertPaintedRow(999_999)
-  editor.setScrollPosition({ top: 20_000_000 - 200 })
-  await frames()
-  assertPaintedRow(999_998)
-  assertPaintedRow(999_999)
-}, 30_000)
+  editor = new Editor(host, { lineHeight: 20, scrollPastEnd: false })
+  const editorInstance = editor
+  editorInstance.setText('line\n'.repeat(200))
+
+  editorInstance.setScrollPosition({ top: Number.MAX_VALUE })
+  expect(editorInstance.getScrollPosition().top).toBe(4020)
+
+  host.style.display = 'flex'
+  await expect.poll(() => editorInstance.getScrollPosition().top).toBe(3780)
+})
+
+test.each([
+  {
+    requests: [{ top: NaN, left: Infinity }],
+    scrollPosition: undefined,
+    expected: { top: 600, left: 300 },
+  },
+  {
+    requests: [{ top: 800 }, { left: 500 }],
+    scrollPosition: undefined,
+    expected: { top: 800, left: 500 },
+  },
+  { requests: [{ left: 500 }], scrollPosition: { top: 800 }, expected: { top: 800, left: 500 } },
+])(
+  'merges valid scroll axes while saved paint is on screen',
+  async ({ requests, scrollPosition, expected }) => {
+    host = document.createElement('div')
+    host.style.cssText = 'display:flex;width:600px;height:240px'
+    document.body.append(host)
+    const documentId = 'scroll.txt'
+    const text = `${'x'.repeat(200)}\n`.repeat(200)
+    const options = {
+      lineHeight: 20,
+      documentKey: documentId,
+      plugins: [createPaintSnapshotPlugin()],
+    }
+    editor = new Editor(host, options)
+    editor.openDocument({ documentId, text, scrollPosition: { top: 600, left: 300 } })
+    await frames()
+    const capture = editor.captureSnapshot()
+    expect(capture).not.toBeNull()
+    editor.dispose()
+
+    editor = new Editor(host, { ...options, snapshot: capture!.paint })
+    expect(editor.getPresentationState()).toBe('provisional')
+    expect(editor.getScrollPosition()).toEqual({ top: 600, left: 300 })
+    for (const position of requests) editor.setScrollPosition(position)
+    editor.openDocument({ documentId, text, scrollPosition })
+    await frames()
+    expect(editor.getScrollPosition()).toEqual(expected)
+  },
+)
+
+function mountWideDocument(lineLength = 200) {
+  host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:600px;height:240px'
+  document.body.append(host)
+  editor = new Editor(host, { lineHeight: 20 })
+  const line = `${'x'.repeat(lineLength)}\n`
+  editor.setText(line.repeat(200))
+  editor.setScrollPosition({ top: 200, left: 200 })
+  const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
+  return { editor, scroller, line }
+}
+
+test.each([1_000, 1_000_000])(
+  'restores and navigates a %s-line document through logical scroll positions',
+  async (lines) => {
+    host = document.createElement('div')
+    host.style.cssText = 'display:flex;width:600px;height:200px'
+    document.body.append(host)
+    editor = new Editor(host, { lineHeight: 20, inputRoute: 'textarea', scrollPastEnd: false })
+    const middle = lines / 2
+    const top = middle * 20
+    editor.openDocument({
+      documentId: 'scroll.txt',
+      text: 'line\n'.repeat(lines - 1) + 'final',
+      scrollPosition: { top },
+    })
+    await frames()
+    expect(editor.getScrollPosition().top).toBe(top)
+    const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
+    if (lines === 1_000_000) expect(scroller.scrollTop).toBeLessThan(top)
+    else expect(scroller.scrollTop).toBe(top)
+    assertPaintedRow(middle + 1)
+
+    editor.focus()
+    await commands.proofKeyPress('Control+End')
+    await commands.proofType(' edited')
+    await frames()
+    expect(editor.getTextSnapshot().lineCount).toBe(lines)
+    expect(editor.getState().cursor.row).toBe(lines - 1)
+    expect(host.querySelector(`[data-editor-virtual-row="${lines - 1}"]`)?.textContent).toBe(
+      'final edited',
+    )
+    expect(scroller.scrollTop).toBe(scroller.scrollHeight - scroller.clientHeight)
+    expect(editor.getScrollPosition().top).toBe(lines * 20 - scroller.clientHeight)
+    assertPaintedRow(lines - 2)
+    assertPaintedRow(lines - 1)
+  },
+  30_000,
+)
 
 function assertPaintedRow(index: number) {
   const row = host!.querySelector<HTMLElement>(`[data-editor-virtual-row="${index}"]`)!

@@ -14,7 +14,7 @@ import {
 } from '@singapore-editor/core/internals'
 import type { DocumentSession } from '@singapore-editor/core'
 import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
-import { DOCUMENT_START_SCROLL_POSITION } from '../view/scroll'
+import { DOCUMENT_START_SCROLL_POSITION, preservedScrollPosition } from '../../scroll'
 import type { ResetOwnedDocumentOptions } from '../editorDocument'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
 import type { EditorLifecycleLogger } from '../lifecycleLogger'
@@ -95,8 +95,11 @@ export class EditorDocumentLifecycle {
     this.runDocumentReplacement(() => {
       this.view.clearPendingDocumentSync()
       const savedScroll = this.presentation.prepareReplacement()
-      if (!options.scrollPosition && savedScroll)
-        options = { ...options, scrollPosition: savedScroll }
+      if (savedScroll)
+        options = {
+          ...options,
+          scrollPosition: preservedScrollPosition(savedScroll, options.scrollPosition),
+        }
       const replacingDocument = this.document.session !== null
       this.bufferBinding.disposeBufferSubscriptions()
       const attachment = this.document.attachSession(session, options)
@@ -228,8 +231,11 @@ export class EditorDocumentLifecycle {
   ): number {
     this.view.clearPendingDocumentSync()
     const savedScroll = this.presentation.prepareReplacement()
-    if (!options.scrollPosition && savedScroll)
-      options = { ...options, scrollPosition: savedScroll }
+    if (savedScroll)
+      options = {
+        ...options,
+        scrollPosition: preservedScrollPosition(savedScroll, options.scrollPosition),
+      }
     // Asked before the swap, because afterwards there is a document either way. An owner that
     // registered ranges before the editor ever held one meant them for the document it was waiting
     // for, and that document is the one arriving here.

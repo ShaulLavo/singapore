@@ -28,6 +28,14 @@ Inside it:
 - each mounted row lets the browser lay out its text normally
 - horizontal scrolling is native
 
+The scroll element exposes the browser's offsets and dimensions. Beyond the
+[native height limit](../limitations.md#native-scroll-height), the viewport maps the native
+vertical range onto the full document and repositions the mounted rows around the visible region.
+Browser wheel events and the scrollbar stay in native pixels. Editor commands, scroll restoration,
+and view snapshots use logical editor pixels. Read or write positions with
+`editor.getScrollPosition()` and `editor.setScrollPosition()`. View contributions read
+`snapshot.viewport` and write through `context.setScrollPosition()`.
+
 In content-height mode, the visible row window comes from the editor's intersection with its
 clipping ancestors and the visual viewport. The virtualizer keeps at least one viewport of extra
 rows on each side. It updates the window during the scroll event and stops listening for scroll

@@ -79,11 +79,7 @@ import { EditorAnnouncer } from './announce'
 import { SelectionRangeStore } from './editing/selectionRanges'
 import { EditorDecorationStore } from './view/decorationStore'
 import { getHighlightRegistry, nextEditorHighlightPrefix, recordEditorMountTiming } from './runtime'
-import {
-  DOCUMENT_START_SCROLL_POSITION,
-  normalizeScrollOffset,
-  preservedScrollPosition,
-} from './view/scroll'
+import { preservedScrollPosition } from '../scroll'
 import { normalizeEditorSelectionSyncMode } from './editorDocument'
 import { EditorDocumentController, editorBufferSession } from './documentController'
 import { EditorLifecycleLogger } from './lifecycleLogger'
@@ -531,7 +527,7 @@ export class Editor {
         this.inline,
         this.projections,
         this.decorations,
-        (position) => this.applyScrollPosition(position),
+        (position) => this.applyScrollPosition(position, 'restore'),
         (kind) => this.notifyViewContributions(kind, null),
       ),
       this.presentation,
@@ -1157,15 +1153,9 @@ export class Editor {
     return this.view.getContentHeight()
   }
 
+  /** Logical offsets of the editor’s own scroll viewport. */
   getScrollPosition(): Required<EditorScrollPosition> {
-    if (this.view.isPageScrolled) return DOCUMENT_START_SCROLL_POSITION
-    const provisional = this.view.provisionalScrollPosition
-    if (provisional) return provisional
-    const viewState = this.view.getState()
-    return {
-      top: viewState.scrollTop,
-      left: viewState.scrollLeft,
-    }
+    return this.view.getScrollPosition()
   }
 
   setScrollPosition(scrollPosition: EditorScrollPosition): void {
@@ -1411,32 +1401,10 @@ export class Editor {
     }
   }
 
-  private applyScrollPosition(scrollPosition: EditorScrollPosition): void {
+  private applyScrollPosition(position: EditorScrollPosition, intent?: 'restore'): void {
     if (this.view.isPageScrolled) return
-    if (this.presentation.deferScroll(scrollPosition)) return
-    const viewState = this.view.getState()
-    const scrollTop = normalizeScrollOffset(
-      scrollPosition.top,
-      viewState.scrollTop,
-      viewState.scrollHeight - viewState.viewportHeight,
-    )
-    const scrollLeft = normalizeScrollOffset(
-      scrollPosition.left,
-      viewState.scrollLeft,
-      viewState.scrollWidth - viewState.viewportWidth,
-    )
-    if (scrollTop === viewState.scrollTop && scrollLeft === viewState.scrollLeft) return
-
-    // Both axes first: the element's scrollTop setter is the virtualizer's, and on its own it would
-    // publish a position with the old scrollLeft to anything following the scroll.
-    this.view.setScrollMetrics(
-      scrollTop,
-      viewState.viewportHeight,
-      viewState.viewportWidth,
-      scrollLeft,
-    )
-    this.el.scrollTop = scrollTop
-    this.el.scrollLeft = scrollLeft
+    if (this.presentation.deferScroll(position)) return
+    this.view.setScrollPosition(position, intent)
   }
 
   private log(event: EditorLogInput): void {

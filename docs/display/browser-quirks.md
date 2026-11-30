@@ -615,6 +615,24 @@ session and input range through repeated trusted holds, cross-row release,
 replacement typing, and clipboard actions on supported iOS Safari versions.
 Keep ordinary focus synchronization. No matching upstream report was verified.
 
+## Native scroll offset precision
+
+An editor scroll position can convert to a fractional native offset when the
+document is taller than the browser's scrollable range. The browser can round
+that offset. Reading the rounded value back as a fresh scroll would move the
+logical position, sometimes by several rows in a very tall document.
+
+[FixedRowVirtualizer](../../packages/editor/src/virtualization/viewport/fixedRowVirtualizer.ts)
+remembers the requested and observed offsets when they differ by at most one
+native CSS pixel. A scroll notification at that observed offset preserves the
+logical request. Larger differences leave the write eligible for retry after
+the scrollable extent is laid out.
+
+To observe native precision, assign `80.3` to `scrollTop` on an overflowing
+element and read it back. The [million-line browser test](../../packages/editor/test/millionLinePaint.browser.test.ts)
+checks that an editor restores the requested logical offset on a capped scroller.
+The restoration test passed on 2026-11-30 in Chromium 156, Firefox 157, and WebKit 27.2.
+
 ## Touch release scroll ordering
 
 Observed 2026-10-11 in Chromium touch-fixture tests after moving the menu into

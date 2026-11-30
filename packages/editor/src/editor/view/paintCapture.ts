@@ -42,7 +42,7 @@ export class EditorPaintCapture {
     expected: Pick<EditorDocumentController, 'documentId' | 'textVersion'>,
   ): string | null {
     const snapshot = this.viewContributions.captureSnapshot().toVisibleSnapshot()
-    const viewport = this.view.getViewport('native')
+    const viewport = this.view.getViewport('unclipped')
     if (!snapshot || viewport.clientWidth <= 0 || viewport.clientHeight <= 0) return null
     if (
       snapshot.documentId !== expected.documentId ||

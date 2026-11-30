@@ -14,7 +14,7 @@ export class EditorViewportNotifications {
   ) {}
 
   /**
-   * Called when the editor's own scroll position changes, including after a programmatic move or
+   * Called when the editor's logical scroll position changes, including after a programmatic move or
    * clamp. View contributions receive the visible viewport when an outside ancestor scrolls.
    */
   onDidScroll(listener: (position: Required<EditorScrollPosition>) => void): EditorDisposable {

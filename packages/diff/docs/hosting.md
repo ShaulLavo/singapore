@@ -82,6 +82,7 @@ when the split mounts, and `null` when it closes. `diff.originalEditor` gives
 you the active original editor. Use `splitLayout.paneOptions.original` to
 configure its plugins and appearance, and `paneOptions.modified` for right-pane
 appearance. Keep split row heights, wrapping, and folding aligned when styling the panes.
+The panes synchronize their logical vertical offsets. Browser scroll offsets can differ on capped documents.
 
 ## Borrow prepared syntax
 

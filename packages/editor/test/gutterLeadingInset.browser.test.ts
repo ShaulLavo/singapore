@@ -167,6 +167,55 @@ describe('diff tint with a gutter leading inset', () => {
   })
 })
 
+it.each([20, 2_000])(
+  'synchronizes managed split rows with a %spx line height',
+  async (lineHeight) => {
+    const lines = 9_000
+    const text = 'same\n'.repeat(lines - 1)
+    const host = mountHost()
+    const plugin = createDiffPlugin({
+      mode: 'split',
+      syntaxHighlight: false,
+      source: {
+        kind: 'snapshot',
+        original: `${text}before`,
+        modified: `${text}after`,
+        contextLines: lines,
+      },
+    })
+    const modified = new Editor(host, {
+      ...createDiffEditorOptions(),
+      lineHeight,
+      plugins: [plugin],
+    })
+    mounted.push({ editor: modified, host })
+    const original = plugin.originalEditor!
+    const originalPane = host.querySelector<HTMLElement>('[data-diff-pane="original"]')!
+    const modifiedPane = host.querySelector<HTMLElement>('[data-diff-pane="modified"]')!
+    const native = modifiedPane.querySelector<HTMLElement>('.editor-virtualized')!
+
+    const row = 4_000
+    const top = row * lineHeight + 4.25
+    original.setScrollPosition({ top })
+    await expect.poll(() => modified.getScrollPosition().top).toBe(top)
+    const selector = `[data-editor-virtual-row="${row}"]`
+    await expect
+      .poll(() => [originalPane, modifiedPane].every((pane) => pane.querySelector(selector)))
+      .toBe(true)
+    expect(original.getScrollPosition().top).toBe(top)
+    const originalY =
+      rect(originalPane, selector).top - rect(originalPane, '.editor-virtualized').top
+    const modifiedY =
+      rect(modifiedPane, selector).top - rect(modifiedPane, '.editor-virtualized').top
+    expect(Math.abs(originalY - modifiedY)).toBeLessThanOrEqual(1)
+    if (lineHeight === 2_000) expect(native.scrollTop).toBeLessThan(top)
+
+    native.scrollTo({ top: native.scrollTop - 400, behavior: 'instant' })
+    await expect.poll(() => original.getScrollPosition().top).toBeLessThan(top)
+    expect(original.getScrollPosition().top).toBe(modified.getScrollPosition().top)
+  },
+)
+
 function mountCodeEditor(
   gutterLeadingInset: number | undefined,
   cursorLineHighlight: { readonly gutterBackground?: boolean } = {},

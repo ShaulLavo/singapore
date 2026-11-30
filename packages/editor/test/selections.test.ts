@@ -646,12 +646,11 @@ describe('the cursor a multi-cursor gesture continues from', () => {
     session.setSelection(0)
     session.addSelection(session.getSnapshot().length)
     editor.attachSession(session)
-    mockEditorViewport(editorRoot(), 80, 40)
-    editorRoot().scrollTop = 0
+    editor['view'].setScrollMetrics(0, 40, 80)
 
     expect(editor.dispatchCommand('clearSecondarySelections')).toBe(true)
 
-    expect(editorRoot().scrollTop).toBeGreaterThan(0)
+    expect(editor.getScrollPosition().top).toBeGreaterThan(0)
   })
 
   it('stops matching whole words once the caret run it started from is over', () => {
@@ -706,26 +705,6 @@ function insertTextEvent(data: string): InputEvent {
 
 function primaryModifier(): KeyboardEventInit {
   return detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true }
-}
-
-/** A viewport shorter than the document, so what the editor reveals has somewhere to scroll to. */
-function mockEditorViewport(element: HTMLElement, width: number, height: number): void {
-  Object.defineProperty(element, 'clientHeight', { configurable: true, value: height })
-  Object.defineProperty(element, 'scrollHeight', { configurable: true, value: 4000 })
-  Object.defineProperty(element, 'getBoundingClientRect', {
-    configurable: true,
-    value: () => ({
-      bottom: height,
-      height,
-      left: 0,
-      right: width,
-      top: 0,
-      width,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    }),
-  })
 }
 
 function cursorRanges(session: ReturnType<typeof createDocumentSession>): readonly {

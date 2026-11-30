@@ -10,6 +10,7 @@ import { type EditorDocumentController, editorBufferSession } from '../documentC
 import type { EditorOptions, EditorScrollPosition } from '../types'
 import type { EditorViewContributionController } from './viewContributions'
 import type { EditorLogInput } from '../../plugins'
+import { preservedScrollPosition } from '../../scroll'
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorPaintSnapshotSupport } from './paintSnapshotSupport'
 
@@ -58,7 +59,7 @@ export class EditorPresentation {
 
   private snapshotSettled = false
 
-  private pendingDocumentScroll: EditorScrollPosition | null = null
+  private pendingDocumentScroll: Required<EditorScrollPosition> | null = null
 
   private preparingDocument = false
 
@@ -350,7 +351,7 @@ export class EditorPresentation {
     return this.committingPresentation
   }
 
-  prepareReplacement(): EditorScrollPosition | null {
+  prepareReplacement(): Required<EditorScrollPosition> | null {
     this.preparingDocument = true
     return this.pendingDocumentScroll ?? this.view.provisionalScrollPosition
   }
@@ -371,7 +372,8 @@ export class EditorPresentation {
 
   deferScroll(position: EditorScrollPosition): boolean {
     if (!this.view.isProvisional) return false
-    this.pendingDocumentScroll = position
+    const current = this.pendingDocumentScroll ?? this.view.getScrollPosition()
+    this.pendingDocumentScroll = preservedScrollPosition(current, position)
     return true
   }
 
