@@ -315,6 +315,20 @@ const cappedResizes = [
   { height: 420.5, zoom: 1.25 },
 ]
 
+test('keeps the logical anchor if the host grows before the first resize notification', async () => {
+  const top = 19_999_900
+  const { editor, scroller, host } = mountCappedDocument(top)
+  const beforeResize = scroller.scrollTop
+  expect(editor.getScrollPosition().top).toBe(top)
+
+  host.style.height = '420px'
+  const maximum = scroller.scrollHeight - scroller.clientHeight
+  expect(maximum).toBeLessThan(beforeResize)
+  expect(scroller.scrollTop).toBe(maximum)
+  await frames()
+  expect(editor.getScrollPosition().top).toBe(top)
+})
+
 test.each(cappedResizes)(
   'keeps the anchor when layout clamps a $height px scroller at zoom $zoom before resize delivery',
   async ({ height, zoom }) => {
