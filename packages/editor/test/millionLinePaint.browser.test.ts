@@ -144,6 +144,39 @@ test.each([1, 2.5])('reaches the last line after changing inherited zoom to %s',
   expect(host.querySelector('[data-editor-virtual-row="999999"]')?.textContent).toBe('final')
 })
 
+test('keeps the native endpoint within the recalibrated scroll extent', async () => {
+  const { editor, host, scroller } = mountWideDocument(200, false)
+  host.style.width = '240px'
+  host.style.height = '160px'
+  const text = `${'line\n'.repeat(999_999)}final`
+  editor.setText(text)
+  await frames()
+
+  host.style.zoom = '2.5'
+  await frames()
+  scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' })
+  await frames()
+  editor.setSelection(text.length, text.length, { revealBlock: 'end' })
+  await frames()
+  editor.setScrollPosition({ top: Number.MAX_VALUE })
+  await frames()
+  const nativeEnd = scroller.scrollTop
+  expect(nativeEnd).toBeGreaterThan(0)
+  expect(editor.getScrollPosition().top).toBe(19_999_840)
+
+  scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' })
+  await frames()
+  expect(scroller.scrollTop).toBe(nativeEnd)
+  const viewport = scroller.getBoundingClientRect()
+  const lastRow = scroller.querySelector('[data-editor-virtual-row="999999"]')
+  expect(lastRow?.getBoundingClientRect().bottom).toBeCloseTo(viewport.bottom, 0)
+
+  scroller.scrollBy({ top: -100, behavior: 'instant' })
+  await frames()
+  expect(editor.getScrollPosition().top).toBeLessThan(19_999_840)
+  expect(editor.rowAtPoint(viewport.left + 10, viewport.top + 25)).not.toBeNull()
+})
+
 test.each([200, 1_000_000])(
   'preserves the browser endpoint of a zoomed %s-line editor',
   async (lines) => {
