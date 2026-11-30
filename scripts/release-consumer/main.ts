@@ -1,16 +1,23 @@
 import { Editor } from '@singapore-editor/dom'
 import { createHighlightingPlugin, createHighlightingService } from '@singapore-editor/highlighting'
-import type { VscodeThemeRegistration } from '@singapore-editor/core'
-import { flushDefaultTreeSitterProvider } from '@singapore-editor/tree-sitter'
+import type { VscodeTheme } from '@singapore-editor/core'
 import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 import { grammarCoverage } from './coverage-input'
 import { qualifyGrammarCoverage } from './coverage'
 import { describeSource, type RequiredGrammar } from './coverage-manifest'
+import { qualifyPlainEditorLanguageServer } from './lsp'
+import { qualifyWorkerOwnership } from './worker-ownership'
 
 async function qualify() {
   const coverage = await qualifyGrammarCoverage(grammarCoverage)
   const editorCases = await qualifyEditors(grammarCoverage.required)
-  return { assets: await qualifyGrammarAssets(), coverage, editorCases }
+  await qualifyWorkerOwnership()
+  return {
+    assets: await qualifyGrammarAssets(),
+    coverage,
+    editorCases,
+    plainEditorLanguageServer: await qualifyPlainEditorLanguageServer(),
+  }
 }
 
 function qualifyGrammarAssets(): Promise<unknown> {
@@ -49,7 +56,7 @@ async function qualifyEditors(entries: readonly RequiredGrammar[]): Promise<numb
     )
     return entries.length * 2 + 1
   } finally {
-    await Promise.all([service.dispose(), flushDefaultTreeSitterProvider()])
+    await service.dispose()
   }
 }
 
@@ -58,7 +65,7 @@ const importedTheme = {
   type: 'dark',
   colors: { 'editor.foreground': '#d4d4d4', 'editor.background': '#1e1e1e' },
   tokenColors: [{ scope: ['keyword', 'entity', 'string'], settings: { foreground: '#ff0000' } }],
-} satisfies VscodeThemeRegistration
+} satisfies VscodeTheme
 
 async function qualifyEditor(
   entry: RequiredGrammar,

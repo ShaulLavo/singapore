@@ -1,13 +1,17 @@
 import type {
   TextEdit,
   EditorTheme,
-  VscodeThemeRegistration,
+  VscodeTheme,
   EditorToken,
   PackedEditorTokens,
   EditorSyntaxAnalysis,
 } from '@singapore-editor/core'
 
-import type { TreeSitterLanguageDescriptor, TreeSitterLanguageId } from './registry'
+import type {
+  TreeSitterLanguageDescriptor,
+  TreeSitterLanguageId,
+  TreeSitterLanguageScope,
+} from './registry'
 import type {
   DocumentWorkerPoint,
   DocumentWorkerReadReference,
@@ -281,6 +285,8 @@ export type TreeSitterParseRequest = {
   readonly runtimeSessionId: string
   readonly snapshotVersion: number
   readonly languageId: TreeSitterLanguageId
+  /** Scoped parses report missing grammars by canonical id. */
+  readonly languageScope?: TreeSitterLanguageScope
   readonly includeHighlights: boolean
   readonly includeCaptures?: boolean
   readonly resultMode?: 'full' | 'parseOnly' | 'bootstrap'
@@ -392,7 +398,7 @@ export type TreeSitterHighlightOpenRequest = {
   readonly languageId: TreeSitterLanguageId
   readonly packLanguageId?: string
   readonly themeRevision: string
-  readonly themeRegistration: VscodeThemeRegistration
+  readonly themeRegistration: VscodeTheme
   readonly maxLineLength: number
   readonly source: DocumentWorkerReadReference
 }
@@ -404,7 +410,7 @@ export type TreeSitterHighlightEditRequest = {
   readonly languageId: TreeSitterLanguageId
   readonly packLanguageId?: string
   readonly themeRevision: string
-  readonly themeRegistration: VscodeThemeRegistration
+  readonly themeRegistration: VscodeTheme
   readonly maxLineLength: number
   readonly source: DocumentWorkerReadReference
   readonly previousPoint: DocumentWorkerPoint
@@ -416,14 +422,14 @@ export type TreeSitterHighlightRecolorRequest = {
   readonly type: 'highlightRecolor'
   readonly runtimeSessionId: string
   readonly themeRevision: string
-  readonly themeRegistration: VscodeThemeRegistration
+  readonly themeRegistration: VscodeTheme
   readonly maxLineLength?: number
 }
 
 export type TreeSitterHighlightThemeRequest = {
   readonly type: 'highlightTheme'
   readonly themeRevision: string
-  readonly themeRegistration: VscodeThemeRegistration
+  readonly themeRegistration: VscodeTheme
 }
 
 export type TreeSitterHighlightResult = {

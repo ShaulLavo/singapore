@@ -1,5 +1,5 @@
 import type { PortableAbortSignal } from '@singapore-editor/core'
-import type { TreeSitterLanguageDescriptor } from './registry'
+import type { TreeSitterLanguageDescriptor, TreeSitterLanguageScope } from './registry'
 import { REVIEW_BATCH_RANGE_LIMIT } from './reviewBatch'
 import {
   type DocumentSourceConnection,
@@ -86,6 +86,7 @@ export type TreeSitterParsePayload = {
   readonly runtimeSessionId: string
   readonly snapshotVersion: number
   readonly languageId: TreeSitterLanguageId
+  readonly languageScope?: TreeSitterLanguageScope
   readonly includeHighlights?: boolean
   readonly includeCaptures?: boolean
   readonly resultMode?: 'full'
@@ -547,6 +548,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       runtimeSessionId: payload.runtimeSessionId,
       snapshotVersion: payload.snapshotVersion,
       languageId: payload.languageId,
+      languageScope: payload.languageScope,
       includeHighlights: payload.includeHighlights ?? true,
       includeCaptures: payload.includeCaptures,
       resultMode: payload.resultMode,
@@ -1270,6 +1272,7 @@ function sameLanguageRegistration(
 ): boolean {
   if (!registered) return false
   if (registered === language) return true
+  if (registered.registrationKey !== language.registrationKey) return false
   if (registered.wasmUrl !== language.wasmUrl) return false
   return languageDescriptorSignature(registered) === languageDescriptorSignature(language)
 }

@@ -1,11 +1,17 @@
-export { createDiffPlugin, diffRowAtEvent } from './editorDiffPlugin'
-export { createDiffEditorOptions } from './editorOptions'
+export {
+  createDiffProjectionController,
+  type DiffProjectionController,
+} from './projectionController'
 export { createDiffRegionStore } from './regions'
 export { annotateInlineChanges } from './inline'
 export { joinRenderLines, splitTextLines } from './lines'
-export { createLiveDiffProjection } from './liveProjection'
 export { createTextDiff, parseGitPatch } from './model'
-export { createSplitProjection, createStackedProjection } from './projection'
+export {
+  createSplitProjection,
+  createStackedProjection,
+  type SplitDiffProjection,
+  type StackedDiffProjection,
+} from './projection'
 export {
   diffSyntaxBackend,
   prepareDiffSyntax,
@@ -15,13 +21,11 @@ export {
 export type {
   DiffSyntaxSourceReader,
   PrepareDiffSyntaxOptions,
+  BorrowPreparedDiffSyntax,
   PreparedDiffSyntaxInput,
 } from './diffSyntax'
-export type { DiffPlugin, DiffPluginMode, DiffPluginOptions, DiffRowHit } from './editorDiffPlugin'
-export type { DiffEditorOptions } from './editorOptions'
 export type { DiffGutterSide } from './gutters'
 export type { DiffRegionStore } from './regions'
-export type { LiveDiffProjection } from './liveProjection'
 export type {
   CreateTextDiffOptions,
   DiffFile,

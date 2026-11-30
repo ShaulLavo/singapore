@@ -7,7 +7,7 @@
  * may reach the network.
  */
 
-import type { LspWorkerLike } from '@singapore-editor/lsp'
+import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import {
   createTypeScriptLanguageSession,
   type TypeScriptLanguageSession,

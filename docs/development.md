@@ -61,7 +61,7 @@ bun run --cwd site test:browser
 
 ## Release package tarballs
 
-A Singapore release contains all 23 package tarballs from one verified build. It
+A Singapore release contains all workspace package tarballs from one verified build. It
 is distributed as a draft GitHub Release, not as npm artifacts. The manifest
 records the exact source commit, tag, package versions, release URLs and
 checksums; `SHA256SUMS` covers every tarball.
@@ -88,7 +88,9 @@ the source files, imports every package entry point, then builds a Vite browser 
 packed highlighting, language catalog and metadata entry points. Headless Chromium
 loads every lazy catalog grammar and the simple JavaScript, JSX, TypeScript and
 TSX variants in a worker, initializes their WASM, parses samples and compiles and
-executes their queries. The consumer has its own dependencies outside the producer
+executes their queries. The browser also loads a second physical copy of the installed
+Tree-sitter runtime and checks grammar, failure, and worker isolation across editor views.
+The consumer has its own dependencies outside the producer
 workspace and is removed, along with its server and browser, after qualification.
 The command then writes and validates `release-manifest.json` and `SHA256SUMS`.
 The validator checks the exact package directories, names, versions, source commit,
@@ -117,7 +119,7 @@ records historical labels and reports optional Shiki coverage separately.
 
 Published artifacts are immutable. For a packaging replacement, bump the patch
 version of each changed public package and any package whose runtime dependency
-pin changes. Keep the complete 23-package manifest and use a new commit tag.
+pin changes. Keep the complete package manifest and use a new commit tag.
 
 To create the draft release through GitHub Actions, push the tag for the commit
 that was verified locally:

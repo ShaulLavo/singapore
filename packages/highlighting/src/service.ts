@@ -6,9 +6,10 @@ import {
 import {
   type EditorHighlighterProvider,
   effectiveEditorTheme,
+  importVscodeTheme,
   resolveEditorThemeColor,
   type EditorTheme,
-  type VscodeThemeRegistration,
+  type VscodeTheme,
   createSnippetDocument,
   type EditorToken,
 } from '@singapore-editor/core'
@@ -29,12 +30,7 @@ import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitte
 
 import { DiffSyntaxStore, type DiffSyntaxSnapshot, type HighlightingDiffView } from './diffs'
 import { catalogLanguage } from './languages'
-import {
-  resolveHighlightTheme,
-  revisionName,
-  workerThemeRegistration,
-  type HighlightTheme,
-} from './theme'
+import { revisionName, workerThemeRegistration, type HighlightTheme } from './theme'
 
 /** A language a host expects to open, by editor language id and optionally a path for inference. */
 export type HighlightingLanguage = {
@@ -58,7 +54,7 @@ export type HighlightingThemeSource = {
 
 export type HighlightingServiceOptions = {
   /** Loads an imported theme by the id a `vscode` selection names. */
-  readonly resolveTheme?: (id: string) => Promise<VscodeThemeRegistration>
+  readonly resolveTheme?: (id: string) => Promise<VscodeTheme>
   /** Languages to prepare after first paint; `null` prepares Editor's default grammar set. */
   readonly preloadLanguages?: () => readonly HighlightingLanguage[] | null
   readonly treeSitterWorker?: () => Worker
@@ -118,7 +114,7 @@ export interface HighlightingService {
     theme: HighlightingThemeSource,
     signal?: AbortSignal,
   ): Promise<boolean>
-  /** Shows a diff with shared source readers; disposing releases this view's interests. */
+  /** Configures shared source readers for an active diff pane. Dispose to end the binding. */
   showDiff(
     view: HighlightingDiffView,
     file: DiffFile,
@@ -194,7 +190,7 @@ class EditorHighlightingService implements HighlightingService {
   private readonly documentThemes = new Map<string, { revision: string; name: string }>()
   // The exact registration each worker name was given, captured with its revision: resolving the
   // id again later could return newer content under an older revision's name.
-  private readonly documentThemeContent = new Map<string, VscodeThemeRegistration>()
+  private readonly documentThemeContent = new Map<string, VscodeTheme>()
   // The latest notification per id; an acquisition that a newer one overtook publishes nothing.
   private readonly documentThemeRefreshes = new Map<string, number>()
   private disposeTask: Promise<void> | null = null
@@ -236,12 +232,11 @@ class EditorHighlightingService implements HighlightingService {
 
     const syntax = this.syntaxProvider()
     const provider = createTreeSitterHighlighterProvider({
-      languageResolver: syntax,
+      syntaxProvider: syntax,
       warmLanguages: () => this.preloadGrammars(DEFAULT_PRELOAD_GRAMMARS),
       onThemeChanged: theme.subscribe && ((listener) => this.onDocumentTheme(theme, listener)),
       resolveTheme: (name) => this.importedTheme(name),
       theme: () => this.documentThemeName(this.importedThemeId(theme)),
-      workerOwner: this.ensureTreeSitterBackend(),
       maxTokenizationLineLength: this.options.maxTokenizationLineLength,
     })
     this.highlighterProviders.set(theme, provider)
@@ -314,8 +309,9 @@ class EditorHighlightingService implements HighlightingService {
     const completion = Promise.withResolvers<void>()
     this.disposeTask = completion.promise
     this.lifetime.abort()
-    const pending = [...this.pending]
+    const pending = Array.from(this.pending)
     const treeSitter = this.treeSitterBackend
+    const provider = this.treeSitterProvider
     this.treeSitterBackend = null
     this.treeSitterProvider = null
     this.defaultTheme = null
@@ -324,7 +320,7 @@ class EditorHighlightingService implements HighlightingService {
     this.documentThemeRefreshes.clear()
     this.diffs.dispose()
     void Promise.allSettled(pending)
-      .then(() => Promise.allSettled([treeSitter?.dispose?.()]))
+      .then(() => Promise.allSettled([provider?.dispose(), treeSitter?.dispose()]))
       .then(() => completion.resolve(), completion.reject)
     return this.disposeTask
   }
@@ -336,10 +332,16 @@ class EditorHighlightingService implements HighlightingService {
     const requested = highlight.theme ?? (await this.live(this.loadDefaultTheme(), signal))
     const source = { languageId: highlight.language, filename: highlight.filename }
     const resolution = this.resolveSource(source)
-    if (resolution && requested.format === 'editor') {
-      return this.highlightStructure(text, source, resolution.languageId, requested, signal)
+    if (requested.format === 'editor') {
+      if (resolution) {
+        return this.highlightStructure(text, source, resolution.languageId, requested, signal)
+      }
+      const palette = effectiveEditorTheme(requested.definition)
+      const revision = revisionName(requested.name ?? 'editor', requested.definition)
+      return highlightResult(PLAIN_TEXT, revision, [], palette)
     }
-    const theme = resolveHighlightTheme(requested)
+    const registration = workerThemeRegistration(requested.definition)
+    const revision = revisionName(registration.name, registration)
     this.assertLive()
     const snippet = createSnippetDocument(text, 'as-submitted')
     const analysis = createEditorDocumentAnalysis({
@@ -348,10 +350,9 @@ class EditorHighlightingService implements HighlightingService {
     })
     const syntax = this.syntaxProvider()
     const provider = createTreeSitterHighlighterProvider({
-      workerOwner: this.ensureTreeSitterBackend(),
-      languageResolver: syntax,
-      resolveTheme: async () => ({ ...theme.registration, name: theme.revision }),
-      theme: theme.revision,
+      syntaxProvider: syntax,
+      resolveTheme: async () => ({ ...registration, name: revision }),
+      theme: revision,
       maxTokenizationLineLength: this.options.maxTokenizationLineLength,
     })
     this.snippetSessions++
@@ -384,21 +385,8 @@ class EditorHighlightingService implements HighlightingService {
       const tokens = result ? snippet.submittedTokens(result.tokens).map(freezeToken) : []
       const palette = result ? result.theme : await this.live(provider.loadTheme!(), signal)
       this.assertLive()
-      return Object.freeze({
-        language: result ? (treeSitterGrammarForResult(result) ?? PLAIN_TEXT) : PLAIN_TEXT,
-        themeRevision: theme.revision,
-        tokens: Object.freeze(tokens),
-        foreground:
-          palette?.foregroundColor ??
-          theme.registration.colors?.['editor.foreground'] ??
-          theme.registration.fg ??
-          DEFAULT_FOREGROUND,
-        background:
-          palette?.backgroundColor ??
-          theme.registration.colors?.['editor.background'] ??
-          theme.registration.bg ??
-          DEFAULT_BACKGROUND,
-      })
+      const language = result ? (treeSitterGrammarForResult(result) ?? PLAIN_TEXT) : PLAIN_TEXT
+      return highlightResult(language, revision, tokens, palette ?? importVscodeTheme(registration))
     } catch (error) {
       if (error instanceof HighlightingError) throw error
       throw new HighlightingError('failed', 'The highlighting worker failed', { cause: error })
@@ -450,13 +438,13 @@ class EditorHighlightingService implements HighlightingService {
       const tokens = snippet
         .submittedTokens(result.tokens)
         .map((token) => paletteToken(token, palette, foreground))
-      return Object.freeze({
-        language: result.projection.language.languageId ?? PLAIN_TEXT,
-        themeRevision: resolveHighlightTheme(theme).revision,
-        tokens: Object.freeze(tokens),
-        foreground,
-        background: palette.backgroundColor ?? DEFAULT_BACKGROUND,
-      })
+      const revision = revisionName(theme.name ?? 'editor', theme.definition)
+      return highlightResult(
+        result.projection.language.languageId ?? PLAIN_TEXT,
+        revision,
+        tokens,
+        palette,
+      )
     } finally {
       this.finishSnippet(analysis, () => session.dispose())
     }
@@ -514,7 +502,7 @@ class EditorHighlightingService implements HighlightingService {
     // Import only the default static theme JSON so consumer bundlers emit zero Shiki runtime.
     this.defaultTheme ??= import('@shikijs/themes/github-dark').then((module): HighlightTheme => ({
       format: 'vscode',
-      definition: module.default as unknown as VscodeThemeRegistration,
+      definition: module.default,
     }))
     return this.defaultTheme
   }
@@ -624,6 +612,21 @@ class EditorHighlightingService implements HighlightingService {
     if (!this.disposeTask) return
     throw new HighlightingError('disposed', 'The highlighting service was disposed')
   }
+}
+
+function highlightResult(
+  language: string,
+  themeRevision: string,
+  tokens: readonly Readonly<EditorToken>[],
+  palette: EditorTheme,
+): HighlightResult {
+  return Object.freeze({
+    language,
+    themeRevision,
+    tokens: Object.freeze(tokens),
+    foreground: palette.foregroundColor ?? DEFAULT_FOREGROUND,
+    background: palette.backgroundColor ?? DEFAULT_BACKGROUND,
+  })
 }
 
 function paletteToken(

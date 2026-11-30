@@ -1,15 +1,13 @@
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import {
   createEditorStructuralOperation,
-  defineStructuralOperation,
   createEditorDocumentAnalysis,
   createError,
 } from '@singapore-editor/core/internals'
 import {
-  TreeSitterWorkerClient,
-  type TreeSitterBackend,
+  treeSitterBackendForOwner,
+  type TreeSitterWorkerClient,
 } from '../../tree-sitter/src/treeSitter/workerClient'
-import { TreeSitterSyntaxSession } from '../../tree-sitter/src/session'
 
 import { afterEach, expect, test, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
@@ -27,12 +25,49 @@ import type { EditorInitialPaintEvent } from '../src/plugins'
 
 import {
   createTreeSitterSyntaxPlugin,
-  TreeSitterLanguageRegistry,
-  type TreeSitterSyntaxProvider,
+  createTreeSitterSyntaxProvider,
+  createTreeSitterWorkerOwner,
   resolveTreeSitterLanguageContribution,
 } from '../../tree-sitter/src/index'
 import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/src/typescript'
 import '../src/style.css'
+
+test('a rejected syntax controller load removes its operation listener', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const listeners = new Set<() => void>()
+  const loader = Promise.withResolvers<never>()
+  const editor = new Editor(host, {
+    plugins: [
+      {
+        activate(context) {
+          return context.registerSyntaxProvider(
+            {
+              operation: createEditorStructuralOperation(() => null),
+              onDidChangeOperation(listener) {
+                listeners.add(listener)
+                return {
+                  dispose: () => {
+                    listeners.delete(listener)
+                  },
+                }
+              },
+            },
+            { load: () => loader.promise },
+          )
+        },
+      },
+    ],
+  })
+  try {
+    expect(listeners.size).toBe(1)
+    loader.reject(new Error('controller unavailable'))
+    await expect.poll(() => listeners.size).toBe(0)
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -59,45 +94,23 @@ function delayedGrammar() {
     release = resolve
   })
   releases.push(() => release(true))
-  const worker = new TreeSitterWorkerClient()
+  const workerOwner = createTreeSitterWorkerOwner()
+  const worker = treeSitterBackendForOwner(workerOwner)
   workers.push(worker)
   const disposedSessions: string[] = []
   const parsedSessions: string[] = []
   let loadStarted = false
-  const backend = {
-    get generation() {
-      return worker.generation
-    },
-    sourceEndpoint: worker.sourceEndpoint,
-    registerLanguages: (languages) => worker.registerLanguages(languages),
-    parse: (payload, signal) => {
-      parsedSessions.push(payload.runtimeSessionId)
-      return worker.parse(payload, signal)
-    },
-    edit: (payload, signal) => worker.edit(payload, signal),
-    queryRange: (payload, signal) => worker.queryRange(payload, signal),
-    select: (payload) => worker.select(payload),
-    disposeDocument: (runtimeSessionId) => {
-      disposedSessions.push(runtimeSessionId)
-      worker.disposeDocument(runtimeSessionId)
-    },
-  } satisfies TreeSitterBackend
-  const languageProvider = new TreeSitterLanguageRegistry()
-  const provider: TreeSitterSyntaxProvider = {
-    registerLanguage: (contribution, options) =>
-      languageProvider.registerLanguage(contribution, options),
-    resolveTreeSitterLanguage: (languageId) =>
-      languageProvider.resolveTreeSitterLanguage(languageId),
-    operation: defineStructuralOperation((context) => {
-      if (!context.languageId) return null
-      return new TreeSitterSyntaxSession({
-        ...context,
-        languageId: context.languageId,
-        languageResolver: languageProvider,
-        backend,
-      })
-    }),
-  }
+  const parse = worker.parse.bind(worker)
+  const disposeDocument = worker.disposeDocument.bind(worker)
+  vi.spyOn(worker, 'parse').mockImplementation((payload, signal) => {
+    parsedSessions.push(payload.runtimeSessionId)
+    return parse(payload, signal)
+  })
+  vi.spyOn(worker, 'disposeDocument').mockImplementation((runtimeSessionId) => {
+    disposedSessions.push(runtimeSessionId)
+    disposeDocument(runtimeSessionId)
+  })
+  const provider = createTreeSitterSyntaxProvider({ workerOwner })
   provider.registerLanguage({
     id: 'typescript',
     load: async () => {

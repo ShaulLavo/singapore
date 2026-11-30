@@ -5,6 +5,7 @@ import {
 } from '@singapore-editor/core'
 import { createError } from '@singapore-editor/core/internals'
 import { LineStartsView } from './virtualization/lineStartIndex'
+import { EditorViewResources } from './viewResources'
 import type {
   EditorCapabilityContributionContext,
   EditorEditContributionContext,
@@ -30,7 +31,9 @@ function missing(member: string): never {
 export function createTestPluginContext(
   overrides: Partial<EditorPluginContext> = {},
 ): EditorPluginContext {
+  const resources = new EditorViewResources<EditorPluginContext>(() => context)
   const defaults: EditorPluginContext = {
+    acquireViewResource: (create) => resources.acquire(create),
     log: () => undefined,
     registerLogger: () => noDisposal,
     registerHighlighter: () => noDisposal,
@@ -45,7 +48,8 @@ export function createTestPluginContext(
     registerInlineReplacementProvider: () => noDisposal,
     registerSelectionRangeProvider: () => noDisposal,
   }
-  return { ...defaults, ...overrides }
+  const context = { ...defaults, ...overrides }
+  return context
 }
 
 export function createTestCapabilityContributionContext(

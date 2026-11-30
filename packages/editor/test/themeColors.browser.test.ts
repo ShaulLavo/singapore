@@ -1,8 +1,7 @@
 import { expect, it } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
-import { createDiffEditorOptions, createDiffPlugin } from '../../diff/dist/index.js'
+import { createDiffEditorOptions, createDiffPlugin } from '../../diff/dist/editor.js'
 import '../src/style.css'
-import '../../diff/src/style.css'
 
 it('inherits diff color overrides into row elements and switches selection colors on blur', () => {
   const host = document.createElement('div')
@@ -54,7 +53,7 @@ function themeProbe(type: 'dark' | 'light') {
   return { host, editor, probe }
 }
 
-it('registers default diff paint through the public plugin factory without color overrides', () => {
+it('registers the default palette through the browser entry', () => {
   const { host, editor, probe } = themeProbe('dark')
   try {
     probe.className = 'editor-diff-row-hunk'

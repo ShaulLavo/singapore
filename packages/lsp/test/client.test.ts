@@ -6,7 +6,6 @@ import {
   LspRequestCancelledError,
   LspResponseError,
   LspWorkspace,
-  createWebSocketLspTransport,
   METHOD_NOT_FOUND,
   type LspClientWorkspace,
   type LspLineStarts,
@@ -14,6 +13,7 @@ import {
   type LspTransport,
   type LspTransportHandler,
 } from '../src/index.ts'
+import { createWebSocketLspTransport } from '../src/websocket.ts'
 
 type JsonMessage = Record<string, unknown>
 

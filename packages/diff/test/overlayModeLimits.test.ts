@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Editor } from '@singapore-editor/dom'
 import { createVisibleEditor } from './support/visibleEditor'
-import { createDiffPlugin } from '../src'
+import { createDiffPlugin } from '../src/editor'
 import { highlightRangesWithin, installHighlightPolyfill } from './support/highlightPolyfill'
 
 let container: HTMLElement | null = null

@@ -1,14 +1,12 @@
 import { Editor } from '@singapore-editor/dom'
-import type { VscodeThemeRegistration, EditorToken } from '@singapore-editor/core'
+import type { VscodeTheme, EditorToken } from '@singapore-editor/core'
 
 import {
   createDiffEditorOptions,
   createDiffPlugin,
-  createTextDiff,
-  joinRenderLines,
-  type DiffGutterSide,
   type DiffPlugin,
-} from '@singapore-editor/diff'
+} from '@singapore-editor/diff/editor'
+import { createTextDiff, joinRenderLines, type DiffGutterSide } from '@singapore-editor/diff'
 import githubDarkTheme from '@shikijs/themes/github-dark'
 import { afterEach, describe, expect, test } from 'vitest'
 
@@ -67,8 +65,8 @@ function service(): HighlightingService {
   return created
 }
 
-async function githubDark(): Promise<VscodeThemeRegistration> {
-  return githubDarkTheme as unknown as VscodeThemeRegistration
+async function githubDark(): Promise<VscodeTheme> {
+  return githubDarkTheme as unknown as VscodeTheme
 }
 
 function themeSource(selection: HighlightingThemeSelection): HighlightingThemeSource {
@@ -82,12 +80,16 @@ function diffOf(texts: { readonly old: string; readonly new: string }) {
   })
 }
 
-/** Pushes the plugin's rows and tokens the way the diff pane does; returns what the editor holds. */
-function paint(plugin: DiffPlugin) {
+function mount(plugin: DiffPlugin): Editor {
   const container = document.createElement('div')
   document.body.append(container)
   const editor = new Editor(container, { ...createDiffEditorOptions(), plugins: [plugin] })
   cleanups.push(() => editor.dispose())
+  return editor
+}
+
+/** Pushes the plugin's rows and tokens the way the diff pane does; returns what the editor holds. */
+function paint(editor: Editor, plugin: DiffPlugin) {
   const tokens = plugin.getTokens()
   editor.setText(joinRenderLines(plugin.getRows()), { tokens })
   return { buffer: editor.getTextSnapshot().materializeFullText(), tokens }
@@ -132,9 +134,10 @@ describe.each(Object.entries(DIFFS))('%s diff', (_name, texts) => {
       })
       const shown = highlighting.showDiff(plugin, file, side, source)
       cleanups.push(() => shown.dispose())
+      const editor = mount(plugin)
       await waitForSyntax(plugin)
 
-      const { buffer, tokens } = paint(plugin)
+      const { buffer, tokens } = paint(editor, plugin)
       expect(paintedConsts(buffer, tokens)).toEqual(constStarts(buffer))
     })
 
@@ -147,9 +150,10 @@ describe.each(Object.entries(DIFFS))('%s diff', (_name, texts) => {
       })
       plugin.setFile(diffOf(texts))
       cleanups.push(() => plugin.setFile(null))
+      const editor = mount(plugin)
       await waitForSyntax(plugin)
 
-      const { buffer, tokens } = paint(plugin)
+      const { buffer, tokens } = paint(editor, plugin)
       expect(paintedConsts(buffer, tokens)).toEqual(constStarts(buffer))
     })
   })

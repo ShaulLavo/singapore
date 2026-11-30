@@ -63,19 +63,8 @@ export type {
   EditorTheme,
   EditorThemeType,
 } from './theme'
-export {
-  EDITOR_VSCODE_SYNTAX_SCOPE_MAPPINGS,
-  editorThemeFromVscodeTheme,
-  VSCODE_THEMES,
-} from './vscodeThemes'
-export type {
-  EditorVscodeSyntaxScopeMapping,
-  VscodeThemeColorMode,
-  VscodeThemeDefinition,
-  VscodeThemeLike,
-  VscodeThemeRegistration,
-  VscodeThemeTokenSetting,
-} from './vscodeThemes'
+export { importVscodeTheme } from './vscodeThemes'
+export type { VscodeTheme, VscodeThemeTokenSetting } from './vscodeThemes'
 export { RangeText, type TextContent } from './text/textContent'
 export type { EditorDisposable } from './runtime/disposables'
 export type { PortableAbortSignal } from './runtime/cancellation'

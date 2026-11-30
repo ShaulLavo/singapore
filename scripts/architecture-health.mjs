@@ -26,15 +26,14 @@ const config = {
     { name: 'core', root: 'packages/core/src' },
     { name: 'editor', root: 'packages/editor/src' },
     { name: 'editor-virtualization', root: 'packages/editor/src/virtualization' },
-    { name: 'lsp-core', root: 'packages/lsp/src' },
+    { name: 'lsp', root: 'packages/lsp/src' },
     { name: 'plugin-ui', root: 'packages/plugin-ui/src' },
-    { name: 'lsp-plugin', root: 'packages/lsp-plugin/src' },
     { name: 'typescript-lsp', root: 'packages/typescript-lsp/src' },
   ],
   duplicateModuleGroups: [
     {
-      name: 'lsp-plugin-vs-typescript-lsp',
-      roots: ['packages/lsp-plugin/src', 'packages/typescript-lsp/src'],
+      name: 'lsp-editor-vs-typescript-lsp',
+      roots: ['packages/lsp/src/editor', 'packages/typescript-lsp/src'],
     },
   ],
   productionSourceRoots: ['packages', 'examples'],

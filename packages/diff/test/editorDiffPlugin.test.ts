@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Editor } from '@singapore-editor/dom'
 import { createVisibleEditor } from './support/visibleEditor'
-import { createDiffPlugin } from '../src'
+import { createDiffPlugin } from '../src/editor'
 
 describe('createDiffPlugin (overlay mode)', () => {
   let container: HTMLElement | null = null

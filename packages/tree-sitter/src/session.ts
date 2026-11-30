@@ -31,6 +31,7 @@ import type {
 import type {
   TreeSitterLanguageDescriptor,
   TreeSitterLanguageResolver,
+  TreeSitterLanguageScope,
 } from './treeSitter/registry'
 import {
   TreeSitterWorkerClient,
@@ -53,6 +54,7 @@ export type TreeSitterSyntaxSessionOptions = {
   readonly backend?: TreeSitterBackend
   /** Called once, after the session's first parse answers. */
   readonly onFirstParse?: () => void
+  readonly onDispose?: () => void
 }
 
 type LanguageRegistration =
@@ -83,6 +85,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private runtimeSessionId: string
   private readonly languageId: TreeSitterLanguageId
   private readonly languageResolver: TreeSitterLanguageResolver | undefined
+  private readonly languageScope: TreeSitterLanguageScope | undefined
   private readonly includeHighlights: boolean
   private readonly includeCaptures: boolean
   private readonly syntaxMode: 'full' | 'range'
@@ -113,12 +116,14 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   >()
   private disposed = false
   private onFirstParse: (() => void) | undefined
+  private readonly onDispose: (() => void) | undefined
 
   public constructor(options: TreeSitterSyntaxSessionOptions) {
     this.documentId = options.documentId
     this.runtimeSessionId = options.runtimeSessionId ?? createEditorRuntimeSessionId()
     this.languageId = options.languageId
     this.languageResolver = options.languageResolver
+    this.languageScope = this.languageResolver?.languageScope?.()
     this.currentFoldingSupport = options.languageResolver
       ? 'pending'
       : (options.foldingSupport ?? 'supported')
@@ -129,6 +134,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     this.initialLength = options.initialRead.text.length
     this.backend = options.backend ?? new TreeSitterWorkerClient()
     this.onFirstParse = options.onFirstParse
+    this.onDispose = options.onDispose
     this.baseResult = this.createEmptyResult({ length: this.initialLength, snapshotVersion: 0 })
     this.result = this.baseResult
   }
@@ -251,6 +257,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       runtimeSessionId: this.runtimeSessionId,
       snapshotVersion,
       languageId: this.languageId,
+      languageScope: this.languageScope,
       includeHighlights: this.includeHighlights,
       includeCaptures: this.includeCaptures,
       source,
@@ -349,6 +356,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         runtimeSessionId: this.runtimeSessionId,
         snapshotVersion: version,
         languageId: this.languageId,
+        languageScope: this.languageScope,
         includeHighlights: this.includeHighlights,
         includeCaptures: this.includeCaptures,
         source: prepared.reference,
@@ -549,7 +557,11 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     this.background?.controller.abort()
     this.resultListeners.clear()
     this.disposed = true
-    this.backend.disposeDocument(this.runtimeSessionId)
+    try {
+      this.backend.disposeDocument(this.runtimeSessionId)
+    } finally {
+      this.onDispose?.()
+    }
   }
 
   private async applyIncrementalEdit(
@@ -643,7 +655,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   }
 
   private async registerResolvedLanguage(): Promise<boolean> {
-    const descriptor = await this.languageResolver?.resolveTreeSitterLanguage(this.languageId)
+    const descriptor = await this.resolveSessionLanguage(this.languageId)
     if (!descriptor) {
       this.currentFoldingSupport = 'unsupported'
       return false
@@ -679,9 +691,20 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private async resolveRequestedLanguage(
     id: string,
   ): Promise<readonly TreeSitterLanguageDescriptor[]> {
-    if (!this.languageResolver) return []
-    const descriptor = await this.languageResolver.resolveTreeSitterLanguage(id)
+    const descriptor = await this.resolveSessionLanguage(id)
     return descriptor && !this.disposed ? [descriptor] : []
+  }
+
+  private async resolveSessionLanguage(id: TreeSitterLanguageId) {
+    const resolver = this.languageResolver
+    if (!resolver) return null
+    const scope = this.languageScope
+    if (!scope) return resolver.resolveTreeSitterLanguage(id)
+    if (!Object.hasOwn(scope.ids, id)) return null
+
+    const descriptor = await (resolver.resolveTreeSitterLanguageById?.(id) ??
+      resolver.resolveTreeSitterLanguage(id))
+    return descriptor?.registrationKey === scope.ids[id] ? descriptor : null
   }
 
   private updateFromUnavailableLanguage(read: DocumentRead): EditorSyntaxResult {

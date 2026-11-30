@@ -59,7 +59,6 @@
   },
   "dependencies": {
     "@singapore-editor/lsp": "workspace:*",
-    "@singapore-editor/lsp-plugin": "workspace:*",
     "typescript-api": "npm:typescript@6.0.3",
     "vscode-languageserver-protocol": "^3.18.4"
   },

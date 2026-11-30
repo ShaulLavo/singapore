@@ -1,4 +1,4 @@
-import type { LspWorkerLike } from '@singapore-editor/lsp'
+import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import { describe, expect, it, vi } from 'vitest'
 import { createTypeScriptLspServerSession } from '../src/server'
 

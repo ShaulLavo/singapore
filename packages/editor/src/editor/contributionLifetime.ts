@@ -1,4 +1,5 @@
 import type { EditorDisposable } from '@singapore-editor/core'
+import { disposableOnce } from '../runtime/disposables'
 import { removeArrayItem } from './editorUtils'
 import type { EditorViewContributionFailurePhase } from './view/viewContributions'
 
@@ -159,18 +160,5 @@ class ContributionClaims {
     const claims = Array.from(this.#claims).reverse()
     this.#claims.clear()
     return claims
-  }
-}
-
-export function disposableOnce(dispose: () => void): EditorDisposable {
-  let disposed = false
-
-  return {
-    dispose() {
-      if (disposed) return
-
-      disposed = true
-      dispose()
-    },
   }
 }

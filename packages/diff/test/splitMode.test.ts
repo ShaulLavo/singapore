@@ -1,14 +1,11 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@singapore-editor/dom'
+import type { EditorDisposable } from '@singapore-editor/core'
 import { createVisibleEditor } from './support/visibleEditor'
-import {
-  createDiffEditorOptions,
-  createDiffPlugin,
-  createDiffRegionStore,
-  createTextDiff,
-  joinRenderLines,
-} from '../src'
-import type { DiffFile, DiffGutterSide, DiffPlugin, DiffRegionStore } from '../src'
+import { createDiffEditorOptions, createDiffPlugin } from '../src/editor'
+import { createDiffRegionStore, createTextDiff, joinRenderLines } from '../src'
+import type { DiffPlugin } from '../src/editor'
+import type { DiffFile, DiffGutterSide, DiffRegionStore } from '../src'
 import { installHighlightPolyfill } from './support/highlightPolyfill'
 
 /**
@@ -38,6 +35,8 @@ describe('split mode alignment (§C7)', () => {
     const file = prefixSkippedDiff()
     const left = mount('old', file, regions)
     const right = mount('new', file, regions)
+    const stacked = right.plugin.getStackedRows()
+    expect(right.plugin.getStackedRows()).toBe(stacked)
 
     expect(left.plugin.getRows()).toHaveLength(right.plugin.getRows().length)
 
@@ -50,6 +49,8 @@ describe('split mode alignment (§C7)', () => {
     expect(left.plugin.getRows().map((row) => row.text)).toContain('Hide 2 unmodified lines')
     expect(right.plugin.getRows()).toHaveLength(left.plugin.getRows().length)
     expect(right.plugin.getExpandedRegions()).toEqual(left.plugin.getExpandedRegions())
+    expect(right.plugin.getStackedRows()).not.toBe(stacked)
+    expect(right.plugin.getStackedRows()).toEqual(left.plugin.getStackedRows())
   })
 
   it('re-renders the sibling pane, not just its row model', () => {
@@ -99,12 +100,21 @@ describe('split mode alignment (§C7)', () => {
   })
 
   it('still hears a toggle after the editor that hosted it was torn down and rebuilt', () => {
-    // React StrictMode makes mount -> unmount -> mount the *normal* development path, and a host
-    // holding the plugin in a `useMemo` re-activates the same instance against a fresh editor. The
-    // region subscription is torn down with the activation, so if it is only ever created in the
-    // constructor the second mount renders correctly and is deaf to every gutter click after it.
     const regions = createDiffRegionStore()
+    const subscribe = regions.onDidChange
+    const releases = vi.fn()
+    const onDidChange = vi.spyOn(regions, 'onDidChange').mockImplementation((listener) => {
+      const subscription = subscribe(listener)
+      return {
+        dispose() {
+          releases()
+          subscription.dispose()
+        },
+      }
+    })
     const file = prefixSkippedDiff()
+    const discarded = createDiffPlugin({ mode: 'document', regions })
+    discarded.setFile(file)
     const plugin = createDiffPlugin({
       mode: 'document',
       side: 'stacked',
@@ -112,13 +122,22 @@ describe('split mode alignment (§C7)', () => {
       syntaxHighlight: false,
     })
     plugin.setFile(file)
-    remount(plugin).editor.dispose()
+    expect(onDidChange).not.toHaveBeenCalled()
+    const first = remount(plugin)
+    first.rows.dispose()
+    first.editor.dispose()
+    expect(onDidChange).toHaveBeenCalledTimes(1)
+    expect(releases).toHaveBeenCalledTimes(1)
     const second = remount(plugin)
 
     regions.toggleRegion(plugin.getRows().find((row) => row.type === 'hunk')!.expandKey!)
 
     expect(plugin.getRows().map((row) => row.text)).toContain('Hide 2 unmodified lines')
     expect(second.host.textContent).toContain('alpha')
+    second.rows.dispose()
+    second.editor.setPlugins([])
+    expect(onDidChange).toHaveBeenCalledTimes(2)
+    expect(releases).toHaveBeenCalledTimes(2)
   })
 
   it('keeps expansion when the identical file is pushed again', () => {
@@ -133,7 +152,11 @@ describe('split mode alignment (§C7)', () => {
   })
 
   /** Mounts an existing plugin instance on a fresh editor, the way a remount does. */
-  function remount(plugin: DiffPlugin): { editor: Editor; host: HTMLElement } {
+  function remount(plugin: DiffPlugin): {
+    editor: Editor
+    host: HTMLElement
+    rows: EditorDisposable
+  } {
     const host = document.createElement('div')
     host.className = 'editor-diff-view'
     document.body.appendChild(host)
@@ -143,11 +166,11 @@ describe('split mode alignment (§C7)', () => {
       plugins: [plugin],
     })
     mounted.push({ editor, host })
-    plugin.onDidChangeRows(() => {
+    const rows = plugin.onDidChangeRows(() => {
       editor.setText(joinRenderLines(plugin.getRows()), { tokens: plugin.getTokens() })
     })
     editor.setText(joinRenderLines(plugin.getRows()))
-    return { editor, host }
+    return { editor, host, rows }
   }
 
   function mount(

@@ -13,11 +13,11 @@ export {
   summarizeDiagnostics,
   type LanguageServerDiagnosticHighlightGroups as TypeScriptLspDiagnosticHighlightGroups,
   type LanguageServerDiagnosticSeverity as TypeScriptLspDiagnosticSeverity,
-} from '@singapore-editor/lsp-plugin/diagnostics'
+} from '@singapore-editor/lsp'
 export type {
   ApplyWorkspaceEditRequest as TypeScriptLspWorkspaceEditRequest,
   ApplyWorkspaceEditResult as TypeScriptLspWorkspaceEditResult,
-} from '@singapore-editor/lsp-plugin'
+} from '@singapore-editor/lsp/editor'
 export {
   documentUriToFileName,
   fileNameToDocumentUri,

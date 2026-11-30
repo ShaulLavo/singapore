@@ -7,7 +7,7 @@ Use Chromium 144, Firefox 145, Safari 26.2, or newer for Tree-sitter and native 
 ## 1. Install the syntax packages
 
 ```sh
-npm install @singapore-editor/core @singapore-editor/tree-sitter @singapore-editor/tree-sitter-languages
+npm install @singapore-editor/dom @singapore-editor/tree-sitter @singapore-editor/tree-sitter-languages
 ```
 
 ## 2. Register the bundled languages
@@ -20,23 +20,23 @@ import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitte
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
   plugins: [createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS)],
 })
-editor.openDocument({
-  documentId: '/src/main.ts',
-  text: 'const value = 1\n',
-  languageId: 'typescript',
-})
+editor.setText('const value = 1\n', { languageId: 'typescript' })
 ```
 
-The grammar loads when the document needs it. Tree-sitter parses in a worker and supplies highlights, folds, bracket information, structural selection and injected languages.
+The grammar loads when the editor needs it. Tree-sitter parses in a worker and supplies highlights, folds, bracket information, structural selection and injected languages. The editor releases its worker when its last Tree-sitter plugin leaves.
 
 ## 3. Bring a grammar
 
 Register a language on `createTreeSitterSyntaxProvider`, then install `createTreeSitterSyntaxPlugin(provider)`. The contribution supplies a WebAssembly URL and highlight queries. Fold and injection queries are optional additions.
 
 ```ts
-import { createTreeSitterSyntaxProvider } from '@singapore-editor/tree-sitter'
+import { Editor } from '@singapore-editor/dom'
+import {
+  createTreeSitterSyntaxPlugin,
+  createTreeSitterSyntaxProvider,
+} from '@singapore-editor/tree-sitter'
 
-const provider = createTreeSitterSyntaxProvider()
+const provider = createTreeSitterSyntaxProvider({ idleTimeoutMs: 5_000 })
 provider.registerLanguage({
   id: 'lua',
   extensions: ['.lua'],
@@ -47,13 +47,26 @@ provider.registerLanguage({
     ),
   }),
 })
+
+const plugin = createTreeSitterSyntaxPlugin(provider)
+const left = new Editor(document.querySelector<HTMLElement>('#left-editor')!, { plugins: [plugin] })
+const right = new Editor(document.querySelector<HTMLElement>('#right-editor')!, {
+  plugins: [plugin],
+})
+
+// When this part of the app shuts down:
+left.dispose()
+right.dispose()
+await provider.dispose()
 ```
+
+Pass the same provider to each view to share grammars and a worker. The optional idle timeout keeps an unused worker warm between remounts. Omit it to keep the worker until you dispose the provider.
 
 Build the grammar against Singapore's tree-sitter runtime. A grammar from a different runtime build needs compatibility verification.
 
 ## Optional Shiki package
 
-Tree-sitter handles both editor palettes and VS Code themes by default through `@singapore-editor/tree-sitter` and `@singapore-editor/highlighting`. There is almost no reason to install Shiki unless you specifically want Shiki or TextMate grammars. When you do, install the separate `@singapore-editor/shiki` package. It runs in its own worker and adds zero cost to applications that do not import it. For VS Code theme conversion without Shiki, import `editorThemeFromVscodeTheme` from `@singapore-editor/core`.
+Tree-sitter handles both editor palettes and VS Code themes by default through `@singapore-editor/tree-sitter` and `@singapore-editor/highlighting`. There is almost no reason to install Shiki unless you specifically want Shiki or TextMate grammars. When you do, install the separate `@singapore-editor/shiki` package. It runs in its own worker and adds zero cost to applications that do not import it. For VS Code theme conversion without Shiki, import `importVscodeTheme` from `@singapore-editor/core`.
 
 ## If it doesn't work
 

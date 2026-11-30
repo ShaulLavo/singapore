@@ -1,6 +1,7 @@
 import type { EditorDisposable, EditorHighlighterProvider } from '@singapore-editor/core'
 import type { EditorPluginContext } from '@singapore-editor/dom'
 import { describe, expect, test } from 'vitest'
+import { createTestPluginContext } from '../../editor/src/public/testing'
 
 import {
   createHighlightingPlugin,
@@ -22,13 +23,13 @@ function fakeContext(): { context: EditorPluginContext; registrations: Registrat
     registrations.live.add(key)
     return { dispose: () => registrations.live.delete(key) }
   }
-  const context = {
+  const context = createTestPluginContext({
     registerHighlighter: (provider: EditorHighlighterProvider) =>
       register('highlighter', registrations.highlighters, provider),
     registerSyntaxProvider: (provider: unknown) =>
       register('syntax', registrations.syntaxProviders, provider),
     registerSelectionRangeProvider: (provider: unknown) => register('selection', [], provider),
-  } as unknown as EditorPluginContext
+  })
   return { context, registrations }
 }
 

@@ -1,7 +1,7 @@
 import parserWasmUrl from 'web-tree-sitter/web-tree-sitter.wasm?url'
 import type * as MarkdownSupportModule from './markdown'
 import type * as ScopeCompatSupportModule from './scopeCompat'
-import type { TreeSitterLanguageDescriptor } from './registry'
+import type { TreeSitterLanguageDescriptor, TreeSitterLanguageScope } from './registry'
 import { Language, Query, Parser, heap } from 'web-tree-sitter'
 import type { TreeSitterLanguageId, TreeSitterWorkerRetentionSnapshot } from './types'
 import { yieldWorker } from './workerCancellation'
@@ -29,8 +29,17 @@ let languageRegistryVersion = 0
 
 const runtimePromises = new Map<TreeSitterLanguageId, Promise<Runtime>>()
 
-export const isLanguageRegistered = (languageId: TreeSitterLanguageId): boolean =>
-  languageDescriptors.has(languageId)
+export const isLanguageRegistered = (
+  languageId: TreeSitterLanguageId,
+  scope?: TreeSitterLanguageScope,
+): boolean => {
+  const descriptor = languageDescriptors.get(languageId)
+  if (!descriptor) return false
+  return (
+    !scope ||
+    (Object.hasOwn(scope.ids, languageId) && descriptor.registrationKey === scope.ids[languageId])
+  )
+}
 
 export const currentLanguageRegistryVersion = (): number => languageRegistryVersion
 
@@ -220,11 +229,22 @@ const ensureInjectionQuery = (runtime: Runtime): Query | null => {
 
 export const resolveRegisteredLanguageAlias = (
   alias: string | null | undefined,
+  scope?: TreeSitterLanguageScope,
+): TreeSitterLanguageId | null => {
+  const id = resolveInjectionLanguageId(alias, scope)
+  return id && isLanguageRegistered(id, scope) ? id : null
+}
+
+/** Resolves a scoped name even if its configured grammar still needs to be loaded. */
+export const resolveInjectionLanguageId = (
+  alias: string | null | undefined,
+  scope?: TreeSitterLanguageScope,
 ): TreeSitterLanguageId | null => {
   if (!alias) return null
 
   const normalized = alias.trim().toLowerCase()
   if (!normalized) return null
+  if (scope) return Object.hasOwn(scope.aliases, normalized) ? scope.aliases[normalized]! : null
 
   for (let index = languageDescriptorOrder.length - 1; index >= 0; index -= 1) {
     const languageId = languageDescriptorOrder[index]!
@@ -309,6 +329,7 @@ const normalizeLanguageDescriptor = (
   descriptor: TreeSitterLanguageDescriptor,
 ): TreeSitterLanguageDescriptor => ({
   id: normalizeLanguageId(descriptor.id),
+  registrationKey: descriptor.registrationKey,
   wasmUrl: normalizeWasmUrl(descriptor.wasmUrl, descriptor.id),
   extensions: uniqueItems(descriptor.extensions.map(normalizeExtension)),
   aliases: uniqueItems(descriptor.aliases.map(normalizeAlias)),

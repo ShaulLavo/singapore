@@ -32,7 +32,6 @@ const defaultConfigurations: Configuration[] = [
   'file-animation',
   'gutters',
   'lsp',
-  'lsp-plugin',
   'solid',
   'textbuffer',
 ]

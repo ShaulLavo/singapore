@@ -1,3 +1,5 @@
+import { createEditorRuntimeSessionId } from '@singapore-editor/core'
+
 export type TreeSitterLanguageId = string
 
 export type TreeSitterLanguageAssets = {
@@ -45,6 +47,8 @@ export type TreeSitterLanguageDescriptor = TreeSitterLanguageContributionMetadat
   TreeSitterLanguageAssets & {
     readonly extensions: readonly string[]
     readonly aliases: readonly string[]
+    /** Binds cached worker assets to the registry entry that resolved them. */
+    readonly registrationKey?: string
   }
 
 export type TreeSitterLanguageRegistrationOptions = {
@@ -55,16 +59,27 @@ export type TreeSitterLanguageDisposable = {
   dispose(): void
 }
 
+export type TreeSitterLanguageScope = {
+  /** Active registration keys indexed by canonical language id. */
+  readonly ids: Readonly<Record<TreeSitterLanguageId, string>>
+  readonly aliases: Readonly<Record<string, TreeSitterLanguageId>>
+}
+
 export type TreeSitterLanguageResolver = {
   resolveTreeSitterLanguage(
     languageId: TreeSitterLanguageId,
   ): Promise<TreeSitterLanguageDescriptor | null>
   resolveLanguageAlias?(alias: string | null | undefined): TreeSitterLanguageId | null
+  languageScope?(): TreeSitterLanguageScope
+  resolveTreeSitterLanguageById?(
+    id: TreeSitterLanguageId,
+  ): Promise<TreeSitterLanguageDescriptor | null>
 }
 
 type TreeSitterLanguageRegistration = {
   readonly contribution: TreeSitterLanguageContribution
   readonly id: TreeSitterLanguageId
+  readonly key: string
   readonly aliases: readonly string[]
   descriptorPromise: Promise<TreeSitterLanguageDescriptor> | null
 }
@@ -91,6 +106,22 @@ export class TreeSitterLanguageRegistry implements TreeSitterLanguageResolver {
     return this.activeRegistrationForId(id) !== null
   }
 
+  public languageScope(): TreeSitterLanguageScope {
+    const ids = new Map<TreeSitterLanguageId, string>()
+    const aliases = new Map<string, TreeSitterLanguageId>()
+    for (const registration of this.registrations.toReversed()) {
+      if (ids.has(registration.id)) continue
+      ids.set(registration.id, registration.key)
+      for (const name of registration.aliases.concat(registration.id.toLowerCase())) {
+        if (!aliases.has(name)) aliases.set(name, registration.id)
+      }
+    }
+    return {
+      ids: Object.fromEntries(ids),
+      aliases: Object.fromEntries(aliases),
+    }
+  }
+
   public resolveLanguageAlias(alias: string | null | undefined): TreeSitterLanguageId | null {
     const normalized = normalizeOptionalAlias(alias)
     if (!normalized) return null
@@ -106,13 +137,19 @@ export class TreeSitterLanguageRegistry implements TreeSitterLanguageResolver {
     languageId: TreeSitterLanguageId,
   ): Promise<TreeSitterLanguageDescriptor | null> {
     const id = this.resolveLanguageAlias(languageId) ?? normalizeLanguageId(languageId)
+    return this.resolveTreeSitterLanguageById(id)
+  }
+
+  public async resolveTreeSitterLanguageById(
+    id: TreeSitterLanguageId,
+  ): Promise<TreeSitterLanguageDescriptor | null> {
     const registration = this.activeRegistrationForId(id)
     if (!registration) return null
 
     if (!registration.descriptorPromise) {
       registration.descriptorPromise = resolveTreeSitterLanguageContribution(
         registration.contribution,
-      )
+      ).then((descriptor) => ({ ...descriptor, registrationKey: registration.key }))
     }
 
     return registration.descriptorPromise
@@ -221,6 +258,7 @@ const createRegistration = (
 ): TreeSitterLanguageRegistration => ({
   contribution,
   id: normalizeLanguageId(contribution.id),
+  key: createEditorRuntimeSessionId(),
   aliases: uniqueItems((contribution.aliases ?? []).map(normalizeAlias)),
   descriptorPromise: null,
 })

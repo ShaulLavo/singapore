@@ -3,15 +3,12 @@ import { describe, expect, it } from 'vitest'
 import {
   LspClient,
   LspTransportClosedError,
-  createStdioLspTransport,
-  createWebSocketLspTransport,
-  createWorkerLspTransport,
-  encodeLspFrame,
   type LspManagedTransport,
   type LspTransportHandler,
-  type LspWebSocketLike,
-  type LspWorkerLike,
 } from '../src/index.ts'
+import { createStdioLspTransport, encodeLspFrame } from '../src/stdio.ts'
+import { createWebSocketLspTransport, type LspWebSocketLike } from '../src/websocket.ts'
+import { createWorkerLspTransport, type LspWorkerLike } from '../src/worker.ts'
 
 type Listener = (event: Event) => void
 

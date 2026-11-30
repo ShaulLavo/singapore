@@ -1,7 +1,7 @@
 {
   "name": "@singapore-editor/lsp",
   "version": "0.2.14",
-  "description": "A Language Server Protocol client with WebSocket and worker transports.",
+  "description": "Language Server Protocol client, transports, and Singapore editor integration.",
   "keywords": [
     "browser",
     "editor",
@@ -31,15 +31,25 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./positions": {
-      "types": "./dist/positions.d.ts",
-      "import": "./dist/positions.js",
-      "default": "./dist/positions.js"
+    "./websocket": {
+      "types": "./dist/websocket.d.ts",
+      "import": "./dist/websocket.js",
+      "default": "./dist/websocket.js"
     },
-    "./types": {
-      "types": "./dist/types.d.ts",
-      "import": "./dist/types.js",
-      "default": "./dist/types.js"
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js",
+      "default": "./dist/worker.js"
+    },
+    "./stdio": {
+      "types": "./dist/stdio.d.ts",
+      "import": "./dist/stdio.js",
+      "default": "./dist/stdio.js"
+    },
+    "./editor": {
+      "types": "./dist/editor/index.d.ts",
+      "import": "./dist/editor/index.js",
+      "default": "./dist/editor/index.js"
     }
   },
   "publishConfig": {
@@ -56,14 +66,27 @@
     "format:check": "oxfmt --check ."
   },
   "dependencies": {
+    "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/plugin-ui": "workspace:*",
     "vscode-languageserver-protocol": "^3.18.4"
   },
   "devDependencies": {
+    "@singapore-editor/dom": "workspace:*",
+    "@singapore-editor/find": "workspace:*",
+    "@singapore-editor/scope-lines": "workspace:*",
     "@types/node": "^26.6.3",
     "happy-dom": "^20.14.5",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",
     "typescript": "7.0.2",
     "vitest": "5.0.2"
+  },
+  "peerDependencies": {
+    "@singapore-editor/dom": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@singapore-editor/dom": {
+      "optional": true
+    }
   }
 }
