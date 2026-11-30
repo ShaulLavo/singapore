@@ -83,7 +83,13 @@ type AttachedScrollElement = {
   readonly resizeObserver: ResizeObserver | null
   readonly wheelScrollOwner: ReturnType<typeof installNativeWheelScrollOwner>
   readonly observeNativeClip: boolean
+  scrollportHeight: NativeScrollportHeight | null
   scrollListenerAttached: boolean
+}
+
+type NativeScrollportHeight = {
+  readonly clientHeight: number
+  readonly usedHeight: string | undefined
 }
 
 type PendingResizeMetrics = {
@@ -187,7 +193,7 @@ export class FixedRowVirtualizer {
   #cachedRowGap = DEFAULT_ROW_GAP
   #stableVirtualWindow: FixedRowVisibleRange | null = null
   #observedNativeScrollTop = 0
-  #nativeScrollWrite: { readonly requested: number; readonly actual: number } | null = null
+  #nativeScrollMapping: { readonly requested: number; readonly actual: number } | null = null
   #provisionalNativeScrollTop: number | null = null
   #requestedScrollTop: number | null = null
 
@@ -269,6 +275,7 @@ export class FixedRowVirtualizer {
       resizeObserver,
       wheelScrollOwner,
       observeNativeClip: options.observeNativeClip ?? false,
+      scrollportHeight: this.#viewportMeasured ? readNativeScrollportHeight(element) : null,
       scrollListenerAttached: false,
     }
     this.#syncAttachedScrollMode()
@@ -470,6 +477,9 @@ export class FixedRowVirtualizer {
     this.#finishScrollMetrics(previousScrollTop, geometryChanged, restoreScrollPosition)
     if ((writeScrollLeft || restoreScrollPosition) && this.attached && !this.#isHidden()) {
       this.attached.element.scrollLeft = this.scrollLeft
+    }
+    if (viewportBoxChanged && this.attached && this.options.scrollMode === 'virtualized') {
+      this.attached.scrollportHeight = readNativeScrollportHeight(this.attached.element)
     }
     if (this.scrollTop !== previousScrollTop || this.scrollLeft !== previousScrollLeft) {
       this.#scrollHandler?.()
@@ -830,28 +840,36 @@ export class FixedRowVirtualizer {
       return this.scrollTop
     }
 
-    const element = this.attached?.element
-    const nativeScrollTop = Math.max(0, element?.scrollTop ?? 0)
+    const attached = this.attached
+    const nativeScrollTop = Math.max(0, attached?.element.scrollTop ?? 0)
     this.#observedNativeScrollTop = nativeScrollTop
     const geometry = this.#scrollGeometry()
     const mappedTop = nativeScrollTopForLogical(this.scrollTop, geometry)
-    const write = this.#nativeScrollWrite
-    const previousNativeTop = write?.requested === mappedTop ? write.actual : mappedTop
+    const mapping = this.#nativeScrollMapping
+    const previousNativeTop = mapping?.requested === mappedTop ? mapping.actual : mappedTop
     // The current mapping identifies the anchor even while a new viewport height is pending.
     if (nativeScrollTop === mappedTop || nativeScrollTop === previousNativeTop)
       return this.scrollTop
 
     if (
-      element &&
+      attached &&
       nativeScrollTop < previousNativeTop &&
-      nativeExtentClampedOffset(element, nativeScrollTop, previousNativeTop)
+      nativeExtentClampedOffset(attached, nativeScrollTop, previousNativeTop)
     )
       return this.scrollTop
 
-    this.#nativeScrollWrite = null
     const nextGeometry =
       viewportHeight === this.viewportHeight ? geometry : this.#scrollGeometry(viewportHeight)
-    return logicalScrollTopForNative(nativeScrollTop, nextGeometry)
+    const logicalTop = logicalScrollTopForNative(nativeScrollTop, nextGeometry)
+    // Preserve the browser sample through the inverse mapping, including floating-point error.
+    this.#nativeScrollMapping =
+      nativeScrollTop <= nextGeometry.maxNativeScrollTop
+        ? {
+            requested: nativeScrollTopForLogical(logicalTop, nextGeometry),
+            actual: nativeScrollTop,
+          }
+        : null
+    return logicalTop
   }
 
   #scrollLeftFromElement(viewportHeight: number): number {
@@ -878,14 +896,14 @@ export class FixedRowVirtualizer {
     if (readCurrent) this.#observedNativeScrollTop = element.scrollTop
     const actual = this.#observedNativeScrollTop
     if (requested === actual) return
-    const write = this.#nativeScrollWrite
-    if (write?.requested === requested && write.actual === actual) return
+    const mapping = this.#nativeScrollMapping
+    if (mapping?.requested === requested && mapping.actual === actual) return
 
     element.scrollTop = requested
     this.#observedNativeScrollTop = element.scrollTop
     // Keep the logical request when the browser rounds it. A write clamped to an old extent
     // must remain retryable once the spacer is laid out.
-    this.#nativeScrollWrite =
+    this.#nativeScrollMapping =
       Math.abs(this.#observedNativeScrollTop - requested) <= NATIVE_SCROLL_ROUNDING_TOLERANCE
         ? { requested, actual: this.#observedNativeScrollTop }
         : null
@@ -973,7 +991,7 @@ export class FixedRowVirtualizer {
     }
 
     this.#observedNativeScrollTop = 0
-    this.#nativeScrollWrite = null
+    this.#nativeScrollMapping = null
     this.#cancelScheduledScrollSync()
   }
 
@@ -1377,15 +1395,30 @@ function logicalScrollTopForNative(
   return (native / geometry.maxNativeScrollTop) * geometry.maxScrollTop
 }
 
+function readNativeScrollportHeight(element: HTMLElement): NativeScrollportHeight {
+  return { clientHeight: element.clientHeight, usedHeight: usedNativeScrollportHeight(element) }
+}
+
+function usedNativeScrollportHeight(element: HTMLElement): string | undefined {
+  return element.ownerDocument.defaultView?.getComputedStyle(element).height
+}
+
 function nativeExtentClampedOffset(
-  element: HTMLElement,
+  attached: AttachedScrollElement,
   observed: number,
   previous: number,
 ): boolean {
-  const height = element.clientHeight
-  if (height === 0) return false
-  const roundedEndpoint = element.scrollHeight - height
+  const { element, scrollportHeight } = attached
+  if (!scrollportHeight) return false
+  const clientHeight = element.clientHeight
+  if (clientHeight === 0) return false
+  const roundedEndpoint = element.scrollHeight - clientHeight
   if (Math.abs(observed - roundedEndpoint) > NATIVE_ENDPOINT_ESTIMATE_MARGIN) return false
+  if (
+    clientHeight === scrollportHeight.clientHeight &&
+    usedNativeScrollportHeight(element) === scrollportHeight.usedHeight
+  )
+    return false
 
   // Integer dimensions locate the endpoint but cannot distinguish it from nearby input.
   // Ask the browser how the old offset fits, then restore any different observation before paint.
