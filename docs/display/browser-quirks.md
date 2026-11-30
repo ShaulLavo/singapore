@@ -628,6 +628,12 @@ native CSS pixel. A scroll notification at that observed offset preserves the
 logical request. Larger differences leave the write eligible for retry after
 the scrollable extent is laid out.
 
+When a viewport grows, the browser can clamp the old native position before the
+editor applies the resize. If the prior position exceeds the new native extent
+and the browser reports its endpoint, the editor keeps the logical anchor and
+bounds it using the new viewport. The endpoint comparison allows one CSS pixel
+for rounding in the browser's scroll measurements.
+
 To observe native precision, assign `80.3` to `scrollTop` on an overflowing
 element and read it back. The [million-line browser test](../../packages/editor/test/millionLinePaint.browser.test.ts)
 checks that an editor restores the requested logical offset on a capped scroller.

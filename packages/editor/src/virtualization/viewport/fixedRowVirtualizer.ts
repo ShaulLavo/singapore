@@ -98,6 +98,7 @@ const DEFAULT_ROW_HEIGHT = 1
 const DEFAULT_ROW_GAP = 0
 // Keep native spacer heights below browser element-size caps while preserving logical scroll size.
 export const DEFAULT_MAX_SCROLL_HEIGHT = 16_000_000
+const NATIVE_SCROLL_ROUNDING_TOLERANCE = 1
 // Quiet period before a scroll-only change delivers its trailing snapshot.
 const TRAILING_SCROLL_EMIT_DELAY_MS = 100
 const TRAILING_SCROLL_EMIT_KEY = 'editor.virtualizer.trailingScroll'
@@ -828,17 +829,26 @@ export class FixedRowVirtualizer {
       return this.scrollTop
     }
 
-    const nativeScrollTop = Math.max(0, this.attached?.element.scrollTop ?? 0)
+    const element = this.attached?.element
+    const nativeScrollTop = Math.max(0, element?.scrollTop ?? 0)
     this.#observedNativeScrollTop = nativeScrollTop
     const geometry = this.#scrollGeometry()
     const mappedTop = nativeScrollTopForLogical(this.scrollTop, geometry)
     const write = this.#nativeScrollWrite
+    const previousNativeTop = write?.requested === mappedTop ? write.actual : mappedTop
     // The current mapping identifies the anchor even while a new viewport height is pending.
-    if (
-      nativeScrollTop === mappedTop ||
-      (write?.actual === nativeScrollTop && write.requested === mappedTop)
-    )
+    if (nativeScrollTop === mappedTop || nativeScrollTop === previousNativeTop)
       return this.scrollTop
+
+    // When the viewport grows, the browser can clamp the old native position before resize delivery.
+    if (element && viewportHeight > this.viewportHeight && nativeScrollTop < previousNativeTop) {
+      const nativeMax = Math.max(0, element.scrollHeight - element.clientHeight)
+      if (
+        previousNativeTop > nativeMax &&
+        Math.abs(nativeScrollTop - nativeMax) <= NATIVE_SCROLL_ROUNDING_TOLERANCE
+      )
+        return this.scrollTop
+    }
 
     this.#nativeScrollWrite = null
     const nextGeometry =
@@ -878,7 +888,7 @@ export class FixedRowVirtualizer {
     // Keep the logical request when the browser rounds it. A write clamped to an old extent
     // must remain retryable once the spacer is laid out.
     this.#nativeScrollWrite =
-      Math.abs(this.#observedNativeScrollTop - requested) <= 1
+      Math.abs(this.#observedNativeScrollTop - requested) <= NATIVE_SCROLL_ROUNDING_TOLERANCE
         ? { requested, actual: this.#observedNativeScrollTop }
         : null
   }
