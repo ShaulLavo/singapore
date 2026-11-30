@@ -151,37 +151,54 @@ test.each([200, 400])('keeps native vertical input during resize with left %s', 
   }
 })
 
-test('keeps the logical anchor when resizing a capped scroll window', async () => {
-  const { editor, scroller, host } = mountWideDocument(200, false)
-  editor.setText(
-    'line\n'.repeat(499_995) + `${'x'.repeat(200)}\n`.repeat(100) + 'line\n'.repeat(499_905),
-  )
-  const top = 10_000_000
-  editor.setScrollPosition({ top, left: 0 })
-  await frames()
-  const beforeResize = scroller.scrollTop
-  expect(beforeResize).toBeLessThan(top)
-  expect(editor.getScrollPosition().top).toBe(top)
-
-  const resize = Promise.withResolvers<{ nativeTop: number; top: number }>()
-  const observer = new ResizeObserver(() => {
-    if (scroller.clientHeight < 400) return
-    observer.disconnect()
-    const nativeTop = scroller.scrollTop
-    editor.setScrollPosition({ left: 100 })
-    resize.resolve({ nativeTop, top: editor.getScrollPosition().top })
-  })
-  try {
-    observer.observe(scroller)
-    host.style.height = '420px'
-    const immediate = await resize.promise
+test.each([
+  { top: 10_000_000, nativeClamp: false },
+  { top: 19_999_900, nativeClamp: true },
+])(
+  'keeps the logical anchor at $top when resizing a capped scroll window',
+  async ({ top, nativeClamp }) => {
+    const { editor, scroller, host } = mountWideDocument()
+    const firstWideRow = Math.floor(top / 20) - 5
+    const wideRows = Math.min(100, 1_000_000 - firstWideRow)
+    editor.setText(
+      'line\n'.repeat(firstWideRow) +
+        `${'x'.repeat(200)}\n`.repeat(wideRows) +
+        'line\n'.repeat(1_000_000 - firstWideRow - wideRows),
+    )
+    editor.setScrollPosition({ top, left: 0 })
     await frames()
-    expect(immediate).toEqual({ nativeTop: beforeResize, top })
-    expect(editor.getScrollPosition()).toEqual({ top, left: 100 })
-  } finally {
-    observer.disconnect()
-  }
-})
+    const beforeResize = scroller.scrollTop
+    expect(beforeResize).toBeLessThan(top)
+    expect(editor.getScrollPosition().top).toBe(top)
+
+    const resize = Promise.withResolvers<{ nativeTop: number; nativeMax: number; top: number }>()
+    const observer = new ResizeObserver(() => {
+      if (scroller.clientHeight < 400) return
+      observer.disconnect()
+      const nativeTop = scroller.scrollTop
+      const nativeMax = scroller.scrollHeight - scroller.clientHeight
+      editor.setScrollPosition({ left: 100 })
+      resize.resolve({ nativeTop, nativeMax, top: editor.getScrollPosition().top })
+    })
+    const published: number[] = []
+    const subscription = editor.onDidScroll(({ top }) => published.push(top))
+    try {
+      observer.observe(scroller)
+      host.style.height = '420px'
+      const immediate = await resize.promise
+      await frames()
+      expect(immediate.nativeTop).toBe(nativeClamp ? immediate.nativeMax : beforeResize)
+      if (nativeClamp) expect(immediate.nativeTop).toBeLessThan(beforeResize)
+      expect(immediate.top).toBe(top)
+      expect(editor.getScrollPosition()).toEqual({ top, left: 100 })
+      expect(published.length).toBeGreaterThan(0)
+      expect(published.every((offset) => offset === top)).toBe(true)
+    } finally {
+      observer.disconnect()
+      subscription.dispose()
+    }
+  },
+)
 
 test.each([
   {
