@@ -2,7 +2,7 @@
 import Manual from '../layouts/Manual.astro'
 import '../styles/landing.css'
 import { NAV } from '../manual/content'
-import { renderExample } from '../manual/examples'
+import { renderExample, renderWorkbenchPaint } from '../manual/examples'
 import hero from '../examples/hero.ts?raw'
 import {
   BENCHMARK_SLICES,
@@ -23,6 +23,10 @@ const github = 'https://github.com/ShaulLavo/singapore'
 const benchBaselineUrl = `${github}/blob/main/docs/performance/browser-compare-2026-10-08.md`
 const benchQuietUrl = `${github}/blob/main/docs/performance/browser-compare-2026-10-08-after-1021/README.md`
 
+const workbenchStaticPaint = await renderWorkbenchPaint(
+  WORKBENCH_CODE_SAMPLE.replace(/\n$/, ''),
+  'tsx',
+)
 const heroSource = hero.replace(/\n$/, '')
 const pieceTableExample = (await renderExample(heroSource, 'typescript'))
   .replace(
@@ -57,9 +61,6 @@ const description =
       <div class="landing-wrap">
         <div class="hero-head">
           <div>
-            <p class="hero-kicker">
-              Persistent AVL piece table · CSS Custom Highlights · Tree-sitter
-            </p>
             <h1>One browser editor for four stacks</h1>
           </div>
           <div class="hero-side">
@@ -194,7 +195,19 @@ const description =
             aria-labelledby="wb-tab-code"
             data-workbench-stage
           >
-            <pre class="wb-fallback"><code>{WORKBENCH_CODE_SAMPLE}</code></pre>
+            <div class="wb-pane wb-pane--code" data-wb-pane="code">
+              <Fragment set:html={workbenchStaticPaint} />
+              <div class="wb-editor-host" data-wb-host="code"></div>
+            </div>
+            <div class="wb-pane wb-pane--markdown" data-wb-pane="markdown" hidden>
+              <div class="wb-editor-host" data-wb-host="markdown"></div>
+            </div>
+            <div class="wb-pane wb-pane--composer" data-wb-pane="composer" hidden>
+              <div class="wb-editor-host" data-wb-host="composer"></div>
+            </div>
+            <div class="wb-pane wb-pane--diff" data-wb-pane="diff" hidden>
+              <div class="wb-editor-host" data-wb-host="diff"></div>
+            </div>
           </div>
 
           <div class="wb-composer-log" data-composer-log hidden>
@@ -224,14 +237,7 @@ const description =
     <section class="landing-section landing-section--tinted" id="benchmarks" data-benchmarks>
       <div class="landing-wrap">
         <div class="section-head">
-          <div>
-            <h2>Measured against Monaco and CodeMirror 6</h2>
-            <p class="section-lead">
-              Two committed 2026-10-08 headless Chromium experiments on a repeated TypeScript
-              fixture, three repetitions per size. Open clocks start after module loading and
-              fixture generation.
-            </p>
-          </div>
+          <h2>Measured against Monaco and CodeMirror 6</h2>
           <div class="bench-switcher" role="group" aria-label="Benchmark file size">
             {
               BENCHMARK_SLICES.map((slice) => (
@@ -525,12 +531,14 @@ const description =
 
         <div class="bench-caveat">
           <p>
-            <strong>Trade-offs across both 2026-10-08 runs.</strong> In the earlier noisy baseline,
-            Singapore waited for a full-document parse before highlighting, taking 16,136.8 ms at
-            100 MiB and timing out at 200 MiB. In the quiet-scheduled rerun after viewport-first
-            syntax landed, Singapore passed 3/3 at 200 MiB in 336.1 ms and beat Monaco from 10 to
-            200 MiB while trailing CodeMirror 6 on highlighted open. In the separate 10 MiB
-            whole-document reference, Singapore took 5,072.6 ms versus 577.0 ms for Monaco and
+            <strong>Trade-offs across both 2026-10-08 runs.</strong> Both headless Chromium
+            experiments used a repeated TypeScript fixture across three repetitions per size, with
+            open clocks starting after module loading and fixture generation. In the earlier noisy
+            baseline, Singapore waited for a full-document parse before highlighting, taking
+            16,136.8 ms at 100 MiB and timing out at 200 MiB. In the quiet-scheduled rerun after
+            viewport-first syntax landed, Singapore passed 3/3 at 200 MiB in 336.1 ms and beat Monaco
+            from 10 to 200 MiB while trailing CodeMirror 6 on highlighted open. In the separate 10
+            MiB whole-document reference, Singapore took 5,072.6 ms versus 577.0 ms for Monaco and
             1,105.1 ms for CodeMirror 6.
           </p>
           <p>
@@ -548,13 +556,7 @@ const description =
     <section class="landing-section" id="capabilities">
       <div class="landing-wrap">
         <div class="section-head">
-          <div>
-            <h2>Four workloads on one document model</h2>
-            <p class="section-lead">
-              Every kit mounts on the same piece table, virtualizer, and keymap engine. Add only the
-              plugins your view needs.
-            </p>
-          </div>
+          <h2>Four workloads on one document model</h2>
         </div>
 
         <div class="cap-grid">
@@ -648,10 +650,6 @@ const description =
         <div class="arch-grid">
           <div>
             <h2>Every edit keeps the prior version</h2>
-            <p class="section-lead">
-              The canonical document stays on the main thread inside a Copy-on-Write AVL piece
-              table. Workers parse immutable snapshots without blocking keystrokes.
-            </p>
             <ul class="arch-facts">
               <li>
                 <strong>One-descent AVL edits</strong>
@@ -681,13 +679,7 @@ const description =
     <section class="landing-section" id="install">
       <div class="landing-wrap">
         <div class="section-head">
-          <div>
-            <h2>Composable kits and package status</h2>
-            <p class="section-lead">
-              Browser entries load their own CSS. React and Solid ship first-class Editor components
-              from the same kit definitions.
-            </p>
-          </div>
+          <h2>Composable kits and package status</h2>
         </div>
 
         <div class="install-grid">
@@ -771,12 +763,7 @@ const description =
     <section class="landing-section landing-section--tinted" id="limits">
       <div class="landing-wrap">
         <div class="section-head">
-          <div>
-            <h2>Known limits</h2>
-            <p class="section-lead">
-              Every browser trade-off and hard ceiling stays documented in the repository.
-            </p>
-          </div>
+          <h2>Known limits</h2>
         </div>
 
         <ul class="limits-grid">

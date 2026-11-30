@@ -27,6 +27,20 @@ async function captureExample(text: string, language: string): Promise<ExampleCa
   }
   return result
 }
+export async function renderWorkbenchPaint(text: string, language: string): Promise<string> {
+  const capture = await captureExample(text, language)
+  const variants = Object.keys(capture.light.html)
+    .map(Number)
+    .map(
+      (width) =>
+        `<div data-wb-width="${width}">${(['light', 'dark'] as const)
+          .map((theme) => `<div data-wb-theme="${theme}">${capture[theme].html[width]}</div>`)
+          .join('')}</div>`,
+    )
+    .join('')
+  return `<div class="wb-static" data-wb-static>${variants}</div>`
+}
+
 export async function renderExample(text: string, language: string): Promise<string> {
   const capture = await captureExample(text, language)
   const payload = inlineJson({

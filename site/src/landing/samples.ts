@@ -1,33 +1,30 @@
 export type WorkbenchMode = 'code' | 'markdown' | 'composer' | 'diff'
 
-export type KitSnippetId = 'code' | 'markdown' | 'composer' | 'diff' | 'react' | 'solid'
+export type KitSnippetId = 'react' | 'code' | 'markdown' | 'composer' | 'diff' | 'solid'
 
-export const WORKBENCH_CODE_SAMPLE = `import { Editor } from '@singapore-editor/singapore'
+export const WORKBENCH_CODE_SAMPLE = `import { useState } from 'react'
+import { Editor } from '@singapore-editor/singapore/react'
 import { codeEditor } from '@singapore-editor/singapore/code'
+import { markdownEditor } from '@singapore-editor/singapore/markdown'
 import {
-  anchorAfter,
-  createPieceTableSnapshot,
-  insertIntoPieceTable,
-  resolveAnchor,
-} from '@singapore-editor/textbuffer'
+  TSX_TREE_SITTER_LANGUAGE as tsx,
+} from '@singapore-editor/tree-sitter-languages/tsx'
 
-// Every edit returns a new snapshot; prior versions stay readable.
-export function editSnapshot(source: string, prefix: string) {
-  const base = createPieceTableSnapshot(source)
-  const mark = anchorAfter(base, 0)
-  const next = insertIntoPieceTable(base, 0, prefix)
+const codeKit = codeEditor({ languages: [tsx], wordWrap: true })
+const notesKit = markdownEditor({ mode: 'reveal', authoring: true })
 
-  return {
-    previousLength: base.length,
-    nextLength: next.length,
-    shiftedMark: resolveAnchor(next, mark),
-  }
-}
+export function Workspace({ text }: { text: string }) {
+  const [mode, setMode] = useState<'code' | 'notes'>('code')
 
-export function mountCodeView(host: HTMLElement) {
-  const editor = new Editor(host, { kit: codeEditor() })
-  editor.setText(editSnapshot('singapore', 'hello ').nextLength.toString())
-  return editor
+  return (
+    <Editor
+      kit={mode === 'code' ? codeKit : notesKit}
+      documentId={mode === 'code' ? 'App.tsx' : 'Notes.md'}
+      languageId={mode === 'code' ? 'tsx' : 'markdown'}
+      defaultValue={text}
+      style={{ height: '24rem' }}
+    />
+  )
 }
 `
 
@@ -88,6 +85,28 @@ export type KitSnippet = {
 
 export const KIT_SNIPPETS: readonly KitSnippet[] = [
   {
+    id: 'react',
+    label: 'React',
+    subpath: '@singapore-editor/singapore/react',
+    code: `import { Editor } from '@singapore-editor/singapore/react'
+import { codeEditor } from '@singapore-editor/singapore/code'
+import { TSX_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/tsx'
+
+const kit = codeEditor({ languages: [TSX_TREE_SITTER_LANGUAGE] })
+
+export function CodePanel({ text }: { text: string }) {
+  return (
+    <Editor
+      kit={kit}
+      documentId="App.tsx"
+      languageId="tsx"
+      defaultValue={text}
+      style={{ height: '32rem' }}
+    />
+  )
+}`,
+  },
+  {
     id: 'code',
     label: 'Code',
     subpath: '@singapore-editor/singapore/code',
@@ -142,23 +161,6 @@ const editor = new Editor(host, {
 })`,
   },
   {
-    id: 'react',
-    label: 'React',
-    subpath: '@singapore-editor/singapore/react',
-    code: `import { Editor } from '@singapore-editor/singapore/react'
-import { codeEditor } from '@singapore-editor/singapore/code'
-
-export function CodePanel({ text }: { text: string }) {
-  return (
-    <Editor
-      kit={codeEditor()}
-      document={{ documentId: 'app.ts', defaultText: text, languageId: 'typescript' }}
-      style={{ height: '32rem' }}
-    />
-  )
-}`,
-  },
-  {
     id: 'solid',
     label: 'Solid',
     subpath: '@singapore-editor/singapore/solid',
@@ -169,7 +171,9 @@ export function NoteEditor(props: { text: string }) {
   return (
     <Editor
       kit={markdownEditor({ mode: 'reveal' })}
-      document={{ documentId: 'note.md', defaultText: props.text, languageId: 'markdown' }}
+      documentId="note.md"
+      languageId="markdown"
+      defaultValue={props.text}
       style={{ height: '28rem' }}
     />
   )

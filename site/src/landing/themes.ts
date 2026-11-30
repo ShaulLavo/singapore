@@ -1,4 +1,5 @@
 import type { VscodeTheme } from '@singapore-editor/core'
+import { paletteTheme } from '../manual/theme'
 
 export type WorkbenchThemeId =
   | 'paper'
@@ -38,6 +39,7 @@ export const WORKBENCH_THEMES: readonly WorkbenchThemePreset[] = [
       colors: {
         'editor.background': '#24292e',
         'editor.foreground': '#e1e4e8',
+        'editorGutter.background': '#1f2428',
         'editorLineNumber.foreground': '#444d56',
         'editorLineNumber.activeForeground': '#e1e4e8',
         'editorCursor.foreground': '#c8e1ff',
@@ -63,11 +65,17 @@ export const WORKBENCH_THEMES: readonly WorkbenchThemePreset[] = [
           settings: { foreground: '#79b8ff' },
         },
         {
-          scope: ['entity.name.type', 'support.type', 'entity.name.class'],
+          scope: [
+            'entity.name.type',
+            'support.type',
+            'entity.name.class',
+            'entity.name.tag',
+            'support.class.component',
+          ],
           settings: { foreground: '#85e89d' },
         },
         {
-          scope: ['variable.other.property', 'meta.property-name'],
+          scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
           settings: { foreground: '#79b8ff' },
         },
         { scope: ['variable'], settings: { foreground: '#ffab70' } },
@@ -87,6 +95,7 @@ export const WORKBENCH_THEMES: readonly WorkbenchThemePreset[] = [
       colors: {
         'editor.background': '#ffffff',
         'editor.foreground': '#24292e',
+        'editorGutter.background': '#f6f8fa',
         'editorLineNumber.foreground': '#959da5',
         'editorLineNumber.activeForeground': '#24292e',
         'editorCursor.foreground': '#044289',
@@ -112,11 +121,17 @@ export const WORKBENCH_THEMES: readonly WorkbenchThemePreset[] = [
           settings: { foreground: '#005cc5' },
         },
         {
-          scope: ['entity.name.type', 'support.type', 'entity.name.class'],
+          scope: [
+            'entity.name.type',
+            'support.type',
+            'entity.name.class',
+            'entity.name.tag',
+            'support.class.component',
+          ],
           settings: { foreground: '#22863a' },
         },
         {
-          scope: ['variable.other.property', 'meta.property-name'],
+          scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
           settings: { foreground: '#005cc5' },
         },
         { scope: ['variable'], settings: { foreground: '#e36209' } },
@@ -136,6 +151,7 @@ export const WORKBENCH_THEMES: readonly WorkbenchThemePreset[] = [
       colors: {
         'editor.background': '#282828',
         'editor.foreground': '#ebdbb2',
+        'editorGutter.background': '#232323',
         'editorLineNumber.foreground': '#665c54',
         'editorLineNumber.activeForeground': '#fabd2f',
         'editorCursor.foreground': '#ebdbb2',
@@ -159,11 +175,17 @@ export const WORKBENCH_THEMES: readonly WorkbenchThemePreset[] = [
           settings: { foreground: '#fabd2f' },
         },
         {
-          scope: ['entity.name.type', 'support.type', 'entity.name.class'],
+          scope: [
+            'entity.name.type',
+            'support.type',
+            'entity.name.class',
+            'entity.name.tag',
+            'support.class.component',
+          ],
           settings: { foreground: '#8ec07c' },
         },
         {
-          scope: ['variable.other.property', 'meta.property-name'],
+          scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
           settings: { foreground: '#83a598' },
         },
         { scope: ['variable', 'variable.other'], settings: { foreground: '#ebdbb2' } },
@@ -182,6 +204,7 @@ export const WORKBENCH_THEMES: readonly WorkbenchThemePreset[] = [
       colors: {
         'editor.background': '#2d353b',
         'editor.foreground': '#d3c6aa',
+        'editorGutter.background': '#272e33',
         'editorLineNumber.foreground': '#56635f',
         'editorLineNumber.activeForeground': '#d3c6aa',
         'editorCursor.foreground': '#d3c6aa',
@@ -208,11 +231,17 @@ export const WORKBENCH_THEMES: readonly WorkbenchThemePreset[] = [
           settings: { foreground: '#a7c080' },
         },
         {
-          scope: ['entity.name.type', 'support.type', 'entity.name.class'],
+          scope: [
+            'entity.name.type',
+            'support.type',
+            'entity.name.class',
+            'entity.name.tag',
+            'support.class.component',
+          ],
           settings: { foreground: '#7fbbb3' },
         },
         {
-          scope: ['variable.other.property', 'meta.property-name'],
+          scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
           settings: { foreground: '#83c092' },
         },
         { scope: ['variable', 'variable.other'], settings: { foreground: '#d3c6aa' } },
@@ -231,6 +260,7 @@ export const WORKBENCH_THEMES: readonly WorkbenchThemePreset[] = [
       colors: {
         'editor.background': '#ffffff',
         'editor.foreground': '#393a34',
+        'editorGutter.background': '#f7f7f7',
         'editorLineNumber.foreground': '#a0ada0',
         'editorLineNumber.activeForeground': '#393a34',
         'editorCursor.foreground': '#393a34',
@@ -252,11 +282,17 @@ export const WORKBENCH_THEMES: readonly WorkbenchThemePreset[] = [
           settings: { foreground: '#59873a' },
         },
         {
-          scope: ['entity.name.type', 'support.type', 'entity.name.class'],
+          scope: [
+            'entity.name.type',
+            'support.type',
+            'entity.name.class',
+            'entity.name.tag',
+            'support.class.component',
+          ],
           settings: { foreground: '#2e8f82' },
         },
         {
-          scope: ['variable.other.property', 'meta.property-name'],
+          scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
           settings: { foreground: '#998418' },
         },
         { scope: ['variable'], settings: { foreground: '#b07d48' } },
@@ -271,4 +307,104 @@ export function findWorkbenchTheme(id: string): WorkbenchThemePreset {
     if (theme.id === id) return theme
   }
   return WORKBENCH_THEMES[0]!
+}
+
+const PAPER_LIGHT_VSCODE: VscodeTheme = {
+  name: 'paper-light',
+  type: 'light',
+  colors: {
+    'editor.background': '#f3f1ec',
+    'editor.foreground': '#2b2925',
+    'editorGutter.background': '#fbfaf7',
+    'editorLineNumber.foreground': '#d3cfc6',
+    'editorLineNumber.activeForeground': '#2b2925',
+    'editorCursor.foreground': '#9c3b2c',
+    'editor.selectionBackground': '#2c5e9124',
+  },
+  tokenColors: [
+    { scope: ['comment', 'punctuation.definition.comment'], settings: { foreground: '#7a756b' } },
+    {
+      scope: ['keyword', 'storage', 'storage.type', 'storage.modifier'],
+      settings: { foreground: '#9c3b2c' },
+    },
+    { scope: ['string', 'punctuation.definition.string'], settings: { foreground: '#4b7238' } },
+    {
+      scope: ['constant', 'constant.numeric', 'constant.language'],
+      settings: { foreground: '#8a5a12' },
+    },
+    {
+      scope: ['entity.name.function', 'support.function', 'meta.function-call'],
+      settings: { foreground: '#2c5e91' },
+    },
+    {
+      scope: [
+        'entity.name.type',
+        'support.type',
+        'entity.name.class',
+        'entity.name.tag',
+        'support.class.component',
+      ],
+      settings: { foreground: '#2b2925' },
+    },
+    {
+      scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
+      settings: { foreground: '#2c5e91' },
+    },
+    { scope: ['variable', 'variable.other', 'variable.parameter'], settings: { foreground: '#2b2925' } },
+    { scope: ['punctuation'], settings: { foreground: '#7d786e' } },
+  ],
+}
+
+const PAPER_DARK_VSCODE: VscodeTheme = {
+  name: 'paper-dark',
+  type: 'dark',
+  colors: {
+    'editor.background': '#23211d',
+    'editor.foreground': '#d6d1c6',
+    'editorGutter.background': '#1a1916',
+    'editorLineNumber.foreground': '#46423b',
+    'editorLineNumber.activeForeground': '#d6d1c6',
+    'editorCursor.foreground': '#d98a76',
+    'editor.selectionBackground': '#8db4dd38',
+  },
+  tokenColors: [
+    { scope: ['comment', 'punctuation.definition.comment'], settings: { foreground: '#8a8479' } },
+    {
+      scope: ['keyword', 'storage', 'storage.type', 'storage.modifier'],
+      settings: { foreground: '#d98a76' },
+    },
+    { scope: ['string', 'punctuation.definition.string'], settings: { foreground: '#a3c18b' } },
+    {
+      scope: ['constant', 'constant.numeric', 'constant.language'],
+      settings: { foreground: '#d6a85c' },
+    },
+    {
+      scope: ['entity.name.function', 'support.function', 'meta.function-call'],
+      settings: { foreground: '#8db4dd' },
+    },
+    {
+      scope: [
+        'entity.name.type',
+        'support.type',
+        'entity.name.class',
+        'entity.name.tag',
+        'support.class.component',
+      ],
+      settings: { foreground: '#d6d1c6' },
+    },
+    {
+      scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
+      settings: { foreground: '#8db4dd' },
+    },
+    { scope: ['variable', 'variable.other', 'variable.parameter'], settings: { foreground: '#d6d1c6' } },
+    { scope: ['punctuation'], settings: { foreground: '#8f897e' } },
+  ],
+}
+
+/**
+ * Returns the Paper VS Code theme matching the page's current light/dark palette so the Code
+ * editor switches between Paper and curated VS Code presets via in-place `highlightRecolor`.
+ */
+export function buildPaperVscodeTheme(host: HTMLElement): VscodeTheme {
+  return paletteTheme(host, 'code-bg').type === 'dark' ? PAPER_DARK_VSCODE : PAPER_LIGHT_VSCODE
 }

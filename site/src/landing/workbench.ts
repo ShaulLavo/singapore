@@ -18,6 +18,7 @@ import {
   createTreeSitterHighlighterPlugin,
   createTreeSitterLanguagePlugin,
 } from '@singapore-editor/tree-sitter'
+import { TSX_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/tsx'
 import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/typescript'
 import { paletteTheme } from '../manual/theme'
 import { onThemeChange } from '../manual/theme-toggle'
@@ -32,40 +33,29 @@ import {
   type KitSnippetId,
   type WorkbenchMode,
 } from './samples'
-import { findWorkbenchTheme, type WorkbenchThemeId } from './themes'
+import { buildPaperVscodeTheme, findWorkbenchTheme, type WorkbenchThemeId } from './themes'
 
 const MENTION_PATTERN = /@[\w./-]+/g
 const MONO_FONT = '"JetBrains Mono", "Singapore Mono Fallback", ui-monospace, monospace'
 const PROSE_FONT = '"Source Serif 4", "Singapore Serif Fallback", Georgia, serif'
+const CODE_HIGHLIGHTER_NAME = 'landing.code.vscode-highlighter'
 const COMPOSER_HINT =
   'Desktop Enter submits, Shift+Enter adds a newline, and touch keyboards insert a newline so you can tap Send.'
+
+type MountedPane = {
+  readonly element: HTMLElement
+  readonly editor: Editor
+  readonly diffPlugin?: DiffPlugin
+}
 
 type WorkbenchState = {
   mode: WorkbenchMode
   themeId: WorkbenchThemeId
   markdownMode: MarkdownMode
   diffMode: DiffViewMode
-  codeText: string
-  markdownText: string
-  composerText: string
-  diffText: string
-  editor: Editor | null
-  diffPlugin: DiffPlugin | null
+  panes: Partial<Record<WorkbenchMode, MountedPane>>
+  codeThemeListeners: Set<() => void>
   submitted: string[]
-}
-
-function createVscodeHighlightFeature(themeId: WorkbenchThemeId, vscode: VscodeTheme) {
-  const name = `landing.vscode-theme.${themeId}`
-  return defineEditorFeature({
-    name,
-    options: themeId,
-    create: () =>
-      createTreeSitterHighlighterPlugin({
-        name,
-        theme: themeId,
-        resolveTheme: async () => vscode,
-      }),
-  })
 }
 
 function mentionSpecs(context: EditorInlineReplacementContext): readonly InlineReplacementSpec[] {
@@ -86,6 +76,21 @@ function mentionSpecs(context: EditorInlineReplacementContext): readonly InlineR
       return { dispose: () => chip.remove() }
     },
   }))
+}
+
+function pageAppearance(host: HTMLElement): 'light' | 'dark' {
+  return paletteTheme(host, 'code-bg').type === 'dark' ? 'dark' : 'light'
+}
+
+function currentCodeThemeKey(host: HTMLElement, themeId: WorkbenchThemeId): string {
+  if (themeId !== 'paper') return themeId
+  return `paper-${pageAppearance(host)}`
+}
+
+function resolveCodeVscodeTheme(host: HTMLElement, themeKey: string): VscodeTheme {
+  if (themeKey.startsWith('paper')) return buildPaperVscodeTheme(host)
+  const preset = findWorkbenchTheme(themeKey)
+  return preset.vscode ?? buildPaperVscodeTheme(host)
 }
 
 function resolveEditorTheme(host: HTMLElement, themeId: WorkbenchThemeId): EditorTheme {
@@ -115,105 +120,185 @@ function initWorkbench(): void {
     themeId: 'paper',
     markdownMode: 'reveal',
     diffMode: window.innerWidth >= 760 ? 'split' : 'unified',
-    codeText: WORKBENCH_CODE_SAMPLE,
-    markdownText: WORKBENCH_MARKDOWN_SAMPLE,
-    composerText: WORKBENCH_COMPOSER_SAMPLE,
-    diffText: WORKBENCH_DIFF_MODIFIED,
-    editor: null,
-    diffPlugin: null,
+    panes: {},
+    codeThemeListeners: new Set(),
     submitted: [],
   }
 
-  const mountActiveMode = (nextMode?: WorkbenchMode): void => {
-    saveCurrentText(state)
-    if (nextMode) state.mode = nextMode
-    disposeActiveEditor(state, stage)
+  const switchMode = (nextMode: WorkbenchMode): void => {
+    const previous = state.panes[state.mode]
+    if (previous && nextMode !== state.mode) deactivatePane(previous)
+    state.mode = nextMode
     updateWorkbenchChrome(root, state)
-    mountModeEditor(root, stage, state)
+    activateModePane(root, stage, state, nextMode)
   }
 
-  bindModeTabs(root, state, mountActiveMode)
-  bindCodeControls(root, state, () => mountActiveMode())
+  bindModeTabs(root, state, switchMode)
+  bindCodeControls(root, stage, state)
   bindMarkdownControls(root, state)
   bindComposerControls(root, state)
-  bindDiffControls(root, state)
+  bindDiffControls(root, stage, state)
 
   onThemeChange(() => {
-    refreshActiveTheme(stage, state)
+    refreshAllThemes(stage, state)
   })
 
-  mountActiveMode()
+  updateWorkbenchChrome(root, state)
+  activateModePane(root, stage, state, 'code')
 }
 
-function saveCurrentText(state: WorkbenchState): void {
-  if (!state.editor) return
-  const text = state.editor.materializeFullText()
-  if (state.mode === 'code') state.codeText = text
-  if (state.mode === 'markdown') state.markdownText = text
-  if (state.mode === 'composer') state.composerText = text
-  if (state.mode === 'diff') state.diffText = text
+function deactivatePane(pane: MountedPane): void {
+  pane.editor.setPresentationReady(false)
+  pane.diffPlugin?.originalEditor?.setPresentationReady(false)
+  pane.element.classList.add('wb-pane--inactive')
+  pane.element.inert = true
+  pane.element.setAttribute('aria-hidden', 'true')
 }
 
-function disposeActiveEditor(state: WorkbenchState, stage: HTMLElement): void {
-  state.editor?.dispose()
-  state.editor = null
-  state.diffPlugin = null
-  stage.replaceChildren()
-  stage.removeAttribute('data-workbench-surface')
-  stage.style.removeProperty('--wb-editor-bg')
+function revealPane(pane: MountedPane): void {
+  pane.element.hidden = false
+  pane.element.classList.remove('wb-pane--inactive')
+  pane.element.inert = false
+  pane.element.removeAttribute('aria-hidden')
+  // Restore CSS Custom Highlights synchronously after unhiding (required on WebKit).
+  pane.editor.setPresentationReady(true)
+  pane.diffPlugin?.originalEditor?.setPresentationReady(true)
 }
 
-function mountModeEditor(root: HTMLElement, stage: HTMLElement, state: WorkbenchState): void {
-  const host = document.createElement('div')
-  host.className = 'wb-editor-host'
-  stage.append(host)
-
-  if (state.mode === 'code') {
-    mountCodeEditor(host, stage, state)
+function activateModePane(
+  root: HTMLElement,
+  stage: HTMLElement,
+  state: WorkbenchState,
+  mode: WorkbenchMode,
+): void {
+  const existing = state.panes[mode]
+  if (existing) {
+    revealPane(existing)
     return
   }
-  if (state.mode === 'markdown') {
-    mountMarkdownEditor(host, state)
+
+  const pane = stage.querySelector<HTMLElement>(`[data-wb-pane="${mode}"]`)
+  const host = pane?.querySelector<HTMLElement>(`[data-wb-host="${mode}"]`)
+  if (!pane || !host) return
+
+  pane.hidden = false
+  pane.classList.remove('wb-pane--inactive')
+  pane.inert = false
+  pane.removeAttribute('aria-hidden')
+  pane.dataset.wbMounted = ''
+
+  if (mode === 'code') {
+    state.panes.code = mountCodePane(pane, host, state)
     return
   }
-  if (state.mode === 'composer') {
-    mountComposerEditor(root, host, state)
+  if (mode === 'markdown') {
+    state.panes.markdown = mountMarkdownPane(pane, host, state)
     return
   }
-  mountDiffEditor(host, state)
+  if (mode === 'composer') {
+    state.panes.composer = mountComposerPane(root, pane, host, state)
+    return
+  }
+  state.panes.diff = mountDiffPane(pane, host, state)
 }
 
-function mountCodeEditor(host: HTMLElement, stage: HTMLElement, state: WorkbenchState): void {
-  const preset = findWorkbenchTheme(state.themeId)
-  const theme = resolveEditorTheme(host, state.themeId)
-  stage.dataset.workbenchSurface = preset.mode
-  stage.style.setProperty('--wb-editor-bg', theme.backgroundColor ?? '')
+function applyCodePaneSurface(
+  pane: HTMLElement,
+  host: HTMLElement,
+  themeId: WorkbenchThemeId,
+): void {
+  const preset = findWorkbenchTheme(themeId)
+  pane.dataset.workbenchSurface = preset.mode
+  if (!preset.vscode) {
+    pane.style.removeProperty('--wb-code-bg')
+    return
+  }
+  const theme = resolveEditorTheme(host, themeId)
+  pane.style.setProperty('--wb-code-bg', theme.backgroundColor ?? '')
+}
 
-  const highlighter = preset.vscode ? createVscodeHighlightFeature(preset.id, preset.vscode) : false
+function createCodeHighlighterFeature(host: HTMLElement, state: WorkbenchState) {
+  return defineEditorFeature({
+    name: CODE_HIGHLIGHTER_NAME,
+    options: undefined,
+    create: () =>
+      createTreeSitterHighlighterPlugin({
+        name: CODE_HIGHLIGHTER_NAME,
+        theme: () => currentCodeThemeKey(host, state.themeId),
+        resolveTheme: async (themeKey) => resolveCodeVscodeTheme(host, themeKey),
+        onThemeChanged: (listener) => {
+          state.codeThemeListeners.add(listener)
+          return () => state.codeThemeListeners.delete(listener)
+        },
+      }),
+  })
+}
+
+function mountCodePane(pane: HTMLElement, host: HTMLElement, state: WorkbenchState): MountedPane {
+  applyCodePaneSurface(pane, host, state.themeId)
+  let revealed = false
+  let pendingFocus = false
+
+  const staticLayer = pane.querySelector<HTMLElement>('[data-wb-static]')
+  const rememberClick = () => {
+    pendingFocus = true
+  }
+  staticLayer?.addEventListener('pointerdown', rememberClick, { once: true })
+
+  let editorRef: Editor | null = null
+  const revealLive = () => {
+    if (revealed) return
+    revealed = true
+    pane.dataset.wbLive = ''
+    if (!editorRef) return
+    if (state.mode !== 'code') {
+      editorRef.setPresentationReady(false)
+      return
+    }
+    editorRef.setPresentationReady(false)
+    editorRef.setPresentationReady(true)
+    if (pendingFocus) editorRef.focus()
+  }
+
   const editor = new Editor(host, {
+    presentationReady: false,
+    onInitialPaint: (event) => {
+      if (event.phase === 'highlight-settled') revealLive()
+    },
     kit: codeEditor({
-      languages: [TYPESCRIPT_TREE_SITTER_LANGUAGE],
-      highlighter,
+      lineNumbers: { minWidth: 40 },
+      foldGutter: false,
+      languages: [TSX_TREE_SITTER_LANGUAGE],
+      highlighter: createCodeHighlighterFeature(host, state),
       wordWrap: true,
     }),
     fontFamily: MONO_FONT,
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 22,
     tabSize: 2,
-    theme,
+    gutterScroll: 'content',
+    theme: resolveEditorTheme(host, state.themeId),
     cursorLineHighlight: { gutterNumber: true },
-    inputLabel: 'Interactive Singapore code editor',
+    inputLabel: 'Interactive Singapore React code editor',
   })
+  editorRef = editor
   editor.setTabMovesFocus(true)
   editor.openDocument({
-    documentId: 'landing/code.ts',
-    text: state.codeText,
-    languageId: 'typescript',
+    documentId: 'landing/Workspace.tsx',
+    text: WORKBENCH_CODE_SAMPLE,
+    languageId: 'tsx',
   })
-  state.editor = editor
+  editor.setPresentationReady(true)
+  window.setTimeout(revealLive, 4000)
+
+  return { element: pane, editor }
 }
 
-function mountMarkdownEditor(host: HTMLElement, state: WorkbenchState): void {
+function mountMarkdownPane(
+  pane: HTMLElement,
+  host: HTMLElement,
+  state: WorkbenchState,
+): MountedPane {
   const editor = new Editor(host, {
     kit: markdownEditor({ mode: state.markdownMode, authoring: true }),
     fontFamily: PROSE_FONT,
@@ -225,23 +310,28 @@ function mountMarkdownEditor(host: HTMLElement, state: WorkbenchState): void {
   editor.setTabMovesFocus(true)
   editor.openDocument({
     documentId: 'landing/notes.md',
-    text: state.markdownText,
+    text: WORKBENCH_MARKDOWN_SAMPLE,
     languageId: 'markdown',
   })
-  state.editor = editor
+  return { element: pane, editor }
 }
 
 function submitComposer(root: HTMLElement, state: WorkbenchState): void {
-  if (state.mode !== 'composer' || !state.editor) return
-  const value = state.editor.materializeFullText().trim()
+  const editor = state.panes.composer?.editor
+  if (state.mode !== 'composer' || !editor) return
+  const value = editor.materializeFullText().trim()
   if (!value) return
   state.submitted = [value].concat(state.submitted).slice(0, 3)
-  state.composerText = ''
-  state.editor.setText('')
+  editor.setText('')
   renderComposerLog(root, state.submitted)
 }
 
-function mountComposerEditor(root: HTMLElement, host: HTMLElement, state: WorkbenchState): void {
+function mountComposerPane(
+  root: HTMLElement,
+  pane: HTMLElement,
+  host: HTMLElement,
+  state: WorkbenchState,
+): MountedPane {
   const editor = new Editor(host, {
     kit: composer({
       placeholder: 'Write a note with @file.ts mentions...',
@@ -255,10 +345,10 @@ function mountComposerEditor(root: HTMLElement, host: HTMLElement, state: Workbe
     inputLabel: 'Interactive Singapore rich composer',
   })
   editor.setTabMovesFocus(true)
-  editor.setText(state.composerText)
+  editor.setText(WORKBENCH_COMPOSER_SAMPLE)
   editor.setInlineReplacementProvider(mentionSpecs, { trigger: 'edit' })
-  state.editor = editor
   renderComposerLog(root, state.submitted)
+  return { element: pane, editor }
 }
 
 function diffPluginOptions(mode: DiffViewMode, theme: EditorTheme) {
@@ -279,7 +369,7 @@ function diffPluginOptions(mode: DiffViewMode, theme: EditorTheme) {
   }
 }
 
-function mountDiffEditor(host: HTMLElement, state: WorkbenchState): void {
+function mountDiffPane(pane: HTMLElement, host: HTMLElement, state: WorkbenchState): MountedPane {
   const theme = paletteTheme(host, 'code-bg')
   const diffPlugin = createDiffPlugin(diffPluginOptions(state.diffMode, theme))
   const editor = new Editor(host, {
@@ -295,21 +385,34 @@ function mountDiffEditor(host: HTMLElement, state: WorkbenchState): void {
   editor.setTabMovesFocus(true)
   editor.openDocument({
     documentId: 'landing/diff.ts',
-    text: state.diffText,
+    text: WORKBENCH_DIFF_MODIFIED,
     languageId: 'typescript',
   })
-  state.editor = editor
-  state.diffPlugin = diffPlugin
+  return { element: pane, editor, diffPlugin }
 }
 
-function refreshActiveTheme(stage: HTMLElement, state: WorkbenchState): void {
-  if (!state.editor) return
-  if (state.mode === 'code' && state.themeId !== 'paper') return
-  const theme = paletteTheme(stage, 'code-bg')
-  state.editor.setTheme(theme)
-  stage.style.setProperty('--wb-editor-bg', theme.backgroundColor ?? '')
-  if (state.mode === 'diff' && state.diffPlugin) {
-    state.diffPlugin.originalEditor?.setTheme(theme)
+function notifyCodeThemeChanged(state: WorkbenchState): void {
+  for (const listener of state.codeThemeListeners) listener()
+}
+
+function applyCodeTheme(stage: HTMLElement, state: WorkbenchState): void {
+  const codePane = state.panes.code
+  if (!codePane) return
+  applyCodePaneSurface(codePane.element, stage, state.themeId)
+  codePane.editor.setTheme(resolveEditorTheme(stage, state.themeId))
+  notifyCodeThemeChanged(state)
+}
+
+function refreshAllThemes(stage: HTMLElement, state: WorkbenchState): void {
+  const paperTheme = paletteTheme(stage, 'code-bg')
+  if (state.panes.code && state.themeId === 'paper') {
+    applyCodeTheme(stage, state)
+  }
+  state.panes.markdown?.editor.setTheme(paperTheme)
+  state.panes.composer?.editor.setTheme(paperTheme)
+  if (state.panes.diff) {
+    state.panes.diff.editor.setTheme(paperTheme)
+    state.panes.diff.diffPlugin?.originalEditor?.setTheme(paperTheme)
   }
 }
 
@@ -368,13 +471,13 @@ function bindTablistKeyboard(
 function bindModeTabs(
   root: HTMLElement,
   state: WorkbenchState,
-  remount: (nextMode: WorkbenchMode) => void,
+  switchMode: (nextMode: WorkbenchMode) => void,
 ): void {
   const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-wb-mode]'))
   const activate = (button: HTMLButtonElement): void => {
     const next = button.dataset.wbMode as WorkbenchMode | undefined
     if (!next || next === state.mode) return
-    remount(next)
+    switchMode(next)
   }
   for (const button of buttons) {
     button.addEventListener('click', () => activate(button))
@@ -382,16 +485,16 @@ function bindModeTabs(
   bindTablistKeyboard(buttons, activate)
 }
 
-function bindCodeControls(root: HTMLElement, state: WorkbenchState, remount: () => void): void {
+function bindCodeControls(root: HTMLElement, stage: HTMLElement, state: WorkbenchState): void {
   const themeSelect = root.querySelector<HTMLSelectElement>('[data-theme-select]')
   themeSelect?.addEventListener('change', () => {
     state.themeId = themeSelect.value as WorkbenchThemeId
-    if (state.mode === 'code') remount()
+    applyCodeTheme(stage, state)
   })
   const findButton = root.querySelector<HTMLButtonElement>('[data-wb-find]')
   findButton?.addEventListener('click', () => {
-    if (state.mode !== 'code' || !state.editor) return
-    state.editor.openFind()
+    if (state.mode !== 'code' || !state.panes.code) return
+    state.panes.code.editor.openFind()
   })
 }
 
@@ -402,8 +505,9 @@ function bindMarkdownControls(root: HTMLElement, state: WorkbenchState): void {
       if (!next || next === state.markdownMode) return
       state.markdownMode = next
       syncSubmodeButtons(root, '[data-md-mode]', next)
-      if (state.mode !== 'markdown' || !state.editor) return
-      state.editor.reconfigure({ kit: markdownEditor({ mode: next, authoring: true }) })
+      const editor = state.panes.markdown?.editor
+      if (!editor) return
+      editor.reconfigure({ kit: markdownEditor({ mode: next, authoring: true }) })
     })
   }
 }
@@ -415,25 +519,26 @@ function bindComposerControls(root: HTMLElement, state: WorkbenchState): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-insert-chip]')) {
     button.addEventListener('click', () => {
       const chip = button.dataset.insertChip
-      if (!chip || state.mode !== 'composer' || !state.editor) return
-      const current = state.editor.materializeFullText()
+      const editor = state.panes.composer?.editor
+      if (!chip || state.mode !== 'composer' || !editor) return
+      const current = editor.materializeFullText()
       const spacer = current.length === 0 || current.endsWith(' ') ? '' : ' '
-      state.editor.setText(`${current}${spacer}${chip} `)
-      state.editor.focus()
+      editor.setText(`${current}${spacer}${chip} `)
+      editor.focus()
     })
   }
 }
 
-function bindDiffControls(root: HTMLElement, state: WorkbenchState): void {
-  const stage = root.querySelector<HTMLElement>('[data-workbench-stage]')
+function bindDiffControls(root: HTMLElement, stage: HTMLElement, state: WorkbenchState): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-diff-mode]')) {
     button.addEventListener('click', () => {
       const next = button.dataset.diffMode as DiffViewMode | undefined
       if (!next || next === state.diffMode) return
       state.diffMode = next
       syncSubmodeButtons(root, '[data-diff-mode]', next)
-      if (state.mode !== 'diff' || !state.diffPlugin || !stage) return
-      state.diffPlugin.configure(diffPluginOptions(next, paletteTheme(stage, 'code-bg')))
+      const diffPlugin = state.panes.diff?.diffPlugin
+      if (!diffPlugin) return
+      diffPlugin.configure(diffPluginOptions(next, paletteTheme(stage, 'code-bg')))
     })
   }
 }

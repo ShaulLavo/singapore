@@ -12,7 +12,37 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
     await preview?.stop()
   })
 
-  test('switches all four workbench modes via keyboard and clicks, VS Code themes, benchmarks, and kits without errors', async () => {
+  test('renders React TSX code with a line gutter and syntax colours on frame 0 before scripts run', async () => {
+    const context = await preview.browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: 'light',
+      javaScriptEnabled: false,
+    })
+    const page = await context.newPage()
+    try {
+      await page.goto(`${preview.base}/`, { waitUntil: 'load' })
+      expect(await page.locator('.hero-kicker, .section-lead').count()).toBe(0)
+      const paint = page.locator(
+        '[data-wb-pane="code"] [data-wb-width="740"] [data-wb-theme="light"] [data-editor-document-paint]',
+      )
+      await paint.waitFor({ state: 'visible' })
+      const gutter = paint.locator('> [aria-hidden]').first()
+      expect(await gutter.isVisible()).toBe(true)
+      expect(await gutter.innerText()).toContain('1')
+      expect(await paint.innerText()).toContain('@singapore-editor/singapore/react')
+      expect(await paint.innerText()).toContain('<Editor')
+      const colouredSpans = await paint
+        .locator('[data-editor-document-paint-row] span')
+        .evaluateAll(
+          (nodes) => new Set(nodes.map((node) => (node as HTMLElement).style.color)).size,
+        )
+      expect(colouredSpans).toBeGreaterThanOrEqual(4)
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('preserves live code editor, highlights, and edits across tab and VS Code theme switches', async () => {
     const context = await preview.browser.newContext({
       viewport: { width: 1440, height: 900 },
       colorScheme: 'light',
@@ -26,16 +56,35 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
 
     try {
       await page.goto(`${preview.base}/`, { waitUntil: 'networkidle' })
-      await page.locator('[data-workbench] .editor-virtualized-row').first().waitFor()
+      await expect
+        .poll(() => page.locator('[data-wb-pane="code"]').getAttribute('data-wb-live'))
+        .not.toBeNull()
 
+      const codeEditor = page.locator('[data-wb-pane="code"] .editor')
+      await codeEditor.locator('.editor-virtualized-row').first().waitFor()
+      expect(await codeEditor.innerText()).toContain('@singapore-editor/singapore/react')
+      expect(await codeEditor.innerText()).toContain('<Editor')
+
+      // Stamp the live Code DOM node to prove tab and theme switches never remount it.
+      await codeEditor.evaluate((node) => {
+        node.setAttribute('data-same-instance', 'yes')
+      })
+
+      const activeHighlightRanges = () =>
+        page.evaluate(() => {
+          let total = 0
+          for (const highlight of CSS.highlights.values()) total += highlight.size
+          return total
+        })
+      await expect.poll(activeHighlightRanges).toBeGreaterThan(0)
+
+      // In-place VS Code theme switching without remounting the editor.
       await page.selectOption('[data-theme-select]', 'gruvbox-dark')
       await expect
-        .poll(() =>
-          page
-            .locator('[data-workbench] .editor')
-            .evaluate((node) => getComputedStyle(node).backgroundColor),
-        )
+        .poll(() => codeEditor.evaluate((node) => getComputedStyle(node).backgroundColor))
         .toBe('rgb(40, 40, 40)')
+      expect(await codeEditor.getAttribute('data-same-instance')).toBe('yes')
+      await expect.poll(activeHighlightRanges).toBeGreaterThan(0)
 
       // Keyboard navigation across workbench tabs (WAI-ARIA tablist).
       await page.locator('#wb-tab-code').focus()
@@ -46,11 +95,10 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
         'wb-tab-markdown',
       )
 
-      await page.locator('[data-workbench] .editor-virtualized-row').first().waitFor()
+      const markdownPane = page.locator('[data-wb-pane="markdown"]')
+      await markdownPane.locator('.editor-virtualized-row').first().waitFor()
       expect(
-        await page
-          .locator('[data-workbench-stage]')
-          .evaluate((node) => getComputedStyle(node).backgroundColor),
+        await markdownPane.evaluate((node) => getComputedStyle(node).backgroundColor),
       ).not.toBe('rgb(40, 40, 40)')
       await page.click('[data-md-mode="source"]')
       expect(await page.locator('[data-md-mode="source"]').getAttribute('aria-pressed')).toBe(
@@ -60,9 +108,9 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
       await page.locator('#wb-tab-markdown').focus()
       await page.keyboard.press('ArrowRight')
       expect(await page.evaluate(() => document.activeElement?.id)).toBe('wb-tab-composer')
-      await page.locator('[data-workbench] .sg-landing-chip').first().waitFor()
+      await page.locator('[data-wb-pane="composer"] .sg-landing-chip').first().waitFor()
       expect(
-        await page.locator('[data-workbench] .sg-landing-chip').count(),
+        await page.locator('[data-wb-pane="composer"] .sg-landing-chip').count(),
       ).toBeGreaterThanOrEqual(2)
       await page.click('[data-insert-chip="@markdown/plugin.ts"]')
       await page.keyboard.press('Enter')
@@ -70,7 +118,9 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
 
       await page.click('[data-wb-mode="diff"]')
       await page
-        .locator('[data-workbench] .editor-diff-row-addition, .editor-diff-row-deletion')
+        .locator(
+          '[data-wb-pane="diff"] .editor-diff-row-addition, [data-wb-pane="diff"] .editor-diff-row-deletion',
+        )
         .first()
         .waitFor()
       await page.click('[data-diff-mode="unified"]')
@@ -78,13 +128,15 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
         'true',
       )
 
+      // Return to Code via keyboard and verify same DOM instance + immediate highlights.
       await page.locator('#wb-tab-diff').focus()
       await page.keyboard.press('Home')
       expect(await page.evaluate(() => document.activeElement?.id)).toBe('wb-tab-code')
-      await page.locator('[data-workbench] .editor-virtualized-row').first().waitFor()
-      expect(await page.locator('[data-workbench]').innerText()).toContain(
-        'createPieceTableSnapshot',
+      expect(await codeEditor.getAttribute('data-same-instance')).toBe('yes')
+      expect(await codeEditor.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(
+        'rgb(40, 40, 40)',
       )
+      expect(await activeHighlightRanges()).toBeGreaterThan(0)
 
       await page.click('[data-bench-size="10"]')
       expect(
@@ -98,9 +150,9 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
           .innerText(),
       ).toBe('147.9 ms')
 
-      await page.locator('#kit-tab-code').focus()
+      await page.locator('#kit-tab-react').focus()
       await page.keyboard.press('ArrowRight')
-      expect(await page.evaluate(() => document.activeElement?.id)).toBe('kit-tab-markdown')
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('kit-tab-code')
       await page.click('[data-kit-tab="react"]')
       expect(await page.locator('[data-kit-code]').innerText()).toContain(
         '@singapore-editor/singapore/react',
@@ -122,8 +174,8 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
     try {
       await page.goto(`${preview.base}/`, { waitUntil: 'networkidle' })
       await page.locator('#wb-tab-composer').tap()
-      await page.locator('[data-workbench] .sg-landing-chip').first().waitFor()
-      await page.locator('[data-workbench] textarea').focus()
+      await page.locator('[data-wb-pane="composer"] .sg-landing-chip').first().waitFor()
+      await page.locator('[data-wb-pane="composer"] textarea').focus()
       await page.keyboard.press('Enter')
       expect(await page.locator('.wb-log-item').count()).toBe(0)
       await page.locator('[data-composer-send]').tap()
