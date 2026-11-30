@@ -629,11 +629,12 @@ logical request. Larger differences leave the write eligible for retry after
 the scrollable extent is laid out.
 
 When a viewport grows, the browser can clamp the old native position before
-`ResizeObserver` delivers the new size. A scroll event can arrive first. If the
-prior native position exceeds the live extent and the observed offset is exactly
-at its endpoint, the editor keeps the logical anchor and bounds it using the
-new viewport when the resize arrives. An offset inside that endpoint records
-native scroll input, even if the movement is one pixel.
+`ResizeObserver` delivers the new size. A scroll event can arrive first.
+With fractional heights or CSS zoom, `scrollHeight - clientHeight` can differ
+from the actual endpoint. For offsets within two pixels of that estimate,
+the editor lets the browser clamp the prior offset. A matching result preserves
+the logical anchor. A different result restores the observed input before
+publishing the scroll position.
 
 To observe native precision, assign `80.3` to `scrollTop` on an overflowing
 element and read it back. The [million-line browser test](../../packages/editor/test/millionLinePaint.browser.test.ts)
