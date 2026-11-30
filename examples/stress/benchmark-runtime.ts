@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { build, type Plugin } from 'vite'
 import { recordRuntime, verifyRuntimeGraph, type RuntimePackage } from './runtime-graph.ts'
 
@@ -118,11 +119,31 @@ export function registerBenchmarkSyntax(context, operation) {
 
 function benchmarkImports(runtime: BenchmarkRuntime, root: string): Plugin {
   const editor = resolve(root, 'src/benchmarkEditor.ts')
+  const languageTools = resolve(root, 'src/benchmarkLanguageTools.ts')
   return {
     name: 'stress-benchmark-imports',
     enforce: 'pre',
-    load(id) {
+    async load(id) {
       if (runtime.layout === 'combined' && id === editor) return combinedEditor
+      if (runtime.kind !== 'frozen' || id !== languageTools) return null
+      const core = runtime.aliases.find(({ find }) => find.test('@singapore-editor/core'))
+      if (!core || core.reason) this.error('Missing frozen core entry for language tooling')
+
+      const exports = await import(pathToFileURL(core.replacement).href)
+      const themeImport =
+        typeof exports.importVscodeTheme === 'function'
+          ? 'importVscodeTheme'
+          : 'editorThemeFromVscodeTheme'
+      if (typeof exports[themeImport] !== 'function')
+        this.error('Missing frozen VS Code theme converter')
+      const hasLspEditor = runtime.aliases.some(
+        ({ find, reason }) => !reason && find.test('@singapore-editor/lsp/editor'),
+      )
+      const lsp = hasLspEditor ? '@singapore-editor/lsp/editor' : '@singapore-editor/lsp-plugin'
+      return `
+export { ${themeImport} as importVscodeTheme } from '@singapore-editor/core'
+export { createLanguageServerDocument } from '${lsp}'
+`
     },
     async resolveId(id, importer, options) {
       if (!id.startsWith('@singapore-editor/')) return null
