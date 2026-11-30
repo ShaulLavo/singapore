@@ -1,5 +1,11 @@
 import {
   createEditorOptionSync,
+  createEditorDocumentOptionSync,
+  type EditorBindingControlledDocument,
+  type EditorBindingDocument,
+  type EditorBindingLiveDocument,
+  type EditorBindingUncontrolledDocument,
+  type EditorDocumentOptionSync,
   EDITOR_OPTION_DESCRIPTORS,
   type EditorControlledSelection,
   type EditorOptionDescriptor,
@@ -7,13 +13,10 @@ import {
   Editor,
   type EditorChangeHandler,
   type EditorCommandContext,
-  type EditorDocumentMode,
   type EditorEditInput,
   type EditorEditOptions,
   type EditorOpenDocumentOptions,
   type EditorOptions,
-  type EditorPreparedDocument,
-  type EditorPreparedTagValue,
   type EditorScrollPosition,
   type EditorSetSelectionOptions,
   type EditorSetTextOptions,
@@ -28,70 +31,23 @@ import {
 
 import {
   type EditorCommandId,
-  createEditorBufferSession,
-  type DocumentSession,
-  type EditorBufferSession,
-  type EditorTextBuffer,
-  type EditorViewSession,
   type TextReadSnapshot,
   type TextSnapshot,
-  type EditorSyntaxLanguageId,
   type EditorTheme,
 } from '@singapore-editor/core'
-import type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
 
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
-type ReactEditorDocumentFields = {
-  readonly analysis?: EditorDocumentAnalysis | null
-  readonly documentId?: string
-  readonly documentMode?: EditorDocumentMode
-  readonly documentConfigurationTag?: readonly EditorPreparedTagValue[]
-  readonly highlighterConfigurationTag?: readonly EditorPreparedTagValue[]
-  readonly languageId?: EditorSyntaxLanguageId | null
-  readonly preparedDocument?: EditorPreparedDocument | null
-  readonly scrollPosition?: EditorScrollPosition
-  readonly structuralConfigurationTag?: readonly EditorPreparedTagValue[]
-}
+/** Reads `defaultText` once when opening each document identity. */
+export type ReactEditorUncontrolledDocument = EditorBindingUncontrolledDocument
 
-/**
- * The editor owns the text. `defaultText` is read when the document opens, that is on mount and
- * whenever `documentId` changes; later changes to it are ignored.
- */
-export type ReactEditorUncontrolledDocument = ReactEditorDocumentFields & {
-  readonly defaultText?: string
-  readonly text?: never
-  readonly buffer?: never
-  readonly view?: never
-  readonly session?: never
-}
+/** Applies authoritative text incrementally and suppresses change echoes. */
+export type ReactEditorControlledDocument = EditorBindingControlledDocument
 
-/**
- * The prop owns the text: each new `text` is applied to the editor as an edit. Pair it with
- * `onTextChange` for an editable editor. Every change then copies the whole text, so prefer
- * `defaultText` for anything but small documents and read-only views.
- */
-export type ReactEditorControlledDocument = ReactEditorDocumentFields & {
-  readonly text: string
-  readonly defaultText?: never
-  readonly buffer?: never
-  readonly view?: never
-  readonly session?: never
-}
+/** Uses a session or a shared buffer and view for live text. */
+export type ReactEditorLiveDocument = EditorBindingLiveDocument
 
-/** A buffer or session shared with other views; the text lives there. */
-export type ReactEditorLiveDocument = ReactEditorDocumentFields & {
-  readonly buffer?: EditorTextBuffer | null
-  readonly view?: EditorViewSession | null
-  readonly session?: DocumentSession | null
-  readonly text?: never
-  readonly defaultText?: never
-}
-
-export type ReactEditorDocument =
-  | ReactEditorUncontrolledDocument
-  | ReactEditorControlledDocument
-  | ReactEditorLiveDocument
+export type ReactEditorDocument = EditorBindingDocument
 
 export type ReactEditorSelection = EditorControlledSelection
 
@@ -185,21 +141,6 @@ type ReactEditorSelectorSubscription<T> = {
   notify: (() => void) | null
 }
 
-type ReactEditorDocumentState = {
-  generation(): number
-  key(): ReactEditorDocumentKey
-  setKey(key: ReactEditorDocumentKey): void
-  /** The text the editor is known to hold, or null when it was not read. */
-  knownText(): string | null
-  setKnownText(text: string | null): void
-  /** True while the adapter itself writes `document.text` or `document.defaultText`. */
-  applyingDocumentText(): boolean
-  applyDocumentText(run: () => void): void
-  clear(): void
-}
-
-type ReactEditorDocumentKey = string | typeof NO_DOCUMENT
-
 type ReactEditorSnapshotEligibility = {
   readonly documentKey: string | null
   readonly snapshot: string | null
@@ -211,12 +152,7 @@ type ReactEditorControllerPrivate = ReactEditorController & {
 
 // Selectors can run during Fast Refresh before the controller's owner rerenders.
 const CONTROLLER_PRIVATE = Symbol.for('@singapore-editor/react/controller-private')
-const NO_DOCUMENT = Symbol('no-document')
-const EMPTY_PLUGINS: readonly EditorPlugin[] = []
 const DOCUMENT_OPTION_NAMES = new Set(['rangeDecorations', 'selection', 'scrollPosition'])
-const CONFIGURATION_OPTIONS = EDITOR_OPTION_DESCRIPTORS.filter(
-  (descriptor) => !DOCUMENT_OPTION_NAMES.has(descriptor.name),
-)
 const DOCUMENT_OPTIONS = EDITOR_OPTION_DESCRIPTORS.filter((descriptor) =>
   DOCUMENT_OPTION_NAMES.has(descriptor.name),
 )
@@ -284,10 +220,8 @@ class ReactEditorControllerImplementation implements ReactEditorController {
   public readonly store = new ReactEditorStore()
   public readonly commands: ReactEditorCommands
   private readonly reactSyncPlugin: EditorPlugin
-  private readonly documentState = createDocumentState()
+  private readonly documentState = createEditorDocumentOptionSync()
   private readonly optionSync: EditorOptionSync = createEditorOptionSync()
-  private syncedPlugins: readonly EditorPlugin[] | null = null
-  private syncedStoreSyncMode: ReactEditorStoreSyncMode | null = null
   private syncedSnapshotEligibility: ReactEditorSnapshotEligibility | null = null
   private requestedDocumentGeneration = 0
   private editorIncarnation = 0
@@ -363,7 +297,6 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       this.mountedElement = null
       this.documentState.clear()
       this.optionSync.reset()
-      this.clearSyncedPlugins()
       this.syncedSnapshotEligibility = null
     })
   }
@@ -441,24 +374,20 @@ class ReactEditorControllerImplementation implements ReactEditorController {
   }
 
   public syncConfigurationOptions(): void {
-    this.applyControlledOptions(this.getEditor(), CONFIGURATION_OPTIONS)
+    const editor = this.getEditor()
+    if (!editor) return
+
+    editor.reconfigure({
+      ...this.options,
+      plugins: editorPluginsForOptions(this.reactSyncPlugin, this.options),
+    })
+    // A saved paint can become eligible when its plugin is added.
+    const pending = this.syncedSnapshotEligibility
+    if (pending?.snapshot) editor.setSnapshot(pending.snapshot, pending.documentKey)
   }
 
   public syncDocumentControls(): void {
     this.applyControlledOptions(this.getEditor(), DOCUMENT_OPTIONS)
-  }
-
-  public syncPluginsOption(): void {
-    const editor = this.getEditor()
-    if (!editor) return
-    if (this.pluginsSynced(this.options)) return
-
-    syncPlugins(editor, this.reactSyncPlugin, this.options)
-    this.markPluginsSynced(this.options)
-    // A snapshot offered before its plugin arrived was refused; offer it again now. The editor
-    // ignores a repeat of one it already shows or has settled past.
-    const pending = this.syncedSnapshotEligibility
-    if (pending?.snapshot) editor.setSnapshot(pending.snapshot, pending.documentKey)
   }
 
   public syncSnapshot(
@@ -494,7 +423,6 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     this.editorIncarnation += 1
     const editorIncarnation = this.editorIncarnation
     const instance = new Editor(element, this.createConstructorOptions(editorIncarnation))
-    this.markPluginsSynced(this.options)
     this.syncedSnapshotEligibility = snapshotEligibility(this.options)
 
     this.store.update({
@@ -526,7 +454,7 @@ class ReactEditorControllerImplementation implements ReactEditorController {
       ...constructorOptions,
       snapshot: snapshotEligibility(this.options).snapshot,
       hiddenCharacters,
-      theme: theme ?? undefined,
+      theme,
       plugins: editorPluginsForOptions(this.reactSyncPlugin, this.options),
       onChange: (state, change) => {
         this.syncChange(state, change)
@@ -542,20 +470,20 @@ class ReactEditorControllerImplementation implements ReactEditorController {
     if (this.documentState.applyingDocumentText()) return
     if (change && change.edits.length === 0) return
 
+    const editor = this.getEditor()
+    if (!editor || this.documentState.hasKnownSource(editor)) return
+
     const onTextChange = this.options.onTextChange
     if (!onTextChange) {
+      this.documentState.setKnownText(null)
       if (change) this.warnUncontrolledEditOfControlledText()
       return
     }
 
-    const editor = this.getEditor()
-    if (!editor) return
     const text = editor.materializeFullText()
-    // A change without edits, such as an editability switch, can leave the text as it was.
-    if (text === this.documentState.knownText()) return
-
-    this.documentState.setKnownText(text)
-    onTextChange(text)
+    const previous = this.documentState.knownText()
+    this.documentState.setKnownText(text, editor.getTextSnapshot())
+    if (text !== previous) onTextChange(text)
   }
 
   private warnUncontrolledEditOfControlledText(): void {
@@ -586,12 +514,12 @@ class ReactEditorControllerImplementation implements ReactEditorController {
 
   private syncMountedOptions(editor: Editor): void {
     this.syncAuthoritativeDocument(editor)
-    this.applyControlledOptions(editor)
+    this.applyControlledOptions(editor, DOCUMENT_OPTIONS)
   }
 
   private syncAuthoritativeDocument(editor: Editor): void {
     const document = this.options.documentKey === null ? null : this.options.document
-    syncDocument(editor, document, this.documentState)
+    this.documentState.sync(editor, document)
   }
 
   private syncSnapshotEligibility(editor: Editor): void {
@@ -647,21 +575,6 @@ class ReactEditorControllerImplementation implements ReactEditorController {
 
   private shouldSyncStore(): boolean {
     return reactEditorStoreSyncMode(this.options) === 'full'
-  }
-
-  private pluginsSynced(options: ReactEditorOptions): boolean {
-    if (this.syncedStoreSyncMode !== reactEditorStoreSyncMode(options)) return false
-    return samePlugins(this.syncedPlugins, options.plugins ?? EMPTY_PLUGINS)
-  }
-
-  private markPluginsSynced(options: ReactEditorOptions): void {
-    this.syncedPlugins = [...(options.plugins ?? EMPTY_PLUGINS)]
-    this.syncedStoreSyncMode = reactEditorStoreSyncMode(options)
-  }
-
-  private clearSyncedPlugins(): void {
-    this.syncedPlugins = null
-    this.syncedStoreSyncMode = null
   }
 }
 
@@ -773,17 +686,19 @@ function useControlledOptionSync(
   controller: ReactEditorControllerImplementation,
   options: ReactEditorOptions,
 ): void {
-  const documentIdentity = documentKey(options.document)
-
-  useEditorLayoutEffect(
-    () => controller.syncPluginsOption(),
-    [controller, options.plugins, options.storeSync],
-  )
   // Admission reads current appearance; document offsets wait until after attachment.
   useEditorLayoutEffect(() => controller.syncConfigurationOptions())
   useEditorLayoutEffect(
     () => controller.syncDocumentOption(),
-    [controller, documentIdentity, options.document?.text, options.documentKey, options.snapshot],
+    [
+      controller,
+      options.document,
+      options.document?.text,
+      options.document?.languageId,
+      options.document?.documentMode,
+      options.documentKey,
+      options.snapshot,
+    ],
   )
   // Runs on every render because the descriptors, not a dependency list, decide what moved.
   useEditorLayoutEffect(() => controller.syncDocumentControls())
@@ -810,81 +725,6 @@ function createReactSyncPlugin(controller: ReactEditorControllerImplementation):
   }
 }
 
-function syncDocument(
-  editor: Editor | null,
-  document: ReactEditorDocument | null | undefined,
-  state: ReactEditorDocumentState,
-): void {
-  if (!editor) return
-
-  const key = documentKey(document)
-  if (key !== state.key()) {
-    state.setKey(key)
-    state.applyDocumentText(() => openDocument(editor, document, state))
-    return
-  }
-
-  if (!document || document.text === undefined) return
-  if (document.text === state.knownText()) return
-
-  const text = document.text
-  state.setKnownText(text)
-  state.applyDocumentText(() =>
-    editor.syncText(text, {
-      documentMode: document.documentMode,
-      languageId: document.languageId,
-    }),
-  )
-}
-
-function openDocument(
-  editor: Editor,
-  document: ReactEditorDocument | null | undefined,
-  state: ReactEditorDocumentState,
-): void {
-  if (!document) {
-    state.setKnownText(null)
-    editor.clearDocument()
-    return
-  }
-
-  const session = reactEditorDocumentSession(document)
-  if (session) {
-    state.setKnownText(null)
-    editor.attachSession(session, {
-      analysis: document.analysis,
-      documentId: document.documentId,
-      documentConfigurationTag: document.documentConfigurationTag,
-      highlighterConfigurationTag: document.highlighterConfigurationTag,
-      languageId: document.languageId,
-      preparedDocument: document.preparedDocument,
-      scrollPosition: reactEditorDocumentScrollPosition(document),
-      structuralConfigurationTag: document.structuralConfigurationTag,
-    })
-    return
-  }
-
-  const text = document.text ?? document.defaultText ?? ''
-  state.setKnownText(text)
-  editor.openDocument({
-    documentId: document.documentId,
-    documentMode: document.documentMode,
-    languageId: document.languageId,
-    scrollPosition: reactEditorDocumentScrollPosition(document),
-    text,
-  })
-}
-
-function syncPlugins(
-  editor: Editor | null,
-  reactSyncPlugin: EditorPlugin,
-  options: ReactEditorOptions,
-): void {
-  if (!editor) return
-
-  editor.setPlugins(editorPluginsForOptions(reactSyncPlugin, options))
-}
-
 function editorPluginsForOptions(
   reactSyncPlugin: EditorPlugin,
   options: ReactEditorOptions,
@@ -898,16 +738,6 @@ function reactEditorStoreSyncMode(options: ReactEditorOptions): ReactEditorStore
   return options.storeSync ?? 'full'
 }
 
-function samePlugins(
-  left: readonly EditorPlugin[] | null,
-  right: readonly EditorPlugin[],
-): boolean {
-  if (!left) return false
-  if (left.length !== right.length) return false
-
-  return left.every((plugin, index) => plugin === right[index])
-}
-
 function disposeEditor(store: ReactEditorStore): void {
   const editor = store.read().editor
   editor?.dispose()
@@ -916,13 +746,12 @@ function disposeEditor(store: ReactEditorStore): void {
 
 function createCommands(
   editor: () => Editor | null,
-  documentState: ReactEditorDocumentState,
+  documentState: EditorDocumentOptionSync,
 ): ReactEditorCommands {
   return {
     focus: () => editor()?.focus(),
     openDocument: (document) => {
-      documentState.setKey(documentKey(document))
-      documentState.setKnownText(document.text ?? null)
+      documentState.openImperatively(document)
       editor()?.openDocument(document)
     },
     setText: (text, options) => editor()?.setText(text, options),
@@ -939,217 +768,6 @@ function createCommands(
     replaceAll: () => editor()?.replaceAll() ?? false,
     selectAllMatches: () => editor()?.selectAllMatches() ?? false,
   }
-}
-
-function createDocumentState(): ReactEditorDocumentState {
-  let generation = 0
-  let key: ReactEditorDocumentKey = NO_DOCUMENT
-  let knownText: string | null = null
-  let applying = false
-
-  return {
-    generation: () => generation,
-    key: () => key,
-    setKey: (nextKey) => {
-      generation += 1
-      key = nextKey
-    },
-    knownText: () => knownText,
-    setKnownText: (text) => {
-      knownText = text
-    },
-    applyingDocumentText: () => applying,
-    applyDocumentText: (run) => {
-      const previous = applying
-      applying = true
-      try {
-        run()
-      } finally {
-        applying = previous
-      }
-    },
-    clear: () => {
-      generation += 1
-      key = NO_DOCUMENT
-      knownText = null
-    },
-  }
-}
-
-function documentKey(
-  document:
-    | (Readonly<{
-        readonly analysis?: EditorDocumentAnalysis | null
-        readonly buffer?: EditorTextBuffer | null
-        readonly documentId?: string
-        readonly documentMode?: EditorDocumentMode
-        readonly documentConfigurationTag?: readonly EditorPreparedTagValue[]
-        readonly highlighterConfigurationTag?: readonly EditorPreparedTagValue[]
-        readonly languageId?: EditorSyntaxLanguageId | null
-        readonly preparedDocument?: EditorPreparedDocument | null
-        readonly session?: DocumentSession | null
-        readonly structuralConfigurationTag?: readonly EditorPreparedTagValue[]
-        readonly view?: EditorViewSession | null
-      }> &
-        object)
-    | null
-    | undefined,
-): ReactEditorDocumentKey {
-  if (!document) return NO_DOCUMENT
-
-  const identityKey = documentIdentityKey(document)
-  if (identityKey === NO_DOCUMENT) return NO_DOCUMENT
-
-  return `${identityKey}\u0000${preparedDocumentIdentity(
-    document.preparedDocument,
-  )}\u0000${analysisIdentity(document.analysis ?? document.preparedDocument?.analysis)}\u0000${preparedTagsKey(document)}`
-}
-
-function documentIdentityKey(
-  document:
-    | (Readonly<{
-        readonly buffer?: EditorTextBuffer | null
-        readonly documentId?: string
-        readonly documentMode?: EditorDocumentMode
-        readonly languageId?: EditorSyntaxLanguageId | null
-        readonly session?: DocumentSession | null
-        readonly view?: EditorViewSession | null
-      }> &
-        object)
-    | null
-    | undefined,
-): ReactEditorDocumentKey {
-  if (!document) return NO_DOCUMENT
-
-  const session = 'session' in document ? document.session : null
-  const buffer = 'buffer' in document ? document.buffer : null
-  const view = 'view' in document ? document.view : null
-  return `${document.documentId ?? ''}\u0000${document.documentMode ?? ''}\u0000${
-    document.languageId ?? ''
-  }\u0000${sessionIdentity(session)}\u0000${bufferViewIdentity(buffer, view)}`
-}
-
-const sessionKeys = new WeakMap<DocumentSession, number>()
-const preparedDocumentKeys = new WeakMap<EditorPreparedDocument, number>()
-const analysisKeys = new WeakMap<EditorDocumentAnalysis, number>()
-const bufferKeys = new WeakMap<EditorTextBuffer, number>()
-const viewKeys = new WeakMap<EditorViewSession, number>()
-const bufferViewSessions = new WeakMap<
-  EditorTextBuffer,
-  WeakMap<EditorViewSession, EditorBufferSession>
->()
-let nextSessionKey = 1
-let nextPreparedDocumentKey = 1
-let nextAnalysisKey = 1
-let nextBufferKey = 1
-let nextViewKey = 1
-
-function sessionIdentity(session: DocumentSession | null | undefined): string {
-  if (!session) return ''
-
-  const existing = sessionKeys.get(session)
-  if (existing !== undefined) return `${existing}`
-
-  const key = nextSessionKey
-  nextSessionKey += 1
-  sessionKeys.set(session, key)
-  return `${key}`
-}
-
-function preparedDocumentIdentity(
-  preparedDocument: EditorPreparedDocument | null | undefined,
-): string {
-  if (!preparedDocument) return ''
-
-  const existing = preparedDocumentKeys.get(preparedDocument)
-  if (existing !== undefined) return `${existing}`
-
-  const key = nextPreparedDocumentKey
-  nextPreparedDocumentKey += 1
-  preparedDocumentKeys.set(preparedDocument, key)
-  return `${key}`
-}
-
-function analysisIdentity(analysis: EditorDocumentAnalysis | null | undefined): string {
-  if (!analysis) return ''
-  const existing = analysisKeys.get(analysis)
-  if (existing !== undefined) return `${existing}`
-  const key = nextAnalysisKey++
-  analysisKeys.set(analysis, key)
-  return `${key}`
-}
-
-function preparedTagsKey(document: {
-  readonly documentConfigurationTag?: readonly EditorPreparedTagValue[]
-  readonly structuralConfigurationTag?: readonly EditorPreparedTagValue[]
-}): string {
-  // Highlighter tags validate a prepared result at attachment; changing colors is not a new document.
-  return JSON.stringify([
-    document.documentConfigurationTag ?? [],
-    document.structuralConfigurationTag ?? [],
-  ])
-}
-
-function bufferViewIdentity(
-  buffer: EditorTextBuffer | null | undefined,
-  view: EditorViewSession | null | undefined,
-): string {
-  if (!buffer || !view) return ''
-
-  return `${bufferIdentity(buffer)}:${viewIdentity(view)}`
-}
-
-function bufferIdentity(buffer: EditorTextBuffer): string {
-  const existing = bufferKeys.get(buffer)
-  if (existing !== undefined) return `${existing}`
-
-  const key = nextBufferKey
-  nextBufferKey += 1
-  bufferKeys.set(buffer, key)
-  return `${key}`
-}
-
-function viewIdentity(view: EditorViewSession): string {
-  const existing = viewKeys.get(view)
-  if (existing !== undefined) return `${existing}`
-
-  const key = nextViewKey
-  nextViewKey += 1
-  viewKeys.set(view, key)
-  return `${key}`
-}
-
-function reactEditorDocumentSession(
-  document: ReactEditorDocument,
-): DocumentSession | EditorBufferSession | null {
-  if (document.buffer && document.view) {
-    return bufferViewSession(document.buffer, document.view)
-  }
-
-  return document.session ?? null
-}
-
-function reactEditorDocumentScrollPosition(
-  document: ReactEditorDocument,
-): EditorScrollPosition | undefined {
-  return document.scrollPosition ?? document.view?.getScrollPosition()
-}
-
-function bufferViewSession(buffer: EditorTextBuffer, view: EditorViewSession): EditorBufferSession {
-  const existingViews = bufferViewSessions.get(buffer)
-  const existing = existingViews?.get(view)
-  if (existing) return existing
-
-  const session = createEditorBufferSession(buffer, view)
-  if (existingViews) {
-    existingViews.set(view, session)
-    return session
-  }
-
-  const views = new WeakMap<EditorViewSession, EditorBufferSession>()
-  views.set(view, session)
-  bufferViewSessions.set(buffer, views)
-  return session
 }
 
 function createEmptyStoreSnapshot(): ReactEditorStoreSnapshot {

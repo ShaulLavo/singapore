@@ -5,6 +5,13 @@ import { EditorDocumentViewBinding } from './view/documentViewBinding'
 import { EditorViewportNotifications } from './view/viewportNotifications'
 import { EditorDocumentLifecycle } from './document/documentLifecycle'
 import { EditorViewConfiguration } from './viewConfiguration'
+import {
+  EditorConfiguration,
+  editorDocumentDefaults,
+  editorOptionsWithKitDefaults,
+  type EditorConfigurationOptions,
+} from './configuration/editorConfiguration'
+import { EditorFeatureReconciler } from './configuration/featureReconciler'
 import { EditorCapabilities } from './capabilities'
 import { EditorContributions } from './contributions'
 import { EditorViewInputContributions } from './input/viewInputContributions'
@@ -87,7 +94,7 @@ import { EDITOR_FIND_FEATURE, type EditorFindFeature } from './findFeature'
 import { selectionRevealOffset, type EditorSetSelectionOptions } from './view/selectionReveal'
 import { syncTextEdit } from './editing/textEdits'
 import type {
-  EditorDocumentMode,
+  EditorDocumentConfiguration,
   EditorEditInput,
   EditorEditOptions,
   EditorEditability,
@@ -128,13 +135,15 @@ import { observeBrowserTextMetricsInvalidation } from '../virtualization/browser
 
 export class Editor {
   private readonly configuration: EditorViewConfiguration
+  private readonly optionConfiguration: EditorConfiguration
   private readonly projections: EditorDisplayProjections
   private readonly inline: EditorInlinePresentation
   private readonly folds: EditorFolds
   private readonly view: VirtualizedTextView
   private readonly el: HTMLDivElement
-  private readonly options: EditorOptions
+  private readonly keymapContext: EditorOptions['keymapContext']
   private readonly pluginHost: EditorPluginHost
+  private readonly featureReconciler: EditorFeatureReconciler
   private readonly ambientPlugins: EditorAmbientPluginController
   private readonly contributions: EditorContributions
   private readonly commandRouter: EditorCommandRouter
@@ -180,16 +189,8 @@ export class Editor {
     return this.document.session
   }
 
-  private get sessionOptions(): EditorSessionOptions {
-    return this.document.sessionOptions
-  }
-
   private get documentId(): string | null {
     return this.document.documentId
-  }
-
-  private get documentMode(): EditorDocumentMode {
-    return this.document.documentMode
   }
 
   private get languageId(): EditorSyntaxLanguageId | null {
@@ -210,8 +211,10 @@ export class Editor {
 
   constructor(container: HTMLElement, options: EditorOptions = {}) {
     const mountStart = nowMs()
+    this.optionConfiguration = new EditorConfiguration(options)
+    options = editorOptionsWithKitDefaults(options)
     const initialTabSize = normalizeTabSize(options.tabSize)
-    this.options = options
+    this.keymapContext = options.keymapContext
     // On the host's container rather than on the scrolling element: everything under that element is
     // layers the view mounts and measures, and what the editor has to say is none of the document.
     this.announcer = new EditorAnnouncer(container)
@@ -224,6 +227,7 @@ export class Editor {
           this.syntaxInstallation.install(create, () => !this.disposed && isActive()),
       },
     )
+    this.featureReconciler = new EditorFeatureReconciler(this.pluginHost)
     this.capabilities = new EditorCapabilities(this.pluginHost, this.contributionLifetime)
     this.highlightPrefix = nextEditorHighlightPrefix()
     this.workScheduler = options.workScheduler ?? new EditorWorkScheduler()
@@ -231,6 +235,7 @@ export class Editor {
     this.secondaryWork = new EditorSecondaryWorkScheduler(this.workScheduler)
     this.document = new EditorDocumentController({
       defaultDocumentMode: options.documentMode,
+      defaultLanguageId: options.languageId,
       defaultEditability: options.editability,
       highlightPrefix: this.highlightPrefix,
     })
@@ -382,7 +387,7 @@ export class Editor {
       getDocumentId: () => this.documentId,
       getFilename: () => this.document.filename,
       getTextVersion: () => this.textVersion,
-      getCurrentSessionDocumentId: () => this.currentSessionDocumentId(),
+      getCurrentSessionDocumentId: () => this.document.currentSessionDocumentId(),
       getLanguageId: () => this.languageId,
       getSession: () => this.session,
       getVisibleSyntaxRange: () => this.viewportSyntax.visibleSyntaxRange(),
@@ -411,7 +416,12 @@ export class Editor {
       this.telemetry,
       () => this.notifyViewContributions('content', null),
     )
-    this.pluginHost.setPlugins(options.plugins ?? [])
+    try {
+      this.featureReconciler.reconcile(options)
+    } catch (error) {
+      this.disposeFailedPluginMount()
+      throw error
+    }
     // Read per press rather than copied: outdent, backspace-through-indentation and the indentation
     // a line break copies all have to measure in the width the open document actually uses, and that
     // is only known once one has been loaded.
@@ -444,7 +454,7 @@ export class Editor {
       getLanguageId: () => this.languageId,
       getSyntaxInjections: () => this.syntax.injections,
       getSession: () => this.session,
-      getSessionOptions: () => this.sessionOptions,
+      getSessionOptions: () => this.document.sessionOptions,
       getPasteHandlers: () =>
         this.capabilities.languageFeatures.ordered(EDITOR_PASTE_HANDLER, this.languageId),
       getSyntaxTokens: () => this.syntax.copyTokens,
@@ -534,6 +544,7 @@ export class Editor {
       this.navigationHistory,
       this.telemetry,
       () => this.viewportSyntax.visibleSyntaxPrefetchRange(),
+      () => this.getScrollPosition(),
       () => this.disposed,
     )
     this.selectionRanges = new SelectionRangeStore({
@@ -675,7 +686,7 @@ export class Editor {
     )
     this.inputSelection.install()
     // Authors bind initialized text; saved paint must see every installed layer's identity.
-    this.lifecycle.initializeDefaultText(options)
+    this.lifecycle.initializeDefaultText(options.defaultText)
     for (const provider of this.pluginHost.getViewContributionProviders())
       this.contributions.addViewContributionProvider(provider)
     this.setSnapshot(options.snapshot ?? null, options.documentKey ?? null)
@@ -683,6 +694,19 @@ export class Editor {
     const mountDurationMs = nowMs() - mountStart
     recordEditorMountTiming(mountDurationMs)
     this.telemetry.mounted(mountDurationMs)
+  }
+
+  private disposeFailedPluginMount(): void {
+    this.disposed = true
+    try {
+      this.featureReconciler.dispose()
+    } finally {
+      this.syntaxInstallation.dispose()
+      this.environmentRegistrations.dispose()
+      this.announcer.dispose()
+      this.view.dispose()
+      if (this.ownsWorkScheduler) this.workScheduler.dispose()
+    }
   }
 
   getPresentationState(): 'provisional' | 'live' | 'empty' {
@@ -848,10 +872,10 @@ export class Editor {
     const booleans = this.getKeymapContext()
     const identifiers = ['Editor'].concat(Object.keys(booleans).filter((key) => booleans[key]))
     const documentExtension = this.documentId?.match(/\.([^./]+)$/)?.[1]?.toLowerCase()
-    const extension = this.options.keymapContext?.extension ?? documentExtension
+    const extension = this.keymapContext?.extension ?? documentExtension
     return {
       identifiers,
-      values: { mode: this.options.keymapContext?.mode ?? 'full', ...(extension && { extension }) },
+      values: { mode: this.keymapContext?.mode ?? 'full', ...(extension && { extension }) },
     }
   }
 
@@ -917,6 +941,7 @@ export class Editor {
   }
 
   setText(text: string, options: EditorSetTextOptions = {}): void {
+    if (this.disposed) return
     this.runInOperation(() =>
       this.transactions.hold(() => {
         const transactionBefore = this.transactions.captureReplacement()
@@ -925,7 +950,7 @@ export class Editor {
           {
             ...options,
             text,
-            documentMode: options.documentMode ?? this.documentMode,
+            documentMode: options.documentMode ?? this.document.requestedMode,
           },
           {
             documentId: null,
@@ -942,28 +967,28 @@ export class Editor {
   }
 
   syncText(text: string, options: EditorSetTextOptions = {}): void {
-    this.runInOperation(() => {
-      if (!this.document.matchesTextOptions(options)) {
-        this.setText(text, options)
-        return
-      }
-      const { tokens } = options
-      if (tokens === undefined) return this.syncSessionText(text, options)
-      // One render: the edit alone would paint the old tokens projected through it first.
-      this.view.runAtomicRender(() => {
-        this.syncSessionText(text, options)
-        this.setTokens(tokens)
-      })
-    })
+    if (this.disposed) return
+    const session = this.session
+    if (!session) return this.setText(text, options)
+
+    const { scrollPosition, tokens, ...configuration } = options
+    const sync = () => {
+      this.configureDocument(configuration)
+      if (this.disposed || session !== this.session) return
+      this.syncSessionText(text, scrollPosition)
+      if (tokens !== undefined) this.setTokens(tokens)
+    }
+    if (tokens === undefined) this.runInOperation(sync)
+    else this.runInPresentationUpdate(sync)
   }
 
-  private syncSessionText(text: string, options: EditorSetTextOptions): void {
+  private syncSessionText(text: string, scroll?: EditorScrollPosition): void {
     if (!this.session) return
 
     const edit = syncTextEdit(this.session.getTextSnapshot(), text)
     if (edit.from === edit.to && edit.text.length === 0) return
 
-    const scrollPosition = preservedScrollPosition(this.getScrollPosition(), options.scrollPosition)
+    const scrollPosition = preservedScrollPosition(this.getScrollPosition(), scroll)
     const change = this.session.applyEdits([edit], {
       history: 'skip',
     })
@@ -1193,7 +1218,7 @@ export class Editor {
     this.projections.setRowDecorations(decorations)
   }
 
-  setLineHeight(lineHeight: number): void {
+  setLineHeight(lineHeight: number | undefined): void {
     this.configuration.setLineHeight(lineHeight)
   }
 
@@ -1250,21 +1275,39 @@ export class Editor {
     this.view.setTokenPainting(mode)
   }
 
+  /** Apply a complete snapshot of the kit, feature overrides, explicit plugins and view options. */
+  reconfigure(options: EditorConfigurationOptions): void {
+    if (this.disposed) return
+    this.runInOperation(() => {
+      this.optionConfiguration.apply(this, options)
+      this.featureReconciler.reconcile(options)
+      this.document.setDefaults(editorDocumentDefaults(options))
+      this.lifecycle.configure({})
+    })
+  }
+
+  /** Update the open document's configuration while keeping its buffer and view attached. */
+  configureDocument(configuration: EditorDocumentConfiguration): void {
+    this.lifecycle.configure(configuration)
+  }
+
+  /** Replace the pending host update while the view is composing text. */
+  runWhenCompositionEnds(run: () => void): void {
+    this.lifecycle.runWhenCompositionEnds(run)
+  }
+
   addPlugin(plugin: EditorPlugin): EditorDisposable {
     return this.pluginHost.addPlugin(plugin)
   }
 
   removePlugin(plugin: EditorPlugin): boolean {
-    return this.pluginHost.removePlugin(plugin)
+    return this.featureReconciler.removePlugin(plugin)
   }
 
   setPlugins(plugins: readonly EditorPlugin[]): void {
-    this.pluginHost.setPlugins(plugins)
-    this.log({
-      action: 'editor.plugins.set',
-      level: 'info',
-      plugins: plugins.map((plugin) => plugin.name ?? 'anonymous'),
-    })
+    if (this.disposed) return
+    this.featureReconciler.setPlugins(plugins)
+    this.telemetry.pluginsSet(plugins)
   }
 
   dispatchCommand(command: EditorAnyCommandId, context: EditorCommandContext = {}): boolean {
@@ -1362,7 +1405,7 @@ export class Editor {
     // escapes that — a throwing installation disposable, or a host-owned registration.
     try {
       this.ambientPlugins.dispose()
-      this.pluginHost.dispose()
+      this.featureReconciler.dispose()
     } finally {
       try {
         this.view.dispose()
@@ -1398,10 +1441,6 @@ export class Editor {
     )
     this.el.scrollTop = scrollTop
     this.el.scrollLeft = scrollLeft
-  }
-
-  private currentSessionDocumentId(): string {
-    return this.document.currentSessionDocumentId()
   }
 
   private log(event: EditorLogInput): void {

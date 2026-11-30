@@ -146,6 +146,7 @@ export class EditorOperationController {
       try {
         this.flushOperation(operation)
       } finally {
+        this.navigationHistory.finishOperation()
         endRowRectMeasurements()
         endEditorPerformancePass(performancePass)
       }

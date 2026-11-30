@@ -361,6 +361,10 @@ export class EditorPresentation {
 
   finishReplacement(): void {
     this.preparingDocument = false
+    this.finishSyntaxUpdate()
+  }
+
+  finishSyntaxUpdate(): void {
     if (!this.commitSnapshotIfReady() && !this.view.isProvisional)
       this.hooks.syntax().notifyBaseTextPainted()
   }

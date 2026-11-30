@@ -275,6 +275,14 @@
       "snippet": "work.timer = hostRuntime.setTimeout(() => this.start(work), delayMs)"
     },
     {
+      "api": "queueMicrotask",
+      "file": "packages/editor/src/editor/input/browserInput.ts",
+      "id": "packages/editor/src/editor/input/browserInput.ts:queueMicrotask:0d73464438",
+      "justification": "The current input operation publishes the IME edit. The next microtask applies the parent value after that publication.",
+      "line": 450,
+      "snippet": "queueMicrotask(this.#flushDocumentSync)"
+    },
+    {
       "api": "requestAnimationFrame",
       "file": "packages/editor/src/runtime/scheduleFrame.ts",
       "id": "packages/editor/src/runtime/scheduleFrame.ts:requestAnimationFrame:32ddf89090",
@@ -519,7 +527,7 @@
       "file": "packages/react/src/index.tsx",
       "id": "packages/react/src/index.tsx:queueMicrotask:021fec5f8c",
       "justification": "Defers the callback past StrictMode's synchronous replay; the incarnation, document and state guards drop it when the editor moved on, and no editor work is scheduled.",
-      "line": 621,
+      "line": 549,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -527,7 +535,7 @@
       "file": "packages/react/src/index.tsx",
       "id": "packages/react/src/index.tsx:queueMicrotask:0b4181030c",
       "justification": "Waits out React's synchronous StrictMode unmount and remount; the generation guard drops the disposal when the component came straight back.",
-      "line": 349,
+      "line": 283,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -535,7 +543,7 @@
       "file": "packages/react/src/index.tsx",
       "id": "packages/react/src/index.tsx:queueMicrotask:95e4ae90ae",
       "justification": "Defers delivery until the mount survives React's synchronous StrictMode replay; the incarnation guard cancels disposed mounts, and no editor work is scheduled.",
-      "line": 578,
+      "line": 506,
       "snippet": "queueMicrotask(() => {"
     },
     {

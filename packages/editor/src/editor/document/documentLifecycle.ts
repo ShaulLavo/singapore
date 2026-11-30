@@ -1,7 +1,7 @@
 import type { EditorViewportSyntax } from '../language/viewportSyntax'
 import type { EditorOperationController } from './operationController'
 import type { EditorNavigationHistory } from '../navigationHistory'
-import type { EditorDocumentBufferBinding } from './documentBufferBinding'
+import { requireAnalysisBuffer, type EditorDocumentBufferBinding } from './documentBufferBinding'
 import type { EditorPresentation } from '../view/presentation'
 import type {
   EditorDocumentTransactions,
@@ -15,11 +15,11 @@ import {
 import type { DocumentSession } from '@singapore-editor/core'
 import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
 import { DOCUMENT_START_SCROLL_POSITION } from '../view/scroll'
-import { normalizeEditorDocumentMode, type ResetOwnedDocumentOptions } from '../editorDocument'
+import type { ResetOwnedDocumentOptions } from '../editorDocument'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
 import type { EditorLifecycleLogger } from '../lifecycleLogger'
 import type {
-  EditorOptions,
+  EditorDocumentConfiguration,
   EditorOpenDocumentOptions,
   EditorScrollPosition,
   EditorSessionOptions,
@@ -45,6 +45,7 @@ export class EditorDocumentLifecycle {
     private readonly navigationHistory: EditorNavigationHistory,
     private readonly telemetry: EditorLifecycleLogger,
     private readonly getPrefetchRange: EditorViewportSyntax['visibleSyntaxPrefetchRange'],
+    private readonly getScrollPosition: () => Required<EditorScrollPosition>,
     private readonly isDisposed: () => boolean,
   ) {}
 
@@ -88,10 +89,11 @@ export class EditorDocumentLifecycle {
   }
 
   attachSession(session: DocumentSession, options: EditorSessionOptions = {}): void {
+    if (this.isDisposed()) return
     const analysis = options.analysis ?? options.preparedDocument?.analysis
-    if (analysis && analysis.buffer !== editorBufferSession(session)?.buffer)
-      throw new TypeError('Document analysis must reference the attached buffer')
+    requireAnalysisBuffer(session, analysis)
     this.runDocumentReplacement(() => {
+      this.view.clearPendingDocumentSync()
       const savedScroll = this.presentation.prepareReplacement()
       if (!options.scrollPosition && savedScroll)
         options = { ...options, scrollPosition: savedScroll }
@@ -100,31 +102,17 @@ export class EditorDocumentLifecycle {
       const attachment = this.document.attachSession(session, options)
       this.view.useExternalWrap()
       this.presentation.adoptDocument(attachment.documentVersion)
-      this.bufferBinding.attachAnalysis(
-        session,
-        options.analysis ?? options.preparedDocument?.analysis,
-      )
+      this.bufferBinding.attachAnalysis(session, analysis)
       this.bufferBinding.subscribeToBufferSession(session)
       const syntaxDocument = {
+        ...this.document.syntaxSource(session),
         analysis: this.bufferBinding.analysis,
-        structuralConfigurationTag: options.structuralConfigurationTag,
-        highlighterConfigurationTag: options.highlighterConfigurationTag,
-        documentId: attachment.internalDocumentId,
-        languageId: attachment.languageId,
-        textSnapshot: attachment.textSnapshot,
-        snapshot: attachment.session.getSnapshot(),
       }
-      const { preparedDocument } = options
-      if (preparedDocument) this.syntaxInstallation.install(preparedDocument.createSyntaxController)
-      const prepared =
-        preparedDocument?.borrow(
-          this.syntaxInstallation.pipeline.preparedDocumentMatch(syntaxDocument, {
-            ...this.view.tabSizePolicy,
-            documentConfigurationTag: options.documentConfigurationTag ?? [],
-            highlighterConfigurationTag: options.highlighterConfigurationTag ?? [],
-            structuralConfigurationTag: options.structuralConfigurationTag ?? [],
-          }),
-        ) ?? null
+      const prepared = this.syntaxInstallation.borrowPreparedDocument(
+        syntaxDocument,
+        options,
+        this.view.tabSizePolicy,
+      )
       recordEditorPerformanceDiagnostic('editor.document.attach', {
         prepared: prepared !== null,
         structural: preparedTransferStage(prepared?.structural),
@@ -151,8 +139,60 @@ export class EditorDocumentLifecycle {
     })
   }
 
+  configure(configuration: EditorDocumentConfiguration): void {
+    const session = this.document.session
+    if (this.isDisposed() || !session) return
+    this.operations.runInOperation(() => {
+      const previous = this.document.analysisOptions
+      requireAnalysisBuffer(session, analysisFor({ ...previous, ...configuration }))
+      const changed = this.document.configure(configuration)
+      if (!changed) return
+      if (changed === 'syntax') this.restartSyntax(session, previous)
+      this.syncViewEditability()
+      this.view.notifyConfigurationChanged()
+      this.operations.notifyChange(null)
+    })
+  }
+
+  private restartSyntax(session: DocumentSession, previous: EditorDocumentConfiguration): void {
+    const options = this.document.analysisOptions
+    const analysis = analysisFor(options)
+    if (analysis !== analysisFor(previous)) this.bufferBinding.attachAnalysis(session, analysis)
+
+    const source = {
+      ...this.document.syntaxSource(session),
+      analysis: this.bufferBinding.analysis,
+    }
+    const prepared =
+      options.preparedDocument !== previous.preparedDocument
+        ? this.syntaxInstallation.borrowPreparedDocument(source, options, this.view.tabSizePolicy)
+        : null
+    const scroll = this.getScrollPosition()
+    const syntax = this.syntaxInstallation.pipeline
+    this.view.restartSyntax(
+      () => syntax.startDocument(source, prepared),
+      () => {
+        const range = this.getPrefetchRange()
+        if (prepared) syntax.adoptPreparedReadyResults(prepared, range)
+        else syntax.adoptReadyAnalysis(range)
+      },
+    )
+    this.presentation.finishSyntaxUpdate()
+    this.refreshSyntax(this.document.documentVersion)
+    this.applyDocumentScrollPosition(scroll)
+  }
+
+  runWhenCompositionEnds(run: () => void): void {
+    if (this.isDisposed()) return
+    const version = this.document.documentVersion
+    this.view.runWhenCompositionEnds(() => {
+      if (!this.isDisposed() && version === this.document.documentVersion) run()
+    })
+  }
+
   detachSession(): void {
     this.transactions.hold(() => {
+      this.view.clearPendingDocumentSync()
       this.navigationHistory.clearJumps()
       this.view.resetFolds()
       this.bufferBinding.disposeBufferSubscriptions()
@@ -167,6 +207,7 @@ export class EditorDocumentLifecycle {
 
   clear(): void {
     this.transactions.hold(() => {
+      this.view.clearPendingDocumentSync()
       this.navigationHistory.clearJumps()
       this.presentation.clear()
       this.bufferBinding.rotateDetachedHistory()
@@ -185,6 +226,7 @@ export class EditorDocumentLifecycle {
     options: ResetOwnedDocumentOptions,
     transactionBefore?: ReplacementTransactionBefore,
   ): number {
+    this.view.clearPendingDocumentSync()
     const savedScroll = this.presentation.prepareReplacement()
     if (!options.scrollPosition && savedScroll)
       options = { ...options, scrollPosition: savedScroll }
@@ -205,11 +247,8 @@ export class EditorDocumentLifecycle {
     this.presentation.adoptDocument(attachment.documentVersion)
     this.view.invalidateCaptures()
     this.syntaxInstallation.pipeline.startDocument({
+      ...this.document.syntaxSource(attachment.session),
       analysis: this.bufferBinding.analysis,
-      documentId: attachment.internalDocumentId,
-      languageId: attachment.languageId,
-      textSnapshot: attachment.textSnapshot,
-      snapshot: attachment.session.getSnapshot(),
     })
     this.telemetry.documentEvent('startedCount')
     this.syncViewEditability()
@@ -220,15 +259,11 @@ export class EditorDocumentLifecycle {
     return attachment.documentVersion
   }
 
-  initializeDefaultText(options: Pick<EditorOptions, 'defaultText' | 'documentMode'>): void {
-    if (options.defaultText === undefined) return
+  initializeDefaultText(text: string | undefined): void {
+    if (text === undefined) return
 
     this.resetOwnedDocument(
-      {
-        text: options.defaultText,
-        documentMode: normalizeEditorDocumentMode(options.documentMode),
-        languageId: null,
-      },
+      { text },
       {
         documentId: null,
         persistentIdentity: false,
@@ -252,4 +287,8 @@ export class EditorDocumentLifecycle {
   syncViewEditability(): void {
     this.view.syncEditability(this.canEditDocument())
   }
+}
+
+function analysisFor(configuration: EditorDocumentConfiguration) {
+  return configuration.analysis ?? configuration.preparedDocument?.analysis
 }
