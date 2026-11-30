@@ -150,11 +150,8 @@ import {
 import { EditorDocumentController } from './documentController'
 import { EditorLifecycleLogger, editorLogError, foldLogContext } from './lifecycleLogger'
 import { removeArrayItem, type SessionChangeOptions } from './editorUtils'
-import {
-  disposableOnce,
-  EditorContributionLifetime,
-  EditorContributionProviders,
-} from './contributionLifetime'
+import { disposableOnce } from '../runtime/disposables'
+import { EditorContributionLifetime, EditorContributionProviders } from './contributionLifetime'
 import { EDITOR_FIND_FEATURE, type EditorFindFeature } from './findFeature'
 import {
   createSnippetTokensFeature,
@@ -2848,7 +2845,7 @@ export class Editor {
   }
 
   private setGutterProjection(contributions: readonly EditorGutterContribution[]): boolean {
-    if (sameGutterContributions(this.pluginGutterContributions(), contributions)) return false
+    if (sameProjectionItems(this.pluginGutterContributions(), contributions)) return false
     if (contributions.length === 0) {
       return this.displayProjections.delete('gutters', PLUGIN_GUTTER_PROJECTION_OWNER)
     }
@@ -2980,7 +2977,7 @@ export class Editor {
   }
 
   private setInjectedRowsProjection(rows: readonly InjectedTextRow[]): boolean {
-    if (sameInjectedTextRows(this.pluginInjectedTextRows(), rows)) return false
+    if (sameProjectionItems(this.pluginInjectedTextRows(), rows)) return false
     if (rows.length === 0) {
       return this.displayProjections.delete('injectedRows', PLUGIN_INJECTED_ROWS_PROJECTION_OWNER)
     }
@@ -4963,20 +4960,8 @@ function deleteMapValue<Key, Value>(map: Map<Key, Value>, value: Value): void {
   }
 }
 
-function sameInjectedTextRows(
-  left: readonly InjectedTextRow[],
-  right: readonly InjectedTextRow[],
-): boolean {
-  if (left.length !== right.length) return false
-  return left.every((row, index) => row === right[index])
-}
-
-function sameGutterContributions(
-  left: readonly EditorGutterContribution[],
-  right: readonly EditorGutterContribution[],
-): boolean {
-  if (left.length !== right.length) return false
-  return left.every((contribution, index) => contribution === right[index])
+function sameProjectionItems<T>(left: readonly T[], right: readonly T[]): boolean {
+  return left.length === right.length && left.every((item, index) => item === right[index])
 }
 
 function preparedTransferStage(
