@@ -1,7 +1,7 @@
 import parserWasmUrl from 'web-tree-sitter/web-tree-sitter.wasm?url'
 import type * as MarkdownSupportModule from './markdown'
 import type * as ScopeCompatSupportModule from './scopeCompat'
-import type { TreeSitterLanguageDescriptor } from './registry'
+import type { TreeSitterLanguageDescriptor, TreeSitterLanguageScope } from './registry'
 import { Language, Query, Parser, heap } from 'web-tree-sitter'
 import type { TreeSitterLanguageId, TreeSitterWorkerRetentionSnapshot } from './types'
 import { yieldWorker } from './workerCancellation'
@@ -220,11 +220,16 @@ const ensureInjectionQuery = (runtime: Runtime): Query | null => {
 
 export const resolveRegisteredLanguageAlias = (
   alias: string | null | undefined,
+  scope?: TreeSitterLanguageScope,
 ): TreeSitterLanguageId | null => {
   if (!alias) return null
 
   const normalized = alias.trim().toLowerCase()
   if (!normalized) return null
+  if (scope) {
+    const id = Object.hasOwn(scope.aliases, normalized) ? scope.aliases[normalized] : undefined
+    return id && languageDescriptors.has(id) ? id : null
+  }
 
   for (let index = languageDescriptorOrder.length - 1; index >= 0; index -= 1) {
     const languageId = languageDescriptorOrder[index]!

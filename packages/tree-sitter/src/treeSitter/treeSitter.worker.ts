@@ -209,6 +209,7 @@ const parseMarkdownDocument = async (
   assertRuntimeSessionActive(request.runtimeSessionId)
   assertNotCancelled(context)
   const prior = getMarkdownSnapshot(request.runtimeSessionId)
+  const languageScope = request.type === 'parse' ? request.languageScope : prior?.languageScope
   const oldDocument =
     request.type === 'edit'
       ? cachedDocumentForVersion(
@@ -228,12 +229,14 @@ const parseMarkdownDocument = async (
   setMarkdownSnapshot(request.runtimeSessionId, {
     document,
     snapshotVersion: request.snapshotVersion,
+    languageScope,
   })
   const parsed: ParsedDocument = {
     readOnly: request.type === 'parse' && request.readOnly === true,
     markdown: document,
     snapshotVersion: request.snapshotVersion,
     languageId: request.languageId,
+    languageScope,
     source: source.retain(),
     layers: [],
     degraded: [],
@@ -391,7 +394,12 @@ const reusableParsedDocument = async (
     return null
   }
   if (cached.size === source.length) {
-    if (!cached.missingLanguages.some((id) => resolveRegisteredLanguageAlias(id))) return cached
+    if (
+      !cached.missingLanguages.some((id) =>
+        resolveRegisteredLanguageAlias(id, request.languageScope),
+      )
+    )
+      return cached
     return reloadInjections(request, cached, context)
   }
 
@@ -412,6 +420,7 @@ const reloadInjections = async (
     documentId: request.documentId,
     snapshotVersion: request.snapshotVersion,
     languageId: request.languageId,
+    languageScope: request.languageScope,
     source: cached.source,
     rootLayer: { ...root, tree: root.tree.copy() },
     markdown: cached.markdown,
@@ -450,6 +459,7 @@ const parseFullDocument = async (
       documentId: request.documentId,
       snapshotVersion: request.snapshotVersion,
       languageId: request.languageId,
+      languageScope: request.languageScope,
       source,
       rootLayer,
       markdown,
@@ -488,7 +498,7 @@ const editDocument = async (
         assertNotCancelled(context)
         dropCachedDocument(request.runtimeSessionId, cached)
         return parseRequestedDocument(
-          { ...request, type: 'parse', readOnly: false },
+          { ...request, type: 'parse', readOnly: false, languageScope: cached.languageScope },
           source,
           context,
         )
@@ -673,6 +683,7 @@ const parseEditedDocument = async (
       documentId: request.documentId,
       snapshotVersion: request.snapshotVersion,
       languageId: request.languageId,
+      languageScope: request.type === 'parse' ? request.languageScope : oldDocument?.languageScope,
       source,
       rootLayer,
       markdown,

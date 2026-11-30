@@ -31,6 +31,7 @@ import type {
 import type {
   TreeSitterLanguageDescriptor,
   TreeSitterLanguageResolver,
+  TreeSitterLanguageScope,
 } from './treeSitter/registry'
 import {
   TreeSitterWorkerClient,
@@ -84,6 +85,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private runtimeSessionId: string
   private readonly languageId: TreeSitterLanguageId
   private readonly languageResolver: TreeSitterLanguageResolver | undefined
+  private readonly languageScope: TreeSitterLanguageScope | undefined
   private readonly includeHighlights: boolean
   private readonly includeCaptures: boolean
   private readonly syntaxMode: 'full' | 'range'
@@ -121,6 +123,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     this.runtimeSessionId = options.runtimeSessionId ?? createEditorRuntimeSessionId()
     this.languageId = options.languageId
     this.languageResolver = options.languageResolver
+    this.languageScope = this.languageResolver?.languageScope?.()
     this.currentFoldingSupport = options.languageResolver
       ? 'pending'
       : (options.foldingSupport ?? 'supported')
@@ -254,6 +257,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       runtimeSessionId: this.runtimeSessionId,
       snapshotVersion,
       languageId: this.languageId,
+      languageScope: this.languageScope,
       includeHighlights: this.includeHighlights,
       includeCaptures: this.includeCaptures,
       source,
@@ -352,6 +356,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         runtimeSessionId: this.runtimeSessionId,
         snapshotVersion: version,
         languageId: this.languageId,
+        languageScope: this.languageScope,
         includeHighlights: this.includeHighlights,
         includeCaptures: this.includeCaptures,
         source: prepared.reference,

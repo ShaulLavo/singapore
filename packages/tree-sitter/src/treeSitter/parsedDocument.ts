@@ -7,6 +7,7 @@ import type {
 import type { Tree, Range as TreeSitterRange, Query } from 'web-tree-sitter'
 import type { MarkdownDocument } from 'tree-sitter-md'
 import type { TreeSitterPieceTableInput } from './source'
+import type { TreeSitterLanguageScope } from './registry'
 
 export type LayerKind = 'root' | 'injection' | 'combined-injection'
 
@@ -33,6 +34,8 @@ export type ParsedDocument = {
   projections?: Set<ProjectedDocument>
   readonly snapshotVersion: number
   readonly languageId: TreeSitterLanguageId
+  /** The provider's grammar scope. The worker may cache grammars from other sessions. */
+  readonly languageScope?: TreeSitterLanguageScope
   readonly languageRegistryVersion?: number
   readonly source: TreeSitterPieceTableInput
   readonly layers: readonly ParsedLayer[]

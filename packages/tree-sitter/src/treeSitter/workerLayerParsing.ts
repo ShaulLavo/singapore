@@ -13,6 +13,7 @@ import type {
   TreeSitterSyntaxRange,
 } from './types'
 import type { Range as TreeSitterRange, Tree, Node, Query } from 'web-tree-sitter'
+import type { TreeSitterLanguageScope } from './registry'
 import {
   type CancellationContext,
   runOptionalAsyncWorkerPhase,
@@ -93,7 +94,7 @@ export const parseMarkdownFences = async (
         fences[offset + 3]!,
       )
       if (!name.trim()) continue
-      const languageId = resolveRegisteredLanguageAlias(name)
+      const languageId = resolveRegisteredLanguageAlias(name, document.languageScope)
       if (!languageId) {
         missingLanguages.add(name)
         continue
@@ -134,6 +135,7 @@ export const parseMarkdownFences = async (
         documentId: '',
         snapshotVersion: document.snapshotVersion,
         languageId: 'markdown',
+        languageScope: document.languageScope,
         source: document.source,
         rootLayer: layer,
         context,
@@ -273,6 +275,7 @@ export type ParseParsedDocumentOptions = {
   readonly documentId: string
   readonly snapshotVersion: number
   readonly languageId: TreeSitterLanguageId
+  readonly languageScope?: TreeSitterLanguageScope
   readonly source: TreeSitterPieceTableInput
   readonly rootLayer: ParsedLayer
   readonly context: CancellationContext
@@ -342,6 +345,7 @@ export const parseParsedDocument = async (
       markdown: options.markdown,
       snapshotVersion: options.snapshotVersion,
       languageId: options.languageId,
+      languageScope: options.languageScope,
       source: options.source.retain(),
       layers,
       degraded: options.degraded,
@@ -452,7 +456,14 @@ const appendInjectionLayers = async (
 ): Promise<void> => {
   const runtime = await ensureRuntime(parent.languageId)
   const plans = await runOptionalAsyncWorkerPhase('find injections', [], options.degraded, () =>
-    findInjections(parent, runtime, options.source, options.context, options.injectionRanges),
+    findInjections(
+      parent,
+      runtime,
+      options.source,
+      options.context,
+      options.injectionRanges,
+      options.languageScope,
+    ),
   )
 
   for (const plan of plans) {
@@ -465,7 +476,10 @@ const appendInjectionLayers = async (
       })
       break
     }
-    if (!isLanguageRegistered(plan.languageId)) {
+    if (
+      !isLanguageRegistered(plan.languageId) ||
+      (options.languageScope && !Object.hasOwn(options.languageScope.ids, plan.languageId))
+    ) {
       options.missingLanguages.add(plan.languageId)
       continue
     }
@@ -895,6 +909,7 @@ const findInjections = async (
   source: TreeSitterPieceTableInput,
   context: CancellationContext,
   changedRanges: TreeSitterSyntaxRange[] | null,
+  languageScope?: TreeSitterLanguageScope,
 ): Promise<InjectionPlan[]> => {
   const query = ensureQuery(runtime, 'injection')
   if (!query) return []
@@ -909,6 +924,7 @@ const findInjections = async (
       singles,
       groups,
       seen,
+      languageScope,
       matchSpans: changedRanges ? matchSpans : null,
     })
   }
@@ -930,6 +946,7 @@ const findInjectionSpan = async (
     readonly singles: PendingInjectionPlan[]
     readonly groups: Map<string, InjectionGroup>
     readonly seen: Set<string>
+    readonly languageScope?: TreeSitterLanguageScope
     readonly matchSpans: TreeSitterSyntaxRange[] | null
   },
 ): Promise<void> => {
@@ -948,6 +965,7 @@ const findInjectionSpan = async (
       results.singles,
       results.groups,
       results.seen,
+      results.languageScope,
     )
     if (results.matchSpans) appendItems(results.matchSpans, matches.map(injectionMatchSpan))
     // Between chunks only: a yield after the last one would put an edit's small scan behind
@@ -973,13 +991,14 @@ const addUniqueInjectionMatches = (
   singles: PendingInjectionPlan[],
   groups: Map<string, InjectionGroup>,
   seen: Set<string>,
+  languageScope?: TreeSitterLanguageScope,
 ): void => {
   for (const match of matches) {
     const key = injectionMatchKey(match)
     if (seen.has(key)) continue
 
     seen.add(key)
-    addInjectionMatchPlan(parent, match, source, singles, groups)
+    addInjectionMatchPlan(parent, match, source, singles, groups, languageScope)
   }
 }
 
@@ -996,8 +1015,9 @@ const addInjectionMatchPlan = (
   source: TreeSitterPieceTableInput,
   singles: PendingInjectionPlan[],
   groups: Map<string, InjectionGroup>,
+  languageScope?: TreeSitterLanguageScope,
 ): void => {
-  const languageId = languageIdForInjectionMatch(match, source)
+  const languageId = languageIdForInjectionMatch(match, source, languageScope)
   if (!languageId) return
 
   const ranges = rangesForInjectionMatch(match)
@@ -1075,9 +1095,10 @@ const compareInjectionPlans = (left: InjectionPlan, right: InjectionPlan): numbe
 const languageIdForInjectionMatch = (
   match: ReturnType<Query['matches']>[number],
   source: TreeSitterPieceTableInput,
+  languageScope?: TreeSitterLanguageScope,
 ): TreeSitterLanguageId | null => {
   const setLanguage = propertyValue(match.setProperties, ['injection.language', 'language'])
-  const languageId = resolveRegisteredLanguageAlias(setLanguage)
+  const languageId = resolveRegisteredLanguageAlias(setLanguage, languageScope)
   if (languageId) return languageId
   if (setLanguage?.trim()) return setLanguage.trim().toLowerCase()
 
@@ -1089,7 +1110,10 @@ const languageIdForInjectionMatch = (
     languageCapture.node.startIndex,
     languageCapture.node.endIndex,
   )
-  return resolveRegisteredLanguageAlias(languageName) ?? (languageName.trim().toLowerCase() || null)
+  return (
+    resolveRegisteredLanguageAlias(languageName, languageScope) ??
+    (languageName.trim().toLowerCase() || null)
+  )
 }
 
 const rangesForInjectionMatch = (match: ReturnType<Query['matches']>[number]): TreeSitterRange[] =>
