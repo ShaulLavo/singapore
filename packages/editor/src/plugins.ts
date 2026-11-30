@@ -1618,26 +1618,12 @@ export class EditorPluginHost implements EditorDisposable {
     provider: EditorSyntaxProvider,
     binding: EditorSyntaxControllerBinding,
   ): EditorDisposable {
-    const registration = this.registerAnalysisProvider(
-      this.syntaxProviders,
-      provider,
-      'syntax',
-      binding,
+    return this.registerAnalysisProvider(this.syntaxProviders, provider, 'syntax', binding, () =>
+      provider.onDidChangeOperation?.(() => {
+        if (!this.disposed && this.getSyntaxProvider() === provider)
+          this.notifyHighlightProvidersChanged('syntax')
+      }),
     )
-    const subscribe = provider.onDidChangeOperation
-    if (!subscribe) return registration
-
-    const registrations = new EditorDisposableStore()
-    registrations.add(registration)
-    notifyRegistrationAdded(registrations, () => {
-      registrations.add(
-        subscribe.call(provider, () => {
-          if (!this.disposed && this.getSyntaxProvider() === provider)
-            this.notifyHighlightProvidersChanged('syntax')
-        }),
-      )
-    })
-    return registrations
   }
 
   private registerAnalysisProvider<Provider>(
@@ -1645,18 +1631,28 @@ export class EditorPluginHost implements EditorDisposable {
     provider: Provider,
     kind: 'highlighter' | 'syntax',
     binding: EditorSyntaxControllerBinding,
+    subscribe?: () => EditorDisposable | undefined,
   ): EditorDisposable {
     checkSyntaxControllerBinding(binding)
     providers.push(provider)
     let active = true
     const isActive = () => active && !this.disposed
-    const disposable = disposableOnce(() => {
-      active = false
-      const index = providers.indexOf(provider)
-      if (index === -1) return
-      providers.splice(index, 1)
-      this.notifyHighlightProvidersChanged(kind)
-    })
+    const disposable = new EditorDisposableStore()
+    disposable.add(
+      disposableOnce(() => {
+        active = false
+        const index = providers.indexOf(provider)
+        if (index === -1) return
+        providers.splice(index, 1)
+        this.notifyHighlightProvidersChanged(kind)
+      }),
+    )
+    if (subscribe) {
+      notifyRegistrationAdded(disposable, () => {
+        const changes = subscribe()
+        if (changes) disposable.add(changes)
+      })
+    }
 
     if (typeof binding === 'function') {
       notifyRegistrationAdded(disposable, () => {
