@@ -1,12 +1,15 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { resolve, sep } from 'node:path'
 
-export function profileSourceMaps() {
+export async function profileSourceMaps({ packages }) {
+  const roots = await Promise.all(
+    packages.map(({ buildDirectory }) => realpath(buildDirectory).catch(() => buildDirectory)),
+  )
   return {
     name: 'editor-profile-source-maps',
     enforce: 'pre',
     async load(id) {
-      if (!/\/packages\/[^/]+\/dist\/.*\.js$/.test(id)) return null
+      if (!id.endsWith('.js') || !roots.some((root) => id.startsWith(root + sep))) return null
       const code = await readFile(id, 'utf8')
       if (!code.includes('//# sourceMappingURL=')) return null
       const map = JSON.parse(await readFile(`${id}.map`, 'utf8'))

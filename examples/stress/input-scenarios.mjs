@@ -7,9 +7,8 @@ import { inputPairOrder } from './input-paired.mjs'
 import { canStopInputPairs } from './input-pair-stopping.mjs'
 import { assertConsumerReadiness } from './input-output.mjs'
 import { consumerSourcesCurrent } from './input-source-current.mjs'
-import { inputReadinessTimeoutMs } from './src/inputReadiness.ts'
 import { captureInputView } from './input-capture.mjs'
-import { inputBootstrapFixtureId } from './input-configurations.mjs'
+import { inputBootstrapFixtureId, inputReadinessTimeoutMs } from './input-configurations.mjs'
 
 export const operationsPerSample = {
   typing: 24,

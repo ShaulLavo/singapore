@@ -4,8 +4,8 @@ import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { build } from 'vite'
-import { loadCorePackage } from './core-package.mjs'
+import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { selectBenchmarkRuntime } from './input-runtime.mjs'
 import { fail } from './errors.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
@@ -15,7 +15,8 @@ const { values } = parseArgs({
     diagnostics: { type: 'boolean', default: false },
     sizes: { type: 'string', default: '65536,4194304,50331648' },
     repetitions: { type: 'string', default: '5' },
-    'core-directory': { type: 'string', default: resolve(root, '../../packages/core') },
+    'core-directory': { type: 'string' },
+    'packages-directory': { type: 'string' },
     consumers: { type: 'boolean', default: false },
   },
 })
@@ -25,19 +26,26 @@ const repetitions = Number(values.repetitions)
 if (!sizes.concat([repetitions]).every((value) => Number.isSafeInteger(value) && value > 0))
   fail('Invalid sizes/repetitions')
 // NOT-PORTABLE: Scratch creation requires /work/tmp.
+const { core, packageSet, runtime, instrumentReceipt } = await selectBenchmarkRuntime({
+  coreDirectory: values['core-directory'],
+  packagesDirectory: values['packages-directory'],
+})
 await mkdir('/work/tmp', { recursive: true })
 const directory = await mkdtemp('/work/tmp/editor-e007-build-')
-const core = await loadCorePackage(values['core-directory'])
 let browser
 const result = {
-  commit: execFileSync('git', ['rev-parse', 'HEAD'], {
-    cwd: core.directory,
-    encoding: 'utf8',
-  }).trim(),
-  diff: execFileSync('git', ['diff', '--', 'src/shiki/workerClient.ts'], {
-    cwd: core.directory,
-    encoding: 'utf8',
-  }),
+  commit:
+    packageSet?.manifest.origin.commit ??
+    execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: core.directory,
+      encoding: 'utf8',
+    }).trim(),
+  diff: packageSet
+    ? null
+    : execFileSync('git', ['diff', '--', 'src/shiki/workerClient.ts'], {
+        cwd: core.directory,
+        encoding: 'utf8',
+      }),
   diagnostics: values.diagnostics,
   consumers: values.consumers,
   repetitions,
@@ -46,18 +54,12 @@ const result = {
   memoryBoundary: 'main-renderer CDP heap after forced GC; excludes worker heap',
 }
 try {
-  await build({
+  result.runtimeGraph = await buildBenchmarkRuntime({
     root,
-    configFile: false,
-    logLevel: 'error',
-    resolve: { alias: core.aliases },
-    worker: { format: 'es' },
-    build: {
-      outDir: directory,
-      rolldownOptions: {
-        input: resolve(root, values.consumers ? 'consumers.html' : 'copies.html'),
-      },
-    },
+    outDir: directory,
+    runtime,
+    receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
+    entry: values.consumers ? 'consumers.html' : 'copies.html',
   })
   browser = await chromium.launch({
     headless: true,

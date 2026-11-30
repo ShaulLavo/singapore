@@ -5,18 +5,22 @@ import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { build } from 'vite'
+import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { selectBenchmarkRuntime } from './input-runtime.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
-const repository = resolve(root, '../..')
 // NOT-PORTABLE: Default output and scratch creation use /work/tmp.
 const { values } = parseArgs({
   options: {
     output: { type: 'string', default: '/work/tmp/editor-dispatch/result.json' },
-    'core-dist': { type: 'string', default: resolve(repository, 'packages/editor/dist') },
+    'core-dist': { type: 'string' },
+    'packages-directory': { type: 'string' },
   },
 })
-const coreDist = resolve(values['core-dist'])
+const { runtime, instrumentReceipt } = await selectBenchmarkRuntime({
+  coreDist: values['core-dist'],
+  packagesDirectory: values['packages-directory'],
+})
 await mkdir('/work/tmp', { recursive: true })
 const directory = await mkdtemp('/work/tmp/editor-dispatch-')
 const cases = [
@@ -29,24 +33,12 @@ const cases = [
 let browser
 
 try {
-  const pkg = JSON.parse(await readFile(resolve(repository, 'packages/editor/package.json')))
-  const aliases = Object.entries(pkg.exports).map(([name, target]) => ({
-    find: name === '.' ? '@singapore-editor/core' : '@singapore-editor/core' + name.slice(1),
-    replacement: resolve(
-      coreDist,
-      (typeof target === 'string' ? target : target.import).replace('./dist/', ''),
-    ),
-  }))
-  await build({
+  const runtimeGraph = await buildBenchmarkRuntime({
     root,
-    configFile: false,
-    logLevel: 'warn',
-    resolve: { alias: aliases.sort((left, right) => right.find.length - left.find.length) },
-    build: {
-      outDir: directory,
-      emptyOutDir: true,
-      rollupOptions: { input: resolve(root, 'dispatch.html') },
-    },
+    outDir: directory,
+    runtime,
+    receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
+    entry: 'dispatch.html',
   })
   browser = await chromium.launch({ headless: true, env: { ...process.env, TMPDIR: directory } })
   const samples = []
@@ -77,7 +69,7 @@ try {
   await mkdir(dirname(resolve(values.output)), { recursive: true })
   await writeFile(
     values.output,
-    JSON.stringify({ createdAt: new Date().toISOString(), samples, summary }) + '\n',
+    JSON.stringify({ createdAt: new Date().toISOString(), runtimeGraph, samples, summary }) + '\n',
   )
 } finally {
   await browser?.close()

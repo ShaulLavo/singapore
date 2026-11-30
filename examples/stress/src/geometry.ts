@@ -1,13 +1,19 @@
-import { createEditorSyntaxController, Editor, type EditorPlugin } from '@singapore-editor/dom'
-import { createEditorStructuralOperation, createError } from '@singapore-editor/core/internals'
 import {
+  Editor,
+  registerBenchmarkSyntax,
+  createEditorStructuralOperation,
   createEditorBufferSession,
   createEditorTextBuffer,
   createEmptySyntaxResult,
-  type EditorSyntaxCapture,
-  type EditorSyntaxResult,
-  type EditorSyntaxRuntime,
+  createError,
+} from './benchmarkEditor'
+import type { EditorPlugin } from '@singapore-editor/dom'
+import type {
+  EditorSyntaxCapture,
+  EditorSyntaxResult,
+  EditorSyntaxRuntime,
 } from '@singapore-editor/core'
+
 import { createMarkdownPreviewPlugin } from '@singapore-editor/markdown'
 
 // E036 step 1: which geometry path each row takes on real-shaped files, and what the measured path
@@ -152,9 +158,9 @@ function markdownCaptures(text: string): EditorPlugin {
   }
   return {
     activate: (context) =>
-      context.registerSyntaxProvider(
-        { operation: createEditorStructuralOperation(() => session) },
-        createEditorSyntaxController,
+      registerBenchmarkSyntax(
+        context,
+        createEditorStructuralOperation(() => session),
       ),
   }
 }

@@ -6,7 +6,8 @@ import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, expect } from '@playwright/test'
-import { build } from 'vite'
+import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { selectBenchmarkRuntime } from './input-runtime.mjs'
 import { fail } from './errors.mjs'
 import { createManifest } from './fixtures.mjs'
 
@@ -16,14 +17,18 @@ const repository = resolve(root, '../..')
 const { values } = parseArgs({
   options: {
     output: { type: 'string', default: '/work/tmp/editor-e004/result.json' },
-    'core-dist': { type: 'string', default: resolve(repository, 'packages/editor/dist') },
+    'core-dist': { type: 'string' },
+    'packages-directory': { type: 'string' },
     repetitions: { type: 'string', default: '3' },
     'expect-suspended': { type: 'boolean', default: false },
   },
 })
 const repetitions = Number(values.repetitions)
 if (!Number.isSafeInteger(repetitions) || repetitions < 1) fail('Invalid repetitions')
-const coreDist = resolve(values['core-dist'])
+const { runtime, instrumentReceipt, core } = await selectBenchmarkRuntime({
+  coreDist: values['core-dist'],
+  packagesDirectory: values['packages-directory'],
+})
 const manifest = createManifest(60061)
 manifest.fixtures = manifest.fixtures.filter((fixture) =>
   ['ordinary', 'short-lines', 'long-line'].includes(fixture.id),
@@ -33,21 +38,11 @@ const directory = await mkdtemp('/work/tmp/editor-hidden-')
 let browser
 
 try {
-  const pkg = JSON.parse(await readFile(resolve(repository, 'packages/editor/package.json')))
-  const aliases = Object.entries(pkg.exports).map(([name, target]) => ({
-    find: name === '.' ? '@singapore-editor/core' : '@singapore-editor/core' + name.slice(1),
-    replacement: resolve(
-      coreDist,
-      (typeof target === 'string' ? target : target.import).replace('./dist/', ''),
-    ),
-  }))
-  await build({
+  const runtimeGraph = await buildBenchmarkRuntime({
     root,
-    configFile: false,
-    logLevel: 'warn',
-    resolve: { alias: aliases.sort((left, right) => right.find.length - left.find.length) },
-    worker: { format: 'es' },
-    build: { outDir: directory, emptyOutDir: true },
+    outDir: directory,
+    runtime,
+    receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
   })
   browser = await chromium.launch({ headless: true, env: { ...process.env, TMPDIR: directory } })
   const result = {
@@ -72,7 +67,8 @@ try {
         cwd: repository,
         encoding: 'utf8',
       }).trim(),
-      coreDistHash: await hashDirectory(coreDist),
+      coreDistHash: await hashDirectory(core.buildDirectory),
+      runtimeGraph,
       browser: browser.version(),
       runtime: process.version,
       hardware: {

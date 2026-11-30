@@ -1,15 +1,14 @@
-import { Editor, type EditorInitialPaintEvent } from '@singapore-editor/dom'
 import {
+  Editor,
+  type EditorInitialPaintEvent,
   createEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
   createError,
-} from '@singapore-editor/core/internals'
-import {
   createEditorBufferSession,
   createEditorTextBuffer,
   pointToOffset,
   type EditorTextBuffer,
-} from '@singapore-editor/core'
+} from './benchmarkEditor.ts'
 
 import { createEditorFindPlugin } from '@singapore-editor/find'
 import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'

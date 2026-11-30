@@ -3,11 +3,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { cpus, platform, release, totalmem, arch } from 'node:os'
-import { basename, dirname, resolve, extname, sep } from 'node:path'
+import { dirname, resolve, extname, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { build } from 'vite'
 import { createManifest, readFrozenManifest } from './fixtures.mjs'
 import { scenarios, states, validateResult } from './results.mjs'
 import { runScenario } from './scenarios.mjs'
@@ -15,9 +14,9 @@ import { fail } from './errors.mjs'
 import { operationsPerSample, runInputSuite } from './input-scenarios.mjs'
 import { inputScenarios, inputViewModes, validateInputResult } from './input-results.mjs'
 import { profileScenario, profileSourceMaps } from './profile.mjs'
-import { hashBenchmarkSource, loadCorePackage } from './core-package.mjs'
-import { externalReceipt, loadPackageSet } from './package-set.mjs'
-import { recordModules, verifyRuntimeGraph } from './runtime-graph.mjs'
+import { hashBenchmarkSource } from './core-package.mjs'
+import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { selectBenchmarkRuntime } from './input-runtime.mjs'
 import { inputConsumerIds } from './input-configurations.mjs'
 import { installInputWorkerProof } from './input-worker-proof.mjs'
 
@@ -58,27 +57,9 @@ if (readinessNegative !== null && !readinessNegatives.includes(readinessNegative
   fail('Unknown readiness negative')
 if (values['packages-directory'] && (values.url || values['core-directory']))
   fail('A frozen package set requires an independent runner build')
-const packageSet = values['packages-directory']
-  ? await loadPackageSet(values['packages-directory'])
-  : null
-// The stress page bundles its own dependencies and these grammar and theme packages; their bytes
-// are part of the instrument's identity. The runtime-graph check rejects anything else it bundles.
-const instrumentReceipt = await externalReceipt(
-  dirname(root),
-  [basename(root)],
-  [
-    { from: root, name: '@shikijs/langs' },
-    { from: root, name: '@shikijs/themes' },
-  ],
-)
-const runtimeModules = new Set()
 let runtimeGraph = null
 if (values['core-directory'] && values.url)
   fail('--core-directory requires a runner build, not --url')
-const core = await loadCorePackage(
-  values['core-directory'] ??
-    (packageSet ? resolve(packageSet.directory, 'core') : resolve(repository, 'packages/core')),
-)
 const inputSuite = values.suite === 'input-latency'
 if (!inputSuite && (values['input-smoke'] || Number(values['slowdown-ms']) !== 0))
   fail('Input controls require --suite input-latency')
@@ -120,7 +101,7 @@ if (inputSuite) {
   if (!Number.isFinite(config.slowdownMs) || config.slowdownMs < 0) fail('Invalid slowdown')
   if (values['profile-directory']) fail('Use normal input runs for the input budget')
 }
-if (inputSuite && (!packageSet || !values['fixture-directory']))
+if (inputSuite && (!values['packages-directory'] || !values['fixture-directory']))
   fail(
     'The input suite measures a frozen package set with its external receipt and frozen fixture files',
   )
@@ -141,6 +122,10 @@ if (values.fixtures) {
     fail('Unknown fixture')
   manifest.fixtures = manifest.fixtures.filter((fixture) => requested.includes(fixture.id))
 }
+const { runtime, packageSet, instrumentReceipt, core } = await selectBenchmarkRuntime({
+  packagesDirectory: values['packages-directory'],
+  coreDirectory: values['core-directory'],
+})
 const temporaryRoot = '/work/tmp'
 await mkdir(temporaryRoot, { recursive: true })
 if (values['profile-directory']) {
@@ -160,38 +145,13 @@ process.on('SIGTERM', interrupt)
 
 try {
   if (!values.url)
-    await build({
+    runtimeGraph = await buildBenchmarkRuntime({
       root,
-      configFile: false,
-      logLevel: 'warn',
-      resolve: { alias: packageSet?.aliases ?? core.aliases },
-      plugins: [recordModules(runtimeModules)].concat(
-        values['profile-directory'] ? [profileSourceMaps()] : [],
-      ),
-      worker: { format: 'es', plugins: () => [recordModules(runtimeModules)] },
-      build: {
-        outDir: directory,
-        emptyOutDir: true,
-        minify: !values['profile-directory'],
-        // Hidden maps leave the served code unchanged; the runtime-graph check reads their sources.
-        sourcemap: values['profile-directory'] ? true : 'hidden',
-      },
-    })
-  if (packageSet && !values.url) {
-    runtimeGraph = await verifyRuntimeGraph({
-      ids: runtimeModules,
       outDir: directory,
-      instrumentRoot: root,
-      packageSetDirectory: packageSet.directory,
-      receiptRoots: packageSet.manifest.external.packages
-        .map((entry) => entry.root)
-        .concat(instrumentReceipt.packages.map((entry) => entry.root)),
+      runtime,
+      receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
+      profile: values['profile-directory'] ? await profileSourceMaps(runtime) : undefined,
     })
-    if (runtimeGraph.escaped.length)
-      fail(
-        `Bundled runtime code escapes the frozen receipts: ${runtimeGraph.escaped.slice(0, 5).join(', ')}`,
-      )
-  }
   if (values['fixture-directory']) {
     await mkdir(resolve(directory, 'frozen-fixtures'))
     for (const fixture of manifest.fixtures)

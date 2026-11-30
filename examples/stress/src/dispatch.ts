@@ -1,4 +1,4 @@
-import { Editor, type EditorPlugin, type EditorViewContributionInput } from '@singapore-editor/dom'
+import { Editor, type EditorPlugin, type EditorViewContributionInput } from './benchmarkEditor.ts'
 
 type Setup = { readonly interested: number; readonly irrelevant: number }
 type Sample = { readonly medianUs: number; readonly calls: number }
