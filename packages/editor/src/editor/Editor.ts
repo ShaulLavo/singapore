@@ -146,11 +146,8 @@ import {
 import { EditorDocumentController } from './documentController'
 import { EditorLifecycleLogger, editorLogError, foldLogContext } from './lifecycleLogger'
 import { removeArrayItem, type SessionChangeOptions } from './editorUtils'
-import {
-  disposableOnce,
-  EditorContributionLifetime,
-  EditorContributionProviders,
-} from './contributionLifetime'
+import { disposableOnce } from '../runtime/disposables'
+import { EditorContributionLifetime, EditorContributionProviders } from './contributionLifetime'
 import { EDITOR_FIND_FEATURE, type EditorFindFeature } from './findFeature'
 import {
   createSnippetTokensFeature,
@@ -3470,7 +3467,6 @@ export class Editor {
   private createViewSnapshot(): EditorViewSnapshot {
     const viewState = this.view.getState()
     const textSnapshot = this.textSnapshot
-    const viewport = this.view.getViewport()
 
     // One view per text version: repeat snapshots share the same lazily
     // materialized array instead of rebuilding it.
@@ -3533,6 +3529,7 @@ export class Editor {
     return createEditorViewSnapshot(
       {
         documentId: this.documentId,
+        documentUri: this.document.documentUri,
         languageId: this.languageId,
         theme: this.resolvedTheme(),
         textSnapshot,
@@ -3568,7 +3565,7 @@ export class Editor {
           return viewState.foldMarkers
         },
         visibleRows,
-        viewport,
+        viewport: this.view.getViewport(),
       },
       { paintPending: true },
     )

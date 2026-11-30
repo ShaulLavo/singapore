@@ -18,7 +18,7 @@ export {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEmptySyntaxResult,
-  editorThemeFromVscodeTheme,
+  importVscodeTheme,
   pointToOffset,
 } from '@singapore-editor/core'
 export type { EditorTextBuffer } from '@singapore-editor/core'
@@ -28,6 +28,7 @@ export {
   createError,
 } from '@singapore-editor/core/internals'
 export type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
+export { createLanguageServerDocument } from '@singapore-editor/lsp/editor'
 
 export function registerBenchmarkSyntax(
   context: EditorPluginContext,

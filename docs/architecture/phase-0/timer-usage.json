@@ -294,7 +294,7 @@
       "api": "setTimeout",
       "file": "packages/editor/src/semanticTokenLayer.ts",
       "id": "packages/editor/src/semanticTokenLayer.ts:setTimeout:7075ce6e49",
-      "justification": "Coalesces the demand signal against the viewport rather than against rendering. `'viewport'` is fired once per scroll event and is not throttled at source, so a flung scroll is one update per frame; `cancel()` on every input is what turns that into one question per pause. The delay itself is the host's number \u2014 this editor names none.",
+      "justification": "Coalesces the demand signal against the viewport rather than against rendering. `'viewport'` is fired once per scroll event and is not throttled at source, so a flung scroll is one update per frame; `cancel()` on every input is what turns that into one question per pause. The delay itself is the host's number — this editor names none.",
       "line": 176,
       "snippet": "demandTimer = setTimeout(() => {"
     },
@@ -372,67 +372,67 @@
     },
     {
       "api": "setTimeout",
-      "file": "packages/lsp-plugin/src/codeActions.ts",
-      "id": "packages/lsp-plugin/src/codeActions.ts:setTimeout:add08e7112",
-      "justification": "Debounces a question to the language server against the caret and the diagnostics, not against rendering, and `clear()` withdraws it on every further change \u2014 so a fix is never computed against text the reader has already moved past.",
-      "line": 186,
+      "file": "packages/lsp/src/client.ts",
+      "id": "packages/lsp/src/client.ts:setTimeout:373e9c94c5",
+      "justification": "Bounds unanswered server requests. Completing or dropping a request clears its deadline.",
+      "line": 476,
+      "snippet": "const timeout = setTimeout(() => this.timeoutRequest(id), options.timeoutMs ?? this.timeoutMs)"
+    },
+    {
+      "api": "setTimeout",
+      "file": "packages/lsp/src/editor/codeActions.ts",
+      "id": "packages/lsp/src/editor/codeActions.ts:setTimeout:37c3d96103",
+      "justification": "Debounces a question to the language server against the caret and the diagnostics, not against rendering, and `clear()` withdraws it on every further change — so a fix is never computed against text the reader has already moved past.",
+      "line": 187,
       "snippet": "this.timer = setTimeout(() => {"
     },
     {
       "api": "setTimeout",
-      "file": "packages/lsp-plugin/src/completionController.ts",
-      "id": "packages/lsp-plugin/src/completionController.ts:setTimeout:af6e0495c6",
-      "justification": "Phase 0 legacy baseline; keep until Phase 3 scheduler migration or replace with a specific scheduler-owned justification.",
-      "line": 289,
+      "file": "packages/lsp/src/editor/completionController.ts",
+      "id": "packages/lsp/src/editor/completionController.ts:setTimeout:d8b70041b0",
+      "justification": "Debounces automatic completions. New input and disposal cancel the pending request.",
+      "line": 290,
       "snippet": "this.completionTimer = setTimeout(() => {"
     },
     {
       "api": "setTimeout",
-      "file": "packages/lsp-plugin/src/connection/lspConnection.ts",
-      "id": "packages/lsp-plugin/src/connection/lspConnection.ts:setTimeout:d00d092444",
+      "file": "packages/lsp/src/editor/connection/lspConnection.ts",
+      "id": "packages/lsp/src/editor/connection/lspConnection.ts:setTimeout:468a7448f4",
       "justification": "A reconnect backoff, not rendering work: the handle is kept, cleared on dispose, and a disposed connection ignores it.",
-      "line": 389,
+      "line": 375,
       "snippet": "this.reconnectTimer = setTimeout(() => {"
     },
     {
       "api": "queueMicrotask",
-      "file": "packages/lsp-plugin/src/connection/lspConnectionPool.ts",
-      "id": "packages/lsp-plugin/src/connection/lspConnectionPool.ts:queueMicrotask:c321ae416b",
-      "justification": "Replays pooled connection state after `acquire` returns so callbacks cannot run inside the contribution constructor. The closure verifies that the lease is still active, and each acquisition schedules at most one replay.",
-      "line": 315,
+      "file": "packages/lsp/src/editor/connection/lspConnectionPool.ts",
+      "id": "packages/lsp/src/editor/connection/lspConnectionPool.ts:queueMicrotask:699d4097d2",
+      "justification": "Replays state after acquire returns. A released lease ignores the replay.",
+      "line": 312,
       "snippet": "queueMicrotask(() => {"
     },
     {
       "api": "setTimeout",
-      "file": "packages/lsp-plugin/src/connection/lspConnectionPool.ts",
-      "id": "packages/lsp-plugin/src/connection/lspConnectionPool.ts:setTimeout:cb6eacb736",
-      "justification": "Keeps a connection reusable for the configured grace period after its final lease releases. A new acquisition cancels the timer, and `#closeIdle` rechecks both the lease count and pool identity before disposal.",
-      "line": 330,
+      "file": "packages/lsp/src/editor/connection/lspConnectionPool.ts",
+      "id": "packages/lsp/src/editor/connection/lspConnectionPool.ts:setTimeout:137d76dd84",
+      "justification": "Keeps the connection reusable during its grace period. Acquiring it cancels the timer.",
+      "line": 328,
       "snippet": "entry.idleTimer = setTimeout(() => this.#closeIdle(entry), this.#idleGraceMs)"
     },
     {
       "api": "setTimeout",
-      "file": "packages/lsp-plugin/src/documentHighlightController.ts",
-      "id": "packages/lsp-plugin/src/documentHighlightController.ts:setTimeout:72bc987661",
-      "justification": "Debounces a request to the language server against the caret, not against rendering, and `cancel()` clears it on every move \u2014 so the server sees one question per pause rather than one per keystroke.",
+      "file": "packages/lsp/src/editor/documentHighlightController.ts",
+      "id": "packages/lsp/src/editor/documentHighlightController.ts:setTimeout:bf505cdb22",
+      "justification": "Debounces a request to the language server against the caret, not against rendering, and `cancel()` clears it on every move — so the server sees one question per pause rather than one per keystroke.",
       "line": 71,
       "snippet": "this.timer = setTimeout(() => {"
     },
     {
       "api": "queueMicrotask",
-      "file": "packages/lsp-plugin/src/formatOnType.ts",
-      "id": "packages/lsp-plugin/src/formatOnType.ts:queueMicrotask:2f19d0645c",
+      "file": "packages/lsp/src/editor/formatOnType.ts",
+      "id": "packages/lsp/src/editor/formatOnType.ts:queueMicrotask:541bfbad61",
       "justification": "Coalesces the re-indents a single keystroke can queue into one pass at the end of the turn, so the edit lands before the frame the character was typed in is painted; `scheduled` is what makes a second call in that turn a no-op rather than a second pass.",
       "line": 130,
       "snippet": "queueMicrotask(() => {"
-    },
-    {
-      "api": "setTimeout",
-      "file": "packages/lsp/src/client.ts",
-      "id": "packages/lsp/src/client.ts:setTimeout:373e9c94c5",
-      "justification": "Phase 0 legacy baseline; keep until Phase 3 scheduler migration or replace with a specific scheduler-owned justification.",
-      "line": 469,
-      "snippet": "const timeout = setTimeout(() => this.timeoutRequest(id), options.timeoutMs ?? this.timeoutMs)"
     },
     {
       "api": "queueMicrotask",
@@ -548,19 +548,19 @@
     },
     {
       "api": "setTimeout",
-      "file": "packages/tree-sitter/src/defaultProvider.ts",
-      "id": "packages/tree-sitter/src/defaultProvider.ts:setTimeout:4447a06b30",
-      "justification": "Keeps the shared default Tree-sitter worker warm across brief SPA route transitions after the final editor context, highlighter session, and language registrations release. Re-acquiring cancels the timer, and disposal rechecks active context, highlighter, and language counts plus global registration identity before terminating the worker.",
-      "line": 121,
-      "snippet": "const timer = setTimeout(() => {"
-    },
-    {
-      "api": "setTimeout",
       "file": "packages/tree-sitter/src/treeSitter/treeSitter.worker.ts",
       "id": "packages/tree-sitter/src/treeSitter/treeSitter.worker.ts:setTimeout:12f91c71b2",
       "justification": "One quiet round before a closed document is freed. A timer, not a posted message: it has to outlast the round trips between the requests of a document opened in its place. `waitForQuiet` bounds the rounds.",
       "line": 1264,
       "snippet": "setTimeout(resolve, DOCUMENT_RELEASE_QUIET_MS)"
+    },
+    {
+      "api": "setTimeout",
+      "file": "packages/tree-sitter/src/workerResource.ts",
+      "id": "packages/tree-sitter/src/workerResource.ts:setTimeout:a999442cc9",
+      "justification": "Idle retirement measures elapsed time after the last lease. A new lease or provider disposal cancels the timer.",
+      "line": 78,
+      "snippet": "this.idleTimer = setTimeout(() => {"
     },
     {
       "api": "setTimeout",

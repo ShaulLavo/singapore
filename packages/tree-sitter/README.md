@@ -35,7 +35,7 @@ Tree-sitter and native Markdown parsing need Chromium 144, Firefox 145, Safari 2
 
 - `createTreeSitterLanguagePlugin()` installs language contributions for structural parsing and editor palette colors.
 - `createTreeSitterHighlighterPlugin()` and `createTreeSitterHighlighterProvider()` paint VS Code themes through `@shaulavo/tree-sitter-scope-compat` on the same worker.
-- `createTreeSitterSyntaxProvider()` registers custom grammars.
+- `createTreeSitterSyntaxProvider()` lets an app share grammars and a worker across views. The app disposes the provider when it shuts down.
 - `expandTreeSitterSelection()` selects a larger syntax node.
 
 [Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/tree-sitter/overview/)
@@ -69,7 +69,7 @@ that selected language ID, including line fallback.
 
 ## In the Singapore family
 
-`@singapore-editor/core` owns the editor view. This optional package adds syntax parsing. Choose the other plugins your app needs.
+`@singapore-editor/dom` owns the editor view. This optional package adds syntax parsing. Choose the other plugins your app needs.
 Use a bundler that serves the package worker and data assets. See the [hosting guide](https://singapore.shaulavo.dev/docs/guides/bundling/).
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)

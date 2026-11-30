@@ -1,4 +1,5 @@
-import { createWorkerLspTransport, LspClient, type LspWorkerLike } from '@singapore-editor/lsp'
+import { createWorkerLspTransport, type LspWorkerLike } from '@singapore-editor/lsp/worker'
+import { LspClient } from '@singapore-editor/lsp'
 import { coreClientCapabilities, type ParitySession } from './contract'
 import { CORE_PROJECT, openAndEditCoreProject } from './cases/project'
 import { diagnosticsFromReport } from './validators'

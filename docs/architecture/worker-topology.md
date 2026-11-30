@@ -92,12 +92,17 @@ Disposal and restart:
   language/source accounting, stores `lastError`, and leaves lifecycle `crashed`.
 - The next request on the same owner creates a new worker generation and runs `init` again.
 - Callers must reissue failed parse/query work. The owner does not replay failed requests.
-- `createTreeSitterLanguagePlugin` and `createTreeSitterHighlighterPlugin` share one default
-  `TreeSitterWorkerOwner` across active editors while at least one editor context, highlighter
-  session, or language registration retains it. When the final consumer releases, a cancellable
-  5 s idle grace timer terminates the worker and clears the `globalThis` slot (or immediately via
-  `flushDefaultTreeSitterProvider()` when idle), so rapid SPA transitions stay warm without leaking
-  an immortal worker.
+
+Language and highlighter plugins in one editor can use the same view-owned provider. Its worker
+starts on the first parser or highlighter request and terminates when the last plugin releases
+the view's provider.
+
+To share grammars and a worker across views, create a `TreeSitterSyntaxProvider` and pass it to
+each view's language or syntax plugin. Highlighter plugins can use it through `syntaxProvider`.
+The app or kit calls `provider.dispose()` when it shuts down. Set `idleTimeoutMs` to retire the
+worker after the last view or analysis lease releases it. A new lease cancels the timer or
+starts a fresh worker if the old one retired. Grammar registrations held by the provider
+survive idle retirement. If you supply a `workerOwner`, you own that worker's shutdown.
 
 The read-only slice API uses this same worker and parser engine without a document source connection. Slice views share a registration while they use the same grammar and query. Slice registrations have their own lifetime and never replace a resident editor's language registration. Grammar preparation carries no text. Each analysis request owns a bounded text string and an ephemeral parser and tree. A reply carries packed tokens, and the viewport highlighter can retain those tokens in its own bounded cache. Disposing a highlighter cancels its work, releases its query registration and clears its cache. A caller-supplied worker owner stays alive for its other views and can reuse its loaded grammars.
 

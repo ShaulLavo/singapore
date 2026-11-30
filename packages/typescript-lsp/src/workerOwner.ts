@@ -1,8 +1,5 @@
-import {
-  LSP_SERVER_EXITED,
-  type LspServerExitedParams,
-  type LspWorkerLike,
-} from '@singapore-editor/lsp'
+import { LSP_SERVER_EXITED, type LspServerExitedParams } from '@singapore-editor/lsp'
+import { type LspWorkerLike } from '@singapore-editor/lsp/worker'
 
 export type TypeScriptLspWorkerLifecycleState = 'ready' | 'disposed' | 'crashed'
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createLiveDiffProjection, createTextDiff } from '../src'
+import { createLiveDiffProjection } from '../src/editor'
+import { createTextDiff } from '../src'
 import type { DiffFile } from '../src'
 
 /**

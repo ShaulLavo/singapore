@@ -11,12 +11,16 @@ import {
   type EditorSyntaxServiceRequest,
   type EditorTokenInput,
   type EditorTokenStore,
+  EditorWorkScheduler,
+  type PortableAbortSignal,
   toEditorTokenStore,
   type EditorToken,
 } from '@singapore-editor/core'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import {
+  createEditorDocumentAnalysis,
+  createPortableAbortController,
+} from '@singapore-editor/core/internals'
 
-import { EditorSecondaryViewScheduler } from '@singapore-editor/dom'
 import { languageIdForPath } from './lines'
 import type { DiffFile, DiffRenderRow, DiffSyntaxBackend } from './types'
 
@@ -60,11 +64,19 @@ export type PreparedDiffSyntaxInput =
   | readonly DiffSyntaxSourceReader[]
   | Promise<readonly DiffSyntaxSourceReader[]>
 
+/**
+ * Acquires fresh readers for an active pane. Aborting releases pending interests.
+ * Return null to leave the pane uncolored.
+ */
+export type BorrowPreparedDiffSyntax = (
+  signal: PortableAbortSignal,
+) => PreparedDiffSyntaxInput | null
+
 export type PrepareDiffSyntaxOptions = {
   readonly backend?: DiffSyntaxBackend
   /** Which pane the sources are for. `stacked` prepares both source sides. */
   readonly side?: DiffSyntaxSide
-  readonly signal?: AbortSignal
+  readonly signal?: PortableAbortSignal
 }
 
 /**
@@ -126,9 +138,8 @@ export class PreparedDiffSyntaxSource {
 }
 
 /**
- * Parses a diff's sources ahead of the view that will show them, so `setFile(file, rows, prepared)`
- * paints coloured on its first frame. The caller owns the result; an aborted preparation resolves
- * empty.
+ * Parses a diff's sources ahead of the view that will show them. The caller owns the result.
+ * An aborted preparation resolves empty.
  */
 export async function prepareDiffSyntax(
   file: DiffFile,
@@ -170,7 +181,7 @@ export async function prepareDiffSyntax(
  * what lets a toggle repaint without an uncoloured frame (§C10).
  */
 export class DiffSyntaxController {
-  private readonly scheduler = new EditorSecondaryViewScheduler()
+  private readonly scheduler = new EditorWorkScheduler()
   private readonly key = `diff.syntax.${nextSyntaxControllerId++}`
   private sources: readonly DiffSyntaxSourceReader[] = []
   private sourceSubscriptions: (() => void)[] = []
@@ -182,13 +193,9 @@ export class DiffSyntaxController {
   private disposed = false
   private ready = true
   private generation = 0
+  private borrow: ReturnType<typeof createPortableAbortController> | null = null
 
   constructor(private readonly options: DiffSyntaxControllerOptions) {}
-
-  /** A disposed controller is terminal — its scheduler never runs another task. */
-  isDisposed(): boolean {
-    return this.disposed
-  }
 
   isReady(): boolean {
     return this.ready
@@ -206,17 +213,32 @@ export class DiffSyntaxController {
   setFile(
     file: DiffFile | null,
     rows: readonly DiffRenderRow[],
-    prepared: PreparedDiffSyntaxInput = [],
+    borrow?: BorrowPreparedDiffSyntax,
   ): void {
     const generation = ++this.generation
     this.file = file
     this.ready = !file || file.isPartial || this.options.enabled === false
     this.rows = rows
     this.tokens = []
-    this.disposeSources()
-    this.scheduler.cancel(this.key)
-    if (this.disposed || !file || this.ready) {
-      void Promise.resolve(prepared).then(disposePrepared, () => undefined)
+    this.cancel()
+    if (this.disposed || generation !== this.generation || !file || this.ready) return
+    if (!borrow) {
+      this.load(file)
+      return
+    }
+
+    const controller = createPortableAbortController()
+    this.borrow = controller
+    let prepared: PreparedDiffSyntaxInput | null
+    try {
+      prepared = borrow(controller.signal)
+    } catch {
+      prepared = []
+    }
+    if (prepared === null) {
+      if (this.borrow !== controller) return
+      this.endBorrow()
+      this.ready = true
       return
     }
     if (isPromiseLike(prepared)) {
@@ -241,7 +263,8 @@ export class DiffSyntaxController {
     }
     if (!coversSide(prepared, this.options.side)) {
       disposePrepared(prepared)
-      this.load(file)
+      this.endBorrow()
+      if (this.generation === generation) this.load(file)
       return false
     }
 
@@ -257,18 +280,35 @@ export class DiffSyntaxController {
 
   release(): void {
     this.generation += 1
-    this.scheduler.cancel(this.key)
-    this.disposeSources()
     this.tokens = []
     this.ready = true
+    this.cancel()
   }
 
   dispose(): void {
     this.disposed = true
-    this.scheduler.cancel(this.key)
-    this.scheduler.dispose()
-    this.disposeSources()
-    this.tokens = []
+    try {
+      this.release()
+    } finally {
+      this.scheduler.dispose()
+    }
+  }
+
+  private cancel(): void {
+    const borrow = this.borrow
+    this.borrow = null
+    try {
+      this.scheduler.cancel(this.key)
+      this.disposeSources()
+    } finally {
+      borrow?.abort()
+    }
+  }
+
+  private endBorrow(): void {
+    const borrow = this.borrow
+    this.borrow = null
+    borrow?.abort()
   }
 
   private reproject(): void {

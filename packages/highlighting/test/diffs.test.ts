@@ -1,12 +1,14 @@
-import { describe, expect, test, vi } from 'vitest'
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { Editor } from '@singapore-editor/dom'
 import { EditorTokenStore } from '@singapore-editor/core'
 import {
   createEditorHighlighterOperation,
   type DocumentRead,
 } from '@singapore-editor/core/internals'
+import { createDiffPlugin, type DiffPlugin } from '@singapore-editor/diff/editor'
 import {
   createDiffRegionStore,
-  createDiffPlugin,
   createTextDiff,
   type DiffSyntaxBackend,
 } from '@singapore-editor/diff'
@@ -64,7 +66,19 @@ function providerBoundary(
 }
 
 function plugin(backend: DiffSyntaxBackend) {
-  return createDiffPlugin({ mode: 'document', side: 'stacked', syntaxBackend: backend })
+  return mountPlugin(
+    createDiffPlugin({ mode: 'document', side: 'stacked', syntaxBackend: backend }),
+  )
+}
+
+const editors: Editor[] = []
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
+
+function mountPlugin(plugin: DiffPlugin): DiffPlugin {
+  editors.push(new Editor(document.createElement('div'), { plugins: [plugin] }))
+  return plugin
 }
 
 describe('exact diff syntax store', () => {
@@ -247,6 +261,27 @@ describe('exact diff syntax store', () => {
     expect(counts.disposed).toBe(2)
   })
 
+  test('removing an editor plugin cancels its pending preparation immediately', async () => {
+    const gate = Promise.withResolvers<void>()
+    const store = new DiffSyntaxStore()
+    const { backend, counts } = providerBoundary(gate.promise)
+    const view = createDiffPlugin({ mode: 'document', syntaxBackend: backend })
+    const editor = new Editor(document.createElement('div'), { plugins: [view] })
+    editors.push(editor)
+    const shown = store.show(view, diff(), 'stacked', scope, backend)
+    try {
+      await vi.waitFor(() => expect(counts.refreshes).toBe(2))
+      expect(store.inspect()).toMatchObject({ running: 2, borrowed: 2, viewed: 1 })
+      editor.setPlugins([])
+      expect(store.inspect()).toMatchObject({ running: 0, borrowed: 0, viewed: 0 })
+      expect(counts.disposed).toBe(2)
+    } finally {
+      gate.resolve()
+      shown.dispose()
+      store.dispose()
+    }
+  })
+
   test('terminal disposal ends active and pending work without recreating sources', async () => {
     const gate = Promise.withResolvers<void>()
     const store = new DiffSyntaxStore()
@@ -380,18 +415,22 @@ describe('exact diff syntax store', () => {
       newFile: { path: 'input.js', text: 'keep\nnew\nskip\n' },
     })
     const regions = createDiffRegionStore()
-    const first = createDiffPlugin({
-      mode: 'document',
-      side: 'old',
-      regions,
-      syntaxBackend: backend,
-    })
-    const second = createDiffPlugin({
-      mode: 'document',
-      side: 'new',
-      regions,
-      syntaxBackend: backend,
-    })
+    const first = mountPlugin(
+      createDiffPlugin({
+        mode: 'document',
+        side: 'old',
+        regions,
+        syntaxBackend: backend,
+      }),
+    )
+    const second = mountPlugin(
+      createDiffPlugin({
+        mode: 'document',
+        side: 'new',
+        regions,
+        syntaxBackend: backend,
+      }),
+    )
     await store.prepare(file, scope, backend)
     const a = store.show(first, file, 'old', scope, backend)
     const b = store.show(second, file, 'new', scope, backend)

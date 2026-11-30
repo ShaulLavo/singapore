@@ -1,41 +1,21 @@
 # Singapore
 
-Singapore is a modular code editor for the browser. Every edit creates a new
-version of persistent text, while optional packages add syntax highlighting,
-language services, search, diffs, framework adapters and more.
+Singapore is a browser editor with persistent text buffers and optional syntax highlighting, search, diffs, and language services.
 
-## Try the workspace
-
-```sh
-bun install --frozen-lockfile && bun run build
-```
+Build the workspace with `bun install --frozen-lockfile` followed by `bun run build`.
 
 ```ts
 import { Editor } from '@singapore-editor/dom'
 
-const editor = new Editor(document.querySelector<HTMLElement>('#editor')!)
-editor.setText('const greeting = "Hello, Singapore"\n')
+export function mount(host: HTMLElement) {
+  const editor = new Editor(host)
+  editor.setText('const greeting = "Hello, Singapore"\n')
+  return editor
+}
 ```
 
-Use the package you need from the [`packages/`](packages/) directory. The
-[documentation site](https://singapore.shaulavo.dev/docs/start-here/introduction/)
-has the quick start, guides and generated API reference.
-
-## Develop
-
-```sh
-bun install --frozen-lockfile
-bun run build
-bun run typecheck
-bun run lint
-bun run test
-```
-
-See [docs/development.md](docs/development.md) for browser tests, the demo,
-package checks and the release tarball verification.
-
-## Links
+Give the host a height and call `editor.dispose()` when you remove the view. The browser entry loads its stylesheet through your bundler.
 
 - [Documentation](https://singapore.shaulavo.dev/)
-- [Issues and discussions](https://github.com/ShaulLavo/singapore/issues)
+- [Development and verification](docs/development.md)
 - [License](LICENSE)

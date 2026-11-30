@@ -1,4 +1,4 @@
-import { editorThemeFromVscodeTheme, type Editor, type EditorPlugin } from './benchmarkEditor.ts'
+import { importVscodeTheme, type Editor, type EditorPlugin } from './benchmarkEditor.ts'
 import { createHighlightingPlugin, createHighlightingService } from '@singapore-editor/highlighting'
 import { createShikiHighlighterPlugin, createShikiWorkerOwner } from '@singapore-editor/shiki'
 import { createEditorFindPlugin } from '@singapore-editor/find'
@@ -122,7 +122,7 @@ export function createInputConsumers(id: string, fixture: string, length: number
   }
 }
 
-const platformEditorTheme = editorThemeFromVscodeTheme(lightPlus)
+const platformEditorTheme = importVscodeTheme(lightPlus)
 
 function createInputTree({ platform, theme }: InputConsumerConfiguration) {
   if (platform) {

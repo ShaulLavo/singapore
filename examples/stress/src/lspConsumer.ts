@@ -1,6 +1,6 @@
-import { createLanguageServerDocument } from '@singapore-editor/lsp-plugin'
+import { createLanguageServerDocument } from './benchmarkEditor'
 import type { EditorTextBuffer } from '@singapore-editor/core'
-import type { LspWebSocketLike } from '@singapore-editor/lsp'
+import type { LspWebSocketLike } from '@singapore-editor/lsp/websocket'
 
 class ConsumerSocket extends EventTarget implements LspWebSocketLike {
   readyState = 0

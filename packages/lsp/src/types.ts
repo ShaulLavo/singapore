@@ -1,3 +1,4 @@
+import type { PortableAbortSignal } from '@singapore-editor/core'
 import type * as lsp from 'vscode-languageserver-protocol'
 import type { LspRequestId } from './protocol'
 
@@ -150,7 +151,10 @@ export type LspClientWorkspace = {
   ): LspDocumentTransitionResult
   closeDocument(attachment: LspWorkspaceDocumentAttachment): void
   saveDocument(uri: lsp.DocumentUri): Promise<void>
-  prepareDocumentRequest(uri: lsp.DocumentUri, signal?: AbortSignal): LspDocumentSourcePreparation
+  prepareDocumentRequest(
+    uri: lsp.DocumentUri,
+    signal?: PortableAbortSignal,
+  ): LspDocumentSourcePreparation
   getDocument(uri: lsp.DocumentUri): LspDocument | null
   connected(): void
   disconnected(): void

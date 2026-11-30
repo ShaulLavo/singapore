@@ -38,5 +38,6 @@ editor.setText('const value = 1\n', { languageId: 'typescript' })
 
 - `createShikiHighlighterPlugin()`, `createShikiHighlighterProvider()`, `createShikiWorkerOwner()`
 - `shikiHighlightingGrammar()`, `loadShikiGrammar()`
+- `SHIKI_THEMES` lists bundled preset names, labels and colour modes.
 
 [Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/shiki/overview/) · [License](https://github.com/ShaulLavo/singapore/blob/main/LICENSE)

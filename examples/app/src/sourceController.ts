@@ -1,5 +1,7 @@
+import { pathOrUriToDocumentUri } from '@singapore-editor/typescript-lsp'
 import type { Editor } from '@singapore-editor/dom'
-import type { DiffPlugin, DiffTextFile } from '@singapore-editor/diff'
+import type { DiffPlugin } from '@singapore-editor/diff/editor'
+import type { DiffTextFile } from '@singapore-editor/diff'
 import {
   documentUriToFileName,
   type TypeScriptLspDefinitionTarget,
@@ -229,6 +231,7 @@ export class SourceController {
       localStorage.setItem(SELECTED_FILE_KEY, file.path)
       this.editor.openDocument({
         documentId: file.path,
+        documentUri: pathOrUriToDocumentUri(file.path),
         text: file.text,
         languageId: languageIdForFilePath(file.path),
       })

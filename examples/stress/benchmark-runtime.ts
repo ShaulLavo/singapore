@@ -108,7 +108,8 @@ export {
   createOccurrenceHighlightPlugin,
 } from '@singapore-editor/core'
 export { createEditorBufferSession, createEditorTextBuffer, pointToOffset } from '@singapore-editor/core/document'
-export { editorThemeFromVscodeTheme } from '@singapore-editor/core/rendering'
+export { editorThemeFromVscodeTheme as importVscodeTheme } from '@singapore-editor/core/rendering'
+export { createLanguageServerDocument } from '@singapore-editor/lsp-plugin'
 export { createError } from '@singapore-editor/core/logging/evlog'
 export function registerBenchmarkSyntax(context, operation) {
   return context.registerSyntaxProvider({ operation })

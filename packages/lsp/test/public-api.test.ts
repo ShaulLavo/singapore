@@ -1,5 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import * as lspApi from '../src/index.ts'
@@ -7,7 +6,6 @@ import {
   LspClient,
   LspWorkspace,
   arrayLspLineStarts,
-  createWorkerLspTransport,
   defaultClientCapabilities,
   offsetToLspPosition,
   type LspDocumentOpenSnapshotOptions,
@@ -31,7 +29,9 @@ describe('public API facade', () => {
 
     expect(LspClient).toBeTypeOf('function')
     expect(LspWorkspace).toBeTypeOf('function')
-    expect(createWorkerLspTransport).toBeTypeOf('function')
+    expect(lspApi.pathToFileUri('/main.ts')).toBe('file:///main.ts')
+    expect(lspApi.parseWorkspaceEdit(null).ok).toBe(true)
+    expect(lspApi.prepareWorkspaceTextReplay).toBeTypeOf('function')
     expect(defaultClientCapabilities().textDocument?.synchronization?.didSave).toBe(false)
     expect(offsetToLspPosition('abc', 1)).toEqual({ line: 0, character: 1 })
     expect(edit).toEqual({ from: 0, to: 0, text: 'x' })
@@ -89,30 +89,24 @@ describe('public API facade', () => {
     workspace.closeDocument(attachment)
   })
 
-  it('does not export editor plugin factories', () => {
-    expect(lspApi).not.toHaveProperty('createLspPlugin')
-    expect(Object.keys(lspApi).filter((name) => name.includes('Plugin'))).toEqual([])
+  it('keeps runtime transport and editor factories outside the root', () => {
+    expect(lspApi).not.toHaveProperty('createLanguageServerPlugin')
+    expect(lspApi).not.toHaveProperty('createWebSocketLspTransport')
+    expect(lspApi).not.toHaveProperty('createWorkerLspTransport')
+    expect(lspApi).not.toHaveProperty('createStdioLspTransport')
+    expect(lspApi).not.toHaveProperty('LspFrameDecoder')
   })
 
-  it('stays independent from editor plugin APIs', () => {
-    const packageJson = JSON.parse(readFileSync('package.json', 'utf8')) as {
-      readonly dependencies?: Record<string, string>
-      readonly peerDependencies?: Record<string, string>
-      readonly devDependencies?: Record<string, string>
+  it('publishes exactly the portable, runtime transport, and editor entries', () => {
+    const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {
+      readonly exports: Readonly<Record<string, object>>
     }
-    const text = sourceText()
-
-    expect(packageJson.dependencies ?? {}).not.toHaveProperty('@singapore-editor/core')
-    expect(packageJson.peerDependencies ?? {}).not.toHaveProperty('@singapore-editor/core')
-    expect(packageJson.devDependencies ?? {}).not.toHaveProperty('@singapore-editor/core')
-    expect(text).not.toContain('@singapore-editor/core')
-    expect(text).not.toContain('EditorPlugin')
+    expect(Object.keys(manifest.exports).toSorted()).toEqual([
+      '.',
+      './editor',
+      './stdio',
+      './websocket',
+      './worker',
+    ])
   })
 })
-
-function sourceText(): string {
-  return readdirSync('src')
-    .filter((file) => file.endsWith('.ts'))
-    .map((file) => readFileSync(join('src', file), 'utf8'))
-    .join('\n')
-}

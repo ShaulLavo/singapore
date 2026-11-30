@@ -1,3 +1,5 @@
+import type { PortableAbortSignal } from '@singapore-editor/core'
+import { createAbortError } from '@singapore-editor/core/internals'
 import type * as lsp from 'vscode-languageserver-protocol'
 import type {
   LspDocument,
@@ -16,7 +18,6 @@ import type {
   LspPreparedDocumentSource,
   LspDocumentSourcePreparation,
 } from './types'
-import { registerDefaultLspWorkspaceFactory } from './workspaceFactory'
 
 type MutableLspDocument = {
   languageId: string
@@ -60,7 +61,10 @@ export class LspWorkspace {
     }
   }
 
-  public prepareDocumentRequest(uri: string, signal?: AbortSignal): LspDocumentSourcePreparation {
+  public prepareDocumentRequest(
+    uri: string,
+    signal?: PortableAbortSignal,
+  ): LspDocumentSourcePreparation {
     const entries = this.sourceReadiness.get(uri)
     if (!entries?.size) return { kind: 'unmanaged' }
     const groups = new Map<
@@ -225,8 +229,7 @@ export class LspWorkspace {
   }
 
   private savePreparedDocument(read: LspPreparedDocumentSource): void {
-    if (!read.isCurrent())
-      throw new DOMException('Language-server save source was retired', 'AbortError')
+    if (!read.isCurrent()) throw createAbortError('Language-server save source was retired')
     this.client?.didSaveDocument(read.document)
   }
 
@@ -356,7 +359,7 @@ async function waitForSourcePeer(
   if (accepted) return accepted.value
   const rejected = results.find((result) => result.status === 'rejected')
   if (rejected?.status === 'rejected') throw rejected.reason
-  throw new DOMException('Language-server source interest was retired', 'AbortError')
+  throw createAbortError('Language-server source interest was retired')
 }
 
 function requireCurrentSource(
@@ -364,14 +367,13 @@ function requireCurrentSource(
 ): LspPreparedDocumentSource {
   const first = reads[0]
   const isCurrent = () => reads.every((read) => read !== null && read.isCurrent())
-  if (!first || !isCurrent())
-    throw new DOMException('Language-server source was superseded', 'AbortError')
+  if (!first || !isCurrent()) throw createAbortError('Language-server source was superseded')
   return { document: first.document, isCurrent }
 }
 
 function waitForSourceSignal(
   ready: Promise<LspPreparedDocumentSource>,
-  signal: AbortSignal,
+  signal: PortableAbortSignal,
 ): Promise<LspPreparedDocumentSource> {
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason)
@@ -494,5 +496,3 @@ function arrayRowForOffset(lineStarts: readonly number[], offset: number): numbe
   }
   return row
 }
-
-registerDefaultLspWorkspaceFactory(() => new LspWorkspace())

@@ -147,6 +147,28 @@ describe('standalone highlighting in the real worker', () => {
     expect(second.tokens[0]?.style.color?.toLowerCase()).toBe('#0000ff')
   })
 
+  test('the imported palette and worker retain their respective rule precedence', async () => {
+    const text = 'const answer = 42'
+    const result = await service().highlight(text, {
+      language: 'typescript',
+      theme: {
+        format: 'vscode',
+        definition: {
+          name: 'separate-rules',
+          fg: '#c0ffee',
+          colors: { 'editor.foreground': '#dfdfdf' },
+          tokenColors: [{ scope: 'keyword', settings: { foreground: '#ff0000' } }],
+          settings: [
+            { scope: ['keyword', 'storage'], settings: { foreground: '#00ff00' } },
+            { scope: ['keyword', 'storage'], settings: { foreground: '#0000ff' } },
+          ],
+        },
+      },
+    })
+    expect(result.foreground).toBe('#c0ffee')
+    expect(colorOf(result, text, 'const')?.color?.toLowerCase()).toBe('#0000ff')
+  })
+
   test('an Editor palette highlights without any imported theme', async () => {
     const result = await service().highlight('const a = 1', {
       language: 'typescript',
@@ -157,6 +179,32 @@ describe('standalone highlighting in the real worker', () => {
     })
     expect(result.background.toLowerCase()).toBe('#202020')
     expect(result.tokens.length).toBeGreaterThan(0)
+  })
+
+  test('an Editor palette supplies plain-text colors without a worker', async () => {
+    const highlighting = createHighlightingService({
+      treeSitterWorker: () => {
+        throw new Error('Plain text requires no worker')
+      },
+    })
+    services.push(highlighting)
+    const result = await highlighting.highlight('const answer = 42', {
+      language: 'no-such-language',
+      theme: {
+        format: 'editor',
+        definition: {
+          foregroundColor: '#eeeeee',
+          colors: { foreground: '#abcdef', background: '#123456' },
+        },
+      },
+    })
+    expect(result).toMatchObject({
+      language: 'text',
+      tokens: [],
+      foreground: '#abcdef',
+      background: '#123456',
+    })
+    expect(highlighting.inspect().treeSitter).toBeNull()
   })
 
   test('abort rejects the caller, publishes nothing, and leaves the shared worker serving', async () => {

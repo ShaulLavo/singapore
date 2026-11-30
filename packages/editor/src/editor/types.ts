@@ -107,6 +107,8 @@ export type EditorSessionOptions = {
   readonly filename?: string
   readonly analysis?: EditorDocumentAnalysis | null
   readonly documentId?: string | null
+  /** Resource URI for integrations that address the attached text. */
+  readonly documentUri?: string
   readonly documentConfigurationTag?: readonly EditorPreparedTagValue[]
   readonly highlighterConfigurationTag?: readonly EditorPreparedTagValue[]
   readonly languageId?: EditorSyntaxLanguageId | null
@@ -252,6 +254,8 @@ export type EditorOptions = {
 export type EditorSetTextOptions = {
   readonly filename?: string
   readonly documentMode?: EditorDocumentMode
+  /** Resource URI for integrations that address this text. */
+  readonly documentUri?: string
   readonly languageId?: EditorSyntaxLanguageId | null
   readonly scrollPosition?: EditorScrollPosition
   /** Painted with the text. Without them the text arrives uncoloured until a highlighter answers. */

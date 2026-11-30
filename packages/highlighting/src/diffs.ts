@@ -1,5 +1,7 @@
+import type { PortableAbortSignal } from '@singapore-editor/core'
 import {
   prepareDiffSyntax,
+  type BorrowPreparedDiffSyntax,
   type DiffFile,
   type DiffGutterSide,
   type DiffSyntaxBackend,
@@ -11,7 +13,7 @@ import {
 type SourceSide = 'old' | 'new'
 
 export type HighlightingDiffView = {
-  setFile(file: DiffFile | null, prepared?: PreparedDiffSyntaxInput): void
+  setFile(file: DiffFile | null, borrow?: BorrowPreparedDiffSyntax): void
   /** Ends a plugin's pending or ready readers without changing its projection. */
   releaseSyntax?(): void
 }
@@ -50,10 +52,16 @@ type SourceInterest = {
   dispose(): void
 }
 
+type ActiveDiffView = {
+  readonly binding: () => void
+  release(): void
+}
+
 /** Owns immutable source sessions; views borrow independent interests and idle sides use LRU. */
 export class DiffSyntaxStore {
   private readonly entries = new Set<SourceEntry>()
-  private readonly views = new Map<HighlightingDiffView, () => void>()
+  private readonly bindings = new WeakMap<HighlightingDiffView, () => void>()
+  private readonly activeViews = new Map<HighlightingDiffView, ActiveDiffView>()
   private disposed = false
 
   public canPrepare(file: DiffFile, scope: string, backend: DiffSyntaxBackend): boolean {
@@ -95,40 +103,75 @@ export class DiffSyntaxStore {
     scope: string,
     backend: DiffSyntaxBackend,
   ): { dispose(): void } {
-    this.views.get(view)?.()
+    this.bindings.get(view)?.()
     if (this.disposed) {
       view.releaseSyntax?.()
       return { dispose: () => {} }
     }
-    const interests = file.isPartial
-      ? []
-      : this.sides(paneSide).map((side) => this.acquire(file, side, scope, backend))
     let current = true
-    const readers = (): readonly DiffSyntaxSourceReader[] => {
-      if (!current || this.disposed) return []
-      return interests.flatMap((interest) => this.reader(interest))
-    }
-    const claim: PreparedDiffSyntaxInput = interests.every(
-      ({ entry }) => entry.state.kind === 'ready',
-    )
-      ? readers()
-      : Promise.all(interests.map(({ entry }) => entry.ready)).then(readers, () => [])
     const dispose = () => {
       if (!current) return
       current = false
-      this.views.delete(view)
-      view.releaseSyntax?.()
+      this.bindings.delete(view)
+      const active = this.activeViews.get(view)
+      if (active?.binding !== dispose) return
+      try {
+        view.releaseSyntax?.()
+      } finally {
+        active.release()
+      }
+    }
+    this.bindings.set(view, dispose)
+    const borrow: BorrowPreparedDiffSyntax = (signal) => {
+      if (!current || this.disposed || signal.aborted || file.isPartial) return null
+      return this.borrow({ view, file, paneSide, scope, backend, signal, binding: dispose })
+    }
+    try {
+      view.setFile(file, borrow)
+    } catch (error) {
+      dispose()
+      throw error
+    }
+    return { dispose }
+  }
+
+  private borrow({
+    view,
+    file,
+    paneSide,
+    scope,
+    backend,
+    signal,
+    binding,
+  }: {
+    readonly view: HighlightingDiffView
+    readonly file: DiffFile
+    readonly paneSide: DiffGutterSide
+    readonly scope: string
+    readonly backend: DiffSyntaxBackend
+    readonly signal: PortableAbortSignal
+    readonly binding: () => void
+  }): PreparedDiffSyntaxInput {
+    this.activeViews.get(view)?.release()
+    const interests = this.sides(paneSide).map((side) => this.acquire(file, side, scope, backend))
+    const release = () => {
+      if (this.activeViews.get(view)?.release !== release) return
+      this.activeViews.delete(view)
+      signal.removeEventListener('abort', release)
       for (const interest of interests) interest.dispose()
     }
-    this.views.set(view, dispose)
-    view.setFile(file, claim)
-    return { dispose }
+    this.activeViews.set(view, { binding, release })
+    signal.addEventListener('abort', release, { once: true })
+    const readers = () => interests.flatMap((interest) => this.reader(interest))
+    return interests.every(({ entry }) => entry.state.kind === 'ready')
+      ? readers()
+      : Promise.all(interests.map(({ entry }) => entry.ready)).then(readers, () => [])
   }
 
   public dispose(): void {
     if (this.disposed) return
     this.disposed = true
-    for (const dispose of this.views.values()) dispose()
+    for (const view of this.activeViews.keys()) this.bindings.get(view)?.()
     for (const entry of this.entries) this.retire(entry)
   }
 
@@ -143,7 +186,7 @@ export class DiffSyntaxStore {
       borrowed += entry.interests
       retainedInputCodeUnits += entry.lines.reduce((length, line) => length + line.length, 0)
     }
-    return { prepared, running, viewed: this.views.size, borrowed, retainedInputCodeUnits }
+    return { prepared, running, viewed: this.activeViews.size, borrowed, retainedInputCodeUnits }
   }
 
   private acquire(

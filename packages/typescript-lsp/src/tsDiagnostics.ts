@@ -1,4 +1,4 @@
-import { offsetToLspPosition } from '@singapore-editor/lsp/positions'
+import { offsetToLspPosition } from '@singapore-editor/lsp'
 import ts from 'typescript-api'
 import type * as lsp from 'vscode-languageserver-protocol'
 

@@ -1,4 +1,8 @@
-import { createTextDiff, type PreparedDiffSyntaxInput } from '@singapore-editor/diff'
+import {
+  createTextDiff,
+  type BorrowPreparedDiffSyntax,
+  type PreparedDiffSyntaxInput,
+} from '@singapore-editor/diff'
 import { expect, test } from 'vitest'
 
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
@@ -14,8 +18,8 @@ function recordingView() {
   return {
     shown,
     view: {
-      setFile: (_file: unknown, prepared: PreparedDiffSyntaxInput = []) =>
-        void shown.push(prepared),
+      setFile: (_file: unknown, borrow?: BorrowPreparedDiffSyntax) =>
+        void shown.push(borrow?.(new AbortController().signal) ?? []),
     },
   }
 }

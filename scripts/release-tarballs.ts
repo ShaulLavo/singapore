@@ -5,6 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import {
+  duplicateInstalledTreeSitter,
   prepareBrowserConsumer,
   readGrammarCoverage,
   releaseConsumerTools,
@@ -14,17 +15,16 @@ import type { GrammarCoverageManifest } from './release-consumer/coverage-manife
 export const PUBLICATION_ORDER = [
   'packages/textbuffer',
   'packages/core',
-  'packages/lsp',
   'packages/panes',
   'packages/collab',
   'packages/editor',
   'packages/plugin-ui',
+  'packages/lsp',
   'packages/collaboration',
   'packages/diff',
   'packages/file-animation',
   'packages/find',
   'packages/gutters',
-  'packages/lsp-plugin',
   'packages/markdown',
   'packages/minimap',
   'packages/paged',
@@ -425,6 +425,7 @@ async function testCleanConsumer(
     await writeFile(path.join(consumer, 'bun-worker-smoke.mjs'), bunWorkerSmokeScript())
     await prepareBrowserConsumer(consumer, grammarCoverage)
     await run(['bun', 'install', '--no-progress'], consumer, signal)
+    await duplicateInstalledTreeSitter(consumer)
     await run(['node', 'notices.mjs'], consumer, signal)
     await run(['bun', 'smoke.mjs'], consumer, signal)
     await run(['node', 'node-grammar-smoke.mjs'], consumer, signal)

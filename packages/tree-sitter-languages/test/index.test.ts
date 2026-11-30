@@ -169,7 +169,7 @@ describe('Tree-sitter language contributions', () => {
           else expect(entry).toBeNull()
         }
       } finally {
-        for (const handle of Array.isArray(handles) ? handles : []) handle.dispose()
+        if (handles && 'dispose' in handles) handles.dispose()
       }
     },
   )

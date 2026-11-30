@@ -82,7 +82,7 @@ library: for the default ES2023 target, 67 of the 108 files (2.9 MB) in 10 round
 reference depth. `createTypeScriptLspPlugin()` therefore works offline with no
 options, as the simple API requires. `libraryFiles: 'cdn'` opts into TypeScript's playground copy;
 a loader function answers the worker's `editor/typescript/libraryFiles` request for a host that
-supplies its own. The generic `serverRequestHandlers` option on `lsp-plugin` carries that request,
+supplies its own. The generic `serverRequestHandlers` option on `lsp/editor` carries that request,
 through the connection pool too: the first borrower with a handler answers.
 
 ## A crash is an exit
@@ -100,7 +100,7 @@ notification to its socket.
   `test/methods.test.ts` (shapes and positions in multi-line files), the session's protocol in
   `test/worker.test.ts` (push to a non-pulling client, incremental upsert and delete, tsconfig
   rebuild, host-supplied libraries), `test/libraries.test.ts`.
-- `bun run test` in `packages/lsp-plugin`: server-request handlers through the pool, and a close
+- `bun run test` in `packages/lsp`: server-request handlers through the pool, and a close
   after `$/serverExited` reported as that exit.
 - `bunx playwright test` in `examples/app`: `fixes, formats, renames across files and outlines with
 no language server`, with the CDN routed to fail.

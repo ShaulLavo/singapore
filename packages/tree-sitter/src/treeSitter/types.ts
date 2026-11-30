@@ -1,7 +1,7 @@
 import type {
   TextEdit,
   EditorTheme,
-  VscodeThemeRegistration,
+  VscodeTheme,
   EditorToken,
   PackedEditorTokens,
   EditorSyntaxAnalysis,
@@ -392,7 +392,7 @@ export type TreeSitterHighlightOpenRequest = {
   readonly languageId: TreeSitterLanguageId
   readonly packLanguageId?: string
   readonly themeRevision: string
-  readonly themeRegistration: VscodeThemeRegistration
+  readonly themeRegistration: VscodeTheme
   readonly maxLineLength: number
   readonly source: DocumentWorkerReadReference
 }
@@ -404,7 +404,7 @@ export type TreeSitterHighlightEditRequest = {
   readonly languageId: TreeSitterLanguageId
   readonly packLanguageId?: string
   readonly themeRevision: string
-  readonly themeRegistration: VscodeThemeRegistration
+  readonly themeRegistration: VscodeTheme
   readonly maxLineLength: number
   readonly source: DocumentWorkerReadReference
   readonly previousPoint: DocumentWorkerPoint
@@ -416,14 +416,14 @@ export type TreeSitterHighlightRecolorRequest = {
   readonly type: 'highlightRecolor'
   readonly runtimeSessionId: string
   readonly themeRevision: string
-  readonly themeRegistration: VscodeThemeRegistration
+  readonly themeRegistration: VscodeTheme
   readonly maxLineLength?: number
 }
 
 export type TreeSitterHighlightThemeRequest = {
   readonly type: 'highlightTheme'
   readonly themeRevision: string
-  readonly themeRegistration: VscodeThemeRegistration
+  readonly themeRegistration: VscodeTheme
 }
 
 export type TreeSitterHighlightResult = {

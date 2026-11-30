@@ -7,7 +7,7 @@ import { createTypeScriptLspPlugin } from '@singapore-editor/typescript-lsp'
 import { MAIN_TS, MATH_TS } from './sample'
 
 export function mountPlayground(element: HTMLElement): Editor {
-  const typescript = createTypeScriptLspPlugin()
+  const typescript = createTypeScriptLspPlugin({ uri: 'file:///src/main.ts' })
   typescript.setWorkspaceFiles([{ path: '/src/math.ts', text: MATH_TS }])
   const editor = new Editor(element, {
     theme: { type: 'dark', backgroundColor: '#23211d', foregroundColor: '#d6d1c6' },
@@ -18,6 +18,6 @@ export function mountPlayground(element: HTMLElement): Editor {
       typescript,
     ],
   })
-  editor.openDocument({ documentId: '/src/main.ts', text: MAIN_TS, languageId: 'typescript' })
+  editor.setText(MAIN_TS, { languageId: 'typescript' })
   return editor
 }

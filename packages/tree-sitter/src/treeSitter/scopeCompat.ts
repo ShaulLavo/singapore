@@ -44,9 +44,9 @@ import {
 } from 'web-tree-sitter'
 import {
   type TextEdit,
-  editorThemeFromVscodeTheme,
+  importVscodeTheme,
   type EditorTheme,
-  type VscodeThemeRegistration,
+  type VscodeTheme,
   type EditorTokenStyle,
   type PackedEditorTokens,
 } from '@singapore-editor/core'
@@ -158,7 +158,7 @@ type ScopeDocumentState = {
   readonly missingLanguages: readonly TreeSitterLanguageId[]
   sourcePointKey: string
   themeRevision: string
-  themeRegistration: VscodeThemeRegistration
+  themeRegistration: VscodeTheme
   text: string
   maskedLines: readonly MaskedLine[]
   hadSpecialChars: boolean
@@ -201,7 +201,7 @@ export type ScopeOpenInput = {
   readonly sourcePointKey: string
   readonly text: string
   readonly themeRevision: string
-  readonly themeRegistration: VscodeThemeRegistration
+  readonly themeRegistration: VscodeTheme
   readonly maxLineLength: number
   readonly ensureRuntime: (languageId: TreeSitterLanguageId) => Promise<ScopeThemeRuntime | null>
   readonly collectMultiLayer: <T>(
@@ -220,7 +220,7 @@ export type ScopeEditInput = ScopeOpenInput & {
 export type ScopeRecolorInput = {
   readonly runtimeSessionId: string
   readonly themeRevision: string
-  readonly themeRegistration: VscodeThemeRegistration
+  readonly themeRegistration: VscodeTheme
   readonly maxLineLength?: number
 }
 
@@ -356,13 +356,13 @@ const getCompiledPack = (
   }
 }
 
-const themeCacheKey = (themeRevision: string, themeRegistration: VscodeThemeRegistration): string =>
+const themeCacheKey = (themeRevision: string, themeRegistration: VscodeTheme): string =>
   `${themeRevision}\0${JSON.stringify(themeRegistration)}`
 
 const getCompiledTheme = (
   compat: ScopeCompat,
   themeRevision: string,
-  themeRegistration: VscodeThemeRegistration,
+  themeRegistration: VscodeTheme,
 ): ScopeTheme => {
   const key = themeCacheKey(themeRevision, themeRegistration)
   const existing = compiledThemes.get(key)
@@ -385,11 +385,11 @@ const getCompiledTheme = (
 
 export const loadScopeTheme = async (
   themeRevision: string,
-  themeRegistration: VscodeThemeRegistration,
+  themeRegistration: VscodeTheme,
 ): Promise<EditorTheme> => {
   const compat = await ensureScopeCompat()
   getCompiledTheme(compat, themeRevision, themeRegistration)
-  return editorThemeFromVscodeTheme(themeRegistration)
+  return importVscodeTheme(themeRegistration)
 }
 
 export const openScopeDocument = async (
@@ -397,7 +397,7 @@ export const openScopeDocument = async (
 ): Promise<TreeSitterHighlightResult> => {
   disposeScopeDocument(input.runtimeSessionId)
   const compat = await ensureScopeCompat()
-  const editorTheme = editorThemeFromVscodeTheme(input.themeRegistration)
+  const editorTheme = importVscodeTheme(input.themeRegistration)
   const sanitized = sanitizeSourceText(input.text, input.maxLineLength)
   const state = await buildScopeDocumentState(compat, input, sanitized)
   // Re-clear in case an overlapping open installed a state while awaiting grammar/captures.
@@ -463,7 +463,7 @@ export const editScopeDocument = async (
   return {
     grammarId: existing.packId ?? existing.languageId,
     tokensPacked,
-    theme: editorThemeFromVscodeTheme(input.themeRegistration),
+    theme: importVscodeTheme(input.themeRegistration),
     untokenizedLines: 0,
   }
 }
@@ -490,7 +490,7 @@ export const recolorScopeDocument = async (
   return {
     grammarId: current.packId ?? current.languageId,
     tokensPacked,
-    theme: editorThemeFromVscodeTheme(input.themeRegistration),
+    theme: importVscodeTheme(input.themeRegistration),
     untokenizedLines: current.maskedLines.length,
   }
 }

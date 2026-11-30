@@ -27,19 +27,18 @@ pushes to `main`, and manual dispatch.
   and VCS/cache directories are excluded from health source scans.
 - Package-level cycles between workspace packages.
 - Source-level import cycles in `packages/editor/src`, editor virtualization, `packages/lsp/src`,
-  `packages/lsp-plugin/src`, and `packages/typescript-lsp/src`.
+  and `packages/typescript-lsp/src`.
 - Missing package scripts for the root Turborepo contract: `build`, `test`, `typecheck`, `lint`,
   `format`, and `format:check`.
-- Duplicate LSP module candidates between `@singapore-editor/lsp-plugin` and `@singapore-editor/typescript-lsp`.
+- Duplicate LSP module candidates between `@singapore-editor/lsp` and `@singapore-editor/typescript-lsp`.
 - The current `@singapore-editor/core` public export inventory.
 - Production timer usage that must stay justified until scheduling work replaces it.
 
 ## Current Known Issues
 
 - Package cycles: none reported in the baseline.
-- Source cycles: seven components across the overlapping scan scopes remain in `@singapore-editor/core`
-  and `@singapore-editor/lsp-plugin`. The scan includes type imports.
-- Duplicate modules: the LSP plugin and TypeScript-LSP packages share four same-name modules.
+- Source cycles are listed by scope. The scan includes type imports.
+- Duplicate modules: the browser LSP integration and TypeScript LSP share three same-name modules.
 - Package scripts: every workspace package provides all six expected scripts.
 - Public API: 15 explicit entry points are inventoried, including the opt-in debug and keymap APIs.
 - Timers: 42 timer, frame, idle, or microtask usages are inventoried, including browser benchmark

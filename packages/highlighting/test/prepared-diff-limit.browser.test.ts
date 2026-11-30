@@ -56,8 +56,8 @@ test('prepared diff sessions use the configured cap and recolor under the next r
     expect(service.inspect().treeSitter?.untokenizedLines).toBe(2)
     shown = service.showDiff(
       {
-        setFile: (_file, prepared = []) => {
-          void Promise.resolve(prepared).then((next) => {
+        setFile: (_file, borrow) => {
+          void Promise.resolve(borrow?.(new AbortController().signal) ?? []).then((next) => {
             sources = next
           })
         },

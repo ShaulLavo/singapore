@@ -30,6 +30,9 @@ Rules the code already implies:
   with that phase; one made later, from a promise or timer, belongs to the plugin's current lifetime
   (released on deactivation while active, on removal while installed) and one made after the plugin
   is gone is undone at once ([plugins.ts ownRegistration](../../packages/editor/src/plugins.ts)).
+- Plugins in one view can call `acquireViewResource` with the same factory to share an instance.
+  The factory's context owns its registrations until the last lease is released. The plugin host
+  releases a plugin's leases on deactivation or removal.
 - Whatever a contribution registers through its context, at creation or later, including
   `onDidType` and keymap context keys, is released when the contribution goes, whether or not its
   own `dispose` remembers it ([Editor.ts createContributionSafely](../../packages/editor/src/editor/Editor.ts)).
@@ -48,8 +51,8 @@ exported), **host** (the host's API, not a plugin hook), **gap** (not available)
 
 | Hook                                                    | Scope, phase, rights                                                                 | Order, cancel, dispose                                       | Consumer            | Status    |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------- | --------- |
-| `EditorEditContributionContext.applyEdits`              | Per editor. Any time. One batch against the current snapshot, one undo entry.        | Rejected when not editable. One optional result selection.   | find, lsp-plugin    | supported |
-| `startSnippetSession`                                   | Per editor, edit context.                                                            | Ends on the snippet's own exit rules.                        | lsp-plugin          | supported |
+| `EditorEditContributionContext.applyEdits`              | Per editor. Any time. One batch against the current snapshot, one undo entry.        | Rejected when not editable. One optional result selection.   | find, lsp/editor    | supported |
+| `startSnippetSession`                                   | Per editor, edit context.                                                            | Ends on the snippet's own exit rules.                        | lsp/editor          | supported |
 | `materializeFullText`, `getTextSnapshot`                | Per editor, edit and decoration contexts. `TextReadSnapshot` reads rows and windows. | Full text is O(n) and gated by `check:full-text`.            | diff                | supported |
 | `getDocumentSyncPoint`, `changesSinceDocumentSyncPoint` | Per editor. Recovers every edit since a point.                                       | Returns null across a gap or segment change.                 | diff, lsp           | supported |
 | `Editor.edit`, `setText`, `syncText`                    | Host.                                                                                | `setText(text, { tokens })` paints atomically.               | Platform            | host      |
@@ -59,7 +62,7 @@ exported), **host** (the host's API, not a plugin hook), **gap** (not available)
 
 | Hook                                               | Scope, phase, rights                                   | Order, cancel, dispose                             | Consumer                          | Status    |
 | -------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------- | --------------------------------- | --------- |
-| `getSelections`                                    | Edit contribution context. Resolved offsets.           | Current at call time.                              | find, lsp-plugin, merge conflicts | supported |
+| `getSelections`                                    | Edit contribution context. Resolved offsets.           | Current at call time.                              | find, lsp/editor, merge conflicts | supported |
 | `setSelection`, `setSelections`                    | View context. Reveal options.                          | Runs in an editor operation.                       | find, lsp, diff                   | supported |
 | `snapshot.selections` with update kind `selection` | View contributions.                                    | Every view contribution is visited for every kind. | bracket match, occurrences        | supported |
 | `EditorSelectionRangeProvider`                     | Per editor. Asked on every expand; union of providers. | No invalidation event: read fresh.                 | tree-sitter                       | supported |
@@ -92,7 +95,7 @@ exported), **host** (the host's API, not a plugin hook), **gap** (not available)
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------ | --------- |
 | `registerSyntaxProvider`                                               | Per editor. Creates a session per document.                       | First provider returning a session wins; change reloads the session. | tree-sitter                    | supported |
 | `registerHighlighter`                                                  | Per editor. Session per document; `initialHighlightStatus`.       | First provider returning a session wins.                             | shiki                          | supported |
-| `createEditorLanguageFeatureToken`, `registerProvider`, `getProviders` | Library-defined, many providers.                                  | Language match, then priority, then registration order.              | lsp-plugin, hover              | supported |
+| `createEditorLanguageFeatureToken`, `registerProvider`, `getProviders` | Library-defined, many providers.                                  | Language match, then priority, then registration order.              | lsp/editor, hover              | supported |
 | `createEditorCapabilityToken`, `registerFeature`, `getFeature`         | Library-defined, one owner per editor.                            | A second owner throws. No change subscription.                       | find, minimap, merge conflicts | supported |
 | Provider-change subscription                                           | `EditorLanguageFeatureRegistry.subscribe` exists but is internal. | Used by ambient plugins.                                             | hover demand                   | internal  |
 
