@@ -312,7 +312,7 @@ export class FixedRowVirtualizer {
     this.#itemCache.clear()
   }
 
-  public setScrollMetrics(metrics: FixedRowScrollMetrics): void {
+  public setScrollMetrics(metrics: ObservedScrollMetrics): void {
     this.#clearPendingResizeSync()
     this.#applyScrollMetrics(metrics)
   }
@@ -1401,8 +1401,11 @@ function logicalScrollTopForNative(
   return (native / geometry.maxNativeScrollTop) * geometry.maxScrollTop
 }
 
-function readNativeScrollportHeight(element: HTMLElement): NativeScrollportHeight {
-  return { clientHeight: element.clientHeight, usedHeight: usedNativeScrollportHeight(element) }
+export function readNativeScrollportHeight(
+  element: HTMLElement,
+  clientHeight = element.clientHeight,
+): NativeScrollportHeight {
+  return { clientHeight, usedHeight: usedNativeScrollportHeight(element) }
 }
 
 function usedNativeScrollportHeight(element: HTMLElement): string | undefined {
