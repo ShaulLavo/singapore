@@ -150,11 +150,8 @@ import {
 import { EditorDocumentController } from './documentController'
 import { EditorLifecycleLogger, editorLogError, foldLogContext } from './lifecycleLogger'
 import { removeArrayItem, type SessionChangeOptions } from './editorUtils'
-import {
-  disposableOnce,
-  EditorContributionLifetime,
-  EditorContributionProviders,
-} from './contributionLifetime'
+import { disposableOnce } from '../runtime/disposables'
+import { EditorContributionLifetime, EditorContributionProviders } from './contributionLifetime'
 import { EDITOR_FIND_FEATURE, type EditorFindFeature } from './findFeature'
 import {
   createSnippetTokensFeature,
