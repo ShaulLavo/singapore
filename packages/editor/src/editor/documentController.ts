@@ -2,6 +2,7 @@ import { createEditorDocumentSession } from '@singapore-editor/core/internals'
 import {
   type DocumentSession,
   type EditorBufferSession,
+  type EditorDisposable,
   createStringTextSnapshot,
   type DocumentTextSnapshot,
   type TextSnapshot,
@@ -14,6 +15,7 @@ import {
   type ResetOwnedDocumentOptions,
 } from './editorDocument'
 import type { EditorPreparedTagValue } from './preparedDocument'
+import { disposableOnce } from '../runtime/disposables'
 import type {
   EditorDocumentConfiguration,
   EditorDocumentMode,
@@ -46,7 +48,8 @@ export class EditorDocumentController {
   #currentSessionOptions: Pick<EditorSessionOptions, 'onChange'> = {}
   #currentDocumentId: string | null = null
   #currentDocumentMode: EditorDocumentMode
-  #currentEditability: EditorEditability
+  #requestedEditability: EditorEditability
+  #readOnlyClaims = 0
   #currentLanguageId: EditorSyntaxLanguageId | null = null
   #currentFilename: string | undefined
   #currentDocumentVersion = 0
@@ -59,7 +62,7 @@ export class EditorDocumentController {
     }
     this.highlightPrefix = options.highlightPrefix
     this.#currentDocumentMode = normalizeEditorDocumentMode(options.defaultDocumentMode)
-    this.#currentEditability = normalizeEditorEditability(options.defaultEditability)
+    this.#requestedEditability = normalizeEditorEditability(options.defaultEditability)
   }
 
   get textSnapshot(): TextSnapshot {
@@ -95,7 +98,7 @@ export class EditorDocumentController {
   }
 
   get editability(): EditorEditability {
-    return this.#currentEditability
+    return this.#readOnlyClaims > 0 ? 'readonly' : this.#requestedEditability
   }
 
   get filename(): string | undefined {
@@ -122,11 +125,16 @@ export class EditorDocumentController {
   }
 
   setEditability(editability: EditorEditability): boolean {
-    const next = normalizeEditorEditability(editability)
-    if (this.#currentEditability === next) return false
+    const previous = this.editability
+    this.#requestedEditability = normalizeEditorEditability(editability)
+    return previous !== this.editability
+  }
 
-    this.#currentEditability = next
-    return true
+  holdReadOnly(): EditorDisposable {
+    this.#readOnlyClaims += 1
+    return disposableOnce(() => {
+      this.#readOnlyClaims -= 1
+    })
   }
 
   configure(configuration: EditorDocumentConfiguration): 'syntax' | 'metadata' | undefined {
@@ -180,7 +188,7 @@ export class EditorDocumentController {
   }
 
   canEditDocument(): boolean {
-    return this.#currentEditability === 'editable' && this.#currentDocumentMode === 'session'
+    return this.editability === 'editable' && this.#currentDocumentMode === 'session'
   }
 
   attachSession(

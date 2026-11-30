@@ -825,6 +825,8 @@ export type EditorCursorStyle = 'line' | 'block' | 'underline'
 export type EditorInternalViewContributionContext = EditorViewContributionContext & {
   /** The owning editor, typed where it is used; unstable. */
   readonly unstableEditor: unknown
+  requireReadOnly(): EditorDisposable
+  suspendWordWrap(): EditorDisposable
   getSelections(): readonly EditorResolvedSelection[]
   /** False when the editor refused the edits: read-only, provisional, or no document. */
   applyEdits(

@@ -169,6 +169,10 @@ export type EditorViewScope = {
     batches: readonly (readonly TextEdit[])[],
     options: DocumentSessionReconcileOptions,
   ): void
+  /** Requires read-only editing for the lifetime of this scope. */
+  requireReadOnly(): void
+  /** Temporarily disables soft wrapping while preserving the host's preference. */
+  suspendWordWrap(): EditorDisposable
   /** Experimental: while `accepts` answers false, text input (typing, IME, paste, drop) is refused. */
   textGate(accepts: () => boolean): void
   /** How this view draws its caret, until the scope goes. */
@@ -428,6 +432,8 @@ function createScopeContribution(
     authorEdits: (author) => ownRegistration(context.authorEdits(author)),
     onDidTransaction: (listener) => owned.add(context.onDidTransaction(listener)),
     reconcile: (base, batches, options) => context.reconcile(base, batches, options),
+    requireReadOnly: () => void owned.add(context.requireReadOnly()),
+    suspendWordWrap: () => ownRegistration(context.suspendWordWrap()),
     textGate: (accepts) => void owned.add(context.registerTextGate(accepts)),
     cursorStyle: (style) => {
       context.setCursorStyle(style)

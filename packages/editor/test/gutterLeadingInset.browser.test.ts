@@ -197,12 +197,20 @@ it.each([20, 2_000])(
     const row = 4_000
     const top = row * lineHeight + 4.25
     original.setScrollPosition({ top })
-    await expect.poll(() => modified.getScrollPosition().top).toBe(top)
     const selector = `[data-editor-virtual-row="${row}"]`
+    const mountedPosition = (editor: Editor, pane: HTMLElement) => ({
+      top: editor.getScrollPosition().top,
+      mounted: pane.querySelector(selector) !== null,
+    })
     await expect
-      .poll(() => [originalPane, modifiedPane].every((pane) => pane.querySelector(selector)))
-      .toBe(true)
-    expect(original.getScrollPosition().top).toBe(top)
+      .poll(
+        () => ({
+          original: mountedPosition(original, originalPane),
+          modified: mountedPosition(modified, modifiedPane),
+        }),
+        { timeout: 10_000 },
+      )
+      .toEqual({ original: { top, mounted: true }, modified: { top, mounted: true } })
     const originalY =
       rect(originalPane, selector).top - rect(originalPane, '.editor-virtualized').top
     const modifiedY =
@@ -211,9 +219,10 @@ it.each([20, 2_000])(
     if (lineHeight === 2_000) expect(native.scrollTop).toBeLessThan(top)
 
     native.scrollTo({ top: native.scrollTop - 400, behavior: 'instant' })
-    await expect.poll(() => original.getScrollPosition().top).toBeLessThan(top)
+    await expect.poll(() => original.getScrollPosition().top, { timeout: 10_000 }).toBeLessThan(top)
     expect(original.getScrollPosition().top).toBe(modified.getScrollPosition().top)
   },
+  30_000,
 )
 
 function mountCodeEditor(

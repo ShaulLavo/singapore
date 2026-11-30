@@ -6,6 +6,7 @@ import {
 } from '@singapore-editor/core/internals'
 import { normalizeGutterLeadingInset } from '../virtualization/virtualizedTextViewHelpers'
 import {
+  type EditorDisposable,
   type EditorTheme,
   editorThemesEqual,
   mergeEditorThemes,
@@ -24,6 +25,7 @@ import type {
   HiddenCharactersMode,
 } from '../virtualization/virtualizedTextView'
 import type { BrowserTextMetrics } from '../virtualization/browserMetrics'
+import { disposableOnce, notifyRegistrationAdded } from '../runtime/disposables'
 
 type ViewOptions = Pick<EditorOptions, 'wordWrap' | 'detectIndentation' | 'tabMovesFocus' | 'theme'>
 
@@ -79,6 +81,9 @@ export class EditorViewConfiguration {
 
   private wordWrapOwner: 'host' | 'external-view' = 'host'
 
+  private wrapSuspensions = 0
+  private suspendedWrapPreference: boolean | undefined
+
   private configuredTheme: EditorTheme | null = null
 
   /** The width a host named, which no document may contradict. */
@@ -93,16 +98,43 @@ export class EditorViewConfiguration {
 
   /** Turns soft wrap on or off. Returns the state actually in effect afterwards. */
   setWordWrap(enabled: boolean): boolean {
-    this.view.setWrapEnabled(enabled)
-    const actual = this.isWordWrapEnabled()
+    const preference = this.applyWrapPreference(enabled)
     const logicalView = editorBufferSession(this.document.session)?.view
-    logicalView?.setWordWrap(actual)
-    if (this.wordWrapOwner === 'host') this.pendingWordWrapOverride = actual
-    return actual
+    logicalView?.setWordWrap(preference)
+    if (this.wordWrapOwner === 'host') this.pendingWordWrapOverride = preference
+    return this.isWordWrapEnabled()
   }
 
   isWordWrapEnabled(): boolean {
     return this.view.isWrapEnabled()
+  }
+
+  suspendWordWrap(): EditorDisposable {
+    this.wrapSuspensions += 1
+    const release = disposableOnce(() => {
+      this.wrapSuspensions -= 1
+      if (this.wrapSuspensions !== 0) return
+      const preference = this.suspendedWrapPreference
+      this.suspendedWrapPreference = undefined
+      if (this.isDisposed() || preference === undefined || preference === this.isWordWrapEnabled())
+        return
+      this.view.setWrapEnabled(preference)
+    })
+    if (this.wrapSuspensions === 1) {
+      this.suspendedWrapPreference = this.isWordWrapEnabled()
+      if (this.suspendedWrapPreference)
+        notifyRegistrationAdded(release, () => this.view.setWrapEnabled(false))
+    }
+    return release
+  }
+
+  private applyWrapPreference(enabled: boolean): boolean {
+    if (this.wrapSuspensions > 0) {
+      this.suspendedWrapPreference = enabled
+      return enabled
+    }
+    this.view.setWrapEnabled(enabled)
+    return this.isWordWrapEnabled()
   }
 
   restoreViewWordWrap(): void {
@@ -112,9 +144,11 @@ export class EditorViewConfiguration {
       return
     }
     const enabled =
-      this.pendingWordWrapOverride ?? logicalView.getWordWrap() ?? this.isWordWrapEnabled()
-    this.view.setWrapEnabled(enabled)
-    logicalView.setWordWrap(this.isWordWrapEnabled())
+      this.pendingWordWrapOverride ??
+      logicalView.getWordWrap() ??
+      this.suspendedWrapPreference ??
+      this.isWordWrapEnabled()
+    logicalView.setWordWrap(this.applyWrapPreference(enabled))
     this.pendingWordWrapOverride = undefined
     this.wordWrapOwner = 'external-view'
   }
