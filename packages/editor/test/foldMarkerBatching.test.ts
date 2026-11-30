@@ -81,7 +81,7 @@ describe('visible fold marker batches', () => {
     })
     await vi.runAllTimersAsync()
     const original = snapshots.at(-1)!
-    const index = editor['fallbackFolds'].index!
+    const index = editor['folds']['fallbackFolds'].index!
     const source = editor['view']['view'].foldMarkerSource!
     const headers = vi.spyOn(index, 'headers')
     const readRows = vi.spyOn(source, 'readRows')

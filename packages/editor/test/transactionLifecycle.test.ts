@@ -44,6 +44,10 @@ function mount(text = 'abc', options: ConstructorParameters<typeof Editor>[1] = 
   editors.push(editor)
   return { editor, scope, events, recording }
 }
+function transactionState(editor: Editor, key: 'pendingTransactions' | 'transactionAttachment') {
+  return Reflect.get(Reflect.get(editor, 'transactions'), key)
+}
+
 const transitions = (events: readonly EditorTextTransaction[]) =>
   events.map((e) => [
     materializePieceTableFullText(e.snapshotBefore),
@@ -99,7 +103,7 @@ test('a pre-view buffer observer swaps sessions without stranding the captured c
   editor.attachSession(first)
   first.applyEdits([{ from: 1, to: 1, text: 'x' }])
   expect(editor.materializeFullText()).toBe('next')
-  const pending = Reflect.get(editor, 'pendingTransactions') as {
+  const pending = transactionState(editor, 'pendingTransactions') as {
     ready: boolean
     event: EditorTextTransaction
   }[]
@@ -116,7 +120,7 @@ test('a pre-view buffer observer detaches without stranding the captured commit'
   editor = m.editor
   editor.attachSession(first)
   first.applyEdits([{ from: 1, to: 1, text: 'x' }])
-  const pending = Reflect.get(editor, 'pendingTransactions') as {
+  const pending = transactionState(editor, 'pendingTransactions') as {
     ready: boolean
     event: EditorTextTransaction
   }[]
@@ -143,8 +147,8 @@ test('shared views receive the same FIFO across a reentrant edit', () => {
     ['axbc', 'axybc'],
   ])
   expect(transitions(b.events)).toEqual(transitions(a.events))
-  expect((Reflect.get(a.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
-  expect((Reflect.get(b.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
+  expect((transactionState(a.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
+  expect((transactionState(b.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
 })
 
 test('view replacement during a shared commit preserves its earlier captured commits', () => {
@@ -170,7 +174,7 @@ test('view replacement during a shared commit preserves its earlier captured com
     ['axbc', 'axybc'],
     ['axybc', 'replacement'],
   ])
-  expect((Reflect.get(b.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
+  expect((transactionState(b.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
 })
 
 test('queue releases snapshots when the editor is disposed before view acceptance', () => {
@@ -181,7 +185,7 @@ test('queue releases snapshots when the editor is disposed before view acceptanc
   editor = m.editor
   editor.attachSession(first)
   first.applyEdits([{ from: 1, to: 1, text: 'x' }])
-  expect((Reflect.get(editor, 'pendingTransactions') as unknown[]).length).toBe(0)
+  expect((transactionState(editor, 'pendingTransactions') as unknown[]).length).toBe(0)
   subscription()
 })
 
@@ -214,7 +218,7 @@ test('a fully subscribed view drains its pending snapshots after many commits', 
   for (let i = 0; i < 1000; i++)
     m.scope.applyEdits([{ from: 0, to: 0, text: 'x' }], undefined, { history: 'skip' })
   expect(m.events).toHaveLength(1000)
-  expect((Reflect.get(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
+  expect((transactionState(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
 })
 
 test('successive pre-acceptance document swaps have bounded queued snapshot retention', () => {
@@ -227,7 +231,7 @@ test('successive pre-acceptance document swaps have bounded queued snapshot rete
     off()
   }
   expect(m.events).toHaveLength(100)
-  expect((Reflect.get(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
+  expect((transactionState(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
 })
 
 test('another view onChange can attach a document without stranding this view transaction', () => {
@@ -258,7 +262,7 @@ type AttachmentQueue = {
 }
 
 function attachmentQueue(editor: Editor): AttachmentQueue {
-  return Reflect.get(editor, 'transactionAttachment') as AttachmentQueue
+  return transactionState(editor, 'transactionAttachment') as AttachmentQueue
 }
 
 function expectReleased(attachment: AttachmentQueue) {
@@ -279,7 +283,7 @@ test.each(['clear', 'open'] as const)('a pre-view %s drains the outgoing attachm
   expect(transitions(m.events)).toEqual([['abc', 'axbc']])
   expect(m.editor.materializeFullText()).toBe(action === 'clear' ? '' : 'next')
   expectReleased(outgoing)
-  expect((Reflect.get(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
+  expect((transactionState(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
   off()
 })
 
@@ -292,8 +296,8 @@ test('removing the final listener drops pending snapshots before a new subscript
   session.applyEdits([{ from: 1, to: 1, text: 'x' }])
   expect(m.events).toHaveLength(0)
   expectReleased(outgoing)
-  expect(Reflect.get(m.editor, 'transactionAttachment')).toBeNull()
-  expect((Reflect.get(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
+  expect(transactionState(m.editor, 'transactionAttachment')).toBeNull()
+  expect((transactionState(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
   off()
   const next: EditorTextTransaction[] = []
   m.scope.onDidTransaction((event) => next.push(event))
@@ -331,16 +335,16 @@ test('disposal during delivery drops queued edits and stops remaining listeners'
   expect(transitions(m.events)).toEqual([['abc', 'axbc']])
   expect(late).toHaveLength(0)
   expectReleased(outgoing)
-  expect(Reflect.get(m.editor, 'transactionAttachment')).toBeNull()
-  expect((Reflect.get(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
+  expect(transactionState(m.editor, 'transactionAttachment')).toBeNull()
+  expect((transactionState(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
 })
 
 test('a disposed editor accepts no new transaction subscription', () => {
   const m = mount()
   m.editor.dispose()
   const late = m.editor.onDidTransaction(() => {})
-  expect(Reflect.get(m.editor, 'transactionListeners').size).toBe(0)
-  expect(Reflect.get(m.editor, 'transactionAttachment')).toBeNull()
+  expect(Reflect.get(Reflect.get(m.editor, 'transactions'), 'transactionListeners').size).toBe(0)
+  expect(transactionState(m.editor, 'transactionAttachment')).toBeNull()
   late.dispose()
 })
 
@@ -381,6 +385,6 @@ test('a surviving listener can edit the new attachment while the old commit drai
   expect(m.editor.materializeFullText()).toBe('next!')
   expectReleased(outgoing)
   expectReleased(attachmentQueue(m.editor))
-  expect((Reflect.get(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
+  expect((transactionState(m.editor, 'pendingTransactions') as unknown[]).length).toBe(0)
   off()
 })

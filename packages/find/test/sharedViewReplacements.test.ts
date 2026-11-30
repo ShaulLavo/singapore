@@ -9,6 +9,7 @@ import { Editor, type EditorOptions, setHighlightRegistry } from '@singapore-edi
 import { createEditorFindPlugin } from '../src/plugin'
 
 const editors: Editor[] = []
+const containers = new WeakMap<Editor, HTMLElement>()
 class TestHighlight extends Set<Range> {}
 const highlights = new Map<string, TestHighlight>()
 
@@ -38,15 +39,15 @@ function mount(options: EditorOptions = {}): Editor {
   const editor = new Editor(container, options)
   editor['view'].setScrollMetrics(0, 240, 640)
   editors.push(editor)
+  containers.set(editor, container)
   return editor
 }
 
 function setInput(editor: Editor, label: string, value: string): void {
-  const container: unknown = Reflect.get(editor, 'container')
-  expect(container).toBeInstanceOf(HTMLElement)
-  if (!(container instanceof HTMLElement)) return
-  const input = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)
-  expect(input).not.toBeNull()
+  const input = containers
+    .get(editor)
+    ?.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)
+  expect(input).toBeInstanceOf(HTMLInputElement)
   if (!input) return
   input.value = value
   input.dispatchEvent(new Event('input', { bubbles: true }))

@@ -308,7 +308,7 @@ it('replaces provisional syntax in a mounted editor without another edit or scro
         timeout: 20_000,
       })
       .toBe('full')
-    await expect.poll(() => editor['syntaxFoldProjection']().length).toBeGreaterThan(0)
+    await expect.poll(() => editor['folds'].syntaxFoldProjection().length).toBeGreaterThan(0)
     expect(editor['syntax'].tokens.length).toBeGreaterThan(0)
   } finally {
     editor.dispose()
