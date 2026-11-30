@@ -217,11 +217,13 @@ test('applies the accepted mode change before rethrowing a publication error', (
   const { diff, host } = mount({ source }, modified)
   const failure = new Error('Host rejected publication')
   let accepted = false
+  const states: string[] = []
 
   expect(() =>
     diff.configure({
       source,
       mode: 'split',
+      splitLayout: { onPaneStateChange: (state) => states.push(state ? 'mounted' : 'closed') },
       onProjectionChange(projection) {
         if (projection.mode !== 'split') return
         accepted = diff.configure({ source, mode: 'unified' })
@@ -229,11 +231,91 @@ test('applies the accepted mode change before rethrowing a publication error', (
       },
     }),
   ).toThrow(failure)
+  expect(states).toEqual(['mounted', 'closed'])
   expect(accepted).toBe(true)
   expect(diff.getProjection()?.mode).toBe('unified')
   expect(diff.originalEditor).toBeNull()
   expect(host.querySelector('[data-diff-pane]')).toBeNull()
 })
+
+test('keeps live diff mounted when an edit notification throws', () => {
+  const source = { kind: 'live', original: 'base' } as const
+  const { editor, diff } = mount({ source }, 'first')
+  let accepted = false
+  expect(
+    diff.configure({
+      source,
+      mode: 'split',
+      onProjectionChange(projection) {
+        if (projection.modified.text !== 'second') return
+        accepted = diff.configure({ source, mode: 'unified' })
+        throw new Error('Host notification failed')
+      },
+    }),
+  ).toBe(true)
+
+  editor.edit({ from: 0, to: 5, text: 'second' })
+  expect(accepted).toBe(true)
+  expect(diff.getProjection()?.mode).toBe('unified')
+  expect(diff.getPaneProjection('modified')?.text).toBe('second')
+  editor.edit({ from: 0, to: 6, text: 'third' })
+  expect(diff.getPaneProjection('modified')?.text).toBe('third')
+})
+
+test('publishes only committed rows when split teardown changes tokens', () => {
+  const source = { kind: 'live', original: 'base' } as const
+  const { editor, diff } = mount({ source }, 'first')
+  class SplitWithTokens extends HTMLElement {
+    disconnectedCallback() {
+      editor.setTokens([{ start: 0, end: 1, style: { color: 'red' } }])
+    }
+  }
+  customElements.define('test-split-with-tokens', SplitWithTokens)
+  diff.configure({
+    source,
+    mode: 'split',
+    splitLayout: {
+      renderPanes({ original, modified }) {
+        const wrapper = document.createElement('test-split-with-tokens')
+        wrapper.append(original, modified)
+        return wrapper
+      },
+    },
+  })
+  const published: string[][] = []
+  diff.configure({
+    source: { ...source, original: 'changed base' },
+    onProjectionChange: (projection) => {
+      published.push(projection.modified.rows.map((row) => row.text))
+    },
+  })
+  expect(published).toEqual([['changed base', 'first']])
+})
+
+test.each([true, false])(
+  'retries snapshot setup after a region listener throws (queued=%s)',
+  (queued) => {
+    const regions = createDiffRegionStore()
+    const source = { kind: 'snapshot', original: 'base', modified: 'first' } as const
+    const { diff } = mount({ source, regions })
+    const options: DiffOptions = { source: { ...source, modified: 'second' }, regions }
+    const failure = new Error('Host region listener failed')
+    let accepted = false
+    const listener = regions.onDidChange(() => {
+      if (queued) accepted = diff.configure(options)
+      throw failure
+    })
+    try {
+      expect(() => diff.configure(options)).toThrow(failure)
+      expect(accepted).toBe(queued)
+      expect(diff.getPaneProjection('modified')?.text).toBe(queued ? 'base\nsecond' : 'base\nfirst')
+    } finally {
+      listener.dispose()
+    }
+    expect(diff.configure(options)).toBe(true)
+    expect(diff.getPaneProjection('modified')?.text).toBe('base\nsecond')
+  },
+)
 
 test('mounts the split request renewed during layout rollback', () => {
   const source = { kind: 'live', original } as const
@@ -279,12 +361,18 @@ test('publishes matching rows after a syntax borrower edits during a live split 
   const source = { kind: 'live', original: 'old' } as const
   const { editor, diff } = mount({ source }, 'first')
   let borrowed = false
+  const visibleAtMount: (string | undefined)[] = []
   const published: { file: string; pane: string; row: string | undefined }[] = []
 
   expect(
     diff.configure({
       source,
       mode: 'split',
+      splitLayout: {
+        onPaneStateChange(state) {
+          if (state) visibleAtMount.push(diff.getProjection()?.modified.text)
+        },
+      },
       borrowPreparedSyntax() {
         if (!borrowed) {
           borrowed = true
@@ -303,6 +391,7 @@ test('publishes matching rows after a syntax borrower edits during a live split 
   ).toBe(true)
 
   expect(borrowed).toBe(true)
+  expect(visibleAtMount).toEqual(['second'])
   expect(editor.materializeFullText()).toBe('second')
   expect(diff.getPaneProjection('modified')?.text).toBe('second')
   expect(published).toEqual([{ file: 'second', pane: 'second', row: 'second' }])
