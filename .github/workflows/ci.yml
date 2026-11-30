@@ -172,6 +172,7 @@ jobs:
           --filter=@singapore-editor/file-animation
           --filter=@singapore-editor/gutters
           --filter=@singapore-editor/lsp
+          --filter=@singapore-editor/markdown
           --filter=@singapore-editor/textbuffer
           --filter=@singapore-editor/tree-sitter-languages
           --filter=@singapore-editor/typescript-lsp
@@ -184,6 +185,7 @@ jobs:
           --filter=!@singapore-editor/file-animation
           --filter=!@singapore-editor/gutters
           --filter=!@singapore-editor/lsp
+          --filter=!@singapore-editor/markdown
           --filter=!@singapore-editor/textbuffer
           --filter=!@singapore-editor/tree-sitter-languages
           --filter=!@singapore-editor/typescript-lsp

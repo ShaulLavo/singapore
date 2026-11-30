@@ -8,10 +8,6 @@ import {
 import { Kind } from 'tree-sitter-md'
 
 export function createMarkdownAuthoringPlugin(): EditorPlugin {
-  return markdownAuthoringPlugin(() => undefined)
-}
-
-export function markdownAuthoringPlugin(requestRecords: () => void): EditorPlugin {
   return createPlugin({
     name: 'markdown.authoring',
     view(scope) {
@@ -34,7 +30,7 @@ export function markdownAuthoringPlugin(requestRecords: () => void): EditorPlugi
           return scope.editor.dispatchCommand(target, context)
         })
       }
-      installAuthoringCommands(scope, isMarkdown, requestRecords)
+      installAuthoringCommands(scope, isMarkdown)
     },
   })
 }
@@ -52,11 +48,7 @@ function insideCodeBlock(records: Uint32Array | undefined, offset: number): bool
   return false
 }
 
-function installAuthoringCommands(
-  scope: EditorViewScope,
-  isMarkdown: () => boolean,
-  requestRecords: () => void,
-): void {
+function installAuthoringCommands(scope: EditorViewScope, isMarkdown: () => boolean): void {
   type Pending = {
     command: MarkdownAuthoringCommand
     source: ReturnType<typeof scope.editor.getTextSnapshot>
@@ -140,7 +132,6 @@ function installAuthoringCommands(
       }
       if (requiresMarkdownRecords(command) && !scope.editor.getSyntaxRecords()) {
         pending = request
-        requestRecords()
         scope.view.focusEditor()
         return true
       }

@@ -50,15 +50,12 @@
   "dependencies": {
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/dom": "workspace:*",
-    "@singapore-editor/tree-sitter": "workspace:*",
     "micromark-util-decode-string": "2.0.1",
     "micromark-util-normalize-identifier": "2.0.1",
     "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#f02e277a34375f326572b4ade2602f44ac769005"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.3",
-    "@vitest/browser-playwright": "5.0.2",
     "happy-dom": "^20.14.5",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",

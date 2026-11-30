@@ -24,7 +24,7 @@ const origins = new Map<string, string>()
 const files: string[] = []
 // Solid samples compile with Solid's JSX settings.
 const solidSamples = new Set<string>()
-const SOLID_IMPORT = /from ['"](?:solid-js|@singapore-editor\/(?:singapore\/)?solid)['"]/
+const SOLID_IMPORT = /from ['"](?:solid-js|@singapore-editor\/solid)['"]/
 
 async function pages(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true })

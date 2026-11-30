@@ -101,7 +101,7 @@ export class EditorInlinePresentation {
 
   requestSyntaxCaptures(): EditorDisposable {
     // A parse from before the first request carried none, whatever it left in `syntaxCaptures`.
-    if (!this.needsCaptures()) this.syntaxCapturesVersion = null
+    if (this.syntaxCaptureDemand === 0) this.syntaxCapturesVersion = null
     this.syntaxCaptureDemand += 1
     this.syncCaptureRequirement()
     let released = false

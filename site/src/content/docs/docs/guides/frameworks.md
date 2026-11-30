@@ -1,20 +1,13 @@
 # React and Solid
 
-Use the umbrella's React or Solid component to mount an editor with its parent. Both components load editor CSS automatically. In server-rendered applications, load and mount them on the client.
-
-The components accept `defaultValue` for editor-owned text, `value` and `onChange` for host-owned text, or `document` for a live session or buffer and view. Choose one of those modes. Use the hooks below when you need the controller.
+Use the adapter for your framework so the editor mounts and disposes with its component. You need a client-side component.
 
 ## React
 
-Use React 19 and React DOM with the staged Singapore packages.
+Install the core and adapter alongside React 19 and React DOM.
 
-```tsx
-import { Editor } from '@singapore-editor/singapore/react'
-import { codeEditor } from '@singapore-editor/singapore/code'
-
-export function CodePanel() {
-  return <Editor kit={codeEditor()} defaultValue='const value = 1' style={{ height: '20rem' }} />
-}
+```sh
+npm install @singapore-editor/core @singapore-editor/react react react-dom
 ```
 
 ### Mount an editor
@@ -171,13 +164,8 @@ export function EditorWithFind() {
 
 Install the Solid adapter alongside Solid.
 
-```tsx
-import { Editor } from '@singapore-editor/singapore/solid'
-import { codeEditor } from '@singapore-editor/singapore/code'
-
-export function CodePanel() {
-  return <Editor kit={codeEditor()} defaultValue='const value = 1' style={{ height: '20rem' }} />
-}
+```sh
+npm install @singapore-editor/core @singapore-editor/solid solid-js
 ```
 
 `createEditor` returns a controller with a `ref` and state accessors. Call it inside a component or Solid root so its owner controls cleanup. Options accept a value or an accessor, and changing a signal updates the mounted editor.

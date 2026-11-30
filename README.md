@@ -1,22 +1,41 @@
 # Singapore
 
-Singapore is a browser editor with persistent text buffers and kits for code, Markdown, composers, and diffs.
+Singapore is a modular code editor for the browser. Every edit creates a new
+version of persistent text, while optional packages add syntax highlighting,
+language services, search, diffs, framework adapters and more.
 
-Build the staged package tarballs with `bun install --frozen-lockfile` followed by `bun run release:tarballs`.
+## Try the workspace
 
-```ts
-import { Editor } from '@singapore-editor/singapore'
-import { codeEditor } from '@singapore-editor/singapore/code'
-
-export function mount(host: HTMLElement) {
-  const editor = new Editor(host, { kit: codeEditor() })
-  editor.setText('const greeting = "Hello, Singapore"\n')
-  return editor
-}
+```sh
+bun install --frozen-lockfile && bun run build
 ```
 
-Browser entries load their own CSS. React and Solid each export an `Editor` component from the umbrella's `/react` and `/solid` subpaths.
+```ts
+import { Editor } from '@singapore-editor/dom'
+
+const editor = new Editor(document.querySelector<HTMLElement>('#editor')!)
+editor.setText('const greeting = "Hello, Singapore"\n')
+```
+
+Use the package you need from the [`packages/`](packages/) directory. The
+[documentation site](https://singapore.shaulavo.dev/docs/start-here/introduction/)
+has the quick start, guides and generated API reference.
+
+## Develop
+
+```sh
+bun install --frozen-lockfile
+bun run build
+bun run typecheck
+bun run lint
+bun run test
+```
+
+See [docs/development.md](docs/development.md) for browser tests, the demo,
+package checks and the release tarball verification.
+
+## Links
 
 - [Documentation](https://singapore.shaulavo.dev/)
-- [Development and verification](docs/development.md)
+- [Issues and discussions](https://github.com/ShaulLavo/singapore/issues)
 - [License](LICENSE)

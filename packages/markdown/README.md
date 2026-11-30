@@ -1,28 +1,56 @@
 # @singapore-editor/markdown
 
-Markdown display and editing commands for the [Singapore editor](https://singapore.shaulavo.dev/).
+Markdown preview and editing commands for the Singapore editor.
+
+Part of [Singapore](https://singapore.shaulavo.dev/). A code editor for the browser that keeps every version.
 
 ## Install
 
-This version uses the new browser package, `@singapore-editor/dom`. Build both from a Singapore
-checkout. [Development setup](../../docs/development.md)
+```sh
+npm install @singapore-editor/core @singapore-editor/markdown @singapore-editor/tree-sitter @singapore-editor/tree-sitter-languages
+```
 
-## Use
+## Usage
 
 ```ts
 import { Editor } from '@singapore-editor/dom'
-import { createMarkdownPlugin } from '@singapore-editor/markdown'
+import { markdown } from '@singapore-editor/tree-sitter-languages/markdown'
+import {
+  createMarkdownAuthoringPlugin,
+  createMarkdownPreviewPlugin,
+} from '@singapore-editor/markdown'
 
-const markdown = createMarkdownPlugin({ mode: 'reveal', authoring: true })
-const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
-  plugins: [markdown],
+const host = document.createElement('div')
+host.style.height = '400px'
+document.body.append(host)
+
+const editor = new Editor(host, {
+  plugins: [markdown(), createMarkdownPreviewPlugin(), createMarkdownAuthoringPlugin()],
 })
-editor.setText('# Notes\n\nSome **bold** text.', { languageId: 'markdown' })
-
-markdown.configure({ mode: 'source', authoring: true })
+editor.openDocument({
+  documentId: 'notes.md',
+  text: '# Notes\n\nsome **bold** text\n',
+  languageId: 'markdown',
+})
 ```
 
-`source` shows the Markdown as typed. `reveal` formats it and shows markup near the selection.
-`visual` keeps formatting applied as the selection moves. All three modes edit the same source.
+## Requirements
 
-[Authoring commands](docs/authoring.md) · [API reference](https://singapore.shaulavo.dev/docs/reference/api/markdown/overview/)
+Tree-sitter and native Markdown parsing need Chromium 144, Firefox 145, Safari 26.2, or newer, and Node.js 26.0.0 or Bun 1.2.22 or newer for parser calls outside a browser. The parser uses `WebAssembly.Memory.prototype.toResizableBuffer()`, and those are the first versions that support it.
+
+## API highlights
+
+- `createMarkdownPreviewPlugin()` renders formatted Markdown over the source.
+- `createMarkdownAuthoringPlugin()` adds editing commands.
+
+[Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/markdown/overview/)
+
+## In the Singapore family
+
+`@singapore-editor/core` owns the editor view. This optional package adds Markdown display and commands. Choose the other plugins your app needs.
+
+[Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)
+
+## License
+
+MIT. [License](https://github.com/ShaulLavo/singapore/blob/main/LICENSE)

@@ -10,12 +10,7 @@ import {
   type EditorViewSnapshot,
   type EditorVisiblePaintCapture,
 } from '@singapore-editor/dom'
-import type {
-  EditorDisposable,
-  EditorTokenStore,
-  EditorToken,
-  TextReadSnapshot,
-} from '@singapore-editor/core'
+import type { EditorDisposable, EditorTokenStore, EditorToken } from '@singapore-editor/core'
 
 import { publishDiffPane, type DiffPaneRows } from './browserProjection'
 import type { DiffOptions, DiffPaneProjection, DiffRowMapping } from './browserTypes'
@@ -56,7 +51,7 @@ export class DiffPane {
   private rows: DiffPaneRows | null = null
   private live = false
   private side: DiffGutterSide = 'stacked'
-  private applied: { readonly text: string; readonly snapshot: TextReadSnapshot } | null = null
+  private appliedText: string | null = null
   private syntaxOptions: Pick<
     DiffOptions,
     'syntaxBackend' | 'syntaxHighlight' | 'borrowPreparedSyntax'
@@ -134,10 +129,6 @@ export class DiffPane {
     })
   }
 
-  hasRenderedText(snapshot: TextReadSnapshot): boolean {
-    return snapshot === this.applied?.snapshot
-  }
-
   setRows(
     rows: DiffPaneRows,
     file: DiffFile,
@@ -169,15 +160,12 @@ export class DiffPane {
     scope.editor.runInPresentationUpdate(() => {
       this.ensureGutter(changedSide)
       if (!this.snippet || backendChanged) this.registerSnippet(scope)
-      if (
-        !live &&
-        (this.applied?.text !== rows.text || !this.hasRenderedText(scope.editor.getTextSnapshot()))
-      ) {
+      if (!live && this.appliedText !== rows.text) {
+        this.appliedText = rows.text
         scope.editor.setText(joinRenderLines(rows.contentRows), {
           documentMode: 'static',
           tokens: this.syntax?.getTokens() ?? [],
         })
-        this.applied = { text: rows.text, snapshot: scope.editor.getTextSnapshot() }
       } else if (!live) {
         scope.editor.setTokens(this.syntax?.getTokens() ?? [])
       }
@@ -239,7 +227,7 @@ export class DiffPane {
       panes.delete(scrollElement)
       scope.view.clearRangeHighlight(this.highlightName(scope))
       this.scope = null
-      this.applied = null
+      this.appliedText = null
       this.rows = null
       this.syntax?.dispose()
       this.syntax = null
