@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
+import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 import '../src/style.css'
 
 declare module 'vitest/browser' {
@@ -44,6 +45,63 @@ test.each([
   await frames()
   expect(editor.getScrollPosition()).toEqual(expected)
 })
+
+test('bounds a scroll request before a hidden editor becomes visible', async () => {
+  host = document.createElement('div')
+  host.style.cssText = 'display:none;width:600px;height:240px'
+  document.body.append(host)
+  editor = new Editor(host, { lineHeight: 20, scrollPastEnd: false })
+  const editorInstance = editor
+  editorInstance.setText('line\n'.repeat(200))
+
+  editorInstance.setScrollPosition({ top: Number.MAX_VALUE })
+  expect(editorInstance.getScrollPosition().top).toBe(4020)
+
+  host.style.display = 'flex'
+  await expect.poll(() => editorInstance.getScrollPosition().top).toBe(3780)
+})
+
+test.each([
+  {
+    requests: [{ top: NaN, left: Infinity }],
+    scrollPosition: undefined,
+    expected: { top: 600, left: 300 },
+  },
+  {
+    requests: [{ top: 800 }, { left: 500 }],
+    scrollPosition: undefined,
+    expected: { top: 800, left: 500 },
+  },
+  { requests: [{ left: 500 }], scrollPosition: { top: 800 }, expected: { top: 800, left: 500 } },
+])(
+  'merges valid scroll axes while saved paint is on screen',
+  async ({ requests, scrollPosition, expected }) => {
+    host = document.createElement('div')
+    host.style.cssText = 'display:flex;width:600px;height:240px'
+    document.body.append(host)
+    const documentId = 'scroll.txt'
+    const text = `${'x'.repeat(200)}\n`.repeat(200)
+    const options = {
+      lineHeight: 20,
+      documentKey: documentId,
+      plugins: [createPaintSnapshotPlugin()],
+    }
+    editor = new Editor(host, options)
+    editor.openDocument({ documentId, text, scrollPosition: { top: 600, left: 300 } })
+    await frames()
+    const capture = editor.captureSnapshot()
+    expect(capture).not.toBeNull()
+    editor.dispose()
+
+    editor = new Editor(host, { ...options, snapshot: capture!.paint })
+    expect(editor.getPresentationState()).toBe('provisional')
+    expect(editor.getScrollPosition()).toEqual({ top: 600, left: 300 })
+    for (const position of requests) editor.setScrollPosition(position)
+    editor.openDocument({ documentId, text, scrollPosition })
+    await frames()
+    expect(editor.getScrollPosition()).toEqual(expected)
+  },
+)
 
 function mountWideDocument() {
   host = document.createElement('div')

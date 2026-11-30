@@ -1,5 +1,3 @@
-import { clamp } from './style-utils'
-
 /** Offsets in logical editor pixels. */
 export type EditorScrollPosition = {
   readonly top?: number
@@ -13,15 +11,9 @@ export const DOCUMENT_START_SCROLL_POSITION = {
   left: 0,
 } satisfies Required<EditorScrollPosition>
 
-export function normalizeScrollOffset(
-  value: number | undefined,
-  fallback: number,
-  maxValue: number,
-): number {
-  if (value === undefined) return fallback
-  if (!Number.isFinite(value)) return fallback
-
-  return clamp(value, 0, Math.max(0, maxValue))
+export function requestedScrollOffset(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value)) return undefined
+  return Math.max(0, value)
 }
 
 export function preservedScrollPosition(
@@ -29,7 +21,7 @@ export function preservedScrollPosition(
   override: EditorScrollPosition | undefined,
 ): Required<EditorScrollPosition> {
   return {
-    top: override?.top ?? current.top,
-    left: override?.left ?? current.left,
+    top: requestedScrollOffset(override?.top) ?? current.top,
+    left: requestedScrollOffset(override?.left) ?? current.left,
   }
 }

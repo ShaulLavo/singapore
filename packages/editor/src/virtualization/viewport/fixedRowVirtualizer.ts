@@ -2,7 +2,11 @@ import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
 import { EditorWorkScheduler, nextWorkSchedulerScopeId } from '../../runtime/workScheduler'
 import { installNativeWheelScrollOwner } from './wheelScrollTarget'
 import { observePageViewport, readPageViewport, type PageViewportMetrics } from './pageViewport'
-import type { EditorScrollIntent, EditorScrollPosition } from '../../scroll'
+import {
+  requestedScrollOffset,
+  type EditorScrollIntent,
+  type EditorScrollPosition,
+} from '../../scroll'
 import {
   createRowHeightIndex,
   rowHeightIndexRowAfterOffset,
@@ -310,13 +314,18 @@ export class FixedRowVirtualizer {
     if (this.options.scrollMode === 'content' || this.#provisionalNativeScrollTop !== null)
       return false
 
-    const top = Number.isFinite(position.top) ? position.top : undefined
-    const left = Number.isFinite(position.left) ? position.left : undefined
+    const top = requestedScrollOffset(position.top)
+    const left = requestedScrollOffset(position.left)
     if (top === undefined && left === undefined) return false
 
     const previousTop = this.scrollTop
     const previousLeft = this.scrollLeft
     const resize = this.#takePendingResizeMetrics()
+    const viewportHeight = resize?.viewportHeight ?? this.viewportHeight
+    const scrollTop =
+      top === undefined
+        ? previousTop
+        : clampScrollTopForGeometry(top, this.#scrollGeometry(viewportHeight))
     const element = this.attached?.element
     // Explicit requests supersede native offsets even before the browser delivers its scroll event.
     if (
@@ -330,9 +339,9 @@ export class FixedRowVirtualizer {
     }
     this.#applyScrollMetrics(
       {
-        scrollTop: top ?? previousTop,
+        scrollTop,
         scrollLeft: left,
-        viewportHeight: resize?.viewportHeight ?? this.viewportHeight,
+        viewportHeight,
         viewportWidth: resize?.viewportWidth ?? this.viewportWidth,
         borderBoxHeight: resize?.borderBoxHeight ?? this.borderBoxHeight,
         borderBoxWidth: resize?.borderBoxWidth ?? this.borderBoxWidth,

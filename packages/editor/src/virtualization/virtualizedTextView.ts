@@ -2,7 +2,7 @@ import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
 import type { EditorSizing } from './viewport/editorHeight'
 import {
   DOCUMENT_START_SCROLL_POSITION,
-  normalizeScrollOffset,
+  requestedScrollOffset,
   type EditorScrollIntent,
   type EditorScrollPosition,
 } from '../scroll'
@@ -898,14 +898,14 @@ export class VirtualizedTextView {
   public setScrollPosition(position: EditorScrollPosition, intent?: EditorScrollIntent): boolean {
     const view = this.view
     if (this.isPageScrolled || view.provisional) return false
-    if (position.left === undefined || !Number.isFinite(position.left))
+    const requestedLeft = requestedScrollOffset(position.left)
+    if (requestedLeft === undefined)
       return view.virtualizer.setLogicalScrollPosition(position, intent)
 
-    const { viewportWidth, scrollLeft } = view.virtualizer.getViewportSnapshot()
-    const left = normalizeScrollOffset(
-      position.left,
-      scrollLeft,
-      spacerWidth(view, viewportWidth) - viewportWidth,
+    const { viewportWidth } = view.virtualizer.getViewportSnapshot()
+    const left = Math.min(
+      requestedLeft,
+      Math.max(0, spacerWidth(view, viewportWidth) - viewportWidth),
     )
     return view.virtualizer.setLogicalScrollPosition({ top: position.top, left }, intent)
   }

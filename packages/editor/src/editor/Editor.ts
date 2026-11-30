@@ -483,7 +483,7 @@ export class Editor {
   private snapshotGeneration: number | null = null
   private presentationReady = true
   private snapshotSettled = false
-  private pendingDocumentScroll: EditorScrollPosition | null = null
+  private pendingDocumentScroll: Required<EditorScrollPosition> | null = null
   private preparingDocument = false
   private committingPresentation = false
   private disposed = false
@@ -2375,8 +2375,11 @@ export class Editor {
     this.runDocumentReplacement(() => {
       this.preparingDocument = true
       const savedScroll = this.pendingDocumentScroll ?? this.view.provisionalScrollPosition
-      if (!options.scrollPosition && savedScroll)
-        options = { ...options, scrollPosition: savedScroll }
+      if (savedScroll)
+        options = {
+          ...options,
+          scrollPosition: preservedScrollPosition(savedScroll, options.scrollPosition),
+        }
       const replacingDocument = this.session !== null
       this.disposeBufferSubscriptions()
       const attachment = this.document.attachSession(session, options)
@@ -2542,8 +2545,11 @@ export class Editor {
   ): number {
     this.preparingDocument = true
     const savedScroll = this.pendingDocumentScroll ?? this.view.provisionalScrollPosition
-    if (!options.scrollPosition && savedScroll)
-      options = { ...options, scrollPosition: savedScroll }
+    if (savedScroll)
+      options = {
+        ...options,
+        scrollPosition: preservedScrollPosition(savedScroll, options.scrollPosition),
+      }
     // Asked before the swap, because afterwards there is a document either way. An owner that
     // registered ranges before the editor ever held one meant them for the document it was waiting
     // for, and that document is the one arriving here.
@@ -2680,7 +2686,8 @@ export class Editor {
   private applyScrollPosition(scrollPosition: EditorScrollPosition, intent?: 'restore'): void {
     if (this.view.isPageScrolled) return
     if (this.view.isProvisional) {
-      this.pendingDocumentScroll = scrollPosition
+      const previous = this.pendingDocumentScroll ?? this.getScrollPosition()
+      this.pendingDocumentScroll = preservedScrollPosition(previous, scrollPosition)
       return
     }
     this.view.setScrollPosition(scrollPosition, intent)
@@ -2795,7 +2802,7 @@ export class Editor {
   }
 
   private setGutterProjection(contributions: readonly EditorGutterContribution[]): boolean {
-    if (sameGutterContributions(this.pluginGutterContributions(), contributions)) return false
+    if (sameProjectionItems(this.pluginGutterContributions(), contributions)) return false
     if (contributions.length === 0) {
       return this.displayProjections.delete('gutters', PLUGIN_GUTTER_PROJECTION_OWNER)
     }
@@ -2927,7 +2934,7 @@ export class Editor {
   }
 
   private setInjectedRowsProjection(rows: readonly InjectedTextRow[]): boolean {
-    if (sameInjectedTextRows(this.pluginInjectedTextRows(), rows)) return false
+    if (sameProjectionItems(this.pluginInjectedTextRows(), rows)) return false
     if (rows.length === 0) {
       return this.displayProjections.delete('injectedRows', PLUGIN_INJECTED_ROWS_PROJECTION_OWNER)
     }
@@ -4961,20 +4968,8 @@ function deleteMapValue<Key, Value>(map: Map<Key, Value>, value: Value): void {
   }
 }
 
-function sameInjectedTextRows(
-  left: readonly InjectedTextRow[],
-  right: readonly InjectedTextRow[],
-): boolean {
-  if (left.length !== right.length) return false
-  return left.every((row, index) => row === right[index])
-}
-
-function sameGutterContributions(
-  left: readonly EditorGutterContribution[],
-  right: readonly EditorGutterContribution[],
-): boolean {
-  if (left.length !== right.length) return false
-  return left.every((contribution, index) => contribution === right[index])
+function sameProjectionItems<T>(left: readonly T[], right: readonly T[]): boolean {
+  return left.length === right.length && left.every((item, index) => item === right[index])
 }
 
 function preparedTransferStage(
