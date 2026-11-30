@@ -863,7 +863,7 @@ export class FixedRowVirtualizer {
     const logicalTop = logicalScrollTopForNative(nativeScrollTop, nextGeometry)
     // Preserve the browser sample through the inverse mapping, including floating-point error.
     this.#nativeScrollMapping =
-      nativeScrollTop <= nextGeometry.maxNativeScrollTop
+      nativeScrollTop <= nextGeometry.maxNativeScrollTop + NATIVE_ENDPOINT_ESTIMATE_MARGIN
         ? {
             requested: nativeScrollTopForLogical(logicalTop, nextGeometry),
             actual: nativeScrollTop,
