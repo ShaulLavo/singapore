@@ -1272,6 +1272,7 @@ function sameLanguageRegistration(
 ): boolean {
   if (!registered) return false
   if (registered === language) return true
+  if (registered.registrationKey !== language.registrationKey) return false
   if (registered.wasmUrl !== language.wasmUrl) return false
   return languageDescriptorSignature(registered) === languageDescriptorSignature(language)
 }
