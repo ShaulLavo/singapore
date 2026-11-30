@@ -37,6 +37,51 @@ it.each([1_000, 900_000])('selects text while dragging below a %s-line viewport'
   }
 })
 
+it.each(['horizontal', 'vertical'] as const)(
+  'retains pending native scroll on the axis perpendicular to a %s drag',
+  async (axis) => {
+    const host = document.createElement('div')
+    host.style.cssText = 'position:fixed;left:0;top:0;display:flex;width:400px;height:140px'
+    document.body.append(host)
+    const editor = new Editor(host, { lineHeight: 20, scrollPastEnd: false })
+    const scroller = editorElement(editor)
+    try {
+      editor.setText(`${'x'.repeat(200)}\n`.repeat(200))
+      editor.setScrollPosition({ top: 200, left: 200 })
+      await expect.poll(() => [scroller.scrollTop, scroller.scrollLeft]).toEqual([200, 200])
+      const rect = scroller.getBoundingClientRect()
+      scroller.dispatchEvent(
+        new MouseEvent('mousedown', {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + 70,
+          clientY: rect.top + rect.height / 2,
+          detail: 1,
+        }),
+      )
+      const horizontal = axis === 'horizontal'
+      scroller.scrollTo({
+        top: horizontal ? 400 : 200,
+        left: horizontal ? 200 : 400,
+        behavior: 'instant',
+      })
+      document.dispatchEvent(
+        new MouseEvent('mousemove', {
+          cancelable: true,
+          clientX: horizontal ? rect.right + 28 : rect.left + 70,
+          clientY: horizontal ? rect.top + rect.height / 2 : rect.bottom + 28,
+        }),
+      )
+      expect(horizontal ? scroller.scrollLeft : scroller.scrollTop).toBeGreaterThan(200)
+      expect(horizontal ? scroller.scrollTop : scroller.scrollLeft).toBe(400)
+    } finally {
+      document.dispatchEvent(new MouseEvent('mouseup', { cancelable: true }))
+      editor.dispose()
+      host.remove()
+    }
+  },
+)
+
 /**
  * Auto-scroll only means anything against a real scrollport: what it compares are `scrollWidth`
  * and `clientWidth`, and the column a drag lands on comes back from a hit test. happy-dom reports
