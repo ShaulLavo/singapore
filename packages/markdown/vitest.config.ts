@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config'
+import { playwright } from '@vitest/browser-playwright'
 
 export default defineConfig({
   test: {
@@ -13,6 +14,19 @@ export default defineConfig({
       },
       {
         test: { name: 'dom', environment: 'happy-dom', include: ['test/preview.test.ts'] },
+      },
+      {
+        test: {
+          name: 'browser',
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: 'chromium' }],
+          },
+          include: ['test/**/*.browser.test.ts'],
+          testTimeout: 30_000,
+        },
       },
     ],
   },

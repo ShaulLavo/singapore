@@ -1,0 +1,224 @@
+import { createComponent, createSignal, mergeProps, type JSX } from 'solid-js'
+import { render } from 'solid-js/web'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
+import {
+  createDocumentSession,
+  createEditorTextBuffer,
+  createEditorViewSession,
+} from '@singapore-editor/core'
+import { Editor as DOMEditor } from '@singapore-editor/dom'
+import {
+  createEditor,
+  Editor,
+  type EditorProps,
+  type SolidEditorOptions,
+} from '@singapore-editor/solid'
+
+let cleanup: (() => void) | undefined
+
+afterEach(() => {
+  cleanup?.()
+  cleanup = undefined
+  vi.restoreAllMocks()
+})
+
+describe('Solid Editor', () => {
+  it('keeps edits across defaultValue updates, loads CSS, and disposes the view', async () => {
+    const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
+    const [defaultValue, setDefaultValue] = createSignal('alpha')
+    const dispose = vi.fn()
+    const mounted = mount({
+      get defaultValue() {
+        return defaultValue()
+      },
+      get class() {
+        return defaultValue()
+      },
+      plugins: [{ name: 'lifecycle-probe', activate: () => undefined, dispose }],
+    })
+
+    await expect.poll(mounted.text).toBe('alpha')
+    const editor = mounted.editor()
+    expect(getComputedStyle(editor).backgroundColor).toBe('rgb(255, 255, 255)')
+    await typeAtEnd(editor, 'x')
+
+    setDefaultValue('ignored')
+    await expect.poll(() => editor.parentElement?.className).toBe('ignored')
+    expect(mounted.editor()).toBe(editor)
+    expect(mounted.text()).toBe('alphax')
+    expect(materialize).not.toHaveBeenCalled()
+
+    mounted.unmount()
+    expect(dispose).toHaveBeenCalledTimes(1)
+    expect(mounted.text()).toBe('')
+  })
+
+  it('forwards controlled edits and displays signal updates without an echo', async () => {
+    const [value, setValue] = createSignal('alpha')
+    const onChange = vi.fn((next: string) => setValue(next))
+    const mounted = mount({
+      get value() {
+        return value()
+      },
+      onChange,
+    })
+
+    await expect.poll(mounted.text).toBe('alpha')
+    const editor = mounted.editor()
+    await typeAtEnd(editor, 'x')
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('alphax')
+    expect(value()).toBe('alphax')
+
+    setValue('external')
+    await expect.poll(mounted.text).toBe('external')
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(mounted.editor()).toBe(editor)
+  })
+
+  it('dispatches edits to the current controlled callback', async () => {
+    const [value, setValue] = createSignal('alpha')
+    const first = vi.fn((text: string) => setValue(text))
+    const next = vi.fn((text: string) => setValue(text))
+    const [active, setActive] = createSignal(first)
+    const mounted = mount({
+      get value() {
+        return value()
+      },
+      get onChange() {
+        return active()
+      },
+    })
+
+    await expect.poll(mounted.text).toBe('alpha')
+    setActive(() => next)
+    await typeAtEnd(mounted.editor(), 'x')
+    expect(first).not.toHaveBeenCalled()
+    expect(next).toHaveBeenCalledExactlyOnceWith('alphax')
+    expect(value()).toBe('alphax')
+  })
+
+  it('materializes text only while a reactive callback is present', async () => {
+    const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
+    const onTextChange = vi.fn<(text: string) => void>()
+    const [active, setActive] = createSignal<(text: string) => void>()
+    const mounted = mount({
+      defaultValue: 'alpha',
+      get onTextChange() {
+        return active()
+      },
+    })
+
+    await expect.poll(mounted.text).toBe('alpha')
+    const editor = mounted.editor()
+    await typeAtEnd(editor, 'x')
+    expect(materialize).not.toHaveBeenCalled()
+
+    setActive(() => onTextChange)
+    await typeAtEnd(editor, 'y')
+    expect(onTextChange).toHaveBeenCalledExactlyOnceWith('alphaxy')
+    expect(materialize).toHaveBeenCalledTimes(1)
+
+    setActive(undefined)
+    await typeAtEnd(editor, 'z')
+    expect(mounted.text()).toBe('alphaxyz')
+    expect(onTextChange).toHaveBeenCalledTimes(1)
+    expect(materialize).toHaveBeenCalledTimes(1)
+  })
+
+  it('switches between a session and a buffer view and disposes the controller', async () => {
+    const session = createDocumentSession('alpha')
+    const buffer = createEditorTextBuffer('beta')
+    const view = createEditorViewSession(buffer)
+    const [liveDocument, setLiveDocument] = createSignal<NonNullable<EditorProps['document']>>({
+      session,
+    })
+    const dispose = vi.fn()
+    const mounted = mount({
+      get document() {
+        return liveDocument()
+      },
+      plugins: [{ name: 'lifecycle-probe', activate: () => undefined, dispose }],
+    })
+
+    await expect.poll(mounted.text).toBe('alpha')
+    const editor = mounted.editor()
+    await typeAtEnd(editor, 'x')
+    expect(session.materializeFullText()).toBe('alphax')
+
+    setLiveDocument({ buffer, view })
+    await expect.poll(mounted.text).toBe('beta')
+    await typeAtEnd(editor, 'y')
+    expect(buffer.getTextSnapshot().readRange(0, 5)).toBe('betay')
+
+    setLiveDocument({ session })
+    await expect.poll(mounted.text).toBe('alphax')
+    expect(mounted.editor()).toBe(editor)
+    expect(dispose).not.toHaveBeenCalled()
+
+    mounted.unmount()
+    expect(dispose).toHaveBeenCalledTimes(1)
+    expect(mounted.text()).toBe('')
+  })
+})
+
+it.each(['own', 'inherited'] as const)(
+  'reads a controller callback from the original options with an %s getter',
+  async (location) => {
+    const publish = vi.fn<(text: string) => void>()
+    const onOptions = {
+      publish,
+      get onTextChange() {
+        return this.publish
+      },
+    }
+    const defaults = { defaultText: 'alpha', height: 'content' as const }
+    const options: SolidEditorOptions =
+      location === 'own'
+        ? Object.defineProperties(defaults, Object.getOwnPropertyDescriptors(onOptions))
+        : Object.assign(Object.create(onOptions), defaults)
+    const mounted = mountView(() => {
+      const editorHost = document.createElement('div')
+      createEditor(options).ref(editorHost)
+      return editorHost
+    })
+
+    await expect.poll(mounted.text).toBe('alpha')
+    await typeAtEnd(mounted.editor(), 'x')
+    expect(publish).toHaveBeenCalledExactlyOnceWith('alphax')
+  },
+)
+
+function mount(props: EditorProps) {
+  return mountView(() => createComponent(Editor, mergeProps({ height: 'content' as const }, props)))
+}
+
+function mountView(view: () => JSX.Element) {
+  const host = document.createElement('div')
+  host.style.width = '320px'
+  document.body.append(host)
+  const dispose = render(view, host)
+  const unmount = () => {
+    cleanup = undefined
+    dispose()
+    host.remove()
+  }
+  const editor = () => {
+    const element = host.querySelector<HTMLElement>('.editor')
+    if (!element) throw new Error('Editor did not mount')
+    return element
+  }
+  cleanup = unmount
+  return {
+    unmount,
+    editor,
+    text: () => host.querySelector('[data-editor-virtual-row="0"]')?.textContent ?? '',
+  }
+}
+
+async function typeAtEnd(editor: HTMLElement, text: string): Promise<void> {
+  const row = editor.querySelector<HTMLElement>('[data-editor-virtual-row="0"]')
+  if (!row) throw new Error('Editor did not render a row')
+  await userEvent.click(row)
+  await userEvent.keyboard(`{End}${text}`)
+}

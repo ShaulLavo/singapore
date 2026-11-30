@@ -211,8 +211,12 @@ class DiffRuntime {
   }
 
   private handleText(snapshot: TextReadSnapshot): void {
-    if (!this.scope || this.options.source.kind !== 'live' || this.liveSnapshot === snapshot) return
-    this.render()
+    if (!this.scope) return
+    if (this.options.source.kind !== 'live') {
+      if (!this.rendering && !this.primary.hasRenderedText(snapshot)) this.render()
+      return
+    }
+    if (this.liveSnapshot !== snapshot) this.render()
   }
 
   private liveTextChanged(): boolean {

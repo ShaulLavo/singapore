@@ -27,16 +27,10 @@ const ordinary = (
   projects: Configuration['projects'] = node,
 ): Configuration => ({ directory, config: 'vitest.config.ts', projects })
 
-const defaultConfigurations: Configuration[] = [
-  'file-animation',
-  'gutters',
-  'lsp',
-  'solid',
-  'textbuffer',
-]
+const defaultConfigurations: Configuration[] = ['file-animation', 'gutters', 'lsp', 'textbuffer']
   .map((name) => ordinary(`packages/${name}`))
   .concat(
-    ['diff', 'find', 'panes', 'plugin-ui', 'react', 'scope-lines', 'shiki'].map((name) =>
+    ['diff', 'find', 'panes', 'plugin-ui', 'react', 'scope-lines', 'shiki', 'solid'].map((name) =>
       ordinary(`packages/${name}`, domBrowser),
     ),
   )
@@ -52,6 +46,7 @@ export const configurations: readonly Configuration[] = defaultConfigurations.co
     ordinary('packages/markdown', [
       ['node', 'node'],
       ['dom', 'node'],
+      ['browser (chromium)', 'chromium'],
     ]),
     ordinary('packages/collab', [
       ['reference', 'node'],
@@ -107,6 +102,7 @@ export const configurations: readonly Configuration[] = defaultConfigurations.co
       ...ordinary('packages/tree-sitter', browser),
       args: ['--browser.enabled', '--browser.headless', '.browser.test.ts'],
     },
+    ordinary('packages/singapore', browser),
     ordinary('packages/typescript-lsp'),
     { directory: 'packages/typescript-lsp', config: 'vitest.browser.config.ts', projects: engines },
   ],

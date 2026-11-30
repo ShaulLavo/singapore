@@ -39,7 +39,29 @@ import {
   onMount,
   untrack,
   type Accessor,
+  type JSX,
 } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
+import { componentOptions, type EditorProps } from './component'
+
+export { EditorComponent as Editor, type EditorProps }
+
+function EditorComponent(props: EditorProps): JSX.Element {
+  const { ref } = createEditor(componentOptions(props))
+  return Dynamic({
+    component: 'div',
+    ref,
+    get id() {
+      return props.id
+    },
+    get class() {
+      return props.class
+    },
+    get style() {
+      return props.style
+    },
+  })
+}
 
 export type SolidEditorReactiveValue<T> = T | Accessor<T>
 
@@ -287,8 +309,8 @@ function createConstructorOptions(
     keymap: _keymap,
     lineHeight: _lineHeight,
     maxHeight: _maxHeight,
-    onChange,
-    onTextChange,
+    onChange: _onChange,
+    onTextChange: _onTextChange,
     kit: _kit,
     features: _features,
     plugins: _plugins,
@@ -311,8 +333,8 @@ function createConstructorOptions(
     rangeDecorations: readReactive(rangeDecorations),
     onChange: (state, change) => {
       syncChange(runtime, state, change)
-      reportTextChange(runtime, onTextChange, documentState, change, warnUnheardEdit)
-      onChange?.(state, change)
+      reportTextChange(runtime, options, documentState, change, warnUnheardEdit)
+      untrack(() => options.onChange)?.(state, change)
     },
   }))
 }
@@ -449,7 +471,7 @@ function syncChange(
 
 function reportTextChange(
   runtime: SolidEditorRuntime,
-  onTextChange: ((text: string) => void) | undefined,
+  options: Pick<SolidEditorOptions, 'onTextChange'>,
   state: EditorDocumentOptionSync,
   change: Parameters<EditorChangeHandler>[1],
   warnUnheardEdit: () => void,
@@ -460,6 +482,7 @@ function reportTextChange(
   const editor = runtime.getEditor()
   if (!editor || state.hasKnownSource(editor)) return
 
+  const onTextChange = untrack(() => options.onTextChange)
   if (!onTextChange) {
     state.setKnownText(null)
     if (change) warnUnheardEdit()

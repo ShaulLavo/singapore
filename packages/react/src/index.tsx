@@ -36,7 +36,22 @@ import {
   type EditorTheme,
 } from '@singapore-editor/core'
 
-import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+} from 'react'
+import { componentOptions, type EditorProps } from './component'
+
+export { EditorComponent as Editor, type EditorProps }
+
+function EditorComponent({ id, className, style, ...props }: EditorProps): ReactElement {
+  const { ref } = useEditor(componentOptions(props))
+  return <div ref={ref} id={id} className={className} style={style} />
+}
 
 /** Reads `defaultText` once when opening each document identity. */
 export type ReactEditorUncontrolledDocument = EditorBindingUncontrolledDocument
