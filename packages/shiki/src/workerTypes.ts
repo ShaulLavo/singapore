@@ -1,6 +1,7 @@
 import type {
   TextEdit,
   EditorTheme,
+  VscodeTheme,
   PackedEditorTokenPatch,
   PackedEditorTokens,
 } from '@singapore-editor/core'
@@ -11,16 +12,8 @@ import type {
   DocumentWorkerSourceCommand,
   DocumentWorkerSourceResult,
 } from '@singapore-editor/core/internals'
-import type { EditorShikiThemeSettingLike } from './theme'
 
-export type ShikiWorkerThemeRegistration = {
-  readonly name: string
-  readonly bg?: string
-  readonly fg?: string
-  readonly colors?: Readonly<Record<string, string | undefined>>
-  readonly tokenColors?: readonly EditorShikiThemeSettingLike[]
-  readonly settings?: readonly EditorShikiThemeSettingLike[]
-}
+export type ShikiWorkerThemeRegistration = VscodeTheme & { readonly name: string }
 
 export type ShikiWorkerLanguageRegistration = {
   readonly name: string

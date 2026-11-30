@@ -4,7 +4,8 @@ import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
-  type VscodeThemeRegistration,
+  importVscodeTheme,
+  type VscodeTheme,
 } from '@singapore-editor/core'
 
 import githubDark from '@shikijs/themes/github-dark'
@@ -37,11 +38,7 @@ function makeRegistry() {
   return registry
 }
 
-function customTheme(
-  name: string,
-  keywordColor: string,
-  stringColor = '#00AA00',
-): VscodeThemeRegistration {
+function customTheme(name: string, keywordColor: string, stringColor = '#00AA00'): VscodeTheme {
   return {
     name,
     type: 'dark',
@@ -77,7 +74,7 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
 
     let activeTheme = 'red'
     const listeners = new Set<() => void>()
-    const themes: Record<string, VscodeThemeRegistration> = {
+    const themes: Record<string, VscodeTheme> = {
       red: customTheme('red', '#FF0000'),
       blue: customTheme('blue', '#0000FF'),
     }
@@ -103,6 +100,7 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
 
     const initial = await session.refresh(buffer.getTextSnapshot())
     const initialTokens = initial.tokens.toTokens()
+    expect(initial.theme).toEqual(importVscodeTheme(themes.red!))
     expect(initialTokens.find((t) => t.start === 0)?.style.color).toBe('#FF0000')
     expect(initialTokens.some((t) => t.style.color === '#00AA00')).toBe(true)
     expect(initialTokens.some((t) => t.style.fontStyle === 'italic')).toBe(true)
@@ -127,6 +125,7 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     await notified
 
     const recolored = await session.refresh(buffer.getTextSnapshot())
+    expect(recolored.theme).toEqual(importVscodeTheme(themes.blue!))
     expect(recolored.tokens.toTokens().find((t) => t.start === 0)?.style.color).toBe('#0000FF')
     expect(requestTypes).toContain('highlightRecolor')
     expect(requestTypes.filter((t) => t === 'highlightOpen').length).toBe(opensBefore)
@@ -187,9 +186,16 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
 
     editor.setText('export const answer = 42\n', { languageId: 'typescript' })
     await owner.awaitIdleFence()
-    await expect
-      .poll(() => editor.getState().initialHighlightStatus, { timeout: 5_000 })
-      .toBe('painted')
+    await vi.waitFor(
+      () => {
+        expect(editor.getState().initialHighlightStatus).toBe('painted')
+        const view = host.querySelector<HTMLElement>('[data-editor-theme-type="light"]')
+        const palette = importVscodeTheme(githubLight)
+        expect(view?.style.getPropertyValue('--editor-background')).toBe(palette.backgroundColor)
+        expect(view?.style.getPropertyValue('--editor-foreground')).toBe(palette.foregroundColor)
+      },
+      { timeout: 5_000 },
+    )
   })
 
   it('recovers exact offsets after an aborted edit that already ran in the worker', async () => {

@@ -1,5 +1,5 @@
 import { Editor } from '@singapore-editor/dom'
-import type { VscodeThemeRegistration, EditorToken } from '@singapore-editor/core'
+import type { VscodeTheme, EditorToken } from '@singapore-editor/core'
 
 import {
   createDiffEditorOptions,
@@ -65,8 +65,8 @@ function service(): HighlightingService {
   return created
 }
 
-async function githubDark(): Promise<VscodeThemeRegistration> {
-  return githubDarkTheme as unknown as VscodeThemeRegistration
+async function githubDark(): Promise<VscodeTheme> {
+  return githubDarkTheme as unknown as VscodeTheme
 }
 
 function themeSource(selection: HighlightingThemeSelection): HighlightingThemeSource {

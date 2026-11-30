@@ -137,17 +137,17 @@ Feature packages depend on portable core contracts. Their DOM views and browser 
 
 Do **not** make the new DOM package depend on `core` while `core` re-exports DOM through a permanent façade. That creates a package dependency cycle. During the source-island stages, existing exports can still point to local files. At the final package cutover, remove browser root exports and update the producer's packages and Fregat together against the candidate SHA.
 
-| Existing surface                             | Migration rule                                                                                                                                                                      |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/document`                              | Preserve the document contract and a DOM-free transitive closure.                                                                                                                   |
-| `core` root                                  | End with portable state, commands and contracts only. Remove browser convenience exports at the coordinated breaking cutover.                                                       |
-| `core/editor` and browser `Editor` types     | Move to `dom`; retain the DOM class's behavior and explicit host typing.                                                                                                            |
-| `core/extensions`                            | Keep portable contributions here; move element-bearing contexts into a DOM-specific surface.                                                                                        |
-| Browser rendering, snapshots and CSS exports | Move to DOM-owned entrypoints, without changing web paint semantics during relocation.                                                                                              |
-| `core/shiki`                                 | Separate the supplied-highlighter tokenizer used by the TUI from browser worker construction. Preserve the headless use case; locate browser convenience factories with their host. |
-| Tree-sitter and other feature packages       | Separate provider contracts/session logic from browser default factories. Native imports must not reach those defaults accidentally.                                                |
-| `react`                                      | Continue to be the web adapter initially. `mount(HTMLElement)` and `getEditor(): DOMEditor` need not become unsafe unions.                                                          |
-| `strict-dom`                                 | Expose an independent RSD host binding using shared state/behavior, with honest target-specific capability reporting.                                                               |
+| Existing surface                             | Migration rule                                                                                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `core/document`                              | Preserve the document contract and a DOM-free transitive closure.                                                                    |
+| `core` root                                  | End with portable state, commands and contracts only. Remove browser convenience exports at the coordinated breaking cutover.        |
+| `core/editor` and browser `Editor` types     | Move to `dom`; retain the DOM class's behavior and explicit host typing.                                                             |
+| `core/extensions`                            | Keep portable contributions here; move element-bearing contexts into a DOM-specific surface.                                         |
+| Browser rendering, snapshots and CSS exports | Move to DOM-owned entrypoints, without changing web paint semantics during relocation.                                               |
+| VS Code theme import and optional Shiki      | Import VS Code palettes from the portable core root. Keep Shiki preset names and tokenization in `@singapore-editor/shiki`.          |
+| Tree-sitter and other feature packages       | Separate provider contracts/session logic from browser default factories. Native imports must not reach those defaults accidentally. |
+| `react`                                      | Continue to be the web adapter initially. `mount(HTMLElement)` and `getEditor(): DOMEditor` need not become unsafe unions.           |
+| `strict-dom`                                 | Expose an independent RSD host binding using shared state/behavior, with honest target-specific capability reporting.                |
 
 Record the final export map and breaking migration guide before cutover. Do not ship an undocumented forever-alias or a second implementation branded `engine` and `core`.
 

@@ -382,12 +382,6 @@
         },
         {
           "kind": "type",
-          "name": "EditorVscodeSyntaxScopeMapping",
-          "source": "packages/core/src/vscodeThemes.ts",
-          "via": "packages/core/src/index.ts"
-        },
-        {
-          "kind": "type",
           "name": "HistoryComparison",
           "source": "packages/core/src/document/model/historyViewer.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
@@ -646,25 +640,7 @@
         },
         {
           "kind": "type",
-          "name": "VscodeThemeColorMode",
-          "source": "packages/core/src/vscodeThemes.ts",
-          "via": "packages/core/src/index.ts"
-        },
-        {
-          "kind": "type",
-          "name": "VscodeThemeDefinition",
-          "source": "packages/core/src/vscodeThemes.ts",
-          "via": "packages/core/src/index.ts"
-        },
-        {
-          "kind": "type",
-          "name": "VscodeThemeLike",
-          "source": "packages/core/src/vscodeThemes.ts",
-          "via": "packages/core/src/index.ts"
-        },
-        {
-          "kind": "type",
-          "name": "VscodeThemeRegistration",
+          "name": "VscodeTheme",
           "source": "packages/core/src/vscodeThemes.ts",
           "via": "packages/core/src/index.ts"
         },
@@ -940,12 +916,6 @@
         },
         {
           "kind": "unknown",
-          "name": "EDITOR_VSCODE_SYNTAX_SCOPE_MAPPINGS",
-          "source": "packages/core/src/vscodeThemes.ts",
-          "via": "packages/core/src/index.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "EditorAutoClosingPair",
           "source": "packages/core/src/editor/languageConfiguration.ts",
           "via": "packages/core/src/index.ts"
@@ -1156,12 +1126,6 @@
         },
         {
           "kind": "unknown",
-          "name": "editorThemeFromVscodeTheme",
-          "source": "packages/core/src/vscodeThemes.ts",
-          "via": "packages/core/src/index.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "editorThemesEqual",
           "source": "packages/core/src/theme.ts",
           "via": "packages/core/src/index.ts"
@@ -1219,6 +1183,12 @@
           "name": "hasByteOrderMark",
           "source": "@singapore-editor/textbuffer",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "importVscodeTheme",
+          "source": "packages/core/src/vscodeThemes.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -1519,12 +1489,6 @@
           "name": "unpackEditorTokens",
           "source": "packages/core/src/syntax/packedTokens.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/syntax/index.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "VSCODE_THEMES",
-          "source": "packages/core/src/vscodeThemes.ts",
-          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -2232,6 +2196,12 @@
           "kind": "unknown",
           "name": "DocumentSourceEndpoint",
           "source": "packages/core/src/document/analysis/documentDelivery.ts",
+          "via": "packages/core/src/internals.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EDITOR_SYNTAX_TEXTMATE_SCOPES",
+          "source": "packages/core/src/vscodeThemes.ts",
           "via": "packages/core/src/internals.ts"
         },
         {

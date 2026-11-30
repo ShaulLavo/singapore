@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor'
 import {
-  editorThemeFromVscodeTheme as editorThemeFromShikiTheme,
+  importVscodeTheme,
   createEditorScopeStyles,
   styleForTreeSitterCapture,
   treeSitterCapturesToEditorTokens,
@@ -472,14 +472,14 @@ describe('scope rules that extend a styled scope', () => {
   })
 })
 
-describe('themes extracted from a shiki theme', () => {
+describe('themes imported from VS Code', () => {
   /**
    * A semantic `parameter` used to inherit the import-keyword colour, because no theme could set
    * `syntax.parameter` — it had no id — and the registered default pointed at `keywordImport`. Every
    * function parameter in a TypeScript file rendered as though it were `import`.
    */
   it('takes the parameter colour from the theme rule that describes parameters', () => {
-    const theme = editorThemeFromShikiTheme({
+    const theme = importVscodeTheme({
       bg: '#000000',
       fg: '#ffffff',
       tokenColors: [
@@ -493,19 +493,15 @@ describe('themes extracted from a shiki theme', () => {
   })
 
   it('carries the canvas the source theme declares', () => {
-    expect(editorThemeFromShikiTheme({ bg: '#ffffff', fg: '#000000', type: 'light' }).type).toBe(
-      'light',
-    )
-    expect(editorThemeFromShikiTheme({ bg: '#000000', fg: '#ffffff', type: 'dark' }).type).toBe(
-      'dark',
-    )
-    expect(editorThemeFromShikiTheme({ bg: '#000000', fg: '#ffffff' }).type).toBeUndefined()
+    expect(importVscodeTheme({ bg: '#ffffff', fg: '#000000', type: 'light' }).type).toBe('light')
+    expect(importVscodeTheme({ bg: '#000000', fg: '#ffffff', type: 'dark' }).type).toBe('dark')
+    expect(importVscodeTheme({ bg: '#000000', fg: '#ffffff' }).type).toBeUndefined()
   })
 
   it('declares that canvas on the element it is applied to', () => {
     const element = themeElement()
 
-    applyEditorTheme(element, editorThemeFromShikiTheme({ bg: '#ffffff', type: 'light' }))
+    applyEditorTheme(element, importVscodeTheme({ bg: '#ffffff', type: 'light' }))
 
     expect(element.getAttribute('data-editor-theme-type')).toBe('light')
   })

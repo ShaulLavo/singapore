@@ -11,6 +11,7 @@ import {
   createShikiWorkerOwner,
   type ShikiResolvedRegistrations,
   type ShikiWorkerOwner,
+  type ShikiWorkerThemeRegistration,
 } from '../src/index'
 
 const createChange = (
@@ -473,7 +474,7 @@ describe.skipIf(typeof Worker === 'undefined')('Shiki worker highlighter', () =>
   })
 
   it('skips cyclic preloads with a missing dependency, resolves alias deps, and isolates foreground missing-dep failures', async () => {
-    const baseTheme = {
+    const baseTheme: ShikiWorkerThemeRegistration = {
       name: 'custom-base',
       type: 'dark',
       colors: { 'editor.background': '#111111', 'editor.foreground': '#eeeeee' },
@@ -579,7 +580,7 @@ describe.skipIf(typeof Worker === 'undefined')('Shiki worker highlighter', () =>
   })
 
   it('isolates embedded grammars sharing a colliding scopeName across documents on the shared worker', async () => {
-    const theme = {
+    const theme: ShikiWorkerThemeRegistration = {
       name: 'embed-theme',
       type: 'dark',
       colors: { 'editor.background': '#111111', 'editor.foreground': '#dddddd' },
@@ -649,7 +650,7 @@ describe.skipIf(typeof Worker === 'undefined')('Shiki worker highlighter', () =>
   })
 
   it('isolates custom themes and custom grammars sharing the same name across documents on the shared worker', async () => {
-    const redTheme = {
+    const redTheme: ShikiWorkerThemeRegistration = {
       name: 'custom',
       type: 'dark',
       colors: { 'editor.background': '#111111', 'editor.foreground': '#dddddd' },
@@ -658,7 +659,7 @@ describe.skipIf(typeof Worker === 'undefined')('Shiki worker highlighter', () =>
         { scope: 'token.b', settings: { foreground: '#00ff00' } },
       ],
     }
-    const greenTheme = {
+    const greenTheme: ShikiWorkerThemeRegistration = {
       name: 'custom',
       type: 'dark',
       colors: { 'editor.background': '#111111', 'editor.foreground': '#eeeeee' },

@@ -11,9 +11,9 @@ import {
   type PortableAbortSignal,
   type EditorHighlightResult,
   type EditorHighlighterProvider,
-  editorThemeFromVscodeTheme,
+  importVscodeTheme,
   type EditorTheme,
-  type VscodeThemeRegistration,
+  type VscodeTheme,
   EditorTokenStore,
   createEditorRuntimeSessionId,
 } from '@singapore-editor/core'
@@ -47,9 +47,7 @@ export function treeSitterGrammarForResult(result: EditorHighlightResult): strin
   return typeof grammar === 'string' ? grammar : null
 }
 
-export type TreeSitterThemeRegistrationResolver = (
-  theme: string,
-) => Promise<VscodeThemeRegistration>
+export type TreeSitterThemeRegistrationResolver = (theme: string) => Promise<VscodeTheme>
 
 export type TreeSitterHighlighterProviderOptions = {
   readonly resolveTheme: TreeSitterThemeRegistrationResolver
@@ -174,15 +172,15 @@ export function createTreeSitterHighlighterProvider(
 }
 
 type ThemeResolverCache = {
-  resolve(theme: string): Promise<VscodeThemeRegistration>
+  resolve(theme: string): Promise<VscodeTheme>
 }
 
 const createThemeResolverCache = (
   resolveTheme: TreeSitterThemeRegistrationResolver,
 ): ThemeResolverCache => {
-  const inflight = new Map<string, Promise<VscodeThemeRegistration>>()
+  const inflight = new Map<string, Promise<VscodeTheme>>()
   return {
-    resolve(theme: string): Promise<VscodeThemeRegistration> {
+    resolve(theme: string): Promise<VscodeTheme> {
       const existing = inflight.get(theme)
       if (existing) return existing
       const pending = resolveTheme(theme).then((registration) => {
@@ -240,7 +238,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
   private actualGrammar: string | null = null
   public readonly onDidChangeTheme: TreeSitterHighlighterProviderOptions['onThemeChanged']
   private themeRevision: string
-  private themeRegistration: Promise<VscodeThemeRegistration>
+  private themeRegistration: Promise<VscodeTheme>
   private analysedRead: DocumentRead | null = null
   private store: EditorTokenStore | null = null
   private currentTheme: EditorTheme | null | undefined
@@ -388,7 +386,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
   private async retryWithMissingLanguages(
     initial: Awaited<ReturnType<TreeSitterWorkerClient['highlightOpen']>>,
     source: Parameters<TreeSitterWorkerClient['highlightOpen']>[0]['source'],
-    themeRegistration: VscodeThemeRegistration,
+    themeRegistration: VscodeTheme,
     maxLineLength: number,
     work: PortableAbortSignal,
   ): Promise<Awaited<ReturnType<TreeSitterWorkerClient['highlightOpen']>>> {
@@ -448,7 +446,7 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
   private async dispatchHighlight(
     read: DocumentRead,
     source: Parameters<TreeSitterWorkerClient['highlightOpen']>[0]['source'],
-    themeRegistration: VscodeThemeRegistration,
+    themeRegistration: VscodeTheme,
     maxLineLength: number,
     work: PortableAbortSignal,
   ) {
@@ -609,11 +607,11 @@ class TreeSitterHighlighterSession implements EditorHighlighterRuntime {
 
   private adoptPlainResult(
     read: DocumentRead,
-    themeRegistration: VscodeThemeRegistration,
+    themeRegistration: VscodeTheme,
     work: PortableAbortSignal,
   ): EditorHighlightResult {
     this.lifetime.signal.throwIfAborted()
-    const theme = editorThemeFromVscodeTheme(themeRegistration)
+    const theme = importVscodeTheme(themeRegistration)
     this.analysedRead = read
     this.opened = false
     this.store = EditorTokenStore.empty()

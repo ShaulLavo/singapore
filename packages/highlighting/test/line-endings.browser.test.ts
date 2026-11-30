@@ -4,7 +4,7 @@ import {
   type EditorSnippetTokensFeature,
 } from '@singapore-editor/dom'
 
-import type { VscodeThemeRegistration, EditorToken } from '@singapore-editor/core'
+import type { VscodeTheme, EditorToken } from '@singapore-editor/core'
 
 import githubDarkTheme from '@shikijs/themes/github-dark'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -57,8 +57,8 @@ function service(): HighlightingService {
   return created
 }
 
-async function githubDark(): Promise<VscodeThemeRegistration> {
-  return githubDarkTheme as unknown as VscodeThemeRegistration
+async function githubDark(): Promise<VscodeTheme> {
+  return githubDarkTheme as unknown as VscodeTheme
 }
 
 /** The snippet feature of a real editor whose syntax comes from the highlighting plugin. */

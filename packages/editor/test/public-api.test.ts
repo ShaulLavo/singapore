@@ -30,7 +30,6 @@ import {
   editorLanguageConfiguration,
   type EditorOnEnterRule,
   createStringTextSnapshot,
-  editorThemeFromVscodeTheme,
   type EditorTheme,
   createEmptySyntaxResult,
   treeSitterCapturesToEditorTokens,
@@ -542,8 +541,7 @@ describe('public API facade', () => {
     expect(findFeature.openFind()).toBe(false)
     expect(token.id).toBe('test.capability')
     expect(applyEditorTheme).toBeTypeOf('function')
-    expect(editorThemeFromVscodeTheme).toBeTypeOf('function')
-    expect(core.editorThemeFromVscodeTheme).toBe(editorThemeFromVscodeTheme)
+    expect(core.importVscodeTheme).toBeTypeOf('function')
     expect(theme.foregroundColor).toBe('red')
     expect(treeSitterCapturesToEditorTokens([])).toEqual([])
     expect(syntax.tokens).toEqual([])

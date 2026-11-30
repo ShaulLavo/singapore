@@ -1,10 +1,10 @@
 import { retainHighlighter } from './fixtures/document'
-import type { VscodeThemeRegistration } from '@singapore-editor/core'
+import type { VscodeTheme } from '@singapore-editor/core'
 import { createTextDiff, type DiffSyntaxSourceReader } from '@singapore-editor/diff'
 import { expect, test, vi } from 'vitest'
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
 
-function theme(color: string): VscodeThemeRegistration {
+function theme(color: string): VscodeTheme {
   return {
     name: 'mine',
     type: 'dark',
@@ -15,7 +15,7 @@ function theme(color: string): VscodeThemeRegistration {
 async function fixture() {
   let current = theme('#ff0000')
   let holdBlue = false
-  const blue = Promise.withResolvers<VscodeThemeRegistration>()
+  const blue = Promise.withResolvers<VscodeTheme>()
   const held = Promise.withResolvers<void>()
   const reads: string[] = []
   const listeners = new Set<() => void>()

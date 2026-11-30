@@ -66,7 +66,7 @@ Build the grammar against Singapore's tree-sitter runtime. A grammar from a diff
 
 ## Optional Shiki package
 
-Tree-sitter handles both editor palettes and VS Code themes by default through `@singapore-editor/tree-sitter` and `@singapore-editor/highlighting`. There is almost no reason to install Shiki unless you specifically want Shiki or TextMate grammars. When you do, install the separate `@singapore-editor/shiki` package. It runs in its own worker and adds zero cost to applications that do not import it. For VS Code theme conversion without Shiki, import `editorThemeFromVscodeTheme` from `@singapore-editor/core`.
+Tree-sitter handles both editor palettes and VS Code themes by default through `@singapore-editor/tree-sitter` and `@singapore-editor/highlighting`. There is almost no reason to install Shiki unless you specifically want Shiki or TextMate grammars. When you do, install the separate `@singapore-editor/shiki` package. It runs in its own worker and adds zero cost to applications that do not import it. For VS Code theme conversion without Shiki, import `importVscodeTheme` from `@singapore-editor/core`.
 
 ## If it doesn't work
 

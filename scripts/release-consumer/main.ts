@@ -1,6 +1,6 @@
 import { Editor } from '@singapore-editor/dom'
 import { createHighlightingPlugin, createHighlightingService } from '@singapore-editor/highlighting'
-import type { VscodeThemeRegistration } from '@singapore-editor/core'
+import type { VscodeTheme } from '@singapore-editor/core'
 import { tsx } from '@singapore-editor/tree-sitter-languages/tsx'
 import { grammarCoverage } from './coverage-input'
 import { qualifyGrammarCoverage } from './coverage'
@@ -65,7 +65,7 @@ const importedTheme = {
   type: 'dark',
   colors: { 'editor.foreground': '#d4d4d4', 'editor.background': '#1e1e1e' },
   tokenColors: [{ scope: ['keyword', 'entity', 'string'], settings: { foreground: '#ff0000' } }],
-} satisfies VscodeThemeRegistration
+} satisfies VscodeTheme
 
 async function qualifyEditor(
   entry: RequiredGrammar,
