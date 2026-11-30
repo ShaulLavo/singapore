@@ -1,0 +1,10 @@
+.editor-composer-placeholder {
+  position: absolute;
+  inset-inline: 0;
+  color: var(--editor-composer-placeholder, var(--editor-foreground));
+  opacity: 0.55;
+  overflow: hidden;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import {
   duplicateInstalledTreeSitter,
@@ -11,6 +11,13 @@ import {
   releaseConsumerTools,
 } from './release-consumer'
 import type { GrammarCoverageManifest } from './release-consumer/coverage-manifest'
+import { buildPackedUmbrellaBrowser, copyUmbrellaBrowserDriver } from './umbrella-browser'
+import { checkPackedComposerBundle } from './umbrella-bundle'
+import {
+  addFixtureTarball,
+  installUmbrellaFixtures,
+  umbrellaFrameworkVersions,
+} from './umbrella-install'
 
 export const PUBLICATION_ORDER = [
   'packages/textbuffer',
@@ -37,6 +44,7 @@ export const PUBLICATION_ORDER = [
   'packages/tree-sitter-languages',
   'packages/highlighting',
   'packages/typescript-lsp',
+  'packages/singapore',
 ] as const
 
 const RELEASE_MANIFEST = 'release-manifest.json'
@@ -321,13 +329,14 @@ async function checkPackedWorkers(): Promise<void> {
       const archive = await packPackage(directory, filenameFor(manifest), archives, signal)
       dependencies[manifest.name] = pathToFileURL(archive).href
     }
-    await writeConsumerManifest(consumer, packages, dependencies)
+    await writeConsumerManifest(consumer, packages, dependencies, await releaseConsumerTools())
     await writeFile(path.join(consumer, 'node-grammar-smoke.mjs'), nodeGrammarSmokeScript())
     await writeFile(path.join(consumer, 'bun-worker-smoke.mjs'), bunWorkerSmokeScript())
     await run(['bun', 'install', '--no-progress'], consumer, signal)
     await run(['node', 'node-grammar-smoke.mjs'], consumer, signal)
     await run(['bun', 'bun-worker-smoke.mjs'], consumer, signal)
     await checkPackedEditorBundle(consumer)
+    await qualifyPackedUmbrella(consumer, dependencies, signal)
   })
 }
 
@@ -438,6 +447,34 @@ async function testCleanConsumer(
       signal,
     )
     await run(['node', 'browser.mjs'], consumer, signal)
+    await qualifyPackedUmbrella(consumer, dependencies, signal)
+  })
+}
+
+async function qualifyPackedUmbrella(
+  tools: string,
+  packageUrls: Readonly<Record<string, string>>,
+  outerSignal: AbortSignal,
+): Promise<void> {
+  const archives = Object.fromEntries(
+    Object.entries(packageUrls).map(([name, url]) => [name, fileURLToPath(url)]),
+  )
+  const grammarName = '@singapore-editor/tree-sitter-languages'
+  const grammarArchive = archives[grammarName]
+  if (!grammarArchive) throw new Error('Missing packed language catalog')
+  const versions = await umbrellaFrameworkVersions(tools)
+  const driver = await copyUmbrellaBrowserDriver(tools)
+  await withTemporaryConsumer(async (root, signal) => {
+    const scope = AbortSignal.any([outerSignal, signal])
+    for (const fixture of await installUmbrellaFixtures(root, archives, versions, scope)) {
+      if (fixture.variant === 'bare') {
+        await checkPackedComposerBundle(fixture.root)
+        continue
+      }
+      await addFixtureTarball(fixture.root, grammarName, grammarArchive, scope)
+      await buildPackedUmbrellaBrowser(fixture.root, fixture.variant)
+      await run(['node', driver, fixture.root], tools, scope)
+    }
   })
 }
 

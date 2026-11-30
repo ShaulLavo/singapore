@@ -166,7 +166,12 @@ class DiffRuntime {
   }
 
   private handleText(snapshot: TextReadSnapshot, tokens: EditorTokenStore): void {
-    if (!this.scope || this.options.source.kind !== 'live' || this.liveSnapshot === snapshot) return
+    if (!this.scope || this.rendering) return
+    if (this.options.source.kind !== 'live') {
+      if (!this.primary.hasRenderedText(snapshot)) this.render()
+      return
+    }
+    if (this.liveSnapshot === snapshot) return
     this.liveTokens = tokens
     this.updateFile()
     this.render()

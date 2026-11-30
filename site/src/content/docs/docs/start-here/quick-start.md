@@ -4,7 +4,7 @@ Mount an editable text view in a browser application. You need a client-side Jav
 
 ## 1. Build the workspace
 
-The browser editor is the private `@singapore-editor/dom` package in the Singapore repository. In a local checkout, run:
+Build the staged Singapore packages in a repository checkout:
 
 ```sh
 bun install --frozen-lockfile
@@ -17,26 +17,27 @@ Add an HTML element with the id `editor`. Set `height: 20rem`, `display: flex` a
 
 ## 3. Mount it
 
-Save this as `main.ts`. Retain the editor so you can release it when the view closes.
+Save this as `main.ts`. The code kit adds gutters and common editing tools. The browser entries load their own CSS. Retain the editor so you can dispose it when the view closes.
 
 ```ts
-import { Editor } from '@singapore-editor/dom'
+import { Editor } from '@singapore-editor/singapore'
+import { codeEditor } from '@singapore-editor/singapore/code'
 
 const element = document.querySelector<HTMLElement>('#editor')!
-const editor = new Editor(element)
+const editor = new Editor(element, { kit: codeEditor() })
 editor.setText('const greeting = "Hello, Singapore"\n')
 window.addEventListener('pagehide', (event) => {
   if (!event.persisted) editor.dispose()
 })
 ```
 
-You should see one line of text and be able to move the caret, select text and type. Undo returns to an earlier edit. Syntax colours need a highlighting plugin. If nothing shows, see [If it doesn't work](#if-it-doesnt-work).
+You should see one line of text and be able to move the caret, select text and type. Undo returns to an earlier edit. Pass language contributions to `codeEditor` to enable syntax highlighting. If nothing shows, see [If it doesn't work](#if-it-doesnt-work).
 
 Choose Make live under a code example to try editing it. Changes stay in this browser tab.
 
 ## Open a named document
 
-Use a document id when a view needs identity, such as a tab or a language-server URI. Plain `setText` remains useful for unnamed text.
+Use a document ID for stable identity in a tab. Pass `documentUri` when a language server needs a URI. Use `setText` for unnamed text.
 
 ```ts
 import { Editor } from '@singapore-editor/dom'
@@ -57,10 +58,10 @@ Check the container's height and flex layout, and make sure your bundler handles
 
 ### Highlighting is absent
 
-The core edits plain text. Follow the [languages and tree-sitter guide](../guides/languages.md) to load a syntax plugin.
+Follow the [languages and Tree-sitter guide](../guides/languages.md) to add a language package.
 
 ### A server-rendered page fails to load
 
-Create the editor after client-side mount. The core uses browser DOM APIs.
+Create the editor after client-side mount. The browser editor needs the DOM.
 
 Continue with [documents and sessions](../guides/documents.md), [themes](../guides/themes.md), or the [TypeScript playground](playground.mdx).
