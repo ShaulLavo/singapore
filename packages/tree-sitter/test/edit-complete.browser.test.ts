@@ -224,7 +224,8 @@ browserTest(
         held.push({ release: () => resolve(parse.apply(this, args)) }),
       )
     }
-    const analysis = () => editor['syntax']['syntaxSession']?.getResult().projection.analysis?.kind
+    const analysis = () =>
+      editor['syntax']['revision']?.session?.getResult().projection.analysis?.kind
     try {
       const folded = 'function folded() {\n  return 1\n}\n'
       editor.setText(folded + FLIPPED, { languageId: 'typescript' })
