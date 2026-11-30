@@ -104,7 +104,7 @@ try {
     outDir: buildDirectory,
     runtime,
     receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
-    profile: tracing ? profileSourceMaps() : undefined,
+    profile: tracing ? await profileSourceMaps(runtime) : undefined,
   })
   browser = await chromium.launch({
     headless: true,

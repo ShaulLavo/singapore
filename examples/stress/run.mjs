@@ -150,7 +150,7 @@ try {
       outDir: directory,
       runtime,
       receiptRoots: instrumentReceipt.packages.map(({ root }) => root),
-      profile: values['profile-directory'] ? profileSourceMaps() : undefined,
+      profile: values['profile-directory'] ? await profileSourceMaps(runtime) : undefined,
     })
   if (values['fixture-directory']) {
     await mkdir(resolve(directory, 'frozen-fixtures'))
