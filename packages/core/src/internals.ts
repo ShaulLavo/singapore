@@ -326,6 +326,7 @@ export {
   onEditorColorRegistration,
   type RegisteredEditorColor,
 } from './theme'
+export { EDITOR_SYNTAX_TEXTMATE_SCOPES } from './vscodeThemes'
 export {
   DEFAULT_TAB_SIZE,
   normalizeTabSize,

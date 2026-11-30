@@ -13,8 +13,7 @@ export type {
   HighlightingThemeSource,
 } from './service'
 export { highlightingGrammar, HIGHLIGHTING_DOCUMENT_LANGUAGES } from './languages'
-export { resolveHighlightTheme } from './theme'
-export type { HighlightTheme, ResolvedHighlightTheme } from './theme'
+export type { HighlightTheme } from './theme'
 export { highlightLines } from './lines'
 export type { HighlightSegment } from './lines'
 export type { DiffSyntaxSnapshot, HighlightingDiffView } from './diffs'

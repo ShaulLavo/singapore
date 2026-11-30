@@ -23,12 +23,12 @@ editor.setText('Hello, theme\n')
 
 ## 2. Convert existing VS Code colours
 
-The `/rendering` entry point converts VS Code theme definitions without loading Shiki. It supplies theme colours; language features still come from plugins.
+Call `importVscodeTheme` from `@singapore-editor/core` to turn a VS Code theme into an `EditorTheme`. The palette includes editor colours and colours for Singapore's built-in syntax categories. To apply the original scope rules to individual tokens, pass the VS Code definition to a syntax highlighter.
 
 ```ts
-import { editorThemeFromVscodeTheme } from '@singapore-editor/core'
+import { importVscodeTheme } from '@singapore-editor/core'
 
-const theme = editorThemeFromVscodeTheme({
+const theme = importVscodeTheme({
   colors: { 'editor.background': '#18202b', 'editor.foreground': '#dce5ef' },
 })
 console.log(theme)
@@ -36,7 +36,7 @@ console.log(theme)
 
 ## 3. Update a mounted editor
 
-Call `editor.setTheme(theme)`. React and Solid adapters accept theme options that update the live view. Plugin colour ids use the theme's `colors` map. `registerEditorColor` in the rendering entry point declares a token and its defaults for a plugin.
+Call `editor.setTheme(theme)`. React and Solid adapters accept theme options that update the live view. Plugin colour ids use the theme's `colors` map. Import `registerEditorColor` from `@singapore-editor/core` to declare a colour id and its defaults for a plugin.
 
 ## Result
 

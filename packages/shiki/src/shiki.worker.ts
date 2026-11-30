@@ -8,14 +8,17 @@ import {
 import { instantiateOnigWasmModule, loadOnigWasmModule } from './onigWasm'
 import { createIncrementalTokenizer, type CreateIncrementalTokenizerResult } from './tokenizer'
 import { packTokenLines } from './editor-tokens'
-import { type EditorTheme, packedEditorTokenTransfers } from '@singapore-editor/core'
+import {
+  importVscodeTheme,
+  type EditorTheme,
+  packedEditorTokenTransfers,
+} from '@singapore-editor/core'
 
 import {
   DocumentWorkerReader,
   documentWorkerPointsEqual,
   type DocumentWorkerRead,
 } from '@singapore-editor/core/internals'
-import { editorThemeFromShikiTheme, type ShikiThemeLike } from './theme-extract'
 import type {
   ShikiWorkerDocumentOptions,
   ShikiWorkerEditRequest,
@@ -1386,15 +1389,14 @@ function editorThemeFromHighlighter(
   publicThemeName: string,
   registration: ShikiWorkerThemeRegistration,
 ): EditorTheme | undefined {
-  const getTheme = (highlighter as Partial<Pick<ShikiPrimitive<string, string>, 'getTheme'>>)
-    .getTheme
+  const { getTheme }: Partial<Pick<ShikiPrimitive<string, string>, 'getTheme'>> = highlighter
   if (getTheme) {
-    const theme = getTheme.call(highlighter, internalThemeName) as ShikiThemeLike | undefined
-    if (theme) return editorThemeFromShikiTheme(theme)
+    const theme = getTheme.call(highlighter, internalThemeName)
+    if (theme) return importVscodeTheme(theme)
   }
 
   if (registration.name === publicThemeName) {
-    return editorThemeFromShikiTheme(registration)
+    return importVscodeTheme(registration)
   }
   return undefined
 }

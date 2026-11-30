@@ -5,18 +5,8 @@ export {
   shikiLanguageForDocument,
 } from './plugin'
 export { loadShikiGrammar, SHIKI_DOCUMENT_LANGUAGES, shikiHighlightingGrammar } from './languages'
-export {
-  EDITOR_SHIKI_SYNTAX_SCOPE_MAPPINGS,
-  editorThemeToShikiTheme,
-  editorThemeToShikiTokenColors,
-} from './theme'
-export { editorThemeFromShikiTheme } from './theme-extract'
-export {
-  editorThemeFromVscodeTheme,
-  VSCODE_THEMES,
-  type VscodeThemeDefinition,
-  type VscodeThemeRegistration,
-} from '@singapore-editor/core'
+export { editorThemeToShikiTheme, editorThemeToShikiTokenColors } from './theme'
+export { SHIKI_THEMES, type ShikiThemePreset } from './theme-presets'
 export {
   canUseShikiWorker,
   createShikiWorkerOwner,
@@ -44,14 +34,7 @@ export type {
   ShikiLanguageRegistrationResolver,
   ShikiThemeRegistrationResolver,
 } from './plugin'
-export type {
-  EditorShikiSyntaxScopeMapping,
-  EditorShikiTheme,
-  EditorShikiThemeColorMode,
-  EditorShikiThemeSettingLike,
-  EditorThemeToShikiThemeOptions,
-} from './theme'
-export type { ShikiThemeLike } from './theme-extract'
+export type { EditorShikiTheme, EditorThemeToShikiThemeOptions } from './theme'
 export type {
   ShikiWorkerLanguageRegistration,
   ShikiWorkerThemeRegistration,
