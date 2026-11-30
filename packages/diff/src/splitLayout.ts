@@ -54,10 +54,9 @@ export function mountDiffSplit(
     if (!canMount()) return null
 
     const rendered = layout?.renderPanes?.(elements)
-    wrapper = rendered && !rendered.contains(container) ? rendered : undefined
+    wrapper = prepareSplitWrapper(container, elements, rendered, canMount())
     if (!canMount()) return null
-
-    wrapper = mountPanes(container, elements, rendered)
+    if (wrapper && !wrapper.parentNode) container.append(wrapper)
     if (!canMount()) return null
     elements.modified.append(scrollElement)
     if (!canMount()) return null
@@ -88,18 +87,16 @@ export function mountDiffSplit(
   }
 }
 
-function mountPanes(
+function prepareSplitWrapper(
   container: HTMLElement,
   elements: DiffPaneElements,
   wrapper: HTMLElement | void,
+  active: boolean,
 ): HTMLElement | undefined {
-  if (wrapper) {
-    if (!wrapper.contains(elements.original) || !wrapper.contains(elements.modified))
-      throw new Error('Diff split layout must contain both pane elements')
-    if (wrapper.contains(container)) return
-    if (!wrapper.parentNode) container.append(wrapper)
-    return wrapper
-  }
+  if (wrapper?.contains(elements.original) && wrapper.contains(elements.modified))
+    return wrapper.contains(container) ? undefined : wrapper
+  if (!active) return
+  if (wrapper) throw new Error('Diff split layout must contain both pane elements')
 
   if (elements.original.parentNode && elements.modified.parentNode) return
   if (elements.original.parentNode || elements.modified.parentNode)
@@ -107,7 +104,6 @@ function mountPanes(
   const defaultWrapper = container.ownerDocument.createElement('div')
   defaultWrapper.className = 'editor-diff-layout'
   defaultWrapper.append(elements.original, elements.modified)
-  container.append(defaultWrapper)
   return defaultWrapper
 }
 
