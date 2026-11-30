@@ -151,6 +151,38 @@ test.each([200, 400])('keeps native vertical input during resize with left %s', 
   }
 })
 
+test('keeps the logical anchor when resizing a capped scroll window', async () => {
+  const { editor, scroller, host } = mountWideDocument(200, false)
+  editor.setText(
+    'line\n'.repeat(499_995) + `${'x'.repeat(200)}\n`.repeat(100) + 'line\n'.repeat(499_905),
+  )
+  const top = 10_000_000
+  editor.setScrollPosition({ top, left: 0 })
+  await frames()
+  const beforeResize = scroller.scrollTop
+  expect(beforeResize).toBeLessThan(top)
+  expect(editor.getScrollPosition().top).toBe(top)
+
+  const resize = Promise.withResolvers<{ nativeTop: number; top: number }>()
+  const observer = new ResizeObserver(() => {
+    if (scroller.clientHeight < 400) return
+    observer.disconnect()
+    const nativeTop = scroller.scrollTop
+    editor.setScrollPosition({ left: 100 })
+    resize.resolve({ nativeTop, top: editor.getScrollPosition().top })
+  })
+  try {
+    observer.observe(scroller)
+    host.style.height = '420px'
+    const immediate = await resize.promise
+    await frames()
+    expect(immediate).toEqual({ nativeTop: beforeResize, top })
+    expect(editor.getScrollPosition()).toEqual({ top, left: 100 })
+  } finally {
+    observer.disconnect()
+  }
+})
+
 test.each([
   {
     requests: [{ top: NaN, left: Infinity }],
