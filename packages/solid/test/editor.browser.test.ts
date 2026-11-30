@@ -1,4 +1,4 @@
-import { createComponent, createSignal, mergeProps } from 'solid-js'
+import { createComponent, createSignal, mergeProps, type JSX } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
@@ -8,7 +8,12 @@ import {
   createEditorViewSession,
 } from '@singapore-editor/core'
 import { Editor as DOMEditor } from '@singapore-editor/dom'
-import { Editor, type EditorProps } from '@singapore-editor/solid'
+import {
+  createEditor,
+  Editor,
+  type EditorProps,
+  type SolidEditorOptions,
+} from '@singapore-editor/solid'
 
 let cleanup: (() => void) | undefined
 
@@ -157,14 +162,42 @@ describe('Solid Editor', () => {
   })
 })
 
+it.each(['own', 'inherited'] as const)(
+  'reads a controller callback from the original options with an %s getter',
+  async (location) => {
+    const publish = vi.fn<(text: string) => void>()
+    const onOptions = {
+      publish,
+      get onTextChange() {
+        return this.publish
+      },
+    }
+    const defaults = { defaultText: 'alpha', height: 'content' as const }
+    const options: SolidEditorOptions =
+      location === 'own'
+        ? Object.defineProperties(defaults, Object.getOwnPropertyDescriptors(onOptions))
+        : Object.assign(Object.create(onOptions), defaults)
+    const mounted = mountView(() => {
+      const editorHost = document.createElement('div')
+      createEditor(options).ref(editorHost)
+      return editorHost
+    })
+
+    await expect.poll(mounted.text).toBe('alpha')
+    await typeAtEnd(mounted.editor(), 'x')
+    expect(publish).toHaveBeenCalledExactlyOnceWith('alphax')
+  },
+)
+
 function mount(props: EditorProps) {
+  return mountView(() => createComponent(Editor, mergeProps({ height: 'content' as const }, props)))
+}
+
+function mountView(view: () => JSX.Element) {
   const host = document.createElement('div')
   host.style.width = '320px'
   document.body.append(host)
-  const dispose = render(
-    () => createComponent(Editor, mergeProps({ height: 'content' as const }, props)),
-    host,
-  )
+  const dispose = render(view, host)
   const unmount = () => {
     cleanup = undefined
     dispose()

@@ -37,7 +37,6 @@ import {
   createSignal,
   onCleanup,
   onMount,
-  splitProps,
   untrack,
   type Accessor,
   type JSX,
@@ -294,7 +293,6 @@ function createConstructorOptions(
   configuration: Accessor<EditorConfigurationOptions>,
   warnUnheardEdit: () => void,
 ): EditorOptions {
-  const [callbacks, props] = splitProps(options, ['onChange', 'onTextChange'])
   const {
     document: _document,
     detectIndentation: _detectIndentation,
@@ -311,6 +309,8 @@ function createConstructorOptions(
     keymap: _keymap,
     lineHeight: _lineHeight,
     maxHeight: _maxHeight,
+    onChange: _onChange,
+    onTextChange: _onTextChange,
     kit: _kit,
     features: _features,
     plugins: _plugins,
@@ -325,7 +325,7 @@ function createConstructorOptions(
     theme: _theme,
     wordWrap: _wordWrap,
     ...constructorOptions
-  } = props
+  } = options
 
   return untrack((): EditorOptions => ({
     ...constructorOptions,
@@ -333,8 +333,8 @@ function createConstructorOptions(
     rangeDecorations: readReactive(rangeDecorations),
     onChange: (state, change) => {
       syncChange(runtime, state, change)
-      reportTextChange(runtime, callbacks, documentState, change, warnUnheardEdit)
-      untrack(() => callbacks.onChange)?.(state, change)
+      reportTextChange(runtime, options, documentState, change, warnUnheardEdit)
+      untrack(() => options.onChange)?.(state, change)
     },
   }))
 }
@@ -471,7 +471,7 @@ function syncChange(
 
 function reportTextChange(
   runtime: SolidEditorRuntime,
-  callbacks: Pick<SolidEditorOptions, 'onTextChange'>,
+  options: Pick<SolidEditorOptions, 'onTextChange'>,
   state: EditorDocumentOptionSync,
   change: Parameters<EditorChangeHandler>[1],
   warnUnheardEdit: () => void,
@@ -482,7 +482,7 @@ function reportTextChange(
   const editor = runtime.getEditor()
   if (!editor || state.hasKnownSource(editor)) return
 
-  const onTextChange = untrack(() => callbacks.onTextChange)
+  const onTextChange = untrack(() => options.onTextChange)
   if (!onTextChange) {
     state.setKnownText(null)
     if (change) warnUnheardEdit()
