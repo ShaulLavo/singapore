@@ -568,58 +568,83 @@ type PreparedSequenceState = {
 
 const sequenceStates = new WeakMap<PreparedDocumentTransactionSequence, PreparedSequenceState>()
 
-class StaticTextBuffer extends PieceTableEditorTextBuffer {
+type OwnedDocumentMode = 'session' | 'static'
+
+class DocumentModeTextBuffer extends PieceTableEditorTextBuffer {
+  public mode: OwnedDocumentMode = 'static'
+
   public override applyEdits(
     selections: SelectionSet<PieceTableAnchor>,
     edits: readonly TextEdit[],
     options: DocumentSessionApplyEditsOptions = {},
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
+    if (this.mode === 'session') return super.applyEdits(selections, edits, options, sourceView)
+
+    const clean = !super.isDirty()
     const change = super.applyEdits(selections, edits, { ...options, history: 'skip' }, sourceView)
-    this.setCleanSnapshot(this.getSnapshot())
+    if (clean) this.setCleanSnapshot(this.getSnapshot())
     return change
   }
 
   public override canUndo(): boolean {
-    return false
+    return this.mode === 'session' && super.canUndo()
   }
+
   public override canRedo(): boolean {
-    return false
+    return this.mode === 'session' && super.canRedo()
   }
+
   public override isDirty(): boolean {
-    return false
+    return this.mode === 'session' && super.isDirty()
   }
 }
 
-class StaticDocumentSession extends EditorBufferDocumentSession {
-  public constructor(initial: InitialBufferSource) {
-    const buffer = new StaticTextBuffer(initial, { retainedHistoryStates: 0 })
+class OwnedDocumentSession extends EditorBufferDocumentSession {
+  private readonly ownedBuffer: DocumentModeTextBuffer
+
+  public constructor(
+    initial: InitialBufferSource,
+    mode: OwnedDocumentMode,
+    options: EditorTextBufferOptions,
+  ) {
+    const buffer = new DocumentModeTextBuffer(initial, options)
+    buffer.mode = mode
     super(buffer, createEditorViewSession(buffer))
+    this.ownedBuffer = buffer
   }
 
-  public override applyText(_text: string): DocumentSessionChange {
-    return this.unchanged()
+  public setMode(mode: OwnedDocumentMode): void {
+    this.ownedBuffer.mode = mode
   }
-  public override indentSelection(_text: string): DocumentSessionChange {
-    return this.unchanged()
+
+  public override applyText(text: string): DocumentSessionChange {
+    return this.isStatic ? this.unchanged() : super.applyText(text)
   }
-  public override outdentSelection(_tabSize: number): DocumentSessionChange {
-    return this.unchanged()
+  public override indentSelection(text: string): DocumentSessionChange {
+    return this.isStatic ? this.unchanged() : super.indentSelection(text)
   }
-  public override backspace(_tabSize?: number): DocumentSessionChange {
-    return this.unchanged()
+  public override outdentSelection(tabSize: number): DocumentSessionChange {
+    return this.isStatic ? this.unchanged() : super.outdentSelection(tabSize)
+  }
+  public override backspace(tabSize?: number): DocumentSessionChange {
+    return this.isStatic ? this.unchanged() : super.backspace(tabSize)
   }
   public override deleteSelection(): DocumentSessionChange {
-    return this.unchanged()
+    return this.isStatic ? this.unchanged() : super.deleteSelection()
   }
   public override deleteForward(): DocumentSessionChange {
-    return this.unchanged()
+    return this.isStatic ? this.unchanged() : super.deleteForward()
   }
   public override undo(): DocumentSessionChange {
-    return this.unchanged()
+    return this.isStatic ? this.unchanged() : super.undo()
   }
   public override redo(): DocumentSessionChange {
-    return this.unchanged()
+    return this.isStatic ? this.unchanged() : super.redo()
+  }
+
+  private get isStatic(): boolean {
+    return this.ownedBuffer.mode === 'static'
   }
 
   private unchanged(): DocumentSessionChange {
@@ -674,20 +699,25 @@ export function createDocumentSession(text: string): DocumentSession {
 }
 
 export function createStaticDocumentSession(text: string): DocumentSession {
-  return new StaticDocumentSession(initialBufferSource(text))
+  return new OwnedDocumentSession(initialBufferSource(text), 'static', { retainedHistoryStates: 0 })
 }
 
 export function createEditorDocumentSession(
   text: string,
-  documentMode: 'session' | 'static',
+  documentMode: OwnedDocumentMode,
   options: EditorTextBufferOptions = {},
-): { readonly session: DocumentSession; readonly text: string } {
+): {
+  readonly session: DocumentSession
+  readonly text: string
+  setMode(mode: OwnedDocumentMode): void
+} {
   const initial = ingestBufferSource(text)
-  const session =
-    documentMode === 'static'
-      ? new StaticDocumentSession(initial)
-      : createEditorBufferSession(new PieceTableEditorTextBuffer(initial, options))
-  return { session, text: initial.text }
+  const session = new OwnedDocumentSession(initial, documentMode, options)
+  return {
+    session,
+    text: initial.text,
+    setMode: (mode) => session.setMode(mode),
+  }
 }
 
 export function prepareDocumentTransaction(

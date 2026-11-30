@@ -150,12 +150,13 @@ import {
   normalizeScrollOffset,
   preservedScrollPosition,
 } from './view/scroll'
+import { normalizeEditorSelectionSyncMode, type ResetOwnedDocumentOptions } from './editorDocument'
+import { EditorDocumentController, editorBufferSession } from './documentController'
 import {
-  normalizeEditorDocumentMode,
-  normalizeEditorSelectionSyncMode,
-  type ResetOwnedDocumentOptions,
-} from './editorDocument'
-import { EditorDocumentController } from './documentController'
+  borrowEditorDocumentSyntax,
+  recordEditorDocumentAttachment,
+  requireAnalysisBuffer,
+} from './documentSyntax'
 import { EditorLifecycleLogger, editorLogError, foldLogContext } from './lifecycleLogger'
 import { removeArrayItem, type SessionChangeOptions } from './editorUtils'
 import {
@@ -187,8 +188,14 @@ import {
 } from './view/rangeDecorations'
 import { selectionRevealOffset, type EditorSetSelectionOptions } from './view/selectionReveal'
 import { syncTextEdit } from './editing/textEdits'
+import { EditorFeatureReconciler } from './featureReconciler'
+import {
+  EditorConfiguration,
+  editorOptionsWithKitDefaults,
+  editorDocumentDefaults,
+  type EditorConfigurationOptions,
+} from './editorConfiguration'
 import type {
-  EditorDocumentMode,
   EditorEditInput,
   EditorEditOptions,
   EditorEditability,
@@ -196,10 +203,10 @@ import type {
   EditorOpenDocumentOptions,
   EditorRangeDecoration,
   EditorScrollPosition,
+  EditorDocumentConfiguration,
   EditorSetTextOptions,
   EditorSessionOptions,
   EditorState,
-  EditorSyntaxStatus,
 } from './types'
 import { registerBuiltInPasteHandlers } from './input/pasteHandlers'
 import { EditorViewContributionController } from './view/viewContributions'
@@ -355,10 +362,15 @@ export class Editor {
   private lastSyntaxScrollTop: number | null = null
   private syntaxScrollDeltaPx = 0
   private syntaxScrollDirection: SyntaxScrollDirection = 0
-  private readonly options: EditorOptions
+  private readonly options: Pick<
+    EditorOptions,
+    'keymapContext' | 'onChange' | 'onInitialPaint' | 'onPresentationChange'
+  >
   private pendingWordWrapOverride: boolean | undefined
   private wordWrapOwner: 'host' | 'external-view' = 'host'
   private readonly pluginHost: EditorPluginHost
+  private readonly featureReconciler: EditorFeatureReconciler
+  private readonly configuration: EditorConfiguration
   private readonly ambientPlugins: EditorAmbientPluginController
   private readonly commandRouter: EditorCommandRouter
   private analysis: EditorDocumentAnalysis | null = null
@@ -510,20 +522,8 @@ export class Editor {
     return this.document.session
   }
 
-  private get sessionOptions(): EditorSessionOptions {
-    return this.document.sessionOptions
-  }
-
   private get documentId(): string | null {
     return this.document.documentId
-  }
-
-  private get documentMode(): EditorDocumentMode {
-    return this.document.documentMode
-  }
-
-  private get editability(): EditorEditability {
-    return this.document.editability
   }
 
   private get languageId(): EditorSyntaxLanguageId | null {
@@ -542,10 +542,6 @@ export class Editor {
   // ships no fold query. Cleared with the document rather than with the parse.
   private grammarDescribedFolds = false
 
-  private get syntaxStatus(): EditorSyntaxStatus {
-    return this.syntax.status
-  }
-
   private get tokens(): EditorTokenStore {
     return this.syntax.tokens
   }
@@ -557,7 +553,10 @@ export class Editor {
   constructor(container: HTMLElement, options: EditorOptions = {}) {
     const mountStart = nowMs()
     this.container = container
-    this.options = options
+    this.configuration = new EditorConfiguration(options)
+    options = editorOptionsWithKitDefaults(options)
+    const { keymapContext, onChange, onInitialPaint, onPresentationChange } = options
+    this.options = { keymapContext, onChange, onInitialPaint, onPresentationChange }
     this.pendingWordWrapOverride = options.wordWrap
     this.presentationReady = options.presentationReady !== false
     this.configuredTabSize = normalizeTabSize(options.tabSize)
@@ -565,12 +564,18 @@ export class Editor {
     this.folding = options.folding ?? true
     this.tabSize = this.configuredTabSize
     this.tabMovesFocus = options.tabMovesFocus ?? false
-    // On the host's container rather than on the scrolling element: everything under that element is
-    // layers the view mounts and measures, and what the editor has to say is none of the document.
+    const { pluginHost, createPipeline } = createEditorSyntaxHost(undefined)
+    this.pluginHost = pluginHost
+    this.featureReconciler = new EditorFeatureReconciler(pluginHost)
+    try {
+      this.featureReconciler.reconcile(options)
+    } catch (error) {
+      this.featureReconciler.dispose()
+      throw error
+    }
+    // The announcement region sits outside the scrolling view's paint layers.
     this.announcer = new EditorAnnouncer(container)
     this.configuredTheme = options.theme ?? null
-    const { pluginHost, createPipeline } = createEditorSyntaxHost(options.plugins)
-    this.pluginHost = pluginHost
     this.editorFeatures.set(
       EDITOR_SNIPPET_TOKENS_FEATURE,
       createSnippetTokensFeature(this.pluginHost),
@@ -588,6 +593,7 @@ export class Editor {
     this.secondaryWork = new EditorSecondaryWorkScheduler(this.workScheduler)
     this.document = new EditorDocumentController({
       defaultDocumentMode: options.documentMode,
+      defaultLanguageId: options.languageId,
       defaultEditability: options.editability,
       highlightPrefix: this.highlightPrefix,
     })
@@ -651,7 +657,7 @@ export class Editor {
       getDocumentId: () => this.documentId,
       getFilename: () => this.document.filename,
       getTextVersion: () => this.textVersion,
-      getCurrentSessionDocumentId: () => this.currentSessionDocumentId(),
+      getCurrentSessionDocumentId: () => this.document.currentSessionDocumentId(),
       getLanguageId: () => this.languageId,
       getSession: () => this.session,
       getVisibleSyntaxRange: () => this.visibleSyntaxRange(),
@@ -730,7 +736,7 @@ export class Editor {
       getLanguageId: () => this.languageId,
       getSyntaxInjections: () => this.syntax.injections,
       getSession: () => this.session,
-      getSessionOptions: () => this.sessionOptions,
+      getSessionOptions: () => this.document.sessionOptions,
       getPasteHandlers: () => this.languageFeatures.ordered(EDITOR_PASTE_HANDLER, this.languageId),
       getSyntaxTokens: () => this.syntax.copyTokens,
       getEditorTheme: () => this.resolvedTheme(),
@@ -879,7 +885,7 @@ export class Editor {
     )
     this.inputSelection.install()
     // Authors bind initialized text; saved paint must see every installed layer's identity.
-    this.initializeDefaultText()
+    this.initializeDefaultText(options.defaultText)
     for (const provider of this.pluginHost.getViewContributionProviders())
       this.addViewContributionProvider(provider)
     this.setSnapshot(options.snapshot ?? null, options.documentKey ?? null)
@@ -1124,35 +1130,17 @@ export class Editor {
     fields: Readonly<Record<string, unknown>> = {},
     markOnly: Readonly<Record<string, unknown>> = {},
   ): void {
-    const detail = {
+    this.telemetry.recordSnapshotAdmission(
+      this.el.ownerDocument,
+      this.snapshotDocumentKey,
       reason,
-      documentKey: this.snapshotDocumentKey,
-      documentId: this.documentId,
-      generation: this.documentVersion,
-      hasSession: this.session !== null,
-      ...fields,
-    }
-    // Once per offered snapshot, so info: a rejected one is otherwise invisible after the fact.
-    this.log({
-      action: 'editor.snapshot.admission',
-      level: 'info',
-      snapshot: detail,
-    })
-    recordEditorPerformanceDiagnostic('editor.snapshot.admission', detail)
-    this.el.ownerDocument.defaultView?.performance.mark('editor.snapshot.admission', {
-      detail: { ...detail, ...markOnly },
-    })
+      fields,
+      markOnly,
+    )
   }
 
   private recordPresentation(name: string): void {
-    const detail = {
-      documentKey: this.snapshotDocumentKey,
-      documentId: this.documentId,
-      documentGeneration: this.documentVersion,
-      textVersion: this.textVersion,
-    }
-    recordEditorPerformanceDiagnostic(name, detail)
-    this.el.ownerDocument.defaultView?.performance.mark(name, { detail })
+    this.telemetry.recordPresentation(this.el.ownerDocument, this.snapshotDocumentKey, name)
   }
 
   /** On a buffer session this replaces the buffer's text as one undoable edit every view sees. */
@@ -1662,11 +1650,7 @@ export class Editor {
           : undefined
         const currentScrollPosition = this.getScrollPosition()
         const documentVersion = this.resetOwnedDocument(
-          {
-            ...options,
-            text,
-            documentMode: options.documentMode ?? this.documentMode,
-          },
+          { ...options, text, documentMode: options.documentMode ?? this.document.requestedMode },
           {
             documentId: null,
             persistentIdentity: false,
@@ -1686,27 +1670,27 @@ export class Editor {
 
   syncText(text: string, options: EditorSetTextOptions = {}): void {
     this.runInOperation(() => {
-      if (!this.document.matchesTextOptions(options)) {
-        this.setText(text, options)
-        return
-      }
-      const { tokens } = options
-      if (tokens === undefined) return this.syncSessionText(text, options)
-      // One render: the edit alone would paint the old tokens projected through it first.
+      if (this.disposed) return
+      if (!this.session) return this.setText(text, options)
+
+      // Configuration and external tokens can change even when the text is equal.
+      const { scrollPosition, tokens, ...configuration } = options
+      this.configureDocument(configuration)
+      if (tokens === undefined) return this.syncSessionText(text, scrollPosition)
       this.view.runAtomicRender(() => {
-        this.syncSessionText(text, options)
+        this.syncSessionText(text, scrollPosition)
         this.setTokens(tokens)
       })
     })
   }
 
-  private syncSessionText(text: string, options: EditorSetTextOptions): void {
+  private syncSessionText(text: string, scroll?: EditorScrollPosition): void {
     if (!this.session) return
 
     const edit = syncTextEdit(this.session.getTextSnapshot(), text)
     if (edit.from === edit.to && edit.text.length === 0) return
 
-    const scrollPosition = preservedScrollPosition(this.getScrollPosition(), options.scrollPosition)
+    const scrollPosition = preservedScrollPosition(this.getScrollPosition(), scroll)
     const change = this.session.applyEdits([edit], {
       history: 'skip',
     })
@@ -1919,7 +1903,7 @@ export class Editor {
     if (this.session) return
 
     this.resetOwnedDocument(
-      { text: '', languageId: null },
+      { text: '' },
       {
         documentId: null,
         persistentIdentity: false,
@@ -1943,25 +1927,7 @@ export class Editor {
   }
 
   private captureState(change?: DocumentSessionChange | null): EditorState {
-    const snapshot = change?.snapshot ?? this.session?.getSnapshot()
-    const length = snapshot?.length ?? this.textSnapshot.length
-    const selection = (change?.selections ?? this.session?.getSelections())?.selections[0]
-    const resolved = snapshot && selection ? resolveSelection(snapshot, selection) : null
-    const point = snapshot ? offsetToPoint(snapshot, resolved?.headOffset ?? length) : null
-
-    return {
-      documentId: this.documentId,
-      documentMode: this.documentMode,
-      editability: this.editability,
-      languageId: this.languageId,
-      syntaxStatus: this.syntaxStatus,
-      initialHighlightStatus: this.syntax.initialHighlightStatus,
-      cursor: point ?? { row: 0, column: 0 },
-      length,
-      canUndo: change?.canUndo ?? this.session?.canUndo() ?? false,
-      canRedo: change?.canRedo ?? this.session?.canRedo() ?? false,
-      isDirty: change?.isDirty ?? this.session?.isDirty() ?? false,
-    }
+    return this.document.captureState(this.syntax, change)
   }
 
   /** O(document length) on every call, never cached; save and export are what it is for. */
@@ -2178,7 +2144,7 @@ export class Editor {
     })
   }
 
-  setLineHeight(lineHeight: number): void {
+  setLineHeight(lineHeight: number | undefined): void {
     if (!this.view.setLineHeight(lineHeight)) return
 
     this.notifyViewContributions('layout', null)
@@ -2322,21 +2288,87 @@ export class Editor {
     this.view.setTokenPainting(mode)
   }
 
+  /** Apply a complete snapshot of the kit, feature overrides, explicit plugins and view options. */
+  reconfigure(options: EditorConfigurationOptions): void {
+    if (this.disposed) return
+    this.runInOperation(() => {
+      this.configuration.apply(this, options)
+      this.featureReconciler.reconcile(options)
+      this.document.setDefaults(editorDocumentDefaults(options))
+      this.configureDocument({})
+    })
+  }
+
+  /** Replaces the pending host update while the view is composing text. */
+  runWhenCompositionEnds(run: () => void): void {
+    const session = this.session
+    if (this.disposed) return
+    this.inputSelection.runWhenCompositionEnds(() => {
+      if (!this.disposed && session === this.session) run()
+    })
+  }
+
+  /** Update the open document's configuration while keeping its buffer and view attached. */
+  configureDocument(configuration: EditorDocumentConfiguration): void {
+    const session = this.session
+    if (this.disposed || !session) return
+    requireAnalysisBuffer(
+      session,
+      configuration.analysis ?? configuration.preparedDocument?.analysis,
+    )
+    this.runInOperation(() => {
+      const previous = this.document.analysisOptions
+      const changed = this.document.configure(configuration)
+      if (!changed) return
+      if (changed === 'syntax') this.restartDocumentSyntax(session, previous)
+      this.syncViewEditability()
+      this.notifyViewContributions('layout', null)
+      this.notifyChange(null)
+    })
+  }
+
+  private restartDocumentSyntax(
+    session: DocumentSession,
+    previous: EditorDocumentConfiguration,
+  ): void {
+    const options = this.document.analysisOptions
+    const analysis = options.analysis ?? options.preparedDocument?.analysis
+    if (analysis !== (previous.analysis ?? previous.preparedDocument?.analysis))
+      this.attachAnalysis(session, analysis)
+
+    const prepared =
+      options.preparedDocument !== previous.preparedDocument
+        ? this.borrowDocumentSyntax(session, options)
+        : null
+    const savedScroll = this.getScrollPosition()
+    this.view.runAtomicRender(() => {
+      this.syntaxCapturesVersion = null
+      this.adoptTokens(EditorTokenStore.empty(), false)
+      this.syntax.startDocument(
+        { ...this.document.syntaxSource(session), analysis: this.analysis },
+        prepared,
+      )
+      this.clearSyntaxFolds()
+      this.syntax.adoptPreparedReadyResults(prepared, this.visibleSyntaxPrefetchRange())
+    })
+    if (!this.commitSnapshotIfReady() && !this.view.isProvisional)
+      this.syntax.notifyBaseTextPainted()
+    this.refreshSyntax(this.documentVersion, null)
+    this.applyDocumentScrollPosition(savedScroll)
+  }
+
   addPlugin(plugin: EditorPlugin): EditorDisposable {
     return this.pluginHost.addPlugin(plugin)
   }
 
   removePlugin(plugin: EditorPlugin): boolean {
-    return this.pluginHost.removePlugin(plugin)
+    return this.featureReconciler.removePlugin(plugin)
   }
 
   setPlugins(plugins: readonly EditorPlugin[]): void {
-    this.pluginHost.setPlugins(plugins)
-    this.log({
-      action: 'editor.plugins.set',
-      level: 'info',
-      plugins: plugins.map((plugin) => plugin.name ?? 'anonymous'),
-    })
+    if (this.disposed) return
+    this.featureReconciler.setPlugins(plugins)
+    this.telemetry.pluginsSet(plugins)
   }
 
   dispatchCommand(command: EditorAnyCommandId, context: EditorCommandContext = {}): boolean {
@@ -2392,8 +2424,7 @@ export class Editor {
 
   attachSession(session: DocumentSession, options: EditorSessionOptions = {}): void {
     const analysis = options.analysis ?? options.preparedDocument?.analysis
-    if (analysis && analysis.buffer !== editorBufferSession(session)?.buffer)
-      throw new TypeError('Document analysis must reference the attached buffer')
+    requireAnalysisBuffer(session, analysis)
     this.runDocumentReplacement(() => {
       this.preparingDocument = true
       const savedScroll = this.pendingDocumentScroll ?? this.view.provisionalScrollPosition
@@ -2406,41 +2437,16 @@ export class Editor {
       if (this.view.isProvisional) this.snapshotGeneration = attachment.documentVersion
       this.attachAnalysis(session, options.analysis ?? options.preparedDocument?.analysis)
       this.subscribeToBufferSession(session)
-      const syntaxDocument = {
-        analysis: this.analysis,
-        structuralConfigurationTag: options.structuralConfigurationTag,
-        highlighterConfigurationTag: options.highlighterConfigurationTag,
-        documentId: attachment.internalDocumentId,
-        languageId: attachment.languageId,
-        textSnapshot: attachment.textSnapshot,
-        snapshot: attachment.session.getSnapshot(),
-      }
-      const { preparedDocument } = options
-      if (preparedDocument) {
-        this.pluginHost.rememberSyntaxControllerFactory(preparedDocument.createSyntaxController)
-        this.syntaxWithProviders(preparedDocument.createSyntaxController)
-      }
-      const prepared =
-        preparedDocument?.borrow(
-          this.syntax.preparedDocumentMatch(syntaxDocument, {
-            configuredTabSize: this.configuredTabSize,
-            tabSizePolicy: this.detectIndentation ? 'detect-indentation' : 'fixed',
-            documentConfigurationTag: options.documentConfigurationTag ?? [],
-            highlighterConfigurationTag: options.highlighterConfigurationTag ?? [],
-            structuralConfigurationTag: options.structuralConfigurationTag ?? [],
-          }),
-        ) ?? null
-      recordEditorPerformanceDiagnostic('editor.document.attach', {
-        prepared: prepared !== null,
-        structural: preparedTransferStage(prepared?.structural),
-        highlighter: preparedTransferStage(prepared?.highlighter),
-      })
+      const prepared = this.borrowDocumentSyntax(session, options)
+      recordEditorDocumentAttachment(prepared)
       this.syntaxCapturesVersion = null
-      this.syntax.startDocument(syntaxDocument, prepared)
+      this.syntax.startDocument(
+        { ...this.document.syntaxSource(session), analysis: this.analysis },
+        prepared,
+      )
       this.telemetry.documentEvent('startedCount')
       this.syncViewEditability()
-      if (prepared) this.adoptPreparedDocumentTabSize(prepared.tabSize)
-      else this.adoptDocumentTabSize(attachment.textSnapshot)
+      this.adoptDocumentTabSize(attachment.textSnapshot, prepared?.tabSize)
       // Asked for before the text lands so the replacement renders the restored viewport directly.
       // Setting it afterwards drew the outgoing offset first and every row twice.
       this.view.requestScrollTop(options.scrollPosition?.top ?? DOCUMENT_START_SCROLL_POSITION.top)
@@ -2551,7 +2557,7 @@ export class Editor {
     // escapes that — a throwing installation disposable, or a host-owned registration.
     try {
       this.ambientPlugins.dispose()
-      this.pluginHost.dispose()
+      this.featureReconciler.dispose()
     } finally {
       try {
         this.view.dispose()
@@ -2588,11 +2594,8 @@ export class Editor {
     if (this.view.isProvisional) this.snapshotGeneration = attachment.documentVersion
     this.syntaxCapturesVersion = null
     this.syntax.startDocument({
+      ...this.document.syntaxSource(attachment.session),
       analysis: this.analysis,
-      documentId: attachment.internalDocumentId,
-      languageId: attachment.languageId,
-      textSnapshot: attachment.textSnapshot,
-      snapshot: attachment.session.getSnapshot(),
     })
     this.telemetry.documentEvent('startedCount')
     this.syncViewEditability()
@@ -2642,16 +2645,26 @@ export class Editor {
    * for all but the files that happen to use it. The guess reads a bounded sample of lines, so
    * opening a large file does not scan it.
    */
-  private adoptDocumentTabSize(source: TextSnapshot): void {
+  private adoptDocumentTabSize(source: TextSnapshot, preparedTabSize?: number): void {
     if (!this.detectIndentation) return
 
-    this.tabSize = guessedTabSize(source, this.configuredTabSize)
+    this.tabSize = preparedTabSize ?? guessedTabSize(source, this.configuredTabSize)
   }
 
-  private adoptPreparedDocumentTabSize(tabSize: number): void {
-    if (!this.detectIndentation) return
+  private borrowDocumentSyntax(session: DocumentSession, options: EditorSessionOptions) {
+    const prepared = options.preparedDocument
+    if (!prepared) return null
 
-    this.tabSize = tabSize
+    this.pluginHost.rememberSyntaxControllerFactory(prepared.createSyntaxController)
+    return borrowEditorDocumentSyntax(
+      this.syntaxWithProviders(prepared.createSyntaxController),
+      this.document.syntaxSource(session),
+      options,
+      {
+        configuredTabSize: this.configuredTabSize,
+        tabSizePolicy: this.detectIndentation ? 'detect-indentation' : 'fixed',
+      },
+    )
   }
 
   private renderPreparedDocument(
@@ -2681,15 +2694,11 @@ export class Editor {
     this.foldState.setFoldProjections(this.foldProjections(), this.fallbackFolds.index)
   }
 
-  private initializeDefaultText(): void {
-    if (this.options.defaultText === undefined) return
+  private initializeDefaultText(text: string | undefined): void {
+    if (text === undefined) return
 
     this.resetOwnedDocument(
-      {
-        text: this.options.defaultText,
-        documentMode: normalizeEditorDocumentMode(this.options.documentMode),
-        languageId: null,
-      },
+      { text },
       {
         documentId: null,
         persistentIdentity: false,
@@ -2734,10 +2743,6 @@ export class Editor {
     )
     this.el.scrollTop = scrollTop
     this.el.scrollLeft = scrollLeft
-  }
-
-  private currentSessionDocumentId(): string {
-    return this.document.currentSessionDocumentId()
   }
 
   private addViewContributionProvider(provider: EditorViewContributionProvider): void {
@@ -3338,8 +3343,6 @@ export class Editor {
 
   private attachAnalysis(session: DocumentSession, analysis?: EditorDocumentAnalysis | null): void {
     const buffer = editorBufferSession(session)?.buffer
-    if (analysis && analysis.buffer !== buffer)
-      throw new TypeError('Document analysis must reference the attached buffer')
     this.releaseAnalysis()
     if (analysis || !buffer) {
       this.analysis = analysis ?? null
@@ -3347,7 +3350,7 @@ export class Editor {
     }
     const interest = acquireEditorDocumentAnalysis({
       buffer,
-      documentId: this.currentSessionDocumentId(),
+      documentId: this.document.currentSessionDocumentId(),
       workScheduler: this.workScheduler,
     })
     this.analysisInterest = interest
@@ -3426,6 +3429,7 @@ export class Editor {
   }
 
   private disposeBufferSubscriptions(): void {
+    this.inputSelection.clearPendingDocumentSync()
     this.releaseTransactionAttachment()
     this.bufferPublication = null
     this.unsubscribeBufferChanges?.()
@@ -4142,6 +4146,7 @@ export class Editor {
       try {
         this.flushOperation(operation)
       } finally {
+        this.cursorHistoryBefore = null
         endRowRectMeasurements()
         endEditorPerformancePass(performancePass)
       }
@@ -4179,7 +4184,7 @@ export class Editor {
     const flush = operation.flush()
     if (!flush) return
     const { contributionKind } = flush
-    const { onChange: onSessionChange } = this.sessionOptions
+    const { onChange: onSessionChange } = this.document.sessionOptions
     if (!contributionKind) {
       const { change } = flush.latest
       this.operationFlush.publish(this.captureState(change), change, (state) => {
@@ -4936,11 +4941,6 @@ function syntaxScrollDirection(delta: number): SyntaxScrollDirection {
   return 0
 }
 
-function editorBufferSession(session: DocumentSession | null): EditorBufferSession | null {
-  if (!session || !('buffer' in session) || !('view' in session)) return null
-  return session as EditorBufferSession
-}
-
 /**
  * Where a row's text ends. A fold starting here keeps its own row on screen and hides the rest, which
  * is what a region drawn over whole rows means.
@@ -4979,11 +4979,4 @@ function sameGutterContributions(
 ): boolean {
   if (left.length !== right.length) return false
   return left.every((contribution, index) => contribution === right[index])
-}
-
-function preparedTransferStage(
-  transfer: { readonly readyResult: unknown } | null | undefined,
-): 'absent' | 'pending' | 'ready' {
-  if (!transfer) return 'absent'
-  return transfer.readyResult ? 'ready' : 'pending'
 }

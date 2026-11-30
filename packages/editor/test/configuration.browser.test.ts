@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { commands } from 'vitest/browser'
+import {
+  Editor,
+  defineEditorFeature,
+  createEditorDocumentOptionSync,
+  type EditorPlugin,
+} from '../src'
+
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    proofImeComposition: (
+      text: string,
+      replacement?: readonly [number, number] | null,
+    ) => Promise<void>
+    proofInsertText: (text: string) => Promise<void>
+  }
+}
+
+let host: HTMLElement
+let editor: Editor | undefined
+
+beforeEach(() => {
+  host = document.createElement('div')
+  host.style.cssText = 'width:440px;height:180px'
+  document.body.append(host)
+})
+
+afterEach(() => {
+  editor?.dispose()
+  editor = undefined
+  host.remove()
+})
+
+it('reconciles named features independently per editor and preserves the owned document', () => {
+  const events: string[] = []
+  let activeSubscriptions = 0
+
+  function plugin(label: string): EditorPlugin {
+    return {
+      name: 'presentation',
+      activate() {
+        activeSubscriptions++
+        events.push(`activate ${label}`)
+        return {
+          dispose() {
+            activeSubscriptions--
+            events.push(`release ${label}`)
+          },
+        }
+      },
+      dispose: () => events.push(`dispose ${label}`),
+    }
+  }
+
+  type Mode = 'source' | 'reveal' | 'visual'
+  function create(options: { mode: Mode }): EditorPlugin {
+    events.push(`create ${options.mode}`)
+    return plugin(options.mode)
+  }
+
+  const feature = (mode: Mode) =>
+    defineEditorFeature({
+      name: 'presentation',
+      options: { mode },
+      equals: (left, right) => left.mode === right.mode,
+      create,
+      reconfigure: (_plugin, next, previous) => {
+        if (next.mode === 'visual') return false
+        events.push(`update ${previous.mode} to ${next.mode}`)
+        return true
+      },
+    })
+
+  const kit = (mode: Mode) => ({
+    name: 'markdown',
+    defaults: { languageId: 'markdown', wordWrap: true },
+    features: [feature(mode)],
+  })
+  const initial = kit('source')
+  expect(events).toEqual([])
+
+  editor = new Editor(host, { kit: initial })
+  const otherHost = document.createElement('div')
+  host.after(otherHost)
+  const other = new Editor(otherHost, { kit: initial })
+  try {
+    other.setText('other content')
+    expect(activeSubscriptions).toBe(2)
+    const text = Array.from({ length: 160 }, (_, row) => `row ${row}`).join('\n')
+    editor.setText(text)
+    editor.edit({ from: 0, to: 0, text: '!' })
+    editor.setSelection(200, 204, { reveal: false })
+    editor.setScrollPosition({ top: 300 })
+    const bufferSession = editor.getBufferSession()
+    const selection = editor.getSelections()
+    const scroll = editor.getScrollPosition()
+    expect(scroll.top).toBeGreaterThan(0)
+    expect(editor.getState().languageId).toBe('markdown')
+    expect(editor.isWordWrapEnabled()).toBe(true)
+
+    events.length = 0
+    editor.reconfigure({ kit: kit('source') })
+    expect(events).toEqual([])
+    editor.reconfigure({ kit: kit('source'), features: [feature('reveal')] })
+    expect(events).toEqual(['update source to reveal'])
+    events.length = 0
+    editor.reconfigure({ kit: kit('source'), features: [feature('visual')] })
+    expect(events).toEqual(['release source', 'dispose source', 'create visual', 'activate visual'])
+    events.length = 0
+
+    const explicit = plugin('explicit')
+    editor.setPlugins([explicit])
+    expect(events).toEqual(['release visual', 'dispose visual', 'activate explicit'])
+    events.length = 0
+    editor.reconfigure({ kit: kit('source'), plugins: [explicit], features: [feature('reveal')] })
+    expect(events).toEqual([])
+    editor.setPlugins([])
+    expect(events).toEqual([
+      'release explicit',
+      'dispose explicit',
+      'create reveal',
+      'activate reveal',
+    ])
+    editor.reconfigure({})
+    expect(activeSubscriptions).toBe(1)
+    expect(editor.isWordWrapEnabled()).toBe(false)
+    expect(other.getState().languageId).toBe('markdown')
+
+    editor.syncText(`!${text}`, { documentMode: 'static', languageId: 'typescript' })
+    expect(editor.getBufferSession()).toBe(bufferSession)
+    expect(editor.getSelections()).toEqual(selection)
+    expect(editor.getScrollPosition()).toEqual(scroll)
+    expect(editor.getState()).toMatchObject({ documentMode: 'static', languageId: 'typescript' })
+    expect(editor.dispatchCommand('undo')).toBe(false)
+    expect(bufferSession?.applyText('blocked').kind).toBe('none')
+    expect(editor.materializeFullText()).toBe(`!${text}`)
+    editor.configureDocument({ documentMode: 'session' })
+    expect(editor.getBufferSession()).toBe(bufferSession)
+    expect(editor.getState().canUndo).toBe(true)
+    expect(editor.dispatchCommand('undo')).toBe(true)
+    expect(editor.materializeFullText()).toBe(text)
+  } finally {
+    other.dispose()
+    otherHost.remove()
+  }
+  expect(activeSubscriptions).toBe(0)
+})
+
+it('applies an equal resubmission after a programmatic text replacement', () => {
+  const documentSync = createEditorDocumentOptionSync()
+  editor = new Editor(host)
+  documentSync.sync(editor, { text: 'parent' })
+  editor.setText('imperative')
+  const session = editor.getBufferSession()
+
+  documentSync.sync(editor, { text: 'parent', languageId: 'markdown' })
+  expect(editor.materializeFullText()).toBe('parent')
+  expect(editor.getBufferSession()).toBe(session)
+  expect(editor.getState().languageId).toBe('markdown')
+})
+
+it('publishes the real IME commit before applying the latest external text', async () => {
+  const documentSync = createEditorDocumentOptionSync()
+  const commits: string[] = []
+  editor = new Editor(host, {
+    onChange: (_state, change) => {
+      if (change?.edits.length && !documentSync.applyingDocumentText()) {
+        commits.push(change.textSnapshot.length === 6 ? 'ime' : 'unexpected')
+      }
+    },
+  })
+  documentSync.sync(editor, { text: 'alpha' })
+  editor.setSelection(5)
+  editor.focus()
+  await commands.proofImeComposition('語')
+
+  documentSync.sync(editor, { text: 'superseded' })
+  documentSync.sync(editor, { text: 'parent', languageId: 'typescript' })
+  expect(editor.materializeFullText()).toBe('alpha')
+  expect(commits).toEqual([])
+
+  await commands.proofInsertText('語')
+  await expect.poll(() => editor?.materializeFullText()).toBe('parent')
+  expect(commits).toEqual(['ime'])
+  expect(editor.getState().languageId).toBe('typescript')
+})

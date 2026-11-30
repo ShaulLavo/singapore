@@ -1,6 +1,8 @@
+import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
 import type {
   EditorLogError,
   EditorLogInput,
+  EditorPlugin,
   EditorPluginHost,
   EditorPluginHostEvents,
 } from '../plugins'
@@ -79,6 +81,47 @@ export class EditorLifecycleLogger {
       onPluginDisposeFailed: (name, error, durationMs) =>
         this.pluginFailure('editor.plugin.dispose_failed', name, error, durationMs),
     }
+  }
+
+  recordSnapshotAdmission(
+    document: Document,
+    documentKey: string | null,
+    reason: string,
+    fields: Readonly<Record<string, unknown>>,
+    markOnly: Readonly<Record<string, unknown>>,
+  ): void {
+    const detail = {
+      reason,
+      documentKey,
+      documentId: this.document.documentId,
+      generation: this.document.documentVersion,
+      hasSession: this.document.session !== null,
+      ...fields,
+    }
+    this.log({ action: 'editor.snapshot.admission', level: 'info', snapshot: detail })
+    recordEditorPerformanceDiagnostic('editor.snapshot.admission', detail)
+    document.defaultView?.performance.mark('editor.snapshot.admission', {
+      detail: { ...detail, ...markOnly },
+    })
+  }
+
+  recordPresentation(document: Document, documentKey: string | null, name: string): void {
+    const detail = {
+      documentKey,
+      documentId: this.document.documentId,
+      documentGeneration: this.document.documentVersion,
+      textVersion: this.document.textVersion,
+    }
+    recordEditorPerformanceDiagnostic(name, detail)
+    document.defaultView?.performance.mark(name, { detail })
+  }
+
+  pluginsSet(plugins: readonly EditorPlugin[]): void {
+    this.log({
+      action: 'editor.plugins.set',
+      level: 'info',
+      plugins: plugins.map((plugin) => plugin.name ?? 'anonymous'),
+    })
   }
 
   documentEvent(counter: keyof EditorLifecycleSummary['document']): void {

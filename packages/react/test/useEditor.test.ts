@@ -1,5 +1,6 @@
 import {
   createEditorSyntaxController,
+  defineEditorFeature,
   Editor,
   observeEditorMountTiming,
   createPaintSnapshotPlugin,
@@ -1044,36 +1045,78 @@ describe('useEditor', () => {
     mounted.dispose()
   })
 
-  it('does not resubmit constructor plugins on initial controlled sync', () => {
-    const plugin = pluginFixture('probe')
-    const nextPlugin = pluginFixture('next')
-    const setPluginsSpy = vi.spyOn(Editor.prototype, 'setPlugins')
-    let mounted: MountedEditor | null = null
+  it('retains explicit plugin lifecycle across rerenders and replaces changed instances', () => {
+    const dispose = vi.fn()
+    const activate = vi.fn(() => ({ dispose }))
+    const plugin = { name: 'probe', activate }
+    const nextActivate = vi.fn()
+    const nextPlugin = { name: 'next', activate: nextActivate }
+    const mounted = mountReactEditor({ plugins: [plugin] })
 
     try {
-      mounted = mountReactEditor({
-        document: { defaultText: 'alpha', documentId: 'a.ts' },
-        plugins: [plugin],
-      })
+      expect(activate).toHaveBeenCalledTimes(1)
+      mounted.render({ plugins: [plugin] })
+      expect(activate).toHaveBeenCalledTimes(1)
+      expect(dispose).not.toHaveBeenCalled()
 
-      expect(setPluginsSpy).not.toHaveBeenCalled()
-
-      mounted.render({
-        document: { defaultText: 'alpha', documentId: 'a.ts' },
-        plugins: [plugin],
-      })
-
-      expect(setPluginsSpy).not.toHaveBeenCalled()
-
-      mounted.render({
-        document: { defaultText: 'alpha', documentId: 'a.ts' },
-        plugins: [nextPlugin],
-      })
-
-      expect(setPluginsSpy).toHaveBeenCalledTimes(1)
+      mounted.render({ plugins: [nextPlugin] })
+      expect(dispose).toHaveBeenCalledTimes(1)
+      expect(nextActivate).toHaveBeenCalledTimes(1)
     } finally {
-      mounted?.dispose()
-      setPluginsSpy.mockRestore()
+      mounted.dispose()
+    }
+  })
+
+  it('reconciles inline kits and equal-value document configuration in place', () => {
+    const activate = vi.fn()
+    const dispose = vi.fn()
+    const create = (mode: 'source' | 'visual'): EditorPlugin => ({
+      name: 'presentation',
+      activate: () => {
+        activate(mode)
+      },
+      dispose,
+    })
+    const reconfigure = vi.fn(() => true)
+    const kit = (mode: 'source' | 'visual') => ({
+      name: 'markdown',
+      features: [defineEditorFeature({ name: 'presentation', options: mode, create, reconfigure })],
+    })
+    const onTextChange = vi.fn()
+    const mounted = mountReactEditor({
+      document: { text: 'alpha' },
+      kit: kit('source'),
+      onTextChange,
+    })
+
+    try {
+      const instance = mounted.controller.getEditor()!
+      const session = instance.getBufferSession()
+      act(() => instance.edit({ from: 5, to: 5, text: '!' }))
+      act(() => instance.setSelection(2, 4, { reveal: false }))
+      const selection = instance.getSelections()
+      mounted.render({
+        document: { text: 'alpha!', languageId: 'markdown' },
+        kit: kit('visual'),
+        onTextChange,
+      })
+      expect(instance.getBufferSession()).toBe(session)
+      expect(instance.getSelections()).toEqual(selection)
+      expect(instance.getState()).toMatchObject({ languageId: 'markdown', canUndo: true })
+      expect(activate).toHaveBeenCalledTimes(1)
+      expect(reconfigure).toHaveBeenCalledWith(expect.anything(), 'visual', 'source')
+      expect(dispose).not.toHaveBeenCalled()
+      expect(onTextChange.mock.calls).toEqual([['alpha!']])
+
+      act(() => instance.edit({ from: 6, to: 6, text: '?' }))
+      mounted.render({ document: { text: 'alpha!', languageId: 'typescript' }, onTextChange })
+      expect(instance.getBufferSession()).toBe(session)
+      expect(instance.materializeFullText()).toBe('alpha!')
+      expect(instance.getState().languageId).toBe('typescript')
+      expect(dispose).toHaveBeenCalledTimes(1)
+      expect(onTextChange.mock.calls).toEqual([['alpha!'], ['alpha!?']])
+    } finally {
+      mounted.dispose()
     }
   })
 
@@ -1506,13 +1549,6 @@ function mockEditorViewport(
       toJSON: () => ({}),
     }),
   })
-}
-
-function pluginFixture(name: string): EditorPlugin {
-  return {
-    name,
-    activate: () => undefined,
-  }
 }
 
 function cursorsEqual(left: EditorCursor | null, right: EditorCursor | null): boolean {

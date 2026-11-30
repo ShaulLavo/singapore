@@ -3,7 +3,13 @@ import { runInNewContext } from 'node:vm'
 import { createRoot, createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Editor } from '@singapore-editor/dom'
+import { createEditorTextBuffer, createEditorViewSession } from '@singapore-editor/core'
+import {
+  defineEditorFeature,
+  type Editor,
+  type EditorFeature,
+  type EditorPlugin,
+} from '@singapore-editor/dom'
 import {
   createEditor,
   type SolidEditorController,
@@ -248,6 +254,90 @@ describe('createEditor', () => {
     expect(syncSpy).toHaveBeenCalledTimes(1)
 
     mounted.dispose()
+  })
+
+  it('applies equal-text language and feature updates without reopening', async () => {
+    const create = (mode: 'unified' | 'split'): EditorPlugin => ({
+      name: 'diff',
+      activate: () => {
+        activate(mode)
+      },
+      dispose,
+    })
+    const activate = vi.fn()
+    const dispose = vi.fn()
+    const update = vi.fn(() => true)
+    const diff = (mode: 'unified' | 'split') =>
+      defineEditorFeature({ name: 'diff', options: mode, create, reconfigure: update })
+    const [document, setDocument] = createSignal<SolidEditorDocument>({ text: 'alpha' })
+    const [features, setFeatures] = createSignal<readonly EditorFeature[]>([diff('unified')])
+    const onTextChange = vi.fn()
+    const mounted = mountInRoot({ document, features, onTextChange })
+
+    try {
+      const editor = mounted.controller.editor()!
+      const session = editor.getBufferSession()
+      editor.edit({ from: 5, to: 5, text: '!' })
+      editor.setSelection(2, 4, { reveal: false })
+      const selection = editor.getSelections()
+      setDocument({ text: 'alpha!', languageId: 'markdown' })
+      setFeatures([diff('split')])
+      await flushEffects()
+
+      expect(editor.getBufferSession()).toBe(session)
+      expect(editor.getSelections()).toEqual(selection)
+      expect(editor.getState()).toMatchObject({ languageId: 'markdown', canUndo: true })
+      expect(activate).toHaveBeenCalledTimes(1)
+      expect(update).toHaveBeenCalledWith(expect.anything(), 'split', 'unified')
+      expect(dispose).not.toHaveBeenCalled()
+      expect(onTextChange.mock.calls).toEqual([['alpha!']])
+
+      editor.edit({ from: 6, to: 6, text: '?' })
+      setDocument({ text: 'alpha!', languageId: 'typescript' })
+      setFeatures([])
+      await flushEffects()
+
+      expect(editor.getBufferSession()).toBe(session)
+      expect(editor.materializeFullText()).toBe('alpha!')
+      expect(editor.getState().languageId).toBe('typescript')
+      expect(dispose).toHaveBeenCalledTimes(1)
+      expect(onTextChange.mock.calls).toEqual([['alpha!'], ['alpha!?']])
+    } finally {
+      mounted.dispose()
+    }
+  })
+
+  it('keeps a live buffer and view attached across reactive analysis configuration', async () => {
+    const buffer = createEditorTextBuffer('alpha')
+    const view = createEditorViewSession(buffer)
+    const [document, setDocument] = createSignal<SolidEditorDocument>({
+      buffer,
+      view,
+      documentId: 'shared.txt',
+      languageId: 'markdown',
+    })
+    const mounted = mountInRoot({ document })
+
+    try {
+      const editor = mounted.controller.editor()!
+      const session = editor.getBufferSession()
+      setDocument({
+        buffer,
+        view,
+        documentId: 'shared.txt',
+        languageId: 'typescript',
+        structuralConfigurationTag: ['analysis', 2],
+      })
+      await flushEffects()
+      expect(session?.buffer).toBe(buffer)
+      expect(session?.view).toBe(view)
+      expect(editor.getBufferSession()).toBe(session)
+      expect(editor.getState().languageId).toBe('typescript')
+      editor.edit({ from: 5, to: 5, text: '!' })
+      expect(buffer.getTextSnapshot().readRange(0, 6)).toBe('alpha!')
+    } finally {
+      mounted.dispose()
+    }
   })
 
   it('warns once when controlled text is edited without onTextChange', () => {
