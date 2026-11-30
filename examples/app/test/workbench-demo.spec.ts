@@ -1,0 +1,210 @@
+import { expect, test, type Page } from '@playwright/test'
+
+function collectRuntimeErrors(page: Page): {
+  readonly errors: string[]
+  readonly externalGitHubCalls: string[]
+} {
+  const errors: string[] = []
+  const externalGitHubCalls: string[] = []
+
+  page.on('pageerror', (error) => {
+    errors.push(`pageerror: ${error.message}`)
+  })
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(`console.error: ${message.text()}`)
+    }
+  })
+  page.on('response', (response) => {
+    if (response.status() >= 400) {
+      errors.push(`http ${response.status()}: ${response.url()}`)
+    }
+  })
+  page.on('request', (request) => {
+    const url = request.url()
+    if (url.includes('api.github.com') || url.includes('raw.githubusercontent.com')) {
+      externalGitHubCalls.push(url)
+    }
+  })
+
+  return { errors, externalGitHubCalls }
+}
+
+async function tokenHighlightCount(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const registry = (
+      globalThis.CSS as { highlights?: Iterable<[string, { readonly size: number }]> } | undefined
+    )?.highlights
+    if (!registry) return 0
+    let count = 0
+    for (const [name, highlight] of registry) {
+      if (!name.includes('-token-') && !name.includes('highlight')) continue
+      count += highlight.size
+    }
+    return count
+  })
+}
+
+test.describe('Singapore Workbench live showcase (desktop)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('loads all 6 Singapore showcases, themes, split panes, and command palette cleanly', async ({
+    page,
+  }) => {
+    const { errors, externalGitHubCalls } = collectRuntimeErrors(page)
+
+    await page.goto('/')
+    await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
+    await expect(page.getByTestId('demo-code-editor')).toContainText('buildSnapshotSummary')
+    await expect(page.getByTestId('demo-status-file')).toHaveText('src/App.tsx')
+
+    // Tree-sitter highlighting + TypeScript LSP diagnostics arrive locally with zero GitHub calls.
+    await expect.poll(() => tokenHighlightCount(page), { timeout: 15_000 }).toBeGreaterThan(0)
+    await expect(page.getByTestId('demo-status-ts')).toContainText('1 error', { timeout: 25_000 })
+    expect(externalGitHubCalls).toEqual([])
+
+    // Real typing inside code editor works.
+    await page.locator('[data-testid="demo-code-editor"] .editor-virtualized').click({
+      position: { x: 180, y: 12 },
+    })
+    await expect(
+      page.locator('[data-testid="demo-code-editor"] .editor-virtualized-input'),
+    ).toBeFocused()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' // typed')
+    await expect(page.getByTestId('demo-code-editor')).toContainText('// typed')
+
+    // Live VS Code theme switcher updates both Workbench chrome and Singapore editor surfaces.
+    const darkBg = await page.evaluate(() =>
+      getComputedStyle(document.querySelector('.demo-shell')!).getPropertyValue('--wb-bg').trim(),
+    )
+    await page.getByTestId('demo-theme-select').selectOption('github-light')
+    await expect(page.getByTestId('singapore-workbench-demo')).toHaveAttribute(
+      'data-demo-theme',
+      'github-light',
+    )
+    const lightBg = await page.evaluate(() =>
+      getComputedStyle(document.querySelector('.demo-shell')!).getPropertyValue('--wb-bg').trim(),
+    )
+    expect(lightBg).not.toBe(darkBg)
+    await page.getByTestId('demo-theme-select').selectOption('gruvbox-dark')
+    await expect(page.getByTestId('demo-status-theme')).toHaveText('Gruvbox Dark')
+    await page.getByTestId('demo-toggle-scheme').click()
+    await expect(page.getByTestId('singapore-workbench-demo')).toHaveAttribute(
+      'data-theme',
+      'light',
+    )
+    await page.getByTestId('demo-theme-select').selectOption('github-dark')
+
+    // Split panes open and close cleanly.
+    await page.getByTestId('demo-split-pane').click()
+    await expect(page.getByTestId('demo-editor-group-secondary')).toBeVisible()
+    await page.getByTestId('demo-close-split').click()
+    await expect(page.getByTestId('demo-editor-group-secondary')).toHaveCount(0)
+
+    // Command palette opens and navigates to Markdown showcase.
+    await page.getByTestId('demo-open-palette').click()
+    await expect(page.getByTestId('wb-command-palette')).toBeVisible()
+    await page.getByTestId('wb-command-palette-input').fill('release-notes')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('demo-markdown-editor')).toContainText('Singapore Editor')
+    await page.getByTestId('demo-md-visual').click()
+    await expect(page.locator('[data-demo-pane="markdown"]')).toHaveAttribute(
+      'data-markdown-mode',
+      'visual',
+    )
+    await page.getByTestId('demo-md-source').click()
+    await expect(page.locator('[data-demo-pane="markdown"]')).toHaveAttribute(
+      'data-markdown-mode',
+      'source',
+    )
+    await page.getByTestId('demo-md-reveal').click()
+
+    // Editable Diff showcase: switch split/unified and edit live.
+    await page.getByTestId('demo-tab-diff/avl-refactor.diff.ts').click()
+    await expect(page.getByTestId('demo-diff-editor')).toContainText('insertAvlInOneDescent')
+    await page.getByTestId('demo-diff-unified').click()
+    await expect(page.locator('[data-demo-pane="diff"]')).toHaveAttribute(
+      'data-diff-mode',
+      'unified',
+    )
+    await page.getByTestId('demo-diff-split').click()
+    await expect(page.locator('[data-demo-pane="diff"]')).toHaveAttribute('data-diff-mode', 'split')
+
+    // Rich Composer showcase: submit a prompt with @file mentions.
+    await page.getByTestId('demo-tab-composer/prompt.md').click()
+    await expect(page.getByTestId('wb-markdown-composer')).toBeVisible()
+    await page.getByTestId('demo-composer-send').click()
+    await expect(page.getByTestId('demo-composer-timeline')).toContainText(
+      'Linked 2 workspace files',
+    )
+
+    // Large-file 100k-line benchmark opens and jumps cleanly.
+    await page.getByTestId('demo-tab-bench/100k-lines.ts').click()
+    await expect(page.getByTestId('demo-large-metric')).toContainText('100,000 lines')
+    await page.getByTestId('demo-jump-50000').click()
+    await expect(page.getByTestId('demo-status-cursor')).toContainText('Ln 50000')
+    await page.getByTestId('demo-jump-100000').click()
+    await expect(page.getByTestId('demo-status-cursor')).toContainText('Ln 100000')
+
+    // Live 2-pane local collaboration syncs Peer A and Peer B.
+    await page.getByTestId('demo-tab-collab/live-peers.ts').click()
+    await expect(page.getByTestId('demo-collab-peer-a')).toContainText('PeerEditSession')
+    await expect(page.getByTestId('demo-collab-peer-b')).toContainText('PeerEditSession')
+    await page.getByTestId('demo-collab-concurrent').click()
+    await expect(page.getByTestId('demo-collab-peer-a')).toContainText('Bob synced concurrently')
+    await expect(page.getByTestId('demo-collab-peer-b')).toContainText('Alice synced concurrently')
+
+    expect(errors).toEqual([])
+    expect(externalGitHubCalls).toEqual([])
+  })
+})
+
+test.describe('Singapore Workbench live showcase (390px mobile)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('renders cleanly with zero horizontal overflow and interactive pane switching', async ({
+    page,
+  }) => {
+    const { errors, externalGitHubCalls } = collectRuntimeErrors(page)
+
+    await page.goto('/')
+    await expect(page.getByTestId('singapore-workbench-demo')).toHaveAttribute(
+      'data-wb-shell',
+      'phone',
+    )
+    await expect(page.getByTestId('demo-code-editor')).toContainText('buildSnapshotSummary')
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    )
+    expect(overflow).toBeLessThanOrEqual(0)
+
+    // Switch to Files pane and open Markdown.
+    await page.getByTestId('mobile-pane-explorer').click()
+    await expect(page.getByTestId('wb-tree-row-docs/release-notes.md')).toBeVisible()
+    await page.getByTestId('wb-tree-row-docs/release-notes.md').click()
+    await expect(page.getByTestId('demo-markdown-editor')).toContainText('Singapore Editor')
+
+    // Switch theme on mobile.
+    await page.getByTestId('demo-toggle-scheme').click()
+    await expect(page.getByTestId('singapore-workbench-demo')).toHaveAttribute(
+      'data-theme',
+      'light',
+    )
+
+    // Open diff and collaboration panes on mobile with zero overflow.
+    await page.getByTestId('demo-tab-diff/avl-refactor.diff.ts').click()
+    await expect(page.getByTestId('demo-diff-editor')).toContainText('insertAvlInOneDescent')
+    await page.getByTestId('demo-tab-collab/live-peers.ts').click()
+    await page.getByTestId('demo-collab-concurrent').click()
+    await expect(page.getByTestId('demo-collab-peer-b')).toContainText('Alice synced concurrently')
+
+    const finalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    )
+    expect(finalOverflow).toBeLessThanOrEqual(0)
+    expect(errors).toEqual([])
+    expect(externalGitHubCalls).toEqual([])
+  })
+})
