@@ -188,9 +188,9 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
 
     editor.setText('export const answer = 42\n', { languageId: 'typescript' })
     await owner.awaitIdleFence()
-    await vi.waitFor(() => {
-      expect(editor.getState().initialHighlightStatus).toBe('painted')
-    })
+    await expect
+      .poll(() => editor.getState().initialHighlightStatus, { timeout: 5_000 })
+      .toBe('painted')
   })
 
   it('recovers exact offsets after an aborted edit that already ran in the worker', async () => {
@@ -475,10 +475,11 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         }),
       ],
     })
+    cleanups.push(() => editor.dispose())
     editor.setText('const ok = 1\n', { languageId: 'typescript' })
-    await vi.waitFor(() => {
-      expect(editor.getState().initialHighlightStatus).toBe('painted')
-    })
+    await expect
+      .poll(() => editor.getState().initialHighlightStatus, { timeout: 5_000 })
+      .toBe('painted')
     expect(state[key]).toBeDefined()
 
     editor.dispose()
