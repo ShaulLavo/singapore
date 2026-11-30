@@ -914,6 +914,12 @@ export class VirtualizedTextView {
 
   public setScrollPosition(position: EditorScrollPosition, intent?: EditorScrollIntent): boolean {
     if (this.isPageScrolled || this.view.provisional) return false
+    if (
+      intent !== 'restore' &&
+      Number.isFinite(position.top) &&
+      this.measuredMaxScrollHeight !== undefined
+    )
+      this.refreshNativeScrollHeightLimit()
     return setViewportScrollPosition(this.view, position, intent)
   }
 
@@ -1414,6 +1420,14 @@ export class VirtualizedTextView {
     this.onContentHeightChange?.(height)
   }
 
+  private refreshNativeScrollHeightLimit(): boolean {
+    const limit = this.view.viewport.maxScrollHeight
+    if (limit === undefined || limit === this.measuredMaxScrollHeight) return false
+
+    this.measuredMaxScrollHeight = limit
+    return this.view.virtualizer.updateOptions({ maxScrollHeight: limit })
+  }
+
   private renderSnapshot(snapshot: FixedRowVirtualizerSnapshot): void {
     if (this.view.disposed) return
     if (this.view.provisional) {
@@ -1427,23 +1441,21 @@ export class VirtualizedTextView {
     }
 
     const view = this.view
+    const viewportChanged = view.viewport.setViewportSize(
+      snapshot.viewportWidth,
+      snapshot.viewportHeight,
+    )
     if (
-      this.measuredMaxScrollHeight === undefined &&
+      (this.measuredMaxScrollHeight === undefined || viewportChanged) &&
       view.scrollMode !== 'static' &&
       view.model.textLength > 0 &&
       // Discover before native caps are reached, while ordinary opens remain layout-free.
       snapshot.totalSize > DEFAULT_MAX_SCROLL_HEIGHT / 4 &&
-      snapshot.scrollHeight > snapshot.viewportHeight
-    ) {
-      this.measuredMaxScrollHeight = view.viewport.maxScrollHeight
-      if (
-        this.measuredMaxScrollHeight !== undefined &&
-        view.virtualizer.updateOptions({ maxScrollHeight: this.measuredMaxScrollHeight })
-      )
-        return
-    }
+      snapshot.scrollHeight > snapshot.viewportHeight &&
+      this.refreshNativeScrollHeightLimit()
+    )
+      return
     this.synchronizeScrollPaint(snapshot)
-    this.view.viewport.setViewportSize(snapshot.viewportWidth, snapshot.viewportHeight)
     this.reportContentHeight(snapshot.totalSize)
     if (view.disposed) return
     const visible = snapshot.viewportHeight > 0
