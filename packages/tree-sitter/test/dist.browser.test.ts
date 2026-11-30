@@ -21,12 +21,33 @@ import {
   JAVASCRIPT_TREE_SITTER_LANGUAGE,
   javaScript,
 } from '../../tree-sitter-languages/dist/javascript.js'
+import { typeScript } from '../../tree-sitter-languages/dist/typescript.js'
 
 function hasPaintedSyntax(host: HTMLElement): boolean {
   return Array.from(CSS.highlights.values()).some((group) =>
     Array.from(group).some((range) => host.contains(range.startContainer) && range.toString()),
   )
 }
+
+it('replaces the live syntax operation when a second grammar is installed or removed', async () => {
+  const host = mountHost()
+  const editor = new Editor(host, { plugins: [typeScript()] })
+  try {
+    editor.setText('const value = 1;', { languageId: 'javascript' })
+    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('degraded')
+    expect(hasPaintedSyntax(host)).toBe(false)
+
+    const registration = editor.addPlugin(javaScript())
+    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
+    expect(hasPaintedSyntax(host)).toBe(true)
+
+    registration.dispose()
+    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('degraded')
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
 
 async function hasCurrentSource(
   owner: TreeSitterWorkerOwner,
