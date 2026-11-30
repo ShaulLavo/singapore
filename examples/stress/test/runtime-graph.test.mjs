@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
@@ -49,6 +49,30 @@ test('accepts modules from the instrument, the frozen set and receipt roots', as
   ])
   expect(graph.escaped).toEqual([])
   expect(graph.receiptPackagesUsed).toEqual(['covered'])
+})
+
+test.each(['direct', 'symlink'])('accepts a selected %s build directory', async (kind) => {
+  const root = await tree()
+  const dist = join(root, 'frozen/core/dist')
+  const alias = join(root, 'alternate-dist')
+  if (kind === 'symlink') await symlink(dist, alias, 'dir')
+  const buildDirectory = kind === 'direct' ? dist : alias
+  const graph = await verifyRuntimeGraph({
+    ids: [join(buildDirectory, 'index.js')],
+    outDir: join(root, 'out'),
+    instrumentRoot: join(root, 'instrument'),
+    packages: [
+      {
+        name: '@singapore-editor/core',
+        directory: join(root, 'frozen/core'),
+        sourceDirectory: join(root, 'frozen/core/src'),
+        buildDirectory,
+      },
+    ],
+    receiptRoots: [],
+  })
+  expect(graph.escaped).toEqual([])
+  expect(graph.packagesUsed.map((pkg) => pkg.buildDirectory)).toEqual([dist])
 })
 
 test('reports a module from an uncovered package and an emitted copy nothing allowed contains', async () => {

@@ -77,11 +77,12 @@ export async function verifyRuntimeGraph({
   const packageRoots = await Promise.all(
     packages.map(async (pkg) => {
       const directory = await realpath(pkg.directory)
+      const build = resolve(directory, relative(pkg.directory, pkg.buildDirectory))
       return {
         name: pkg.name,
         directory,
         sourceDirectory: resolve(directory, relative(pkg.directory, pkg.sourceDirectory)),
-        buildDirectory: resolve(directory, relative(pkg.directory, pkg.buildDirectory)),
+        buildDirectory: await realpath(build).catch(() => build),
       }
     }),
   )
