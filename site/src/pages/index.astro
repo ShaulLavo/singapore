@@ -690,7 +690,9 @@ const description =
               on npm yet. Build staged tarballs from a checkout:
             </p>
             <pre
-              class="install-cmd"><code>bun install --frozen-lockfile &amp;&amp; bun run release:tarballs</code></pre>
+              class="install-cmd"
+              tabindex="0"
+              aria-label="Build staged tarballs command"><code>bun install --frozen-lockfile &amp;&amp; bun run release:tarballs</code></pre>
             <p class="install-note">
               <strong>Published portable packages.</strong> Core storage and protocol packages including{' '}
               <code>@singapore-editor/core</code>, <code>@singapore-editor/textbuffer</code>, and{' '}
@@ -734,7 +736,7 @@ const description =
                 <span data-kit-subpath>{initialKit.subpath}</span>
                 <span>Auto-imported CSS</span>
               </div>
-              <pre class="kit-pre"><code data-kit-code>{initialKit.code}</code></pre>
+              <pre class="kit-pre" tabindex="0" aria-label="Kit code snippet"><code data-kit-code>{initialKit.code}</code></pre>
             </div>
           </div>
         </div>

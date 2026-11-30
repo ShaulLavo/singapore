@@ -123,6 +123,15 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
         )
         .first()
         .waitFor()
+      const diffInput = page.locator(
+        '[data-wb-pane="diff"] textarea[aria-label="Interactive Singapore live diff editor"]',
+      )
+      expect(await diffInput.evaluate((el) => (el as HTMLTextAreaElement).readOnly)).toBe(false)
+      await diffInput.focus()
+      await page.keyboard.type('// live-edit ')
+      await expect
+        .poll(() => page.locator('[data-wb-pane="diff"]').innerText())
+        .toContain('// live-edit ')
       await page.click('[data-diff-mode="unified"]')
       expect(await page.locator('[data-diff-mode="unified"]').getAttribute('aria-pressed')).toBe(
         'true',
@@ -157,6 +166,11 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
       expect(await page.locator('[data-kit-code]').innerText()).toContain(
         '@singapore-editor/singapore/react',
       )
+      await page.locator('[data-kit-copy]').focus()
+      await page.keyboard.press('Tab')
+      expect(await page.evaluate(() => document.activeElement?.classList.contains('kit-pre'))).toBe(
+        true,
+      )
 
       expect(problems).toEqual([])
     } finally {
@@ -174,6 +188,7 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
     try {
       await page.goto(`${preview.base}/`, { waitUntil: 'networkidle' })
       await page.locator('#wb-tab-composer').tap()
+      await page.locator('[data-wb-pane="composer"]').scrollIntoViewIfNeeded()
       await page.locator('[data-wb-pane="composer"] .sg-landing-chip').first().waitFor()
       await page.locator('[data-wb-pane="composer"] textarea').focus()
       await page.keyboard.press('Enter')
@@ -184,6 +199,61 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
       await context.close()
     }
   }, 45000)
+
+  test.each([320, 390])(
+    'matches static capture and live code wrapping width without reflow at %i px',
+    async (width) => {
+      const noJsContext = await preview.browser.newContext({
+        viewport: { width, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+        javaScriptEnabled: false,
+        colorScheme: 'light',
+      })
+      const liveContext = await preview.browser.newContext({
+        viewport: { width, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+        colorScheme: 'light',
+      })
+      try {
+        const noJsPage = await noJsContext.newPage()
+        await noJsPage.goto(`${preview.base}/`, { waitUntil: 'load' })
+        await noJsPage.evaluate(() => document.fonts.ready)
+        const staticFirstLineRows = await noJsPage.evaluate(() => {
+          const pane = document.querySelector('[data-wb-pane="code"]')!
+          const visibleWidth = Array.from(
+            pane.querySelectorAll<HTMLElement>('[data-wb-width]'),
+          ).find((el) => getComputedStyle(el).display !== 'none')!
+          const visibleTheme = Array.from(
+            visibleWidth.querySelectorAll<HTMLElement>('[data-wb-theme]'),
+          ).find((el) => getComputedStyle(el).display !== 'none')!
+          return visibleTheme.querySelectorAll('[data-editor-document-paint-source-row="0"]').length
+        })
+
+        const livePage = await liveContext.newPage()
+        await livePage.goto(`${preview.base}/`, { waitUntil: 'networkidle' })
+        await livePage.evaluate(() => document.fonts.ready)
+        await livePage.locator('[data-wb-pane="code"][data-wb-live]').waitFor()
+        const liveFirstLineRows = await livePage.evaluate(() => {
+          const rows = Array.from(
+            document.querySelectorAll<HTMLElement>('[data-wb-pane="code"] .editor-virtualized-row'),
+          )
+          // Count visual rows from line 1 until the second import begins.
+          const secondImport = rows.findIndex(
+            (row, idx) => idx > 0 && (row.textContent ?? '').includes('import { Editor }'),
+          )
+          return secondImport > 0 ? secondImport : 0
+        })
+
+        expect(liveFirstLineRows).toBe(staticFirstLineRows)
+      } finally {
+        await noJsContext.close()
+        await liveContext.close()
+      }
+    },
+    45000,
+  )
 
   test.each([320, 390, 1440])('keeps zero horizontal overflow at %i px', async (width) => {
     const context = await preview.browser.newContext({

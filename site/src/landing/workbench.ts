@@ -5,12 +5,7 @@ import {
   type EditorInlineReplacementContext,
   type InlineReplacementSpec,
 } from '@singapore-editor/dom'
-import {
-  createDiffEditorOptions,
-  createDiffPlugin,
-  type DiffPlugin,
-  type DiffViewMode,
-} from '@singapore-editor/diff/editor'
+import { createDiffPlugin, type DiffPlugin, type DiffViewMode } from '@singapore-editor/diff/editor'
 import { codeEditor } from '@singapore-editor/singapore/code'
 import { composer } from '@singapore-editor/singapore/composer'
 import { markdownEditor, type MarkdownMode } from '@singapore-editor/singapore/markdown'
@@ -272,6 +267,7 @@ function mountCodePane(pane: HTMLElement, host: HTMLElement, state: WorkbenchSta
       highlighter: createCodeHighlighterFeature(host, state),
       wordWrap: true,
     }),
+    wordWrapBreak: 'word',
     fontFamily: MONO_FONT,
     fontSize: 14,
     lineHeight: 22,
@@ -373,7 +369,8 @@ function mountDiffPane(pane: HTMLElement, host: HTMLElement, state: WorkbenchSta
   const theme = paletteTheme(host, 'code-bg')
   const diffPlugin = createDiffPlugin(diffPluginOptions(state.diffMode, theme))
   const editor = new Editor(host, {
-    ...createDiffEditorOptions(),
+    detectIndentation: false,
+    folding: false,
     fontFamily: MONO_FONT,
     fontSize: 13,
     lineHeight: 21,

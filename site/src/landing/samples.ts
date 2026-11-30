@@ -15,15 +15,21 @@ const notesKit = markdownEditor({ mode: 'reveal', authoring: true })
 
 export function Workspace({ text }: { text: string }) {
   const [mode, setMode] = useState<'code' | 'notes'>('code')
+  const next = mode === 'code' ? 'notes' : 'code'
 
   return (
-    <Editor
-      kit={mode === 'code' ? codeKit : notesKit}
-      documentId={mode === 'code' ? 'App.tsx' : 'Notes.md'}
-      languageId={mode === 'code' ? 'tsx' : 'markdown'}
-      defaultValue={text}
-      style={{ height: '24rem' }}
-    />
+    <section>
+      <button type="button" onClick={() => setMode(next)}>
+        Switch to {next}
+      </button>
+      <Editor
+        kit={mode === 'code' ? codeKit : notesKit}
+        documentId={mode === 'code' ? 'App.tsx' : 'Notes.md'}
+        languageId={mode === 'code' ? 'tsx' : 'markdown'}
+        defaultValue={text}
+        style={{ height: '24rem' }}
+      />
+    </section>
   )
 }
 `

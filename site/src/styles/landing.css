@@ -349,8 +349,12 @@ body.home .top button:active {
 }
 
 .wb-static {
-  --wb-width: 240px;
-  width: var(--wb-width);
+  width: 240px;
+  max-width: 100%;
+}
+
+.wb-pane--code > .wb-editor-host {
+  width: 240px;
   max-width: 100%;
 }
 
@@ -403,8 +407,9 @@ body.home .top button:active {
 }
 
 @container (min-width: 288px) {
-  .wb-static {
-    --wb-width: 288px;
+  .wb-static,
+  .wb-pane--code > .wb-editor-host {
+    width: 288px;
   }
   [data-wb-width] {
     display: none;
@@ -415,8 +420,9 @@ body.home .top button:active {
 }
 
 @container (min-width: 358px) {
-  .wb-static {
-    --wb-width: 358px;
+  .wb-static,
+  .wb-pane--code > .wb-editor-host {
+    width: 358px;
   }
   [data-wb-width] {
     display: none;
@@ -427,8 +433,9 @@ body.home .top button:active {
 }
 
 @container (min-width: 480px) {
-  .wb-static {
-    --wb-width: 480px;
+  .wb-static,
+  .wb-pane--code > .wb-editor-host {
+    width: 480px;
   }
   [data-wb-width] {
     display: none;
@@ -439,8 +446,9 @@ body.home .top button:active {
 }
 
 @container (min-width: 600px) {
-  .wb-static {
-    --wb-width: 600px;
+  .wb-static,
+  .wb-pane--code > .wb-editor-host {
+    width: 600px;
   }
   [data-wb-width] {
     display: none;
@@ -451,8 +459,9 @@ body.home .top button:active {
 }
 
 @container (min-width: 704px) {
-  .wb-static {
-    --wb-width: 704px;
+  .wb-static,
+  .wb-pane--code > .wb-editor-host {
+    width: 704px;
   }
   [data-wb-width] {
     display: none;
@@ -464,7 +473,10 @@ body.home .top button:active {
 
 @container (min-width: 740px) {
   .wb-static {
-    --wb-width: 740px;
+    width: 740px;
+  }
+  .wb-pane--code > .wb-editor-host {
+    width: 100%;
   }
   [data-wb-width] {
     display: none;
@@ -1005,6 +1017,12 @@ body.home .top button:active {
   color: var(--sg-fg);
 }
 
+.kit-pre:focus-visible,
+.install-cmd:focus-visible {
+  outline: 2px solid var(--sg-caret);
+  outline-offset: -2px;
+}
+
 .docs-links {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1136,13 +1154,35 @@ body.home .top button:active {
   body.home .top button {
     min-height: 44px;
   }
-  .stack-strip,
+  .landing-hero {
+    padding-top: 16px;
+  }
+  .hero-head {
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .stack-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .stack-item {
+    padding: 8px 10px;
+  }
+  .stack-item-detail {
+    font-size: 12px;
+    line-height: 1.35;
+  }
   .docs-links {
     grid-template-columns: minmax(0, 1fr);
   }
   .hero-actions {
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+  }
+  .hero-actions .btn {
+    flex: 1 1 0;
+    padding: 0 12px;
+    font-size: 13px;
   }
   .wb-bar {
     padding: 10px;
@@ -1171,6 +1211,12 @@ body.home .top button:active {
   }
   .cap-card {
     padding: 18px;
+  }
+}
+
+@media (max-width: 420px) {
+  body.home {
+    --landing-pad: 12px;
   }
 }
 
