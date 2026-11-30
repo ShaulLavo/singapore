@@ -1,12 +1,16 @@
 import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
 import type { DocumentPaintCapture } from '../../paint/documentPaint'
-import { appearanceDifference, EditorPaintCapture } from '../view/paintCapture'
-import { type EditorSyntaxPipeline } from '../language/syntaxPipeline'
-import { EditorDocumentController, editorBufferSession } from '../documentController'
+import {
+  appearanceDifference,
+  type EditorPaintCapture,
+  type EditorViewportPaintCapture,
+} from './paintCapture'
+import type { EditorSyntaxPipeline } from '../language/syntaxPipeline'
+import { type EditorDocumentController, editorBufferSession } from '../documentController'
 import type { EditorOptions, EditorScrollPosition } from '../types'
-import { EditorViewContributionController } from '../view/viewContributions'
-import { type EditorLogInput } from '../../plugins'
-import { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
+import type { EditorViewContributionController } from './viewContributions'
+import type { EditorLogInput } from '../../plugins'
+import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorPaintSnapshotSupport } from './paintSnapshotSupport'
 
 type PresentationOptions = Pick<
@@ -169,7 +173,7 @@ export class EditorPresentation {
     return this.hooks.capture().captureDocument(support, appearance, this.document.textSnapshot)
   }
 
-  captureViewportSnapshot() {
+  captureViewportSnapshot(): EditorViewportPaintCapture | null {
     const support = this.hooks.paintSupport()
     if (!support) return null
     if (

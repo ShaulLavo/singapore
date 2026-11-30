@@ -1,22 +1,22 @@
-import { EditorDocumentBufferBinding } from '../documentBufferBinding'
-import { type DocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
+import type { EditorDocumentBufferBinding } from '../document/documentBufferBinding'
+import type { DocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
 import {
   type DocumentSessionChange,
   type DocumentSyncPoint,
   resolveSelection,
   type EditorTheme,
 } from '@singapore-editor/core'
-import { InputSelectionController } from '../input/inputSelectionController'
-import { EditorSyntaxInstallation } from '../language/syntaxPipeline'
+import type { InputSelectionController } from '../input/inputSelectionController'
+import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
 import { createEditorViewSnapshot } from './viewSnapshot'
 import { LineStartsView } from '../../virtualization/lineStartIndex'
-import { EditorDocumentController } from '../documentController'
+import type { EditorDocumentController } from '../documentController'
 import type { EditorState } from '../types'
 import { offsetToPoint } from '@singapore-editor/textbuffer'
-import { type EditorViewSnapshot, type EditorVisibleRowSnapshot } from '../../plugins'
-import {
+import type { EditorViewSnapshot, EditorVisibleRowSnapshot } from '../../plugins'
+import type {
   VirtualizedTextView,
-  type VirtualizedFoldMarker,
+  VirtualizedFoldMarker,
 } from '../../virtualization/virtualizedTextView'
 
 export class EditorSnapshotReader {

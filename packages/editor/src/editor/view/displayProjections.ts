@@ -5,8 +5,8 @@ import {
   NO_DISPLAY_PROJECTION_DISPOSAL,
   type EditorDisplayProjectionSource,
 } from './displayProjectionRegistry'
-import { EditorDocumentController } from '../documentController'
-import { EditorLifecycleLogger } from '../lifecycleLogger'
+import type { EditorDocumentController } from '../documentController'
+import type { EditorLifecycleLogger } from '../lifecycleLogger'
 import {
   groupedRangeDecorations,
   rangeDecorationsWithProjectionStacking,
@@ -14,14 +14,14 @@ import {
 } from './rangeDecorations'
 import type { EditorRangeDecoration } from '../types'
 import type { InjectedTextRow } from '../../text/displayTransforms'
-import {
+import type {
   EditorPluginHost,
-  type EditorGutterContribution,
-  type EditorInjectedTextRowProviderContext,
+  EditorGutterContribution,
+  EditorInjectedTextRowProviderContext,
 } from '../../plugins'
-import {
+import type {
   VirtualizedTextView,
-  type VirtualizedTextRowDecoration,
+  VirtualizedTextRowDecoration,
 } from '../../virtualization/virtualizedTextView'
 
 const DIRECT_RANGE_DECORATION_OWNER = 'editor.rangeDecorations.direct'
@@ -235,7 +235,7 @@ export class EditorDisplayProjections {
   private createInjectedTextRowProviderContext(): EditorInjectedTextRowProviderContext {
     return {
       documentId: this.document.documentId,
-      textSnapshot: this.document.textSnapshot,
+      textSnapshot: this.document.liveTextSnapshot,
       lineCount: this.view.getLineCount(),
     }
   }

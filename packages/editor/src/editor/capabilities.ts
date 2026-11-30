@@ -1,5 +1,5 @@
-import { type EditorDisposable } from '@singapore-editor/core'
-import { disposableOnce, EditorContributionLifetime } from './contributionLifetime'
+import type { EditorDisposable } from '@singapore-editor/core'
+import { disposableOnce, type EditorContributionLifetime } from './contributionLifetime'
 import {
   createSnippetTokensFeature,
   EDITOR_SNIPPET_TOKENS_FEATURE,
@@ -7,7 +7,7 @@ import {
 import { registerBuiltInPasteHandlers } from './input/pasteHandlers'
 import {
   EditorLanguageFeatureRegistry,
-  EditorPluginHost,
+  type EditorPluginHost,
   type EditorCapabilityToken,
   type EditorLanguageFeatureSelector,
   type EditorLanguageFeatureToken,

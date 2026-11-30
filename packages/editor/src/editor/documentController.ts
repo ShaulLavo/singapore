@@ -60,6 +60,10 @@ export class EditorDocumentController {
     return this.#currentTextSnapshot
   }
 
+  get liveTextSnapshot(): TextSnapshot {
+    return this.#currentSession?.getTextSnapshot() ?? this.#currentTextSnapshot
+  }
+
   get session(): DocumentSession | null {
     return this.#currentSession
   }

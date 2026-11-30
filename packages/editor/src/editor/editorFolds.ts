@@ -16,22 +16,22 @@ import {
   projectSyntaxFoldsThroughEdit,
   projectSyntaxFoldsThroughEdits,
   rejectCrossingFoldRanges,
-} from './folds'
-import { EditorFallbackFoldController } from './fallbackFoldController'
-import type { IndentationFoldIndex } from './indentationFoldIndex'
-import { EditorFoldState } from './foldState'
-import { type EditorSyntaxPipeline } from '../language/syntaxPipeline'
-import { EditorSecondaryWorkScheduler } from '../secondaryWorkScheduler'
-import { EditorAnnouncer } from '../announce'
+} from './folding/folds'
+import { EditorFallbackFoldController } from './folding/fallbackFoldController'
+import type { IndentationFoldIndex } from './folding/indentationFoldIndex'
+import { EditorFoldState } from './folding/foldState'
+import type { EditorSyntaxPipeline } from './language/syntaxPipeline'
+import type { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
+import type { EditorAnnouncer } from './announce'
 import {
-  EditorDisplayProjectionRegistry,
+  type EditorDisplayProjectionRegistry,
   FULL_DISPLAY_PROJECTION_INVALIDATION,
   NO_DISPLAY_PROJECTION_DISPOSAL,
   type EditorDisplayProjection,
   type EditorDisplayProjectionSource,
-} from '../view/displayProjectionRegistry'
-import { EditorDocumentController, editorBufferSession } from '../documentController'
-import { EditorLifecycleLogger, foldLogContext } from '../lifecycleLogger'
+} from './view/displayProjectionRegistry'
+import { type EditorDocumentController, editorBufferSession } from './documentController'
+import { type EditorLifecycleLogger, foldLogContext } from './lifecycleLogger'
 import {
   foldCandidateAtLocation,
   foldRangesOutsideSpans,
@@ -43,14 +43,14 @@ import {
   type FoldCommandLocation,
   type FoldOperation,
   type ManualFoldSpan,
-} from './foldOperations'
+} from './folding/foldOperations'
 import { offsetToPoint, type PieceTableSnapshot, pointToOffset } from '@singapore-editor/textbuffer'
-import { type EditorResolvedSelection, type EditorSelectionRange } from '../../plugins'
-import { clamp } from '../../style-utils'
-import {
+import type { EditorResolvedSelection, EditorSelectionRange } from '../plugins'
+import { clamp } from '../style-utils'
+import type {
   VirtualizedTextView,
-  type VirtualizedFoldMarker,
-} from '../../virtualization/virtualizedTextView'
+  VirtualizedFoldMarker,
+} from '../virtualization/virtualizedTextView'
 
 const SYNTAX_FOLD_PROJECTION_OWNER = 'editor.folds.syntax'
 
@@ -541,7 +541,7 @@ export class EditorFolds {
   private primarySelectionHeadOffsetFromSession(): number {
     const snapshot = this.document.session?.getSnapshot()
     const selection = this.document.session?.getSelections().selections[0]
-    if (!snapshot || !selection) return this.document.textSnapshot.length
+    if (!snapshot || !selection) return this.document.liveTextSnapshot.length
 
     return resolveSelection(snapshot, selection).headOffset
   }

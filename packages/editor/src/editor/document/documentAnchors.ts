@@ -1,13 +1,9 @@
 import { projectReconciliationEdits } from '@singapore-editor/core/internals'
-import { type EditorTextBufferChange, type TextOffsetRange } from '@singapore-editor/core'
-import { type EditorDecorationRange } from './view/decorationStore'
-import type { EditorDocumentController } from './documentController'
+import type { EditorTextBufferChange, TextOffsetRange } from '@singapore-editor/core'
+import type { EditorDecorationRange } from '../view/decorationStore'
+import type { EditorDocumentController } from '../documentController'
 import { anchorAt, type PieceTableAnchor, resolveAnchor } from '@singapore-editor/textbuffer'
-import {
-  type EditorTextAnchor,
-  type EditorTrackedPoint,
-  type EditorTrackedRanges,
-} from './../plugins'
+import type { EditorTextAnchor, EditorTrackedPoint, EditorTrackedRanges } from '../../plugins'
 
 type TrackedAnchor = {
   anchor: PieceTableAnchor

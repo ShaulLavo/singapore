@@ -1,34 +1,36 @@
-import { EditorDocumentBufferBinding } from './documentBufferBinding'
-import {
-  type DocumentSessionChange,
-  type EditorAnyCommandId,
-  type EditorDisposable,
+import type { EditorDocumentBufferBinding } from './document/documentBufferBinding'
+import type {
+  DocumentSessionChange,
+  EditorAnyCommandId,
+  EditorDisposable,
 } from '@singapore-editor/core'
-import { InputSelectionController } from './input/inputSelectionController'
-import { EditorCommandRouter } from './commandRouter'
-import { EditorDecorationStore } from './view/decorationStore'
-import { EditorDocumentController } from './documentController'
-import { EditorLifecycleLogger } from './lifecycleLogger'
+import type { InputSelectionController } from './input/inputSelectionController'
+import type { EditorCommandRouter } from './commandRouter'
+import type { EditorDecorationStore } from './view/decorationStore'
+import type { EditorLifecycleLogger } from './lifecycleLogger'
 import { removeArrayItem } from './editorUtils'
-import { EditorContributionLifetime, EditorContributionProviders } from './contributionLifetime'
-import { EditorViewContributionController } from './view/viewContributions'
 import {
+  type EditorContributionLifetime,
+  EditorContributionProviders,
+} from './contributionLifetime'
+import type { EditorViewContributionController } from './view/viewContributions'
+import type {
   EditorPluginHost,
-  type EditorCapabilityContributionContext,
-  type EditorCapabilityContributionProvider,
-  type EditorCommandContributionContext,
-  type EditorCommandContributionProvider,
-  type EditorCommandHandler,
-  type EditorDecorationContribution,
-  type EditorDecorationContributionContext,
-  type EditorDecorationContributionProvider,
-  type EditorEditContributionContext,
-  type EditorEditContributionProvider,
-  type EditorViewContribution,
-  type EditorInternalViewContributionContext,
-  type EditorViewContributionProvider,
+  EditorCapabilityContributionContext,
+  EditorCapabilityContributionProvider,
+  EditorCommandContributionContext,
+  EditorCommandContributionProvider,
+  EditorCommandHandler,
+  EditorDecorationContribution,
+  EditorDecorationContributionContext,
+  EditorDecorationContributionProvider,
+  EditorEditContributionContext,
+  EditorEditContributionProvider,
+  EditorViewContribution,
+  EditorInternalViewContributionContext,
+  EditorViewContributionProvider,
 } from '../plugins'
-import { VirtualizedTextView } from '../virtualization/virtualizedTextView'
+import type { VirtualizedTextView } from '../virtualization/virtualizedTextView'
 import type { EditorCapabilities } from './capabilities'
 import type { EditorRowDecorations } from './view/rowDecorations'
 
@@ -48,7 +50,6 @@ type CreateViewContext = (
 
 export class EditorContributions {
   constructor(
-    private readonly document: EditorDocumentController,
     private readonly view: VirtualizedTextView,
     private readonly container: HTMLElement,
     private readonly bufferBinding: EditorDocumentBufferBinding,
@@ -243,12 +244,12 @@ export class EditorContributions {
   private createEditContributionContext(): EditorEditContributionContext {
     const claims = this.contributionLifetime.currentClaims()
     return {
-      hasDocument: () => this.document.session !== null,
+      hasDocument: () => this.bufferBinding.hasDocument,
       log: (event) => this.telemetry.log(event),
       materializeFullText: () =>
         this.bufferBinding.contributionTextSnapshot().materializeFullText(),
       getTextSnapshot: () =>
-        this.document.session ? this.bufferBinding.contributionTextSnapshot() : null,
+        this.bufferBinding.hasDocument ? this.bufferBinding.contributionTextSnapshot() : null,
       getCurrentDocumentSnapshot: () => this.bufferBinding.currentDocumentSnapshot(),
       getDocumentSyncPoint: () => this.bufferBinding.currentDocumentEditChain().point,
       changesSinceDocumentSyncPoint: (point, scope) =>
@@ -272,12 +273,12 @@ export class EditorContributions {
   private createDecorationContributionContext(owner: symbol): EditorDecorationContributionContext {
     return {
       decorations: this.decorations,
-      hasDocument: () => this.document.session !== null,
+      hasDocument: () => this.bufferBinding.hasDocument,
       log: (event) => this.telemetry.log(event),
       materializeFullText: () =>
         this.bufferBinding.contributionTextSnapshot().materializeFullText(),
       getTextSnapshot: () =>
-        this.document.session ? this.bufferBinding.contributionTextSnapshot() : null,
+        this.bufferBinding.hasDocument ? this.bufferBinding.contributionTextSnapshot() : null,
       getDocumentSyncPoint: () => this.bufferBinding.currentDocumentEditChain().point,
       changesSinceDocumentSyncPoint: (point, scope) =>
         this.bufferBinding.currentDocumentEditChain().changesSince(point, scope),

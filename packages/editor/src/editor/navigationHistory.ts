@@ -1,13 +1,13 @@
 import { lastAddedSelectionIndex } from '@singapore-editor/core/internals'
 import { captureJumpLocation, JumpHistory, type JumpLocation } from './jumpHistory'
-import { type DocumentSession } from '@singapore-editor/core'
-import { InputSelectionController } from './input/inputSelectionController'
-import { type EditorOperationFlush } from './operation'
+import type { DocumentSession } from '@singapore-editor/core'
+import type { InputSelectionController } from './input/inputSelectionController'
+import type { EditorOperationFlush } from './operation'
 import { CursorHistory, sameCursorSelections, type CursorHistoryEntry } from './cursorHistory'
-import { EditorDocumentController } from './documentController'
+import type { EditorDocumentController } from './documentController'
 import type { EditorScrollPosition } from './types'
-import { type EditorSelectionRange } from './../plugins'
-import { VirtualizedTextView } from './../virtualization/virtualizedTextView'
+import type { EditorSelectionRange } from '../plugins'
+import type { VirtualizedTextView } from '../virtualization/virtualizedTextView'
 
 type SetHistorySelections = (
   selections: readonly EditorSelectionRange[],

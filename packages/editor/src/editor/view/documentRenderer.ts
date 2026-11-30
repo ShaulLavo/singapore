@@ -1,6 +1,9 @@
-import { EditorDocumentBufferBinding } from '../documentBufferBinding'
-import { EditorDisplayProjections } from './displayProjections'
-import { EditorFolds } from '../folding/editorFolds'
+import { nowMs } from '@singapore-editor/core/internals'
+import { appendTiming } from '../timing'
+import { invalidateRowRectMeasurements } from '../../virtualization/virtualizedTextViewGeometry'
+import type { EditorDocumentBufferBinding } from '../document/documentBufferBinding'
+import type { EditorDisplayProjections } from './displayProjections'
+import type { EditorFolds } from '../editorFolds'
 import {
   projectTokensThroughEdit,
   projectTokensThroughEdits,
@@ -18,10 +21,10 @@ import {
   createStringTextSnapshot,
   type TextSnapshot,
 } from '@singapore-editor/core'
-import { EditorSyntaxInstallation } from '../language/syntaxPipeline'
-import { EditorDocumentController, editorBufferSession } from '../documentController'
-import { EditorLifecycleLogger } from '../lifecycleLogger'
-import { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
+import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
+import { type EditorDocumentController, editorBufferSession } from '../documentController'
+import type { EditorLifecycleLogger } from '../lifecycleLogger'
+import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorPreparedDocumentPayload } from '../preparedDocument'
 
 export class EditorDocumentRenderer {
@@ -106,7 +109,15 @@ export class EditorDocumentRenderer {
     this.telemetry.contentSet()
   }
 
-  renderSessionChange(change: DocumentSessionChange): void {
+  acceptSessionChange(change: DocumentSessionChange): DocumentSessionChange {
+    this.syntaxInstallation.pipeline.acceptChange(change)
+    const renderStart = nowMs()
+    measureEditorPerformance('editor.renderSessionChange', () => this.renderSessionChange(change))
+    invalidateRowRectMeasurements()
+    return appendTiming(change, 'editor.render', renderStart)
+  }
+
+  private renderSessionChange(change: DocumentSessionChange): void {
     const edit = change.edits[0]
     if (change.kind === 'selection' || change.kind === 'synchronize' || change.kind === 'none') {
       return

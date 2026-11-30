@@ -229,9 +229,9 @@ browserTest(
       const folded = 'function folded() {\n  return 1\n}\n'
       editor.setText(folded + FLIPPED, { languageId: 'typescript' })
       await expect.poll(analysis, { timeout: 20_000 }).toBe('full')
-      await expect.poll(() => editor['syntaxFoldProjection']().length).toBeGreaterThan(0)
+      await expect.poll(() => editor['folds'].syntaxFoldProjection().length).toBeGreaterThan(0)
       expect(editor.fold(0)).toBe(true)
-      const folds = editor['syntaxFoldProjection']()
+      const folds = editor['folds'].syntaxFoldProjection()
 
       holding = true
       const at = folded.length + HEAD.length
@@ -240,14 +240,16 @@ browserTest(
       await expect.poll(() => held.length, { timeout: 20_000 }).toBeGreaterThan(0)
       await nextFrame()
       await nextFrame()
-      expect(editor['syntaxFoldProjection']()).toEqual(folds)
+      expect(editor['folds'].syntaxFoldProjection()).toEqual(folds)
 
       holding = false
       for (const parked of held) parked.release()
       await expect.poll(analysis, { timeout: 20_000 }).toBe('full')
       // The text below the function is code again, with folds of its own.
-      await expect.poll(() => editor['syntaxFoldProjection']().length).toBeGreaterThan(folds.length)
-      expect(editor['syntaxFoldProjection']()).toEqual(expect.arrayContaining(folds))
+      await expect
+        .poll(() => editor['folds'].syntaxFoldProjection().length)
+        .toBeGreaterThan(folds.length)
+      expect(editor['folds'].syntaxFoldProjection()).toEqual(expect.arrayContaining(folds))
     } finally {
       prototype.parse = parse
       for (const parked of held) parked.release()
@@ -330,7 +332,7 @@ browserTest(
       await expect
         .poll(
           () => {
-            const tokens = editor['tokens'].toTokens() as readonly {
+            const tokens = editor['syntax'].tokens.toTokens() as readonly {
               readonly start: number
               readonly end: number
               readonly style: { readonly color?: string }
@@ -355,7 +357,7 @@ browserTest(
             const snapshot = editor.getTextSnapshot()
             const text = snapshot.readRange(0, snapshot.length)
             const retIndex = text.indexOf('return')
-            const tokens = editor['tokens'].toTokens() as readonly {
+            const tokens = editor['syntax'].tokens.toTokens() as readonly {
               readonly start: number
               readonly end: number
               readonly style: { readonly color?: string }

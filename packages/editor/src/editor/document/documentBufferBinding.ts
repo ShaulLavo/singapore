@@ -1,5 +1,5 @@
-import { EditorDocumentAnchors } from './documentAnchors'
-import { EditorDocumentTransactions } from './documentTransactions'
+import type { EditorDocumentAnchors } from './documentAnchors'
+import type { EditorDocumentTransactions } from './documentTransactions'
 import {
   acquireEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
@@ -10,19 +10,19 @@ import {
   publishedSelectionForView,
   markSelectionSetDirty,
 } from '@singapore-editor/core/internals'
-import {
-  type DocumentSession,
-  type DocumentSessionChange,
-  type EditorBufferSession,
-  type EditorTextBufferChange,
+import type {
+  DocumentSession,
+  DocumentSessionChange,
+  EditorBufferSession,
+  EditorTextBufferChange,
   EditorWorkScheduler,
-  type TextEdit,
-  type TextSnapshot,
+  TextEdit,
+  TextSnapshot,
 } from '@singapore-editor/core'
-import { EditorOperation, isTextSessionChange } from './operation'
-import { EditorDocumentController, editorBufferSession } from './documentController'
-import { type SessionChangeOptions } from './editorUtils'
-import { type EditorViewSnapshot } from './../plugins'
+import { type EditorOperation, isTextSessionChange } from '../operation'
+import { type EditorDocumentController, editorBufferSession } from '../documentController'
+import type { SessionChangeOptions } from '../editorUtils'
+import type { EditorViewSnapshot } from '../../plugins'
 
 type BufferBindingHooks = {
   readonly operation: () => EditorOperation | null
@@ -45,6 +45,10 @@ export class EditorDocumentBufferBinding {
     private readonly anchors: EditorDocumentAnchors,
     private readonly hooks: BufferBindingHooks,
   ) {}
+
+  get hasDocument(): boolean {
+    return this.document.session !== null
+  }
 
   get analysis(): EditorDocumentAnalysis | null {
     return this.currentAnalysis
@@ -95,7 +99,7 @@ export class EditorDocumentBufferBinding {
   private bufferPublication: EditorTextBufferChange | null = null
 
   contributionTextSnapshot(): TextSnapshot {
-    return this.bufferPublication?.change.textSnapshot ?? this.document.textSnapshot
+    return this.bufferPublication?.change.textSnapshot ?? this.document.liveTextSnapshot
   }
 
   currentDocumentSnapshot(): Pick<EditorViewSnapshot, 'textSnapshot' | 'documentSyncPoint'> | null {

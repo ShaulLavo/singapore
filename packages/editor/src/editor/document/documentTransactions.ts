@@ -1,12 +1,12 @@
 import { subscribeDocumentTransactions, EditorEventSource } from '@singapore-editor/core/internals'
-import {
-  type DocumentSession,
-  type EditorTextTransaction,
-  type EditorBufferSession,
-  type EditorTextBufferChange,
-  type EditorDisposable,
+import type {
+  DocumentSession,
+  EditorTextTransaction,
+  EditorBufferSession,
+  EditorTextBufferChange,
+  EditorDisposable,
 } from '@singapore-editor/core'
-import { editorBufferSession, type EditorDocumentController } from './documentController'
+import { editorBufferSession, type EditorDocumentController } from '../documentController'
 import { pieceTableSnapshotsHaveSameText } from '@singapore-editor/textbuffer'
 
 type PendingTextTransaction = {

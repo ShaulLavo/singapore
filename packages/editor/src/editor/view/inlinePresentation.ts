@@ -1,13 +1,13 @@
-import { type EditorSyntaxRecords } from '@singapore-editor/core/internals'
-import {
-  type EditorSyntaxCapture,
-  type EditorDisposable,
-  type TextEdit,
-  type TextReadSnapshot,
+import type { EditorSyntaxRecords } from '@singapore-editor/core/internals'
+import type {
+  EditorSyntaxCapture,
+  EditorDisposable,
+  TextEdit,
+  TextReadSnapshot,
 } from '@singapore-editor/core'
-import { type EditorKeymapNodeOptions } from '../hotkeys'
-import { InputSelectionController } from '../input/inputSelectionController'
-import { EditorDocumentController } from '../documentController'
+import type { EditorKeymapNodeOptions } from '../hotkeys'
+import type { InputSelectionController } from '../input/inputSelectionController'
+import type { EditorDocumentController } from '../documentController'
 import {
   createInlineMap,
   inlineSpecsAfterRewrite,
@@ -15,15 +15,15 @@ import {
   type InlineMap,
   type InlineReplacementSpec,
 } from '../../text/inlineMap'
-import { type PieceTableSnapshot } from '@singapore-editor/textbuffer'
-import {
-  type EditorInlineReplacementContext,
-  type EditorInlineReplacementProvider,
-  type EditorInlineReplacementProviderOptions,
-  type EditorInlineReplacementSource,
+import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
+import type {
+  EditorInlineReplacementContext,
+  EditorInlineReplacementProvider,
+  EditorInlineReplacementProviderOptions,
+  EditorInlineReplacementSource,
   EditorPluginHost,
 } from '../../plugins'
-import { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
+import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 
 export class EditorInlinePresentation {
   constructor(
@@ -205,7 +205,7 @@ export class EditorInlinePresentation {
   private inlineReplacementContext(): EditorInlineReplacementContext {
     return {
       registerKeymapNode: (options) => this.bindKeymapNode(options),
-      textSnapshot: this.document.textSnapshot,
+      textSnapshot: this.document.liveTextSnapshot,
       languageId: this.document.languageId,
       captures: this.syntaxCaptures,
       records:
@@ -214,7 +214,12 @@ export class EditorInlinePresentation {
     }
   }
 
-  editRederivesInlineMap(changes: readonly unknown[]): boolean {
+  acceptOperation(snapshot: PieceTableSnapshot, changes: readonly unknown[]): void {
+    const suggestionMoved = this.getInput().syncInlineSuggestion(snapshot)
+    if (suggestionMoved || this.editRederivesInlineMap(changes)) this.refreshInlineMap()
+  }
+
+  private editRederivesInlineMap(changes: readonly unknown[]): boolean {
     if (changes.length === 0) return false
     return this.inlineReplacementProviders().some((source) => source.trigger === 'edit')
   }

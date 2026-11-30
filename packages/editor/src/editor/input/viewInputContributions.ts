@@ -1,11 +1,11 @@
 import type { InputSelectionController } from './inputSelectionController'
-import { type EditorDisposable } from '@singapore-editor/core'
-import { EditorDocumentController } from '../documentController'
-import { EditorLifecycleLogger } from '../lifecycleLogger'
-import { disposableOnce, EditorContributionLifetime } from '../contributionLifetime'
+import type { EditorDisposable } from '@singapore-editor/core'
+import type { EditorDocumentController } from '../documentController'
+import type { EditorLifecycleLogger } from '../lifecycleLogger'
+import { disposableOnce, type EditorContributionLifetime } from '../contributionLifetime'
 import { offsetToPoint } from '@singapore-editor/textbuffer'
-import { type EditorPressParticipant, type EditorCursorStyle } from '../../plugins'
-import { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
+import type { EditorPressParticipant, EditorCursorStyle } from '../../plugins'
+import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 
 function anyReaderHolds(readers: ReadonlySet<() => boolean>): boolean {
   for (const read of readers) {
@@ -23,7 +23,7 @@ export class EditorViewInputContributions {
   ) {}
 
   acceptsText(): boolean {
-    return [...this.textGates].every((accepts) => accepts())
+    return Array.from(this.textGates).every((accepts) => accepts())
   }
 
   contributedKeymapContext(): Record<string, boolean> {
@@ -56,7 +56,7 @@ export class EditorViewInputContributions {
   }
 
   notifyTyped(text: string): void {
-    for (const listener of [...this.typedTextListeners]) listener(text)
+    for (const listener of Array.from(this.typedTextListeners)) listener(text)
   }
 
   private readonly nonCaretRowFilters = new Set<(bufferRow: number) => boolean>()
@@ -74,7 +74,7 @@ export class EditorViewInputContributions {
     if (!snapshot) return false
 
     const row = offsetToPoint(snapshot, offset).row
-    for (const isNonCaret of [...this.nonCaretRowFilters]) {
+    for (const isNonCaret of Array.from(this.nonCaretRowFilters)) {
       if (this.rowRefusedBy(isNonCaret, row)) return true
     }
     return false
@@ -121,7 +121,7 @@ export class EditorViewInputContributions {
   }
 
   claimPress(event: MouseEvent | TouchEvent): boolean {
-    for (const participant of [...this.pressParticipants]) {
+    for (const participant of Array.from(this.pressParticipants)) {
       if (this.pressClaimedBy(participant, event)) return true
     }
     // Descendant controls own touch presses before compatibility mousedown handlers can cancel them.

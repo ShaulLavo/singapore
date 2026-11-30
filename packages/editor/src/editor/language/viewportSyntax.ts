@@ -1,10 +1,10 @@
-import { EditorPresentation } from '../view/presentation'
-import { type EditorSyntaxRange } from '@singapore-editor/core'
-import { EditorSyntaxInstallation } from './syntaxPipeline'
-import { EditorDocumentController, editorBufferSession } from '../documentController'
-import { EditorLifecycleLogger } from '../lifecycleLogger'
+import type { EditorPresentation } from '../view/presentation'
+import type { EditorSyntaxRange } from '@singapore-editor/core'
+import type { EditorSyntaxInstallation } from './syntaxPipeline'
+import { type EditorDocumentController, editorBufferSession } from '../documentController'
+import type { EditorLifecycleLogger } from '../lifecycleLogger'
 import { clamp } from '../../style-utils'
-import { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
+import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 
 const VISIBLE_SYNTAX_OVERSCAN_CHARS = 20_000
 

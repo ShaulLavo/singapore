@@ -1,40 +1,41 @@
+import '../style.css'
+
+import { EditorSecondaryChangeWork } from './document/secondaryChangeWork'
+import { EditorDocumentViewBinding } from './view/documentViewBinding'
+import { EditorViewportNotifications } from './view/viewportNotifications'
+import { EditorDocumentLifecycle } from './document/documentLifecycle'
+import { EditorViewConfiguration } from './viewConfiguration'
 import { EditorCapabilities } from './capabilities'
 import { EditorContributions } from './contributions'
 import { EditorViewInputContributions } from './input/viewInputContributions'
 import { EditorViewportSyntax } from './language/viewportSyntax'
-import { EditorOperationController } from './operationController'
+import { EditorOperationController } from './document/operationController'
 import { EditorDocumentRenderer } from './view/documentRenderer'
 import { EditorNavigationHistory } from './navigationHistory'
 import { EditorSnapshotReader } from './view/snapshotReader'
-import { EditorDocumentBufferBinding } from './documentBufferBinding'
+import { EditorDocumentBufferBinding } from './document/documentBufferBinding'
 import { EditorInlinePresentation } from './view/inlinePresentation'
 import { EditorDisplayProjections } from './view/displayProjections'
-import { EditorFolds } from './folding/editorFolds'
+import { EditorFolds } from './editorFolds'
 import { EditorPresentation } from './view/presentation'
-import { EditorDocumentAnchors } from './documentAnchors'
-import {
-  EditorDocumentTransactions,
-  type ReplacementTransactionBefore,
-} from './documentTransactions'
-import '../style.css'
+import { EditorDocumentAnchors } from './document/documentAnchors'
+import { EditorDocumentTransactions } from './document/documentTransactions'
 import { editorSizing, type EditorHeight } from '../virtualization/viewport/editorHeight'
 import {
   getDocumentMutationLeaseState,
   nowMs,
   beginEditorPerformanceCommand,
   endEditorPerformanceInput,
-  recordEditorPerformanceDiagnostic,
   type EditorSyntaxRecords,
   normalizeTabSize,
   normalizeSuspiciousCharactersOptions,
   EditorDisposableStore,
   createError,
 } from '@singapore-editor/core/internals'
-import { normalizeGutterLeadingInset } from '../virtualization/virtualizedTextViewHelpers'
-import { type JumpCause } from './jumpHistory'
+import type { JumpCause } from './jumpHistory'
 import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
 import type { DocumentPaintCapture } from '../paint/documentPaint'
-import { EditorPaintCapture } from './view/paintCapture'
+import { EditorPaintCapture, type EditorViewportPaintCapture } from './view/paintCapture'
 import { EDITOR_PAINT_SNAPSHOT_FEATURE } from './view/paintSnapshotSupport'
 import { detectPlatform } from '@shaulavo/hotkeys'
 import {
@@ -53,22 +54,18 @@ import {
   type EditorSyntaxLanguageId,
   type FoldRange,
   type EditorTheme,
-  editorThemesEqual,
-  mergeEditorThemes,
-  EditorTokenStore,
+  type EditorTokenStore,
   toEditorTokenStore,
   type EditorTokenInput,
   type EditorDocument,
   type TextEdit,
   type TextSnapshot,
 } from '@singapore-editor/core'
-import { guessedTabSize } from './editing/indentationGuess'
 import { EditorHotkeys, type EditorKeymapContext, type EditorKeymapNodeOptions } from './hotkeys'
 import { InputSelectionController } from './input/inputSelectionController'
 import { defaultRtlMoveVisually } from './navigationTargets'
 import { EditorSyntaxInstallation, type EditorSyntaxPipeline } from './language/syntaxPipeline'
 import { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
-import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
 import type { EditorCommandContext } from './commands'
 import { normalizeEditorEditInput } from './input/editInput'
 import { EditorAmbientPluginController } from './ambientPlugins'
@@ -82,14 +79,10 @@ import {
   normalizeScrollOffset,
   preservedScrollPosition,
 } from './view/scroll'
-import {
-  normalizeEditorDocumentMode,
-  normalizeEditorSelectionSyncMode,
-  type ResetOwnedDocumentOptions,
-} from './editorDocument'
+import { normalizeEditorSelectionSyncMode } from './editorDocument'
 import { EditorDocumentController, editorBufferSession } from './documentController'
-import { EditorLifecycleLogger, editorLogError } from './lifecycleLogger'
-import { disposableOnce, EditorContributionLifetime } from './contributionLifetime'
+import { EditorLifecycleLogger } from './lifecycleLogger'
+import { EditorContributionLifetime } from './contributionLifetime'
 import { EDITOR_FIND_FEATURE, type EditorFindFeature } from './findFeature'
 import { selectionRevealOffset, type EditorSetSelectionOptions } from './view/selectionReveal'
 import { syncTextEdit } from './editing/textEdits'
@@ -108,8 +101,8 @@ import type {
 } from './types'
 import { EditorViewContributionController } from './view/viewContributions'
 import type { FoldMap } from '../foldMap'
-import { type InlineMap } from '../text/inlineMap'
-import { type PieceTableSnapshot } from '@singapore-editor/textbuffer'
+import type { InlineMap } from '../text/inlineMap'
+import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import {
   EDITOR_PASTE_HANDLER,
   type EditorContributionChange,
@@ -119,7 +112,6 @@ import {
   EditorPluginHost,
   type EditorCapabilityToken,
   type EditorLogInput,
-  type EditorOverlaySide,
   type EditorPlugin,
   type EditorSelectionRange,
   type EditorViewContribution,
@@ -132,23 +124,16 @@ import {
   type HiddenCharactersMode,
   type VirtualizedTextRowDecoration,
 } from '../virtualization/virtualizedTextView'
-import {
-  observeBrowserTextMetricsInvalidation,
-  type BrowserTextMetrics,
-} from '../virtualization/browserMetrics'
+import { observeBrowserTextMetricsInvalidation } from '../virtualization/browserMetrics'
 
 export class Editor {
-  private remeasuringFace = false
-  private readonly pendingOverlayWidths = new Map<EditorOverlaySide, number>()
-  private overlayReservationFrame: ScheduledFrame | null = null
+  private readonly configuration: EditorViewConfiguration
   private readonly projections: EditorDisplayProjections
   private readonly inline: EditorInlinePresentation
   private readonly folds: EditorFolds
   private readonly view: VirtualizedTextView
   private readonly el: HTMLDivElement
   private readonly options: EditorOptions
-  private pendingWordWrapOverride: boolean | undefined
-  private wordWrapOwner: 'host' | 'external-view' = 'host'
   private readonly pluginHost: EditorPluginHost
   private readonly ambientPlugins: EditorAmbientPluginController
   private readonly contributions: EditorContributions
@@ -166,13 +151,16 @@ export class Editor {
   private readonly viewContributions: EditorViewContributionController
   private readonly navigationHistory: EditorNavigationHistory
   private readonly snapshots: EditorSnapshotReader
+  private readonly lifecycle: EditorDocumentLifecycle
   private readonly operations: EditorOperationController
+  private readonly viewportNotifications: EditorViewportNotifications
   private readonly viewportSyntax: EditorViewportSyntax
   private readonly renderer: EditorDocumentRenderer
   private readonly presentation: EditorPresentation
   private readonly paintCapture: EditorPaintCapture
   private readonly workScheduler: EditorWorkScheduler
   private readonly ownsWorkScheduler: boolean
+  private readonly secondaryChanges: EditorSecondaryChangeWork
   private readonly secondaryWork: EditorSecondaryWorkScheduler
   private readonly decorations = new EditorDecorationStore()
   private readonly highlightPrefix: string
@@ -180,14 +168,7 @@ export class Editor {
   private readonly viewInputs: EditorViewInputContributions
   private readonly inputSelection: InputSelectionController
   private readonly selectionRanges: SelectionRangeStore
-  private configuredTheme: EditorTheme | null = null
   private readonly telemetry: EditorLifecycleLogger
-  /** The width a host named, which no document may contradict. */
-  private configuredTabSize: number
-  private detectIndentation: boolean
-  /** The width in effect: the host's when it named one, otherwise the loaded document's own. */
-  private tabSize: number
-  private tabMovesFocus: boolean
   private readonly announcer: EditorAnnouncer
   private disposed = false
 
@@ -229,16 +210,11 @@ export class Editor {
 
   constructor(container: HTMLElement, options: EditorOptions = {}) {
     const mountStart = nowMs()
+    const initialTabSize = normalizeTabSize(options.tabSize)
     this.options = options
-    this.pendingWordWrapOverride = options.wordWrap
-    this.configuredTabSize = normalizeTabSize(options.tabSize)
-    this.detectIndentation = options.detectIndentation ?? true
-    this.tabSize = this.configuredTabSize
-    this.tabMovesFocus = options.tabMovesFocus ?? false
     // On the host's container rather than on the scrolling element: everything under that element is
     // layers the view mounts and measures, and what the editor has to say is none of the document.
     this.announcer = new EditorAnnouncer(container)
-    this.configuredTheme = options.theme ?? null
     this.pluginHost = new EditorPluginHost(
       [],
       {},
@@ -270,11 +246,17 @@ export class Editor {
         withOperation: (run) => this.operations.withOperation(run),
         applyPublishedSessionChange: (change, totalName, totalStart, options) =>
           this.operations.applyPublishedSessionChange(change, totalName, totalStart, options),
-        syncViewEditability: () => this.syncViewEditability(),
+        syncViewEditability: () => this.lifecycle.syncViewEditability(),
         acceptReconcile: () => this.inputSelection.acceptReconcile(),
       },
     )
     this.telemetry = new EditorLifecycleLogger(this.pluginHost, this.document, this.highlightPrefix)
+    this.viewportNotifications = new EditorViewportNotifications(
+      () => this.getScrollPosition(),
+      this.telemetry,
+      this.contributionLifetime,
+      () => this.disposed,
+    )
     this.view = new VirtualizedTextView(container, {
       className: 'editor',
       highlightRegistry: getHighlightRegistry(),
@@ -289,15 +271,15 @@ export class Editor {
       rowPositioning: options.rowPositioning,
       tokenPainting: options.tokenPainting,
       sizing: editorSizing(options.height, options.maxHeight, options.scrollMode),
-      tabSize: this.tabSize,
+      tabSize: initialTabSize,
       textMetrics: options.textMetrics,
-      theme: this.configuredTheme,
+      theme: options.theme ?? null,
       inputRoute: options.inputRoute,
       inputLabel: options.inputLabel,
       inputKind: options.inputKind,
       scrollPastEnd: options.scrollPastEnd,
       workScheduler: this.workScheduler,
-      onContentHeightChange: (height) => this.notifyContentHeight(height),
+      onContentHeightChange: (height) => this.viewportNotifications.notifyContentHeight(height),
       wrap: options.wordWrap ?? false,
       wrapBreak: options.wordWrapBreak,
       onFoldToggle: (marker) => this.folds.handleFoldToggle(marker),
@@ -311,12 +293,12 @@ export class Editor {
       syntax: () => this.syntax,
       capture: () => this.paintCapture,
       contributions: () => this.viewContributions,
-      syncViewEditability: () => this.syncViewEditability(),
+      syncViewEditability: () => this.lifecycle.syncViewEditability(),
       publishSyntaxDisplayDemand: () => this.viewportSyntax.publishSyntaxDisplayDemand(),
       flushFallbackFoldProjection: () => this.folds.flushFallbackFoldProjection(),
       applyScrollPosition: (position) => this.applyScrollPosition(position),
       syncDomSelection: () => this.inputSelection.syncDomSelection(),
-      remeasureTextMetrics: () => this.remeasureTextMetrics(),
+      remeasureTextMetrics: () => this.configuration.remeasureTextMetrics(),
       log: (event) => this.log(event),
     })
     this.viewportSyntax = new EditorViewportSyntax(
@@ -351,7 +333,7 @@ export class Editor {
         preparingDocument: () => this.presentation.preparing,
         syntax: () => this.syntax,
         selections: () => this.inputSelection.resolveViewSelections(),
-        tabSize: () => this.tabSize,
+        tabSize: () => this.configuration.effectiveTabSize,
         isDisposed: () => this.disposed,
         loggingEnabled: () => this.pluginHost.hasLoggers(),
         layoutChanged: () => this.notifyViewContributions('layout', null),
@@ -361,12 +343,28 @@ export class Editor {
         runInOperation: (run) => this.runInOperation(run),
       },
     )
+    this.configuration = new EditorViewConfiguration(
+      this.document,
+      this.view,
+      this.folds,
+      this.telemetry,
+      initialTabSize,
+      options,
+      () => this.disposed,
+      () => this.syntax,
+      (kind) => this.notifyViewContributions(kind, null),
+      () => {
+        if (this.viewContributions) this.presentation.invalidateIncompatibleSnapshot()
+      },
+    )
     this.el = this.view.scrollElement
     this.view.setSuspiciousCharacters(
       normalizeSuspiciousCharactersOptions(options.suspiciousCharacters),
     )
     this.environmentRegistrations.add(
-      observeBrowserTextMetricsInvalidation(this.el, () => this.remeasureTextMetrics()),
+      observeBrowserTextMetricsInvalidation(this.el, () =>
+        this.configuration.remeasureTextMetrics(),
+      ),
     )
     this.inline = new EditorInlinePresentation(
       this.document,
@@ -400,7 +398,7 @@ export class Editor {
       notifyChange: (change) => this.operations.notifySyntaxChange(change),
       notifyViewUpdate: () => this.notifyViewContributions('tokens', null),
       onInitialPaint: (event) => this.presentation.onInitialPaint(event),
-      notifyThemeChanged: () => this.applyResolvedTheme(),
+      notifyThemeChanged: () => this.configuration.applyResolvedTheme(),
       log: (event) => this.telemetry.syntaxEvent(event),
     })
     this.renderer = new EditorDocumentRenderer(
@@ -417,8 +415,8 @@ export class Editor {
     // Read per press rather than copied: outdent, backspace-through-indentation and the indentation
     // a line break copies all have to measure in the width the open document actually uses, and that
     // is only known once one has been loaded.
-    const effectiveTabSize = (): number => this.tabSize
-    const tabMovesFocus = (): boolean => this.tabMovesFocus
+    const effectiveTabSize = (): number => this.configuration.effectiveTabSize
+    const tabMovesFocus = (): boolean => this.configuration.isTabMovesFocusEnabled()
     this.viewInputs = new EditorViewInputContributions(
       this.document,
       this.view,
@@ -450,9 +448,9 @@ export class Editor {
       getPasteHandlers: () =>
         this.capabilities.languageFeatures.ordered(EDITOR_PASTE_HANDLER, this.languageId),
       getSyntaxTokens: () => this.syntax.copyTokens,
-      getEditorTheme: () => this.resolvedTheme(),
+      getEditorTheme: () => this.configuration.resolvedTheme(),
       getTextSnapshot: () => this.getTextSnapshot(),
-      canEditDocument: () => this.canEditDocument(),
+      canEditDocument: () => this.lifecycle.canEditDocument(),
       acceptsText: () => this.viewInputs.acceptsText(),
       beginPointerJump: () => this.navigationHistory.beginPointerJump(),
       cancelPointerJump: () => this.navigationHistory.cancelPointerJump(),
@@ -481,21 +479,26 @@ export class Editor {
       this.syntaxInstallation,
       this.inputSelection,
       this.bufferBinding,
-      () => this.resolvedTheme(),
-      () => this.tabSize,
+      () => this.configuration.resolvedTheme(),
+      () => this.configuration.effectiveTabSize,
+    )
+    this.secondaryChanges = new EditorSecondaryChangeWork(
+      this.document,
+      this.syntaxInstallation,
+      this.inline,
+      this.secondaryWork,
+      (change) => this.contributions.notifyEditorFeatureContributions(change),
     )
     this.operations = new EditorOperationController(
       this.document,
       this.view,
       this.inputSelection,
-      this.syntaxInstallation,
       this.renderer,
       this.snapshots,
-      this.inline,
+      (snapshot, changes) => this.inline.acceptOperation(snapshot, changes),
       this.navigationHistory,
       this.decorations,
-      this.transactions,
-      this.secondaryWork,
+      this.secondaryChanges,
       this.telemetry,
       this.highlightPrefix,
       options,
@@ -507,6 +510,31 @@ export class Editor {
         notifyEditorFeatureContributions: (change) =>
           this.contributions.notifyEditorFeatureContributions(change),
       },
+    )
+    this.lifecycle = new EditorDocumentLifecycle(
+      this.document,
+      new EditorDocumentViewBinding(
+        this.view,
+        this.inputSelection,
+        this.configuration,
+        this.renderer,
+        this.folds,
+        this.inline,
+        this.projections,
+        this.decorations,
+        (position) => this.applyScrollPosition(position),
+        (kind) => this.notifyViewContributions(kind, null),
+      ),
+      this.presentation,
+      this.syntaxInstallation,
+      this.bufferBinding,
+      this.transactions,
+      this.operations,
+      (version) => this.secondaryChanges.refreshSyntax(version, null),
+      this.navigationHistory,
+      this.telemetry,
+      () => this.viewportSyntax.visibleSyntaxPrefetchRange(),
+      () => this.disposed,
     )
     this.selectionRanges = new SelectionRangeStore({
       getSession: () => this.session,
@@ -556,10 +584,9 @@ export class Editor {
       navigation: (command, context) =>
         this.inputSelection.applyNavigationCommand(command, context),
     })
-    if (this.syntax.providerTheme || this.syntax.theme) this.applyResolvedTheme()
+    if (this.syntax.providerTheme || this.syntax.theme) this.configuration.applyResolvedTheme()
     if (this.pluginHost.hasHighlighterProviders()) this.syntax.refreshHighlighterTheme()
     this.contributions = new EditorContributions(
-      this.document,
       this.view,
       container,
       this.bufferBinding,
@@ -583,7 +610,9 @@ export class Editor {
       keymap: options.keymap,
       dispatch: (command, context) => this.dispatchCommand(command, context),
     })
-    this.view.onReservedOverlayWidthChange((side) => this.notifyReservedWidth(side))
+    this.view.onReservedOverlayWidthChange((side) =>
+      this.viewportNotifications.notifyReservedWidth(side),
+    )
     this.viewContributions = new EditorViewContributionController(
       [],
       () => this.snapshots.captureView(),
@@ -599,7 +628,7 @@ export class Editor {
     this.paintCapture = new EditorPaintCapture(
       this.view,
       this.viewContributions,
-      () => this.resolvedTheme(),
+      () => this.configuration.resolvedTheme(),
       () => this.projections.composedGutterContributions(),
     )
     this.pluginHost.setEvents({
@@ -646,7 +675,7 @@ export class Editor {
     )
     this.inputSelection.install()
     // Authors bind initialized text; saved paint must see every installed layer's identity.
-    this.initializeDefaultText()
+    this.lifecycle.initializeDefaultText(options)
     for (const provider of this.pluginHost.getViewContributionProviders())
       this.contributions.addViewContributionProvider(provider)
     this.setSnapshot(options.snapshot ?? null, options.documentKey ?? null)
@@ -669,9 +698,7 @@ export class Editor {
   }
 
   captureSnapshot(options: { readonly scope: 'document' }): DocumentPaintCapture
-  captureSnapshot(options?: {
-    readonly scope: 'viewport'
-  }): ReturnType<EditorPresentation['captureViewportSnapshot']>
+  captureSnapshot(options?: { readonly scope: 'viewport' }): EditorViewportPaintCapture | null
   captureSnapshot(options?: { readonly scope: 'viewport' | 'document' }) {
     return options?.scope === 'document'
       ? this.presentation.captureDocumentSnapshot()
@@ -769,30 +796,11 @@ export class Editor {
 
   /** Turns soft wrap on or off. Returns the state actually in effect afterwards. */
   setWordWrap(enabled: boolean): boolean {
-    this.view.setWrapEnabled(enabled)
-    const actual = this.isWordWrapEnabled()
-    const logicalView = editorBufferSession(this.session)?.view
-    logicalView?.setWordWrap(actual)
-    if (this.wordWrapOwner === 'host') this.pendingWordWrapOverride = actual
-    return actual
+    return this.configuration.setWordWrap(enabled)
   }
 
   isWordWrapEnabled(): boolean {
-    return this.view.isWrapEnabled()
-  }
-
-  private restoreViewWordWrap(): void {
-    const logicalView = editorBufferSession(this.session)?.view
-    if (!logicalView) {
-      this.wordWrapOwner = 'host'
-      return
-    }
-    const enabled =
-      this.pendingWordWrapOverride ?? logicalView.getWordWrap() ?? this.isWordWrapEnabled()
-    this.view.setWrapEnabled(enabled)
-    logicalView.setWordWrap(this.isWordWrapEnabled())
-    this.pendingWordWrapOverride = undefined
-    this.wordWrapOwner = 'external-view'
+    return this.configuration.isWordWrapEnabled()
   }
 
   /**
@@ -801,8 +809,7 @@ export class Editor {
    * its own words, and the key that toggles this from inside the editor speaks for itself.
    */
   setTabMovesFocus(enabled: boolean): boolean {
-    this.tabMovesFocus = enabled
-    return this.tabMovesFocus
+    return this.configuration.setTabMovesFocus(enabled)
   }
 
   getInputElement(): HTMLElement {
@@ -812,11 +819,11 @@ export class Editor {
   getKeymapContext(): EditorKeymapContext {
     return {
       ...this.viewInputs.contributedKeymapContext(),
-      writable: this.canEditDocument(),
+      writable: this.lifecycle.canEditDocument(),
       hasSelection: this.inputSelection
         .resolveViewSelections()
         .some((selection) => selection.startOffset !== selection.endOffset),
-      tabFocusMode: this.tabMovesFocus,
+      tabFocusMode: this.configuration.isTabMovesFocusEnabled(),
       inlineSuggestionVisible: this.inputSelection.inlineSuggestionSpecs().length > 0,
     }
   }
@@ -849,7 +856,7 @@ export class Editor {
   }
 
   isTabMovesFocusEnabled(): boolean {
-    return this.tabMovesFocus
+    return this.configuration.isTabMovesFocusEnabled()
   }
 
   setFoldMap(foldMap: FoldMap | null): void {
@@ -914,7 +921,7 @@ export class Editor {
       this.transactions.hold(() => {
         const transactionBefore = this.transactions.captureReplacement()
         const currentScrollPosition = this.getScrollPosition()
-        const documentVersion = this.resetOwnedDocument(
+        const documentVersion = this.lifecycle.resetOwnedDocument(
           {
             ...options,
             text,
@@ -928,7 +935,7 @@ export class Editor {
           transactionBefore,
         )
         this.operations.notifyChange(null)
-        this.operations.refreshSyntax(documentVersion, null)
+        this.secondaryChanges.refreshSyntax(documentVersion, null)
         this.telemetry.documentEvent('setTextCount')
       }),
     )
@@ -965,7 +972,7 @@ export class Editor {
     this.bufferBinding.applySessionChange(change, 'editor.syncText', nowMs(), {
       syncDomSelection: false,
     })
-    this.applyDocumentScrollPosition(scrollPosition)
+    this.lifecycle.applyDocumentScrollPosition(scrollPosition)
     this.telemetry.documentEvent('syncedTextCount')
   }
 
@@ -984,7 +991,7 @@ export class Editor {
   }
 
   authorEdits(author: DocumentEditAuthor): EditorDisposable {
-    this.ensureAnonymousSession()
+    this.lifecycle.ensureAnonymousSession()
     const session = this.getBufferSession()
     if (!session) throw new TypeError('edit author requires a document')
     return this.contributionLifetime.claim(session.buffer.setEditAuthor(author))
@@ -997,7 +1004,7 @@ export class Editor {
   ): void {
     this.runInOperation(() => {
       if (this.disposed) return
-      this.ensureAnonymousSession()
+      this.lifecycle.ensureAnonymousSession()
       if (!this.session) return
       const change = this.session.reconcile(base, batches, options)
       if (change.kind !== 'none')
@@ -1007,9 +1014,9 @@ export class Editor {
 
   edit(editOrEdits: EditorEditInput, options: EditorEditOptions = {}): void {
     this.runInOperation(() => {
-      if (!this.canEditDocument()) return
+      if (!this.lifecycle.canEditDocument()) return
 
-      this.ensureAnonymousSession()
+      this.lifecycle.ensureAnonymousSession()
       if (!this.session) return
 
       const edits = normalizeEditorEditInput(editOrEdits)
@@ -1018,38 +1025,6 @@ export class Editor {
 
       this.bufferBinding.applySessionChange(change, 'editor.edit', nowMs())
     })
-  }
-
-  openDocument(document: EditorOpenDocumentOptions): void {
-    this.operations.runDocumentReplacement(() => {
-      // Content loads can resolve after teardown (e.g. a StrictMode-unmounted
-      // editor whose file fetch lands later). Opening then would start a syntax
-      // session nothing ever disposes, leaking a parse tree in the worker.
-      if (this.disposed) return
-
-      this.bufferBinding.rotateDetachedHistory()
-      const documentVersion = this.resetOwnedDocument(document, {
-        documentId: document.documentId ?? null,
-        persistentIdentity: true,
-        scrollPosition: document.scrollPosition,
-      })
-      this.operations.notifyChange(null)
-      this.operations.refreshSyntax(documentVersion, null)
-      this.telemetry.documentEvent('openedCount')
-    })
-  }
-
-  private ensureAnonymousSession(): void {
-    if (this.session) return
-
-    this.resetOwnedDocument(
-      { text: '', languageId: null },
-      {
-        documentId: null,
-        persistentIdentity: false,
-        scrollPosition: DOCUMENT_START_SCROLL_POSITION,
-      },
-    )
   }
 
   clearDocument(): void {
@@ -1078,7 +1053,7 @@ export class Editor {
   }
 
   getTextSnapshot(): TextSnapshot {
-    return this.session?.getTextSnapshot() ?? this.textSnapshot
+    return this.document.liveTextSnapshot
   }
 
   focus(): void {
@@ -1144,34 +1119,16 @@ export class Editor {
     return this.navigationHistory.applyCursorHistory('redo')
   }
 
-  /**
-   * Called when the editor's own scroll position changes, including after a programmatic move or
-   * clamp. View contributions receive the visible viewport when an outside ancestor scrolls.
-   */
   onDidScroll(listener: (position: Required<EditorScrollPosition>) => void): EditorDisposable {
-    if (this.scrollListeners.size === 0) this.reportedScroll = this.getScrollPosition()
-    this.scrollListeners.add(listener)
-    return disposableOnce(() => this.scrollListeners.delete(listener))
+    return this.viewportNotifications.onDidScroll(listener)
   }
 
-  /**
-   * Called with the rows' total height in pixels whenever it changes: lines added or removed, wrap
-   * reflowing, the font changing. A host that grows with its text sizes itself from this.
-   */
   onDidChangeContentHeight(listener: (height: number) => void): EditorDisposable {
-    this.contentHeightListeners.add(listener)
-    return disposableOnce(() => this.contentHeightListeners.delete(listener))
+    return this.viewportNotifications.onDidChangeContentHeight(listener)
   }
 
   getContentHeight(): number {
     return this.view.getContentHeight()
-  }
-
-  private notifyContentHeight(height: number): void {
-    for (const listener of this.contentHeightListeners) {
-      if (this.disposed) return
-      listener(height)
-    }
   }
 
   getScrollPosition(): Required<EditorScrollPosition> {
@@ -1190,38 +1147,15 @@ export class Editor {
   }
 
   setTheme(theme: EditorTheme | null | undefined): void {
-    const nextTheme = theme ?? null
-    if (editorThemesEqual(this.configuredTheme, nextTheme)) return
-
-    const replacementGeneration = this.syntax.beginThemeReplacement()
-    this.configuredTheme = nextTheme
-    this.applyResolvedTheme()
-    const notified = this.syntax.completeThemeReplacement(replacementGeneration)
-    if (!notified) this.notifyViewContributions('tokens', null)
-    this.log({
-      action: 'editor.theme.changed',
-      level: 'info',
-      theme: { configured: nextTheme !== null },
-    })
+    this.configuration.setTheme(theme)
   }
 
   setHiddenCharacters(mode: HiddenCharactersMode): void {
-    this.view.setHiddenCharacters(mode)
-    this.log({
-      action: 'editor.rendering.hidden_characters_changed',
-      level: 'info',
-      rendering: { hiddenCharacters: mode },
-    })
+    this.configuration.setHiddenCharacters(mode)
   }
 
   setSuspiciousCharacters(options: EditorOptions['suspiciousCharacters']): void {
-    if (!this.view.setSuspiciousCharacters(normalizeSuspiciousCharactersOptions(options))) return
-
-    this.log({
-      action: 'editor.rendering.suspicious_characters_changed',
-      level: 'info',
-      rendering: { suspiciousCharacters: options ?? null },
-    })
+    this.configuration.setSuspiciousCharacters(options)
   }
 
   setKeymap(keymap: EditorOptions['keymap']): void {
@@ -1237,7 +1171,7 @@ export class Editor {
   setEditability(editability: EditorEditability): void {
     if (!this.document.setEditability(editability)) return
 
-    this.syncViewEditability()
+    this.lifecycle.syncViewEditability()
     this.operations.notifyChange(null)
     this.log({
       action: 'editor.editability.changed',
@@ -1255,48 +1189,21 @@ export class Editor {
   }
 
   setLineHeight(lineHeight: number): void {
-    if (!this.view.setLineHeight(lineHeight)) return
-
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.layout.line_height_changed',
-      level: 'info',
-      layout: { lineHeight },
-    })
+    this.configuration.setLineHeight(lineHeight)
   }
 
   /** Switch all gutter lanes between the viewport edge and the horizontally scrolling text. */
   setGutterScroll(mode: NonNullable<EditorOptions['gutterScroll']>): void {
-    if (!this.view.setGutterScroll(mode)) return
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.layout.gutter_scroll_changed',
-      level: 'info',
-      layout: { gutterScroll: mode },
-    })
+    this.configuration.setGutterScroll(mode)
   }
 
   /** Empty pixels before the first gutter lane; row decorations tint them. 0 removes the inset. */
   setGutterLeadingInset(inset: number): void {
-    if (!this.view.setGutterLeadingInset(inset)) return
-
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.layout.gutter_leading_inset_changed',
-      level: 'info',
-      layout: { gutterLeadingInset: normalizeGutterLeadingInset(inset) },
-    })
+    this.configuration.setGutterLeadingInset(inset)
   }
 
   setRowGap(rowGap: number): void {
-    if (!this.view.setRowGap(rowGap)) return
-
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.layout.row_gap_changed',
-      level: 'info',
-      layout: { rowGap },
-    })
+    this.configuration.setRowGap(rowGap)
   }
 
   /**
@@ -1304,32 +1211,11 @@ export class Editor {
    * document that gave no sign of its own follows the new width. Undefined is the default, 4.
    */
   setTabSize(tabSize: number | undefined): void {
-    const configured = normalizeTabSize(tabSize)
-    if (configured === this.configuredTabSize) return
-
-    this.configuredTabSize = configured
-    this.view.setTabSize(configured)
-    this.tabSize = this.detectIndentation
-      ? guessedTabSize(this.getTextSnapshot(), configured)
-      : configured
-    // Indentation folds are measured in the width in effect.
-    this.folds.scheduleFallbackFoldProjection()
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.layout.tab_size_changed',
-      level: 'info',
-      layout: { configuredTabSize: configured, tabSize: this.tabSize },
-    })
+    this.configuration.setTabSize(tabSize)
   }
 
   setDetectIndentation(enabled: boolean): void {
-    if (this.detectIndentation === enabled) return
-    this.detectIndentation = enabled
-    this.tabSize = enabled
-      ? guessedTabSize(this.getTextSnapshot(), this.configuredTabSize)
-      : this.configuredTabSize
-    this.folds.scheduleFallbackFoldProjection()
-    this.notifyViewContributions('layout', null)
+    this.configuration.setDetectIndentation(enabled)
   }
 
   setFolding(enabled: boolean): void {
@@ -1338,52 +1224,16 @@ export class Editor {
 
   /** Undefined hands the size back to the stylesheet. */
   setFontSize(fontSize: number | undefined): void {
-    this.announceFontMetrics(this.view.setFontSize(fontSize), 'font_size')
+    this.configuration.setFontSize(fontSize)
   }
 
   /** A CSS `font-family` list; undefined hands the face back to the stylesheet. */
   setFontFamily(fontFamily: string | undefined): void {
-    this.announceFontMetrics(this.view.setFontFamily(fontFamily), 'font_family')
-  }
-
-  private remeasureTextMetrics(): void {
-    const remeasuring = this.remeasuringFace
-    this.remeasuringFace = true
-    try {
-      this.announceFontMetrics(this.view.remeasureMetrics(), 'face_changed')
-    } finally {
-      this.remeasuringFace = remeasuring
-    }
-  }
-
-  private announceFontMetrics(
-    metrics: BrowserTextMetrics | null,
-    cause: 'font_size' | 'font_family' | 'face_changed',
-  ): void {
-    if (!metrics) return
-
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.layout.text_metrics_remeasured',
-      level: 'info',
-      layout: {
-        cause,
-        rowHeight: metrics.rowHeight,
-        characterWidth: metrics.characterWidth,
-      },
-    })
+    this.configuration.setFontFamily(fontFamily)
   }
 
   setHeight(height: EditorHeight, maxHeight?: number): void {
-    const sizing = editorSizing(height, maxHeight)
-    if (!this.view.setHeight(sizing)) return
-
-    this.notifyViewContributions('layout', null)
-    this.log({
-      action: 'editor.layout.height_changed',
-      level: 'info',
-      layout: sizing,
-    })
+    this.configuration.setHeight(height, maxHeight)
   }
 
   /** @deprecated Use `setHeight`. */
@@ -1439,9 +1289,10 @@ export class Editor {
   }
 
   private refusesMutation(command: string): boolean {
-    if (isEditorCommandId(command)) return editorCommandMutates(command) && !this.canEditDocument()
+    if (isEditorCommandId(command))
+      return editorCommandMutates(command) && !this.lifecycle.canEditDocument()
     const declared = this.pluginHost.getContributedCommands().find((entry) => entry.id === command)
-    return declared?.mutates === true && !this.canEditDocument()
+    return declared?.mutates === true && !this.lifecycle.canEditDocument()
   }
 
   private dispatchCommandInOperation(
@@ -1463,130 +1314,27 @@ export class Editor {
     return handled
   }
 
+  openDocument(document: EditorOpenDocumentOptions): void {
+    this.lifecycle.openDocument(document)
+  }
+
   attachSession(session: DocumentSession, options: EditorSessionOptions = {}): void {
-    const analysis = options.analysis ?? options.preparedDocument?.analysis
-    if (analysis && analysis.buffer !== editorBufferSession(session)?.buffer)
-      throw new TypeError('Document analysis must reference the attached buffer')
-    this.operations.runDocumentReplacement(() => {
-      const savedScroll = this.presentation.prepareReplacement()
-      if (!options.scrollPosition && savedScroll)
-        options = { ...options, scrollPosition: savedScroll }
-      const replacingDocument = this.session !== null
-      this.bufferBinding.disposeBufferSubscriptions()
-      const attachment = this.document.attachSession(session, options)
-      this.restoreViewWordWrap()
-      this.presentation.adoptDocument(attachment.documentVersion)
-      this.bufferBinding.attachAnalysis(
-        session,
-        options.analysis ?? options.preparedDocument?.analysis,
-      )
-      this.bufferBinding.subscribeToBufferSession(session)
-      const syntaxDocument = {
-        analysis: this.bufferBinding.analysis,
-        structuralConfigurationTag: options.structuralConfigurationTag,
-        highlighterConfigurationTag: options.highlighterConfigurationTag,
-        documentId: attachment.internalDocumentId,
-        languageId: attachment.languageId,
-        textSnapshot: attachment.textSnapshot,
-        snapshot: attachment.session.getSnapshot(),
-      }
-      const { preparedDocument } = options
-      if (preparedDocument) this.syntaxInstallation.install(preparedDocument.createSyntaxController)
-      const prepared =
-        preparedDocument?.borrow(
-          this.syntax.preparedDocumentMatch(syntaxDocument, {
-            configuredTabSize: this.configuredTabSize,
-            tabSizePolicy: this.detectIndentation ? 'detect-indentation' : 'fixed',
-            documentConfigurationTag: options.documentConfigurationTag ?? [],
-            highlighterConfigurationTag: options.highlighterConfigurationTag ?? [],
-            structuralConfigurationTag: options.structuralConfigurationTag ?? [],
-          }),
-        ) ?? null
-      recordEditorPerformanceDiagnostic('editor.document.attach', {
-        prepared: prepared !== null,
-        structural: preparedTransferStage(prepared?.structural),
-        highlighter: preparedTransferStage(prepared?.highlighter),
-      })
-      this.inline.invalidateCaptures()
-      this.syntax.startDocument(syntaxDocument, prepared)
-      this.telemetry.documentEvent('startedCount')
-      this.syncViewEditability()
-      if (prepared) this.adoptPreparedDocumentTabSize(prepared.tabSize)
-      else this.adoptDocumentTabSize(attachment.textSnapshot)
-      // Asked for before the text lands so the replacement renders the restored viewport directly.
-      // Setting it afterwards drew the outgoing offset first and every row twice.
-      this.view.requestScrollTop(options.scrollPosition?.top ?? DOCUMENT_START_SCROLL_POSITION.top)
-      if (prepared) {
-        this.view.runAtomicRender(() => {
-          this.renderer.renderPreparedDocument(attachment.textSnapshot, prepared)
-          this.syntax.adoptPreparedReadyResults(
-            prepared,
-            this.viewportSyntax.visibleSyntaxPrefetchRange(),
-          )
-        })
-      } else {
-        this.view.runAtomicRender(() => {
-          this.renderer.renderContent(attachment.textSnapshot)
-          this.syntax.adoptReadyAnalysis(this.viewportSyntax.visibleSyntaxPrefetchRange())
-        })
-      }
-      // A host handing over its own session is replacing the document just as much as opening one is.
-      if (replacingDocument) this.forgetOutgoingDocumentProjections()
-      // Still applied: it settles the horizontal offset, and clamps the vertical one against the
-      // rows that actually rendered. A match with the request above makes it a no-op.
-      this.applyDocumentScrollPosition(options.scrollPosition)
-      this.inputSelection.syncDomSelection()
-      if (prepared) this.notifyViewContributions('content', null)
-      this.notifyViewContributions('document', null)
-      this.presentation.finishReplacement()
-      this.operations.notifyChange(null)
-      this.operations.refreshSyntax(attachment.documentVersion, null)
-      this.telemetry.documentEvent('attachedCount')
-    })
+    this.lifecycle.attachSession(session, options)
   }
 
   detachSession(): void {
-    this.transactions.hold(() => {
-      this.navigationHistory.clearJumps()
-      this.folds.reset()
-      this.bufferBinding.disposeBufferSubscriptions()
-      this.syntax.clearDocument()
-      this.bufferBinding.releaseAnalysis()
-      this.document.detachSession()
-      this.wordWrapOwner = 'host'
-      this.inputSelection.clearSelectionHighlight()
-      this.view.setEditable(false)
-      this.telemetry.documentEvent('detachedCount')
-    })
+    this.lifecycle.detachSession()
   }
 
   clear(): void {
-    this.transactions.hold(() => {
-      this.navigationHistory.clearJumps()
-      this.presentation.clear()
-      this.bufferBinding.rotateDetachedHistory()
-      this.bufferBinding.disposeBufferSubscriptions()
-      this.document.clear()
-      this.wordWrapOwner = 'host'
-      this.syntax.clearDocument()
-      this.bufferBinding.releaseAnalysis()
-      this.inputSelection.clearSelectionHighlight()
-      this.forgetOutgoingDocumentProjections()
-      this.view.setEditable(false)
-      this.renderer.renderContent('')
-      this.applyDocumentScrollPosition()
-      this.notifyViewContributions('clear', null)
-      this.telemetry.documentEvent('clearedCount')
-    })
+    this.lifecycle.clear()
   }
 
   dispose(): void {
     if (this.disposed) return
 
     this.disposed = true
-    this.overlayReservationFrame?.cancel()
-    this.overlayReservationFrame = null
-    this.pendingOverlayWidths.clear()
+    this.configuration.cancelOverlayReservations()
     this.transactions.dispose()
     this.navigationHistory.clearJumps()
     this.presentation.dispose()
@@ -1617,120 +1365,6 @@ export class Editor {
         if (this.ownsWorkScheduler) this.workScheduler.dispose()
       }
     }
-  }
-
-  private resetOwnedDocument(
-    document: EditorOpenDocumentOptions,
-    options: ResetOwnedDocumentOptions,
-    transactionBefore?: ReplacementTransactionBefore,
-  ): number {
-    const savedScroll = this.presentation.prepareReplacement()
-    if (!options.scrollPosition && savedScroll)
-      options = { ...options, scrollPosition: savedScroll }
-    // Asked before the swap, because afterwards there is a document either way. An owner that
-    // registered ranges before the editor ever held one meant them for the document it was waiting
-    // for, and that document is the one arriving here.
-    const replacingDocument = this.session !== null
-    this.bufferBinding.disposeBufferSubscriptions()
-    const attachment = this.document.resetOwnedDocument(document, options)
-    const transaction = this.transactions.queueReplacement(
-      transactionBefore,
-      attachment.session,
-      attachment.text,
-    )
-    this.wordWrapOwner = 'host'
-    editorBufferSession(attachment.session)?.view.setWordWrap(this.isWordWrapEnabled())
-    this.bufferBinding.attachAnalysis(attachment.session)
-    this.bufferBinding.subscribeToBufferSession(attachment.session)
-    this.presentation.adoptDocument(attachment.documentVersion)
-    this.inline.invalidateCaptures()
-    this.syntax.startDocument({
-      analysis: this.bufferBinding.analysis,
-      documentId: attachment.internalDocumentId,
-      languageId: attachment.languageId,
-      textSnapshot: attachment.textSnapshot,
-      snapshot: attachment.session.getSnapshot(),
-    })
-    this.telemetry.documentEvent('startedCount')
-    this.syncViewEditability()
-    this.adoptDocumentTabSize(attachment.textSnapshot)
-    // Asked for before the text lands, so the replacement renders the restored viewport directly.
-    this.view.requestScrollTop(options.scrollPosition?.top ?? DOCUMENT_START_SCROLL_POSITION.top)
-    this.renderer.renderContent(
-      attachment.textSnapshot,
-      document.tokens !== undefined ? toEditorTokenStore(document.tokens) : undefined,
-    )
-    // After the text is in, so what is rebuilt here is measured against the document that arrived.
-    if (replacingDocument) this.forgetOutgoingDocumentProjections()
-    this.projections.applyRangeDecorations()
-    this.applyDocumentScrollPosition(options.scrollPosition)
-    this.inputSelection.syncDomSelection()
-    this.notifyViewContributions('document', null)
-    this.presentation.finishReplacement()
-    transaction?.()
-    return attachment.documentVersion
-  }
-
-  /**
-   * Lets go of what the document being replaced was the only thing giving meaning to.
-   *
-   * A replacement is not an edit, so nothing carries these across it the way the flush carries a
-   * decoration through a keystroke. A range registered over the old text would be redrawn across
-   * whatever characters now sit at those offsets, and would then keep being carried by every later
-   * edit; an editor walked through a hundred files would never shed the ranges of the ninety-nine
-   * behind it. A suggestion is the same story with a shorter fuse: the view only refuses a map
-   * describing text of another length, so a replacement of the same length paints the old
-   * document's ghost text into the new one.
-   *
-   * The owners hear about the new document immediately after this and restate whatever still
-   * applies to it, which is the only account of it that can be right.
-   */
-  private forgetOutgoingDocumentProjections(): void {
-    this.decorations.clear()
-    this.setInlineSuggestion(null)
-  }
-
-  /**
-   * Takes the newly loaded document's indentation width as the one in effect.
-   *
-   * Without detection every editor would measure every file in the configured width, which is wrong
-   * for all but the files that happen to use it. The guess reads a bounded sample of lines, so
-   * opening a large file does not scan it.
-   */
-  private adoptDocumentTabSize(source: TextSnapshot): void {
-    if (!this.detectIndentation) return
-
-    this.tabSize = guessedTabSize(source, this.configuredTabSize)
-  }
-
-  private adoptPreparedDocumentTabSize(tabSize: number): void {
-    if (!this.detectIndentation) return
-
-    this.tabSize = tabSize
-  }
-
-  private initializeDefaultText(): void {
-    if (this.options.defaultText === undefined) return
-
-    this.resetOwnedDocument(
-      {
-        text: this.options.defaultText,
-        documentMode: normalizeEditorDocumentMode(this.options.documentMode),
-        languageId: null,
-      },
-      {
-        documentId: null,
-        persistentIdentity: false,
-        scrollPosition: DOCUMENT_START_SCROLL_POSITION,
-      },
-    )
-  }
-
-  private applyDocumentScrollPosition(scrollPosition?: EditorScrollPosition): void {
-    this.applyScrollPosition({
-      top: scrollPosition?.top ?? DOCUMENT_START_SCROLL_POSITION.top,
-      left: scrollPosition?.left ?? DOCUMENT_START_SCROLL_POSITION.left,
-    })
   }
 
   private applyScrollPosition(scrollPosition: EditorScrollPosition): void {
@@ -1845,10 +1479,12 @@ export class Editor {
         this.applyRequestedSelection(anchor, head, timingName, options),
       setSelections: (selections, timingName, revealOffset) =>
         this.applyRequestedSelections(selections, timingName, revealOffset),
-      reserveOverlayWidth: (side, width) => this.reserveOverlayWidth(side, width),
+      reserveOverlayWidth: (side, width) => this.configuration.reserveOverlayWidth(side, width),
       getReservedOverlayWidth: (side) => this.view.reservedOverlayWidth(side),
       onDidChangeReservedOverlayWidth: (listener) =>
-        this.contributionLifetime.withClaims(claims, () => this.addReservedWidthListener(listener)),
+        this.contributionLifetime.withClaims(claims, () =>
+          this.viewportNotifications.addReservedWidthListener(listener),
+        ),
       setScrollPosition: (position) => this.applyScrollPosition(position),
       getRowPresentation: (displayRow) => this.view.getRowPresentation(displayRow),
       rowAtPoint: (clientX, clientY) => this.rowAtPoint(clientX, clientY),
@@ -1863,86 +1499,6 @@ export class Editor {
       requestSyntaxCaptures: () => this.inline.requestSyntaxCaptures(),
       getSyntaxCaptures: () => this.inline.getCurrentCaptures(),
       getInlineReplacementRanges: () => this.view.inlineReplacementRanges(),
-    }
-  }
-
-  private canEditDocument(): boolean {
-    if (this.view.isProvisional) return false
-    if (!this.document.canEditDocument()) return false
-    const session = editorBufferSession(this.session)
-    if (!session) return true
-    return !getDocumentMutationLeaseState(session.buffer).isLeased
-  }
-
-  private syncViewEditability(): void {
-    const editable = this.canEditDocument()
-    this.view.setEditable(editable)
-    this.inputSelection.syncNativeInputHandlers(editable)
-  }
-
-  private readonly scrollListeners = new Set<(position: Required<EditorScrollPosition>) => void>()
-  private readonly contentHeightListeners = new Set<(height: number) => void>()
-  private reportedScroll: Required<EditorScrollPosition> | null = null
-
-  private reportScroll(): void {
-    if (this.scrollListeners.size === 0) return
-    const { top, left } = this.getScrollPosition()
-    const reported = this.reportedScroll
-    if (reported?.top === top && reported.left === left) return
-
-    this.reportedScroll = { top, left }
-    for (const listener of [...this.scrollListeners]) this.deliverScroll(listener, { top, left })
-  }
-
-  private deliverScroll(
-    listener: (position: Required<EditorScrollPosition>) => void,
-    position: Required<EditorScrollPosition>,
-  ): void {
-    try {
-      listener(position)
-    } catch (error) {
-      this.log({
-        action: 'editor.scroll_listener_failed',
-        level: 'error',
-        error: editorLogError(error),
-      })
-    }
-  }
-
-  private readonly reservedWidthListeners = new Set<(side: EditorOverlaySide) => void>()
-  private readonly pendingReservedWidthSides: EditorOverlaySide[] = []
-  private notifyingReservedWidth = false
-
-  private addReservedWidthListener(listener: (side: EditorOverlaySide) => void): EditorDisposable {
-    this.reservedWidthListeners.add(listener)
-    return this.contributionLifetime.claim(
-      disposableOnce(() => this.reservedWidthListeners.delete(listener)),
-    )
-  }
-
-  // A change made by a listener queues behind the one being delivered; nothing is dropped.
-  private notifyReservedWidth(side: EditorOverlaySide): void {
-    this.pendingReservedWidthSides.push(side)
-    if (this.notifyingReservedWidth) return
-
-    this.notifyingReservedWidth = true
-    try {
-      for (let next = this.pendingReservedWidthSides.shift(); next;) {
-        this.deliverReservedWidth(next)
-        next = this.pendingReservedWidthSides.shift()
-      }
-    } finally {
-      this.notifyingReservedWidth = false
-    }
-  }
-
-  private deliverReservedWidth(side: EditorOverlaySide): void {
-    for (const listener of [...this.reservedWidthListeners]) {
-      try {
-        listener(side)
-      } catch (error) {
-        this.telemetry.contributionFailure('view', 'reserved-width', error)
-      }
     }
   }
 
@@ -1979,37 +1535,6 @@ export class Editor {
     return this.getFeature(EDITOR_FIND_FEATURE)
   }
 
-  private reserveOverlayWidth(side: EditorOverlaySide, width: number): void {
-    if (this.disposed) return
-    if (this.remeasuringFace) {
-      // Font metrics must reach rows before paint. Only the padding that resizes the observed
-      // ancestor waits until its descendant font probe's ResizeObserver delivery has finished.
-      this.pendingOverlayWidths.set(side, width)
-      this.overlayReservationFrame ??= scheduleFrame(
-        this.applyOverlayReservations,
-        this.el.ownerDocument.defaultView ?? undefined,
-      )
-      return
-    }
-
-    this.pendingOverlayWidths.delete(side)
-    if (this.pendingOverlayWidths.size === 0) {
-      this.overlayReservationFrame?.cancel()
-      this.overlayReservationFrame = null
-    }
-    if (!this.view.reserveOverlayWidth(side, width)) return
-
-    this.notifyViewContributions('layout', null)
-  }
-
-  private readonly applyOverlayReservations = (): void => {
-    this.overlayReservationFrame = null
-    for (const [side, width] of Array.from(this.pendingOverlayWidths)) {
-      if (!Object.is(this.pendingOverlayWidths.get(side), width)) continue
-      this.reserveOverlayWidth(side, width)
-    }
-  }
-
   rowAtPoint(clientX: number, clientY: number): EditorPointHit | null {
     return this.view.rowAtPoint(clientX, clientY)
   }
@@ -2027,7 +1552,7 @@ export class Editor {
   private readonly handleViewportScroll = (): void => {
     this.viewportSyntax?.publishSyntaxDisplayDemand()
     if (this.presentation?.committing || this.view.isProvisional) return
-    this.reportScroll()
+    this.viewportNotifications.reportScroll()
     this.viewContributions?.notifyViewport(this.readViewport)
   }
 
@@ -2070,20 +1595,4 @@ export class Editor {
     if (primary) this.folds.revealFoldedOffset(primary.head)
     this.inputSelection.applyFindSelections(selections, timingName, revealOffset, lastAddedIndex)
   }
-
-  private applyResolvedTheme(): void {
-    this.view.setTheme(this.resolvedTheme())
-    if (this.viewContributions) this.presentation.invalidateIncompatibleSnapshot()
-  }
-
-  private resolvedTheme(): EditorTheme | null {
-    return mergeEditorThemes(this.syntax.providerTheme, this.syntax.theme, this.configuredTheme)
-  }
-}
-
-function preparedTransferStage(
-  transfer: { readonly readyResult: unknown } | null | undefined,
-): 'absent' | 'pending' | 'ready' {
-  if (!transfer) return 'absent'
-  return transfer.readyResult ? 'ready' : 'pending'
 }

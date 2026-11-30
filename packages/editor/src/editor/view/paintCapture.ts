@@ -1,4 +1,4 @@
-import type { TextReadSnapshot, EditorTheme } from '@singapore-editor/core'
+import type { TextReadSnapshot, EditorTheme, EditorTextBuffer } from '@singapore-editor/core'
 import type { EditorGutterContribution } from '../../plugins'
 
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
@@ -6,6 +6,15 @@ import type { DocumentPaintCapture } from '../../paint/documentPaint'
 import type { EditorDocumentController } from '../documentController'
 import type { EditorPaintSnapshotSupport } from './paintSnapshotSupport'
 import type { EditorViewContributionController } from './viewContributions'
+
+export type EditorViewportPaintCapture = {
+  paint: string
+  documentKey: string | null
+  documentId: string | null
+  textVersion: number
+  buffer: EditorTextBuffer | null
+  bufferRevision: number | null
+}
 
 export class EditorPaintCapture {
   constructor(
