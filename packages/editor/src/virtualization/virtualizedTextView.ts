@@ -898,7 +898,7 @@ export class VirtualizedTextView {
   public setScrollPosition(position: EditorScrollPosition, intent?: EditorScrollIntent): boolean {
     const view = this.view
     if (this.isPageScrolled || view.provisional) return false
-    if (position.left === undefined)
+    if (position.left === undefined || !Number.isFinite(position.left))
       return view.virtualizer.setLogicalScrollPosition(position, intent)
 
     const { viewportWidth, scrollLeft } = view.virtualizer.getViewportSnapshot()

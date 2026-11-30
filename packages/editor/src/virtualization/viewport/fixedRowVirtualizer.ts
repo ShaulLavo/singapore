@@ -302,13 +302,17 @@ export class FixedRowVirtualizer {
     return this.#snapshotScrollTop()
   }
 
-  /** Apply both editor axes in one update. Omitted axes keep their logical offsets. */
+  /** Apply finite requested axes together. Other axes keep their offsets. */
   public setLogicalScrollPosition(
-    { top, left }: EditorScrollPosition,
+    position: EditorScrollPosition,
     intent: EditorScrollIntent = 'explicit',
   ): boolean {
     if (this.options.scrollMode === 'content' || this.#provisionalNativeScrollTop !== null)
       return false
+
+    const top = Number.isFinite(position.top) ? position.top : undefined
+    const left = Number.isFinite(position.left) ? position.left : undefined
+    if (top === undefined && left === undefined) return false
 
     const previousTop = this.scrollTop
     const previousLeft = this.scrollLeft
@@ -326,7 +330,7 @@ export class FixedRowVirtualizer {
     }
     this.#applyScrollMetrics(
       {
-        scrollTop: top !== undefined && Number.isFinite(top) ? top : previousTop,
+        scrollTop: top ?? previousTop,
         scrollLeft: left,
         viewportHeight: resize?.viewportHeight ?? this.viewportHeight,
         viewportWidth: resize?.viewportWidth ?? this.viewportWidth,

@@ -19,16 +19,9 @@ afterEach(() => {
 })
 
 test('keeps a pending native scroll when the revealed selection is already visible', async () => {
-  host = document.createElement('div')
-  host.style.cssText = 'display:flex;width:600px;height:240px'
-  document.body.append(host)
-  editor = new Editor(host, { lineHeight: 20 })
-  const line = `${'x'.repeat(200)}\n`
-  editor.setText(line.repeat(200))
-  editor.setScrollPosition({ top: 200, left: 200 })
+  const { editor, scroller, line } = mountWideDocument()
   await frames()
 
-  const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
   scroller.scrollTo({ top: 240, left: 240, behavior: 'instant' })
   const offset = 13 * line.length + 50
   editor.setSelection(offset, offset, { revealBlock: 'center-if-outside' })
@@ -36,6 +29,33 @@ test('keeps a pending native scroll when the revealed selection is already visib
   await frames()
   expect(editor.getScrollPosition()).toEqual({ top: 240, left: 240 })
 })
+
+test.each([
+  { request: { top: NaN, left: Infinity }, expected: { top: 400, left: 400 } },
+  { request: { top: 200, left: -Infinity }, expected: { top: 200, left: 400 } },
+  { request: { top: NaN, left: 200 }, expected: { top: 400, left: 200 } },
+])('leaves pending native scroll on non-finite axes $request', async ({ request, expected }) => {
+  const { editor, scroller } = mountWideDocument()
+  await frames()
+
+  scroller.scrollTo({ top: 400, left: 400, behavior: 'instant' })
+  editor.setScrollPosition(request)
+  expect([scroller.scrollTop, scroller.scrollLeft]).toEqual([expected.top, expected.left])
+  await frames()
+  expect(editor.getScrollPosition()).toEqual(expected)
+})
+
+function mountWideDocument() {
+  host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:600px;height:240px'
+  document.body.append(host)
+  editor = new Editor(host, { lineHeight: 20 })
+  const line = `${'x'.repeat(200)}\n`
+  editor.setText(line.repeat(200))
+  editor.setScrollPosition({ top: 200, left: 200 })
+  const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
+  return { editor, scroller, line }
+}
 
 test.each([1_000, 1_000_000])(
   'restores and navigates a %s-line document through logical scroll positions',
