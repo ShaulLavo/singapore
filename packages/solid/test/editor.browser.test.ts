@@ -71,6 +71,56 @@ describe('Solid Editor', () => {
     expect(mounted.editor()).toBe(editor)
   })
 
+  it('dispatches edits to the current controlled callback', async () => {
+    const [value, setValue] = createSignal('alpha')
+    const first = vi.fn((text: string) => setValue(text))
+    const next = vi.fn((text: string) => setValue(text))
+    const [active, setActive] = createSignal(first)
+    const mounted = mount({
+      get value() {
+        return value()
+      },
+      get onChange() {
+        return active()
+      },
+    })
+
+    await expect.poll(mounted.text).toBe('alpha')
+    setActive(() => next)
+    await typeAtEnd(mounted.editor(), 'x')
+    expect(first).not.toHaveBeenCalled()
+    expect(next).toHaveBeenCalledExactlyOnceWith('alphax')
+    expect(value()).toBe('alphax')
+  })
+
+  it('materializes text only while a reactive callback is present', async () => {
+    const materialize = vi.spyOn(DOMEditor.prototype, 'materializeFullText')
+    const onTextChange = vi.fn<(text: string) => void>()
+    const [active, setActive] = createSignal<(text: string) => void>()
+    const mounted = mount({
+      defaultValue: 'alpha',
+      get onTextChange() {
+        return active()
+      },
+    })
+
+    await expect.poll(mounted.text).toBe('alpha')
+    const editor = mounted.editor()
+    await typeAtEnd(editor, 'x')
+    expect(materialize).not.toHaveBeenCalled()
+
+    setActive(() => onTextChange)
+    await typeAtEnd(editor, 'y')
+    expect(onTextChange).toHaveBeenCalledExactlyOnceWith('alphaxy')
+    expect(materialize).toHaveBeenCalledTimes(1)
+
+    setActive(undefined)
+    await typeAtEnd(editor, 'z')
+    expect(mounted.text()).toBe('alphaxyz')
+    expect(onTextChange).toHaveBeenCalledTimes(1)
+    expect(materialize).toHaveBeenCalledTimes(1)
+  })
+
   it('switches between a session and a buffer view and disposes the controller', async () => {
     const session = createDocumentSession('alpha')
     const buffer = createEditorTextBuffer('beta')
