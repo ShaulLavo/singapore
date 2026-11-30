@@ -1,82 +1,50 @@
-export type TouchMenuItem = {
-  readonly id: string
-  readonly label: string
-  readonly disabled?: boolean
-  readonly failureMessage?: string
-  run(): void | Promise<void>
-}
+import type { TouchMenuItem } from '../types'
+import type { TouchSelectionAnchor } from './touchSelection'
+import { acquireTouchMenuStyles, releaseTouchMenuStyles } from './touchSelectionStyles'
 
-type MenuAnchor = { readonly x: number; readonly y: number; readonly bottom: number }
+const MENU_THEME_TOKENS = [
+  '--editor-touch-menu-background',
+  '--editor-touch-menu-foreground',
+  '--editor-touch-menu-action-background',
+  '--editor-z-overlay-popup',
+]
 
-/** A framework-neutral touch popover; host tokens supply the same surface as app menus. */
 export class TouchSelectionMenu {
   private element: HTMLDivElement | null = null
-  private anchor: MenuAnchor | null = null
+  private anchor: TouchSelectionAnchor | null = null
+  private style: HTMLStyleElement | null = null
+  private disposed = false
 
   constructor(
     private readonly editor: HTMLElement,
     private readonly items: () => readonly TouchMenuItem[],
-    private readonly selectionAnchor: () => MenuAnchor | null,
+    private readonly selectionAnchor: () => TouchSelectionAnchor | null,
     private readonly haptics = false,
   ) {}
 
   show(x: number, y: number, bottom = y + 16): void {
+    if (this.disposed) return
     this.hide()
+    const items = this.items()
+    if (this.disposed) return
+
     const document = this.editor.ownerDocument
+    const style = (this.style ??= acquireTouchMenuStyles(document))
+    if (!style.isConnected) document.head.append(style)
+
     const element = document.createElement('div')
     element.className = 'editor-touch-menu'
     element.setAttribute('role', 'toolbar')
     element.setAttribute('aria-label', 'Selection actions')
-    const style = document.defaultView?.getComputedStyle(this.editor)
-    for (const name of [
-      '--popover-solid',
-      '--popover',
-      '--popover-foreground',
-      '--foreground',
-      '--row-hover',
-      '--editor-z-overlay-popup',
-    ]) {
-      const value = style?.getPropertyValue(name)
-      if (value) element.style.setProperty(name, value)
-    }
+    this.applyTheme(element)
     const actions = document.createElement('div')
     actions.className = 'editor-touch-menu-actions'
     element.append(actions)
-    for (const item of this.items()) {
-      const switchInput = document.createElement('input')
-      const nativeSwitch =
-        this.haptics && 'switch' in switchInput && !document.defaultView?.navigator.vibrate
-      const button: HTMLElement = document.createElement(nativeSwitch ? 'label' : 'button')
-      button.setAttribute('role', 'button')
-      button.tabIndex = item.disabled ? -1 : 0
-      button.textContent = item.label
-      button.dataset.action = item.id
-      button.setAttribute('aria-disabled', String(item.disabled ?? false))
-      if (button instanceof document.defaultView!.HTMLButtonElement) {
-        button.type = 'button'
-        button.disabled = item.disabled ?? false
-      }
-      if (nativeSwitch && !item.disabled) {
-        // See browser-quirks.md#touch-haptic-availability for trusted label activation only.
-        switchInput.type = 'checkbox'
-        switchInput.setAttribute('switch', '')
-        switchInput.setAttribute('aria-hidden', 'true')
-        switchInput.style.visibility = 'hidden'
-        switchInput.style.position = 'absolute'
-        switchInput.style.pointerEvents = 'none'
-        button.append(switchInput)
-      }
-      button.addEventListener('click', (event) => {
-        if (item.disabled || (nativeSwitch && event.target !== switchInput)) return
-        this.run(item, element)
-      })
-      button.addEventListener('keydown', (event) => {
-        if (button.tagName !== 'LABEL' || (event.key !== 'Enter' && event.key !== ' ')) return
-        event.preventDefault()
-        button.click()
-      })
-      actions.append(button)
-    }
+    const nativeSwitch =
+      this.haptics &&
+      !document.defaultView?.navigator.vibrate &&
+      'switch' in document.createElement('input')
+    for (const item of items) actions.append(this.createButton(item, element, nativeSwitch))
     element.addEventListener('mousedown', (event) => event.preventDefault())
     element.addEventListener('keydown', this.keyDown)
     document.body.append(element)
@@ -90,24 +58,83 @@ export class TouchSelectionMenu {
     viewport?.addEventListener('scroll', this.position)
   }
 
+  private applyTheme(element: HTMLDivElement): void {
+    const theme = this.editor.dataset.editorThemeType
+    if (theme) element.dataset.editorThemeType = theme
+
+    const style = this.editor.ownerDocument.defaultView?.getComputedStyle(this.editor)
+    for (const name of MENU_THEME_TOKENS) {
+      const value = style?.getPropertyValue(name)
+      if (value) element.style.setProperty(name, value)
+    }
+  }
+
+  private createButton(
+    item: TouchMenuItem,
+    element: HTMLDivElement,
+    nativeSwitch: boolean,
+  ): HTMLElement {
+    const document = element.ownerDocument
+    const control = nativeSwitch ? null : document.createElement('button')
+    if (control) {
+      control.type = 'button'
+      control.disabled = item.disabled ?? false
+    }
+    const button: HTMLElement = control ?? document.createElement('label')
+    button.setAttribute('role', 'button')
+    button.tabIndex = item.disabled ? -1 : 0
+    button.textContent = item.label
+    button.dataset.action = item.id
+    button.setAttribute('aria-disabled', String(item.disabled ?? false))
+
+    const switchInput = nativeSwitch && !item.disabled ? document.createElement('input') : null
+    if (switchInput) {
+      // See browser-quirks.md#touch-haptic-availability for trusted label activation only.
+      switchInput.type = 'checkbox'
+      switchInput.setAttribute('switch', '')
+      switchInput.setAttribute('aria-hidden', 'true')
+      switchInput.style.visibility = 'hidden'
+      switchInput.style.position = 'absolute'
+      switchInput.style.pointerEvents = 'none'
+      button.append(switchInput)
+      button.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        button.click()
+      })
+    }
+    button.addEventListener('click', (event) => {
+      if (item.disabled || (switchInput && event.target !== switchInput)) return
+      this.run(item, element)
+    })
+    return button
+  }
+
   hide = (): void => {
-    const viewport = this.editor.ownerDocument.defaultView?.visualViewport
+    if (!this.element) return
+    const document = this.element.ownerDocument
+    const viewport = document.defaultView?.visualViewport
     viewport?.removeEventListener('resize', this.position)
     viewport?.removeEventListener('scroll', this.position)
-    this.editor.ownerDocument.removeEventListener('pointerdown', this.outside, { capture: true })
-    this.element?.remove()
+    document.removeEventListener('pointerdown', this.outside, { capture: true })
+    this.element.remove()
     this.element = null
     this.anchor = null
   }
 
   dispose(): void {
+    this.disposed = true
     this.hide()
+    if (!this.style) return
+    releaseTouchMenuStyles(this.style.ownerDocument)
+    this.style = null
   }
 
   private position = (): void => {
     const element = this.element
+    if (!element) return
     const anchor = this.selectionAnchor() ?? this.anchor
-    if (!element || !anchor) return
+    if (!anchor) return
     const { x, y, bottom } = anchor
     const document = this.editor.ownerDocument
     const viewport = document.defaultView?.visualViewport

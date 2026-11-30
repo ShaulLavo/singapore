@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { TouchSelectionMenu, type TouchMenuItem } from '../src/touchSelectionMenu'
+import { TouchSelectionMenu } from '../src/editor/input/touchSelectionMenu'
+import type { TouchMenuItem } from '../src/editor/types'
 
 let editor: HTMLDivElement
 let menu: TouchSelectionMenu

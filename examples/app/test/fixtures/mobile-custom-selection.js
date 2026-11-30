@@ -1,28 +1,38 @@
 import { Editor } from '../../../../packages/editor/src/editor.ts'
-import { createTouchSelectionPlugin } from '../../../../packages/plugin-ui/src/touchSelectionPlugin.ts'
 const shortText = 'alpha bravo charlie\nsecond line\nthird row'
 const host = document.querySelector('#host')
-const touchPlugin = createTouchSelectionPlugin({
-  haptics: true,
-  items: ({ selectedText }) => [
-    {
-      id: 'inspect',
-      label: 'Demo: count characters',
-      run() {
-        document.querySelector('#status').textContent =
-          `Action extension received ${selectedText.length} characters.`
-      },
-    },
-  ],
-})
-window.touchMenuPlugin = touchPlugin
 const editor = new Editor(host, {
   fontSize: 20,
   lineHeight: 24,
-  plugins: [touchPlugin],
+  touchSelection: touchSelectionOptions(),
   onChange: () => record(),
 })
 window.touchEditor = editor
+window.mountTouchFixtureEditor = (host, options) => {
+  const editor = new Editor(host, options)
+  editor.setText(shortText)
+  return editor
+}
+
+function touchSelectionOptions() {
+  const params = new URLSearchParams(location.search)
+  if (params.has('no-menu')) return false
+  if (!params.has('custom-menu')) return undefined
+  return {
+    haptics: true,
+    items: ({ selectedText }) => [
+      {
+        id: 'inspect',
+        label: 'Demo: count characters',
+        run() {
+          document.querySelector('#status').textContent =
+            `Selection contains ${selectedText.length} characters.`
+        },
+      },
+    ],
+  }
+}
+
 function record() {
   const selection = editor.getSelections()[0]
   const start = Math.min(selection?.anchorOffset ?? 0, selection?.headOffset ?? 0)

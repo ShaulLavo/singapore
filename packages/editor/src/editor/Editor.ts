@@ -427,6 +427,7 @@ export class Editor {
       rtlMoveVisually: options.rtlMoveVisually ?? defaultRtlMoveVisually(detectPlatform()),
       nonCaretOffset: (offset) => this.viewInputs.isNonCaretOffset(offset),
       selectionSyncMode: normalizeEditorSelectionSyncMode(options.selectionSyncMode),
+      touchSelection: options.touchSelection,
       autoClosingPairs: options.autoClosingPairs,
       surroundingPairs: options.surroundingPairs,
       get tabSize(): number {
@@ -1442,14 +1443,6 @@ export class Editor {
         this.contributionLifetime.withClaims(claims, () =>
           this.viewInputs.addTypedTextListener(listener),
         ),
-      onDidTouchSelection: (listener) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.inputSelection.onDidTouchSelection(listener),
-        ),
-      getTouchSelectionAnchor: () => this.inputSelection.touchSelectionAnchor(),
-      getSelectedText: () => this.inputSelection.selectedText(),
-      getInputCommandState: () => this.inputSelection.inputCommandState(),
-      runInputCommand: (command) => this.inputSelection.runInputCommand(command),
       registerPressParticipant: (participant) =>
         this.contributionLifetime.withClaims(claims, () =>
           this.viewInputs.registerPressParticipant(participant, this.inputSelection),

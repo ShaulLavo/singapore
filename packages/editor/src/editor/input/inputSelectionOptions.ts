@@ -13,12 +13,13 @@ import type { EditorPasteHandler, EditorViewContributionUpdateKind } from '../..
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorAnnouncer } from '../announce'
 import type { SessionChangeOptions } from '../editorUtils'
-import type { EditorSelectionSyncMode, EditorSessionOptions } from '../types'
+import type { EditorOptions, EditorSelectionSyncMode, EditorSessionOptions } from '../types'
 
 export type InputSelectionControllerOptions = {
   readonly el: HTMLDivElement
   readonly announcer: EditorAnnouncer
   readonly selectionSyncMode: EditorSelectionSyncMode
+  readonly touchSelection: EditorOptions['touchSelection']
   readonly rtlMoveVisually: boolean
   readonly nonCaretOffset: (offset: number) => boolean
   readonly tabSize: number
