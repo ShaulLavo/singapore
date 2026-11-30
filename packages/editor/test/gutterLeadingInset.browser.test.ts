@@ -3,8 +3,11 @@ import { Editor } from '@singapore-editor/dom'
 import {
   createDiffEditorOptions,
   createDiffPlugin,
+  createDiffRegionStore,
   createTextDiff,
   joinRenderLines,
+  type DiffFile,
+  type DiffRegionStore,
 } from '../../diff/dist/index.js'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '../../gutters/dist/index.js'
 import '../src/style.css'
@@ -133,6 +136,66 @@ describe('diff tint with a gutter leading inset', () => {
     )
   })
 })
+
+it.each([20, 2_000])('synchronizes split diff rows with a %spx line height', async (lineHeight) => {
+  const lines = 9_000
+  const text = 'same\n'.repeat(lines - 1)
+  const file = createTextDiff({
+    contextLines: lines,
+    oldFile: { path: 'file.txt', text: `${text}before` },
+    newFile: { path: 'file.txt', text: `${text}after` },
+  })
+  const regions = createDiffRegionStore()
+  const left = mountSplitPane('old', file, regions, lineHeight)
+  const right = mountSplitPane('new', file, regions, lineHeight)
+  const leftScroll = left.editor.onDidScroll(({ top }) => right.editor.setScrollPosition({ top }))
+  const rightScroll = right.editor.onDidScroll(({ top }) => left.editor.setScrollPosition({ top }))
+  try {
+    const row = 4_000
+    const top = row * lineHeight + 4.25
+    left.editor.setScrollPosition({ top })
+    await expect.poll(() => right.editor.getScrollPosition().top).toBe(top)
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    expect(left.editor.getScrollPosition().top).toBe(top)
+    expect(right.editor.getScrollPosition().top).toBe(top)
+    const selector = `[data-editor-virtual-row="${row}"]`
+    const leftY = rect(left.host, selector).top - rect(left.host, '.editor').top
+    const rightY = rect(right.host, selector).top - rect(right.host, '.editor').top
+    expect(Math.abs(leftY - rightY)).toBeLessThanOrEqual(1)
+    if (lineHeight === 2_000) expect(left.scroller.scrollTop).not.toBe(right.scroller.scrollTop)
+
+    right.scroller.scrollTo({ top: right.scroller.scrollTop - 400, behavior: 'instant' })
+    await expect.poll(() => left.editor.getScrollPosition().top).toBeLessThan(top)
+    expect(left.editor.getScrollPosition().top).toBe(right.editor.getScrollPosition().top)
+  } finally {
+    leftScroll.dispose()
+    rightScroll.dispose()
+  }
+})
+
+function mountSplitPane(
+  side: 'old' | 'new',
+  file: DiffFile,
+  regions: DiffRegionStore,
+  lineHeight: number,
+) {
+  const host = document.createElement('div')
+  host.style.cssText =
+    side === 'new' ? 'display:flex;position:fixed;left:400px;top:0;width:390px;height:200px' : PANE
+  document.body.append(host)
+  const plugin = createDiffPlugin({ mode: 'document', side, regions, syntaxHighlight: false })
+  plugin.setFile(file)
+  const editor = new Editor(host, {
+    ...createDiffEditorOptions(),
+    lineHeight,
+    scrollPastEnd: false,
+    defaultText: joinRenderLines(plugin.getRows()),
+    plugins: [plugin],
+  })
+  mounted.push({ editor, host })
+  const scroller = host.querySelector<HTMLElement>('.editor')!
+  return { editor, host, scroller }
+}
 
 function mountCodeEditor(
   gutterLeadingInset: number | undefined,

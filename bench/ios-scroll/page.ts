@@ -31,8 +31,7 @@ editor.setText(
   ).join('\n'),
 )
 const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
-// Singapore shadows scrollTop with its logical snapshot. Read the browser's native getter.
-const readNativeScrollTop = () => Reflect.get(Element.prototype, 'scrollTop', scroller) as number
+const readNativeScrollTop = () => scroller.scrollTop
 const status = document.querySelector<HTMLElement>('#status')!
 const startButton = document.querySelector<HTMLButtonElement>('#start')!
 const stopButton = document.querySelector<HTMLButtonElement>('#stop')!
@@ -115,7 +114,7 @@ function sample(timestamp: number) {
     t: timestamp - run.startedAt,
     dt,
     scrollTop: top,
-    logicalScrollTop: scroller.scrollTop,
+    logicalScrollTop: editor.getScrollPosition().top,
     delta: top - previousTop,
     eventAgeMs: lastEventTime ? timestamp - lastEventTime : null,
     eventScrollTop: lastEventTop,

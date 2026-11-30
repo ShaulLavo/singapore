@@ -16,11 +16,12 @@ if (!Number.isInteger(port) || port < 1 || port > 65535)
 const server = spawn('bun', [resolve(directory, 'server.mjs'), '--port', String(port)], {
   stdio: ['ignore', 'pipe', 'inherit'],
 })
+const serverExit = once(server, 'exit')
 let browser
 try {
   await Promise.race([
     once(server.stdout, 'data'),
-    once(server, 'exit').then(() => {
+    serverExit.then(() => {
       throw new TypeError('Probe server exited before readiness')
     }),
   ])
@@ -39,17 +40,21 @@ try {
     () => window.scrollProbe && document.querySelectorAll('[data-editor-virtual-row]').length > 10,
   )
   const baselineCount = await page.locator('[data-editor-virtual-row]').count()
-  assert(
-    await page.evaluate(() => {
-      const probe = window.scrollProbe
-      const descriptor = Object.getOwnPropertyDescriptor(probe.scroller, 'scrollTop')
-      Object.defineProperty(probe.scroller, 'scrollTop', { configurable: true, get: () => 123456 })
-      const native = probe.readNativeScrollTop()
-      Object.defineProperty(probe.scroller, 'scrollTop', descriptor)
-      return native === 0
-    }),
-    'Native observation must bypass Singapore logical scrollTop',
-  )
+  const scrollObservation = await page.evaluate(() => {
+    const probe = window.scrollProbe
+    const scroller = probe.scroller
+    const shadowed = ['scrollTop', 'scrollHeight'].filter((key) => Object.hasOwn(scroller, key))
+    const initial = scroller.scrollTop
+    scroller.scrollTop = 120
+    const observed = {
+      shadowed,
+      offset: scroller.scrollTop,
+      probeOffset: probe.readNativeScrollTop(),
+    }
+    scroller.scrollTop = initial
+    return observed
+  })
+  assert.deepEqual(scrollObservation, { shadowed: [], offset: 120, probeOffset: 120 })
   await page.evaluate(async () => {
     const probe = window.scrollProbe
     probe.start()
@@ -143,7 +148,10 @@ try {
   await writeFile(resolve(directory, 'verification.json'), JSON.stringify(report, null, 2))
   console.log(JSON.stringify(report, null, 2))
 } finally {
-  await browser?.close()
-  server.kill('SIGTERM')
-  await once(server, 'exit')
+  try {
+    await browser?.close()
+  } finally {
+    server.kill('SIGTERM')
+    await serverExit
+  }
 }

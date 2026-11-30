@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createMinimapPlugin } from '../src/index'
 import { canUseMinimapWorker } from '../src/workerClient'
 
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    wheelOverMinimap(selector: string, delta: number): Promise<void>
+  }
+}
+
 const disposables: (() => void)[] = []
 afterEach(() => {
   for (const dispose of disposables.splice(0)) dispose()
@@ -40,22 +46,32 @@ describe.skipIf(!canUseMinimapWorker())('minimap wheel delegation', () => {
     expect(element.scrollHeight).toBe(element.clientHeight)
   })
 
-  it('scrolls through the core from both canvas and slider while keeping the minimap outside', async () => {
-    const { editor, host, element } = await mount()
-    const root = host.querySelector<HTMLElement>('.editor-minimap')!
-    expect(root.parentElement).toBe(host)
-    expect(element.contains(root)).toBe(false)
-    for (const selector of ['.editor-minimap-canvas', '.editor-minimap-slider']) {
-      editor.setScrollPosition({ top: 0, left: 0 })
-      await waitFor(() => nativeTop(element) === 0)
-      const event = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true })
-      root.querySelector(selector)!.dispatchEvent(event)
-      expect(event.defaultPrevented).toBe(true)
-      expect(nativeTop(element)).toBe(120)
-      await waitFor(() => editor.getScrollPosition().top >= 120)
-      expect(editor.getScrollPosition().top).toBe(120)
-    }
-  })
+  it.each([20, 2_000])(
+    'forwards minimap wheel input through a %spx line height',
+    async (lineHeight) => {
+      const { commands } = await import('vitest/browser')
+      const lines = lineHeight === 20 ? 1_000 : 9_000
+      const { editor, host, element, context } = await mount(false, lineHeight, lines)
+      const root = host.querySelector<HTMLElement>('.editor-minimap')!
+      expect(root.parentElement).toBe(host)
+      expect(element.contains(root)).toBe(false)
+      const { clientHeight, scrollHeight } = context().getSnapshot().viewport
+      const ratio = (scrollHeight - clientHeight) / (element.scrollHeight - element.clientHeight)
+      if (lineHeight === 2_000) expect(ratio).toBeGreaterThan(1)
+      else expect(ratio).toBe(1)
+
+      for (const selector of [
+        '.editor-minimap-canvas:not(.editor-minimap-decorations)',
+        '.editor-minimap-slider',
+      ]) {
+        editor.setScrollPosition({ top: 0, left: 0 })
+        await expect.poll(() => element.scrollTop).toBe(0)
+        await commands.wheelOverMinimap(selector, 120)
+        await expect.poll(() => element.scrollTop).toBe(120)
+        await expect.poll(() => editor.getScrollPosition().top).toBeCloseTo(120 * ratio, 3)
+      }
+    },
+  )
 
   it('maps wrapped document lines through clicks and keeps a slider-centre click stationary', async () => {
     const { editor, host, context } = await mount(true)
@@ -101,62 +117,73 @@ describe.skipIf(!canUseMinimapWorker())('minimap wheel delegation', () => {
     expect(context().getSnapshot().selections).toEqual(before.selections)
   })
 
-  it('preserves click-to-reveal and slider dragging', async () => {
-    const { editor, host } = await mount()
-    const root = host.querySelector<HTMLElement>('.editor-minimap')!
-    const rect = root.getBoundingClientRect()
-    root.dispatchEvent(
-      new PointerEvent('pointerdown', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        pointerId: 1,
-        clientX: rect.left + 2,
-        clientY: rect.top + rect.height / 2,
-      }),
-    )
-    await waitFor(() => editor.getScrollPosition().top > 0)
-    editor.setScrollPosition({ top: 0 })
-    await waitFor(() => editor.getScrollPosition().top === 0)
-    const slider = root.querySelector<HTMLElement>('.editor-minimap-slider')!
-    await waitFor(() => slider.getBoundingClientRect().height > 0)
-    const start = slider.getBoundingClientRect()
-    slider.dispatchEvent(
-      new PointerEvent('pointerdown', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        pointerId: 2,
-        clientX: start.left + 2,
-        clientY: start.top + 2,
-      }),
-    )
-    document.dispatchEvent(
-      new PointerEvent('pointermove', {
-        bubbles: true,
-        pointerId: 2,
-        clientY: start.top + 32,
-      }),
-    )
-    document.dispatchEvent(
-      new PointerEvent('pointerup', {
-        bubbles: true,
-        pointerId: 2,
-        clientY: start.top + 32,
-      }),
-    )
-    await waitFor(() => editor.getScrollPosition().top > 0)
-  })
+  it.each([20, 2_000])(
+    'reveals rows by clicking and dragging with a %spx line height',
+    async (lineHeight) => {
+      const { editor, host, element } = await mount(
+        false,
+        lineHeight,
+        lineHeight === 20 ? 1_000 : 9_000,
+      )
+      const root = host.querySelector<HTMLElement>('.editor-minimap')!
+      const rect = root.getBoundingClientRect()
+      root.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerId: 1,
+          clientX: rect.left + 2,
+          clientY: rect.top + rect.height / 2,
+        }),
+      )
+      await waitFor(() => editor.getScrollPosition().top > 0)
+      editor.setScrollPosition({ top: 0 })
+      await waitFor(() => editor.getScrollPosition().top === 0)
+      const slider = root.querySelector<HTMLElement>('.editor-minimap-slider')!
+      await waitFor(() => slider.getBoundingClientRect().height > 0)
+      const start = slider.getBoundingClientRect()
+      slider.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerId: 2,
+          clientX: start.left + 2,
+          clientY: start.top + 2,
+        }),
+      )
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          pointerId: 2,
+          clientY: start.top + 32,
+        }),
+      )
+      document.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          pointerId: 2,
+          clientY: start.top + 32,
+        }),
+      )
+      await waitFor(() => editor.getScrollPosition().top > 0)
+      if (lineHeight === 2_000)
+        expect(editor.getScrollPosition().top).toBeGreaterThan(element.scrollTop)
+    },
+  )
 })
 
-async function mount(wordWrap = false) {
+async function mount(wordWrap = false, lineHeight = 20, lines = 1_000) {
   let contributionContext: EditorViewContributionContext | undefined
   const host = document.createElement('div')
   host.style.cssText = 'display:flex;position:relative;width:640px;height:260px'
   document.body.append(host)
   const editor = new Editor(host, {
-    defaultText: Array.from({ length: 1000 }, (_, line) => `${line} ${'x'.repeat(120)}`).join('\n'),
-    lineHeight: 20,
+    defaultText: Array.from({ length: lines }, (_, line) => `${line} ${'x'.repeat(120)}`).join(
+      '\n',
+    ),
+    lineHeight,
     wordWrap,
     plugins: [
       createMinimapPlugin({ showSlider: 'always' }),
@@ -191,12 +218,6 @@ async function mount(wordWrap = false) {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   )
   return { editor, host, element, context: () => contributionContext! }
-}
-
-function nativeTop(element: HTMLElement): number {
-  return Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!.get!.call(
-    element,
-  ) as number
 }
 
 async function waitFor(predicate: () => boolean): Promise<void> {

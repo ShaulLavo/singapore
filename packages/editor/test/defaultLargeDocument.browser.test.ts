@@ -36,7 +36,7 @@ it.each(['virtualized', 'static'] as const)(
     const nativeHeight = extent.getBoundingClientRect().height
     expect(nativeHeight).toBeGreaterThan(0)
     expect(nativeHeight).toBeLessThanOrEqual(16_000_000)
-    expect(Reflect.get(Element.prototype, 'scrollHeight', scroller)).toBe(nativeHeight)
+    expect(scroller.scrollHeight).toBe(nativeHeight)
     assertNativeStickyHeight(nativeHeight)
     editor.setSelection(text.length, text.length, { reveal: true })
     await frames()
@@ -90,7 +90,7 @@ it.each([
     const nativeHeight = extent.getBoundingClientRect().height
     expect(nativeHeight).toBeGreaterThan(0)
     expect(nativeHeight).toBeLessThanOrEqual(10_000_020)
-    expect(Reflect.get(Element.prototype, 'scrollHeight', scroller)).toBe(nativeHeight)
+    expect(scroller.scrollHeight).toBe(nativeHeight)
     assertNativeStickyHeight(nativeHeight, 10_000_020)
     editor.setSelection(text.length, text.length, { reveal: true })
     await frames()
@@ -149,7 +149,7 @@ it.each(['virtualized', 'static'] as const)(
     const nativeHeight = extent.getBoundingClientRect().height
     expect(nativeHeight).toBeGreaterThan(0)
     expect(nativeHeight).toBeLessThanOrEqual(10_000_020)
-    expect(Reflect.get(Element.prototype, 'scrollHeight', scroller)).toBe(nativeHeight)
+    expect(scroller.scrollHeight).toBe(nativeHeight)
     assertNativeStickyHeight(nativeHeight, 10_000_020, nativeDocument)
     const tail = host.querySelector<HTMLElement>(`[data-editor-virtual-row="${lines}"]`)!
     expect(tail).not.toBeNull()
