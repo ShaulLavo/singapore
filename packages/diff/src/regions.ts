@@ -19,16 +19,12 @@ export function createDiffRegionStore(): DiffRegionStore {
   let expanded = new Set<string>()
   let currentFile: DiffFile | null = null
 
-  const notify = (): void => {
-    for (const listener of listeners) listener()
-  }
-
   return {
     getExpandedRegions: () => expanded,
     isExpanded: (key) => expanded.has(key),
     toggleRegion(key) {
       if (!expanded.delete(key)) expanded.add(key)
-      notify()
+      notifyRegionListeners(listeners)
     },
     setFile(file) {
       if (sameRegionFile(currentFile, file)) return
@@ -38,7 +34,7 @@ export function createDiffRegionStore(): DiffRegionStore {
       currentFile = file
       expanded = new Set()
       try {
-        notify()
+        notifyRegionListeners(listeners)
       } catch (error) {
         currentFile = previousFile
         expanded = previousExpanded
@@ -54,15 +50,24 @@ export function createDiffRegionStore(): DiffRegionStore {
 }
 
 function notifyRollback(listeners: ReadonlySet<() => void>): void {
-  // Subscribers can replace themselves while the proposed file is visible.
+  try {
+    notifyRegionListeners(listeners)
+  } catch {
+    // Report the original rejection after restoring the observers.
+  }
+}
+
+export function notifyRegionListeners(listeners: ReadonlySet<() => void>): void {
+  let failure: { readonly error: unknown } | undefined
   for (const listener of Array.from(listeners)) {
     if (!listeners.has(listener)) continue
     try {
       listener()
-    } catch {
-      // Keep restoring the other observers and report the original rejection.
+    } catch (error) {
+      failure ??= { error }
     }
   }
+  if (failure) throw failure.error
 }
 
 // Region keys are absolute line positions, so changed content or hunk geometry clears expansion.

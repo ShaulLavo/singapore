@@ -5,7 +5,7 @@ import {
   type SplitDiffProjection,
   type StackedDiffProjection,
 } from './projection'
-import type { DiffRegionStore } from './regions'
+import { notifyRegionListeners, type DiffRegionStore } from './regions'
 import type { DiffFile } from './types'
 
 export type DiffProjectionController = EditorDisposable & {
@@ -35,7 +35,7 @@ export function createDiffProjectionController(
   }
   const subscription = regions.onDidChange(() => {
     refreshRegions(true)
-    for (const listener of listeners) listener()
+    notifyRegionListeners(listeners)
   })
 
   return {
