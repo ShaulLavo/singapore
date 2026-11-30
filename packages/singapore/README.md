@@ -2,7 +2,11 @@
 
 One browser entry for Singapore's editor, persona kits, and React and Solid components.
 
-Use the staged tarballs built by `bun run release:tarballs` in the repository.
+## Install
+
+Not on npm yet. Build the staged tarballs with `bun run release:tarballs` in the repository.
+
+## Use
 
 ```ts
 import { Editor } from '@singapore-editor/singapore'
