@@ -53,7 +53,7 @@ test('a sparse batch preserves highlights, collapsed syntax folds and row decora
     { from: text.length, to: text.length, text: '\nlast' },
   ])
 
-  expect(editor['tokens'].toTokens()).toEqual([{ ...token, start: 11, end: 13 }])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ ...token, start: 11, end: 13 }])
   expect(editor['folds']['syntaxFoldProjection']()).toEqual([
     { startIndex: startIndex + 6, endIndex: endIndex + 6, startLine: 2, endLine: 4, type: 'block' },
   ])

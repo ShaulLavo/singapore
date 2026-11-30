@@ -1,3 +1,9 @@
+import { EditorCapabilities } from './capabilities'
+import { EditorContributions } from './contributions'
+import { EditorViewInputContributions } from './input/viewInputContributions'
+import { EditorViewportSyntax } from './language/viewportSyntax'
+import { EditorOperationController } from './operationController'
+import { EditorDocumentRenderer } from './view/documentRenderer'
 import { EditorNavigationHistory } from './navigationHistory'
 import { EditorSnapshotReader } from './view/snapshotReader'
 import { EditorDocumentBufferBinding } from './documentBufferBinding'
@@ -15,25 +21,11 @@ import { editorSizing, type EditorHeight } from '../virtualization/viewport/edit
 import {
   getDocumentMutationLeaseState,
   nowMs,
-  projectTokensThroughEdit,
-  projectTokensThroughEdits,
-  createTextEditBatch,
-  type TextEditBatch,
-  beginEditorPerformanceBatch,
   beginEditorPerformanceCommand,
-  beginEditorPerformancePass,
-  beginEditorPerformanceView,
-  editorPerformanceDiagnosticsEnabled,
   endEditorPerformanceInput,
-  endEditorPerformancePass,
-  endEditorPerformanceScope,
-  measureEditorPerformance,
-  markEditorPerformanceFlush,
   recordEditorPerformanceDiagnostic,
-  traceEditorPerformanceTask,
   type EditorSyntaxRecords,
   normalizeTabSize,
-  getPieceTreeSnapshot,
   normalizeSuspiciousCharactersOptions,
   EditorDisposableStore,
   createError,
@@ -46,9 +38,7 @@ import { EditorPaintCapture } from './view/paintCapture'
 import { EDITOR_PAINT_SNAPSHOT_FEATURE } from './view/paintSnapshotSupport'
 import { detectPlatform } from '@shaulavo/hotkeys'
 import {
-  documentSessionChangeTextSnapshot,
   type DocumentSession,
-  type DocumentSessionChange,
   type DocumentSessionReconcileOptions,
   type DocumentEditAuthor,
   type EditorTextTransaction,
@@ -61,7 +51,6 @@ import {
   type EditorContributedCommandDeclaration,
   type EditorDisposable,
   type EditorSyntaxLanguageId,
-  type EditorSyntaxRange,
   type FoldRange,
   type EditorTheme,
   editorThemesEqual,
@@ -71,7 +60,6 @@ import {
   type EditorTokenInput,
   type EditorDocument,
   type TextEdit,
-  createStringTextSnapshot,
   type TextSnapshot,
 } from '@singapore-editor/core'
 import { guessedTabSize } from './editing/indentationGuess'
@@ -80,7 +68,6 @@ import { InputSelectionController } from './input/inputSelectionController'
 import { defaultRtlMoveVisually } from './navigationTargets'
 import { EditorSyntaxInstallation, type EditorSyntaxPipeline } from './language/syntaxPipeline'
 import { EditorSecondaryWorkScheduler } from './secondaryWorkScheduler'
-import { appendTiming } from './timing'
 import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
 import type { EditorCommandContext } from './commands'
 import { normalizeEditorEditInput } from './input/editInput'
@@ -89,13 +76,6 @@ import { EditorCommandRouter } from './commandRouter'
 import { EditorAnnouncer } from './announce'
 import { SelectionRangeStore } from './editing/selectionRanges'
 import { EditorDecorationStore } from './view/decorationStore'
-import {
-  coalescedPassChange,
-  EditorOperation,
-  EditorOperationFlushScope,
-  isTextSessionChange,
-  recordEditorOperationUpdate,
-} from './operation'
 import { getHighlightRegistry, nextEditorHighlightPrefix, recordEditorMountTiming } from './runtime'
 import {
   DOCUMENT_START_SCROLL_POSITION,
@@ -109,17 +89,8 @@ import {
 } from './editorDocument'
 import { EditorDocumentController, editorBufferSession } from './documentController'
 import { EditorLifecycleLogger, editorLogError } from './lifecycleLogger'
-import { removeArrayItem, type SessionChangeOptions } from './editorUtils'
-import {
-  disposableOnce,
-  EditorContributionLifetime,
-  EditorContributionProviders,
-} from './contributionLifetime'
+import { disposableOnce, EditorContributionLifetime } from './contributionLifetime'
 import { EDITOR_FIND_FEATURE, type EditorFindFeature } from './findFeature'
-import {
-  createSnippetTokensFeature,
-  EDITOR_SNIPPET_TOKENS_FEATURE,
-} from './language/snippetTokensFeature'
 import { selectionRevealOffset, type EditorSetSelectionOptions } from './view/selectionReveal'
 import { syncTextEdit } from './editing/textEdits'
 import type {
@@ -135,88 +106,38 @@ import type {
   EditorSessionOptions,
   EditorState,
 } from './types'
-import { registerBuiltInPasteHandlers } from './input/pasteHandlers'
 import { EditorViewContributionController } from './view/viewContributions'
 import type { FoldMap } from '../foldMap'
 import { type InlineMap } from '../text/inlineMap'
-import { offsetToPoint, type PieceTableSnapshot } from '@singapore-editor/textbuffer'
+import { type PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import {
   EDITOR_PASTE_HANDLER,
   type EditorContributionChange,
   type EditorInlineReplacementProvider,
   type EditorInlineReplacementProviderOptions,
   type EditorResolvedSelection,
-  EditorLanguageFeatureRegistry,
   EditorPluginHost,
-  type EditorCapabilityContributionContext,
-  type EditorCapabilityContributionProvider,
   type EditorCapabilityToken,
-  type EditorCommandContributionContext,
-  type EditorCommandContributionProvider,
-  type EditorCommandHandler,
-  type EditorDecorationContribution,
-  type EditorDecorationContributionContext,
-  type EditorDecorationContributionProvider,
-  type EditorEditContributionContext,
-  type EditorEditContributionProvider,
-  type EditorLanguageFeatureSelector,
-  type EditorLanguageFeatureToken,
   type EditorLogInput,
   type EditorOverlaySide,
   type EditorPlugin,
-  type EditorPressParticipant,
-  type EditorCursorStyle,
   type EditorSelectionRange,
   type EditorViewContribution,
   type EditorInternalViewContributionContext,
-  type EditorViewContributionProvider,
   type EditorViewContributionUpdateKind,
   type EditorViewportSnapshot,
 } from '../plugins'
-import { clamp } from '../style-utils'
 import {
   VirtualizedTextView,
   type HiddenCharactersMode,
   type VirtualizedTextRowDecoration,
 } from '../virtualization/virtualizedTextView'
 import {
-  beginRowRectMeasurements,
-  endRowRectMeasurements,
-  invalidateRowRectMeasurements,
-} from '../virtualization/virtualizedTextViewGeometry'
-import {
   observeBrowserTextMetricsInvalidation,
   type BrowserTextMetrics,
 } from '../virtualization/browserMetrics'
-import type { EditorPreparedDocumentPayload } from './preparedDocument'
-import { editorSessionChangeLog } from '../logging'
-
-const RAPID_INPUT_SECONDARY_WORK_DELAY_MS = 150
-// A sustained typing run never leaves a 150ms gap, so a pure debounce would
-// defer syntax and feature work for as long as the user keeps typing. This is
-// the ceiling on that wait, measured from the first keystroke of the burst.
-const RAPID_INPUT_SECONDARY_WORK_MAX_DELAY_MS = 400
-const RAPID_INPUT_TIMING_NAMES = new Set([
-  'input.beforeinput',
-  'input.composition',
-  'input.keydownFallback',
-  'input.backspace',
-  'input.delete',
-])
-const VISIBLE_SYNTAX_OVERSCAN_CHARS = 20_000
-// The look-ahead is asked for whole on each viewport change, so its size is per-step worker work.
-// 64,000 characters ahead (about a thousand lines) asked a 50,000-line file for about 5.5 million
-// characters over a 60-step scroll, against 9 to 12 million with 250,000.
-const VISIBLE_SYNTAX_TRAILING_CHARS = 32_000
-const VISIBLE_SYNTAX_LEAD_CHARS = 64_000
-const VISIBLE_SYNTAX_MAX_LEAD_CHARS = 192_000
-const VISIBLE_SYNTAX_SCROLL_DELAY_MS = 16
-const BACKGROUND_SYNTAX_WARM_DELAY_MS = 80
-
-type SyntaxScrollDirection = -1 | 0 | 1
 
 export class Editor {
-  private readonly container: HTMLElement
   private remeasuringFace = false
   private readonly pendingOverlayWidths = new Map<EditorOverlaySide, number>()
   private overlayReservationFrame: ScheduledFrame | null = null
@@ -225,58 +146,29 @@ export class Editor {
   private readonly folds: EditorFolds
   private readonly view: VirtualizedTextView
   private readonly el: HTMLDivElement
-  private lastSyntaxScrollTop: number | null = null
-  private syntaxScrollDeltaPx = 0
-  private syntaxScrollDirection: SyntaxScrollDirection = 0
   private readonly options: EditorOptions
   private pendingWordWrapOverride: boolean | undefined
   private wordWrapOwner: 'host' | 'external-view' = 'host'
   private readonly pluginHost: EditorPluginHost
   private readonly ambientPlugins: EditorAmbientPluginController
+  private readonly contributions: EditorContributions
   private readonly commandRouter: EditorCommandRouter
   private readonly anchors: EditorDocumentAnchors
   private readonly transactions: EditorDocumentTransactions
   private readonly bufferBinding: EditorDocumentBufferBinding
   private readonly document: EditorDocumentController
-  private readonly editorFeatures = new Map<EditorCapabilityToken<unknown>, unknown>()
-  private readonly editorFeatureTokensById = new Map<string, EditorCapabilityToken<unknown>>()
-  private readonly languageFeatures = new EditorLanguageFeatureRegistry()
-  private readonly rowDecorationContributionOwners = new Map<EditorDecorationContribution, symbol>()
+  private readonly capabilities: EditorCapabilities
   private readonly contributionLifetime = new EditorContributionLifetime((kind, phase, error) =>
     this.telemetry.contributionFailure(kind, phase, error),
   )
-  private readonly commandContributions = new EditorContributionProviders(
-    'command',
-    this.contributionLifetime,
-    (provider: EditorCommandContributionProvider) =>
-      provider.createContribution(this.createCommandContributionContext()),
-  )
-  private readonly capabilityContributions = new EditorContributionProviders(
-    'capability',
-    this.contributionLifetime,
-    (provider: EditorCapabilityContributionProvider) =>
-      provider.createContribution(this.createCapabilityContributionContext()),
-  )
-  private readonly editContributions = new EditorContributionProviders(
-    'edit',
-    this.contributionLifetime,
-    (provider: EditorEditContributionProvider) =>
-      provider.createContribution(this.createEditContributionContext()),
-  )
-  private readonly decorationContributions: EditorDecorationContribution[] = []
-  private readonly viewContributionsByProvider = new Map<
-    EditorViewContributionProvider,
-    EditorViewContribution
-  >()
-  private readonly decorationContributionsByProvider = new Map<
-    EditorDecorationContributionProvider,
-    EditorDecorationContribution
-  >()
   private readonly keymap: EditorHotkeys
   private readonly environmentRegistrations = new EditorDisposableStore()
   private readonly viewContributions: EditorViewContributionController
   private readonly navigationHistory: EditorNavigationHistory
   private readonly snapshots: EditorSnapshotReader
+  private readonly operations: EditorOperationController
+  private readonly viewportSyntax: EditorViewportSyntax
+  private readonly renderer: EditorDocumentRenderer
   private readonly presentation: EditorPresentation
   private readonly paintCapture: EditorPaintCapture
   private readonly workScheduler: EditorWorkScheduler
@@ -284,8 +176,8 @@ export class Editor {
   private readonly secondaryWork: EditorSecondaryWorkScheduler
   private readonly decorations = new EditorDecorationStore()
   private readonly highlightPrefix: string
-  private sessionChangeVersion = 0
   private readonly syntaxInstallation: EditorSyntaxInstallation
+  private readonly viewInputs: EditorViewInputContributions
   private readonly inputSelection: InputSelectionController
   private readonly selectionRanges: SelectionRangeStore
   private configuredTheme: EditorTheme | null = null
@@ -297,11 +189,6 @@ export class Editor {
   private tabSize: number
   private tabMovesFocus: boolean
   private readonly announcer: EditorAnnouncer
-  private operation: EditorOperation | null = null
-  private readonly operationFlush = new EditorOperationFlushScope(
-    () => (this.disposed ? null : this.getBufferSession()),
-    (change) => this.snapshots.captureState(change),
-  )
   private disposed = false
 
   private get textSnapshot(): TextSnapshot {
@@ -340,13 +227,8 @@ export class Editor {
     return this.syntaxInstallation.pipeline
   }
 
-  private get tokens(): EditorTokenStore {
-    return this.syntax.tokens
-  }
-
   constructor(container: HTMLElement, options: EditorOptions = {}) {
     const mountStart = nowMs()
-    this.container = container
     this.options = options
     this.pendingWordWrapOverride = options.wordWrap
     this.configuredTabSize = normalizeTabSize(options.tabSize)
@@ -366,17 +248,7 @@ export class Editor {
           this.syntaxInstallation.install(create, () => !this.disposed && isActive()),
       },
     )
-    this.editorFeatures.set(
-      EDITOR_SNIPPET_TOKENS_FEATURE,
-      createSnippetTokensFeature(this.pluginHost),
-    )
-    this.editorFeatureTokensById.set(
-      EDITOR_SNIPPET_TOKENS_FEATURE.id,
-      EDITOR_SNIPPET_TOKENS_FEATURE,
-    )
-    // Into the same channel a plugin registers into, so what ships and what a host adds are asked
-    // in one order rather than one of them being a fallback the other cannot get in front of.
-    registerBuiltInPasteHandlers(this.languageFeatures)
+    this.capabilities = new EditorCapabilities(this.pluginHost, this.contributionLifetime)
     this.highlightPrefix = nextEditorHighlightPrefix()
     this.workScheduler = options.workScheduler ?? new EditorWorkScheduler()
     this.ownsWorkScheduler = !options.workScheduler
@@ -394,10 +266,10 @@ export class Editor {
       this.transactions,
       this.anchors,
       {
-        operation: () => this.operation,
-        withOperation: (run) => this.withOperation(run),
+        operation: () => this.operations.current,
+        withOperation: (run) => this.operations.withOperation(run),
         applyPublishedSessionChange: (change, totalName, totalStart, options) =>
-          this.applyPublishedSessionChange(change, totalName, totalStart, options),
+          this.operations.applyPublishedSessionChange(change, totalName, totalStart, options),
         syncViewEditability: () => this.syncViewEditability(),
         acceptReconcile: () => this.inputSelection.acceptReconcile(),
       },
@@ -429,7 +301,7 @@ export class Editor {
       wrap: options.wordWrap ?? false,
       wrapBreak: options.wordWrapBreak,
       onFoldToggle: (marker) => this.folds.handleFoldToggle(marker),
-      onViewportChange: this.handleViewportChange,
+      onViewportChange: () => this.viewportSyntax.handleViewportChange(),
       onViewportScroll: this.handleViewportScroll,
       selectionHighlightName: `${this.highlightPrefix}-selection`,
     })
@@ -440,13 +312,21 @@ export class Editor {
       capture: () => this.paintCapture,
       contributions: () => this.viewContributions,
       syncViewEditability: () => this.syncViewEditability(),
-      publishSyntaxDisplayDemand: () => this.publishSyntaxDisplayDemand(),
+      publishSyntaxDisplayDemand: () => this.viewportSyntax.publishSyntaxDisplayDemand(),
       flushFallbackFoldProjection: () => this.folds.flushFallbackFoldProjection(),
       applyScrollPosition: (position) => this.applyScrollPosition(position),
       syncDomSelection: () => this.inputSelection.syncDomSelection(),
       remeasureTextMetrics: () => this.remeasureTextMetrics(),
       log: (event) => this.log(event),
     })
+    this.viewportSyntax = new EditorViewportSyntax(
+      this.document,
+      this.view,
+      this.presentation,
+      () => this.syntaxInstallation,
+      this.telemetry,
+      () => this.notifyViewContributions('viewport', null),
+    )
     this.projections = new EditorDisplayProjections(
       this.document,
       this.view,
@@ -507,8 +387,8 @@ export class Editor {
       getCurrentSessionDocumentId: () => this.currentSessionDocumentId(),
       getLanguageId: () => this.languageId,
       getSession: () => this.session,
-      getVisibleSyntaxRange: () => this.visibleSyntaxRange(),
-      getMountedSyntaxRange: () => this.syntaxRangeAroundMountedRows(0, 0),
+      getVisibleSyntaxRange: () => this.viewportSyntax.visibleSyntaxRange(),
+      getMountedSyntaxRange: () => this.viewportSyntax.syntaxRangeAroundMountedRows(0, 0),
       adoptTokens: (tokens) => {
         this.view.adoptTokens(tokens)
         this.notifyViewContributions('tokens', null)
@@ -517,23 +397,39 @@ export class Editor {
       setSyntaxFolds: (folds) => this.folds.setSyntaxFolds(folds),
       setSyntaxCaptures: (captures, records) => this.inline.setSyntaxCaptures(captures, records),
       needsSyntaxCaptures: () => this.inline.needsCaptures(),
-      notifyChange: (change) => this.notifySyntaxChange(change),
+      notifyChange: (change) => this.operations.notifySyntaxChange(change),
       notifyViewUpdate: () => this.notifyViewContributions('tokens', null),
       onInitialPaint: (event) => this.presentation.onInitialPaint(event),
       notifyThemeChanged: () => this.applyResolvedTheme(),
       log: (event) => this.telemetry.syntaxEvent(event),
     })
+    this.renderer = new EditorDocumentRenderer(
+      this.document,
+      this.view,
+      this.bufferBinding,
+      this.folds,
+      this.projections,
+      this.syntaxInstallation,
+      this.telemetry,
+      () => this.notifyViewContributions('content', null),
+    )
     this.pluginHost.setPlugins(options.plugins ?? [])
     // Read per press rather than copied: outdent, backspace-through-indentation and the indentation
     // a line break copies all have to measure in the width the open document actually uses, and that
     // is only known once one has been loaded.
     const effectiveTabSize = (): number => this.tabSize
     const tabMovesFocus = (): boolean => this.tabMovesFocus
+    this.viewInputs = new EditorViewInputContributions(
+      this.document,
+      this.view,
+      this.contributionLifetime,
+      this.telemetry,
+    )
     this.inputSelection = new InputSelectionController({
       el: this.el,
       announcer: this.announcer,
       rtlMoveVisually: options.rtlMoveVisually ?? defaultRtlMoveVisually(detectPlatform()),
-      nonCaretOffset: (offset) => this.isNonCaretOffset(offset),
+      nonCaretOffset: (offset) => this.viewInputs.isNonCaretOffset(offset),
       selectionSyncMode: normalizeEditorSelectionSyncMode(options.selectionSyncMode),
       autoClosingPairs: options.autoClosingPairs,
       surroundingPairs: options.surroundingPairs,
@@ -551,21 +447,22 @@ export class Editor {
       getSyntaxInjections: () => this.syntax.injections,
       getSession: () => this.session,
       getSessionOptions: () => this.sessionOptions,
-      getPasteHandlers: () => this.languageFeatures.ordered(EDITOR_PASTE_HANDLER, this.languageId),
+      getPasteHandlers: () =>
+        this.capabilities.languageFeatures.ordered(EDITOR_PASTE_HANDLER, this.languageId),
       getSyntaxTokens: () => this.syntax.copyTokens,
       getEditorTheme: () => this.resolvedTheme(),
       getTextSnapshot: () => this.getTextSnapshot(),
       canEditDocument: () => this.canEditDocument(),
-      acceptsText: () => [...this.textGates].every((accepts) => accepts()),
+      acceptsText: () => this.viewInputs.acceptsText(),
       beginPointerJump: () => this.navigationHistory.beginPointerJump(),
       cancelPointerJump: () => this.navigationHistory.cancelPointerJump(),
       finishPointerJump: () => this.navigationHistory.finishPointerJump(),
       runInOperation: (run) => this.runInOperation(run),
       applySessionChange: (change, totalName, totalStart, options) =>
         this.bufferBinding.applySessionChange(change, totalName, totalStart, options),
-      onDidType: (text) => this.notifyTyped(text),
-      claimPress: (event) => this.claimPress(event),
-      notifyChangeWithTiming: (change) => this.notifyChangeWithTiming(change),
+      onDidType: (text) => this.viewInputs.notifyTyped(text),
+      claimPress: (event) => this.viewInputs.claimPress(event),
+      notifyChangeWithTiming: (change) => this.operations.notifyChangeWithTiming(change),
       notifyViewContributions: (kind, change) => this.notifyViewContributions(kind, change),
     })
     this.navigationHistory = new EditorNavigationHistory(
@@ -586,6 +483,30 @@ export class Editor {
       this.bufferBinding,
       () => this.resolvedTheme(),
       () => this.tabSize,
+    )
+    this.operations = new EditorOperationController(
+      this.document,
+      this.view,
+      this.inputSelection,
+      this.syntaxInstallation,
+      this.renderer,
+      this.snapshots,
+      this.inline,
+      this.navigationHistory,
+      this.decorations,
+      this.transactions,
+      this.secondaryWork,
+      this.telemetry,
+      this.highlightPrefix,
+      options,
+      {
+        isDisposed: () => this.disposed,
+        publishSyntaxDisplayDemand: () => this.viewportSyntax.publishSyntaxDisplayDemand(),
+        notifyViewContributions: (kind, change, also) =>
+          this.notifyViewContributions(kind, change, also),
+        notifyEditorFeatureContributions: (change) =>
+          this.contributions.notifyEditorFeatureContributions(change),
+      },
     )
     this.selectionRanges = new SelectionRangeStore({
       getSession: () => this.session,
@@ -637,10 +558,22 @@ export class Editor {
     })
     if (this.syntax.providerTheme || this.syntax.theme) this.applyResolvedTheme()
     if (this.pluginHost.hasHighlighterProviders()) this.syntax.refreshHighlighterTheme()
-    this.commandContributions.addAll(this.pluginHost.getCommandContributionProviders())
-    this.capabilityContributions.addAll(this.pluginHost.getCapabilityContributionProviders())
-    this.editContributions.addAll(this.pluginHost.getEditContributionProviders())
-    this.createInitialDecorationContributions(this.pluginHost.getDecorationContributionProviders())
+    this.contributions = new EditorContributions(
+      this.document,
+      this.view,
+      container,
+      this.bufferBinding,
+      this.inputSelection,
+      this.commandRouter,
+      this.capabilities,
+      this.contributionLifetime,
+      this.telemetry,
+      this.projections.rowDecorations,
+      this.decorations,
+      () => this.viewContributions,
+      (element, owner) => this.createViewContributionContext(element, owner),
+    )
+    this.contributions.installDocumentProviders(this.pluginHost)
     this.keymap = new EditorHotkeys({
       target: this.el,
       hotkeys: options.hotkeys,
@@ -673,26 +606,30 @@ export class Editor {
       ...this.telemetry.pluginEvents(),
       onHighlighterProvidersChanged: () => this.syntax.reloadHighlighterAndSyntax(),
       onSyntaxProvidersChanged: () => this.syntax.reloadSyntaxSession(),
-      onViewContributionProviderAdded: (provider) => this.addViewContributionProvider(provider),
+      onViewContributionProviderAdded: (provider) =>
+        this.contributions.addViewContributionProvider(provider),
       onViewContributionProviderRemoved: (provider) =>
-        this.removeViewContributionProvider(provider),
-      onCommandContributionProviderAdded: (provider) => this.commandContributions.add(provider),
+        this.contributions.removeViewContributionProvider(provider),
+      onCommandContributionProviderAdded: (provider) =>
+        this.contributions.commandContributions.add(provider),
       onCommandContributionProviderRemoved: (provider) =>
-        this.commandContributions.remove(provider),
+        this.contributions.commandContributions.remove(provider),
       onContributedCommandsChanged: () => {
         if (this.disposed) return
         this.keymap.updateCommands(this.getCommandIds())
       },
       onCapabilityContributionProviderAdded: (provider) =>
-        this.capabilityContributions.add(provider),
+        this.contributions.capabilityContributions.add(provider),
       onCapabilityContributionProviderRemoved: (provider) =>
-        this.capabilityContributions.remove(provider),
-      onEditContributionProviderAdded: (provider) => this.editContributions.add(provider),
-      onEditContributionProviderRemoved: (provider) => this.editContributions.remove(provider),
+        this.contributions.capabilityContributions.remove(provider),
+      onEditContributionProviderAdded: (provider) =>
+        this.contributions.editContributions.add(provider),
+      onEditContributionProviderRemoved: (provider) =>
+        this.contributions.editContributions.remove(provider),
       onDecorationContributionProviderAdded: (provider) =>
-        this.addDecorationContributionProvider(provider),
+        this.contributions.addDecorationContributionProvider(provider),
       onDecorationContributionProviderRemoved: (provider) =>
-        this.removeDecorationContributionProvider(provider),
+        this.contributions.removeDecorationContributionProvider(provider),
       onGutterContributionsChanged: () => this.projections.syncGutterContributions(),
       onInjectedTextRowProvidersChanged: () =>
         this.projections.handleInjectedTextRowProvidersChanged(),
@@ -702,7 +639,7 @@ export class Editor {
     // After the host reports provider changes to this editor: an ambient plugin installed before
     // that would register its contributions into silence.
     this.ambientPlugins = new EditorAmbientPluginController(
-      this.languageFeatures,
+      this.capabilities.languageFeatures,
       this.pluginHost,
       (ambient, error) =>
         this.telemetry.pluginFailure('editor.plugin.install_failed', ambient.demand.id, error, 0),
@@ -711,7 +648,7 @@ export class Editor {
     // Authors bind initialized text; saved paint must see every installed layer's identity.
     this.initializeDefaultText()
     for (const provider of this.pluginHost.getViewContributionProviders())
-      this.addViewContributionProvider(provider)
+      this.contributions.addViewContributionProvider(provider)
     this.setSnapshot(options.snapshot ?? null, options.documentKey ?? null)
     this.setRangeDecorations(options.rangeDecorations ?? [])
     const mountDurationMs = nowMs() - mountStart
@@ -745,33 +682,11 @@ export class Editor {
   setContent(text: string): void {
     const session = editorBufferSession(this.session)
     if (!session) {
-      this.renderContent(text)
+      this.renderer.renderContent(text)
       return
     }
     const to = session.getSnapshot().length
     this.editBufferSession(session, 'setContent', [{ from: 0, to, text }], null)
-  }
-
-  private renderContent(text: string | TextSnapshot, tokens?: EditorTokenStore): void {
-    const savedFolds = editorBufferSession(this.session)?.view.getFoldState()
-    this.folds.resetFallback()
-    this.view.measureInitialViewport()
-    const textSnapshot = typeof text === 'string' ? createStringTextSnapshot(text) : text
-    this.document.setRenderedTextSnapshot(textSnapshot)
-    this.bufferBinding.recordDetachedTextChange(null)
-    // One render, or the view paints the new text under the outgoing document's tokens first.
-    this.view.runAtomicRender(() => {
-      this.view.setText(textSnapshot)
-      this.projections.retagDisplayProjectionSources()
-      this.projections.syncInjectedTextRows()
-      this.adoptTokens(tokens ?? EditorTokenStore.empty(), tokens !== undefined)
-    })
-    this.folds.dropManualFolds()
-    this.folds.clearSyntaxFolds()
-    this.folds.restoreViewFolds(savedFolds)
-    this.projections.applyRangeDecorations()
-    this.notifyViewContributions('content', null)
-    this.telemetry.contentSet()
   }
 
   setTokens(tokens: EditorTokenInput): void {
@@ -785,7 +700,7 @@ export class Editor {
   applyEdit(edit: TextEdit, tokens: EditorTokenInput, textSnapshot: TextSnapshot): void {
     const session = editorBufferSession(this.session)
     if (!session) {
-      this.renderEdit(edit, toEditorTokenStore(tokens), textSnapshot)
+      this.renderer.renderEdit(edit, toEditorTokenStore(tokens), textSnapshot)
       return
     }
     this.editBufferSession(session, 'applyEdit', [edit], toEditorTokenStore(tokens))
@@ -830,37 +745,8 @@ export class Editor {
       const change = session.applyEdits(edits)
       if (change.kind !== 'none')
         this.bufferBinding.applySessionChange(change, `editor.${operation}`, nowMs())
-      if (tokens) this.adoptTokens(tokens)
+      if (tokens) this.renderer.adoptTokens(tokens)
     })
-  }
-
-  private renderEdit(
-    edit: TextEdit,
-    tokens: EditorTokenStore,
-    nextTextSnapshot: TextSnapshot,
-    currentTokens = true,
-  ): void {
-    this.view.runAtomicRender(() => {
-      const batch = createTextEditBatch(this.textSnapshot, nextTextSnapshot, [edit])
-      this.document.setRenderedTextSnapshot(nextTextSnapshot)
-      this.bufferBinding.recordDetachedTextChange([edit])
-      this.projections.retagDisplayProjectionSources()
-      measureEditorPerformance('editor.view.applyEdit', () =>
-        this.view.applyEdit(edit, nextTextSnapshot, () => this.folds.updateFallback(batch)),
-      )
-      this.projections.syncInjectedTextRows()
-      measureEditorPerformance(
-        'editor.tokens.adoptProjected',
-        () => this.adoptTokens(tokens, currentTokens),
-        () => ({
-          tokenCount: tokens.length,
-        }),
-      )
-    })
-  }
-
-  private adoptTokens(tokens: EditorTokenStore, current = true): void {
-    this.syntax.setTokens(tokens, current)
   }
 
   setDocument(document: EditorDocument): void {
@@ -875,11 +761,7 @@ export class Editor {
         internal: { operation: 'setDocument', sessionKind: 'buffer' },
       })
     }
-    this.renderDocument(document)
-  }
-
-  private renderDocument(document: EditorDocument): void {
-    this.renderContent(
+    this.renderer.renderContent(
       document.text,
       document.tokens !== undefined ? toEditorTokenStore(document.tokens) : undefined,
     )
@@ -929,7 +811,7 @@ export class Editor {
 
   getKeymapContext(): EditorKeymapContext {
     return {
-      ...this.contributedKeymapContext(),
+      ...this.viewInputs.contributedKeymapContext(),
       writable: this.canEditDocument(),
       hasSelection: this.inputSelection
         .resolveViewSelections()
@@ -964,26 +846,6 @@ export class Editor {
       identifiers,
       values: { mode: this.options.keymapContext?.mode ?? 'full', ...(extension && { extension }) },
     }
-  }
-
-  private contributedKeymapContext(): Record<string, boolean> {
-    const context: Record<string, boolean> = {}
-    for (const [key, readers] of this.keymapContextKeys) context[key] = anyReaderHolds(readers)
-    return context
-  }
-
-  private readonly keymapContextKeys = new Map<string, Set<() => boolean>>()
-
-  private registerKeymapContextKey(key: string, read: () => boolean): EditorDisposable {
-    const readers = this.keymapContextKeys.get(key) ?? new Set()
-    readers.add(read)
-    this.keymapContextKeys.set(key, readers)
-    return this.contributionLifetime.claim(
-      disposableOnce(() => {
-        readers.delete(read)
-        if (readers.size === 0) this.keymapContextKeys.delete(key)
-      }),
-    )
   }
 
   isTabMovesFocusEnabled(): boolean {
@@ -1065,8 +927,8 @@ export class Editor {
           },
           transactionBefore,
         )
-        this.notifyChange(null)
-        this.refreshSyntax(documentVersion, null)
+        this.operations.notifyChange(null)
+        this.operations.refreshSyntax(documentVersion, null)
         this.telemetry.documentEvent('setTextCount')
       }),
     )
@@ -1108,18 +970,11 @@ export class Editor {
   }
 
   /**
-   * Runs `run` as a single mutating pass. Whatever it changes, the caret is
-   * revealed once, the DOM selection is written back once and listeners hear
-   * once, at the end — so a sequence of edits costs one visual update instead of
-   * one each. Calls made from inside a pass join it rather than opening another.
+   * Runs `run` as a single mutating pass. The caret is revealed and listeners are notified at
+   * the end. Nested calls join the current pass.
    */
   runInOperation<T>(run: () => T): T {
-    const scope = beginEditorPerformanceBatch()
-    try {
-      return this.withOperation(() => run())
-    } finally {
-      endEditorPerformanceInput(scope)
-    }
+    return this.operations.runInOperation(run)
   }
 
   /** Each logical edit, before view updates can coalesce it. The registration survives document swaps. */
@@ -1166,7 +1021,7 @@ export class Editor {
   }
 
   openDocument(document: EditorOpenDocumentOptions): void {
-    this.runDocumentReplacement(() => {
+    this.operations.runDocumentReplacement(() => {
       // Content loads can resolve after teardown (e.g. a StrictMode-unmounted
       // editor whose file fetch lands later). Opening then would start a syntax
       // session nothing ever disposes, leaking a parse tree in the worker.
@@ -1178,8 +1033,8 @@ export class Editor {
         persistentIdentity: true,
         scrollPosition: document.scrollPosition,
       })
-      this.notifyChange(null)
-      this.refreshSyntax(documentVersion, null)
+      this.operations.notifyChange(null)
+      this.operations.refreshSyntax(documentVersion, null)
       this.telemetry.documentEvent('openedCount')
     })
   }
@@ -1199,7 +1054,7 @@ export class Editor {
 
   clearDocument(): void {
     this.clear()
-    this.notifyChange(null)
+    this.operations.notifyChange(null)
   }
 
   /** Every selection as document offsets, primary first. */
@@ -1383,7 +1238,7 @@ export class Editor {
     if (!this.document.setEditability(editability)) return
 
     this.syncViewEditability()
-    this.notifyChange(null)
+    this.operations.notifyChange(null)
     this.log({
       action: 'editor.editability.changed',
       level: 'info',
@@ -1612,7 +1467,7 @@ export class Editor {
     const analysis = options.analysis ?? options.preparedDocument?.analysis
     if (analysis && analysis.buffer !== editorBufferSession(session)?.buffer)
       throw new TypeError('Document analysis must reference the attached buffer')
-    this.runDocumentReplacement(() => {
+    this.operations.runDocumentReplacement(() => {
       const savedScroll = this.presentation.prepareReplacement()
       if (!options.scrollPosition && savedScroll)
         options = { ...options, scrollPosition: savedScroll }
@@ -1663,13 +1518,16 @@ export class Editor {
       this.view.requestScrollTop(options.scrollPosition?.top ?? DOCUMENT_START_SCROLL_POSITION.top)
       if (prepared) {
         this.view.runAtomicRender(() => {
-          this.renderPreparedDocument(attachment.textSnapshot, prepared)
-          this.syntax.adoptPreparedReadyResults(prepared, this.visibleSyntaxPrefetchRange())
+          this.renderer.renderPreparedDocument(attachment.textSnapshot, prepared)
+          this.syntax.adoptPreparedReadyResults(
+            prepared,
+            this.viewportSyntax.visibleSyntaxPrefetchRange(),
+          )
         })
       } else {
         this.view.runAtomicRender(() => {
-          this.renderContent(attachment.textSnapshot)
-          this.syntax.adoptReadyAnalysis(this.visibleSyntaxPrefetchRange())
+          this.renderer.renderContent(attachment.textSnapshot)
+          this.syntax.adoptReadyAnalysis(this.viewportSyntax.visibleSyntaxPrefetchRange())
         })
       }
       // A host handing over its own session is replacing the document just as much as opening one is.
@@ -1681,8 +1539,8 @@ export class Editor {
       if (prepared) this.notifyViewContributions('content', null)
       this.notifyViewContributions('document', null)
       this.presentation.finishReplacement()
-      this.notifyChange(null)
-      this.refreshSyntax(attachment.documentVersion, null)
+      this.operations.notifyChange(null)
+      this.operations.refreshSyntax(attachment.documentVersion, null)
       this.telemetry.documentEvent('attachedCount')
     })
   }
@@ -1715,7 +1573,7 @@ export class Editor {
       this.inputSelection.clearSelectionHighlight()
       this.forgetOutgoingDocumentProjections()
       this.view.setEditable(false)
-      this.renderContent('')
+      this.renderer.renderContent('')
       this.applyDocumentScrollPosition()
       this.notifyViewContributions('clear', null)
       this.telemetry.documentEvent('clearedCount')
@@ -1739,10 +1597,7 @@ export class Editor {
     this.projections.registry.clear()
     this.inputSelection.dispose()
     this.viewContributions.dispose()
-    this.disposeDecorationContributions()
-    this.editContributions.dispose()
-    this.capabilityContributions.dispose()
-    this.commandContributions.dispose()
+    this.contributions.dispose()
     this.keymap.dispose()
     this.announcer.dispose()
     this.syntaxInstallation.dispose()
@@ -1801,7 +1656,7 @@ export class Editor {
     this.adoptDocumentTabSize(attachment.textSnapshot)
     // Asked for before the text lands, so the replacement renders the restored viewport directly.
     this.view.requestScrollTop(options.scrollPosition?.top ?? DOCUMENT_START_SCROLL_POSITION.top)
-    this.renderContent(
+    this.renderer.renderContent(
       attachment.textSnapshot,
       document.tokens !== undefined ? toEditorTokenStore(document.tokens) : undefined,
     )
@@ -1852,25 +1707,6 @@ export class Editor {
     if (!this.detectIndentation) return
 
     this.tabSize = tabSize
-  }
-
-  private renderPreparedDocument(
-    textSnapshot: TextSnapshot,
-    prepared: EditorPreparedDocumentPayload,
-  ): void {
-    const savedFolds = editorBufferSession(this.session)?.view.getFoldState()
-    this.view.measureInitialViewport()
-    this.document.setRenderedTextSnapshot(textSnapshot)
-    this.bufferBinding.recordDetachedTextChange(null)
-    const tokens = this.syntax.stagePreparedReadyTokens(prepared)
-    this.view.setText(textSnapshot, prepared.lineStarts, tokens)
-    this.projections.retagDisplayProjectionSources()
-    this.projections.syncInjectedTextRows()
-    this.folds.dropManualFolds()
-    this.folds.installPreparedFallbackFolds(prepared.fallbackFoldIndex)
-    this.folds.restoreViewFolds(savedFolds)
-    this.projections.applyRangeDecorations()
-    this.telemetry.contentSet()
   }
 
   private initializeDefaultText(): void {
@@ -1929,101 +1765,8 @@ export class Editor {
     return this.document.currentSessionDocumentId()
   }
 
-  private addViewContributionProvider(provider: EditorViewContributionProvider): void {
-    if (this.viewContributionsByProvider.has(provider)) return
-    const contribution = this.createViewContribution(provider)
-    if (!contribution) return
-
-    this.viewContributionsByProvider.set(provider, contribution)
-    this.viewContributions.add(contribution)
-  }
-
-  private removeViewContributionProvider(provider: EditorViewContributionProvider): void {
-    const contribution = this.viewContributionsByProvider.get(provider)
-    if (!contribution) return
-
-    this.viewContributionsByProvider.delete(provider)
-    this.viewContributions.remove(contribution)
-  }
-
-  private createViewContribution(
-    provider: EditorViewContributionProvider,
-  ): EditorViewContribution | null {
-    let owner: EditorViewContribution | null = null
-    const contribution = this.contributionLifetime.create('view', () =>
-      provider.createContribution(this.createViewContributionContext(this.container, () => owner)),
-    )
-    owner = contribution
-    return contribution
-  }
-
-  private createInitialDecorationContributions(
-    providers: readonly EditorDecorationContributionProvider[],
-  ): void {
-    for (const provider of providers) this.addDecorationContributionProvider(provider, false)
-  }
-
-  private addDecorationContributionProvider(
-    provider: EditorDecorationContributionProvider,
-    notify = true,
-  ): void {
-    const owner = Symbol('editor.decorationContribution')
-    const contribution = this.createDecorationContribution(provider, owner)
-    if (!contribution) return
-
-    this.decorationContributionsByProvider.set(provider, contribution)
-    this.rowDecorationContributionOwners.set(contribution, owner)
-    this.decorationContributions.push(contribution)
-    if (notify) contribution.handleEditorChange?.(null)
-  }
-
-  private createDecorationContribution(
-    provider: EditorDecorationContributionProvider,
-    owner: symbol,
-  ): EditorDecorationContribution | null {
-    const contribution = this.contributionLifetime.create('decoration', () =>
-      provider.createContribution(this.createDecorationContributionContext(owner)),
-    )
-    // Rows are claimed against an owner rather than handed back as something to dispose, so they
-    // are swept by that owner instead of unwinding with the rest of what the factory took.
-    if (!contribution) this.projections.rowDecorations.clearOwner(owner)
-
-    return contribution
-  }
-
-  private removeDecorationContributionProvider(
-    provider: EditorDecorationContributionProvider,
-  ): void {
-    const contribution = this.decorationContributionsByProvider.get(provider)
-    if (!contribution) return
-
-    this.decorationContributionsByProvider.delete(provider)
-    removeArrayItem(this.decorationContributions, contribution)
-    this.contributionLifetime.dispose(contribution, 'decoration')
-    this.clearContributionRowDecorationSources(contribution)
-  }
-
-  private disposeDecorationContributions(): void {
-    while (this.decorationContributions.length > 0) {
-      const contribution = this.decorationContributions.pop()
-      if (!contribution) continue
-
-      this.contributionLifetime.dispose(contribution, 'decoration')
-      this.clearContributionRowDecorationSources(contribution)
-    }
-    this.decorationContributionsByProvider.clear()
-  }
-
   private log(event: EditorLogInput): void {
     this.telemetry.log(event)
-  }
-
-  private clearContributionRowDecorationSources(contribution: EditorDecorationContribution): void {
-    const owner = this.rowDecorationContributionOwners.get(contribution)
-    if (!owner) return
-
-    this.rowDecorationContributionOwners.delete(contribution)
-    this.projections.rowDecorations.clearOwner(owner)
   }
 
   private createViewContributionContext(
@@ -2038,12 +1781,14 @@ export class Editor {
         this.inputSelection.applyFindEdits(edits, timingName, selection, options),
       registerCommand: (command, handler) =>
         this.contributionLifetime.withClaims(claims, () =>
-          this.registerCommandHandler(command, handler),
+          this.contributions.registerCommandHandler(command, handler),
         ),
       refreshInputs: () => this.viewContributions?.refreshInputs(),
       registerTextGate: (accepts) =>
-        this.contributionLifetime.withClaims(claims, () => this.registerTextGate(accepts)),
-      setCursorStyle: (style) => this.setCursorStyle(style),
+        this.contributionLifetime.withClaims(claims, () =>
+          this.viewInputs.registerTextGate(accepts),
+        ),
+      setCursorStyle: (style) => this.viewInputs.setCursorStyle(style),
       container,
       scrollElement: this.el,
       contentElement: this.view.contentElement,
@@ -2060,7 +1805,9 @@ export class Editor {
         this.contributionLifetime.withClaims(claims, () => this.onDidTransaction(listener)),
       reconcile: (base, batches, options) => this.reconcile(base, batches, options),
       onDidType: (listener) =>
-        this.contributionLifetime.withClaims(claims, () => this.addTypedTextListener(listener)),
+        this.contributionLifetime.withClaims(claims, () =>
+          this.viewInputs.addTypedTextListener(listener),
+        ),
       onDidTouchSelection: (listener) =>
         this.contributionLifetime.withClaims(claims, () =>
           this.inputSelection.onDidTouchSelection(listener),
@@ -2071,21 +1818,24 @@ export class Editor {
       runInputCommand: (command) => this.inputSelection.runInputCommand(command),
       registerPressParticipant: (participant) =>
         this.contributionLifetime.withClaims(claims, () =>
-          this.registerPressParticipant(participant),
+          this.viewInputs.registerPressParticipant(participant, this.inputSelection),
         ),
       registerNonCaretRows: (isNonCaret) =>
-        this.contributionLifetime.withClaims(claims, () => this.registerNonCaretRows(isNonCaret)),
+        this.contributionLifetime.withClaims(claims, () =>
+          this.viewInputs.registerNonCaretRows(isNonCaret),
+        ),
       registerKeymapNode: (options) =>
         this.contributionLifetime.withClaims(claims, () => this.registerKeymapNode(options)),
       registerKeymapContextKey: (key, read) =>
         this.contributionLifetime.withClaims(claims, () =>
-          this.registerKeymapContextKey(key, read),
+          this.viewInputs.registerKeymapContextKey(key, read),
         ),
       getFeature: (key) => this.getFeature(key),
-      getProviders: (token, languageId) => this.languageFeatures.ordered(token, languageId),
+      getProviders: (token, languageId) =>
+        this.capabilities.languageFeatures.ordered(token, languageId),
       registerProvider: (token, selector, provider) =>
         this.contributionLifetime.withClaims(claims, () =>
-          this.registerLanguageFeatureProvider(token, selector, provider),
+          this.capabilities.registerLanguageFeatureProvider(token, selector, provider),
         ),
       log: (event) => this.log(event),
       revealLine: (row) => this.view.scrollToRow(row),
@@ -2116,74 +1866,6 @@ export class Editor {
     }
   }
 
-  private createCommandContributionContext(): EditorCommandContributionContext {
-    const claims = this.contributionLifetime.currentClaims()
-    return {
-      registerCommand: (command, handler) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.registerCommandHandler(command, handler),
-        ),
-    }
-  }
-
-  private createCapabilityContributionContext(): EditorCapabilityContributionContext {
-    const claims = this.contributionLifetime.currentClaims()
-    return {
-      registerFeature: (key, feature) =>
-        this.contributionLifetime.withClaims(claims, () => this.registerFeature(key, feature)),
-      registerProvider: (token, selector, provider) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.registerLanguageFeatureProvider(token, selector, provider),
-        ),
-    }
-  }
-
-  private createEditContributionContext(): EditorEditContributionContext {
-    const claims = this.contributionLifetime.currentClaims()
-    return {
-      hasDocument: () => this.session !== null,
-      log: (event) => this.log(event),
-      materializeFullText: () =>
-        this.bufferBinding.contributionTextSnapshot().materializeFullText(),
-      getTextSnapshot: () => (this.session ? this.bufferBinding.contributionTextSnapshot() : null),
-      getCurrentDocumentSnapshot: () => this.bufferBinding.currentDocumentSnapshot(),
-      getDocumentSyncPoint: () => this.bufferBinding.currentDocumentEditChain().point,
-      changesSinceDocumentSyncPoint: (point, scope) =>
-        this.bufferBinding.currentDocumentEditChain().changesSince(point, scope),
-      getSelections: () => this.inputSelection.resolveViewSelections(),
-      registerFeature: (key, feature) =>
-        this.contributionLifetime.withClaims(claims, () => this.registerFeature(key, feature)),
-      registerProvider: (token, selector, provider) =>
-        this.contributionLifetime.withClaims(claims, () =>
-          this.registerLanguageFeatureProvider(token, selector, provider),
-        ),
-      focusEditor: () => this.focus(),
-      applyEdits: (edits, timingName, selection, options) =>
-        this.inputSelection.applyFindEdits(edits, timingName, selection, options),
-      startSnippetSession: (stops) => this.inputSelection.startSnippetSession(stops),
-    }
-  }
-
-  private createDecorationContributionContext(owner: symbol): EditorDecorationContributionContext {
-    return {
-      decorations: this.decorations,
-      hasDocument: () => this.session !== null,
-      log: (event) => this.log(event),
-      materializeFullText: () =>
-        this.bufferBinding.contributionTextSnapshot().materializeFullText(),
-      getTextSnapshot: () => (this.session ? this.bufferBinding.contributionTextSnapshot() : null),
-      getDocumentSyncPoint: () => this.bufferBinding.currentDocumentEditChain().point,
-      changesSinceDocumentSyncPoint: (point, scope) =>
-        this.bufferBinding.currentDocumentEditChain().changesSince(point, scope),
-      setRangeHighlight: (name, ranges, style) => this.view.setRangeHighlight(name, ranges, style),
-      clearRangeHighlight: (name) => this.view.clearRangeHighlight(name),
-      setRowDecorations: (sourceId, decorations) =>
-        this.projections.rowDecorations.setSource(sourceId, decorations, owner),
-      clearRowDecorations: (sourceId) =>
-        this.projections.rowDecorations.clearSource(sourceId, owner),
-    }
-  }
-
   private canEditDocument(): boolean {
     if (this.view.isProvisional) return false
     if (!this.document.canEditDocument()) return false
@@ -2196,19 +1878,6 @@ export class Editor {
     const editable = this.canEditDocument()
     this.view.setEditable(editable)
     this.inputSelection.syncNativeInputHandlers(editable)
-  }
-
-  private readonly typedTextListeners = new Set<(text: string) => void>()
-
-  private addTypedTextListener(listener: (text: string) => void): EditorDisposable {
-    this.typedTextListeners.add(listener)
-    return this.contributionLifetime.claim(
-      disposableOnce(() => this.typedTextListeners.delete(listener)),
-    )
-  }
-
-  private notifyTyped(text: string): void {
-    for (const listener of [...this.typedTextListeners]) listener(text)
   }
 
   private readonly scrollListeners = new Set<(position: Required<EditorScrollPosition>) => void>()
@@ -2277,103 +1946,12 @@ export class Editor {
     }
   }
 
-  private readonly nonCaretRowFilters = new Set<(bufferRow: number) => boolean>()
-
-  private registerNonCaretRows(isNonCaret: (bufferRow: number) => boolean): EditorDisposable {
-    this.nonCaretRowFilters.add(isNonCaret)
-    return this.contributionLifetime.claim(
-      disposableOnce(() => this.nonCaretRowFilters.delete(isNonCaret)),
-    )
-  }
-
-  private isNonCaretOffset(offset: number): boolean {
-    if (this.nonCaretRowFilters.size === 0) return false
-    const snapshot = this.session?.getSnapshot()
-    if (!snapshot) return false
-
-    const row = offsetToPoint(snapshot, offset).row
-    for (const isNonCaret of [...this.nonCaretRowFilters]) {
-      if (this.rowRefusedBy(isNonCaret, row)) return true
-    }
-    return false
-  }
-
-  private rowRefusedBy(isNonCaret: (bufferRow: number) => boolean, row: number): boolean {
-    try {
-      return isNonCaret(row)
-    } catch (error) {
-      this.telemetry.contributionFailure('view', 'non-caret-row', error)
-      return false
-    }
-  }
-
-  private readonly pressParticipants = new Set<EditorPressParticipant>()
-  private readonly textGates = new Set<() => boolean>()
-
-  private registerTextGate(accepts: () => boolean): EditorDisposable {
-    this.textGates.add(accepts)
-    return this.contributionLifetime.claim(disposableOnce(() => this.textGates.delete(accepts)))
-  }
-
-  private setCursorStyle(style: EditorCursorStyle): void {
-    if (style === 'line') {
-      this.el.removeAttribute('data-editor-cursor-style')
-      return
-    }
-    this.el.setAttribute('data-editor-cursor-style', style)
-  }
-
-  private registerPressParticipant(participant: EditorPressParticipant): EditorDisposable {
-    this.pressParticipants.add(participant)
-    this.inputSelection.setHasPressParticipants(this.pressParticipants.size > 0)
-    return this.contributionLifetime.claim(
-      disposableOnce(() => {
-        this.pressParticipants.delete(participant)
-        this.inputSelection.setHasPressParticipants(this.pressParticipants.size > 0)
-      }),
-    )
-  }
-
-  private claimPress(event: MouseEvent | TouchEvent): boolean {
-    for (const participant of [...this.pressParticipants]) {
-      if (this.pressClaimedBy(participant, event)) return true
-    }
-    // Descendant controls own touch presses before compatibility mousedown handlers can cancel them.
-    if (!('touches' in event) || !(event.target instanceof Element)) return false
-    if (!this.el.contains(event.target)) return false
-    for (
-      let target: Element | null = event.target;
-      target && target !== this.el;
-      target = target.parentElement
-    ) {
-      if (
-        target.matches(
-          'button, input, select, textarea, a[href], [role="button"], [contenteditable="true"]',
-        )
-      )
-        return true
-    }
-    return false
-  }
-
-  private pressClaimedBy(
-    participant: EditorPressParticipant,
-    event: MouseEvent | TouchEvent,
-  ): boolean {
-    try {
-      return participant(event)
-    } catch (error) {
-      this.telemetry.contributionFailure('view', 'press', error)
-      return false
-    }
-  }
-
   private notifyViewContributions(
     kind: EditorViewContributionUpdateKind,
     change?: EditorContributionChange | null,
     also: readonly EditorViewContributionUpdateKind[] = [],
   ): void {
-    this.publishSyntaxDisplayDemand()
+    this.viewportSyntax.publishSyntaxDisplayDemand()
     if (!this.viewContributions || this.presentation?.committing) return
     if (this.view.isProvisional) {
       if (this.presentation.invalidateIncompatibleSnapshot()) return
@@ -2392,79 +1970,9 @@ export class Editor {
     this.viewContributions.requestUpdate(contribution)
   }
 
-  private notifyEditorFeatureContributions(change: DocumentSessionChange | null): void {
-    for (const contribution of Array.from(this.decorationContributions))
-      this.notifyDecorationContributionChange(contribution, change)
-  }
-
-  private notifyDecorationContributionChange(
-    contribution: EditorDecorationContribution,
-    change: DocumentSessionChange | null,
-  ): void {
-    try {
-      contribution.handleEditorChange?.(change)
-    } catch (error) {
-      this.telemetry.contributionFailure('decoration', 'update', error)
-      this.removeFailedDecorationContribution(contribution)
-    }
-  }
-
-  private removeFailedDecorationContribution(contribution: EditorDecorationContribution): void {
-    removeArrayItem(this.decorationContributions, contribution)
-    deleteMapValue(this.decorationContributionsByProvider, contribution)
-    this.contributionLifetime.dispose(contribution, 'decoration')
-    this.clearContributionRowDecorationSources(contribution)
-  }
-
-  private registerCommandHandler(
-    command: EditorAnyCommandId,
-    handler: EditorCommandHandler,
-  ): EditorDisposable {
-    return this.contributionLifetime.claim(
-      this.commandRouter.registerCommandHandler(command, handler),
-    )
-  }
-
-  private registerFeature<T>(token: EditorCapabilityToken<T>, feature: T): EditorDisposable {
-    if (this.editorFeatureTokensById.has(token.id)) {
-      throw new Error(`Editor feature already registered: ${token.id}`)
-    }
-
-    this.editorFeatures.set(token, feature)
-    this.editorFeatureTokensById.set(token.id, token)
-
-    return this.contributionLifetime.claim(
-      disposableOnce(() => this.unregisterFeature(token, feature)),
-    )
-  }
-
-  private registerLanguageFeatureProvider<T>(
-    token: EditorLanguageFeatureToken<T>,
-    selector: EditorLanguageFeatureSelector,
-    provider: T,
-  ): EditorDisposable {
-    return this.contributionLifetime.claim(
-      this.languageFeatures.register(token, selector, provider),
-    )
-  }
-
-  private unregisterFeature<T>(token: EditorCapabilityToken<T>, feature: T): void {
-    if (this.editorFeatures.get(token) !== feature) return
-
-    this.editorFeatures.delete(token)
-    this.editorFeatureTokensById.delete(token.id)
-  }
-
-  /** A capability a plugin registered on this editor, such as spellcheck; null while none has. */
+  /** A capability a plugin registered on this editor, such as spellcheck. */
   getFeature<T>(token: EditorCapabilityToken<T>): T | null {
-    if (this.editorFeatures.has(token)) {
-      return (this.editorFeatures.get(token) as T | undefined) ?? null
-    }
-
-    const registeredToken = this.editorFeatureTokensById.get(token.id)
-    if (!registeredToken) return null
-
-    return (this.editorFeatures.get(registeredToken) as T | undefined) ?? null
+    return this.capabilities.getFeature(token)
   }
 
   private findFeature(): EditorFindFeature | null {
@@ -2517,515 +2025,10 @@ export class Editor {
   private readonly readViewport = (): EditorViewportSnapshot => this.view.getViewport()
 
   private readonly handleViewportScroll = (): void => {
-    this.publishSyntaxDisplayDemand()
+    this.viewportSyntax?.publishSyntaxDisplayDemand()
     if (this.presentation?.committing || this.view.isProvisional) return
     this.reportScroll()
     this.viewContributions?.notifyViewport(this.readViewport)
-  }
-
-  private readonly handleViewportChange = (): void => {
-    this.publishSyntaxDisplayDemand()
-    this.updateSyntaxScrollTracking()
-    const visibleRange = this.visibleSyntaxRange()
-    this.syntax.refreshVisibleRange(this.documentVersion, {
-      delayMs: 0,
-      range: visibleRange,
-    })
-    this.syntax.prefetchVisibleRange(this.documentVersion, this.visibleSyntaxPrefetchRange(), {
-      delayMs: VISIBLE_SYNTAX_SCROLL_DELAY_MS,
-    })
-    this.syntax.warmSyntaxAroundRange(this.documentVersion, visibleRange, {
-      delayMs: BACKGROUND_SYNTAX_WARM_DELAY_MS,
-    })
-    this.notifyViewContributions('viewport', null)
-    this.log({
-      action: 'editor.viewport.changed',
-      level: 'debug',
-      syntax: {
-        visibleRange,
-      },
-      viewport: this.viewportLogContext(),
-    })
-  }
-
-  private visibleSyntaxRange(): EditorSyntaxRange | null {
-    return this.syntaxRangeAroundMountedRows(
-      VISIBLE_SYNTAX_OVERSCAN_CHARS,
-      VISIBLE_SYNTAX_OVERSCAN_CHARS,
-    )
-  }
-
-  private publishSyntaxDisplayDemand(): void {
-    if (!this.syntaxInstallation) return
-    const session = editorBufferSession(this.session)
-    if (
-      !session ||
-      this.presentation.preparing ||
-      this.presentation?.committing ||
-      this.view.isProvisional ||
-      this.view.isRenderingAtomically ||
-      this.textSnapshot !== session.buffer.getTextSnapshot()
-    ) {
-      this.syntax.setDisplayDemand({ kind: 'unknown' })
-      return
-    }
-    const range = this.syntaxRangeAroundMountedRows(0, 0)
-    if (!range) {
-      this.syntax.setDisplayDemand({ kind: 'unknown' })
-      return
-    }
-    this.syntax.setDisplayDemand({
-      kind: 'frame',
-      snapshot: session.buffer.getTextSnapshot(),
-      ranges: [range],
-    })
-  }
-
-  private visibleSyntaxPrefetchRange(): EditorSyntaxRange | null {
-    const viewState = this.view.getState()
-    const rows = viewState.mountedRows
-    const first = rows[0]
-    const last = rows.at(-1)
-    if (!first || !last) return null
-
-    const lead = this.visibleSyntaxLeadChars(first, last)
-    const before = this.syntaxScrollDirection <= 0 ? lead : VISIBLE_SYNTAX_TRAILING_CHARS
-    const after = this.syntaxScrollDirection >= 0 ? lead : VISIBLE_SYNTAX_TRAILING_CHARS
-
-    return this.syntaxRangeAroundMountedRows(before, after)
-  }
-
-  private syntaxRangeAroundMountedRows(before: number, after: number): EditorSyntaxRange | null {
-    if (this.view.isProvisional) {
-      const range = this.view.preparedVisibleRange()
-      return {
-        startIndex: Math.max(0, range.startIndex - before),
-        endIndex: Math.min(this.textSnapshot.length, range.endIndex + after),
-      }
-    }
-    const rows = this.view.getState().mountedRows
-    const first = rows[0]
-    const last = rows.at(-1)
-    if (!first || !last) return null
-
-    return {
-      startIndex: Math.max(0, first.startOffset - before),
-      endIndex: Math.min(this.textSnapshot.length, last.endOffset + after),
-    }
-  }
-
-  private updateSyntaxScrollTracking(): void {
-    const scrollTop = this.view.getState().scrollTop
-    const previousScrollTop = this.lastSyntaxScrollTop
-    this.lastSyntaxScrollTop = scrollTop
-    if (previousScrollTop === null) {
-      this.syntaxScrollDeltaPx = 0
-      this.syntaxScrollDirection = 0
-      return
-    }
-
-    const delta = scrollTop - previousScrollTop
-    this.syntaxScrollDeltaPx = Math.abs(delta)
-    this.syntaxScrollDirection = syntaxScrollDirection(delta)
-  }
-
-  private visibleSyntaxLeadChars(
-    first: { readonly startOffset: number; readonly top: number },
-    last: {
-      readonly endOffset: number
-      readonly top: number
-      readonly height: number
-    },
-  ): number {
-    const textSpan = Math.max(1, last.endOffset - first.startOffset)
-    const pixelSpan = Math.max(1, last.top + last.height - first.top)
-    const velocityLead = Math.ceil(this.syntaxScrollDeltaPx * (textSpan / pixelSpan) * 2)
-    return clamp(
-      Math.max(VISIBLE_SYNTAX_LEAD_CHARS, velocityLead),
-      VISIBLE_SYNTAX_LEAD_CHARS,
-      Math.min(VISIBLE_SYNTAX_MAX_LEAD_CHARS, this.textSnapshot.length),
-    )
-  }
-
-  private applyPublishedSessionChange(
-    change: DocumentSessionChange,
-    totalName: string,
-    totalStart: number,
-    options: SessionChangeOptions,
-  ): void {
-    const scope = this.beginPerformanceView()
-    try {
-      this.updateSessionView(change, totalName, totalStart, options)
-    } finally {
-      endEditorPerformanceScope(scope)
-    }
-  }
-
-  private updateSessionView(
-    change: DocumentSessionChange,
-    totalName: string,
-    totalStart: number,
-    options: SessionChangeOptions,
-  ): void {
-    if (change.edits.length > 0 && editorPerformanceDiagnosticsEnabled()) {
-      recordEditorPerformanceDiagnostic('editor.document.committed', () => ({
-        kind: change.kind,
-        editCount: change.edits.length,
-        timingName: totalName,
-      }))
-    }
-    this.withOperation((operation) => {
-      this.syntax.acceptChange(change)
-      const renderStart = nowMs()
-      measureEditorPerformance('editor.renderSessionChange', () => this.renderSessionChange(change))
-      invalidateRowRectMeasurements()
-      operation.record(
-        appendTiming(change, 'editor.render', renderStart),
-        totalName,
-        totalStart,
-        options,
-      )
-    })
-  }
-
-  private withOperation<T>(run: (operation: EditorOperation) => T): T {
-    const open = this.operation
-    if (open) return run(open)
-
-    const operation = new EditorOperation()
-    this.operation = operation
-    this.navigationHistory.beginOperation()
-    beginRowRectMeasurements()
-    const performancePass = beginEditorPerformancePass()
-    try {
-      return run(operation)
-    } finally {
-      // Cleared before the flush so a listener that edits from inside it opens
-      // a pass of its own rather than appending to one nobody will drain again,
-      // and in a finally so a pass that throws part-way still closes instead of
-      // leaving the editor wedged inside it.
-      this.operation = null
-      markEditorPerformanceFlush(performancePass)
-      try {
-        this.flushOperation(operation)
-      } finally {
-        endRowRectMeasurements()
-        endEditorPerformancePass(performancePass)
-      }
-    }
-  }
-
-  private runDocumentReplacement<T>(run: () => T): T {
-    return this.transactions.hold(() => {
-      if (this.operationFlush.active) return this.runInOperation(run)
-      return run()
-    })
-  }
-
-  private flushOperation(operation: EditorOperation): void {
-    const scope = this.beginPerformanceView()
-    try {
-      this.operationFlush.run(() => this.flushViewOperation(operation))
-    } finally {
-      endEditorPerformanceScope(scope)
-    }
-  }
-
-  private beginPerformanceView(): ReturnType<typeof beginEditorPerformanceView> {
-    if (!editorPerformanceDiagnosticsEnabled()) return null
-
-    return beginEditorPerformanceView(
-      this.highlightPrefix,
-      this.documentId,
-      this.documentVersion,
-      editorBufferSession(this.session)?.buffer.getRevision() ?? this.textVersion,
-    )
-  }
-
-  private flushViewOperation(operation: EditorOperation): void {
-    const flush = operation.flush()
-    if (!flush) return
-    const { contributionKind } = flush
-    const { onChange: onSessionChange } = this.sessionOptions
-    if (!contributionKind) {
-      const { change } = flush.latest
-      this.operationFlush.publish(this.snapshots.captureState(change), change, (state) => {
-        onSessionChange?.(change)
-        this.options.onChange?.(state, change)
-      })
-      return
-    }
-    const documentVersion = this.documentVersion
-
-    // Ahead of the fan-out below, because a listener that moves the caret from
-    // inside it opens a pass of its own and that pass belongs after this one.
-    this.navigationHistory.recordCursorHistory(flush)
-
-    // Every range this pass moved is moved before anything outside the editor is
-    // told about it: a listener that edits from inside the fan-out opens a pass
-    // of its own that projects the moment it closes, and edits still waiting here
-    // would then be applied over a range that later edit has already carried.
-    for (const pending of flush.changes) this.decorations.applyEdits(pending.change.edits)
-
-    let timedChange = flush.latest.change
-    const suggestionMoved = this.inputSelection.syncInlineSuggestion(timedChange.snapshot)
-    if (suggestionMoved || this.inline.editRederivesInlineMap(flush.changes))
-      this.inline.refreshInlineMap()
-    if (flush.revealOffset !== null) {
-      const revealStart = nowMs()
-      if (flush.revealAffinity) {
-        this.view.revealCaret(flush.revealOffset, flush.revealAffinity, flush.revealBlock)
-      } else {
-        this.view.revealOffset(flush.revealOffset, flush.revealBlock)
-      }
-      invalidateRowRectMeasurements()
-      timedChange = appendTiming(timedChange, 'editor.reveal', revealStart)
-    }
-
-    this.navigationHistory.recordJumpHistory()
-
-    if (flush.syncDomSelection) {
-      const selectionStart = nowMs()
-      // Its `selection` rides on this pass's notification below, so one operation is one pass.
-      this.inputSelection.syncDomSelection({ notify: false })
-      timedChange = appendTiming(timedChange, 'editor.syncDomSelection', selectionStart)
-    }
-    const finalChange = appendTiming(timedChange, flush.latest.totalName, flush.latest.totalStart)
-    // Queue syntax before listeners can commit the next document generation.
-    for (const pending of flush.changes) {
-      if (!this.isCurrentSecondaryDocument(documentVersion)) return
-      const recorded = pending === flush.latest ? finalChange : pending.change
-      if (recorded.kind === 'save-checkpoint') continue
-      this.log(editorSessionChangeLog(recorded, pending.totalName))
-      if (isTextSessionChange(recorded)) this.sessionChangeVersion += 1
-      this.scheduleSecondarySessionChangeWork(
-        recorded,
-        pending.totalName,
-        this.sessionChangeVersion,
-        documentVersion,
-      )
-    }
-    const passChange = coalescedPassChange(flush, finalChange)
-    this.publishSyntaxDisplayDemand()
-    this.operationFlush.publish(
-      this.snapshots.captureState(passChange),
-      passChange,
-      (state, change) => {
-        if (!change) return
-        onSessionChange?.(change)
-        const contributionChange = flush.typing ? { ...change, typing: true as const } : change
-        measureEditorPerformance('editor.notifyViewContributions', () => {
-          if (!this.isCurrentSecondaryDocument(documentVersion)) return
-          this.notifyViewContributions(
-            contributionKind,
-            contributionChange,
-            flush.syncDomSelection ? ['selection'] : [],
-          )
-        })
-        measureEditorPerformance('editor.notifyChangeWithTiming', () =>
-          this.notifyChangeWithTiming(change, state),
-        )
-      },
-    )
-    recordEditorOperationUpdate(flush, passChange)
-  }
-
-  private renderSessionChange(change: DocumentSessionChange): void {
-    const edit = change.edits[0]
-    if (change.kind === 'selection' || change.kind === 'synchronize' || change.kind === 'none') {
-      return
-    }
-
-    const renderedSnapshot = getPieceTreeSnapshot(this.textSnapshot)
-    if (renderedSnapshot === change.snapshot) return
-    const transaction = change.transaction
-    const expectedSnapshot =
-      change.kind === 'undo' ? transaction?.snapshotAfter : transaction?.snapshotBefore
-    if (renderedSnapshot && expectedSnapshot && renderedSnapshot !== expectedSnapshot) {
-      recordEditorPerformanceDiagnostic('editor.document.projectionReset', {
-        kind: change.kind,
-        renderedLength: renderedSnapshot.length,
-        expectedLength: expectedSnapshot.length,
-        targetLength: change.snapshot.length,
-      })
-      this.renderContent(change.textSnapshot)
-      return
-    }
-
-    if (edit && change.edits.length === 1) {
-      const previousTextSnapshot = this.textSnapshot
-      const foldProjection = this.folds.projectSyntaxEdit(edit, previousTextSnapshot)
-      const projectedTokens = measureEditorPerformance(
-        'editor.projectTokens',
-        () => projectTokensThroughEdit(this.tokens, edit, previousTextSnapshot),
-        () => ({ tokenCount: this.tokens.length }),
-      )
-      const rowDecorationsProjected = this.projections.rowDecorations.projectLineEdit(
-        edit,
-        previousTextSnapshot,
-        this.view.getLineStartsView(),
-      )
-      this.folds.adoptEditProjection(edit, previousTextSnapshot, foldProjection)
-      this.renderEdit(edit, projectedTokens, documentSessionChangeTextSnapshot(change), false)
-      this.folds.scheduleFallbackFoldProjection()
-      if (rowDecorationsProjected)
-        this.view.setRowDecorations(this.projections.rowDecorations.compose())
-      return
-    }
-
-    if (edit) {
-      this.renderSessionBatch(
-        createTextEditBatch(this.textSnapshot, change.textSnapshot, change.edits),
-      )
-      return
-    }
-
-    this.renderContent(change.textSnapshot)
-  }
-
-  private renderSessionBatch(batch: TextEditBatch): void {
-    const folds = this.folds.projectBatch(batch)
-    const tokens = measureEditorPerformance('editor.projectTokens', () =>
-      projectTokensThroughEdits(this.tokens, batch),
-    )
-    this.view.runAtomicRender(() => {
-      this.document.setRenderedTextSnapshot(batch.after)
-      this.bufferBinding.recordDetachedTextChange(batch.edits)
-      this.projections.retagDisplayProjectionSources()
-      measureEditorPerformance('editor.view.applyEditBatch', () => this.view.applyEditBatch(batch))
-      this.projections.syncInjectedTextRows()
-      this.folds.adoptBatch(batch, folds)
-      if (this.projections.rowDecorations.projectBatch(batch)) {
-        this.view.setRowDecorations(this.projections.rowDecorations.compose())
-      }
-      this.adoptTokens(tokens, false)
-    })
-  }
-
-  private viewportLogContext(): Record<string, unknown> {
-    const viewState = this.view.getState()
-    return {
-      clientHeight: viewState.viewportHeight,
-      clientWidth: viewState.viewportWidth,
-      contentWidth: viewState.contentWidth,
-      lineCount: viewState.lineCount,
-      mountedRowCount: viewState.mountedRows.length,
-      scrollHeight: viewState.scrollHeight,
-      scrollLeft: viewState.scrollLeft,
-      scrollTop: viewState.scrollTop,
-      scrollWidth: viewState.scrollWidth,
-      totalHeight: viewState.totalHeight,
-      visibleRange: viewState.visibleRange,
-    }
-  }
-
-  private notifyChange(change: DocumentSessionChange | null): void {
-    this.publishSyntaxDisplayDemand()
-    this.notifyEditorFeatureContributions(change)
-    this.operationFlush.publish(this.snapshots.captureState(change), change, this.options.onChange)
-  }
-
-  private notifySyntaxChange(change: DocumentSessionChange | null): void {
-    this.publishSyntaxDisplayDemand()
-    // Preserve the rapid-input feature/decoration debounce while syntax publishes at 0 ms.
-    if (!this.secondaryWork.has('editor.featureContributions')) {
-      this.notifyEditorFeatureContributions(change)
-    }
-    this.operationFlush.publish(this.snapshots.captureState(change), change, this.options.onChange)
-  }
-
-  private notifyChangeWithTiming(change: DocumentSessionChange, state?: EditorState): void {
-    this.publishSyntaxDisplayDemand()
-    const notifyStart = nowMs()
-    const timedChange = appendTiming(change, 'editor.notify', notifyStart)
-    if (state) return this.options.onChange?.(state, timedChange)
-    this.operationFlush.publish(
-      this.snapshots.captureState(timedChange),
-      timedChange,
-      this.options.onChange,
-    )
-  }
-
-  private refreshSyntax(
-    documentVersion: number,
-    change: DocumentSessionChange | null,
-    options: { readonly delayMs?: number } = {},
-  ): void {
-    // A new document: edit-triggered replacements are derived from its text at once, and the old
-    // document's syntax-derived ones go.
-    if (!change) {
-      this.inline.refreshInlineMap('drop')
-      this.secondaryWork.cancel('editor.featureContributions')
-    }
-    this.syntax.refresh(documentVersion, change, options)
-  }
-
-  private scheduleSecondarySessionChangeWork(
-    change: DocumentSessionChange,
-    timingName: string,
-    sessionChangeVersion: number,
-    documentVersion: number,
-  ): void {
-    if (!this.shouldDeferSecondarySessionWork(change, timingName)) {
-      this.runSecondarySessionChangeWork(documentVersion, change)
-      return
-    }
-
-    // Syntax refreshes immediately via deferred single-flight coalescing in EditorSyntaxController,
-    // while synchronous text-derived feature/decoration contributions stay debounced.
-    measureEditorPerformance('editor.refreshSyntax', () =>
-      this.refreshSyntax(documentVersion, change),
-    )
-    this.scheduleDeferredFeatureContributions(change, sessionChangeVersion, documentVersion)
-  }
-
-  private scheduleDeferredFeatureContributions(
-    change: DocumentSessionChange,
-    sessionChangeVersion: number,
-    documentVersion: number,
-  ): void {
-    this.secondaryWork.schedule({
-      key: 'editor.featureContributions',
-      delayMs: RAPID_INPUT_SECONDARY_WORK_DELAY_MS,
-      maxDelayMs: RAPID_INPUT_SECONDARY_WORK_MAX_DELAY_MS,
-      version: sessionChangeVersion,
-      isCurrent: (version) =>
-        version === this.sessionChangeVersion && this.isCurrentSecondaryDocument(documentVersion),
-      run: traceEditorPerformanceTask('editor.secondary.features', () =>
-        measureEditorPerformance('editor.notifyEditorFeatureContributions', () =>
-          this.notifyEditorFeatureContributions(change),
-        ),
-      ),
-    })
-  }
-
-  private isCurrentSecondaryDocument(documentVersion: number): boolean {
-    return this.session !== null && documentVersion === this.documentVersion
-  }
-
-  private runSecondarySessionChangeWork(
-    documentVersion: number,
-    change: DocumentSessionChange,
-  ): void {
-    measureEditorPerformance('editor.refreshSyntax', () =>
-      this.refreshSyntax(documentVersion, change),
-    )
-    if (change.edits.length > 0) {
-      this.secondaryWork.cancel('editor.featureContributions')
-    }
-    measureEditorPerformance('editor.notifyEditorFeatureContributions', () =>
-      this.notifyEditorFeatureContributions(change),
-    )
-  }
-
-  private shouldDeferSecondarySessionWork(
-    change: DocumentSessionChange,
-    timingName: string,
-  ): boolean {
-    if (change.kind === 'selection' || change.kind === 'synchronize' || change.kind === 'none') {
-      return false
-    }
-    return RAPID_INPUT_TIMING_NAMES.has(timingName)
   }
 
   /**
@@ -3075,28 +2078,6 @@ export class Editor {
 
   private resolvedTheme(): EditorTheme | null {
     return mergeEditorThemes(this.syntax.providerTheme, this.syntax.theme, this.configuredTheme)
-  }
-}
-
-function syntaxScrollDirection(delta: number): SyntaxScrollDirection {
-  if (delta > 0) return 1
-  if (delta < 0) return -1
-  return 0
-}
-
-function anyReaderHolds(readers: ReadonlySet<() => boolean>): boolean {
-  for (const read of readers) {
-    if (read()) return true
-  }
-  return false
-}
-
-function deleteMapValue<Key, Value>(map: Map<Key, Value>, value: Value): void {
-  for (const [key, entry] of map) {
-    if (entry !== value) continue
-
-    map.delete(key)
-    return
   }
 }
 

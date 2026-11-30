@@ -136,7 +136,7 @@ test('older batch syntax and highlighting cannot repaint a newer document versio
   structural[1]!.resolve({ ...createEmptySyntaxResult(), folds })
   highlights[1]!.resolve({ tokens })
   await vi.advanceTimersByTimeAsync(0)
-  expect(editor['tokens'].toTokens()).toEqual(tokens.toTokens())
+  expect(editor['syntax'].tokens.toTokens()).toEqual(tokens.toTokens())
   expect(editor['folds']['syntaxFoldProjection']()).toEqual(folds)
 
   structural[0]!.resolve(createEmptySyntaxResult())
@@ -148,7 +148,7 @@ test('older batch syntax and highlighting cannot repaint a newer document versio
   await vi.advanceTimersByTimeAsync(0)
 
   expect(editor.materializeFullText()).toBe('BAhead\nbody\ntailAB')
-  expect(editor['tokens'].toTokens()).toEqual(tokens.toTokens())
+  expect(editor['syntax'].tokens.toTokens()).toEqual(tokens.toTokens())
   expect(editor['folds']['syntaxFoldProjection']()).toEqual(folds)
   expect(editor['view'].getState().mountedRows[0]?.text).toBe('BAhead')
 })
