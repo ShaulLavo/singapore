@@ -12,7 +12,7 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
     await preview?.stop()
   })
 
-  test('switches all four workbench modes, VS Code themes, benchmarks, and kits without errors', async () => {
+  test('switches all four workbench modes via keyboard and clicks, VS Code themes, benchmarks, and kits without errors', async () => {
     const context = await preview.browser.newContext({
       viewport: { width: 1440, height: 900 },
       colorScheme: 'light',
@@ -37,7 +37,15 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
         )
         .toBe('rgb(40, 40, 40)')
 
-      await page.click('[data-wb-mode="markdown"]')
+      // Keyboard navigation across workbench tabs (WAI-ARIA tablist).
+      await page.locator('#wb-tab-code').focus()
+      await page.keyboard.press('ArrowRight')
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('wb-tab-markdown')
+      expect(await page.locator('#wb-tab-markdown').getAttribute('aria-selected')).toBe('true')
+      expect(await page.locator('#wb-panel').getAttribute('aria-labelledby')).toBe(
+        'wb-tab-markdown',
+      )
+
       await page.locator('[data-workbench] .editor-virtualized-row').first().waitFor()
       expect(
         await page
@@ -49,7 +57,9 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
         'true',
       )
 
-      await page.click('[data-wb-mode="composer"]')
+      await page.locator('#wb-tab-markdown').focus()
+      await page.keyboard.press('ArrowRight')
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('wb-tab-composer')
       await page.locator('[data-workbench] .sg-landing-chip').first().waitFor()
       expect(
         await page.locator('[data-workbench] .sg-landing-chip').count(),
@@ -68,7 +78,9 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
         'true',
       )
 
-      await page.click('[data-wb-mode="code"]')
+      await page.locator('#wb-tab-diff').focus()
+      await page.keyboard.press('Home')
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('wb-tab-code')
       await page.locator('[data-workbench] .editor-virtualized-row').first().waitFor()
       expect(await page.locator('[data-workbench]').innerText()).toContain(
         'createPieceTableSnapshot',
@@ -80,7 +92,15 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
           .locator('[data-bench-group="first-frame"] [data-bench-val="singapore"]')
           .innerText(),
       ).toBe('29.6 ms')
+      expect(
+        await page
+          .locator('[data-bench-group="highlighted-open"] [data-bench-val="singapore"]')
+          .innerText(),
+      ).toBe('147.9 ms')
 
+      await page.locator('#kit-tab-code').focus()
+      await page.keyboard.press('ArrowRight')
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('kit-tab-markdown')
       await page.click('[data-kit-tab="react"]')
       expect(await page.locator('[data-kit-code]').innerText()).toContain(
         '@singapore-editor/singapore/react',
@@ -91,6 +111,27 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
       await context.close()
     }
   }, 60000)
+
+  test('touch composer inserts a newline on Enter and submits via Send at 390 px', async () => {
+    const context = await preview.browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    })
+    const page = await context.newPage()
+    try {
+      await page.goto(`${preview.base}/`, { waitUntil: 'networkidle' })
+      await page.locator('#wb-tab-composer').tap()
+      await page.locator('[data-workbench] .sg-landing-chip').first().waitFor()
+      await page.locator('[data-workbench] textarea').focus()
+      await page.keyboard.press('Enter')
+      expect(await page.locator('.wb-log-item').count()).toBe(0)
+      await page.locator('[data-composer-send]').tap()
+      await expect.poll(() => page.locator('.wb-log-item').count()).toBe(1)
+    } finally {
+      await context.close()
+    }
+  }, 45000)
 
   test.each([320, 390, 1440])('keeps zero horizontal overflow at %i px', async (width) => {
     const context = await preview.browser.newContext({

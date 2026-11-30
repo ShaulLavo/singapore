@@ -37,6 +37,8 @@ import { findWorkbenchTheme, type WorkbenchThemeId } from './themes'
 const MENTION_PATTERN = /@[\w./-]+/g
 const MONO_FONT = '"JetBrains Mono", "Singapore Mono Fallback", ui-monospace, monospace'
 const PROSE_FONT = '"Source Serif 4", "Singapore Serif Fallback", Georgia, serif'
+const COMPOSER_HINT =
+  'Desktop Enter submits, Shift+Enter adds a newline, and touch keyboards insert a newline so you can tap Send.'
 
 type WorkbenchState = {
   mode: WorkbenchMode
@@ -229,18 +231,22 @@ function mountMarkdownEditor(host: HTMLElement, state: WorkbenchState): void {
   state.editor = editor
 }
 
+function submitComposer(root: HTMLElement, state: WorkbenchState): void {
+  if (state.mode !== 'composer' || !state.editor) return
+  const value = state.editor.materializeFullText().trim()
+  if (!value) return
+  state.submitted = [value].concat(state.submitted).slice(0, 3)
+  state.composerText = ''
+  state.editor.setText('')
+  renderComposerLog(root, state.submitted)
+}
+
 function mountComposerEditor(root: HTMLElement, host: HTMLElement, state: WorkbenchState): void {
   const editor = new Editor(host, {
     kit: composer({
       placeholder: 'Write a note with @file.ts mentions...',
       maxHeight: 220,
-      onSubmit: () => {
-        const value = editor.materializeFullText().trim()
-        if (!value) return
-        state.submitted = [value].concat(state.submitted).slice(0, 3)
-        editor.setText('')
-        renderComposerLog(root, state.submitted)
-      },
+      onSubmit: () => submitComposer(root, state),
     }),
     fontFamily: PROSE_FONT,
     fontSize: 16,
@@ -309,10 +315,12 @@ function refreshActiveTheme(stage: HTMLElement, state: WorkbenchState): void {
 
 function updateWorkbenchChrome(root: HTMLElement, state: WorkbenchState): void {
   root.dataset.workbenchMode = state.mode
+  const stage = root.querySelector<HTMLElement>('[data-workbench-stage]')
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-wb-mode]')) {
     const active = button.dataset.wbMode === state.mode
     button.setAttribute('aria-selected', String(active))
     button.tabIndex = active ? 0 : -1
+    if (active && stage && button.id) stage.setAttribute('aria-labelledby', button.id)
   }
   for (const panel of root.querySelectorAll<HTMLElement>('[data-wb-controls]')) {
     panel.hidden = panel.dataset.wbControls !== state.mode
@@ -332,19 +340,46 @@ function syncSubmodeButtons(root: HTMLElement, selector: string, current: string
   }
 }
 
+function nextTabIndex(key: string, index: number, total: number): number | null {
+  if (key === 'ArrowRight') return (index + 1) % total
+  if (key === 'ArrowLeft') return (index - 1 + total) % total
+  if (key === 'Home') return 0
+  if (key === 'End') return total - 1
+  return null
+}
+
+function bindTablistKeyboard(
+  tabs: readonly HTMLButtonElement[],
+  activate: (tab: HTMLButtonElement) => void,
+): void {
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener('keydown', (event) => {
+      const targetIndex = nextTabIndex(event.key, index, tabs.length)
+      if (targetIndex === null) return
+      event.preventDefault()
+      const target = tabs[targetIndex]
+      if (!target) return
+      activate(target)
+      target.focus()
+    })
+  }
+}
+
 function bindModeTabs(
   root: HTMLElement,
   state: WorkbenchState,
   remount: (nextMode: WorkbenchMode) => void,
 ): void {
   const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-wb-mode]'))
-  for (const button of buttons) {
-    button.addEventListener('click', () => {
-      const next = button.dataset.wbMode as WorkbenchMode | undefined
-      if (!next || next === state.mode) return
-      remount(next)
-    })
+  const activate = (button: HTMLButtonElement): void => {
+    const next = button.dataset.wbMode as WorkbenchMode | undefined
+    if (!next || next === state.mode) return
+    remount(next)
   }
+  for (const button of buttons) {
+    button.addEventListener('click', () => activate(button))
+  }
+  bindTablistKeyboard(buttons, activate)
 }
 
 function bindCodeControls(root: HTMLElement, state: WorkbenchState, remount: () => void): void {
@@ -374,6 +409,9 @@ function bindMarkdownControls(root: HTMLElement, state: WorkbenchState): void {
 }
 
 function bindComposerControls(root: HTMLElement, state: WorkbenchState): void {
+  const sendButton = root.querySelector<HTMLButtonElement>('[data-composer-send]')
+  sendButton?.addEventListener('click', () => submitComposer(root, state))
+
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-insert-chip]')) {
     button.addEventListener('click', () => {
       const chip = button.dataset.insertChip
@@ -407,7 +445,7 @@ function renderComposerLog(root: HTMLElement, entries: readonly string[]): void 
   if (entries.length === 0) {
     const empty = document.createElement('span')
     empty.className = 'wb-log-empty'
-    empty.textContent = 'Press Enter to submit a message or Shift+Enter for a newline.'
+    empty.textContent = COMPOSER_HINT
     list.append(empty)
     return
   }
@@ -429,9 +467,9 @@ function initBenchmarks(): void {
       button.setAttribute('aria-pressed', String(Number(button.dataset.benchSize) === mib))
     }
     updateMetricGroup(section, 'first-frame', slice.firstFrameMs, 'ms')
+    updateMetricGroup(section, 'highlighted-open', slice.highlightedOpenQuietMs, 'ms')
     updateMetricGroup(section, 'scroll-work', slice.scrollWorkP50Ms, 'ms')
     updateMetricGroup(section, 'typing-p50', slice.endTypingP50Ms, 'ms')
-    updateMetricGroup(section, 'js-heap', slice.jsHeapMiB, 'MiB')
   }
   for (const button of buttons) {
     button.addEventListener('click', () => {
@@ -466,6 +504,7 @@ function initKitSnippets(): void {
   if (!root) return
   const codeNode = root.querySelector<HTMLElement>('[data-kit-code]')
   const subpathNode = root.querySelector<HTMLElement>('[data-kit-subpath]')
+  const panelNode = root.querySelector<HTMLElement>('[data-kit-panel]')
   const copyButton = root.querySelector<HTMLButtonElement>('[data-kit-copy]')
   const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-kit-tab]'))
   if (!codeNode || !subpathNode) return
@@ -480,16 +519,22 @@ function initKitSnippets(): void {
     codeNode.textContent = snippet.code
     subpathNode.textContent = snippet.subpath
     for (const tab of tabs) {
-      tab.setAttribute('aria-selected', String(tab.dataset.kitTab === id))
+      const active = tab.dataset.kitTab === id
+      tab.setAttribute('aria-selected', String(active))
+      tab.tabIndex = active ? 0 : -1
+      if (active && panelNode && tab.id) panelNode.setAttribute('aria-labelledby', tab.id)
     }
   }
 
-  for (const tab of tabs) {
-    tab.addEventListener('click', () => {
-      const id = tab.dataset.kitTab as KitSnippetId | undefined
-      if (id) selectKit(id)
-    })
+  const activateTab = (tab: HTMLButtonElement): void => {
+    const id = tab.dataset.kitTab as KitSnippetId | undefined
+    if (id) selectKit(id)
   }
+
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => activateTab(tab))
+  }
+  bindTablistKeyboard(tabs, activateTab)
 
   copyButton?.addEventListener('click', async () => {
     try {

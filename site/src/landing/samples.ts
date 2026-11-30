@@ -43,13 +43,13 @@ Click any formatted line to reveal its raw Markdown syntax.
 
 > Read the [architecture notes](https://singapore.shaulavo.dev/docs/concepts/architecture/) for buffer and worker details.
 
-- [x] Tree-sitter highlighting with 65 VS Code themes
+- [x] Tree-sitter highlighting with VS Code JSON themes
 - [x] Unified and split live diff projections
 - [ ] Publish umbrella \`@singapore-editor/singapore\` tarball to npm
 `
 
 export const WORKBENCH_COMPOSER_SAMPLE =
-  'Review @textbuffer/avl.ts and @adr/001-piece-table.md before cutting the release.\nPress Enter to submit or Shift+Enter for a newline.'
+  'Review @textbuffer/avl.ts and @adr/001-piece-table.md before cutting the release.\nDesktop Enter submits, Shift+Enter adds a newline, and touch keyboards use Send.'
 
 export const COMPOSER_QUICK_CHIPS = [
   '@markdown/plugin.ts',

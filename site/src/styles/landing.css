@@ -286,7 +286,8 @@ body.home .top button:active {
   transform: scale(0.97);
 }
 
-.wb-pill[aria-pressed='true'] {
+.wb-pill[aria-pressed='true'],
+.wb-pill--send {
   background: var(--sg-title);
   border-color: var(--sg-title);
   color: var(--sg-accent-ink);
