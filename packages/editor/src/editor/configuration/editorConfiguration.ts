@@ -4,9 +4,10 @@ import {
   type EditorOptionTarget,
 } from '../optionDescriptors'
 import type { EditorOptions } from '../types'
-import type { EditorFeatureOptions } from './featureReconciler'
 
 const DOCUMENT_OPTIONS = new Set(['rangeDecorations', 'selection', 'scrollPosition'])
+
+type EditorFeatureOptions = Pick<EditorOptions, 'kit' | 'features' | 'plugins'>
 
 export type EditorConfigurationOptions = EditorFeatureOptions &
   Pick<

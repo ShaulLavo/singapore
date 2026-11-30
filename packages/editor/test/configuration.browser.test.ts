@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import {
   Editor,
+  createPlugin,
   defineEditorFeature,
   createEditorDocumentOptionSync,
   type EditorPlugin,
@@ -146,6 +147,68 @@ it('reconciles named features independently per editor and preserves the owned d
     otherHost.remove()
   }
   expect(activeSubscriptions).toBe(0)
+})
+
+it('applies the latest configuration requested during activation and teardown', () => {
+  const mounted = new Editor(host)
+  editor = mounted
+  const events: string[] = []
+  const feature = defineEditorFeature({
+    name: 'reentrant',
+    options: {},
+    create: () => ({
+      name: 'reentrant',
+      activate() {
+        events.push('activate')
+        mounted.reconfigure({ languageId: 'typescript', wordWrap: false })
+        return { dispose: () => events.push('release') }
+      },
+      dispose() {
+        events.push('dispose')
+        mounted.reconfigure({ languageId: 'markdown', wordWrap: true })
+      },
+    }),
+  })
+  mounted.setText('test')
+  mounted.reconfigure({ languageId: 'javascript', wordWrap: true, features: [feature] })
+
+  expect(events).toEqual(['activate', 'release', 'dispose'])
+  expect(mounted.getState().languageId).toBe('markdown')
+  expect(mounted.isWordWrapEnabled()).toBe(true)
+})
+
+it('releases a feature that removes itself from its initial view', () => {
+  const events: string[] = []
+  const feature = defineEditorFeature({
+    name: 'initial-view',
+    options: {},
+    create: () =>
+      createPlugin({
+        name: 'initial-view',
+        view(scope) {
+          events.push('mount')
+          scope.onDispose(() => events.push('release'))
+          scope.editor.reconfigure({ languageId: 'markdown' })
+        },
+      }),
+  })
+  editor = new Editor(host, { features: [feature], defaultText: 'initial' })
+  expect(events).toEqual(['mount', 'release'])
+  expect(editor.getState().languageId).toBe('markdown')
+})
+
+it('opens the first edit with the current kit language default', () => {
+  editor = new Editor(host, {
+    kit: { name: 'code', defaults: { languageId: 'typescript' }, features: [] },
+  })
+  editor.reconfigure({
+    kit: { name: 'markdown', defaults: { languageId: 'markdown' }, features: [] },
+  })
+  editor.edit({ from: 0, to: 0, text: '# Note' })
+
+  expect(editor.materializeFullText()).toBe('# Note')
+  expect(editor.getState().languageId).toBe('markdown')
+  expect(editor.getState().documentId).toBeNull()
 })
 
 it('applies an equal resubmission after a programmatic text replacement', () => {

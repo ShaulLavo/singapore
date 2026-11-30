@@ -79,7 +79,7 @@ export class EditorDocumentLifecycle {
     if (this.document.session) return
 
     this.resetOwnedDocument(
-      { text: '', languageId: null },
+      { text: '' },
       {
         documentId: null,
         persistentIdentity: false,

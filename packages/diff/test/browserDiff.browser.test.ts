@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { createPaintSnapshotPlugin, Editor } from '@singapore-editor/dom'
+import { createPaintSnapshotPlugin, defineEditorFeature, Editor } from '@singapore-editor/dom'
 import { toEditorTokenStore } from '@singapore-editor/core'
 import { createDiffRegionStore, parseGitPatch } from '../src'
 import {
@@ -54,6 +54,70 @@ const snapshot = {
   path: 'example.txt',
   contextLines: 1,
 } as const
+
+test('keeps the host read-only when its snapshot diff is removed', () => {
+  const { editor, diff: live } = mount({ source: { kind: 'live', original } }, modified)
+  editor.removePlugin(live)
+  editor.reconfigure({ editability: 'editable', plugins: [createDiffPlugin({ source: snapshot })] })
+  expect(editor.getState().editability).toBe('readonly')
+  editor.reconfigure({ editability: 'readonly' })
+  editor.openDocument({ text: 'protected' })
+  editor.edit({ from: 0, to: 0, text: 'changed ' })
+  expect(editor.getState().editability).toBe('readonly')
+  expect(editor.materializeFullText()).toBe('protected')
+  editor.setEditability('editable')
+  editor.edit({ from: 0, to: 0, text: 'changed ' })
+  expect(editor.materializeFullText()).toBe('changed protected')
+})
+
+test('closes a split removed from its own mount notification', () => {
+  const { editor, host, diff: initial } = mount({ source: { kind: 'live', original } }, modified)
+  editor.removePlugin(initial)
+  const states: ('mounted' | 'closed')[] = []
+  const feature = defineEditorFeature({
+    name: 'singapore.diff',
+    options: {},
+    create: () =>
+      createDiffPlugin({
+        source: { kind: 'live', original },
+        mode: 'split',
+        splitLayout: {
+          onPaneStateChange(state) {
+            states.push(state ? 'mounted' : 'closed')
+            if (state) editor.reconfigure({})
+          },
+        },
+      }),
+  })
+  editor.reconfigure({ features: [feature] })
+  expect(states).toEqual(['mounted', 'closed'])
+  expect(host.querySelector('[data-diff-pane]')).toBeNull()
+  expect(editor.materializeFullText()).toBe(modified)
+})
+
+test.each([true, false])('aligns split rows and restores a wrap preference of %s', (wrap) => {
+  const text = `${'x'.repeat(180)}\nmarker`
+  const { editor, diff } = mount({ source: { kind: 'live', original: text } }, text)
+  editor.setWordWrap(true)
+  expect(editor.isWordWrapEnabled()).toBe(true)
+
+  diff.configure({ source: { kind: 'live', original: text }, mode: 'split' })
+  const originalEditor = diff.originalEditor!
+  const markerY = (pane: Editor) => {
+    const scroll = pane.getInputElement().closest<HTMLElement>('.editor')!
+    const marker = Array.from(scroll.querySelectorAll('.editor-virtualized-row')).find((row) =>
+      row.textContent?.includes('marker'),
+    )
+    expect(marker).toBeDefined()
+    return marker!.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+  }
+  expect(markerY(editor)).toBe(markerY(originalEditor))
+  expect(editor.isWordWrapEnabled()).toBe(false)
+  editor.setWordWrap(wrap)
+  expect(editor.isWordWrapEnabled()).toBe(false)
+  diff.configure({ source: { kind: 'live', original: text } })
+  expect(editor.isWordWrapEnabled()).toBe(wrap)
+})
 
 test.each(['unified', 'split'] as const)(
   'expands a %s snapshot and publishes navigation, syntax and copy together',
