@@ -83,13 +83,13 @@ import {
   renderRangeHighlight,
   renderSelectionHighlight,
   renderTokenHighlights,
-  restoreHighlightsAfterBrowserResume,
   restoreHighlightsAfterPresentation,
   setRangeHighlight,
   setSelection,
   setSelections,
   setTokenPaintingMode,
   setTokens as setViewTokens,
+  subscribeToForegroundHighlightRestore,
   syncTokenPainterAfterProvisionalCommit,
 } from './virtualizedTextViewHighlights'
 import {
@@ -1687,29 +1687,6 @@ export class VirtualizedTextView {
     view.lastRenderedRowsKey = ''
     updateVirtualizerRows(view)
     return true
-  }
-}
-
-function subscribeToForegroundHighlightRestore(view: VirtualizedTextViewInternal): () => void {
-  const doc = view.scrollElement.ownerDocument
-  const win = doc.defaultView
-  if (!win) return () => {}
-
-  const restore = () => restoreHighlightsAfterBrowserResume(view)
-  const restoreWhenVisible = () => {
-    if (doc.visibilityState === 'hidden') return
-
-    restore()
-  }
-
-  win.addEventListener('focus', restore)
-  win.addEventListener('pageshow', restore)
-  doc.addEventListener('visibilitychange', restoreWhenVisible)
-
-  return () => {
-    win.removeEventListener('focus', restore)
-    win.removeEventListener('pageshow', restore)
-    doc.removeEventListener('visibilitychange', restoreWhenVisible)
   }
 }
 
