@@ -83,6 +83,39 @@ test('bounds a scroll request before a hidden editor becomes visible', async () 
   await expect.poll(() => editorInstance.getScrollPosition().top).toBe(3780)
 })
 
+test.each([300, 1_000])(
+  'completes native smooth scrolling %spx from the bottom',
+  async (distance) => {
+    const { editor, scroller } = mountWideDocument(200, false)
+    editor.setScrollPosition({ top: Number.MAX_VALUE })
+    await frames()
+    const bottom = scroller.scrollHeight - scroller.clientHeight
+    expect(scroller.scrollTop).toBe(bottom)
+
+    const target = bottom - distance
+    scroller.scrollTo({ top: target, behavior: 'smooth' })
+    await expect.poll(() => scroller.scrollTop, { timeout: 3_000 }).toBe(target)
+    await expect.poll(() => editor.getScrollPosition().top).toBe(target)
+  },
+)
+
+test('completes native smooth scrolling away from a capped endpoint', async () => {
+  const { editor, scroller } = mountCappedDocument(19_999_900)
+  editor.setScrollPosition({ top: Number.MAX_VALUE })
+  await frames()
+  const bottom = scroller.scrollHeight - scroller.clientHeight
+  const logicalBottom = editor.getScrollPosition().top
+  expect(scroller.scrollTop).toBe(bottom)
+  expect(logicalBottom).toBeGreaterThan(bottom)
+
+  const target = bottom - 1_000
+  scroller.scrollTo({ top: target, behavior: 'smooth' })
+  await expect.poll(() => scroller.scrollTop, { timeout: 3_000 }).toBe(target)
+  await expect
+    .poll(() => editor.getScrollPosition().top)
+    .toBeCloseTo((target / bottom) * logicalBottom, 1)
+})
+
 test.each([
   { axis: 'left', initialLeft: 200, position: { left: Number.MAX_VALUE } },
   { axis: 'top', initialLeft: Number.MAX_VALUE, position: { top: 300 } },
@@ -301,9 +334,10 @@ test.each([
   },
 )
 
-function mountWideDocument(lineLength = 200, scrollPastEnd = true) {
+function mountWideDocument(lineLength = 200, scrollPastEnd = true, zoom = 1) {
   host = document.createElement('div')
   host.style.cssText = 'display:flex;width:600px;height:240px'
+  host.style.zoom = String(zoom)
   document.body.append(host)
   editor = new Editor(host, { lineHeight: 20, scrollPastEnd })
   const line = `${'x'.repeat(lineLength)}\n`
@@ -314,8 +348,7 @@ function mountWideDocument(lineLength = 200, scrollPastEnd = true) {
 }
 
 function mountCappedDocument(top: number, zoom = 1) {
-  const fixture = mountWideDocument()
-  fixture.host.style.zoom = String(zoom)
+  const fixture = mountWideDocument(200, true, zoom)
   const firstWideRow = Math.floor(top / 20) - 5
   const wideRows = Math.min(100, 1_000_000 - firstWideRow)
   fixture.editor.setText(
