@@ -317,9 +317,10 @@ export class FixedRowVirtualizer {
     }
   }
 
-  /** Apply finite requested axes together. Other axes keep their offsets. */
+  /** Apply finite requests using the same viewport size for bounds and publication. */
   public setLogicalScrollPosition(
     position: EditorScrollPosition,
+    scrollWidth: number,
     intent: EditorScrollIntent = 'explicit',
   ): boolean {
     if (this.options.scrollMode === 'content' || this.#provisionalNativeScrollTop !== null)
@@ -333,10 +334,16 @@ export class FixedRowVirtualizer {
     const previousLeft = this.scrollLeft
     const resize = this.#takePendingResizeMetrics()
     const viewportHeight = resize?.viewportHeight ?? this.viewportHeight
+    const viewportWidth = resize?.viewportWidth ?? this.viewportWidth
     const scrollTop =
       top === undefined
         ? previousTop
         : clampScrollTopForGeometry(top, this.#scrollGeometry(viewportHeight))
+    const currentLeft = left ?? (resize ? this.#scrollLeftFromElement(viewportHeight) : undefined)
+    const scrollLeft =
+      currentLeft === undefined
+        ? undefined
+        : clamp(currentLeft, 0, Math.max(0, scrollWidth - viewportWidth))
     const element = this.attached?.element
     // Explicit requests supersede native offsets even before the browser delivers its scroll event.
     if (
@@ -351,9 +358,9 @@ export class FixedRowVirtualizer {
     this.#applyScrollMetrics(
       {
         scrollTop,
-        scrollLeft: left,
+        scrollLeft,
         viewportHeight,
-        viewportWidth: resize?.viewportWidth ?? this.viewportWidth,
+        viewportWidth,
         borderBoxHeight: resize?.borderBoxHeight ?? this.borderBoxHeight,
         borderBoxWidth: resize?.borderBoxWidth ?? this.borderBoxWidth,
       },

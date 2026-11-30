@@ -70,13 +70,13 @@ test.each([16_000_000, 1_000])(
     element.style.scrollBehavior = 'auto'
     await settle()
     const position = { top: 200, left: 200 }
-    virtualizer.setLogicalScrollPosition(position)
+    virtualizer.setLogicalScrollPosition(position, element.scrollWidth)
     await settle()
     const nativeTop = element.scrollTop
 
     element.scrollTo({ top: 500, left: 500, behavior: 'instant' })
     expect([element.scrollTop, element.scrollLeft]).toEqual([500, 500])
-    virtualizer.setLogicalScrollPosition(position)
+    virtualizer.setLogicalScrollPosition(position, element.scrollWidth)
     expect([element.scrollTop, element.scrollLeft]).toEqual([nativeTop, position.left])
     await settle()
     expect(virtualizer.getViewportSnapshot()).toMatchObject({ scrollTop: 200, scrollLeft: 200 })
