@@ -663,11 +663,7 @@ export class Editor {
       clearSyntaxFolds: () => this.clearSyntaxFolds(),
       setSyntaxFolds: (folds) => this.setSyntaxFolds(folds),
       setSyntaxCaptures: (captures, records) => this.setSyntaxCaptures(captures, records),
-      needsSyntaxCaptures: () =>
-        this.syntaxCaptureDemand > 0 ||
-        this.inlineReplacementProviders().some(
-          (source) => source.trigger === 'syntax' || source.requiresSyntax,
-        ),
+      needsSyntaxCaptures: () => this.needsSyntaxCaptures(),
       notifyChange: (change) => this.notifySyntaxChange(change),
       notifyViewUpdate: () => this.notifyViewContributions('tokens', null),
       onInitialPaint: (event) => {
@@ -1463,7 +1459,7 @@ export class Editor {
 
   private requestSyntaxCaptures(): EditorDisposable {
     // A parse from before the first request carried none, whatever it left in `syntaxCaptures`.
-    if (this.syntaxCaptureDemand === 0) this.syntaxCapturesVersion = null
+    if (!this.needsSyntaxCaptures()) this.syntaxCapturesVersion = null
     this.syntaxCaptureDemand += 1
     this.syntax.syncCaptureRequirement()
     let released = false
@@ -1475,6 +1471,15 @@ export class Editor {
         this.syntax.syncCaptureRequirement()
       },
     }
+  }
+
+  private needsSyntaxCaptures(): boolean {
+    return (
+      this.syntaxCaptureDemand > 0 ||
+      this.inlineReplacementProviders().some(
+        (source) => source.trigger === 'syntax' || source.requiresSyntax,
+      )
+    )
   }
 
   /**
