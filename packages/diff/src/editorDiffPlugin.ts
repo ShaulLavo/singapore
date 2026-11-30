@@ -28,7 +28,7 @@ import {
   createDiffProjectionController,
   type DiffProjectionController,
 } from './projectionController'
-import { createDiffRegionStore, type DiffRegionStore } from './regions'
+import { createDiffRegionStore, sameRegionFile, type DiffRegionStore } from './regions'
 import { mountDiffSplit, type MountedDiffSplit } from './splitLayout'
 import type { DiffFile } from './types'
 
@@ -66,8 +66,9 @@ type SnapshotModel = {
 }
 
 type SnapshotPreparationFailure = {
-  readonly source: DiffSource
+  readonly file: DiffFile
   readonly regions: DiffRegionStore
+  readonly error: unknown
   attempts: number
 }
 
@@ -258,30 +259,24 @@ class DiffRuntime {
     const existing = sourceChanged ? null : this.file
     const file = existing ?? (source.kind === 'snapshot' ? snapshotFile(source) : patchFile(source))
     const offsets = diffSourceOffsets(file, source.kind === 'patch' ? source : undefined)
-    const controller = this.trackSnapshot(file, source, regions)
+    const controller = this.trackSnapshot(file, regions)
     controller.onDidChange(() => this.render())
     return { file, offsets, controller }
   }
 
-  private trackSnapshot(
-    file: DiffFile,
-    source: DiffSource,
-    regions: DiffRegionStore,
-  ): DiffProjectionController {
+  private trackSnapshot(file: DiffFile, regions: DiffRegionStore): DiffProjectionController {
+    const failure = this.rejectedSnapshots.find(
+      (entry) => entry.regions === regions && sameRegionFile(entry.file, file),
+    )
+    if (failure && failure.attempts >= 2) throw failure.error
+
     try {
       return createDiffProjectionController(file, regions)
     } catch (error) {
-      const failure = this.rejectedSnapshot(source, regions)
       if (failure) failure.attempts += 1
-      else this.rejectedSnapshots.push({ source, regions, attempts: 1 })
+      else this.rejectedSnapshots.push({ file, regions, error, attempts: 1 })
       throw error
     }
-  }
-
-  private rejectedSnapshot(source: DiffSource, regions: DiffRegionStore) {
-    return this.rejectedSnapshots.find(
-      (failure) => failure.regions === regions && sameSource(failure.source, source),
-    )
   }
 
   private adoptSnapshot({ file, offsets, controller }: SnapshotModel): void {
@@ -337,11 +332,7 @@ class DiffRuntime {
     const options = this.pendingOptions
     if (options) {
       this.pendingOptions = null
-      const rejection = this.rejectedSnapshot(
-        options.source,
-        options.regions ?? this.defaultRegions,
-      )
-      if (!rejection || rejection.attempts < 2) this.applyOptions(options)
+      this.applyOptions(options)
       return
     }
     if (this.renderPending) {
