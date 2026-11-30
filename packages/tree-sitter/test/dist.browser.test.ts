@@ -180,6 +180,32 @@ it('keeps equivalent injected grammars available to both scopes on a shared work
   }
 })
 
+it.each([
+  ['typescript', 'const value = reviewTag`{"answer": 42}`;', TYPESCRIPT_TREE_SITTER_LANGUAGE],
+  ['markdown', '~~~reviewTag\n{"answer": 42}\n~~~\n', MARKDOWN_TREE_SITTER_LANGUAGE],
+] as const)(
+  'loads the exact injected id in %s when its name is also an alias',
+  async (languageId, text, parent) => {
+    const owner = new TreeSitterWorkerOwner()
+    const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+    const json = await resolveTreeSitterLanguageContribution(JSON_TREE_SITTER_LANGUAGE)
+    try {
+      provider.registerLanguage(parent)
+      provider.registerLanguage({ ...json, id: 'review-json-first', aliases: ['reviewTag'] })
+      provider.registerLanguage({
+        ...json,
+        id: 'review-json-second',
+        aliases: ['review-json-first'],
+      })
+      const result = await readManagedSyntax(provider, text, languageId)
+      expect(result.injections.map(({ languageId }) => languageId)).toEqual(['review-json-first'])
+    } finally {
+      await provider.dispose()
+      await owner.dispose()
+    }
+  },
+)
+
 async function hasCurrentSource(
   owner: TreeSitterWorkerOwner,
   languageId: string,

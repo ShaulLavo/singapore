@@ -285,6 +285,7 @@ export type TreeSitterParseRequest = {
   readonly runtimeSessionId: string
   readonly snapshotVersion: number
   readonly languageId: TreeSitterLanguageId
+  /** Scoped parses report missing grammars by canonical id. */
   readonly languageScope?: TreeSitterLanguageScope
   readonly includeHighlights: boolean
   readonly includeCaptures?: boolean

@@ -71,6 +71,9 @@ export type TreeSitterLanguageResolver = {
   ): Promise<TreeSitterLanguageDescriptor | null>
   resolveLanguageAlias?(alias: string | null | undefined): TreeSitterLanguageId | null
   languageScope?(): TreeSitterLanguageScope
+  resolveTreeSitterLanguageById?(
+    id: TreeSitterLanguageId,
+  ): Promise<TreeSitterLanguageDescriptor | null>
 }
 
 type TreeSitterLanguageRegistration = {
@@ -134,6 +137,12 @@ export class TreeSitterLanguageRegistry implements TreeSitterLanguageResolver {
     languageId: TreeSitterLanguageId,
   ): Promise<TreeSitterLanguageDescriptor | null> {
     const id = this.resolveLanguageAlias(languageId) ?? normalizeLanguageId(languageId)
+    return this.resolveTreeSitterLanguageById(id)
+  }
+
+  public async resolveTreeSitterLanguageById(
+    id: TreeSitterLanguageId,
+  ): Promise<TreeSitterLanguageDescriptor | null> {
     const registration = this.activeRegistrationForId(id)
     if (!registration) return null
 
