@@ -330,11 +330,14 @@ test('keeps live diff mounted after a callback throws an unprintable value', () 
 test('preserves expanded regions when a proposed snapshot is rejected', () => {
   const regions = createDiffRegionStore()
   const { diff } = mount({ source: snapshot, regions })
+  const other = mount({ source: snapshot, regions })
   const key = diff.getPaneProjection('modified')?.rows.find((row) => row.expandable)?.expandKey
   if (!key) throw new Error('Expected a collapsible region')
   diff.toggleRegion(key)
   expect(regions.isExpanded(key)).toBe(true)
   const expanded = diff.getProjection()!
+  const otherRows = other.diff.getPaneProjection('modified')?.rows
+  const otherText = other.editor.materializeFullText()
   const failure = new Error('Host region listener failed')
   const listener = regions.onDidChange(() => {
     throw failure
@@ -346,9 +349,46 @@ test('preserves expanded regions when a proposed snapshot is rejected', () => {
     expect(regions.isExpanded(key)).toBe(true)
     expect(diff.getProjection()?.file).toBe(expanded.file)
     expect(diff.getPaneProjection('modified')?.rows).toEqual(expanded.modified.rows)
+    expect(other.diff.getPaneProjection('modified')?.rows).toEqual(otherRows)
+    expect(other.editor.materializeFullText()).toBe(otherText)
   } finally {
     listener.dispose()
   }
+})
+
+test('bounds setup retries when a listener reparses the same patch', () => {
+  const regions = createDiffRegionStore()
+  const { diff } = mount({
+    source: { kind: 'snapshot', path: 'note.txt', original: 'base', modified: 'first' },
+    regions,
+  })
+  const patch = `--- a/note.txt
++++ b/note.txt
+@@ -1 +1 @@
+-base
++second
+`
+  const options = (): DiffOptions => {
+    const [file] = parseGitPatch(patch)
+    if (!file) throw new Error('Expected a patch')
+    return { source: { kind: 'patch', file }, regions }
+  }
+  const failure = new Error('Host region listener failed')
+  let attempts = 0
+  const listener = regions.onDidChange(() => {
+    attempts += 1
+    if (attempts < 4) diff.configure(options())
+    throw failure
+  })
+  try {
+    expect(() => diff.configure(options())).toThrow(failure)
+    expect(attempts).toBe(2)
+    expect(diff.getPaneProjection('modified')?.text).toBe('base\nfirst')
+  } finally {
+    listener.dispose()
+  }
+  expect(diff.configure(options())).toBe(true)
+  expect(diff.getPaneProjection('modified')?.text).toBe('base\nsecond')
 })
 
 test.each(['none', 'once', 'repeated'] as const)(

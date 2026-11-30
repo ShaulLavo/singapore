@@ -31,8 +31,11 @@ export function createDiffRegionStore(): DiffRegionStore {
   let expanded = new Set<string>()
   let currentFile: DiffFile | null = null
 
-  const notify = (): void => {
-    for (const listener of listeners) listener()
+  const notify = (delivered?: (() => void)[]): void => {
+    for (const listener of listeners) {
+      listener()
+      delivered?.push(listener)
+    }
   }
 
   return {
@@ -43,17 +46,19 @@ export function createDiffRegionStore(): DiffRegionStore {
       notify()
     },
     setFile(file) {
-      if (sameDiff(currentFile, file)) return
+      if (sameRegionFile(currentFile, file)) return
 
       const previousFile = currentFile
       const previousExpanded = expanded
       currentFile = file
       expanded = new Set()
+      const delivered: (() => void)[] = []
       try {
-        notify()
+        notify(delivered)
       } catch (error) {
         currentFile = previousFile
         expanded = previousExpanded
+        notifyRollback(listeners, delivered)
         throw error
       }
     },
@@ -64,8 +69,22 @@ export function createDiffRegionStore(): DiffRegionStore {
   }
 }
 
+function notifyRollback(
+  listeners: ReadonlySet<() => void>,
+  delivered: readonly (() => void)[],
+): void {
+  for (const listener of delivered) {
+    if (!listeners.has(listener)) continue
+    try {
+      listener()
+    } catch {
+      // Keep restoring the other observers and report the original rejection.
+    }
+  }
+}
+
 // Region keys are absolute line positions, so changed content or hunk geometry clears expansion.
-function sameDiff(left: DiffFile | null, right: DiffFile | null): boolean {
+export function sameRegionFile(left: DiffFile | null, right: DiffFile | null): boolean {
   if (left === right) return true
   if (!left || !right || left.path !== right.path || left.isPartial !== right.isPartial)
     return false
