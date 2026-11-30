@@ -38,6 +38,12 @@ export function joinRenderLines(rows: readonly { readonly text: string }[]): str
   return hasByteOrderMark(text) ? `\uFEFF${text}` : text
 }
 
+export function diffDisplayRowCount(text: string): number {
+  let count = 1
+  for (let index = text.indexOf('\n'); index !== -1; index = text.indexOf('\n', index + 1)) count++
+  return count
+}
+
 export function normalizeContextLines(value: number | undefined): number {
   if (value === undefined) return 3
   if (!Number.isFinite(value)) return 3

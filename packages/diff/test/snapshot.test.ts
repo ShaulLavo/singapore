@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createPaintSnapshotPlugin, Editor } from '@singapore-editor/dom'
 import { getTestTextView } from '../../editor/test/testTextView'
 import { createDiffEditorOptions, createDiffPlugin } from '../src/editor'
-import { createTextDiff, joinRenderLines } from '../src'
+import { createTextDiff } from '../src'
 
 const editors: Editor[] = []
 beforeEach(() => {
@@ -18,22 +18,24 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test.each(['old', 'new', 'stacked'] as const)(
-  'native %s diff paint restores gutters without constructing a document',
-  (side) => {
-    const plugin = createDiffPlugin({ mode: 'document', side, syntaxHighlight: false })
+test.each(['unified', 'split'] as const)(
+  'native %s diff paint restores gutters while the view is provisional',
+  (mode) => {
     const file = createTextDiff({
       oldFile: { path: 'a.ts', text: 'before\ncontext' },
       newFile: { path: 'a.ts', text: 'after\ncontext' },
     })
-    plugin.setFile(file)
+    const plugin = createDiffPlugin({
+      mode,
+      source: { kind: 'patch', file },
+      syntaxHighlight: false,
+    })
     const original = mount({
       ...createDiffEditorOptions(),
       documentKey: 'exact-diff',
       plugins: [plugin],
     })
-    original.editor.setText(joinRenderLines(plugin.getRows()))
-    expect(plugin.isSyntaxReady()).toBe(true)
+    expect(plugin.getPaneProjection('modified')?.syntaxReady).toBe(true)
     const snapshot = original.editor.captureSnapshot()
     expect(snapshot).not.toBeNull()
     if (!snapshot) return
@@ -42,10 +44,12 @@ test.each(['old', 'new', 'stacked'] as const)(
       documentKey: 'exact-diff',
       snapshot: snapshot.paint,
       presentationReady: false,
-      plugins: [createDiffPlugin({ mode: 'document', side, syntaxHighlight: false })],
+      plugins: [
+        createDiffPlugin({ mode, source: { kind: 'patch', file }, syntaxHighlight: false }),
+      ],
     })
     expect(restored.editor.getPresentationState()).toBe('provisional')
-    expect(restored.editor.materializeFullText()).toBe('')
+    expect(restored.editor.materializeFullText()).toBe(original.editor.materializeFullText())
     const cells = (host: HTMLElement) =>
       Array.from(host.querySelectorAll('.editor-diff-gutter'), (cell) => cell.textContent)
     expect(cells(restored.host)).toEqual(cells(original.host))

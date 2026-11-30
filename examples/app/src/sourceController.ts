@@ -1,7 +1,6 @@
 import { pathOrUriToDocumentUri } from '@singapore-editor/typescript-lsp'
 import type { Editor } from '@singapore-editor/dom'
-import type { DiffPlugin } from '@singapore-editor/diff/editor'
-import type { DiffTextFile } from '@singapore-editor/diff'
+import type { DiffLiveSource, DiffPlugin } from '@singapore-editor/diff/editor'
 import {
   documentUriToFileName,
   type TypeScriptLspDefinitionTarget,
@@ -311,7 +310,6 @@ export class SourceController {
 
   private showEditMode(): void {
     this.activeView = 'edit'
-    this.liveDiff?.setEnabled(false)
     this.viewHosts?.showEditor()
     this.topBar.setViewMode('edit')
     this.editor.focus()
@@ -321,7 +319,6 @@ export class SourceController {
     if (!this.configureCurrentLiveDiff()) return
 
     this.activeView = 'diff'
-    this.liveDiff?.setEnabled(true)
     this.viewHosts?.showDiff()
     this.topBar.setViewMode('diff')
     this.editor.focus()
@@ -332,7 +329,7 @@ export class SourceController {
     const file = this.currentFile()
     if (!liveDiff || !file) return false
 
-    liveDiff.setBaseFile(diffBaseFile(file))
+    liveDiff.configure({ source: diffBaseFile(file) })
     return true
   }
 
@@ -360,8 +357,7 @@ export class SourceController {
   private clearActiveFile(): void {
     this.currentSelectedPath = undefined
     this.sourceWorkspace?.clearWorkspaceFiles()
-    this.liveDiff?.setBaseFile(null)
-    this.liveDiff?.setEnabled(false)
+    this.showEditMode()
     this.editor.clearDocument()
     this.updateStatus()
   }
@@ -375,12 +371,12 @@ function sourcePathForUri(uri: string): string {
   return (documentUriToFileName(uri) ?? uri).replace(/^\//, '')
 }
 
-function diffBaseFile(file: SourceFile): DiffTextFile {
+function diffBaseFile(file: SourceFile): DiffLiveSource {
   return {
     path: file.path,
-    text: file.text,
+    kind: 'live',
+    original: file.text,
     languageId: languageIdForFilePath(file.path),
-    objectId: file.sha,
   }
 }
 

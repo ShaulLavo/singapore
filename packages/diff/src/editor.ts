@@ -3,9 +3,26 @@ import { registerDiffColors } from './theme'
 
 registerDiffColors()
 
-export { createDiffPlugin, diffRowAtEvent } from './editorDiffPlugin'
-export { createDiffEditorOptions } from './editorOptions'
-export { createLiveDiffProjection } from './liveProjection'
-export type { DiffPlugin, DiffPluginMode, DiffPluginOptions, DiffRowHit } from './editorDiffPlugin'
-export type { DiffEditorOptions } from './editorOptions'
-export type { LiveDiffProjection } from './liveProjection'
+export { createDiffPlugin, DIFF_PLUGIN_NAME, updateDiffPlugin } from './editorDiffPlugin'
+export { diffRowAtEvent, type DiffRowHit } from './diffPane'
+export { createDiffEditorOptions, type DiffEditorOptions } from './editorOptions'
+export type { DiffPreparedSyntax } from './diffSyntax'
+export type {
+  DiffLiveSource,
+  DiffOptions,
+  DiffPaneElements,
+  DiffPaneOptions,
+  DiffPaneProjection,
+  DiffPaneSide,
+  DiffPaneState,
+  DiffPatchSource,
+  DiffPlugin,
+  DiffProjection,
+  DiffRowMapping,
+  DiffSnapshotOptions,
+  DiffSnapshotSource,
+  DiffSource,
+  DiffSourceLocation,
+  DiffSplitLayout,
+  DiffViewMode,
+} from './browserTypes'

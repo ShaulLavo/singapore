@@ -92,7 +92,7 @@ export function mountApp(): void {
       console.warn('[typescript-lsp]', error)
     },
   })
-  const liveDiff = createDiffPlugin({ mode: 'overlay' })
+  const liveDiff = createDiffPlugin({ source: { kind: 'live', original: '' } })
   const languagePlugins: readonly EditorPlugin[] = [
     javaScript(),
     typeScript(),
@@ -127,7 +127,6 @@ export function mountApp(): void {
     : []
   const editPlugins: readonly EditorPlugin[] = languagePlugins.concat(
     lineGutter,
-    liveDiff,
     sharedPlugins,
     [createTouchSelectionPlugin({ haptics: true })],
     modal,
@@ -153,7 +152,6 @@ export function mountApp(): void {
   main.append(outlinePanel.element, historyPanel.element)
   controller = new SourceController(topBar, sidebar, statusBar, editor, typeScriptLsp, liveDiff, {
     showEditor: () => {
-      liveDiff.setEnabled(false)
       editor.setPlugins(editPlugins)
       editorPane.editorHost.hidden = false
     },

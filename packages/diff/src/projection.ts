@@ -219,21 +219,12 @@ function renderRowFromLine(
 ): DiffRenderRow {
   return {
     type,
-    text: renderLineText(side === 'old' ? (line.oldText ?? line.text) : line.text),
+    text: side === 'old' ? (line.oldText ?? line.text) : line.text,
     oldLineNumber: side !== 'new' ? line.oldLineNumber : undefined,
     newLineNumber: side !== 'old' ? line.newLineNumber : undefined,
     hunkIndex,
     inlineRanges,
   }
-}
-
-function renderLineText(text: string): string {
-  if (!isRawHunkHeader(text)) return text
-  return ''
-}
-
-function isRawHunkHeader(text: string): boolean {
-  return /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(text.trim())
 }
 
 function separatorRow(
@@ -245,8 +236,8 @@ function separatorRow(
   if (range.count <= 0) return null
 
   const expandKey = regionKey(range)
-  const expanded = options.expandedRegions?.has(expandKey) ?? false
-  const expandable = skippedRangeAvailable(file, range)
+  const expandable = !file.isPartial && skippedRangeAvailable(file, range)
+  const expanded = expandable && (options.expandedRegions?.has(expandKey) ?? false)
   const label = hunkSeparatorText(range.count, expandable, expanded)
   return {
     expanded,

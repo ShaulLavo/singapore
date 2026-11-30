@@ -15,7 +15,8 @@ if (Reflect.has(globalThis, 'document')) throw new Error('Run this probe without
 for (const name of [
   'createDiffPlugin',
   'createDiffEditorOptions',
-  'createLiveDiffProjection',
+  'updateDiffPlugin',
+  'DIFF_PLUGIN_NAME',
   'diffRowAtEvent',
 ]) {
   if (Reflect.has(diff, name)) throw new Error(`Browser export on the portable root: ${name}`)

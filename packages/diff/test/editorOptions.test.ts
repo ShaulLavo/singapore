@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Editor, EditorPlugin, EditorKeymapOptions } from '@singapore-editor/dom'
 
 import { createDiffEditorOptions, createDiffPlugin } from '../src/editor'
-import { createTextDiff, joinRenderLines } from '../src'
+import { createTextDiff } from '../src'
 import type { DiffPlugin } from '../src/editor'
 import type { DiffFile } from '../src'
 import { installHighlightPolyfill } from './support/highlightPolyfill'
@@ -29,7 +29,10 @@ afterEach(() => {
 describe('createDiffEditorOptions', () => {
   it('keeps the host tab width on every push', () => {
     const { plugin, tabSizes } = mountDiff(indentedDiff('  '))
-    plugin.setFile(indentedDiff('    '))
+    plugin.configure({
+      source: { kind: 'patch', file: indentedDiff('    ') },
+      syntaxHighlight: false,
+    })
 
     expect(tabSizes.length).toBeGreaterThan(0)
     expect(new Set(tabSizes)).toEqual(new Set([8]))
@@ -111,7 +114,7 @@ function mountDiff(
 
   const tabSizes: number[] = []
   const finds: string[] = []
-  const plugin = createDiffPlugin({ mode: 'document', side: 'stacked', syntaxHighlight: false })
+  const plugin = createDiffPlugin({ source: { kind: 'patch', file }, syntaxHighlight: false })
   const editor = createVisibleEditor(host, {
     ...createDiffEditorOptions(),
     ...(keymap ? { keymap } : {}),
@@ -120,10 +123,6 @@ function mountDiff(
   })
   mounted.push({ editor, host })
 
-  plugin.onDidChangeRows(() => {
-    editor.setText(joinRenderLines(plugin.getRows()), { tokens: plugin.getTokens() })
-  })
-  plugin.setFile(file)
   return { editor, finds, host, plugin, tabSizes }
 }
 

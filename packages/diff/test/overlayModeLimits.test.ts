@@ -7,35 +7,7 @@ import { highlightRangesWithin, installHighlightPolyfill } from './support/highl
 let container: HTMLElement | null = null
 let editor: Editor | null = null
 
-/**
- * The documented overlay-mode limit, held down here so it cannot rot into folklore.
- *
- * `injectedTextDisplayRow` gives an injected row `startOffset === endOffset`
- * (displayTransforms.ts:887-888). Downstream, `rangeSegments` returns `[]` for
- * `row.source === 'injected'` (virtualizedTextViewGeometry.ts:398) and `textOffsetFromDomBoundary`
- * returns null (virtualizedTextViewRows.ts:2508), so an injected row has no geometry to draw a
- * selection against and no offset to map a click onto.
- *
- * Token painting is the exception, and not in overlay mode's favour. Chunk offsets are derived as
- * `rowStartOffset + localIndex`, not from the row's `endOffset`, so the degenerate-range bail at
- * virtualizedTextViewHighlights.ts:759,:805 never fires — and the injected row is painted with
- * whatever tokens live at `[anchorOffset, anchorOffset + text.length)` in the *document* buffer.
- * Those are some following document line's tokens, not the deleted line's. Overlay deletions are
- * not uncoloured; they are miscoloured, which is the worse of the two.
- *
- * What the three cases below assert is deliberately what is *observable*, not what is merely true.
- * Selection painting is not: happy-dom has no layout, so no selection highlight registers for any
- * row, injected or not, and an assertion about it would discriminate nothing. Copy is asserted
- * through the editor's own selection model rather than a DOM Range, because `handleCopy` reads
- * `resolvedSelections()` (inputSelectionController.ts:2468, :2945) and never consults
- * `document.getSelection()` — a hand-built DOM range proves nothing about either.
- *
- * This is the counter-test to test/documentMode.test.ts. It is what makes the M0 gate falsifiable,
- * and it is the citation to point at (plan R4) when someone proposes collapsing the two modes into
- * `overlay`. If it starts failing, injected rows changed shape and §C2 needs rewriting — establish
- * what the new behaviour is before touching the assertions.
- */
-describe('overlay-mode injected rows cannot reach parity (§C2)', () => {
+describe('live unified deletion rows', () => {
   beforeAll(() => {
     installHighlightPolyfill()
   })
@@ -47,7 +19,7 @@ describe('overlay-mode injected rows cannot reach parity (§C2)', () => {
     container = null
   })
 
-  it('paints an injected deletion row with the anchor line’s tokens, not its own', () => {
+  it('keeps an injected deletion row free of live source tokens', () => {
     const mounted = mountLiveDiff()
     // Document buffer 'a\nb\nadd\n': 'a' = [0,1), 'b' = [2,3), 'add' = [4,7).
     mounted.editor.setTokens([
@@ -59,24 +31,10 @@ describe('overlay-mode injected rows cannot reach parity (§C2)', () => {
     const deletion = mounted.container.querySelector<HTMLElement>('.editor-diff-row-deletion')
     expect(deletion?.textContent).toBe('remove')
 
-    // Ranges land, but they are the 'b' and 'add' tokens smeared across "remove" at the character
-    // positions those tokens occupy after the anchor offset — 'r' from the 'b' token, 'move' from
-    // the 'add' token. Nothing here knows the deleted line's own text.
-    const painted = highlightRangesWithin(deletion!).map(
-      (range) => `${range.startOffset}-${range.endOffset}`,
-    )
-    expect(painted).toEqual(['0-1', '2-5'])
+    expect(highlightRangesWithin(deletion!)).toEqual([])
   })
 
-  it('breaks the row-index identity §C4 depends on', () => {
-    // An injected row takes a display slot without adding a buffer line, so from the first
-    // deletion onwards a row's rendered index no longer equals the document line it shows. This is
-    // the §C2 forfeit of §C4 stated as an observable fact rather than an inference.
-    //
-    // It is also the trap that produced a real regression in this very package: the overlay gutter
-    // briefly resolved rows as `projectionRows[bufferRow]`, which mislabelled every row below the
-    // first deletion. Anything addressing rows by index must be document-mode only; overlay code
-    // goes through `rowsByBufferRow`.
+  it('leaves subsequent buffer offsets and source rows intact', () => {
     const mounted = mountLiveDiff()
     const lines = mounted.editor.materializeFullText().split('\n')
 
@@ -109,12 +67,12 @@ describe('overlay-mode injected rows cannot reach parity (§C2)', () => {
 function mountLiveDiff(): { container: HTMLElement; editor: Editor } {
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const plugin = createDiffPlugin({ mode: 'overlay' })
+  const plugin = createDiffPlugin({
+    source: { kind: 'live', path: 'note.txt', original: 'a\nremove\nb\n' },
+  })
   const mounted = createVisibleEditor(host, { plugins: [plugin] })
 
   mounted.openDocument({ documentId: 'note.txt', text: 'a\nb\nadd\n' })
-  plugin.setBaseFile({ path: 'note.txt', text: 'a\nremove\nb\n' })
-  plugin.setEnabled(true)
 
   container = host
   editor = mounted
