@@ -718,7 +718,7 @@ describe('fixed row virtualizer', () => {
       virtualizer.setScrollMetrics({ scrollTop: 0, viewportHeight: 100, viewportWidth: 100 })
 
       observers[0]?.resize(element, 320, 160)
-      virtualizer.setLogicalScrollPosition({ top: 260 })
+      virtualizer.setLogicalScrollPosition({ top: 260 }, 0)
 
       expect(frameScheduler.pendingCount()).toBe(0)
       expect(element.scrollTop).toBe(260)
@@ -1169,7 +1169,7 @@ describe('fixed row virtualizer', () => {
     expect(Object.hasOwn(element, 'scrollHeight')).toBe(false)
     expect(element.scrollTop).toBe(900)
 
-    virtualizer.setLogicalScrollPosition({ top: 49_950 })
+    virtualizer.setLogicalScrollPosition({ top: 49_950 }, 0)
 
     expect(element.scrollTop).toBe(450)
     expect(virtualizer.getSnapshot()).toMatchObject({
