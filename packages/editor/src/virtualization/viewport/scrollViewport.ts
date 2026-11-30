@@ -151,7 +151,9 @@ export class ScrollViewport {
   }
 
   public get maxScrollHeight(): number | undefined {
-    return stickyScrollHeightLimit(this.scrollElement.ownerDocument)
+    const limit = stickyScrollHeightLimit(this.scrollElement.ownerDocument)
+    if (limit === undefined) return undefined
+    return Math.min(DEFAULT_MAX_SCROLL_HEIGHT, Math.floor(limit / cssZoom(this.scrollElement)))
   }
 
   public get paintOffsetY(): number {
@@ -211,6 +213,7 @@ function stickyScrollHeightLimit(document: Document): number | undefined {
   document.body.append(probe)
   probe.scrollTop = DEFAULT_MAX_SCROLL_HEIGHT
   const probeRect = probe.getBoundingClientRect()
+  const zoom = cssZoom(probe)
   const displacement = sticky.getBoundingClientRect().top - probeRect.top
   const reached = probe.scrollTop + (displacement * probe.clientHeight) / probeRect.height
   probe.remove()
@@ -220,8 +223,14 @@ function stickyScrollHeightLimit(document: Document): number | undefined {
     displacement === 0
       ? DEFAULT_MAX_SCROLL_HEIGHT
       : Math.min(DEFAULT_MAX_SCROLL_HEIGHT, Math.floor(reached))
-  stickyScrollHeightLimits.set(document, limit)
-  return limit
+  // Share the physical cap across editors with different inherited CSS zoom.
+  const unzoomedLimit = limit * zoom
+  stickyScrollHeightLimits.set(document, unzoomedLimit)
+  return unzoomedLimit
+}
+
+function cssZoom(element: Element): number {
+  return element.currentCSSZoom || 1
 }
 
 function createScrollLayer(document: Document, kind: 'text' | 'gutter') {

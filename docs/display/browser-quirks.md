@@ -626,15 +626,19 @@ logical position, sometimes by several rows in a very tall document.
 remembers the requested and observed offsets when they differ by at most one
 native CSS pixel. A scroll notification at that observed offset preserves the
 logical request. Larger differences leave the write eligible for retry after
-the scrollable extent is laid out.
+the scrollable extent is laid out. Native input retains the sampled offset
+through the inverse mapping so a floating-point round trip cannot interrupt
+a browser scroll animation. The sticky height limit uses the zoom of the
+editor's scrollport.
 
 When a viewport grows, the browser can clamp the old native position before
 `ResizeObserver` delivers the new size. A scroll event can arrive first.
 With fractional heights or CSS zoom, `scrollHeight - clientHeight` can differ
-from the actual endpoint. For offsets within two pixels of that estimate,
-the editor lets the browser clamp the prior offset. A matching result preserves
-the logical anchor. A different result restores the observed input before
-publishing the scroll position.
+from the actual endpoint. When the live scrollport height has changed and the
+offset is within two pixels of that estimate, the editor lets the browser clamp
+the prior offset. A matching result preserves the logical anchor. A different
+result restores the observed input before publishing the scroll position. Stable
+scrollports skip the probe so native smooth scrolling continues.
 
 To observe native precision, assign `80.3` to `scrollTop` on an overflowing
 element and read it back. The [million-line browser test](../../packages/editor/test/millionLinePaint.browser.test.ts)
