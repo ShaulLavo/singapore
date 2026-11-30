@@ -27,16 +27,10 @@ const ordinary = (
   projects: Configuration['projects'] = node,
 ): Configuration => ({ directory, config: 'vitest.config.ts', projects })
 
-const defaultConfigurations: Configuration[] = [
-  'file-animation',
-  'gutters',
-  'lsp',
-  'solid',
-  'textbuffer',
-]
+const defaultConfigurations: Configuration[] = ['file-animation', 'gutters', 'lsp', 'textbuffer']
   .map((name) => ordinary(`packages/${name}`))
   .concat(
-    ['diff', 'find', 'panes', 'plugin-ui', 'react', 'scope-lines', 'shiki'].map((name) =>
+    ['diff', 'find', 'panes', 'plugin-ui', 'react', 'scope-lines', 'shiki', 'solid'].map((name) =>
       ordinary(`packages/${name}`, domBrowser),
     ),
   )

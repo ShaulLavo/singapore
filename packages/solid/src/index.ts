@@ -39,7 +39,29 @@ import {
   onMount,
   untrack,
   type Accessor,
+  type JSX,
 } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
+import { componentOptions, type EditorProps } from './component'
+
+export { EditorComponent as Editor, type EditorProps }
+
+function EditorComponent(props: EditorProps): JSX.Element {
+  const { ref } = createEditor(componentOptions(props))
+  return Dynamic({
+    component: 'div',
+    ref,
+    get id() {
+      return props.id
+    },
+    get class() {
+      return props.class
+    },
+    get style() {
+      return props.style
+    },
+  })
+}
 
 export type SolidEditorReactiveValue<T> = T | Accessor<T>
 
