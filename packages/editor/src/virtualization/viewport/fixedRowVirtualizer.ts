@@ -99,6 +99,7 @@ const DEFAULT_ROW_GAP = 0
 // Keep native spacer heights below browser element-size caps while preserving logical scroll size.
 export const DEFAULT_MAX_SCROLL_HEIGHT = 16_000_000
 const NATIVE_SCROLL_ROUNDING_TOLERANCE = 1
+const NATIVE_ENDPOINT_ESTIMATE_MARGIN = 2
 // Quiet period before a scroll-only change delivers its trailing snapshot.
 const TRAILING_SCROLL_EMIT_DELAY_MS = 100
 const TRAILING_SCROLL_EMIT_KEY = 'editor.virtualizer.trailingScroll'
@@ -840,12 +841,12 @@ export class FixedRowVirtualizer {
     if (nativeScrollTop === mappedTop || nativeScrollTop === previousNativeTop)
       return this.scrollTop
 
-    // A scroll event can arrive before resize delivery. The live endpoint identifies a clamp.
-    if (element && nativeScrollTop < previousNativeTop) {
-      const clientHeight = element.clientHeight
-      if (clientHeight > 0 && nativeScrollTop === element.scrollHeight - clientHeight)
-        return this.scrollTop
-    }
+    if (
+      element &&
+      nativeScrollTop < previousNativeTop &&
+      nativeExtentClampedOffset(element, nativeScrollTop, previousNativeTop)
+    )
+      return this.scrollTop
 
     this.#nativeScrollWrite = null
     const nextGeometry =
@@ -1374,6 +1375,24 @@ function logicalScrollTopForNative(
   if (geometry.maxScrollTop === 0 || geometry.maxNativeScrollTop === 0) return 0
 
   return (native / geometry.maxNativeScrollTop) * geometry.maxScrollTop
+}
+
+function nativeExtentClampedOffset(
+  element: HTMLElement,
+  observed: number,
+  previous: number,
+): boolean {
+  const height = element.clientHeight
+  if (height === 0) return false
+  const roundedEndpoint = element.scrollHeight - height
+  if (Math.abs(observed - roundedEndpoint) > NATIVE_ENDPOINT_ESTIMATE_MARGIN) return false
+
+  // Integer dimensions locate the endpoint but cannot distinguish it from nearby input.
+  // Ask the browser how the old offset fits, then restore any different observation before paint.
+  element.scrollTo({ top: previous, behavior: 'instant' })
+  if (element.scrollTop === observed) return true
+  element.scrollTo({ top: observed, behavior: 'instant' })
+  return false
 }
 
 function clampScrollTopForGeometry(scrollTop: number, geometry: FixedRowScrollGeometry): number {
