@@ -1,4 +1,4 @@
 {
   "extends": "../app/tsconfig.json",
-  "include": ["src", "paged.ts", "test/paged.test.ts"]
+  "include": ["src", "benchmark-runtime.ts", "runtime-graph.ts", "paged.ts", "test/paged.test.ts"]
 }

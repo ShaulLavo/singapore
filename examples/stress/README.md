@@ -237,8 +237,11 @@ bun run --cwd examples/stress bench:hidden --expect-suspended --output /tmp/edit
 The runner reuses stress harness fixtures, document churn, and the browser entry. It records initial and
 measured row counts, CSS ranges per view, retained memory, and reveal timing without a selection
 or edit to force repaint. Three repetitions use one fresh context per fixture, followed by two
-warm repetitions. `--core-dist PATH` measures a preserved build; its package dependencies must
-remain resolvable from that directory. Omit `--expect-suspended` to measure the old behavior.
+warm repetitions. `--core-dist PATH` overrides the headless core build for the workspace.
+Keep that build's dependencies resolvable from the supplied directory.
+To replay an older combined editor, pass the full freeze with `--packages-directory PATH`.
+The dispatch and single-run benchmarks accept the same frozen package directory.
+Omit `--expect-suspended` to measure the old behavior.
 The [hidden-rendering results](results/hidden-rendering.md) include matching baseline, unchanged control, and
 candidate artifacts. Their reveal measurements are separate from the stress harness work's original latency limits.
 
@@ -321,6 +324,11 @@ baseline and candidate package freezes. Follow the execution host's resource pol
 bun run bench:input:paired --baseline /path/to/frozen-baseline \
   --candidate /path/to/frozen-candidate
 ```
+
+Each production build selects its browser editor entry from the package manifest. A freeze with
+`@singapore-editor/dom` uses separate core and DOM packages. The historical E056 freeze loads both
+from the combined `@singapore-editor/core` package. The build rejects Singapore imports that the
+freeze does not export and checks the origins of modules and assets used by the page and workers.
 
 The quiet default runs Platform and native input. Platform uses Fregat's default TypeScript
 highlighting. Its light Chromium context selects `light-plus` through the VS Code theme path.

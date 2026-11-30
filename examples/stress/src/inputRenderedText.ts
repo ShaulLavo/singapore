@@ -1,4 +1,4 @@
-import { createError } from '@singapore-editor/core/internals'
+import { createError } from './benchmarkEditor.ts'
 
 type RenderedChunk = {
   readonly start: number

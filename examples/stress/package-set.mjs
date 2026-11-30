@@ -37,7 +37,7 @@ function browserExport(target) {
   return undefined
 }
 
-function frozenAlias(specifier, replacement, reason) {
+export function packageExportAlias(specifier, replacement, reason) {
   const escaped = specifier
     .split('*')
     .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
@@ -257,7 +257,7 @@ export async function loadPackageSet(path) {
       if (entry == null) {
         const reason = `No target for ${[...browserConditions].join(', ')} conditions`
         skippedExports.push({ specifier, reason })
-        aliasEntries.push({ specifier, alias: frozenAlias(specifier, specifier, reason) })
+        aliasEntries.push({ specifier, alias: packageExportAlias(specifier, specifier, reason) })
         continue
       }
       if (!entry.startsWith('./dist/'))
@@ -267,7 +267,7 @@ export async function loadPackageSet(path) {
         fail('Frozen export escapes dist')
       if (!subpath.includes('*') && !(await stat(replacement)).isFile())
         fail(`Missing frozen export: ${specifier}`)
-      aliasEntries.push({ specifier, alias: frozenAlias(specifier, replacement) })
+      aliasEntries.push({ specifier, alias: packageExportAlias(specifier, replacement) })
     }
   }
   const aliases = aliasEntries.sort(exportOrder).map(({ alias }) => alias)
