@@ -7,7 +7,7 @@ import {
   type Editor,
   type EditorViewScope,
 } from '@singapore-editor/dom'
-import type { DocumentEditAuthor } from '@singapore-editor/core'
+import type { DocumentEditAuthor, EditorTextBuffer } from '@singapore-editor/core'
 import {
   EditorDisposableStore,
   subscribeDocumentTransactions,
@@ -46,11 +46,17 @@ export interface CollaborationPluginOptions {
   readonly onReady?: (connection: CollaborationConnection) => void | (() => void)
 }
 
+type BufferBinding = {
+  views: number
+  dispose(): void
+}
+
 type Bindings = {
-  authoring?: symbol
-  lastAuthor?: symbol
+  authoring?: EditorTextBuffer
+  lastAuthor?: EditorTextBuffer
   presencePublisher?: symbol
-  readonly afterCommit: Map<symbol, () => void>
+  readonly buffers: WeakMap<EditorTextBuffer, BufferBinding>
+  readonly afterCommit: Set<() => void>
   readonly presenceViews: Map<symbol, () => void>
 }
 
@@ -80,83 +86,45 @@ export function createCollaborationPlugin(options: CollaborationPluginOptions): 
 function bindView(scope: EditorViewScope, options: CollaborationPluginOptions): void {
   const { host } = options
   if (host.session.status === 'left') return
+  if (!scope.view.hasDocument()) scope.editor.setText('')
+  const buffer = scope.editor.getBufferSession()?.buffer
+  if (!buffer) throw new TypeError('edit author requires a document')
   const bindings: Bindings = bindingsByHost.get(host) ?? {
-    afterCommit: new Map(),
+    buffers: new WeakMap(),
+    afterCommit: new Set(),
     presenceViews: new Map(),
   }
   bindingsByHost.set(host, bindings)
-  const id = Symbol()
-  const authored: Envelope[] = []
-  const registration = scope.authorEdits(createAuthor(host, bindings, id, authored))
-  const buffer = scope.editor.getBufferSession()!.buffer
-  const cleanups = new EditorDisposableStore()
-  cleanups.add(registration)
-  let detached = false
-  const attached = () => !detached && scope.editor.getBufferSession()?.buffer === buffer
 
-  const detach = () => {
-    if (detached) return
-    detached = true
-    bindings.afterCommit.delete(id)
-    try {
-      cleanups.dispose()
-    } finally {
-      // A leased view may still show an older snapshot than the confirmed engine state.
-      const text = collaborationBoundaryText(host.document.engine.snapshot().buffer)
-      const snapshot = createPieceTableSnapshot(text)
-      buffer.reconcile(snapshot, [], {
-        origin: 'replay',
-        edits: snapshotEdits(buffer.getSnapshot(), snapshot),
-      })
-    }
-  }
+  const existing = bindings.buffers.get(buffer)
+  const binding = existing ?? bindBuffer(host, bindings, buffer)
+  const cleanups = new EditorDisposableStore()
+  binding.views++
+  cleanups.add({
+    dispose: () => {
+      if (--binding.views === 0) binding.dispose()
+    },
+  })
+  const detach = () => cleanups.dispose()
   scope.onDispose(detach)
   cleanups.add({ dispose: host.onDispose(detach) })
+  cleanups.add(
+    scope.watch(bufferInput, (current) => {
+      if (current !== buffer) detach()
+    }),
+  )
 
-  let projected = host.document.engine.snapshot().buffer
-  const project = (edits?: readonly PieceTableEdit[]) => {
-    if (!attached()) return
-    const before = buffer.getSnapshot()
-    const after = host.document.engine.snapshot().buffer
-    const delta = edits && before === projected ? edits : snapshotEdits(before, after)
-    projected = after
-    scope.reconcile(after, [], { origin: 'remote', edits: delta })
+  if (!existing) {
+    const before = collaborationBoundaryText(buffer.getSnapshot())
+    const after = host.document.engine.text()
+    buffer.reconcile(host.document.engine.snapshot().buffer, [], {
+      origin: 'replay',
+      edits: before === after ? [] : [{ from: 0, to: before.length, text: after }],
+    })
   }
-  cleanups.add({
-    dispose: host.document.participant.subscribe(({ edits }) => {
-      if (bindings.authoring === id) return
-      if (bindings.authoring) {
-        bindings.afterCommit.set(id, project)
-        return
-      }
-      project(edits)
-    }),
-  })
-  cleanups.add({
-    dispose: subscribeDocumentTransactions(buffer, () => {
-      if (!authored.length) return
-      // Publish local effects only after their source buffer commits.
-      for (const envelope of authored.splice(0)) host.session.submit(envelope)
-      projected = buffer.getSnapshot()
-      const projections = Array.from(bindings.afterCommit.values())
-      bindings.afterCommit.clear()
-      for (const update of projections) update()
-    }),
-  })
-
-  const watchBuffer = scope.watch(bufferInput, () => {
-    if (!attached()) detach()
-  })
-  cleanups.add(watchBuffer)
-  const before = collaborationBoundaryText(buffer.getSnapshot())
-  const after = host.document.engine.text()
-  scope.reconcile(host.document.engine.snapshot().buffer, [], {
-    origin: 'replay',
-    edits: before === after ? [] : [{ from: 0, to: before.length, text: after }],
-  })
   const presence = options.presence ? host.presence : undefined
   if (presence && options.presence)
-    bindPresence(scope, host, presence, options.presence, bindings, id, cleanups)
+    bindPresence(scope, host, presence, options.presence, bindings, Symbol(), cleanups)
   const review = options.mergeReview
     ? bindReview(
         scope,
@@ -176,6 +144,69 @@ function bindView(scope: EditorViewScope, options: CollaborationPluginOptions): 
   if (cleanup) cleanups.add({ dispose: cleanup })
 }
 
+function bindBuffer(
+  host: CollaborationSession,
+  bindings: Bindings,
+  buffer: EditorTextBuffer,
+): BufferBinding {
+  const authored: Envelope[] = []
+  const resources = new EditorDisposableStore()
+  // The first view's scope can end while this buffer still has other bound views.
+  resources.add(buffer.setEditAuthor(createAuthor(host, bindings, buffer, authored)))
+
+  let projected = host.document.engine.snapshot().buffer
+  let disposed = false
+  const project = (edits?: readonly PieceTableEdit[]) => {
+    if (disposed) return
+    const before = buffer.getSnapshot()
+    const after = host.document.engine.snapshot().buffer
+    const delta = edits && before === projected ? edits : snapshotEdits(before, after)
+    projected = after
+    buffer.reconcile(after, [], { origin: 'remote', edits: delta })
+  }
+  resources.add({
+    dispose: host.document.participant.subscribe(({ edits }) => {
+      if (bindings.authoring === buffer) return
+      if (bindings.authoring) {
+        bindings.afterCommit.add(project)
+        return
+      }
+      project(edits)
+    }),
+  })
+  resources.add({
+    dispose: subscribeDocumentTransactions(buffer, () => {
+      if (!authored.length) return
+      // Publish local effects only after their source buffer commits.
+      for (const envelope of authored.splice(0)) host.session.submit(envelope)
+      projected = buffer.getSnapshot()
+      const projections = Array.from(bindings.afterCommit)
+      bindings.afterCommit.clear()
+      for (const update of projections) update()
+    }),
+  })
+
+  const binding: BufferBinding = {
+    views: 0,
+    dispose() {
+      disposed = true
+      bindings.buffers.delete(buffer)
+      bindings.afterCommit.delete(project)
+      if (bindings.lastAuthor === buffer) bindings.lastAuthor = undefined
+      resources.dispose()
+      // A leased buffer may still show an older snapshot than the merged engine state.
+      const text = collaborationBoundaryText(host.document.engine.snapshot().buffer)
+      const snapshot = createPieceTableSnapshot(text)
+      buffer.reconcile(snapshot, [], {
+        origin: 'replay',
+        edits: snapshotEdits(buffer.getSnapshot(), snapshot),
+      })
+    },
+  }
+  bindings.buffers.set(buffer, binding)
+  return binding
+}
+
 function snapshotEdits(before: PieceTableSnapshot, after: PieceTableSnapshot): PieceTableEdit[] {
   const edit = diffPieceTableSnapshots(before, after)
   return edit ? [edit] : []
@@ -184,7 +215,7 @@ function snapshotEdits(before: PieceTableSnapshot, after: PieceTableSnapshot): P
 function createAuthor(
   host: CollaborationSession,
   bindings: Bindings,
-  id: symbol,
+  buffer: EditorTextBuffer,
   authored: Envelope[],
 ): DocumentEditAuthor {
   const { document } = host
@@ -195,9 +226,9 @@ function createAuthor(
     const batch = identityEdits(before, edits)
       .filter((edit) => edit.from !== edit.to || edit.text)
       .sort((a, b) => b.from - a.from || b.to - a.to)
-    if (bindings.lastAuthor !== id) participant.undoManager.seal()
-    bindings.lastAuthor = id
-    bindings.authoring = id
+    if (bindings.lastAuthor !== buffer) participant.undoManager.seal()
+    bindings.lastAuthor = buffer
+    bindings.authoring = buffer
     try {
       const envelopes = participant.localBatch(
         batch.map((edit) => ({
@@ -247,7 +278,7 @@ function createAuthor(
         return engine.snapshot().buffer
       },
       apply: (changes) => {
-        bindings.authoring = id
+        bindings.authoring = buffer
         try {
           authored.push(participant.undoManager.setTransactions(changes))
           return document.engine.snapshot().buffer
