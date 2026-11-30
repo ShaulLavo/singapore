@@ -22,6 +22,7 @@
     "@singapore-editor/collaboration": "workspace:*",
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/diff": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
     "@singapore-editor/find": "workspace:*",
     "@singapore-editor/gutters": "workspace:*",
     "@singapore-editor/minimap": "workspace:*",

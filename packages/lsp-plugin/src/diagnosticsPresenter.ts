@@ -3,13 +3,11 @@ import {
   type EditorMinimapDecoration,
   type EditorMinimapFeature,
   type EditorViewContributionContext,
-} from '@singapore-editor/core/extensions'
-import { lspPositionToOffsetInSnapshot, type LspTextDocumentSnapshot } from '@singapore-editor/lsp'
-import {
-  editorThemesEqual,
-  type EditorTheme,
   type VirtualizedTextHighlightStyle,
-} from '@singapore-editor/core/rendering'
+} from '@singapore-editor/dom'
+import { lspPositionToOffsetInSnapshot, type LspTextDocumentSnapshot } from '@singapore-editor/lsp'
+import { editorThemesEqual, type EditorTheme } from '@singapore-editor/core'
+
 import { readColorAlpha } from './colorAlpha'
 import type * as lsp from 'vscode-languageserver-protocol'
 

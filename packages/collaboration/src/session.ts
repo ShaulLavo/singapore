@@ -338,6 +338,16 @@ export class Session<E extends EditEnvelope> {
     this.startHandoff(successor)
   }
 
+  /** Stop immediately, including when a graceful departure cannot finish. */
+  close(): void {
+    if (this.status === 'left') return
+    try {
+      this.broadcast('LEAVE', { successor: null })
+    } finally {
+      this.completeDeparture()
+    }
+  }
+
   private startHandoff(successor: string): void {
     const next = {
       term: this.maxTerm + 1,

@@ -1,4 +1,4 @@
-import type { EditorDisposable } from '../runtime/disposables'
+import type { EditorDisposable, SelectionAffinity, EditorTokenStore } from '@singapore-editor/core'
 import type {
   DocumentPaintCapture,
   DocumentPaintRow,
@@ -17,8 +17,7 @@ import type { ScrollViewport } from './viewport/scrollViewport'
 import type { FoldMarkerSource } from './foldMarkerSource'
 import type { InlineMap } from '../text/inlineMap'
 import type { EditorGutterContribution, EditorGutterWidthContext } from '../plugins'
-import type { SelectionAffinity } from '../text/selections'
-import type { EditorTokenStore } from '../syntax/tokenStore'
+
 import type { BrowserTextMetrics } from './browserMetrics'
 import type { FixedRowVirtualizer } from './viewport/fixedRowVirtualizer'
 import type { SuspiciousCharacterSettings } from './virtualizedTextViewHiddenCharacters'

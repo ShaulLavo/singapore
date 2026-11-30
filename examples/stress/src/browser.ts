@@ -1,19 +1,18 @@
 import {
   Editor,
+  type EditorInitialPaintEvent,
   createEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
-  type EditorInitialPaintEvent,
-} from '@singapore-editor/core/editor'
-import {
+  createError,
   createEditorBufferSession,
   createEditorTextBuffer,
   pointToOffset,
   type EditorTextBuffer,
-} from '@singapore-editor/core/document'
-import { createError } from '@singapore-editor/core/logging/evlog'
+} from './benchmarkEditor.ts'
+
 import { createEditorFindPlugin } from '@singapore-editor/find'
 import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
-import '@singapore-editor/core/style.css'
+
 import '@singapore-editor/find/style.css'
 import { createInputLatencyProbe } from './inputLatency.ts'
 import { createInputConsumers, inputConsumersForFixture } from './inputConsumers.ts'

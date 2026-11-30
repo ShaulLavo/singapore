@@ -1,12 +1,12 @@
-import type { SelectionAffinity } from '@singapore-editor/core/document'
+import type { SelectionAffinity, EditorDisposable } from '@singapore-editor/core'
 import type {
   EditorContributionChange,
   EditorCapabilityToken,
-  EditorDisposable,
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
+
 import type * as lsp from 'vscode-languageserver-protocol'
 import type { CompletionKeyCommand } from './keyCommands'
 

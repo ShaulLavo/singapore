@@ -1,5 +1,8 @@
-import type { EditorSyntaxLanguageId, EditorSyntaxProvider } from '@singapore-editor/core/syntax'
-import type { EditorHighlighterProvider } from '@singapore-editor/core/extensions'
+import type {
+  EditorSyntaxLanguageId,
+  EditorSyntaxProvider,
+  EditorHighlighterProvider,
+} from '@singapore-editor/core'
 
 export type DiffFileChangeType = 'change' | 'add' | 'delete' | 'rename' | 'rename-change'
 

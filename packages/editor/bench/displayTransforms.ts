@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
-import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
-import { createPieceTableSnapshot, insertIntoPieceTable } from '../src/public/document'
+import {
+  createDocumentTextSnapshot,
+  createPieceTableSnapshot,
+  insertIntoPieceTable,
+} from '@singapore-editor/core'
+
 import { createFoldMap } from '../src/foldMap'
 import { DisplayProjection } from '../src/virtualization/projection/displayProjection'
 import type { DisplayProjectionInput } from '../src/virtualization/projection/displayProjectionTypes'

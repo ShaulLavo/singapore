@@ -1,8 +1,6 @@
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor, type EditorViewportSnapshot } from '@singapore-editor/dom'
 import { afterEach, expect, test } from 'vitest'
 import { createStickyScrollPlugin } from '../src/stickyScroll'
-import type { EditorViewportSnapshot } from '@singapore-editor/core/extensions'
-import '@singapore-editor/core/style.css'
 
 const rowHeight = 20
 const cleanup: (() => void)[] = []

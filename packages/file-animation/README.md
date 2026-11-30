@@ -11,7 +11,7 @@ Not on npm yet. Build it from source with the [development guide](https://github
 ## Usage
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import {
   createFileEditAnimationPlugin,
   createFileTransitionPlugin,

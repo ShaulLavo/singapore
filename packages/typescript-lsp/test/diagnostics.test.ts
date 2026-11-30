@@ -1,4 +1,4 @@
-import { createStringTextSnapshot } from '@singapore-editor/core/document'
+import { createStringTextSnapshot } from '@singapore-editor/core'
 import { arrayLspLineStarts, type LspTextDocumentSnapshot } from '@singapore-editor/lsp'
 import { describe, expect, it } from 'vitest'
 import { diagnosticHighlightGroups, summarizeDiagnostics } from '../src'

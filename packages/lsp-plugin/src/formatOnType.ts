@@ -1,14 +1,16 @@
-import type { TextEdit } from '@singapore-editor/core/document'
+import {
+  type TextEdit,
+  editorLanguageConfiguration,
+  type EditorLanguageConfiguration,
+} from '@singapore-editor/core'
 import {
   type EditorContributionChange,
-  editorLanguageConfiguration,
   reindentEditsForRanges,
   type EditorCapabilityToken,
-  type EditorLanguageConfiguration,
   type EditorViewContributionContext,
   type EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 
 import type { LanguageServerCompletionEditFeature } from './completion'
 

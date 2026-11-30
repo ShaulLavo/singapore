@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import '../../editor/src/style.css'
 import type { VirtualizedTextView } from '../../editor/src/virtualization/virtualizedTextView'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import {
   createTreeSitterSyntaxPlugin,
   createTreeSitterSyntaxProvider,

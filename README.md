@@ -4,14 +4,14 @@ Singapore is a modular code editor for the browser. Every edit creates a new
 version of persistent text, while optional packages add syntax highlighting,
 language services, search, diffs, framework adapters and more.
 
-## Install
+## Try the workspace
 
 ```sh
-npm install @singapore-editor/core vite
+bun install --frozen-lockfile && bun run build
 ```
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!)
 editor.setText('const greeting = "Hello, Singapore"\n')

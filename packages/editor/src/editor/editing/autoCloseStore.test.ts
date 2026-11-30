@@ -4,7 +4,7 @@ import {
   applyBatchToPieceTable,
   createPieceTableSnapshot,
   insertIntoPieceTable,
-} from '../../public/document'
+} from '@singapore-editor/core'
 import { AutoCloseStore, characterAt, characterBefore } from './autoCloseStore'
 
 const snapshotOf = (text: string) => createPieceTableSnapshot(text)

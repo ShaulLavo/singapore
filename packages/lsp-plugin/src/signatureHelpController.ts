@@ -1,12 +1,11 @@
 import type * as lsp from 'vscode-languageserver-protocol'
 
+import type { EditorDisposable, EditorTheme } from '@singapore-editor/core'
 import type {
-  EditorDisposable,
-  EditorTheme,
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
-} from '@singapore-editor/core'
+} from '@singapore-editor/dom'
 import { offsetToLspPositionInSnapshot } from '@singapore-editor/lsp'
 
 import type { ActiveDocument } from './pluginTypes'

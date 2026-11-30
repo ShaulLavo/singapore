@@ -1,4 +1,4 @@
-import type { TextEdit } from '@singapore-editor/core/document'
+import type { TextEdit } from '@singapore-editor/core'
 import { expect, it } from 'vitest'
 import { documentSummaryPayload } from '../src/summary'
 import { createDocumentHarness } from './documentHarness'

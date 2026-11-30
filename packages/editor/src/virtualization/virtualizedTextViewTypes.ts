@@ -1,22 +1,25 @@
 import type { HighlightOverlay } from './highlightOverlay'
-import type { TextContent } from '../text/textContent'
+import type {
+  TextContent,
+  SelectionAffinity,
+  EditorWorkScheduler,
+  EditorTheme,
+} from '@singapore-editor/core'
 import type {
   EditorGutterContribution,
   EditorGutterWidthContext,
   EditorMountedChunkPaintJSON,
   EditorVisibleGutterLayoutJSON,
 } from '../plugins'
-import type { SelectionAffinity } from '../text/selections'
-import type { EditorTokenStyle } from '../tokens'
+
+import type { EditorTokenStyle, MeasuredText } from '@singapore-editor/core/internals'
 import type { DisplayTextRowSource, InjectedTextRow } from '../text/displayTransforms'
 import type { BrowserTextMetrics } from './browserMetrics'
 import type { RowInlineMapping } from './virtualizedTextViewInlineMapping'
 import type { FixedRowVisibleRange } from './viewport/fixedRowVirtualizer'
-import type { MeasuredText } from '../text/textMeasurements'
+
 import type { WrapBreak } from './projection/displayProjectionTypes'
 import type { EditorSizing } from './viewport/editorHeight'
-import type { EditorWorkScheduler } from '../runtime/workScheduler'
-import type { EditorTheme } from '../theme'
 
 type CaretPositionResult = {
   readonly offsetNode: Node

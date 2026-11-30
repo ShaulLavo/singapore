@@ -1,5 +1,5 @@
-import type { VirtualizedTextRowDecoration } from '@singapore-editor/core/rendering'
-import type { EditorInjectedTextRow } from '@singapore-editor/core/extensions'
+import type { VirtualizedTextRowDecoration, EditorInjectedTextRow } from '@singapore-editor/dom'
+
 import type { DiffFile, DiffHunk, DiffHunkLine, DiffRenderRow } from './types'
 
 export type LiveDiffProjection = {

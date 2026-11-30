@@ -1,20 +1,21 @@
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
+import { EditorTokenStore } from '@singapore-editor/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createEditorWidgetKeymap } from '@singapore-editor/core/extensions'
-import { createTestViewSnapshotSource } from '@singapore-editor/core/testing'
-import type {
-  EditorMinimapDecoration,
-  EditorMinimapFeature,
-  EditorViewContributionContext,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
-import { EDITOR_MINIMAP_FEATURE } from '@singapore-editor/core/extensions'
-import type { VirtualizedTextHighlightStyle } from '@singapore-editor/core/rendering'
+import {
+  createEditorWidgetKeymap,
+  type EditorMinimapDecoration,
+  type EditorMinimapFeature,
+  type EditorViewContributionContext,
+  type EditorViewSnapshot,
+  EDITOR_MINIMAP_FEATURE,
+  type VirtualizedTextHighlightStyle,
+} from '@singapore-editor/dom'
+import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
+
 import { createEditorFindContributionProviders } from '../src'
 import {
   createTestCapabilityContributionContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 const keymaps: ReturnType<typeof createEditorWidgetKeymap>[] = []
 const containers: HTMLElement[] = []

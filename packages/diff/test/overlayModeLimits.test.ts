@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import type { Editor } from '@singapore-editor/core/editor'
+import type { Editor } from '@singapore-editor/dom'
 import { createVisibleEditor } from './support/visibleEditor'
 import { createDiffPlugin } from '../src'
 import { highlightRangesWithin, installHighlightPolyfill } from './support/highlightPolyfill'

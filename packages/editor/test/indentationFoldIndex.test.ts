@@ -3,7 +3,11 @@ import {
   createDocumentTextSnapshot,
   createStringTextSnapshot,
   type TextSnapshot,
-} from '../src/document/model/documentTextSnapshot'
+  createDocumentSession,
+  createEditorTextBuffer,
+  createEditorBufferSession,
+  type DocumentSessionChange,
+} from '@singapore-editor/core'
 import {
   createPieceTableSnapshot,
   deleteFromPieceTable,
@@ -11,12 +15,10 @@ import {
 } from '@singapore-editor/textbuffer'
 
 import {
-  createDocumentSession,
-  createEditorTextBuffer,
-  createEditorBufferSession,
-  type DocumentSessionChange,
-} from '../src/document/model/documentSession'
-import { createTextEditBatch } from '../src/document/model/textEditBatch'
+  createTextEditBatch,
+  EditorRegionMarkerClassifier,
+  indentationFoldingRules,
+} from '@singapore-editor/core/internals'
 import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex'
 import {
   sameAcceptedStack,
@@ -25,10 +27,7 @@ import {
   type AcceptedStack,
   type IndentationStack,
 } from '../src/editor/folding/indentationFoldStructure'
-import {
-  EditorRegionMarkerClassifier,
-  indentationFoldingRules,
-} from '../src/editor/languageConfiguration'
+
 import { fallbackFoldRanges } from './oracles/foldRanges'
 
 function index(text: string, languageId: string | null = null, tabSize = 4): IndentationFoldIndex {

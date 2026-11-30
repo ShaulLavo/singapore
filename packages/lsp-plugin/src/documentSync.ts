@@ -2,8 +2,8 @@ import type { LanguageServerDocumentSnapshot, LanguageServerDocumentSyncOptions 
 import type {
   DocumentLogicalRevisionScope,
   DocumentSyncSegment,
-} from '@singapore-editor/core/document'
-import type { EditorViewContributionUpdateKind } from '@singapore-editor/core/extensions'
+} from '@singapore-editor/core/internals'
+import type { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 import type { LspTextDocumentSnapshot, LspWorkspace } from '@singapore-editor/lsp'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { projectDiagnosticsInSnapshot } from './diagnosticProjection'

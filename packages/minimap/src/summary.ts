@@ -1,4 +1,4 @@
-import type { TextEdit, TextReadSnapshot } from '@singapore-editor/core/document'
+import type { TextEdit, TextReadSnapshot } from '@singapore-editor/core'
 import type { MinimapDocumentSummaryPayload, MinimapDocumentSummaryPatch } from './types'
 
 type SummaryLineStarts = {

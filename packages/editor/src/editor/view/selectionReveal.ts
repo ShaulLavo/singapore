@@ -1,5 +1,5 @@
 import type { JumpCause } from '../jumpHistory'
-import type { SelectionAffinity } from '../../text/selections'
+import type { SelectionAffinity } from '@singapore-editor/core'
 import type { RevealBlock } from '../../virtualization/revealBlock'
 
 export type EditorSetSelectionOptions = {

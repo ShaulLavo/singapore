@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import { createDocumentTextSnapshot } from '@singapore-editor/core'
 import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-editor/textbuffer'
 import type { FixedRowVirtualizerSnapshot } from '../src/virtualization/viewport/fixedRowVirtualizer'
 import { VirtualizedTextView } from '../src/virtualization/virtualizedTextView'

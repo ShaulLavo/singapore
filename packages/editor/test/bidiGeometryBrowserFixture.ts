@@ -1,5 +1,5 @@
 import { createInlineMap, type InlineReplacementSpec } from '../src/text/inlineMap'
-import { createPieceTableSnapshot } from '../src/public/document'
+import { createPieceTableSnapshot } from '@singapore-editor/core'
 import { VirtualizedTextView } from '../src/virtualization'
 import { clearBrowserTextMetricsCache } from '../src/virtualization/browserMetrics'
 import {

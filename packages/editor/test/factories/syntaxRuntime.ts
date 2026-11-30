@@ -1,8 +1,12 @@
-import { createEditorStructuralOperation } from '../../src/editor/language/syntaxOperations'
-import type { EditorStructuralOperationContext } from '../../src/document/analysis/operations'
+import { createEditorSyntaxController } from '../../src/editor/language/syntaxController'
+import {
+  createEditorStructuralOperation,
+  type EditorStructuralOperationContext,
+} from '@singapore-editor/core/internals'
+
 import type { EditorPlugin } from '../../src/plugins'
 
-import { createEmptySyntaxResult, type EditorSyntaxRuntime } from '../../src/syntax/session'
+import { createEmptySyntaxResult, type EditorSyntaxRuntime } from '@singapore-editor/core'
 
 export function createEmptySyntaxRuntime(): EditorSyntaxRuntime {
   return {
@@ -19,5 +23,8 @@ export function createSyntaxPlugin(
   open: (context: EditorStructuralOperationContext) => EditorSyntaxRuntime | null,
 ): EditorPlugin {
   const operation = createEditorStructuralOperation(open)
-  return { activate: (context) => context.registerSyntaxProvider({ operation }) }
+  return {
+    activate: (context) =>
+      context.registerSyntaxProvider({ operation }, createEditorSyntaxController),
+  }
 }

@@ -15,7 +15,11 @@ import {
   SEMANTIC_TOKEN_Z_INDEX,
   type SemanticTokenLayerOptions,
 } from '../src/semanticTokenLayer'
-import { createSemanticTokenStyles, EditorTokenStore, type SemanticTokenSpan } from '../src/syntax'
+import {
+  createSemanticTokenStyles,
+  EditorTokenStore,
+  type SemanticTokenSpan,
+} from '@singapore-editor/core'
 import type { VirtualizedTextHighlightStyle } from '../src/virtualization'
 import { createTestViewContributionContext } from '../src/testContexts'
 

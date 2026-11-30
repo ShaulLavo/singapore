@@ -6,11 +6,11 @@ import {
 } from '../../gutters/src/index.ts'
 import { detectPlatform } from '@shaulavo/hotkeys'
 import type { Editor, EditorOptions } from '../src/editor'
-import type { EditorPerformanceDiagnostic } from '../src/runtime/performanceDiagnostics'
+import type { EditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
 import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex'
 import { createVisibleEditor } from './factories/visibleEditor'
 import type { EditorPlugin, EditorViewSnapshot } from '../src/plugins'
-import { createEmptySyntaxResult, type EditorSyntaxResult } from '../src/public/syntax'
+import { createEmptySyntaxResult, type EditorSyntaxResult } from '@singapore-editor/core'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 
 /**

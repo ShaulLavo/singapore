@@ -1,5 +1,5 @@
 import type { Node, ParseCallback, Parser, Tree } from 'web-tree-sitter'
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 import type { TreeSitterInputEdit, TreeSitterSyntaxRange } from './types'
 import { editReusableTree } from './reuse'
 

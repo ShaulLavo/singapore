@@ -5,8 +5,8 @@ import {
   createEditorTextBuffer,
   createEditorBufferSession,
   type TextEdit,
-} from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+} from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { createTreeSitterSyntaxProvider, createTreeSitterWorkerOwner } from '../src'
 import type { TreeSitterParseResult } from '../src/treeSitter/types'
 

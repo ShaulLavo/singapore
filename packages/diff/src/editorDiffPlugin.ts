@@ -1,22 +1,22 @@
 import './style.css'
 import { registerDiffColors } from './theme'
-import type {
-  EditorContributionChange,
-  EditorDecorationContribution,
-  EditorDecorationContributionContext,
-  EditorDisposable,
-  EditorGutterRowContext,
-  EditorInjectedTextRow,
-  EditorPlugin,
-  EditorPluginContext,
-  EditorSnippetTokenSource,
-  EditorViewContribution,
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
-import { EDITOR_SNIPPET_TOKENS_FEATURE } from '@singapore-editor/core/extensions'
-import type { EditorToken } from '@singapore-editor/core/syntax'
+import {
+  type EditorContributionChange,
+  type EditorDecorationContribution,
+  type EditorDecorationContributionContext,
+  type EditorGutterRowContext,
+  type EditorInjectedTextRow,
+  type EditorPlugin,
+  type EditorPluginContext,
+  type EditorSnippetTokenSource,
+  type EditorViewContribution,
+  type EditorViewContributionContext,
+  type EditorViewContributionUpdateKind,
+  type EditorViewSnapshot,
+  EDITOR_SNIPPET_TOKENS_FEATURE,
+} from '@singapore-editor/dom'
+import type { EditorDisposable, EditorToken } from '@singapore-editor/core'
+
 import { createDiffGutterContribution } from './diffGutter'
 import { diffInlineHighlightRanges, diffRowDecorations } from './diffRows'
 import { DiffSyntaxController, type PreparedDiffSyntaxInput } from './diffSyntax'

@@ -1,36 +1,36 @@
-import { compareTextOffsetRanges, type DocumentSyncPoint } from '@singapore-editor/core/document'
+import {
+  compareTextOffsetRanges,
+  type DocumentSyncPoint,
+  type EditorDisposable,
+} from '@singapore-editor/core'
 import {
   type EditorContributionChange,
   projectDecorationRangeThroughEdits,
-} from '@singapore-editor/core/extensions'
-import type {
-  EditorCapabilityContribution,
-  EditorCapabilityContributionContext,
-  EditorCapabilityContributionProvider,
-  EditorCommandContribution,
-  EditorCommandContributionContext,
-  EditorCommandContributionProvider,
-  EditorDisposable,
-  EditorEditContribution,
-  EditorEditContributionContext,
-  EditorEditContributionProvider,
-  EditorFindFeature,
-  EditorMinimapDecoration,
-  EditorMinimapFeature,
-  EditorPlugin,
-  EditorResolvedSelection,
-  EditorViewContribution,
-  EditorViewContributionContext,
-  EditorViewContributionProvider,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
-import {
+  type EditorCapabilityContribution,
+  type EditorCapabilityContributionContext,
+  type EditorCapabilityContributionProvider,
+  type EditorCommandContribution,
+  type EditorCommandContributionContext,
+  type EditorCommandContributionProvider,
+  type EditorEditContribution,
+  type EditorEditContributionContext,
+  type EditorEditContributionProvider,
+  type EditorFindFeature,
+  type EditorMinimapDecoration,
+  type EditorMinimapFeature,
+  type EditorPlugin,
+  type EditorResolvedSelection,
+  type EditorViewContribution,
+  type EditorViewContributionContext,
+  type EditorViewContributionProvider,
+  type EditorViewContributionUpdateKind,
+  type EditorViewSnapshot,
   EDITOR_FIND_FEATURE,
   EDITOR_FIND_FEATURE_ID,
   EDITOR_MINIMAP_FEATURE,
-} from '@singapore-editor/core/extensions'
-import type { VirtualizedTextHighlightStyle } from '@singapore-editor/core/rendering'
+  type VirtualizedTextHighlightStyle,
+} from '@singapore-editor/dom'
+
 import {
   EditorFindController,
   type EditorFindHost,

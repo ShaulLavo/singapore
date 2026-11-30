@@ -1,7 +1,7 @@
 import type {
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import {
   lspPositionToOffsetInSnapshot,
   offsetToLspPositionInSnapshot,

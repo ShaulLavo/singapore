@@ -1,7 +1,7 @@
 import { afterEach, assert, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 import { createInlineMap } from '../src/text/inlineMap'
-import { createPieceTableSnapshot } from '../src/public/document'
+import { createPieceTableSnapshot } from '@singapore-editor/core'
 import {
   createDomRangeForChunkRange,
   createStaticRangeForChunkRange,

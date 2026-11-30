@@ -1,8 +1,9 @@
-import type {
-  DocumentProjectionReceipt,
-  DocumentWorkerIdentity,
-} from '@singapore-editor/core/internal/document-worker'
-import { createError } from '@singapore-editor/core/logging/evlog'
+import {
+  type DocumentProjectionReceipt,
+  type DocumentWorkerIdentity,
+  createError,
+} from '@singapore-editor/core/internals'
+
 import type { MinimapWorkerRequest } from './types'
 import { MinimapWorkerRenderer } from './renderer'
 import { sourceIdentitiesEqual, sourcePointsEqual } from './sourceIdentity'

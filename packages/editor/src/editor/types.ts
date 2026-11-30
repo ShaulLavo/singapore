@@ -1,16 +1,26 @@
-import type { EditorDocumentAnalysis } from '../document/analysis/documentAnalysis'
+import type {
+  EditorDocumentAnalysis,
+  EditorSuspiciousCharactersOptions,
+} from '@singapore-editor/core/internals'
 import type {
   DocumentSessionApplyEditsOptions,
   DocumentSessionChange,
-} from '../document/model/documentSession'
-import type { EditorSyntaxLanguageId } from '../syntax/session'
+  EditorSyntaxLanguageId,
+  EditorTheme,
+  EditorAutoClosingPair,
+  TextEdit,
+  EditorTokenInput,
+  SelectionAffinity,
+  EditorWorkScheduler,
+} from '@singapore-editor/core'
+
 import type {
   EditorInitialHighlightStatus,
   EditorInitialPaintEvent,
   EditorPlugin,
   EditorResolvedSelection,
 } from '../plugins'
-import type { EditorTheme } from '../theme'
+
 import type {
   EditorCursorLineHighlightOptions,
   HiddenCharactersMode,
@@ -28,14 +38,9 @@ import type {
 import type { EditorKeymapOptions } from '../keymap/presets'
 import type { HostedBrowserDispatcher, HostedFocusNode } from '@shaulavo/hotkeys'
 import type { EditorKeymapMetadata } from './hotkeys'
-import type { EditorAutoClosingPair } from './languageConfiguration'
-import type { EditorSuspiciousCharactersOptions } from '../text/unicodeHighlight'
-import type { TextEdit } from '../tokens'
-import type { EditorTokenInput } from '../syntax/tokenStore'
-import type { SelectionAffinity } from '../text/selections'
+
 import type { EditorPreparedDocument, EditorPreparedTagValue } from './preparedDocument'
 import type { EditorHeight } from '../virtualization/viewport/editorHeight'
-import type { EditorWorkScheduler } from '../runtime/workScheduler'
 
 export type { EditorHeight } from '../virtualization/viewport/editorHeight'
 export type { EditorTokenPainting } from '../virtualization/virtualizedTextViewTypes'

@@ -1,16 +1,19 @@
-import { createEditorHighlighterOperation } from '../src/editor/language/syntaxOperations'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  createEditorHighlighterOperation,
+  createEditorDocumentAnalysis,
+  readRetainedHighlighterResult,
+  captureThemeCohort,
+  loadOrderedHighlighterTheme,
+} from '@singapore-editor/core/internals'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
-} from '../src/document/model/documentSession'
-import {
-  createEditorDocumentAnalysis,
-  readRetainedHighlighterResult,
-} from '../src/document/analysis/documentAnalysis'
-import { captureThemeCohort, loadOrderedHighlighterTheme } from '../src/syntax/providerTheme'
-import type { EditorHighlighterProvider } from '../src/syntax/highlighter'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
+  type EditorHighlighterProvider,
+  EditorTokenStore,
+} from '@singapore-editor/core'
+
 import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { EditorPluginHost } from '../src/plugins'
 
@@ -97,7 +100,9 @@ describe('retained provider theme admission', () => {
       })),
     }
     const plugins = new EditorPluginHost([
-      { activate: (context) => context.registerHighlighter(provider) },
+      {
+        activate: (context) => context.registerHighlighter(provider, createEditorSyntaxController),
+      },
     ])
     const syntax = new EditorSyntaxController({
       pluginHost: plugins,

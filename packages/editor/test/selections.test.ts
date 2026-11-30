@@ -7,26 +7,23 @@ import {
   deleteFromPieceTable,
   insertIntoPieceTable,
   materializePieceTableFullText,
-} from '../src/public/document'
-import { setHighlightRegistry } from '../src/public/testing'
-import {
   createAnchorSelection,
   createSelectionSet,
   normalizeSelectionSet,
   resolveSelection,
-  SelectionGoal,
-} from '../src/text/selections'
+} from '@singapore-editor/core'
+import { setHighlightRegistry } from '../src/public/testing'
+
 import {
+  SelectionGoal,
   applyTextToSelections,
   backspaceSelections,
   deleteSelections,
-} from '../src/document/model/documentSelectionEdits'
-import {
   commitEditorHistory,
   createEditorHistory,
   redoEditorHistory,
   undoEditorHistory,
-} from '../src/document/model/history'
+} from '@singapore-editor/core/internals'
 
 const backspaceEditReads = vi.hoisted(() => ({ coordinates: 0, enabled: false }))
 

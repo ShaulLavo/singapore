@@ -1,4 +1,4 @@
-import { registerEditorColor, type EditorColorDefaults } from '@singapore-editor/core/rendering'
+import { registerEditorColor, type EditorColorDefaults } from '@singapore-editor/core'
 
 const colors = {
   added: { dark: '#5ecc71', light: '#166534' },

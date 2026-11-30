@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest'
 import {
   createStringTextSnapshot,
   type TextReadSnapshot,
-} from '../src/document/model/documentTextSnapshot'
+  type TextEdit,
+} from '@singapore-editor/core'
 import {
   editActionForCommand,
   type EditorBoundedEditActionCommandId,
 } from '../src/editor/editing/editActions'
 import { createLineMap, type LineGeometry } from '../src/editor/lineMap'
-import { SelectionGoal, type ResolvedSelection } from '../src/text/selections'
-import type { TextEdit } from '../src/tokens'
+import { SelectionGoal, type ResolvedSelection } from '@singapore-editor/core/internals'
 
 /** Rows the map read and rows it did not, before and after the edits a line command makes. */
 

@@ -1,8 +1,10 @@
-import type {
-  EditorDisposable,
-  EditorPlugin,
-  EditorPluginContext,
-} from '@singapore-editor/core/extensions'
+import {
+  createEditorSyntaxController,
+  type EditorPlugin,
+  type EditorPluginContext,
+} from '@singapore-editor/dom'
+import type { EditorDisposable } from '@singapore-editor/core'
+
 import { createTreeSitterSyntaxPlugin } from '@singapore-editor/tree-sitter'
 
 import {
@@ -63,7 +65,12 @@ function bindImportedColors(
     if (wanted === (registration !== null)) return
 
     registration?.dispose()
-    registration = wanted ? context.registerHighlighter(service.highlighterProvider(theme)) : null
+    registration = wanted
+      ? context.registerHighlighter(
+          service.highlighterProvider(theme),
+          createEditorSyntaxController,
+        )
+      : null
   }
 
   sync()

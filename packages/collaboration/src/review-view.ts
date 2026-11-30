@@ -1,10 +1,11 @@
+import './review.css'
 import type {
   EditorPlugin,
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewSnapshot,
   EditorViewContributionUpdateKind,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import {
   EDITOR_HOVER_PARTICIPANT,
   type HoverPart,

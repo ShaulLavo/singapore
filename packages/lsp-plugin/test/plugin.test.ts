@@ -1,10 +1,14 @@
 import { LspConnectionPool } from '../src/connection/lspConnectionPool'
 import type { LspReconnectOptions } from '../src/connection/lspConnection'
 import { createLanguageServerDocument } from '../src/document/document'
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core/document'
-import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internal/document-worker'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
-import type { EditorAnyCommandId } from '@singapore-editor/core/editor'
+import {
+  createEditorTextBuffer,
+  createEditorBufferSession,
+  EditorTokenStore,
+  type EditorAnyCommandId,
+} from '@singapore-editor/core'
+import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+
 import {
   createEditorCapabilityToken,
   type EditorCommandContributionContext,
@@ -13,7 +17,7 @@ import {
   type EditorViewContributionContext,
   type EditorViewContributionProvider,
   type EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import type {
   LspManagedTransport,
   LspTransportHandler,
@@ -49,7 +53,7 @@ import {
   createTestEditContributionContext,
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 type JsonMessage = Record<string, unknown>
 type Listener = (event: Event) => void

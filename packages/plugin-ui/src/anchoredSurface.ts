@@ -1,7 +1,5 @@
-import type {
-  EditorDisposable,
-  EditorViewContributionUpdateKind,
-} from '@singapore-editor/core/extensions'
+import type { EditorDisposable } from '@singapore-editor/core'
+import type { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 /**
  * The placement every floating surface a plugin puts up shares.

@@ -4,7 +4,7 @@ Start with the text view, then add each extension's equivalent. Singapore packag
 
 ## Concepts side by side
 
-- `EditorView` becomes `Editor` from `@singapore-editor/core/editor`.
+- `EditorView` becomes `Editor` from `@singapore-editor/dom`.
 - `EditorState.doc` becomes versioned document reads from the piece table.
 - `dispatch({ changes })` becomes the editor's `edit` method.
 - `extensions` become `plugins` in editor options, plus core options.
@@ -16,7 +16,7 @@ Start with the text view, then add each extension's equivalent. Singapore packag
 ## Mount plain text
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!)
 editor.setText('Hello from the new editor\n')

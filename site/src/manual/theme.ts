@@ -1,4 +1,4 @@
-import type { EditorTheme } from '@singapore-editor/core/rendering'
+import type { EditorTheme } from '@singapore-editor/core'
 const SYNTAX_COLORS = {
   attribute: 'prop',
   bracket: 'punct',

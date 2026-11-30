@@ -9,23 +9,23 @@ import {
   resolveAnchor,
   type RealAnchor,
 } from '@singapore-editor/textbuffer'
-import { TextStorageMaintenance } from '../src/document/model/textStorageMaintenance'
 import {
+  TextStorageMaintenance,
   acquireDocumentMutationLease,
   commitPreparedDocumentTransaction,
-  createEditorBufferSession,
-  createEditorTextBuffer,
   prepareDocumentTransaction,
   releaseDocumentMutationLease,
   releaseDocumentTransactionReceipt,
   reverseDocumentTransaction,
-} from '../src/document/model/documentSession'
+} from '@singapore-editor/core/internals'
+
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 
 const payload = 'x'.repeat(16384)
 const subscriptions: (() => void)[] = []
 // The maintainer is loaded on the first pass. Loading a module takes real time, which fake timers
 // cannot advance, so it is loaded once here and every pass below finds it ready.
-beforeAll(() => import('../src/document/model/textStorageMaintainer'))
+beforeAll(() => import('../../core/dist/document/model/textStorageMaintainer.js'))
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
   vi.restoreAllMocks()

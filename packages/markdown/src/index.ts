@@ -1,7 +1,4 @@
-import type {
-  EditorPlugin,
-  EditorInlineReplacementContext,
-} from '@singapore-editor/core/extensions'
+import type { EditorPlugin, EditorInlineReplacementContext } from '@singapore-editor/dom'
 import { markdownInlineReplacements } from './replacements'
 import type { MarkdownLinkOptions } from './linkRender'
 import { headingContribution, markdownHeadings, type MarkdownHeadings } from './headings'

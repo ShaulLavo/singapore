@@ -1,7 +1,4 @@
-import type {
-  EditorViewContributionContext,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+import type { EditorViewContributionContext, EditorViewSnapshot } from '@singapore-editor/dom'
 import type { MorphTiming } from './morph-run'
 
 type VisibleRow = Pick<EditorViewSnapshot['visibleRows'][number], 'index' | 'kind' | 'text' | 'top'>

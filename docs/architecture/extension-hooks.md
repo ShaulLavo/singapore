@@ -1,6 +1,6 @@
 # Extension hooks: the contract map
 
-This page records what the code does today, read from the `packages/editor` source. Every public type named here is exported from `@singapore-editor/core/extensions`
+This page records what the code does today, read from the `packages/editor` source. Every public type named here is exported from `@singapore-editor/dom`
 unless the row says otherwise.
 
 ## Scopes

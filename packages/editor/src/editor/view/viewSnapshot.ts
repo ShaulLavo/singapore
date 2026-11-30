@@ -16,9 +16,9 @@ import type {
   EditorVisibleSnapshot,
   EditorVisibleSnapshotJSON,
 } from '../../plugins'
-import type { EditorTheme } from '../../theme'
-import type { EditorTokenStore } from '../../syntax/tokenStore'
-import type { EditorToken, EditorTokenStyle } from '../../tokens'
+import type { EditorTheme, EditorTokenStore } from '@singapore-editor/core'
+
+import type { EditorToken, EditorTokenStyle } from '@singapore-editor/core/internals'
 import { copyEditorVisiblePaintLayers } from './visiblePaint'
 
 type RuntimeViewSnapshot = Omit<EditorViewSnapshot, 'toVisibleSnapshot' | 'paintLayers'>

@@ -1,6 +1,7 @@
+import { type PortableAbortSignal, EditorWorkScheduler } from '@singapore-editor/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { EditorWorkScheduler, type EditorWorkEvent } from '../src/runtime/workScheduler'
+import type { EditorWorkEvent } from '@singapore-editor/core/internals'
 
 type Deferred<T> = {
   readonly promise: Promise<T>
@@ -67,7 +68,7 @@ describe('EditorWorkScheduler', () => {
   })
 
   it('aborts the posted browser task when disposed before its slice starts', () => {
-    let signal: AbortSignal | undefined
+    let signal: PortableAbortSignal | undefined
     const run = vi.fn()
     vi.stubGlobal('scheduler', {
       postTask: (_callback: () => void, options: SchedulerPostTaskOptions) => {
@@ -150,7 +151,7 @@ describe('EditorWorkScheduler', () => {
     const first = createDeferred<string>()
     const second = createDeferred<string>()
     const applied: string[] = []
-    const captured: { firstSignal: AbortSignal | null } = { firstSignal: null }
+    const captured: { firstSignal: PortableAbortSignal | null } = { firstSignal: null }
     const scheduler = new EditorWorkScheduler()
 
     scheduler.schedule({
@@ -187,7 +188,7 @@ describe('EditorWorkScheduler', () => {
     const applied: string[] = []
     const events: EditorWorkEvent[] = []
     let cancelled = false
-    const captured: { signal: AbortSignal | null } = { signal: null }
+    const captured: { signal: PortableAbortSignal | null } = { signal: null }
     const scheduler = new EditorWorkScheduler({ onEvent: (event) => events.push(event) })
 
     scheduler.schedule({

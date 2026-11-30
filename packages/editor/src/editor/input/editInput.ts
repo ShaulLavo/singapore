@@ -1,4 +1,4 @@
-import type { TextEdit } from '../../tokens'
+import type { TextEdit } from '@singapore-editor/core'
 import type { EditorEditInput } from '../types'
 
 export function normalizeEditorEditInput(editOrEdits: EditorEditInput): readonly TextEdit[] {

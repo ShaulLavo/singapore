@@ -1,9 +1,10 @@
 import { splitHighlightOverlay, overlayColorStyle } from '../../highlightOverlay'
-import type { EditorTokenStyle } from '../../../tokens'
 import {
+  type EditorTokenStyle,
   editorPerformanceDiagnosticsEnabled,
   recordEditorPerformanceDiagnostic,
-} from '../../../runtime/performanceDiagnostics'
+} from '@singapore-editor/core/internals'
+
 import { clamp, normalizeTokenStyle, serializeTokenStyle } from '../../../style-utils'
 import {
   appendTokenSegmentForChunk,

@@ -5,10 +5,11 @@ import {
   insertIntoPieceTable,
   materializePieceTableFullText,
   type PieceTableSnapshot,
-} from '@singapore-editor/core/document'
-import { reclaimPieceTableText } from '@singapore-editor/core/testing'
-import { DocumentWorkerReader } from '@singapore-editor/core/internal/document-worker'
-import { createDocumentTextSnapshot } from '@singapore-editor/core/document'
+  createDocumentTextSnapshot,
+} from '@singapore-editor/core'
+import { reclaimPieceTableText } from '@singapore-editor/textbuffer/internal/reclamation'
+import { DocumentWorkerReader } from '@singapore-editor/core/internals'
+
 import { createTreeSitterInput, readTreeSitterInputRange } from '../src/treeSitter/source.ts'
 
 const CHUNK_SIZE = 16 * 1024

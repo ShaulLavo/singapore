@@ -16,6 +16,8 @@ export const inputConsumerIds = Object.freeze([
 const miCodeUnits = 1_048_576
 export const analysisLimitCodeUnits = 10 * miCodeUnits
 export const minimapLimitCodeUnits = 50 * miCodeUnits
+// Supported-tier Shiki startup takes over 30 seconds under same-core CPU load.
+export const inputReadinessTimeoutMs = 120_000
 
 export function inputHasWorkerTreeSitter(id) {
   return id !== 'native' && inputConsumerConfiguration(id, 'ordinary', 1).treeSitter

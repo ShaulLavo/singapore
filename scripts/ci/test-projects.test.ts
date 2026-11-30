@@ -190,7 +190,7 @@ test('unknown workspace selection fails closed', async () => {
   await expect(
     readCoverage({
       workflow: actual.workflow.replace(
-        '--filter=@singapore-editor/core',
+        '--filter=@singapore-editor/dom',
         '--filter=@singapore-editor/unknown',
       ),
     }),
@@ -218,8 +218,8 @@ test('a group cannot become unfiltered or lose its serial package limit', async 
 
 test('test logging flags preserve every required owner', async () => {
   const workflow = actual.workflow.replace(
-    '--filter=@singapore-editor/core --log-order=stream',
-    '--filter=@singapore-editor/core -- --reporter=verbose',
+    '--filter=@singapore-editor/dom --log-order=stream',
+    '--filter=@singapore-editor/dom -- --reporter=verbose',
   )
   expect(workflow === actual.workflow).toBe(false)
   const withDifferentLogging = await readCoverage({ workflow })
@@ -231,8 +231,8 @@ test('unsupported test flags and recursive package scripts fail closed', async (
   await expect(
     readCoverage({
       workflow: actual.workflow.replace(
-        '--filter=@singapore-editor/core',
-        '--filter=@singapore-editor/core --only',
+        '--filter=@singapore-editor/dom',
+        '--filter=@singapore-editor/dom --only',
       ),
     }),
   ).rejects.toThrow('Unsupported Turbo test arguments')

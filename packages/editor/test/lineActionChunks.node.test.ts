@@ -3,23 +3,26 @@ import { describe, expect, it } from 'vitest'
 import {
   createStringTextSnapshot,
   type TextReadSnapshot,
-} from '../src/document/model/documentTextSnapshot'
+  createDocumentSession,
+  nextCodePointOffset,
+  nextWordOffset,
+  previousCodePointOffset,
+  previousWordOffset,
+} from '@singapore-editor/core'
 import {
   editActionForCommand,
   type EditorBoundedEditActionCommandId,
 } from '../src/editor/editing/editActions'
-import { createDocumentSession } from '../src/public/document'
-import { SelectionGoal, type ResolvedSelection } from '../src/text/selections'
+
 import {
-  nextCodePointOffset,
-  nextWordOffset,
+  SelectionGoal,
+  type ResolvedSelection,
   nextWordPartOffset,
   nextWordStartOffset,
-  previousCodePointOffset,
   previousWordEndOffset,
-  previousWordOffset,
   previousWordPartOffset,
-} from '../src/text/textRanges'
+} from '@singapore-editor/core/internals'
+
 import { readAll } from './factories/snapshotText'
 
 /**

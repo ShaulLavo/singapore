@@ -5,14 +5,14 @@ import {
 } from './factories/document'
 import { readAll } from '../../editor/test/factories/snapshotText'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
-import { RecordingWorker } from './factories/worker'
-
 import {
+  createEditorTextBuffer,
   createPieceTableSnapshot,
   createDocumentTextSnapshot,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import { RecordingWorker } from './factories/worker'
+
 import { createTreeSitterSyntaxProvider, createTreeSitterWorkerOwner } from '../src/index.ts'
 import type { TreeSitterLanguageDescriptor } from '../src/treeSitter/registry.ts'
 import type { TreeSitterBackend } from '../src/treeSitter/workerClient.ts'

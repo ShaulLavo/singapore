@@ -1,8 +1,4 @@
-import {
-  createPlugin,
-  type EditorPlugin,
-  type EditorViewScope,
-} from '@singapore-editor/core/extensions'
+import { createPlugin, type EditorPlugin, type EditorViewScope } from '@singapore-editor/dom'
 import {
   MARKDOWN_AUTHORING_COMMANDS,
   planMarkdownEdit,

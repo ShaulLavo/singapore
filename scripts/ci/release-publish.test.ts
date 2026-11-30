@@ -74,6 +74,13 @@ function fixtureGit(checkout: string, args: readonly string[]): string {
   return result.stdout.toString().trim()
 }
 
+function selectReleaseMode(checkout: string) {
+  return Bun.spawnSync(['bun', path.resolve('scripts/release-mode.ts')], {
+    cwd: checkout,
+    env: { ...Bun.env, GIT_DIR: path.join(checkout, '.git'), GIT_WORK_TREE: checkout },
+  })
+}
+
 async function releaseFixtureCommit(
   checkout: string,
   infos: Awaited<ReturnType<typeof readPackageInfos>>,
@@ -417,20 +424,51 @@ test('selects publication and versioning for a version commit with newer changes
       path.join(changesets, 'later.md'),
       '---\n"@singapore-editor/core": patch\n---\n\nA later change.\n',
     )
-    const select = () =>
-      Bun.spawnSync(['bun', path.resolve('scripts/release-mode.ts')], {
-        cwd: checkout,
-        env: { ...Bun.env, GIT_DIR: path.join(checkout, '.git'), GIT_WORK_TREE: checkout },
-      })
-    const combined = select()
+    const combined = selectReleaseMode(checkout)
     expect(combined.exitCode, combined.stderr.toString()).toBe(0)
     expect(combined.stdout.toString().trim()).toBe('version=true\npublish=true')
 
     fixtureGit(checkout, ['add', '.changeset'])
     fixtureGit(checkout, ['commit', '-m', 'Later source change'])
-    const versionOnly = select()
+    const versionOnly = selectReleaseMode(checkout)
     expect(versionOnly.exitCode, versionOnly.stderr.toString()).toBe(0)
     expect(versionOnly.stdout.toString().trim()).toBe('version=true\npublish=false')
+  })
+}, 30_000)
+
+test('keeps a package set with a private workspace out of npm publication', async () => {
+  await withFixture(async ({ checkout, out, packages }, registry, directory) => {
+    await mkdir(path.join(checkout, '.changeset'))
+    const staged = packages.find(({ name }) => name === firstName)!
+    const candidate = path.join(checkout, staged.directory, 'package.json')
+    await writeFile(
+      candidate,
+      JSON.stringify({ name: staged.name, version: staged.version, private: true }),
+    )
+    fixtureGit(checkout, ['commit', '-a', '--amend', '--no-edit'])
+    const commit = fixtureGit(checkout, ['rev-parse', 'HEAD'])
+
+    const selected = selectReleaseMode(checkout)
+    expect(selected.exitCode, selected.stderr.toString()).toBe(0)
+    expect(selected.stdout.toString().trim()).toBe('version=false\npublish=false')
+
+    const result = await publish({
+      directory,
+      out,
+      commit,
+      checkout,
+      registry: registry.server.url,
+    })
+    expect(result.code).toBeGreaterThan(0)
+    expect(result.output).toContain(`Release set contains private workspaces: ${staged.name}`)
+    expect(registry.reads).toEqual([])
+    expect(registry.writes).toEqual([])
+
+    await writeFile(candidate, JSON.stringify({ name: staged.name, version: staged.version }))
+    fixtureGit(checkout, ['commit', '-am', 'Approve staged package'])
+    const approved = selectReleaseMode(checkout)
+    expect(approved.exitCode, approved.stderr.toString()).toBe(0)
+    expect(approved.stdout.toString().trim()).toBe('version=false\npublish=true')
   })
 }, 30_000)
 

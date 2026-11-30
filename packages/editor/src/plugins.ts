@@ -1,47 +1,57 @@
-import { completeDocumentCleanup } from './document/analysis/documentCleanup'
-import type { EditorKeymapNodeOptions } from './editor/hotkeys'
-import type { EditorDocumentContributions } from './document/analysis/documentAnalysis'
-import type { EditorWorkScheduler } from './runtime/workScheduler'
-import type { EditorRowPresentation } from './rowPresentation'
-import type { EditorPointHit, EditorMarkerHit } from './pointQueries'
-import type { TextContent } from './text/textContent'
-import type { EditorDecorationRange, EditorDecorationStore } from './editor/view/decorationStore'
 import type {
+  PortableAbortSignal,
+  EditorWorkScheduler,
+  TextContent,
   DocumentSessionApplyEditsOptions,
   DocumentSessionChange,
   DocumentSessionReconcileOptions,
   DocumentEditAuthor,
   EditorTextTransaction,
-} from './document/model/documentSession'
-import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
-import type { TextReadSnapshot } from './document/model/documentTextSnapshot'
-import type { DocumentPaintRow } from './paint/documentPaint'
-import type { EditorCommandContext } from './editor/commands'
-import type {
+  TextReadSnapshot,
   EditorAnyCommandId,
   EditorContributedCommandDeclaration,
-} from './editor/commandCatalog'
+  EditorDisposable,
+  EditorTheme,
+  TextEdit,
+  EditorHighlighterProvider,
+  EditorSyntaxCapture,
+  EditorSyntaxLanguageId,
+  EditorSyntaxProvider,
+  FoldRange,
+  TextOffsetRange,
+  SelectionAffinity,
+  DocumentChangesSinceSyncPoint,
+  DocumentSyncPoint,
+} from '@singapore-editor/core'
 import {
+  completeDocumentCleanup,
+  nowMs,
+  type EditorDocumentContributions,
   EditorDisposableStore,
   MutableEditorDisposable,
-  type EditorDisposable,
-} from './runtime/disposables'
-import type { SnippetMirrorRange, SnippetSessionStop } from './editor/editing/snippetSession'
-import type { EditorTheme } from './theme'
-import type { TextEdit } from './tokens'
-import type { EditorHighlighterProvider } from './syntax/highlighter'
-import { captureThemeCohort, loadOrderedHighlighterTheme } from './syntax/providerTheme'
-import type { DisplayTextRowSource, InjectedTextRow } from './text/displayTransforms'
-import {
-  type EditorSyntaxCapture,
+  captureThemeCohort,
+  loadOrderedHighlighterTheme,
   type EditorSyntaxRecords,
-  type EditorSyntaxLanguageId,
-  type EditorSyntaxProvider,
-  type FoldRange,
-} from './syntax/session'
+  type DocumentLogicalRevisionScope,
+} from '@singapore-editor/core/internals'
+import type { EditorKeymapNodeOptions } from './editor/hotkeys'
+
+import type { EditorRowPresentation } from './rowPresentation'
+import type { EditorPointHit, EditorMarkerHit } from './pointQueries'
+
+import type { EditorDecorationRange, EditorDecorationStore } from './editor/view/decorationStore'
+
+import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
+
+import type { DocumentPaintRow } from './paint/documentPaint'
+import type { EditorCommandContext } from './editor/commands'
+
+import type { SnippetMirrorRange, SnippetSessionStop } from './editor/editing/snippetSession'
+
+import type { DisplayTextRowSource, InjectedTextRow } from './text/displayTransforms'
+
 import type { InlineReplacementSpec } from './text/inlineMap'
-import type { TextOffsetRange } from './text/textRanges'
-import type { SelectionAffinity } from './text/selections'
+
 import type { EditorSetSelectionOptions } from './editor/view/selectionReveal'
 import type {
   EditorScrollPosition,
@@ -50,12 +60,12 @@ import type {
   EditorInputCommand,
   EditorInputCommandState,
 } from './editor/types'
+
 import type {
-  DocumentChangesSinceSyncPoint,
-  DocumentLogicalRevisionScope,
-  DocumentSyncPoint,
-} from './document/model/editChain'
-import { requireEditorSyntaxRuntime } from './editor/language/syntaxRuntime'
+  EditorSyntaxControllerFactory,
+  SyntaxControllerInstaller,
+} from './editor/language/syntaxController'
+import { checkSyntaxControllerBinding } from './editor/language/syntaxControllerBinding'
 import type { BrowserTextMetrics } from './virtualization/browserMetrics'
 import type {
   EditorCursorLineHighlightOptions,
@@ -621,7 +631,7 @@ export type EditorDecorationContributionContext = EditorDocumentContributionCont
      * offsets after every keystroke. Shared with every other contribution, which
      * is why each one owns its entries.
      */
-    readonly decorations: EditorDecorationStore
+    readonly decorations: Pick<EditorDecorationStore, keyof EditorDecorationStore>
   }
 
 export type EditorDecorationContribution = EditorDisposable & {
@@ -751,11 +761,23 @@ export type EditorSelectionRangeProvider = (
   context: EditorSelectionRangeContext,
 ) => readonly TextOffsetRange[]
 
+type EditorSyntaxControllerLoader = {
+  /** Loads the controller when this provider is registered with an editor that needs one. */
+  load(): Promise<EditorSyntaxControllerFactory>
+}
+type EditorSyntaxControllerBinding = EditorSyntaxControllerFactory | EditorSyntaxControllerLoader
+
 export type EditorPluginContext = {
   log(event: EditorLogInput): void
   registerLogger(logger: EditorLogger): EditorDisposable
-  registerHighlighter(provider: EditorHighlighterProvider): EditorDisposable
-  registerSyntaxProvider(provider: EditorSyntaxProvider): EditorDisposable
+  registerHighlighter(
+    provider: EditorHighlighterProvider,
+    binding: EditorSyntaxControllerBinding,
+  ): EditorDisposable
+  registerSyntaxProvider(
+    provider: EditorSyntaxProvider,
+    binding: EditorSyntaxControllerBinding,
+  ): EditorDisposable
   registerViewContribution(provider: EditorViewContributionProvider): EditorDisposable
   registerCommandContribution(provider: EditorCommandContributionProvider): EditorDisposable
   registerCapabilityContribution(provider: EditorCapabilityContributionProvider): EditorDisposable
@@ -1061,10 +1083,15 @@ export class EditorPluginHost implements EditorDisposable {
   private readonly managedPlugins = new Set<EditorPlugin>()
   private readonly manualPlugins = new Set<EditorPlugin>()
   private readonly usedPlugins = new Map<EditorPlugin, number>()
-  private events: EditorPluginHostEvents = {}
+  private events: EditorPluginHostEvents
   private disposed = false
 
-  public constructor(plugins: readonly EditorPlugin[] = []) {
+  public constructor(
+    plugins: readonly EditorPlugin[] = [],
+    events: EditorPluginHostEvents = {},
+    private readonly syntaxController?: SyntaxControllerInstaller,
+  ) {
+    this.events = events
     this.setPlugins(plugins)
   }
 
@@ -1130,7 +1157,9 @@ export class EditorPluginHost implements EditorDisposable {
     return provider ? { provider, themeProviders: this.highlighters.slice() } : null
   }
 
-  public loadHighlighterTheme(signal?: AbortSignal): Promise<EditorTheme | null | undefined> {
+  public loadHighlighterTheme(
+    signal?: PortableAbortSignal,
+  ): Promise<EditorTheme | null | undefined> {
     return loadOrderedHighlighterTheme(captureThemeCohort(this.highlighters), signal)
   }
 
@@ -1521,10 +1550,10 @@ export class EditorPluginHost implements EditorDisposable {
     return {
       log: (event) => this.logInput(event),
       registerLogger: (logger) => this.ownRegistration(owner, () => this.registerLogger(logger)),
-      registerHighlighter: (provider) =>
-        this.ownRegistration(owner, () => this.registerHighlighter(provider)),
-      registerSyntaxProvider: (provider) =>
-        this.ownRegistration(owner, () => this.registerSyntaxProvider(provider)),
+      registerHighlighter: (provider, create) =>
+        this.ownRegistration(owner, () => this.registerHighlighter(provider, create)),
+      registerSyntaxProvider: (provider, create) =>
+        this.ownRegistration(owner, () => this.registerSyntaxProvider(provider, create)),
       registerViewContribution: (provider) =>
         this.ownRegistration(owner, () => this.registerViewContribution(provider)),
       registerCommandContribution: (provider) =>
@@ -1566,43 +1595,95 @@ export class EditorPluginHost implements EditorDisposable {
     this.loggers.splice(index, 1)
   }
 
-  private registerHighlighter(provider: EditorHighlighterProvider): EditorDisposable {
-    requireEditorSyntaxRuntime()
-    this.highlighters.push(provider)
-    const disposable = disposableOnce(() => this.unregisterHighlighter(provider))
-    notifyRegistrationAdded(disposable, () => this.notifyHighlightProvidersChanged('highlighter'))
+  private registerHighlighter(
+    provider: EditorHighlighterProvider,
+    binding: EditorSyntaxControllerBinding,
+  ): EditorDisposable {
+    return this.registerAnalysisProvider(this.highlighters, provider, 'highlighter', binding)
+  }
 
+  private registerSyntaxProvider(
+    provider: EditorSyntaxProvider,
+    binding: EditorSyntaxControllerBinding,
+  ): EditorDisposable {
+    return this.registerAnalysisProvider(this.syntaxProviders, provider, 'syntax', binding)
+  }
+
+  private registerAnalysisProvider<Provider>(
+    providers: Provider[],
+    provider: Provider,
+    kind: 'highlighter' | 'syntax',
+    binding: EditorSyntaxControllerBinding,
+  ): EditorDisposable {
+    checkSyntaxControllerBinding(binding)
+    providers.push(provider)
+    let active = true
+    const isActive = () => active && !this.disposed
+    const disposable = disposableOnce(() => {
+      active = false
+      const index = providers.indexOf(provider)
+      if (index === -1) return
+      providers.splice(index, 1)
+      this.notifyHighlightProvidersChanged(kind)
+    })
+
+    if (typeof binding === 'function') {
+      notifyRegistrationAdded(disposable, () => {
+        const installed = this.syntaxController?.install(binding, isActive) ?? false
+        if (isActive()) this.notifyHighlightProvidersChanged(this.syntaxReloadKind(kind, installed))
+      })
+      return disposable
+    }
+
+    notifyRegistrationAdded(disposable, () => this.notifyHighlightProvidersChanged(kind))
+    void this.loadSyntaxController(binding, isActive, disposable).catch((error) =>
+      this.logInput({
+        action: 'editor.syntax.controller_load_failed',
+        level: 'error',
+        error: { message: error instanceof Error ? error.message : String(error) },
+      }),
+    )
     return disposable
   }
 
-  private unregisterHighlighter(provider: EditorHighlighterProvider): void {
-    const index = this.highlighters.indexOf(provider)
-    if (index === -1) return
+  private async loadSyntaxController(
+    binding: EditorSyntaxControllerLoader,
+    isActive: () => boolean,
+    registration: EditorDisposable,
+  ): Promise<void> {
+    await Promise.resolve()
+    const installer = this.syntaxController
+    if (!installer || !isActive() || installer.isInstalled()) return
 
-    this.highlighters.splice(index, 1)
-    this.notifyHighlightProvidersChanged('highlighter')
+    let create: EditorSyntaxControllerFactory
+    try {
+      create = await binding.load()
+      if (typeof create !== 'function') throw new TypeError('Invalid syntax controller factory')
+    } catch (error) {
+      if (!isActive() || installer.isInstalled()) return
+      registration.dispose()
+      throw error
+    }
+
+    if (!isActive() || installer.isInstalled()) return
+    notifyRegistrationAdded(registration, () => {
+      if (installer.install(create, isActive)) {
+        this.notifySyntaxReload(this.syntaxReloadKind('syntax', true))
+      }
+    })
   }
 
-  private registerSyntaxProvider(provider: EditorSyntaxProvider): EditorDisposable {
-    requireEditorSyntaxRuntime()
-    this.syntaxProviders.push(provider)
-    const disposable = disposableOnce(() => this.unregisterSyntaxProvider(provider))
-    notifyRegistrationAdded(disposable, () => this.notifyHighlightProvidersChanged('syntax'))
-
-    return disposable
+  private syntaxReloadKind(kind: 'highlighter' | 'syntax', installed: boolean) {
+    return installed && this.hasHighlighterProviders() ? 'highlighter' : kind
   }
 
-  private unregisterSyntaxProvider(provider: EditorSyntaxProvider): void {
-    const index = this.syntaxProviders.indexOf(provider)
-    if (index === -1) return
-
-    this.syntaxProviders.splice(index, 1)
-    this.notifyHighlightProvidersChanged('syntax')
+  private notifySyntaxReload(kind: 'highlighter' | 'syntax'): void {
+    if (kind === 'highlighter') this.events.onHighlighterProvidersChanged?.()
+    if (kind === 'syntax') this.events.onSyntaxProvidersChanged?.()
   }
 
   private notifyHighlightProvidersChanged(kind: 'highlighter' | 'syntax'): void {
-    if (kind === 'highlighter') this.events.onHighlighterProvidersChanged?.()
-    if (kind === 'syntax') this.events.onSyntaxProvidersChanged?.()
+    this.notifySyntaxReload(kind)
     for (const listener of this.highlightProviderListeners) listener()
   }
 
@@ -1927,8 +2008,4 @@ function callEditorLogger(logger: EditorLogger, event: EditorLogEvent): void {
 
 function pluginName(plugin: EditorPlugin): string {
   return plugin.name ?? 'anonymous'
-}
-
-function nowMs(): number {
-  return globalThis.performance?.now() ?? Date.now()
 }

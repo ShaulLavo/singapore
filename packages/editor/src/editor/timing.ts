@@ -1,9 +1,5 @@
-import {
-  withDocumentSessionChangeTimings,
-  type DocumentSessionChange,
-  type EditorTimingMeasurement,
-} from '../document/model/documentSession'
-import { nowMs } from '../runtime/clock'
+import { withDocumentSessionChangeTimings, nowMs } from '@singapore-editor/core/internals'
+import type { DocumentSessionChange, EditorTimingMeasurement } from '@singapore-editor/core'
 
 export function eventStartMs(event: Event): number {
   const start = event.timeStamp

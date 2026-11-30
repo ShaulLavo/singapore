@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import githubDark from '@shikijs/themes/github-dark'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import {

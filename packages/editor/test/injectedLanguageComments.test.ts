@@ -2,14 +2,14 @@ import { createSyntaxPlugin } from './factories/syntaxRuntime'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
-import { createDocumentSession } from '../src/public/document'
+import {
+  createDocumentSession,
+  createEmptySyntaxResult,
+  type EditorSyntaxInjection,
+  type EditorSyntaxResult,
+  type EditorSyntaxRuntime,
+} from '@singapore-editor/core'
 import { resetEditorInstanceCount } from '../src/public/testing'
-import { createEmptySyntaxResult } from '../src/public/syntax'
-import type {
-  EditorSyntaxInjection,
-  EditorSyntaxResult,
-  EditorSyntaxRuntime,
-} from '../src/public/syntax'
 
 /**
  * Proves the path the edit-action unit tests stop short of: the spans a parse hands to other grammars

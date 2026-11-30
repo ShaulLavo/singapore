@@ -1,11 +1,15 @@
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core/document'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  EditorTokenStore,
+} from '@singapore-editor/core'
 import {
   createEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
-} from '@singapore-editor/core/editor'
-import { createTestLineStartsView } from '@singapore-editor/core/testing'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
-import type { EditorViewSnapshot } from '@singapore-editor/core/extensions'
+} from '@singapore-editor/core/internals'
+import { createTestLineStartsView } from '../../editor/src/public/testing'
+
+import type { EditorViewSnapshot } from '@singapore-editor/dom'
 import { vi } from 'vitest'
 import { retainMinimapDocumentSource } from '../src/documentSource'
 import { MinimapWorkerClient, type MinimapHost } from '../src/workerClient'

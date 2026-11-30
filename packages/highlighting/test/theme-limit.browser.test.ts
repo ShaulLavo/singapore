@@ -1,5 +1,5 @@
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+import { createEditorTextBuffer } from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { expect, test } from 'vitest'
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
 

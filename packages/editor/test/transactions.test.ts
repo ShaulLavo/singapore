@@ -4,6 +4,8 @@ import { createPlugin, type EditorViewScope } from '../src/createPlugin'
 import {
   acquireDocumentMutationLease,
   releaseDocumentMutationLease,
+} from '@singapore-editor/core/internals'
+import {
   createDocumentSession,
   createEditorBufferSession,
   createEditorTextBuffer,
@@ -12,8 +14,9 @@ import {
   pieceTableContainsUnusualLineTerminators,
   pieceTableDocumentText,
   type EditorTextTransaction,
-} from '../src/public/document'
-import { resolveSelection } from '../src/text/selections'
+  resolveSelection,
+} from '@singapore-editor/core'
+
 import { applyBatchToPieceTable, applyCharIdEdit, charIdAt } from '@singapore-editor/textbuffer'
 import { setHighlightRegistry } from '../src/public/testing'
 

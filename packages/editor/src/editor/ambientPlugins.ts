@@ -5,7 +5,7 @@ import {
   type EditorLanguageFeatureRegistry,
   type EditorPlugin,
 } from '../plugins'
-import { type EditorDisposable } from '../runtime/disposables'
+import type { EditorDisposable } from '@singapore-editor/core'
 
 type Installed = {
   generation: number

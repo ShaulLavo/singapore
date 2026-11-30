@@ -1,17 +1,21 @@
-import { createEditorStructuralOperation } from '@singapore-editor/core/editor'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core/document'
+import {
+  Editor,
+  registerBenchmarkSyntax,
+  createEditorStructuralOperation,
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  createEmptySyntaxResult,
+  createError,
+} from './benchmarkEditor'
+import type { EditorPlugin } from '@singapore-editor/dom'
+import type {
+  EditorSyntaxCapture,
+  EditorSyntaxResult,
+  EditorSyntaxRuntime,
+} from '@singapore-editor/core'
+
 import { createMarkdownPreviewPlugin } from '@singapore-editor/markdown'
 import '@singapore-editor/markdown/style.css'
-import { Editor } from '@singapore-editor/core/editor'
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
-import { createError } from '@singapore-editor/core/logging/evlog'
-import {
-  createEmptySyntaxResult,
-  type EditorSyntaxCapture,
-  type EditorSyntaxResult,
-  type EditorSyntaxRuntime,
-} from '@singapore-editor/core/syntax'
-import '@singapore-editor/core/style.css'
 
 // E036 step 1: which geometry path each row takes on real-shaped files, and what the measured path
 // costs a click, a caret move and a keystroke. `go-spaces` is `go-tabs` with each tab as 4 spaces.
@@ -155,7 +159,10 @@ function markdownCaptures(text: string): EditorPlugin {
   }
   return {
     activate: (context) =>
-      context.registerSyntaxProvider({ operation: createEditorStructuralOperation(() => session) }),
+      registerBenchmarkSyntax(
+        context,
+        createEditorStructuralOperation(() => session),
+      ),
   }
 }
 

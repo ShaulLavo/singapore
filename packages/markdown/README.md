@@ -13,7 +13,7 @@ npm install @singapore-editor/core @singapore-editor/markdown @singapore-editor/
 ## Usage
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { markdown } from '@singapore-editor/tree-sitter-languages/markdown'
 import {
   createMarkdownAuthoringPlugin,

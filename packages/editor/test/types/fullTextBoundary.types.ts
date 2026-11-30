@@ -4,9 +4,9 @@ import {
   createStringTextSnapshot,
   type TextReadSnapshot,
   type TextSnapshot,
-} from '@singapore-editor/core/document'
-import type { Editor, EditorHighlighterOperationContext } from '@singapore-editor/core/editor'
+} from '@singapore-editor/core'
 import {
+  type Editor,
   serializeEditorViewSnapshot,
   type EditorContributionChange,
   type EditorDecorationContributionContext,
@@ -14,7 +14,8 @@ import {
   type EditorInlineReplacementContext,
   type EditorSelectionRangeContext,
   type EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
+import type { EditorHighlighterOperationContext } from '@singapore-editor/core/internals'
 
 declare const editor: Editor
 declare const snapshot: EditorViewSnapshot

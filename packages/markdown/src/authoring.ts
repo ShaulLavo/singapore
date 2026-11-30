@@ -1,5 +1,5 @@
-import type { TextEdit, TextReadSnapshot } from '@singapore-editor/core/document'
-import type { EditorSelectionRange } from '@singapore-editor/core/extensions'
+import type { TextEdit, TextReadSnapshot } from '@singapore-editor/core'
+import type { EditorSelectionRange } from '@singapore-editor/dom'
 import { Kind } from 'tree-sitter-md'
 import { markEdit } from './markEdit'
 import { semanticMarkdownEdit } from './semanticEdit'

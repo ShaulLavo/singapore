@@ -19,7 +19,7 @@ import {
   createSemanticTokenStyles,
   EditorTokenStore,
   treeSitterCapturesToEditorTokens,
-} from '../src/syntax'
+} from '@singapore-editor/core'
 import { type VirtualizedTextHighlightRegistry, VirtualizedTextView } from '../src/virtualization'
 import { createTestViewContributionContext } from '../src/testContexts'
 

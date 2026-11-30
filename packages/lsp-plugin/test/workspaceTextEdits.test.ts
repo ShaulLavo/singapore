@@ -1,16 +1,15 @@
 import {
   applyBatchToPieceTable,
-  createDocumentLogicalRevisionScope,
   createDocumentTextSnapshot,
   createEditorTextBuffer,
   createPieceTableSnapshot,
   materializePieceTableFullText,
-} from '@singapore-editor/core/document'
-import type {
-  DocumentTextSnapshot,
-  EditorTextBuffer,
-  PieceTableSnapshot,
-} from '@singapore-editor/core/document'
+  type DocumentTextSnapshot,
+  type EditorTextBuffer,
+  type PieceTableSnapshot,
+} from '@singapore-editor/core'
+import { createDocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
+
 import { describe, expect, it } from 'vitest'
 
 import type { ParsedWorkspaceTextEdit, WorkspaceEditOperation } from '../src/workspaceEdit'

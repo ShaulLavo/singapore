@@ -1,7 +1,7 @@
-import { isSimpleRowText } from '../src/text/textCharacters'
+import { isSimpleRowText } from '@singapore-editor/core/internals'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createInlineMap } from '../src/text/inlineMap'
-import { createPieceTableSnapshot } from '../src/public/document'
+import { createPieceTableSnapshot } from '@singapore-editor/core'
 import { VirtualizedTextView } from '../src/virtualization'
 import {
   clearRowGeometryCache,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createSemanticTokenStyles } from '../src/syntax'
+import { createSemanticTokenStyles } from '@singapore-editor/core'
 
 /**
  * The twenty-three token types LSP itself defines. Written out here rather than imported from

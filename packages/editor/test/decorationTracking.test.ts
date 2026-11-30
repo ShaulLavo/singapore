@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor'
-import { createDocumentSession } from '../src/public/document'
+import { createDocumentSession } from '@singapore-editor/core'
 import { resetEditorInstanceCount } from '../src/public/testing'
-import type { EditorDecorationStore } from '../src/editor/view/decorationStore'
+import type { EditorDecorationContributionContext } from '../src/plugins'
 import type { EditorPlugin } from '../src/public/extensions'
 
 /**
@@ -11,7 +11,9 @@ import type { EditorPlugin } from '../src/public/extensions'
  * editor's job: the whole point of registering rather than re-supplying is that
  * the owner never has to hear about an edit to stay correct.
  */
-function createRegisteringPlugin(captured: { store: EditorDecorationStore | null }): EditorPlugin {
+function createRegisteringPlugin(captured: {
+  store: EditorDecorationContributionContext['decorations'] | null
+}): EditorPlugin {
   return {
     activate: (context) =>
       context.registerDecorationContribution({
@@ -32,7 +34,9 @@ function createRegisteringPlugin(captured: { store: EditorDecorationStore | null
 describe('decoration tracking', () => {
   let container: HTMLElement
   let editor: Editor
-  const captured: { store: EditorDecorationStore | null } = { store: null }
+  const captured: { store: EditorDecorationContributionContext['decorations'] | null } = {
+    store: null,
+  }
 
   beforeEach(() => {
     captured.store = null
@@ -151,7 +155,9 @@ describe('decoration tracking', () => {
 
   it('leaves an owner restating on the swap holding one range, not one per document', () => {
     editor.dispose()
-    const restating: { store: EditorDecorationStore | null } = { store: null }
+    const restating: { store: EditorDecorationContributionContext['decorations'] | null } = {
+      store: null,
+    }
     editor = new Editor(container, {
       plugins: [createRestatingPlugin(restating)],
     })
@@ -174,7 +180,9 @@ describe('decoration tracking', () => {
 })
 
 /** An owner that marks the word `world` in whatever document it is handed, and then forgets it. */
-function createRestatingPlugin(captured: { store: EditorDecorationStore | null }): EditorPlugin {
+function createRestatingPlugin(captured: {
+  store: EditorDecorationContributionContext['decorations'] | null
+}): EditorPlugin {
   return {
     activate: (context) =>
       context.registerDecorationContribution({

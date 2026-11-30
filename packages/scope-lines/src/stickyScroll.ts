@@ -1,19 +1,23 @@
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
-import type { EditorTheme, VirtualizedFoldMarker } from '@singapore-editor/core/rendering'
-import type { EditorToken, EditorTokenStore } from '@singapore-editor/core/syntax'
 import type {
-  EditorContributionChange,
-  EditorPlugin,
-  EditorViewContribution,
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-  EditorViewportSnapshot,
-} from '@singapore-editor/core/extensions'
+  TextReadSnapshot,
+  EditorTheme,
+  EditorToken,
+  EditorTokenStore,
+} from '@singapore-editor/core'
+
 import {
+  type VirtualizedFoldMarker,
+  type EditorContributionChange,
+  type EditorPlugin,
+  type EditorViewContribution,
+  type EditorViewContributionContext,
+  type EditorViewContributionUpdateKind,
+  type EditorViewSnapshot,
+  type EditorViewportSnapshot,
   createEditorSecondaryTextView,
   type EditorSecondaryTextView,
-} from '@singapore-editor/core/secondary-views'
+} from '@singapore-editor/dom'
+
 import './style.css'
 
 export type StickyScrollPluginOptions = {

@@ -1,6 +1,6 @@
 import type { LanguageServerDocumentSnapshot } from './types'
-import type { DocumentSyncPoint } from '@singapore-editor/core/document'
-import type { EditorDisposable } from '@singapore-editor/core/extensions'
+import type { DocumentSyncPoint, EditorDisposable } from '@singapore-editor/core'
+
 import type * as lsp from 'vscode-languageserver-protocol'
 
 import type { DocumentSync } from './documentSync'

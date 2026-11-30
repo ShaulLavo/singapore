@@ -1,4 +1,4 @@
-import { Editor } from '@singapore-editor/core'
+import { Editor } from '@singapore-editor/dom'
 import { expect, test } from 'vitest'
 import { createHighlightingPlugin, createHighlightingService } from '../src/index'
 

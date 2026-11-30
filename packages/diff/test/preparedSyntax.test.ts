@@ -4,12 +4,9 @@ import {
   createEditorStructuralOperation,
   type EditorStructuralOperationContext,
   type DocumentRead,
-} from '@singapore-editor/core/editor'
-import {
-  createEmptySyntaxResult,
-  EditorTokenStore,
-  type EditorToken,
-} from '@singapore-editor/core/syntax'
+} from '@singapore-editor/core/internals'
+import { createEmptySyntaxResult, EditorTokenStore, type EditorToken } from '@singapore-editor/core'
+
 import {
   createDiffPlugin,
   createTextDiff,

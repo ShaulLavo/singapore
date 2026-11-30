@@ -1,4 +1,4 @@
-import { DocumentWorkerReader } from '@singapore-editor/core/internal/document-worker'
+import { DocumentWorkerReader } from '@singapore-editor/core/internals'
 import type { TreeSitterWorkerRequest } from '../../../tree-sitter/src/treeSitter/types'
 
 const reader = new DocumentWorkerReader()

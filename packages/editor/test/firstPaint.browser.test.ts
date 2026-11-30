@@ -1,23 +1,30 @@
-import { createEditorStructuralOperation } from '../src/editor/language/syntaxOperations'
+import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  createEditorStructuralOperation,
+  defineStructuralOperation,
+  createEditorDocumentAnalysis,
+  createError,
+} from '@singapore-editor/core/internals'
 import {
   TreeSitterWorkerClient,
   type TreeSitterBackend,
 } from '../../tree-sitter/src/treeSitter/workerClient'
 import { TreeSitterSyntaxSession } from '../../tree-sitter/src/session'
-import { defineStructuralOperation } from '../src/editor/language/syntaxOperations'
+
 import { afterEach, expect, test, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
-import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
-import { createEditorBufferSession, createEditorTextBuffer } from '../src/public/document'
-import type { EditorInitialPaintEvent } from '../src/plugins'
+
 import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
   createEmptySyntaxResult,
   type EditorSyntaxProvider,
   type EditorSyntaxRuntime,
-} from '../src/syntax/session'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
-import { createError } from '../src/logging/evlog'
+  EditorTokenStore,
+} from '@singapore-editor/core'
+import type { EditorInitialPaintEvent } from '../src/plugins'
+
 import {
   createTreeSitterSyntaxPlugin,
   TreeSitterLanguageRegistry,
@@ -303,7 +310,12 @@ test('paints retained full tokens immediately when the provider cannot query ran
   hosts.push(host)
   const editor = new Editor(host, {
     lineHeight: 20,
-    plugins: [{ activate: (context) => context.registerSyntaxProvider(provider) }],
+    plugins: [
+      {
+        activate: (context) =>
+          context.registerSyntaxProvider(provider, createEditorSyntaxController),
+      },
+    ],
   })
   editors.push(editor)
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))

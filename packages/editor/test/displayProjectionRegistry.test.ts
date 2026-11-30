@@ -6,7 +6,7 @@ import {
   NO_DISPLAY_PROJECTION_DISPOSAL,
   type EditorDisplayProjectionSource,
 } from '../src/editor/view/displayProjectionRegistry'
-import type { FoldRange } from '../src/syntax'
+import type { FoldRange } from '@singapore-editor/core'
 
 const source: EditorDisplayProjectionSource = {
   documentId: 'doc.ts',

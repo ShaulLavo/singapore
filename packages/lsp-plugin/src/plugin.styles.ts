@@ -5,8 +5,8 @@ import {
   lightenEditorColor,
   registerEditorColor,
   transparentEditorColor,
-  type VirtualizedTextHighlightStyle,
-} from '@singapore-editor/core/rendering'
+} from '@singapore-editor/core'
+import type { VirtualizedTextHighlightStyle } from '@singapore-editor/dom'
 
 import type { LanguageServerDiagnosticSeverity } from './diagnostics'
 

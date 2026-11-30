@@ -4,7 +4,14 @@ export {
   type MergeReviewVersions,
   type MergeReviewAction,
 } from './review'
-export type { MergeReviewMark, MergeReviewUnit, MergeReviewSyntax } from './merge-review'
+export {
+  MergeReviewDetector,
+  type MergeReviewMark,
+  type MergeReviewRange,
+  type MergeReviewResult,
+  type MergeReviewUnit,
+  type MergeReviewSyntax,
+} from './merge-review'
 export { Session, type SessionOptions } from './session'
 export {
   editKey,
@@ -29,10 +36,10 @@ export {
 
 export { CollaborationDocument, type CollaborationDocumentOptions } from './document'
 export {
-  createCollaborationPlugin,
-  type CollaborationPluginOptions,
-  type CollaborationConnection,
-} from './plugin'
+  CollaborationSession,
+  type CollaborationSessionOptions,
+  type CollaborationClock,
+} from './session-host'
 export {
   Presence,
   parsePresence,

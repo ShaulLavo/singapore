@@ -7,7 +7,7 @@ import type { Editor } from '../src/editor'
 import { createVisibleEditor } from './factories/visibleEditor'
 import type { EditorLogEvent, EditorPlugin } from '../src/plugins'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
-import type { FoldRange } from '../src/syntax'
+import type { FoldRange } from '@singapore-editor/core'
 
 /**
  * The gutter package types itself against the published `@singapore-editor/core` facade, so the plugin

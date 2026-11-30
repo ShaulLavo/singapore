@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import type { PortableAbortSignal } from '@singapore-editor/core'
 import { frameMessage, FrameReceiver, MESSAGE_LIMIT, sendFrames } from '../src/framing'
 import { createRoomInvitation, RoomCrypto, sealedPacketSize } from '../src/room-crypto'
 import { WebSocketSignaling } from '../src/signaling'
@@ -88,7 +89,7 @@ test('closing signaling cancels pending credentials and ignores their late resul
     },
   )
   let complete!: (protocols: readonly string[]) => void
-  let pendingSignal!: AbortSignal
+  let pendingSignal!: PortableAbortSignal
   const signaling = new WebSocketSignaling({
     urls: ['ws://localhost:12345'],
     room: crypto.randomUUID(),

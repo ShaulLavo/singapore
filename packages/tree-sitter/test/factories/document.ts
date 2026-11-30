@@ -2,15 +2,16 @@ import {
   createEditorTextBuffer,
   createEditorBufferSession,
   type TextEdit,
-} from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
+} from '@singapore-editor/core'
 import {
+  createEditorDocumentAnalysis,
   defineDocumentOperation,
   DocumentWorkerReader,
   type DocumentSourceEndpoint,
   type DocumentSourceConnection,
   type DocumentContributionSource,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
+
 import { TreeSitterSyntaxSession, type TreeSitterSyntaxSessionOptions } from '../../src/session'
 
 const disposers = new Set<() => void>()

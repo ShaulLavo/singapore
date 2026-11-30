@@ -7,9 +7,7 @@ import {
 } from '../src/index'
 import { packTokenLines, snapshotToPackedEditorTokens } from '../src/editor-tokens'
 import type { IncrementalTokenizer, TokenPatch } from '../src/tokenizer'
-import { unpackEditorTokens } from '@singapore-editor/core/syntax'
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
-import type { EditorToken } from '@singapore-editor/core/syntax'
+import { unpackEditorTokens, EditorTokenStore, type EditorToken } from '@singapore-editor/core'
 
 let highlighter: Highlighter | null = null
 

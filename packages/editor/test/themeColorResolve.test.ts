@@ -5,8 +5,8 @@ import {
   effectiveEditorTheme,
   registerEditorColor,
   resolveEditorThemeColor,
-} from '../src/theme'
-import { styleForTreeSitterCapture } from '../src/syntax/captures'
+  styleForTreeSitterCapture,
+} from '@singapore-editor/core'
 
 describe('resolveEditorThemeColor', () => {
   it('reads syntax, named and contributed colors from the theme', () => {

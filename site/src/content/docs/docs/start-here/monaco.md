@@ -4,7 +4,7 @@ Move one editor view first. Check its text, selection, commands and disposal bef
 
 ## Concepts side by side
 
-- `monaco.editor.create(element, options)` becomes `new Editor(element, options)` from `@singapore-editor/core/editor`.
+- `monaco.editor.create(element, options)` becomes `new Editor(element, options)` from `@singapore-editor/dom`.
 - An `ITextModel` with a URI becomes a named document opened with `openDocument`.
 - `getValue` and `setValue` become `materializeFullText()` and `setText`.
 - A model language becomes `languageId` on `openDocument`, plus a syntax plugin.
@@ -16,7 +16,7 @@ Move one editor view first. Check its text, selection, commands and disposal bef
 ## Mount the first view
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {
   wordWrap: true,

@@ -1,13 +1,14 @@
 import '../src/presence.css'
 import { afterEach, expect, test } from 'vitest'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import {
   createTreeSitterReviewSyntax,
   resolveTreeSitterLanguageContribution,
 } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 import { EditorRoom } from './editor-fixture'
-import { createCollaborationPlugin } from '../src/plugin'
+import { createCollaborationPlugin } from '../src/editor'
+import { CollaborationSession } from '../src/index'
 import type { MergeReviewSyntax } from '../src/merge-review'
 
 let room: EditorRoom | undefined
@@ -149,8 +150,14 @@ test('uninstalled and uninterested plugins have no review work; one author never
     return line(...args)
   }
   createCollaborationPlugin({
-    session: { peer: 'unused', document: 'unused', epoch: '1', room: 'unused', text: '' },
-    transport: { send() {} },
+    host: new CollaborationSession({
+      peer: 'unused',
+      document: 'unused',
+      epoch: '1',
+      room: 'unused',
+      text: '',
+      clock: 'manual',
+    }),
     mergeReview: { syntax },
   })
   const host = document.createElement('div')

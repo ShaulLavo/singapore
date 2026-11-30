@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Editor } from '../src/editor'
 import type { EditorPlugin, EditorViewContributionContext } from '../src/plugins'
 import { createSemanticTokenLayer, type SemanticTokenLayer } from '../src/semanticTokenLayer'
-import type { SemanticTokenSpan } from '../src/syntax'
+import type { SemanticTokenSpan } from '@singapore-editor/core'
 import { resetEditorInstanceCount } from '../src/public/testing'
 
 /**

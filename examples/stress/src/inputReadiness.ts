@@ -1,7 +1,4 @@
-import { createError } from '@singapore-editor/core/logging/evlog'
-
-// Supported-tier Shiki startup takes over 30 seconds under same-core CPU load.
-export const inputReadinessTimeoutMs = 120_000
+import { createError } from './benchmarkEditor.ts'
 
 type PendingState = () => Readonly<Record<string, unknown>>
 

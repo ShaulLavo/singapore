@@ -1,10 +1,10 @@
 {
   "editor/src/editor/Editor.ts": {
-    "lines": 4294,
+    "lines": 4252,
     "reason": "Document replacement and operation publication share ordered state updates across the buffer, selections, syntax and plugin contributions."
   },
   "editor/src/editor/language/syntaxController.ts": {
-    "lines": 4773,
+    "lines": 4560,
     "reason": "Syntax request admission, cancellation, range validity and token publication share one scheduler and snapshot lifecycle."
   }
 }

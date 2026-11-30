@@ -5,8 +5,12 @@ import { createBracketMatchPlugin } from '../src/bracketMatchPlugin'
 import { Editor } from '../src/editor/Editor'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import type { EditorPlugin, EditorViewSnapshot } from '../src/plugins'
-import { createEmptySyntaxResult } from '../src/syntax/session'
-import type { BracketInfo, EditorSyntaxResult, EditorSyntaxRuntime } from '../src/syntax/session'
+import {
+  createEmptySyntaxResult,
+  type BracketInfo,
+  type EditorSyntaxResult,
+  type EditorSyntaxRuntime,
+} from '@singapore-editor/core'
 
 /**
  * Proves the whole path the unit tests stop short of: a structural parse carrying brackets reaches

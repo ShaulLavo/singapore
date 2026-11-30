@@ -118,6 +118,10 @@ jobs:
         if: *code
         run: bun run check:headless
 
+      - name: Check packed workers and editor bundles
+        if: *code
+        run: bun scripts/release-tarballs.ts --check-packed-workers
+
       - name: Check native language catalog
         if: *code
         run: bun run --cwd packages/tree-sitter-languages languages:generate -- --check
@@ -153,7 +157,7 @@ jobs:
       - name: Test core editor
         if: *code
         timeout-minutes: 20
-        run: bun run test -- --filter=@singapore-editor/core --log-order=stream
+        run: bun run test -- --filter=@singapore-editor/dom --log-order=stream
 
       - name: Test TypeScript source worker and browser parity
         if: *code
@@ -179,7 +183,7 @@ jobs:
         if: *code-unless-cancelled
         run: >-
           bun run test -- --concurrency=1
-          --filter=!@singapore-editor/core
+          --filter=!@singapore-editor/dom
           --filter=!@singapore-editor/file-animation
           --filter=!@singapore-editor/diff
           --filter=!@singapore-editor/gutters

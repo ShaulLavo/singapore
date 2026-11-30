@@ -1,18 +1,17 @@
 import type { EditorSizing } from './viewport/editorHeight'
-import type { TextContent } from '../text/textContent'
-import type { MeasuredText } from '../text/textMeasurements'
-import type { FoldMap } from '../foldMap'
+import type { TextContent, TextSnapshot, SelectionAffinity, TextEdit } from '@singapore-editor/core'
 import {
+  type MeasuredText,
   bufferColumnToVisualColumn,
-  isDocumentTextDisplayRow,
   visualColumnToBufferColumn,
-  type InjectedTextRow,
-} from '../text/displayTransforms'
-import { getPieceTreeSnapshot, type TextSnapshot } from '../document/model/documentTextSnapshot'
+  getPieceTreeSnapshot,
+  type TextEditBatch,
+} from '@singapore-editor/core/internals'
+import type { FoldMap } from '../foldMap'
+import { isDocumentTextDisplayRow, type InjectedTextRow } from '../text/displayTransforms'
+
 import { updateInlineMapForEdit } from '../text/inlineMap'
-import type { SelectionAffinity } from '../text/selections'
-import type { TextEdit } from '../tokens'
-import type { TextEditBatch } from '../document/model/textEditBatch'
+
 import type { DisplayProjectionTransition, WrapAdvance } from './projection/displayProjectionTypes'
 import { glyphAdvancesFor, PROPORTIONAL_WRAP_MARGIN_PX } from './projection/glyphAdvances'
 import { observeBrowserTextMetricsInvalidation } from './browserMetrics'

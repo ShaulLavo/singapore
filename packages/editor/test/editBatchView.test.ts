@@ -1,10 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { createDocumentTextSnapshot } from '../src/document/model/documentTextSnapshot'
+import { createDocumentTextSnapshot, type TextEdit } from '@singapore-editor/core'
 import { createFoldMap } from '../src/foldMap'
 import { createInlineMap } from '../src/text/inlineMap'
 import { applyBatchToPieceTable, createPieceTableSnapshot } from '@singapore-editor/textbuffer'
-import { createTextEditBatch } from '../src/document/model/textEditBatch'
-import type { TextEdit } from '../src/tokens'
+import { createTextEditBatch } from '@singapore-editor/core/internals'
+
 import { VirtualizedTextView } from '../src/virtualization/virtualizedTextView'
 
 const views: VirtualizedTextView[] = []

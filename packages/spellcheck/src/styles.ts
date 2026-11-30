@@ -1,7 +1,5 @@
-import {
-  registerEditorColor,
-  type VirtualizedTextHighlightStyle,
-} from '@singapore-editor/core/rendering'
+import { registerEditorColor } from '@singapore-editor/core'
+import type { VirtualizedTextHighlightStyle } from '@singapore-editor/dom'
 
 // Blue keeps a spelling mark apart from a red error on the same word.
 const MISSPELLED = registerEditorColor('spellcheck.misspelled', {

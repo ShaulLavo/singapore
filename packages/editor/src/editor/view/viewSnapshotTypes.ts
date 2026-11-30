@@ -1,19 +1,30 @@
 import type { DisplayTextRowSource } from '../../text/displayTransforms'
-import type { TextReadSnapshot } from '../../document/model/documentTextSnapshot'
-import type { SelectionAffinity } from '../../text/selections'
-import type { BracketInfo, EditorSyntaxLanguageId } from '../../syntax/session'
-import type { EditorTokenStore } from '../../syntax/tokenStore'
-import type { TextContent } from '../../text/textContent'
-import type { EditorSyntaxThemeColor, EditorTheme, EditorThemeType } from '../../theme'
+import type {
+  TextReadSnapshot,
+  SelectionAffinity,
+  BracketInfo,
+  EditorSyntaxLanguageId,
+  EditorTokenStore,
+  TextContent,
+  EditorSyntaxThemeColor,
+  EditorTheme,
+  EditorThemeType,
+  DocumentChangesSinceSyncPoint,
+  DocumentSyncPoint,
+} from '@singapore-editor/core'
+
 import type { BrowserTextMetrics } from '../../virtualization/browserMetrics'
 import type { FixedRowVisibleRange } from '../../virtualization/viewport/fixedRowVirtualizer'
 import type { VirtualizedFoldMarker } from '../../virtualization/virtualizedTextViewTypes'
-import type {
-  DocumentChangesSinceSyncPoint,
-  DocumentLogicalRevisionScope,
-  DocumentSyncPoint,
-} from '../../document/model/editChain'
+
+import type { DocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
 import type { EditorSyntaxStatus } from '../types'
+import type { EditorInitialHighlightStatus } from '../language/syntaxPublication'
+
+export type {
+  EditorInitialHighlightStatus,
+  EditorInitialPaintEvent,
+} from '../language/syntaxPublication'
 
 export type EditorResolvedSelection = {
   readonly anchorOffset: number
@@ -22,30 +33,6 @@ export type EditorResolvedSelection = {
   readonly endOffset: number
   readonly affinity: SelectionAffinity
 }
-
-/** `idle` before any document and `loading` while its highlight runs; the rest are settled. */
-export type EditorInitialHighlightStatus =
-  | 'idle'
-  | 'loading'
-  | 'painted'
-  | 'plain'
-  | 'degraded'
-  | 'error'
-
-export type EditorInitialPaintEvent =
-  | {
-      readonly phase: 'text'
-      readonly documentId: string | null
-      readonly documentGeneration: number
-      readonly textVersion: number
-    }
-  | {
-      readonly phase: 'highlight-settled'
-      readonly documentId: string | null
-      readonly documentGeneration: number
-      readonly textVersion: number
-      readonly status: Exclude<EditorInitialHighlightStatus, 'idle' | 'loading'>
-    }
 
 export type EditorTokenStyleJSON = {
   readonly color?: string

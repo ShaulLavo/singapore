@@ -1,4 +1,11 @@
-import type { EditorLogEvent, EditorLogLevel, EditorLogger, EditorPlugin } from '../plugins'
+import type { DocumentSessionChange, TextEdit } from '@singapore-editor/core'
+import type {
+  EditorLogInput,
+  EditorLogEvent,
+  EditorLogLevel,
+  EditorLogger,
+  EditorPlugin,
+} from '../plugins'
 
 export type EditorLoggingPluginOptions = {
   readonly name?: string
@@ -76,3 +83,48 @@ export type {
   EditorLogger,
   EditorLogLevel,
 } from '../plugins'
+
+export function editorSessionChangeLog(
+  change: DocumentSessionChange,
+  timingName: string,
+): EditorLogInput {
+  return {
+    action: 'editor.session.changed',
+    level: sessionChangeLogLevel(change),
+    change: {
+      canRedo: change.canRedo,
+      canUndo: change.canUndo,
+      editCount: change.edits.length,
+      edits: summarizeTextEdits(change.edits),
+      isDirty: change.isDirty,
+      kind: change.kind,
+      selectionCount: change.selections.selections.length,
+      textLength: change.snapshot.length,
+      timingName,
+      timings: change.timings,
+      transaction: change.transaction
+        ? {
+            intent: change.transaction.metadata.intent,
+            source: change.transaction.metadata.source,
+            undoGroup: change.transaction.metadata.undoGroup ?? null,
+          }
+        : null,
+    },
+  }
+}
+
+function sessionChangeLogLevel(change: DocumentSessionChange): 'debug' | 'info' {
+  if (change.kind === 'selection' || change.kind === 'synchronize' || change.kind === 'none') {
+    return 'debug'
+  }
+  return 'info'
+}
+
+function summarizeTextEdits(edits: readonly TextEdit[]): readonly Record<string, number>[] {
+  return edits.map((edit) => ({
+    from: edit.from,
+    insertedLength: edit.text.length,
+    removedLength: edit.to - edit.from,
+    to: edit.to,
+  }))
+}

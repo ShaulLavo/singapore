@@ -5,7 +5,7 @@ Add visual marks without changing document text. You need a mounted editor and U
 ## 1. Paint a range
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!)
 editor.setText('Remember to save\n')

@@ -1,4 +1,4 @@
-import type { TextEditBatch } from '../document/model/textEditBatch'
+import type { TextEditBatch } from '@singapore-editor/core/internals'
 import type { VirtualizedTextRowDecoration } from './virtualizedTextViewTypes'
 
 export function projectRowDecorationMapThroughEdits(

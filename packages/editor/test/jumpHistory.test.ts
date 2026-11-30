@@ -7,7 +7,7 @@ import {
   createDocumentSession,
   createEditorTextBuffer,
   createEditorBufferSession,
-} from '../src/public/document'
+} from '@singapore-editor/core'
 import { captureJumpLocation, resolveJumpLocation, JumpHistory } from '../src/editor/jumpHistory'
 
 it('follows edits, skips deleted waypoints, and makes undo restore their eligibility', () => {

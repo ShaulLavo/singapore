@@ -4,8 +4,9 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type EditorTextBuffer,
-} from '../src/document/model/documentSession'
-import { createHistoryViewer, layoutHistoryGraph } from '../src/document/model/historyViewer'
+  createHistoryViewer,
+  layoutHistoryGraph,
+} from '@singapore-editor/core'
 
 // A, then B, undo B, then C: A has two children, C is current.
 function branchedBuffer(): { buffer: EditorTextBuffer; ids: { a: number; b: number; c: number } } {

@@ -2,7 +2,7 @@ import {
   editorThemeFromVscodeTheme,
   type EditorTheme,
   type VscodeThemeLike,
-} from '@singapore-editor/core/rendering'
+} from '@singapore-editor/core'
 
 export type ShikiThemeLike = VscodeThemeLike
 

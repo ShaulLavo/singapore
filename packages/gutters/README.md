@@ -13,7 +13,7 @@ npm install @singapore-editor/core @singapore-editor/gutters
 ## Usage
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '@singapore-editor/gutters'
 
 const host = document.createElement('div')

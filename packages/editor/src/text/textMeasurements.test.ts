@@ -1,5 +1,17 @@
 import { TextPageOwner, TextPageRegistry } from '@singapore-editor/textbuffer/internal/textPages'
-import { appendDocumentTextMeasurements } from '../document/model/documentTextSourceCache'
+import {
+  appendDocumentTextMeasurements,
+  bufferColumnToVisualColumn,
+  visualColumnToBufferColumn,
+  measureTextSnapshotRange,
+  containsRTL,
+  isSimpleRowText,
+  measureString,
+  TextMeasurements,
+  TextSourceIndex,
+  type ColumnMode,
+  type MeasuredTextRange,
+} from '@singapore-editor/core/internals'
 import { bufferSpanAt } from '@singapore-editor/textbuffer/internal/buffers'
 import { reclaimSnapshotStorage } from '@singapore-editor/textbuffer/internal/reclamation'
 import {
@@ -9,23 +21,13 @@ import {
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bufferColumnToVisualColumn, visualColumnToBufferColumn } from './displayTransforms'
+
 import {
   createDocumentTextSnapshot,
-  measureTextSnapshotRange,
-} from '../document/model/documentTextSnapshot'
-import {
   createEditorBufferSession,
   createEditorTextBuffer,
-} from '../document/model/documentSession'
-import { containsRTL, isSimpleRowText } from './textCharacters'
-import {
-  measureString,
-  TextMeasurements,
-  TextSourceIndex,
-  type ColumnMode,
-  type MeasuredTextRange,
-} from './textMeasurements'
+} from '@singapore-editor/core'
+
 import {
   estimatedColumnToBufferColumn,
   estimatedDisplayCellForColumn,

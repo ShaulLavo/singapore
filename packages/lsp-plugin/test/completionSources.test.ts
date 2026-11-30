@@ -1,14 +1,20 @@
-import { EditorTokenStore } from '@singapore-editor/core/syntax'
-import type { DocumentSessionChange, TextEdit } from '@singapore-editor/core/document'
-import { createEditorLanguageFeatureToken } from '@singapore-editor/core/extensions'
-import type {
-  EditorCommandHandler,
-  EditorDisposable,
-  EditorEditContributionContext,
-  EditorViewContributionContext,
-  EditorViewContributionProvider,
-  EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+import {
+  EditorTokenStore,
+  type DocumentSessionChange,
+  type TextEdit,
+  type EditorDisposable,
+  type EditorAnyCommandId,
+} from '@singapore-editor/core'
+
+import {
+  createEditorLanguageFeatureToken,
+  type EditorCommandHandler,
+  type EditorEditContributionContext,
+  type EditorViewContributionContext,
+  type EditorViewContributionProvider,
+  type EditorViewSnapshot,
+} from '@singapore-editor/dom'
+
 import type { LspManagedTransport, LspTransportHandler } from '@singapore-editor/lsp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
@@ -18,8 +24,8 @@ import {
   type EditorCompletionSource,
 } from '../src/completionProviders'
 import { createLanguageServerAdapterPlugin } from '../src/plugin'
-import { createTestKeymap, type TestKeymap } from '@singapore-editor/core/testing'
-import type { EditorAnyCommandId } from '@singapore-editor/core/editor'
+import { createTestKeymap, type TestKeymap } from '../../editor/src/public/testing'
+
 import {
   documentSyncSnapshotFields,
   viewSnapshotStructuralFields,
@@ -30,7 +36,7 @@ import {
   createTestEditContributionContext,
   createTestPluginContext,
   createTestViewContributionContext,
-} from '@singapore-editor/core/testing'
+} from '../../editor/src/public/testing'
 
 type JsonMessage = Record<string, unknown>
 

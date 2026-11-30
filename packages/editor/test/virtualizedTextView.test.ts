@@ -4,7 +4,7 @@ import {
   createFoldGutterContribution,
   createLineGutterContribution,
 } from '../../gutters/src/index.ts'
-import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
+import { projectTokensThroughEdit } from '@singapore-editor/core/internals'
 import { EditorFoldState } from '../src/editor/folding/foldState'
 import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex'
 import {
@@ -13,13 +13,15 @@ import {
   createPieceTableSnapshot,
   createStringTextSnapshot,
   type TextSnapshot,
-} from '../src/public/document'
-import { treeSitterCapturesToEditorTokens } from '../src/public/syntax'
+  treeSitterCapturesToEditorTokens,
+  EditorTokenStore,
+} from '@singapore-editor/core'
+
 import type { VirtualizedFoldMarker } from '../src/public/rendering'
 import type { EditorGutterRowContext } from '../src/public/extensions'
 import { createFoldMap } from '../src/foldMap'
 import { createInlineMap } from '../src/text/inlineMap'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
+
 import {
   clearBrowserTextMetricsCache,
   measureBrowserTextMetrics,

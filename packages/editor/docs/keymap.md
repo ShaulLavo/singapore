@@ -7,8 +7,7 @@ Editor uses `@shaulavo/hotkeys` for key parsing, predicates, chords, and browser
 `new Editor(container)` installs the base text controls and the named `defaultEditorPacks`. Markdown shortcuts are opt-in. Pack values contain `linux`, `mac`, and `windows` binding arrays.
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
-import { defaultEditorPacks, markdownPack } from '@singapore-editor/core/keymap'
+import { Editor, defaultEditorPacks, markdownPack } from '@singapore-editor/dom'
 
 const editor = new Editor(container, {
   keymap: {
@@ -34,7 +33,7 @@ The host owns the window dispatcher and installs all bindings. A hosted Editor c
 
 ```ts
 import { createBrowserDispatcher, detectPlatform } from '@shaulavo/hotkeys'
-import { baseEditorKeymap, vscodeEditingPack } from '@singapore-editor/core/keymap'
+import { Editor, baseEditorKeymap, vscodeEditingPack } from '@singapore-editor/dom'
 
 const platform = detectPlatform()
 const hotkeys = createBrowserDispatcher({ root: document })

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createDiffEditorOptions, createDiffPlugin } from '../../diff/dist/index.js'
 import '../src/style.css'
 import '../../diff/src/style.css'

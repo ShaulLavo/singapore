@@ -1,17 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createEditorDocumentAnalysis } from '../src/document/analysis/documentAnalysis'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import {
   createEditorTextBuffer,
   createEditorBufferSession,
-} from '../src/document/model/documentSession'
-import { EditorSyntaxController } from '../src/editor/language/syntaxController'
-import { EditorPluginHost } from '../src/plugins'
-import {
   createEmptySyntaxResult,
   type EditorSyntaxRange,
   type EditorSyntaxResult,
-} from '../src/syntax/session'
-import { EditorTokenStore } from '../src/syntax/tokenStore'
+  EditorTokenStore,
+} from '@singapore-editor/core'
+import { EditorSyntaxController } from '../src/editor/language/syntaxController'
+import { EditorPluginHost } from '../src/plugins'
+
 import { createEmptySyntaxRuntime, createSyntaxPlugin } from './factories/syntaxRuntime'
 
 const disposers: Array<() => void> = []

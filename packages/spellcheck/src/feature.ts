@@ -1,4 +1,4 @@
-import { createEditorCapabilityToken } from '@singapore-editor/core/extensions'
+import { createEditorCapabilityToken } from '@singapore-editor/dom'
 
 export type SpellIssue = {
   readonly start: number

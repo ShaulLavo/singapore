@@ -1,5 +1,5 @@
 import type { EditorViewContributionContext } from '../../plugins'
-import type { EditorDisposable } from '../../runtime/disposables'
+import type { EditorDisposable } from '@singapore-editor/core'
 
 /** Native access is supplied by the scroll owner, before it exposes logical DOM offsets. */
 export type NativeWheelScrollOptions = {

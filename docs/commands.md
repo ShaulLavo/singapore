@@ -1,6 +1,6 @@
 # Editor commands
 
-Generated from `packages/editor/src/editor/commandCatalog.ts` by `bun run commands:reference`;
+Generated from `packages/core/src/editor/commandCatalog.ts` by `bun run commands:reference`;
 edit the catalog, not this file. A plugin adds its own commands through `createPlugin({ commands })`,
 each id starting with the plugin name and a dot.
 

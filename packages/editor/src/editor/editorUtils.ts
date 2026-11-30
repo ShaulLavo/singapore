@@ -1,6 +1,6 @@
-import type { DocumentSessionChange } from '../document/model/documentSession'
+import type { DocumentSessionChange, SelectionAffinity } from '@singapore-editor/core'
 import type { EditorViewContributionUpdateKind } from '../plugins'
-import type { SelectionAffinity } from '../text/selections'
+
 import type { EditorSetSelectionOptions } from './view/selectionReveal'
 
 export type SessionChangeOptions = {

@@ -1,7 +1,6 @@
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { afterEach, expect, test } from 'vitest'
 import { createStickyScrollPlugin } from '../src/stickyScroll'
-import '@singapore-editor/core/style.css'
 
 const ROW_HEIGHT = 20
 const cleanup: (() => void)[] = []

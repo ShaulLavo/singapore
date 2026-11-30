@@ -2,13 +2,13 @@
 
 Mount an editable text view in a browser application. You need a client-side JavaScript entry point and a bundler that resolves ESM and CSS imports, such as Vite.
 
-## 1. Install the core
+## 1. Build the workspace
+
+The browser editor is the private `@singapore-editor/dom` package in the Singapore repository. In a local checkout, run:
 
 ```sh
-npm install @singapore-editor/core
-# or: pnpm add @singapore-editor/core
-# or: bun add @singapore-editor/core
-# or: yarn add @singapore-editor/core
+bun install --frozen-lockfile
+bun run build
 ```
 
 ## 2. Give the editor a container
@@ -20,7 +20,7 @@ Add an HTML element with the id `editor`. Set `height: 20rem`, `display: flex` a
 Save this as `main.ts`. Retain the editor so you can release it when the view closes.
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 
 const element = document.querySelector<HTMLElement>('#editor')!
 const editor = new Editor(element)
@@ -39,7 +39,7 @@ Choose Make live under a code example to try editing it. Changes stay in this br
 Use a document id when a view needs identity, such as a tab or a language-server URI. Plain `setText` remains useful for unnamed text.
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!)
 editor.openDocument({

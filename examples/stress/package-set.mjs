@@ -37,7 +37,7 @@ function browserExport(target) {
   return undefined
 }
 
-function frozenAlias(specifier, replacement, reason) {
+export function packageExportAlias(specifier, replacement, reason) {
   const escaped = specifier
     .split('*')
     .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
@@ -224,6 +224,18 @@ export async function freezePackageSet(source, destination, origin) {
   return loadPackageSet(directory)
 }
 
+export async function loadPackageSetContainingCore(path) {
+  const coreDirectory = await realpath(path)
+  const parent = dirname(coreDirectory)
+  if (!(await stat(resolve(parent, manifestName)).catch(() => null))) return null
+
+  const set = await loadPackageSet(parent)
+  const core = set.manifest.packages.find(({ name }) => name === '@singapore-editor/core')
+  if (!core || resolve(parent, core.folder) !== coreDirectory)
+    fail('--core-directory must select the frozen core package')
+  return set
+}
+
 export async function loadPackageSet(path) {
   const directory = resolve(path)
   const manifest = JSON.parse(await readFile(resolve(directory, manifestName), 'utf8'))
@@ -257,7 +269,7 @@ export async function loadPackageSet(path) {
       if (entry == null) {
         const reason = `No target for ${[...browserConditions].join(', ')} conditions`
         skippedExports.push({ specifier, reason })
-        aliasEntries.push({ specifier, alias: frozenAlias(specifier, specifier, reason) })
+        aliasEntries.push({ specifier, alias: packageExportAlias(specifier, specifier, reason) })
         continue
       }
       if (!entry.startsWith('./dist/'))
@@ -267,7 +279,7 @@ export async function loadPackageSet(path) {
         fail('Frozen export escapes dist')
       if (!subpath.includes('*') && !(await stat(replacement)).isFile())
         fail(`Missing frozen export: ${specifier}`)
-      aliasEntries.push({ specifier, alias: frozenAlias(specifier, replacement) })
+      aliasEntries.push({ specifier, alias: packageExportAlias(specifier, replacement) })
     }
   }
   const aliases = aliasEntries.sort(exportOrder).map(({ alias }) => alias)

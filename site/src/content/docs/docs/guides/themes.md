@@ -7,8 +7,8 @@ With no theme the editor is black text on white with the current line shaded, an
 ## 1. Set the editor colours
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
-import type { EditorTheme } from '@singapore-editor/core/rendering'
+import { Editor } from '@singapore-editor/dom'
+import type { EditorTheme } from '@singapore-editor/core'
 
 const theme: EditorTheme = {
   type: 'dark',
@@ -26,7 +26,7 @@ editor.setText('Hello, theme\n')
 The `/rendering` entry point converts VS Code theme definitions without loading Shiki. It supplies theme colours; language features still come from plugins.
 
 ```ts
-import { editorThemeFromVscodeTheme } from '@singapore-editor/core/rendering'
+import { editorThemeFromVscodeTheme } from '@singapore-editor/core'
 
 const theme = editorThemeFromVscodeTheme({
   colors: { 'editor.background': '#18202b', 'editor.foreground': '#dce5ef' },
@@ -52,4 +52,4 @@ Set gutter colour options. `gutterLeadingInset` controls the gutter's leading sp
 
 Check that the syntax plugin has loaded its language and that your theme supplies syntax colours for the token categories it produces.
 
-Continue with [languages and tree-sitter](languages.md) and the generated [rendering reference](/docs/reference/api/core/public/rendering/overview/).
+Continue with [languages and tree-sitter](languages.md) and the generated [rendering reference](/docs/reference/api/core/overview/).

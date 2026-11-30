@@ -5,8 +5,8 @@ Use a plugin when a feature needs an editor-owned lifecycle. Start with a plain 
 ## 1. Define a plugin
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
+import { Editor } from '@singapore-editor/dom'
+import type { EditorPlugin } from '@singapore-editor/dom'
 
 const lifecyclePlugin: EditorPlugin = {
   name: 'example.lifecycle',
@@ -37,7 +37,7 @@ set `gutterScroll: 'content'` on the editor. All gutter lanes then move horizont
 including any leading inset.
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '@singapore-editor/gutters'
 
 const editor = new Editor(document.querySelector<HTMLElement>('#editor')!, {

@@ -1,9 +1,7 @@
 import './style.css'
-import { createEditorWidgetKeymap } from '@singapore-editor/core/extensions'
-import type {
-  EditorViewContributionContext,
-  EditorDisposable,
-} from '@singapore-editor/core/extensions'
+import { createEditorWidgetKeymap, type EditorViewContributionContext } from '@singapore-editor/dom'
+
+import type { EditorDisposable } from '@singapore-editor/core'
 import type { EditorFindWidgetState } from './findController'
 import { createFindIcon, FIND_ICONS, type FindIcon } from './findIcons'
 import { FIND_MATCHES_LIMIT, FIND_SELECT_ALL_LIMIT } from './search'

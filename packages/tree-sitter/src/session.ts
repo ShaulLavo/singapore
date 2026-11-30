@@ -1,8 +1,7 @@
-import { createTreeSitterInputEdits } from './treeSitter/edits'
-import { TREE_SITTER_BOOTSTRAP_UNITS } from './treeSitter/source'
-import { waitForDocumentWork } from '@singapore-editor/core/internal/document-worker'
-import { type TextEdit, type TextReadSnapshot } from '@singapore-editor/core/document'
 import {
+  type PortableAbortSignal,
+  type TextEdit,
+  type TextReadSnapshot,
   createEmptySyntaxResult,
   createEditorRuntimeSessionId,
   type EditorSyntaxDegradedState,
@@ -12,12 +11,16 @@ import {
   type EditorSyntaxFoldingSupport,
   treeSitterCapturesToEditorTokens,
   EditorTokenStore,
-} from '@singapore-editor/core/syntax'
-import type {
-  DocumentContributionSource,
-  DocumentRead,
-  DocumentWorkerReadReference,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core'
+import { createTreeSitterInputEdits } from './treeSitter/edits'
+import { TREE_SITTER_BOOTSTRAP_UNITS } from './treeSitter/source'
+import {
+  waitForDocumentWork,
+  type DocumentContributionSource,
+  type DocumentRead,
+  type DocumentWorkerReadReference,
+} from '@singapore-editor/core/internals'
+
 import type {
   TreeSitterDegradedState,
   TreeSitterLanguageId,
@@ -136,7 +139,10 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     return this.currentFoldingSupport
   }
 
-  public async analyze(read: DocumentRead, signal?: AbortSignal): Promise<EditorSyntaxResult> {
+  public async analyze(
+    read: DocumentRead,
+    signal?: PortableAbortSignal,
+  ): Promise<EditorSyntaxResult> {
     if (this.disposed) return this.result
     signal?.throwIfAborted()
     if (this.source.read(read.revision) !== read)
@@ -165,7 +171,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private async analyzePrepared(
     read: DocumentRead,
     source: DocumentWorkerReadReference,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<EditorSyntaxResult> {
     const changed = this.analysedRead
       ? this.source.changesBetween(this.analysedRead.revision, read.revision)
@@ -235,7 +241,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private async parseRead(
     read: DocumentRead,
     source: DocumentWorkerReadReference,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<EditorSyntaxResult> {
     this.background?.controller.abort()
     this.background = null
@@ -330,7 +336,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private async completeAnalysis(
     read: DocumentRead,
     version: number,
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
   ): Promise<void> {
     // The visible response is delivered before the complete analysis enters the worker queue.
     await yieldMacrotask()
@@ -389,7 +395,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private async parseCompleteLanguages(
     payload: import('./treeSitter/workerClient').TreeSitterParseOnlyPayload,
     version: number,
-    signal: AbortSignal,
+    signal: PortableAbortSignal,
   ): Promise<TreeSitterParseAckResult | TreeSitterParseResult | undefined> {
     let result = await this.backend.parse(payload, signal)
     for (let depth = 0; depth < 8 && result?.missingLanguages?.length; depth++) {
@@ -412,7 +418,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
 
   public async queryRange(
     range: EditorSyntaxRange,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<EditorSyntaxResult> {
     if (this.disposed) return this.result
     signal?.throwIfAborted()
@@ -549,7 +555,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private async applyIncrementalEdit(
     payload: TreeSitterBackendEditPayload,
     read: DocumentRead,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<EditorSyntaxResult> {
     try {
       const result = await this.backend.edit(payload, signal)
@@ -589,7 +595,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
 
   private reparseAfterIncrementalFailure(
     read: DocumentRead,
-    signal?: AbortSignal,
+    signal?: PortableAbortSignal,
   ): Promise<EditorSyntaxResult> {
     if (this.disposed) return Promise.resolve(this.result)
 

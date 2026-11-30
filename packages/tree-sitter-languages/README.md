@@ -13,7 +13,7 @@ npm install @singapore-editor/core @singapore-editor/tree-sitter-languages
 ## Usage
 
 ```ts
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { css } from '@singapore-editor/tree-sitter-languages/css'
 import { html } from '@singapore-editor/tree-sitter-languages/html'
 import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'

@@ -1,6 +1,6 @@
-import type { TextSnapshot } from '../../document/model/documentTextSnapshot'
-import type { TextEditBatch } from '../../document/model/textEditBatch'
-import type { TextEdit } from '../../tokens'
+import type { TextSnapshot, TextEdit } from '@singapore-editor/core'
+import type { TextEditBatch } from '@singapore-editor/core/internals'
+
 import type { LineStartsView } from '../../virtualization/lineStartIndex'
 import { projectRowDecorationMapThroughEdits } from '../../virtualization/rowDecorationProjection'
 import type { VirtualizedTextRowDecoration } from '../../virtualization/virtualizedTextViewTypes'

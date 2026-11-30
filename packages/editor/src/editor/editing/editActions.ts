@@ -3,34 +3,36 @@ import {
   atomicDeleteRange,
   widenOverAtomicRanges,
 } from '../../text/atomicRanges'
-import type { DocumentSessionEditSelection } from '../../document/model/documentSession'
-import type { TextReadSnapshot } from '../../document/model/documentTextSnapshot'
-import { normalizeTabSize } from '../../text/displayTransforms'
 import {
-  selectionOffsetsWithAffinity,
-  selectionRangeWithAffinity,
-  type ResolvedSelection,
+  type DocumentSessionEditSelection,
+  type TextReadSnapshot,
   type SelectionAffinity,
-} from '../../text/selections'
-import {
   nextCodePointOffset,
   nextWordOffset,
-  nextWordPartOffset,
-  nextWordStartOffset,
   previousCodePointOffset,
-  previousWordEndOffset,
   previousWordOffset,
-  previousWordPartOffset,
-  wordSeparatorsForLanguage,
-} from '../../text/textRanges'
-import { injectedLanguageIdsAtOffset, type EditorSyntaxInjection } from '../../syntax/session'
-import type { TextEdit } from '../../tokens'
-import type { EditorCommandId } from '../commands'
-import {
+  type EditorSyntaxInjection,
+  type TextEdit,
   editorLanguageConfiguration,
   type EditorBlockCommentTokens,
   type EditorCommentTokens,
-} from '../languageConfiguration'
+} from '@singapore-editor/core'
+
+import {
+  normalizeTabSize,
+  selectionOffsetsWithAffinity,
+  selectionRangeWithAffinity,
+  type ResolvedSelection,
+  nextWordPartOffset,
+  nextWordStartOffset,
+  previousWordEndOffset,
+  previousWordPartOffset,
+  wordSeparatorsForLanguage,
+  injectedLanguageIdsAtOffset,
+} from '@singapore-editor/core/internals'
+
+import type { EditorCommandId } from '../commands'
+
 import {
   createLineMap,
   mergeRowRanges,

@@ -5,7 +5,7 @@ import {
   createStringTextSnapshot,
   deleteFromPieceTable,
   insertIntoPieceTable,
-} from '../src/public/document'
+} from '@singapore-editor/core'
 
 type Diagnostic = {
   readonly name: string

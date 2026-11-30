@@ -1,16 +1,13 @@
 import { expect, it } from 'vitest'
 import {
   acquireDocumentMutationLease,
-  createEditorTextBuffer,
   releaseDocumentMutationLease,
   rotateDocumentSyncSegment,
-} from '../src/document/model/documentSession'
-import {
   createEditorDocumentAnalysis,
   setRetainedSyntaxDisplayDemand,
-} from '../src/document/analysis/documentAnalysis'
-import { createEditorStructuralOperation } from '../src/document/analysis/operationDefinitions'
-import { createEmptySyntaxResult } from '../src/syntax/session'
+  createEditorStructuralOperation,
+} from '@singapore-editor/core/internals'
+import { createEditorTextBuffer, createEmptySyntaxResult } from '@singapore-editor/core'
 
 it('rejects outgoing range contributors after a same-revision segment rotation', async () => {
   const buffer = createEditorTextBuffer('same source')

@@ -30,16 +30,15 @@
     "**/*.css"
   ],
   "exports": {
-    "./style.css": "./dist/presence.css",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./presence-plugin": {
-      "types": "./dist/presence-plugin.d.ts",
-      "import": "./dist/presence-plugin.js",
-      "default": "./dist/presence-plugin.js"
+    "./editor": {
+      "types": "./dist/editor.d.ts",
+      "import": "./dist/editor.js",
+      "default": "./dist/editor.js"
     },
     "./transports": {
       "types": "./dist/transports.d.ts",
@@ -50,10 +49,10 @@
       "types": "./server/signaling.ts",
       "bun": "./server/signaling.ts"
     },
-    "./merge-review": {
-      "types": "./dist/merge-review.d.ts",
-      "import": "./dist/merge-review.js",
-      "default": "./dist/merge-review.js"
+    "./browser-transports": {
+      "types": "./dist/browser-transports.d.ts",
+      "import": "./dist/browser-transports.js",
+      "default": "./dist/browser-transports.js"
     }
   },
   "publishConfig": {
@@ -78,6 +77,7 @@
     "@noble/hashes": "2.4.0",
     "@singapore-editor/collab": "workspace:*",
     "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
     "@singapore-editor/plugin-ui": "workspace:*",
     "@singapore-editor/textbuffer": "workspace:*"
   },

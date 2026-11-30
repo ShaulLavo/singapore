@@ -1,4 +1,4 @@
-import type { FoldRange } from '../../syntax/session'
+import type { FoldRange } from '@singapore-editor/core'
 import { EDITOR_FOLD_LEVELS, type EditorCommandId, type EditorFoldLevel } from '../commands'
 
 export type FoldOperation = 'fold' | 'unfold' | 'toggle'

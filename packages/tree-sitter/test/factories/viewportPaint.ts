@@ -1,6 +1,6 @@
 import type { VirtualizedTextView } from '../../../editor/src/virtualization/virtualizedTextView'
-import type { Editor } from '@singapore-editor/core/editor'
-import { toEditorTokenStore, type EditorTokenInput } from '@singapore-editor/core/syntax'
+import type { Editor } from '@singapore-editor/dom'
+import { toEditorTokenStore, type EditorTokenInput } from '@singapore-editor/core'
 
 export function tokenColors(tokens: EditorTokenInput, text: string): readonly (string | null)[] {
   const length = text.length

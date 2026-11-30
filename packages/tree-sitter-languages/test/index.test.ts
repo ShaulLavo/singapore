@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createEditorTextBuffer } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
-import type { EditorPluginContext } from '@singapore-editor/core/extensions'
+import { createEditorTextBuffer } from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import type { EditorPluginContext } from '@singapore-editor/dom'
 import type {
   TreeSitterLanguageAssets,
   TreeSitterLanguageContribution,
@@ -16,7 +16,7 @@ import { json } from '../src/json'
 import { markdown } from '../src/markdown'
 import { tsx } from '../src/tsx'
 import { TYPESCRIPT_TREE_SITTER_LANGUAGE, typeScript } from '../src/typescript'
-import { createTestPluginContext } from '@singapore-editor/core/testing'
+import { createTestPluginContext } from '../../editor/src/public/testing'
 
 describe('Tree-sitter language contributions', () => {
   it('exports the first-party language descriptors', () => {
@@ -120,6 +120,7 @@ describe('Tree-sitter language contributions', () => {
       expect(registerSyntaxProvider).toHaveBeenCalledTimes(1)
       expect(registerSyntaxProvider).toHaveBeenCalledWith(
         expect.objectContaining({ operation: expect.any(Object) }),
+        expect.objectContaining({ load: expect.any(Function) }),
       )
       const provider = registerSyntaxProvider.mock.calls[0]?.[0]
       if (!provider)

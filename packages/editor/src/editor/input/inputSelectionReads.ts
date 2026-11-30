@@ -1,10 +1,10 @@
-import type { DocumentSession, DocumentSessionChange } from '../../document/model/documentSession'
-import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import {
-  lastAddedSelectionIndex,
   resolveSelection,
-  type ResolvedSelection,
-} from '../../text/selections'
+  type DocumentSession,
+  type DocumentSessionChange,
+} from '@singapore-editor/core'
+import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
+import { lastAddedSelectionIndex, type ResolvedSelection } from '@singapore-editor/core/internals'
 import type { EditorResolvedSelection } from '../../plugins'
 import { createNavigationLineReader, type NavigationLine } from '../navigationTargets'
 

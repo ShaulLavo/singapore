@@ -3,13 +3,15 @@ import {
   isWholeWordRange,
   lineRangeAtOffset,
   nextWordOffset,
-  nextWordStartOffset,
   normalizeTextOffsetRanges,
-  previousWordEndOffset,
   previousWordOffset,
   wordRangeAtOffset,
+} from '@singapore-editor/core'
+import {
+  nextWordStartOffset,
+  previousWordEndOffset,
   wordSeparatorsForLanguage,
-} from '../src/text/textRanges'
+} from '@singapore-editor/core/internals'
 
 describe('text range helpers', () => {
   it('finds line ranges at clamped offsets', () => {

@@ -1,10 +1,7 @@
-import type { DocumentTextSnapshot } from '@singapore-editor/core/document'
-import { createEditorDocumentAnalysis } from '@singapore-editor/core/editor'
-import type {
-  EditorHighlighterProvider,
-  EditorHighlighterSession,
-} from '@singapore-editor/core/extensions'
 import {
+  type DocumentTextSnapshot,
+  type EditorHighlighterProvider,
+  type EditorHighlighterSession,
   createEmptySyntaxResult,
   createSnippetDocument,
   createSyntaxLanguageConfiguration,
@@ -12,12 +9,14 @@ import {
   type EditorSyntaxProvider,
   type EditorSyntaxResult,
   type EditorSyntaxServiceRequest,
-  type EditorToken,
   type EditorTokenInput,
   type EditorTokenStore,
   toEditorTokenStore,
-} from '@singapore-editor/core/syntax'
-import { EditorSecondaryViewScheduler } from '@singapore-editor/core/secondary-views'
+  type EditorToken,
+} from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
+
+import { EditorSecondaryViewScheduler } from '@singapore-editor/dom'
 import { languageIdForPath } from './lines'
 import type { DiffFile, DiffRenderRow, DiffSyntaxBackend } from './types'
 

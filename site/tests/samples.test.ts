@@ -47,7 +47,7 @@ test('rejects a wrong type and identifies its page and fence line', async () => 
 
 test('resolves published declaration exports for standalone snippets', async () => {
   const result = await check(
-    '```ts\nimport { Editor } from "@singapore-editor/core/editor"\nconst view = new Editor(document.createElement("div"))\nview.dispose()\n```\n',
+    '```ts\nimport { Editor } from "@singapore-editor/dom"\nconst view = new Editor(document.createElement("div"))\nview.dispose()\n```\n',
   )
   expect(result.status, result.stdout + result.stderr).toBe(0)
 })

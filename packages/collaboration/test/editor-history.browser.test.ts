@@ -5,7 +5,7 @@ import {
   createHistoryViewer,
   createEditorViewSession,
   resolveSelection,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
 import { charIdAt } from '@singapore-editor/textbuffer'
 import { EditorRoom } from './editor-fixture'
 

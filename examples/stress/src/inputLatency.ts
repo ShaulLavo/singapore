@@ -1,6 +1,9 @@
-import type { Editor } from '@singapore-editor/core/editor'
-import { pointToOffset, type EditorTextBuffer } from '@singapore-editor/core/document'
-import { createError } from '@singapore-editor/core/logging/evlog'
+import {
+  createError,
+  pointToOffset,
+  type Editor,
+  type EditorTextBuffer,
+} from './benchmarkEditor.ts'
 import { verifyRenderedText } from './inputRenderedText.ts'
 
 export type InputScenario =

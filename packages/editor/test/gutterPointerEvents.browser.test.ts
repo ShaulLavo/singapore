@@ -6,7 +6,7 @@ import { createFoldGutterPlugin, createLineGutterPlugin } from '../../gutters/sr
 import { Editor } from '../src/editor'
 import { createMergeConflictPlugin } from '../src/mergeConflictPlugin'
 import type { EditorGutterContribution, EditorPlugin } from '../src/plugins'
-import { createDocumentSession } from '../src/public/document'
+import { createDocumentSession } from '@singapore-editor/core'
 import { editorElement } from './editorElement'
 
 const TEXT = ['alpha {', '  beta', '  gamma', '}', 'delta', 'epsilon'].join('\n')

@@ -1,4 +1,4 @@
-import type { TextReadSnapshot } from '@singapore-editor/core/document'
+import type { TextReadSnapshot } from '@singapore-editor/core'
 
 /** Half-open `[start, end)` offset range into the editor text buffer. */
 export type OffsetRange = {

@@ -5,7 +5,7 @@ import {
   createDocumentTextSnapshot,
   createPieceTableSnapshot,
   type DocumentSessionChange,
-} from '@singapore-editor/core/document'
+} from '@singapore-editor/core'
 
 import {
   createShikiWorkerOwner,

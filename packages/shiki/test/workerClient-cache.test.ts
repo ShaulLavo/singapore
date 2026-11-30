@@ -3,12 +3,9 @@ import { createShikiWorkerOwner } from '../src/workerClient'
 import {
   DocumentWorkerReader,
   type DocumentWorkerSourceCommand,
-} from '@singapore-editor/core/internal/document-worker'
+} from '@singapore-editor/core/internals'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  createDocumentTextSnapshot,
-  createPieceTableSnapshot,
-} from '@singapore-editor/core/document'
+import { createDocumentTextSnapshot, createPieceTableSnapshot } from '@singapore-editor/core'
 
 type WorkerClientModule = typeof import('../src/workerClient')
 type ShikiWorkerOwner = ReturnType<WorkerClientModule['createShikiWorkerOwner']>

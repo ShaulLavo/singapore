@@ -1,7 +1,11 @@
 import type { EditorCommandHandler } from '../plugins'
-import type { EditorDisposable } from '../runtime/disposables'
+import {
+  type EditorDisposable,
+  isEditorCommandId,
+  type EditorAnyCommandId,
+} from '@singapore-editor/core'
 import type { EditorCommandContext, EditorCommandId } from './commands'
-import { isEditorCommandId, type EditorAnyCommandId } from './commandCatalog'
+
 import {
   isEditorDocumentSelectionEditCommand,
   type EditorDocumentSelectionEditCommandId,

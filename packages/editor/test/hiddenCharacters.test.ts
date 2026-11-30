@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLineGutterContribution } from '../../gutters/src/index.ts'
 import { createInlineMap } from '../src/text/inlineMap'
-import { createPieceTableSnapshot } from '../src/public/document'
+import { createPieceTableSnapshot } from '@singapore-editor/core'
 import { clearBrowserTextMetricsCache } from '../src/virtualization/browserMetrics'
 import {
   type VirtualizedTextHighlightRegistry,

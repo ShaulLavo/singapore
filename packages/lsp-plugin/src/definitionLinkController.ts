@@ -1,9 +1,9 @@
+import type { EditorDisposable } from '@singapore-editor/core'
 import type {
-  EditorDisposable,
   EditorViewContributionContext,
   EditorViewContributionUpdateKind,
   EditorViewSnapshot,
-} from '@singapore-editor/core/extensions'
+} from '@singapore-editor/dom'
 import { anchoredSurfaceFollowsUpdate } from '@singapore-editor/plugin-ui/anchored-surface'
 import { type OffsetRange, hoverTargetRange } from '@singapore-editor/plugin-ui/offset-range'
 

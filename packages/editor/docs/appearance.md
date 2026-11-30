@@ -22,7 +22,7 @@ editor.setTheme({
 `popupBackgroundColor` is the background of hover, completion and rename popups. `syntax` maps
 token kinds (`keyword`, `string`, `comment`, …) to colors.
 
-Plugins can register more colors with `registerEditorColor` from `@singapore-editor/core/rendering`.
+Plugins can register more colors with `registerEditorColor` from `@singapore-editor/core`.
 Set those through `theme.colors`, keyed by the registered id. The [diff theme](../../diff/docs/theme.md)
 lists the colors it registers.
 

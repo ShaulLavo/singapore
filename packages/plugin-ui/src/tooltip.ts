@@ -1,6 +1,6 @@
-import { createEditorWidgetKeymap } from '@singapore-editor/core/extensions'
-import type { EditorViewContributionContext } from '@singapore-editor/core/extensions'
-import { EDITOR_SYNTAX_COLOR_VARIABLES, type EditorTheme } from '@singapore-editor/core/rendering'
+import { createEditorWidgetKeymap, type EditorViewContributionContext } from '@singapore-editor/dom'
+
+import { EDITOR_SYNTAX_COLOR_VARIABLES, type EditorTheme } from '@singapore-editor/core'
 
 import { createAnchoredSurface, type AnchoredSurfacePlacement } from './anchoredSurface'
 import type { TooltipCodeTokenizer } from './codeTokens'

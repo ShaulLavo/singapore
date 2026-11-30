@@ -1,5 +1,5 @@
 import { tabAdvance } from './projection/tabAdvance'
-import type { TextContent } from '../text/textContent'
+import type { TextContent } from '@singapore-editor/core'
 import type { GlyphAdvances } from './projection/glyphAdvances'
 
 /**

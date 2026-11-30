@@ -5,7 +5,8 @@ import {
   insertIntoPieceTable,
   type PieceTableSnapshot,
   type Point,
-} from '../src/public/document'
+  type FoldRange,
+} from '@singapore-editor/core'
 import {
   bufferPointToFoldPoint,
   createFoldMap,
@@ -13,7 +14,6 @@ import {
   type FoldPoint,
   foldPointToBufferPoint,
 } from '../src/foldMap'
-import type { FoldRange } from '../src/syntax'
 
 type Sample = {
   readonly lines: number

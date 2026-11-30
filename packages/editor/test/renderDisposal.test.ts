@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { createInlineMap } from '../src/text/inlineMap'
-import { createPieceTableSnapshot } from '../src/public/document'
+import { createPieceTableSnapshot } from '@singapore-editor/core'
 import { DisplayProjection } from '../src/virtualization/projection/displayProjection'
 import { VirtualizedTextView } from '../src/virtualization/virtualizedTextView'
 import { captureIdleCallbacks } from './factories/idleCallbacks'

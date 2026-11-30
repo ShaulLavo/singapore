@@ -1,4 +1,4 @@
-import type { EditorPlugin } from '@singapore-editor/core/extensions'
+import type { EditorPlugin } from '@singapore-editor/dom'
 import type { TreeSitterSyntaxProvider, TreeSitterWorkerOwner } from '@singapore-editor/tree-sitter'
 
 export type InputProductTree = {

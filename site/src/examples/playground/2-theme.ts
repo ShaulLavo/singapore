@@ -1,4 +1,4 @@
-import { Editor } from '@singapore-editor/core/editor'
+import { Editor } from '@singapore-editor/dom'
 import { MAIN_TS } from './sample'
 
 export function mountPlayground(element: HTMLElement): Editor {
