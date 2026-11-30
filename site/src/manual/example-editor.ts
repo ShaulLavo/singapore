@@ -1,4 +1,3 @@
-import { createTouchSelectionPlugin } from '@singapore-editor/plugin-ui/touch-selection-plugin'
 import {
   createBracketMatchPlugin,
   createOccurrenceHighlightPlugin,
@@ -47,7 +46,6 @@ export function mountExample(
     cursorLineHighlight: { gutterNumber: true },
     plugins: [
       createLineGutterPlugin({ minWidth: 40 }),
-      createTouchSelectionPlugin({ haptics: true }),
       // The build captures each example's paint, and the page shows it until the editor is live.
       createPaintSnapshotPlugin(),
     ].concat(

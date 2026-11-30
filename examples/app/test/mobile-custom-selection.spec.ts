@@ -1,5 +1,5 @@
-import type { Editor, EditorPlugin } from '@singapore-editor/dom'
-import { expect, test, type Page } from '@playwright/test'
+import type { Editor, EditorOptions } from '@singapore-editor/dom'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/test/fixtures/mobile-custom-selection.html')
@@ -41,9 +41,27 @@ async function textPoint(page: Page, row: number, offset: number) {
 async function beginHold(page: Page) {
   const point = await textPoint(page, 0, 8)
   await finger(page, 'touchstart', point.x, point.y)
-  await page.waitForTimeout(575)
   await expect(page.locator('#selection')).toHaveText('Selected: bravo')
   return point
+}
+
+async function doubleTapWord(row: Locator) {
+  const position = await row.evaluate((element) => {
+    const document = element.ownerDocument
+    const node = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode()
+    if (!node) throw new Error('The editor row has no text')
+    const range = document.createRange()
+    range.setStart(node, 8)
+    range.setEnd(node, 9)
+    const character = range.getBoundingClientRect()
+    const row = element.getBoundingClientRect()
+    return {
+      x: character.left - row.left + character.width / 2,
+      y: character.top - row.top + character.height / 2,
+    }
+  })
+  await row.tap({ position })
+  await row.tap({ position })
 }
 
 test('touch claims native row selection immediately and restores selectable text on release', async ({
@@ -86,6 +104,7 @@ test('holding and dragging advances across rows, then typing replaces selection'
 test('double tap selects a word and menu actions extend through the public option', async ({
   page,
 }) => {
+  await page.goto('/test/fixtures/mobile-custom-selection.html?custom-menu')
   const point = await textPoint(page, 0, 8)
   await page.touchscreen.tap(point.x, point.y)
   await page.touchscreen.tap(point.x, point.y)
@@ -164,30 +183,122 @@ test('touch Undo and Redo appear only when available and use editor history', as
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toHaveCount(0)
 })
 
-test('core alone keeps touch semantics after optional chrome is removed', async ({ page }) => {
-  await page.evaluate(() => {
-    const windowWithPlugin = window as TouchFixtureWindow
-    windowWithPlugin.touchEditor.removePlugin(windowWithPlugin.touchMenuPlugin)
-  })
+test('touch selection still supports typing with the menu turned off', async ({ page }) => {
+  await page.goto('/test/fixtures/mobile-custom-selection.html?no-menu')
   const point = await beginHold(page)
   await finger(page, 'touchend', point.x, point.y)
-  await page.waitForTimeout(100)
   await expect(page.locator('#selection')).toHaveText('Selected: bravo')
   await expect(page.getByRole('toolbar')).toHaveCount(0)
   await expect(page.locator('style[data-editor-touch-menu]')).toHaveCount(0)
-  await page.evaluate(() => {
-    const windowWithPlugin = window as TouchFixtureWindow
-    windowWithPlugin.touchEditor.addPlugin(windowWithPlugin.touchMenuPlugin)
+  await page.locator('textarea').press('x')
+  await expect(page.locator('#host')).toContainText('alpha x charlie')
+  await expect(page.locator('style[data-editor-touch-menu]')).toHaveCount(0)
+})
+
+test('two editors share lazy styles and an iframe owns its menu and styles', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.evaluate(async () => {
+    const fixture = window as TouchFixtureWindow
+    document.body.style.setProperty('--popover-solid', 'rgb(1, 2, 3)')
+    document.body.style.setProperty('--foreground', 'rgb(4, 5, 6)')
+    document.body.style.setProperty('--row-hover', 'rgb(7, 8, 9)')
+    const first = document.querySelector('#host')
+    const stylesheet = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')
+    if (!first || !stylesheet) throw new Error('The first editor fixture is incomplete')
+
+    const second = document.createElement('div')
+    second.id = 'second'
+    second.style.cssText = `
+      display: flex;
+      height: 100px;
+      --editor-touch-menu-background: rgb(12, 34, 56);
+      --editor-touch-menu-foreground: rgb(240, 242, 244);
+      --editor-touch-menu-action-background: rgb(30, 60, 90);
+    `
+    first.after(second)
+    fixture.secondEditor = fixture.mountTouchFixtureEditor(second)
+
+    const frame = document.createElement('iframe')
+    frame.title = 'Framed editor'
+    frame.srcdoc = `<link rel="stylesheet" href="${stylesheet.href}"><div style="display:flex;height:100px"></div>`
+    const loaded = new Promise<void>((resolve) =>
+      frame.addEventListener('load', () => resolve(), { once: true }),
+    )
+    second.after(frame)
+    await loaded
+    const host = frame.contentDocument?.querySelector('div')
+    if (!host) throw new Error('The framed editor host did not load')
+    fixture.framedEditor = fixture.mountTouchFixtureEditor(host, { theme: { type: 'dark' } })
   })
-  await expect(page.locator('style[data-editor-touch-menu]')).toHaveCount(1)
-  await beginHold(page)
-  await finger(page, 'touchend', point.x, point.y)
-  await expect(page.getByRole('button', { name: 'Copy', exact: true })).toBeVisible()
+
+  const styles = page.locator('style[data-editor-touch-menu]')
+  const toolbar = page.getByRole('toolbar', { name: 'Selection actions' })
+  const frame = page.frameLocator('iframe[title="Framed editor"]')
+  const frameStyles = frame.locator('style[data-editor-touch-menu]')
+  const frameToolbar = frame.getByRole('toolbar', { name: 'Selection actions' })
+  await expect(styles).toHaveCount(0)
+  await expect(frameStyles).toHaveCount(0)
+
+  await doubleTapWord(page.locator('#host .editor-virtualized-row').first())
+  await expect(toolbar).toHaveCSS('background-color', 'rgb(248, 248, 250)')
+  await expect(toolbar).toHaveCSS('color', 'rgb(25, 25, 28)')
+  const selectAll = toolbar.getByRole('button', { name: 'Select all' })
+  await selectAll.hover()
+  await expect(selectAll).toHaveCSS('background-color', 'rgba(128, 128, 128, 0.15)')
+  await expect(styles).toHaveCount(1)
+  await expect(frameStyles).toHaveCount(0)
+  const firstSheet = await styles.elementHandle()
+
+  await doubleTapWord(page.locator('#second .editor-virtualized-row').first())
+  await expect(toolbar).toHaveCSS('background-color', 'rgb(12, 34, 56)')
+  await expect(toolbar).toHaveCSS('color', 'rgb(240, 242, 244)')
+  await selectAll.hover()
+  await expect(selectAll).toHaveCSS('background-color', 'rgb(30, 60, 90)')
+  await expect(styles).toHaveCount(1)
+  expect(await firstSheet?.evaluate((style) => style.isConnected)).toBe(true)
+  await firstSheet?.dispose()
+
+  await doubleTapWord(frame.locator('.editor-virtualized-row').first())
+  await expect(frameToolbar).toHaveCSS('background-color', 'rgb(48, 48, 51)')
+  await expect(frameToolbar).toHaveCSS('color', 'rgb(245, 245, 247)')
+  await expect(frame.locator('body > .editor-touch-menu')).toHaveCount(1)
+  await expect(frameStyles).toHaveCount(1)
+  await expect(styles).toHaveCount(1)
+
+  await page.evaluate(() => (window as TouchFixtureWindow).touchEditor.dispose())
+  await expect(styles).toHaveCount(1)
+  await page.evaluate(() => (window as TouchFixtureWindow).secondEditor?.dispose())
+  await expect(toolbar).toHaveCount(0)
+  await expect(styles).toHaveCount(0)
+  await expect(frameStyles).toHaveCount(1)
+  await page.evaluate(() => (window as TouchFixtureWindow).framedEditor?.dispose())
+  await expect(frameToolbar).toHaveCount(0)
+  await expect(frameStyles).toHaveCount(0)
+})
+
+test('desktop selection and typing leave the touch menu stylesheet unloaded', async ({
+  browser,
+  page,
+}) => {
+  const desktop = await browser.newPage()
+  try {
+    await desktop.goto(page.url())
+    const point = await textPoint(desktop, 0, 8)
+    await desktop.mouse.dblclick(point.x, point.y)
+    await expect(desktop.locator('#selection')).toHaveText('Selected: bravo')
+    await desktop.keyboard.insertText('x')
+    await expect(desktop.locator('#host')).toContainText('alpha x charlie')
+    await expect(desktop.getByRole('toolbar')).toHaveCount(0)
+    await expect(desktop.locator('style[data-editor-touch-menu]')).toHaveCount(0)
+  } finally {
+    await desktop.close()
+  }
 })
 
 test('trusted menu switch activation keeps actions, typing focus and button accessibility', async ({
   page,
 }) => {
+  await page.goto('/test/fixtures/mobile-custom-selection.html?custom-menu')
   const switchSupported = await page.evaluate(
     () => 'switch' in document.createElement('input') && !navigator.vibrate,
   )
@@ -275,6 +386,7 @@ test('delayed native focus restores the session range before selection events', 
 })
 
 test('Select all keeps actions and refreshes their selection context', async ({ page }) => {
+  await page.goto('/test/fixtures/mobile-custom-selection.html?custom-menu')
   const point = await beginHold(page)
   await finger(page, 'touchend', point.x, point.y)
   await page.getByRole('button', { name: 'Select all', exact: true }).click()
@@ -354,8 +466,10 @@ test('a swipe cancels selection recognition before its hold deadline', async ({ 
 })
 
 type TouchFixtureWindow = Window & {
-  touchEditor: Pick<Editor, 'setSelection' | 'materializeFullText' | 'removePlugin' | 'addPlugin'>
-  touchMenuPlugin: EditorPlugin
+  touchEditor: Pick<Editor, 'setSelection' | 'materializeFullText' | 'dispose'>
+  mountTouchFixtureEditor(host: HTMLElement, options?: EditorOptions): Editor
+  secondEditor?: Editor
+  framedEditor?: Editor
   hapticClicks: boolean[]
   clipboardWritten?: string
   finishClipboardRead?: (text: string) => void

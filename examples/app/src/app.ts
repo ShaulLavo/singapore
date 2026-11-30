@@ -1,4 +1,3 @@
-import { createTouchSelectionPlugin } from '@singapore-editor/plugin-ui/touch-selection-plugin'
 import {
   defaultEditorPacks,
   createMergeConflictPlugin,
@@ -130,7 +129,6 @@ export function mountApp(): void {
     lineGutter,
     liveDiff,
     sharedPlugins,
-    [createTouchSelectionPlugin({ haptics: true })],
     modal,
   )
   const diffPlugins: readonly EditorPlugin[] = languagePlugins.concat(liveDiff, sharedPlugins)

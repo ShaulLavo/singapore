@@ -29,7 +29,6 @@
     "@singapore-editor/minimap": "workspace:*",
     "@singapore-editor/paged": "workspace:*",
     "@singapore-editor/panes": "workspace:*",
-    "@singapore-editor/plugin-ui": "workspace:*",
     "@singapore-editor/react": "workspace:*",
     "@singapore-editor/scope-lines": "workspace:*",
     "@singapore-editor/shiki": "workspace:*",

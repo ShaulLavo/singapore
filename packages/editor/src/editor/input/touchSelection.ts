@@ -15,6 +15,11 @@ const FINGER_LIFT = 12
 
 export type TouchSelectionGranularity = 'word' | 'line' | 'document'
 export type TouchSelectionPhase = 'start' | 'update' | 'end' | 'cancel'
+export type TouchSelectionAnchor = {
+  readonly x: number
+  readonly y: number
+  readonly bottom: number
+}
 
 type TouchGesture = {
   readonly tapCount: number
@@ -50,7 +55,7 @@ type TouchSelectionOptions = {
   notify(
     phase: TouchSelectionPhase,
     kind: TouchSelectionGranularity | null,
-    point?: { readonly x: number; readonly y: number; readonly bottom: number },
+    point?: TouchSelectionAnchor,
   ): void
 }
 

@@ -537,7 +537,7 @@ reproduce UIKit's native long-press recognition through synthetic TouchEvents.
 
 A long press on selectable rows can start Safari's native DOM selection while
 Singapore selects a word through its document session. Native handles and the
-system callout then compete with the custom selection and plugin menu. Native
+system callout then compete with the editor's selection and menu. Native
 long-press selection is expected browser behavior. The defect is allowing two
 selection owners to handle the same editor contact.
 
@@ -589,7 +589,7 @@ before changing row selectability.
 Observed 2026-10-11 in Mobile Safari on the iPhone 17e simulator, iOS 26.5.
 A trusted cross-row drag selected `[6, 41]`; release and input focus then produced
 a native selection update at `[0, 0]`. Reading that update into the document
-session erased the custom range and prevented the plugin menu from opening.
+session erased the custom range and prevented the editor menu from opening.
 Restoring the input during `focusin` alone did not protect every observed focus
 write. A dependency-free failing reduction and the exact WebKit cause remain
 unconfirmed, so this record does not classify native focus behavior as a browser bug.
@@ -627,13 +627,13 @@ failure, with no reduced browser bug or engine-specific root cause established.
 settles the end notification on the next animation frame. Scroll notifications
 while that frame is pending leave settlement intact. Later scrolling, a new
 contact, cancellation, wheel input, and edits dismiss the menu through the normal
-cancel notification. Core publishes touch events; the plugin owns menu creation.
+cancel notification. The browser editor owns gesture settlement and menu creation.
 
 Reproduce with the portable three-row fixture: hold `bravo`, release, focus the
 hidden textarea, and deliver a scroll event before the next frame. The menu must
 appear after settlement. Deliver another scroll event after settlement; the menu
-must close. A double tap and a hold after removing and reinstalling the plugin
-exercise the same ordering. The example app's mobile-selection browser tests
+must close. A double tap and a hold on a newly mounted editor exercise the same
+ordering. The example app's mobile-selection browser tests
 cover those paths.
 
 Remove the deferral only when synchronous end notification survives release-time
@@ -650,7 +650,7 @@ Pinch zoom can also change the visible viewport's size and offsets. A fixed menu
 clamped only to the layout viewport can sit behind the keyboard or outside the
 visible area.
 
-[TouchSelectionMenu.position](../../packages/plugin-ui/src/touchSelectionMenu.ts)
+[TouchSelectionMenu.position](../../packages/editor/src/editor/input/touchSelectionMenu.ts)
 uses the visual viewport's width, height, and offsets, and repositions on its
 `resize` and `scroll` events. It reads current selection geometry, leaves an 8 px
 margin, and places the menu above or below the selection as space allows.
@@ -686,7 +686,7 @@ on the iPhone 17e simulator, iOS 26.5. Clipboard access requires a secure contex
 and can require user activation or a paste permission prompt. These restrictions
 are intended platform behavior. API presence alone does not establish permission.
 
-[TouchSelectionMenu.run](../../packages/plugin-ui/src/touchSelectionMenu.ts)
+[TouchSelectionMenu.run](../../packages/editor/src/editor/input/touchSelectionMenu.ts)
 invokes the action synchronously in its click handler. It awaits the result only
 after the action has requested clipboard access. Moving invocation behind a timer
 or other deferred work can lose the activation Safari requires. Rejections keep
@@ -710,16 +710,16 @@ retain clipboard rejection feedback and paste-range validation.
 
 ## Touch haptic availability
 
-Implemented 2026-10-11 as an opt-in `haptics` option on
-`createTouchSelectionPlugin`. Core emits no haptic feedback. On browsers exposing
-`navigator.vibrate`, [createTouchHaptics](../../packages/plugin-ui/src/touchSelectionPlugin.ts)
+Enable haptics with the browser editor option `touchSelection: { haptics: true }`.
+On browsers exposing `navigator.vibrate`,
+[TouchSelectionActions](../../packages/editor/src/editor/input/touchSelectionActions.ts)
 requests an 8 ms pulse when selection starts, its range changes, and the menu opens.
 The intended Android path depends on browser support, activation, device hardware,
 and user policy. Physical Android tactile output has not been accepted.
 
 Safari does not expose the Vibration API. Its native checkbox switch can request
-platform haptics through a trusted activation. The plugin's
-[TouchSelectionMenu](../../packages/plugin-ui/src/touchSelectionMenu.ts) uses a label
+platform haptics through a trusted activation.
+[TouchSelectionMenu](../../packages/editor/src/editor/input/touchSelectionMenu.ts) uses a label
 with a hidden `input type="checkbox" switch` when switch support exists and
 Vibration API support is absent. The actual switch activation runs the menu action.
 This is a candidate for feedback on a trusted menu tap; physical iPhone feedback

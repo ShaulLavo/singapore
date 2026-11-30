@@ -53,13 +53,7 @@ import type { DisplayTextRowSource, InjectedTextRow } from './text/displayTransf
 import type { InlineReplacementSpec } from './text/inlineMap'
 
 import type { EditorSetSelectionOptions } from './editor/view/selectionReveal'
-import type {
-  EditorScrollPosition,
-  EditorTouchSelectionAnchor,
-  EditorTouchSelectionEvent,
-  EditorInputCommand,
-  EditorInputCommandState,
-} from './editor/types'
+import type { EditorScrollPosition } from './editor/types'
 
 import type { EditorSyntaxControllerFactory } from './editor/language/syntaxController'
 import { checkSyntaxControllerBinding } from './editor/language/syntaxControllerBinding'
@@ -301,12 +295,6 @@ export type EditorViewContributionContext = {
    * `(` into a two-character `()`, and typing over the closer it inserted changes no text at all.
    */
   onDidType(listener: (text: string) => void): EditorDisposable
-  /** Touch recognition and final settled geometry, independent of popup UI. */
-  onDidTouchSelection(listener: (event: EditorTouchSelectionEvent) => void): EditorDisposable
-  getTouchSelectionAnchor(): EditorTouchSelectionAnchor | null
-  getSelectedText(): string
-  getInputCommandState(): EditorInputCommandState
-  runInputCommand(command: EditorInputCommand): void | Promise<void>
   /** Participants are asked in the order they registered. */
   registerPressParticipant(participant: EditorPressParticipant): EditorDisposable
   /**

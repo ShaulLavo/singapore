@@ -187,9 +187,4 @@ export type { TextReadSnapshot } from '@singapore-editor/core'
 export type { EditorContributionChange, EditorLineStartsView } from '../plugins'
 export type { ParsedSnippet, SnippetRange } from '../editor/editing/snippet'
 
-export type {
-  EditorTouchSelectionAnchor,
-  EditorTouchSelectionEvent,
-  EditorInputCommand,
-  EditorInputCommandState,
-} from '../editor/types'
+export type {} from '../editor/types'

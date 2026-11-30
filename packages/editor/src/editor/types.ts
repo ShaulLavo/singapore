@@ -18,7 +18,6 @@ import type {
   EditorInitialHighlightStatus,
   EditorInitialPaintEvent,
   EditorPlugin,
-  EditorResolvedSelection,
 } from '../plugins'
 
 import type {
@@ -59,25 +58,21 @@ export type EditorDocumentMode = 'session' | 'static'
 
 export type EditorSelectionSyncMode = 'sync' | 'none'
 
-export type EditorTouchSelectionAnchor = {
-  readonly x: number
-  readonly y: number
-  readonly bottom: number
+export type TouchMenuItem = {
+  readonly id: string
+  readonly label: string
+  readonly disabled?: boolean
+  readonly failureMessage?: string
+  run(): void | Promise<void>
 }
 
-export type EditorTouchSelectionEvent = {
-  readonly phase: 'start' | 'update' | 'end' | 'cancel'
-  readonly kind: 'word' | 'line' | 'document' | null
-  readonly selections: readonly EditorResolvedSelection[]
-  readonly anchor: EditorTouchSelectionAnchor | null
-}
-
-export type EditorInputCommand = 'cut' | 'copy' | 'paste' | 'selectAll' | 'undo' | 'redo'
-
-export type EditorInputCommandState = {
-  readonly editable: boolean
-  readonly canUndo: boolean
-  readonly canRedo: boolean
+export type TouchSelectionMenuOptions = {
+  readonly items?: (selection: {
+    readonly selectedText: string
+    readonly editable: boolean
+  }) => readonly TouchMenuItem[]
+  /** Light feedback on devices that support it. Defaults to false. */
+  readonly haptics?: boolean
 }
 
 /** @deprecated Use EditorHeight to size an editor. */
@@ -156,6 +151,8 @@ export type EditorOptions = {
   readonly onChange?: EditorChangeHandler
   readonly onInitialPaint?: (event: EditorInitialPaintEvent) => void
   readonly plugins?: readonly EditorPlugin[]
+  /** Touch selection actions are enabled by default. False hides the menu and keeps touch input. */
+  readonly touchSelection?: boolean | TouchSelectionMenuOptions
   readonly keymap?: EditorKeymapOptions
   readonly hotkeys?: HostedBrowserDispatcher
   readonly hotkeysParent?: HostedFocusNode
