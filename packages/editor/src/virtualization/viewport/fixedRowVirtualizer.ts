@@ -830,16 +830,20 @@ export class FixedRowVirtualizer {
 
     const nativeScrollTop = Math.max(0, this.attached?.element.scrollTop ?? 0)
     this.#observedNativeScrollTop = nativeScrollTop
-    const geometry = this.#scrollGeometry(viewportHeight)
+    const geometry = this.#scrollGeometry()
+    const mappedTop = nativeScrollTopForLogical(this.scrollTop, geometry)
     const write = this.#nativeScrollWrite
+    // The current mapping identifies the anchor even while a new viewport height is pending.
     if (
-      write?.actual === nativeScrollTop &&
-      write.requested === nativeScrollTopForLogical(this.scrollTop, geometry)
+      nativeScrollTop === mappedTop ||
+      (write?.actual === nativeScrollTop && write.requested === mappedTop)
     )
       return this.scrollTop
 
     this.#nativeScrollWrite = null
-    return logicalScrollTopForNative(nativeScrollTop, geometry)
+    const nextGeometry =
+      viewportHeight === this.viewportHeight ? geometry : this.#scrollGeometry(viewportHeight)
+    return logicalScrollTopForNative(nativeScrollTop, nextGeometry)
   }
 
   #scrollLeftFromElement(viewportHeight: number): number {
