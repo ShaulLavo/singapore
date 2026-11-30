@@ -40,6 +40,7 @@ import type { HostedBrowserDispatcher, HostedFocusNode } from '@shaulavo/hotkeys
 import type { EditorKeymapMetadata } from './hotkeys'
 
 import type { EditorPreparedDocument, EditorPreparedTagValue } from './preparedDocument'
+import type { EditorSyntaxStatus } from './language/syntaxControllerTypes'
 import type { EditorHeight } from '../virtualization/viewport/editorHeight'
 
 export type { EditorHeight } from '../virtualization/viewport/editorHeight'
@@ -120,7 +121,7 @@ export type EditorSessionOptions = {
   readonly structuralConfigurationTag?: readonly EditorPreparedTagValue[]
 }
 
-export type EditorSyntaxStatus = 'plain' | 'loading' | 'ready' | 'degraded' | 'error'
+export type { EditorSyntaxStatus } from './language/syntaxControllerTypes'
 
 export type EditorState = {
   readonly documentId: string | null

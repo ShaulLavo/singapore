@@ -122,7 +122,7 @@ it.each(cases)(
     view.adoptTokens = (tokens) => {
       adopt(tokens)
       adoptions.push(sample())
-      const result = editor['syntax']['rangeCopyOwner']?.contributor.result
+      const result = editor['syntax']['viewport']?.paint.copyContributor?.result
       if (result?.projection.analysis?.kind === 'partial' && !heldComplete) {
         gate.arm()
         heldComplete = true
@@ -137,7 +137,7 @@ it.each(cases)(
     }
     let frame = 0
     const sample = () => ({
-      kind: editor['syntax']['rangeCopyOwner']?.contributor.result.projection.analysis?.kind,
+      kind: editor['syntax']['viewport']?.paint.copyContributor?.result.projection.analysis?.kind,
       colors: mountedColors(editor, prefix.length),
     })
     const observe = () => {
@@ -165,7 +165,8 @@ it.each(cases)(
         .toEqual(finalColors)
       await expect
         .poll(
-          () => editor['syntax']['rangeCopyOwner']?.contributor.result.projection.analysis?.kind,
+          () =>
+            editor['syntax']['viewport']?.paint.copyContributor?.result.projection.analysis?.kind,
         )
         .toBe('full')
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
