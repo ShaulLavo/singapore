@@ -555,6 +555,14 @@
       "snippet": "pending.deadline = setTimeout("
     },
     {
+      "api": "queueMicrotask",
+      "file": "packages/tree-sitter/src/syntaxProvider.ts",
+      "id": "packages/tree-sitter/src/syntaxProvider.ts:queueMicrotask:c46b15fd8d",
+      "justification": "Notify each attached view once after a plugin installs or removes its grammar batch.",
+      "line": 143,
+      "snippet": "queueMicrotask(() => {"
+    },
+    {
       "api": "setTimeout",
       "file": "packages/tree-sitter/src/treeSitter/treeSitter.worker.ts",
       "id": "packages/tree-sitter/src/treeSitter/treeSitter.worker.ts:setTimeout:12f91c71b2",

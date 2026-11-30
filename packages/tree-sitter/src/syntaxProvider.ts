@@ -58,6 +58,8 @@ export const createTreeSitterSyntaxProvider = (
   const pluginLanguages = new Map<string, { disposable: EditorDisposable; references: number }>()
   const languageKey = createLanguageRegistrationKey()
   let warmed = new WeakMap<TreeSitterBackend, string>()
+  const operationListeners = new Set<() => void>()
+  let operationChangePending = false
 
   const registerLanguage: TreeSitterSyntaxProvider['registerLanguage'] = (
     contribution,
@@ -65,11 +67,14 @@ export const createTreeSitterSyntaxProvider = (
   ) => {
     if (worker.disposed) throw new Error('Tree-sitter syntax provider is disposed')
     const registration = registry.registerLanguage(contribution, registrationOptions)
-    warmed = new WeakMap()
+    registryChanged()
+    let disposed = false
     return {
       dispose: () => {
+        if (disposed) return
+        disposed = true
         registration.dispose()
-        warmed = new WeakMap()
+        registryChanged()
       },
     }
   }
@@ -101,8 +106,8 @@ export const createTreeSitterSyntaxProvider = (
     }
   }
 
-  const provider: TreeSitterSyntaxProvider = {
-    operation: defineStructuralOperation((sessionOptions) => {
+  const createOperation = () =>
+    defineStructuralOperation((sessionOptions) => {
       const resolved = resolveTreeSitterSourceLanguage(sessionOptions, undefined, registry)
       if (!resolved) return null
       const lease = worker.acquire()
@@ -125,7 +130,36 @@ export const createTreeSitterSyntaxProvider = (
         lease.dispose()
         throw error
       }
-    }),
+    })
+
+  let operation = createOperation()
+  const registryChanged = () => {
+    warmed = new WeakMap()
+    operation = createOperation()
+    if (operationChangePending || operationListeners.size === 0) return
+
+    operationChangePending = true
+    // @justification Notify each attached view once after a plugin installs or removes its grammar batch.
+    queueMicrotask(() => {
+      operationChangePending = false
+      for (const listener of Array.from(operationListeners)) {
+        if (operationListeners.has(listener)) listener()
+      }
+    })
+  }
+
+  const provider: TreeSitterSyntaxProvider = {
+    get operation() {
+      return operation
+    },
+    onDidChangeOperation(listener) {
+      operationListeners.add(listener)
+      return {
+        dispose: () => {
+          operationListeners.delete(listener)
+        },
+      }
+    },
     registerLanguage,
     resolveLanguageAlias: (alias) => registry.resolveLanguageAlias(alias),
     resolveTreeSitterLanguage: (languageId) => registry.resolveTreeSitterLanguage(languageId),
@@ -133,6 +167,7 @@ export const createTreeSitterSyntaxProvider = (
     dispose: () => {
       registry.clear()
       pluginLanguages.clear()
+      operationListeners.clear()
       return worker.dispose()
     },
     [attachSyntaxProvider]: (context) => context.acquireViewResource(attach),
