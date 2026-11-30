@@ -1,7 +1,9 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createRequire } from 'node:module'
 import { afterEach, expect, test } from 'vitest'
+import { buildBenchmarkRuntime, frozenBenchmarkRuntime } from '../benchmark-runtime.ts'
 import * as runtime from '../input-runtime.mjs'
 import { inputSourceIdentity } from '../input-identity.mjs'
 import { freezePackageSet } from '../package-set.mjs'
@@ -42,10 +44,10 @@ async function executionFixture() {
   return { root, stress }
 }
 
-async function exportRuntimeFixture(exports) {
+async function exportRuntimeFixture(exports, { folder = 'core', asset } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'input-export-runtime-'))
   roots.push(root)
-  const core = join(root, 'source/core')
+  const core = join(root, 'source', folder)
   await write(
     join(core, 'package.json'),
     JSON.stringify({ name: '@singapore-editor/core', version: '0.0.0', exports }),
@@ -53,11 +55,12 @@ async function exportRuntimeFixture(exports) {
   await write(join(core, 'src/index.ts'), 'export const value = 1')
   for (const file of ['index.js', 'feature.js', 'server.js', 'server/private.js'])
     await write(join(core, 'dist', file), 'export const value = "browser-export"')
+  if (asset) await write(join(core, 'dist/grammar.wasm'), asset)
   const set = await freezePackageSet(join(root, 'source'), join(root, 'frozen'), {
     commit: 'fixture',
   })
   const buildImport = (specifier, name, worker = false) => {
-    const imported = `import { value } from '${specifier}'; globalThis.value = value`
+    const imported = `import * as selected from '${specifier}'; globalThis.value = selected`
     const sources = [
       {
         path: 'examples/stress/index.html',
@@ -86,8 +89,70 @@ async function exportRuntimeFixture(exports) {
       },
     )
   }
-  return { set, buildImport }
+  return { root, set, buildImport }
 }
+
+test('selects a complete frozen runtime through its core directory', async () => {
+  const { set } = await exportRuntimeFixture({ '.': './dist/index.js' }, { folder: 'editor' })
+  const selected = await runtime.selectBenchmarkRuntime({
+    coreDirectory: join(set.directory, 'editor'),
+  })
+  expect(selected.runtime.kind).toBe('frozen')
+  expect(selected.runtime.layout).toBe('combined')
+  expect(selected.packageSet.sourceHash).toBe(set.sourceHash)
+  expect(selected.packageSet.buildHash).toBe(set.buildHash)
+  expect(selected.core.directory).toBe(join(set.directory, 'editor'))
+})
+
+test.each([
+  { specifier: '@singapore-editor/dom', worker: false },
+  { specifier: '@singapore-editor/dom', worker: true },
+  { specifier: '@singapore-editor/core/internals', worker: false },
+])('a frozen build rejects an installed candidate export: %j', async ({ specifier, worker }) => {
+  const require = createRequire(import.meta.url)
+  expect(require.resolve(specifier)).toContain('/packages/')
+  const { buildImport } = await exportRuntimeFixture(
+    { '.': './dist/index.js' },
+    { folder: 'editor' },
+  )
+  await expect(buildImport(specifier, 'missing', worker)).rejects.toThrow(
+    `Missing frozen export: ${specifier}`,
+  )
+})
+
+test.each([10, 5000])(
+  'rejects a candidate asset with identical frozen bytes (%d bytes)',
+  async (size) => {
+    const asset = Buffer.alloc(size, 13)
+    const { root, set } = await exportRuntimeFixture(
+      { '.': './dist/index.js', './grammar.wasm': './dist/grammar.wasm' },
+      { folder: 'editor', asset },
+    )
+    const instrument = join(root, 'instrument')
+    const entry = join(instrument, 'browser.js')
+    const candidateAsset = join(root, 'candidate', 'grammar.wasm')
+    await write(candidateAsset, asset)
+    await write(join(instrument, 'index.html'), '<script type="module" src="/browser.js"></script>')
+    const build = () =>
+      buildBenchmarkRuntime({
+        root: instrument,
+        outDir: join(root, 'out'),
+        runtime: frozenBenchmarkRuntime(set),
+        receiptRoots: [],
+      })
+    await write(
+      entry,
+      "import url from '@singapore-editor/core/grammar.wasm?url'; globalThis.url = url",
+    )
+    expect((await build()).packagesUsed.map(({ name }) => name)).toEqual(['@singapore-editor/core'])
+
+    await write(
+      entry,
+      'globalThis.url = new URL("../candidate/grammar.wasm", import.meta.url).href',
+    )
+    await expect(build()).rejects.toThrow(candidateAsset)
+  },
+)
 
 test.each([
   { subpath: './server', imported: 'server', worker: false },
@@ -188,7 +253,11 @@ test('both real builds use captured harness bytes after the live source changes'
   }
   const directory = join(root, 'packages')
   await write(join(directory, 'package-set.json'), JSON.stringify({ packages: [] }))
-  const packageSet = { directory, aliases: [], manifest: { external: { packages: [] } } }
+  const packageSet = {
+    directory,
+    aliases: [],
+    manifest: { packages: [], external: { packages: [] } },
+  }
   for (const side of ['baseline', 'candidate']) {
     await writeFile(live, `document.body.dataset.instrument = '${side}-changed-instrument'`)
     const output = join(root, side)

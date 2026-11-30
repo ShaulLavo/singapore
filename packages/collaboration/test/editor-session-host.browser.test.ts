@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest'
+import { commands } from 'vitest/browser'
 import type { Envelope } from '@singapore-editor/collab'
 import { CollaborationSession } from '@singapore-editor/collaboration'
 import { createCollaborationPlugin } from '@singapore-editor/collaboration/editor'
 import { InMemoryTransport } from '@singapore-editor/collaboration/transports'
+import { createEditorBufferSession } from '@singapore-editor/core'
 import { Editor } from '@singapore-editor/dom'
 
 test('one session projects to independent views and stays live after they detach', async () => {
@@ -100,3 +102,104 @@ test('one session projects to independent views and stays live after they detach
   }
   expect(closes).toBe(2)
 })
+
+test.for(['first', 'second'] as const)(
+  'shared buffer stays collaborative after the %s view closes',
+  async (closeFirst) => {
+    const transport = new InMemoryTransport<Envelope>()
+    const newPeer = (peer: string) =>
+      new CollaborationSession({
+        peer,
+        room: 'shared-buffer',
+        document: 'shared-buffer',
+        epoch: '1',
+        text: 'seed',
+        transport: (router) => transport.connect(router),
+      })
+    const host = newPeer('a')
+    const remote = newPeer('b')
+    const editors: Editor[] = []
+    const container = document.createElement('section')
+    document.body.append(container)
+    const mount = (plugin?: ReturnType<typeof createCollaborationPlugin>) => {
+      const element = document.createElement('div')
+      element.style.cssText = 'width: 500px; height: 90px'
+      container.append(element)
+      const editor = new Editor(element, { plugins: plugin ? [plugin] : [] })
+      editors.push(editor)
+      return editor
+    }
+    const released = new Set<string>()
+    const viewPlugin = (name: string) =>
+      createCollaborationPlugin({
+        host,
+        presence: { displayName: name, colour: '#3775c5' },
+        onReady: () => () => void released.add(name),
+      })
+
+    try {
+      const first = mount()
+      const second = mount()
+      const independent = mount(createCollaborationPlugin({ host }))
+      const other = mount()
+      const firstPlugin = viewPlugin('first')
+      const secondPlugin = viewPlugin('second')
+      first.setText('seed')
+      const buffer = first.getBufferSession()!.buffer
+      second.attachSession(createEditorBufferSession(buffer))
+      first.addPlugin(firstPlugin)
+      second.addPlugin(secondPlugin)
+      other.addPlugin(
+        createCollaborationPlugin({
+          host: remote,
+          presence: { displayName: 'remote', colour: '#c57537' },
+        }),
+      )
+
+      const closing = closeFirst === 'first' ? first : second
+      const survivor = closeFirst === 'first' ? second : first
+      const survivorName = closeFirst === 'first' ? 'second' : 'first'
+      const survivorPlugin = closeFirst === 'first' ? secondPlugin : firstPlugin
+      closing.focus()
+      closing.setSelection(4)
+      await commands.editorType('!')
+      await expect.poll(() => other.materializeFullText()).toBe('seed!')
+      expect(independent.materializeFullText()).toBe('seed!')
+      await expect.poll(() => remote.presence.states[0]?.displayName).toBe(closeFirst)
+
+      closing.dispose()
+      survivor.focus()
+      survivor.setSelection(5)
+      await commands.editorType('?')
+      expect(survivor.materializeFullText()).toBe('seed!?')
+      expect(host.document.engine.text()).toBe('seed!?')
+      expect(independent.materializeFullText()).toBe('seed!?')
+      expect(released).toEqual(new Set([closeFirst]))
+      await expect.poll(() => other.materializeFullText()).toBe('seed!?')
+      await expect.poll(() => remote.presence.states[0]?.displayName).toBe(survivorName)
+
+      survivor.dispatchCommand('undo')
+      await expect.poll(() => other.materializeFullText()).toBe('seed!')
+      survivor.dispatchCommand('undo')
+      await expect.poll(() => other.materializeFullText()).toBe('seed')
+      survivor.dispatchCommand('redo')
+      survivor.dispatchCommand('redo')
+      await expect.poll(() => other.materializeFullText()).toBe('seed!?')
+
+      other.edit({ from: 0, to: 0, text: 'remote ' })
+      await expect.poll(() => survivor.materializeFullText()).toBe('remote seed!?')
+      survivor.removePlugin(survivorPlugin)
+      expect(released).toEqual(new Set(['first', 'second']))
+      expect(buffer.getSnapshot().charIds).toBeNull()
+      await expect.poll(() => remote.presence.states).toEqual([])
+      survivor.edit({ from: 0, to: 0, text: 'native ' })
+      independent.edit({ from: 13, to: 13, text: ' live' })
+      await expect.poll(() => other.materializeFullText()).toBe('remote seed!? live')
+      expect(survivor.materializeFullText()).toBe('native remote seed!?')
+    } finally {
+      for (const editor of editors) editor.dispose()
+      container.remove()
+      await Promise.all([host.dispose(), remote.dispose()])
+    }
+  },
+)

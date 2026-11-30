@@ -4,7 +4,7 @@ import {
   createDocumentLinkPlugin,
   createMergeConflictPlugin,
   createOccurrenceHighlightPlugin,
-} from '@singapore-editor/dom'
+} from './benchmarkEditor.ts'
 
 import { createFoldGutterPlugin, createLineGutterPlugin } from '@singapore-editor/gutters'
 import { createScopeLinesPlugin } from '@singapore-editor/scope-lines'

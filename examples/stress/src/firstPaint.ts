@@ -1,17 +1,14 @@
 import { observeWorkerTransport } from './workerObservation'
-import { createEditorDocumentAnalysis, createError } from '@singapore-editor/core/internals'
 import {
   Editor,
+  createEditorDocumentAnalysis,
   createEditorPreparedDocument,
-  type EditorInitialPaintEvent,
-  type EditorPreparedDocument,
-} from '@singapore-editor/dom'
-import {
   createEditorBufferSession,
   createEditorTextBuffer,
-  type EditorTextBuffer,
-} from '@singapore-editor/core'
-
+  createError,
+} from './benchmarkEditor'
+import type { EditorInitialPaintEvent, EditorPreparedDocument } from '@singapore-editor/dom'
+import type { EditorTextBuffer } from '@singapore-editor/core'
 import {
   createTreeSitterSyntaxPlugin,
   createTreeSitterSyntaxProvider,

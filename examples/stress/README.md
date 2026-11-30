@@ -173,8 +173,9 @@ pixels in the first text screenshot. The matrix uses a fixed four-space tab poli
 Asset request/response times use a runner wall-clock origin; browser durations use performance.now.
 The artifact retains both clocks without treating them as interchangeable.
 
-Use `--core-directory /tmp/editor-first-paint-baseline` for a preserved core package containing
-matching `src`, `dist`, and `package.json`. Dependencies must remain resolvable from that directory.
+Use `--packages-directory /path/to/frozen/packages` for a verified package set.
+`--core-directory /path/to/frozen/packages/editor` also selects the set that contains that editor.
+The build records the runtime graph for each selection.
 Record baseline, unchanged control, and candidate with the same options. `--diagnostics` adds
 the existing opt-in sink plus language asset, worker registration, parse, and range-query phases;
 diagnostic timings are a separate configuration. `--repetitions 1 --fixtures ordinary` provides
@@ -200,8 +201,8 @@ documents for each direct/prepared and cold/warm group. It starts no server and 
 capture outputs. Keep source and built dependencies unchanged until capture finishes.
 
 Use an isolated checkout for a long comparison if other work may change the repository.
-`--core-directory` freezes the selected core; the source hash still covers other workspace packages.
-Copy their built outputs and point workspace dependency links at the isolated checkout too.
+Use a verified package set when replaying a combined editor.
+A headless core override in a split workspace uses the other packages from that workspace.
 
 ```sh
 node examples/stress/fallback-validation-design.mjs /tmp/e034-design.json /tmp/e034-captures
@@ -237,8 +238,11 @@ bun run --cwd examples/stress bench:hidden --expect-suspended --output /tmp/edit
 The runner reuses stress harness fixtures, document churn, and the browser entry. It records initial and
 measured row counts, CSS ranges per view, retained memory, and reveal timing without a selection
 or edit to force repaint. Three repetitions use one fresh context per fixture, followed by two
-warm repetitions. `--core-dist PATH` measures a preserved build; its package dependencies must
-remain resolvable from that directory. Omit `--expect-suspended` to measure the old behavior.
+warm repetitions. `--core-dist PATH` overrides the headless core build for the workspace.
+Keep that build's dependencies resolvable from the supplied directory.
+To replay an older combined editor, pass the full freeze with `--packages-directory PATH`.
+The dispatch and single-run benchmarks accept the same frozen package directory.
+Omit `--expect-suspended` to measure the old behavior.
 The [hidden-rendering results](results/hidden-rendering.md) include matching baseline, unchanged control, and
 candidate artifacts. Their reveal measurements are separate from the stress harness work's original latency limits.
 
@@ -293,8 +297,10 @@ For latency measurements without profiling instrumentation, use `--mode timing`:
 bun run --cwd examples/stress profile:input --mode timing --output /tmp/editor-layout-timing
 ```
 
-Add `--core-directory /path/to/frozen/packages/editor` to compare a frozen core through the same
-harness. Runs record the selected source hash and reject source changes during measurement.
+Use `--packages-directory /path/to/frozen/packages` to replay a verified package set.
+The documented `--core-directory /path/to/frozen/packages/editor` form selects that same set
+when the editor directory belongs to its manifest. Measurements record the selected runtime
+graph and reject changes to the recorded fingerprint.
 Both modes reuse the native input suite's text, selection, rendering, and cleanup checks. These
 focused artifacts are not budget acceptance runs; trace timings include instrumentation overhead.
 Use the complete input suite below for budget comparisons.
@@ -321,6 +327,11 @@ baseline and candidate package freezes. Follow the execution host's resource pol
 bun run bench:input:paired --baseline /path/to/frozen-baseline \
   --candidate /path/to/frozen-candidate
 ```
+
+Each production build selects its browser editor entry from the package manifest. A freeze with
+`@singapore-editor/dom` uses separate core and DOM packages. The historical E056 freeze loads both
+from the combined `@singapore-editor/core` package. The build rejects Singapore imports that the
+freeze does not export and checks the origins of modules and assets used by the page and workers.
 
 The quiet default runs Platform and native input. Platform uses Fregat's default TypeScript
 highlighting. Its light Chromium context selects `light-plus` through the VS Code theme path.

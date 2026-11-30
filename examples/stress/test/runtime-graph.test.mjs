@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { verifyRuntimeGraph } from '../runtime-graph.mjs'
+import { verifyRuntimeGraph } from '../runtime-graph.ts'
 
 const roots = []
 afterEach(async () => {
@@ -14,10 +14,6 @@ async function tree() {
   roots.push(root)
   const dirs = ['instrument', 'frozen/core/dist', 'receipt/pkg', 'other/pkg', 'out/assets']
   for (const dir of dirs) await mkdir(join(root, dir), { recursive: true })
-  await writeFile(
-    join(root, 'frozen/package-set.json'),
-    JSON.stringify({ packages: [{ folder: 'core' }] }),
-  )
   await writeFile(join(root, 'instrument/page.ts'), 'page')
   await writeFile(join(root, 'frozen/core/dist/index.js'), 'core')
   await writeFile(join(root, 'receipt/pkg/index.js'), 'covered')
@@ -27,13 +23,20 @@ async function tree() {
   return root
 }
 
-const verify = (root, ids) =>
+const verify = (root, ids, receiptRoots = [join(root, 'receipt/pkg')]) =>
   verifyRuntimeGraph({
     ids: new Set(ids),
     outDir: join(root, 'out'),
     instrumentRoot: join(root, 'instrument'),
-    packageSetDirectory: join(root, 'frozen'),
-    receiptRoots: [join(root, 'receipt/pkg')],
+    packages: [
+      {
+        name: '@singapore-editor/core',
+        directory: join(root, 'frozen/core'),
+        sourceDirectory: join(root, 'frozen/core/src'),
+        buildDirectory: join(root, 'frozen/core/dist'),
+      },
+    ],
+    receiptRoots,
   })
 
 test('accepts modules from the instrument, the frozen set and receipt roots', async () => {
@@ -46,6 +49,43 @@ test('accepts modules from the instrument, the frozen set and receipt roots', as
   ])
   expect(graph.escaped).toEqual([])
   expect(graph.receiptPackagesUsed).toEqual(['covered'])
+})
+
+test('resolves a displaced worker source-map path against the instrument root', async () => {
+  const root = await tree()
+  await writeFile(join(root, 'out/assets/worker.js'), 'instrument worker')
+  await writeFile(
+    join(root, 'out/assets/worker.js.map'),
+    JSON.stringify({
+      sources: [join(root, 'missing-prefix/instrument/page.ts')],
+    }),
+  )
+
+  expect((await verify(root, [])).escaped).toEqual([])
+})
+
+test.each(['direct', 'symlink'])('accepts a selected %s build directory', async (kind) => {
+  const root = await tree()
+  const dist = join(root, 'frozen/core/dist')
+  const alias = join(root, 'alternate-dist')
+  if (kind === 'symlink') await symlink(dist, alias, 'dir')
+  const buildDirectory = kind === 'direct' ? dist : alias
+  const graph = await verifyRuntimeGraph({
+    ids: [join(buildDirectory, 'index.js')],
+    outDir: join(root, 'out'),
+    instrumentRoot: join(root, 'instrument'),
+    packages: [
+      {
+        name: '@singapore-editor/core',
+        directory: join(root, 'frozen/core'),
+        sourceDirectory: join(root, 'frozen/core/src'),
+        buildDirectory,
+      },
+    ],
+    receiptRoots: [],
+  })
+  expect(graph.escaped).toEqual([])
+  expect(graph.packagesUsed.map((pkg) => pkg.buildDirectory)).toEqual([dist])
 })
 
 test('reports a module from an uncovered package and an emitted copy nothing allowed contains', async () => {
@@ -76,13 +116,7 @@ test('a nested package with its own receipt is covered', async () => {
   await mkdir(nested, { recursive: true })
   await writeFile(join(nested, 'package.json'), JSON.stringify({ name: 'peer' }))
   await writeFile(join(nested, 'index.js'), 'peer code')
-  const graph = await verifyRuntimeGraph({
-    ids: new Set([join(nested, 'index.js')]),
-    outDir: join(root, 'out'),
-    instrumentRoot: join(root, 'instrument'),
-    packageSetDirectory: join(root, 'frozen'),
-    receiptRoots: [join(root, 'receipt/pkg'), nested],
-  })
+  const graph = await verify(root, [join(nested, 'index.js')], [join(root, 'receipt/pkg'), nested])
   expect(graph.escaped).toEqual([])
   expect(graph.receiptPackagesUsed).toEqual(['peer'])
 })

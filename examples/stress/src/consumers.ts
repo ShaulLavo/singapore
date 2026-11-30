@@ -1,5 +1,4 @@
-import { Editor } from '@singapore-editor/dom'
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
+import { Editor, createEditorTextBuffer, createEditorBufferSession } from './benchmarkEditor'
 import { createShikiWorkerOwner, createShikiHighlighterPlugin } from '@singapore-editor/shiki'
 import { createEditorFindPlugin } from '@singapore-editor/find'
 import { createMinimapPlugin } from '@singapore-editor/minimap'

@@ -1,4 +1,4 @@
-import { createLanguageServerDocument } from '@singapore-editor/lsp/editor'
+import { createLanguageServerDocument } from './benchmarkEditor'
 import type { EditorTextBuffer } from '@singapore-editor/core'
 import type { LspWebSocketLike } from '@singapore-editor/lsp/websocket'
 

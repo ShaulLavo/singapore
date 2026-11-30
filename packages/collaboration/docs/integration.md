@@ -55,7 +55,8 @@ Peers use the same document ID, epoch, and initial text. Each peer has its own I
 The session host starts the clock and opens the transport. To drive a simulation
 with explicit time, pass `clock: 'manual'` and call `host.session.tick(now)`.
 The editor entry loads its own CSS. Supply `presence` to publish the view's selections
-and draw remote carets. The same session host can bind several independent views.
+and draw remote carets. The same session host can bind views that share a buffer
+or have separate buffers.
 
 Removing a plugin or disposing an editor releases that view while the session still
 receives and confirms edits. A later view starts from the session's current text.
@@ -63,11 +64,12 @@ To end the peer, call `await host.dispose()` to stop its clock and close its tra
 For a graceful departure, call `host.session.leave()` and wait for the session to
 reach `left` before disposing the host.
 
-The binding claims local edit authoring on the attached buffer. It submits
-envelopes after the buffer commits and reconciles incoming changes with
-identity-based selections. Attached buffers use selective Undo and Redo.
-Detachment starts native history from the latest merged text. A different active
-document uses its own native history.
+Each buffer has one edit author and set of document subscriptions per session host.
+The binding submits envelopes after the buffer commits and reconciles incoming
+changes with identity-based selections. Shared views keep the buffer's selective
+Undo and Redo history when one view detaches. When the last view bound to a buffer
+detaches, the buffer starts native history from the latest merged text. A view
+that switches documents releases its binding to the old buffer.
 
 Run the editor example app and open `/collaboration.html` for two local editors and an invitation link. Same-origin peers use encrypted BroadcastChannel. To connect browsers, configure explicit signaling URLs, your own member’s broker admission token, ICE servers (including TURN credentials when needed) and transport policy on each browser before joining. The invitation secret remains in the fragment and does not enter signaling. The page has no public signaling or ICE defaults.
 
