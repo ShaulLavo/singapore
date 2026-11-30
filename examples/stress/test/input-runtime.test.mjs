@@ -105,6 +105,67 @@ test('selects a complete frozen runtime through its core directory', async () =>
 })
 
 test.each([
+  { lsp: 'lsp-plugin', entry: '.', converter: 'editorThemeFromVscodeTheme' },
+  { lsp: 'lsp', entry: './editor', converter: 'importVscodeTheme' },
+])(
+  'builds language tooling from the selected frozen $lsp entry',
+  async ({ lsp, entry, converter }) => {
+    const root = await mkdtemp(join(tmpdir(), 'frozen-language-tools-'))
+    roots.push(root)
+    const source = join(root, 'source')
+    for (const [name, exports, code] of [
+      ['core', { '.': './dist/index.js' }, `export function ${converter}() { return 'theme' }`],
+      ['dom', { '.': './dist/index.js' }, 'export const editor = true'],
+      [
+        lsp,
+        { '.': './dist/index.js', [entry]: './dist/index.js' },
+        'export function createLanguageServerDocument() { return "document" }',
+      ],
+    ]) {
+      const folder = join(source, name)
+      await write(
+        join(folder, 'package.json'),
+        JSON.stringify({
+          name: `@singapore-editor/${name}`,
+          type: 'module',
+          version: '0.0.0',
+          exports,
+        }),
+      )
+      await write(join(folder, 'src/index.ts'), code)
+      await write(join(folder, 'dist/index.js'), code)
+    }
+    const set = await freezePackageSet(source, join(root, 'frozen'), { commit: 'fixture' })
+    const instrument = join(root, 'instrument')
+    await write(
+      join(instrument, 'index.html'),
+      '<script type="module" src="/src/browser.js"></script>',
+    )
+    await write(
+      join(instrument, 'src/benchmarkLanguageTools.ts'),
+      'throw new Error("workspace adapter")',
+    )
+    await write(
+      join(instrument, 'src/browser.js'),
+      `
+import { createLanguageServerDocument, importVscodeTheme } from './benchmarkLanguageTools.ts'
+globalThis.languageTools = [createLanguageServerDocument(), importVscodeTheme()]
+`,
+    )
+    const graph = await buildBenchmarkRuntime({
+      root: instrument,
+      outDir: join(root, 'out'),
+      runtime: frozenBenchmarkRuntime(set),
+      receiptRoots: [],
+    })
+    expect(graph.packagesUsed.map(({ name }) => name)).toEqual([
+      '@singapore-editor/core',
+      `@singapore-editor/${lsp}`,
+    ])
+  },
+)
+
+test.each([
   { specifier: '@singapore-editor/dom', worker: false },
   { specifier: '@singapore-editor/dom', worker: true },
   { specifier: '@singapore-editor/core/internals', worker: false },
