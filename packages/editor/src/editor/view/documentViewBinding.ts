@@ -47,7 +47,7 @@ export class EditorDocumentViewBinding {
   useHostWrap(session?: DocumentSession): void {
     this.configuration.resetWordWrapOwner()
     if (session)
-      editorBufferSession(session)?.view.setWordWrap(this.configuration.isWordWrapEnabled())
+      editorBufferSession(session)?.view.setWordWrap(this.configuration.wordWrapPreference)
   }
 
   invalidateCaptures(): void {

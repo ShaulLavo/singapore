@@ -95,6 +95,29 @@ test('closes a split removed from its own mount notification', () => {
   expect(editor.materializeFullText()).toBe(modified)
 })
 
+test('disposes both panes when the editor is disposed from the initial split callback', () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  cleanup.push(() => host.remove())
+  const changes: ('mounted' | 'closed')[] = []
+  const diff = createDiffPlugin({
+    source: { kind: 'live', original },
+    mode: 'split',
+    splitLayout: {
+      onPaneStateChange(state) {
+        changes.push(state ? 'mounted' : 'closed')
+        state?.modified.dispose()
+      },
+    },
+  })
+  const editor = new Editor(host, { defaultText: modified, plugins: [diff] })
+  cleanup.push(() => editor.dispose())
+
+  expect(changes).toEqual(['mounted', 'closed'])
+  expect(diff.originalEditor).toBeNull()
+  expect(host.childNodes).toHaveLength(0)
+})
+
 test.each([true, false])('aligns split rows and restores a wrap preference of %s', (wrap) => {
   const text = `${'x'.repeat(180)}\nmarker`
   const { editor, diff } = mount({ source: { kind: 'live', original: text } }, text)
@@ -113,10 +136,35 @@ test.each([true, false])('aligns split rows and restores a wrap preference of %s
   }
   expect(markerY(editor)).toBe(markerY(originalEditor))
   expect(editor.isWordWrapEnabled()).toBe(false)
-  editor.setWordWrap(wrap)
+  if (wrap) editor.setWordWrap(true)
+  else expect(editor.dispatchCommand('editor.action.toggleWordWrap')).toBe(true)
   expect(editor.isWordWrapEnabled()).toBe(false)
   diff.configure({ source: { kind: 'live', original: text } })
   expect(editor.isWordWrapEnabled()).toBe(wrap)
+})
+
+test('persists wrap on a document replaced during a split', () => {
+  const source = { kind: 'live', original } as const
+  const { editor, diff } = mount({ source }, modified)
+  editor.setWordWrap(true)
+  diff.configure({ source, mode: 'split' })
+  editor.openDocument({ text: 'replacement' })
+  expect(editor.isWordWrapEnabled()).toBe(false)
+
+  const session = editor.getBufferSession()
+  if (!session) throw new Error('Expected the replacement buffer and view')
+  editor.removePlugin(diff)
+  expect(editor.isWordWrapEnabled()).toBe(true)
+  editor.detachSession()
+
+  const nextHost = document.createElement('div')
+  document.body.append(nextHost)
+  cleanup.push(() => nextHost.remove())
+  const reopened = new Editor(nextHost)
+  cleanup.push(() => reopened.dispose())
+  reopened.attachSession(session)
+  expect(reopened.materializeFullText()).toBe('replacement')
+  expect(reopened.isWordWrapEnabled()).toBe(true)
 })
 
 test.each(['unified', 'split'] as const)(
