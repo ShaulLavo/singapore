@@ -350,7 +350,10 @@ const PAPER_LIGHT_VSCODE: VscodeTheme = {
       scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
       settings: { foreground: '#2c5e91' },
     },
-    { scope: ['variable', 'variable.other', 'variable.parameter'], settings: { foreground: '#2b2925' } },
+    {
+      scope: ['variable', 'variable.other', 'variable.parameter'],
+      settings: { foreground: '#2b2925' },
+    },
     { scope: ['punctuation'], settings: { foreground: '#7d786e' } },
   ],
 }
@@ -396,7 +399,10 @@ const PAPER_DARK_VSCODE: VscodeTheme = {
       scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
       settings: { foreground: '#8db4dd' },
     },
-    { scope: ['variable', 'variable.other', 'variable.parameter'], settings: { foreground: '#d6d1c6' } },
+    {
+      scope: ['variable', 'variable.other', 'variable.parameter'],
+      settings: { foreground: '#d6d1c6' },
+    },
     { scope: ['punctuation'], settings: { foreground: '#8f897e' } },
   ],
 }
