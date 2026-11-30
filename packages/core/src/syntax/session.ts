@@ -8,6 +8,7 @@ import type { EditorTokenInput } from './tokenStore'
 import type { DocumentRead } from '../document/analysis/documentDelivery'
 import type { DocumentWorkerReadReference } from '../document/analysis/workerReader'
 import type { EditorStructuralOperation } from '../document/analysis/operations'
+import type { EditorDisposable } from '../runtime/disposables'
 
 export type EditorSyntaxLanguageId = string
 
@@ -214,6 +215,8 @@ export type EditorSyntaxRuntime = Omit<
 
 export type EditorSyntaxProvider = {
   readonly operation: EditorStructuralOperation
+  /** Signals that borrowers should acquire the provider's current operation. */
+  onDidChangeOperation?(listener: () => void): EditorDisposable
 }
 
 export const createEditorSyntaxSession = (): EditorSyntaxSession => createEmptySyntaxSession()

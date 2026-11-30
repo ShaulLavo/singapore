@@ -1629,7 +1629,26 @@ export class EditorPluginHost implements EditorDisposable {
     provider: EditorSyntaxProvider,
     binding: EditorSyntaxControllerBinding,
   ): EditorDisposable {
-    return this.registerAnalysisProvider(this.syntaxProviders, provider, 'syntax', binding)
+    const registration = this.registerAnalysisProvider(
+      this.syntaxProviders,
+      provider,
+      'syntax',
+      binding,
+    )
+    const subscribe = provider.onDidChangeOperation
+    if (!subscribe) return registration
+
+    const registrations = new EditorDisposableStore()
+    registrations.add(registration)
+    notifyRegistrationAdded(registrations, () => {
+      registrations.add(
+        subscribe.call(provider, () => {
+          if (!this.disposed && this.getSyntaxProvider() === provider)
+            this.notifyHighlightProvidersChanged('syntax')
+        }),
+      )
+    })
+    return registrations
   }
 
   private registerAnalysisProvider<Provider>(
