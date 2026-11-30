@@ -59,6 +59,12 @@ export function updateDiffPlugin(active: EditorPlugin, options: DiffOptions): bo
   return active[configureDiff](options) === true
 }
 
+type SnapshotModel = {
+  readonly file: DiffFile
+  readonly offsets: DiffSourceOffsets
+  readonly controller: DiffProjectionController
+}
+
 class DiffRuntime {
   private readonly defaultRegions = createDiffRegionStore()
   private scope: EditorViewScope | null = null
@@ -73,12 +79,17 @@ class DiffRuntime {
   private originalPane: DiffPane | null = null
   private readonly primary = new DiffPane(
     (key) => this.toggleRegion(key),
-    () => this.publish(),
+    () => this.requestPublication(),
   )
   private rendering = false
   private updating = false
   private pendingOptions: DiffOptions | null = null
   private renderPending = false
+  private publishPending = false
+  private rowsReady = false
+  private announcedSplit: MountedDiffSplit | null = null
+  private readonly paneClosures: (() => void)[] = []
+  private updateFailure: { readonly error: unknown } | undefined
   projection: DiffProjection | null = null
 
   constructor(private options: DiffOptions) {}
@@ -104,32 +115,43 @@ class DiffRuntime {
   configure(options: DiffOptions): boolean {
     if ((this.options.source.kind === 'live') !== (options.source.kind === 'live')) return false
     this.pendingOptions = options
-    this.flushUpdates()
+    this.flushUpdates(true)
     return true
   }
 
   private applyOptions(options: DiffOptions): void {
     const previous = this.options
-    this.options = options
-    if (!this.scope) return
+    const scope = this.scope
+    if (!scope) {
+      this.options = options
+      return
+    }
 
     const sourceChanged = !sameSource(previous.source, options.source)
     const regionsChanged = options.source.kind !== 'live' && previous.regions !== options.regions
     const layoutChanged = !sameLayout(previous.splitLayout, options.splitLayout)
-    const modeChanged = (previous.mode ?? 'unified') !== this.mode
+    const modeChanged = (previous.mode ?? 'unified') !== (options.mode ?? 'unified')
     const syntaxChanged = !sameSyntax(previous, options)
-    if (sourceChanged) this.updateFile()
-    else if (regionsChanged) this.trackRegions()
-    const splitMissing = this.mode === 'split' && !this.split
+    const snapshot = this.prepareSnapshot(options, sourceChanged, regionsChanged)
+    if (scope !== this.scope) {
+      snapshot?.controller.dispose()
+      return
+    }
+
+    this.options = options
     if (
       sourceChanged ||
-      regionsChanged ||
+      snapshot ||
       modeChanged ||
       layoutChanged ||
       syntaxChanged ||
-      splitMissing
-    )
+      !this.rowsReady
+    ) {
+      this.rowsReady = false
       this.renderPending = true
+    }
+    if (sourceChanged) this.liveSnapshot = null
+    if (snapshot) this.attemptUpdate(() => this.adoptSnapshot(snapshot))
     if (modeChanged || layoutChanged) this.closeSplit(previous.splitLayout)
   }
 
@@ -145,7 +167,6 @@ class DiffRuntime {
     this.scope = scope
     scope.onDispose(() => this.unmount())
     if (this.options.source.kind !== 'live') scope.requireReadOnly()
-    this.updateFile()
     this.render()
     if (this.scope !== scope || !scope.view.scrollElement.parentNode) return
 
@@ -153,7 +174,7 @@ class DiffRuntime {
     scope.watch(tokensInput, (tokens) => {
       if (this.options.source.kind !== 'live') return
       this.liveTokens = tokens
-      this.publish()
+      this.requestPublication()
     })
     scope.watch(themeInput, (theme) => {
       if (!this.options.splitLayout?.paneOptions?.original?.theme)
@@ -162,17 +183,23 @@ class DiffRuntime {
   }
 
   private unmount(): void {
+    const controller = this.controller
     this.scope = null
     this.projection = null
-    this.controller?.dispose()
+    this.rowsReady = false
     this.controller = null
-    this.closeSplit(this.options.splitLayout)
     this.file = null
     this.offsets = null
     this.liveSnapshot = null
     this.liveText = undefined
     this.liveTokens = undefined
     this.originalSyntaxFile = null
+    try {
+      this.closeSplit(this.options.splitLayout)
+    } finally {
+      controller?.dispose()
+      this.requestPublication()
+    }
   }
 
   private handleText(snapshot: TextReadSnapshot): void {
@@ -192,27 +219,49 @@ class DiffRuntime {
     )
   }
 
-  private updateFile(): void {
+  private updateFile(scope: EditorViewScope): void {
     const { source } = this.options
-    const scope = this.scope
-    if (!scope) return
     if (source.kind === 'live') {
-      this.liveSnapshot = scope.editor.getTextSnapshot()
+      if (this.file && !this.liveTextChanged()) return
+      const snapshot = scope.editor.getTextSnapshot()
+      const text = liveDiffText(snapshot)
+      const file = liveFile(source, text)
+      this.liveSnapshot = snapshot
       this.liveTokens = scope.read(tokensInput)
-      this.liveText = liveDiffText(this.liveSnapshot)
-      this.file = liveFile(source, this.liveText)
-      if (!sameOriginal(this.originalSyntaxFile, this.file)) this.originalSyntaxFile = this.file
-    } else {
-      this.file = source.kind === 'snapshot' ? snapshotFile(source) : patchFile(source)
-      this.trackRegions()
+      this.liveText = text
+      this.file = file
+      this.offsets = diffSourceOffsets(file)
+      if (!sameOriginal(this.originalSyntaxFile, file)) this.originalSyntaxFile = file
+      return
     }
-    this.offsets = diffSourceOffsets(this.file, source.kind === 'patch' ? source : undefined)
+
+    const snapshot = this.prepareSnapshot(this.options, false, false)
+    if (!snapshot) return
+    if (scope !== this.scope) return snapshot.controller.dispose()
+    this.adoptSnapshot(snapshot)
   }
 
-  private trackRegions(): void {
-    this.controller?.dispose()
-    this.controller = this.file ? createDiffProjectionController(this.file, this.regions) : null
-    this.controller?.onDidChange(() => this.render())
+  private prepareSnapshot(
+    { source, regions = this.defaultRegions }: DiffOptions,
+    sourceChanged: boolean,
+    regionsChanged: boolean,
+  ): SnapshotModel | null {
+    if (source.kind === 'live') return null
+    if (this.file && !sourceChanged && !regionsChanged) return null
+    const existing = sourceChanged ? null : this.file
+    const file = existing ?? (source.kind === 'snapshot' ? snapshotFile(source) : patchFile(source))
+    const offsets = diffSourceOffsets(file, source.kind === 'patch' ? source : undefined)
+    const controller = createDiffProjectionController(file, regions)
+    controller.onDidChange(() => this.render())
+    return { file, offsets, controller }
+  }
+
+  private adoptSnapshot({ file, offsets, controller }: SnapshotModel): void {
+    const previous = this.controller
+    this.file = file
+    this.offsets = offsets
+    this.controller = controller
+    previous?.dispose()
   }
 
   private render(): void {
@@ -220,22 +269,41 @@ class DiffRuntime {
     this.flushUpdates()
   }
 
-  private flushUpdates(): void {
+  private requestPublication(): void {
+    if (this.rendering) return
+    this.publishPending = true
+    this.flushUpdates()
+  }
+
+  private flushUpdates(propagate = false): void {
     if (this.updating) return
+    const scope = this.scope
     this.updating = true
-    let failure: { readonly error: unknown } | undefined
     try {
-      while (this.pendingOptions || this.renderPending) {
-        try {
-          this.applyNextUpdate()
-        } catch (error) {
-          failure ??= { error }
-        }
-      }
+      while (this.pendingOptions || this.renderPending || this.publishPending)
+        this.attemptUpdate(() => this.applyNextUpdate())
     } finally {
       this.updating = false
     }
-    if (failure) throw failure.error
+    const failure = this.updateFailure
+    this.updateFailure = undefined
+    if (!failure) return
+    if (propagate) throw failure.error
+    scope?.view.log({
+      action: 'editor.diff.update_failed',
+      level: 'error',
+      error: {
+        message: failure.error instanceof Error ? failure.error.message : String(failure.error),
+      },
+    })
+  }
+
+  private attemptUpdate(run: () => void): void {
+    try {
+      run()
+    } catch (error) {
+      this.updateFailure ??= { error }
+    }
   }
 
   private applyNextUpdate(): void {
@@ -245,24 +313,31 @@ class DiffRuntime {
       this.applyOptions(options)
       return
     }
-    this.renderPending = false
-    this.renderCurrent()
+    if (this.renderPending) {
+      this.renderPending = false
+      this.renderCurrent()
+      return
+    }
+    this.publishPending = false
+    this.publishCurrent()
   }
 
   private renderCurrent(): void {
-    if (this.liveTextChanged()) this.updateFile()
-    if (!this.scope || !this.file || !this.offsets) return
+    const scope = this.scope
+    if (!scope) return
+    this.rowsReady = false
+    this.updateFile(scope)
+    if (scope !== this.scope || !this.file || !this.offsets) return
     this.rendering = true
-    const opened = this.mode === 'split' && !this.split
     try {
-      if (opened && !this.openSplit(this.scope)) return
+      if (this.mode === 'split' && !this.split && !this.openSplit(scope)) return
       this.renderPanes(this.file, this.offsets)
     } finally {
       this.rendering = false
     }
-    const split = opened ? this.split : null
-    this.publish()
-    if (split && split === this.split) this.options.splitLayout?.onPaneStateChange?.(split)
+    if (scope !== this.scope) return
+    this.rowsReady = true
+    this.publishPending = true
   }
 
   private renderPanes(file: DiffFile, offsets: DiffSourceOffsets): void {
@@ -302,12 +377,31 @@ class DiffRuntime {
     }
   }
 
-  private publish(): void {
-    if (!this.scope || !this.file || this.rendering) return
-    if (this.liveTextChanged()) return this.render()
+  private publishCurrent(): void {
+    if (this.rowsReady && this.liveTextChanged()) {
+      this.renderPending = true
+      return
+    }
 
+    const changed = this.commitProjection()
+    for (const close of this.paneClosures.splice(0)) this.attemptUpdate(close)
+    if (changed && this.projection === changed)
+      this.attemptUpdate(() => this.options.onProjectionChange?.(changed))
+
+    const split = this.split
+    if (!this.rowsReady || !split || split === this.announcedSplit) return
+    if (this.liveTextChanged()) {
+      this.renderPending = true
+      return
+    }
+    this.announcedSplit = split
+    this.attemptUpdate(() => this.options.splitLayout?.onPaneStateChange?.(split))
+  }
+
+  private commitProjection(): DiffProjection | null {
+    if (!this.rowsReady || !this.scope || !this.file) return null
     const modified = this.primary.projection(this.liveTokens)
-    if (!modified) return
+    if (!modified) return null
     const original = this.originalPane?.projection() ?? null
     const previous = this.projection
     if (
@@ -316,16 +410,16 @@ class DiffRuntime {
       previous.original === original &&
       previous.modified === modified
     )
-      return
+      return null
     const projection = { file: this.file, mode: this.mode, original, modified }
     this.projection = projection
-    this.options.onProjectionChange?.(projection)
+    return projection
   }
 
   private openSplit(scope: EditorViewScope): boolean {
     const original = new DiffPane(
       (key) => this.toggleRegion(key),
-      () => this.publish(),
+      () => this.requestPublication(),
     )
     const layout = this.options.splitLayout
     const split = mountDiffSplit(scope, original, layout, () => {
@@ -345,8 +439,13 @@ class DiffRuntime {
     if (!split) return
     this.split = null
     this.originalPane = null
+    const notify = layout?.onPaneStateChange
+    if (this.announcedSplit === split && notify) {
+      this.paneClosures.push(() => notify(null))
+      this.publishPending = true
+    }
+    this.announcedSplit = null
     split.dispose()
-    layout?.onPaneStateChange?.(null)
   }
 }
 
