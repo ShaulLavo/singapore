@@ -287,12 +287,15 @@
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
+        "@singapore-editor/tree-sitter": "workspace:*",
         "micromark-util-decode-string": "2.0.1",
         "micromark-util-normalize-identifier": "2.0.1",
         "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#f02e277a34375f326572b4ade2602f44ac769005",
       },
       "devDependencies": {
+        "@playwright/test": "^1.63.0",
         "@types/node": "^26.6.3",
+        "@vitest/browser-playwright": "5.0.2",
         "happy-dom": "^20.14.5",
         "oxfmt": "0.70.0",
         "oxlint": "1.85.0",
@@ -400,6 +403,10 @@
         "react": ">=19.0.0",
         "react-dom": ">=19.0.0",
       },
+      "optionalPeers": [
+        "react",
+        "react-dom",
+      ],
     },
     "packages/scope-lines": {
       "name": "@singapore-editor/scope-lines",
@@ -444,6 +451,30 @@
         "@singapore-editor/dom": "workspace:*",
       },
     },
+    "packages/singapore": {
+      "name": "@singapore-editor/singapore",
+      "version": "0.0.1",
+      "dependencies": {
+        "@singapore-editor/core": "workspace:*",
+        "@singapore-editor/diff": "workspace:*",
+        "@singapore-editor/dom": "workspace:*",
+        "@singapore-editor/find": "workspace:*",
+        "@singapore-editor/gutters": "workspace:*",
+        "@singapore-editor/markdown": "workspace:*",
+        "@singapore-editor/plugin-ui": "workspace:*",
+        "@singapore-editor/react": "workspace:*",
+        "@singapore-editor/solid": "workspace:*",
+        "@singapore-editor/tree-sitter": "workspace:*",
+      },
+      "devDependencies": {
+        "@playwright/test": "^1.63.0",
+        "@vitest/browser-playwright": "5.0.2",
+        "oxfmt": "0.70.0",
+        "oxlint": "1.85.0",
+        "typescript": "7.0.2",
+        "vitest": "5.0.2",
+      },
+    },
     "packages/solid": {
       "name": "@singapore-editor/solid",
       "version": "0.2.16",
@@ -452,7 +483,9 @@
         "@singapore-editor/dom": "workspace:*",
       },
       "devDependencies": {
+        "@playwright/test": "^1.63.0",
         "@types/node": "^26.6.3",
+        "@vitest/browser-playwright": "5.0.2",
         "happy-dom": "^20.14.5",
         "oxfmt": "0.70.0",
         "oxlint": "1.85.0",
@@ -465,6 +498,9 @@
         "@singapore-editor/dom": "workspace:*",
         "solid-js": ">=1.8 <2",
       },
+      "optionalPeers": [
+        "solid-js",
+      ],
     },
     "packages/spellcheck": {
       "name": "@singapore-editor/spellcheck",
@@ -630,6 +666,7 @@
         "@singapore-editor/react": "workspace:*",
         "@singapore-editor/scope-lines": "workspace:*",
         "@singapore-editor/shiki": "workspace:*",
+        "@singapore-editor/singapore": "workspace:*",
         "@singapore-editor/solid": "workspace:*",
         "@singapore-editor/spellcheck": "workspace:*",
         "@singapore-editor/textbuffer": "workspace:*",
@@ -1201,6 +1238,8 @@
     "@singapore-editor/scope-lines": ["@singapore-editor/scope-lines@workspace:packages/scope-lines"],
 
     "@singapore-editor/shiki": ["@singapore-editor/shiki@workspace:packages/shiki"],
+
+    "@singapore-editor/singapore": ["@singapore-editor/singapore@workspace:packages/singapore"],
 
     "@singapore-editor/solid": ["@singapore-editor/solid@workspace:packages/solid"],
 

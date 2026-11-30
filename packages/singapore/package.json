@@ -1,0 +1,86 @@
+{
+  "name": "@singapore-editor/singapore",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Singapore editor with code, Markdown, composer and diff kits.",
+  "homepage": "https://singapore.shaulavo.dev/",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShaulLavo/singapore.git",
+    "directory": "packages/singapore"
+  },
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "./dist/composer.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./code": {
+      "types": "./dist/code.d.ts",
+      "import": "./dist/code.js",
+      "default": "./dist/code.js"
+    },
+    "./markdown": {
+      "types": "./dist/markdown.d.ts",
+      "import": "./dist/markdown.js",
+      "default": "./dist/markdown.js"
+    },
+    "./composer": {
+      "types": "./dist/composer.d.ts",
+      "import": "./dist/composer.js",
+      "default": "./dist/composer.js"
+    },
+    "./diff": {
+      "types": "./dist/diff.d.ts",
+      "import": "./dist/diff.js",
+      "default": "./dist/diff.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js",
+      "default": "./dist/react.js"
+    },
+    "./solid": {
+      "types": "./dist/solid.d.ts",
+      "import": "./dist/solid.js",
+      "default": "./dist/solid.js"
+    }
+  },
+  "scripts": {
+    "build": "bun ../../scripts/build-package.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint .",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check ."
+  },
+  "dependencies": {
+    "@singapore-editor/core": "workspace:*",
+    "@singapore-editor/diff": "workspace:*",
+    "@singapore-editor/dom": "workspace:*",
+    "@singapore-editor/find": "workspace:*",
+    "@singapore-editor/gutters": "workspace:*",
+    "@singapore-editor/markdown": "workspace:*",
+    "@singapore-editor/plugin-ui": "workspace:*",
+    "@singapore-editor/react": "workspace:*",
+    "@singapore-editor/solid": "workspace:*",
+    "@singapore-editor/tree-sitter": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@vitest/browser-playwright": "5.0.2",
+    "oxfmt": "0.70.0",
+    "oxlint": "1.85.0",
+    "typescript": "7.0.2",
+    "vitest": "5.0.2"
+  }
+}
