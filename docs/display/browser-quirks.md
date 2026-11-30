@@ -21,6 +21,19 @@ Related inline workarounds already documented at their call sites:
   during 60 wheel events from about 300 ms to about 120 ms. Verified 2026-11-24
   with Chromium 156.
 
+## Chromium canvas measures spaces between Hangul words too narrowly
+
+Verified 2026-11-30 in Chromium 156 on Linux. With `white-space: pre` and
+`13px "Noto Sans CJK JP"`, an HTML span containing `한국어 문장도` is about
+0.73 CSS pixels wider than the same text measured on a canvas. The difference
+appears at spaces between Hangul words and accumulates until wrapped text can
+extend past the editor edge.
+
+For shaped width measurements, use a nonbreaking space between Hangul letters.
+Chromium measures it at the width used by the span. Source text and wrap
+opportunities retain the original spaces. The wrap fixture passed in Chromium
+156, Firefox 157, and Playwright WebKit 27.2. No upstream issue was filed.
+
 ## WebKit moves highlights from unselectable inline text onto following text
 
 Verified 2026-10-10 on Linux with Playwright 1.63.0. WebKit 26.6 paints the wrong

@@ -29,6 +29,7 @@ const fixtures = [
   ['prose', prose],
   ['identifier', 'identifier'.repeat(12)],
   ['CJK', '中文字符测试'.repeat(20)],
+  ['Korean prose', '한국어 문장도 같은 방식으로 줄바꿈되어야 합니다. '.repeat(7)],
   ['URL', 'https://example.com/a-very-long-path/to/the/package-with-several-hyphens'],
   ['package name', '@singapore-editor/tree-sitter-languages'],
   ['nonbreaking spaces', 'a\u00a0b\u00a0c'.repeat(20)],
@@ -36,6 +37,12 @@ const fixtures = [
   ['emoji', '😀'.repeat(50)],
   ['trailing spaces', `${'x'.repeat(20)}${' '.repeat(20)}`],
 ] as const
+
+function fixtureFont(name: string): string {
+  if (name === 'home sample') return 'wrap-home'
+  if (name === 'Korean prose') return '"Noto Sans CJK JP"'
+  return 'monospace'
+}
 
 for (const [name, source] of fixtures) {
   test.each([239.25, 240.75, 320, 390, 752, 1280])(
@@ -47,7 +54,7 @@ for (const [name, source] of fixtures) {
       const editor = new Editor(container, {
         wordWrap: true,
         wordWrapBreak: 'word',
-        fontFamily: name === 'home sample' ? 'wrap-home' : 'monospace',
+        fontFamily: fixtureFont(name),
         fontSize: name === 'home sample' ? 14 : undefined,
         lineHeight: name === 'home sample' ? 22 : undefined,
         plugins: [createLineGutterPlugin({ minWidth: name === 'home sample' ? 48 : 40 })],

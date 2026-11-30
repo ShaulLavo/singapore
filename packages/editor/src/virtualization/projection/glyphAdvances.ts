@@ -19,10 +19,12 @@ type MeasureContext = {
 }
 
 const BMP_SIZE = 0x10000
+// Chromium shapes an ordinary space between Hangul syllables narrower on canvas than in a row.
+// Use the nonbreaking form for measurement only. See docs/display/browser-quirks.md.
+const BETWEEN_HANGUL = /(?<=\p{Script=Hangul}) (?=\p{Script=Hangul})/gu
 
 /**
- * Kept free at a row's end: summed advances ran up to 0.63 px short of layout on 2,000 real lines in
- * Noto Sans, Liberation Sans and Noto Sans CJK, never more, so a row can wrap early but not overflow.
+ * Extra space at a wrapped row's end for small differences between canvas advances and layout.
  */
 export const PROPORTIONAL_WRAP_MARGIN_PX = 1
 
@@ -92,7 +94,7 @@ function createGlyphAdvances(
     measure: cacheShapedRuns((text) => {
       context.font = font
       if ('letterSpacing' in context) context.letterSpacing = letterSpacing
-      return context.measureText(text).width
+      return context.measureText(text.replace(BETWEEN_HANGUL, '\u00a0')).width
     }),
     advance(codePoint) {
       if (codePoint < BMP_SIZE) {

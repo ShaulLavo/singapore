@@ -7,14 +7,6 @@ import {
 import prose from '../../../docs/display/transforms.md?raw'
 import source from '../src/editor/Editor.ts?raw'
 
-/**
- * The accuracy gate for proportional wrap: glyph advances summed from the table against the width the
- * browser lays the same line out at, for 2,000 real lines in three faces. Measured 2026-09-26 in
- * Chromium at 13px: layout ran wider than the table by at most 0.53 px (Noto Sans), 0.02 px
- * (Liberation Sans) and 0.63 px (Noto Sans CJK JP) per line, and narrower by at most 6.2, 5.8 and
- * 9.4 px.
- */
-
 const CJK = [
   '編集者は行を折り返すときに単語の境界を尊重します。',
   '这个编辑器在换行时会测量每个字符的实际宽度，以免文字溢出。',
@@ -30,21 +22,22 @@ afterEach(() => {
 })
 
 function lines(): readonly string[] {
-  const all = prose.split('\n').concat(source.split('\n'), Array.from(CJK))
+  const all = CJK.concat(prose.split('\n'), source.split('\n'))
   return all
     .map((line) => line.replace(/\t/g, '    ').trimEnd())
     .filter((line) => line.length > 0)
     .slice(0, 2000)
 }
 
-test.each(FONTS)('table widths track layout in %s', async (font) => {
+test.each(FONTS)('shaped widths track layout in %s', async (font) => {
   const host = document.createElement('div')
   host.style.cssText = `position:absolute;left:0;top:0;white-space:pre;font:13px "${font}"`
   document.body.append(host)
   hosts.push(host)
   await document.fonts.load(`13px "${font}"`)
   const advances = glyphAdvancesFor(host)
-  expect(advances).not.toBeNull()
+  const measure = advances?.measure
+  if (!advances || !measure) throw new Error('Expected native shaped advances')
 
   const spans = lines().map((line) => {
     const span = document.createElement('span')
@@ -52,18 +45,14 @@ test.each(FONTS)('table widths track layout in %s', async (font) => {
     host.append(span, document.createElement('br'))
     return span
   })
-  const samples = spans.map((span) => {
-    const text = span.textContent ?? ''
-    let sum = 0
-    for (const character of text) sum += advances!.advance(character.codePointAt(0)!)
-    const glyphs = [...text].length
-    return { glyphs, error: span.getBoundingClientRect().width - sum }
-  })
+  const errors = spans.map(
+    (span) => span.getBoundingClientRect().width - measure(span.textContent ?? ''),
+  )
 
-  // Positive error: layout is wider than the table said, which is what could overflow a row; the
-  // wrap margin must cover it. Negative error only wraps a row early.
-  const overflow = Math.max(...samples.map((sample) => sample.error))
-  const early = Math.min(...samples.map((sample) => sample.error))
-  expect(overflow).toBeLessThan(PROPORTIONAL_WRAP_MARGIN_PX)
+  const overflow = Math.max(...errors)
+  const early = Math.min(...errors)
+  expect(overflow, spans[errors.indexOf(overflow)]?.textContent ?? undefined).toBeLessThan(
+    PROPORTIONAL_WRAP_MARGIN_PX,
+  )
   expect(-early).toBeLessThan(16)
 })
