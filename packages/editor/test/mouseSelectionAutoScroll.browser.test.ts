@@ -1,10 +1,139 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { commands } from 'vitest/browser'
 import '../src/style.css'
 
 import { createLineGutterPlugin } from '../../gutters/src/index.ts'
 import { Editor } from '../src/editor'
 import { createDocumentSession } from '@singapore-editor/core'
 import { editorElement } from './editorElement'
+
+it.each([1_000, 900_000])('selects text while dragging below a %s-line viewport', async (lines) => {
+  const host = document.createElement('div')
+  host.style.cssText = 'position:fixed;left:0;top:0;display:flex;width:400px;height:140px'
+  document.body.append(host)
+  const editor = new Editor(host, { lineHeight: 20, scrollPastEnd: false })
+  try {
+    editor.setText('line\n'.repeat(lines))
+    const top = (lines - 100) * 20
+    editor.setScrollPosition({ top })
+    await expect.poll(() => editor.getScrollPosition().top).toBe(top)
+    const scroller = editorElement(editor)
+    const nativeTop = scroller.scrollTop
+    const rect = scroller.getBoundingClientRect()
+    const start = { x: rect.left + 14, y: rect.top + 30 }
+    const initialHit = editor.textOffsetFromPoint(start.x, start.y)
+    expect(initialHit).not.toBeNull()
+
+    await commands.proofPointerDrag(start, { x: start.x, y: rect.bottom + 28 })
+
+    expect(scroller.scrollTop).toBeGreaterThan(nativeTop)
+    expect(editor.getScrollPosition().top).toBeGreaterThan(top)
+    const selection = editor.getSelections()[0]!
+    expect(selection.anchorOffset).toBe(initialHit)
+    expect(selection.headOffset).toBeGreaterThan(selection.anchorOffset)
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
+
+it.each([
+  { dragAxis: 'horizontal', nativeAxis: 'vertical' },
+  { dragAxis: 'vertical', nativeAxis: 'horizontal' },
+  { dragAxis: 'horizontal', nativeAxis: 'horizontal' },
+  { dragAxis: 'vertical', nativeAxis: 'vertical' },
+])(
+  'applies a $dragAxis drag with pending $nativeAxis native scroll',
+  async ({ dragAxis, nativeAxis }) => {
+    const host = document.createElement('div')
+    host.style.cssText = 'position:fixed;left:0;top:0;display:flex;width:400px;height:140px'
+    document.body.append(host)
+    const editor = new Editor(host, { lineHeight: 20, scrollPastEnd: false })
+    const scroller = editorElement(editor)
+    try {
+      editor.setText(`${'x'.repeat(200)}\n`.repeat(200))
+      editor.setScrollPosition({ top: 200, left: 200 })
+      await expect.poll(() => [scroller.scrollTop, scroller.scrollLeft]).toEqual([200, 200])
+      const rect = scroller.getBoundingClientRect()
+      scroller.dispatchEvent(
+        new MouseEvent('mousedown', {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + 70,
+          clientY: rect.top + rect.height / 2,
+          detail: 1,
+        }),
+      )
+      const horizontal = dragAxis === 'horizontal'
+      scroller.scrollTo({
+        top: nativeAxis === 'vertical' ? 400 : 200,
+        left: nativeAxis === 'horizontal' ? 400 : 200,
+        behavior: 'instant',
+      })
+      document.dispatchEvent(
+        new MouseEvent('mousemove', {
+          cancelable: true,
+          clientX: horizontal ? rect.right + 28 : rect.left + 70,
+          clientY: horizontal ? rect.top + rect.height / 2 : rect.bottom + 28,
+        }),
+      )
+      const sameAxis = dragAxis === nativeAxis
+      expect(horizontal ? scroller.scrollLeft : scroller.scrollTop).toBeGreaterThan(
+        sameAxis ? 400 : 200,
+      )
+      expect(horizontal ? scroller.scrollTop : scroller.scrollLeft).toBe(sameAxis ? 200 : 400)
+    } finally {
+      document.dispatchEvent(new MouseEvent('mouseup', { cancelable: true }))
+      editor.dispose()
+      host.remove()
+    }
+  },
+)
+
+it('stops scheduling drag frames at the native right edge', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'position:fixed;left:0;top:0;display:flex;width:400px;height:140px'
+  document.body.append(host)
+  const editor = new Editor(host, { lineHeight: 20, scrollPastEnd: false })
+  const scroller = editorElement(editor)
+  const requestFrame = window.requestAnimationFrame.bind(window)
+  const settle = async () => {
+    for (let frame = 0; frame < 8; frame++) await new Promise(requestFrame)
+  }
+  const frames = vi.spyOn(window, 'requestAnimationFrame')
+  try {
+    editor.setText(`${'x'.repeat(200)}\n`.repeat(200))
+    editor.setScrollPosition({ top: 200, left: Number.MAX_VALUE })
+    await settle()
+    const atRightEdge = scroller.scrollLeft
+    expect(atRightEdge).toBeGreaterThan(0)
+    const rect = scroller.getBoundingClientRect()
+    const middle = rect.top + rect.height / 2
+    scroller.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + 70,
+        clientY: middle,
+        detail: 1,
+      }),
+    )
+    document.dispatchEvent(
+      new MouseEvent('mousemove', { cancelable: true, clientX: rect.right + 28, clientY: middle }),
+    )
+
+    await settle()
+    const scheduled = frames.mock.calls.length
+    await settle()
+    expect(scroller.scrollLeft).toBe(atRightEdge)
+    expect(frames.mock.calls).toHaveLength(scheduled)
+  } finally {
+    document.dispatchEvent(new MouseEvent('mouseup', { cancelable: true }))
+    editor.dispose()
+    frames.mockRestore()
+    host.remove()
+  }
+})
 
 /**
  * Auto-scroll only means anything against a real scrollport: what it compares are `scrollWidth`

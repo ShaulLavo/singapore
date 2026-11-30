@@ -77,10 +77,10 @@ export class ScrollViewport {
     return Number.isFinite(width) ? width : 0
   }
 
-  public setViewportSize(width: number, height: number): void {
+  public setViewportSize(width: number, height: number): boolean {
     width = Math.max(0, width)
     height = Math.max(0, height)
-    if (this.viewportWidth === width && this.viewportHeight === height) return
+    if (this.viewportWidth === width && this.viewportHeight === height) return false
     this.viewportWidth = width
     this.viewportHeight = height
     const nextWidth = `${width}px`
@@ -95,6 +95,7 @@ export class ScrollViewport {
       layer.content.style.width = nextWidth
       layer.content.style.height = nextHeight
     }
+    return true
   }
 
   public setDocumentWidth(width: number): void {
@@ -151,7 +152,10 @@ export class ScrollViewport {
   }
 
   public get maxScrollHeight(): number | undefined {
-    return stickyScrollHeightLimit(this.scrollElement.ownerDocument)
+    const limit = stickyScrollHeightLimit(this.scrollElement.ownerDocument)
+    if (limit === undefined) return undefined
+    const zoom = Math.max(1, cssZoom(this.scrollElement))
+    return Math.min(DEFAULT_MAX_SCROLL_HEIGHT, Math.floor(limit / zoom))
   }
 
   public get paintOffsetY(): number {
@@ -211,6 +215,7 @@ function stickyScrollHeightLimit(document: Document): number | undefined {
   document.body.append(probe)
   probe.scrollTop = DEFAULT_MAX_SCROLL_HEIGHT
   const probeRect = probe.getBoundingClientRect()
+  const zoom = cssZoom(probe)
   const displacement = sticky.getBoundingClientRect().top - probeRect.top
   const reached = probe.scrollTop + (displacement * probe.clientHeight) / probeRect.height
   probe.remove()
@@ -220,8 +225,35 @@ function stickyScrollHeightLimit(document: Document): number | undefined {
     displacement === 0
       ? DEFAULT_MAX_SCROLL_HEIGHT
       : Math.min(DEFAULT_MAX_SCROLL_HEIGHT, Math.floor(reached))
-  stickyScrollHeightLimits.set(document, limit)
-  return limit
+  // Share the physical cap across editors with different inherited CSS zoom.
+  const unzoomedLimit = limit * zoom
+  stickyScrollHeightLimits.set(document, unzoomedLimit)
+  return unzoomedLimit
+}
+
+function cssZoom(element: Element): number {
+  const reported = element.currentCSSZoom
+  if (reported > 0) return reported
+
+  const window = element.ownerDocument.defaultView
+  if (!window) return 1
+
+  let zoom = 1
+  let ancestor: Element | null = element
+  while (ancestor) {
+    const value = window.getComputedStyle(ancestor).getPropertyValue('zoom')
+    const factor = Number.parseFloat(value)
+    if (factor > 0) zoom *= value.endsWith('%') ? factor / 100 : factor
+
+    const parent: Element | null = ancestor.assignedSlot ?? ancestor.parentElement
+    if (parent) {
+      ancestor = parent
+      continue
+    }
+    const root: Node = ancestor.getRootNode()
+    ancestor = root instanceof window.ShadowRoot ? root.host : null
+  }
+  return zoom
 }
 
 function createScrollLayer(document: Document, kind: 'text' | 'gutter') {

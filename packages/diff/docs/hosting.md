@@ -45,6 +45,16 @@ const right = createDiffPlugin({ mode: 'document', side: 'new', regions })
 
 there is one store and both sides read it. the panes stay aligned while word wrap is off and no fold map is set.
 
+Use matching line heights and viewport heights. Synchronize logical vertical offsets through the editor APIs.
+Each pane can have a different native scroll range once the browser caps its height.
+
+```ts
+const leftScroll = leftEditor.onDidScroll(({ top }) => rightEditor.setScrollPosition({ top }))
+const rightScroll = rightEditor.onDidScroll(({ top }) => leftEditor.setScrollPosition({ top }))
+```
+
+Dispose both subscriptions when you unmount the panes.
+
 ## rows
 
 `plugin.getStackedRows()` returns both sides in row order, with the plugin's current region expansions. for a stacked plugin it is the same readonly array as `getRows()`. for a split plugin it is cached until the file or expansion state changes. plugins with private region stores stay independent; plugins given the same store see each other's toggles. overlay mode returns its live projection rows, as `getRows()` does.

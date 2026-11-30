@@ -29,6 +29,7 @@ import type {
   VirtualizedTextViewOptions,
 } from '../virtualization/virtualizedTextViewTypes'
 import type { BrowserTextMetrics } from '../virtualization/browserMetrics'
+import type { EditorScrollPosition } from '../scroll'
 import type {
   EditorInputKind,
   EditorInputRoute,
@@ -100,10 +101,7 @@ export type EditorRangeDecoration = {
   readonly zIndex?: number
 }
 
-export type EditorScrollPosition = {
-  readonly top?: number
-  readonly left?: number
-}
+export type { EditorScrollPosition } from '../scroll'
 
 export type EditorSessionOptions = {
   readonly filename?: string

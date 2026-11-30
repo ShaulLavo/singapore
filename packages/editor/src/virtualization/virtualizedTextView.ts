@@ -1,5 +1,10 @@
 import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'
 import type { EditorSizing } from './viewport/editorHeight'
+import {
+  DOCUMENT_START_SCROLL_POSITION,
+  type EditorScrollIntent,
+  type EditorScrollPosition,
+} from '../scroll'
 import type { RevealBlock } from './revealBlock'
 import { contentReadingBounds, revealContentRow } from './viewport/contentLayout'
 import { isTextareaElement } from '../dom'
@@ -41,6 +46,7 @@ import { applyEditorTheme } from '../theme'
 import { type BrowserTextMetrics } from './browserMetrics'
 import {
   DEFAULT_MAX_SCROLL_HEIGHT,
+  readNativeScrollportHeight,
   type FixedRowVirtualizerSnapshot,
 } from './viewport/fixedRowVirtualizer'
 import {
@@ -77,13 +83,13 @@ import {
   renderRangeHighlight,
   renderSelectionHighlight,
   renderTokenHighlights,
-  restoreHighlightsAfterBrowserResume,
   restoreHighlightsAfterPresentation,
   setRangeHighlight,
   setSelection,
   setSelections,
   setTokenPaintingMode,
   setTokens as setViewTokens,
+  subscribeToForegroundHighlightRestore,
   syncTokenPainterAfterProvisionalCommit,
 } from './virtualizedTextViewHighlights'
 import {
@@ -140,12 +146,13 @@ import {
   renderRows,
   resetContentWidthScan,
   resolveMountedOffset,
-  restoreScrollPosition,
   rowsKey,
   scrollOffsetIntoView,
   scrollOffsetToViewportBlock,
   settledRevealBlock,
   scrollToRow,
+  scrollViewportBy,
+  setViewportScrollPosition,
   spacerWidth,
   textOffsetFromDomBoundary,
   updateContentWidth,
@@ -425,6 +432,7 @@ export class VirtualizedTextView {
       viewportHeight: Math.max(0, clientHeight - padding.top - padding.bottom),
       borderBoxWidth: this.scrollElement.offsetWidth,
       borderBoxHeight: this.scrollElement.offsetHeight,
+      observedScrollportHeight: readNativeScrollportHeight(this.scrollElement, clientHeight),
     })
   }
 
@@ -877,9 +885,9 @@ export class VirtualizedTextView {
   public focusInput(): void {
     if (this.view.provisional) return
     const view = this.view
-    const snapshot = view.virtualizer.getSnapshot()
-    const scrollTop = snapshot.scrollTop
-    const scrollLeft = this.scrollElement.scrollLeft
+    const scroller = this.scrollElement
+    const nativeTop = scroller.scrollTop
+    const nativeLeft = scroller.scrollLeft
     flushDeferredCaret(view)
     positionInputAtCaret(view)
     // Focus and nothing more: the value and the caret inside it belong to whoever knows the
@@ -887,7 +895,32 @@ export class VirtualizedTextView {
     // the screen reader's only view of the text away on each click, and leave an edit deduced from
     // the element nothing to be deduced against.
     this.inputElement.focus({ preventScroll: true })
-    restoreScrollPosition(view, scrollTop, scrollLeft)
+    if (scroller.scrollTop !== nativeTop) scroller.scrollTop = nativeTop
+    if (scroller.scrollLeft !== nativeLeft) scroller.scrollLeft = nativeLeft
+  }
+
+  public getScrollPosition(): Required<EditorScrollPosition> {
+    if (this.isPageScrolled) return DOCUMENT_START_SCROLL_POSITION
+    const provisional = this.provisionalScrollPosition
+    if (provisional) return provisional
+    const { scrollTop, scrollLeft } = this.view.virtualizer.getViewportSnapshot()
+    return { top: scrollTop, left: scrollLeft }
+  }
+
+  public setScrollPosition(position: EditorScrollPosition, intent?: EditorScrollIntent): boolean {
+    if (this.isPageScrolled || this.view.provisional) return false
+    if (
+      intent !== 'restore' &&
+      Number.isFinite(position.top) &&
+      this.measuredMaxScrollHeight !== undefined
+    )
+      this.refreshNativeScrollHeightLimit()
+    return setViewportScrollPosition(this.view, position, intent)
+  }
+
+  public scrollBy(delta: EditorScrollPosition): boolean {
+    if (this.isPageScrolled || this.view.provisional) return false
+    return scrollViewportBy(this.view, delta)
   }
 
   public setScrollMetrics(
@@ -1159,7 +1192,7 @@ export class VirtualizedTextView {
     return range
   }
 
-  public getViewport(geometry: 'clipped' | 'native' = 'clipped'): EditorViewportSnapshot {
+  public getViewport(geometry: 'clipped' | 'unclipped' = 'clipped'): EditorViewportSnapshot {
     const view = this.view
     const snapshot =
       geometry === 'clipped'
@@ -1377,6 +1410,18 @@ export class VirtualizedTextView {
     this.onContentHeightChange?.(height)
   }
 
+  private refreshNativeScrollHeightLimit(): boolean {
+    const limit = this.view.viewport.maxScrollHeight
+    if (limit === undefined || limit === this.measuredMaxScrollHeight) return false
+
+    const recalibrating = this.measuredMaxScrollHeight !== undefined
+    this.measuredMaxScrollHeight = limit
+    const changed = this.view.virtualizer.updateOptions({ maxScrollHeight: limit })
+    // The hidden input uses native coordinates even when the mounted logical rows are unchanged.
+    if (recalibrating && changed && !this.view.disposed) positionInputAtCaret(this.view)
+    return changed
+  }
+
   private renderSnapshot(snapshot: FixedRowVirtualizerSnapshot): void {
     if (this.view.disposed) return
     if (this.view.provisional) {
@@ -1390,23 +1435,21 @@ export class VirtualizedTextView {
     }
 
     const view = this.view
+    const viewportChanged = view.viewport.setViewportSize(
+      snapshot.viewportWidth,
+      snapshot.viewportHeight,
+    )
     if (
-      this.measuredMaxScrollHeight === undefined &&
+      (this.measuredMaxScrollHeight === undefined || viewportChanged) &&
       view.scrollMode !== 'static' &&
       view.model.textLength > 0 &&
       // Discover before native caps are reached, while ordinary opens remain layout-free.
       snapshot.totalSize > DEFAULT_MAX_SCROLL_HEIGHT / 4 &&
-      snapshot.scrollHeight > snapshot.viewportHeight
-    ) {
-      this.measuredMaxScrollHeight = view.viewport.maxScrollHeight
-      if (
-        this.measuredMaxScrollHeight !== undefined &&
-        view.virtualizer.updateOptions({ maxScrollHeight: this.measuredMaxScrollHeight })
-      )
-        return
-    }
+      snapshot.scrollHeight > snapshot.viewportHeight &&
+      this.refreshNativeScrollHeightLimit()
+    )
+      return
     this.synchronizeScrollPaint(snapshot)
-    this.view.viewport.setViewportSize(snapshot.viewportWidth, snapshot.viewportHeight)
     this.reportContentHeight(snapshot.totalSize)
     if (view.disposed) return
     const visible = snapshot.viewportHeight > 0
@@ -1638,29 +1681,6 @@ export class VirtualizedTextView {
     view.lastRenderedRowsKey = ''
     updateVirtualizerRows(view)
     return true
-  }
-}
-
-function subscribeToForegroundHighlightRestore(view: VirtualizedTextViewInternal): () => void {
-  const doc = view.scrollElement.ownerDocument
-  const win = doc.defaultView
-  if (!win) return () => {}
-
-  const restore = () => restoreHighlightsAfterBrowserResume(view)
-  const restoreWhenVisible = () => {
-    if (doc.visibilityState === 'hidden') return
-
-    restore()
-  }
-
-  win.addEventListener('focus', restore)
-  win.addEventListener('pageshow', restore)
-  doc.addEventListener('visibilitychange', restoreWhenVisible)
-
-  return () => {
-    win.removeEventListener('focus', restore)
-    win.removeEventListener('pageshow', restore)
-    doc.removeEventListener('visibilitychange', restoreWhenVisible)
   }
 }
 

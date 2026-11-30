@@ -9,6 +9,7 @@ import {
 import { isDocumentTextDisplayRow } from '../../../text/displayTransforms'
 
 import { clamp } from '../../../style-utils'
+import type { EditorScrollIntent, EditorScrollPosition } from '../../../scroll'
 import type { SelectionAffinity } from '@singapore-editor/core'
 import type {
   FixedRowVirtualItem,
@@ -36,6 +37,7 @@ import type {
 } from '../../virtualizedTextViewTypes'
 import type { RevealBlock } from '../../revealBlock'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
+import { rowLocalIndexForOffset } from '../../virtualizedTextViewInlineMapping'
 import {
   boundaryPositionXsForAffinity,
   domBoundaryForOffset,
@@ -214,6 +216,31 @@ export function spacerWidth(view: VirtualizedTextViewInternal, viewportWidth: nu
   return Math.max(viewportWidth, view.monospace ? width : Math.ceil(width))
 }
 
+export function setViewportScrollPosition(
+  view: VirtualizedTextViewInternal,
+  position: EditorScrollPosition,
+  intent?: EditorScrollIntent,
+): boolean {
+  return view.virtualizer.setLogicalScrollPosition(position, spacerWidth(view, 0), intent)
+}
+
+export function scrollViewportBy(
+  view: VirtualizedTextViewInternal,
+  delta: EditorScrollPosition,
+): boolean {
+  const { top, left } = view.virtualizer.scrollOriginForDelta(delta)
+  const position = {
+    top: top === undefined ? undefined : top + (delta.top ?? 0),
+    left: left === undefined ? undefined : left + (delta.left ?? 0),
+  }
+  if (setViewportScrollPosition(view, position)) return true
+
+  // Compare through the same native read on both sides. At an edge, the browser can
+  // report a rounded offset even when the write leaves it in place.
+  const next = view.virtualizer.scrollOriginForDelta(delta)
+  return next.top !== top || next.left !== left
+}
+
 export function applyRowHeight(view: VirtualizedTextViewInternal, rowHeight: number): void {
   setStyleValue(view.scrollElement, '--editor-row-height', `${rowHeight}px`)
 }
@@ -277,11 +304,12 @@ export function ensureOffsetMounted(
   if (resolveMountedOffset(view, offset, affinity)) return
 
   const row = rowForOptionalAffinity(view, offset, affinity)
-  scrollToRow(view, row)
-  if (resolveMountedOffset(view, offset, affinity)) return
+  if (!view.rowElements.has(row)) {
+    scrollToRow(view, row)
+    if (resolveMountedOffset(view, offset, affinity)) return
+  }
 
   scrollHorizontallyToOffset(view, row, offset, affinity)
-  syncVirtualizerMetricsFromScrollElement(view)
 }
 
 function scrollHorizontallyToOffset(
@@ -293,12 +321,14 @@ function scrollHorizontallyToOffset(
   const content = lineContent(view, row)
   if (!shouldChunkLine(view, content)) return
 
-  const snapshot = view.virtualizer.getSnapshot()
-  const targetLeft = gutterWidth(view) + rowTextLeftForOffset(view, row, offset, affinity)
-  const viewportRight = snapshot.scrollLeft + snapshot.viewportWidth
-  if (targetLeft >= snapshot.scrollLeft && targetLeft <= viewportRight) return
-
-  view.scrollElement.scrollLeft = Math.max(0, targetLeft - gutterWidth(view))
+  // The offset has no mounted DOM boundary. Use the same advances that place the text window.
+  const mounted = view.rowElements.get(row)
+  const column =
+    mounted?.kind === 'text'
+      ? rowLocalIndexForOffset(mounted, offset, affinity)
+      : offset - lineStartOffset(view, row)
+  const left = textPixelsBeforeColumn(view, content, clamp(column, 0, content.text.length))
+  setViewportScrollPosition(view, { left })
 }
 
 /**
@@ -350,31 +380,6 @@ function primaryCaretPosition(view: VirtualizedTextViewInternal): VirtualizedCar
   return caretPosition(view, selection.head, selection.affinity)?.[0] ?? null
 }
 
-export function restoreScrollPosition(
-  view: VirtualizedTextViewInternal,
-  scrollTop: number,
-  scrollLeft: number,
-): void {
-  if (view.scrollElement.scrollTop === scrollTop && view.scrollElement.scrollLeft === scrollLeft)
-    return
-
-  view.scrollElement.scrollTop = scrollTop
-  view.scrollElement.scrollLeft = scrollLeft
-  syncVirtualizerMetricsFromScrollElement(view)
-}
-
-function syncVirtualizerMetricsFromScrollElement(view: VirtualizedTextViewInternal): void {
-  const snapshot = view.virtualizer.getSnapshot()
-  view.virtualizer.setScrollMetrics({
-    scrollTop: view.scrollElement.scrollTop,
-    scrollLeft: view.scrollElement.scrollLeft,
-    borderBoxHeight: snapshot.borderBoxHeight,
-    borderBoxWidth: snapshot.borderBoxWidth,
-    viewportHeight: snapshot.viewportHeight,
-    viewportWidth: snapshot.viewportWidth,
-  })
-}
-
 export function scrollOffsetIntoView(
   view: VirtualizedTextViewInternal,
   offset: number,
@@ -386,11 +391,14 @@ export function scrollOffsetIntoView(
   const bottom = top + getRowHeight(view)
   const scrollTop = scrollTopForVisibleRow(view, top, bottom, snapshot)
   const scrollLeft = scrollLeftForVisibleOffset(view, row, offset, snapshot, affinity)
-  if (scrollTop === snapshot.scrollTop && scrollLeft === snapshot.scrollLeft) return
+  const topChanged = scrollTop !== snapshot.scrollTop
+  const leftChanged = scrollLeft !== snapshot.scrollLeft
+  if (!topChanged && !leftChanged) return
 
-  view.scrollElement.scrollTop = scrollTop
-  view.scrollElement.scrollLeft = scrollLeft
-  syncVirtualizerMetricsFromScrollElement(view)
+  setViewportScrollPosition(view, {
+    top: topChanged ? scrollTop : undefined,
+    left: leftChanged ? scrollLeft : undefined,
+  })
 }
 
 /** The block a reveal acts on, once a conditional one has looked at the viewport. */
@@ -432,15 +440,12 @@ export function scrollOffsetToViewportBlock(
   const maxScrollTop = Math.max(0, snapshot.totalSize - snapshot.viewportHeight)
   const scrollTop = clamp(rowTop(view, row) - alignmentOffset, 0, maxScrollTop)
   if (scrollTop !== snapshot.scrollTop) {
-    view.scrollElement.scrollTop = scrollTop
-    syncVirtualizerMetricsFromScrollElement(view)
+    setViewportScrollPosition(view, { top: scrollTop })
     snapshot = view.virtualizer.getSnapshot()
   }
 
   const scrollLeft = scrollLeftForVisibleOffset(view, row, offset, snapshot, affinity)
-  if (scrollLeft === snapshot.scrollLeft) return
-  view.scrollElement.scrollLeft = scrollLeft
-  syncVirtualizerMetricsFromScrollElement(view)
+  if (scrollLeft !== snapshot.scrollLeft) setViewportScrollPosition(view, { left: scrollLeft })
 }
 
 function scrollTopForVisibleRow(
@@ -571,12 +576,21 @@ function pointVerticalDirection(clientY: number, top: number, bottom: number): n
 
 export function scrollToRow(view: VirtualizedTextViewInternal, row: number): void {
   const target = clamp(Math.floor(row), 0, visibleLineCount(view) - 1)
-  view.scrollElement.scrollTop = rowTop(view, target)
-  syncVirtualizerMetricsFromScrollElement(view)
+  setViewportScrollPosition(view, { top: rowTop(view, target) })
 }
 
 export function characterWidth(view: VirtualizedTextViewInternal): number {
   return Math.max(1, view.metrics.characterWidth)
+}
+
+/** Advances used to position text outside the mounted horizontal window. */
+export function textPixelsBeforeColumn(
+  view: VirtualizedTextViewInternal,
+  content: MeasuredText,
+  column: number,
+): number {
+  if (view.glyphs) return pixelsBeforeColumn(content.text, column, view.glyphs, view.tabSize)
+  return estimatedDisplayCellForColumn(content, column, view.tabSize) * characterWidth(view)
 }
 
 export function gutterWidth(view: VirtualizedTextViewInternal): number {

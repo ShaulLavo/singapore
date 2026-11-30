@@ -49,7 +49,7 @@ import {
 } from '../../virtualizedTextViewGeometry'
 import { memoizedContainsRTL } from '../../virtualizedTextViewBidi'
 import type { GlyphAdvances } from '../../projection/glyphAdvances'
-import { columnAtPixels, pixelsBeforeColumn } from '../../proportionalRows'
+import { columnAtPixels } from '../../proportionalRows'
 import { PROPORTIONAL_INTACT_NODE_CEILING } from '../../nativeCarets'
 import {
   inlineWidgetPlacement,
@@ -57,7 +57,13 @@ import {
   inlineWidgetMeasuredWidth,
   measureUnobservedInlineWidgets,
 } from './inlineWidgetHosts'
-import { characterWidth, gutterWidth, shouldChunkLine, visibleGutterWidth } from './viewportRows'
+import {
+  characterWidth,
+  gutterWidth,
+  shouldChunkLine,
+  textPixelsBeforeColumn,
+  visibleGutterWidth,
+} from './viewportRows'
 
 const MAX_ROW_TEXT_NODE_LENGTH = 50
 
@@ -1146,16 +1152,6 @@ export function rowChunkKey(
   const widgets = inlineRowRuns(mapping, content.text).widgets
   const window = inlineRowWindow(view, content, widgets, snapshot)
   return `${window.start}:${window.end}`
-}
-
-/** How far along the row its text reaches by `column`: measured advances in a proportional face. */
-function textPixelsBeforeColumn(
-  view: VirtualizedTextViewInternal,
-  content: MeasuredText,
-  column: number,
-): number {
-  if (view.glyphs) return pixelsBeforeColumn(content.text, column, view.glyphs, view.tabSize)
-  return estimatedDisplayCellForColumn(content, column, view.tabSize) * characterWidth(view)
 }
 
 function horizontalChunkWindow(
