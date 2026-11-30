@@ -26,7 +26,6 @@ import {
 } from './workerCancellation'
 import {
   currentLanguageRegistryVersion,
-  resolveRegisteredLanguageAlias,
   resolveInjectionLanguageId,
   loadedMarkdown,
   isLanguageRegistered,
@@ -74,6 +73,7 @@ export const parseMarkdownFences = async (
 ): Promise<ParsedDocument> => {
   const markdown = document.markdown!
   const fences = markdown.injections(0, document.size)
+  const scope = document.languageScope
   const layers: ParsedLayer[] = []
   const missingLanguages = new Set<string>()
   const degraded: TreeSitterDegradedState[] = []
@@ -95,9 +95,10 @@ export const parseMarkdownFences = async (
         fences[offset + 3]!,
       )
       if (!name.trim()) continue
-      const languageId = resolveRegisteredLanguageAlias(name, document.languageScope)
-      if (!languageId) {
-        missingLanguages.add(name)
+      const languageId = resolveInjectionLanguageId(name, scope)
+      if (scope && !languageId) continue
+      if (!languageId || !isLanguageRegistered(languageId, scope)) {
+        missingLanguages.add(languageId ?? name)
         continue
       }
       if (languageId === 'markdown') continue
@@ -477,6 +478,8 @@ const appendInjectionLayers = async (
       })
       break
     }
+    if (options.languageScope && !Object.hasOwn(options.languageScope.ids, plan.languageId))
+      continue
     if (!isLanguageRegistered(plan.languageId, options.languageScope)) {
       options.missingLanguages.add(plan.languageId)
       continue
