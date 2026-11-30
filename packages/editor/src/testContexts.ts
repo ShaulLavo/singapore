@@ -92,6 +92,8 @@ export function createTestViewContributionContext(
 
   const defaults: EditorInternalViewContributionContext = {
     unstableEditor: null,
+    requireReadOnly: () => noDisposal,
+    suspendWordWrap: () => noDisposal,
     getSelections: () => [],
     applyEdits: () => false,
     registerCommand: () => noDisposal,

@@ -24,6 +24,7 @@ export function mountDiffSplit(
   let original: Editor | undefined
   let scroll: EditorDisposable | undefined
   let appearance: EditorDisposable | undefined
+  let wrapping: EditorDisposable | undefined
   const dispose = () => {
     const restoreFocus =
       elements.original.contains(document.activeElement) ||
@@ -35,11 +36,13 @@ export function mountDiffSplit(
     wrapper?.remove()
     elements.original.remove()
     elements.modified.remove()
+    wrapping?.dispose()
     if (restoreFocus && scrollElement.isConnected) scope.editor.focus()
   }
 
   scrollElement.before(placeholder)
   try {
+    wrapping = scope.suspendWordWrap()
     wrapper = mountPanes(container, elements, layout?.renderPanes)
     elements.modified.append(scrollElement)
     const originalAppearance = layout?.paneOptions?.original

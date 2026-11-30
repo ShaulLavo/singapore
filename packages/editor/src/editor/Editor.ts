@@ -10,6 +10,7 @@ import {
   type EditorConfigurationOptions,
 } from './configuration/editorConfiguration'
 import { EditorFeatureReconciler } from './configuration/featureReconciler'
+import { disposableOnce, notifyRegistrationAdded } from '../runtime/disposables'
 import { EditorCapabilities } from './capabilities'
 import { EditorContributions } from './contributions'
 import { EditorViewInputContributions } from './input/viewInputContributions'
@@ -674,8 +675,15 @@ export class Editor {
     this.inputSelection.install()
     // Authors bind initialized text; saved paint must see every installed layer's identity.
     this.lifecycle.initializeDefaultText(options.defaultText)
-    for (const provider of this.pluginHost.getViewContributionProviders())
-      this.contributions.addViewContributionProvider(provider)
+    try {
+      this.featureReconciler.runLifecycle(() => {
+        for (const provider of this.pluginHost.getViewContributionProviders())
+          this.contributions.addViewContributionProvider(provider)
+      })
+    } catch (error) {
+      this.dispose()
+      throw error
+    }
     this.demandPlugins = new EditorDemandPlugins(
       this.capabilities.languageFeatures,
       this.pluginHost,
@@ -1185,14 +1193,30 @@ export class Editor {
   }
 
   setEditability(editability: EditorEditability): void {
-    if (!this.document.setEditability(editability)) return
+    if (this.document.setEditability(editability)) this.notifyEditabilityChanged()
+  }
 
+  private requireReadOnly(): EditorDisposable {
+    const previous = this.document.editability
+    const hold = this.document.holdReadOnly()
+    const release = disposableOnce(() => {
+      const beforeRelease = this.document.editability
+      hold.dispose()
+      if (beforeRelease !== this.document.editability) this.notifyEditabilityChanged()
+    })
+    if (previous !== this.document.editability)
+      notifyRegistrationAdded(release, () => this.notifyEditabilityChanged())
+    return release
+  }
+
+  private notifyEditabilityChanged(): void {
+    if (this.disposed) return
     this.lifecycle.syncViewEditability()
     this.operations.notifyChange(null)
     this.log({
       action: 'editor.editability.changed',
       level: 'info',
-      editability,
+      editability: this.document.editability,
     })
   }
 
@@ -1264,11 +1288,13 @@ export class Editor {
   /** Apply a complete snapshot of the kit, feature overrides, explicit plugins and view options. */
   reconfigure(options: EditorConfigurationOptions): void {
     if (this.disposed) return
-    this.runInOperation(() => {
-      this.optionConfiguration.apply(this, options)
-      this.featureReconciler.reconcile(options)
-      this.document.setDefaults(editorDocumentDefaults(options))
-      this.lifecycle.configure({})
+    this.featureReconciler.reconcile(options, (next, reconcileFeatures) => {
+      this.runInOperation(() => {
+        this.optionConfiguration.apply(this, next)
+        this.document.setDefaults(editorDocumentDefaults(next))
+        reconcileFeatures()
+        this.lifecycle.configure({})
+      })
     })
   }
 
@@ -1373,7 +1399,7 @@ export class Editor {
     this.navigationHistory.clearJumps()
     this.presentation.dispose()
     this.telemetry.beginDisposal()
-    this.demandPlugins.dispose()
+    this.demandPlugins?.dispose()
     this.environmentRegistrations.dispose()
     this.secondaryWork.dispose()
     this.folds.reset()
@@ -1418,6 +1444,8 @@ export class Editor {
     const claims = this.contributionLifetime.currentClaims()
     return {
       unstableEditor: this,
+      requireReadOnly: () => this.requireReadOnly(),
+      suspendWordWrap: () => this.configuration.suspendWordWrap(),
       getSelections: () => this.inputSelection.resolveViewSelections(),
       applyEdits: (edits, timingName, selection, options) =>
         this.inputSelection.applyFindEdits(edits, timingName, selection, options),

@@ -6,7 +6,7 @@ import {
   themeInput,
   tokensInput,
 } from '@singapore-editor/dom'
-import type { EditorDisposable, EditorTokenStore, TextReadSnapshot } from '@singapore-editor/core'
+import type { EditorTokenStore, TextReadSnapshot } from '@singapore-editor/core'
 
 import { createDiffPaneRows, diffSourceOffsets, type DiffSourceOffsets } from './browserProjection'
 import type {
@@ -75,7 +75,6 @@ class DiffRuntime {
     (key) => this.toggleRegion(key),
     () => this.publish(),
   )
-  private readOnly: EditorDisposable | null = null
   private rendering = false
   projection: DiffProjection | null = null
 
@@ -129,11 +128,7 @@ class DiffRuntime {
   private mount(scope: EditorViewScope): void {
     this.scope = scope
     scope.onDispose(() => this.unmount())
-    if (this.options.source.kind !== 'live') {
-      const editability = scope.editor.getState().editability
-      this.readOnly = { dispose: () => scope.editor.setEditability(editability) }
-      scope.editor.setEditability('readonly')
-    }
+    if (this.options.source.kind !== 'live') scope.requireReadOnly()
     if (this.options.source.kind === 'live') this.liveTokens = scope.read(tokensInput)
     this.updateFile()
     this.render()
@@ -155,8 +150,6 @@ class DiffRuntime {
     this.controller?.dispose()
     this.controller = null
     this.closeSplit(this.options.splitLayout)
-    this.readOnly?.dispose()
-    this.readOnly = null
     this.file = null
     this.offsets = null
     this.liveSnapshot = null

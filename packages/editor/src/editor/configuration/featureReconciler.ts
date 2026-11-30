@@ -1,21 +1,60 @@
 import type { EditorPlugin, EditorPluginHost } from '../../plugins'
-import type { EditorFeature, EditorOptions } from '../types'
-
-export type EditorFeatureOptions = Pick<EditorOptions, 'kit' | 'features' | 'plugins'>
+import type { EditorFeature } from '../types'
+import type { EditorConfigurationOptions } from './editorConfiguration'
 
 type ActiveFeature = {
   readonly descriptor: EditorFeature
   readonly plugin: EditorPlugin
 }
 
+type ApplyConfiguration = (
+  options: EditorConfigurationOptions,
+  reconcileFeatures: () => void,
+) => void
+
+type Reconfiguration = {
+  readonly options: EditorConfigurationOptions
+  readonly apply?: ApplyConfiguration
+}
+
 export class EditorFeatureReconciler {
   private active = new Map<string, ActiveFeature>()
-  private options: EditorFeatureOptions = {}
+  private options: EditorConfigurationOptions = {}
+  private applying: EditorConfigurationOptions | null = null
+  private pending: Reconfiguration | null = null
+  private disposed = false
   private dirty = false
 
   constructor(private readonly host: EditorPluginHost) {}
 
-  reconcile(options: EditorFeatureOptions): void {
+  reconcile(options: EditorConfigurationOptions, apply?: ApplyConfiguration): void {
+    if (this.disposed) return
+    this.pending = { options, apply }
+    if (!this.applying) this.runLifecycle(() => undefined)
+  }
+
+  runLifecycle(run: () => void): void {
+    if (this.applying) return run()
+    this.applying = this.options
+    try {
+      run()
+      while (this.pending) this.applyNext(this.pending)
+    } finally {
+      this.applying = null
+      this.pending = null
+    }
+  }
+
+  private applyNext(request: Reconfiguration): void {
+    this.pending = null
+    this.applying = request.options
+    const reconcileFeatures = () => this.applyFeatures(request.options)
+    if (request.apply) request.apply(request.options, reconcileFeatures)
+    else reconcileFeatures()
+  }
+
+  private applyFeatures(options: EditorConfigurationOptions): void {
+    if (this.disposed) return
     const explicit = options.plugins ?? []
     const previousExplicit = this.options.plugins ?? []
     if (
@@ -59,13 +98,16 @@ export class EditorFeatureReconciler {
   }
 
   dispose(): void {
+    this.disposed = true
+    this.pending = null
     this.options = {}
     this.active.clear()
     this.host.dispose()
   }
 
   setPlugins(plugins: readonly EditorPlugin[]): void {
-    this.reconcile({ ...this.options, plugins })
+    const current = this.pending?.options ?? this.applying ?? this.options
+    this.reconcile({ ...current, plugins }, this.pending?.apply)
   }
 
   removePlugin(plugin: EditorPlugin): boolean {
@@ -88,7 +130,7 @@ export class EditorFeatureReconciler {
 }
 
 function desiredFeatures(
-  { kit, features }: EditorFeatureOptions,
+  { kit, features }: EditorConfigurationOptions,
   plugins: readonly EditorPlugin[],
 ): Map<string, EditorFeature> {
   const desired = new Map<string, EditorFeature>()
