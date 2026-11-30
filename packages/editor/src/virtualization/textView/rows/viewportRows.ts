@@ -248,12 +248,10 @@ export function scrollViewportBy(
   }
   if (setViewportScrollPosition(view, position)) return true
 
-  // A relative move can restore the cached position after the browser has already moved.
-  const next = view.virtualizer.getViewportSnapshot()
-  return (
-    (top !== undefined && next.scrollTop !== top) ||
-    (left !== undefined && next.scrollLeft !== left)
-  )
+  // Compare through the same native read on both sides. At an edge, the browser can
+  // report a rounded offset even when the write leaves it in place.
+  const next = view.virtualizer.scrollOriginForDelta(delta)
+  return next.top !== top || next.left !== left
 }
 
 export function applyRowHeight(view: VirtualizedTextViewInternal, rowHeight: number): void {
