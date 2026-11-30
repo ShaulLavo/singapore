@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { verifyRuntimeGraph } from '../runtime-graph.mjs'
+import { verifyRuntimeGraph } from '../runtime-graph.ts'
 
 const roots = []
 afterEach(async () => {
@@ -14,10 +14,6 @@ async function tree() {
   roots.push(root)
   const dirs = ['instrument', 'frozen/core/dist', 'receipt/pkg', 'other/pkg', 'out/assets']
   for (const dir of dirs) await mkdir(join(root, dir), { recursive: true })
-  await writeFile(
-    join(root, 'frozen/package-set.json'),
-    JSON.stringify({ packages: [{ folder: 'core' }] }),
-  )
   await writeFile(join(root, 'instrument/page.ts'), 'page')
   await writeFile(join(root, 'frozen/core/dist/index.js'), 'core')
   await writeFile(join(root, 'receipt/pkg/index.js'), 'covered')
@@ -27,13 +23,20 @@ async function tree() {
   return root
 }
 
-const verify = (root, ids) =>
+const verify = (root, ids, receiptRoots = [join(root, 'receipt/pkg')]) =>
   verifyRuntimeGraph({
     ids: new Set(ids),
     outDir: join(root, 'out'),
     instrumentRoot: join(root, 'instrument'),
-    packageSetDirectory: join(root, 'frozen'),
-    receiptRoots: [join(root, 'receipt/pkg')],
+    packages: [
+      {
+        name: '@singapore-editor/core',
+        directory: join(root, 'frozen/core'),
+        sourceDirectory: join(root, 'frozen/core/src'),
+        buildDirectory: join(root, 'frozen/core/dist'),
+      },
+    ],
+    receiptRoots,
   })
 
 test('accepts modules from the instrument, the frozen set and receipt roots', async () => {
@@ -76,13 +79,7 @@ test('a nested package with its own receipt is covered', async () => {
   await mkdir(nested, { recursive: true })
   await writeFile(join(nested, 'package.json'), JSON.stringify({ name: 'peer' }))
   await writeFile(join(nested, 'index.js'), 'peer code')
-  const graph = await verifyRuntimeGraph({
-    ids: new Set([join(nested, 'index.js')]),
-    outDir: join(root, 'out'),
-    instrumentRoot: join(root, 'instrument'),
-    packageSetDirectory: join(root, 'frozen'),
-    receiptRoots: [join(root, 'receipt/pkg'), nested],
-  })
+  const graph = await verify(root, [join(nested, 'index.js')], [join(root, 'receipt/pkg'), nested])
   expect(graph.escaped).toEqual([])
   expect(graph.receiptPackagesUsed).toEqual(['peer'])
 })

@@ -3,11 +3,16 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { cpus, platform, release, totalmem, arch } from 'node:os'
-import { dirname, resolve, sep, extname, basename } from 'node:path'
+import { dirname, resolve, relative, sep, extname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build } from 'vite'
-import { externalReceipt } from './package-set.mjs'
-import { recordModules, verifyRuntimeGraph } from './runtime-graph.mjs'
+import { externalReceipt, loadPackageSet, packageExportAlias } from './package-set.mjs'
+import {
+  benchmarkPackageFolders,
+  buildBenchmarkRuntime,
+  frozenBenchmarkRuntime,
+  workspaceBenchmarkRuntime,
+} from './benchmark-runtime.ts'
+import { loadCorePackage } from './core-package.mjs'
 import { installInputWorkerProof } from './input-worker-proof.mjs'
 import { fail } from './errors.mjs'
 import { inputSourceIdentity } from './input-identity.mjs'
@@ -15,6 +20,55 @@ import { inputSourceIdentity } from './input-identity.mjs'
 const root = dirname(fileURLToPath(import.meta.url))
 const repository = resolve(root, '../..')
 const git = (...args) => execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim()
+
+export async function selectBenchmarkRuntime({ packagesDirectory, coreDirectory, coreDist } = {}) {
+  if (packagesDirectory && (coreDirectory || coreDist))
+    fail('Select a frozen package set or a headless core override')
+  const instrumentReceipt = await externalReceipt(
+    dirname(root),
+    [basename(root)],
+    [
+      { from: root, name: '@shikijs/langs' },
+      { from: root, name: '@shikijs/themes' },
+    ],
+  )
+  const packageSet = packagesDirectory ? await loadPackageSet(packagesDirectory) : null
+  const runtime = packageSet
+    ? frozenBenchmarkRuntime(packageSet)
+    : await workspaceRuntime(coreDirectory, coreDist)
+  const core = runtime.packages.find(({ name }) => name === '@singapore-editor/core')
+  if (!core) fail('The benchmark requires @singapore-editor/core')
+  return { runtime, packageSet, instrumentReceipt, core }
+}
+
+async function workspaceRuntime(coreDirectory, coreDist) {
+  const directory = resolve(repository, 'packages')
+  const folders = await benchmarkPackageFolders(directory)
+  const target = resolve(coreDirectory ?? resolve(directory, 'core'))
+  const dist = resolve(coreDist ?? resolve(target, 'dist'))
+  const receipt = await externalReceipt(directory, folders)
+  const receiptRoots = receipt.packages.map(({ root }) => root)
+  const aliases = []
+  if (coreDirectory || coreDist) {
+    const core = await loadCorePackage(target)
+    if (!core.aliases.some(({ find }) => find === '@singapore-editor/core/internals'))
+      fail('A combined editor requires --packages-directory with its frozen package set')
+    const selectedReceipt = await externalReceipt(dirname(target), [basename(target)])
+    receiptRoots.push(...selectedReceipt.packages.map(({ root }) => root))
+    for (const { find, replacement } of core.aliases)
+      aliases.push(
+        packageExportAlias(find, resolve(dist, relative(resolve(target, 'dist'), replacement))),
+      )
+  }
+  return workspaceBenchmarkRuntime({
+    directory,
+    folders,
+    aliases,
+    receiptRoots,
+    coreDirectory: target,
+    coreDist: dist,
+  })
+}
 
 export async function inputExecutionReceipt(directory = root) {
   const manifest = JSON.parse(await readFile(resolve(directory, 'package.json'), 'utf8'))
@@ -73,49 +127,14 @@ async function captureInputBuildRoot(directory, sources) {
   return buildRoot
 }
 
-function frozenExports(aliases) {
-  return {
-    name: 'frozen-package-exports',
-    enforce: 'pre',
-    async resolveId(id, importer, options) {
-      const alias = aliases.find(({ find }) => find.test(id))
-      if (!alias) return null
-      if (alias.reason) fail(`Skipped frozen export: ${id}. ${alias.reason}`)
-      const resolved = await this.resolve(id.replace(alias.find, alias.replacement), importer, {
-        ...options,
-        skipSelf: true,
-      })
-      if (!resolved) fail(`Missing frozen export: ${id}`)
-      return resolved
-    },
-  }
-}
-
 export async function buildInputRuntime(packageSet, directory, fixtures, manifest, instrument) {
   const buildRoot = await captureInputBuildRoot(directory, instrument.sources)
-  const modules = new Set()
-  await build({
+  const runtimeGraph = await buildBenchmarkRuntime({
     root: buildRoot,
-    configFile: false,
-    logLevel: 'warn',
-    plugins: [frozenExports(packageSet.aliases), recordModules(modules)],
-    worker: {
-      format: 'es',
-      plugins: () => [frozenExports(packageSet.aliases), recordModules(modules)],
-    },
-    build: { outDir: directory, emptyOutDir: true, sourcemap: 'hidden' },
-  })
-  const runtimeGraph = await verifyRuntimeGraph({
-    ids: modules,
     outDir: directory,
-    instrumentRoot: buildRoot,
-    packageSetDirectory: packageSet.directory,
-    receiptRoots: packageSet.manifest.external.packages
-      .concat(instrument.receipt.packages)
-      .map((entry) => entry.root),
+    runtime: frozenBenchmarkRuntime(packageSet),
+    receiptRoots: instrument.receipt.packages.map(({ root }) => root),
   })
-  if (runtimeGraph.escaped.length)
-    fail(`Bundled runtime code escapes frozen receipts: ${runtimeGraph.escaped.join(', ')}`)
   await mkdir(resolve(directory, 'frozen-fixtures'))
   for (const fixture of manifest.fixtures)
     await cp(
