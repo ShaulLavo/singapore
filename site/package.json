@@ -9,7 +9,7 @@
     "docs:check": "bun scripts/check-samples.ts && bun scripts/check-samples.ts --packages",
     "typecheck": "tsc --noEmit -p tsconfig.json && bun run docs:check",
     "test": "bun --bun vitest run",
-    "lint": "oxlint --disable-nested-config scripts src/examples src/manual tests",
+    "lint": "oxlint --disable-nested-config scripts src/examples src/landing src/manual tests",
     "format": "oxfmt --write . --ignore-path .gitignore",
     "format:check": "oxfmt --check . --ignore-path .gitignore",
     "test:browser": "vitest run --config vitest.browser.config.ts"

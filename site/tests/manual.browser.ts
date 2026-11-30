@@ -361,6 +361,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
           try {
             for (let reload = 0; reload < 2; reload++) {
               await page.goto(`${preview.base}${path}`)
+              await page.locator('[data-example]').first().scrollIntoViewIfNeeded()
               await expect
                 .poll(() => page.locator('[data-example-ready]').count(), { timeout: 20000 })
                 .toBeGreaterThan(0)

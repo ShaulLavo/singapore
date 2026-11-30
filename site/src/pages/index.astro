@@ -1,54 +1,838 @@
 ---
 import Manual from '../layouts/Manual.astro'
+import '../styles/landing.css'
 import { NAV } from '../manual/content'
-import { renderExample } from '../manual/examples'
+import {
+  renderExample,
+  renderHighlightedCode,
+  renderWorkbenchPaint,
+} from '../manual/examples'
 import hero from '../examples/hero.ts?raw'
+import {
+  BENCHMARK_SLICES,
+  BUNDLE_SIZES_KIB,
+  findBenchmarkSlice,
+  HIGHLIGHTED_OPEN_200_MIB_QUIET_MS,
+  type EditorMetricRow,
+} from '../landing/benchmarks'
+import {
+  COMPOSER_QUICK_CHIPS,
+  KIT_SNIPPETS,
+  WORKBENCH_CODE_SAMPLE,
+} from '../landing/samples'
+import { WORKBENCH_THEMES } from '../landing/themes'
 
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const github = 'https://github.com/ShaulLavo/singapore'
+const benchBaselineUrl = `${github}/blob/main/docs/performance/browser-compare-2026-10-08.md`
+const benchQuietUrl = `${github}/blob/main/docs/performance/browser-compare-2026-10-08-after-1021/README.md`
+
+const workbenchStaticPaint = await renderWorkbenchPaint(
+  WORKBENCH_CODE_SAMPLE.replace(/\n$/, ''),
+  'tsx',
+)
 const heroSource = hero.replace(/\n$/, '')
-const sample = (await renderExample(heroSource, 'typescript')).replace('<figure data-example', '<figure class="hero" data-home-example data-example').replace('typescript example</span>', 'This is a Singapore editor, configured for TypeScript.</span>')
-const install = await renderExample('npm install @singapore-editor/core', 'shellscript')
+const pieceTableExample = (await renderExample(heroSource, 'typescript'))
+  .replace(
+    '<figure class="not-content" data-example',
+    '<figure class="not-content" data-home-example data-example',
+  )
+  .replace(
+    'typescript example</span>',
+    'Live Singapore editor showing persistent snapshots and anchors.</span>',
+  )
+
 const start = NAV.find((section) => section.label === 'Start here')!
-const tagline = 'A code editor for the browser that keeps every version.'
+const initialBench = findBenchmarkSlice(100)
+const initialKit = KIT_SNIPPETS[0]!
+const installCommandHtml = await renderHighlightedCode(
+  'bun install --frozen-lockfile && bun run release:tarballs',
+  'shellscript',
+)
+const highlightedKits = await Promise.all(
+  KIT_SNIPPETS.map(async (snippet) => ({
+    ...snippet,
+    html: await renderHighlightedCode(snippet.code, snippet.language),
+  })),
+)
+
+function barScale(row: EditorMetricRow, value: number): string {
+  const max = Math.max(row.singapore, row.monaco, row.codemirror, 0.1)
+  return Math.max(0.03, value / max).toFixed(4)
+}
+
+const description =
+  'One browser editor replacing Monaco, Obsidian-style Markdown, rich composers, and collaborative editing. Persistent AVL piece table, CSS Custom Highlights, and Tree-sitter.'
 ---
 
-<Manual title="Singapore" description={tagline} bodyClass="home">
-  <main id="doc" class="home-column" tabindex="-1">
-    <h1>{tagline}</h1>
-    <p>
-      Singapore is a modular code editor component. Each edit makes a new version of a persistent
-      piece table, and anchors follow text through edits. Parsing, highlighting and language
-      servers run in workers.
-    </p>
-    <Fragment set:html={sample} />
-    <h2>Install</h2>
-    <Fragment set:html={install} />
-    <p>
-      Then follow the <a href={start.pages[1]!.href}>quick start</a>. The docs explain how to configure and use the editor.
-    </p>
-    <h2>Start here</h2>
-    <ul class="index">
-      {
-        start.pages.map((page) => (
+<Manual
+  title="Singapore | Browser editor for code, Markdown, composers, and collaboration"
+  description={description}
+  bodyClass="home"
+>
+  <main id="doc" class="landing" tabindex="-1">
+    <section class="landing-section landing-hero">
+      <div class="landing-wrap">
+        <div class="hero-head">
+          <div>
+            <h1>One browser editor for four stacks</h1>
+          </div>
+          <div class="hero-side">
+            <p class="hero-lead">
+              Replace Monaco or CodeMirror, Obsidian-style Markdown, rich composers, and Yjs
+              plumbing with one TypeScript package family.{' '}
+              <strong>50.8 ms</strong> first-frame opportunity and{' '}
+              <strong>240.5 ms</strong> highlighted open on a 100 MiB TypeScript file.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn--primary" href={`${base}demo/`}>Try live demo</a>
+              <a class="btn btn--secondary" href={`${base}docs/start-here/introduction/`}
+                >Read the docs</a
+              >
+            </div>
+          </div>
+        </div>
+
+        <div class="stack-strip" aria-label="Included editor workloads">
+          <div class="stack-item">
+            <span class="stack-item-name">Code editor</span>
+            <span class="stack-item-detail"
+              >59 Tree-sitter grammars, VS Code JSON themes, LSP, diff, minimap</span
+            >
+          </div>
+          <div class="stack-item">
+            <span class="stack-item-name">Markdown authoring</span>
+            <span class="stack-item-detail">source, reveal, and visual modes over tree-sitter-md</span>
+          </div>
+          <div class="stack-item">
+            <span class="stack-item-name">Rich composer</span>
+            <span class="stack-item-detail"
+              >Auto-grow, atomic inline chips, IME and touch Enter policies</span
+            >
+          </div>
+          <div class="stack-item">
+            <span class="stack-item-name">Collaboration</span>
+            <span class="stack-item-detail"
+              >WebRTC, WebSocket signaling, presence, merge review</span
+            >
+          </div>
+        </div>
+
+        <div class="wb-frame" data-workbench data-workbench-mode="code">
+          <div class="wb-bar">
+            <div class="wb-tabs" role="tablist" aria-label="Interactive editor modes">
+              <button
+                type="button"
+                id="wb-tab-code"
+                class="wb-tab"
+                role="tab"
+                aria-selected="true"
+                aria-controls="wb-panel"
+                data-wb-mode="code">Code</button
+              >
+              <button
+                type="button"
+                id="wb-tab-markdown"
+                class="wb-tab"
+                role="tab"
+                aria-selected="false"
+                aria-controls="wb-panel"
+                tabindex="-1"
+                data-wb-mode="markdown">Markdown</button
+              >
+              <button
+                type="button"
+                id="wb-tab-composer"
+                class="wb-tab"
+                role="tab"
+                aria-selected="false"
+                aria-controls="wb-panel"
+                tabindex="-1"
+                data-wb-mode="composer">Composer</button
+              >
+              <button
+                type="button"
+                id="wb-tab-diff"
+                class="wb-tab"
+                role="tab"
+                aria-selected="false"
+                aria-controls="wb-panel"
+                tabindex="-1"
+                data-wb-mode="diff">Live diff</button
+              >
+            </div>
+
+            <div class="wb-controls" data-wb-controls="code">
+              <label class="wb-control-label" for="wb-theme-select">Theme</label>
+              <select
+                id="wb-theme-select"
+                class="wb-select"
+                data-theme-select
+                aria-label="VS Code syntax theme"
+              >
+                {WORKBENCH_THEMES.map((theme) => <option value={theme.id}>{theme.label}</option>)}
+              </select>
+              <button type="button" class="wb-pill" data-wb-find>Find</button>
+            </div>
+
+            <div class="wb-controls" data-wb-controls="markdown" hidden>
+              <button type="button" class="wb-pill" data-md-mode="reveal" aria-pressed="true"
+                >Reveal</button
+              >
+              <button type="button" class="wb-pill" data-md-mode="visual" aria-pressed="false"
+                >Visual</button
+              >
+              <button type="button" class="wb-pill" data-md-mode="source" aria-pressed="false"
+                >Source</button
+              >
+            </div>
+
+            <div class="wb-controls" data-wb-controls="composer" hidden>
+              <span class="wb-control-label">Atomic chips</span>
+              <button type="button" class="wb-pill wb-pill--send" data-composer-send>Send</button>
+            </div>
+
+            <div class="wb-controls" data-wb-controls="diff" hidden>
+              <button type="button" class="wb-pill" data-diff-mode="unified" aria-pressed="false"
+                >Unified</button
+              >
+              <button type="button" class="wb-pill" data-diff-mode="split" aria-pressed="true"
+                >Split</button
+              >
+            </div>
+          </div>
+
+          <div
+            id="wb-panel"
+            class="wb-stage"
+            role="tabpanel"
+            aria-labelledby="wb-tab-code"
+            data-workbench-stage
+          >
+            <div class="wb-pane wb-pane--code" data-wb-pane="code">
+              <Fragment set:html={workbenchStaticPaint} />
+              <div class="wb-editor-host" data-wb-host="code"></div>
+            </div>
+            <div class="wb-pane wb-pane--markdown" data-wb-pane="markdown" hidden>
+              <div class="wb-editor-host" data-wb-host="markdown"></div>
+            </div>
+            <div class="wb-pane wb-pane--composer" data-wb-pane="composer" hidden>
+              <div class="wb-editor-host" data-wb-host="composer"></div>
+            </div>
+            <div class="wb-pane wb-pane--diff" data-wb-pane="diff" hidden>
+              <div class="wb-editor-host" data-wb-host="diff"></div>
+            </div>
+          </div>
+
+          <div class="wb-composer-log" data-composer-log hidden>
+            <div class="wb-log-head">
+              <span class="wb-log-title">Insert mention chip</span>
+              <div class="wb-chip-bar">
+                {
+                  COMPOSER_QUICK_CHIPS.map((chip) => (
+                    <button type="button" class="wb-pill" data-insert-chip={chip}>
+                      + {chip}
+                    </button>
+                  ))
+                }
+              </div>
+            </div>
+            <div class="wb-log-entries" data-composer-entries aria-live="polite">
+              <span class="wb-log-empty"
+                >Desktop Enter submits, Shift+Enter adds a newline, and touch keyboards insert a
+                newline so you can tap Send.</span
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section landing-section--tinted" id="benchmarks" data-benchmarks>
+      <div class="landing-wrap">
+        <div class="section-head">
+          <h2>Measured against Monaco and CodeMirror 6</h2>
+          <div class="bench-switcher" role="group" aria-label="Benchmark file size">
+            {
+              BENCHMARK_SLICES.map((slice) => (
+                <button
+                  type="button"
+                  class="bench-size-btn"
+                  data-bench-size={slice.mib}
+                  aria-pressed={slice.mib === 100 ? 'true' : 'false'}
+                >
+                  {slice.label}
+                </button>
+              ))
+            }
+          </div>
+        </div>
+
+        <div class="bench-grid">
+          <div class="bench-card" data-bench-group="first-frame">
+            <div class="bench-card-head">
+              <h3>First-frame opportunity</h3>
+              <span class="bench-card-note">noisy baseline · median of 3</span>
+            </div>
+            <div class="bench-bars">
+              <div class="bench-row">
+                <span class="bench-editor-name bench-editor-name--sg">Singapore</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--singapore"
+                    data-bench-bar="singapore"
+                    style={`transform: scaleX(${barScale(initialBench.firstFrameMs, initialBench.firstFrameMs.singapore)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value bench-value--sg" data-bench-val="singapore"
+                  >{initialBench.firstFrameMs.singapore.toFixed(1)} ms</span
+                >
+              </div>
+              <div class="bench-row">
+                <span class="bench-editor-name">CodeMirror 6</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--codemirror"
+                    data-bench-bar="codemirror"
+                    style={`transform: scaleX(${barScale(initialBench.firstFrameMs, initialBench.firstFrameMs.codemirror)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value" data-bench-val="codemirror"
+                  >{initialBench.firstFrameMs.codemirror.toFixed(1)} ms</span
+                >
+              </div>
+              <div class="bench-row">
+                <span class="bench-editor-name">Monaco</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--monaco"
+                    data-bench-bar="monaco"
+                    style={`transform: scaleX(${barScale(initialBench.firstFrameMs, initialBench.firstFrameMs.monaco)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value" data-bench-val="monaco"
+                  >{initialBench.firstFrameMs.monaco.toFixed(1)} ms</span
+                >
+              </div>
+            </div>
+          </div>
+
+          <div class="bench-card" data-bench-group="highlighted-open">
+            <div class="bench-card-head">
+              <h3>Highlighted open</h3>
+              <span class="bench-card-note">viewport-first rerun · median</span>
+            </div>
+            <div class="bench-bars">
+              <div class="bench-row">
+                <span class="bench-editor-name bench-editor-name--sg">Singapore</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--singapore"
+                    data-bench-bar="singapore"
+                    style={`transform: scaleX(${barScale(initialBench.highlightedOpenQuietMs, initialBench.highlightedOpenQuietMs.singapore)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value bench-value--sg" data-bench-val="singapore"
+                  >{initialBench.highlightedOpenQuietMs.singapore.toFixed(1)} ms</span
+                >
+              </div>
+              <div class="bench-row">
+                <span class="bench-editor-name">CodeMirror 6</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--codemirror"
+                    data-bench-bar="codemirror"
+                    style={`transform: scaleX(${barScale(initialBench.highlightedOpenQuietMs, initialBench.highlightedOpenQuietMs.codemirror)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value" data-bench-val="codemirror"
+                  >{initialBench.highlightedOpenQuietMs.codemirror.toFixed(1)} ms</span
+                >
+              </div>
+              <div class="bench-row">
+                <span class="bench-editor-name">Monaco</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--monaco"
+                    data-bench-bar="monaco"
+                    style={`transform: scaleX(${barScale(initialBench.highlightedOpenQuietMs, initialBench.highlightedOpenQuietMs.monaco)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value" data-bench-val="monaco"
+                  >{initialBench.highlightedOpenQuietMs.monaco.toFixed(1)} ms</span
+                >
+              </div>
+            </div>
+          </div>
+
+          <div class="bench-card" data-bench-group="scroll-work">
+            <div class="bench-card-head">
+              <h3>Scroll main-thread work</h3>
+              <span class="bench-card-note">noisy baseline · p50 per frame</span>
+            </div>
+            <div class="bench-bars">
+              <div class="bench-row">
+                <span class="bench-editor-name bench-editor-name--sg">Singapore</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--singapore"
+                    data-bench-bar="singapore"
+                    style={`transform: scaleX(${barScale(initialBench.scrollWorkP50Ms, initialBench.scrollWorkP50Ms.singapore)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value bench-value--sg" data-bench-val="singapore"
+                  >{initialBench.scrollWorkP50Ms.singapore.toFixed(1)} ms</span
+                >
+              </div>
+              <div class="bench-row">
+                <span class="bench-editor-name">CodeMirror 6</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--codemirror"
+                    data-bench-bar="codemirror"
+                    style={`transform: scaleX(${barScale(initialBench.scrollWorkP50Ms, initialBench.scrollWorkP50Ms.codemirror)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value" data-bench-val="codemirror"
+                  >{initialBench.scrollWorkP50Ms.codemirror.toFixed(1)} ms</span
+                >
+              </div>
+              <div class="bench-row">
+                <span class="bench-editor-name">Monaco</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--monaco"
+                    data-bench-bar="monaco"
+                    style={`transform: scaleX(${barScale(initialBench.scrollWorkP50Ms, initialBench.scrollWorkP50Ms.monaco)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value" data-bench-val="monaco"
+                  >{initialBench.scrollWorkP50Ms.monaco.toFixed(1)} ms</span
+                >
+              </div>
+            </div>
+          </div>
+
+          <div class="bench-card" data-bench-group="typing-p50">
+            <div class="bench-card-head">
+              <h3>End-of-file typing</h3>
+              <span class="bench-card-note">noisy baseline · p50 across 60 keys</span>
+            </div>
+            <div class="bench-bars">
+              <div class="bench-row">
+                <span class="bench-editor-name bench-editor-name--sg">Singapore</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--singapore"
+                    data-bench-bar="singapore"
+                    style={`transform: scaleX(${barScale(initialBench.endTypingP50Ms, initialBench.endTypingP50Ms.singapore)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value bench-value--sg" data-bench-val="singapore"
+                  >{initialBench.endTypingP50Ms.singapore.toFixed(1)} ms</span
+                >
+              </div>
+              <div class="bench-row">
+                <span class="bench-editor-name">CodeMirror 6</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--codemirror"
+                    data-bench-bar="codemirror"
+                    style={`transform: scaleX(${barScale(initialBench.endTypingP50Ms, initialBench.endTypingP50Ms.codemirror)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value" data-bench-val="codemirror"
+                  >{initialBench.endTypingP50Ms.codemirror.toFixed(1)} ms</span
+                >
+              </div>
+              <div class="bench-row">
+                <span class="bench-editor-name">Monaco</span>
+                <div class="bench-track">
+                  <div
+                    class="bench-fill bench-fill--monaco"
+                    data-bench-bar="monaco"
+                    style={`transform: scaleX(${barScale(initialBench.endTypingP50Ms, initialBench.endTypingP50Ms.monaco)})`}
+                  >
+                  </div>
+                </div>
+                <span class="bench-value" data-bench-val="monaco"
+                  >{initialBench.endTypingP50Ms.monaco.toFixed(1)} ms</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bench-table-wrap">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th>Singapore</th>
+                <th>Monaco 0.57</th>
+                <th>CodeMirror 6</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>100 MiB first-frame opportunity, baseline</td>
+                <td class="is-sg">50.8 ms</td>
+                <td>489.2 ms</td>
+                <td>125.8 ms</td>
+              </tr>
+              <tr>
+                <td>100 MiB highlighted open, viewport-first</td>
+                <td class="is-sg">240.5 ms</td>
+                <td>555.7 ms</td>
+                <td>155.1 ms</td>
+              </tr>
+              <tr>
+                <td>200 MiB highlighted open, viewport-first, 3/3</td>
+                <td class="is-sg">{HIGHLIGHTED_OPEN_200_MIB_QUIET_MS.singapore.toFixed(1)} ms</td>
+                <td>1,018.0 ms</td>
+                <td>{HIGHLIGHTED_OPEN_200_MIB_QUIET_MS.codemirror.toFixed(1)} ms</td>
+              </tr>
+              <tr>
+                <td>100 MiB scroll work p50 / p95, baseline</td>
+                <td class="is-sg">1.2 / 2.1 ms</td>
+                <td>16.5 / 17.1 ms</td>
+                <td>5.1 / 14.7 ms</td>
+              </tr>
+              <tr>
+                <td>100 MiB end typing p50 / p95, baseline</td>
+                <td class="is-sg">31.7 / 32.3 ms</td>
+                <td>47.0 / 48.6 ms</td>
+                <td>31.8 / 32.6 ms</td>
+              </tr>
+              <tr>
+                <td>10 / 100 MiB V8 JS heap, baseline</td>
+                <td class="is-sg">25.2 / 206.1 MiB</td>
+                <td>29.5 / 157.0 MiB</td>
+                <td>17.4 / 142.0 MiB</td>
+              </tr>
+              <tr>
+                <td>Core deployment gzip / brotli</td>
+                <td class="is-sg">
+                  {BUNDLE_SIZES_KIB.coreGzip.singapore} / {BUNDLE_SIZES_KIB.coreBrotli.singapore} KiB
+                </td>
+                <td>
+                  {BUNDLE_SIZES_KIB.coreGzip.monaco} / {BUNDLE_SIZES_KIB.coreBrotli.monaco} KiB
+                </td>
+                <td>
+                  {BUNDLE_SIZES_KIB.coreGzip.codemirror} / {BUNDLE_SIZES_KIB.coreBrotli.codemirror} KiB
+                </td>
+              </tr>
+              <tr>
+                <td>TypeScript JS-only gzip</td>
+                <td class="is-sg">{BUNDLE_SIZES_KIB.typescriptJsGzip.singapore} KiB</td>
+                <td>{BUNDLE_SIZES_KIB.typescriptJsGzip.monaco} KiB</td>
+                <td>{BUNDLE_SIZES_KIB.typescriptJsGzip.codemirror} KiB</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="bench-caveat">
+          <p>
+            <strong>Trade-offs across both 2026-10-08 runs.</strong> Both headless Chromium
+            experiments used a repeated TypeScript fixture across three repetitions per size, with
+            open clocks starting after module loading and fixture generation. In the earlier noisy
+            baseline, Singapore waited for a full-document parse before highlighting, taking
+            16,136.8 ms at 100 MiB and timing out at 200 MiB. In the quiet-scheduled rerun after
+            viewport-first syntax landed, Singapore passed 3/3 at 200 MiB in 336.1 ms and beat Monaco
+            from 10 to 200 MiB while trailing CodeMirror 6 on highlighted open. In the separate 10
+            MiB whole-document reference, Singapore took 5,072.6 ms versus 577.0 ms for Monaco and
+            1,105.1 ms for CodeMirror 6.
+          </p>
+          <p>
+            V8 JS heap beat Monaco at 1 and 10 MiB, then trailed both at 50 and 100 MiB. Complete
+            TypeScript deployment totaled 3,074.1 KiB gzip because the build emitted 25 lazy grammar
+            WASM files alongside 319.9 KiB of gzip JavaScript. Read the{' '}
+            <a href={benchBaselineUrl}>noisy baseline report</a>, the{' '}
+            <a href={benchQuietUrl}>viewport-first rerun</a>, and the{' '}
+            <a href={`${base}docs/concepts/performance/`}>performance guide</a>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section" id="capabilities">
+      <div class="landing-wrap">
+        <div class="section-head">
+          <h2>Four workloads on one document model</h2>
+        </div>
+
+        <div class="cap-grid">
+          <article class="cap-card">
+            <div class="cap-top">
+              <h3>Code editor</h3>
+              <span class="cap-pkg">@singapore-editor/singapore/code</span>
+            </div>
+            <p>
+              Browser-native text layout painted with the CSS Custom Highlight API instead of
+              per-token DOM spans.
+            </p>
+            <ul class="cap-points">
+              <li>
+                59 Tree-sitter grammars via tree-sitter-x and VS Code JSON themes via
+                @shaulavo/tree-sitter-scope-compat with app-supplied resolveTheme and no Shiki or
+                Oniguruma runtime
+              </li>
+              <li>
+                LSP client plus an in-browser TypeScript worker language server; optional
+                @singapore-editor/shiki package keeps a 65-theme preset list when needed
+              </li>
+              <li>
+                Unified and split live diff, minimap, scope lines, split panes, persisted undo, and
+                spellcheck
+              </li>
+            </ul>
+          </article>
+
+          <article class="cap-card">
+            <div class="cap-top">
+              <h3>Obsidian-style Markdown</h3>
+              <span class="cap-pkg">@singapore-editor/singapore/markdown</span>
+            </div>
+            <p>
+              Live preview authoring powered by tree-sitter-md, editing the same underlying Markdown
+              text in all three modes.
+            </p>
+            <ul class="cap-points">
+              <li>
+                Reveal mode formats prose and shows raw syntax markers around the active selection
+              </li>
+              <li>
+                Visual mode keeps formatting applied as the caret moves; Source mode shows raw text
+              </li>
+              <li>Built-in Markdown authoring keymap and link navigation hooks</li>
+            </ul>
+          </article>
+
+          <article class="cap-card">
+            <div class="cap-top">
+              <h3>Rich composer</h3>
+              <span class="cap-pkg">@singapore-editor/singapore/composer</span>
+            </div>
+            <p>
+              Auto-growing prose input built to replace separate rich-text stacks in chat and
+              command boxes.
+            </p>
+            <ul class="cap-points">
+              <li>Content-height auto-grow with maxHeight ceiling and accessible placeholder</li>
+              <li>
+                Atomic inline replacement chips for mentions and file paths with single-key delete
+              </li>
+              <li>
+                IME composition safety and separate desktop versus touch Enter submit policies
+              </li>
+            </ul>
+          </article>
+
+          <article class="cap-card">
+            <div class="cap-top">
+              <h3>Collaborative editing</h3>
+              <span class="cap-pkg">@singapore-editor/collaboration</span>
+            </div>
+            <p>
+              Host-ordered collaboration sessions built directly on Singapore's immutable document
+              versions, up to eight peers per room.
+            </p>
+            <ul class="cap-points">
+              <li>Encrypted BroadcastChannel across tabs with zero server setup</li>
+              <li>WebRTC data channels with an included Bun WebSocket signaling broker</li>
+              <li>Remote cursor presence and demand-only structural merge-review detection</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section landing-section--tinted" id="architecture">
+      <div class="landing-wrap">
+        <div class="arch-grid">
+          <div>
+            <h2>Every edit keeps the prior version</h2>
+            <ul class="arch-facts">
+              <li>
+                <strong>One-descent AVL edits</strong>
+                Replacing the earlier split/merge treap cut random edit time by 22% to 34% and typing
+                by 17%, holding tree height to 12 to 15 levels.
+              </li>
+              <li>
+                <strong>Stable anchors without manual rebasing</strong>
+                Anchors point into append-only buffers. Tombstone compaction shrinks 20,000 paragraph
+                replacements from 20,002 pieces to 4 pieces, around 22 bytes per insertion.
+              </li>
+              <li>
+                <strong>Headless portable core</strong>
+                <code>@singapore-editor/core</code> ships zero DOM types and runs cleanly in Node, Bun,
+                Web Workers, and terminal UIs.
+              </li>
+            </ul>
+          </div>
+
+          <div class="landing-example-shell">
+            <Fragment set:html={pieceTableExample} />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section" id="install">
+      <div class="landing-wrap">
+        <div class="section-head">
+          <h2>Composable kits and package status</h2>
+        </div>
+
+        <div class="install-grid">
+          <div>
+            <p class="install-note">
+              <strong>Staged umbrella and browser packages.</strong>{' '}
+              <code>@singapore-editor/singapore</code> and <code>@singapore-editor/dom</code> are not
+              on npm yet. Build staged tarballs from a checkout:
+            </p>
+            <pre
+              class="install-cmd"
+              tabindex="0"
+              aria-label="Build staged tarballs command"><code set:html={installCommandHtml} /></pre>
+            <p class="install-note">
+              <strong>Published portable packages.</strong> Core storage and protocol packages including{' '}
+              <code>@singapore-editor/core</code>, <code>@singapore-editor/textbuffer</code>, and{' '}
+              <code>@singapore-editor/collaboration</code> are published on npm today.
+            </p>
+            <p class="install-note">
+              Follow the <a href={`${base}docs/start-here/quick-start/`}>quick start</a> or inspect the{' '}
+              <a href={`${base}docs/reference/packages/`}>package map</a>.
+            </p>
+          </div>
+
+          <div class="kit-box" data-kit-snippets>
+            <div class="kit-head">
+              <div class="kit-tabs" role="tablist" aria-label="Singapore kit examples">
+                {
+                  KIT_SNIPPETS.map((snippet, index) => (
+                    <button
+                      type="button"
+                      id={`kit-tab-${snippet.id}`}
+                      class="kit-tab"
+                      role="tab"
+                      aria-controls="kit-panel"
+                      tabindex={index === 0 ? 0 : -1}
+                      data-kit-tab={snippet.id}
+                      aria-selected={index === 0 ? 'true' : 'false'}
+                    >
+                      {snippet.label}
+                    </button>
+                  ))
+                }
+              </div>
+              <button type="button" class="kit-copy" data-kit-copy>Copy</button>
+            </div>
+            <div
+              id="kit-panel"
+              role="tabpanel"
+              aria-labelledby={`kit-tab-${initialKit.id}`}
+              data-kit-panel
+            >
+              <div class="kit-subpath">
+                <span data-kit-subpath>{initialKit.subpath}</span>
+                <span>Auto-imported CSS</span>
+              </div>
+              {
+                highlightedKits.map((snippet, index) => (
+                  <pre
+                    class="kit-pre"
+                    tabindex="0"
+                    aria-label={`${snippet.label} kit code snippet`}
+                    data-kit-pre={snippet.id}
+                    hidden={index !== 0}
+                  ><code data-kit-code={snippet.id} set:html={snippet.html} /></pre>
+                ))
+              }
+            </div>
+          </div>
+        </div>
+
+        <ul class="docs-links" aria-label="Documentation guides">
+          {
+            start.pages.map((page) => (
+              <li>
+                <a href={page.href}>
+                  {page.label}
+                  <span>Guide</span>
+                </a>
+              </li>
+            ))
+          }
           <li>
-            <a href={page.href}>{page.label}</a>
+            <a href={`${base}docs/reference/packages/`}>
+              All packages
+              <span>Reference</span>
+            </a>
           </li>
-        ))
-      }
-    </ul>
-    <h2>Limits</h2>
-    <p>
-      The public API is still changing. Rows have fixed height, syntax colours cannot use bold or
-      italic, and mobile is not a supported target. Touch selection exists in the source as an experiment, outside the npm packages. There is no published
-      editor-level benchmark against Monaco or CodeMirror yet.
-    </p>
-    <footer>
-      MIT licensed. Part of <a href="https://github.com/ShaulLavo/singapore">Singapore</a>, where issues
-      and contributions go.
+        </ul>
+      </div>
+    </section>
+
+    <section class="landing-section landing-section--tinted" id="limits">
+      <div class="landing-wrap">
+        <div class="section-head">
+          <h2>Known limits</h2>
+        </div>
+
+        <ul class="limits-grid">
+          <li>
+            <strong>CSS Custom Highlight styling.</strong> <code>::highlight()</code> paints syntax color
+            and underline without DOM spans, so syntax tokens cannot use bold or italic.
+          </li>
+          <li>
+            <strong>Browser engine requirement.</strong> Tree-sitter and native Markdown parsing require
+            Chromium 144+, Firefox 145+, or Safari 26.2+ for resizable WebAssembly memory buffers.
+          </li>
+          <li>
+            <strong>Row geometry ceilings.</strong> Rows use fixed height by default. Proportional lines
+            past 5,000 UTF-16 code units fall back to bounded shaped runs, and BiDi rows past 32,000 units
+            are refused.
+          </li>
+          <li>
+            <strong>API and mobile maturity.</strong> Public APIs are still changing. Touch selection
+            and action menus exist in <code>@singapore-editor/dom</code>, while broader mobile editing
+            and screen-reader audits remain open.
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <footer class="landing-footer">
+      <div class="landing-wrap landing-footer-inner">
+        <span>MIT licensed. Built in the open in the Singapore repository.</span>
+        <nav class="landing-footer-links" aria-label="Footer links">
+          <a href={`${base}docs/start-here/introduction/`}>Docs</a>
+          <a href={`${base}demo/`}>Live demo</a>
+          <a href={benchBaselineUrl}>Benchmarks</a>
+          <a href={`${base}docs/concepts/limitations/`}>Known limits</a>
+          <a href={github}>GitHub</a>
+        </nav>
+      </div>
     </footer>
   </main>
   <script>
     import '../manual/live-examples'
     import { setUpSearch } from '../manual/search'
+    import { initLanding } from '../landing/workbench'
     setUpSearch()
+    initLanding()
   </script>
 </Manual>

@@ -3,7 +3,12 @@ import { join, relative } from 'node:path'
 import { fromHtml } from 'hast-util-from-html'
 import { visit } from 'unist-util-visit'
 
-export async function checkInternalLinks(root: string, base = '/') {
+export async function checkInternalLinks(
+  root: string,
+  base = '/',
+  allowedRoutes: readonly string[] = [],
+) {
+  const allowed = new Set(allowedRoutes.map((route) => route.replace(/^\/+|\/+$/g, '')))
   const files = new Map<string, { ids: Set<string>; links: string[] }>()
   async function collect(directory: string): Promise<void> {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -36,9 +41,14 @@ export async function checkInternalLinks(root: string, base = '/') {
         continue
       }
       const targetPath = pathname.slice(prefix.length).replace(/^\//, '')
+      const normalized = targetPath.replace(/\/$/, '')
+      if (allowed.has(normalized)) {
+        checked++
+        continue
+      }
       const target =
         files.get(targetPath) ??
-        files.get(`${targetPath.replace(/\/$/, '')}/index.html`) ??
+        files.get(`${normalized}/index.html`) ??
         (targetPath === '' ? files.get('index.html') : undefined)
       if (!target) {
         problems.push(`${path}: missing page ${href}`)
