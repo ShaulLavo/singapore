@@ -116,6 +116,57 @@ test('completes native smooth scrolling away from a capped endpoint', async () =
     .toBeCloseTo((target / bottom) * logicalBottom, 1)
 })
 
+test('reaches the last line under inherited 250% zoom', async () => {
+  const { editor, host, scroller } = mountWideDocument(200, false, 2.5)
+  editor.setText(`${'line\n'.repeat(999_999)}final`)
+  editor.setScrollPosition({ top: Number.MAX_VALUE })
+  await frames()
+
+  expect(scroller.scrollTop).toBeGreaterThan(0)
+  expect(editor.getScrollPosition().top).toBe(20_000_000 - scroller.clientHeight)
+  expect(host.querySelector('[data-editor-virtual-row="999999"]')?.textContent).toBe('final')
+})
+
+test.each([1, 2.5])('reaches the last line after changing inherited zoom to %s', async (zoom) => {
+  const { editor, host, scroller } = mountWideDocument(200, false, 0.8)
+  host.style.width = '240px'
+  host.style.height = '151.5px'
+  editor.setText(`${'line\n'.repeat(999_999)}final`)
+  await frames()
+
+  host.style.zoom = String(zoom)
+  await frames()
+  editor.setScrollPosition({ top: Number.MAX_VALUE })
+  await frames()
+
+  expect(scroller.scrollTop).toBeGreaterThan(0)
+  expect(editor.getScrollPosition().top).toBeGreaterThanOrEqual(19_999_846)
+  expect(host.querySelector('[data-editor-virtual-row="999999"]')?.textContent).toBe('final')
+})
+
+test.each([200, 1_000_000])(
+  'preserves the browser endpoint of a zoomed %s-line editor',
+  async (lines) => {
+    const { editor, host, scroller } = mountWideDocument(200, false, 1.25)
+    host.style.height = '151.5px'
+    editor.setText(`${'line\n'.repeat(lines - 1)}final`)
+    await frames()
+
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' })
+    const endpoint = scroller.scrollTop
+    expect(endpoint).toBeGreaterThan(0)
+    await frames()
+    expect(scroller.scrollTop).toBe(endpoint)
+
+    editor.setScrollPosition({ top: 0 })
+    await frames()
+    scroller.scrollTo({ top: endpoint, behavior: 'smooth' })
+    await expect.poll(() => scroller.scrollTop, { timeout: 3_000 }).toBe(endpoint)
+    await frames()
+    expect(scroller.scrollTop).toBe(endpoint)
+  },
+)
+
 test.each([
   { axis: 'left', initialLeft: 200, position: { left: Number.MAX_VALUE } },
   { axis: 'top', initialLeft: Number.MAX_VALUE, position: { top: 300 } },
