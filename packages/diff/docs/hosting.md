@@ -49,6 +49,10 @@ Use `diffRowAtEvent(event)` to resolve a pointer over a row or its gutter.
 Collapsed rows and live deletions can lack buffer offsets. To navigate to a
 collapsed line, expand its region before looking up the pane offset.
 
+If a region listener rejects a snapshot change, the current file and its
+expansion stay in place. An identical request queued by that listener gets one
+retry in the same update. The host can retry again after the listener recovers.
+
 ## Add live diff to an editor
 
 ```ts
