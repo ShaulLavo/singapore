@@ -45,9 +45,17 @@ export function createDiffRegionStore(): DiffRegionStore {
     setFile(file) {
       if (sameDiff(currentFile, file)) return
 
+      const previousFile = currentFile
+      const previousExpanded = expanded
       currentFile = file
       expanded = new Set()
-      notify()
+      try {
+        notify()
+      } catch (error) {
+        currentFile = previousFile
+        expanded = previousExpanded
+        throw error
+      }
     },
     onDidChange(listener) {
       listeners.add(listener)

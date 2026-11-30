@@ -65,6 +65,12 @@ type SnapshotModel = {
   readonly controller: DiffProjectionController
 }
 
+type SnapshotPreparationFailure = {
+  readonly source: DiffSource
+  readonly regions: DiffRegionStore
+  attempts: number
+}
+
 class DiffRuntime {
   private readonly defaultRegions = createDiffRegionStore()
   private scope: EditorViewScope | null = null
@@ -90,6 +96,7 @@ class DiffRuntime {
   private announcedSplit: MountedDiffSplit | null = null
   private readonly paneClosures: (() => void)[] = []
   private updateFailure: { readonly error: unknown } | undefined
+  private readonly rejectedSnapshots: SnapshotPreparationFailure[] = []
   projection: DiffProjection | null = null
 
   constructor(private options: DiffOptions) {}
@@ -247,9 +254,30 @@ class DiffRuntime {
     const existing = sourceChanged ? null : this.file
     const file = existing ?? (source.kind === 'snapshot' ? snapshotFile(source) : patchFile(source))
     const offsets = diffSourceOffsets(file, source.kind === 'patch' ? source : undefined)
-    const controller = createDiffProjectionController(file, regions)
+    const controller = this.trackSnapshot(file, source, regions)
     controller.onDidChange(() => this.render())
     return { file, offsets, controller }
+  }
+
+  private trackSnapshot(
+    file: DiffFile,
+    source: DiffSource,
+    regions: DiffRegionStore,
+  ): DiffProjectionController {
+    try {
+      return createDiffProjectionController(file, regions)
+    } catch (error) {
+      const failure = this.rejectedSnapshot(source, regions)
+      if (failure) failure.attempts += 1
+      else this.rejectedSnapshots.push({ source, regions, attempts: 1 })
+      throw error
+    }
+  }
+
+  private rejectedSnapshot(source: DiffSource, regions: DiffRegionStore) {
+    return this.rejectedSnapshots.find(
+      (failure) => failure.regions === regions && sameSource(failure.source, source),
+    )
   }
 
   private adoptSnapshot({ file, offsets, controller }: SnapshotModel): void {
@@ -280,6 +308,7 @@ class DiffRuntime {
         this.attemptUpdate(() => this.applyNextUpdate())
     } finally {
       this.updating = false
+      this.rejectedSnapshots.length = 0
     }
     const failure = this.updateFailure
     this.updateFailure = undefined
@@ -288,9 +317,7 @@ class DiffRuntime {
     scope?.view.log({
       action: 'editor.diff.update_failed',
       level: 'error',
-      error: {
-        message: failure.error instanceof Error ? failure.error.message : String(failure.error),
-      },
+      error: { message: diffUpdateErrorMessage(failure.error) },
     })
   }
 
@@ -306,7 +333,11 @@ class DiffRuntime {
     const options = this.pendingOptions
     if (options) {
       this.pendingOptions = null
-      this.applyOptions(options)
+      const rejection = this.rejectedSnapshot(
+        options.source,
+        options.regions ?? this.defaultRegions,
+      )
+      if (!rejection || rejection.attempts < 2) this.applyOptions(options)
       return
     }
     if (this.renderPending) {
@@ -381,6 +412,10 @@ class DiffRuntime {
 
     const changed = this.commitProjection()
     for (const close of this.paneClosures.splice(0)) this.attemptUpdate(close)
+    if (this.rowsReady && this.liveTextChanged()) {
+      this.renderPending = true
+      return
+    }
     if (changed && this.projection === changed)
       this.attemptUpdate(() => this.options.onProjectionChange?.(changed))
 
@@ -442,6 +477,14 @@ class DiffRuntime {
     }
     this.announcedSplit = null
     split.dispose()
+  }
+}
+
+function diffUpdateErrorMessage(error: unknown): string {
+  try {
+    return String(error)
+  } catch {
+    return 'Diff update threw an unprintable value'
   }
 }
 

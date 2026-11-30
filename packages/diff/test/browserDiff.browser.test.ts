@@ -292,7 +292,66 @@ test('publishes only committed rows when split teardown changes tokens', () => {
   expect(published).toEqual([['changed base', 'first']])
 })
 
-test.each([true, false])(
+test('publishes fresh rows after the close callback edits the live document', () => {
+  const source = { kind: 'live', original: 'base' } as const
+  const { editor, diff } = mount({ source }, 'first')
+  diff.configure({
+    source,
+    mode: 'split',
+    splitLayout: {
+      onPaneStateChange(state) {
+        if (!state) editor.edit({ from: 0, to: 5, text: 'second' })
+      },
+    },
+  })
+  const published: string[] = []
+  diff.configure({
+    source,
+    onProjectionChange: (projection) => published.push(projection.modified.text),
+  })
+  expect(published).toEqual(['second'])
+})
+
+test('keeps live diff mounted after a callback throws an unprintable value', () => {
+  const source = { kind: 'live', original: 'base' } as const
+  const { editor, diff } = mount({ source }, 'first')
+  diff.configure({
+    source,
+    onProjectionChange(projection) {
+      if (projection.modified.text === 'second') throw Object.create(null)
+    },
+  })
+  editor.edit({ from: 0, to: 5, text: 'second' })
+  expect(diff.getPaneProjection('modified')?.text).toBe('second')
+  editor.edit({ from: 0, to: 6, text: 'third' })
+  expect(diff.getPaneProjection('modified')?.text).toBe('third')
+})
+
+test('preserves expanded regions when a proposed snapshot is rejected', () => {
+  const regions = createDiffRegionStore()
+  const { diff } = mount({ source: snapshot, regions })
+  const key = diff.getPaneProjection('modified')?.rows.find((row) => row.expandable)?.expandKey
+  if (!key) throw new Error('Expected a collapsible region')
+  diff.toggleRegion(key)
+  expect(regions.isExpanded(key)).toBe(true)
+  const expanded = diff.getProjection()!
+  const failure = new Error('Host region listener failed')
+  const listener = regions.onDidChange(() => {
+    throw failure
+  })
+  try {
+    expect(() =>
+      diff.configure({ source: { ...snapshot, modified: 'replacement' }, regions }),
+    ).toThrow(failure)
+    expect(regions.isExpanded(key)).toBe(true)
+    expect(diff.getProjection()?.file).toBe(expanded.file)
+    expect(diff.getPaneProjection('modified')?.rows).toEqual(expanded.modified.rows)
+  } finally {
+    listener.dispose()
+  }
+})
+
+test.each(['none', 'once', 'repeated'] as const)(
   'retries snapshot setup after a region listener throws (queued=%s)',
   (queued) => {
     const regions = createDiffRegionStore()
@@ -301,14 +360,19 @@ test.each([true, false])(
     const options: DiffOptions = { source: { ...source, modified: 'second' }, regions }
     const failure = new Error('Host region listener failed')
     let accepted = false
+    let failed = false
     const listener = regions.onDidChange(() => {
-      if (queued) accepted = diff.configure(options)
+      if (failed && queued === 'once') return
+      failed = true
+      if (queued !== 'none') accepted = diff.configure(options)
       throw failure
     })
     try {
       expect(() => diff.configure(options)).toThrow(failure)
-      expect(accepted).toBe(queued)
-      expect(diff.getPaneProjection('modified')?.text).toBe(queued ? 'base\nsecond' : 'base\nfirst')
+      expect(accepted).toBe(queued !== 'none')
+      expect(diff.getPaneProjection('modified')?.text).toBe(
+        queued === 'once' ? 'base\nsecond' : 'base\nfirst',
+      )
     } finally {
       listener.dispose()
     }
