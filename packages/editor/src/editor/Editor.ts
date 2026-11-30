@@ -139,7 +139,7 @@ export class Editor {
   private readonly keymapContext: EditorOptions['keymapContext']
   private readonly pluginHost: EditorPluginHost
   private readonly featureReconciler: EditorFeatureReconciler
-  private readonly demandPlugins: EditorDemandPlugins
+  private readonly demandPlugins?: EditorDemandPlugins
   private readonly contributions: EditorContributions
   private readonly commandRouter: EditorCommandRouter
   private readonly anchors: EditorDocumentAnchors
@@ -576,7 +576,7 @@ export class Editor {
       moveSelectionToNextOccurrence: (context) =>
         this.inputSelection.applyMoveSelectionToNextOccurrenceCommand(context),
       toggleWordWrap: () => {
-        this.setWordWrap(!this.isWordWrapEnabled())
+        this.setWordWrap(!this.configuration.wordWrapPreference)
         return true
       },
       toggleTabFocusMode: () => {
@@ -684,6 +684,7 @@ export class Editor {
       this.dispose()
       throw error
     }
+    if (this.disposed) return
     this.demandPlugins = new EditorDemandPlugins(
       this.capabilities.languageFeatures,
       this.pluginHost,
@@ -1405,7 +1406,6 @@ export class Editor {
     this.folds.reset()
     this.projections.registry.clear()
     this.inputSelection.dispose()
-    this.viewContributions.dispose()
     this.contributions.dispose()
     this.keymap.dispose()
     this.announcer.dispose()
