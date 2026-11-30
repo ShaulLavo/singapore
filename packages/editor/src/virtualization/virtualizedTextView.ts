@@ -1424,8 +1424,12 @@ export class VirtualizedTextView {
     const limit = this.view.viewport.maxScrollHeight
     if (limit === undefined || limit === this.measuredMaxScrollHeight) return false
 
+    const recalibrating = this.measuredMaxScrollHeight !== undefined
     this.measuredMaxScrollHeight = limit
-    return this.view.virtualizer.updateOptions({ maxScrollHeight: limit })
+    const changed = this.view.virtualizer.updateOptions({ maxScrollHeight: limit })
+    // The hidden input uses native coordinates even when the mounted logical rows are unchanged.
+    if (recalibrating && changed && !this.view.disposed) positionInputAtCaret(this.view)
+    return changed
   }
 
   private renderSnapshot(snapshot: FixedRowVirtualizerSnapshot): void {
