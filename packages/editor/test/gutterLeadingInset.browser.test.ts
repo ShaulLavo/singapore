@@ -221,15 +221,15 @@ function mountSplitPane(
     side === 'new' ? 'display:flex;position:fixed;left:400px;top:0;width:390px;height:200px' : PANE
   document.body.append(host)
   const plugin = createDiffPlugin({ mode: 'document', side, regions, syntaxHighlight: false })
-  plugin.setFile(file)
   const editor = new Editor(host, {
     ...createDiffEditorOptions(),
     lineHeight,
     scrollPastEnd: false,
-    defaultText: joinRenderLines(plugin.getRows()),
     plugins: [plugin],
   })
   mounted.push({ editor, host })
+  plugin.setFile(file)
+  editor.setText(joinRenderLines(plugin.getRows()))
   const scroller = host.querySelector<HTMLElement>('.editor')!
   return { editor, host, scroller }
 }
