@@ -37,9 +37,14 @@ it.each([1_000, 900_000])('selects text while dragging below a %s-line viewport'
   }
 })
 
-it.each(['horizontal', 'vertical'] as const)(
-  'retains pending native scroll on the axis perpendicular to a %s drag',
-  async (axis) => {
+it.each([
+  { dragAxis: 'horizontal', nativeAxis: 'vertical' },
+  { dragAxis: 'vertical', nativeAxis: 'horizontal' },
+  { dragAxis: 'horizontal', nativeAxis: 'horizontal' },
+  { dragAxis: 'vertical', nativeAxis: 'vertical' },
+])(
+  'applies a $dragAxis drag with pending $nativeAxis native scroll',
+  async ({ dragAxis, nativeAxis }) => {
     const host = document.createElement('div')
     host.style.cssText = 'position:fixed;left:0;top:0;display:flex;width:400px;height:140px'
     document.body.append(host)
@@ -59,10 +64,10 @@ it.each(['horizontal', 'vertical'] as const)(
           detail: 1,
         }),
       )
-      const horizontal = axis === 'horizontal'
+      const horizontal = dragAxis === 'horizontal'
       scroller.scrollTo({
-        top: horizontal ? 400 : 200,
-        left: horizontal ? 200 : 400,
+        top: nativeAxis === 'vertical' ? 400 : 200,
+        left: nativeAxis === 'horizontal' ? 400 : 200,
         behavior: 'instant',
       })
       document.dispatchEvent(
@@ -72,8 +77,11 @@ it.each(['horizontal', 'vertical'] as const)(
           clientY: horizontal ? rect.top + rect.height / 2 : rect.bottom + 28,
         }),
       )
-      expect(horizontal ? scroller.scrollLeft : scroller.scrollTop).toBeGreaterThan(200)
-      expect(horizontal ? scroller.scrollTop : scroller.scrollLeft).toBe(400)
+      const sameAxis = dragAxis === nativeAxis
+      expect(horizontal ? scroller.scrollLeft : scroller.scrollTop).toBeGreaterThan(
+        sameAxis ? 400 : 200,
+      )
+      expect(horizontal ? scroller.scrollTop : scroller.scrollLeft).toBe(sameAxis ? 200 : 400)
     } finally {
       document.dispatchEvent(new MouseEvent('mouseup', { cancelable: true }))
       editor.dispose()

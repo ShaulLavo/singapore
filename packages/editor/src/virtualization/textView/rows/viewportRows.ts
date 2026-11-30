@@ -235,6 +235,25 @@ export function setViewportScrollPosition(
   return view.virtualizer.setLogicalScrollPosition({ top: position.top, left }, intent)
 }
 
+export function scrollViewportBy(
+  view: VirtualizedTextViewInternal,
+  delta: EditorScrollPosition,
+): boolean {
+  const { top, left } = view.virtualizer.scrollOriginForDelta(delta)
+  const position = {
+    top: top === undefined ? undefined : top + (delta.top ?? 0),
+    left: left === undefined ? undefined : left + (delta.left ?? 0),
+  }
+  if (setViewportScrollPosition(view, position)) return true
+
+  // A relative move can restore the cached position after the browser has already moved.
+  const next = view.virtualizer.getViewportSnapshot()
+  return (
+    (top !== undefined && next.scrollTop !== top) ||
+    (left !== undefined && next.scrollLeft !== left)
+  )
+}
+
 export function applyRowHeight(view: VirtualizedTextViewInternal, rowHeight: number): void {
   setStyleValue(view.scrollElement, '--editor-row-height', `${rowHeight}px`)
 }

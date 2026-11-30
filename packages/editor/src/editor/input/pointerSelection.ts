@@ -774,12 +774,7 @@ export class PointerSelection {
   #scrollMouseSelection(delta: MouseSelectionAutoScrollDelta): boolean {
     if (delta.x === 0 && delta.y === 0) return false
     const { view } = this.options
-    const { top, left } = view.getScrollPosition()
-    const position = {
-      top: delta.y === 0 ? undefined : top + delta.y,
-      left: delta.x === 0 ? undefined : left + delta.x,
-    }
-    if (!view.setScrollPosition(position)) return false
+    if (!view.scrollBy({ top: delta.y, left: delta.x })) return false
 
     this.#updateMouseSelectionFromDragPoint()
     return true

@@ -306,6 +306,16 @@ export class FixedRowVirtualizer {
     return this.#snapshotScrollTop()
   }
 
+  /** Read the live logical position on each axis that a relative move requests. */
+  public scrollOriginForDelta({ top, left }: EditorScrollPosition): EditorScrollPosition {
+    const height = this.#pendingResizeMetrics?.viewportHeight ?? this.viewportHeight
+    return {
+      top:
+        top && Number.isFinite(top) ? this.#logicalScrollTopFromNativeElement(height) : undefined,
+      left: left && Number.isFinite(left) ? this.#scrollLeftFromElement(height) : undefined,
+    }
+  }
+
   /** Apply finite requested axes together. Other axes keep their offsets. */
   public setLogicalScrollPosition(
     position: EditorScrollPosition,

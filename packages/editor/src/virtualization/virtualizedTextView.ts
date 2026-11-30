@@ -141,6 +141,7 @@ import {
   scrollOffsetToViewportBlock,
   settledRevealBlock,
   scrollToRow,
+  scrollViewportBy,
   setViewportScrollPosition,
   spacerWidth,
   textOffsetFromDomBoundary,
@@ -898,6 +899,11 @@ export class VirtualizedTextView {
   public setScrollPosition(position: EditorScrollPosition, intent?: EditorScrollIntent): boolean {
     if (this.isPageScrolled || this.view.provisional) return false
     return setViewportScrollPosition(this.view, position, intent)
+  }
+
+  public scrollBy(delta: EditorScrollPosition): boolean {
+    if (this.isPageScrolled || this.view.provisional) return false
+    return scrollViewportBy(this.view, delta)
   }
 
   public setScrollMetrics(
