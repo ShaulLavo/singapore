@@ -245,6 +245,34 @@ describe('exact diff syntax store', () => {
     expect(counts.disposed).toBe(4)
   })
 
+  test.each(['show', 'store'])('releasing the %s cancels the mounted fallback', async (owner) => {
+    const store = new DiffSyntaxStore()
+    const preparation = Promise.withResolvers<void>()
+    const fallback = Promise.withResolvers<void>()
+    const prepared = providerBoundary(preparation.promise)
+    const mounted = providerBoundary(fallback.promise)
+    const view = plugin(mounted.backend)
+    const shown = store.show(view, diff(), 'stacked', scope, prepared.backend)
+    try {
+      await vi.waitFor(() => expect(prepared.counts.refreshes).toBeGreaterThan(0))
+      preparation.reject(new Error('preparation failed'))
+      await vi.waitFor(() => expect(mounted.counts.refreshes).toBeGreaterThan(0))
+      expect(store.inspect().borrowed).toBe(0)
+
+      if (owner === 'show') shown.dispose()
+      else store.dispose()
+      expect(view.isSyntaxReady()).toBe(true)
+      expect(mounted.counts.disposed).toBe(mounted.counts.sessions)
+      fallback.resolve()
+      await Promise.resolve()
+      expect(view.getTokens()).toEqual([])
+    } finally {
+      fallback.resolve()
+      view.setFile(null)
+      store.dispose()
+    }
+  })
+
   test('plugin detachment releases its reader interests before binding cleanup', async () => {
     const store = new DiffSyntaxStore()
     const { backend, counts } = providerBoundary()

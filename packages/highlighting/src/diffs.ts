@@ -122,9 +122,19 @@ export class DiffSyntaxStore {
       }
     }
     this.bindings.set(view, dispose)
-    const borrow: BorrowPreparedDiffSyntax = (signal) => {
-      if (!current || this.disposed || signal.aborted || file.isPartial) return null
-      return this.borrow({ view, file, paneSide, scope, backend, signal, binding: dispose })
+    const borrow: BorrowPreparedDiffSyntax = (signal, paneLifetime = signal) => {
+      if (!current || this.disposed || signal.aborted || paneLifetime.aborted || file.isPartial)
+        return null
+      return this.borrow({
+        view,
+        file,
+        paneSide,
+        scope,
+        backend,
+        signal,
+        paneLifetime,
+        binding: dispose,
+      })
     }
     try {
       view.setFile(file, borrow)
@@ -142,6 +152,7 @@ export class DiffSyntaxStore {
     scope,
     backend,
     signal,
+    paneLifetime,
     binding,
   }: {
     readonly view: HighlightingDiffView
@@ -150,18 +161,24 @@ export class DiffSyntaxStore {
     readonly scope: string
     readonly backend: DiffSyntaxBackend
     readonly signal: PortableAbortSignal
+    readonly paneLifetime: PortableAbortSignal
     readonly binding: () => void
   }): PreparedDiffSyntaxInput {
     this.activeViews.get(view)?.release()
     const interests = this.sides(paneSide).map((side) => this.acquire(file, side, scope, backend))
+    const releaseInterests = () => {
+      for (const interest of interests) interest.dispose()
+    }
     const release = () => {
       if (this.activeViews.get(view)?.release !== release) return
       this.activeViews.delete(view)
-      signal.removeEventListener('abort', release)
-      for (const interest of interests) interest.dispose()
+      paneLifetime.removeEventListener('abort', release)
+      signal.removeEventListener('abort', releaseInterests)
+      releaseInterests()
     }
     this.activeViews.set(view, { binding, release })
-    signal.addEventListener('abort', release, { once: true })
+    paneLifetime.addEventListener('abort', release, { once: true })
+    signal.addEventListener('abort', releaseInterests, { once: true })
     const readers = () => interests.flatMap((interest) => this.reader(interest))
     return interests.every(({ entry }) => entry.state.kind === 'ready')
       ? readers()

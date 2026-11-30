@@ -65,11 +65,13 @@ export type PreparedDiffSyntaxInput =
   | Promise<readonly DiffSyntaxSourceReader[]>
 
 /**
- * Acquires fresh readers for an active pane. Aborting releases pending interests.
+ * Acquires fresh readers for an active pane. The signal ends the reader interest.
+ * The optional pane lifetime continues until the file or pane is released.
  * Return null to leave the pane uncolored.
  */
 export type BorrowPreparedDiffSyntax = (
   signal: PortableAbortSignal,
+  paneLifetime?: PortableAbortSignal,
 ) => PreparedDiffSyntaxInput | null
 
 export type PrepareDiffSyntaxOptions = {
@@ -194,6 +196,7 @@ export class DiffSyntaxController {
   private ready = true
   private generation = 0
   private borrow: ReturnType<typeof createPortableAbortController> | null = null
+  private paneLifetime: ReturnType<typeof createPortableAbortController> | null = null
 
   constructor(private readonly options: DiffSyntaxControllerOptions) {}
 
@@ -228,17 +231,19 @@ export class DiffSyntaxController {
     }
 
     const controller = createPortableAbortController()
+    const lifetime = createPortableAbortController()
     this.borrow = controller
+    this.paneLifetime = lifetime
     let prepared: PreparedDiffSyntaxInput | null
     try {
-      prepared = borrow(controller.signal)
+      prepared = borrow(controller.signal, lifetime.signal)
     } catch {
       prepared = []
     }
     if (prepared === null) {
       if (this.borrow !== controller) return
-      this.endBorrow()
-      this.ready = true
+      this.cancel()
+      if (generation === this.generation) this.ready = true
       return
     }
     if (isPromiseLike(prepared)) {
@@ -296,12 +301,15 @@ export class DiffSyntaxController {
 
   private cancel(): void {
     const borrow = this.borrow
+    const lifetime = this.paneLifetime
     this.borrow = null
+    this.paneLifetime = null
     try {
       this.scheduler.cancel(this.key)
       this.disposeSources()
     } finally {
       borrow?.abort()
+      lifetime?.abort()
     }
   }
 
