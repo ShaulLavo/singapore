@@ -155,6 +155,63 @@ test.each(['configure', 'addPlugin'] as const)(
   },
 )
 
+test('preserves attached host content when a custom split wrapper is invalid', () => {
+  const source = { kind: 'live', original } as const
+  const { diff, host } = mount({ source }, modified)
+  const wrapper = document.createElement('section')
+  const content = document.createElement('p')
+  content.textContent = 'Host content'
+  wrapper.append(content)
+  host.append(wrapper)
+
+  expect(() =>
+    diff.configure({
+      source,
+      mode: 'split',
+      splitLayout: {
+        renderPanes({ original }) {
+          wrapper.append(original)
+          return wrapper
+        },
+      },
+    }),
+  ).toThrow('Diff split layout must contain both pane elements')
+  expect(wrapper.parentNode).toBe(host)
+  expect(Array.from(wrapper.children)).toEqual([content])
+  expect(diff.originalEditor).toBeNull()
+  expect(host.querySelector('[data-diff-pane]')).toBeNull()
+})
+
+test('applies the unified request from renderPanes without publishing a split', () => {
+  const source = { kind: 'live', original } as const
+  const { editor, diff, host } = mount({ source }, modified)
+  const wrapper = document.createElement('section')
+  const states: string[] = []
+  editor.setWordWrap(true)
+
+  expect(
+    diff.configure({
+      source,
+      mode: 'split',
+      splitLayout: {
+        renderPanes({ original, modified }) {
+          wrapper.append(original, modified)
+          expect(diff.configure({ source, mode: 'unified' })).toBe(true)
+          return wrapper
+        },
+        onPaneStateChange: (state) => states.push(state ? 'mounted' : 'closed'),
+      },
+    }),
+  ).toBe(true)
+  expect(states).toEqual([])
+  expect(diff.getProjection()?.mode).toBe('unified')
+  expect(diff.getPaneProjection('original')).toBeNull()
+  expect(diff.originalEditor).toBeNull()
+  expect(host.querySelector('[data-diff-pane]')).toBeNull()
+  expect(editor.isWordWrapEnabled()).toBe(true)
+  expect(editor.materializeFullText()).toBe(modified)
+})
+
 test.each([true, false])('aligns split rows and restores a wrap preference of %s', (wrap) => {
   const text = `${'x'.repeat(180)}\nmarker`
   const { editor, diff } = mount({ source: { kind: 'live', original: text } }, text)

@@ -76,6 +76,9 @@ class DiffRuntime {
     () => this.publish(),
   )
   private rendering = false
+  private updating = false
+  private pendingOptions: DiffOptions | null = null
+  private renderPending = false
   projection: DiffProjection | null = null
 
   constructor(private options: DiffOptions) {}
@@ -99,10 +102,16 @@ class DiffRuntime {
   }
 
   configure(options: DiffOptions): boolean {
+    if ((this.options.source.kind === 'live') !== (options.source.kind === 'live')) return false
+    this.pendingOptions = options
+    this.flushUpdates()
+    return true
+  }
+
+  private applyOptions(options: DiffOptions): void {
     const previous = this.options
-    if ((previous.source.kind === 'live') !== (options.source.kind === 'live')) return false
     this.options = options
-    if (!this.scope) return true
+    if (!this.scope) return
 
     const sourceChanged = !sameSource(previous.source, options.source)
     const regionsChanged = options.source.kind !== 'live' && previous.regions !== options.regions
@@ -113,8 +122,7 @@ class DiffRuntime {
     else if (regionsChanged) this.trackRegions()
     if (modeChanged || layoutChanged) this.closeSplit(previous.splitLayout)
     if (sourceChanged || regionsChanged || modeChanged || layoutChanged || syntaxChanged)
-      this.render()
-    return true
+      this.renderPending = true
   }
 
   private get mode() {
@@ -190,7 +198,34 @@ class DiffRuntime {
   }
 
   private render(): void {
-    if (!this.scope || !this.file || !this.offsets || this.rendering) return
+    if (this.rendering) return
+    this.renderPending = true
+    this.flushUpdates()
+  }
+
+  private flushUpdates(): void {
+    if (this.updating) return
+    this.updating = true
+    try {
+      while (this.pendingOptions || this.renderPending) {
+        const options = this.pendingOptions
+        if (options) {
+          this.pendingOptions = null
+          this.applyOptions(options)
+          continue
+        }
+        this.renderPending = false
+        this.renderCurrent()
+      }
+    } finally {
+      this.updating = false
+      this.pendingOptions = null
+      this.renderPending = false
+    }
+  }
+
+  private renderCurrent(): void {
+    if (!this.scope || !this.file || !this.offsets) return
     this.rendering = true
     const opened = this.mode === 'split' && !this.split
     try {
@@ -264,12 +299,12 @@ class DiffRuntime {
       (key) => this.toggleRegion(key),
       () => this.publish(),
     )
-    const split = mountDiffSplit(
-      scope,
-      original,
-      this.options.splitLayout,
-      () => this.scope === scope,
-    )
+    const layout = this.options.splitLayout
+    const split = mountDiffSplit(scope, original, layout, () => {
+      if (this.scope !== scope) return false
+      const pending = this.pendingOptions
+      return !pending || (pending.mode === 'split' && sameLayout(layout, pending.splitLayout))
+    })
     if (!split) return false
 
     this.split = split
