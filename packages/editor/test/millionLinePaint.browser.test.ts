@@ -114,7 +114,7 @@ test.each([
       observer.observe(scroller)
       host.style.width = '850px'
       const { left, maximum, reported } = await resize.promise
-    await frames()
+      await frames()
       expect(maximum).toBeGreaterThan(0)
       expect(Math.abs(left - maximum)).toBeLessThanOrEqual(1)
       expect(reported.length).toBeGreaterThan(0)
@@ -124,6 +124,32 @@ test.each([
     }
   },
 )
+
+test.each([200, 400])('keeps native vertical input during resize with left %s', async (left) => {
+  const { editor, scroller, host } = mountWideDocument(200, false)
+  editor.setScrollPosition({ top: Number.MAX_VALUE })
+  await frames()
+  expect(editor.getScrollPosition().top).toBe(3780)
+
+  const resize = Promise.withResolvers<{ nativeTop: number; top: number }>()
+  const observer = new ResizeObserver(() => {
+    if (scroller.clientHeight < 400) return
+    observer.disconnect()
+    scroller.scrollTo({ top: 300, behavior: 'instant' })
+    editor.setScrollPosition({ left })
+    resize.resolve({ nativeTop: scroller.scrollTop, top: editor.getScrollPosition().top })
+  })
+  try {
+    observer.observe(scroller)
+    host.style.height = '420px'
+    const immediate = await resize.promise
+    await frames()
+    expect(immediate).toEqual({ nativeTop: 300, top: 300 })
+    expect(editor.getScrollPosition()).toEqual({ top: 300, left })
+  } finally {
+    observer.disconnect()
+  }
+})
 
 test.each([
   {
@@ -167,11 +193,11 @@ test.each([
   },
 )
 
-function mountWideDocument(lineLength = 200) {
+function mountWideDocument(lineLength = 200, scrollPastEnd = true) {
   host = document.createElement('div')
   host.style.cssText = 'display:flex;width:600px;height:240px'
   document.body.append(host)
-  editor = new Editor(host, { lineHeight: 20 })
+  editor = new Editor(host, { lineHeight: 20, scrollPastEnd })
   const line = `${'x'.repeat(lineLength)}\n`
   editor.setText(line.repeat(200))
   editor.setScrollPosition({ top: 200, left: 200 })

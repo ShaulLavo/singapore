@@ -335,9 +335,14 @@ export class FixedRowVirtualizer {
     const resize = this.#takePendingResizeMetrics()
     const viewportHeight = resize?.viewportHeight ?? this.viewportHeight
     const viewportWidth = resize?.viewportWidth ?? this.viewportWidth
+    // Folding a resize into the request must observe native movement on omitted axes.
+    const currentTop =
+      resize && top === undefined
+        ? this.#logicalScrollTopFromNativeElement(viewportHeight)
+        : previousTop
     const scrollTop =
       top === undefined
-        ? previousTop
+        ? currentTop
         : clampScrollTopForGeometry(top, this.#scrollGeometry(viewportHeight))
     const currentLeft = left ?? (resize ? this.#scrollLeftFromElement(viewportHeight) : undefined)
     const scrollLeft =
