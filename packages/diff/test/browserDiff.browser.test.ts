@@ -356,6 +356,46 @@ test('preserves expanded regions when a proposed snapshot is rejected', () => {
   }
 })
 
+test('restores an editor whose region subscription changes during the rejected switch', () => {
+  const regions = createDiffRegionStore()
+  const { diff } = mount({ source: snapshot, regions })
+  let onProjectionChange: (() => void) | undefined
+  const other = mount({
+    source: snapshot,
+    regions,
+    onProjectionChange: () => onProjectionChange?.(),
+  })
+  const key = diff.getPaneProjection('modified')?.rows.find((row) => row.expandable)?.expandKey
+  if (!key) throw new Error('Expected a collapsible region')
+  diff.toggleRegion(key)
+  const expandedRows = other.diff.getPaneProjection('modified')!.rows.length
+  const proposed: DiffOptions = {
+    source: { ...snapshot, modified: modified.replace('replacement', 'updated') },
+    regions,
+  }
+  let switched = false
+  onProjectionChange = () => {
+    if (regions.isExpanded(key) || switched) return
+    switched = true
+    expect(other.diff.configure(proposed)).toBe(true)
+  }
+  const failure = new Error('Host region listener failed')
+  const listener = regions.onDidChange(() => {
+    throw failure
+  })
+  try {
+    expect(() => diff.configure(proposed)).toThrow(failure)
+    expect(switched).toBe(true)
+    expect(regions.isExpanded(key)).toBe(true)
+    const pane = other.diff.getPaneProjection('modified')!
+    expect(pane.rows).toHaveLength(expandedRows)
+    expect(pane.text).toContain('updated')
+    expect(other.editor.materializeFullText()).toBe(pane.text)
+  } finally {
+    listener.dispose()
+  }
+})
+
 test('bounds setup retries when a listener reparses the same patch', () => {
   const regions = createDiffRegionStore()
   const { diff } = mount({
@@ -375,7 +415,9 @@ test('bounds setup retries when a listener reparses the same patch', () => {
   }
   const failure = new Error('Host region listener failed')
   let attempts = 0
+  const previousExpansion = regions.getExpandedRegions()
   const listener = regions.onDidChange(() => {
+    if (regions.getExpandedRegions() === previousExpansion) return
     attempts += 1
     if (attempts < 4) diff.configure(options())
     throw failure
@@ -401,7 +443,9 @@ test.each(['none', 'once', 'repeated'] as const)(
     const failure = new Error('Host region listener failed')
     let accepted = false
     let failed = false
+    const previousExpansion = regions.getExpandedRegions()
     const listener = regions.onDidChange(() => {
+      if (regions.getExpandedRegions() === previousExpansion) return
       if (failed && queued === 'once') return
       failed = true
       if (queued !== 'none') accepted = diff.configure(options)
