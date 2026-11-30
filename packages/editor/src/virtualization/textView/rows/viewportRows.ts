@@ -9,11 +9,7 @@ import {
 import { isDocumentTextDisplayRow } from '../../../text/displayTransforms'
 
 import { clamp } from '../../../style-utils'
-import {
-  requestedScrollOffset,
-  type EditorScrollIntent,
-  type EditorScrollPosition,
-} from '../../../scroll'
+import type { EditorScrollIntent, EditorScrollPosition } from '../../../scroll'
 import type { SelectionAffinity } from '@singapore-editor/core'
 import type {
   FixedRowVirtualItem,
@@ -225,16 +221,7 @@ export function setViewportScrollPosition(
   position: EditorScrollPosition,
   intent?: EditorScrollIntent,
 ): boolean {
-  const requestedLeft = requestedScrollOffset(position.left)
-  if (requestedLeft === undefined)
-    return view.virtualizer.setLogicalScrollPosition(position, intent)
-
-  const { viewportWidth } = view.virtualizer.getViewportSnapshot()
-  const left = Math.min(
-    requestedLeft,
-    Math.max(0, spacerWidth(view, viewportWidth) - viewportWidth),
-  )
-  return view.virtualizer.setLogicalScrollPosition({ top: position.top, left }, intent)
+  return view.virtualizer.setLogicalScrollPosition(position, spacerWidth(view, 0), intent)
 }
 
 export function scrollViewportBy(
