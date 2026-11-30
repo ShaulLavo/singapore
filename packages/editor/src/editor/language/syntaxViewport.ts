@@ -1,0 +1,1298 @@
+import {
+  type DocumentSessionChange,
+  type DocumentTextSnapshot,
+  isTerminalIncompleteSyntaxResult,
+  type BracketInfo,
+  type EditorSyntaxInjection,
+  type EditorSyntaxRange,
+  type EditorSyntaxResult,
+  EditorTokenStore,
+  toEditorTokenStore,
+} from '@singapore-editor/core'
+import {
+  retainedSyntaxCanWarm,
+  setRetainedSyntaxDisplayDemand,
+  type EditorAnalysisDisplayDemand,
+  appendCachedSyntaxRange,
+  firstUncoveredSyntaxRange,
+  intersectSyntaxRanges,
+  mergeSyntaxRanges,
+  sameSyntaxRange,
+  sameSyntaxRanges,
+  subtractSyntaxRange,
+  subtractSyntaxRanges,
+  syntaxRangeCoverage,
+  syntaxRangeListsIntersect,
+  syntaxRangesIntersect,
+} from '@singapore-editor/core/internals'
+import type {
+  EditorSyntaxStatus,
+  SyntaxHostOptions,
+  PreparedSyntax,
+  RequestGuard,
+} from './syntaxControllerTypes'
+import type { SettledHighlightStatus, SyntaxPublication } from './syntaxPublication'
+import {
+  composeViewportScope,
+  entriesNeedAuthoritativeRecordsQuery,
+  promoteSyntaxRangeEntries,
+  type CachedSyntaxRangeEntry,
+} from './syntaxRangeCache'
+import type { SyntaxRevision } from './syntaxRevision'
+import type { SyntaxHighlighter } from './syntaxHighlighter'
+import {
+  SyntaxRangePaint,
+  type RangeAdmission,
+  type ReconcileViewportResult,
+  tokenCoverage,
+} from './syntaxRangePaint'
+
+type PublishedViewportScope =
+  | { readonly kind: 'full'; readonly degraded: boolean }
+  | {
+      readonly kind: 'range'
+      readonly range: EditorSyntaxRange
+      readonly degraded: boolean
+      readonly unavailable: boolean
+    }
+
+type CarriedRangeCache = {
+  readonly parseId: number | null
+  readonly entries: readonly CachedSyntaxRangeEntry[]
+}
+
+type MakeRangeEntry = (
+  tokenOwnedRanges: readonly EditorSyntaxRange[],
+  scopeOwnedRanges: readonly EditorSyntaxRange[],
+) => CachedSyntaxRangeEntry
+
+type RangeGaps = {
+  readonly gaps: readonly EditorSyntaxRange[]
+  readonly emptyGap: boolean
+  readonly recordsGap: boolean
+}
+
+type SyntaxViewportHost = Pick<
+  SyntaxHostOptions,
+  | 'getSession'
+  | 'getVisibleSyntaxRange'
+  | 'setSyntaxFolds'
+  | 'setSyntaxCaptures'
+  | 'clearSyntaxFolds'
+  | 'notifyChange'
+  | 'notifyViewUpdate'
+  | 'needsSyntaxCaptures'
+>
+
+type WarmSyntax = {
+  hasPendingWarm(): boolean
+  stopOptionalWarm(snapshot: DocumentTextSnapshot): void
+  cancelOptionalWarm(): void
+}
+
+export class SyntaxViewport {
+  readonly paint: SyntaxRangePaint
+  #publishedScope: PublishedViewportScope | null = null
+
+  #applyingRenderData = false
+
+  #rangeEntries: readonly CachedSyntaxRangeEntry[] = []
+
+  #carriedEntries: CarriedRangeCache | null = null
+
+  #unavailableRanges: readonly EditorSyntaxRange[] = []
+
+  #unavailableClearsScopeRanges: readonly EditorSyntaxRange[] = []
+
+  #unavailableEmptyRange: EditorSyntaxRange | null = null
+
+  #unavailableEmptyClearsScope = false
+
+  #unavailableRecordsRange: EditorSyntaxRange | null = null
+
+  #unavailableRecordsClearsScope = false
+
+  #rangeScopeOwners: readonly CachedSyntaxRangeEntry[] = []
+
+  #lastFrameDemand: {
+    readonly kind: 'frame'
+    readonly snapshot: DocumentTextSnapshot
+    readonly ranges: readonly EditorSyntaxRange[]
+  } | null = null
+
+  #lastRangeTrim: {
+    readonly snapshot: DocumentTextSnapshot
+    readonly ranges: readonly EditorSyntaxRange[]
+    readonly cache: readonly CachedSyntaxRangeEntry[]
+    readonly store: EditorTokenStore
+  } | null = null
+
+  #currentBrackets: readonly BracketInfo[] = []
+
+  #currentInjections: readonly EditorSyntaxInjection[] = []
+
+  constructor(
+    private readonly options: SyntaxViewportHost,
+    private readonly publication: SyntaxPublication,
+    private readonly revision: SyntaxRevision,
+    private readonly highlighter: Pick<
+      SyntaxHighlighter,
+      'active' | 'setHighlighterTheme' | 'commit'
+    >,
+    private readonly warm: WarmSyntax,
+    private readonly isDisposed: () => boolean,
+  ) {
+    this.paint = new SyntaxRangePaint(options, publication, highlighter)
+  }
+
+  setDisplayDemand(demand: EditorAnalysisDisplayDemand): void {
+    if (demand.kind === 'frame') {
+      this.#lastFrameDemand = {
+        kind: 'frame',
+        snapshot: demand.snapshot,
+        ranges: demand.ranges,
+      }
+    } else if (demand.kind === 'unknown') {
+      this.#lastFrameDemand = null
+    }
+    const tokens = this.publication.tokens
+    const discarded = this.#trimRangeCache(demand)
+    if (this.revision.retained) {
+      setRetainedSyntaxDisplayDemand(
+        this.revision.retained,
+        demand,
+        this.#rangeContributors(demand),
+        discarded,
+      )
+      if (this.warm.hasPendingWarm() && !retainedSyntaxCanWarm(this.revision.retained))
+        this.warm.cancelOptionalWarm()
+    }
+    if (tokens !== this.publication.tokens) this.publication.publishTokens()
+  }
+
+  #rangeContributors(
+    demand: EditorAnalysisDisplayDemand,
+  ): readonly CachedSyntaxRangeEntry[] | null {
+    if (demand.kind !== 'frame' || demand.snapshot !== this.options.getSession()?.getTextSnapshot())
+      return null
+    const seen = new Set<CachedSyntaxRangeEntry>()
+    const contributors: CachedSyntaxRangeEntry[] = []
+    const add = (entry: CachedSyntaxRangeEntry): void => {
+      if (entry.snapshot !== demand.snapshot || seen.has(entry)) return
+      seen.add(entry)
+      contributors.push(entry)
+    }
+    for (const entry of this.#rangeEntries) add(entry)
+    const copyContributor = this.paint.copyContributor
+    if (copyContributor) add(copyContributor)
+    for (const owner of this.#rangeScopeOwners) add(owner)
+    return contributors
+  }
+
+  #trimRangeCache(demand: EditorAnalysisDisplayDemand): readonly CachedSyntaxRangeEntry[] | null {
+    if (demand.kind !== 'frame') return null
+    if (demand.snapshot !== this.options.getSession()?.getTextSnapshot()) return null
+    if (this.#applyingRenderData) return null
+    const visible = this.options.getVisibleSyntaxRange()
+    const shown = visible ? appendCachedSyntaxRange(demand.ranges, visible) : demand.ranges
+    const previous = this.#lastRangeTrim
+    if (
+      previous?.snapshot === demand.snapshot &&
+      previous.cache === this.#rangeEntries &&
+      previous.store === this.publication.tokens &&
+      sameSyntaxRanges(previous.ranges, shown)
+    )
+      return null
+
+    const oldCache = this.#rangeEntries
+    const retained = new Set<CachedSyntaxRangeEntry>()
+
+    // 1. Authoritative token owners (and fold/scope owners, since scopeOwnedRanges ⊆ tokenOwnedRanges)
+    //    for shown text.
+    for (const entry of oldCache) {
+      if (
+        syntaxRangeListsIntersect(entry.tokenOwnedRanges, shown) ||
+        (entry.range.endIndex <= entry.range.startIndex &&
+          visible !== null &&
+          sameSyntaxRange(entry.range, visible))
+      ) {
+        retained.add(entry)
+      }
+    }
+
+    // 2. Active viewport scope owners.
+    for (const owner of this.#rangeScopeOwners) {
+      if (owner.snapshot === demand.snapshot && oldCache.includes(owner)) retained.add(owner)
+    }
+
+    // Most recent prefetch intersecting shown.
+    for (let index = oldCache.length - 1; index >= 0; index -= 1) {
+      const entry = oldCache[index]!
+      if (entry.source === 'prefetch' && syntaxRangeListsIntersect([entry.range], shown)) {
+        retained.add(entry)
+        break
+      }
+    }
+
+    // Active range copy owner for the current snapshot.
+    const copyContributor = this.paint.copyContributor
+    for (const entry of oldCache) {
+      if (!copyContributor || copyContributor.snapshot !== demand.snapshot) break
+      if (
+        entry === copyContributor ||
+        (entry.result === copyContributor.result &&
+          sameSyntaxRange(entry.range, copyContributor.range))
+      ) {
+        retained.add(entry)
+      }
+    }
+
+    const nextCache = oldCache.filter((entry) => retained.has(entry))
+    const discardedOffDemand = oldCache.filter(
+      (entry) => !retained.has(entry) && !syntaxRangeListsIntersect([entry.range], shown),
+    )
+
+    // Prune unavailable markers outside shown demand.
+    this.#unavailableRanges = this.#unavailableRanges.filter((range) =>
+      syntaxRangeListsIntersect([range], shown),
+    )
+    this.#unavailableClearsScopeRanges = this.#unavailableClearsScopeRanges.filter((range) =>
+      syntaxRangeListsIntersect([range], shown),
+    )
+    if (
+      this.#unavailableEmptyRange &&
+      (!visible || !sameSyntaxRange(this.#unavailableEmptyRange, visible))
+    ) {
+      this.#unavailableEmptyRange = null
+      this.#unavailableEmptyClearsScope = false
+    }
+    if (
+      this.#unavailableRecordsRange &&
+      !syntaxRangeListsIntersect([this.#unavailableRecordsRange], shown) &&
+      (!visible || !sameSyntaxRange(this.#unavailableRecordsRange, visible))
+    ) {
+      this.#unavailableRecordsRange = null
+      this.#unavailableRecordsClearsScope = false
+    }
+
+    const removed = nextCache.length !== oldCache.length
+    this.#rangeEntries = nextCache
+    if (removed) this.paint.evict(nextCache, oldCache, retained, demand.snapshot)
+    if (discardedOffDemand.length > 0 && !this.revision.retained)
+      this.warm.stopOptionalWarm(demand.snapshot)
+    this.#lastRangeTrim = {
+      snapshot: demand.snapshot,
+      ranges: shown,
+      cache: nextCache,
+      store: this.publication.tokens,
+    }
+    return discardedOffDemand
+  }
+
+  structuralBaseStatus(): EditorSyntaxStatus {
+    const state = this.revision.state
+    if (state.kind === 'plain') return 'plain'
+    if (state.kind === 'error') return 'error'
+    if (state.kind === 'loading') return 'loading'
+    const scope = this.#publishedScope
+    if (!scope) return 'loading'
+    if (scope.kind === 'full') {
+      if (state.parseKind === 'partial' && !scope.degraded) return 'loading'
+      return scope.degraded ? 'degraded' : 'ready'
+    }
+    return scope.degraded ? 'degraded' : 'ready'
+  }
+
+  get status(): EditorSyntaxStatus {
+    const state = this.revision.state
+    if (state.kind === 'plain') return 'plain'
+    if (state.kind === 'error') return 'error'
+    if (state.kind === 'loading') return 'loading'
+    const scope = this.#publishedScope
+    if (!scope) return 'loading'
+    if (scope.kind === 'full') {
+      if (state.parseKind === 'partial' && !scope.degraded) return 'loading'
+      return scope.degraded ? 'degraded' : 'ready'
+    }
+    const visible = this.options.getVisibleSyntaxRange()
+    if (visible === null) return 'loading'
+    if (visible.endIndex <= visible.startIndex) {
+      if (!sameSyntaxRange(visible, scope.range)) return 'loading'
+      return scope.degraded ? 'degraded' : 'ready'
+    }
+    if (syntaxRangeCoverage(visible, [scope.range]) !== 'full') return 'loading'
+    return scope.degraded ? 'degraded' : 'ready'
+  }
+
+  publishedScopeCoversViewport(): boolean {
+    const scope = this.#publishedScope
+    if (!scope) return false
+    if (scope.kind === 'full') {
+      return (
+        this.revision.state.kind === 'parsed' &&
+        (this.revision.state.parseKind !== 'partial' || scope.degraded)
+      )
+    }
+    const visible = this.options.getVisibleSyntaxRange()
+    if (!visible) return false
+    if (visible.endIndex <= visible.startIndex) return sameSyntaxRange(visible, scope.range)
+    return syntaxRangeCoverage(visible, [scope.range]) === 'full'
+  }
+
+  /**
+   * Bracket positions from the last structural parse, sorted by offset. Empty while a windowed
+   * parse is in flight, because a partial list would pair brackets across a hole it cannot see.
+   */
+  get brackets(): readonly BracketInfo[] {
+    return this.#currentBrackets
+  }
+
+  /**
+   * The stretches the last structural parse handed to another grammar, so that anything acting on a
+   * position can ask which language actually owns it instead of assuming the file's own.
+   */
+  get injections(): readonly EditorSyntaxInjection[] {
+    return this.#currentInjections
+  }
+
+  stagePreparedReadyTokens(prepared: PreparedSyntax | null): EditorTokenStore {
+    const highlighterResult = prepared?.highlighter?.readyResult
+    const canRange = Boolean(
+      this.revision.session?.queryRange && this.revision.canProviderQuerySyntaxRange(),
+    )
+    const readyStructural = prepared?.structural?.readyResult
+    const structuralResult =
+      readyStructural && !canRange
+        ? (this.revision.retained?.readBaseResult() ?? readyStructural)
+        : readyStructural
+    const structuralTokens = prepared?.highlighter ? undefined : structuralResult?.tokens
+    const tokens = highlighterResult?.tokens ?? toEditorTokenStore(structuralTokens ?? [])
+
+    this.publication.stageTokens(tokens)
+    const structural = prepared?.structural
+    const read = canRange ? structural?.session.read(structural.range) : undefined
+    const rangeSnapshot =
+      !prepared?.highlighter &&
+      canRange &&
+      read?.kind === 'ready' &&
+      read.result === structuralResult
+        ? read.snapshot
+        : null
+    this.paint.setPreparedOwnership(
+      tokens,
+      rangeSnapshot,
+      Boolean(highlighterResult || structuralTokens),
+    )
+    if (highlighterResult?.theme !== undefined)
+      this.highlighter.setHighlighterTheme(highlighterResult.theme)
+    return tokens
+  }
+
+  repaintCachedVisibleSyntaxRange(
+    range: EditorSyntaxRange,
+    configurationGeneration: number,
+    cancelVisibleRange: () => void,
+  ): boolean {
+    if (!this.#rangeCoveredByComplete(range)) {
+      if (this.#rangeIntersectsTokens(range)) this.publication.publishTokens()
+      return false
+    }
+
+    const reconciled = this.reconcileViewportScope(range, {
+      configurationGeneration,
+    })
+    if (reconciled.kind === 'needs-authoritative-records-query') {
+      this.publication.publishTokens()
+      return false
+    }
+    if (reconciled.kind === 'settled-degraded') {
+      cancelVisibleRange()
+      this.options.notifyChange(null)
+      return true
+    }
+    if (reconciled.kind !== 'settled') return false
+
+    cancelVisibleRange()
+    const notifyUpdate = this.paint.repaintCachedTokens(
+      reconciled,
+      this.#rangeEntries,
+      configurationGeneration,
+    )
+    if (notifyUpdate) this.options.notifyViewUpdate()
+    return true
+  }
+
+  computePromotedEntries(
+    currentSnapshot: DocumentTextSnapshot | null,
+  ): readonly CachedSyntaxRangeEntry[] {
+    const carried = this.#carriedEntries
+    if (!carried || carried.parseId === null || !this.revision.retained) return []
+    const steps = this.revision.retained.invalidationStepsSince(carried.parseId)
+    if (steps === null) return []
+    return promoteSyntaxRangeEntries(carried.entries, steps, currentSnapshot)
+  }
+
+  stillRequiredGaps(
+    range: EditorSyntaxRange,
+    pendingVisible: EditorSyntaxRange | null = null,
+  ): RangeGaps {
+    const visible = this.options.getVisibleSyntaxRange()
+    if (!visible) return { gaps: [], emptyGap: false, recordsGap: false }
+    const recordsCoveredByPending =
+      pendingVisible !== null &&
+      (visible.endIndex <= visible.startIndex
+        ? sameSyntaxRange(pendingVisible, visible)
+        : syntaxRangeCoverage(visible, [pendingVisible]) === 'full')
+    const recordsGap =
+      !recordsCoveredByPending &&
+      this.needsAuthoritativeRecordsQuery(visible) &&
+      (visible.endIndex <= visible.startIndex
+        ? sameSyntaxRange(range, visible)
+        : syntaxRangeCoverage(visible, [range]) === 'full')
+    if (visible.endIndex <= visible.startIndex) {
+      return {
+        gaps: [],
+        emptyGap:
+          sameSyntaxRange(range, visible) &&
+          !this.#hasCompleteEmptyEntry(visible) &&
+          !(pendingVisible !== null && sameSyntaxRange(pendingVisible, visible)),
+        recordsGap,
+      }
+    }
+    const required = intersectSyntaxRanges([range], [visible])
+    if (required.length === 0) {
+      return { gaps: [], emptyGap: false, recordsGap }
+    }
+    const excluded = pendingVisible
+      ? appendCachedSyntaxRange(this.completeScopeCoverage(), pendingVisible)
+      : this.completeScopeCoverage()
+    return {
+      gaps: subtractSyntaxRanges(required, excluded),
+      emptyGap: false,
+      recordsGap,
+    }
+  }
+
+  tryRetireOffScreenWarm(
+    range: EditorSyntaxRange,
+    result: EditorSyntaxResult,
+    snapshot: DocumentTextSnapshot,
+  ): boolean {
+    const demand = this.#lastFrameDemand
+    if (!demand || demand.snapshot !== snapshot) return false
+    const visible = this.options.getVisibleSyntaxRange()
+    const shown = visible ? appendCachedSyntaxRange(demand.ranges, visible) : demand.ranges
+    if (syntaxRangeListsIntersect([range], shown)) return false
+
+    const discarded: CachedSyntaxRangeEntry = {
+      range,
+      result,
+      snapshot,
+      tokensOnly: result.projection.analysis?.kind === 'partial',
+      firstRows: false,
+      source: 'warm',
+      copyEligible: false,
+      tokenOwnedRanges: [],
+      scopeOwnedRanges: [],
+      folds: result.folds,
+      brackets: result.brackets,
+      injections: result.injections,
+      captures: result.captures,
+      tokens: EditorTokenStore.empty(),
+    }
+    if (this.revision.retained) {
+      setRetainedSyntaxDisplayDemand(
+        this.revision.retained,
+        demand,
+        this.#rangeContributors(demand),
+        [discarded],
+      )
+      if (!retainedSyntaxCanWarm(this.revision.retained)) this.warm.cancelOptionalWarm()
+    } else {
+      this.warm.stopOptionalWarm(snapshot)
+    }
+    return true
+  }
+
+  #clearUnavailableEmptyRange(range: EditorSyntaxRange): void {
+    if (!this.#unavailableEmptyRange || !sameSyntaxRange(this.#unavailableEmptyRange, range)) return
+    this.#unavailableEmptyRange = null
+    this.#unavailableEmptyClearsScope = false
+  }
+
+  admitRangeEntry(
+    range: EditorSyntaxRange,
+    result: EditorSyntaxResult,
+    source: 'visible' | 'prefetch' | 'warm',
+    firstRows: boolean,
+    snapshot: DocumentTextSnapshot,
+  ): RangeAdmission | null {
+    const partial = result.projection.analysis?.kind === 'partial'
+    const tokensOnly = partial || firstRows
+    const incomingTokens = toEditorTokenStore(result.tokens)
+    const isEmptyRange = range.endIndex <= range.startIndex
+    const visibleRange = this.options.getVisibleSyntaxRange()
+    const intersectsVisible =
+      visibleRange !== null &&
+      (isEmptyRange
+        ? sameSyntaxRange(range, visibleRange)
+        : syntaxRangesIntersect(range, visibleRange))
+    const copyEligible = source === 'visible' || (source === 'prefetch' && intersectsVisible)
+    const makeEntry = (
+      tokenOwnedRanges: readonly EditorSyntaxRange[],
+      scopeOwnedRanges: readonly EditorSyntaxRange[],
+    ): CachedSyntaxRangeEntry => ({
+      range,
+      result,
+      snapshot,
+      tokensOnly,
+      firstRows,
+      source,
+      copyEligible,
+      tokenOwnedRanges,
+      scopeOwnedRanges,
+      folds: result.folds,
+      brackets: result.brackets,
+      injections: result.injections,
+      captures: result.captures,
+      tokens: incomingTokens,
+    })
+
+    if (source === 'visible') {
+      return tokensOnly
+        ? this.#admitProvisionalVisible(range, isEmptyRange, makeEntry)
+        : this.#admitCompleteVisible(range, isEmptyRange, result, makeEntry)
+    }
+    if (source === 'prefetch')
+      return this.#admitPrefetch(range, isEmptyRange, tokensOnly, makeEntry)
+    if (!tokensOnly) return this.#admitCompleteWarm(range, isEmptyRange, makeEntry)
+    return this.#admitProvisionalWarm(range, isEmptyRange, makeEntry)
+  }
+
+  // A complete visible answer supersedes old claims on its range.
+  #admitCompleteVisible(
+    range: EditorSyntaxRange,
+    isEmptyRange: boolean,
+    result: EditorSyntaxResult,
+    makeEntry: MakeRangeEntry,
+  ): RangeAdmission | null {
+    const nextEntries: CachedSyntaxRangeEntry[] = []
+    for (const existing of this.#rangeEntries) {
+      if (isEmptyRange && sameSyntaxRange(existing.range, range)) continue
+      if (isEmptyRange) {
+        nextEntries.push(existing)
+        continue
+      }
+      const nextTokenOwned = subtractSyntaxRange(existing.tokenOwnedRanges, range)
+      if (nextTokenOwned.length === 0 && existing.range.endIndex > existing.range.startIndex) {
+        continue
+      }
+      const nextScopeOwned = existing.tokensOnly
+        ? []
+        : subtractSyntaxRange(existing.scopeOwnedRanges, range)
+      nextEntries.push({
+        ...existing,
+        tokenOwnedRanges: nextTokenOwned,
+        scopeOwnedRanges: nextScopeOwned,
+      })
+    }
+    const owned = isEmptyRange ? [] : [range]
+    const entry = makeEntry(owned, owned)
+    nextEntries.push(entry)
+    this.#rangeEntries = nextEntries
+
+    // Clear any unavailable markers covered by this complete answer.
+    if (isEmptyRange) {
+      this.#clearUnavailableEmptyRange(range)
+    } else {
+      this.#unavailableRanges = subtractSyntaxRange(this.#unavailableRanges, range)
+      this.#unavailableClearsScopeRanges = subtractSyntaxRange(
+        this.#unavailableClearsScopeRanges,
+        range,
+      )
+    }
+    if (
+      this.#unavailableRecordsRange &&
+      result.records !== undefined &&
+      (isEmptyRange
+        ? sameSyntaxRange(range, this.#unavailableRecordsRange)
+        : syntaxRangeCoverage(this.#unavailableRecordsRange, [range]) === 'full')
+    ) {
+      this.#unavailableRecordsRange = null
+      this.#unavailableRecordsClearsScope = false
+    }
+
+    return this.paint.admitCompleteVisible(entry, nextEntries)
+  }
+
+  // Provisional visible paint only claims strips without authoritative scope.
+  #admitProvisionalVisible(
+    range: EditorSyntaxRange,
+    isEmptyRange: boolean,
+    makeEntry: MakeRangeEntry,
+  ): RangeAdmission | null {
+    const completeCoverage = this.completeScopeCoverage()
+    const claimable = isEmptyRange ? [] : subtractSyntaxRanges([range], completeCoverage)
+    if (!isEmptyRange && claimable.length === 0) {
+      return null
+    }
+    const nextEntries: CachedSyntaxRangeEntry[] = []
+    for (const existing of this.#rangeEntries) {
+      if (!existing.tokensOnly) {
+        nextEntries.push(existing)
+        continue
+      }
+      if (isEmptyRange && sameSyntaxRange(existing.range, range)) continue
+      if (isEmptyRange) {
+        nextEntries.push(existing)
+        continue
+      }
+      const nextTokenOwned = subtractSyntaxRanges(existing.tokenOwnedRanges, claimable)
+      if (nextTokenOwned.length === 0 && existing.range.endIndex > existing.range.startIndex) {
+        continue
+      }
+      nextEntries.push({ ...existing, tokenOwnedRanges: nextTokenOwned })
+    }
+    const entry = makeEntry(claimable, [])
+    nextEntries.push(entry)
+    this.#rangeEntries = nextEntries
+    return this.paint.admitPartialVisible(entry, nextEntries)
+  }
+
+  // Only the latest prefetch keeps its claim. All other coverage takes priority.
+  #admitPrefetch(
+    range: EditorSyntaxRange,
+    isEmptyRange: boolean,
+    tokensOnly: boolean,
+    makeEntry: MakeRangeEntry,
+  ): RangeAdmission | null {
+    const protectedRanges = tokenCoverage(
+      this.#rangeEntries.filter((existing) => existing.source !== 'prefetch'),
+    )
+    const claimable = isEmptyRange ? [] : subtractSyntaxRanges([range], protectedRanges)
+    const emptyAlreadyOwned =
+      isEmptyRange &&
+      this.#rangeEntries.some(
+        (existing) => existing.source !== 'prefetch' && sameSyntaxRange(existing.range, range),
+      )
+    if (isEmptyRange ? emptyAlreadyOwned : claimable.length === 0) {
+      // Pure no-op: do not evict anything, do not touch tokens or copy store.
+      return null
+    }
+
+    const evictedPrefetches = this.#rangeEntries.filter(
+      (existing) => existing.source === 'prefetch',
+    )
+    const keptEntries = this.#rangeEntries.filter((existing) => existing.source !== 'prefetch')
+    const entry = makeEntry(claimable, tokensOnly ? [] : claimable)
+    const nextEntries = keptEntries.concat(entry)
+    this.#rangeEntries = nextEntries
+    if (!tokensOnly) {
+      if (isEmptyRange) {
+        this.#clearUnavailableEmptyRange(range)
+      } else {
+        this.#unavailableRanges = subtractSyntaxRanges(this.#unavailableRanges, claimable)
+        this.#unavailableClearsScopeRanges = subtractSyntaxRanges(
+          this.#unavailableClearsScopeRanges,
+          claimable,
+        )
+      }
+    }
+
+    return this.paint.admitPrefetch(entry, evictedPrefetches, keptEntries)
+  }
+
+  // Warming never overwrites authoritative scope or contributes copy tokens by itself.
+  #admitCompleteWarm(
+    range: EditorSyntaxRange,
+    isEmptyRange: boolean,
+    makeEntry: MakeRangeEntry,
+  ): RangeAdmission | null {
+    const completeCoverage = this.completeScopeCoverage()
+    const claimable = isEmptyRange ? [] : subtractSyntaxRanges([range], completeCoverage)
+    if (claimable.length === 0) {
+      return null
+    }
+    const nextEntries: CachedSyntaxRangeEntry[] = []
+    let trimmedCopyEligible = false
+    for (const existing of this.#rangeEntries) {
+      if (!existing.tokensOnly) {
+        nextEntries.push(existing)
+        continue
+      }
+      const nextTokenOwned = subtractSyntaxRanges(existing.tokenOwnedRanges, claimable)
+      const changed =
+        nextTokenOwned.length !== existing.tokenOwnedRanges.length ||
+        nextTokenOwned.some(
+          (item, index) => !sameSyntaxRange(item, existing.tokenOwnedRanges[index]!),
+        )
+      if (changed && existing.copyEligible) trimmedCopyEligible = true
+      if (nextTokenOwned.length === 0 && existing.range.endIndex > existing.range.startIndex) {
+        continue
+      }
+      nextEntries.push(changed ? { ...existing, tokenOwnedRanges: nextTokenOwned } : existing)
+    }
+    const entry = makeEntry(claimable, claimable)
+    nextEntries.push(entry)
+    this.#rangeEntries = nextEntries
+    this.#unavailableRanges = subtractSyntaxRanges(this.#unavailableRanges, claimable)
+    this.#unavailableClearsScopeRanges = subtractSyntaxRanges(
+      this.#unavailableClearsScopeRanges,
+      claimable,
+    )
+
+    return this.paint.admitWarm(entry, nextEntries, trimmedCopyEligible)
+  }
+
+  #admitProvisionalWarm(
+    range: EditorSyntaxRange,
+    isEmptyRange: boolean,
+    makeEntry: MakeRangeEntry,
+  ): RangeAdmission | null {
+    const covered = this.tokenCoverage()
+    const claimable = isEmptyRange ? [] : subtractSyntaxRanges([range], covered)
+    if (claimable.length === 0) {
+      return null
+    }
+    const entry = makeEntry(claimable, [])
+    this.#rangeEntries = this.#rangeEntries.concat(entry)
+    return this.paint.admitWarm(entry, this.#rangeEntries, false)
+  }
+
+  #publishUnavailableRecords(range: EditorSyntaxRange, configurationGeneration: number): void {
+    this.#currentBrackets = []
+    this.#currentInjections = []
+    this.#publishedScope = { kind: 'range', range, degraded: true, unavailable: true }
+    if (this.#unavailableRecordsClearsScope) {
+      this.#rangeScopeOwners = []
+      this.options.clearSyntaxFolds()
+      this.options.setSyntaxCaptures?.([], undefined)
+    }
+    this.#settleDegradedHighlight(configurationGeneration)
+  }
+
+  reconcileViewportScope(
+    visibleRange: EditorSyntaxRange,
+    options: {
+      readonly configurationGeneration: number
+    },
+  ): ReconcileViewportResult {
+    if (this.revision.state.kind !== 'parsed' || this.revision.state.mode !== 'range') {
+      return { kind: 'incomplete' }
+    }
+
+    if (this.#rangeCoveredByComplete(visibleRange)) {
+      return this.#reconcileCompleteViewport(visibleRange, options.configurationGeneration)
+    }
+
+    // Terminal degradation settles the viewport only when complete and unavailable strips cover it.
+    if (this.rangeCoveredBySettled(visibleRange)) {
+      const clearsScope =
+        visibleRange.endIndex <= visibleRange.startIndex
+          ? this.#unavailableEmptyClearsScope &&
+            this.#unavailableEmptyRange !== null &&
+            sameSyntaxRange(this.#unavailableEmptyRange, visibleRange)
+          : syntaxRangeListsIntersect(this.#unavailableClearsScopeRanges, [visibleRange])
+      this.#currentBrackets = []
+      this.#currentInjections = []
+      this.#publishedScope = {
+        kind: 'range',
+        range: visibleRange,
+        degraded: true,
+        unavailable: true,
+      }
+      if (clearsScope) {
+        this.#rangeScopeOwners = []
+        this.options.clearSyntaxFolds()
+        this.options.setSyntaxCaptures?.([], undefined)
+      }
+      this.#settleDegradedHighlight(options.configurationGeneration)
+      return { kind: 'settled-degraded' }
+    }
+
+    return { kind: 'incomplete' }
+  }
+
+  #reconcileCompleteViewport(
+    visibleRange: EditorSyntaxRange,
+    configurationGeneration: number,
+  ): ReconcileViewportResult {
+    const composed = composeViewportScope(this.#rangeEntries, visibleRange, {
+      consumesRecords: this.#consumesSyntaxRecords(),
+      needsSyntaxCaptures: () => this.options.needsSyntaxCaptures?.() ?? false,
+    })
+    if (composed.kind === 'needs-authoritative-records-query') {
+      if (!this.#isRecordsUnavailableFor(visibleRange)) return composed
+      this.#publishUnavailableRecords(visibleRange, configurationGeneration)
+      return { kind: 'settled-degraded' }
+    }
+
+    // Viewport-settled promotion: any prefetch/warm contributor that settled the viewport is
+    // promoted to `visible` (for prefetches) and `copyEligible = true`.
+    const promotedMap = new Map<CachedSyntaxRangeEntry, CachedSyntaxRangeEntry>()
+    let entriesChanged = false
+    const nextEntries = this.#rangeEntries.map((entry) => {
+      if (!composed.contributors.includes(entry)) return entry
+      const nextSource = entry.source === 'prefetch' ? 'visible' : entry.source
+      if (nextSource === entry.source && entry.copyEligible) return entry
+      entriesChanged = true
+      const promoted: CachedSyntaxRangeEntry = {
+        ...entry,
+        source: nextSource,
+        copyEligible: true,
+      }
+      promotedMap.set(entry, promoted)
+      return promoted
+    })
+    if (entriesChanged) this.#rangeEntries = nextEntries
+    const finalContributors = composed.contributors.map((entry) => promotedMap.get(entry) ?? entry)
+
+    const sole = finalContributors[0]
+    const unsupersededSole =
+      finalContributors.length === 1 &&
+      sole !== undefined &&
+      (visibleRange.endIndex <= visibleRange.startIndex ||
+        sameSyntaxRanges(sole.scopeOwnedRanges, [sole.range]))
+    const sameSingleOwner =
+      !entriesChanged &&
+      unsupersededSole &&
+      this.#rangeScopeOwners.length === 1 &&
+      this.#rangeScopeOwners[0] === sole &&
+      this.#publishedScope?.kind === 'range' &&
+      !this.#publishedScope.unavailable &&
+      this.#publishedScope.degraded === composed.degraded
+
+    this.#publishedScope = {
+      kind: 'range',
+      range: visibleRange,
+      degraded: composed.degraded,
+      unavailable: false,
+    }
+    if (!sameSingleOwner) {
+      this.#rangeScopeOwners = finalContributors
+      this.#currentBrackets = composed.brackets
+      this.#currentInjections = composed.injections
+      this.options.setSyntaxFolds(composed.folds)
+      this.options.setSyntaxCaptures?.(composed.captures, composed.records)
+    }
+    return {
+      kind: 'settled',
+      degraded: composed.degraded,
+      contributors: finalContributors,
+      promoted: entriesChanged,
+      scopeChanged: !sameSingleOwner,
+    }
+  }
+
+  #settleDegradedHighlight(configurationGeneration: number): void {
+    if (!this.highlighter.active) {
+      this.highlighter.commit(
+        'degraded',
+        () => this.options.notifyViewUpdate(),
+        configurationGeneration,
+      )
+      return
+    }
+    if (this.publication.pendingReplacementMatches('syntax', configurationGeneration)) {
+      this.highlighter.commit(
+        this.publication.lastTerminalStatus ?? 'painted',
+        () => this.paint.setTokens(this.publication.tokens, false),
+        configurationGeneration,
+      )
+    }
+  }
+
+  #isRecordsUnavailableFor(range: EditorSyntaxRange): boolean {
+    const marker = this.#unavailableRecordsRange
+    if (!marker) return false
+    if (range.endIndex <= range.startIndex) return sameSyntaxRange(marker, range)
+    return syntaxRangeCoverage(range, [marker]) === 'full'
+  }
+
+  #consumesSyntaxRecords(): boolean {
+    return this.options.setSyntaxCaptures !== undefined
+  }
+
+  needsAuthoritativeRecordsQuery(visibleRange: EditorSyntaxRange): boolean {
+    if (!this.#consumesSyntaxRecords()) return false
+    if (this.#isRecordsUnavailableFor(visibleRange)) return false
+    if (this.revision.state.kind === 'error') return false
+    return entriesNeedAuthoritativeRecordsQuery(visibleRange, this.#rangeEntries)
+  }
+
+  entriesNeedAuthoritativeRecordsQuery(
+    visibleRange: EditorSyntaxRange,
+    entries: readonly CachedSyntaxRangeEntry[] = this.#rangeEntries,
+  ): boolean {
+    return (
+      this.#consumesSyntaxRecords() && entriesNeedAuthoritativeRecordsQuery(visibleRange, entries)
+    )
+  }
+
+  nextRequiredVisibleRange(range: EditorSyntaxRange): EditorSyntaxRange | null {
+    if (this.needsAuthoritativeRecordsQuery(range)) return range
+
+    const isEmpty = range.endIndex <= range.startIndex
+    if (isEmpty) {
+      if (this.#hasCompleteEmptyEntry(range)) return null
+      if (this.#unavailableEmptyRange && sameSyntaxRange(this.#unavailableEmptyRange, range)) {
+        return null
+      }
+      if (
+        this.#rangeEntries.some(
+          (entry) =>
+            entry.tokensOnly &&
+            !entry.firstRows &&
+            entry.result.projection.analysis?.kind === 'partial' &&
+            !isTerminalIncompleteSyntaxResult(entry.result) &&
+            sameSyntaxRange(entry.range, range),
+        )
+      ) {
+        return null
+      }
+      return range
+    }
+
+    const covered = mergeSyntaxRanges(
+      this.#settledCoverage().concat(this.#provisionalPartialCoverage()),
+    )
+    return firstUncoveredSyntaxRange(range, covered)
+  }
+
+  #provisionalPartialCoverage(): readonly EditorSyntaxRange[] {
+    const ranges: EditorSyntaxRange[] = []
+    for (const entry of this.#rangeEntries) {
+      if (!entry.tokensOnly || entry.firstRows) continue
+      if (entry.result.projection.analysis?.kind !== 'partial') continue
+      if (isTerminalIncompleteSyntaxResult(entry.result)) continue
+      for (const owned of entry.tokenOwnedRanges) ranges.push(owned)
+    }
+    return mergeSyntaxRanges(ranges)
+  }
+
+  completeScopeCoverage(
+    entries: readonly CachedSyntaxRangeEntry[] = this.#rangeEntries,
+  ): readonly EditorSyntaxRange[] {
+    const ranges: EditorSyntaxRange[] = []
+    for (const entry of entries) {
+      if (entry.tokensOnly) continue
+      for (const owned of entry.scopeOwnedRanges) ranges.push(owned)
+    }
+    return mergeSyntaxRanges(ranges)
+  }
+
+  tokenCoverage(): readonly EditorSyntaxRange[] {
+    return tokenCoverage(this.#rangeEntries)
+  }
+
+  #settledCoverage(): readonly EditorSyntaxRange[] {
+    return mergeSyntaxRanges(this.completeScopeCoverage().concat(this.#unavailableRanges))
+  }
+
+  #hasCompleteEmptyEntry(range: EditorSyntaxRange): boolean {
+    return this.#rangeEntries.some(
+      (entry) => !entry.tokensOnly && sameSyntaxRange(entry.range, range),
+    )
+  }
+
+  #hasAnyEmptyEntry(range: EditorSyntaxRange): boolean {
+    return this.#rangeEntries.some((entry) => sameSyntaxRange(entry.range, range))
+  }
+
+  #rangeCoveredByComplete(range: EditorSyntaxRange): boolean {
+    if (range.endIndex <= range.startIndex) return this.#hasCompleteEmptyEntry(range)
+    return syntaxRangeCoverage(range, this.completeScopeCoverage()) === 'full'
+  }
+
+  rangeCoveredBySettled(range: EditorSyntaxRange): boolean {
+    if (range.endIndex <= range.startIndex) {
+      return (
+        this.#hasCompleteEmptyEntry(range) ||
+        (this.#unavailableEmptyRange !== null &&
+          sameSyntaxRange(this.#unavailableEmptyRange, range))
+      )
+    }
+    return syntaxRangeCoverage(range, this.#settledCoverage()) === 'full'
+  }
+
+  rangeCoveredByTokens(range: EditorSyntaxRange): boolean {
+    if (range.endIndex <= range.startIndex) return this.#hasAnyEmptyEntry(range)
+    return syntaxRangeCoverage(range, this.tokenCoverage()) === 'full'
+  }
+
+  #rangeIntersectsTokens(range: EditorSyntaxRange): boolean {
+    if (range.endIndex <= range.startIndex) return this.#hasAnyEmptyEntry(range)
+    return syntaxRangeCoverage(range, this.tokenCoverage()) !== 'none'
+  }
+
+  acceptSyntaxDocument(
+    guard: RequestGuard,
+    parseId: number | null,
+    mode: 'full' | 'range',
+    parseKind: 'full' | 'partial',
+    fullResult: EditorSyntaxResult | null,
+    promotedEntries: readonly CachedSyntaxRangeEntry[],
+  ): void {
+    this.#carriedEntries = null
+    if (!this.revision.acceptParse(guard, parseId, mode, parseKind, fullResult)) return
+
+    const previousEntries = this.#rangeEntries
+    this.#publishedScope = null
+    this.clearUnavailable()
+    this.#rangeScopeOwners = []
+    this.#rangeEntries = promotedEntries
+
+    this.paint.acceptParse(previousEntries, promotedEntries, mode)
+  }
+
+  pruneDegradedAndPartialRangeEntries(): void {
+    const previousEntries = this.#rangeEntries
+    const kept = previousEntries.filter(
+      (entry) => entry.result.degraded === null && !entry.tokensOnly,
+    )
+    if (kept.length === previousEntries.length) return
+    const keptSet = new Set(kept)
+    this.#rangeEntries = kept
+    this.#lastRangeTrim = null
+    if (this.#rangeScopeOwners.some((owner) => !keptSet.has(owner))) {
+      this.#rangeScopeOwners = this.#rangeScopeOwners.filter((owner) => keptSet.has(owner))
+      this.#publishedScope = null
+    } else if (this.#publishedScope?.degraded) {
+      this.#publishedScope = null
+    }
+    const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
+    if (this.paint.evict(kept, previousEntries, keptSet, snapshot)) {
+      this.publication.publishTokens()
+    }
+  }
+
+  clearSyntaxRangeCache(): void {
+    this.#lastRangeTrim = null
+    this.revision.forgetAcceptedParse()
+    this.paint.clear(this.isDisposed())
+    this.#rangeScopeOwners = []
+    this.#publishedScope = null
+    this.#rangeEntries = []
+    this.#carriedEntries = null
+    this.clearUnavailable()
+  }
+
+  invalidateFrameDemand(): void {
+    this.#lastFrameDemand = null
+    this.#lastRangeTrim = null
+  }
+
+  acceptEdit(change: DocumentSessionChange): void {
+    this.#publishedScope = null
+    this.clearUnavailable()
+    // Immediately clear stale pre-edit brackets and injections while reanalysis is in flight.
+    this.#currentBrackets = []
+    this.#currentInjections = []
+
+    // Preserve the earliest accepted parse's complete entries across rapid edits so incremental
+    // promotion replays every intervening parse step once parsing catches up.
+    if (
+      this.#carriedEntries === null &&
+      this.revision.state.kind === 'parsed' &&
+      this.revision.state.mode === 'range'
+    ) {
+      const complete = this.#rangeEntries.filter((entry) => !entry.tokensOnly)
+      if (complete.length > 0) {
+        this.#carriedEntries = {
+          parseId: this.revision.state.parseId,
+          entries: complete,
+        }
+      }
+    }
+
+    this.paint.acceptEdit(change, this.#rangeEntries)
+    this.#rangeEntries = []
+    this.#rangeScopeOwners = []
+  }
+
+  resetFrameDemand(): void {
+    this.#lastFrameDemand = null
+  }
+
+  clearBracketAndInjectionFacts(): void {
+    this.#currentBrackets = []
+    this.#currentInjections = []
+  }
+
+  clearUnavailable(): void {
+    this.#unavailableRanges = []
+    this.#unavailableClearsScopeRanges = []
+    this.#unavailableEmptyRange = null
+    this.#unavailableEmptyClearsScope = false
+    this.#unavailableRecordsRange = null
+    this.#unavailableRecordsClearsScope = false
+  }
+
+  forgetCarriedRanges(): void {
+    this.#carriedEntries = null
+  }
+
+  markUnavailableRecords(range: EditorSyntaxRange, clearsScope: boolean): void {
+    this.#unavailableRecordsRange = range
+    this.#unavailableRecordsClearsScope = clearsScope
+  }
+
+  applyRequiredRangeFailure(
+    requestRange: EditorSyntaxRange,
+    { gaps, emptyGap, recordsGap }: RangeGaps,
+    preserveProvisionalPaint: boolean,
+  ): EditorSyntaxRange | null {
+    for (const gap of gaps) {
+      this.#unavailableRanges = appendCachedSyntaxRange(this.#unavailableRanges, gap)
+      if (!preserveProvisionalPaint) {
+        this.#unavailableClearsScopeRanges = appendCachedSyntaxRange(
+          this.#unavailableClearsScopeRanges,
+          gap,
+        )
+      }
+    }
+    if (emptyGap) {
+      this.#unavailableEmptyRange = requestRange
+      if (!preserveProvisionalPaint) this.#unavailableEmptyClearsScope = true
+    }
+    if (!preserveProvisionalPaint && (gaps.length > 0 || emptyGap)) {
+      this.#removeProvisionalCoverage(requestRange, gaps, emptyGap)
+    }
+    const visibleRange = this.options.getVisibleSyntaxRange()
+    if (recordsGap && visibleRange) {
+      this.#unavailableRecordsRange = visibleRange
+      this.#unavailableRecordsClearsScope = !preserveProvisionalPaint
+    }
+
+    return visibleRange
+  }
+
+  #removeProvisionalCoverage(
+    requestRange: EditorSyntaxRange,
+    gaps: readonly EditorSyntaxRange[],
+    emptyGap: boolean,
+  ): void {
+    const nextEntries: CachedSyntaxRangeEntry[] = []
+    let entriesChanged = false
+    for (const existing of this.#rangeEntries) {
+      if (!existing.tokensOnly) {
+        nextEntries.push(existing)
+        continue
+      }
+      if (
+        emptyGap &&
+        existing.range.endIndex <= existing.range.startIndex &&
+        sameSyntaxRange(existing.range, requestRange)
+      ) {
+        entriesChanged = true
+        continue
+      }
+      if (gaps.length === 0) {
+        nextEntries.push(existing)
+        continue
+      }
+      const nextTokenOwned = subtractSyntaxRanges(existing.tokenOwnedRanges, gaps)
+      if (
+        nextTokenOwned.length === existing.tokenOwnedRanges.length &&
+        nextTokenOwned.every((item, index) =>
+          sameSyntaxRange(item, existing.tokenOwnedRanges[index]!),
+        )
+      ) {
+        nextEntries.push(existing)
+        continue
+      }
+      entriesChanged = true
+      if (nextTokenOwned.length === 0 && existing.range.endIndex > existing.range.startIndex) {
+        continue
+      }
+      nextEntries.push({ ...existing, tokenOwnedRanges: nextTokenOwned })
+    }
+    if (entriesChanged) {
+      this.#rangeEntries = nextEntries
+      this.#lastRangeTrim = null
+    }
+
+    if (!this.highlighter.active) {
+      const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
+      if (gaps.length > 0) this.paint.paintAfterRangeGaps(this.#rangeEntries, snapshot, gaps)
+      if (this.publication.copyOwner !== 'external' && (gaps.length > 0 || entriesChanged)) {
+        this.paint.compactRangeCopyStore(
+          this.#rangeEntries,
+          this.publication.tokens,
+          this.paint.ownsRange(snapshot),
+        )
+      }
+    }
+  }
+
+  publishFullScope(result: EditorSyntaxResult, partial: boolean, degraded: boolean): void {
+    if (!partial) {
+      this.#rangeEntries = []
+      this.#rangeScopeOwners = []
+      this.#currentBrackets = result.brackets
+      this.#currentInjections = result.injections
+      this.#publishedScope = { kind: 'full', degraded }
+      this.options.setSyntaxFolds(result.folds)
+      this.options.setSyntaxCaptures?.(result.captures, result.records)
+    } else if (degraded) {
+      this.#publishedScope = { kind: 'full', degraded: true }
+    }
+  }
+
+  markFullScopeDegraded(): void {
+    this.#publishedScope = { kind: 'full', degraded: true }
+    this.clearBracketAndInjectionFacts()
+  }
+
+  clearScope(): void {
+    this.#publishedScope = null
+    this.#rangeScopeOwners = []
+    this.clearBracketAndInjectionFacts()
+  }
+
+  settleReconciledHighlight(
+    reconciled: Extract<ReconcileViewportResult, { kind: 'settled' }>,
+    status: SettledHighlightStatus,
+    configurationGeneration: number,
+  ): void {
+    this.paint.settleReconciledHighlight(
+      this.#rangeEntries,
+      reconciled,
+      status,
+      configurationGeneration,
+    )
+  }
+
+  publishPromotedTokens(
+    reconciled: Extract<ReconcileViewportResult, { kind: 'settled' }>,
+    configurationGeneration: number,
+  ): void {
+    this.paint.publishPromotedTokens(this.#rangeEntries, reconciled, configurationGeneration)
+  }
+
+  prepareProducedSyntaxReset(): boolean {
+    return this.paint.prepareProducedSyntaxReset(this.#rangeEntries)
+  }
+
+  duringPublication(publish: () => boolean): boolean {
+    this.#applyingRenderData = true
+    try {
+      return publish()
+    } finally {
+      this.#applyingRenderData = false
+      this.options.notifyViewUpdate()
+    }
+  }
+
+  get applyingRenderData(): boolean {
+    return this.#applyingRenderData
+  }
+
+  get degraded(): boolean {
+    return this.#publishedScope?.degraded === true
+  }
+
+  get unavailable(): boolean {
+    return this.#publishedScope?.kind === 'range' && this.#publishedScope.unavailable
+  }
+}

@@ -1,97 +1,96 @@
 # Host a diff editor
 
-Mount a browser editor for each pane. Import the browser plugin from
-`@singapore-editor/diff/editor`. This entry loads the diff stylesheet through
-your bundler.
+Import the browser plugin from `@singapore-editor/diff/editor`. The browser
+entry loads its styles through your bundler.
+
+## Compare read-only sources
 
 ```ts
-import { joinRenderLines } from '@singapore-editor/diff'
 import { createDiffEditorOptions, createDiffPlugin } from '@singapore-editor/diff/editor'
 import { Editor } from '@singapore-editor/dom'
 
-const plugin = createDiffPlugin({ mode: 'document' })
-const editor = new Editor(host, { ...createDiffEditorOptions(), plugins: [plugin] })
-const rows = plugin.onDidChangeRows(() => {
-  editor.setText(joinRenderLines(plugin.getRows()), { tokens: plugin.getTokens() })
-})
-const tokens = plugin.onDidChangeTokens(() => editor.setTokens(plugin.getTokens()))
-plugin.setFile(file)
+const options = {
+  source: { kind: 'snapshot', original, modified, path: 'src/index.ts' },
+  mode: 'split',
+} as const
+const diff = createDiffPlugin(options)
+const editor = new Editor(host, { ...createDiffEditorOptions(), plugins: [diff] })
+
+diff.configure({ ...options, mode: 'unified' })
+editor.dispose()
 ```
 
-Pass the tokens with the text on each row update so expanded lines keep their
-syntax colors. Dispose the two subscriptions and the editor when the host
-unmounts.
+Use `source: { kind: 'patch', file }` to display a result from `parseGitPatch()`.
+A patch alone shows the hunk text and line numbers. Supply both `originalText`
+and `modifiedText` on the source to enable expansion and syntax for the full
+files. Configure language syntax with `syntaxBackend`.
 
-`createDiffEditorOptions()` gives the pane a static, read-only document.
-It turns off folding, indentation detection, and cursor-line paint over the
-row tint. Spread the preset to add your own plugins, typography, and theme.
-When overriding `keymap` or `cursorLineHighlight`, spread the corresponding
-preset object to keep the other fields. Leave the projected document's
-language unset. Syntax providers parse the full source files separately.
+The plugin mounts and updates the pane text. Both read-only panes support the
+editor's selection and copy commands. Skipped-region labels and alignment rows
+take up display space outside the buffer.
 
-## Mount split panes
+Pass `regions` to share or retain expanded regions. The plugin subscribes
+while mounted. Pure `createSplitProjection()` and `createStackedProjection()`
+return a single calculation. Use `createDiffProjectionController(file, regions)`
+for a portable subscription and dispose it when you finish.
 
-Create one plugin with `side: 'old'` and one with `side: 'new'`. Pass the same
-`createDiffRegionStore()` result to both. The store applies a region toggle to
-both panes, so rows below the region stay aligned. Keep word wrap off and
-synchronize scroll positions in the host.
+## Navigate by source position
+
+Use `getPaneProjection('original')`, `getPaneProjection('modified')`, or
+`onProjectionChange` to read the current text, rows, mappings, and tokens in one
+value. Unified mode maps both sources through the modified pane. Call
+`sourceAtOffset(offset)` to resolve a pane offset. Call `offsetAtSource()` to
+resolve a source line and column. Source lines are one-based Git lines and
+columns are zero-based UTF-16 offsets. With full sources, the mapping also
+returns absolute UTF-16 offsets in the normalized source. A partial patch can
+supply line and column without an absolute offset.
+
+Use `diffRowAtEvent(event)` to resolve a pointer over a row or its gutter.
+Collapsed rows and live deletions can lack buffer offsets. To navigate to a
+collapsed line, expand its region before looking up the pane offset.
+
+## Add live diff to an editor
 
 ```ts
-import { createDiffRegionStore } from '@singapore-editor/diff'
-import { createDiffPlugin } from '@singapore-editor/diff/editor'
-
-const regions = createDiffRegionStore()
-const left = createDiffPlugin({ mode: 'document', side: 'old', regions })
-const right = createDiffPlugin({ mode: 'document', side: 'new', regions })
+const editor = new Editor(host)
+editor.setText(workingText)
+const options = { source: { kind: 'live', original, path: 'src/index.ts' } } as const
+const diff = createDiffPlugin(options)
+const registration = editor.addPlugin(diff)
+diff.configure({ ...options, mode: 'split' })
+registration.dispose()
 ```
 
-In an active pane, `getRows()` returns the displayed rows and
-`getStackedRows()` returns both sides in row order with the same expansions.
-Each row carries its original line numbers. Use `diffRowAtEvent(event)` from
-the browser entry to look up the pane side, rows, and displayed row index
-under a pointer.
+The main editor keeps its buffer, selection, and undo history. The split
+original pane is read-only. Unified mode displays deleted lines as injected
+rows. These lines have no selection or copy offsets and receive no syntax
+colors. The editable text uses the main editor's syntax and input handlers.
+A live diff compares full text after each text change.
 
-Pushing the same file content and hunks keeps the expansion state.
-Changing the content or hunk positions clears it. Each active pane releases
-its subscription when the editor removes the plugin or disposes.
+## Render the split layout
 
-Use matching line heights and viewport heights. Synchronize the logical
-vertical offsets through the editor API. Each pane can have a different
-native scroll range once the browser caps its height.
+By default, split mode mounts two equal columns with linked vertical scrolling.
+To add a divider, provide `splitLayout.renderPanes`. It receives the original
+and modified pane elements. Return a wrapper that contains both elements, or
+attach both elements yourself and return void. You can also return void and
+leave both elements detached to use the default layout. The diff removes its
+panes and any wrapper it owns when it leaves split mode. Host layout elements
+that surround the editor stay in place.
 
-```ts
-const leftScroll = leftEditor.onDidScroll(({ top }) => rightEditor.setScrollPosition({ top }))
-const rightScroll = rightEditor.onDidScroll(({ top }) => leftEditor.setScrollPosition({ top }))
-```
-
-Dispose both scroll subscriptions when you unmount the panes.
-
-## Read projections before mounting
-
-Call `createSplitProjection(file)` or `createStackedProjection(file)` for a
-single calculation. Pass `{ expandedRegions }` to include a particular set
-of regions. To follow a store before mounting or in a terminal UI, create a
-`createDiffProjectionController(file, regions)` from the package root. Use
-`getSplitProjection()`, `getStackedProjection()`, and `onDidChange()` on
-the controller. Dispose it when the consumer stops reading its projections.
+Use `splitLayout.onPaneStateChange` to receive both editors and pane elements
+when the split mounts, and `null` when it closes. `diff.originalEditor` gives
+you the active original editor. Use `splitLayout.paneOptions.original` to
+configure its plugins and appearance, and `paneOptions.modified` for right-pane
+appearance. Keep split row heights, wrapping, and folding aligned when styling the panes.
+The panes synchronize their logical vertical offsets. Browser scroll offsets can differ on capped documents.
 
 ## Borrow prepared syntax
 
-Pass a reader factory as the second argument to `plugin.setFile(file, borrow)`.
-The plugin calls it when an active pane starts showing the file, including
-after a remount. Return fresh readers or a promise of fresh readers on each
-call. The plugin disposes the readers and aborts the factory's signal on
-file replacement, syntax release, or deactivation. If a borrow is still
-pending, use the signal to release its interest immediately.
+Pass `borrowPreparedSyntax` to acquire fresh source readers when a read-only
+pane opens. The callback receives the file, pane side, and abort signal. The
+diff releases the readers and aborts their signal when the file or pane
+changes or the editor unmounts. A region toggle reuses the current readers.
+Return `null` to skip syntax for that pane.
 
-The highlighting service can warm source syntax with `prepareDiff()` and
-supply the reader factory with `showDiff()`. It retains the warm sources
-between mounts while the plugin owns each active borrow.
-
-## Display edits in a live editor
-
-Use `mode: 'overlay'` with `setBaseFile()` and `setEnabled()` to compare the
-editable document with a base file. The editor injects deletions as rows
-without document offsets. Users can copy and select the live text.
-Document mode puts the pane's projected rows in the read-only document,
-so deleted text can be highlighted, selected, and copied.
+The highlighting service provides `borrowDiffSyntax(theme)` for this option.
+Use its `prepareDiff(file, theme)` to parse sources before the pane opens.

@@ -1,198 +1,58 @@
-import type { VirtualizedTextRowDecoration, EditorInjectedTextRow } from '@singapore-editor/dom'
+import type { DiffPaneSide } from './browserTypes'
+import { diffDisplayRowCount } from './lines'
+import { createSplitProjection, createStackedProjection } from './projection'
+import type { DiffFile, DiffRenderRow } from './types'
 
-import type { DiffFile, DiffHunk, DiffHunkLine, DiffRenderRow } from './types'
+const PADDING: DiffRenderRow = { type: 'placeholder', text: '' }
 
-export type LiveDiffProjection = {
-  readonly injectedRows: readonly EditorInjectedTextRow[]
-  readonly rowDecorations: ReadonlyMap<number, VirtualizedTextRowDecoration>
-  readonly rows: readonly DiffRenderRow[]
-  readonly rowsByBufferRow: ReadonlyMap<number, DiffRenderRow>
+export function liveUnifiedRows(file: DiffFile): readonly DiffRenderRow[] {
+  const rows = createStackedProjection(file).rows.filter(isTextRow)
+  const terminal = liveTerminalRow(file, 'modified')
+  if (terminal)
+    rows.push({ ...terminal, oldLineNumber: liveTerminalRow(file, 'original')?.oldLineNumber })
+  return rows
 }
 
-const DIFF_ROW_CLASS = 'editor-diff-row'
-const DIFF_GUTTER_ROW_CLASS = 'editor-diff-gutter-row'
-
-export function createLiveDiffProjection(file: DiffFile): LiveDiffProjection {
-  const builder = new LiveDiffProjectionBuilder(file)
-  return builder.create()
+export function liveSplitRows(file: DiffFile) {
+  const { leftRows, rightRows } = createSplitProjection(file)
+  const oldTerminal = liveTerminalRow(file, 'original')
+  const newTerminal = liveTerminalRow(file, 'modified')
+  const original = leftRows.filter(isLiveSplitRow)
+  const modified = rightRows.filter(isLiveSplitRow)
+  if (oldTerminal || newTerminal) {
+    original.push(oldTerminal ?? PADDING)
+    modified.push(newTerminal ?? PADDING)
+  }
+  return { leftRows: original, rightRows: modified }
 }
 
-class LiveDiffProjectionBuilder {
-  private readonly injectedRows: EditorInjectedTextRow[] = []
-  private readonly rowDecorations = new Map<number, VirtualizedTextRowDecoration>()
-  private readonly rows: DiffRenderRow[] = []
-  private readonly rowsByBufferRow = new Map<number, DiffRenderRow>()
-  private order = 0
-
-  constructor(private readonly file: DiffFile) {}
-
-  create(): LiveDiffProjection {
-    let previousOldEnd = 0
-    let previousNewEnd = 0
-
-    for (const [hunkIndex, hunk] of this.file.hunks.entries()) {
-      this.appendUnchangedRows(previousOldEnd + 1, hunk.oldStart - 1, previousNewEnd + 1)
-      this.appendHunkRows(hunk, hunkIndex)
-      previousOldEnd = hunkEndLine(hunk.oldStart, hunk.oldLines)
-      previousNewEnd = hunkEndLine(hunk.newStart, hunk.newLines)
-    }
-
-    const nextNewLineNumber = this.appendUnchangedRows(
-      previousOldEnd + 1,
-      this.file.oldLines.length,
-      previousNewEnd + 1,
-    )
-    this.appendTrailingAdditionRows(nextNewLineNumber)
-    return {
-      injectedRows: this.injectedRows,
-      rowDecorations: this.rowDecorations,
-      rows: this.rows,
-      rowsByBufferRow: this.rowsByBufferRow,
-    }
-  }
-
-  private appendUnchangedRows(oldStart: number, oldEnd: number, newStart: number): number {
-    let oldLineNumber = oldStart
-    let newLineNumber = newStart
-    while (oldLineNumber <= oldEnd && newLineNumber <= this.file.newLines.length) {
-      this.appendDocumentRow({
-        type: 'context',
-        text: this.file.newLines[newLineNumber - 1] ?? '',
-        oldLineNumber,
-        newLineNumber,
-      })
-      oldLineNumber += 1
-      newLineNumber += 1
-    }
-
-    return newLineNumber
-  }
-
-  private appendHunkRows(hunk: DiffHunk, hunkIndex: number): void {
-    let lastNewLineNumber = hunk.newStart - 1
-    for (const [lineIndex, line] of hunk.lines.entries()) {
-      if (line.type === 'deletion') {
-        this.appendInjectedDeletion(line, hunkIndex, lineIndex, lastNewLineNumber, hunk)
-        continue
-      }
-
-      this.appendDocumentRow(renderRowFromHunkLine(line, hunkIndex))
-      if (line.type === 'addition') this.decorateDocumentRow(line.newLineNumber, 'addition')
-      lastNewLineNumber = line.newLineNumber ?? lastNewLineNumber
-    }
-  }
-
-  private appendInjectedDeletion(
-    line: DiffHunkLine,
-    hunkIndex: number,
-    lineIndex: number,
-    lastNewLineNumber: number,
-    hunk: DiffHunk,
-  ): void {
-    const row = renderRowFromHunkLine(line, hunkIndex)
-    const anchor = deletionAnchor(this.file, hunk, lineIndex, lastNewLineNumber)
-    this.rows.push(row)
-    this.injectedRows.push({
-      id: deletionRowId(row, hunkIndex, lineIndex),
-      anchorBufferRow: anchor.bufferRow,
-      placement: anchor.placement,
-      text: line.text,
-      order: this.order,
-      className: rowClassName('deletion'),
-      gutterClassName: gutterRowClassName('deletion'),
-      metadata: row,
-    })
-    this.order += 1
-  }
-
-  private appendDocumentRow(row: DiffRenderRow): void {
-    this.rows.push(row)
-    if (row.newLineNumber === undefined) return
-
-    this.rowsByBufferRow.set(row.newLineNumber - 1, row)
-  }
-
-  private appendTrailingAdditionRows(newStart: number): void {
-    for (
-      let newLineNumber = newStart;
-      newLineNumber <= this.file.newLines.length;
-      newLineNumber += 1
-    ) {
-      const row: DiffRenderRow = {
-        type: 'addition',
-        text: this.file.newLines[newLineNumber - 1] ?? '',
-        newLineNumber,
-      }
-      this.appendDocumentRow(row)
-      this.decorateDocumentRow(newLineNumber, 'addition')
-    }
-  }
-
-  private decorateDocumentRow(lineNumber: number | undefined, type: 'addition' | 'deletion'): void {
-    if (lineNumber === undefined) return
-
-    this.rowDecorations.set(lineNumber - 1, {
-      className: rowClassName(type),
-      gutterClassName: gutterRowClassName(type),
-    })
-  }
+function isTextRow(row: DiffRenderRow): boolean {
+  return row.oldLineNumber !== undefined || row.newLineNumber !== undefined
 }
 
-function renderRowFromHunkLine(line: DiffHunkLine, hunkIndex: number): DiffRenderRow {
-  return {
-    type: line.type,
-    text: line.text,
-    oldLineNumber: line.oldLineNumber,
-    newLineNumber: line.newLineNumber,
-    hunkIndex,
+function isLiveSplitRow(row: DiffRenderRow): boolean {
+  return isTextRow(row) || row.type === 'placeholder'
+}
+
+function liveTerminalRow(file: DiffFile, side: DiffPaneSide): DiffRenderRow | null {
+  const lines = side === 'original' ? file.oldLines : file.newLines
+  if (lines.length > 0 && lines.at(-1) !== '') return null
+  const lineNumber = Math.max(1, lines.length)
+  if (side === 'original') return { type: 'context', text: '', oldLineNumber: lineNumber }
+  return { type: 'context', text: '', newLineNumber: lineNumber }
+}
+
+export function equalizeRows(left: readonly DiffRenderRow[], right: readonly DiffRenderRow[]) {
+  const original: DiffRenderRow[] = []
+  const modified: DiffRenderRow[] = []
+  for (const [index, oldRow] of left.entries()) {
+    const newRow = right[index]
+    if (!newRow) continue
+    original.push(oldRow)
+    modified.push(newRow)
+    const difference = diffDisplayRowCount(oldRow.text) - diffDisplayRowCount(newRow.text)
+    const shorter = difference > 0 ? modified : original
+    for (let padding = 0; padding < Math.abs(difference); padding++) shorter.push(PADDING)
   }
-}
-
-function deletionAnchor(
-  file: DiffFile,
-  hunk: DiffHunk,
-  lineIndex: number,
-  lastNewLineNumber: number,
-): { readonly bufferRow: number; readonly placement: 'before' | 'after' } {
-  const nextNewLineNumber = nextHunkNewLineNumber(hunk.lines, lineIndex + 1)
-  if (nextNewLineNumber !== undefined) {
-    return { bufferRow: clampBufferRow(file, nextNewLineNumber - 1), placement: 'before' }
-  }
-
-  if (file.newLines.length === 0) return { bufferRow: 0, placement: 'before' }
-  return { bufferRow: clampBufferRow(file, lastNewLineNumber - 1), placement: 'after' }
-}
-
-function nextHunkNewLineNumber(
-  lines: readonly DiffHunkLine[],
-  startIndex: number,
-): number | undefined {
-  for (let index = startIndex; index < lines.length; index += 1) {
-    const newLineNumber = lines[index]?.newLineNumber
-    if (newLineNumber !== undefined) return newLineNumber
-  }
-
-  return undefined
-}
-
-function clampBufferRow(file: DiffFile, row: number): number {
-  return Math.max(0, Math.min(row, Math.max(0, file.newLines.length - 1)))
-}
-
-function hunkEndLine(start: number, count: number): number {
-  if (count <= 0) return Math.max(0, start)
-  return start + count - 1
-}
-
-function rowClassName(type: 'addition' | 'deletion'): string {
-  return `${DIFF_ROW_CLASS} ${DIFF_ROW_CLASS}-${type}`
-}
-
-function gutterRowClassName(type: 'addition' | 'deletion'): string {
-  return `${DIFF_GUTTER_ROW_CLASS} ${DIFF_GUTTER_ROW_CLASS}-${type}`
-}
-
-function deletionRowId(row: DiffRenderRow, hunkIndex: number, lineIndex: number): string {
-  if (row.oldLineNumber !== undefined) return `diff-delete-old-${row.oldLineNumber}`
-  return `diff-delete-${hunkIndex}-${lineIndex}`
+  return [original, modified] as const
 }

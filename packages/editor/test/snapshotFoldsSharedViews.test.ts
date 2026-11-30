@@ -37,22 +37,22 @@ describe('snapshot folds in shared buffer views', () => {
     const replacement = 'header\n  child\n'.repeat(5_000)
     mounted.editor.edit({ from: 0, to: TEXT.length, text: replacement })
     await vi.advanceTimersByTimeAsync(150)
-    expect(mounted.editor['fallbackFolds'].index).toBeNull()
+    expect(mounted.editor['folds']['fallbackFolds'].index).toBeNull()
     const snapshot = buffer.getSnapshot()
 
     mounted.editor.setFolding(false)
     await vi.runAllTimersAsync()
     expect(buffer.getSnapshot()).toBe(snapshot)
-    expect(mounted.editor['fallbackFolds'].index).toBeNull()
+    expect(mounted.editor['folds']['fallbackFolds'].index).toBeNull()
     expect(mounted.editor['view'].getState().foldMarkers).toEqual([])
     expect(mounted.editor.fold(0)).toBe(false)
 
     mounted.editor.edit({ from: 0, to: replacement.length, text: TEXT })
     await vi.runAllTimersAsync()
-    expect(mounted.editor['fallbackFolds'].index).toBeNull()
+    expect(mounted.editor['folds']['fallbackFolds'].index).toBeNull()
     mounted.editor.setFolding(true)
     await vi.runAllTimersAsync()
-    expect(mounted.editor['fallbackFolds'].index?.ready).toBe(true)
+    expect(mounted.editor['folds']['fallbackFolds'].index?.ready).toBe(true)
     expect(mounted.editor.fold(0)).toBe(true)
     expect(mounted.editor.materializeFullText()).toBe(TEXT)
   })
@@ -144,13 +144,13 @@ describe('snapshot folds in shared buffer views', () => {
 
     second.editor.edit({ from: 0, to: TEXT.length, text: replacement })
     await vi.advanceTimersByTimeAsync(150)
-    expect(second.editor['fallbackFolds'].index).toBeNull()
+    expect(second.editor['folds']['fallbackFolds'].index).toBeNull()
     first.editor.dispose()
     const firstSnapshots = first.snapshots.length
 
     await vi.runAllTimersAsync()
 
-    expect(second.editor['fallbackFolds'].index?.ready).toBe(true)
+    expect(second.editor['folds']['fallbackFolds'].index?.ready).toBe(true)
     expect(second.editor.getTextSnapshot()).toBe(buffer.getTextSnapshot())
     expect(second.editor.materializeFullText()).toBe(replacement)
     expect(second.editor['view'].getState().foldMarkers).toHaveLength(5_000)

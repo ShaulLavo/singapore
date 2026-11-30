@@ -33,7 +33,6 @@ const core = members([
       'createEditorLanguageFeatureToken',
       'createEditorOptionSync',
       'createPlugin',
-      'registerAmbientEditorPlugin',
     ],
   ],
   [

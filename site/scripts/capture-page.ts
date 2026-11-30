@@ -4,7 +4,6 @@ import {
   type SavedDocumentPaint,
 } from '@singapore-editor/dom'
 import { mountExample } from '../src/manual/example-editor'
-import '../src/manual/example-styles'
 import '../src/styles/manual.css'
 import '../src/styles/examples.css'
 

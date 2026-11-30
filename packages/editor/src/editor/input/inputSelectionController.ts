@@ -17,12 +17,6 @@ import {
   type ResolvedSelection,
   type SelectionGoal as SelectionGoalValue,
 } from '@singapore-editor/core/internals'
-import type {
-  EditorTouchSelectionAnchor,
-  EditorTouchSelectionEvent,
-  EditorInputCommand,
-  EditorInputCommandState,
-} from '../types'
 import { offsetToPoint, type PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import type { EditorResolvedSelection, EditorSelectionRange } from '../../plugins'
 import { COLUMN_SELECTION_COMMANDS } from './columnSelection'
@@ -51,6 +45,12 @@ import { PointerSelection } from './pointerSelection'
 import { InputEditing } from './inputEditing'
 import { InputClipboard } from './inputClipboard'
 import {
+  TouchSelectionActions,
+  type TouchInputCommand,
+  type TouchInputCommandState,
+} from './touchSelectionActions'
+import {
+  primaryResolvedSelection,
   resolvedSelections,
   primarySelectionHeadOffset,
   resolveViewSelections,
@@ -67,6 +67,7 @@ export class InputSelectionController {
   readonly #editing: InputEditing
   readonly #pointer: PointerSelection
   readonly #clipboard: InputClipboard
+  readonly #touchActions: TouchSelectionActions | null
 
   constructor(private readonly options: InputSelectionControllerOptions) {
     this.#scheduler = options.workScheduler ?? new EditorWorkScheduler()
@@ -82,8 +83,29 @@ export class InputSelectionController {
       (session, snapshot, selections) =>
         this.#pointer.selectionChanged(session, snapshot, selections),
     )
-    this.#pointer = new PointerSelection(options, this.#scheduler, this.#browser, this.#editing)
     this.#clipboard = new InputClipboard(options, this.#browser, this.#editing)
+    const touchOptions = options.touchSelection
+    this.#touchActions =
+      touchOptions === false
+        ? null
+        : new TouchSelectionActions(
+            {
+              element: options.el,
+              selectionAnchor: () => this.#pointer.touchSelectionAnchor(),
+              selectionOffsets: () => primaryResolvedSelection(this.session),
+              selectedText: () => this.#clipboard.selectedText(),
+              inputCommandState: () => this.#touchInputCommandState(),
+              runInputCommand: (command) => this.#runTouchInputCommand(command),
+            },
+            typeof touchOptions === 'object' ? touchOptions : undefined,
+          )
+    this.#pointer = new PointerSelection(
+      options,
+      this.#scheduler,
+      this.#browser,
+      this.#editing,
+      (phase, point) => this.#touchActions?.gesture(phase, point),
+    )
   }
 
   install(): void {
@@ -94,6 +116,7 @@ export class InputSelectionController {
 
   dispose(): void {
     this.#pointer.dispose()
+    this.#touchActions?.dispose()
     this.#browser.dispose()
     this.#clipboard.dispose()
     if (this.#ownsScheduler) this.#scheduler.dispose()
@@ -101,6 +124,14 @@ export class InputSelectionController {
 
   private get session(): DocumentSession | null {
     return this.options.getSession()
+  }
+
+  runWhenCompositionEnds(run: () => void): void {
+    this.#browser.runWhenCompositionEnds(run)
+  }
+
+  clearPendingDocumentSync(): void {
+    this.#browser.clearPendingDocumentSync()
   }
 
   syncNativeInputHandlers(editable: boolean): void {
@@ -171,22 +202,6 @@ export class InputSelectionController {
 
   clearSelectionHighlight(): void {
     this.#pointer.clearSelectionHighlight()
-  }
-
-  onDidTouchSelection(listener: (event: EditorTouchSelectionEvent) => void): { dispose(): void } {
-    return this.#pointer.onDidTouchSelection(listener)
-  }
-
-  touchSelectionAnchor(): EditorTouchSelectionAnchor | null {
-    return this.#pointer.touchSelectionAnchor()
-  }
-
-  selectedText(): string {
-    return this.#clipboard.selectedText()
-  }
-
-  applyClipboardAction(action: 'copy' | 'cut' | 'paste'): Promise<void> {
-    return this.#clipboard.applyClipboardAction(action)
   }
 
   resolveViewSelections(): readonly EditorResolvedSelection[] {
@@ -533,7 +548,7 @@ export class InputSelectionController {
     return null
   }
 
-  inputCommandState(): EditorInputCommandState {
+  #touchInputCommandState(): TouchInputCommandState {
     return {
       editable: canTypeText(this.options),
       canUndo: this.session?.canUndo() ?? false,
@@ -541,7 +556,7 @@ export class InputSelectionController {
     }
   }
 
-  runInputCommand(command: EditorInputCommand): void | Promise<void> {
+  #runTouchInputCommand(command: TouchInputCommand): void | Promise<void> {
     if (command === 'copy' || command === 'cut' || command === 'paste')
       return this.#clipboard.applyClipboardAction(command)
     this.options.runInOperation(() => {

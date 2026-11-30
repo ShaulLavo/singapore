@@ -10,10 +10,10 @@ import {
 import { nowMs, type SelectionOffsetsWithAffinity } from '@singapore-editor/core/internals'
 import {
   TouchSelectionController,
+  type TouchSelectionAnchor,
   type TouchSelectionGranularity,
   type TouchSelectionPhase,
 } from './touchSelection'
-import type { EditorTouchSelectionAnchor, EditorTouchSelectionEvent } from '../types'
 import {
   type PieceTableAnchor,
   type PieceTableSnapshot,
@@ -38,12 +38,7 @@ import type { EditorCommandContext, EditorCommandId } from '../commands'
 import type { InputEditing } from './inputEditing'
 import { type BrowserInput, traceInput } from './browserInput'
 import type { InputSelectionControllerOptions } from './inputSelectionOptions'
-import {
-  readLineAt,
-  resolvedSelections,
-  primaryResolvedSelection,
-  resolveViewSelections,
-} from './inputSelectionReads'
+import { readLineAt, resolvedSelections, primaryResolvedSelection } from './inputSelectionReads'
 
 type PointerSelectionOptions = Pick<
   InputSelectionControllerOptions,
@@ -86,6 +81,7 @@ export class PointerSelection {
       | 'withDragHiddenInputSuppressed'
     >,
     private readonly editing: Pick<InputEditing, 'applyChange'>,
+    onTouchGesture: (phase: TouchSelectionPhase, point?: TouchSelectionAnchor) => void,
   ) {
     this.#columnSelection = new ColumnSelection(options.tabSize, options.view)
     this.touchSelection = new TouchSelectionController({
@@ -111,7 +107,7 @@ export class PointerSelection {
           ),
         ),
       focus: () => this.browser.focusInputPreservingSelection(),
-      notify: (phase, kind, point) => this.#notifyTouchSelection(phase, kind, point),
+      notify: (phase, _kind, point) => onTouchGesture(phase, point),
     })
   }
 
@@ -122,7 +118,6 @@ export class PointerSelection {
 
   dispose(): void {
     this.touchSelection.dispose()
-    this.#touchSelectionListeners.clear()
     this.options.el.removeEventListener('mousedown', this.handleMouseDown)
     this.#stopMouseSelectionDrag('cancel', false)
     this.#stopMouseTextMoveDrag('cancel', false)
@@ -199,33 +194,7 @@ export class PointerSelection {
     this.#applyPointerSelection(session, ends, 'input.touchSelection', nowMs(), affinity, 'touch')
   }
 
-  readonly #touchSelectionListeners = new Set<(event: EditorTouchSelectionEvent) => void>()
-
-  onDidTouchSelection(listener: (event: EditorTouchSelectionEvent) => void): { dispose(): void } {
-    this.#touchSelectionListeners.add(listener)
-    return {
-      dispose: () => {
-        this.#touchSelectionListeners.delete(listener)
-      },
-    }
-  }
-
-  #notifyTouchSelection(
-    phase: TouchSelectionPhase,
-    kind: TouchSelectionGranularity | null,
-    point?: EditorTouchSelectionAnchor,
-  ): void {
-    if (this.#touchSelectionListeners.size === 0) return
-    const event: EditorTouchSelectionEvent = {
-      phase,
-      kind,
-      selections: resolveViewSelections(this.session),
-      anchor: phase === 'cancel' ? null : (this.touchSelectionAnchor() ?? point ?? null),
-    }
-    for (const listener of this.#touchSelectionListeners) listener(event)
-  }
-
-  touchSelectionAnchor(): EditorTouchSelectionAnchor | null {
+  touchSelectionAnchor(): TouchSelectionAnchor | null {
     const selection = primaryResolvedSelection(this.session)
     if (!selection) return null
     const range = this.options.view.createRange(selection.startOffset, selection.endOffset, {

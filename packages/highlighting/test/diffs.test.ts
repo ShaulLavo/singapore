@@ -6,10 +6,11 @@ import {
   createEditorHighlighterOperation,
   type DocumentRead,
 } from '@singapore-editor/core/internals'
-import { createDiffPlugin, type DiffPlugin } from '@singapore-editor/diff/editor'
+import { createDiffPlugin, type DiffViewMode } from '@singapore-editor/diff/editor'
 import {
   createDiffRegionStore,
   createTextDiff,
+  type DiffFile,
   type DiffSyntaxBackend,
 } from '@singapore-editor/diff'
 import { DiffSyntaxStore } from '../src/diffs'
@@ -65,37 +66,49 @@ function providerBoundary(
   return { backend, counts }
 }
 
-function plugin(backend: DiffSyntaxBackend) {
-  return mountPlugin(
-    createDiffPlugin({ mode: 'document', side: 'stacked', syntaxBackend: backend }),
-  )
-}
-
 const editors: Editor[] = []
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.dispose()
 })
 
-function mountPlugin(plugin: DiffPlugin): DiffPlugin {
-  editors.push(new Editor(document.createElement('div'), { plugins: [plugin] }))
-  return plugin
+function mountBorrowed(
+  store: DiffSyntaxStore,
+  file: DiffFile,
+  syntaxBackend: DiffSyntaxBackend,
+  mode: DiffViewMode = 'unified',
+  regions?: ReturnType<typeof createDiffRegionStore>,
+) {
+  const view = createDiffPlugin({
+    source: { kind: 'patch', file },
+    mode,
+    regions,
+    syntaxBackend,
+    borrowPreparedSyntax: ({ file, side, signal }) =>
+      store.borrow(file, side, scope, syntaxBackend, signal),
+  })
+  const editor = new Editor(document.createElement('div'), { plugins: [view] })
+  editors.push(editor)
+  return {
+    view,
+    editor,
+    pane: () => view.getPaneProjection('modified'),
+    dispose: () => editor.removePlugin(view),
+  }
 }
 
 describe('exact diff syntax store', () => {
   test('known-good equal recreated sources reuse a warm preparation', async () => {
     const store = new DiffSyntaxStore()
     const { backend, counts } = providerBoundary()
-    const view = plugin(backend)
     try {
       expect(await store.prepare(diff(), scope, backend)).toBe(true)
       expect(store.canPrepare(diff(), scope, backend)).toBe(false)
-      const shown = store.show(view, diff(), 'stacked', scope, backend)
-      expect(view.isSyntaxReady()).toBe(true)
-      expect(view.getTokens()).toHaveLength(2)
+      const shown = mountBorrowed(store, diff(), backend)
+      expect(shown.pane()?.syntaxReady).toBe(true)
+      expect(shown.pane()?.tokens).toHaveLength(2)
       shown.dispose()
       expect(counts).toEqual({ sessions: 2, refreshes: 2, disposed: 0 })
     } finally {
-      view.setFile(null)
       store.dispose()
     }
     expect(counts.disposed).toBe(2)
@@ -122,20 +135,18 @@ describe('exact diff syntax store', () => {
   ])('provider paths %s and %s qualify equal text with %s', async (path, nextPath, languageId) => {
     const store = new DiffSyntaxStore()
     const { backend, counts } = providerBoundary(Promise.resolve(), (documentId) => documentId)
-    const view = plugin(backend)
     const first = { ...diff(), path, languageId }
     const next = { ...first, path: nextPath }
     try {
       await store.prepare(first, scope, backend)
       expect(store.canPrepare({ ...first }, scope, backend)).toBe(false)
       expect(store.canPrepare(next, scope, backend)).toBe(true)
-      const shown = store.show(view, next, 'stacked', scope, backend)
-      await vi.waitFor(() => expect(view.isSyntaxReady()).toBe(true))
-      expect(view.getTokens()[0]?.style.color).toBe(`${nextPath}#diff-old`)
+      const shown = mountBorrowed(store, next, backend)
+      await vi.waitFor(() => expect(shown.pane()?.syntaxReady).toBe(true))
+      expect(shown.pane()?.tokens[0]?.style.color).toBe(`${nextPath}#diff-old`)
       expect(counts.sessions).toBe(4)
       shown.dispose()
     } finally {
-      view.setFile(null)
       store.dispose()
     }
     expect(counts.disposed).toBe(4)
@@ -144,17 +155,15 @@ describe('exact diff syntax store', () => {
   test('equal-length FNV collision never admits the other source tokens', async () => {
     const store = new DiffSyntaxStore()
     const { backend } = providerBoundary()
-    const view = plugin(backend)
     try {
       expect(collisionA.length).toBe(collisionB.length)
       await store.prepare(diff(), scope, backend)
       expect(store.canPrepare(diff(collisionB), scope, backend)).toBe(true)
       await store.prepare(diff(collisionB), scope, backend)
-      const shown = store.show(view, diff(collisionB), 'stacked', scope, backend)
-      expect(view.getTokens().at(-1)?.style.color).toBe('blue')
+      const shown = mountBorrowed(store, diff(collisionB), backend)
+      expect(shown.pane()?.tokens.at(-1)?.style.color).toBe('blue')
       shown.dispose()
     } finally {
-      view.setFile(null)
       store.dispose()
     }
   })
@@ -162,41 +171,33 @@ describe('exact diff syntax store', () => {
   test('two views share active sources and releasing one preserves the survivor', async () => {
     const store = new DiffSyntaxStore()
     const { backend, counts } = providerBoundary()
-    const first = plugin(backend)
-    const second = plugin(backend)
     try {
       await store.prepare(diff(), scope, backend)
-      const a = store.show(first, diff(), 'stacked', scope, backend)
-      const b = store.show(second, diff(), 'stacked', scope, backend)
-      await vi.waitFor(() => expect(second.isSyntaxReady()).toBe(true))
+      const a = mountBorrowed(store, diff(), backend)
+      const b = mountBorrowed(store, diff(), backend)
+      await vi.waitFor(() => expect(b.pane()?.syntaxReady).toBe(true))
       expect(counts.sessions).toBe(2)
-      expect(second.getTokens()).toEqual(first.getTokens())
+      expect(b.pane()?.tokens).toEqual(a.pane()?.tokens)
       a.dispose()
-      first.setFile(null)
       expect(counts.disposed).toBe(0)
-      expect(second.getTokens()).toHaveLength(2)
+      expect(b.pane()?.tokens).toHaveLength(2)
       b.dispose()
-      second.setFile(null)
       store.dispose()
       expect(counts.disposed).toBe(2)
     } finally {
-      first.setFile(null)
-      second.setFile(null)
       store.dispose()
     }
   })
   test('an unprepared collision source receives its own tokens when shown', async () => {
     const store = new DiffSyntaxStore()
     const { backend } = providerBoundary()
-    const view = plugin(backend)
     try {
       await store.prepare(diff(), scope, backend)
-      const shown = store.show(view, diff(collisionB), 'stacked', scope, backend)
-      await vi.waitFor(() => expect(view.isSyntaxReady()).toBe(true))
-      expect(view.getTokens().at(-1)?.style.color).toBe('blue')
+      const shown = mountBorrowed(store, diff(collisionB), backend)
+      await vi.waitFor(() => expect(shown.pane()?.syntaxReady).toBe(true))
+      expect(shown.pane()?.tokens.at(-1)?.style.color).toBe('blue')
       shown.dispose()
     } finally {
-      view.setFile(null)
       store.dispose()
     }
   })
@@ -206,19 +207,17 @@ describe('exact diff syntax store', () => {
     const store = new DiffSyntaxStore()
     const { backend, counts } = providerBoundary(gate.promise)
     const hover = new AbortController()
-    const first = plugin(backend)
-    const second = plugin(backend)
     const preparing = store.prepare(diff(), scope, backend, hover.signal)
-    const a = store.show(first, diff(), 'stacked', scope, backend)
-    const b = store.show(second, diff(), 'stacked', scope, backend)
+    const a = mountBorrowed(store, diff(), backend)
+    const b = mountBorrowed(store, diff(), backend)
     hover.abort()
     expect(await preparing).toBe(false)
     a.dispose()
     expect(counts.disposed).toBe(0)
     gate.resolve()
-    await vi.waitFor(() => expect(second.isSyntaxReady()).toBe(true))
-    expect(first.getTokens()).toEqual([])
-    expect(second.getTokens()).toHaveLength(2)
+    await vi.waitFor(() => expect(b.pane()?.syntaxReady).toBe(true))
+    expect(a.pane()).toBeNull()
+    expect(b.pane()?.tokens).toHaveLength(2)
     expect(counts.sessions).toBe(2)
     b.dispose()
     store.dispose()
@@ -245,42 +244,13 @@ describe('exact diff syntax store', () => {
     expect(counts.disposed).toBe(4)
   })
 
-  test.each(['show', 'store'])('releasing the %s cancels the mounted fallback', async (owner) => {
-    const store = new DiffSyntaxStore()
-    const preparation = Promise.withResolvers<void>()
-    const fallback = Promise.withResolvers<void>()
-    const prepared = providerBoundary(preparation.promise)
-    const mounted = providerBoundary(fallback.promise)
-    const view = plugin(mounted.backend)
-    const shown = store.show(view, diff(), 'stacked', scope, prepared.backend)
-    try {
-      await vi.waitFor(() => expect(prepared.counts.refreshes).toBeGreaterThan(0))
-      preparation.reject(new Error('preparation failed'))
-      await vi.waitFor(() => expect(mounted.counts.refreshes).toBeGreaterThan(0))
-      expect(store.inspect().borrowed).toBe(0)
-
-      if (owner === 'show') shown.dispose()
-      else store.dispose()
-      expect(view.isSyntaxReady()).toBe(true)
-      expect(mounted.counts.disposed).toBe(mounted.counts.sessions)
-      fallback.resolve()
-      await Promise.resolve()
-      expect(view.getTokens()).toEqual([])
-    } finally {
-      fallback.resolve()
-      view.setFile(null)
-      store.dispose()
-    }
-  })
-
   test('plugin detachment releases its reader interests before binding cleanup', async () => {
     const store = new DiffSyntaxStore()
     const { backend, counts } = providerBoundary()
-    const view = plugin(backend)
     await store.prepare(diff(), scope, backend)
-    const shown = store.show(view, diff(), 'stacked', scope, backend)
+    const shown = mountBorrowed(store, diff(), backend)
     expect(store.inspect().borrowed).toBe(2)
-    view.setFile(null)
+    shown.dispose()
     expect(store.inspect()).toMatchObject({ borrowed: 0, prepared: 2 })
     shown.dispose()
     shown.dispose()
@@ -293,10 +263,8 @@ describe('exact diff syntax store', () => {
     const gate = Promise.withResolvers<void>()
     const store = new DiffSyntaxStore()
     const { backend, counts } = providerBoundary(gate.promise)
-    const view = createDiffPlugin({ mode: 'document', syntaxBackend: backend })
-    const editor = new Editor(document.createElement('div'), { plugins: [view] })
-    editors.push(editor)
-    const shown = store.show(view, diff(), 'stacked', scope, backend)
+    const shown = mountBorrowed(store, diff(), backend)
+    const { editor } = shown
     try {
       await vi.waitFor(() => expect(counts.refreshes).toBe(2))
       expect(store.inspect()).toMatchObject({ running: 2, borrowed: 2, viewed: 1 })
@@ -314,9 +282,8 @@ describe('exact diff syntax store', () => {
     const gate = Promise.withResolvers<void>()
     const store = new DiffSyntaxStore()
     const { backend, counts } = providerBoundary(gate.promise)
-    const view = plugin(backend)
     const preparing = store.prepare(diff(), scope, backend)
-    const shown = store.show(view, diff(), 'stacked', scope, backend)
+    const shown = mountBorrowed(store, diff(), backend)
     await vi.waitFor(() => expect(counts.refreshes).toBe(2))
     let outcome: boolean | undefined
     void preparing.then((value) => {
@@ -333,9 +300,9 @@ describe('exact diff syntax store', () => {
     expect(await preparing).toBe(false)
     expect(store.canPrepare(diff(), scope, backend)).toBe(false)
     expect(await store.prepare(diff(), scope, backend)).toBe(false)
-    store.show(view, diff(), 'stacked', scope, backend).dispose()
+    expect(store.borrow(diff(), 'stacked', scope, backend, new AbortController().signal)).toBeNull()
     shown.dispose()
-    expect(view.getTokens()).toEqual([])
+    expect(shown.pane()).toBeNull()
     expect(store.inspect()).toEqual({
       prepared: 0,
       running: 0,
@@ -363,9 +330,8 @@ describe('exact diff syntax store', () => {
   test('active sides stay pinned while only sixteen idle sides are retained', async () => {
     const store = new DiffSyntaxStore()
     const { backend, counts } = providerBoundary()
-    const view = plugin(backend)
     await store.prepare(diff(), scope, backend)
-    const shown = store.show(view, diff(), 'stacked', scope, backend)
+    const shown = mountBorrowed(store, diff(), backend)
     for (let index = 0; index < 10; index += 1) {
       const file = createTextDiff({
         oldFile: { path: 'input.js', text: `const old${index} = 1;` },
@@ -374,7 +340,7 @@ describe('exact diff syntax store', () => {
       await store.prepare(file, scope, backend)
     }
     expect(store.inspect()).toMatchObject({ prepared: 16, borrowed: 2, viewed: 1 })
-    expect(view.getTokens()).toHaveLength(2)
+    expect(shown.pane()?.tokens).toHaveLength(2)
     expect(counts.sessions - counts.disposed).toBe(18)
     shown.dispose()
     expect(store.inspect()).toMatchObject({ prepared: 16, borrowed: 0, viewed: 0 })
@@ -399,10 +365,9 @@ describe('exact diff syntax store', () => {
       oldLines: lines(file.oldLines.slice()),
       newLines: lines(file.newLines.slice()),
     }
-    const view = plugin(backend)
     expect(store.canPrepare(recreated, scope, backend)).toBe(false)
-    const shown = store.show(view, recreated, 'stacked', scope, backend)
-    expect(view.isSyntaxReady()).toBe(true)
+    const shown = mountBorrowed(store, recreated, backend)
+    expect(shown.pane()?.syntaxReady).toBe(true)
     expect(counts.sessions).toBe(2)
     expect(store.inspect().retainedInputCodeUnits).toBe(
       file.oldLines.concat(file.newLines).join('').length,
@@ -416,8 +381,7 @@ describe('exact diff syntax store', () => {
     const { backend, counts } = providerBoundary()
     const file = { ...diff(), isPartial: true }
     expect(await store.prepare(file, scope, backend)).toBe(false)
-    const view = plugin(backend)
-    store.show(view, file, 'stacked', scope, backend).dispose()
+    mountBorrowed(store, file, backend).dispose()
     await Promise.resolve()
     expect(counts.sessions).toBe(0)
     store.dispose()
@@ -434,7 +398,7 @@ describe('exact diff syntax store', () => {
       store.dispose()
     }
   })
-  test('releasing one syntax binding preserves the surviving split pane expansion', async () => {
+  test('split pane leases release independently of the shared expansion', async () => {
     const store = new DiffSyntaxStore()
     const { backend } = providerBoundary()
     const file = createTextDiff({
@@ -443,37 +407,26 @@ describe('exact diff syntax store', () => {
       newFile: { path: 'input.js', text: 'keep\nnew\nskip\n' },
     })
     const regions = createDiffRegionStore()
-    const first = mountPlugin(
-      createDiffPlugin({
-        mode: 'document',
-        side: 'old',
+    try {
+      await store.prepare(file, scope, backend)
+      const { view, dispose, pane } = mountBorrowed(store, file, backend, 'split', regions)
+      expect(store.inspect()).toMatchObject({ viewed: 2, borrowed: 2 })
+      const key = pane()!.rows.find((row) => row.expandKey)!.expandKey!
+      view.toggleRegion(key)
+      expect(regions.isExpanded(key)).toBe(true)
+      expect(view.originalEditor?.materializeFullText()).toContain('keep')
+      view.configure({
+        source: { kind: 'patch', file },
         regions,
         syntaxBackend: backend,
-      }),
-    )
-    const second = mountPlugin(
-      createDiffPlugin({
-        mode: 'document',
-        side: 'new',
-        regions,
-        syntaxBackend: backend,
-      }),
-    )
-    await store.prepare(file, scope, backend)
-    const a = store.show(first, file, 'old', scope, backend)
-    const b = store.show(second, file, 'new', scope, backend)
-    const key = first.getRows().find((row) => row.expandKey)?.expandKey
-    expect(key).toBeDefined()
-    if (!key) return
-    first.toggleRegion(key)
-    expect(second.getExpandedRegions().has(key)).toBe(true)
-    const rows = second.getRows()
-    a.dispose()
-    expect(second.getExpandedRegions().has(key)).toBe(true)
-    expect(second.getRows()).toBe(rows)
-    b.dispose()
-    first.setFile(null)
-    second.setFile(null)
-    store.dispose()
+        syntaxHighlight: false,
+      })
+      expect(store.inspect()).toMatchObject({ viewed: 0, borrowed: 0, prepared: 2 })
+      expect(regions.isExpanded(key)).toBe(true)
+      expect(pane()?.text).toContain('keep')
+      dispose()
+    } finally {
+      store.dispose()
+    }
   })
 })

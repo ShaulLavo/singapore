@@ -2,9 +2,7 @@ import type { HoverController } from './hoverController'
 
 /**
  * The hover controller of each view, kept apart from the plugin that fills it. A plugin that has to
- * hide the hover when its own surface opens reads this; importing the plugin instead would anchor
- * the hover surface, its Markdown renderer and their dependencies into whoever asked, which is the
- * load hoverToken.ts defers.
+ * hide the hover when its own surface opens reads this without loading the hover renderer.
  */
 const controllers = new WeakMap<HTMLElement, HoverController>()
 

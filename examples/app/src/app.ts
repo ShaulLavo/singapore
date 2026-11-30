@@ -1,4 +1,3 @@
-import { createTouchSelectionPlugin } from '@singapore-editor/plugin-ui/touch-selection-plugin'
 import {
   defaultEditorPacks,
   createMergeConflictPlugin,
@@ -9,9 +8,6 @@ import { createModalEditingPlugin, modalPack } from './modal/modalPlugin'
 
 import { createDiffPlugin } from '@singapore-editor/diff/editor'
 
-import '@singapore-editor/find/style.css'
-import '@singapore-editor/minimap/style.css'
-import '@singapore-editor/scope-lines/style.css'
 import { createEditorFindPlugin } from '@singapore-editor/find'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '@singapore-editor/gutters'
 import { createMinimapPlugin } from '@singapore-editor/minimap'
@@ -92,7 +88,7 @@ export function mountApp(): void {
       console.warn('[typescript-lsp]', error)
     },
   })
-  const liveDiff = createDiffPlugin({ mode: 'overlay' })
+  const liveDiff = createDiffPlugin({ source: { kind: 'live', original: '' } })
   const languagePlugins: readonly EditorPlugin[] = [
     javaScript(),
     typeScript(),
@@ -127,9 +123,7 @@ export function mountApp(): void {
     : []
   const editPlugins: readonly EditorPlugin[] = languagePlugins.concat(
     lineGutter,
-    liveDiff,
     sharedPlugins,
-    [createTouchSelectionPlugin({ haptics: true })],
     modal,
   )
   const diffPlugins: readonly EditorPlugin[] = languagePlugins.concat(liveDiff, sharedPlugins)
@@ -153,7 +147,6 @@ export function mountApp(): void {
   main.append(outlinePanel.element, historyPanel.element)
   controller = new SourceController(topBar, sidebar, statusBar, editor, typeScriptLsp, liveDiff, {
     showEditor: () => {
-      liveDiff.setEnabled(false)
       editor.setPlugins(editPlugins)
       editorPane.editorHost.hidden = false
     },

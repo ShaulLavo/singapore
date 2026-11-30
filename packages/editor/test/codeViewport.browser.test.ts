@@ -5,9 +5,7 @@ import { ScrollViewport } from '../src/virtualization/viewport/scrollViewport'
 import { Editor } from '../src/editor/Editor'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import type { EditorViewContributionContext } from '../src/plugins'
-import '../src/style.css'
 import { createFoldGutterContribution, createLineGutterContribution } from '../../gutters/src/index'
-import '../../gutters/src/style.css'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {

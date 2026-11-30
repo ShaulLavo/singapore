@@ -2,12 +2,10 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Editor } from '@singapore-editor/dom'
 import { createVisibleEditor } from './support/visibleEditor'
 import { createDiffEditorOptions, createDiffPlugin } from '../src/editor'
-import { createTextDiff, joinRenderLines } from '../src'
+import { createTextDiff } from '../src'
 import type { DiffFile } from '../src'
 import { highlightRegistry, installHighlightPolyfill } from './support/highlightPolyfill'
 
-// A React host pushes the text in a layout effect, so it lands after the rows notification
-// returns. The other harnesses call `setText` inside the listener and cannot see that order.
 describe('inline word-diff tint', () => {
   let editor: Editor | null = null
   let host: HTMLElement | null = null
@@ -23,8 +21,8 @@ describe('inline word-diff tint', () => {
     host = null
   })
 
-  it('paints once the host pushes the text after the rows notification', () => {
-    mountDeferred(
+  it('paints inline ranges with the projection text', () => {
+    mount(
       createTextDiff({
         oldFile: { path: 'note.txt', text: 'keep\nconst value = 1\n' },
         newFile: { path: 'note.txt', text: 'keep\nconst value = 2\n' },
@@ -35,7 +33,7 @@ describe('inline word-diff tint', () => {
   })
 
   it('leaves an unpaired added line to its row background', () => {
-    mountDeferred(
+    mount(
       createTextDiff({
         oldFile: { path: 'note.txt', text: 'call(a)\n' },
         newFile: { path: 'note.txt', text: 'call(\n  a,\n  b,\n)\n' },
@@ -46,18 +44,16 @@ describe('inline word-diff tint', () => {
     expect(tinted).not.toContain('b,')
   })
 
-  function mountDeferred(file: DiffFile): void {
+  function mount(file: DiffFile): void {
     host = document.createElement('div')
     host.className = 'editor-diff-view'
     document.body.appendChild(host)
 
-    const plugin = createDiffPlugin({ mode: 'document', side: 'stacked', syntaxHighlight: false })
+    const plugin = createDiffPlugin({ source: { kind: 'patch', file }, syntaxHighlight: false })
     editor = createVisibleEditor(host, {
       ...createDiffEditorOptions(),
       plugins: [plugin],
     })
-    plugin.setFile(file)
-    editor.setText(joinRenderLines(plugin.getRows()))
   }
 })
 

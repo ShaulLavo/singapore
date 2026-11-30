@@ -92,7 +92,7 @@ describe('editor plugin lifecycle', () => {
     editor.setPlugins([])
 
     expect(editor.getKeymapContext()['probe.visible']).toBeUndefined()
-    expect((Reflect.get(editor, 'typedTextListeners') as Set<unknown>).size).toBe(0)
+    expect(editor['viewInputs']['typedTextListeners'].size).toBe(0)
     editor.dispose()
   })
 

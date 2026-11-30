@@ -18,12 +18,8 @@ import type {
 
 import { createFileTransitionPlugin } from '@singapore-editor/file-animation'
 import { createMinimapPlugin } from '@singapore-editor/minimap'
-import '@singapore-editor/minimap/style.css'
-import '@singapore-editor/file-animation/style.css'
 import { createMarkdownPreviewPlugin } from '@singapore-editor/markdown'
-import '@singapore-editor/markdown/style.css'
 import { createScopeLinesPlugin } from '@singapore-editor/scope-lines'
-import '@singapore-editor/scope-lines/style.css'
 
 import { createInputLatencyProbe } from './inputLatency.ts'
 

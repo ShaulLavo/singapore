@@ -10,10 +10,8 @@ import { Editor } from '../src/editor/Editor'
 import { init, MarkdownDocument } from 'tree-sitter-md'
 import { markdownInlineReplacements } from '../../markdown/src/replacements'
 import { decodePaintSnapshot, mountPaintSnapshot } from '../src/paint'
-import '../../markdown/src/style.css'
 import { VirtualizedTextView } from '../src/virtualization'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
-import '../src/style.css'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {

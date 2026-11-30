@@ -1,8 +1,6 @@
 import {
   type DocumentContributionOwner,
   type EditorDocumentAnalysis,
-  type EditorRetainedSyntaxSession,
-  type EditorRetainedHighlighterSession,
   readRetainedHighlighterResult,
   captureThemeCohort,
   sameThemeCohort,
@@ -31,13 +29,21 @@ import {
   type EditorSyntaxControllerFactory,
 } from './language/syntaxController'
 
-export type EditorPreparedTagValue = string | number | boolean | null
+import type {
+  EditorPreparedHighlighterBorrow,
+  EditorPreparedStructuralBorrow,
+  EditorPreparedStructuralConfiguration,
+  EditorPreparedTagValue,
+  EditorPreparedTabSizePolicy,
+} from './language/syntaxControllerTypes'
 
-export type EditorPreparedStructuralConfiguration = {
-  readonly includeCaptures: boolean
-  readonly includeHighlights: boolean
-  readonly syntaxMode: 'full' | 'range'
-}
+export type {
+  EditorPreparedHighlighterBorrow,
+  EditorPreparedStructuralBorrow,
+  EditorPreparedStructuralConfiguration,
+  EditorPreparedTagValue,
+  EditorPreparedTabSizePolicy,
+} from './language/syntaxControllerTypes'
 
 export type EditorPreparedDocumentMatch = {
   readonly filename?: string
@@ -74,31 +80,6 @@ export type EditorPreparedStageRequest =
     }
 
 export type EditorPreparedStageOutcome = 'ready' | 'aborted' | 'failed' | 'stale'
-
-export type EditorPreparedStructuralBorrow = {
-  readonly family: 'structural'
-  readonly runtimeSessionId: string
-  readonly provider: EditorSyntaxProvider
-  readonly configuration: EditorPreparedStructuralConfiguration
-  readonly configurationTag: readonly EditorPreparedTagValue[]
-  readonly range: EditorSyntaxRange
-  readonly session: EditorRetainedSyntaxSession
-  readonly result: Promise<EditorSyntaxResult>
-  readonly readyResult: EditorSyntaxResult | null
-  dispose(): void
-}
-
-export type EditorPreparedHighlighterBorrow = {
-  readonly family: 'highlighter'
-  readonly runtimeSessionId: string
-  readonly provider: EditorHighlighterProvider
-  readonly configurationTag: readonly EditorPreparedTagValue[]
-  readonly range: 'full'
-  readonly session: EditorRetainedHighlighterSession
-  readonly result: Promise<EditorHighlightResult>
-  readonly readyResult: EditorHighlightResult | null
-  dispose(): void
-}
 
 export type EditorPreparedDocumentPayload = {
   readonly lineStarts: readonly number[]
@@ -138,8 +119,6 @@ export type CreateEditorPreparedDocumentOptions = {
   readonly documentConfigurationTag: readonly EditorPreparedTagValue[]
   readonly workScheduler?: EditorWorkScheduler
 }
-
-export type EditorPreparedTabSizePolicy = 'detect-indentation' | 'fixed'
 
 type PreparedStructuralStage = ReturnType<typeof createStructuralStage>
 type PreparedHighlighterStage = ReturnType<typeof createHighlighterStage>

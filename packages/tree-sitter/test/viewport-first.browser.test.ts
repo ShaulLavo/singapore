@@ -304,11 +304,11 @@ it('replaces provisional syntax in a mounted editor without another edit or scro
     await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
     await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
     await expect
-      .poll(() => editor['syntax']['syntaxSession']?.getResult().projection.analysis?.kind, {
+      .poll(() => editor['syntax']['revision']?.session?.getResult().projection.analysis?.kind, {
         timeout: 20_000,
       })
       .toBe('full')
-    await expect.poll(() => editor['syntaxFoldProjection']().length).toBeGreaterThan(0)
+    await expect.poll(() => editor['folds'].syntaxFoldProjection().length).toBeGreaterThan(0)
     expect(editor['syntax'].tokens.length).toBeGreaterThan(0)
   } finally {
     editor.dispose()
@@ -324,12 +324,15 @@ it('keeps painting frames while scrolling a large file after its preview is repl
     plugins: [createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS)],
   })
   try {
-    await expect.poll(() => typeof editor['syntax'].loadSyntaxRangeResult).toBe('function')
+    await expect
+      .poll(() => typeof editor['syntax']['requests']?.loadSyntaxRangeResult)
+      .toBe('function')
     // The freeze this guards against was a range request loop: the view kept asking for the same few
     // ranges and starved the page, timers included. Past the cap the requests stop being answered,
     // which ends such a loop so the assertions below can report it instead of hanging the run.
     const syntax = editor['syntax']
-    const loadRange = syntax.loadSyntaxRangeResult.bind(syntax)
+    const requests = syntax['requests']
+    const loadRange = requests.loadSyntaxRangeResult.bind(requests)
     const rangeRequestCap = 2_000
     const answers: {
       readonly kind: string
@@ -343,7 +346,7 @@ it('keeps painting frames while scrolling a large file after its preview is repl
     let lookAheadHeld = false
     // While set, every range the view asks for is listed.
     let neighbours: string[] | null = null
-    syntax.loadSyntaxRangeResult = async (...args: Parameters<typeof loadRange>) => {
+    requests.loadSyntaxRangeResult = async (...args: Parameters<typeof loadRange>) => {
       const [range, source] = args as unknown as [EditorSyntaxRange, string]
       // Background warming is held: it can answer so much around the viewport that the scroll never
       // needs the range answers that looped.
@@ -364,7 +367,7 @@ it('keeps painting frames while scrolling a large file after its preview is repl
     // both leave a token store the range answers no longer own, and the frame trim then kept only
     // two of the range answers on screen, so three neighbours displaced each other without end.
     let published = false
-    const unsubscribe = syntax['retainedSyntax'].onDidProduceSyntax(() => {
+    const unsubscribe = syntax['revision'].retained.onDidProduceSyntax(() => {
       published = true
     })
     // Waits here only catch a stuck page. The middle's answer needs the complete parse, which
@@ -547,7 +550,7 @@ function scrollingEditor() {
 }
 
 function analysisKind(editor: Editor): string | undefined {
-  return editor['syntax']['syntaxSession']?.getResult().projection.analysis?.kind
+  return editor['syntax']['revision']?.session?.getResult().projection.analysis?.kind
 }
 
 /** Waits until no range has been asked for over a quiet half second. */

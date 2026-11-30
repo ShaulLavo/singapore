@@ -553,7 +553,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
         // Viewport copy tokens must remain intact (not replaced by warm tile [120_000, 240_000]).
         expect(view.syntax.copyTokens.startAt(0)).toBe(0)
-        expect(retainedSyntaxCanWarm(Reflect.get(view.syntax, 'retainedSyntax'))).toBe(false)
+        expect(retainedSyntaxCanWarm(view.syntax['revision'].retained!)).toBe(false)
         expect(analysis.inspectRetention().entries[0]!.cachedRangeCount).toBe(1)
       } finally {
         view.dispose()
@@ -777,7 +777,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         await vi.waitFor(() => expect(view.syntax.tokens.length).toBeGreaterThan(0))
         expect(view.syntax.status).toBe('loading')
         expect(view.syntax.initialHighlightStatus).toBe('loading')
-        expect(Reflect.get(view.syntax, 'rangeCopyOwner')).not.toBeNull()
+        expect(view.syntax['viewport'].paint.copyContributor).not.toBeNull()
 
         heldVisible.resolve(answerFor({ startIndex: 0, endIndex: 10_000 }))
         await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))

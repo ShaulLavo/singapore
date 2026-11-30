@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Editor } from '../src/editor'
 import { createDocumentSession } from '@singapore-editor/core'
@@ -80,18 +80,18 @@ describe('paste handlers', () => {
       },
     })
     try {
-      const controller = Reflect.get(editor!, 'inputSelection')
-      await Reflect.get(controller, 'applyClipboardAction').call(controller, 'copy')
+      expect(editor!.dispatchCommand('copy')).toBe(true)
+      await vi.waitFor(() => expect(copied).toBe('abc\n'))
       opened.select({ anchor: 5, head: 5 })
-      await Reflect.get(controller, 'applyClipboardAction').call(controller, 'paste')
-      expect(opened.text()).toBe('abc\ndabc\nef')
+      expect(editor!.dispatchCommand('paste')).toBe(true)
+      await vi.waitFor(() => expect(opened.text()).toBe('abc\ndabc\nef'))
     } finally {
       if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor)
       else Reflect.deleteProperty(navigator, 'clipboard')
     }
   })
 
-  it('passes touch clipboard text through the active paste providers', async () => {
+  it('passes Async Clipboard text through the active paste providers', async () => {
     const opened = open('abc', 'typescript', [pasteHandlerPlugin(constantHandler('CLAIMED'))])
     opened.select({ anchor: 0, head: 0 })
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
@@ -100,9 +100,8 @@ describe('paste handlers', () => {
       value: { readText: async () => 'plain' },
     })
     try {
-      const controller = Reflect.get(editor!, 'inputSelection')
-      await Reflect.get(controller, 'applyClipboardAction').call(controller, 'paste')
-      expect(opened.text()).toBe('CLAIMEDabc')
+      expect(editor!.dispatchCommand('paste')).toBe(true)
+      await vi.waitFor(() => expect(opened.text()).toBe('CLAIMEDabc'))
     } finally {
       if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor)
       else Reflect.deleteProperty(navigator, 'clipboard')

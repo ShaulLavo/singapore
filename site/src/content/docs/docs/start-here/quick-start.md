@@ -53,7 +53,7 @@ editor.openDocument({
 
 ### The editor has no visible rows
 
-Check the container's height, flex layout and the core stylesheet import. Mount after the container exists in the DOM.
+Check the container's height and flex layout, and make sure your bundler handles CSS imports. Mount after the container exists in the DOM.
 
 ### Highlighting is absent
 

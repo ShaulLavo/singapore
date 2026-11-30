@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { EditorFindWidget } from '../src/findWidget'
 import { widgetOptions } from './findWidgetOptions'
-import '../src/style.css'
 
 describe('find widget placement', () => {
   it('clears a trailing strip another overlay reserved', () => {

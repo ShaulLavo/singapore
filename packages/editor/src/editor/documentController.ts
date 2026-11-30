@@ -1,6 +1,7 @@
 import { createEditorDocumentSession } from '@singapore-editor/core/internals'
 import {
   type DocumentSession,
+  type EditorBufferSession,
   createStringTextSnapshot,
   type DocumentTextSnapshot,
   type TextSnapshot,
@@ -12,36 +13,38 @@ import {
   normalizeEditorEditability,
   type ResetOwnedDocumentOptions,
 } from './editorDocument'
+import type { EditorPreparedTagValue } from './preparedDocument'
 import type {
+  EditorDocumentConfiguration,
   EditorDocumentMode,
   EditorEditability,
   EditorOpenDocumentOptions,
   EditorSessionOptions,
-  EditorSetTextOptions,
+  EditorOptions,
 } from './types'
 
 export type EditorDocumentControllerOptions = {
   readonly defaultDocumentMode?: EditorDocumentMode
+  readonly defaultLanguageId?: EditorSyntaxLanguageId | null
   readonly defaultEditability?: EditorEditability
   readonly highlightPrefix: string
 }
 
 export type EditorDocumentAttachment = {
   readonly documentVersion: number
-  readonly internalDocumentId: string
-  readonly languageId: EditorSyntaxLanguageId | null
   readonly session: DocumentSession
   readonly textSnapshot: DocumentTextSnapshot
 }
 
 export class EditorDocumentController {
-  readonly #defaultDocumentMode: EditorDocumentMode | undefined
+  #defaults: EditorDocumentConfiguration
+  #configuration: EditorDocumentConfiguration = {}
+  #setOwnedMode: ((mode: EditorDocumentMode) => void) | null = null
   private readonly highlightPrefix: string
   #currentTextSnapshot: TextSnapshot = createStringTextSnapshot('')
   #currentSession: DocumentSession | null = null
-  #currentSessionOptions: EditorSessionOptions = {}
+  #currentSessionOptions: Pick<EditorSessionOptions, 'onChange'> = {}
   #currentDocumentId: string | null = null
-  #currentDocumentUri: string | undefined
   #currentDocumentMode: EditorDocumentMode
   #currentEditability: EditorEditability
   #currentLanguageId: EditorSyntaxLanguageId | null = null
@@ -50,7 +53,10 @@ export class EditorDocumentController {
   #currentTextVersion = 0
 
   constructor(options: EditorDocumentControllerOptions) {
-    this.#defaultDocumentMode = options.defaultDocumentMode
+    this.#defaults = {
+      documentMode: options.defaultDocumentMode,
+      languageId: options.defaultLanguageId,
+    }
     this.highlightPrefix = options.highlightPrefix
     this.#currentDocumentMode = normalizeEditorDocumentMode(options.defaultDocumentMode)
     this.#currentEditability = normalizeEditorEditability(options.defaultEditability)
@@ -60,11 +66,15 @@ export class EditorDocumentController {
     return this.#currentTextSnapshot
   }
 
+  get liveTextSnapshot(): TextSnapshot {
+    return this.#currentSession?.getTextSnapshot() ?? this.#currentTextSnapshot
+  }
+
   get session(): DocumentSession | null {
     return this.#currentSession
   }
 
-  get sessionOptions(): EditorSessionOptions {
+  get sessionOptions(): Pick<EditorSessionOptions, 'onChange'> {
     return this.#currentSessionOptions
   }
 
@@ -73,11 +83,15 @@ export class EditorDocumentController {
   }
 
   get documentUri(): string | undefined {
-    return this.#currentDocumentUri
+    return this.#configuration.documentUri
   }
 
   get documentMode(): EditorDocumentMode {
     return this.#currentDocumentMode
+  }
+
+  get requestedMode(): EditorDocumentMode | undefined {
+    return this.#configuration.documentMode
   }
 
   get editability(): EditorEditability {
@@ -115,15 +129,54 @@ export class EditorDocumentController {
     return true
   }
 
-  matchesTextOptions(options: EditorSetTextOptions): boolean {
-    return (
-      this.#currentSession !== null &&
-      normalizeEditorDocumentMode(options.documentMode ?? this.documentMode) ===
-        this.documentMode &&
-      (options.languageId ?? null) === this.languageId &&
-      options.documentUri === this.documentUri &&
-      options.filename === this.filename
+  configure(configuration: EditorDocumentConfiguration): 'syntax' | 'metadata' | undefined {
+    if (!this.#currentSession) return
+    const previous = this.#configuration
+    this.#configuration = { ...previous, ...configuration }
+    const nextMode = this.#setOwnedMode ? this.#ownedMode() : 'session'
+    const nextLanguage = this.#language()
+    const nextFilename = this.#configuration.filename
+    const syntaxChanged =
+      this.#currentLanguageId !== nextLanguage ||
+      this.#currentFilename !== nextFilename ||
+      (!this.#setOwnedMode && !sameAnalysisConfiguration(previous, this.#configuration))
+    const modeChanged = this.#currentDocumentMode !== nextMode
+    if (modeChanged) this.#setOwnedMode?.(nextMode)
+    this.#currentDocumentMode = nextMode
+    this.#currentLanguageId = nextLanguage
+    this.#currentFilename = nextFilename
+    if (syntaxChanged) return 'syntax'
+    if (modeChanged || previous.documentUri !== this.documentUri) return 'metadata'
+  }
+
+  setDefaults(options: Pick<EditorOptions, 'documentMode' | 'languageId'>): void {
+    this.#defaults = { documentMode: options.documentMode, languageId: options.languageId }
+  }
+
+  #ownedMode(): EditorDocumentMode {
+    return normalizeEditorDocumentMode(
+      this.#configuration.documentMode ?? this.#defaults.documentMode,
     )
+  }
+
+  #language(): EditorSyntaxLanguageId | null {
+    const language = this.#configuration.languageId
+    return language === undefined ? (this.#defaults.languageId ?? null) : language
+  }
+
+  syntaxSource(session: DocumentSession) {
+    return {
+      documentId: this.currentSessionDocumentId(),
+      languageId: this.languageId,
+      snapshot: session.getSnapshot(),
+      textSnapshot: session.getTextSnapshot(),
+      highlighterConfigurationTag: this.#configuration.highlighterConfigurationTag,
+      structuralConfigurationTag: this.#configuration.structuralConfigurationTag,
+    }
+  }
+
+  get analysisOptions(): EditorDocumentConfiguration {
+    return this.#setOwnedMode ? {} : this.#configuration
   }
 
   canEditDocument(): boolean {
@@ -136,18 +189,36 @@ export class EditorDocumentController {
   ): EditorDocumentAttachment {
     this.#currentDocumentVersion += 1
     this.#currentDocumentId = options.documentId ?? null
-    this.#currentDocumentUri = options.documentUri
+    this.#setOwnedMode = null
+    const {
+      analysis,
+      documentUri,
+      filename,
+      languageId,
+      preparedDocument,
+      documentConfigurationTag,
+      structuralConfigurationTag,
+      highlighterConfigurationTag,
+    } = options
+    this.#configuration = {
+      analysis,
+      documentUri,
+      filename,
+      languageId,
+      preparedDocument,
+      documentConfigurationTag,
+      structuralConfigurationTag,
+      highlighterConfigurationTag,
+    }
     this.#currentDocumentMode = 'session'
-    this.#currentLanguageId = options.languageId ?? null
+    this.#currentLanguageId = this.#language()
     this.#currentFilename = options.filename
     this.#currentSession = session
-    this.#currentSessionOptions = options
+    this.#currentSessionOptions = { onChange: options.onChange }
     this.setRenderedTextSnapshot(session.getTextSnapshot())
 
     return {
       documentVersion: this.#currentDocumentVersion,
-      internalDocumentId: this.currentSessionDocumentId(),
-      languageId: this.#currentLanguageId,
       session,
       textSnapshot: session.getTextSnapshot(),
     }
@@ -156,13 +227,14 @@ export class EditorDocumentController {
   detachSession(): void {
     this.#currentSession = null
     this.#currentSessionOptions = {}
+    this.#setOwnedMode = null
+    this.#configuration = {}
   }
 
   clear(): number {
     this.#currentDocumentVersion += 1
     this.#currentDocumentId = null
-    this.#currentDocumentUri = undefined
-    this.#currentDocumentMode = normalizeEditorDocumentMode(this.#defaultDocumentMode)
+    this.#currentDocumentMode = normalizeEditorDocumentMode(this.#defaults.documentMode)
     this.#currentLanguageId = null
     this.#currentFilename = undefined
     this.setRenderedTextSnapshot(createStringTextSnapshot(''))
@@ -178,21 +250,23 @@ export class EditorDocumentController {
     this.#currentDocumentId =
       options.documentId ??
       (options.persistentIdentity ? this.#generatedDocumentId(this.#currentDocumentVersion) : null)
-    this.#currentDocumentUri = document.documentUri
-    this.#currentDocumentMode = normalizeEditorDocumentMode(
-      document.documentMode ?? this.#defaultDocumentMode,
-    )
-    this.#currentLanguageId = document.languageId ?? null
+    this.#configuration = {
+      documentMode: document.documentMode,
+      documentUri: document.documentUri,
+      languageId: document.languageId,
+      filename: document.filename,
+    }
+    this.#currentDocumentMode = this.#ownedMode()
+    this.#currentLanguageId = this.#language()
     this.#currentFilename = document.filename
     const created = createEditorDocumentSession(document.text, this.#currentDocumentMode)
+    this.#setOwnedMode = created.setMode
     this.#currentSession = created.session
     this.#currentSessionOptions = {}
     this.setRenderedTextSnapshot(this.#currentSession.getTextSnapshot())
 
     return {
       documentVersion: this.#currentDocumentVersion,
-      internalDocumentId: this.currentSessionDocumentId(),
-      languageId: this.#currentLanguageId,
       session: this.#currentSession,
       textSnapshot: this.#currentSession.getTextSnapshot(),
       text: created.text,
@@ -210,4 +284,32 @@ export class EditorDocumentController {
   #generatedOpenSessionId(documentVersion: number): string {
     return `${this.highlightPrefix}-open-${documentVersion}`
   }
+}
+
+function sameAnalysisConfiguration(
+  left: EditorDocumentConfiguration,
+  right: EditorDocumentConfiguration,
+): boolean {
+  return (
+    left.analysis === right.analysis &&
+    left.preparedDocument === right.preparedDocument &&
+    sameTag(left.documentConfigurationTag, right.documentConfigurationTag) &&
+    sameTag(left.structuralConfigurationTag, right.structuralConfigurationTag) &&
+    sameTag(left.highlighterConfigurationTag, right.highlighterConfigurationTag)
+  )
+}
+
+function sameTag(
+  left: readonly EditorPreparedTagValue[] = [],
+  right: readonly EditorPreparedTagValue[] = [],
+): boolean {
+  return (
+    left === right ||
+    (left.length === right.length && left.every((value, index) => Object.is(value, right[index])))
+  )
+}
+
+export function editorBufferSession(session: DocumentSession | null): EditorBufferSession | null {
+  if (!session || !('buffer' in session) || !('view' in session)) return null
+  return session as EditorBufferSession
 }

@@ -5,18 +5,11 @@ import {
   createDiffEditorOptions,
   createDiffPlugin,
   diffRowAtEvent,
+  type DiffOptions,
   type DiffRowHit,
 } from '../../diff/dist/editor.js'
-import {
-  createDiffRegionStore,
-  createTextDiff,
-  joinRenderLines,
-  type DiffFile,
-  type DiffRegionStore,
-} from '../../diff/dist/index.js'
+import { createDiffRegionStore, createTextDiff } from '../../diff/dist/index.js'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '../../gutters/dist/index.js'
-import '../src/style.css'
-import '../../gutters/src/style.css'
 
 // A phone-width pane pinned to the page's left edge, the case the inset exists for.
 const PANE = 'display:flex;position:fixed;left:0;top:0;width:390px;height:320px'
@@ -96,20 +89,22 @@ describe('diff tint with a gutter leading inset', () => {
       oldFile: { path: 'note.txt', text: 'alpha\nbeta\nbefore\n' },
       newFile: { path: 'note.txt', text: 'alpha\nbeta\nafter\n' },
     })
-    const left = mountDocumentDiff(INSET, { side: 'old', regions })
-    const right = mountDocumentDiff(INSET, { side: 'new', regions })
-    right.host.style.left = '400px'
-    left.plugin.setFile(file)
-    right.plugin.setFile(file)
-
-    const separator = left.host.querySelector<HTMLElement>('.editor-diff-row-hunk')
+    const { editor, host, plugin } = mountDocumentDiff(INSET, {
+      source: { kind: 'patch', file },
+      mode: 'split',
+      regions,
+      splitLayout: { paneOptions: { original: { gutterLeadingInset: INSET } } },
+    })
+    const left = host.querySelector<HTMLElement>('[data-diff-pane="original"]')!
+    const right = host.querySelector<HTMLElement>('[data-diff-pane="modified"]')!
+    const separator = left.querySelector<HTMLElement>('.editor-diff-row-hunk')
     if (!separator) throw new Error('Expected a visible collapsed region')
     await userEvent.click(separator)
-    expect(left.editor.materializeFullText()).toContain('alpha\nbeta\nbefore')
-    expect(right.editor.materializeFullText()).toContain('alpha\nbeta\nafter')
+    expect(plugin.originalEditor?.materializeFullText()).toContain('alpha\nbeta\nbefore')
+    expect(editor.materializeFullText()).toContain('alpha\nbeta\nafter')
 
-    const deletion = rowPair(left.host, 'deletion').text
-    const addition = rowPair(right.host, 'addition').text
+    const deletion = rowPair(left, 'deletion').text
+    const addition = rowPair(right, 'addition').text
     expect(deletion.getBoundingClientRect().top).toBe(addition.getBoundingClientRect().top)
     const oldHit = await clickDiffRow(deletion)
     const newHit = await clickDiffRow(addition)
@@ -172,67 +167,54 @@ describe('diff tint with a gutter leading inset', () => {
   })
 })
 
-it.each([20, 2_000])('synchronizes split diff rows with a %spx line height', async (lineHeight) => {
-  const lines = 9_000
-  const text = 'same\n'.repeat(lines - 1)
-  const file = createTextDiff({
-    contextLines: lines,
-    oldFile: { path: 'file.txt', text: `${text}before` },
-    newFile: { path: 'file.txt', text: `${text}after` },
-  })
-  const regions = createDiffRegionStore()
-  const left = mountSplitPane('old', file, regions, lineHeight)
-  const right = mountSplitPane('new', file, regions, lineHeight)
-  const leftScroll = left.editor.onDidScroll(({ top }) => right.editor.setScrollPosition({ top }))
-  const rightScroll = right.editor.onDidScroll(({ top }) => left.editor.setScrollPosition({ top }))
-  try {
+it.each([20, 2_000])(
+  'synchronizes managed split rows with a %spx line height',
+  async (lineHeight) => {
+    const lines = 9_000
+    const text = 'same\n'.repeat(lines - 1)
+    const host = mountHost()
+    const plugin = createDiffPlugin({
+      mode: 'split',
+      syntaxHighlight: false,
+      source: {
+        kind: 'snapshot',
+        original: `${text}before`,
+        modified: `${text}after`,
+        contextLines: lines,
+      },
+    })
+    const modified = new Editor(host, {
+      ...createDiffEditorOptions(),
+      lineHeight,
+      plugins: [plugin],
+    })
+    mounted.push({ editor: modified, host })
+    const original = plugin.originalEditor!
+    const originalPane = host.querySelector<HTMLElement>('[data-diff-pane="original"]')!
+    const modifiedPane = host.querySelector<HTMLElement>('[data-diff-pane="modified"]')!
+    const native = modifiedPane.querySelector<HTMLElement>('.editor-virtualized')!
+
     const row = 4_000
     const top = row * lineHeight + 4.25
-    left.editor.setScrollPosition({ top })
-    await expect.poll(() => right.editor.getScrollPosition().top).toBe(top)
+    original.setScrollPosition({ top })
+    await expect.poll(() => modified.getScrollPosition().top).toBe(top)
     const selector = `[data-editor-virtual-row="${row}"]`
     await expect
-      .poll(() => [left.host, right.host].every((pane) => pane.querySelector(selector)))
+      .poll(() => [originalPane, modifiedPane].every((pane) => pane.querySelector(selector)))
       .toBe(true)
-    expect(left.editor.getScrollPosition().top).toBe(top)
-    expect(right.editor.getScrollPosition().top).toBe(top)
-    const leftY = rect(left.host, selector).top - rect(left.host, '.editor').top
-    const rightY = rect(right.host, selector).top - rect(right.host, '.editor').top
-    expect(Math.abs(leftY - rightY)).toBeLessThanOrEqual(1)
-    if (lineHeight === 2_000) expect(left.scroller.scrollTop).not.toBe(right.scroller.scrollTop)
+    expect(original.getScrollPosition().top).toBe(top)
+    const originalY =
+      rect(originalPane, selector).top - rect(originalPane, '.editor-virtualized').top
+    const modifiedY =
+      rect(modifiedPane, selector).top - rect(modifiedPane, '.editor-virtualized').top
+    expect(Math.abs(originalY - modifiedY)).toBeLessThanOrEqual(1)
+    if (lineHeight === 2_000) expect(native.scrollTop).toBeLessThan(top)
 
-    right.scroller.scrollTo({ top: right.scroller.scrollTop - 400, behavior: 'instant' })
-    await expect.poll(() => left.editor.getScrollPosition().top).toBeLessThan(top)
-    expect(left.editor.getScrollPosition().top).toBe(right.editor.getScrollPosition().top)
-  } finally {
-    leftScroll.dispose()
-    rightScroll.dispose()
-  }
-})
-
-function mountSplitPane(
-  side: 'old' | 'new',
-  file: DiffFile,
-  regions: DiffRegionStore,
-  lineHeight: number,
-) {
-  const host = document.createElement('div')
-  host.style.cssText =
-    side === 'new' ? 'display:flex;position:fixed;left:400px;top:0;width:390px;height:200px' : PANE
-  document.body.append(host)
-  const plugin = createDiffPlugin({ mode: 'document', side, regions, syntaxHighlight: false })
-  const editor = new Editor(host, {
-    ...createDiffEditorOptions(),
-    lineHeight,
-    scrollPastEnd: false,
-    plugins: [plugin],
-  })
-  mounted.push({ editor, host })
-  plugin.setFile(file)
-  editor.setText(joinRenderLines(plugin.getRows()))
-  const scroller = host.querySelector<HTMLElement>('.editor')!
-  return { editor, host, scroller }
-}
+    native.scrollTo({ top: native.scrollTop - 400, behavior: 'instant' })
+    await expect.poll(() => original.getScrollPosition().top).toBeLessThan(top)
+    expect(original.getScrollPosition().top).toBe(modified.getScrollPosition().top)
+  },
+)
 
 function mountCodeEditor(
   gutterLeadingInset: number | undefined,
@@ -250,31 +232,27 @@ function mountCodeEditor(
 }
 
 function mountDiff(gutterLeadingInset: number | undefined): { editor: Editor; host: HTMLElement } {
-  const { editor, host, plugin } = mountDocumentDiff(gutterLeadingInset)
   const lines = Array.from({ length: 120 }, (_, index) => `line ${index + 1}`)
   const changed = lines.map((line, index) => (index === 109 ? 'line 110 changed' : line))
-  plugin.setFile(
-    createTextDiff({
-      oldFile: { path: 'long.txt', text: `${lines.join('\n')}\n` },
-      newFile: { path: 'long.txt', text: `${changed.join('\n')}\n` },
-    }),
-  )
-  return { editor, host }
+  return mountDocumentDiff(gutterLeadingInset, {
+    source: {
+      kind: 'snapshot',
+      original: lines.join('\n'),
+      modified: changed.join('\n'),
+      path: 'long.txt',
+    },
+  })
 }
 
-function mountDocumentDiff(
-  gutterLeadingInset: number | undefined,
-  options: Pick<Parameters<typeof createDiffPlugin>[0], 'side' | 'regions'> = {},
-) {
+function mountDocumentDiff(gutterLeadingInset: number | undefined, options: DiffOptions) {
   const host = mountHost()
-  const plugin = createDiffPlugin({ mode: 'document', syntaxHighlight: false, ...options })
+  const plugin = createDiffPlugin({ syntaxHighlight: false, ...options })
   const editor = new Editor(host, {
     ...createDiffEditorOptions(),
     gutterLeadingInset,
     plugins: [plugin],
   })
   mounted.push({ editor, host })
-  plugin.onDidChangeRows(() => editor.setText(joinRenderLines(plugin.getRows())))
   return { editor, host, plugin }
 }
 

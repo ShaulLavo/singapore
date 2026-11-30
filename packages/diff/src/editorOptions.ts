@@ -22,8 +22,7 @@ type DiffKeymap = Readonly<Required<Pick<EditorKeymapOptions, 'packs' | 'binding
 let diffKeymap: DiffKeymap | undefined
 
 /**
- * The options an editor holding a `mode: 'document'` diff needs; an overlay diff keeps its host's
- * editable options. Spread them and add the host's own, such as plugins, typography and theme.
+ * Defaults for a read-only snapshot or patch pane. Live diff uses its host editor's options.
  */
 export function createDiffEditorOptions(): DiffEditorOptions {
   return {

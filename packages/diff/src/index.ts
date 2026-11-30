@@ -19,9 +19,9 @@ export {
   projectDiffSyntaxTokens,
 } from './diffSyntax'
 export type {
+  DiffPreparedSyntax,
   DiffSyntaxSourceReader,
   PrepareDiffSyntaxOptions,
-  BorrowPreparedDiffSyntax,
   PreparedDiffSyntaxInput,
 } from './diffSyntax'
 export type { DiffGutterSide } from './gutters'

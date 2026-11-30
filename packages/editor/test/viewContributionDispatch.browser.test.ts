@@ -46,11 +46,12 @@ async function mount(plugins: readonly EditorPlugin[], counters: Counters) {
     editor.dispose()
     host.remove()
   })
-  const createSnapshot = Reflect.get(editor, 'createViewSnapshot') as () => unknown
-  Reflect.set(editor, 'createViewSnapshot', () => {
+  const reader = editor['snapshots']
+  const createSnapshot = reader.captureView
+  reader.captureView = () => {
     counters.snapshots += 1
-    return createSnapshot.call(editor)
-  })
+    return createSnapshot.call(reader)
+  }
   await frames(2)
   editor.setSelection(10)
   await frames(1)

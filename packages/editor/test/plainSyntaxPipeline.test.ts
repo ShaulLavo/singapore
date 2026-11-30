@@ -100,7 +100,7 @@ test('an editor given only text runs without the syntax controller', async () =>
   await vi.advanceTimersByTimeAsync(200)
 
   expect(syntaxOf(editor)).toBeInstanceOf(pipeline.EditorPlainSyntax)
-  expect(editor['syntaxStatus']).toBe('plain')
+  expect(editor.getState().syntaxStatus).toBe('plain')
   expect(paintPhases(events)).toEqual([
     ['text', undefined],
     ['highlight-settled', 'plain'],
@@ -114,12 +114,12 @@ test('tokens a host sets on a plain editor paint and follow edits', async () => 
   editor.setTokens([{ start: 0, end: 5, style: STRING }])
 
   expect(syntaxOf(editor)).toBeInstanceOf(pipeline.EditorPlainSyntax)
-  expect(editor['tokens'].toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
   expect(editor['view']['view'].tokens.toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
 
   editor.edit([{ from: 0, to: 0, text: '  ' }])
   await vi.advanceTimersByTimeAsync(200)
-  expect(editor['tokens'].toTokens()).toEqual([{ start: 2, end: 7, style: STRING }])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 2, end: 7, style: STRING }])
 })
 
 test('a highlighter added to a plain editor takes the document over and paints it', async () => {
@@ -133,7 +133,7 @@ test('a highlighter added to a plain editor takes the document over and paints i
   await vi.advanceTimersByTimeAsync(200)
 
   expect(syntaxOf(editor)).toBeInstanceOf(controller.EditorSyntaxController)
-  expect(editor['tokens'].toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
   expect(editor['syntax'].initialHighlightStatus).toBe('painted')
   // The plain pipeline already announced the text paint, and it is not announced again.
   expect(events.filter((event) => event.phase === 'text')).toHaveLength(1)
@@ -190,7 +190,7 @@ test('a replacement highlighter ignores the removed provider’s pending control
 
   current.resolve(controller.createEditorSyntaxController)
   await vi.advanceTimersByTimeAsync(200)
-  expect(editor['tokens'].toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
   expect(paintPhases(paints)).toEqual([
     ['text', undefined],
     ['highlight-settled', 'painted'],
@@ -229,7 +229,7 @@ test('a reentrant edit during controller construction keeps the current document
   await vi.advanceTimersByTimeAsync(0)
 
   expect(editor.materializeFullText()).toBe('const newer = 2\n')
-  expect(editor['tokens'].toTokens()).toEqual([{ start: 6, end: 11, style: STRING }])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 6, end: 11, style: STRING }])
   ready.resolve()
   await vi.advanceTimersByTimeAsync(200)
   const currentPaints = paints.filter(
@@ -239,7 +239,7 @@ test('a reentrant edit during controller construction keeps the current document
     ['text', undefined],
     ['highlight-settled', 'painted'],
   ])
-  expect(editor['tokens'].toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
 })
 
 test('disposing during controller construction disposes the uninstalled controller', async () => {
@@ -318,7 +318,7 @@ test('creating an operation does not install analysis in another editor', async 
 
   expect(syntaxOf(editor)).toBeInstanceOf(second.controller.EditorSyntaxController)
   expect(editor['syntax'].initialHighlightStatus).toBe('painted')
-  expect(editor['tokens'].toTokens()).toEqual([{ start: 0, end: 3, style: second.STRING }])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 0, end: 3, style: second.STRING }])
 })
 
 test('an editor constructed with a highlighter starts on the full controller', async () => {
@@ -328,5 +328,5 @@ test('an editor constructed with a highlighter starts on the full controller', a
 
   editor.setText('const value = 1\n')
   await vi.advanceTimersByTimeAsync(200)
-  expect(editor['tokens'].toTokens()).toEqual([{ start: 0, end: 3, style: STRING }])
+  expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 0, end: 3, style: STRING }])
 })

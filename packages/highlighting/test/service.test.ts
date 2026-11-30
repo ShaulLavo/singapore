@@ -175,28 +175,22 @@ test('terminal disposal rejects reentrant diff callbacks and shares one completi
   })
   const observed: unknown[] = []
   let nested: Promise<void> | undefined
-  service.showDiff(
-    {
-      setFile(_file, borrow) {
-        void borrow?.(new AbortController().signal)
-      },
-      releaseSyntax() {
-        observed.push(service.inspect().disposed)
-        try {
-          service.syntaxProvider()
-          observed.push('admitted')
-        } catch (error) {
-          observed.push(error)
-        }
-        nested = service.dispose()
-      },
-    },
-    file,
-    'stacked',
-    { current: () => ({ format: 'editor' }) },
-  )
+  const theme = { current: () => ({ format: 'editor' as const }) }
+  const borrow = service.borrowDiffSyntax(theme)
+  const loan = borrow({ file, side: 'stacked', signal: new AbortController().signal })
+  const settled = Promise.resolve(loan).then(() => {
+    observed.push(service.inspect().disposed)
+    try {
+      service.syntaxProvider()
+      observed.push('admitted')
+    } catch (error) {
+      observed.push(error)
+    }
+    nested = service.dispose()
+  })
   const disposal = service.dispose()
   await disposal
+  await settled
   await nested
   expect(observed).toEqual([true, expect.objectContaining({ code: 'disposed' })])
   expect(nested).toBe(disposal)

@@ -4,7 +4,9 @@ Serve the editor with its stylesheets and worker assets. You need an ESM-capable
 
 ## 1. Start with the browser entry point
 
-Import `@singapore-editor/dom` in code that runs after client-side mount. Its stylesheet loads with it. Give the container a height and use a column flex layout. In server-rendered React applications, place the integration in a client component.
+Import `@singapore-editor/dom` and any visual plugins through a bundler that handles CSS imports. Each package loads the styles for the features you use. Give the container a height and use a column flex layout.
+
+For server rendering, load browser entries through a client-only import or configure your server bundler to handle their CSS. Use `@singapore-editor/core` for headless code that runs directly in Node.
 
 ## 2. Add assets for each plugin
 

@@ -190,14 +190,13 @@ function convertPatchLine(
   newLineNumber: number,
 ): { readonly line: DiffHunkLine; readonly oldDelta: number; readonly newDelta: number } | null {
   if (rawLine.startsWith('\\')) return null
-  if (isRawHunkHeader(rawLine)) return null
+  if (rawLine.startsWith('@@')) return null
 
   const marker = rawLine[0] ?? ' '
   const content = editorLineText(rawLine.slice(1), terminated)
   // Each side drops a byte order mark from its own first line only.
   const oldText = oldLineNumber === 1 ? firstLineText(content) : content
   const newText = newLineNumber === 1 ? firstLineText(content) : content
-  if (isRawHunkHeader(content)) return null
 
   if (marker === '-') {
     return {

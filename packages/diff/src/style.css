@@ -143,3 +143,17 @@
 .editor-diff-gutter-tinted[data-diff-row-type='placeholder'] {
   background: var(--editor-diff-placeholder-bg);
 }
+
+.editor-diff-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.editor-diff-pane {
+  min-width: 0;
+  min-height: 0;
+}

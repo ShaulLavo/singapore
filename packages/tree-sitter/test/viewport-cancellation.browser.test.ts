@@ -80,7 +80,8 @@ it('keeps provisional paint after a budget cancellation and retries retained ran
   const adopt = view.adoptTokens.bind(view)
   view.adoptTokens = (tokens) => {
     adopt(tokens)
-    const kind = editor['syntax']['rangeCopyOwner']?.contributor.result.projection.analysis?.kind
+    const kind =
+      editor['syntax']['viewport']?.paint.copyContributor?.result.projection.analysis?.kind
     if (kind === 'partial') paint.initial ??= mountedColors(editor, prefix.length)
     if (kind === 'cancelled') paint.adoptedCancellation = true
   }
@@ -96,7 +97,7 @@ it('keeps provisional paint after a budget cancellation and retries retained ran
     await page.screenshot({ element: host })
     retryEnabled = true
     const before = calls
-    const recovered = await editor['syntax']['retainedSyntax']!.queryRange({
+    const recovered = await editor['syntax']['revision'].retained!.queryRange({
       startIndex: 0,
       endIndex: 3,
     })
@@ -108,7 +109,9 @@ it('keeps provisional paint after a budget cancellation and retries retained ran
       .poll(() => mountedColors(editor, prefix.length), { timeout: 20_000 })
       .toEqual(tokenColors(baseline.tokens, prefix))
     await expect
-      .poll(() => editor['syntax']['rangeCopyOwner']?.contributor.result.projection.analysis?.kind)
+      .poll(
+        () => editor['syntax']['viewport']?.paint.copyContributor?.result.projection.analysis?.kind,
+      )
       .toBe('full')
     await page.screenshot({ element: host })
     console.log('viewport-cancellation-recovery', JSON.stringify({ before, after: calls }))

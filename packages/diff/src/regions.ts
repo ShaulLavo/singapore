@@ -59,7 +59,8 @@ export function createDiffRegionStore(): DiffRegionStore {
 // Region keys are absolute line positions, so changed content or hunk geometry clears expansion.
 function sameDiff(left: DiffFile | null, right: DiffFile | null): boolean {
   if (left === right) return true
-  if (!left || !right || left.path !== right.path) return false
+  if (!left || !right || left.path !== right.path || left.isPartial !== right.isPartial)
+    return false
   if (left.cacheKey !== undefined || right.cacheKey !== undefined)
     return left.cacheKey === right.cacheKey
 
