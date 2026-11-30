@@ -94,6 +94,7 @@ export {
   resolveMountedOffset,
   viewportPointMetrics,
   scrollToRow,
+  setViewportScrollPosition,
   gutterWidth,
   caretPosition,
   pageRowDelta,

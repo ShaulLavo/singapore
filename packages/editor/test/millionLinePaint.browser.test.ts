@@ -31,6 +31,28 @@ test('keeps a pending native scroll when the revealed selection is already visib
   expect(editor.getScrollPosition()).toEqual({ top: 240, left: 240 })
 })
 
+test('reveals an offscreen column without superseding native vertical scrolling', async () => {
+  const { editor, scroller, line } = mountWideDocument(4097)
+  editor.setScrollPosition({ left: 16000 })
+  await frames()
+
+  const positions: number[] = []
+  const subscription = editor.onDidScroll(({ left }) => positions.push(left))
+  try {
+    scroller.scrollTo({ top: 160, behavior: 'instant' })
+    const offset = 11 * line.length - 1
+    editor.setSelection(offset, offset, { revealBlock: 'center-if-outside' })
+    const maximum = scroller.scrollWidth - scroller.clientWidth
+    expect(positions.length).toBeGreaterThan(0)
+    expect(Math.max(...positions)).toBeLessThanOrEqual(maximum)
+    await frames()
+    expect(editor.getScrollPosition()).toEqual({ top: 160, left: scroller.scrollLeft })
+    expect(maximum - scroller.scrollLeft).toBeLessThanOrEqual(1)
+  } finally {
+    subscription.dispose()
+  }
+})
+
 test.each([
   { request: { top: NaN, left: Infinity }, expected: { top: 400, left: 400 } },
   { request: { top: 200, left: -Infinity }, expected: { top: 200, left: 400 } },
@@ -103,12 +125,12 @@ test.each([
   },
 )
 
-function mountWideDocument() {
+function mountWideDocument(lineLength = 200) {
   host = document.createElement('div')
   host.style.cssText = 'display:flex;width:600px;height:240px'
   document.body.append(host)
   editor = new Editor(host, { lineHeight: 20 })
-  const line = `${'x'.repeat(200)}\n`
+  const line = `${'x'.repeat(lineLength)}\n`
   editor.setText(line.repeat(200))
   editor.setScrollPosition({ top: 200, left: 200 })
   const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
