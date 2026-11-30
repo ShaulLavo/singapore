@@ -35,7 +35,7 @@ tooltip.show({
 
 ## API highlights
 
-- `EDITOR_HOVER_PARTICIPANT` lets plugins answer into the shared hover.
+- Register a provider for `EDITOR_HOVER_PARTICIPANT` from `@singapore-editor/plugin-ui/hover-participant`. The editor loads hover on the first registration and removes it when the last participant leaves.
 - `createTooltipController()` controls a tooltip.
 - `createAnchoredSurface()` places a popup beside an anchor.
 - `createTouchSelectionPlugin()` adds touch edit actions and optional haptics.

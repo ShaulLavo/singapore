@@ -11,7 +11,7 @@ unless the row says otherwise.
 | Plugin install | `EditorPluginHost`, one per `Editor`                   | `setPlugins` without it, `removePlugin`, or editor disposal.                 |
 | Contribution   | The editor, once per editor per registered provider    | Provider disposal, plugin deactivation, a thrown update, or editor disposal. |
 | Document       | `openDocument`, `attachSession`, `setText`             | The next document or `clear()`. Contributions survive it.                    |
-| Ambient plugin | `registerAmbientEditorPlugin`, module-global           | Loaded once on first demand, installed per editor while demand exists.       |
+| Demand plugin  | A language-feature token with a factory loader         | The last provider for that token leaves or the editor is disposed.           |
 
 Every registry a contribution reaches is per editor: the plugin host
 ([Editor.ts:502](../../packages/editor/src/editor/Editor.ts)), language features
@@ -91,13 +91,21 @@ exported), **host** (the host's API, not a plugin hook), **gap** (not available)
 
 ### Syntax and language features
 
-| Hook                                                                   | Scope, phase, rights                                              | Order, cancel, dispose                                               | Consumer                       | Status    |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------ | --------- |
-| `registerSyntaxProvider`                                               | Per editor. Creates a session per document.                       | First provider returning a session wins; change reloads the session. | tree-sitter                    | supported |
-| `registerHighlighter`                                                  | Per editor. Session per document; `initialHighlightStatus`.       | First provider returning a session wins.                             | shiki                          | supported |
-| `createEditorLanguageFeatureToken`, `registerProvider`, `getProviders` | Library-defined, many providers.                                  | Language match, then priority, then registration order.              | lsp/editor, hover              | supported |
-| `createEditorCapabilityToken`, `registerFeature`, `getFeature`         | Library-defined, one owner per editor.                            | A second owner throws. No change subscription.                       | find, minimap, merge conflicts | supported |
-| Provider-change subscription                                           | `EditorLanguageFeatureRegistry.subscribe` exists but is internal. | Used by ambient plugins.                                             | hover demand                   | internal  |
+| Hook                                                                   | Scope, phase, rights                                        | Order, cancel, dispose                                               | Consumer                       | Status    |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------ | --------- |
+| `registerSyntaxProvider`                                               | Per editor. Creates a session per document.                 | First provider returning a session wins; change reloads the session. | tree-sitter                    | supported |
+| `registerHighlighter`                                                  | Per editor. Session per document; `initialHighlightStatus`. | First provider returning a session wins.                             | shiki                          | supported |
+| `createEditorLanguageFeatureToken`, `registerProvider`, `getProviders` | Library-defined, many providers.                            | Language match, then priority, then registration order.              | lsp/editor, hover              | supported |
+| `createEditorCapabilityToken`, `registerFeature`, `getFeature`         | Library-defined, one owner per editor.                      | A second owner throws. No change subscription.                       | find, minimap, merge conflicts | supported |
+
+To provide a view plugin on demand, pass an `EditorDemandPluginLoader` as the second argument to
+`createEditorLanguageFeatureToken`. The first registration using that token supplies the loader
+to its editor. Registrations with the same ID share the channel, and every provider in that
+channel keeps the plugin alive. Register providers with the feature's exported token to supply
+its loader. A token declared with the same ID alone can join an existing channel.
+
+The token caches the factory across editors. Each editor calls the factory when it gains demand.
+If the last provider leaves before the load completes, the editor discards its pending activation.
 
 ### Display projection
 
@@ -154,12 +162,12 @@ viewport-fixed paint in `viewportOverlayElement`. Mount paint that moves with do
 
 ### View lifecycle
 
-| Hook                                                                  | Scope, phase, rights                                      | Order, cancel, dispose                                                   | Consumer         | Status    |
-| --------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------- | --------- |
-| `EditorPlugin.install`, `activate`, `update`, `deactivate`, `dispose` | Per editor.                                               | Phase registrations unwind with the phase; a throw unwinds partial work. | every plugin     | supported |
-| Contribution providers (view, command, capability, edit, decoration)  | Created per editor, late providers get an initial update. | A throwing factory or update removes the contribution and logs it.       | every plugin     | supported |
-| `registerAmbientEditorPlugin`                                         | Module-global demand-loaded plugin.                       | Installed while a provider of `demand` exists.                           | hover            | supported |
-| `registerLogger`, `log`                                               | Per editor.                                               | A throwing logger is ignored.                                            | Platform logging | supported |
+| Hook                                                                  | Scope, phase, rights                                      | Order, cancel, dispose                                                                               | Consumer         | Status    |
+| --------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------- | --------- |
+| `EditorPlugin.install`, `activate`, `update`, `deactivate`, `dispose` | Per editor.                                               | Phase registrations unwind with the phase; a throw unwinds partial work.                             | every plugin     | supported |
+| Contribution providers (view, command, capability, edit, decoration)  | Created per editor, late providers get an initial update. | A throwing factory or update removes the contribution and logs it.                                   | every plugin     | supported |
+| `createEditorLanguageFeatureToken(id, loadPlugin)`                    | Optional factory loader, run on first provider demand.    | Each editor creates its own plugin. Last provider removal cancels activation or disposes the plugin. | hover            | supported |
+| `registerLogger`, `log`                                               | Per editor.                                               | A throwing logger is ignored.                                                                        | Platform logging | supported |
 
 ## Input: event order and the contract
 

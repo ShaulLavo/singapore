@@ -24,9 +24,7 @@
     "dist"
   ],
   "type": "module",
-  "sideEffects": [
-    "./dist/hoverToken.js"
-  ],
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

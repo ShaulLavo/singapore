@@ -11,7 +11,6 @@ export type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
 export {
   createEditorCapabilityToken,
   createEditorLanguageFeatureToken,
-  registerAmbientEditorPlugin,
   EDITOR_MINIMAP_FEATURE,
   EDITOR_MINIMAP_FEATURE_ID,
   EDITOR_PASTE_HANDLER,
@@ -21,7 +20,7 @@ export {
   EditorDecorationStore,
   projectDecorationRangeThroughEdits,
 } from '../editor/view/decorationStore'
-export type { AmbientEditorPlugin } from '../plugins'
+export type { EditorDemandPluginLoader } from '../plugins'
 export type {
   EditorDecoration,
   EditorDecorationRange,
