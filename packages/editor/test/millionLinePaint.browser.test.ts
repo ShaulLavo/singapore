@@ -84,6 +84,48 @@ test('bounds a scroll request before a hidden editor becomes visible', async () 
 })
 
 test.each([
+  { axis: 'left', initialLeft: 200, position: { left: Number.MAX_VALUE } },
+  { axis: 'top', initialLeft: Number.MAX_VALUE, position: { top: 300 } },
+])(
+  'publishes a bounded offset when setting $axis during resize',
+  async ({ initialLeft, position }) => {
+    const { editor, scroller, host } = mountWideDocument()
+    editor.setScrollPosition({ left: initialLeft })
+    await frames()
+
+    const resize = Promise.withResolvers<{ left: number; maximum: number; reported: number[] }>()
+    const observer = new ResizeObserver(() => {
+      if (scroller.clientWidth < 800) return
+      observer.disconnect()
+      const reported: number[] = []
+      const subscription = editor.onDidScroll(({ left }) => reported.push(left))
+      try {
+        editor.setScrollPosition(position)
+        resize.resolve({
+          left: editor.getScrollPosition().left,
+          maximum: scroller.scrollWidth - scroller.clientWidth,
+          reported,
+        })
+      } finally {
+        subscription.dispose()
+      }
+    })
+    try {
+      observer.observe(scroller)
+      host.style.width = '850px'
+      const { left, maximum, reported } = await resize.promise
+    await frames()
+      expect(maximum).toBeGreaterThan(0)
+      expect(Math.abs(left - maximum)).toBeLessThanOrEqual(1)
+      expect(reported.length).toBeGreaterThan(0)
+      expect(Math.max(...reported)).toBeLessThanOrEqual(maximum + 1)
+    } finally {
+      observer.disconnect()
+    }
+  },
+)
+
+test.each([
   {
     requests: [{ top: NaN, left: Infinity }],
     scrollPosition: undefined,
@@ -134,7 +176,7 @@ function mountWideDocument(lineLength = 200) {
   editor.setText(line.repeat(200))
   editor.setScrollPosition({ top: 200, left: 200 })
   const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
-  return { editor, scroller, line }
+  return { editor, scroller, line, host }
 }
 
 test.each([1_000, 1_000_000])(
