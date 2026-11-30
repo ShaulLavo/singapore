@@ -249,7 +249,12 @@ async function withFixture(
   const directory = await mkdtemp(path.join(tmpdir(), 'singapore-publish-test-'))
   const registry = createRegistry()
   try {
-    await run(await createFixture(directory), registry, directory)
+    const fixture = await createFixture(directory)
+    for (const { name, version } of fixture.packages) {
+      if (name === firstName || name === lastName) continue
+      registry.record(name, [version], { latest: version })
+    }
+    await run(fixture, registry, directory)
   } finally {
     await registry.server.stop(true)
     await rm(directory, { recursive: true, force: true })
