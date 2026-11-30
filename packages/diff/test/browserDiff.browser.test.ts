@@ -1,0 +1,364 @@
+import { afterEach, expect, test } from 'vitest'
+import { userEvent } from 'vitest/browser'
+import { createPaintSnapshotPlugin, Editor } from '@singapore-editor/dom'
+import { toEditorTokenStore } from '@singapore-editor/core'
+import { createDiffRegionStore, parseGitPatch } from '../src'
+import {
+  createDiffEditorOptions,
+  createDiffPlugin,
+  diffRowAtEvent,
+  updateDiffPlugin,
+  type DiffOptions,
+} from '../src/editor'
+import type { DiffSyntaxSourceReader } from '../src'
+
+const cleanup: (() => void)[] = []
+
+afterEach(() => {
+  for (const dispose of cleanup.splice(0).reverse()) dispose()
+})
+
+function mount(options: DiffOptions, liveText?: string) {
+  const host = document.createElement('div')
+  host.style.cssText = 'width: 640px; height: 240px'
+  document.body.append(host)
+  cleanup.push(() => host.remove())
+  const diff = createDiffPlugin(options)
+  const editor = new Editor(host, {
+    ...(options.source.kind === 'live' ? {} : createDiffEditorOptions()),
+    plugins: [diff],
+  })
+  cleanup.push(() => editor.dispose())
+  if (liveText !== undefined) editor.setText(liveText)
+  return { editor, diff, host }
+}
+
+function copy(editor: Editor): string {
+  const transfer = new DataTransfer()
+  editor.getInputElement().dispatchEvent(
+    new ClipboardEvent('copy', {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: transfer,
+    }),
+  )
+  return transfer.getData('text/plain')
+}
+
+const original = Array.from({ length: 28 }, (_, index) => `line ${index + 1}`).join('\n')
+const modified = original.replace('line 12\n', 'replacement\n').replace('line 22\n', 'added\n')
+const snapshot = {
+  kind: 'snapshot',
+  original,
+  modified,
+  path: 'example.txt',
+  contextLines: 1,
+} as const
+
+test.each(['unified', 'split'] as const)(
+  'expands a %s snapshot and publishes navigation, syntax and copy together',
+  async (mode) => {
+    const regions = createDiffRegionStore()
+    const publications: string[] = []
+    const released: string[] = []
+    const loans: string[] = []
+    const borrowPreparedSyntax: DiffOptions['borrowPreparedSyntax'] = ({ file, side, signal }) => {
+      loans.push(side)
+      signal.addEventListener('abort', () => released.push(`abort:${side}`))
+      const reader = (name: 'old' | 'new'): DiffSyntaxSourceReader => {
+        let offset = 0
+        const lines = name === 'old' ? file.oldLines : file.newLines
+        const lineStarts = lines.map((line) => {
+          const start = offset
+          offset += line.length + 1
+          return start
+        })
+        const tokens = toEditorTokenStore(
+          lineStarts.map((start) => ({
+            start,
+            end: start + 1,
+            style: { color: name === 'old' ? 'red' : 'blue' },
+          })),
+        )
+        return {
+          side: name,
+          lineStarts,
+          tokens,
+          onDidChangeTokens: () => () => {},
+          dispose: () => released.push(name),
+        }
+      }
+
+      return side === 'stacked' ? [reader('old'), reader('new')] : [reader(side)]
+    }
+    const options: DiffOptions = {
+      mode,
+      source: snapshot,
+      regions,
+      borrowPreparedSyntax,
+      onProjectionChange: ({ modified }) => publications.push(modified.text),
+    }
+    const { editor, diff, host } = mount(options)
+    const initial = diff.getProjection()!
+    expect(initial.modified.text).toBe(editor.materializeFullText())
+    expect(initial.modified.text).not.toContain('unmodified')
+    expect(initial.modified.offsetAtSource({ side: 'modified', line: 1, column: 1 })).toBeNull()
+    expect(initial.modified.mappings[0]?.buffer).toBeNull()
+    const separator = host.querySelector<HTMLElement>('.editor-diff-row-hunk')!
+    const rect = separator.getBoundingClientRect()
+    const click = new MouseEvent('click', {
+      bubbles: true,
+      clientX: rect.left + 10,
+      clientY: rect.top + 5,
+    })
+    let hit: ReturnType<typeof diffRowAtEvent> = null
+    separator.addEventListener(
+      'click',
+      (event) => {
+        hit = diffRowAtEvent(event)
+      },
+      { once: true },
+    )
+    separator.dispatchEvent(click)
+    expect(hit).toMatchObject({ mapping: { row: { type: 'hunk' }, buffer: null } })
+    expect(publications).toHaveLength(2)
+    expect(loans).toHaveLength(mode === 'split' ? 2 : 1)
+    expect(released).toEqual([])
+
+    const expanded = diff.getProjection()!
+    const offset = expanded.modified.offsetAtSource({ side: 'modified', line: 1, column: 1 })
+    expect(offset).toBe(1)
+    expect(expanded.modified.sourceAtOffset(offset!)).toMatchObject({
+      side: 'modified',
+      path: 'example.txt',
+      line: 1,
+      column: 1,
+      offset: 1,
+    })
+    const oldProjection = expanded.original ?? expanded.modified
+    const oldOffset = oldProjection.offsetAtSource({ side: 'original', line: 12, column: 2 })!
+    expect(oldProjection.sourceAtOffset(oldOffset, 'original')?.offset).toBe(
+      original.indexOf('line 12') + 2,
+    )
+    expect(expanded.modified.tokens[0]).toMatchObject({ start: 0, end: 1 })
+    expect(expanded.modified.text).toBe(editor.materializeFullText())
+    expect(host.querySelector('.editor-diff-row-hunk')?.textContent).toContain('Hide')
+
+    editor.focus()
+    editor.setSelection(0, expanded.modified.text.length)
+    expect(copy(editor)).toBe(expanded.modified.text)
+    expect(copy(editor)).not.toContain('unmodified')
+    if (diff.originalEditor) {
+      const left = diff.originalEditor
+      left.focus()
+      left.setSelection(0, oldProjection.text.length)
+      expect(copy(left)).toBe(oldProjection.text)
+    }
+    expect(editor.removePlugin(diff)).toBe(true)
+    expect(released.filter((value) => value.startsWith('abort:'))).toHaveLength(loans.length)
+    expect(released.filter((value) => value === 'old' || value === 'new')).toHaveLength(2)
+  },
+)
+
+test('keeps patch gaps in chrome until full source text is supplied', () => {
+  const [file] = parseGitPatch(`--- a/note.txt
++++ b/note.txt
+@@ -4 +4 @@
+-before
++after
+`)
+  if (!file) throw new Error('Expected a patch')
+  const seen: string[] = []
+  const options: DiffOptions = {
+    source: { kind: 'patch', file },
+    borrowPreparedSyntax: ({ side }) => {
+      seen.push(side)
+      return null
+    },
+  }
+  const { editor, diff, host } = mount(options)
+  expect(host.querySelector('.editor-diff-row-hunk')?.textContent).toBe('3 unmodified lines')
+  const projected = diff.getPaneProjection('modified')!
+  expect(projected.text).toBe('before\nafter')
+  expect(projected.sourceAtOffset(1)).toMatchObject({
+    side: 'original',
+    line: 4,
+    column: 1,
+    offset: null,
+  })
+  const gap = projected.rows[0]!
+  expect(gap.expandable).toBe(false)
+  diff.toggleRegion(gap.expandKey!)
+  expect(diff.getPaneProjection('modified')).toBe(projected)
+  expect(seen).toEqual([])
+  editor.focus()
+  editor.setSelection(0, projected.text.length)
+  expect(copy(editor)).toBe('before\nafter')
+
+  diff.configure({
+    ...options,
+    source: { kind: 'patch', file, originalText: 'one\ntwo\nthree\nbefore' },
+  })
+  const oneSide = diff.getPaneProjection('modified')!
+  expect(oneSide.sourceAtOffset(1)?.offset).toBe(15)
+  expect(oneSide.rows[0]?.expandable).toBe(false)
+  expect(seen).toEqual([])
+
+  diff.configure({
+    ...options,
+    source: {
+      kind: 'patch',
+      file,
+      originalText: 'one\ntwo\nthree\nbefore',
+      modifiedText: 'one\ntwo\nthree\nafter',
+    },
+  })
+  expect(seen).toEqual(['stacked'])
+  diff.toggleRegion(gap.expandKey!)
+  expect(editor.materializeFullText()).toBe('one\ntwo\nthree\nbefore\nafter')
+})
+
+test('keeps the live editor and undo across custom split, unified and removal', async () => {
+  const source = { kind: 'live', original: 'head\nremoved\ntail\nlast' } as const
+  const { editor, diff, host } = mount({ source }, 'head\ntail\nlast')
+  const input = editor.getInputElement()
+  const container = input.closest<HTMLElement>('.editor')
+  const originalFont = container?.style.getPropertyValue('--editor-font-size')
+  editor.focus()
+  editor.setSelection(5, 9)
+  expect(copy(editor)).toBe('tail')
+  const states: (Editor | null)[] = []
+  const wrapper = document.createElement('section')
+  const divider = document.createElement('button')
+  divider.textContent = 'Resize'
+  let renders = 0
+  const splitLayout: DiffOptions['splitLayout'] = {
+    renderPanes({ original, modified }) {
+      renders++
+      wrapper.className = 'editor-diff-layout'
+      wrapper.style.gridTemplateColumns = 'minmax(0, 1fr) 24px minmax(0, 1fr)'
+      wrapper.append(original, divider, modified)
+      return wrapper
+    },
+    onPaneStateChange: (state) => states.push(state?.original ?? null),
+    paneOptions: { original: { inputLabel: 'Before' }, modified: { fontSize: 17 } },
+  }
+  expect(updateDiffPlugin(diff, { source, mode: 'split', splitLayout })).toBe(true)
+  const left = diff.originalEditor!
+  expect(left.materializeFullText()).toBe(source.original)
+  expect(left.getState().editability).toBe('readonly')
+  expect(editor.getState().editability).toBe('editable')
+  expect(wrapper.contains(container)).toBe(true)
+  expect(container?.style.getPropertyValue('--editor-font-size')).toBe('17px')
+  expect(document.activeElement).toBe(input)
+  expect(copy(editor)).toBe('tail')
+  await userEvent.keyboard('T')
+  expect(editor.materializeFullText()).toBe('head\nT\nlast')
+  expect(diff.getPaneProjection('modified')?.text).toBe('head\nT\nlast')
+  expect(renders).toBe(1)
+  expect(diff.originalEditor).toBe(left)
+
+  const snapshot = editor.getTextSnapshot()
+  const selection = editor.getSelections()
+  expect(updateDiffPlugin(diff, { source })).toBe(true)
+  expect(wrapper.isConnected).toBe(false)
+  expect(host.contains(container)).toBe(true)
+  expect(container?.style.getPropertyValue('--editor-font-size')).toBe(originalFont)
+  expect(states).toEqual([left, null])
+  expect(diff.originalEditor).toBeNull()
+  expect(editor.getInputElement()).toBe(input)
+  expect(editor.getTextSnapshot()).toBe(snapshot)
+  expect(editor.getSelections()).toEqual(selection)
+  expect(editor.dispatchCommand('undo')).toBe(true)
+  expect(editor.materializeFullText()).toBe('head\ntail\nlast')
+  expect(host.querySelector('.editor-diff-row-deletion')?.textContent).toContain('removed')
+  expect(editor.removePlugin(diff)).toBe(true)
+  expect(host.querySelector('.editor-diff-row-deletion')).toBeNull()
+  expect(editor.dispatchCommand('redo')).toBe(true)
+  expect(editor.materializeFullText()).toBe('head\nT\nlast')
+})
+
+test('a live split aligns inserted rows and synchronizes native vertical scrolling', async () => {
+  const original = Array.from({ length: 220 }, (_, index) => `line ${index + 1}`).join('\n')
+  const modified = original.replace('line 110\n', 'line 110\nnew line\n')
+  const { diff, editor, host } = mount(
+    { source: { kind: 'live', original }, mode: 'split' },
+    modified,
+  )
+  const left = diff.originalEditor!
+  const leftHost = host.querySelector<HTMLElement>('[data-diff-pane="original"]')!
+  const rightHost = host.querySelector<HTMLElement>('[data-diff-pane="modified"]')!
+  const leftScroll = left.getInputElement().closest<HTMLElement>('.editor')!
+  const rightScroll = editor.getInputElement().closest<HTMLElement>('.editor')!
+  const findRow = (pane: HTMLElement, text: string) =>
+    Array.from(pane.querySelectorAll<HTMLElement>('[data-editor-virtual-row]')).find(
+      (row) => row.textContent === text,
+    )
+
+  rightScroll.scrollTop = 110 * 24
+  await expect.poll(() => leftScroll.scrollTop).toBe(rightScroll.scrollTop)
+  const before = findRow(leftHost, 'line 111')
+  const after = findRow(rightHost, 'line 111')
+  expect(before?.dataset.editorVirtualRow).toBe(after?.dataset.editorVirtualRow)
+  expect(before?.getBoundingClientRect().top).toBe(after?.getBoundingClientRect().top)
+  expect(leftHost.querySelector('.editor-diff-row-placeholder')).not.toBeNull()
+
+  leftScroll.scrollTop = 40 * 24
+  await expect.poll(() => rightScroll.scrollTop).toBe(leftScroll.scrollTop)
+  expect(copyTextWithSelection(left)).toBe(original)
+  expect(copyTextWithSelection(editor)).toBe(modified)
+})
+
+function copyTextWithSelection(editor: Editor): string {
+  editor.focus()
+  editor.setSelection(0, editor.getTextSnapshot().length)
+  return copy(editor)
+}
+
+test('unified source mappings account for a byte order mark held on only one side', () => {
+  const { diff } = mount({
+    source: {
+      kind: 'snapshot',
+      original: '\uFEFFkeep\nthen',
+      modified: 'new first line\n\uFEFFkeep\nthen',
+    },
+  })
+  const projected = diff.getPaneProjection('modified')!
+  const before = projected.offsetAtSource({ side: 'original', line: 1, column: 0 })
+  const after = projected.offsetAtSource({ side: 'modified', line: 2, column: 0 })
+  expect(before).toBe(after! + 1)
+  expect(projected.sourceAtOffset(before!, 'original')).toMatchObject({
+    line: 1,
+    column: 0,
+    offset: 0,
+  })
+  expect(projected.sourceAtOffset(after!, 'original')).toBeNull()
+})
+
+test('captures inline diff tint from the same readonly viewport paint', () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width: 640px; height: 240px'
+  document.body.append(host)
+  cleanup.push(() => host.remove())
+  const diff = createDiffPlugin({
+    source: { kind: 'snapshot', original: 'const value = 1', modified: 'const value = 2' },
+  })
+  const editor = new Editor(host, { plugins: [diff, createPaintSnapshotPlugin()] })
+  cleanup.push(() => editor.dispose())
+  expect(editor.getState()).toMatchObject({ editability: 'readonly', documentMode: 'static' })
+
+  const captured = editor.captureSnapshot()
+  expect(captured).not.toBeNull()
+  if (!captured) return
+  const decoded: unknown = JSON.parse(captured.paint)
+  expect(decoded).toMatchObject({
+    layers: expect.arrayContaining([
+      expect.objectContaining({
+        id: 'diff-inline-stacked',
+        rectangles: expect.arrayContaining([
+          expect.objectContaining({ width: expect.any(Number) }),
+        ]),
+      }),
+    ]),
+  })
+})

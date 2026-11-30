@@ -8,14 +8,8 @@ import {
 } from '@singapore-editor/core/internals'
 import { createEmptySyntaxResult, EditorTokenStore, type EditorToken } from '@singapore-editor/core'
 
-import { createDiffPlugin, type DiffPlugin } from '../src/editor'
-import {
-  createTextDiff,
-  joinRenderLines,
-  prepareDiffSyntax,
-  type DiffFile,
-  type DiffSyntaxBackend,
-} from '../src'
+import { createDiffPlugin, type DiffOptions, type DiffPlugin } from '../src/editor'
+import { createTextDiff, prepareDiffSyntax, type DiffFile, type DiffSyntaxBackend } from '../src'
 
 /**
  * A diff prepared on intent paints coloured with its first rows: the plugin adopts the prepared
@@ -27,10 +21,16 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.dispose()
 })
 
-function mountDiff(options: Parameters<typeof createDiffPlugin>[0]): DiffPlugin {
-  const plugin = createDiffPlugin(options)
-  editors.push(new Editor(document.createElement('div'), { plugins: [plugin] }))
-  return plugin
+function mountDiff(options: Omit<DiffOptions, 'source'> & { source?: DiffOptions['source'] }) {
+  const config = { source: { kind: 'patch', file: typescriptDiff() } as const, ...options }
+  const plugin = createDiffPlugin(config)
+  const editor = new Editor(document.createElement('div'), { plugins: [plugin] })
+  editors.push(editor)
+  return { plugin, editor }
+}
+
+function pane(plugin: DiffPlugin) {
+  return plugin.getPaneProjection('modified')!
 }
 
 describe('prepared diff syntax', () => {
@@ -41,18 +41,14 @@ describe('prepared diff syntax', () => {
     expect(prepared.map((source) => source.side)).toEqual(['old', 'new'])
     const sessions = backend.sessions
 
-    const plugin = mountDiff({
-      mode: 'document',
-      side: 'stacked',
+    const { plugin } = mountDiff({
+      source: { kind: 'patch', file },
       syntaxBackend: backend.backend,
+      borrowPreparedSyntax: () => prepared,
     })
-    plugin.setFile(file, () => prepared)
 
-    expect(plugin.isSyntaxReady()).toBe(true)
-    expect(tokenTexts(plugin.getTokens(), joinRenderLines(plugin.getRows()))).toEqual([
-      'old',
-      'new',
-    ])
+    expect(pane(plugin).syntaxReady).toBe(true)
+    expect(tokenTexts(pane(plugin).tokens, pane(plugin).text)).toEqual(['old', 'new'])
     await flushPromises()
     expect(backend.sessions).toBe(sessions)
   })
@@ -61,20 +57,20 @@ describe('prepared diff syntax', () => {
     const backend = countingBackend()
     const file = typescriptDiff()
     const prepared = await prepareDiffSyntax(file, { backend: backend.backend })
-    const plugin = mountDiff({ mode: 'document', syntaxBackend: backend.backend })
-    plugin.setFile(file, () => prepared)
-    const key = plugin.getRows().find((row) => row.expandKey)?.expandKey
+    const { plugin } = mountDiff({
+      source: { kind: 'patch', file },
+      syntaxBackend: backend.backend,
+      borrowPreparedSyntax: () => prepared,
+    })
+    const key = pane(plugin).rows.find((row) => row.expandKey)?.expandKey
     expect(key).toBeDefined()
     if (!key) return
     plugin.toggleRegion(key)
-    const rows = plugin.getRows()
-    plugin.releaseSyntax()
-    expect(plugin.getTokens()).toEqual([])
-    expect(plugin.getRows()).toBe(rows)
-    expect(plugin.getExpandedRegions().has(key)).toBe(true)
-    expect(backend.disposed).toBe(2)
-    plugin.releaseSyntax()
-    plugin.setFile(null)
+    const rows = pane(plugin).rows
+    plugin.configure({ source: { kind: 'patch', file }, syntaxHighlight: false })
+    expect(pane(plugin).tokens).toEqual([])
+    expect(pane(plugin).rows).toBe(rows)
+    expect(pane(plugin).rows.find((row) => row.expandKey === key)?.expanded).toBe(true)
     expect(backend.disposed).toBe(2)
   })
 
@@ -83,17 +79,16 @@ describe('prepared diff syntax', () => {
     const file = typescriptDiff()
     const prepared = await prepareDiffSyntax(file, { backend: backend.backend, side: 'new' })
 
-    const plugin = mountDiff({
-      mode: 'document',
-      side: 'old',
+    const { plugin } = mountDiff({
+      source: { kind: 'patch', file },
       syntaxBackend: backend.backend,
+      borrowPreparedSyntax: () => prepared,
     })
-    plugin.setFile(file, () => prepared)
 
-    expect(plugin.isSyntaxReady()).toBe(false)
+    expect(pane(plugin).syntaxReady).toBe(false)
     expect(backend.disposed).toBe(1)
-    await flushUntil(() => plugin.isSyntaxReady())
-    expect(tokenTexts(plugin.getTokens(), joinRenderLines(plugin.getRows()))).toEqual(['old'])
+    await flushUntil(() => pane(plugin).syntaxReady)
+    expect(tokenTexts(pane(plugin).tokens, pane(plugin).text)).toEqual(['old', 'new'])
   })
 
   it('keeps prepared streams coloured across a theme change, adopted or not', async () => {
@@ -104,17 +99,15 @@ describe('prepared diff syntax', () => {
     await flushUntil(() => prepared.every((source) => source.tokens.styles[0]?.color === 'blue'))
     expect(prepared.map((source) => source.tokens.styles[0]?.color)).toEqual(['blue', 'blue'])
 
-    const plugin = mountDiff({
-      mode: 'document',
-      side: 'stacked',
+    const { editor, plugin } = mountDiff({
       syntaxBackend: theme.backend,
+      borrowPreparedSyntax: () => prepared,
     })
-    plugin.setFile(typescriptDiff(), () => prepared)
     theme.change('green')
-    await flushUntil(() => plugin.getTokens()[0]?.style.color === 'green')
-    expect(plugin.getTokens().every((token) => token.style.color === 'green')).toBe(true)
+    await flushUntil(() => pane(plugin).tokens[0]?.style.color === 'green')
+    expect(pane(plugin).tokens.every((token) => token.style.color === 'green')).toBe(true)
 
-    plugin.setFile(null)
+    editor.removePlugin(plugin)
     expect(theme.listeners.size).toBe(0)
   })
 
@@ -122,37 +115,37 @@ describe('prepared diff syntax', () => {
     const backend = countingBackend()
     const file = typescriptDiff()
     const preparing = prepareDiffSyntax(file, { backend: backend.backend })
-    const plugin = mountDiff({
-      mode: 'document',
-      side: 'stacked',
-      syntaxBackend: backend.backend,
-    })
     let notified = 0
-    plugin.onDidChangeTokens(() => {
-      notified += 1
+    const { plugin } = mountDiff({
+      source: { kind: 'patch', file },
+      syntaxBackend: backend.backend,
+      borrowPreparedSyntax: () => preparing,
+      onProjectionChange: (projection) => {
+        if (projection.modified.syntaxReady) notified++
+      },
     })
+    expect(pane(plugin).syntaxReady).toBe(false)
+    await flushUntil(() => pane(plugin).syntaxReady)
 
-    plugin.setFile(file, () => preparing)
-    expect(plugin.isSyntaxReady()).toBe(false)
-    await flushUntil(() => plugin.isSyntaxReady())
-
-    expect(plugin.getTokens()).toHaveLength(2)
+    expect(pane(plugin).tokens).toHaveLength(2)
     expect(notified).toBe(1)
     expect(backend.sessions).toBe(2)
   })
 
   it('falls back to parsing when the reader factory throws', async () => {
     const backend = countingBackend()
-    const plugin = mountDiff({ mode: 'document', syntaxBackend: backend.backend })
     const cancelled = vi.fn()
-    plugin.setFile(typescriptDiff(), (signal) => {
-      signal.addEventListener('abort', cancelled, { once: true })
-      throw new Error('No prepared readers')
+    const { plugin } = mountDiff({
+      syntaxBackend: backend.backend,
+      borrowPreparedSyntax: ({ signal }) => {
+        signal.addEventListener('abort', cancelled, { once: true })
+        throw new Error('No prepared readers')
+      },
     })
 
     expect(cancelled).toHaveBeenCalledOnce()
-    await flushUntil(() => plugin.isSyntaxReady())
-    expect(plugin.getTokens()).toHaveLength(2)
+    await flushUntil(() => pane(plugin).syntaxReady)
+    expect(pane(plugin).tokens).toHaveLength(2)
     expect(backend.sessions).toBe(2)
   })
 
@@ -163,18 +156,18 @@ describe('prepared diff syntax', () => {
     const newer = await prepareDiffSyntax(file, { backend: theme.backend })
     const first = Promise.withResolvers<Awaited<ReturnType<typeof prepareDiffSyntax>>>()
     const second = Promise.withResolvers<Awaited<ReturnType<typeof prepareDiffSyntax>>>()
-    const plugin = mountDiff({ mode: 'document', syntaxBackend: theme.backend })
-    plugin.setFile(file, () => first.promise)
-    plugin.setFile(file, () => second.promise)
+    const options = { source: { kind: 'patch', file } as const, syntaxBackend: theme.backend }
+    const { plugin, editor } = mountDiff({ ...options, borrowPreparedSyntax: () => first.promise })
+    plugin.configure({ ...options, borrowPreparedSyntax: () => second.promise })
     first.resolve(older)
     await flushPromises()
-    expect(plugin.isSyntaxReady()).toBe(false)
-    expect(plugin.getTokens()).toEqual([])
+    expect(pane(plugin).syntaxReady).toBe(false)
+    expect(pane(plugin).tokens).toEqual([])
     second.resolve(newer)
-    await flushUntil(() => plugin.isSyntaxReady())
-    expect(plugin.getTokens()).toHaveLength(2)
+    await flushUntil(() => pane(plugin).syntaxReady)
+    expect(pane(plugin).tokens).toHaveLength(2)
     expect(theme.listeners.size).toBe(2)
-    plugin.setFile(null)
+    editor.removePlugin(plugin)
     expect(theme.listeners.size).toBe(0)
   })
 
@@ -186,14 +179,12 @@ describe('prepared diff syntax', () => {
       finish = resolve
     })
     const preparing = gate.then(() => prepareDiffSyntax(file, { backend: backend.backend }))
-    const plugin = mountDiff({
-      mode: 'document',
-      side: 'stacked',
+    const { editor, plugin } = mountDiff({
+      source: { kind: 'patch', file },
       syntaxBackend: backend.backend,
+      borrowPreparedSyntax: () => preparing,
     })
-
-    plugin.setFile(file, () => preparing)
-    plugin.setFile(null)
+    editor.removePlugin(plugin)
     finish()
     await preparing
     await flushPromises()
@@ -201,18 +192,23 @@ describe('prepared diff syntax', () => {
     expect(backend.disposed).toBe(2)
   })
 
-  it.each(['empty', 'disabled', 'overlay'] as const)(
+  it.each(['partial', 'disabled', 'live'] as const)(
     'does not acquire prepared sources when the pane is %s',
-    async (pane) => {
-      const plugin = mountDiff({
-        mode: pane === 'overlay' ? 'overlay' : 'document',
-        syntaxHighlight: pane !== 'disabled',
+    async (mode) => {
+      const file = { ...typescriptDiff(), isPartial: mode === 'partial' }
+      const source =
+        mode === 'live'
+          ? ({ kind: 'live', original: '' } as const)
+          : ({ kind: 'patch', file } as const)
+      const borrowPreparedSyntax = vi.fn(() => [])
+      const { plugin } = mountDiff({
+        source,
+        syntaxHighlight: mode !== 'disabled',
+        borrowPreparedSyntax,
       })
-      const borrow = vi.fn(() => [])
-      plugin.setFile(pane === 'empty' ? null : typescriptDiff(), borrow)
-      expect(borrow).not.toHaveBeenCalled()
+      expect(borrowPreparedSyntax).not.toHaveBeenCalled()
       await flushPromises()
-      expect(plugin.getTokens()).toEqual([])
+      expect(pane(plugin).tokens).toEqual([])
     },
   )
 

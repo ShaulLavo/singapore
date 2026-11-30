@@ -5,9 +5,10 @@ import {
   createDiffEditorOptions,
   createDiffPlugin,
   diffRowAtEvent,
+  type DiffOptions,
   type DiffRowHit,
 } from '../../diff/dist/editor.js'
-import { createDiffRegionStore, createTextDiff, joinRenderLines } from '../../diff/dist/index.js'
+import { createDiffRegionStore, createTextDiff } from '../../diff/dist/index.js'
 import { createFoldGutterPlugin, createLineGutterPlugin } from '../../gutters/dist/index.js'
 import '../src/style.css'
 import '../../gutters/src/style.css'
@@ -90,20 +91,22 @@ describe('diff tint with a gutter leading inset', () => {
       oldFile: { path: 'note.txt', text: 'alpha\nbeta\nbefore\n' },
       newFile: { path: 'note.txt', text: 'alpha\nbeta\nafter\n' },
     })
-    const left = mountDocumentDiff(INSET, { side: 'old', regions })
-    const right = mountDocumentDiff(INSET, { side: 'new', regions })
-    right.host.style.left = '400px'
-    left.plugin.setFile(file)
-    right.plugin.setFile(file)
-
-    const separator = left.host.querySelector<HTMLElement>('.editor-diff-row-hunk')
+    const { editor, host, plugin } = mountDocumentDiff(INSET, {
+      source: { kind: 'patch', file },
+      mode: 'split',
+      regions,
+      splitLayout: { paneOptions: { original: { gutterLeadingInset: INSET } } },
+    })
+    const left = host.querySelector<HTMLElement>('[data-diff-pane="original"]')!
+    const right = host.querySelector<HTMLElement>('[data-diff-pane="modified"]')!
+    const separator = left.querySelector<HTMLElement>('.editor-diff-row-hunk')
     if (!separator) throw new Error('Expected a visible collapsed region')
     await userEvent.click(separator)
-    expect(left.editor.materializeFullText()).toContain('alpha\nbeta\nbefore')
-    expect(right.editor.materializeFullText()).toContain('alpha\nbeta\nafter')
+    expect(plugin.originalEditor?.materializeFullText()).toContain('alpha\nbeta\nbefore')
+    expect(editor.materializeFullText()).toContain('alpha\nbeta\nafter')
 
-    const deletion = rowPair(left.host, 'deletion').text
-    const addition = rowPair(right.host, 'addition').text
+    const deletion = rowPair(left, 'deletion').text
+    const addition = rowPair(right, 'addition').text
     expect(deletion.getBoundingClientRect().top).toBe(addition.getBoundingClientRect().top)
     const oldHit = await clickDiffRow(deletion)
     const newHit = await clickDiffRow(addition)
@@ -182,31 +185,27 @@ function mountCodeEditor(
 }
 
 function mountDiff(gutterLeadingInset: number | undefined): { editor: Editor; host: HTMLElement } {
-  const { editor, host, plugin } = mountDocumentDiff(gutterLeadingInset)
   const lines = Array.from({ length: 120 }, (_, index) => `line ${index + 1}`)
   const changed = lines.map((line, index) => (index === 109 ? 'line 110 changed' : line))
-  plugin.setFile(
-    createTextDiff({
-      oldFile: { path: 'long.txt', text: `${lines.join('\n')}\n` },
-      newFile: { path: 'long.txt', text: `${changed.join('\n')}\n` },
-    }),
-  )
-  return { editor, host }
+  return mountDocumentDiff(gutterLeadingInset, {
+    source: {
+      kind: 'snapshot',
+      original: lines.join('\n'),
+      modified: changed.join('\n'),
+      path: 'long.txt',
+    },
+  })
 }
 
-function mountDocumentDiff(
-  gutterLeadingInset: number | undefined,
-  options: Pick<Parameters<typeof createDiffPlugin>[0], 'side' | 'regions'> = {},
-) {
+function mountDocumentDiff(gutterLeadingInset: number | undefined, options: DiffOptions) {
   const host = mountHost()
-  const plugin = createDiffPlugin({ mode: 'document', syntaxHighlight: false, ...options })
+  const plugin = createDiffPlugin({ syntaxHighlight: false, ...options })
   const editor = new Editor(host, {
     ...createDiffEditorOptions(),
     gutterLeadingInset,
     plugins: [plugin],
   })
   mounted.push({ editor, host })
-  plugin.onDidChangeRows(() => editor.setText(joinRenderLines(plugin.getRows())))
   return { editor, host, plugin }
 }
 

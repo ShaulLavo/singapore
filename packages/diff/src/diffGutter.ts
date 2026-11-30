@@ -15,8 +15,7 @@ import type { DiffRenderRow } from './types'
 export type DiffGutterOptions = {
   readonly side: DiffGutterSide
   /**
-   * Where a changed row's gutter tint is painted. `row`: this gutter is the pane's whole gutter
-   * (document mode), so the row decoration tints the gutter row, leading inset included, and the
+   * Where a changed row's gutter tint is painted. `row`: this gutter is the read-only pane's whole gutter, so the row decoration tints the gutter row, leading inset included, and the
    * cell stays clear. `cell`: the gutter is shared with the host's lanes (overlay mode), so only
    * this cell is tinted.
    */
@@ -27,14 +26,7 @@ export type DiffGutterOptions = {
    * invalidation — which in overlay mode is every line of the file.
    */
   readonly getDigits: () => DiffGutterDigits
-  /**
-   * Which diff row a rendered gutter row is showing. The two modes answer this differently and the
-   * gutter must not guess: in `document` mode the projection array index *is* the buffer row (§C4),
-   * but in `overlay` mode the array interleaves injected deletion rows, so position and buffer row
-   * diverge after the first deletion and the lookup has to go through `rowsByBufferRow`.
-   *
-   * Indexing a projection array positionally here is what broke overlay numbering once already.
-   */
+  /** Resolves the pane's source or injected row using the current projection. */
   readonly resolveRow: (row: EditorGutterRowContext) => DiffRenderRow | null
   readonly isEnabled?: () => boolean
   /**

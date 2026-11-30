@@ -1,3 +1,4 @@
+import { loanDiffSyntax } from './support/diffLoan'
 import { expect, test } from 'vitest'
 import { createTextDiff, type DiffSyntaxSourceReader } from '@singapore-editor/diff'
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
@@ -47,26 +48,15 @@ test('prepared diff sessions use the configured cap and recolor under the next r
     oldFile: { path: 'review.ts', languageId: 'typescript', text: 'const longer = 1\n' },
     newFile: { path: 'review.ts', languageId: 'typescript', text: 'const longer = 2\n' },
   })
-  let sources: readonly DiffSyntaxSourceReader[] = []
   let shown: { dispose(): void } | null = null
   const unsubscribe: (() => void)[] = []
   const changed = new Set<DiffSyntaxSourceReader>()
   try {
     expect(await service.prepareDiff(file, source)).toBe(true)
     expect(service.inspect().treeSitter?.untokenizedLines).toBe(2)
-    shown = service.showDiff(
-      {
-        setFile: (_file, borrow) => {
-          void Promise.resolve(borrow?.(new AbortController().signal) ?? []).then((next) => {
-            sources = next
-          })
-        },
-      },
-      file,
-      'stacked',
-      source,
-    )
-    await Promise.resolve()
+    const loan = loanDiffSyntax(service, file, source)
+    shown = loan
+    const sources = (await loan.sources) ?? []
     expect(sources).toHaveLength(2)
     for (const value of sources)
       expect(value.tokens.toTokens()).toEqual([{ start: 0, end: 16, style: { color: '#EEEEEE' } }])

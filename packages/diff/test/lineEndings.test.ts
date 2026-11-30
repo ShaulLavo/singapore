@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Editor } from '@singapore-editor/dom'
 import { createVisibleEditor } from './support/visibleEditor'
 import { createDiffEditorOptions, createDiffPlugin } from '../src/editor'
-import { createTextDiff, joinRenderLines } from '../src'
+import { createTextDiff } from '../src'
 import type { DiffFile, DiffGutterSide, DiffRenderRow } from '../src'
 import { highlightRegistry, installHighlightPolyfill } from './support/highlightPolyfill'
 
@@ -52,6 +52,7 @@ const SIDES: readonly DiffGutterSide[] = ['stacked', 'old', 'new']
 describe.each(Object.entries(CASES))('%s diff', (_name, texts) => {
   let editor: Editor | null = null
   let host: HTMLElement | null = null
+  let left: Editor | null = null
 
   beforeAll(() => {
     installHighlightPolyfill()
@@ -62,6 +63,7 @@ describe.each(Object.entries(CASES))('%s diff', (_name, texts) => {
     host?.remove()
     editor = null
     host = null
+    left = null
   })
 
   it.each(['old', 'new'] as const)('the %s lines are what an opened document holds', (side) => {
@@ -77,7 +79,7 @@ describe.each(Object.entries(CASES))('%s diff', (_name, texts) => {
 
   it.each(SIDES)('the %s pane draws each row with the text of the line it claims', (side) => {
     const file = diffOf(texts)
-    const rows = mount(file, side)
+    const { rows } = mount(file, side)
 
     const differing = rows.flatMap((row) => {
       const claim = claimedLine(row, side)
@@ -91,18 +93,16 @@ describe.each(Object.entries(CASES))('%s diff', (_name, texts) => {
 
   it.each(SIDES)('the %s pane holds each row at the offset its consumers count', (side) => {
     const rows = mount(diffOf(texts), side)
-    const buffer = editor!.getTextSnapshot().materializeFullText()
+    const active = side === 'old' ? left! : editor!
+    const buffer = active.getTextSnapshot().materializeFullText()
 
-    let start = 0
-    const misplaced: string[] = []
-    for (const row of rows) {
-      if (buffer.slice(start, start + row.text.length) !== asEditorText(row.text)) {
-        misplaced.push(row.text)
-      }
-      start += row.text.length + 1
+    for (const mapping of rows.mappings) {
+      if (!mapping.buffer) continue
+      expect(buffer.slice(mapping.buffer.start, mapping.buffer.end)).toBe(
+        asEditorText(mapping.row.text),
+      )
     }
-    expect(misplaced).toEqual([])
-    expect(buffer.length).toBe(rows.map((row) => row.text).join('\n').length)
+    expect(buffer).toBe(rows.text)
   })
 
   it('tints exactly the changed word', () => {
@@ -116,12 +116,14 @@ describe.each(Object.entries(CASES))('%s diff', (_name, texts) => {
     host.className = 'editor-diff-view'
     document.body.appendChild(host)
 
-    const plugin = createDiffPlugin({ mode: 'document', side, syntaxHighlight: false })
+    const plugin = createDiffPlugin({
+      source: { kind: 'patch', file },
+      mode: side === 'stacked' ? 'unified' : 'split',
+      syntaxHighlight: false,
+    })
     editor = createVisibleEditor(host, { ...createDiffEditorOptions(), plugins: [plugin] })
-    plugin.setFile(file)
-    const rows = plugin.getRows()
-    editor.setText(joinRenderLines(rows))
-    return rows
+    left = plugin.originalEditor
+    return plugin.getPaneProjection(side === 'old' ? 'original' : 'modified')!
   }
 })
 

@@ -1,23 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createLiveDiffProjection } from '../src/editor'
+import { createDiffPaneRows, diffSourceOffsets } from '../src/browserProjection'
+import { liveSplitRows, liveUnifiedRows } from '../src/liveProjection'
 import { createTextDiff } from '../src'
 import type { DiffFile } from '../src'
 
-/**
- * `overlay` mode is what the example app mounts and the only mode reachable in a running product
- * today, yet almost all of this package's coverage is for `document` mode. This closes the gap on
- * the part that became load-bearing in this branch: `rowsByBufferRow`.
- *
- * The overlay gutter used to resolve a row as `projectionRows[bufferRow]`, which is wrong because
- * the projection interleaves injected deletion rows — every row below the first deletion showed
- * another row's numbers. Resolution now goes through `rowsByBufferRow`, so its invariants stop
- * being an implementation detail and become the thing correctness rests on.
- *
- * Note what is deliberately *not* asserted: that every buffer line has an entry. A whole-file
- * deletion leaves a one-line empty buffer with no new-side row, so no entry is correct there and
- * the gutter cell hides. An earlier over-strict version of this assertion reported 162 false
- * failures on exactly that case.
- */
 describe('live projection invariants', () => {
   const boundaries: readonly (readonly [string, string, string])[] = [
     ['deletion at file start', 'gone\na\nb\n', 'a\nb\n'],
@@ -32,6 +18,7 @@ describe('live projection invariants', () => {
     ['consecutive deletions', 'a\nx\ny\nb\n', 'a\nb\n'],
     ['delete then add at one spot', 'a\nold\nb\n', 'a\nnew\nb\n'],
     ['single line changed', 'a\n', 'b\n'],
+    ['literal hunk header', 'old', '@@ -1 +1 @@'],
   ]
 
   for (const [name, oldText, newText] of boundaries) {
@@ -52,7 +39,15 @@ describe('live projection invariants', () => {
 })
 
 function expectProjectionInvariants(file: DiffFile, newText: string, label = ''): void {
-  const projection = createLiveDiffProjection(file)
+  const offsets = diffSourceOffsets(file)
+  const split = liveSplitRows(file)
+  const original = createDiffPaneRows(file, offsets, split.leftRows, false)
+  const sideBySide = createDiffPaneRows(file, offsets, split.rightRows, true)
+  const projection = createDiffPaneRows(file, offsets, liveUnifiedRows(file), true)
+  expect(original.text, label).toBe(file.oldLines.join('\n'))
+  expect(sideBySide.text, label).toBe(newText)
+  expect(projection.text, label).toBe(newText)
+  expect(split.leftRows.length, label).toBe(split.rightRows.length)
   const bufferLines = newText.split('\n')
   const context = label ? ` (${label})` : ''
 
@@ -67,22 +62,25 @@ function expectProjectionInvariants(file: DiffFile, newText: string, label = '')
     expect(row.anchorBufferRow, `anchor below range${context}`).toBeGreaterThanOrEqual(0)
     expect(row.anchorBufferRow, `anchor above range${context}`).toBeLessThan(bufferLines.length)
     // A deletion row shows a line that left the new side, so it must have come from the old one.
-    expect(file.oldLines.includes(row.text), `injected text not in old file${context}`).toBe(true)
+    expect(
+      row.text === '' || file.oldLines.includes(row.text),
+      `injected text not in old file${context}`,
+    ).toBe(true)
   }
 
-  for (const [bufferRow, row] of projection.rowsByBufferRow) {
+  for (const [bufferRow, text] of bufferLines.entries()) {
+    const row = projection.bufferRow(bufferRow)?.row
+    expect(row, label).toBeDefined()
     expect(bufferRow, `mapped row below range${context}`).toBeGreaterThanOrEqual(0)
     expect(bufferRow, `mapped row above range${context}`).toBeLessThan(bufferLines.length)
     // The whole point of the map: what it returns for a buffer row is that buffer row.
-    expect(row.text, `mapped row text mismatch at ${bufferRow}${context}`).toBe(
-      bufferLines[bufferRow],
-    )
-    expect(row.newLineNumber, `mapped row line number at ${bufferRow}${context}`).toBe(
+    expect(row?.text, `mapped row text mismatch at ${bufferRow}${context}`).toBe(text)
+    expect(row?.newLineNumber, `mapped row line number at ${bufferRow}${context}`).toBe(
       bufferRow + 1,
     )
   }
 
-  for (const bufferRow of projection.rowDecorations.keys()) {
+  for (const bufferRow of projection.decorations.keys()) {
     expect(bufferRow, `decoration below range${context}`).toBeGreaterThanOrEqual(0)
     expect(bufferRow, `decoration above range${context}`).toBeLessThan(bufferLines.length)
   }
@@ -90,6 +88,7 @@ function expectProjectionInvariants(file: DiffFile, newText: string, label = '')
 
 function textDiff(oldText: string, newText: string): DiffFile {
   return createTextDiff({
+    contextLines: Math.max(oldText.length, newText.length),
     oldFile: { path: 'note.txt', text: oldText },
     newFile: { path: 'note.txt', text: newText },
   })

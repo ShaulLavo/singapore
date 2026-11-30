@@ -21,6 +21,7 @@ import {
   createPortableAbortController,
 } from '@singapore-editor/core/internals'
 
+import type { DiffGutterSide } from './gutters'
 import { languageIdForPath } from './lines'
 import type { DiffFile, DiffRenderRow, DiffSyntaxBackend } from './types'
 
@@ -62,15 +63,19 @@ export type DiffSyntaxSourceReader = {
 /** Owned streams or borrowed readers, including a preparation still running. */
 export type PreparedDiffSyntaxInput =
   | readonly DiffSyntaxSourceReader[]
-  | Promise<readonly DiffSyntaxSourceReader[]>
+  | Promise<readonly DiffSyntaxSourceReader[] | null>
+
+export type DiffPreparedSyntax = (request: {
+  readonly file: DiffFile
+  readonly side: DiffGutterSide
+  readonly signal: PortableAbortSignal
+}) => PreparedDiffSyntaxInput | null
 
 /**
  * Acquires fresh readers for an active pane. Aborting releases pending interests.
  * Return null to leave the pane uncolored.
  */
-export type BorrowPreparedDiffSyntax = (
-  signal: PortableAbortSignal,
-) => PreparedDiffSyntaxInput | null
+type BorrowPreparedDiffSyntax = (signal: PortableAbortSignal) => PreparedDiffSyntaxInput | null
 
 export type PrepareDiffSyntaxOptions = {
   readonly backend?: DiffSyntaxBackend
@@ -236,19 +241,30 @@ export class DiffSyntaxController {
       prepared = []
     }
     if (prepared === null) {
-      if (this.borrow !== controller) return
-      this.endBorrow()
-      this.ready = true
+      this.skipPrepared(controller)
       return
     }
     if (isPromiseLike(prepared)) {
-      const settle = (sources: readonly DiffSyntaxSourceReader[]) => {
-        if (this.settlePrepared(file, generation, sources)) this.options.onDidChangeTokens()
+      const settle = (sources: readonly DiffSyntaxSourceReader[] | null) => {
+        const changed =
+          sources === null
+            ? this.skipPrepared(controller)
+            : this.settlePrepared(file, generation, sources)
+        if (changed) this.options.onDidChangeTokens()
       }
       void prepared.then(settle, () => settle([]))
       return
     }
     this.settlePrepared(file, generation, prepared)
+  }
+
+  private skipPrepared(controller: NonNullable<DiffSyntaxController['borrow']>): boolean {
+    if (this.borrow !== controller) return false
+    const generation = this.generation
+    this.endBorrow()
+    if (this.disposed || generation !== this.generation) return false
+    this.ready = true
+    return true
   }
 
   /** Whether `prepared` was adopted; otherwise it is disposed, and a current file reparses. */
@@ -263,6 +279,7 @@ export class DiffSyntaxController {
     }
     if (!coversSide(prepared, this.options.side)) {
       disposePrepared(prepared)
+      if (this.disposed || generation !== this.generation) return false
       this.endBorrow()
       if (this.generation === generation) this.load(file)
       return false
@@ -278,7 +295,7 @@ export class DiffSyntaxController {
     this.reproject()
   }
 
-  release(): void {
+  private release(): void {
     this.generation += 1
     this.tokens = []
     this.ready = true
@@ -446,7 +463,7 @@ function disposePrepared(sources: readonly DiffSyntaxSourceReader[]): void {
 
 function isPromiseLike(
   value: PreparedDiffSyntaxInput,
-): value is Promise<readonly DiffSyntaxSourceReader[]> {
+): value is Promise<readonly DiffSyntaxSourceReader[] | null> {
   return 'then' in value
 }
 

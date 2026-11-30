@@ -170,7 +170,6 @@ jobs:
         run: >-
           bun run test -- --concurrency=1
           --filter=@singapore-editor/file-animation
-          --filter=@singapore-editor/diff
           --filter=@singapore-editor/gutters
           --filter=@singapore-editor/lsp
           --filter=@singapore-editor/lsp-plugin
@@ -185,7 +184,6 @@ jobs:
           bun run test -- --concurrency=1
           --filter=!@singapore-editor/dom
           --filter=!@singapore-editor/file-animation
-          --filter=!@singapore-editor/diff
           --filter=!@singapore-editor/gutters
           --filter=!@singapore-editor/lsp
           --filter=!@singapore-editor/lsp-plugin

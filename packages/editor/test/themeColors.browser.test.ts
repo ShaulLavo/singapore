@@ -42,8 +42,15 @@ function themeProbe(type: 'dark' | 'light') {
   document.body.append(host)
   const editor = new Editor(host, {
     ...createDiffEditorOptions(),
-    defaultText: 'plain editor with diff plugin',
-    plugins: [createDiffPlugin({ mode: 'document' })],
+    plugins: [
+      createDiffPlugin({
+        source: {
+          kind: 'snapshot',
+          original: 'plain editor',
+          modified: 'plain editor with diff plugin',
+        },
+      }),
+    ],
     theme: { type, backgroundColor: type === 'light' ? '#ffffff' : '#1e1e1e' },
   })
   const row = host.querySelector<HTMLElement>('.editor-virtualized-row')

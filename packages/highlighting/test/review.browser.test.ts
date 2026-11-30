@@ -1,11 +1,7 @@
+import { loanDiffSyntax } from './support/diffLoan'
 import { retainHighlighter } from './fixtures/document'
 import type { VscodeThemeRegistration } from '@singapore-editor/core'
-import {
-  createTextDiff,
-  type BorrowPreparedDiffSyntax,
-  type PreparedDiffSyntaxInput,
-  type DiffSyntaxSourceReader,
-} from '@singapore-editor/diff'
+import { createTextDiff } from '@singapore-editor/diff'
 import { afterEach, describe, expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
 
@@ -102,19 +98,8 @@ describe('content revisions', () => {
       newFile: { path: 'p.ts', languageId: 'typescript', text: 'const p = 2\n' },
     })
     expect(await highlighting.prepareDiff(file, source)).toBe(true)
-    let sources: readonly DiffSyntaxSourceReader[] = []
-    const shown = highlighting.showDiff(
-      {
-        setFile: (_file, borrow) =>
-          void Promise.resolve(borrow?.(new AbortController().signal) ?? []).then(
-            (s) => (sources = s),
-          ),
-      },
-      file,
-      'new',
-      source,
-    )
-    await Promise.resolve()
+    const shown = loanDiffSyntax(highlighting, file, source, 'new')
+    const sources = (await shown.sources) ?? []
     const keyword = () =>
       sources[0]?.tokens
         .toTokens()
@@ -240,25 +225,12 @@ describe('prepared diffs after disposal', () => {
       newFile: { path: `r${suffix}.ts`, text: `const r${suffix} = 2\n` },
     })
 
-  function holdingView() {
-    let claim: PreparedDiffSyntaxInput = []
-    return {
-      claimed: () => Promise.resolve(claim),
-      view: {
-        setFile: (_file: unknown, borrow?: BorrowPreparedDiffSyntax) => {
-          claim = borrow?.(new AbortController().signal) ?? []
-        },
-      },
-    }
-  }
-
   test('terminal disposal releases active readers and never refills the store', async () => {
     const highlighting = service()
     const file = diff('1')
     expect(await highlighting.prepareDiff(file, palette)).toBe(true)
-    const { claimed, view } = holdingView()
-    const shown = highlighting.showDiff(view, file, 'stacked', palette)
-    const sources = await claimed()
+    const shown = loanDiffSyntax(highlighting, file, palette)
+    const sources = (await shown.sources) ?? []
     expect(sources).toHaveLength(2)
 
     await highlighting.dispose()

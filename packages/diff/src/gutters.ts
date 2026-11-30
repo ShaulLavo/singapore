@@ -33,8 +33,7 @@ const GUTTER_INDICATOR_WIDTH = 12
  *
  * Computed once when a projection is built rather than inside `width()`. The gutter's width is
  * invalidated far more often than the rows change, and the scan is over *every* projected row —
- * which in overlay mode means every line of the file, since `createLiveDiffProjection` materializes
- * a row per unchanged line. A 50,000-line file was re-scanning 50,000 rows and allocating a string
+ * which in a live diff means every line of the file. A 50,000-line file was re-scanning 50,000 rows and allocating a string
  * per row, twice in stacked mode, on every gutter-width recompute.
  */
 export type DiffGutterDigits = {

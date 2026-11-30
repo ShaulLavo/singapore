@@ -1,6 +1,7 @@
+import { loanDiffSyntax } from './support/diffLoan'
 import { retainHighlighter } from './fixtures/document'
 import type { VscodeThemeRegistration } from '@singapore-editor/core'
-import { createTextDiff, type DiffSyntaxSourceReader } from '@singapore-editor/diff'
+import { createTextDiff } from '@singapore-editor/diff'
 import { expect, test, vi } from 'vitest'
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
 
@@ -54,20 +55,8 @@ async function fixture() {
     newFile: { path: 'p.ts', languageId: 'typescript', text: 'const p = 2\n' },
   })
   expect(await highlighting.prepareDiff(file, source)).toBe(true)
-  let sources: readonly DiffSyntaxSourceReader[] = []
-  const shown = highlighting.showDiff(
-    {
-      setFile: (_file, borrow) => {
-        void Promise.resolve(borrow?.(new AbortController().signal) ?? []).then(
-          (s) => (sources = s),
-        )
-      },
-    },
-    file,
-    'new',
-    source,
-  )
-  await Promise.resolve()
+  const shown = loanDiffSyntax(highlighting, file, source, 'new')
+  const sources = (await shown.sources) ?? []
   const diffColor = () =>
     sources[0]?.tokens
       .toTokens()

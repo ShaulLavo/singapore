@@ -1,8 +1,5 @@
-import {
-  createTextDiff,
-  type BorrowPreparedDiffSyntax,
-  type PreparedDiffSyntaxInput,
-} from '@singapore-editor/diff'
+import { loanDiffSyntax } from './support/diffLoan'
+import { createTextDiff } from '@singapore-editor/diff'
 import { JAVASCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/javascript'
 import { JSON_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/json'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -253,18 +250,6 @@ describe('prepared diff syntax', () => {
       newFile: { path: `a${suffix}.ts`, text: `const a${suffix} = 2\n` },
     })
 
-  function fakeView() {
-    const shown: PreparedDiffSyntaxInput[] = []
-    return {
-      shown,
-      view: {
-        setFile: (_file: unknown, borrow?: BorrowPreparedDiffSyntax) => {
-          shown.push(borrow?.(new AbortController().signal) ?? [])
-        },
-      },
-    }
-  }
-
   test('a kept preparation lends readers to the view and stays owned when it leaves', async () => {
     const highlighting = service()
     const file = diff('1')
@@ -272,9 +257,8 @@ describe('prepared diff syntax', () => {
     expect(highlighting.canPrepareDiff(file, palette)).toBe(false)
     expect(highlighting.inspect().diffs).toMatchObject({ prepared: 2, running: 0 })
 
-    const { shown, view } = fakeView()
-    const shownDiff = highlighting.showDiff(view, file, 'stacked', palette)
-    expect(shown[0]).toHaveLength(2)
+    const shownDiff = loanDiffSyntax(highlighting, file, palette)
+    expect(shownDiff.sources).toHaveLength(2)
     expect(highlighting.inspect().diffs).toMatchObject({ prepared: 0, viewed: 1 })
     // A diff on screen is never prepared again.
     expect(await highlighting.prepareDiff(file, palette)).toBe(false)
@@ -289,11 +273,10 @@ describe('prepared diff syntax', () => {
     const file = diff('2')
     const preparing = highlighting.prepareDiff(file, palette)
     expect(highlighting.inspect().diffs.running).toBe(2)
-    const { shown, view } = fakeView()
-    const shownDiff = highlighting.showDiff(view, file, 'stacked', palette)
-    expect(shown[0]).toBeInstanceOf(Promise)
+    const shownDiff = loanDiffSyntax(highlighting, file, palette)
+    expect(shownDiff.sources).toBeInstanceOf(Promise)
     await preparing
-    expect(await shown[0]).toHaveLength(2)
+    expect(await shownDiff.sources).toHaveLength(2)
     shownDiff.dispose()
   })
 
@@ -301,10 +284,10 @@ describe('prepared diff syntax', () => {
     const highlighting = service()
     const file = diff('3')
     const preparing = highlighting.prepareDiff(file, palette)
-    const { shown, view } = fakeView()
-    highlighting.showDiff(view, file, 'stacked', palette).dispose()
+    const shownDiff = loanDiffSyntax(highlighting, file, palette)
+    shownDiff.dispose()
     expect(await preparing).toBe(true)
-    expect(await shown[0]).toEqual([])
+    expect(await shownDiff.sources).toEqual([])
     expect(highlighting.inspect().diffs).toMatchObject({ prepared: 2, viewed: 0 })
   })
 
