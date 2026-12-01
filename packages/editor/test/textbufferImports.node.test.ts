@@ -9,17 +9,27 @@ const removedDirectory = path.join(root, 'packages/editor/src', 'pieceTable')
 
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    if (['node_modules', 'dist', '.turbo', 'coverage'].includes(entry.name)) return []
+    if (['node_modules', 'dist', '.turbo', 'coverage', '.astro'].includes(entry.name)) return []
     const filename = path.join(directory, entry.name)
     if (entry.isDirectory()) return sourceFiles(filename)
     return /\.(?:ts|tsx|js|mjs|cjs)$/.test(entry.name) ? [filename] : []
   })
 }
 
+const wildcardPrefix = '@singapore-editor/textbuffer/' + 'internal/'
+
 function candidateImports(source: string): ts.FileReference[] {
   // Escaped paths still need parsing; ordinary paths to this directory contain its name.
   if (!source.includes(path.basename(removedDirectory)) && !source.includes('\\')) return []
   return ts.preProcessFile(source, true, true).importedFiles
+}
+
+function retiredTextbufferImports(source: string): string[] {
+  if (!source.includes('textbuffer') && !source.includes('\\')) return []
+  return ts
+    .preProcessFile(source, true, true)
+    .importedFiles.map((imported) => imported.fileName)
+    .filter((specifier) => specifier.startsWith(wildcardPrefix))
 }
 
 describe('direct textbuffer imports', () => {
@@ -28,6 +38,13 @@ describe('direct textbuffer imports', () => {
     expect(candidateImports(source).map((imported) => imported.fileName)).toEqual([
       '../src/pieceTable',
     ])
+  })
+
+  test('detects escaped retired textbuffer subpath imports and ignores comments', () => {
+    const escaped = String.raw`import '@singapore-editor/textbuffer/\u0069nternal/buffers'`
+    expect(retiredTextbufferImports(escaped)).toEqual([`${wildcardPrefix}buffers`])
+    const commentOnly = `// formerly imported from '${wildcardPrefix}buffers'\nexport const ok = 1\n`
+    expect(retiredTextbufferImports(commentOnly)).toEqual([])
   })
 
   test('does not restore an editor-local piece-table facade', () => {
@@ -64,15 +81,15 @@ describe('direct textbuffer imports', () => {
     )
     expect(wildcardExports).toEqual([])
 
-    const wildcardPrefix = '@singapore-editor/textbuffer/' + 'internal/'
     const allowedSmokeFile = path.join(root, 'packages/textbuffer/test/package-smoke.mjs')
     const violations: string[] = []
-    for (const directory of ['packages', 'examples', 'scripts']) {
+    for (const directory of ['packages', 'examples', 'scripts', 'site']) {
       for (const filename of sourceFiles(path.join(root, directory))) {
         if (filename === allowedSmokeFile) continue
         const source = readFileSync(filename, 'utf8')
-        if (!source.includes(wildcardPrefix)) continue
-        violations.push(path.relative(root, filename))
+        for (const specifier of retiredTextbufferImports(source)) {
+          violations.push(`${path.relative(root, filename)}: ${specifier}`)
+        }
       }
     }
     expect(violations).toEqual([])
