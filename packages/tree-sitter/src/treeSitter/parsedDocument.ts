@@ -28,7 +28,6 @@ export type ParsedLayer = {
 export type ParsedDocument = {
   readonly readOnly: boolean
   readonly markdown?: MarkdownDocument
-  markdownDefinitions?: Uint32Array
   mergeUnitTree?: Tree
   mergeUnitParents?: WeakMap<Query, Map<number, boolean>>
   projections?: Set<ProjectedDocument>

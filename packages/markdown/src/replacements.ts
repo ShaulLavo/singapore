@@ -2,7 +2,7 @@ import './style.css'
 import { TextBlockReader, type TextReadSnapshot } from '@singapore-editor/core'
 import type { InlineReplacementSpec } from '@singapore-editor/dom'
 import { Kind } from 'tree-sitter-md'
-import { indexMarkdownDefinitions, markdownLinkDestination } from './linkDestination'
+import { safeDestination, type MarkdownLinkTarget } from './linkDestination'
 import { renderMarkdownLinks, type MarkdownLink, type MarkdownLinkOptions } from './linkRender'
 import { radixOrderByOffset } from './radixOrder'
 import {
@@ -12,6 +12,10 @@ import {
   MARKDOWN_LINK_PRIORITY,
   type MarkdownStyleSpan,
 } from './inlineStyles'
+
+export type MarkdownInlineReplacementOptions = MarkdownLinkOptions & {
+  readonly linkTargets?: readonly MarkdownLinkTarget[]
+}
 
 type Span = { readonly start: number; readonly end: number }
 type Container = Span & { readonly order: number }
@@ -24,11 +28,33 @@ const BACKTICK_CODE = 0x60
 const SPACE_CODE = 0x20
 const TILDE_CODE = 0x7e
 
+function indexLinkTargets(
+  targets: readonly MarkdownLinkTarget[] | undefined,
+): ReadonlyMap<number, MarkdownLinkTarget> | null {
+  if (!targets || targets.length === 0) return null
+  const byStart = new Map<number, MarkdownLinkTarget>()
+  for (const target of targets) {
+    byStart.set(target.start, target)
+  }
+  return byStart
+}
+
+function resolveLinkHref(
+  targets: ReadonlyMap<number, MarkdownLinkTarget> | null,
+  link: Span | undefined,
+  kind: number | undefined,
+): string | null {
+  if (!link || kind !== Kind.Link || !targets) return null
+  const target = targets.get(link.start)
+  if (!target || target.end !== link.end) return null
+  return safeDestination(target.url)
+}
+
 /** Inline replacements returned in a new array owned by the caller. */
 export function markdownInlineReplacements(
   text: TextReadSnapshot,
   records: Uint32Array,
-  options: MarkdownLinkOptions = {},
+  options: MarkdownInlineReplacementOptions = {},
 ): InlineReplacementSpec[] {
   const reader = new TextBlockReader(text)
   const specs: InlineReplacementSpec[] = []
@@ -37,14 +63,7 @@ export function markdownInlineReplacements(
   const renderedLinks: MarkdownLink[] = []
   const containers = collectContainers(records)
   const pendingOwners = new Map<number, PendingMarkerOwner[]>()
-  let cachedDefinitions: ReadonlyMap<string, string | null> | null = null
-  const linkLookupOptions = {
-    reader,
-    definitions: () => {
-      cachedDefinitions ??= indexMarkdownDefinitions(text, records, reader)
-      return cachedDefinitions
-    },
-  }
+  const linkTargets = indexLinkTargets(options.linkTargets)
 
   for (let index = 0; index < records.length; index += 4) {
     const start = records[index]!,
@@ -56,10 +75,7 @@ export function markdownInlineReplacements(
     if (kind === Kind.LinkText) {
       while (links.length && (links.at(-1)!.start > start || links.at(-1)!.end < end)) links.pop()
       const link = links.pop()
-      const href =
-        link?.kind === Kind.Link
-          ? markdownLinkDestination(text, link, { start, end }, records, linkLookupOptions)
-          : null
+      const href = resolveLinkHref(linkTargets, link, link?.kind)
       if (link?.kind === Kind.Image || href !== null)
         appendLink(
           specs,

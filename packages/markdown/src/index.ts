@@ -1,4 +1,5 @@
-export { markdownInlineReplacements } from './replacements'
+export { markdownInlineReplacements, type MarkdownInlineReplacementOptions } from './replacements'
+export type { MarkdownLinkTarget } from './linkDestination'
 export { createMarkdownAuthoringPlugin } from './authoringPlugin'
 export { createMarkdownPreviewPlugin, type MarkdownPreviewPluginOptions } from './projection'
 export {

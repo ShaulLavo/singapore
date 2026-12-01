@@ -284,3 +284,69 @@ it('keeps one worker and grammar when a primary shares the standalone registry',
     dispose(editor, host)
   }
 })
+
+it('resolves off-screen reference edits, GFM autolinks, unsafe URL rejection, and markdown.link without loading math WASM', async () => {
+  const opened: string[] = []
+  const view = mount({ mode: 'visual', authoring: true, openLink: (href) => opened.push(href) })
+  const { editor, host } = view
+  const top = [
+    'Ref [target][eof] and [inline](https://inline.example/a(b))',
+    'Auto www.tok.example/p https://bare.example (www.fb.example/q) alice@example.com',
+    'Bad [js](javascript:alert(1)) [data](data:text/html,hi)',
+  ].join('\n')
+  const filler = '\n\n' + 'Plain filler paragraph.\n\n'.repeat(120)
+  const source = `${top}${filler}[eof]: https://ref.example/v1\n`
+  try {
+    editor.setText(source, { languageId: 'markdown' })
+    const anchorSummary = () =>
+      Array.from(host.querySelectorAll('a'), (anchor) => [
+        anchor.textContent,
+        anchor.getAttribute('href'),
+      ])
+    await expect.poll(anchorSummary, parseWait).toEqual([
+      ['target', 'https://ref.example/v1'],
+      ['inline', 'https://inline.example/a(b)'],
+      ['www.tok.example/p', 'http://www.tok.example/p'],
+      ['https://bare.example', 'https://bare.example'],
+      ['www.fb.example/q', 'http://www.fb.example/q'],
+      ['alice@example.com', 'mailto:alice@example.com'],
+    ])
+
+    // Clicking GFM autolinks and reference links delivers their resolved native destinations.
+    const anchors = Array.from(host.querySelectorAll('a'))
+    for (const anchor of anchors) anchor.click()
+    expect(opened).toEqual([
+      'https://ref.example/v1',
+      'https://inline.example/a(b)',
+      'http://www.tok.example/p',
+      'https://bare.example',
+      'http://www.fb.example/q',
+      'mailto:alice@example.com',
+    ])
+
+    // Editing the remote off-screen definition at EOF updates the mounted link href live.
+    const v1At = source.lastIndexOf('/v1')
+    editor.edit({ from: v1At, to: v1At + 3, text: '/v2' })
+    await expect
+      .poll(() => host.querySelector('a')?.getAttribute('href'), parseWait)
+      .toBe('https://ref.example/v2')
+
+    // markdown.link authoring still selects the authored destination range via destinationEnd.
+    const inlineLabel = source.indexOf('inline')
+    editor.setSelection(inlineLabel + 2)
+    expect(editor.dispatchCommand('markdown.link')).toBe(true)
+    const destStart = source.indexOf('https://inline.example/a(b)')
+    expect(editor.getSelections()[0]).toMatchObject({
+      anchorOffset: destStart,
+      headOffset: destStart + 'https://inline.example/a(b)'.length,
+    })
+
+    // Default Markdown initialization never fetches tree-sitter-markdown-math.wasm.
+    const mathLoads = performance
+      .getEntriesByType('resource')
+      .filter((entry) => entry.name.includes('tree-sitter-markdown-math'))
+    expect(mathLoads).toEqual([])
+  } finally {
+    view.dispose()
+  }
+})

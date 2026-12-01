@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { init, MarkdownDocument } from 'tree-sitter-md'
+import { init, MarkdownDocument, type LinkTarget } from 'tree-sitter-md'
 import {
   createInlineMap,
   inlineRowForBufferRow,
@@ -11,18 +11,27 @@ import { renderMarkdownLinks, type MarkdownLink } from '../src/linkRender'
 
 beforeAll(() => init())
 
-function parseMarkdown(text: string): Uint32Array {
+function parseMarkdown(text: string): {
+  readonly records: Uint32Array
+  readonly linkTargets: readonly LinkTarget[]
+} {
   const doc = new MarkdownDocument({ frontmatter: true })
   try {
     doc.setText(text)
-    return doc.decorations(0, text.length)
+    return {
+      records: doc.decorations(0, text.length),
+      linkTargets: doc.linkTargets(0, text.length),
+    }
   } finally {
     doc.dispose()
   }
 }
 
 const preview = (text: string): string => {
-  const specs = markdownInlineReplacements(createStringTextSnapshot(text), parseMarkdown(text))
+  const parsed = parseMarkdown(text)
+  const specs = markdownInlineReplacements(createStringTextSnapshot(text), parsed.records, {
+    linkTargets: parsed.linkTargets,
+  })
   const map = createInlineMap(createPieceTableSnapshot(text), specs)
   return inlineRowForBufferRow(map, 0, text).text
 }
@@ -31,9 +40,9 @@ describe('markdown inline replacements', () => {
   it('returns arrays the caller can reorder independently', () => {
     const text = '**bold** and _em_'
     const snapshot = createStringTextSnapshot(text)
-    const records = parseMarkdown(text)
-    const first = markdownInlineReplacements(snapshot, records)
-    const second = markdownInlineReplacements(snapshot, records)
+    const { records, linkTargets } = parseMarkdown(text)
+    const first = markdownInlineReplacements(snapshot, records, { linkTargets })
+    const second = markdownInlineReplacements(snapshot, records, { linkTargets })
     const original = second.map((spec) => spec.id)
 
     expect(first).not.toBe(second)
@@ -79,10 +88,10 @@ describe('markdown inline replacements', () => {
   })
 
   it('carries the heading level in the marker kind', () => {
-    const specs = markdownInlineReplacements(
-      createStringTextSnapshot('## Two'),
-      parseMarkdown('## Two'),
-    )
+    const { records, linkTargets } = parseMarkdown('## Two')
+    const specs = markdownInlineReplacements(createStringTextSnapshot('## Two'), records, {
+      linkTargets,
+    })
 
     expect(specs.map((spec) => spec.kind)).toEqual(['heading-marker-2'])
   })
@@ -94,7 +103,10 @@ describe('markdown inline replacements', () => {
 
   it('hides fence marks while keeping code content', () => {
     const text = '```js\nconst a = 1\n```'
-    const specs = markdownInlineReplacements(createStringTextSnapshot(text), parseMarkdown(text))
+    const { records, linkTargets } = parseMarkdown(text)
+    const specs = markdownInlineReplacements(createStringTextSnapshot(text), records, {
+      linkTargets,
+    })
 
     expect(specs.every((spec) => spec.endIndex <= 5 || spec.startIndex >= 18)).toBe(true)
     expect(specs.map((spec) => text.slice(spec.startIndex, spec.endIndex))).toEqual([
@@ -106,7 +118,10 @@ describe('markdown inline replacements', () => {
 
   it('groups both fences of one construct so they reveal together', () => {
     const text = 'a **bold** b'
-    const specs = markdownInlineReplacements(createStringTextSnapshot(text), parseMarkdown(text))
+    const { records, linkTargets } = parseMarkdown(text)
+    const specs = markdownInlineReplacements(createStringTextSnapshot(text), records, {
+      linkTargets,
+    })
     const groups = new Set(specs.filter((spec) => !spec.passthrough).map((spec) => spec.groupId))
 
     expect(specs.filter((spec) => !spec.passthrough)).toHaveLength(2)
@@ -115,7 +130,10 @@ describe('markdown inline replacements', () => {
 
   it('gives each construct on a line its own group', () => {
     const text = '**a** and _b_'
-    const specs = markdownInlineReplacements(createStringTextSnapshot(text), parseMarkdown(text))
+    const { records, linkTargets } = parseMarkdown(text)
+    const specs = markdownInlineReplacements(createStringTextSnapshot(text), records, {
+      linkTargets,
+    })
 
     expect(
       new Set(specs.filter((spec) => !spec.passthrough).map((spec) => spec.groupId)).size,
@@ -125,7 +143,10 @@ describe('markdown inline replacements', () => {
 
   it('emits nonempty marker spans', () => {
     const text = '- item\n- other'
-    const specs = markdownInlineReplacements(createStringTextSnapshot(text), parseMarkdown(text))
+    const { records, linkTargets } = parseMarkdown(text)
+    const specs = markdownInlineReplacements(createStringTextSnapshot(text), records, {
+      linkTargets,
+    })
 
     for (const spec of specs) expect(spec.endIndex).toBeGreaterThan(spec.startIndex)
   })
@@ -133,9 +154,10 @@ describe('markdown inline replacements', () => {
 
 describe('record coverage', () => {
   const rows = (text: string): readonly string[] => {
+    const { records, linkTargets } = parseMarkdown(text)
     const map = createInlineMap(
       createPieceTableSnapshot(text),
-      markdownInlineReplacements(createStringTextSnapshot(text), parseMarkdown(text)),
+      markdownInlineReplacements(createStringTextSnapshot(text), records, { linkTargets }),
     )
     return text.split('\n').map((line, row) => inlineRowForBufferRow(map, row, line).text)
   }
@@ -178,7 +200,10 @@ it('keeps each table pipe at its source column when links and formatting collaps
     '| [plan](plans/one.md)                    | **bold** `code` |',
     '| [longer label](plans/longer-name.md)     | plain           |',
   ].join('\n')
-  const specs = markdownInlineReplacements(createStringTextSnapshot(source), parseMarkdown(source))
+  const { records, linkTargets } = parseMarkdown(source)
+  const specs = markdownInlineReplacements(createStringTextSnapshot(source), records, {
+    linkTargets,
+  })
   const map = createInlineMap(createPieceTableSnapshot(source), specs)
   const pipes = (line: string) => Array.from(line.matchAll(/\|/g), (match) => match.index)
   for (const [row, line] of source.split('\n').entries()) {
@@ -190,7 +215,10 @@ it('keeps each table pipe at its source column when links and formatting collaps
 
 it('hides multiline link targets while preserving source lines and whole-link reveal', () => {
   const source = '[label](\n/destination\n"title")'
-  const specs = markdownInlineReplacements(createStringTextSnapshot(source), parseMarkdown(source))
+  const { records, linkTargets } = parseMarkdown(source)
+  const specs = markdownInlineReplacements(createStringTextSnapshot(source), records, {
+    linkTargets,
+  })
   const map = createInlineMap(createPieceTableSnapshot(source), specs)
   expect(source.split('\n').map((line, row) => inlineRowForBufferRow(map, row, line).text)).toEqual(
     ['label', '', ''],
@@ -246,7 +274,8 @@ it('visits link and marker ranges a bounded number of times as the document grow
 it('retains source candidates behind formatted multiline links', () => {
   const text = 'before **plain** [**bold** and\n`code` ![alt](image)](target) after [second](url)'
   const snapshot = createPieceTableSnapshot(text)
-  const specs = markdownInlineReplacements(createStringTextSnapshot(text), parseMarkdown(text))
+  const { records, linkTargets } = parseMarkdown(text)
+  const specs = markdownInlineReplacements(createStringTextSnapshot(text), records, { linkTargets })
   const map = createInlineMap(snapshot, specs)
   const linkRuns = map.ranges.filter((range) => range.kind === 'link')
   expect(linkRuns.map((range) => range.text)).toEqual(['bold and', 'code alt', 'second'])
@@ -283,8 +312,10 @@ it('preserves container revealRange ownership on nested quotes, lists, headings,
     'const x = 1',
     '```',
   ].join('\n')
-  const records = parseMarkdown(source)
-  const specs = markdownInlineReplacements(createStringTextSnapshot(source), records)
+  const { records, linkTargets } = parseMarkdown(source)
+  const specs = markdownInlineReplacements(createStringTextSnapshot(source), records, {
+    linkTargets,
+  })
 
   const heading = specs.find((spec) => spec.kind === 'heading-marker-1')
   expect(heading?.endIndex).toBe(2)
@@ -320,7 +351,7 @@ it('scales linearly with bounded TextReadSnapshot.readRange calls on large Markd
     blocks.push(`[ref_${i}]: https://example.com/${i}`)
   }
   const source = blocks.join('\n\n')
-  const records = parseMarkdown(source)
+  const { records, linkTargets } = parseMarkdown(source)
   const baseSnapshot = createStringTextSnapshot(source)
   let readRangeCalls = 0
   let singleCharReads = 0
@@ -344,7 +375,7 @@ it('scales linearly with bounded TextReadSnapshot.readRange calls on large Markd
   }
 
   const startedAt = performance.now()
-  const specs = markdownInlineReplacements(countedSnapshot, records)
+  const specs = markdownInlineReplacements(countedSnapshot, records, { linkTargets })
   const elapsedMs = performance.now() - startedAt
 
   expect(specs.length).toBeGreaterThan(4_000)
@@ -359,7 +390,7 @@ it('avoids comparison-sorting all replacements when a single table precedes thou
   const table = '| head | other |\n| --- | --- |\n| **bold** | `code` |\n\n'
   const paragraphs = Array.from({ length: 4_000 }, () => 'text **with _emphasis_**').join('\n\n')
   const source = table + paragraphs
-  const records = parseMarkdown(source)
+  const { records, linkTargets } = parseMarkdown(source)
   const sortSpy = Uint32Array.prototype.sort
   let sortCalls = 0
   Uint32Array.prototype.sort = function (...args: Parameters<typeof sortSpy>) {
@@ -367,7 +398,9 @@ it('avoids comparison-sorting all replacements when a single table precedes thou
     return sortSpy.apply(this, args)
   }
   try {
-    const specs = markdownInlineReplacements(createStringTextSnapshot(source), records)
+    const specs = markdownInlineReplacements(createStringTextSnapshot(source), records, {
+      linkTargets,
+    })
     expect(specs.length).toBeGreaterThan(16_000)
     expect(sortCalls).toBe(0)
   } finally {

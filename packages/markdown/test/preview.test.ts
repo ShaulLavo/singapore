@@ -29,7 +29,11 @@ const markdownSyntaxSession = (): EditorSyntaxRuntime => {
     doc.setText(text)
     result = {
       ...createEmptySyntaxResult(),
-      records: { languageId: 'markdown', data: doc.decorations(0, text.length) },
+      records: {
+        languageId: 'markdown',
+        data: doc.decorations(0, text.length),
+        linkTargets: doc.linkTargets(0, text.length),
+      },
     }
     return result
   }
@@ -350,7 +354,28 @@ describe('markdown preview plugin', () => {
     ['[angle](<https://example.com/a b>)', 'angle', 'https://example.com/a b'],
     ['[escaped](docs/a\\(b\\).md)', 'escaped', 'docs/a(b).md'],
     ['[Mixed Case][]\n\n[mixed case]: /first\n[mixed case]: /second', 'Mixed Case', '/first'],
+    [
+      '> > [nested][ref]\n\n> [ref]: https://nested.example/doc',
+      'nested',
+      'https://nested.example/doc',
+    ],
+    [
+      '- [list link][lref]\n\n  [lref]: https://list.example/item',
+      'list link',
+      'https://list.example/item',
+    ],
+    ['<https://angle.example/page>', 'https://angle.example/page', 'https://angle.example/page'],
+    ['www.tok.example/path', 'www.tok.example/path', 'http://www.tok.example/path'],
+    [
+      'https://bare.example/a?x=1&amp;y=2',
+      'https://bare.example/a?x=1&amp;y=2',
+      'https://bare.example/a?x=1&y=2',
+    ],
+    ['(www.fallback.example/p)', 'www.fallback.example/p', 'http://www.fallback.example/p'],
+    ['alice@example.com', 'alice@example.com', 'mailto:alice@example.com'],
+    ['Contact: #www.alice@example.com', 'www.alice@example.com', 'mailto:www.alice@example.com'],
     ['[label](< javascript:alert(1)>)', null, null],
+    ['[data](data:text/html,hi)', null, null],
   ] as const) {
     it(`resolves the parsed destination for ${source}`, async () => {
       editor.setText(`start\n\n${source}`, { languageId: 'markdown' })

@@ -308,7 +308,9 @@ it.for(['light', 'dark'] as const)(
       editor.setText(source)
       editor.setSelection(source.length)
       editor.setInlineReplacementProvider((context) =>
-        markdownInlineReplacements(context.textSnapshot, parser.decorations(0, source.length)),
+        markdownInlineReplacements(context.textSnapshot, parser.decorations(0, source.length), {
+          linkTargets: parser.linkTargets(0, source.length),
+        }),
       )
       editor.setTokens([{ start: 0, end: source.indexOf(')') + 1, style: { color: '#ff0000' } }])
       await expect.poll(() => host.querySelector('a')?.textContent).toBe('MMMM')

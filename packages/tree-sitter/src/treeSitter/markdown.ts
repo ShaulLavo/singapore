@@ -6,22 +6,20 @@ import type { FoldRange, TreeSitterCapture, TreeSitterSyntaxRange } from './type
 // The worker imports this module on its first Markdown document; the class comes with it.
 export { MarkdownDocument }
 
-/** tree-sitter-md's three grammars, from the Markdown language registration. */
+/** tree-sitter-md's grammars, from the Markdown language registration. */
 export type MarkdownGrammarUrls = {
   readonly grammar: string
   readonly resolver: string
-  readonly math: string
 }
 
 let initialization: Promise<void> | undefined
 export const initializeMarkdown = (urls: MarkdownGrammarUrls): Promise<void> => {
   initialization ??= Language.load(urls.grammar)
     // tree-sitter-md fetches a string; resolving it as before turns a Node file path into a
-    // `file:` URL it reads from disk.
+    // `file:` URL it reads from disk. Omit `mathGrammar` so default init loads zero math WASM.
     .then((language) =>
       init({
         grammar: language,
-        mathGrammar: new URL(urls.math, import.meta.url),
         resolver: new URL(urls.resolver, import.meta.url),
       }),
     )
@@ -32,10 +30,26 @@ export const initializeMarkdown = (urls: MarkdownGrammarUrls): Promise<void> => 
   return initialization
 }
 
+const compareEditsDescending = (left: TextEdit, right: TextEdit): number => {
+  if (left.from !== right.from) return right.from - left.from
+  return right.to - left.to
+}
+
 export function editMarkdown(document: MarkdownDocument, edits: readonly TextEdit[]): void {
-  for (const edit of edits.toSorted((a, b) => b.from - a.from)) {
+  if (edits.length === 0) return
+  if (edits.length === 1) {
+    const edit = edits[0]!
     document.edit(edit.from, edit.to, edit.text)
+    return
   }
+  // PieceTableTextBuffer applies edits in stable descending order so later tied inserts land
+  // in front. Reversing that order produces ascending non-overlapping left-to-right splices
+  // with identical same-offset semantics for native editBatch().
+  const ordered = edits
+    .toSorted(compareEditsDescending)
+    .reverse()
+    .map((edit) => ({ start: edit.from, oldEnd: edit.to, inserted: edit.text }))
+  document.editBatch(ordered)
 }
 
 export function markdownCaptures(
@@ -135,7 +149,6 @@ export function markdownMdxSource(text: string, root: Node, offset = 0): string 
 export function markdownRecords(
   document: MarkdownDocument,
   range: TreeSitterSyntaxRange,
-  definitions?: (links: readonly TreeSitterSyntaxRange[]) => Uint32Array,
 ): Uint32Array {
   const records = document.decorations(range.startIndex, range.endIndex)
   const links: TreeSitterSyntaxRange[] = []
@@ -153,15 +166,6 @@ export function markdownRecords(
       kind = records[index + 2]!
     if ((start >= range.endIndex || end <= range.startIndex) && !covers(start, end)) continue
     visible.push(start, end, kind, records[index + 3]!)
-  }
-  if (links.length && definitions) {
-    const references = definitions(links)
-    for (let index = 0; index < references.length; index += 4) {
-      const start = references[index]!,
-        end = references[index + 1]!
-      if (start < range.endIndex && end > range.startIndex) continue
-      visible.push(start, end, Kind.Definition, references[index + 3]!)
-    }
   }
   return Uint32Array.from(visible)
 }
@@ -181,14 +185,4 @@ function markdownLinkCoverage(links: readonly TreeSitterSyntaxRange[]) {
     }
     return low > 0 && lastEnds[low - 1]! >= end
   }
-}
-
-export function markdownDefinitions(document: MarkdownDocument, size: number): Uint32Array {
-  const records = document.decorations(0, size)
-  const definitions: number[] = []
-  for (let index = 0; index < records.length; index += 4) {
-    if (records[index + 2] !== Kind.Definition) continue
-    definitions.push(records[index]!, records[index + 1]!, Kind.Definition, records[index + 3]!)
-  }
-  return Uint32Array.from(definitions)
 }

@@ -28,6 +28,7 @@ test.each([
     const specs = markdownInlineReplacements(
       createStringTextSnapshot(text),
       document.decorations(0, text.length),
+      { linkTargets: document.linkTargets(0, text.length) },
     )
     const snapshot = createPieceTableSnapshot(text)
     const projection = new DisplayProjection({

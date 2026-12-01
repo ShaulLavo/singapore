@@ -103,20 +103,149 @@ it('resolves tables, multiline spans, and EOF definitions beyond 300 paragraphs'
   expect(result?.statistics?.layers).toBe(0)
 })
 
-it('carries EOF reference definitions with visible link records', async () => {
-  const text = '[label][ref]\n\n' + 'Paragraph\n\n'.repeat(310) + '[ref]: /destination\n'
-  const document = sourceDocument(text)
-  await document.withRead((source) =>
+it('resolves EOF reference link targets natively without transporting off-screen definitions', async () => {
+  const top = '[label][ref]\n\n'
+  const filler = 'Paragraph with [off](https://offscreen.example) and www.offscreen.example\n\n'
+  const smallText = top + filler.repeat(40) + '[ref]: /destination\n'
+  const largeText = top + filler.repeat(400) + '[ref]: /destination\n'
+
+  const smallDoc = sourceDocument(smallText)
+  await smallDoc.withRead((source) =>
     client.parse({ ...identity, snapshotVersion: 1, source, resultMode: 'parseOnly' }),
   )
-  const result = await client.queryRange({
+  const smallResult = await client.queryRange({
     ...identity,
     snapshotVersion: 1,
     includeHighlights: true,
     range: { startIndex: 0, endIndex: 20 },
   })
-  expect(spans(result, Kind.Link)).toEqual([[0, 12]])
-  expect(spans(result, Kind.Definition)).toContainEqual([text.indexOf('[ref]:'), text.length - 1])
+  expect(spans(smallResult, Kind.Link)).toEqual([[0, 12]])
+  expect(spans(smallResult, Kind.Definition)).toEqual([])
+  expect(smallResult?.records?.linkTargets).toEqual([
+    { start: 0, end: 12, labelStart: 1, labelEnd: 6, url: '/destination' },
+  ])
+
+  // Growing unrelated document content 10x keeps viewport records and linkTargets O(viewport).
+  const largeIdentity = { ...identity, runtimeSessionId: 'markdown-records-large' }
+  const largeDoc = sourceDocument(largeText)
+  await largeDoc.withRead((source) =>
+    client.parse({ ...largeIdentity, snapshotVersion: 1, source, resultMode: 'parseOnly' }),
+  )
+  const largeResult = await client.queryRange({
+    ...largeIdentity,
+    snapshotVersion: 1,
+    includeHighlights: true,
+    range: { startIndex: 0, endIndex: 20 },
+  })
+  expect(largeResult?.records?.data).toEqual(smallResult?.records?.data)
+  expect(largeResult?.records?.linkTargets).toEqual(smallResult?.records?.linkTargets)
+
+  // Editing the remote EOF definition invalidates the cached top link target.
+  const previous = largeDoc.delivery.current()!
+  const defStart = largeText.lastIndexOf('/destination')
+  const edit = { from: defStart, to: defStart + '/destination'.length, text: '/updated' }
+  largeDoc.view.applyEdits([edit])
+  await largeDoc.withRead(async (source) => {
+    const payload = createTreeSitterEditPayload({
+      ...largeIdentity,
+      previousSnapshotVersion: 1,
+      snapshotVersion: 2,
+      previousRead: previous.text,
+      source,
+      edits: [edit],
+    })
+    if (!payload) throw new TypeError('Expected remote definition edit payload')
+    return client.edit(payload)
+  })
+  const updatedResult = await client.queryRange({
+    ...largeIdentity,
+    snapshotVersion: 2,
+    includeHighlights: true,
+    range: { startIndex: 0, endIndex: 20 },
+  })
+  expect(spans(updatedResult, Kind.Definition)).toEqual([])
+  expect(updatedResult?.records?.linkTargets).toEqual([
+    { start: 0, end: 12, labelStart: 1, labelEnd: 6, url: '/updated' },
+  ])
+  client.disposeDocument(largeIdentity.runtimeSessionId)
+})
+
+it('applies multi-cursor batch edits in one editBatch call matching a fresh parse', async () => {
+  const text =
+    'Alpha [a](https://a.example)\nBeta [b](https://b.example)\nGamma [c][ref]\n\n[ref]: /v1\n'
+  const document = sourceDocument(text)
+  await document.withRead((source) => client.parse({ ...identity, snapshotVersion: 1, source }))
+  const previous = document.delivery.current()!
+  const edits = [
+    { from: text.indexOf('Beta'), to: text.indexOf('Beta') + 4, text: 'BETA' },
+    { from: text.indexOf('Alpha'), to: text.indexOf('Alpha') + 5, text: 'ALPHA' },
+    { from: text.lastIndexOf('/v1'), to: text.lastIndexOf('/v1') + 3, text: '/v2' },
+  ]
+  document.view.applyEdits(edits)
+  const actual = await document.withRead(async (source) => {
+    const payload = createTreeSitterEditPayload({
+      ...identity,
+      previousSnapshotVersion: 1,
+      snapshotVersion: 2,
+      previousRead: previous.text,
+      source,
+      edits,
+    })
+    if (!payload) throw new TypeError('Expected multi-cursor Markdown edit payload')
+    return client.edit(payload)
+  })
+  const freshDoc = sourceDocument(document.buffer.materializeFullText())
+  const fresh = await freshDoc.withRead((source) =>
+    client.parse({ ...identity, runtimeSessionId: 'batch-fresh', snapshotVersion: 2, source }),
+  )
+  expect(actual?.records).toEqual(fresh?.records)
+  expect(actual?.records?.linkTargets?.map((target) => target.url)).toEqual([
+    'https://a.example',
+    'https://b.example',
+    '/v2',
+  ])
+  client.disposeDocument('batch-fresh')
+})
+
+it('preserves piece-table same-offset insert and replace ordering in editBatch vs fresh parse', async () => {
+  const text = '[label](https://example.com/) and [other](https://example.com/old)\n'
+  const document = sourceDocument(text)
+  await document.withRead((source) => client.parse({ ...identity, snapshotVersion: 1, source }))
+  const previous = document.delivery.current()!
+  const insertAt = text.indexOf(')')
+  const replaceAt = text.indexOf('old')
+  const edits = [
+    { from: insertAt, to: insertAt, text: 'a' },
+    { from: insertAt, to: insertAt, text: 'b' },
+    { from: replaceAt, to: replaceAt + 3, text: 'X' },
+    { from: replaceAt, to: replaceAt, text: 'Y' },
+  ]
+  document.view.applyEdits(edits)
+  const expectedText = document.buffer.materializeFullText()
+  expect(expectedText).toBe('[label](https://example.com/ba) and [other](https://example.com/YX)\n')
+
+  const actual = await document.withRead(async (source) => {
+    const payload = createTreeSitterEditPayload({
+      ...identity,
+      previousSnapshotVersion: 1,
+      snapshotVersion: 2,
+      previousRead: previous.text,
+      source,
+      edits,
+    })
+    if (!payload) throw new TypeError('Expected tied same-offset Markdown edit payload')
+    return client.edit(payload)
+  })
+  const freshDoc = sourceDocument(expectedText)
+  const fresh = await freshDoc.withRead((source) =>
+    client.parse({ ...identity, runtimeSessionId: 'tied-fresh', snapshotVersion: 2, source }),
+  )
+  expect(actual?.records).toEqual(fresh?.records)
+  expect(actual?.records?.linkTargets?.map((target) => target.url)).toEqual([
+    'https://example.com/ba',
+    'https://example.com/YX',
+  ])
+  client.disposeDocument('tied-fresh')
 })
 
 it('edits and undoes EOF definitions and moving fences with all outputs matching a fresh document', async () => {

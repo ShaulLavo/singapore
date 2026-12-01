@@ -80,14 +80,8 @@ export const appendMarkdownResult = (
   const support = loadedMarkdown()
   result.records = {
     languageId: 'markdown',
-    data: support.markdownRecords(markdown, range, (links) => {
-      const hasReference = links.some(
-        (link) =>
-          readTreeSitterInputRange(document.source, link.endIndex - 1, link.endIndex) === ']',
-      )
-      if (!hasReference) return new Uint32Array()
-      return (document.markdownDefinitions ??= support.markdownDefinitions(markdown, document.size))
-    }),
+    data: support.markdownRecords(markdown, range),
+    linkTargets: markdown.linkTargets(range.startIndex, range.endIndex),
   }
   appendItems(result.captures, support.markdownCaptures(markdown, range))
   appendItems(result.folds, support.markdownFolds(markdown, range))

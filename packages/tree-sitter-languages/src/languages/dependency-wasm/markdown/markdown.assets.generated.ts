@@ -3,11 +3,7 @@
 /// <reference path="../../../vite-assets.d.ts" />
 import wasmUrl from 'tree-sitter-md/tree-sitter-markdown.wasm?url'
 import resolverWasmUrl from 'tree-sitter-md/tree-sitter-md.wasm?url'
-import mathWasmUrl from 'tree-sitter-md/tree-sitter-markdown-math.wasm?url'
 import query0 from '../../../queries/markdown-merge-units.scm?raw'
 export { wasmUrl }
-export const extraWasmUrls: Readonly<Record<string, string>> = {
-  resolver: resolverWasmUrl,
-  math: mathWasmUrl,
-}
+export const extraWasmUrls: Readonly<Record<string, string>> = { resolver: resolverWasmUrl }
 export const mergeUnitQuerySource: string = query0

@@ -14,12 +14,11 @@ import {
 } from '@singapore-editor/tree-sitter'
 import grammar from 'tree-sitter-md/tree-sitter-markdown.wasm?url'
 import resolver from 'tree-sitter-md/tree-sitter-md.wasm?url'
-import math from 'tree-sitter-md/tree-sitter-markdown-math.wasm?url'
 
 const MARKDOWN_LANGUAGE = {
   id: 'markdown',
   wasmUrl: grammar,
-  extraWasmUrls: { resolver, math },
+  extraWasmUrls: { resolver },
 } satisfies TreeSitterLanguageContribution
 
 export function mountMarkdownSyntax(context: EditorPluginContext): EditorDisposable {
