@@ -1,8 +1,14 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  EditorTokenStore,
+  toEditorTokenStore,
+} from '@singapore-editor/core'
 import {
   commitPreparedDocumentTransactionSequenceSegment,
+  createEditorHighlighterOperation,
   prepareDocumentTransactionSequence,
 } from '@singapore-editor/core/internals'
 import {
@@ -384,5 +390,58 @@ test('falls back synchronously when Worker is unavailable and disposes cleanly',
     await diff.whenSettled()
   } finally {
     vi.stubGlobal('Worker', realWorker)
+  }
+})
+
+test('removing a snapshot diff syntaxBackend clears stale editor tokens when pane text is unchanged', async () => {
+  const source = {
+    kind: 'snapshot' as const,
+    original: 'const a = 1\n',
+    modified: 'const a = 2\n',
+    path: 'tokens.ts',
+  }
+  const createSession = () => ({
+    dispose: vi.fn(),
+    analyze: async () => ({
+      tokens: EditorTokenStore.fromTokens([
+        { start: 0, end: 5, style: { color: '#ff0000' } },
+        { start: 6, end: 7, style: { color: '#00ff00' } },
+      ]),
+    }),
+  })
+  const syntaxBackend = {
+    kind: 'highlighter' as const,
+    provider: { operation: createEditorHighlighterOperation(createSession) },
+  }
+  const setTokensSpy = vi.spyOn(Editor.prototype, 'setTokens')
+  try {
+    const { diff } = mountLive({
+      source,
+      mode: 'unified',
+      syntaxBackend,
+      syntaxHighlight: true,
+    })
+
+    await expect.poll(() => diff.getProjection()?.modified.tokens.length ?? 0).toBe(4)
+    await expect
+      .poll(() => {
+        const last = setTokensSpy.mock.calls.at(-1)?.[0]
+        return last ? toEditorTokenStore(last).toTokens().length : 0
+      })
+      .toBe(4)
+
+    diff.configure({
+      source,
+      mode: 'unified',
+      syntaxBackend: undefined,
+      syntaxHighlight: true,
+    })
+
+    expect(diff.getProjection()?.modified.tokens).toHaveLength(0)
+    const lastAfterClear = setTokensSpy.mock.calls.at(-1)?.[0]
+    expect(lastAfterClear).toBeDefined()
+    expect(toEditorTokenStore(lastAfterClear!).toTokens()).toHaveLength(0)
+  } finally {
+    setTokensSpy.mockRestore()
   }
 })

@@ -171,6 +171,7 @@ export class DiffPane {
     this.expandable = rows.expandable
     if (!this.expandable) this.clearPointerCursor()
     this.syntaxOptions = options
+    const hadSyntax = this.syntax !== null
     this.ensureSyntax(refreshSyntax)
     const staticTextUnchanged =
       !live &&
@@ -189,8 +190,8 @@ export class DiffPane {
           tokens: this.syntax?.getTokens() ?? [],
         })
         this.applied = { text: nextText, snapshot: scope.editor.getTextSnapshot() }
-      } else if (!live && this.syntax) {
-        scope.editor.setTokens(this.syntax.getTokens())
+      } else if (!live && (this.syntax || hadSyntax)) {
+        scope.editor.setTokens(this.syntax?.getTokens() ?? [])
       }
       this.setDecorations?.(rows)
       this.injectedChanged?.()

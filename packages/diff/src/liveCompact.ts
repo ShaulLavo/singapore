@@ -900,8 +900,27 @@ function countNewlines(text: string): number {
 
 type PendingLineEdit = {
   readonly startLine: number
-  readonly endLine: number
+  readonly touchedEndLine: number
   readonly delta: number
+}
+
+function toPendingLineEdit(baseSnapshot: TextReadSnapshot, edit: TextEdit): PendingLineEdit {
+  const from = Math.min(edit.from, edit.to)
+  const to = Math.max(edit.from, edit.to)
+  const startLine = baseSnapshot.lineAt(Math.min(from, baseSnapshot.length)) + 1
+  const endLine = baseSnapshot.lineAt(Math.min(to, baseSnapshot.length)) + 1
+  const delta = countNewlines(edit.text) - (endLine - startLine)
+  const startsAtLineStart = from === baseSnapshot.lineStart(startLine - 1)
+  const endsAtLineStart =
+    to > from &&
+    endLine > 1 &&
+    to === baseSnapshot.lineStart(endLine - 1) &&
+    (edit.text.endsWith('\n') || (edit.text.length === 0 && startsAtLineStart))
+  if (endsAtLineStart) return { startLine, touchedEndLine: endLine - 1, delta }
+  const insertsWholeLinesBefore =
+    from === to && startsAtLineStart && edit.text.length > 0 && edit.text.endsWith('\n')
+  if (insertsWholeLinesBefore) return { startLine, touchedEndLine: startLine - 1, delta }
+  return { startLine, touchedEndLine: endLine, delta }
 }
 
 /**
@@ -927,17 +946,7 @@ export function shiftLiveHunksForEdits(
     }
   }
 
-  const lineEdits: PendingLineEdit[] = []
-  for (const edit of edits) {
-    const from = Math.min(edit.from, edit.to)
-    const to = Math.max(edit.from, edit.to)
-    const startLine = baseSnapshot.lineAt(Math.min(from, baseSnapshot.length)) + 1
-    const endLine = baseSnapshot.lineAt(Math.min(to, baseSnapshot.length)) + 1
-    const removedLines = endLine - startLine
-    const insertedLines = countNewlines(edit.text)
-    lineEdits.push({ startLine, endLine, delta: insertedLines - removedLines })
-  }
-
+  const lineEdits = edits.map((edit) => toPendingLineEdit(baseSnapshot, edit))
   const shiftedHunks: DiffHunk[] = []
   for (const hunk of base.hunks) {
     const shifted = shiftOrDropHunk(hunk, lineEdits)
@@ -958,7 +967,7 @@ function shiftOrDropHunk(hunk: DiffHunk, edits: readonly PendingLineEdit[]): Dif
   let offset = 0
   for (const edit of edits) {
     if (edit.startLine > hunkEnd) continue
-    if (edit.endLine < hunkStart) {
+    if (edit.touchedEndLine < hunkStart) {
       offset += edit.delta
       continue
     }

@@ -351,6 +351,67 @@ describe('compact live diff panes', () => {
     expect(pane.decorations.has(4)).toBe(true)
     expect(pane.injectedRows.some((row) => row.anchorBufferRow === 0)).toBe(false)
   })
+
+  test('shiftLiveHunksForEdits preserves and shifts an intact hunk when deleting full lines up to its start', () => {
+    const lines = Array.from({ length: 10 }, (_, index) => `line_${index + 1}`)
+    const original = `${lines.join('\n')}\n`
+    const modifiedLines = lines.slice()
+    modifiedLines[5] = 'line_6_edited'
+    const baseText = `${modifiedLines.join('\n')}\n`
+    const baseSnapshot = createStringTextSnapshot(baseText)
+    const originalIndex = createOriginalTextIndex(original)
+    const baseResult = computeLiveDiffHunks(originalIndex.normalized, baseText, 'boundary.ts')
+    expect(baseResult.hunks.map((hunk) => hunk.newStart)).toEqual([6])
+
+    // Delete full lines 3..5 up to lineStart(5) (the start of line 6)
+    const deleteLines3To5: TextEdit = {
+      from: baseSnapshot.lineStart(2),
+      to: baseSnapshot.lineStart(5),
+      text: '',
+    }
+    const afterDeleteText = applyLiveTextEdits(baseText, [deleteLines3To5])
+    const afterDeleteSnapshot = createStringTextSnapshot(afterDeleteText)
+    const shifted = shiftLiveHunksForEdits(
+      baseResult,
+      baseSnapshot,
+      [deleteLines3To5],
+      afterDeleteSnapshot,
+    )
+    expect(shifted.hunks.map((hunk) => hunk.newStart)).toEqual([3])
+    expect(shifted.hunks[0]?.lines.find((line) => line.type === 'addition')?.newLineNumber).toBe(3)
+
+    // Inserting a whole line right at lineStart(5) also preserves and shifts line 6 -> line 7
+    const insertWholeLineBefore6: TextEdit = {
+      from: baseSnapshot.lineStart(5),
+      to: baseSnapshot.lineStart(5),
+      text: 'inserted_before_6\n',
+    }
+    const afterInsertText = applyLiveTextEdits(baseText, [insertWholeLineBefore6])
+    const afterInsertSnapshot = createStringTextSnapshot(afterInsertText)
+    const shiftedDown = shiftLiveHunksForEdits(
+      baseResult,
+      baseSnapshot,
+      [insertWholeLineBefore6],
+      afterInsertSnapshot,
+    )
+    expect(shiftedDown.hunks.map((hunk) => hunk.newStart)).toEqual([7])
+
+    // Deleting from mid-line 3 up to lineStart(5) merges line 6 onto line 3, so line 6 is touched and dropped
+    const mergeMidLine3Into6: TextEdit = {
+      from: baseSnapshot.lineStart(2) + 2,
+      to: baseSnapshot.lineStart(5),
+      text: '',
+    }
+    const afterMergeText = applyLiveTextEdits(baseText, [mergeMidLine3Into6])
+    const afterMergeSnapshot = createStringTextSnapshot(afterMergeText)
+    const droppedOnMerge = shiftLiveHunksForEdits(
+      baseResult,
+      baseSnapshot,
+      [mergeMidLine3Into6],
+      afterMergeSnapshot,
+    )
+    expect(droppedOnMerge.hunks).toEqual([])
+  })
 })
 
 describe('LiveDiffWorkerClient protocol', () => {
