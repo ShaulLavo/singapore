@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { runOptionalAsyncWorkerPhase } from '../src/treeSitter/workerCancellation'
 import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import {
   createEditorDocumentAnalysis,
@@ -112,5 +113,20 @@ describe('ordinary source reads', () => {
     const text = `${'a'.repeat(16 * 1024)}﻿tail`
     const { input } = await resolve(text)
     expect(readTreeSitterInputRange(input, 0, input.length)).toBe(text)
+  })
+  it('treats released source scope AbortError as cancellation without logging an optional phase warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const degraded: Parameters<typeof runOptionalAsyncWorkerPhase>[2] = []
+    try {
+      await expect(
+        runOptionalAsyncWorkerPhase('parse injection', null, degraded, async () => {
+          throw new DOMException('Document source scope was released', 'AbortError')
+        }),
+      ).rejects.toThrow('Document source scope was released')
+      expect(degraded).toEqual([])
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

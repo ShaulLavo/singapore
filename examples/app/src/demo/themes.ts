@@ -60,6 +60,8 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       '--wb-warn': '#d29922',
       '--wb-danger': '#f85149',
       '--wb-info': '#58a6ff',
+      '--demo-link-color': '#58a6ff',
+      '--demo-inline-code-color': '#7ee787',
     },
     vscode: {
       name: 'github-dark',
@@ -145,6 +147,8 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       '--wb-warn': '#9a6700',
       '--wb-danger': '#cf222e',
       '--wb-info': '#0969da',
+      '--demo-link-color': '#0969da',
+      '--demo-inline-code-color': '#116329',
     },
     vscode: {
       name: 'github-light',
@@ -230,6 +234,8 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       '--wb-warn': '#fe8019',
       '--wb-danger': '#fb4934',
       '--wb-info': '#83a598',
+      '--demo-link-color': '#83a598',
+      '--demo-inline-code-color': '#8ec07c',
     },
     vscode: {
       name: 'gruvbox-dark',
@@ -318,6 +324,8 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       '--wb-warn': '#dbbc7f',
       '--wb-danger': '#e67e80',
       '--wb-info': '#7fbbb3',
+      '--demo-link-color': '#7fbbb3',
+      '--demo-inline-code-color': '#83c092',
     },
     vscode: {
       name: 'everforest-dark',
@@ -409,6 +417,8 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       '--wb-warn': '#e6cc77',
       '--wb-danger': '#cb7676',
       '--wb-info': '#6394bf',
+      '--demo-link-color': '#6394bf',
+      '--demo-inline-code-color': '#80a665',
     },
     vscode: {
       name: 'vitesse-dark',
@@ -495,6 +505,8 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       '--wb-warn': '#a65e2b',
       '--wb-danger': '#ab5959',
       '--wb-info': '#296aa3',
+      '--demo-link-color': '#296aa3',
+      '--demo-inline-code-color': '#3f6727',
     },
     vscode: {
       name: 'vitesse-light',
@@ -545,7 +557,7 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
         },
         { scope: ['markup.bold'], settings: { foreground: '#ab5959' } },
         { scope: ['markup.italic'], settings: { foreground: '#a65e2b' } },
-        { scope: ['markup.inline.raw.string'], settings: { foreground: '#49742e' } },
+        { scope: ['markup.inline.raw.string'], settings: { foreground: '#3f6727' } },
         { scope: ['markup.underline.link'], settings: { foreground: '#296aa3' } },
         { scope: ['string.other.link.title'], settings: { foreground: '#7c6a0e' } },
       ],
@@ -581,6 +593,8 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       '--wb-warn': '#b58900',
       '--wb-danger': '#dc322f',
       '--wb-info': '#268bd2',
+      '--demo-link-color': '#4ca6e8',
+      '--demo-inline-code-color': '#38b8ae',
     },
     vscode: {
       name: 'solarized-dark',
@@ -624,7 +638,7 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
         },
         { scope: ['markup.bold'], settings: { foreground: '#f0713c' } },
         { scope: ['markup.italic'], settings: { foreground: '#ec63a4' } },
-        { scope: ['markup.inline.raw.string'], settings: { foreground: '#2aa198' } },
+        { scope: ['markup.inline.raw.string'], settings: { foreground: '#38b8ae' } },
         { scope: ['markup.underline.link'], settings: { foreground: '#4ca6e8' } },
         { scope: ['string.other.link.title'], settings: { foreground: '#9297e3' } },
       ],
@@ -660,6 +674,8 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       '--wb-warn': '#b58900',
       '--wb-danger': '#dc322f',
       '--wb-info': '#268bd2',
+      '--demo-link-color': '#1a69a8',
+      '--demo-inline-code-color': '#186e68',
     },
     vscode: {
       name: 'solarized-light',

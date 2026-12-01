@@ -122,3 +122,98 @@ test('recovers Tree-sitter highlighting after a transient 503 on the worker impl
   await expectSyntaxHighlights(page, 'demo-code-editor', 4)
   expect(mainChunkRequests).toBeGreaterThanOrEqual(2)
 })
+
+async function readOrderedEditorText(page: Page, testId: string): Promise<string> {
+  return page.evaluate((id) => {
+    const host = document.querySelector(`[data-testid="${id}"]`)
+    if (!host) return ''
+    const rows = Array.from(
+      host.querySelectorAll<HTMLElement>('.editor-virtualized-content .editor-virtualized-row'),
+    )
+      .filter((row) => !row.hasAttribute('aria-hidden') && row.getBoundingClientRect().height > 0)
+      .toSorted((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+    return rows.map((row) => row.textContent ?? '').join('')
+  }, testId)
+}
+
+test('streams Composer Markdown replies to completion and preserves archived reply formatting in production bundle', async ({
+  page,
+}) => {
+  const { issues } = collectConsoleAndPageDiagnostics(page)
+
+  await page.goto('/')
+  await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
+  await openDemoFile(page, 'composer/prompt.md')
+
+  const composer = page.getByTestId('wb-markdown-composer')
+  await expect(composer).toBeVisible()
+  await expect(composer.locator('[data-wb-mention-chip]')).toHaveCount(2)
+
+  await page.evaluate(() => {
+    const timeline = document.querySelector('[data-testid="demo-composer-timeline"]')
+    const snapshots: string[] = []
+    const record = () => {
+      const host = timeline?.querySelector('[data-testid="demo-composer-stream-editor"]')
+      const text = host?.textContent ?? ''
+      if (text && snapshots[snapshots.length - 1] !== text) {
+        snapshots.push(text)
+      }
+    }
+    const observer = new MutationObserver(record)
+    if (timeline) {
+      observer.observe(timeline, { childList: true, subtree: true, characterData: true })
+    }
+    ;(
+      window as unknown as {
+        __prodStreamProbe?: { snapshots: string[]; observer: MutationObserver }
+      }
+    ).__prodStreamProbe = { snapshots, observer }
+  })
+
+  await page.getByTestId('demo-composer-send').click()
+  const streamEditor = page.getByTestId('demo-composer-stream-editor')
+  await expect(streamEditor).toHaveCount(1)
+  await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true', { timeout: 15_000 })
+  await expect
+    .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
+    .toContain('bufferSession.applyEdits([{ from: end, to: end, text: chunk }])')
+  await expect(streamEditor).not.toContainText('```')
+  await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
+
+  const snapshots = await page.evaluate(() => {
+    const probe = (
+      window as unknown as {
+        __prodStreamProbe?: { snapshots: string[]; observer: MutationObserver }
+      }
+    ).__prodStreamProbe
+    probe?.observer.disconnect()
+    return probe?.snapshots ?? []
+  })
+  expect(
+    snapshots.some(
+      (snapshot) => snapshot.includes('Linked 2') && !snapshot.includes('bufferSession.applyEdits'),
+    ),
+  ).toBe(true)
+
+  // Submit a second prompt with a 4-space-indented fence via Send and verify the previous reply stays formatted.
+  await composer.locator('.editor-virtualized').click()
+  await page.keyboard.insertText('    ```\n@src/App.tsx and ignore `@bench/100k-lines.ts`\n```')
+  await page.getByTestId('demo-composer-send').click()
+
+  await expect(streamEditor).toHaveCount(1)
+  await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true', { timeout: 15_000 })
+  await expect(streamEditor).toContainText('Linked 1 workspace file')
+
+  const archivedReply = page
+    .getByTestId('demo-composer-timeline')
+    .locator('.demo-composer-msg[data-role="assistant"]')
+    .nth(1)
+  await expect(archivedReply.locator('h3')).toContainText('Linked 2 workspace files')
+  await expect(archivedReply.locator('a.demo-composer-static-link')).toHaveAttribute(
+    'href',
+    'https://singapore.shaulavo.dev/docs/concepts/architecture/',
+  )
+  await expect(archivedReply).not.toContainText('###')
+
+  expect(issues).toEqual([])
+})

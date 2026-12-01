@@ -414,12 +414,13 @@
     font-size: 0.875em;
     padding: 0.08em 0.3em;
     border-radius: 4px;
+    color: var(--demo-inline-code-color, inherit);
     background: color-mix(in srgb, currentColor 8%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
   }
 
   .demo-composer-static-link {
-    color: var(--wb-accent);
+    color: var(--demo-link-color, var(--wb-accent));
     text-decoration: underline;
   }
 

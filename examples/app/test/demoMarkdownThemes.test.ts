@@ -32,9 +32,24 @@ function expectedColorForScope(preset: DemoThemePreset, scopeName: string): stri
   throw new Error(`Theme ${preset.id} is missing foreground color for ${scopeName}`)
 }
 
-function relativeLuminance(hex: string): number {
+function parseHexRgb(hex: string): readonly [number, number, number] {
   const value = Number.parseInt(hex.slice(1), 16)
-  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel) => {
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+}
+
+function compositeHex(foregroundHex: string, backgroundHex: string, alpha: number): string {
+  const fg = parseHexRgb(foregroundHex)
+  const bg = parseHexRgb(backgroundHex)
+  const channels = [0, 1, 2].map((index) =>
+    Math.round(fg[index]! * alpha + bg[index]! * (1 - alpha))
+      .toString(16)
+      .padStart(2, '0'),
+  )
+  return `#${channels.join('')}`
+}
+
+function relativeLuminance(hex: string): number {
+  const channels = parseHexRgb(hex).map((channel) => {
     const normalized = channel / 255
     return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4
   })
@@ -45,6 +60,55 @@ function contrastRatio(firstHex: string, secondHex: string): number {
   const first = relativeLuminance(firstHex)
   const second = relativeLuminance(secondHex)
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
+}
+
+function assertThemeContrast(
+  preset: DemoThemePreset,
+  distinct: ReadonlySet<string>,
+  code: string,
+): void {
+  const editorBg = preset.vscode.colors?.['editor.background']
+  const editorFg = preset.vscode.colors?.['editor.foreground']
+  const panelBg = preset.chrome['--wb-bg-panel']
+  const staticLink = preset.chrome['--demo-link-color']
+  const staticCode = preset.chrome['--demo-inline-code-color']
+
+  expect(editorBg).toBeTruthy()
+  expect(editorFg).toBeTruthy()
+  expect(panelBg).toBeTruthy()
+  expect(staticLink).toBeTruthy()
+  expect(staticCode).toBeTruthy()
+
+  for (const tokenColor of distinct) {
+    expect(
+      contrastRatio(editorBg!, tokenColor),
+      `${preset.id}: ${tokenColor} on editor.background ${editorBg}`,
+    ).toBeGreaterThanOrEqual(4.5)
+    expect(
+      contrastRatio(panelBg!, tokenColor),
+      `${preset.id}: ${tokenColor} on --wb-bg-panel ${panelBg}`,
+    ).toBeGreaterThanOrEqual(4.5)
+  }
+
+  for (const surface of [editorBg!, panelBg!]) {
+    for (const tintSource of [editorFg!, code]) {
+      const pillBg = compositeHex(tintSource, surface, 0.08)
+      expect(
+        contrastRatio(pillBg, code),
+        `${preset.id}: inline code ${code} on 8%-tinted pill ${pillBg}`,
+      ).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+
+  expect(
+    contrastRatio(panelBg!, staticLink!),
+    `${preset.id}: static reply link ${staticLink} on ${panelBg}`,
+  ).toBeGreaterThanOrEqual(4.5)
+  const staticCodePill = compositeHex(staticCode!, panelBg!, 0.08)
+  expect(
+    contrastRatio(staticCodePill, staticCode!),
+    `${preset.id}: static reply code ${staticCode} on ${staticCodePill}`,
+  ).toBeGreaterThanOrEqual(4.5)
 }
 
 function normalizeCssColor(color: string): string {
@@ -166,15 +230,7 @@ describe('Demo Markdown themes and canonical markdown exports', () => {
       const distinct = new Set([heading, bold, italic, code, link, linkTitle])
       expect(distinct.size).toBe(6)
       expect(distinct.has(foreground ?? '')).toBe(false)
-
-      const background = preset.vscode.colors?.['editor.background']
-      expect(background).toBeTruthy()
-      for (const tokenColor of distinct) {
-        expect(
-          contrastRatio(background!, tokenColor),
-          `${preset.id}: ${tokenColor} on ${background} must meet WCAG AA (4.5:1)`,
-        ).toBeGreaterThanOrEqual(4.5)
-      }
+      assertThemeContrast(preset, distinct, code)
     }
 
     const host = document.createElement('div')
