@@ -17,7 +17,7 @@ import {
 } from '@singapore-editor/core'
 
 import { updateFoldMapForEdit } from '../../foldMap'
-import { inlineReplacementsForBufferRow, updateInlineMapForEdit } from '../../text/inlineMap'
+import { inlineMapFromRanges, inlineReplacementsForBufferRow } from '../../text/inlineMap'
 
 import {
   buildContext,
@@ -604,11 +604,16 @@ function updatedMaps(
 ): DisplayProjectionConfig {
   const snapshot = getPieceTreeSnapshot(transition.after)
   const edit = transition.edits[0]
-  if (!snapshot || !edit) return config
-  const foldMap = config.foldMap ? updateFoldMapForEdit(config.foldMap, edit, snapshot).map : null
-  const inlineMap = config.inlineMap
-    ? updateInlineMapForEdit(config.inlineMap, edit, snapshot).map
-    : null
+  if (!snapshot) return config
+  const foldMap =
+    config.foldMap && edit
+      ? updateFoldMapForEdit(config.foldMap, edit, snapshot).map
+      : config.foldMap
+  const base = config.inlineMap
+  const inlineMap =
+    base && base.snapshot !== snapshot
+      ? inlineMapFromRanges(snapshot, base.candidates, base.snapshot)
+      : base
   return { ...config, foldMap, inlineMap }
 }
 

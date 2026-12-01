@@ -14,7 +14,7 @@ const server = await createServer({
         middlewares.use('/inline-selection', (_request, response) => {
           response.setHeader('Content-Type', 'text/html')
           response.end(
-            '<!doctype html><meta charset="utf-8"><div id="host" style="display:flex;width:700px;height:480px"></div>',
+            '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/dist/style.css"><style>.bench-box{font:italic 0.9em serif;padding:0 0.3em}</style><div id="host" style="display:flex;width:700px;height:480px"></div>',
           )
         })
       },
@@ -28,33 +28,70 @@ try {
   try {
     const page = await browser.newPage()
     await page.goto(new URL('/inline-selection', server.resolvedUrls!.local[0]).href)
+    await page.evaluate(() => document.fonts.ready)
     const runs = await page.evaluate(
-      async ({ entry, coreEntry }) => {
+      async ({ entry, coreEntry, passthrough }) => {
         const { Editor, createInlineMap } = (await import(entry)) as typeof import('../src/index')
         const core = (await import(coreEntry)) as typeof import('@singapore-editor/core')
         const host = document.querySelector<HTMLElement>('#host')!
+        const rich = 'plain line\n**bold** wrap [first\nsecond] then [third\nfourth] tail\n'
+        const linkMarker = rich.indexOf('[first')
+        const competing = rich.indexOf('second')
+        const third = rich.indexOf('[third')
+        const fourth = rich.indexOf('fourth')
+        const bold = rich.indexOf('**bold**') + 2
+        const candidatesFor = (block: number) => {
+          const start = block * rich.length
+          const span = (
+            id: string,
+            from: number,
+            to: number,
+            extra: Partial<import('../src/index').InlineReplacementSpec> = {},
+          ) => ({
+            id: `${block}:${id}`,
+            startIndex: start + from,
+            endIndex: start + to,
+            text: '',
+            ...extra,
+          })
+          return [
+            span('open', bold - 2, bold, { groupId: `${block}:bold` }),
+            span('close', bold + 4, bold + 6, { groupId: `${block}:bold` }),
+            span('style', bold, bold + 4, {
+              className: 'bench-box',
+              wrap: 'text',
+              reveal: 'never',
+              passthrough,
+              text: passthrough ? '' : 'bold',
+            }),
+            span('reveal', linkMarker, linkMarker + 2, { priority: 10 }),
+            span('first', linkMarker + 1, linkMarker + 3, {
+              groupId: `${block}:first`,
+              priority: 5,
+              reveal: 'never',
+            }),
+            span('second', competing, competing + 2, {
+              groupId: `${block}:first`,
+              priority: 5,
+              reveal: 'never',
+            }),
+            span('competing', competing + 1, competing + 3, {
+              groupId: `${block}:second`,
+              reveal: 'never',
+            }),
+            span('third', third, third + 2, { groupId: `${block}:second`, reveal: 'never' }),
+            span('fourth', fourth, fourth + 2, { groupId: `${block}:second`, reveal: 'never' }),
+          ]
+        }
         const measure = (lines: number, mode: 'plain' | 'prose' | 'selection') => {
           const editor = new Editor(host, { wordWrap: true, wordWrapBreak: 'word' })
           try {
-            const unit =
-              mode === 'plain' ? 'export const plainLine = 42\n' : 'plain line\n**bold** text\n'
-            const source = unit.repeat(lines)
+            const unit = mode === 'plain' ? 'export const plainLine = 42\n' : rich
+            const count = mode === 'plain' ? lines : lines / 4
+            const source = unit.repeat(count)
             editor.setText(source)
             if (mode !== 'plain') {
-              const specs = Array.from({ length: lines }, (_, row) => {
-                const start = row * unit.length + 'plain line\n'.length
-                const groupId = String(row)
-                return [
-                  { id: `open:${row}`, groupId, startIndex: start, endIndex: start + 2, text: '' },
-                  {
-                    id: `close:${row}`,
-                    groupId,
-                    startIndex: start + 6,
-                    endIndex: start + 8,
-                    text: '',
-                  },
-                ]
-              }).flat()
+              const specs = Array.from({ length: count }, (_, block) => candidatesFor(block)).flat()
               editor.setInlineMap(createInlineMap(core.createPieceTableSnapshot(source), specs))
             }
             const view = (
@@ -66,8 +103,8 @@ try {
             const before = view.getProjectionDiagnostics()
             for (let tick = 0; tick < 520; tick += 1) {
               const row = tick % 16
-              const offset =
-                row * unit.length + (mode === 'selection' ? 'plain line\n**'.length : 1)
+              const target = tick % 2 ? linkMarker : bold
+              const offset = row * unit.length + (mode === 'selection' ? target : 1)
               const start = performance.now()
               editor.setSelection(offset, offset + (mode === 'selection' ? 3 : 0), {
                 reveal: false,
@@ -90,15 +127,16 @@ try {
         }
         return [
           measure(100_000, 'plain'),
-          measure(500, 'prose'),
-          measure(2_500, 'prose'),
-          measure(500, 'selection'),
-          measure(2_500, 'selection'),
+          measure(1_000, 'prose'),
+          measure(5_000, 'prose'),
+          measure(1_000, 'selection'),
+          measure(5_000, 'selection'),
         ]
       },
       {
         entry: `/@fs${entry}`,
         coreEntry: `/@fs${resolve(import.meta.dir, '../../core/dist/index.js')}`,
+        passthrough: process.env.SINGAPORE_DOM_ENTRY === undefined,
       },
     )
     for (const run of runs) console.log(JSON.stringify(run))

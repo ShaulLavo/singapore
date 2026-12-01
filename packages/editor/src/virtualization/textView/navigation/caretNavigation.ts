@@ -1,3 +1,5 @@
+import type { EditorMarkerHit, EditorPointHit } from '../../../pointQueries'
+import { markerAtRowX } from '../../virtualizedTextViewHiddenCharacters'
 import { clamp } from '../../../style-utils'
 import { contentReadingBounds } from '../../viewport/contentLayout'
 import { isElementNode } from '../../../dom'
@@ -46,7 +48,11 @@ import {
   rowOffsetForLocalIndex,
 } from '../../virtualizedTextViewInlineMapping'
 
-import { gutterWidth, viewportPointMetrics } from '../../virtualizedTextViewRows'
+import {
+  gutterWidth,
+  viewportPointMetrics,
+  visibleGutterWidth,
+} from '../../virtualizedTextViewRows'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 import type {
   DocumentWithCaretHitTesting,
@@ -1392,4 +1398,51 @@ export function resolveBidiSelectionAnchor(
   }
   if (bidiHeadInsideTwinInterval(anchor, head)) return anchor.insideOffset
   return anchor.outsideOffset
+}
+
+export function rowAtPoint(
+  view: VirtualizedTextViewInternal,
+  clientX: number,
+  clientY: number,
+): EditorPointHit | null {
+  const point = locatePoint(view, clientX, clientY)
+  if (!point) return null
+  const { bounds, metrics, row } = point
+  const displayRow = row.index
+  const base = {
+    bufferRow: row.bufferRow,
+    displayRow,
+    source: row.source,
+    ...(row.source === 'injected' ? { injectedTextRowId: row.id } : {}),
+  }
+  if (
+    (clientX - bounds.left) / bounds.scale <
+    visibleGutterWidth(view, view.scrollElement.scrollLeft)
+  )
+    return { ...base, region: 'gutter', offset: null }
+  const mounted = view.rowElements.get(displayRow)
+  const extent =
+    mounted?.kind === 'text'
+      ? rowTextExtent(view, mounted).right
+      : ((row.displayEndColumn - row.displayStartColumn) * view.metrics.characterWidth) /
+        metrics.scale
+  if (metrics.x > extent) return { ...base, region: 'trailing', offset: null }
+  const offset = textPositionAt(view, point, false)?.offset ?? null
+  return { ...base, region: 'text', offset }
+}
+
+export function markerAtPoint(
+  view: VirtualizedTextViewInternal,
+  clientX: number,
+  clientY: number,
+): EditorMarkerHit | null {
+  const point = locatePoint(view, clientX, clientY)
+  if (!point) return null
+  if (
+    (clientX - point.bounds.left) / point.bounds.scale <
+    visibleGutterWidth(view, view.scrollElement.scrollLeft)
+  )
+    return null
+  const row = view.rowElements.get(point.row.index)
+  return row?.kind === 'text' ? markerAtRowX(row, point.metrics.x) : null
 }

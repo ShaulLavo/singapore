@@ -83,6 +83,18 @@ describe('source-backed inline style', () => {
     expect(bufferPointToInlinePoint(row, { row: 0, column: 7 }).column).toBe(6)
   })
 
+  it('invalidates paint when live source is edited inside a style span', () => {
+    const snapshot = createPieceTableSnapshot(BOLD_LINE)
+    const map = createInlineMap(snapshot, boldSpecs().concat(style))
+    const edit = { from: 5, to: 6, text: 'E' }
+    const after = applyBatchToPieceTable(snapshot, [edit])
+    const update = updateInlineMapForEdit(map, edit, after)
+    expect(update.invalidations).toContainEqual(
+      expect.objectContaining({ reason: 'replacement-changed' }),
+    )
+    expect(inlineRowForBufferRow(update.map, 0, 'a **bEld** b').text).toBe('a bEld b')
+  })
+
   it('skips adjacent hidden delimiters and keeps ordinary reveal markers reachable', () => {
     const snapshot = createPieceTableSnapshot('a***b***')
     const map = createInlineMap(snapshot, [

@@ -451,12 +451,14 @@ export class PointerSelection {
   }
 
   #updateMouseSelectionDrag = (event: MouseEvent): void => {
-    if (!this.#mouseSelectionDrag) return
+    const drag = this.#mouseSelectionDrag
+    if (!drag) return
     if (!this.session) return
 
     event.preventDefault()
-    this.#mouseSelectionDrag.clientX = event.clientX
-    this.#mouseSelectionDrag.clientY = event.clientY
+    if (drag.clientX === event.clientX && drag.clientY === event.clientY) return
+    drag.clientX = event.clientX
+    drag.clientY = event.clientY
     this.browser.withDragHiddenInputSuppressed(() => {
       this.#updateMouseSelectionFromDragPoint()
       this.#updateMouseSelectionAutoScroll()

@@ -25,6 +25,7 @@ import type {
 } from '../../plugins'
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorSyntaxCapturePublication } from '../language/syntaxControllerTypes'
+import type { EditorOperationFlush } from '../operation'
 
 type InlineCandidateCache = {
   readonly candidates: readonly InlineReplacementRange[]
@@ -108,6 +109,8 @@ export class EditorInlinePresentation {
   ): void {
     if (publication.reason === 'structural-rebind') {
       this.invalidateCaptures()
+      this.refreshInlineMap('providers')
+      this.tokensChanged()
       return
     }
     if (
@@ -121,8 +124,10 @@ export class EditorInlinePresentation {
     this.syntaxRecords = records
     this.capturePublication = { ...publication, structuralBindingId: this.structuralBindingId }
     this.syntaxCapturesVersion = this.document.textVersion
+    const previousInlineVersion = this.view.baseInlineMapVersion
     this.refreshInlineMap('syntax')
-    if (this.syntaxCaptureDemand === 0) return
+    if (this.syntaxCaptureDemand === 0 && this.view.baseInlineMapVersion === previousInlineVersion)
+      return
     // With a highlighter attached, no token adoption follows a structural parse to say it landed.
     this.tokensChanged()
   }
@@ -203,7 +208,11 @@ export class EditorInlinePresentation {
     if (source.requiresSyntax && !context.records) {
       return cached ? this.carryCandidates(source, cached, context, snapshot) : []
     }
-    if (!cached || reason === 'syntax' || (source.trigger === 'edit' && reason !== 'providers')) {
+    if (
+      !cached ||
+      reason === 'syntax' ||
+      (source.trigger === 'edit' && reason !== 'providers' && cached.snapshot !== snapshot)
+    ) {
       return anchorInlineCandidates(snapshot, source.provide(context), source)
     }
     return this.carryCandidates(source, cached, context, snapshot)
@@ -235,13 +244,13 @@ export class EditorInlinePresentation {
     }
   }
 
-  acceptOperation(snapshot: PieceTableSnapshot, changes: readonly unknown[]): void {
+  acceptOperation(snapshot: PieceTableSnapshot, changes: EditorOperationFlush['changes']): void {
     const suggestionMoved = this.getInput().syncInlineSuggestion(snapshot)
     if (suggestionMoved || this.editRederivesInlineMap(changes)) this.refreshInlineMap()
   }
 
-  private editRederivesInlineMap(changes: readonly unknown[]): boolean {
-    if (changes.length === 0) return false
+  private editRederivesInlineMap(changes: EditorOperationFlush['changes']): boolean {
+    if (!changes.some(({ change }) => change.edits.length > 0)) return false
     return this.inlineReplacementProviders().some((source) => source.trigger === 'edit')
   }
 
@@ -278,7 +287,5 @@ export class EditorInlinePresentation {
 
   rebindSyntax(): void {
     this.setSyntaxCaptures([], undefined, { reason: 'structural-rebind' })
-    this.refreshInlineMap('providers')
-    this.tokensChanged()
   }
 }

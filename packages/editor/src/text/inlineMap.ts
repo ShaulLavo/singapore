@@ -203,7 +203,6 @@ export const inlineSpecsAfterRewrite = (
   // A group moves as one block: every member by the same distance.
   const groupShift = new Map<string, number | null>()
   for (const range of lost) {
-    if (range.passthrough) continue
     const oldLine = source.lineAt(range.startOffset)
     if (!moved.has(oldLine)) moved.set(oldLine, rewrittenLineStart(source, oldLine, text, taken))
     const lineStart = moved.get(oldLine)

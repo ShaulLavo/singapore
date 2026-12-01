@@ -63,6 +63,26 @@ test('keeps shaping inside a run and uses independent widget and row tab origins
   )
 })
 
+test('replays a shaped suffix after wrapping and protects widgets across a combining edge', () => {
+  const base = fixedFace(5, 3)
+  const kerned: GlyphAdvances = {
+    ...base,
+    measure: (text) => 5 * text.length - (text.includes('AV') ? 2 : 0),
+  }
+  const rules = { width: 25, words: true, tabSize: 4, advance: base.advance, measure: base.measure }
+  const widget = { ...inlineBox(7, 9, fixedFace(7), 0, true), styles: [inlineBox(7, 9, kerned)] }
+  expect(styledWrapEnds('AA AVx yz', rules, base, [inlineBox(3, 5, kerned), widget], [])).toEqual([
+    3, 7,
+  ])
+  expect(styledWrapEnds('AA AVx\tY', rules, base, [inlineBox(3, 5, kerned)], [])).toEqual([3])
+  const widths = { ...rules, width: 12, words: false }
+  const runs = [
+    [1, 3],
+    [3, 6],
+  ] as const
+  expect(styledWrapEnds('a\u0301BCDEx', widths, base, [], runs)).toEqual([3, 6])
+})
+
 function input(text: string): DisplayProjectionInput {
   return {
     textSnapshot: createDocumentTextSnapshot(createPieceTableSnapshot(text)),

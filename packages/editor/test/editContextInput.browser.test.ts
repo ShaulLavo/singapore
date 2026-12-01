@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import '../src/style.css'
 import { Editor } from '../src/editor/Editor'
+import { getPieceTreeSnapshot } from '@singapore-editor/core/internals'
+import { createInlineMap } from '../src/text/inlineMap'
 import type { EditorInputRoute } from '../src/virtualization'
 
 declare module 'vitest/browser' {
@@ -75,6 +77,35 @@ describe.each<EditorInputRoute>(['edit-context', 'textarea'])('%s input route', 
     await commands.proofType('x')
     await frames()
     expect(editor.materializeFullText()).toBe('hello日本x world')
+  })
+
+  it('keeps a committed composition styled at a hidden closing delimiter', async () => {
+    await open('**bold**', 6)
+    const source = getPieceTreeSnapshot(editor.getTextSnapshot())!
+    editor.setInlineMap(
+      createInlineMap(source, [
+        { id: 'open', startIndex: 0, endIndex: 2, text: '', reveal: 'never' },
+        {
+          id: 'style',
+          startIndex: 2,
+          endIndex: 6,
+          text: '',
+          className: 'test-ime-bold',
+          passthrough: true,
+          reveal: 'never',
+        },
+        { id: 'close', startIndex: 6, endIndex: 8, text: '', reveal: 'never' },
+      ]),
+    )
+    await commands.proofImeComposition('に')
+    await commands.proofImeComposition('にほ')
+    await frames()
+    expect(editor.materializeFullText()).toBe('**bold**')
+    await commands.proofInsertText('日本')
+    await expect
+      .poll(() => host.querySelector('.test-ime-bold[data-editor-inline-run]')?.textContent)
+      .toBe('bold日本')
+    expect(editor.materializeFullText()).toBe('**bold日本**')
   })
 
   it('leaves the document alone when a composition is abandoned', async () => {

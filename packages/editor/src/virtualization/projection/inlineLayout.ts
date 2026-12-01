@@ -80,59 +80,161 @@ export function inlineLayoutWidth(
   glyphs: GlyphAdvances,
   tabSize: number,
   boxes: readonly InlineLayoutBox[],
+  uniformBaseAdvance?: number,
 ): number {
-  return layoutWidth(text, start, end, glyphs, tabSize, boxes, 0)
+  const scan = new InlineLayoutScan(text, glyphs, tabSize, boxes, true, uniformBaseAdvance)
+  scan.reset(start)
+  return scan.widthThrough(end)
 }
 
-function layoutWidth(
-  text: TextContent,
-  start: number,
-  end: number,
-  base: GlyphAdvances,
-  tabSize: number,
-  boxes: readonly InlineLayoutBox[],
-  visual: number,
-): number {
-  let cursor = start
-  for (let index = firstLayoutBoxAfter(boxes, start); index < boxes.length; index += 1) {
-    const box = boxes[index]!
-    if (box.start >= end) break
-    if (
-      !box.widget &&
-      box.metrics.glyphs === base &&
-      box.metrics.leftExtraPx === 0 &&
-      box.metrics.rightExtraPx === 0
+/** Settles completed boxes and tab runs once. A wrap break starts a new scan at the chosen edge. */
+export class InlineLayoutScan {
+  private boxIndex = 0
+  private start = 0
+  private settled = 0
+  private textRun: InlineTextRun | null = null
+  private widget: InlineLayoutScan | null = null
+
+  constructor(
+    private readonly text: TextContent,
+    private readonly base: GlyphAdvances,
+    private readonly tabSize: number,
+    private readonly boxes: readonly InlineLayoutBox[],
+    private readonly measureBase = true,
+    private readonly uniformBaseAdvance?: number,
+  ) {}
+
+  reset(start: number): void {
+    this.start = start
+    this.boxIndex = firstLayoutBoxAfter(this.boxes, start)
+    this.settled = 0
+    this.textRun = null
+    this.widget = null
+  }
+
+  widthThrough(end: number): number {
+    while (this.boxIndex < this.boxes.length) {
+      const box = this.boxes[this.boxIndex]!
+      if (box.start >= end) break
+      if (!this.hasGeometry(box)) {
+        this.boxIndex += 1
+        continue
+      }
+      if (box.start > this.start) this.settle(this.textThrough(box.start, this.base), box.start)
+      const to = Math.min(box.end, end)
+      const width = this.boxThrough(box, to)
+      if (to < box.end) return width
+      this.settle(width, box.end)
+      this.boxIndex += 1
+    }
+    return this.textThrough(end, this.base)
+  }
+
+  private hasGeometry(box: InlineLayoutBox): boolean {
+    return (
+      box.widget ||
+      box.metrics.glyphs !== this.base ||
+      box.metrics.leftExtraPx !== 0 ||
+      box.metrics.rightExtraPx !== 0
     )
-      continue
-    if (box.start > cursor)
-      visual = textWidth(text.slice(cursor, box.start), base, base, tabSize, visual)
-    const from = Math.max(cursor, box.start)
-    const to = Math.min(end, box.end)
-    visual = inlineBoxEnd(text, box, from, to, base, tabSize, visual)
-    cursor = to
   }
-  return cursor < end ? textWidth(text.slice(cursor, end), base, base, tabSize, visual) : visual
+
+  private settle(width: number, end: number): void {
+    this.settled = width
+    this.start = end
+    this.textRun = null
+    this.widget = null
+  }
+
+  private boxThrough(box: InlineLayoutBox, end: number): number {
+    if (box.measuredWidth !== undefined && this.start === box.start && end === box.end) {
+      return this.settled + box.measuredWidth
+    }
+    const { glyphs, leftExtraPx, rightExtraPx } = box.metrics
+    const opening = this.start === box.start ? leftExtraPx : 0
+    const closing = end === box.end ? rightExtraPx : 0
+    const width = box.widget
+      ? this.settled + opening + this.widgetThrough(box, end)
+      : this.textThrough(end, glyphs, opening)
+    return width + closing
+  }
+
+  private widgetThrough(box: InlineLayoutBox, end: number): number {
+    if (!this.widget) {
+      this.widget = new InlineLayoutScan(this.text, box.metrics.glyphs, this.tabSize, box.styles)
+      this.widget.reset(this.start)
+    }
+    return this.widget.widthThrough(end)
+  }
+
+  private textThrough(end: number, face: GlyphAdvances, opening = 0): number {
+    if (end <= this.start) return this.settled + opening
+    if (face === this.base && this.uniformBaseAdvance !== undefined) {
+      return this.settled + opening + (end - this.start) * this.uniformBaseAdvance
+    }
+    const measure = face !== this.base || this.measureBase ? face.measure : undefined
+    this.textRun ??= new InlineTextRun(
+      this.text,
+      this.start,
+      this.settled + opening,
+      face,
+      measure,
+      this.tabSize * this.base.advance(32),
+      this.base.minimumTabAdvance ?? 0,
+    )
+    return this.textRun.widthThrough(end)
+  }
 }
 
-function inlineBoxEnd(
-  text: TextContent,
-  box: InlineLayoutBox,
-  start: number,
-  end: number,
-  base: GlyphAdvances,
-  tabSize: number,
-  visual: number,
-): number {
-  if (box.measuredWidth !== undefined && start === box.start && end === box.end) {
-    return visual + box.measuredWidth
+class InlineTextRun {
+  private tailStart: number
+  private visited: number
+  private visual: number
+
+  constructor(
+    private readonly text: TextContent,
+    start: number,
+    visual: number,
+    private readonly face: GlyphAdvances,
+    private readonly measure: GlyphAdvances['measure'],
+    private readonly tabStop: number,
+    private readonly minimumTabAdvance: number,
+  ) {
+    this.tailStart = start
+    this.visited = start
+    this.visual = visual
   }
-  const { glyphs, leftExtraPx, rightExtraPx } = box.metrics
-  if (start === box.start) visual += leftExtraPx
-  visual = box.widget
-    ? visual + layoutWidth(text, start, end, glyphs, tabSize, box.styles, 0)
-    : textWidth(text.slice(start, end), glyphs, base, tabSize, visual)
-  if (end === box.end) visual += rightExtraPx
-  return visual
+
+  widthThrough(end: number): number {
+    const measure = this.measure
+    if (!measure) return this.additiveWidthThrough(end)
+    const fresh = this.text.slice(this.visited, end)
+    for (let tab = fresh.indexOf('\t'); tab >= 0; tab = fresh.indexOf('\t', tab + 1)) {
+      const offset = this.visited + tab
+      if (offset > this.tailStart) this.visual += measure(this.text.slice(this.tailStart, offset))
+      this.advanceTab()
+      this.tailStart = offset + 1
+    }
+    this.visited = end
+    if (end === this.tailStart) return this.visual
+    return this.visual + measure(this.text.slice(this.tailStart, end))
+  }
+
+  private additiveWidthThrough(end: number): number {
+    for (const character of this.text.slice(this.visited, end)) {
+      const point = character.codePointAt(0)!
+      if (point === 9) this.advanceTab()
+      else if (!isCombiningMark(point) && !isVariationSelector(point) && point !== 0x200d) {
+        this.visual += this.face.advance(point)
+      }
+    }
+    this.visited = end
+    return this.visual
+  }
+
+  private advanceTab(): void {
+    this.visual += tabAdvance(this.visual, Math.max(1, this.tabStop), this.minimumTabAdvance)
+  }
 }
 
 function firstLayoutBoxAfter(boxes: readonly InlineLayoutBox[], offset: number): number {
@@ -144,35 +246,4 @@ function firstLayoutBoxAfter(boxes: readonly InlineLayoutBox[], offset: number):
     else high = middle
   }
   return low
-}
-
-function textWidth(
-  text: string,
-  face: GlyphAdvances,
-  tabFace: GlyphAdvances,
-  tabSize: number,
-  visual: number,
-): number {
-  const firstTab = text.indexOf('\t')
-  if (firstTab === -1) return visual + measureRun(text, face)
-  const stop = Math.max(1, tabSize * tabFace.advance(32))
-  const minimum = tabFace.minimumTabAdvance ?? 0
-  let start = 0
-  for (let tab = firstTab; tab !== -1; tab = text.indexOf('\t', start)) {
-    visual += measureRun(text.slice(start, tab), face)
-    visual += tabAdvance(visual, stop, minimum)
-    start = tab + 1
-  }
-  return visual + measureRun(text.slice(start), face)
-}
-
-function measureRun(text: string, face: GlyphAdvances): number {
-  if (face.measure) return text.length === 0 ? 0 : face.measure(text)
-  let width = 0
-  for (const character of text) {
-    const point = character.codePointAt(0)!
-    if (isCombiningMark(point) || isVariationSelector(point) || point === 0x200d) continue
-    width += face.advance(point)
-  }
-  return width
 }

@@ -1,4 +1,4 @@
-import type { MeasuredText } from '@singapore-editor/core/internals'
+import { isSimpleRowText, type MeasuredText } from '@singapore-editor/core/internals'
 import { glyphAdvancesFor, type GlyphAdvances } from '../../projection/glyphAdvances'
 import {
   inlineLayoutBoxes,
@@ -9,12 +9,17 @@ import { pixelsBeforeColumn } from '../../proportionalRows'
 import { estimatedDisplayCellForColumn } from '../../virtualizedTextViewGeometry'
 import type { RowInlineMapping } from '../../virtualizedTextViewInlineMapping'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
-import { inlineBoxMetricsResolver, inlineRowMetricClasses } from '../../virtualizedTextViewLayout'
+import {
+  inlineBoxMetricsResolver,
+  inlineRowMetricClasses,
+  styledRowFace,
+} from '../../virtualizedTextViewLayout'
 import { inlineWidgetMeasuredWidth } from './inlineWidgetHosts'
 
 export type InlineRowPixelLayout = {
   readonly glyphs: GlyphAdvances
   readonly boxes: readonly InlineLayoutBox[]
+  readonly uniformBaseAdvance?: number
 }
 
 export function inlineRowPixelLayout(
@@ -24,16 +29,17 @@ export function inlineRowPixelLayout(
 ): InlineRowPixelLayout | null {
   if (!mapping || !mapping.line.segments.some((segment) => segment.className || segment.render))
     return null
-  const glyphs =
-    view.model.projection.config.rowWrapAdvances?.get(mapping.bufferRow)?.glyphs ??
-    view.glyphs ??
-    glyphAdvancesFor(view.scrollElement)
+  const rowClasses = inlineRowMetricClasses(view, mapping.bufferRow)
+  let glyphs = view.model.projection.config.rowWrapAdvances?.get(mapping.bufferRow)?.glyphs
+  if (!glyphs && rowClasses)
+    glyphs = glyphAdvancesFor(styledRowFace(view, rowClasses).element) ?? undefined
+  glyphs ??= view.glyphs ?? glyphAdvancesFor(view.scrollElement) ?? undefined
   if (!glyphs) return null
-  const resolve = inlineBoxMetricsResolver(
-    view,
-    inlineRowMetricClasses(view, mapping.bufferRow),
-    glyphs,
-  )
+  const uniformBaseAdvance =
+    view.monospace && !rowClasses && isSimpleRowText(content)
+      ? view.metrics.characterWidth
+      : undefined
+  const resolve = inlineBoxMetricsResolver(view, rowClasses, glyphs)
   const boxes = inlineLayoutBoxes(
     mapping.line.segments,
     mapping.displayStartColumn,
@@ -49,7 +55,7 @@ export function inlineRowPixelLayout(
       return inlineWidgetMeasuredWidth(view, id) ?? undefined
     },
   )
-  return boxes.length > 0 ? { glyphs, boxes } : null
+  return boxes.length > 0 ? { glyphs, boxes, uniformBaseAdvance } : null
 }
 
 export function inlineRowContentWidth(
@@ -69,7 +75,15 @@ export function inlineRowPixelsBefore(
   offset: number,
 ): number {
   return layout
-    ? inlineLayoutWidth(content.text, 0, offset, layout.glyphs, view.tabSize, layout.boxes)
+    ? inlineLayoutWidth(
+        content.text,
+        0,
+        offset,
+        layout.glyphs,
+        view.tabSize,
+        layout.boxes,
+        layout.uniformBaseAdvance,
+      )
     : textPixelsBeforeColumn(view, content, offset)
 }
 

@@ -1,3 +1,58 @@
+import type { EditorCapabilityToken } from './editor/featureTokens'
+export {
+  createEditorCapabilityToken,
+  EDITOR_MINIMAP_FEATURE,
+  EDITOR_MINIMAP_FEATURE_ID,
+  type EditorCapabilityToken,
+  type EditorMinimapDecoration,
+  type EditorMinimapDecorationPosition,
+  type EditorMinimapFeature,
+  type EditorMinimapSectionHeaderStyle,
+} from './editor/featureTokens'
+
+import {
+  callEditorLogger,
+  normalizeEditorLogInput,
+  type EditorLogger,
+  type EditorLogInput,
+  type EditorLogEvent,
+} from './logging/pluginLogger'
+import type {
+  EditorInlineReplacementProvider,
+  EditorInlineReplacementProviderOptions,
+  EditorInlineReplacementRegistration,
+  EditorInlineReplacementSource,
+  EditorLanguageFeatureSelector,
+  EditorPluginLifecycleState,
+  EditorSelectionRangeProvider,
+  EditorSyntaxProviderRegistration,
+  EditorSyntaxProviderRole,
+  EditorSyntaxRegistration,
+} from './runtime/extensionInputs'
+export type {
+  EditorInlineReplacementContext,
+  EditorInlineReplacementProvider,
+  EditorInlineReplacementProviderOptions,
+  EditorInlineReplacementRegistration,
+  EditorInlineReplacementSource,
+  EditorLanguageFeatureSelector,
+  EditorPluginLifecycleState,
+  EditorInlineReplacementTrigger,
+  EditorSelectionRangeContext,
+  EditorSelectionRangeProvider,
+  EditorSyntaxProviderRegistration,
+  EditorSyntaxProviderRole,
+  EditorSyntaxRegistration,
+} from './runtime/extensionInputs'
+export type {
+  EditorLogLevel,
+  EditorLogError,
+  EditorLogEditorContext,
+  EditorLogEvent,
+  EditorLogInput,
+  EditorLogger,
+} from './logging/pluginLogger'
+
 import type {
   PortableAbortSignal,
   EditorWorkScheduler,
@@ -17,7 +72,6 @@ import type {
   EditorSyntaxCapture,
   EditorSyntaxLanguageId,
   EditorSyntaxProvider,
-  FoldRange,
   TextOffsetRange,
   SelectionAffinity,
   DocumentChangesSinceSyncPoint,
@@ -31,7 +85,6 @@ import {
   MutableEditorDisposable,
   captureThemeCohort,
   loadOrderedHighlighterTheme,
-  type EditorSyntaxRecords,
   type DocumentLogicalRevisionScope,
 } from '@singapore-editor/core/internals'
 import type { EditorKeymapNodeOptions } from './editor/hotkeys'
@@ -49,8 +102,6 @@ import type { EditorCommandContext } from './editor/commands'
 import type { SnippetMirrorRange, SnippetSessionStop } from './editor/editing/snippetSession'
 
 import type { DisplayTextRowSource, InjectedTextRow } from './text/displayTransforms'
-
-import type { InlineReplacementSpec } from './text/inlineMap'
 
 import type { EditorSetSelectionOptions } from './editor/view/selectionReveal'
 import type { EditorScrollPosition } from './editor/types'
@@ -110,18 +161,6 @@ export type {
   EditorViewSnapshot,
 } from './editor/view/viewSnapshotTypes'
 
-export type EditorCapabilityToken<T> = {
-  readonly id: string
-  readonly __capability?: T
-}
-
-export function createEditorCapabilityToken<T>(id: string): EditorCapabilityToken<T> {
-  const normalized = id.trim()
-  if (!normalized) throw new Error('Editor capability token id cannot be empty')
-
-  return Object.freeze({ id: normalized }) as EditorCapabilityToken<T>
-}
-
 /**
  * Names a language feature — completion, hover, definition — that as many sources may answer as a
  * document has for it: a language server, a grammar-backed word source and a snippet set all offer
@@ -170,87 +209,6 @@ function cacheDemandPluginFactory(load: EditorDemandPluginLoader): EditorDemandP
   }
 }
 
-/** Which documents a provider answers for. */
-export type EditorLanguageFeatureSelector = {
-  /** `'*'` answers for every document, including one whose language is unknown. */
-  readonly language: EditorSyntaxLanguageId | '*'
-  /** Separates providers that fit the document equally well; higher is asked first, default 0. */
-  readonly priority?: number
-}
-
-export type EditorLogLevel = 'debug' | 'info' | 'warn' | 'error'
-
-export type EditorLogError = {
-  readonly message: string
-  readonly name?: string
-  readonly stack?: string
-}
-
-export type EditorLogEditorContext = {
-  readonly documentId: string | null
-  readonly documentMode?: string
-  readonly documentVersion?: number
-  readonly editability?: string
-  readonly instanceId: string
-  readonly languageId: EditorSyntaxLanguageId | null
-  readonly textVersion?: number
-}
-
-export type EditorLogEvent = {
-  readonly action: string
-  readonly editor?: Partial<EditorLogEditorContext>
-  readonly error?: EditorLogError
-  readonly level: EditorLogLevel
-  readonly message?: string
-  readonly source: 'editor'
-  readonly timestamp: string
-  readonly [key: string]: unknown
-}
-
-export type EditorLogInput = {
-  readonly action: string
-  readonly editor?: Partial<EditorLogEditorContext>
-  readonly error?: EditorLogError
-  readonly level: EditorLogLevel
-  readonly message?: string
-  readonly source?: 'editor'
-  readonly timestamp?: string
-  readonly [key: string]: unknown
-}
-
-export type EditorLogger = (event: EditorLogEvent) => void
-
-export const EDITOR_MINIMAP_FEATURE_ID = 'editor.minimap'
-
-export type EditorMinimapDecorationPosition = 'inline' | 'gutter'
-export type EditorMinimapSectionHeaderStyle = 'normal' | 'underlined'
-
-export type EditorMinimapDecoration = {
-  readonly startLineNumber: number
-  readonly startColumn: number
-  readonly endLineNumber: number
-  readonly endColumn: number
-  readonly color?: string
-  readonly position: EditorMinimapDecorationPosition
-  readonly sectionHeaderStyle?: EditorMinimapSectionHeaderStyle | null
-  readonly sectionHeaderText?: string | null
-  readonly zIndex?: number
-}
-
-export type EditorMinimapFeature = {
-  setDecorations(sourceId: string, decorations: readonly EditorMinimapDecoration[]): void
-  clearDecorations(sourceId: string): void
-  getDecorations(): readonly EditorMinimapDecoration[]
-  subscribe(listener: () => void): EditorDisposable
-}
-
-export const EDITOR_MINIMAP_FEATURE =
-  createEditorCapabilityToken<EditorMinimapFeature>(EDITOR_MINIMAP_FEATURE_ID)
-
-/**
- * A change as a contribution receives it: the same object the document produced, typed so that its
- * text is a read source and the piece table and transaction behind it stay with the owners.
- */
 export type EditorContributionChange = Omit<
   DocumentSessionChange,
   'snapshot' | 'textSnapshot' | 'transaction'
@@ -721,90 +679,11 @@ export type EditorGutterContribution = {
   disposeCell?(element: HTMLElement): void
 }
 
-export type EditorInlineReplacementContext = {
-  readonly registerKeymapNode?: EditorViewContributionContext['registerKeymapNode']
-  readonly records?: EditorSyntaxRecords
-  readonly textSnapshot: TextReadSnapshot
-  readonly languageId: EditorSyntaxLanguageId | null
-  readonly captures: readonly EditorSyntaxCapture[]
-  /** Where the carets are, so a provider can leave the token being typed as text. */
-  readonly selections: readonly EditorResolvedSelection[]
-}
-
-/**
- * Derives the spans a document renders something else in place of — hidden markdown fences, a bullet
- * standing in for `-`, and so on. Called with fresh syntax captures whenever the parse settles.
- * Providers compose: every registered provider contributes, and overlapping spans are resolved by
- * the inline map, outermost first.
- */
-export type EditorInlineReplacementProvider = (
-  context: EditorInlineReplacementContext,
-) => readonly InlineReplacementSpec[]
-
-/**
- * `'syntax'` (the default) reruns a provider when captures land and turns captures on while it is
- * registered. `'edit'` reruns it inside every operation that edits or moves a selection, so a span
- * it derives from the text itself is in the map that operation paints; it asks for no captures.
- */
-export type EditorInlineReplacementTrigger = 'syntax' | 'edit'
-
-export type EditorInlineReplacementProviderOptions = {
-  /** Request current syntax when an edit-triggered provider consumes parsed records. */
-  readonly requiresSyntax?: boolean
-  readonly trigger?: EditorInlineReplacementTrigger
-  readonly priority?: number
-}
-
-export type EditorInlineReplacementRegistration = EditorDisposable & { invalidate(): void }
-
-export type EditorInlineReplacementSource = {
-  readonly order: number
-  readonly priority: number
-  readonly requiresSyntax?: boolean
-  readonly provide: EditorInlineReplacementProvider
-  readonly trigger: EditorInlineReplacementTrigger
-}
-
-export type EditorSelectionRangeContext = {
-  readonly textSnapshot: TextReadSnapshot
-  readonly languageId: EditorSyntaxLanguageId | null
-  /** The caret the ladder is being built around; a provider that knows only a point uses this. */
-  readonly offset: number
-  readonly selection: TextOffsetRange
-  /**
-   * Enclosing constructs the last structural parse reported, so a grammar-backed provider answers
-   * from the parse the document already paid for instead of asking for one of its own.
-   */
-  readonly folds: readonly FoldRange[]
-}
-
-/**
- * One source of candidate ranges around a caret, in no particular order.
- *
- * Ranking is deliberately not a provider's job: a source that knows about brackets cannot compare
- * its ranges against one that knows about words, so each hands back a bucket and the expand/shrink
- * ladder is the single place that turns the union into the sequence a reader walks up.
- */
-export type EditorSelectionRangeProvider = (
-  context: EditorSelectionRangeContext,
-) => readonly TextOffsetRange[]
-
 type EditorSyntaxControllerLoader = {
   /** Loads the controller when this provider is registered with an editor that needs one. */
   load(): Promise<EditorSyntaxControllerFactory>
 }
 type EditorSyntaxControllerBinding = EditorSyntaxControllerFactory | EditorSyntaxControllerLoader
-
-export type EditorSyntaxProviderRole = 'primary' | 'fallback'
-
-export type EditorSyntaxRegistration = {
-  readonly registrationId: symbol
-  readonly role: EditorSyntaxProviderRole
-  readonly provider: EditorSyntaxProvider
-}
-
-export type EditorSyntaxProviderRegistration = EditorDisposable &
-  Pick<EditorSyntaxRegistration, 'registrationId'>
 
 export type EditorPluginContext = {
   /** One resource per view and factory. Its registrations last until the final lease is released. */
@@ -879,19 +758,12 @@ export type EditorPlugin = {
   dispose?(context: EditorPluginContext): void
 }
 
-export type EditorPluginLifecycleState = {
-  readonly active: boolean
-  readonly managed: boolean
-  readonly manual: boolean
-  /** Another plugin in this editor uses it. */
-  readonly used: boolean
-}
-
 export type EditorPluginHostEvents = {
   onPluginInstalled?(name: string, durationMs: number): void
   onPluginInstallFailed?(name: string, error: unknown, durationMs: number): void
   onHighlighterProvidersChanged?(): void
   onSyntaxProvidersChanged?(): void
+  onSyntaxBindingChanged?(): void
   onInlineReplacementProvidersChanged?(source?: EditorInlineReplacementSource): void
   onPluginActivated?(name: string, durationMs: number): void
   onPluginActivationFailed?(name: string, error: unknown, durationMs: number): void
@@ -1081,6 +953,7 @@ export class EditorPluginHost implements EditorDisposable {
   private readonly syntaxProviders: EditorSyntaxRegistration[] = []
   private readonly syntaxProvidersListeners = new Set<() => void>()
   private syntaxObserversDepth = 0
+  private syntaxControllerInstalledPending = false
   private lastDeliveredSyntax: {
     readonly provider: EditorSyntaxProvider
     readonly operation: EditorSyntaxProvider['operation']
@@ -1704,25 +1577,28 @@ export class EditorPluginHost implements EditorDisposable {
 
   private notifySyntaxProvidersChanged(installed = false): void {
     if (this.disposed) return
+    this.syntaxControllerInstalledPending ||= installed
     this.syntaxObserversDepth += 1
     try {
       for (const listener of this.syntaxProvidersListeners) listener()
     } finally {
       this.syntaxObserversDepth -= 1
-      this.deliverSyntaxProviderChange(installed)
+      this.deliverSyntaxProviderChange()
     }
   }
 
-  private deliverSyntaxProviderChange(installed = false): void {
+  private deliverSyntaxProviderChange(): void {
     if (this.disposed || this.syntaxObserversDepth > 0) return
+    const installed = this.syntaxControllerInstalledPending
+    this.syntaxControllerInstalledPending = false
     const provider = this.getSyntaxProvider()
     const operation = provider?.operation
-    if (
+    const same =
       this.lastDeliveredSyntax?.provider === (provider ?? undefined) &&
       this.lastDeliveredSyntax?.operation === operation
-    )
-      return
+    if (same && !installed) return
     this.lastDeliveredSyntax = provider && operation ? { provider, operation } : null
+    if (!same) this.events.onSyntaxBindingChanged?.()
     this.notifyHighlightProvidersChanged(this.syntaxReloadKind('syntax', installed))
   }
 
@@ -2042,22 +1918,6 @@ export class EditorPluginHost implements EditorDisposable {
     })
 
     return owner.add(owned)
-  }
-}
-
-function normalizeEditorLogInput(event: EditorLogInput): EditorLogEvent {
-  return {
-    ...event,
-    source: 'editor',
-    timestamp: event.timestamp ?? new Date().toISOString(),
-  }
-}
-
-function callEditorLogger(logger: EditorLogger, event: EditorLogEvent): void {
-  try {
-    logger(event)
-  } catch {
-    // Logging must never affect editor behavior.
   }
 }
 

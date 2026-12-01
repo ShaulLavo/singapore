@@ -13,7 +13,7 @@ import { isDocumentTextDisplayRow, type InjectedTextRow } from '../text/displayT
 import {
   inlineCandidateRows,
   inlineReplacementsForBufferRow,
-  updateInlineMapForEdit,
+  inlineMapFromRanges,
 } from '../text/inlineMap'
 
 import type { DisplayProjectionTransition, WrapAdvance } from './projection/displayProjectionTypes'
@@ -28,7 +28,6 @@ import { clamp } from '../style-utils'
 import {
   foldMapMatchesText,
   foldMarkersEqual,
-  inlineMapMatchesText,
   indexFoldMarkersByKey,
   indexFoldMarkersByStartRow,
   normalizeFoldMarkers,
@@ -93,6 +92,7 @@ function setTextSnapshotLayoutState(
   textSnapshot: TextSnapshot,
 ): { readonly lineCountChanged: boolean } {
   const previousLineCount = view.model.lineCount
+  const inlineSnapshot = getPieceTreeSnapshot(textSnapshot)
   view.model.textSnapshot = textSnapshot
   view.model.textLength = textSnapshot.length
   view.textRevision += 1
@@ -100,9 +100,8 @@ function setTextSnapshotLayoutState(
   view.model.foldMap = foldMapMatchesText(view.model.foldMap, textSnapshot.length)
     ? view.model.foldMap
     : null
-  view.model.inlineMap = inlineMapMatchesText(view.model.inlineMap, textSnapshot.length)
-    ? view.model.inlineMap
-    : null
+  if (view.inlineMapBase?.snapshot !== inlineSnapshot) view.inlineMapBase = null
+  if (view.model.inlineMap?.snapshot !== inlineSnapshot) view.model.inlineMap = null
   return { lineCountChanged: previousLineCount !== textSnapshot.lineCount }
 }
 
@@ -110,7 +109,7 @@ export function applyTextLayoutTransition(
   view: VirtualizedTextViewInternal,
   transition: DisplayProjectionTransition | TextEditBatch,
 ): void {
-  const { after: textSnapshot, edits } = transition
+  const { after: textSnapshot } = transition
   const base = view.inlineMapBase
   const renderedInlineMap = view.model.inlineMap
   view.model.projection.update(transition)
@@ -121,10 +120,11 @@ export function applyTextLayoutTransition(
   view.model.foldMap = view.model.projection.config.foldMap
   view.model.inlineMap = view.model.projection.config.inlineMap
   const snapshot = getPieceTreeSnapshot(textSnapshot)
-  const edit = edits[0]
   if (base === renderedInlineMap) view.inlineMapBase = view.model.inlineMap
   if (base !== renderedInlineMap && base) {
-    view.inlineMapBase = snapshot && edit ? updateInlineMapForEdit(base, edit, snapshot).map : null
+    view.inlineMapBase = snapshot
+      ? inlineMapFromRanges(snapshot, base.candidates, base.snapshot)
+      : null
   }
   view.model.injectedTextRows = view.model.projection.config.injectedTextRows
   view.textRevision += 1
@@ -395,7 +395,7 @@ function inlineBoxMetrics(
 
 const cssPixels = (value: string | undefined): number => Number.parseFloat(value ?? '') || 0
 
-function styledRowFace(view: VirtualizedTextViewInternal, classes: string): StyledRowFace {
+export function styledRowFace(view: VirtualizedTextViewInternal, classes: string): StyledRowFace {
   const existing = view.styledRowFaces.get(classes)
   if (existing) return existing
   const element = view.scrollElement.ownerDocument.createElement('div')
@@ -404,10 +404,23 @@ function styledRowFace(view: VirtualizedTextViewInternal, classes: string): Styl
   element.ariaHidden = 'true'
   element.className = `editor-virtualized-row ${classes}`
   view.spacer.append(element)
-  const observer = observeBrowserTextMetricsInvalidation(element, () => view.onStyledFaceChange())
+  const observer = observeBrowserTextMetricsInvalidation(element, () => {
+    const current = view.styledRowFaces.get(classes)
+    if (current) clearInlineFaceMetrics(current)
+    view.onStyledFaceChange()
+  })
   const face = { element, observer, inlineBoxes: new Map() }
   view.styledRowFaces.set(classes, face)
   return face
+}
+
+export function invalidateInlineBoxMetrics(view: VirtualizedTextViewInternal): void {
+  for (const face of view.styledRowFaces.values()) clearInlineFaceMetrics(face)
+}
+
+function clearInlineFaceMetrics(face: StyledRowFace): void {
+  face.inlineResolver = undefined
+  for (const box of face.inlineBoxes.values()) box.metrics = undefined
 }
 
 export function releaseStyledRowFaces(

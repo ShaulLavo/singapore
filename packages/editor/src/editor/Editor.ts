@@ -642,10 +642,8 @@ export class Editor {
     this.pluginHost.setEvents({
       ...this.telemetry.pluginEvents(),
       onHighlighterProvidersChanged: () => this.syntax.reloadHighlighterAndSyntax(),
-      onSyntaxProvidersChanged: () => {
-        this.inline.rebindSyntax()
-        this.syntax.reloadSyntaxSession()
-      },
+      onSyntaxBindingChanged: () => this.inline.rebindSyntax(),
+      onSyntaxProvidersChanged: () => this.syntax.reloadSyntaxSession(),
       onViewContributionProviderAdded: (provider) =>
         this.contributions.addViewContributionProvider(provider),
       onViewContributionProviderRemoved: (provider) =>

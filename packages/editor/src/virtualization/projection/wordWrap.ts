@@ -1,6 +1,6 @@
 import { tabAdvance } from './tabAdvance'
 import type { GlyphAdvances } from './glyphAdvances'
-import { inlineLayoutWidth, type InlineLayoutBox } from './inlineLayout'
+import { InlineLayoutScan, type InlineLayoutBox } from './inlineLayout'
 import {
   isCombiningMark,
   isVariationSelector,
@@ -82,12 +82,13 @@ export function styledWrapEnds(
   let previousAtomicEnd = -1
   let cluster = 0
   let runIndex = 0
-  const width = (from: number, to: number) =>
-    inlineLayoutWidth(text, from, to, glyphs, rules.tabSize, boxes)
+  const scan = new InlineLayoutScan(text, glyphs, rules.tabSize, boxes, Boolean(rules.measure))
   for (let from = 0; from < text.length;) {
+    while (atomic[runIndex] && atomic[runIndex]![1] <= from) runIndex += 1
     const run = atomic[runIndex]
-    const startsAtomic = run?.[0] === from
-    const to = startsAtomic ? run[1] : nextStyledWrapCluster(clusters, cluster, from, text.length)
+    const clusterEnd = nextStyledWrapCluster(clusters, cluster, from, text.length)
+    const startsAtomic = run !== undefined && run[0] < clusterEnd
+    const to = startsAtomic ? Math.max(run[1], clusterEnd) : clusterEnd
     const code = text.charCodeAt(from)
     const space = !startsAtomic && spaceCode(code)
     const cjk = !startsAtomic && code >= 0x2e80 && isCjkCodeUnit(code)
@@ -98,12 +99,14 @@ export function styledWrapEnds(
       breakAt = from
     }
     const hangs = rules.words && space && !paddedEnds.has(to)
-    if (!hangs && from > rowStart && width(rowStart, to) > rules.width) {
+    if (!hangs && from > rowStart && scan.widthThrough(to) > rules.width) {
       rowStart = rules.words && breakAt > rowStart ? breakAt : from
       ends.push(rowStart)
-      if (rowStart < from && width(rowStart, to) > rules.width) {
+      scan.reset(rowStart)
+      if (rowStart < from && scan.widthThrough(to) > rules.width) {
         ends.push(from)
         rowStart = from
+        scan.reset(from)
       }
     }
     if (startsAtomic) {
@@ -124,7 +127,10 @@ function nextStyledWrapCluster(
   offset: number,
   length: number,
 ): number {
-  return clusters ? (clusters[cluster + 1]?.index ?? length) : offset + 1
+  if (!clusters) return offset + 1
+  const boundary = clusters[cluster]?.index
+  if (boundary !== undefined && boundary > offset) return boundary
+  return clusters[cluster + 1]?.index ?? length
 }
 
 /** Whether a wrap needs these rules; plain column wrap keeps its own leaner scan. */

@@ -334,8 +334,10 @@ function atomicSelectionDeleteSpan(
     const atomicSpan = atomicDeleteRange(atomic, effective, direction)
     if (atomicSpan || !skipHidden) return atomicSpan
     const span = plainDeleteSpan(source, selection, direction, effective)
+    // A leading combining mark can form one source grapheme with a hidden opener.
     const start = Math.min(span.end, skipHidden(span.start, 'forward'))
     if (effective === head && start === span.start) return null
+    if (start === span.end) return { start: head, end: head }
     return { start, end: span.end }
   }
 

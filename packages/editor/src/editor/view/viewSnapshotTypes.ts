@@ -1,7 +1,7 @@
+import type { EditorResolvedSelection } from '../../runtime/extensionInputs'
 import type { DisplayTextRowSource } from '../../text/displayTransforms'
 import type {
   TextReadSnapshot,
-  SelectionAffinity,
   BracketInfo,
   EditorSyntaxLanguageId,
   EditorTokenStore,
@@ -26,13 +26,7 @@ export type {
   EditorInitialPaintEvent,
 } from '../language/syntaxPublication'
 
-export type EditorResolvedSelection = {
-  readonly anchorOffset: number
-  readonly headOffset: number
-  readonly startOffset: number
-  readonly endOffset: number
-  readonly affinity: SelectionAffinity
-}
+export type { EditorResolvedSelection } from '../../runtime/extensionInputs'
 
 export type EditorTokenStyleJSON = {
   readonly color?: string

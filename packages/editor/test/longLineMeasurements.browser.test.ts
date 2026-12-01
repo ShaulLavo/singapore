@@ -9,9 +9,12 @@ import {
 import { VirtualizedTextView } from '../src/virtualization'
 import {
   estimatedDisplayCellForColumn,
+  knownRowScrollWidth,
   offsetToX,
   xToOffset,
 } from '../src/virtualization/virtualizedTextViewGeometry'
+import { glyphAdvancesFor } from '../src/virtualization/projection/glyphAdvances'
+import { tabAdvance } from '../src/virtualization/projection/tabAdvance'
 import { createInlineMap } from '../src/text/inlineMap'
 import type { VirtualizedTextViewInternal } from '../src/virtualization/virtualizedTextViewInternals'
 
@@ -27,6 +30,57 @@ afterEach(() => {
 })
 
 describe('indexed long-line geometry', () => {
+  it('keeps the shaped prefix and its tab when a horizontal window cuts a padded style run', () => {
+    const beforeTab = 768
+    const source = 'x'.repeat(beforeTab) + '\t' + 'x'.repeat(4_096)
+    const buffer = createEditorTextBuffer(source)
+    const view = mountView(4)
+    const style = document.createElement('style')
+    style.textContent =
+      '.test-inline-width { font: 20px monospace; padding: 0 11px 0 17px }\n' +
+      '.test-inline-width[data-editor-inline-clip~="start"]{padding-left:0}\n' +
+      '.test-inline-width[data-editor-inline-clip~="end"]{padding-right:0}'
+    document.head.append(style)
+    try {
+      view.setText(buffer.getTextSnapshot())
+      view.setScrollMetrics(0, 100, 360)
+      view.setInlineMap(
+        createInlineMap(buffer.getSnapshot(), [
+          {
+            id: 'style',
+            startIndex: 0,
+            endIndex: source.length,
+            text: '',
+            passthrough: true,
+            reveal: 'never',
+            className: 'test-inline-width',
+            wrap: 'text',
+          },
+        ]),
+      )
+      view.setScrollMetrics(0, 100, 360, 18_000)
+      const row = view.getState().mountedRows[0]!
+      const box = row.element.querySelector<HTMLElement>('.test-inline-width')!
+      const start = row.chunks[0]!.localStart
+      expect(start).toBeGreaterThan(beforeTab)
+      expect(box.dataset.editorInlineClip).toBe('start end')
+      expect(getComputedStyle(box).paddingLeft).toBe('0px')
+      const glyphs = glyphAdvancesFor(box)!
+      const base = glyphAdvancesFor(row.element)!
+      const cell = glyphs.advance(120)
+      const before = 17 + beforeTab * cell
+      const after = before + tabAdvance(before, base.advance(32) * 4, base.minimumTabAdvance ?? 0)
+      expect(Math.abs(row.leftSpacerWidth - (after + (start - beforeTab - 1) * cell))).toBeLessThan(
+        1.2,
+      )
+      const internal = Reflect.get(view, 'view') as VirtualizedTextViewInternal
+      expect(knownRowScrollWidth(internal, row)).toBeNull()
+      expect(Math.abs(view.getState().contentWidth - (after + 4_096 * cell + 11))).toBeLessThan(2)
+    } finally {
+      style.remove()
+    }
+  })
+
   it.each([160, 8_000])(
     'keeps a %ipx inline widget advance after scrolling it out of the window',
     (widgetWidth) => {

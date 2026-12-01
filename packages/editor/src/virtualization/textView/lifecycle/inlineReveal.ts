@@ -6,7 +6,11 @@ import {
 } from '../../../text/inlineMap'
 import type { InlineReplacement } from '../../../text/displayTransforms'
 import { clearRowTokenStateForRows } from '../../virtualizedTextViewHighlights'
-import { refreshDisplayProjection, updateVirtualizerRows } from '../../virtualizedTextViewLayout'
+import {
+  refreshDisplayProjection,
+  resetContentWidthScan,
+  updateVirtualizerRows,
+} from '../../virtualizedTextViewLayout'
 import { horizontalViewportColumns } from '../../virtualizedTextViewRows'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 import type { MountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
@@ -34,6 +38,8 @@ export function refreshInlineReveal(view: VirtualizedTextViewInternal): void {
     affected ? changedBufferRows : undefined,
   )
   if (changedBufferRows.size === 0) return
+  if (!view.wrapEnabled && !affected) resetContentWidthScan(view)
+  else view.lastWidthScanEnd = -1
   const invalidated = mountedRowsInvalidatedByInlineReveal(
     view.rowElements.values(),
     view.model.projection,
