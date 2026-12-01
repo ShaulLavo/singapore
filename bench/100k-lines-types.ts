@@ -25,13 +25,21 @@ export type WorkerTimingSample = {
   readonly rpcDurationMs: number
   readonly maxPhaseMs: number
   readonly maxPhaseName: string | null
+  readonly snapshotVersion?: number
   readonly rangeStart?: number
   readonly rangeEnd?: number
 }
 
+export type QueryRangeReplyEvidence = {
+  readonly snapshotVersion: number
+  readonly rangeStart: number
+  readonly rangeEnd: number
+  readonly errorCount: number
+}
+
 export type WorkerProbeApi = {
   readonly resetMetrics: () => Promise<void>
-  readonly snapshotMetrics: () => Promise<{
+  readonly snapshotMetrics: (options?: { readonly cutoffEpochMs?: number }) => Promise<{
     readonly sentUnits: number
     readonly parseOrEditRpcs: number
     readonly maxRpcMs: number
@@ -39,7 +47,7 @@ export type WorkerProbeApi = {
     readonly maxUninterruptedWorkerMs: number
     readonly maxUninterruptedWorkerTrigger: string | null
     readonly workerSourceReads: SourceCopyCounts
-    readonly lastQueryRangeErrorCount: number | null
+    readonly queryRangeReplies: readonly QueryRangeReplyEvidence[]
     readonly samples: readonly WorkerTimingSample[]
   }>
   readonly inspectRetention: (options?: {
@@ -57,6 +65,8 @@ export type CheckpointMetrics = {
   readonly maxWorkerRpcMs: number
   readonly maxUninterruptedWorkerMs: number
   readonly maxUninterruptedWorkerTrigger: string | null
+  readonly matchedSnapshotVersion: number | null
+  readonly matchedRange: readonly [number, number] | null
   readonly syntaxErrorCount: number | null
   readonly workerRpcs: readonly WorkerTimingSample[]
 }

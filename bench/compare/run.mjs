@@ -166,6 +166,7 @@ let results = {
             'package.json',
             'page.js',
             'fixture.mjs',
+            '../vscode-theme-fixture.mjs',
             'singapore.js',
             'monaco.js',
             'codemirror.js',

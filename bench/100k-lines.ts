@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util'
 import { build, type Alias, type Plugin } from 'vite'
 import type {
   Bench100kRunResult,
+  QueryRangeReplyEvidence,
   SourceCopyCounts,
   WorkerProbeStats,
   WorkerRetentionSummary,
@@ -17,6 +18,8 @@ import type {
 
 const benchDir = dirname(fileURLToPath(import.meta.url))
 const defaultRepoRoot = resolve(benchDir, '..')
+const workerTurnProbePath = resolve(benchDir, 'worker-turn-probe.mjs')
+const MAX_TIMEOUT_MS = 2_147_483_647
 
 type BrowserName = 'chromium' | 'webkit'
 
@@ -54,134 +57,6 @@ function replaceRequired(code: string, from: string, to: string, label: string):
   }
   return code.replace(from, to)
 }
-
-const WORKER_BENCH_PROBE_PREAMBLE = `
-const __benchWorkerState = {
-  inFlight: 0,
-  activeRequestType: null as string | null,
-  maxUninterruptedMs: 0,
-  maxUninterruptedTrigger: null as string | null,
-  sourceReads: { materializedUnits: 0, streamedUnits: 0, retainedUnits: 0 },
-  probeArmed: false,
-  expectedWake: 0,
-  probeChannel: null as MessageChannel | null,
-  probeTimer: null as ReturnType<typeof setTimeout> | null,
-}
-
-const __benchRecordUninterrupted = (durationMs: number, trigger: string | null): void => {
-  if (durationMs <= __benchWorkerState.maxUninterruptedMs) return
-  __benchWorkerState.maxUninterruptedMs = durationMs
-  __benchWorkerState.maxUninterruptedTrigger = trigger
-}
-
-const __benchScheduleProbeTick = (immediate: boolean): void => {
-  if (__benchWorkerState.inFlight <= 0) {
-    __benchWorkerState.probeArmed = false
-    return
-  }
-  __benchWorkerState.probeArmed = true
-  if (immediate && typeof MessageChannel === 'function') {
-    if (!__benchWorkerState.probeChannel) {
-      const channel = new MessageChannel()
-      channel.port1.onmessage = () => __benchOnProbeTick()
-      __benchWorkerState.probeChannel = channel
-    }
-    __benchWorkerState.expectedWake = performance.now()
-    __benchWorkerState.probeChannel.port2.postMessage(null)
-    return
-  }
-  __benchWorkerState.expectedWake = performance.now() + 1
-  __benchWorkerState.probeTimer = setTimeout(() => {
-    __benchWorkerState.probeTimer = null
-    __benchOnProbeTick()
-  }, 1)
-}
-
-const __benchOnProbeTick = (): void => {
-  const blockedMs = Math.max(0, performance.now() - __benchWorkerState.expectedWake)
-  __benchRecordUninterrupted(blockedMs, __benchWorkerState.activeRequestType)
-  if (__benchWorkerState.inFlight <= 0) {
-    __benchWorkerState.probeArmed = false
-    return
-  }
-  __benchScheduleProbeTick(blockedMs >= 0.5)
-}
-
-;(globalThis as { __benchPieceTableRead?: (units: number, kind: string) => void }).__benchPieceTableRead = (
-  units: number,
-  kind: string,
-): void => {
-  if (kind === 'stream') __benchWorkerState.sourceReads.streamedUnits += units
-  else if (kind === 'retained') __benchWorkerState.sourceReads.retainedUnits += units
-  else __benchWorkerState.sourceReads.materializedUnits += units
-}
-
-const __benchOrigPostMessage =
-  typeof globalThis.postMessage === 'function' ? globalThis.postMessage.bind(globalThis) : null
-
-if (__benchOrigPostMessage) {
-  ;(globalThis as { postMessage: typeof globalThis.postMessage }).postMessage = ((
-    message: unknown,
-    transfer?: Transferable[] | StructuredSerializeOptions,
-  ) => {
-    if (message && typeof message === 'object') {
-      const record = message as { readonly id?: number; readonly __benchProbeReply?: boolean }
-      if (typeof record.id === 'number' && record.id > 0 && !record.__benchProbeReply) {
-        __benchWorkerState.inFlight = Math.max(0, __benchWorkerState.inFlight - 1)
-      }
-    }
-    if (transfer === undefined) __benchOrigPostMessage(message)
-    else __benchOrigPostMessage(message, transfer as Transferable[])
-  }) as typeof globalThis.postMessage
-}
-
-const __benchWrapWorkerMessageHandler = (
-  handler: (event: MessageEvent<TreeSitterWorkerRequest>) => void,
-): ((event: MessageEvent<TreeSitterWorkerRequest>) => void) => {
-  return (event: MessageEvent<TreeSitterWorkerRequest>): void => {
-    const raw = event.data as unknown as {
-      readonly id?: number
-      readonly __benchProbe?: 'reset' | 'snapshot'
-      readonly payload?: { readonly type?: string }
-    } | null
-    if (raw && raw.__benchProbe && typeof raw.id === 'number' && __benchOrigPostMessage) {
-      if (raw.__benchProbe === 'reset') {
-        __benchWorkerState.maxUninterruptedMs = 0
-        __benchWorkerState.maxUninterruptedTrigger = null
-        __benchWorkerState.sourceReads = { materializedUnits: 0, streamedUnits: 0, retainedUnits: 0 }
-        __benchOrigPostMessage({ id: raw.id, ok: true, __benchProbeReply: true })
-        return
-      }
-      if (raw.__benchProbe === 'snapshot') {
-        __benchOrigPostMessage({
-          id: raw.id,
-          ok: true,
-          __benchProbeReply: true,
-          stats: {
-            maxUninterruptedMs: __benchWorkerState.maxUninterruptedMs,
-            maxUninterruptedTrigger: __benchWorkerState.maxUninterruptedTrigger,
-            sourceReads: { ...__benchWorkerState.sourceReads },
-          },
-        })
-        return
-      }
-    }
-    const isTrackedRequest = Boolean(raw && typeof raw.id === 'number' && raw.id > 0 && raw.payload?.type)
-    const requestType = raw?.payload?.type ?? null
-    if (isTrackedRequest) {
-      __benchWorkerState.inFlight += 1
-      __benchWorkerState.activeRequestType = requestType
-      if (!__benchWorkerState.probeArmed) __benchScheduleProbeTick(true)
-    }
-    const startedAt = performance.now()
-    try {
-      handler(event)
-    } finally {
-      __benchRecordUninterrupted(performance.now() - startedAt, requestType ?? __benchWorkerState.activeRequestType)
-    }
-  }
-}
-`
 
 export function benchProbeTransform(code: string, id: string): string | undefined {
   if (id.endsWith('/packages/textbuffer/src/reads.ts')) {
@@ -224,11 +99,60 @@ export function benchProbeTransform(code: string, id: string): string | undefine
       'documentTextSnapshot.ts forEachTextChunk retained',
     )
   }
+  if (id.endsWith('/packages/tree-sitter/src/treeSitter/workerCancellation.ts')) {
+    return replaceRequired(
+      code,
+      '    pendingYields.push(resolve)',
+      '    const __benchTurn = (globalThis as { __benchWorkerTurn?: { onYield: (fn: () => void) => () => void } }).__benchWorkerTurn\n    pendingYields.push(__benchTurn ? __benchTurn.onYield(resolve) : resolve)',
+      'workerCancellation.ts yieldWorker',
+    )
+  }
+  if (id.endsWith('/packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts')) {
+    return replaceRequired(
+      code,
+      `export const handleTreeSitterWorkerMessage = (
+  event: MessageEvent<TreeSitterWorkerRequest>,
+): void => {
+  const request = event.data
+  void executeRequest(request)
+    .then((result) => postResponse({ id: request.id, ok: true, result }))
+    .catch((error) => {
+      postResponse({ id: request.id, ok: false, error: createErrorMessage(error) })
+    })
+}`,
+      `export const handleTreeSitterWorkerMessage = (
+  event: MessageEvent<TreeSitterWorkerRequest>,
+): void => {
+  const request = event.data
+  const __benchTurn = (globalThis as { __benchWorkerTurn?: { onRequestStart: (type: string) => void; onRequestSyncReturn: () => void; onRequestEnd: () => void } }).__benchWorkerTurn
+  __benchTurn?.onRequestStart(request.payload.type)
+  let __benchPromise: ReturnType<typeof executeRequest>
+  try {
+    __benchPromise = executeRequest(request)
+  } catch (error) {
+    __benchTurn?.onRequestEnd()
+    postResponse({ id: request.id, ok: false, error: createErrorMessage(error) })
+    return
+  }
+  __benchTurn?.onRequestSyncReturn()
+  void __benchPromise
+    .then((result) => {
+      __benchTurn?.onRequestEnd()
+      postResponse({ id: request.id, ok: true, result })
+    })
+    .catch((error) => {
+      __benchTurn?.onRequestEnd()
+      postResponse({ id: request.id, ok: false, error: createErrorMessage(error) })
+    })
+}`,
+      'treeSitterWorkerMain.ts handleTreeSitterWorkerMessage',
+    )
+  }
   if (id.endsWith('/packages/tree-sitter/src/treeSitter/treeSitter.worker.ts')) {
     let next = replaceRequired(
       code,
       'const shouldInstallWorkerHandler = (): boolean => {',
-      `${WORKER_BENCH_PROBE_PREAMBLE}\nconst shouldInstallWorkerHandler = (): boolean => {`,
+      `import { installWorkerBenchProbe } from ${JSON.stringify(workerTurnProbePath)}\nconst __benchWrapWorkerMessageHandler = installWorkerBenchProbe()\nconst shouldInstallWorkerHandler = (): boolean => {`,
       'treeSitter.worker.ts preamble',
     )
     next = replaceRequired(
@@ -356,6 +280,8 @@ function installWorkerProbeScript(): void {
   type PendingRequest = {
     readonly type: string
     readonly sentAt: number
+    readonly resetGeneration: number
+    readonly snapshotVersion?: number
     readonly rangeStart?: number
     readonly rangeEnd?: number
   }
@@ -367,7 +293,6 @@ function installWorkerProbeScript(): void {
     readonly worker: Worker
     readonly pending: Map<number, PendingRequest>
     readonly controlWaiters: Map<number, ControlWaiter>
-    terminated: boolean
   }
 
   const NativeWorker = globalThis.Worker
@@ -380,11 +305,12 @@ function installWorkerProbeScript(): void {
     'highlightEdit',
   ])
   let nextProbeId = -100_000
+  let resetGeneration = 0
   let sentUnits = 0
   let parseOrEditRpcs = 0
   let maxRpcMs = 0
   let maxRpcType: string | null = null
-  let lastQueryRangeErrorCount: number | null = null
+  const queryRangeReplies: QueryRangeReplyEvidence[] = []
   const samples: WorkerTimingSample[] = []
 
   const countTextUnitsInValue = (value: unknown): number => {
@@ -423,6 +349,18 @@ function installWorkerProbeScript(): void {
     return { phaseMs, phaseName }
   }
 
+  const requireFiniteNonNegativeInt = (
+    record: Record<string, unknown>,
+    field: string,
+    label: string,
+  ): number => {
+    const value = record[field]
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+      throw new Error(`Worker ${label} missing valid integer "${field}": ${String(value)}`)
+    }
+    return value
+  }
+
   const handleWorkerMessage = (entry: LiveWorkerEntry, event: MessageEvent): void => {
     const data = event.data as {
       readonly id?: number
@@ -450,9 +388,22 @@ function installWorkerProbeScript(): void {
     const inflight = entry.pending.get(data.id)
     if (!inflight) return
     entry.pending.delete(data.id)
+    if (inflight.resetGeneration !== resetGeneration) return
     const rpcDurationMs = performance.now() - inflight.sentAt
-    if (inflight.type === 'queryRange' && data.ok && Array.isArray(data.result?.errors)) {
-      lastQueryRangeErrorCount = data.result.errors.length
+    if (
+      inflight.type === 'queryRange' &&
+      data.ok &&
+      Array.isArray(data.result?.errors) &&
+      inflight.snapshotVersion !== undefined &&
+      inflight.rangeStart !== undefined &&
+      inflight.rangeEnd !== undefined
+    ) {
+      queryRangeReplies.push({
+        snapshotVersion: inflight.snapshotVersion,
+        rangeStart: inflight.rangeStart,
+        rangeEnd: inflight.rangeEnd,
+        errorCount: data.result.errors.length,
+      })
     }
     const { phaseMs, phaseName } = extractMaxPhase(inflight.type, data.result?.timings)
     if (rpcDurationMs > maxRpcMs) {
@@ -464,6 +415,9 @@ function installWorkerProbeScript(): void {
       rpcDurationMs,
       maxPhaseMs: phaseMs,
       maxPhaseName: phaseName,
+      ...(inflight.snapshotVersion !== undefined
+        ? { snapshotVersion: inflight.snapshotVersion }
+        : {}),
       ...(inflight.rangeStart !== undefined ? { rangeStart: inflight.rangeStart } : {}),
       ...(inflight.rangeEnd !== undefined ? { rangeEnd: inflight.rangeEnd } : {}),
     })
@@ -511,7 +465,6 @@ function installWorkerProbeScript(): void {
         worker: this,
         pending: new Map<number, PendingRequest>(),
         controlWaiters: new Map<number, ControlWaiter>(),
-        terminated: false,
       }
       this.#entry = entry
       liveWorkers.add(entry)
@@ -527,6 +480,7 @@ function installWorkerProbeScript(): void {
           readonly id?: number
           readonly payload?: {
             readonly type?: string
+            readonly snapshotVersion?: number
             readonly range?: { readonly startIndex?: number; readonly endIndex?: number }
           }
         }
@@ -538,6 +492,10 @@ function installWorkerProbeScript(): void {
           this.#entry.pending.set(record.id, {
             type,
             sentAt: performance.now(),
+            resetGeneration,
+            ...(typeof record.payload.snapshotVersion === 'number'
+              ? { snapshotVersion: record.payload.snapshotVersion }
+              : {}),
             ...(typeof range?.startIndex === 'number' ? { rangeStart: range.startIndex } : {}),
             ...(typeof range?.endIndex === 'number' ? { rangeEnd: range.endIndex } : {}),
           })
@@ -551,7 +509,6 @@ function installWorkerProbeScript(): void {
     }
 
     override terminate(): void {
-      this.#entry.terminated = true
       liveWorkers.delete(this.#entry)
       for (const waiter of this.#entry.controlWaiters.values()) {
         waiter.reject(new Error('Worker terminated while control request was pending'))
@@ -561,34 +518,33 @@ function installWorkerProbeScript(): void {
     }
   }
 
-  const activeWorkers = (): LiveWorkerEntry[] =>
-    Array.from(liveWorkers).filter((entry) => !entry.terminated)
-
   globalThis.Worker = ProbedWorker as typeof Worker
   ;(globalThis as unknown as { __workerProbe: unknown }).__workerProbe = {
     async resetMetrics() {
+      resetGeneration += 1
       sentUnits = 0
       parseOrEditRpcs = 0
       maxRpcMs = 0
       maxRpcType = null
-      lastQueryRangeErrorCount = null
+      queryRangeReplies.length = 0
       samples.length = 0
-      for (const entry of activeWorkers()) {
+      for (const entry of Array.from(liveWorkers)) {
         await sendWorkerControl<unknown>(entry, { __benchProbe: 'reset' }, 'probe reset')
       }
     },
-    async snapshotMetrics() {
+    async snapshotMetrics(options?: { readonly cutoffEpochMs?: number }) {
       let maxUninterruptedWorkerMs = 0
       let maxUninterruptedWorkerTrigger: string | null = null
-      const workerSourceReads: {
-        materializedUnits: number
-        streamedUnits: number
-        retainedUnits: number
-      } = { materializedUnits: 0, streamedUnits: 0, retainedUnits: 0 }
-      for (const entry of activeWorkers()) {
+      const workerSourceReads = { materializedUnits: 0, streamedUnits: 0, retainedUnits: 0 }
+      for (const entry of Array.from(liveWorkers)) {
         const stats = await sendWorkerControl<WorkerProbeStats | null>(
           entry,
-          { __benchProbe: 'snapshot' },
+          {
+            __benchProbe: 'snapshot',
+            ...(options?.cutoffEpochMs !== undefined
+              ? { cutoffEpochMs: options.cutoffEpochMs }
+              : {}),
+          },
           'probe snapshot',
         )
         if (!stats) throw new Error('Worker returned empty probe stats')
@@ -608,12 +564,12 @@ function installWorkerProbeScript(): void {
         maxUninterruptedWorkerMs,
         maxUninterruptedWorkerTrigger,
         workerSourceReads: workerSourceReads as SourceCopyCounts,
-        lastQueryRangeErrorCount,
+        queryRangeReplies: queryRangeReplies.slice(),
         samples: samples.slice(),
       }
     },
     async inspectRetention(options?: { readonly requireLiveWorker?: boolean }) {
-      const active = activeWorkers()
+      const active = Array.from(liveWorkers)
       if (options?.requireLiveWorker && active.length === 0) {
         throw new Error('Expected at least one live Tree-sitter worker for retention check')
       }
@@ -629,18 +585,26 @@ function installWorkerProbeScript(): void {
           { payload: { type: 'idleFence', includeRetention: true } },
           'retention inspection',
         )
-        if (!retention) {
+        if (!retention || typeof retention !== 'object') {
           throw new Error('Live Tree-sitter worker replied without retention payload')
         }
         workerCount += 1
-        structuralTrees += Number(retention.treeCount ?? 0)
-        documentCount += Number(retention.documentCount ?? 0)
-        snapshotCount += Number(retention.snapshotCount ?? 0)
+        structuralTrees += requireFiniteNonNegativeInt(retention, 'treeCount', 'retention')
+        documentCount += requireFiniteNonNegativeInt(retention, 'documentCount', 'retention')
+        snapshotCount += requireFiniteNonNegativeInt(retention, 'snapshotCount', 'retention')
         const highlight = retention.highlight as Record<string, unknown> | undefined
         if (highlight) {
-          const highlightDocs = Number(highlight.documentCount ?? 0)
+          requireFiniteNonNegativeInt(highlight, 'packCount', 'highlight retention')
+          requireFiniteNonNegativeInt(highlight, 'themeCount', 'highlight retention')
+          const highlightDocs =
+            highlight.documentCount !== undefined
+              ? requireFiniteNonNegativeInt(highlight, 'documentCount', 'highlight retention')
+              : 0
           // Pre-cutover ScopeHighlightSession holds one full-document tree per highlight document.
-          highlightTrees += Number(highlight.treeCount ?? highlightDocs)
+          highlightTrees +=
+            highlight.treeCount !== undefined
+              ? requireFiniteNonNegativeInt(highlight, 'treeCount', 'highlight retention')
+              : highlightDocs
           highlightDocumentCount += highlightDocs
         }
       }
@@ -771,34 +735,47 @@ function summarizeRuns(runs: readonly Bench100kRunResult[]) {
   }
 }
 
-type PlaywrightBrowserHandle = {
-  version: () => string
-  newContext: (options: Record<string, unknown>) => Promise<{
-    newPage: () => Promise<{
-      setDefaultTimeout: (ms: number) => void
-      addInitScript: (fn: () => void) => Promise<void>
-      on: (event: string, listener: (arg: unknown) => void) => void
-      goto: (url: string) => Promise<void>
-      waitForFunction: (fn: () => unknown) => Promise<void>
-      evaluate: <T, Arg>(fn: (arg: Arg) => Promise<T>, arg: Arg) => Promise<T>
-    }>
-    close: () => Promise<void>
+type PlaywrightContextHandle = {
+  newPage: () => Promise<{
+    setDefaultTimeout: (ms: number) => void
+    addInitScript: (fn: () => void) => Promise<void>
+    on: (event: string, listener: (arg: unknown) => void) => void
+    goto: (url: string) => Promise<void>
+    waitForFunction: (fn: () => unknown) => Promise<void>
+    evaluate: <T, Arg>(fn: (arg: Arg) => Promise<T>, arg: Arg) => Promise<T>
   }>
   close: () => Promise<void>
+}
+
+type PlaywrightBrowserHandle = {
+  version: () => string
+  newContext: (options: Record<string, unknown>) => Promise<PlaywrightContextHandle>
+  close: () => Promise<void>
+}
+
+async function closeWithCap(close: () => Promise<void>, capMs = 5_000): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const cap = new Promise<void>((resolvePromise) => {
+    timer = setTimeout(resolvePromise, capMs)
+  })
+  try {
+    await Promise.race([close().catch(() => undefined), cap])
+  } finally {
+    if (timer !== null) clearTimeout(timer)
+  }
 }
 
 async function runWithRepetitionDeadline<T>(
   work: Promise<T>,
   timeoutMs: number,
   label: string,
-  onTimeout: () => Promise<void>,
+  onTimeout: () => void,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      void onTimeout().finally(() =>
-        reject(new Error(`Repetition "${label}" exceeded ${timeoutMs}ms deadline`)),
-      )
+      onTimeout()
+      reject(new Error(`Repetition "${label}" exceeded ${timeoutMs}ms deadline`))
     }, timeoutMs)
   })
   try {
@@ -818,37 +795,45 @@ async function runSingleRepetition(
     readonly rep: number
   },
 ): Promise<Bench100kRunResult> {
-  const context = await browser.newContext({
-    viewport: { width: 1280, height: 720 },
-    deviceScaleFactor: 1,
-  })
-  let contextClosed = false
-  const closeContext = async () => {
-    if (contextClosed) return
-    contextClosed = true
-    await context.close().catch(() => undefined)
+  const label = `${input.browserName} rep ${input.rep}`
+  let activeContext: PlaywrightContextHandle | null = null
+  let timedOut = false
+  const closeContext = () => {
+    const target = activeContext
+    activeContext = null
+    return target ? closeWithCap(() => target.close()) : Promise.resolve()
   }
-  const page = await context.newPage()
-  page.setDefaultTimeout(input.timeoutMs)
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(String(error)))
-  try {
-    const label = `${input.browserName} rep ${input.rep}`
-    const result = await runWithRepetitionDeadline(
-      (async () => {
-        await page.addInitScript(installWorkerProbeScript)
-        await page.goto(`http://127.0.0.1:${input.port}/`)
-        await page.waitForFunction(() => Boolean(window.__bench100k))
-        return page.evaluate((args) => window.__bench100k!.run(args), { lines: input.lines })
-      })(),
-      input.timeoutMs,
-      label,
-      closeContext,
-    )
+  const work = (async () => {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 720 },
+      deviceScaleFactor: 1,
+    })
+    if (timedOut) {
+      await closeWithCap(() => context.close())
+      throw new Error(`Repetition "${label}" timed out before context ready`)
+    }
+    activeContext = context
+    const page = await context.newPage()
+    page.setDefaultTimeout(input.timeoutMs)
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(String(error)))
+    await page.addInitScript(installWorkerProbeScript)
+    await page.goto(`http://127.0.0.1:${input.port}/`)
+    await page.waitForFunction(() => Boolean(window.__bench100k))
+    const result = await page.evaluate((args) => window.__bench100k!.run(args), {
+      lines: input.lines,
+    })
     if (errors.length > 0) {
       throw new Error(`Page errors in ${label}: ${errors.join('; ')}`)
     }
     return result
+  })()
+  work.catch(() => undefined)
+  try {
+    return await runWithRepetitionDeadline(work, input.timeoutMs, label, () => {
+      timedOut = true
+      void closeContext()
+    })
   } finally {
     await closeContext()
   }
@@ -881,7 +866,7 @@ async function runBrowserSuite(input: {
       runs.push(await runSingleRepetition(browser, { ...input, rep }))
     }
   } finally {
-    await browser.close()
+    await closeWithCap(() => browser.close())
   }
   return { browser: input.browserName, version, runs, median: summarizeRuns(runs) }
 }
@@ -918,10 +903,11 @@ async function main(): Promise<void> {
     !Number.isSafeInteger(repetitions) ||
     repetitions < 1 ||
     !Number.isSafeInteger(timeoutMs) ||
-    timeoutMs < 5_000
+    timeoutMs < 5_000 ||
+    timeoutMs > MAX_TIMEOUT_MS
   ) {
     throw new RangeError(
-      'Invalid arguments: use --browsers chromium,webkit --lines >=100000 --repetitions >=1 --timeout >=5000',
+      `Invalid arguments: use --browsers chromium,webkit --lines >=100000 --repetitions >=1 --timeout 5000..${MAX_TIMEOUT_MS}`,
     )
   }
 

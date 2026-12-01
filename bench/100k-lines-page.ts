@@ -8,6 +8,7 @@ import {
 import type {
   Bench100kRunResult,
   CheckpointMetrics,
+  QueryRangeReplyEvidence,
   SourceCopyCounts,
   WorkerProbeApi,
 } from './100k-lines-types'
@@ -68,7 +69,22 @@ async function paintedFrames(count = 2): Promise<void> {
   for (let i = 0; i < count; i += 1) await frame()
 }
 
-function isThemePainted(host: HTMLElement, mode: 'dark' | 'light'): boolean {
+function findVisibleTargetRow(host: HTMLElement, expectedRowText: string): HTMLElement | null {
+  const hostRect = host.getBoundingClientRect()
+  const rows = host.querySelectorAll<HTMLElement>('.editor-virtualized-row:not([hidden])')
+  for (const row of rows) {
+    if (!row.textContent?.includes(expectedRowText)) continue
+    const rect = row.getBoundingClientRect()
+    if (rect.bottom > hostRect.top && rect.top < hostRect.bottom) return row
+  }
+  return null
+}
+
+function isTargetRowThemePainted(
+  host: HTMLElement,
+  mode: 'dark' | 'light',
+  expectedRowText: string,
+): boolean {
   const expectedBg = mode === 'dark' ? '#0d1117' : '#ffffff'
   const expectedHexes = mode === 'dark' ? DARK_IMPORTED_TOKEN_HEXES : LIGHT_IMPORTED_TOKEN_HEXES
   const themed = host.querySelector<HTMLElement>(`[data-editor-theme-type="${mode}"]`)
@@ -76,7 +92,9 @@ function isThemePainted(host: HTMLElement, mode: 'dark' | 'light'): boolean {
   if (themed.style.getPropertyValue('--editor-background').trim().toLowerCase() !== expectedBg) {
     return false
   }
-  return hasVisibleHighlightColor(host, expectedHexes)
+  const targetRow = findVisibleTargetRow(host, expectedRowText)
+  if (!targetRow) return false
+  return hasVisibleHighlightColor(targetRow, expectedHexes)
 }
 
 async function waitForCondition(
@@ -125,7 +143,6 @@ function installMainPieceTableReadCounter(): MainCopyCounter {
 type ViewObserver = {
   readonly plugin: EditorPlugin
   readonly inspectTokens: () => { readonly tokenCount: number; readonly tokenBackingBytes: number }
-  readonly hasVisibleRowText: (needle: string) => boolean
   readonly textVersion: () => number
 }
 
@@ -154,10 +171,6 @@ function createViewObserverPlugin(): ViewObserver {
       if (!store) return { tokenCount: 0, tokenBackingBytes: 0 }
       const retention = EditorTokenStore.inspectRetention([store])
       return { tokenCount: retention.tokenCount, tokenBackingBytes: retention.backingBytes }
-    },
-    hasVisibleRowText: (needle: string) => {
-      const rows = readSnapshot?.().visibleRows ?? []
-      return rows.some((row) => row.text.includes(needle))
     },
     textVersion: () => readSnapshot?.().textVersion ?? -1,
   }
@@ -211,6 +224,29 @@ function updatePeaks(
   }
 }
 
+function matchRangeReply(
+  replies: readonly QueryRangeReplyEvidence[],
+  targetOffset: number | undefined,
+  minSnapshotVersion: number | undefined,
+): QueryRangeReplyEvidence | null {
+  let matched: QueryRangeReplyEvidence | null = null
+  for (const reply of replies) {
+    if (
+      targetOffset !== undefined &&
+      (reply.rangeStart > targetOffset || reply.rangeEnd <= targetOffset)
+    ) {
+      continue
+    }
+    if (minSnapshotVersion !== undefined && reply.snapshotVersion < minSnapshotVersion) {
+      continue
+    }
+    if (!matched || reply.snapshotVersion >= matched.snapshotVersion) {
+      matched = reply
+    }
+  }
+  return matched
+}
+
 async function settleAndCaptureCheckpoint(input: {
   readonly editor: Editor
   readonly host: HTMLElement
@@ -218,7 +254,9 @@ async function settleAndCaptureCheckpoint(input: {
   readonly label: string
   readonly themeMode: 'dark' | 'light'
   readonly expectedRowText: string
+  readonly targetOffset?: number
   readonly minTextVersion?: number
+  readonly minSnapshotVersion?: number
   readonly expectedSyntaxError?: 'none' | 'error'
   readonly probe: WorkerProbeApi
   readonly copyCounter: MainCopyCounter
@@ -231,7 +269,9 @@ async function settleAndCaptureCheckpoint(input: {
     label,
     themeMode,
     expectedRowText,
+    targetOffset,
     minTextVersion,
+    minSnapshotVersion,
     expectedSyntaxError,
     probe,
     copyCounter,
@@ -242,25 +282,27 @@ async function settleAndCaptureCheckpoint(input: {
   await waitForCondition(
     () =>
       editor.getState().syntaxStatus === 'ready' &&
-      isThemePainted(host, themeMode) &&
-      observer.hasVisibleRowText(expectedRowText) &&
+      isTargetRowThemePainted(host, themeMode, expectedRowText) &&
       (minTextVersion === undefined || observer.textVersion() >= minTextVersion),
     label,
   )
   const retention = await probe.inspectRetention({ requireLiveWorker: true })
   const workerMetrics = await probe.snapshotMetrics()
   updatePeaks(peaks, workerMetrics)
-  if (expectedSyntaxError === 'none' && workerMetrics.lastQueryRangeErrorCount !== 0) {
+  const matched = matchRangeReply(workerMetrics.queryRangeReplies, targetOffset, minSnapshotVersion)
+  if (expectedSyntaxError !== undefined && !matched) {
     throw new Error(
-      `Checkpoint "${label}" expected 0 syntax errors, got ${String(workerMetrics.lastQueryRangeErrorCount)}`,
+      `Checkpoint "${label}" found no matching queryRange reply for offset=${String(targetOffset)} minSnapshotVersion=${String(minSnapshotVersion)}`,
     )
   }
-  if (
-    expectedSyntaxError === 'error' &&
-    (workerMetrics.lastQueryRangeErrorCount === null || workerMetrics.lastQueryRangeErrorCount <= 0)
-  ) {
+  if (expectedSyntaxError === 'none' && matched!.errorCount !== 0) {
     throw new Error(
-      `Checkpoint "${label}" expected >0 syntax errors, got ${String(workerMetrics.lastQueryRangeErrorCount)}`,
+      `Checkpoint "${label}" expected 0 syntax errors on snapshot ${matched!.snapshotVersion}, got ${matched!.errorCount}`,
+    )
+  }
+  if (expectedSyntaxError === 'error' && matched!.errorCount <= 0) {
+    throw new Error(
+      `Checkpoint "${label}" expected >0 syntax errors on snapshot ${matched!.snapshotVersion}, got ${matched!.errorCount}`,
     )
   }
   const tokens = observer.inspectTokens()
@@ -277,7 +319,9 @@ async function settleAndCaptureCheckpoint(input: {
     maxWorkerRpcMs: workerMetrics.maxRpcMs,
     maxUninterruptedWorkerMs: workerMetrics.maxUninterruptedWorkerMs,
     maxUninterruptedWorkerTrigger: workerMetrics.maxUninterruptedWorkerTrigger,
-    syntaxErrorCount: workerMetrics.lastQueryRangeErrorCount,
+    matchedSnapshotVersion: matched?.snapshotVersion ?? null,
+    matchedRange: matched ? [matched.rangeStart, matched.rangeEnd] : null,
+    syntaxErrorCount: matched?.errorCount ?? null,
     workerRpcs: workerMetrics.samples,
   }
 }
@@ -314,14 +358,14 @@ async function openAndWaitFirstThemedPaint(input: {
   await waitForCondition(
     () =>
       editor.getState().initialHighlightStatus === 'painted' &&
-      isThemePainted(host, 'dark') &&
-      observer.hasVisibleRowText('Compute metric bucket 0'),
+      isTargetRowThemePainted(host, 'dark', 'export interface MetricRecord1'),
     'initial themed paint',
   )
   await frame()
   const firstPaintMs = performance.now() - started
+  const cutoffEpochMs = performance.timeOrigin + performance.now()
   const mainReads = copyCounter.read()
-  const workerMetrics = await probe.snapshotMetrics()
+  const workerMetrics = await probe.snapshotMetrics({ cutoffEpochMs })
   updatePeaks(peaks, workerMetrics)
   return {
     editor,
@@ -350,7 +394,8 @@ async function runSteadyStateScroll(input: {
     observer,
     label: 'scroll start highlights',
     themeMode: 'dark',
-    expectedRowText: 'Compute metric bucket 9992',
+    expectedRowText: 'export function computeMetric9994',
+    targetOffset: startOffset,
     probe,
     copyCounter,
     peaks,
@@ -380,7 +425,7 @@ async function runSteadyStateScroll(input: {
     observer,
     label: 'steady-state scroll highlights',
     themeMode: 'dark',
-    expectedRowText: 'Compute metric bucket',
+    expectedRowText: 'export function computeMetric',
     probe,
     copyCounter,
     peaks,
@@ -445,7 +490,9 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
       expectedRowText: string,
       extra?: {
         readonly themeMode?: 'dark' | 'light'
+        readonly targetOffset?: number
         readonly minTextVersion?: number
+        readonly minSnapshotVersion?: number
         readonly expectedSyntaxError?: 'none' | 'error'
       },
     ) =>
@@ -456,56 +503,73 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
         label,
         themeMode: extra?.themeMode ?? 'dark',
         expectedRowText,
+        targetOffset: extra?.targetOffset,
         minTextVersion: extra?.minTextVersion,
+        minSnapshotVersion: extra?.minSnapshotVersion,
         expectedSyntaxError: extra?.expectedSyntaxError,
         probe,
         copyCounter,
         peaks,
       })
-    const openCheckpoint = await capture('warm settled syntax', 'Compute metric bucket 0')
+    const openCheckpoint = await capture('warm settled syntax', 'export interface MetricRecord1', {
+      targetOffset: 0,
+    })
 
-    // 3. Jump to line 50,000 (0-based line 49,999; nearest block header is line 49,992)
-    const offset50k = fixture.lineStarts[49_999]!
+    // 3. Jump to line ~50,000 (0-based line 49,994: export function computeMetric49994)
+    const offset50k = fixture.lineStarts[49_994]!
     copyCounter.reset()
     await probe.resetMetrics()
     warm.editor.setSelection(offset50k, offset50k, { reveal: true })
-    const jump50k = await capture('jump 50k highlights', 'Compute metric bucket 49992')
+    const jump50k = await capture('jump 50k highlights', 'export function computeMetric49994', {
+      targetOffset: offset50k,
+    })
 
-    // 4. Jump to last line (line 100,000; nearest block header is lineCount - 8)
-    const offsetEnd = fixture.lineStarts[fixture.lineStarts.length - 1]!
+    // 4. Jump to last block (~line 100,000: export function computeMetric{lastBlockLine + 2})
     const lastBlockLine = Math.floor((options.lines - 1) / 8) * 8
+    const offsetEnd = fixture.lineStarts[lastBlockLine + 2]!
     copyCounter.reset()
     await probe.resetMetrics()
     warm.editor.setSelection(offsetEnd, offsetEnd, { reveal: true })
-    const jump100k = await capture('jump 100k highlights', `Compute metric bucket ${lastBlockLine}`)
+    const jump100k = await capture(
+      'jump 100k highlights',
+      `export function computeMetric${lastBlockLine + 2}`,
+      { targetOffset: offsetEnd },
+    )
 
-    // 5. Steady-state scrolling (30 steps of +3,000px starting from line 10,000)
+    // 5. Steady-state scrolling (30 steps of +3,000px starting from line ~10,000)
     const scrollCheckpoint = await runSteadyStateScroll({
       editor: warm.editor,
       host,
       observer: warm.observer,
-      startOffset: fixture.lineStarts[9_999]!,
+      startOffset: fixture.lineStarts[9_994]!,
       probe,
       copyCounter,
       peaks,
     })
 
     // 6. Edit at line 50,000: clean -> unfinished statement (hasError) -> closing tokens (clean)
+    copyCounter.reset()
+    await probe.resetMetrics()
     warm.editor.setSelection(offset50k, offset50k, { reveal: true })
-    await capture('pre-edit 50k clean', 'Compute metric bucket 49992', {
+    const preEdit = await capture('pre-edit 50k clean', 'export function computeMetric49994', {
+      targetOffset: offset50k,
       expectedSyntaxError: 'none',
     })
     const versionBeforeError = warm.observer.textVersion()
+    const preEditSnapshot = preEdit.matchedSnapshotVersion!
     copyCounter.reset()
     await probe.resetMetrics()
     const unfinished = 'const unfinished = '
     warm.editor.edit({ from: offset50k, to: offset50k, text: unfinished })
     const editError = await capture('post-error-edit highlights', 'const unfinished =', {
+      targetOffset: offset50k,
       minTextVersion: versionBeforeError + 1,
+      minSnapshotVersion: preEditSnapshot + 1,
       expectedSyntaxError: 'error',
     })
 
     const versionBeforeClose = warm.observer.textVersion()
+    const errorSnapshot = editError.matchedSnapshotVersion!
     copyCounter.reset()
     await probe.resetMetrics()
     const closing = '42;\n'
@@ -515,32 +579,47 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
       text: closing,
     })
     const editClosed = await capture('post-close-edit highlights', 'const unfinished = 42;', {
+      targetOffset: offset50k,
       minTextVersion: versionBeforeClose + 1,
+      minSnapshotVersion: errorSnapshot + 1,
       expectedSyntaxError: 'none',
     })
 
-    // 7. Theme switch (github-style-dark -> github-style-light; verify light token colors + 0 parse/edit RPCs)
+    // 7. Theme switch (github-style-dark -> github-style-light; enforce light token colors + 0 parse/edit RPCs)
     copyCounter.reset()
     await probe.resetMetrics()
     const switchStarted = performance.now()
     themeController.set({ format: 'vscode', id: 'github-style-light' })
     await waitForCondition(
-      () => isThemePainted(host, 'light'),
+      () => isTargetRowThemePainted(host, 'light', 'const unfinished = 42;'),
       'github-style-light token and chrome paint',
     )
     await frame()
     const themeSwitchMs = performance.now() - switchStarted
     const themeSwitch = await capture('theme-switch settled highlights', 'const unfinished = 42;', {
       themeMode: 'light',
+      targetOffset: offset50k,
     })
     const settledSwitchMetrics = await probe.snapshotMetrics()
+    if (settledSwitchMetrics.parseOrEditRpcs !== 0) {
+      throw new Error(
+        `Theme switch triggered ${settledSwitchMetrics.parseOrEditRpcs} parse/edit RPCs; expected 0`,
+      )
+    }
 
-    // 8. Disposal retention check (service worker is still alive, document trees must drop to 0)
+    // 8. Disposal retention check (service worker stays alive, document trees/snapshots must drop to 0)
     warm.editor.dispose()
     activeEditor = null
     host.replaceChildren()
     await paintedFrames(2)
     const afterDispose = await probe.inspectRetention({ requireLiveWorker: true })
+    if (
+      afterDispose.totalTrees !== 0 ||
+      afterDispose.documentCount !== 0 ||
+      afterDispose.snapshotCount !== 0
+    ) {
+      throw new Error(`Leaked worker retention after dispose: ${JSON.stringify(afterDispose)}`)
+    }
 
     return {
       lines: options.lines,
