@@ -94,21 +94,25 @@ test('imported highlight color verification distinguishes dark, light, and fallb
   assert.notEqual(GITHUB_STYLE_DARK_THEME.name, GITHUB_STYLE_LIGHT_THEME.name)
 })
 
-test('worker turn tracker splits yielded turns, excludes scheduling delay, and tracks triggers', () => {
+test('worker turn tracker splits yielded turns, excludes idle waits/timers, and keeps lifetime peaks', async () => {
   let clock = 0
   const tracker = createWorkerTurnTracker(() => clock)
+  const flushMicrotasks = () => Promise.resolve().then(() => Promise.resolve())
 
   // Control 1: one uninterrupted 48 ms turn -> 48 ms
   tracker.onRequestStart('parse')
   clock += 48
-  tracker.onRequestEnd()
+  tracker.scheduleTurnEnd()
+  await flushMicrotasks()
   assert.deepEqual(tracker.snapshot(), {
     maxUninterruptedMs: 48,
     maxUninterruptedTrigger: 'parse',
+    runMaxUninterruptedMs: 48,
+    runMaxUninterruptedTrigger: 'parse',
   })
 
   // Control 2: two 24 ms turns separated by yield + 3 ms gap -> 24 ms (not 51 ms)
-  tracker.reset()
+  tracker.reset(true)
   tracker.onRequestStart('queryRange')
   clock += 24
   let resumed = false
@@ -119,42 +123,65 @@ test('worker turn tracker splits yielded turns, excludes scheduling delay, and t
   resumeYield()
   assert.equal(resumed, true)
   clock += 24
-  tracker.onRequestEnd()
-  assert.deepEqual(tracker.snapshot(), {
-    maxUninterruptedMs: 24,
-    maxUninterruptedTrigger: 'queryRange',
-  })
+  tracker.scheduleTurnEnd()
+  await flushMicrotasks()
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 24)
 
   // Control 3: 100 ms scheduling delay before a 48 ms turn -> 48 ms (not 148 ms)
-  tracker.reset()
+  tracker.reset(true)
   tracker.onRequestStart('queryRange')
   clock += 10
   const resumeDelayed = tracker.onYield(() => undefined)
   clock += 100
   resumeDelayed()
   clock += 48
-  tracker.onRequestEnd()
-  assert.deepEqual(tracker.snapshot(), {
-    maxUninterruptedMs: 48,
-    maxUninterruptedTrigger: 'queryRange',
-  })
+  tracker.scheduleTurnEnd()
+  await flushMicrotasks()
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 48)
 
-  // Control 4: interleaved parse and queryRange preserve each turn's own trigger
-  tracker.reset()
+  // Control 4: idleFence waiting 100 ms on a yielded parse with a 24 ms continuation -> 24 ms (not 100 ms)
+  tracker.reset(true)
   tracker.onRequestStart('parse')
-  clock += 12
+  clock += 8
   const resumeParse = tracker.onYield(() => undefined)
-  tracker.onRequestStart('queryRange')
-  clock += 20
-  tracker.onRequestEnd()
-  clock += 5
+  clock += 2
+  tracker.onRequestStart('idleFence')
+  let resolveWait
+  const pendingWait = tracker.wrapPendingWait(
+    () =>
+      new Promise((resolve) => {
+        resolveWait = resolve
+      }),
+  )
+  tracker.onRequestSyncReturn()
+  clock += 100
   resumeParse()
-  clock += 35
-  tracker.onRequestEnd()
-  assert.deepEqual(tracker.snapshot(), {
-    maxUninterruptedMs: 35,
-    maxUninterruptedTrigger: 'parse',
+  clock += 24
+  resolveWait()
+  tracker.scheduleTurnEnd()
+  await pendingWait
+  tracker.scheduleTurnEnd()
+  await flushMicrotasks()
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 24)
+  assert.equal(tracker.snapshot().maxUninterruptedTrigger, 'parse')
+
+  // Control 5: disposal with 3 ms before a 100 ms timer and 48 ms after -> 48 ms (not 151 ms)
+  tracker.reset(true)
+  tracker.onRequestStart('disposeDocument')
+  clock += 3
+  const timerCallback = tracker.wrapTimerCallback(() => {
+    clock += 48
   })
+  clock += 100
+  timerCallback()
+  await flushMicrotasks()
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 48)
+  assert.equal(tracker.snapshot().maxUninterruptedTrigger, 'disposeDocument')
+
+  // Control 6: checkpoint reset clears checkpoint peak while preserving runMaxUninterruptedMs
+  tracker.reset(false)
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 0)
+  assert.equal(tracker.snapshot().runMaxUninterruptedMs, 48)
 })
 
 test('timestamped read log applies first-paint cutoff accurately', () => {

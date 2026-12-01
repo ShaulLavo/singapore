@@ -7,6 +7,8 @@ export type SourceCopyCounts = {
 export type WorkerProbeStats = {
   readonly maxUninterruptedMs: number
   readonly maxUninterruptedTrigger: string | null
+  readonly runMaxUninterruptedMs: number
+  readonly runMaxUninterruptedTrigger: string | null
   readonly sourceReads: SourceCopyCounts
 }
 
@@ -38,14 +40,18 @@ export type QueryRangeReplyEvidence = {
 }
 
 export type WorkerProbeApi = {
-  readonly resetMetrics: () => Promise<void>
+  readonly resetMetrics: (options?: { readonly includeRunPeaks?: boolean }) => Promise<void>
   readonly snapshotMetrics: (options?: { readonly cutoffEpochMs?: number }) => Promise<{
     readonly sentUnits: number
     readonly parseOrEditRpcs: number
     readonly maxRpcMs: number
     readonly maxRpcType: string | null
+    readonly runMaxRpcMs: number
+    readonly runMaxRpcType: string | null
     readonly maxUninterruptedWorkerMs: number
     readonly maxUninterruptedWorkerTrigger: string | null
+    readonly runMaxUninterruptedWorkerMs: number
+    readonly runMaxUninterruptedWorkerTrigger: string | null
     readonly workerSourceReads: SourceCopyCounts
     readonly queryRangeReplies: readonly QueryRangeReplyEvidence[]
     readonly samples: readonly WorkerTimingSample[]
@@ -98,6 +104,7 @@ export type Bench100kRunResult = {
     readonly jump50k: CheckpointMetrics
     readonly jump100k: CheckpointMetrics
     readonly scroll: CheckpointMetrics
+    readonly preEdit: CheckpointMetrics
     readonly editError: CheckpointMetrics
     readonly editClosed: CheckpointMetrics
     readonly themeSwitch: CheckpointMetrics

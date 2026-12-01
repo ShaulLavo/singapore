@@ -1,7 +1,7 @@
 // Exact synchronous worker turn and piece-table read tracker for bench/100k-lines.
-// Measures uninterrupted worker execution between cooperative yieldWorker() and
-// async I/O boundaries without counting macrotask scheduling delay or combining
-// separate turns.
+// Measures uninterrupted worker execution between cooperative yieldWorker(),
+// task-wait barriers (awaitAllWorkerTasks/awaitRuntimeTasks), timers, and async I/O
+// without counting idle wait or macrotask scheduling delay.
 
 const READ_KIND_MATERIALIZED = 0
 const READ_KIND_STREAMED = 1
@@ -10,9 +10,12 @@ const READ_KIND_RETAINED = 2
 export function createWorkerTurnTracker(now = () => performance.now()) {
   let activeStart = null
   let activeTrigger = null
-  let pendingAsyncIo = 0
+  let pendingWaits = 0
+  let turnEndToken = 0
   let maxTurnMs = 0
   let maxTurnTrigger = null
+  let runMaxTurnMs = 0
+  let runMaxTurnTrigger = null
 
   const pause = () => {
     if (activeStart === null) return
@@ -21,13 +24,53 @@ export function createWorkerTurnTracker(now = () => performance.now()) {
       maxTurnMs = elapsed
       maxTurnTrigger = activeTrigger
     }
+    if (elapsed > runMaxTurnMs) {
+      runMaxTurnMs = elapsed
+      runMaxTurnTrigger = activeTrigger
+    }
     activeStart = null
   }
 
   const start = (trigger) => {
+    turnEndToken += 1
     if (activeStart !== null) pause()
     activeStart = now()
     activeTrigger = trigger
+  }
+
+  const scheduleTurnEnd = () => {
+    const token = ++turnEndToken
+    queueMicrotask(() => {
+      if (token === turnEndToken) pause()
+    })
+  }
+
+  const wrapAsyncWait = (run) => {
+    const savedTrigger = activeTrigger
+    pendingWaits += 1
+    pause()
+    let promise
+    try {
+      promise = Promise.resolve(run())
+    } catch (error) {
+      pendingWaits = Math.max(0, pendingWaits - 1)
+      start(savedTrigger)
+      throw error
+    }
+    const resume = () => {
+      pendingWaits = Math.max(0, pendingWaits - 1)
+      if (activeStart === null) start(savedTrigger)
+    }
+    return promise.then(
+      (value) => {
+        resume()
+        return value
+      },
+      (error) => {
+        resume()
+        throw error
+      },
+    )
   }
 
   return {
@@ -35,11 +78,9 @@ export function createWorkerTurnTracker(now = () => performance.now()) {
       start(trigger)
     },
     onRequestSyncReturn() {
-      if (pendingAsyncIo > 0) pause()
+      if (pendingWaits > 0) pause()
     },
-    onRequestEnd() {
-      pause()
-    },
+    scheduleTurnEnd,
     onYield(resolve) {
       const savedTrigger = activeTrigger
       pause()
@@ -48,41 +89,34 @@ export function createWorkerTurnTracker(now = () => performance.now()) {
         resolve()
       }
     },
-    wrapAsyncIo(run) {
+    wrapPendingWait: wrapAsyncWait,
+    wrapAsyncIo: wrapAsyncWait,
+    wrapTimerCallback(callback) {
       const savedTrigger = activeTrigger
-      pendingAsyncIo += 1
       pause()
-      let promise
-      try {
-        promise = Promise.resolve(run())
-      } catch (error) {
-        pendingAsyncIo = Math.max(0, pendingAsyncIo - 1)
+      return (...args) => {
         start(savedTrigger)
-        throw error
+        try {
+          return callback(...args)
+        } finally {
+          scheduleTurnEnd()
+        }
       }
-      const resume = () => {
-        pendingAsyncIo = Math.max(0, pendingAsyncIo - 1)
-        if (activeStart === null) start(savedTrigger)
-      }
-      return promise.then(
-        (value) => {
-          resume()
-          return value
-        },
-        (error) => {
-          resume()
-          throw error
-        },
-      )
     },
-    reset() {
+    reset(includeRunPeaks = false) {
       maxTurnMs = 0
       maxTurnTrigger = null
+      if (includeRunPeaks) {
+        runMaxTurnMs = 0
+        runMaxTurnTrigger = null
+      }
     },
     snapshot() {
       return {
         maxUninterruptedMs: maxTurnMs,
         maxUninterruptedTrigger: maxTurnTrigger,
+        runMaxUninterruptedMs: runMaxTurnMs,
+        runMaxUninterruptedTrigger: runMaxTurnTrigger,
       }
     },
   }
@@ -122,10 +156,17 @@ export function createTimestampedReadLog(
   }
 }
 
-function wrapWorkerAsyncIoApis(tracker) {
+function wrapWorkerAsyncApis(tracker) {
   if (typeof globalThis.fetch === 'function') {
     const origFetch = globalThis.fetch.bind(globalThis)
     globalThis.fetch = (...args) => tracker.wrapAsyncIo(() => origFetch(...args))
+  }
+  if (typeof globalThis.setTimeout === 'function') {
+    const origSetTimeout = globalThis.setTimeout.bind(globalThis)
+    globalThis.setTimeout = (handler, timeout, ...args) => {
+      if (typeof handler !== 'function') return origSetTimeout(handler, timeout, ...args)
+      return origSetTimeout(tracker.wrapTimerCallback(handler), timeout, ...args)
+    }
   }
   const wasm = globalThis.WebAssembly
   if (!wasm) return
@@ -143,7 +184,7 @@ export function installWorkerBenchProbe() {
 
   const tracker = createWorkerTurnTracker()
   const readLog = createTimestampedReadLog()
-  wrapWorkerAsyncIoApis(tracker)
+  wrapWorkerAsyncApis(tracker)
 
   scope.__benchWorkerTurn = tracker
   scope.__benchPieceTableRead = (units, kind) => readLog.record(units, kind)
@@ -154,7 +195,7 @@ export function installWorkerBenchProbe() {
   const handleControl = (raw) => {
     if (!raw || !raw.__benchProbe || typeof raw.id !== 'number' || !origPostMessage) return false
     if (raw.__benchProbe === 'reset') {
-      tracker.reset()
+      tracker.reset(Boolean(raw.includeRunPeaks))
       readLog.reset()
       origPostMessage({ id: raw.id, ok: true, __benchProbeReply: true })
       return true
@@ -168,6 +209,8 @@ export function installWorkerBenchProbe() {
         stats: {
           maxUninterruptedMs: turn.maxUninterruptedMs,
           maxUninterruptedTrigger: turn.maxUninterruptedTrigger,
+          runMaxUninterruptedMs: turn.runMaxUninterruptedMs,
+          runMaxUninterruptedTrigger: turn.runMaxUninterruptedTrigger,
           sourceReads: readLog.sumThrough(raw.cutoffEpochMs),
         },
       })

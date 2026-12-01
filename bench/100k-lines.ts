@@ -108,8 +108,36 @@ export function benchProbeTransform(code: string, id: string): string | undefine
     )
   }
   if (id.endsWith('/packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts')) {
-    return replaceRequired(
+    let next = replaceRequired(
       code,
+      `const awaitRuntimeTasks = (runtimeSessionId: string): Promise<TreeSitterWorkerResult> => {
+  const tasks = [...(activeRuntimeTasks.get(runtimeSessionId) ?? [])]
+  return Promise.allSettled(tasks).then(() => undefined)
+}`,
+      `const awaitRuntimeTasks = (runtimeSessionId: string): Promise<TreeSitterWorkerResult> => {
+  const tasks = [...(activeRuntimeTasks.get(runtimeSessionId) ?? [])]
+  if (tasks.length === 0) return Promise.resolve(undefined)
+  const __benchTurn = (globalThis as { __benchWorkerTurn?: { wrapPendingWait: <T>(run: () => Promise<T>) => Promise<T> } }).__benchWorkerTurn
+  const wait = () => Promise.allSettled(tasks).then(() => undefined)
+  return __benchTurn ? __benchTurn.wrapPendingWait(wait) : wait()
+}`,
+      'treeSitterWorkerMain.ts awaitRuntimeTasks',
+    )
+    next = replaceRequired(
+      next,
+      `const awaitAllWorkerTasks = (): Promise<TreeSitterWorkerResult> =>
+  Promise.allSettled(Array.from(activeWorkerTasks)).then(() => undefined)`,
+      `const awaitAllWorkerTasks = (): Promise<TreeSitterWorkerResult> => {
+  const tasks = Array.from(activeWorkerTasks)
+  if (tasks.length === 0) return Promise.resolve(undefined)
+  const __benchTurn = (globalThis as { __benchWorkerTurn?: { wrapPendingWait: <T>(run: () => Promise<T>) => Promise<T> } }).__benchWorkerTurn
+  const wait = () => Promise.allSettled(tasks).then(() => undefined)
+  return __benchTurn ? __benchTurn.wrapPendingWait(wait) : wait()
+}`,
+      'treeSitterWorkerMain.ts awaitAllWorkerTasks',
+    )
+    return replaceRequired(
+      next,
       `export const handleTreeSitterWorkerMessage = (
   event: MessageEvent<TreeSitterWorkerRequest>,
 ): void => {
@@ -124,25 +152,25 @@ export function benchProbeTransform(code: string, id: string): string | undefine
   event: MessageEvent<TreeSitterWorkerRequest>,
 ): void => {
   const request = event.data
-  const __benchTurn = (globalThis as { __benchWorkerTurn?: { onRequestStart: (type: string) => void; onRequestSyncReturn: () => void; onRequestEnd: () => void } }).__benchWorkerTurn
+  const __benchTurn = (globalThis as { __benchWorkerTurn?: { onRequestStart: (type: string) => void; onRequestSyncReturn: () => void; scheduleTurnEnd: () => void } }).__benchWorkerTurn
   __benchTurn?.onRequestStart(request.payload.type)
   let __benchPromise: ReturnType<typeof executeRequest>
   try {
     __benchPromise = executeRequest(request)
   } catch (error) {
-    __benchTurn?.onRequestEnd()
     postResponse({ id: request.id, ok: false, error: createErrorMessage(error) })
+    __benchTurn?.scheduleTurnEnd()
     return
   }
   __benchTurn?.onRequestSyncReturn()
   void __benchPromise
     .then((result) => {
-      __benchTurn?.onRequestEnd()
       postResponse({ id: request.id, ok: true, result })
+      __benchTurn?.scheduleTurnEnd()
     })
     .catch((error) => {
-      __benchTurn?.onRequestEnd()
       postResponse({ id: request.id, ok: false, error: createErrorMessage(error) })
+      __benchTurn?.scheduleTurnEnd()
     })
 }`,
       'treeSitterWorkerMain.ts handleTreeSitterWorkerMessage',
@@ -310,6 +338,8 @@ function installWorkerProbeScript(): void {
   let parseOrEditRpcs = 0
   let maxRpcMs = 0
   let maxRpcType: string | null = null
+  let runMaxRpcMs = 0
+  let runMaxRpcType: string | null = null
   const queryRangeReplies: QueryRangeReplyEvidence[] = []
   const samples: WorkerTimingSample[] = []
 
@@ -371,6 +401,9 @@ function installWorkerProbeScript(): void {
       readonly result?: {
         readonly timings?: readonly { readonly name?: string; readonly durationMs?: number }[]
         readonly retention?: Record<string, unknown>
+        readonly snapshotVersion?: number
+        readonly analysis?: { readonly kind?: string }
+        readonly statistics?: { readonly rangeStart?: number; readonly rangeEnd?: number }
         readonly errors?: readonly unknown[]
       }
     } | null
@@ -388,20 +421,30 @@ function installWorkerProbeScript(): void {
     const inflight = entry.pending.get(data.id)
     if (!inflight) return
     entry.pending.delete(data.id)
-    if (inflight.resetGeneration !== resetGeneration) return
     const rpcDurationMs = performance.now() - inflight.sentAt
+    if (rpcDurationMs > runMaxRpcMs) {
+      runMaxRpcMs = rpcDurationMs
+      runMaxRpcType = inflight.type
+    }
+    if (inflight.resetGeneration !== resetGeneration) return
+    const analysisKind = data.result?.analysis?.kind
+    const returnedSnapshot = data.result?.snapshotVersion
+    const returnedStart = data.result?.statistics?.rangeStart
+    const returnedEnd = data.result?.statistics?.rangeEnd
     if (
       inflight.type === 'queryRange' &&
       data.ok &&
+      analysisKind !== 'cancelled' &&
+      analysisKind !== 'partial' &&
       Array.isArray(data.result?.errors) &&
-      inflight.snapshotVersion !== undefined &&
-      inflight.rangeStart !== undefined &&
-      inflight.rangeEnd !== undefined
+      typeof returnedSnapshot === 'number' &&
+      typeof returnedStart === 'number' &&
+      typeof returnedEnd === 'number'
     ) {
       queryRangeReplies.push({
-        snapshotVersion: inflight.snapshotVersion,
-        rangeStart: inflight.rangeStart,
-        rangeEnd: inflight.rangeEnd,
+        snapshotVersion: returnedSnapshot,
+        rangeStart: returnedStart,
+        rangeEnd: returnedEnd,
         errorCount: data.result.errors.length,
       })
     }
@@ -520,21 +563,41 @@ function installWorkerProbeScript(): void {
 
   globalThis.Worker = ProbedWorker as typeof Worker
   ;(globalThis as unknown as { __workerProbe: unknown }).__workerProbe = {
-    async resetMetrics() {
+    async resetMetrics(options?: { readonly includeRunPeaks?: boolean }) {
       resetGeneration += 1
       sentUnits = 0
       parseOrEditRpcs = 0
       maxRpcMs = 0
       maxRpcType = null
+      if (options?.includeRunPeaks) {
+        runMaxRpcMs = 0
+        runMaxRpcType = null
+      }
       queryRangeReplies.length = 0
       samples.length = 0
       for (const entry of Array.from(liveWorkers)) {
-        await sendWorkerControl<unknown>(entry, { __benchProbe: 'reset' }, 'probe reset')
+        await sendWorkerControl<unknown>(
+          entry,
+          { __benchProbe: 'reset', includeRunPeaks: Boolean(options?.includeRunPeaks) },
+          'probe reset',
+        )
       }
     },
     async snapshotMetrics(options?: { readonly cutoffEpochMs?: number }) {
+      // Capture main-thread wire and RPC counters synchronously at the caller's cutoff
+      // before awaiting any worker snapshot round trip.
+      const capturedSentUnits = sentUnits
+      const capturedParseOrEditRpcs = parseOrEditRpcs
+      const capturedMaxRpcMs = maxRpcMs
+      const capturedMaxRpcType = maxRpcType
+      const capturedRunMaxRpcMs = runMaxRpcMs
+      const capturedRunMaxRpcType = runMaxRpcType
+      const capturedQueryRangeReplies = queryRangeReplies.slice()
+      const capturedSamples = samples.slice()
       let maxUninterruptedWorkerMs = 0
       let maxUninterruptedWorkerTrigger: string | null = null
+      let runMaxUninterruptedWorkerMs = 0
+      let runMaxUninterruptedWorkerTrigger: string | null = null
       const workerSourceReads = { materializedUnits: 0, streamedUnits: 0, retainedUnits: 0 }
       for (const entry of Array.from(liveWorkers)) {
         const stats = await sendWorkerControl<WorkerProbeStats | null>(
@@ -552,20 +615,28 @@ function installWorkerProbeScript(): void {
           maxUninterruptedWorkerMs = stats.maxUninterruptedMs
           maxUninterruptedWorkerTrigger = stats.maxUninterruptedTrigger
         }
+        if (stats.runMaxUninterruptedMs > runMaxUninterruptedWorkerMs) {
+          runMaxUninterruptedWorkerMs = stats.runMaxUninterruptedMs
+          runMaxUninterruptedWorkerTrigger = stats.runMaxUninterruptedTrigger
+        }
         workerSourceReads.materializedUnits += stats.sourceReads.materializedUnits
         workerSourceReads.streamedUnits += stats.sourceReads.streamedUnits
         workerSourceReads.retainedUnits += stats.sourceReads.retainedUnits
       }
       return {
-        sentUnits,
-        parseOrEditRpcs,
-        maxRpcMs,
-        maxRpcType,
+        sentUnits: capturedSentUnits,
+        parseOrEditRpcs: capturedParseOrEditRpcs,
+        maxRpcMs: capturedMaxRpcMs,
+        maxRpcType: capturedMaxRpcType,
+        runMaxRpcMs: capturedRunMaxRpcMs,
+        runMaxRpcType: capturedRunMaxRpcType,
         maxUninterruptedWorkerMs,
         maxUninterruptedWorkerTrigger,
+        runMaxUninterruptedWorkerMs,
+        runMaxUninterruptedWorkerTrigger,
         workerSourceReads: workerSourceReads as SourceCopyCounts,
-        queryRangeReplies: queryRangeReplies.slice(),
-        samples: samples.slice(),
+        queryRangeReplies: capturedQueryRangeReplies,
+        samples: capturedSamples,
       }
     },
     async inspectRetention(options?: { readonly requireLiveWorker?: boolean }) {
@@ -593,20 +664,21 @@ function installWorkerProbeScript(): void {
         documentCount += requireFiniteNonNegativeInt(retention, 'documentCount', 'retention')
         snapshotCount += requireFiniteNonNegativeInt(retention, 'snapshotCount', 'retention')
         const highlight = retention.highlight as Record<string, unknown> | undefined
-        if (highlight) {
-          requireFiniteNonNegativeInt(highlight, 'packCount', 'highlight retention')
-          requireFiniteNonNegativeInt(highlight, 'themeCount', 'highlight retention')
-          const highlightDocs =
-            highlight.documentCount !== undefined
-              ? requireFiniteNonNegativeInt(highlight, 'documentCount', 'highlight retention')
-              : 0
-          // Pre-cutover ScopeHighlightSession holds one full-document tree per highlight document.
-          highlightTrees +=
-            highlight.treeCount !== undefined
-              ? requireFiniteNonNegativeInt(highlight, 'treeCount', 'highlight retention')
-              : highlightDocs
-          highlightDocumentCount += highlightDocs
+        if (!highlight || typeof highlight !== 'object') {
+          throw new Error('Live Tree-sitter worker replied without highlight retention payload')
         }
+        requireFiniteNonNegativeInt(highlight, 'packCount', 'highlight retention')
+        requireFiniteNonNegativeInt(highlight, 'themeCount', 'highlight retention')
+        const highlightDocs =
+          highlight.documentCount !== undefined
+            ? requireFiniteNonNegativeInt(highlight, 'documentCount', 'highlight retention')
+            : 0
+        // Pre-cutover ScopeHighlightSession holds one full-document tree per highlight document.
+        highlightTrees +=
+          highlight.treeCount !== undefined
+            ? requireFiniteNonNegativeInt(highlight, 'treeCount', 'highlight retention')
+            : highlightDocs
+        highlightDocumentCount += highlightDocs
       }
       return {
         workerCount,
@@ -727,6 +799,7 @@ function summarizeRuns(runs: readonly Bench100kRunResult[]) {
       jump50k: checkpoint('jump50k'),
       jump100k: checkpoint('jump100k'),
       scroll: checkpoint('scroll'),
+      preEdit: checkpoint('preEdit'),
       editError: checkpoint('editError'),
       editClosed: checkpoint('editClosed'),
       themeSwitch: checkpoint('themeSwitch'),
@@ -900,6 +973,7 @@ async function main(): Promise<void> {
     browsers.some((name) => name !== 'chromium' && name !== 'webkit') ||
     !Number.isSafeInteger(lines) ||
     lines < 100_000 ||
+    lines % 8 !== 0 ||
     !Number.isSafeInteger(repetitions) ||
     repetitions < 1 ||
     !Number.isSafeInteger(timeoutMs) ||
@@ -907,7 +981,7 @@ async function main(): Promise<void> {
     timeoutMs > MAX_TIMEOUT_MS
   ) {
     throw new RangeError(
-      `Invalid arguments: use --browsers chromium,webkit --lines >=100000 --repetitions >=1 --timeout 5000..${MAX_TIMEOUT_MS}`,
+      `Invalid arguments: use --browsers chromium,webkit --lines <multiple of 8 >= 100000> --repetitions >=1 --timeout 5000..${MAX_TIMEOUT_MS}`,
     )
   }
 

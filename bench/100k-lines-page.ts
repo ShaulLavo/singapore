@@ -203,27 +203,6 @@ function getWorkerProbe(): WorkerProbeApi {
   return window.__workerProbe
 }
 
-type RunPeaks = {
-  rpcMs: number
-  rpcType: string | null
-  uninterruptedMs: number
-  uninterruptedTrigger: string | null
-}
-
-function updatePeaks(
-  peaks: RunPeaks,
-  metrics: Awaited<ReturnType<WorkerProbeApi['snapshotMetrics']>>,
-): void {
-  if (metrics.maxRpcMs > peaks.rpcMs) {
-    peaks.rpcMs = metrics.maxRpcMs
-    peaks.rpcType = metrics.maxRpcType
-  }
-  if (metrics.maxUninterruptedWorkerMs > peaks.uninterruptedMs) {
-    peaks.uninterruptedMs = metrics.maxUninterruptedWorkerMs
-    peaks.uninterruptedTrigger = metrics.maxUninterruptedWorkerTrigger
-  }
-}
-
 function matchRangeReply(
   replies: readonly QueryRangeReplyEvidence[],
   targetOffset: number | undefined,
@@ -260,7 +239,6 @@ async function settleAndCaptureCheckpoint(input: {
   readonly expectedSyntaxError?: 'none' | 'error'
   readonly probe: WorkerProbeApi
   readonly copyCounter: MainCopyCounter
-  readonly peaks: RunPeaks
 }): Promise<CheckpointMetrics> {
   const {
     editor,
@@ -275,7 +253,6 @@ async function settleAndCaptureCheckpoint(input: {
     expectedSyntaxError,
     probe,
     copyCounter,
-    peaks,
   } = input
   await probe.inspectRetention({ requireLiveWorker: true })
   await paintedFrames(2)
@@ -288,7 +265,6 @@ async function settleAndCaptureCheckpoint(input: {
   )
   const retention = await probe.inspectRetention({ requireLiveWorker: true })
   const workerMetrics = await probe.snapshotMetrics()
-  updatePeaks(peaks, workerMetrics)
   const matched = matchRangeReply(workerMetrics.queryRangeReplies, targetOffset, minSnapshotVersion)
   if (expectedSyntaxError !== undefined && !matched) {
     throw new Error(
@@ -333,7 +309,7 @@ async function openAndWaitFirstThemedPaint(input: {
   readonly text: string
   readonly probe: WorkerProbeApi
   readonly copyCounter: MainCopyCounter
-  readonly peaks: RunPeaks
+  readonly resetRunPeaks?: boolean
 }): Promise<{
   readonly editor: Editor
   readonly observer: ViewObserver
@@ -342,11 +318,11 @@ async function openAndWaitFirstThemedPaint(input: {
   readonly workerReads: SourceCopyCounts
   readonly wireSentUnits: number
 }> {
-  const { host, service, themeSource, text, probe, copyCounter, peaks } = input
+  const { host, service, themeSource, text, probe, copyCounter, resetRunPeaks } = input
   host.replaceChildren()
   const observer = createViewObserverPlugin()
   copyCounter.reset()
-  await probe.resetMetrics()
+  await probe.resetMetrics({ includeRunPeaks: resetRunPeaks })
   const started = performance.now()
   const editor = new Editor(host, {
     plugins: [createHighlightingPlugin({ service, theme: themeSource }), observer.plugin],
@@ -366,7 +342,6 @@ async function openAndWaitFirstThemedPaint(input: {
   const cutoffEpochMs = performance.timeOrigin + performance.now()
   const mainReads = copyCounter.read()
   const workerMetrics = await probe.snapshotMetrics({ cutoffEpochMs })
-  updatePeaks(peaks, workerMetrics)
   return {
     editor,
     observer,
@@ -384,9 +359,8 @@ async function runSteadyStateScroll(input: {
   readonly startOffset: number
   readonly probe: WorkerProbeApi
   readonly copyCounter: MainCopyCounter
-  readonly peaks: RunPeaks
 }): Promise<CheckpointMetrics> {
-  const { editor, host, observer, startOffset, probe, copyCounter, peaks } = input
+  const { editor, host, observer, startOffset, probe, copyCounter } = input
   editor.setSelection(startOffset, startOffset, { reveal: true })
   await settleAndCaptureCheckpoint({
     editor,
@@ -398,7 +372,6 @@ async function runSteadyStateScroll(input: {
     targetOffset: startOffset,
     probe,
     copyCounter,
-    peaks,
   })
   copyCounter.reset()
   await probe.resetMetrics()
@@ -428,15 +401,14 @@ async function runSteadyStateScroll(input: {
     expectedRowText: 'export function computeMetric',
     probe,
     copyCounter,
-    peaks,
   })
 }
 
 async function runBench100k(options: { readonly lines: number }): Promise<Bench100kRunResult> {
   const host = document.querySelector<HTMLElement>('#editor')
   if (!host) throw new Error('Missing #editor host element')
-  if (options.lines < 100_000) {
-    throw new RangeError('Benchmark workload requires at least 100,000 lines')
+  if (options.lines < 100_000 || options.lines % 8 !== 0) {
+    throw new RangeError('Benchmark workload requires a multiple of 8 lines >= 100,000')
   }
   const probe = getWorkerProbe()
   const fixture = buildTypeScriptFixture(options.lines)
@@ -448,16 +420,10 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
         ? (GITHUB_STYLE_LIGHT_THEME as VscodeTheme)
         : (GITHUB_STYLE_DARK_THEME as VscodeTheme),
   })
-  const peaks: RunPeaks = {
-    rpcMs: 0,
-    rpcType: null,
-    uninterruptedMs: 0,
-    uninterruptedTrigger: null,
-  }
   let activeEditor: Editor | null = null
 
   try {
-    // 1. Cold open
+    // 1. Cold open (resets run-wide peaks so cold open, cold disposal, and warm disposal are all covered)
     const cold = await openAndWaitFirstThemedPaint({
       host,
       service,
@@ -465,7 +431,7 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
       text: fixture.text,
       probe,
       copyCounter,
-      peaks,
+      resetRunPeaks: true,
     })
     activeEditor = cold.editor
     await probe.inspectRetention({ requireLiveWorker: true })
@@ -482,7 +448,6 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
       text: fixture.text,
       probe,
       copyCounter,
-      peaks,
     })
     activeEditor = warm.editor
     const capture = (
@@ -509,7 +474,6 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
         expectedSyntaxError: extra?.expectedSyntaxError,
         probe,
         copyCounter,
-        peaks,
       })
     const openCheckpoint = await capture('warm settled syntax', 'export interface MetricRecord1', {
       targetOffset: 0,
@@ -524,15 +488,15 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
       targetOffset: offset50k,
     })
 
-    // 4. Jump to last block (~line 100,000: export function computeMetric{lastBlockLine + 2})
-    const lastBlockLine = Math.floor((options.lines - 1) / 8) * 8
-    const offsetEnd = fixture.lineStarts[lastBlockLine + 2]!
+    // 4. Jump to last block (~line 100,000: last function line is options.lines - 6)
+    const lastFunctionLine = options.lines - 6
+    const offsetEnd = fixture.lineStarts[lastFunctionLine]!
     copyCounter.reset()
     await probe.resetMetrics()
     warm.editor.setSelection(offsetEnd, offsetEnd, { reveal: true })
     const jump100k = await capture(
       'jump 100k highlights',
-      `export function computeMetric${lastBlockLine + 2}`,
+      `export function computeMetric${lastFunctionLine}`,
       { targetOffset: offsetEnd },
     )
 
@@ -544,7 +508,6 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
       startOffset: fixture.lineStarts[9_994]!,
       probe,
       copyCounter,
-      peaks,
     })
 
     // 6. Edit at line 50,000: clean -> unfinished statement (hasError) -> closing tokens (clean)
@@ -607,7 +570,7 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
       )
     }
 
-    // 8. Disposal retention check (service worker stays alive, document trees/snapshots must drop to 0)
+    // 8. Disposal retention check (service worker stays alive, document trees/snapshots/highlight docs must drop to 0)
     warm.editor.dispose()
     activeEditor = null
     host.replaceChildren()
@@ -616,10 +579,12 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
     if (
       afterDispose.totalTrees !== 0 ||
       afterDispose.documentCount !== 0 ||
-      afterDispose.snapshotCount !== 0
+      afterDispose.snapshotCount !== 0 ||
+      afterDispose.highlightDocumentCount !== 0
     ) {
       throw new Error(`Leaked worker retention after dispose: ${JSON.stringify(afterDispose)}`)
     }
+    const finalMetrics = await probe.snapshotMetrics()
 
     return {
       lines: options.lines,
@@ -640,10 +605,10 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
       steadyStateScrollWorkerMaterializedUnits:
         scrollCheckpoint.workerSourceReads.materializedUnits,
       steadyStateScrollWireSentUnits: scrollCheckpoint.wireSentUnits,
-      longestWorkerRpcMs: peaks.rpcMs,
-      longestWorkerRpcType: peaks.rpcType,
-      longestUninterruptedWorkerMs: peaks.uninterruptedMs,
-      longestUninterruptedWorkerTrigger: peaks.uninterruptedTrigger,
+      longestWorkerRpcMs: finalMetrics.runMaxRpcMs,
+      longestWorkerRpcType: finalMetrics.runMaxRpcType,
+      longestUninterruptedWorkerMs: finalMetrics.runMaxUninterruptedWorkerMs,
+      longestUninterruptedWorkerTrigger: finalMetrics.runMaxUninterruptedWorkerTrigger,
       themeSwitchMs,
       themeSwitchParseOrEditRpcs: settledSwitchMetrics.parseOrEditRpcs,
       checkpoints: {
@@ -651,6 +616,7 @@ async function runBench100k(options: { readonly lines: number }): Promise<Bench1
         jump50k,
         jump100k,
         scroll: scrollCheckpoint,
+        preEdit,
         editError,
         editClosed,
         themeSwitch,
