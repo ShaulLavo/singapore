@@ -1128,10 +1128,16 @@ export class EditorSyntaxController {
       const requiredRange = !isOptional && !isFirstRows ? loadResult.range : null
       if (!requiredRange) return false
       if (!this.#highlighter.active && needsColorReplacement(this.#color, result)) {
-        return handleUnderCoveredRangeColorReplacement(this.#color, loadResult, guard)
-      }
-      const preserveProvisionalPaint = terminalPartial && partial
-      if (!preserveProvisionalPaint || !coveredPartialRange) {
+        const handled = handleUnderCoveredRangeColorReplacement(
+          this.#color,
+          loadResult,
+          guard,
+          partial,
+          coveredPartialRange,
+        )
+        if (handled !== null) return handled
+      } else if (!terminalPartial || !partial || !coveredPartialRange) {
+        const preserveProvisionalPaint = terminalPartial && partial
         this.#handleRequiredRangeFailure(requiredRange, guard, { preserveProvisionalPaint })
         return preserveProvisionalPaint
       }
@@ -1169,7 +1175,11 @@ export class EditorSyntaxController {
     }
 
     const admitRange =
-      terminalPartial && partial && coveredPartialRange ? coveredPartialRange : loadResult.range
+      partial &&
+      coveredPartialRange &&
+      (terminalPartial || needsColorReplacement(this.#color, result))
+        ? coveredPartialRange
+        : loadResult.range
 
     // Explicit replacement commit gate runs BEFORE provisional/prefetch/warm admission whenever
     // a theme replacement is pending or the reply's colorKey differs from the displayed store.

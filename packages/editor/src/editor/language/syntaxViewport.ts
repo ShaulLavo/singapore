@@ -846,12 +846,12 @@ export class SyntaxViewport {
   }
 
   #publishUnavailableRecords(range: EditorSyntaxRange, configurationGeneration: number): void {
+    this.#deactivateAuthoritativeRecords()
+    this.#rangeScopeOwners = []
     this.#currentBrackets = []
     this.#currentInjections = []
     this.#publishedScope = { kind: 'range', range, degraded: true, unavailable: true }
     if (this.#unavailableRecordsClearsScope) {
-      this.#deactivateAuthoritativeRecords()
-      this.#rangeScopeOwners = []
       this.options.clearSyntaxFolds()
       this.options.setSyntaxCaptures?.([], undefined, { reason: 'structural', degraded: true })
     }
@@ -880,6 +880,8 @@ export class SyntaxViewport {
             this.#unavailableEmptyRange !== null &&
             sameSyntaxRange(this.#unavailableEmptyRange, visibleRange)
           : syntaxRangeListsIntersect(this.#unavailableClearsScopeRanges, [visibleRange])
+      this.#deactivateAuthoritativeRecords()
+      this.#rangeScopeOwners = []
       this.#currentBrackets = []
       this.#currentInjections = []
       this.#publishedScope = {
@@ -889,8 +891,6 @@ export class SyntaxViewport {
         unavailable: true,
       }
       if (clearsScope) {
-        this.#deactivateAuthoritativeRecords()
-        this.#rangeScopeOwners = []
         this.options.clearSyntaxFolds()
         this.options.setSyntaxCaptures?.([], undefined, { reason: 'structural', degraded: true })
       }
@@ -954,16 +954,21 @@ export class SyntaxViewport {
     if (entriesChanged) this.#rangeEntries = nextEntries
     const finalContributors = composed.contributors.map((entry) => promotedMap.get(entry) ?? entry)
 
+    if (this.hasAuthoritativeRecordsFor(visibleRange)) {
+      return this.#reconcileWithAuthoritativeRecords(
+        visibleRange,
+        finalContributors,
+        composed.degraded,
+        entriesChanged,
+      )
+    }
+
     const sole = finalContributors[0]
     const unsupersededSole =
       finalContributors.length === 1 &&
       sole !== undefined &&
       (visibleRange.endIndex <= visibleRange.startIndex ||
         sameSyntaxRanges(sole.scopeOwnedRanges, [sole.range]))
-    const hasAuthoritativeRecords = this.hasAuthoritativeRecordsFor(visibleRange)
-    const degraded =
-      composed.degraded ||
-      (hasAuthoritativeRecords && this.#authoritativeRecords!.result.degraded !== null)
     const sameSingleOwner =
       !entriesChanged &&
       unsupersededSole &&
@@ -971,47 +976,61 @@ export class SyntaxViewport {
       this.#rangeScopeOwners[0] === sole &&
       this.#publishedScope?.kind === 'range' &&
       !this.#publishedScope.unavailable &&
-      this.#publishedScope.degraded === degraded &&
-      (!hasAuthoritativeRecords || this.#authoritativeRecords!.active)
+      this.#publishedScope.degraded === composed.degraded
 
+    this.#publishedScope = {
+      kind: 'range',
+      range: visibleRange,
+      degraded: composed.degraded,
+      unavailable: false,
+    }
+    if (!sameSingleOwner) {
+      this.#deactivateAuthoritativeRecords()
+      this.#rangeScopeOwners = finalContributors
+      const retainedRange =
+        unsupersededSole && sole
+          ? { start: sole.range.startIndex, end: sole.range.endIndex }
+          : { start: visibleRange.startIndex, end: visibleRange.endIndex }
+      this.#currentBrackets = composed.brackets
+      this.#currentInjections = composed.injections
+      this.options.setSyntaxFolds(composed.folds)
+      this.options.setSyntaxCaptures?.(composed.captures, composed.records, {
+        reason: 'structural',
+        retainedRange,
+        degraded: composed.degraded,
+      })
+    }
+    return {
+      kind: 'settled',
+      degraded: composed.degraded,
+      contributors: finalContributors,
+      promoted: entriesChanged,
+      scopeChanged: !sameSingleOwner,
+    }
+  }
+
+  #reconcileWithAuthoritativeRecords(
+    visibleRange: EditorSyntaxRange,
+    contributors: readonly CachedSyntaxRangeEntry[],
+    composedDegraded: boolean,
+    promoted: boolean,
+  ): ReconcileViewportResult {
+    const authoritative = this.#authoritativeRecords!
+    const degraded = composedDegraded || authoritative.result.degraded !== null
+    const republished = !authoritative.active
+    if (republished) this.#applyAuthoritativeRecords(authoritative)
     this.#publishedScope = {
       kind: 'range',
       range: visibleRange,
       degraded,
       unavailable: false,
     }
-    let scopeChanged = false
-    if (!sameSingleOwner) {
-      this.#rangeScopeOwners = finalContributors
-      if (hasAuthoritativeRecords) {
-        const authoritative = this.#authoritativeRecords!
-        if (!authoritative.active) {
-          this.#applyAuthoritativeRecords(authoritative)
-          scopeChanged = true
-        }
-      } else {
-        this.#deactivateAuthoritativeRecords()
-        const retainedRange =
-          unsupersededSole && sole
-            ? { start: sole.range.startIndex, end: sole.range.endIndex }
-            : { start: visibleRange.startIndex, end: visibleRange.endIndex }
-        this.#currentBrackets = composed.brackets
-        this.#currentInjections = composed.injections
-        this.options.setSyntaxFolds(composed.folds)
-        this.options.setSyntaxCaptures?.(composed.captures, composed.records, {
-          reason: 'structural',
-          retainedRange,
-          degraded: composed.degraded,
-        })
-        scopeChanged = true
-      }
-    }
     return {
       kind: 'settled',
       degraded,
-      contributors: finalContributors,
-      promoted: entriesChanged,
-      scopeChanged,
+      contributors,
+      promoted,
+      scopeChanged: republished,
     }
   }
 
@@ -1059,6 +1078,7 @@ export class SyntaxViewport {
 
   #applyAuthoritativeRecords(record: AuthoritativeRecordsEntry): void {
     record.active = true
+    this.#rangeScopeOwners = []
     this.#currentBrackets = record.result.brackets
     this.#currentInjections = record.result.injections
     this.options.setSyntaxFolds(record.result.folds)
@@ -1296,6 +1316,8 @@ export class SyntaxViewport {
   }
 
   clearBracketAndInjectionFacts(): void {
+    this.#deactivateAuthoritativeRecords()
+    this.#rangeScopeOwners = []
     this.#currentBrackets = []
     this.#currentInjections = []
   }

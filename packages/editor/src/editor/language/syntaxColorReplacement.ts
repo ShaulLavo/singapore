@@ -355,7 +355,9 @@ export function handleUnderCoveredRangeColorReplacement(
   ctx: StructuralColorContext,
   loadResult: EditorSyntaxLoadResult,
   guard: RequestGuard,
-): boolean {
+  partial = false,
+  coveredPartialRange: EditorSyntaxRange | null = null,
+): boolean | null {
   if (guard.replacementEpoch !== ctx.publication.colorReplacementEpoch) return false
   const isOptional = loadResult.source === 'prefetch' || loadResult.source === 'warm'
   const isFirstRows = loadResult.firstRows === true
@@ -363,6 +365,13 @@ export function handleUnderCoveredRangeColorReplacement(
 
   const displayedVisible = ctx.options.getVisibleSyntaxRange()
   if (!displayedVisible) return false
+  if (
+    partial &&
+    coveredPartialRange &&
+    rangeCoversDisplayedViewport(coveredPartialRange, displayedVisible)
+  ) {
+    return null
+  }
   if (
     ctx.state.pendingColorReplacement?.epoch !== guard.replacementEpoch &&
     currentTargetColorKey(ctx) === ctx.state.committedColorKey &&
@@ -416,7 +425,7 @@ export function tryCommitRangeColorReplacement(
     !displayedVisible ||
     !rangeCoversDisplayedViewport(admitRange, displayedVisible)
   ) {
-    return handleUnderCoveredRangeColorReplacement(ctx, loadResult, guard)
+    return handleUnderCoveredRangeColorReplacement(ctx, loadResult, guard) ?? false
   }
 
   return commitRangeColorReplacement(ctx, admitRange, loadResult, displayedVisible, guard, snapshot)
@@ -607,7 +616,7 @@ export function recolorPreparedMismatch(ctx: StructuralColorContext, guard: Requ
   ctx.requests.refreshStructuralSyntax(guard.documentVersion, null, { delayMs: 0 }, false)
 }
 
-function rangeCoversDisplayedViewport(
+export function rangeCoversDisplayedViewport(
   admitRange: EditorSyntaxRange,
   displayedVisible: EditorSyntaxRange,
 ): boolean {

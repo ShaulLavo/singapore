@@ -3,6 +3,8 @@ import {
   createEditorTextBuffer,
   createEmptySyntaxResult,
   EditorTokenStore,
+  EditorWorkScheduler,
+  type BracketInfo,
   type EditorSyntaxCapture,
   type EditorSyntaxProvider,
   type EditorSyntaxRange,
@@ -121,11 +123,13 @@ function makeRangeResult(
     readonly partial?: boolean
     readonly coveredRange?: EditorSyntaxRange
     readonly captures?: readonly EditorSyntaxCapture[]
+    readonly brackets?: readonly BracketInfo[]
   } = {},
 ): EditorSyntaxResult {
   const base = createEmptySyntaxResult({ requestedRanges: [range] })
   return {
     ...base,
+    brackets: options.brackets ?? [],
     captures: options.captures ?? [],
     colorKey: options.colorKey,
     theme: options.theme,
@@ -166,6 +170,19 @@ function createHarness(options: {
 
   let visibleRange = options.visibleRange
   let mountedRange = options.mountedRange ?? null
+  const activeWorkTokens = new Set<number>()
+  const workScheduler = new EditorWorkScheduler({
+    onEvent: (event) => {
+      if (event.type === 'scheduled') activeWorkTokens.add(event.token)
+      else if (
+        event.type === 'completed' ||
+        event.type === 'failed' ||
+        event.type === 'cancelled'
+      ) {
+        activeWorkTokens.delete(event.token)
+      }
+    },
+  })
   const committedThemes: EditorThemeCommitEvent[] = []
   const capturePublications: Array<{
     readonly captures: readonly EditorSyntaxCapture[]
@@ -174,6 +191,7 @@ function createHarness(options: {
 
   const syntax = new EditorSyntaxController({
     pluginHost,
+    workScheduler,
     getDocumentVersion: () => 1,
     getDocumentId: () => options.documentId ?? 'edge-cases.ts',
     getCurrentSessionDocumentId: () => options.documentId ?? 'edge-cases.ts',
@@ -226,8 +244,14 @@ function createHarness(options: {
     setMountedRange(next: EditorSyntaxRange | null) {
       mountedRange = next
     },
+    async drainScheduledWork() {
+      await vi.waitFor(() => expect(activeWorkTokens.size).toBe(0))
+      await Promise.resolve()
+      await vi.waitFor(() => expect(activeWorkTokens.size).toBe(0))
+    },
     dispose() {
       syntax.dispose()
+      workScheduler.dispose()
       pluginHost.dispose()
       analysis.dispose()
     },
@@ -1225,7 +1249,7 @@ describe('syntax color revision edge-case regressions', () => {
       for (const listener of themeListeners) listener()
       await vi.waitFor(() => expect(bQueryCount).toBe(1))
       await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
-      await new Promise((resolve) => setTimeout(resolve, 40))
+      await harness.drainScheduledWork()
       expect(bQueryCount).toBe(1)
       expect(harness.syntax.tokens.styles[0]?.color).toBe('#11aa11')
       expect(harness.syntax.theme).toEqual(themeA)
@@ -1243,12 +1267,209 @@ describe('syntax color revision edge-case regressions', () => {
       harness.syntax.refreshVisibleRange(1, { delayMs: 0, range: { startIndex: 4, endIndex: 16 } })
       await vi.waitFor(() => expect(bQueryCount).toBe(2))
       await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
-      await new Promise((resolve) => setTimeout(resolve, 50))
+      await harness.drainScheduledWork()
       expect(bQueryCount).toBe(2)
       expect(harness.syntax.tokens.styles[0]?.color).toBe('#11aa11')
       expect(harness.syntax.theme).toEqual(themeA)
     } finally {
       harness.dispose()
+    }
+  })
+
+  it('commits a terminal partial B reply covering a viewport shrunk while the B query was in flight', async () => {
+    const themeA: EditorTheme = { backgroundColor: '#101010' }
+    const themeB: EditorTheme = { backgroundColor: '#222222' }
+    let activeColorKey = 'theme-a'
+    const themeListeners = new Set<() => void>()
+    const bGate = deferred<EditorSyntaxResult>()
+    let bQueries = 0
+
+    const answerRange = (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
+      if (activeColorKey === 'theme-a') {
+        return Promise.resolve(
+          makeRangeResult(range, '#11aa11', { colorKey: 'theme-a', theme: themeA }),
+        )
+      }
+      bQueries += 1
+      return bGate.promise
+    }
+
+    const provider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => activeColorKey,
+        onDidChangeTheme: (listener) => {
+          themeListeners.add(listener)
+          return () => themeListeners.delete(listener)
+        },
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: answerRange,
+      })),
+    }
+
+    const harness = createHarness({
+      text: 'const a = 1;\n',
+      languageId: 'ts',
+      provider,
+      visibleRange: { startIndex: 0, endIndex: 12 },
+      documentId: 'shrink-during-recolor.ts',
+    })
+
+    try {
+      harness.start()
+      harness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(harness.syntax.theme).toEqual(themeA))
+
+      // Switch to B while viewport is [0, 12), then shrink viewport to [0, 8) before B replies.
+      activeColorKey = 'theme-b'
+      for (const listener of themeListeners) listener()
+      await vi.waitFor(() => expect(bQueries).toBe(1))
+
+      harness.setVisibleRange({ startIndex: 0, endIndex: 8 })
+      harness.syntax.refreshVisibleRange(1, { delayMs: 0, range: { startIndex: 0, endIndex: 8 } })
+      bGate.resolve(
+        makeTerminalPartialResult(
+          { startIndex: 0, endIndex: 12 },
+          { startIndex: 0, endIndex: 8 },
+          '#33bbff',
+          'theme-b',
+          themeB,
+        ),
+      )
+
+      await vi.waitFor(() => expect(harness.syntax.theme).toEqual(themeB))
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#33bbff')
+      await harness.drainScheduledWork()
+      expect(bQueries).toBe(1)
+    } finally {
+      harness.dispose()
+    }
+  })
+
+  it('republishes composed headings across a shared color contributor and restores brackets after a budget cancellation', async () => {
+    const themeA: EditorTheme = { backgroundColor: '#121212' }
+    const fullRange: EditorSyntaxRange = { startIndex: 0, endIndex: 18 }
+    const firstRange: EditorSyntaxRange = { startIndex: 0, endIndex: 8 }
+    const secondRange: EditorSyntaxRange = { startIndex: 9, endIndex: 18 }
+    const bothHeadings: readonly EditorSyntaxCapture[] = [
+      { captureName: 'markup.heading', startIndex: 0, endIndex: 7 },
+      { captureName: 'markup.heading', startIndex: 9, endIndex: 17 },
+    ]
+    const firstHeading: readonly EditorSyntaxCapture[] = [
+      { captureName: 'markup.heading', startIndex: 0, endIndex: 7 },
+    ]
+    const firstRecordsGate = deferred<EditorSyntaxResult>()
+    const secondRecordsGate = deferred<EditorSyntaxResult>()
+    const fullRecordsGate = deferred<EditorSyntaxResult>()
+
+    const answerRecords = (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
+      if (range.endIndex === 18 && range.startIndex === 0) return fullRecordsGate.promise
+      if (range.startIndex === 0) return firstRecordsGate.promise
+      return secondRecordsGate.promise
+    }
+
+    const sharedProvider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => 'theme-a',
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: async (range) =>
+          makeRangeResult(range, '#66ccff', {
+            colorKey: 'theme-a',
+            theme: themeA,
+            captures: bothHeadings,
+          }),
+        queryStructuralRange: answerRecords,
+      })),
+    }
+
+    const sharedHarness = createHarness({
+      text: '# First\n\n# Second\n',
+      languageId: 'markdown',
+      provider: sharedProvider,
+      visibleRange: fullRange,
+      needsCaptures: true,
+      documentId: 'shared-contributor.md',
+    })
+    try {
+      sharedHarness.start()
+      sharedHarness.syntax.refresh(1, null)
+      await vi.waitFor(() =>
+        expect(sharedHarness.capturePublications.at(-1)?.captures).toEqual(bothHeadings),
+      )
+
+      // Narrow to [0, 8) and let its records-only reply publish only the first heading.
+      sharedHarness.setVisibleRange(firstRange)
+      sharedHarness.syntax.refreshVisibleRange(1, { delayMs: 0, range: firstRange })
+      firstRecordsGate.resolve(makeRangeResult(firstRange, '#ffffff', { captures: firstHeading }))
+      await vi.waitFor(() =>
+        expect(sharedHarness.capturePublications.at(-1)?.captures).toEqual(firstHeading),
+      )
+
+      // Scroll to [9, 18) while its records query is held: same cached [0, 18) color entry must
+      // republish bothHeadings rather than leaving [0, 8)'s firstHeading published.
+      sharedHarness.setVisibleRange(secondRange)
+      sharedHarness.syntax.refreshVisibleRange(1, { delayMs: 0, range: secondRange })
+      await vi.waitFor(() =>
+        expect(sharedHarness.capturePublications.at(-1)?.captures).toEqual(bothHeadings),
+      )
+    } finally {
+      sharedHarness.dispose()
+    }
+
+    // Second case: budget cancellation in viewport 2 clears brackets; returning to viewport 1
+    // must restore viewport 1's brackets from its authoritative records entry.
+    const bracketOne: readonly BracketInfo[] = [{ index: 2, char: '(', depth: 1 }]
+    const cancelColor = async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
+      if (range.startIndex === 0) {
+        return makeRangeResult(range, '#66ccff', {
+          colorKey: 'theme-a',
+          theme: themeA,
+          brackets: bracketOne,
+        })
+      }
+      return makeBudgetCancelledResult('theme-a')
+    }
+    const bracketProvider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => 'theme-a',
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: cancelColor,
+        queryStructuralRange: async (range) =>
+          range.startIndex === 0
+            ? makeRangeResult(range, '#ffffff', { brackets: bracketOne, captures: firstHeading })
+            : deferred<EditorSyntaxResult>().promise,
+      })),
+    }
+
+    const bracketHarness = createHarness({
+      text: 'f(1);   \ng(2);   \n',
+      languageId: 'ts',
+      provider: bracketProvider,
+      visibleRange: firstRange,
+      needsCaptures: true,
+      documentId: 'bracket-restore.ts',
+    })
+    try {
+      bracketHarness.start()
+      bracketHarness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(bracketHarness.syntax.brackets).toEqual(bracketOne))
+
+      // Scroll to [9, 18): budget cancellation clears brackets.
+      bracketHarness.setVisibleRange(secondRange)
+      bracketHarness.syntax.refreshVisibleRange(1, { delayMs: 0, range: secondRange })
+      await vi.waitFor(() => expect(bracketHarness.syntax.brackets).toEqual([]))
+
+      // Return to [0, 8): must restore bracketOne!
+      bracketHarness.setVisibleRange(firstRange)
+      bracketHarness.syntax.refreshVisibleRange(1, { delayMs: 0, range: firstRange })
+      await vi.waitFor(() => expect(bracketHarness.syntax.brackets).toEqual(bracketOne))
+    } finally {
+      bracketHarness.dispose()
     }
   })
 })
