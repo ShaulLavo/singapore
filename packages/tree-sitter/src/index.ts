@@ -1,12 +1,8 @@
 export { createTreeSitterInputEdits } from './treeSitter/edits'
 export {
-  createTreeSitterHighlighterPlugin,
-  createTreeSitterHighlighterProvider,
-  treeSitterGrammarForResult,
-  type TreeSitterHighlighterPluginOptions,
-  type TreeSitterHighlighterProviderOptions,
-  type TreeSitterThemeRegistrationResolver,
-} from './highlighter'
+  computeCanonicalContentDigest,
+  computeVscodeThemeRevision,
+} from './treeSitter/themeRevision'
 export {
   resolveTreeSitterSourceLanguage,
   resolveTreeSitterSourceLanguage as treeSitterHighlightLanguageForDocument,
@@ -49,12 +45,14 @@ export type {
   BracketInfo,
   FoldRange,
   TreeSitterCapture,
+  TreeSitterColorReceipt,
   TreeSitterError,
   TreeSitterInjectionInfo,
   TreeSitterParseResult,
   TreeSitterMergeUnit,
   TreeSitterMergeUnitResult,
   TreeSitterProjectedMergeUnitsResult,
+  TreeSitterRequestTheme,
   TreeSitterSyntaxRange,
   TreeSitterPoint,
   TreeSitterWorkerRetentionSnapshot,
@@ -83,6 +81,8 @@ export {
   createTreeSitterSyntaxProvider,
   type TreeSitterSyntaxProvider,
   type TreeSitterSyntaxProviderOptions,
+  type TreeSitterThemeOptions,
+  type TreeSitterThemeSelection,
 } from './syntaxProvider'
 export {
   createTreeSitterLanguagePlugin,

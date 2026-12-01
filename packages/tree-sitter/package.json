@@ -42,7 +42,7 @@
     "bench:syntax": "bun bench/treeSitter-syntax.ts",
     "bench:range": "vitest run --browser.enabled --browser.headless test/range-query-profile.browser.test.ts",
     "test": "vitest run --exclude '**/*.browser.test.ts' && bun run test:browser",
-    "test:browser": "vitest run --browser.enabled --browser.headless test/viewport-first.browser.test.ts test/viewport-replacement.browser.test.ts test/viewport-cancellation.browser.test.ts test/treeSitter-workerClient.browser.test.ts test/native-coverage.browser.test.ts test/markdown.browser.test.ts test/capture-address.browser.test.ts test/range-captures.browser.test.ts test/wasm-memory.browser.test.ts test/dist.browser.test.ts test/mergeUnits.browser.test.ts test/snippet-alias.browser.test.ts test/document-runtime.browser.test.ts test/documentWork.browser.test.ts test/sliceHighlighting.browser.test.ts test/range-slices.browser.test.ts test/edit-injections.browser.test.ts test/edit-complete.browser.test.ts test/edit-invalidation.browser.test.ts test/scope-compat-highlighter.browser.test.ts",
+    "test:browser": "vitest run --browser.enabled --browser.headless test/viewport-first.browser.test.ts test/viewport-replacement.browser.test.ts test/viewport-cancellation.browser.test.ts test/treeSitter-workerClient.browser.test.ts test/native-coverage.browser.test.ts test/markdown.browser.test.ts test/capture-address.browser.test.ts test/range-captures.browser.test.ts test/wasm-memory.browser.test.ts test/dist.browser.test.ts test/mergeUnits.browser.test.ts test/snippet-alias.browser.test.ts test/document-runtime.browser.test.ts test/documentWork.browser.test.ts test/sliceHighlighting.browser.test.ts test/range-slices.browser.test.ts test/edit-injections.browser.test.ts test/edit-complete.browser.test.ts test/edit-invalidation.browser.test.ts test/scope-compat-highlighter.browser.test.ts test/viewport-first-theme.browser.test.ts",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint .",
     "format": "oxfmt --write .",
@@ -51,7 +51,7 @@
     "test:memory:browser": "vitest run --config vitest.memory.config.ts"
   },
   "dependencies": {
-    "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#97d49257852882f8c800678c2b53131d7888d3be",
+    "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#70ad700aef972ef7b397ad1e280c6e55c5635af1",
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/dom": "workspace:*",
     "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#f02e277a34375f326572b4ade2602f44ac769005",

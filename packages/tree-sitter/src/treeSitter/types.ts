@@ -13,7 +13,6 @@ import type {
   TreeSitterLanguageScope,
 } from './registry'
 import type {
-  DocumentWorkerPoint,
   DocumentWorkerReadReference,
   DocumentWorkerSourceCommand,
   DocumentWorkerSourceResult,
@@ -83,12 +82,35 @@ export type TreeSitterDegradedState = {
   readonly message: string
 }
 
+export type TreeSitterRequestTheme = {
+  /** Content-derived 128-bit digest from computeVscodeThemeRevision(). */
+  readonly themeRevision: string
+  /** Diagnostic/stress label only; never used as cache identity. */
+  readonly themeName?: string
+  /** Sent on first use per workerGeneration and on missing-theme retry. */
+  readonly themeRegistration?: VscodeTheme
+  readonly packLanguageId?: string
+  readonly maxLineLength: number
+}
+
+export type TreeSitterColorReceipt = {
+  readonly themeRevision: string
+  readonly status: 'colored' | 'empty' | 'failed'
+  readonly error?: string
+}
+
+export type TreeSitterMissingThemeResult = {
+  readonly status: 'missing-theme'
+  readonly missingTheme: string
+}
+
 export type TreeSitterParseResult = {
   readonly source?: Pick<DocumentWorkerReadReference, 'identity' | 'point'>
   readonly analysis?: EditorSyntaxAnalysis
   readonly documentId: string
   readonly snapshotVersion: number
   readonly languageId: TreeSitterLanguageId
+  readonly grammarId?: string
   readonly captures: readonly TreeSitterCapture[]
   readonly records?: { readonly languageId: string; readonly data: Uint32Array }
   readonly folds: readonly FoldRange[]
@@ -98,6 +120,9 @@ export type TreeSitterParseResult = {
   readonly degraded?: readonly TreeSitterDegradedState[]
   readonly tokens?: readonly EditorToken[]
   readonly tokensPacked?: PackedEditorTokens
+  readonly theme?: EditorTheme | null
+  readonly untokenizedLines?: number
+  readonly colorReceipt?: TreeSitterColorReceipt
   readonly statistics?: Readonly<Record<string, number>>
   readonly missingLanguages?: readonly string[]
   readonly timings: readonly TreeSitterTimingMeasurement[]
@@ -290,6 +315,8 @@ export type TreeSitterParseRequest = {
   readonly includeHighlights: boolean
   readonly includeCaptures?: boolean
   readonly resultMode?: 'full' | 'parseOnly' | 'bootstrap'
+  /** Full mode with includeHighlights: true only. */
+  readonly theme?: TreeSitterRequestTheme
   /** Immutable snapshots need no background warm-up for a later edit. */
   readonly readOnly?: boolean
   readonly source: DocumentWorkerReadReference
@@ -307,6 +334,9 @@ export type TreeSitterEditRequest = {
   readonly includeHighlights: boolean
   readonly includeCaptures?: boolean
   readonly resultMode?: 'full' | 'parseOnly'
+  readonly invalidationPolicy?: 'narrow' | 'all'
+  /** Full mode with includeHighlights: true only. */
+  readonly theme?: TreeSitterRequestTheme
   readonly source: DocumentWorkerReadReference
   readonly edits: readonly TextEdit[]
   readonly inputEdits: readonly TreeSitterInputEdit[]
@@ -322,6 +352,8 @@ export type TreeSitterRangeRequest = {
   readonly languageId: TreeSitterLanguageId
   readonly includeHighlights: boolean
   readonly includeCaptures?: boolean
+  /** Present when includeHighlights: true under an active VS Code theme. */
+  readonly theme?: TreeSitterRequestTheme
   readonly range: TreeSitterSyntaxRange
   readonly generation: number
   readonly cancellationBuffer?: SharedArrayBuffer
@@ -391,55 +423,6 @@ type TreeSitterDisposeRequest = {
   readonly type: 'dispose'
 }
 
-export type TreeSitterHighlightOpenRequest = {
-  readonly type: 'highlightOpen'
-  readonly documentId: string
-  readonly runtimeSessionId: string
-  readonly languageId: TreeSitterLanguageId
-  readonly packLanguageId?: string
-  readonly themeRevision: string
-  readonly themeRegistration: VscodeTheme
-  readonly maxLineLength: number
-  readonly source: DocumentWorkerReadReference
-}
-
-export type TreeSitterHighlightEditRequest = {
-  readonly type: 'highlightEdit'
-  readonly documentId: string
-  readonly runtimeSessionId: string
-  readonly languageId: TreeSitterLanguageId
-  readonly packLanguageId?: string
-  readonly themeRevision: string
-  readonly themeRegistration: VscodeTheme
-  readonly maxLineLength: number
-  readonly source: DocumentWorkerReadReference
-  readonly previousPoint: DocumentWorkerPoint
-  readonly edits: readonly TextEdit[]
-  readonly inputEdits: readonly TreeSitterInputEdit[]
-}
-
-export type TreeSitterHighlightRecolorRequest = {
-  readonly type: 'highlightRecolor'
-  readonly runtimeSessionId: string
-  readonly themeRevision: string
-  readonly themeRegistration: VscodeTheme
-  readonly maxLineLength?: number
-}
-
-export type TreeSitterHighlightThemeRequest = {
-  readonly type: 'highlightTheme'
-  readonly themeRevision: string
-  readonly themeRegistration: VscodeTheme
-}
-
-export type TreeSitterHighlightResult = {
-  readonly grammarId?: string
-  readonly tokensPacked?: PackedEditorTokens
-  readonly theme?: EditorTheme
-  readonly untokenizedLines?: number
-  readonly missingLanguages?: readonly TreeSitterLanguageId[]
-}
-
 export type TreeSitterWorkerRequestPayload =
   | { readonly type: 'source'; readonly command: DocumentWorkerSourceCommand }
   | TreeSitterInitRequest
@@ -448,10 +431,6 @@ export type TreeSitterWorkerRequestPayload =
   | TreeSitterPrepareSliceLanguageRequest
   | TreeSitterHighlightSliceRequest
   | TreeSitterDisposeSliceLanguageRequest
-  | TreeSitterHighlightOpenRequest
-  | TreeSitterHighlightEditRequest
-  | TreeSitterHighlightRecolorRequest
-  | TreeSitterHighlightThemeRequest
   | TreeSitterParseRequest
   | TreeSitterEditRequest
   | TreeSitterRangeRequest
@@ -471,13 +450,13 @@ export type TreeSitterWorkerResult =
   | TreeSitterParseResult
   | TreeSitterParseAckResult
   | TreeSitterRangeResult
+  | TreeSitterMissingThemeResult
   | TreeSitterSelectionResult
   | TreeSitterMergeUnitResult
   | TreeSitterProjectedMergeUnitsResult
   | TreeSitterReviewBatchResult
   | TreeSitterHighlightSliceResult
   | TreeSitterPrepareSliceLanguageResult
-  | TreeSitterHighlightResult
   | { readonly retention: TreeSitterWorkerRetentionSnapshot }
   | undefined
 
@@ -503,9 +482,8 @@ export type TreeSitterWorkerRetentionSnapshot = {
       readonly markdownDocumentCount: number
     }[]
   }[]
-  /** Active imported-theme highlighting sessions and shared compiled scope caches. */
+  /** Shared compiled scope-compat packs and themes. */
   readonly highlight: {
-    readonly documentCount: number
     readonly packCount: number
     readonly themeCount: number
   }

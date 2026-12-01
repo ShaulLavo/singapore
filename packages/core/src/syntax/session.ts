@@ -168,6 +168,8 @@ export type EditorSyntaxResult = {
   readonly theme?: EditorTheme | null
   /** Optional provider-defined theme identifier paired with these tokens and chrome. */
   readonly themeId?: string | null
+  /** Optional grammar id used to color these tokens (e.g. a scope-compat dialect pack). */
+  readonly highlightGrammarId?: EditorSyntaxLanguageId | null
 }
 
 export type EditorSyntaxResultOptions = {

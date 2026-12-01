@@ -1,6 +1,6 @@
 import { loanDiffSyntax } from './support/diffLoan'
 import { retainHighlighter } from './fixtures/document'
-import type { VscodeTheme } from '@singapore-editor/core'
+import { toEditorTokenStore, type VscodeTheme } from '@singapore-editor/core'
 import { createTextDiff } from '@singapore-editor/diff'
 import { expect, test, vi } from 'vitest'
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
@@ -40,12 +40,12 @@ async function fixture() {
     },
   })
   const text = 'const a = 1'
-  const retained = retainHighlighter(highlighting.highlighterProvider(source), text)
+  const retained = retainHighlighter(highlighting.syntaxProvider(source), text)
   const { session, buffer } = retained
   let events = 0
   const unsubscribe = session.onDidChangeTheme?.(() => events++)
   const documentColor = async () =>
-    (await session.refresh(buffer.getTextSnapshot())).tokens
+    toEditorTokenStore((await session.refresh(buffer.getTextSnapshot())).tokens)
       .toTokens()
       .find((token) => token.start === 0)
       ?.style.color?.toLowerCase()

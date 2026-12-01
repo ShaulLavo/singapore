@@ -49,7 +49,7 @@ export default defineConfig({
       headless: true,
       screenshotDirectory,
       provider: playwright(),
-      instances: [{ browser: 'chromium' }],
+      instances: [{ browser: process.env.VITEST_BROWSER === 'webkit' ? 'webkit' : 'chromium' }],
     },
     environment: 'happy-dom',
   },

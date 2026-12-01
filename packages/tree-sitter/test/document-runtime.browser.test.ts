@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest'
-import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  toEditorTokenStore,
+} from '@singapore-editor/core'
 import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import githubDark from '@shikijs/themes/github-dark'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
-import {
-  createTreeSitterHighlighterProvider,
-  createTreeSitterSyntaxProvider,
-  createTreeSitterWorkerOwner,
-} from '../src/index'
+import { createTreeSitterSyntaxProvider, createTreeSitterWorkerOwner } from '../src/index'
 
 it('shares ordinary source across real configurations, composes edits and undo, and retires the last scope', async () => {
   const tree = createTreeSitterWorkerOwner()
@@ -16,11 +16,14 @@ it('shares ordinary source across real configurations, composes edits and undo, 
   const language = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((item) => item.id === 'typescript')
   if (!language) throw new TypeError('TypeScript fixture registration is required')
   parser.registerLanguage(language)
-  const highlighter = createTreeSitterHighlighterProvider({
+  const themed = createTreeSitterSyntaxProvider({
     workerOwner: highlightOwner,
-    languageResolver: parser,
-    resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    theme: {
+      current: () => ({ format: 'vscode', theme: 'github-dark' }),
+      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    },
   })
+  themed.registerLanguage(language)
   const buffer = createEditorTextBuffer('const answer = "old😀";\r\nconst tail = answer;\r\n')
   const view = createEditorBufferSession(buffer)
   const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'real.ts' })
@@ -34,7 +37,12 @@ it('shares ordinary source across real configurations, composes edits and undo, 
     languageId: 'typescript',
     includeCaptures: false,
   })!
-  const color = analysis.borrowHighlighter({ provider: highlighter, languageId: 'typescript' })!
+  const color = analysis.borrowStructural({
+    provider: themed,
+    languageId: 'typescript',
+    includeHighlights: true,
+    syntaxMode: 'full',
+  })!
   const current = async () => {
     const snapshot = buffer.getTextSnapshot()
     const attempts = await Promise.allSettled([
@@ -156,11 +164,14 @@ it.each([false, true])(
     const language = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((item) => item.id === 'typescript')
     if (!language) throw new TypeError('TypeScript fixture is required')
     parser.registerLanguage(language)
-    const highlighter = createTreeSitterHighlighterProvider({
+    const themed = createTreeSitterSyntaxProvider({
       workerOwner: highlightOwner,
-      languageResolver: parser,
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+      theme: {
+        current: () => ({ format: 'vscode', theme: 'github-dark' }),
+        resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+      },
     })
+    themed.registerLanguage(language)
     const buffer = createEditorTextBuffer('const mark = "old😀";\r\nconst end = 1;\r\n')
     createEditorBufferSession(buffer).applyEdits([
       {
@@ -177,7 +188,12 @@ it.each([false, true])(
       languageId: 'typescript',
       includeCaptures: true,
     })!
-    const color = analysis.borrowHighlighter({ provider: highlighter, languageId: 'typescript' })!
+    const color = analysis.borrowStructural({
+      provider: themed,
+      languageId: 'typescript',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     const pinned = async () => {
       const [structure, highlight] = await Promise.all([
         analysis.contributions.request(
@@ -186,8 +202,8 @@ it.each([false, true])(
           { kind: 'pinned', owner },
         ).settled,
         analysis.contributions.request(
-          highlighter.operation,
-          { languageId: 'typescript' },
+          themed.operation,
+          { languageId: 'typescript', includeHighlights: true, syntaxMode: 'full' },
           { kind: 'pinned', owner },
         ).settled,
       ])
@@ -203,7 +219,7 @@ it.each([false, true])(
         ),
       ).toBe(true)
       expect(
-        highlight.result.tokens
+        toEditorTokenStore(highlight.result.tokens)
           .toTokens()
           .some((token) => old.slice(token.start, token.end).includes('old😀')),
       ).toBe(true)
@@ -262,8 +278,14 @@ it.each([false, true])(
           .flatMap((item) => item.snapshots)
           .reduce((units, snapshot) => units + snapshot.sourceUnits, 0),
       )
-      expect((await highlightOwner.inspectRetention())?.source.sourceUnits).toBe(
-        buffer.getTextSnapshot().length,
+      const highlightRetained = await highlightOwner.inspectRetention()
+      expect(highlightRetained?.snapshotCount).toBe(2)
+      expect(highlightRetained?.source.readCount).toBe(highlightRetained?.snapshotCount)
+      expect(highlightRetained?.source.pinCount).toBe(0)
+      expect(highlightRetained?.source.sourceUnits).toBe(
+        highlightRetained?.documents
+          .flatMap((item) => item.snapshots)
+          .reduce((units, snapshot) => units + snapshot.sourceUnits, 0),
       )
       createEditorBufferSession(buffer).applyEdits([
         { from: start, to: start + 'new🪐'.length, text: 'last😀' },
@@ -279,7 +301,7 @@ it.each([false, true])(
         ),
       ).toBe(true)
       expect(
-        highlighted.tokens
+        toEditorTokenStore(highlighted.tokens)
           .toTokens()
           .some((token) => text.slice(token.start, token.end).includes('last😀')),
       ).toBe(true)

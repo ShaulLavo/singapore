@@ -60,8 +60,11 @@ function workerBoundary() {
       const postMessage = worker.postMessage.bind(worker)
       worker.postMessage = (message) => {
         sent.push(message.payload.type)
-        if (message.payload.type === 'highlightOpen') {
-          opened.push(message.payload.packLanguageId ?? message.payload.languageId)
+        if (
+          (message.payload.type === 'parse' || message.payload.type === 'queryRange') &&
+          message.payload.theme
+        ) {
+          opened.push(message.payload.theme.packLanguageId ?? message.payload.languageId)
         }
         postMessage(message)
       }
@@ -144,7 +147,7 @@ test('prepared worker syntax remains warm through split, unified and remount', a
   const plugin = createDiffPlugin(settings)
   try {
     expect(await service.prepareDiff(file(), theme)).toBe(true)
-    const requests = sent.filter((type) => type === 'highlightOpen').length
+    const requests = sent.filter((type) => type === 'parse').length
     expect(service.inspect().diffs).toMatchObject({ viewed: 0, borrowed: 0, prepared: 2 })
     const editor = mount(plugin)
     expect(pane(plugin).syntaxReady).toBe(true)
@@ -166,7 +169,7 @@ test('prepared worker syntax remains warm through split, unified and remount', a
     expect(pane(plugin).syntaxReady).toBe(true)
     expect(pane(plugin).tokens.length).toBeGreaterThan(0)
     await service.awaitIdle()
-    expect(sent.filter((type) => type === 'highlightOpen')).toHaveLength(requests)
+    expect(sent.filter((type) => type === 'parse')).toHaveLength(requests)
     unmount(remounted)
     expect(service.inspect().disposed).toBe(false)
   } finally {
@@ -185,7 +188,7 @@ test('two mounted views share immutable worker sources', async () => {
     const secondEditor = mount(second)
     await expect.poll(() => pane(second).syntaxReady).toBe(true)
     await service.awaitIdle()
-    expect(sent.filter((type) => type === 'highlightOpen')).toHaveLength(2)
+    expect(sent.filter((type) => type === 'parse')).toHaveLength(2)
     expect(pane(second).tokens).toEqual(pane(first).tokens)
     unmount(firstEditor)
     expect(pane(second).tokens.length).toBeGreaterThan(0)

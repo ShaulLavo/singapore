@@ -209,7 +209,7 @@ const disposeCachedSnapshotsMatchingLanguage = (
   const retained: ParsedDocument[] = []
 
   for (const snapshot of cache.snapshots) {
-    if (snapshot.languageId !== languageId) {
+    if (!snapshotUsesLanguage(snapshot, languageId)) {
       retained.push(snapshot)
       continue
     }
@@ -219,4 +219,20 @@ const disposeCachedSnapshotsMatchingLanguage = (
 
   cache.snapshots.length = 0
   appendItems(cache.snapshots, retained)
+}
+
+export const snapshotUsesLanguage = (
+  snapshot: ParsedDocument,
+  languageId: TreeSitterLanguageId,
+): boolean =>
+  snapshot.languageId === languageId ||
+  snapshot.layers.some((layer) => layer.languageId === languageId)
+
+export const detachCachedSnapshot = (documentId: string, snapshot: ParsedDocument): boolean => {
+  const cache = documentCaches.get(documentId)
+  if (!cache) return false
+  const index = cache.snapshots.indexOf(snapshot)
+  if (index === -1) return false
+  cache.snapshots.splice(index, 1)
+  return true
 }

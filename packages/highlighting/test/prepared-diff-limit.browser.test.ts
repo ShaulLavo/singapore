@@ -29,8 +29,8 @@ test('prepared diff sessions use the configured cap and recolor under the next r
       worker.postMessage = (message) => {
         sent.push({
           type: message.payload.type,
-          maxLineLength: message.payload.maxLineLength,
-          theme: message.payload.themeRevision,
+          maxLineLength: message.payload.theme?.maxLineLength,
+          theme: message.payload.theme?.themeRevision,
         })
         postMessage(message)
       }
@@ -61,7 +61,8 @@ test('prepared diff sessions use the configured cap and recolor under the next r
     for (const value of sources)
       expect(value.tokens.toTokens()).toEqual([{ start: 0, end: 16, style: { color: '#EEEEEE' } }])
     for (const value of sources) unsubscribe.push(value.onDidChangeTokens(() => changed.add(value)))
-    expect(listeners.size).toBe(2)
+    // Both prepared diff panes share the single ref-counted upstream theme subscription.
+    expect(listeners.size).toBe(1)
     limit = 100
     foreground = '#dddddd'
     for (const listener of listeners) listener()

@@ -39,12 +39,17 @@ function readiness(id, overrides = {}) {
     shiki: configuration.shiki
       ? { ...owner, maxTokenizationLineLength: 20_000, untokenizedLines: 0 }
       : null,
-    sessions: (configuration.treeSitter ? [session('treeSitter')] : []).concat(
-      configuration.platform && configuration.treeSitter
-        ? [session('treeSitterHighlight', { theme: configuration.theme })]
-        : [],
-      configuration.shiki ? [session('shiki')] : [],
-    ),
+    sessions: (configuration.treeSitter
+      ? [
+          session(
+            'treeSitter',
+            configuration.platform
+              ? { theme: configuration.theme, colorCurrent: true, colorFailed: false }
+              : {},
+          ),
+        ]
+      : []
+    ).concat(configuration.shiki ? [session('shiki')] : []),
     minimaps: configuration.minimap ? [{ current: true, renderedAfterSource: true }] : [],
     overLimitLines: 0,
     lineCount: 1,
@@ -95,11 +100,38 @@ test('Platform uses the light workbench default and rejects a live Shiki worker'
     assertConsumerReadiness(extraWorker, 'platform', 'ordinary', 4469, 'single', 'typing', null),
   ).toThrow(/Shiki worker count/)
   const wrongPalette = readiness('platform', {
-    sessions: [session('treeSitter'), session('treeSitterHighlight', { theme: 'github-dark' })],
+    sessions: [
+      session('treeSitter', { theme: 'github-dark', colorCurrent: true, colorFailed: false }),
+    ],
   })
   expect(() =>
     assertConsumerReadiness(wrongPalette, 'platform', 'ordinary', 4469, 'single', 'typing', null),
   ).toThrow(/used palette github-dark/)
+  const staleColor = readiness('platform', {
+    sessions: [
+      session('treeSitter', { theme: 'light-plus', colorCurrent: false, colorFailed: false }),
+    ],
+  })
+  expect(() =>
+    assertConsumerReadiness(staleColor, 'platform', 'ordinary', 4469, 'single', 'typing', null),
+  ).toThrow(/color receipt is not current/)
+  const failedColor = readiness('platform', {
+    sessions: [
+      session('treeSitter', { theme: 'light-plus', colorCurrent: false, colorFailed: true }),
+    ],
+  })
+  expect(() =>
+    assertConsumerReadiness(failedColor, 'platform', 'ordinary', 4469, 'single', 'typing', null),
+  ).toThrow(/last color request failed/)
+  const legacySession = readiness('platform', {
+    sessions: [
+      session('treeSitter', { theme: 'light-plus', colorCurrent: true, colorFailed: false }),
+      session('treeSitterHighlight', { theme: 'light-plus' }),
+    ],
+  })
+  expect(() =>
+    assertConsumerReadiness(legacySession, 'platform', 'ordinary', 4469, 'single', 'typing', null),
+  ).toThrow(/legacy treeSitterHighlight/)
 })
 
 test('the Platform bootstrap exercises range analysis before listener accounting', () => {

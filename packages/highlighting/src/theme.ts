@@ -1,4 +1,8 @@
 import type { EditorTheme, VscodeTheme, VscodeThemeTokenSetting } from '@singapore-editor/core'
+import {
+  computeCanonicalContentDigest,
+  computeVscodeThemeRevision,
+} from '@singapore-editor/tree-sitter'
 
 /** Theme data for a highlight: an Editor palette or an imported VS Code theme. */
 export type HighlightTheme =
@@ -7,7 +11,12 @@ export type HighlightTheme =
 
 /** A worker theme name that changes whenever `content` does. */
 export function revisionName(name: string, content: unknown): string {
-  return `${name}@${contentHash(JSON.stringify(content))}`
+  return `${name}@${computeCanonicalContentDigest(content)}`
+}
+
+/** A collision-safe worker revision for a normalized VS Code theme registration. */
+export function vscodeThemeRevisionName(name: string, registration: VscodeTheme): string {
+  return `${name}@${computeVscodeThemeRevision(registration)}`
 }
 
 /** A normalized registration with owned arrays and no undefined color entries. */
@@ -41,14 +50,4 @@ function definedColors(source: VscodeTheme['colors']): Record<string, string> {
     colors[name] = color
   }
   return colors
-}
-
-// FNV-1a: a revision tag, not a security boundary.
-function contentHash(text: string): string {
-  let hash = 0x811c9dc5
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return (hash >>> 0).toString(36)
 }

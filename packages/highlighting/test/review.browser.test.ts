@@ -1,6 +1,6 @@
 import { loanDiffSyntax } from './support/diffLoan'
 import { retainHighlighter } from './fixtures/document'
-import type { VscodeTheme } from '@singapore-editor/core'
+import { toEditorTokenStore, type VscodeTheme } from '@singapore-editor/core'
 import { createTextDiff } from '@singapore-editor/diff'
 import { afterEach, describe, expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
@@ -61,12 +61,12 @@ describe('content revisions', () => {
     }
     const highlighting = service({ resolveTheme: async () => registration })
     const text = 'const a = 1'
-    const retained = retainHighlighter(highlighting.highlighterProvider(source), text)
+    const retained = retainHighlighter(highlighting.syntaxProvider(source), text)
     const { session, buffer } = retained
     const changed = new Promise<void>((resolve) => session.onDidChangeTheme?.(resolve))
     const keyword = async () => {
       const { tokens } = await session.refresh(buffer.getTextSnapshot())
-      return tokens
+      return toEditorTokenStore(tokens)
         .toTokens()
         .find((token) => token.start === 0)
         ?.style.color?.toLowerCase()

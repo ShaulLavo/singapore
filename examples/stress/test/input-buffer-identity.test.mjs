@@ -71,13 +71,14 @@ test.each(['ordinary', 'short-lines'])(
         __stress.warmInputSubject('ordinary', 1, false, true, false, 'platform'),
       )
       const known = await page.evaluate(() => __stress.settleConsumers())
-      expect(known.sessions).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ kind: 'treeSitter' }),
-          expect.objectContaining({ kind: 'treeSitterHighlight', theme: 'light-plus' }),
-        ]),
-      )
-      expect(known.sessions).toHaveLength(2)
+      expect(known.sessions).toEqual([
+        expect.objectContaining({
+          kind: 'treeSitter',
+          theme: 'light-plus',
+          colorCurrent: true,
+          colorFailed: false,
+        }),
+      ])
       expect(known.rowColor).toBe('rgb(0, 0, 0)')
       expect(known.minimaps).toHaveLength(1)
       expect(known.sessions.every((s) => s.current && s.answered)).toBe(true)
@@ -87,9 +88,13 @@ test.each(['ordinary', 'short-lines'])(
         next,
       )
       const replaced = await page.evaluate(() => __stress.settleConsumers())
-      expect(replaced.sessions.map(({ kind }) => kind).sort()).toEqual([
-        'treeSitter',
-        'treeSitterHighlight',
+      expect(replaced.sessions).toEqual([
+        expect.objectContaining({
+          kind: 'treeSitter',
+          theme: 'light-plus',
+          colorCurrent: true,
+          colorFailed: false,
+        }),
       ])
       expect(replaced.minimaps).toHaveLength(1)
       expect(replaced.sessions.every((s) => s.current && s.answered)).toBe(true)
