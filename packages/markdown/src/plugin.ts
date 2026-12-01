@@ -1,5 +1,8 @@
-import type { EditorDisposable } from '@singapore-editor/core'
-import { EditorDisposableStore, MutableEditorDisposable } from '@singapore-editor/core/internals'
+import {
+  type EditorDisposable,
+  EditorDisposableStore,
+  MutableEditorDisposable,
+} from '@singapore-editor/core'
 import type { EditorPlugin, EditorPluginContext } from '@singapore-editor/dom'
 import { markdownAuthoringPlugin } from './authoringPlugin'
 import { MarkdownProjection } from './projection'

@@ -1,13 +1,16 @@
-export { rotateDocumentSyncSegment } from './document/model/documentSession'
-export type {
-  DocumentTransaction,
-  DocumentTransactionMetadata,
-  RotateDocumentSyncSegmentResult,
+export {
+  MAX_HEAP_OPERATION_LENGTH,
+  attachBufferWorkScheduler,
+  createEditorDocumentSession,
+  createEditorSnapshotBuffer,
+  exceedsHeapOperationBudget,
+  rotateDocumentSyncSegment,
+  subscribeDocumentTransactions,
+  withDocumentSessionChangeTimings,
 } from './document/model/documentSession'
 export type { DocumentLogicalRevisionScope, DocumentSyncSegment } from './document/model/editChain'
-export { createDocumentLogicalRevisionScope } from './document/model/editChain'
+export { DocumentEditChain, createDocumentLogicalRevisionScope } from './document/model/editChain'
 export * from './document/analysis/workerReader'
-export { createEditorSnapshotBuffer } from './document/model/documentSession'
 export {
   DocumentDelivery,
   type DocumentContributionSource,
@@ -22,21 +25,34 @@ export {
   type DocumentProjectionReceipt,
 } from './document/analysis/documentDelivery'
 export {
+  createEditorHighlighterOperation,
+  createEditorStructuralOperation,
   defineDocumentOperation,
   defineHighlighterOperation,
   defineStructuralOperation,
-  type StructuralOperationContext,
   type HighlighterOperationContext,
   type DocumentOperationContext,
-  type DocumentOperationRuntime,
 } from './document/analysis/operationDefinitions'
-export { acquireEditorDocumentAnalysis } from './document/analysis/documentAnalysis'
+export {
+  acquireEditorDocumentAnalysis,
+  createEditorDocumentAnalysis,
+  readRetainedHighlighterResult,
+  retainedSyntaxCanWarm,
+  setRetainedSyntaxDisplayDemand,
+  type EditorDocumentAnalysis,
+  type EditorDocumentContributions,
+  type EditorStructuralContributionRequest,
+  type EditorHighlighterContributionRequest,
+  type EditorAnalysisRead,
+  type EditorAnalysisStructuralRequest,
+  type EditorAnalysisHighlighterRequest,
+  type EditorRetainedSyntaxSession,
+  type EditorRetainedHighlighterSession,
+  type EditorAnalysisDisplayDemand,
+  type EditorAnalysisRangeInterest,
+} from './document/analysis/documentAnalysis'
 export { waitForDocumentWork } from './document/analysis/documentWork'
 export type { EditorHighlighterRuntime } from './syntax/highlighter'
-export {
-  createEditorHighlighterOperation,
-  createEditorStructuralOperation,
-} from './document/analysis/operationDefinitions'
 export type {
   EditorHighlighterOperation,
   EditorStructuralOperation,
@@ -56,67 +72,11 @@ export type {
   DocumentContributionOutcome,
 } from './document/analysis/contributionDemand'
 export {
-  createEditorDocumentAnalysis,
-  type EditorDocumentAnalysis,
-  type EditorDocumentContributions,
-  type EditorStructuralContributionRequest,
-  type EditorHighlighterContributionRequest,
-  type EditorAnalysisRead,
-  type EditorAnalysisStructuralRequest,
-  type EditorAnalysisHighlighterRequest,
-  type EditorRetainedSyntaxSession,
-  type EditorRetainedHighlighterSession,
-  type EditorAnalysisDisplayDemand,
-  type EditorAnalysisRangeInterest,
-} from './document/analysis/documentAnalysis'
-export {
-  createAbortError,
-  isAbortError,
-  withAbortSignals,
-  createPortableAbortController,
-  type PortableAbortController,
-} from './runtime/cancellation'
-export { getPieceTreeSnapshot } from './document/model/documentTextSnapshot'
-export { type EditorToken, type EditorTokenStyle } from './tokens'
-export { DocumentEditChain } from './document/model/editChain'
-export {
-  createTextEditBatch,
-  firstBatchChangeEndingAtOrAfter,
-  mapTextEditBatchOffset,
-  type TextEditBatch,
-} from './document/model/textEditBatch'
-export {
-  beginEditorPerformanceBatch,
-  beginEditorPerformanceCommand,
-  beginEditorPerformancePass,
-  beginEditorPerformanceView,
-  editorPerformanceDiagnosticsEnabled,
-  endEditorPerformanceInput,
-  endEditorPerformancePass,
-  endEditorPerformanceScope,
-  markEditorPerformanceFlush,
-  measureEditorPerformance,
-  recordEditorPerformanceDiagnostic,
-  traceEditorInput,
-  traceEditorPerformanceTask,
-  type EditorPerformanceDiagnostic,
-} from './runtime/performanceDiagnostics'
-export {
-  projectTokensThroughEdit,
-  projectTokensThroughEdits,
-  tokenProjectionLiveRangeStatus,
-} from './syntax/tokenProjection'
-export { EditorDisposableStore, MutableEditorDisposable } from './runtime/disposables'
-export { createError } from './logging/errors'
+  getPieceTreeSnapshot,
+  measureTextSnapshotRange,
+  textSnapshotRangeContent,
+} from './document/model/documentTextSnapshot'
 export { projectReconciliationEdits } from './document/model/reconciliation'
-export {
-  MAX_HEAP_OPERATION_LENGTH,
-  attachBufferWorkScheduler,
-  createEditorDocumentSession,
-  exceedsHeapOperationBudget,
-  subscribeDocumentTransactions,
-  withDocumentSessionChangeTimings,
-} from './document/model/documentSession'
 export { anchorManualFolds, resolveManualFolds } from './document/model/viewFolds'
 export { publishedSelectionForView } from './document/viewSession'
 export {
@@ -124,7 +84,6 @@ export {
   syntaxResultCoversRange,
   type EditorSyntaxRecords,
 } from './syntax/session'
-export { EditorEventSource, type EditorEventSubscription } from './runtime/emitter'
 export {
   SelectionGoal,
   lastAddedSelectionIndex,
@@ -135,18 +94,6 @@ export {
   type SelectionOffsetsWithAffinity,
 } from './text/selections'
 export {
-  loadSuspiciousCharacterData,
-  normalizeSuspiciousCharactersOptions,
-  sameSuspiciousCharactersOptions,
-  scanSuspiciousCharacters,
-  suspiciousCharacterDataLoaded,
-  suspiciousCharactersEnabled,
-  type EditorSuspiciousCharactersOptions,
-  type ResolvedSuspiciousCharactersOptions,
-  type SuspiciousCharacterKind,
-  type SuspiciousCharacterRange,
-} from './text/unicodeHighlight'
-export {
   DEFAULT_AUTO_CLOSING_PAIRS,
   EditorRegionMarkerClassifier,
   indentationFoldingRules,
@@ -154,46 +101,7 @@ export {
   onEnterAction,
   type EditorRegionMarker,
 } from './editor/languageConfiguration'
-export {
-  nextWordPartOffset,
-  nextWordStartOffset,
-  previousWordEndOffset,
-  previousWordPartOffset,
-  wordSeparatorsForLanguage,
-} from './text/textRanges'
-export {
-  MAX_BOUNDARY_WINDOW,
-  codePointLength,
-  isCombiningMark,
-  isSoloBefore,
-  isVariationSelector,
-  nextGraphemeBoundary,
-  previousGraphemeBoundary,
-  previousGraphemeStepper,
-  segmentGraphemes,
-  type TextSegment,
-} from './text/graphemes'
-export {
-  measureTextSnapshotRange,
-  textSnapshotRangeContent,
-} from './document/model/documentTextSnapshot'
-export {
-  forEachTextWindow,
-  forEachTextWindowBackward,
-  readLeadingWhitespace,
-} from './text/textWindows'
-export { foldRangeKey } from './syntax/foldRangeKey'
-export {
-  nextWorkSchedulerScopeId,
-  type EditorScheduleWorkOptions,
-  type EditorScheduledWorkHandle,
-  type EditorWorkContext,
-  type EditorWorkEvent,
-  type EditorWorkEventType,
-  type EditorWorkPriority,
-  type EditorWorkTags,
-  type EditorWorkTaskClass,
-} from './runtime/workScheduler'
+export { nextWorkSchedulerScopeId } from './runtime/workScheduler'
 export {
   applyTextToSelections,
   backspaceSelections,
@@ -206,11 +114,6 @@ export {
   resolveCharacterGap,
   type CharacterGap,
 } from './document/model/authoredHistory'
-export {
-  readRetainedHighlighterResult,
-  retainedSyntaxCanWarm,
-  setRetainedSyntaxDisplayDemand,
-} from './document/analysis/documentAnalysis'
 export {
   appendCachedSyntaxRange,
   compactSyntaxRangeTokens,
@@ -261,8 +164,6 @@ export {
 } from './text/textCharacters'
 export { RTL_BIDI_CHARACTER } from './text/bidiClassData'
 export { sliceTextContent } from './text/textContent'
-export { suspiciousCharacterRanges } from './text/suspiciousCharacterRanges'
-export { INVISIBLE_CODE_POINT_DATA } from './text/unicodeHighlightData'
 export {
   amendEditorHistory,
   checkoutEditorHistory,
@@ -289,15 +190,4 @@ export {
   type RegisteredEditorColor,
 } from './theme'
 export { EDITOR_SYNTAX_TEXTMATE_SCOPES } from './vscodeThemes'
-export {
-  DEFAULT_TAB_SIZE,
-  normalizeTabSize,
-  bufferColumnToVisualColumn,
-  visualColumnToBufferColumn,
-  visualColumnLength,
-  clampColumn,
-  visualWidthForChar,
-  type TransformBias,
-} from './text/tabColumns'
-export { createEvlogError, EditorEvlogError, type EditorEvlogErrorOptions } from './logging/errors'
 export { nowMs } from './runtime/clock'

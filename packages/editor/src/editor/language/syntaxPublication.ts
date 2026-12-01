@@ -4,12 +4,9 @@ import {
   type DocumentSession,
   type DocumentTextSnapshot,
 } from '@singapore-editor/core'
-import {
-  createTextEditBatch,
-  type EditorDocumentAnalysis,
-  projectTokensThroughEdit,
-  projectTokensThroughEdits,
-} from '@singapore-editor/core/internals'
+import { createTextEditBatch } from '../../syntax/textEditBatch'
+import type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import { projectTokensThroughEdit, projectTokensThroughEdits } from '../../syntax/tokenProjection'
 
 /** `idle` before any document and `loading` while its highlight runs; the rest are settled. */
 export type EditorInitialHighlightStatus =

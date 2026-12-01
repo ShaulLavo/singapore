@@ -1,14 +1,12 @@
 import '../src/presence.css'
 import { afterEach, expect, test } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
-import {
-  createTreeSitterReviewSyntax,
-  resolveTreeSitterLanguageContribution,
-} from '@singapore-editor/tree-sitter'
+import { resolveTreeSitterLanguageContribution } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 import { EditorRoom } from './editor-fixture'
 import { createCollaborationPlugin } from '../src/editor'
 import { CollaborationSession } from '../src/index'
+import { createTreeSitterReviewSyntax } from '../src/tree-sitter'
 import type { MergeReviewSyntax } from '../src/merge-review'
 
 let room: EditorRoom | undefined

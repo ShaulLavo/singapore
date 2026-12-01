@@ -10,7 +10,7 @@ import {
   type EditorSuspiciousCharactersOptions,
   normalizeSuspiciousCharactersOptions,
   sameSuspiciousCharactersOptions,
-} from '@singapore-editor/core/internals'
+} from '../unicode/unicodeHighlight'
 import type { EditorKeymapOptions } from '../keymap/presets'
 import type { EditorSetSelectionOptions } from './view/selectionReveal'
 import type {

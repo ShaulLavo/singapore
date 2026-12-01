@@ -14,10 +14,10 @@ export {
   EDITOR_OCCURRENCE_HIGHLIGHT_PLUGIN_ID,
 } from './occurrenceHighlightPlugin'
 export type { EditorOccurrenceHighlightPluginOptions } from './occurrenceHighlightPlugin'
-export type { EditorSuspiciousCharactersOptions } from '@singapore-editor/core/internals'
-export type { SuspiciousCharacterKind } from '@singapore-editor/core/internals'
-export type { SuspiciousCharacterRange } from '@singapore-editor/core/internals'
-export { suspiciousCharacterRanges } from '@singapore-editor/core/internals'
+export type { EditorSuspiciousCharactersOptions } from './unicode/unicodeHighlight'
+export type { SuspiciousCharacterKind } from './unicode/unicodeHighlight'
+export type { SuspiciousCharacterRange } from './unicode/unicodeHighlight'
+export { suspiciousCharacterRanges } from './unicode/suspiciousCharacterRanges'
 export {
   createMergeConflictPlugin,
   EDITOR_MERGE_CONFLICT_FEATURE,

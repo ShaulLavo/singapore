@@ -6,8 +6,8 @@ import {
   type DocumentProjectionReceipt,
   type DocumentProjectionUpdate,
   type DocumentWorkerIdentity,
-  createError,
 } from '@singapore-editor/core/internals'
+import { createError } from '@singapore-editor/core'
 
 import { sourceIdentitiesEqual } from './sourceIdentity'
 import {

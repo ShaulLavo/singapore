@@ -1,5 +1,9 @@
-import type { PortableAbortSignal } from '@singapore-editor/core'
-import type { EditorTextBuffer, DocumentSyncPoint, TextEdit } from '@singapore-editor/core'
+import type {
+  PortableAbortSignal,
+  EditorTextBuffer,
+  DocumentSyncPoint,
+  TextEdit,
+} from '@singapore-editor/core'
 import {
   type DocumentLogicalRevisionScope,
   type EditorDocumentContributions,

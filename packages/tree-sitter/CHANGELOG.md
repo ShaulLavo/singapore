@@ -1,5 +1,11 @@
 # @singapore-editor/tree-sitter
 
+## 0.2.21
+
+### Patch Changes
+
+- 07ee793: Treat `AbortError` from released document source scopes as normal worker cancellation rather than logging an optional-phase failure warning.
+
 ## 0.2.20
 
 ### Patch Changes

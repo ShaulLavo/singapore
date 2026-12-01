@@ -53,3 +53,6 @@ bench-output/
 
 # Release artifacts
 release/
+
+# Hydrated native Tree-sitter grammar binaries (verified against languages.lock.json)
+packages/tree-sitter-languages/src/grammars/*.wasm

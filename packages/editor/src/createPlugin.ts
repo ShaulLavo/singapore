@@ -11,9 +11,10 @@ import {
   type DocumentSessionReconcileOptions,
   type DocumentEditAuthor,
   type EditorTextTransaction,
+  EditorDisposableStore,
+  createError,
 } from '@singapore-editor/core'
 import type { Editor } from './editor/Editor'
-import { EditorDisposableStore, createError } from '@singapore-editor/core/internals'
 
 import type {
   EditorCommandHandler,

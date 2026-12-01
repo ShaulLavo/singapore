@@ -9,6 +9,7 @@ TypeScript uses `.ts`, `.mts` and `.cts`; TSX has its own `tsx` identity. JavaSc
 The ambiguous `react` alias is not registered.
 
 ```sh
+bun run languages:hydrate
 bun run languages:generate
 bun run languages:generate -- --check
 bun run languages:verify
@@ -25,7 +26,15 @@ rebuilds it and compares the lock. Grammar builds use the OS temporary directory
 to choose another scratch directory.
 Updating revisions is an explicit manifest edit, followed by regeneration and verification.
 
-Ordinary installs and package builds use the bundled WASM files. The explicit
+Locally compiled WASM binaries under `src/grammars/*.wasm` are gitignored and restored on demand by
+`bun run languages:hydrate` (automatically wired ahead of `build`, `test`, `languages:generate`, and
+`languages:verify` in Turbo and package scripts). Hydration verifies existing binaries against
+`languages.lock.json`, restores misses from the content-addressed local cache
+(`$SINGAPORE_GRAMMAR_CACHE_DIR` or `~/.cache/singapore/tree-sitter-grammars/<lock-hash>/`) or the
+published npm tarball / `SINGAPORE_GRAMMAR_BUNDLE_URL` (strictly SHA-256 verified against
+`languages.lock.json`), and falls back to reproducible staged rebuilds from the pinned lockfiles
+when the cache is cold (or when `SINGAPORE_GRAMMAR_HYDRATE_MODE=rebuild`). Published npm tarballs
+continue to ship the built `dist/` assets unchanged. The explicit
 `languages:build`, `languages:build:native`, `languages:build:sql` and `languages:build:mdx`
 commands acquire `tree-sitter-cli@0.27.0` through `bun x --package tree-sitter-cli@0.27.0 tree-sitter`.
 Bun caches the CLI for later grammar builds. Each command checks the CLI version before

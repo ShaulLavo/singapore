@@ -18,6 +18,54 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "@singapore-editor/tree-sitter-languages#languages:hydrate": {
+      "cache": false,
+      "passThroughEnv": [
+        "SINGAPORE_GRAMMAR_CACHE_DIR",
+        "SINGAPORE_GRAMMAR_BUNDLE_URL",
+        "SINGAPORE_GRAMMAR_HYDRATE_MODE",
+        "WASI_SDK_PATH"
+      ]
+    },
+    "@singapore-editor/tree-sitter-languages#build": {
+      "dependsOn": ["^build", "languages:hydrate"],
+      "outputs": ["dist/**"],
+      "passThroughEnv": [
+        "SINGAPORE_GRAMMAR_CACHE_DIR",
+        "SINGAPORE_GRAMMAR_BUNDLE_URL",
+        "SINGAPORE_GRAMMAR_HYDRATE_MODE",
+        "WASI_SDK_PATH"
+      ]
+    },
+    "@singapore-editor/tree-sitter-languages#test": {
+      "dependsOn": ["^build", "languages:hydrate", "build"],
+      "passThroughEnv": [
+        "SINGAPORE_GRAMMAR_CACHE_DIR",
+        "SINGAPORE_GRAMMAR_BUNDLE_URL",
+        "SINGAPORE_GRAMMAR_HYDRATE_MODE",
+        "WASI_SDK_PATH"
+      ]
+    },
+    "@singapore-editor/tree-sitter-languages#languages:generate": {
+      "dependsOn": ["languages:hydrate"],
+      "cache": false,
+      "passThroughEnv": [
+        "SINGAPORE_GRAMMAR_CACHE_DIR",
+        "SINGAPORE_GRAMMAR_BUNDLE_URL",
+        "SINGAPORE_GRAMMAR_HYDRATE_MODE",
+        "WASI_SDK_PATH"
+      ]
+    },
+    "@singapore-editor/tree-sitter-languages#languages:verify": {
+      "dependsOn": ["languages:hydrate", "build"],
+      "cache": false,
+      "passThroughEnv": [
+        "SINGAPORE_GRAMMAR_CACHE_DIR",
+        "SINGAPORE_GRAMMAR_BUNDLE_URL",
+        "SINGAPORE_GRAMMAR_HYDRATE_MODE",
+        "WASI_SDK_PATH"
+      ]
+    },
     "typecheck": {
       "dependsOn": ["^build", "build"]
     },
@@ -230,14 +278,7 @@
     },
     "@singapore-editor/collaboration#bench:merge-review": {
       "dependsOn": ["^build", "build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/mergeUnits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/edits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/projection.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/reuse.ts",
-        "$TURBO_ROOT$/packages/tree-sitter-languages/languages.json"
-      ],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/tree-sitter-languages/languages.json"],
       "outputs": [],
       "cache": false
     },
@@ -266,10 +307,6 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/examples/app/src/**",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/mergeUnits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/edits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/projection.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/reuse.ts",
         "$TURBO_ROOT$/packages/tree-sitter-languages/languages.json"
       ]
     },
@@ -278,10 +315,6 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/examples/app/src/**",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/mergeUnits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/edits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/projection.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/reuse.ts",
         "$TURBO_ROOT$/packages/tree-sitter-languages/languages.json"
       ]
     },

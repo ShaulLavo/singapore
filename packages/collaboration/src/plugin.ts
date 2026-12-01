@@ -7,11 +7,12 @@ import {
   type Editor,
   type EditorViewScope,
 } from '@singapore-editor/dom'
-import type { DocumentEditAuthor, EditorTextBuffer } from '@singapore-editor/core'
 import {
+  type DocumentEditAuthor,
+  type EditorTextBuffer,
   EditorDisposableStore,
-  subscribeDocumentTransactions,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import { subscribeDocumentTransactions } from '@singapore-editor/core/internals'
 import { CollabFailure, TextbufferEngine, type Envelope } from '@singapore-editor/collab'
 import {
   createPieceTableSnapshot,

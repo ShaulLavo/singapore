@@ -26,24 +26,14 @@ import { EditorPresentation } from './view/presentation'
 import { EditorDocumentAnchors } from './document/documentAnchors'
 import { EditorDocumentTransactions } from './document/documentTransactions'
 import { editorSizing, type EditorHeight } from '../virtualization/viewport/editorHeight'
+import { nowMs, type EditorSyntaxRecords } from '@singapore-editor/core/internals'
 import {
-  nowMs,
   beginEditorPerformanceCommand,
   endEditorPerformanceInput,
-  type EditorSyntaxRecords,
   normalizeTabSize,
-  normalizeSuspiciousCharactersOptions,
   EditorDisposableStore,
   EditorEventSource,
   createError,
-} from '@singapore-editor/core/internals'
-import type { JumpCause } from './jumpHistory'
-import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
-import type { DocumentPaintCapture } from '../paint/documentPaint'
-import { EditorPaintCapture, type EditorViewportPaintCapture } from './view/paintCapture'
-import { EDITOR_PAINT_SNAPSHOT_FEATURE } from './view/paintSnapshotSupport'
-import { detectPlatform } from '@shaulavo/hotkeys'
-import {
   type DocumentSession,
   type DocumentSessionReconcileOptions,
   type DocumentEditAuthor,
@@ -66,6 +56,13 @@ import {
   type TextEdit,
   type TextSnapshot,
 } from '@singapore-editor/core'
+import { normalizeSuspiciousCharactersOptions } from '../unicode/unicodeHighlight'
+import type { JumpCause } from './jumpHistory'
+import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
+import type { DocumentPaintCapture } from '../paint/documentPaint'
+import { EditorPaintCapture, type EditorViewportPaintCapture } from './view/paintCapture'
+import { EDITOR_PAINT_SNAPSHOT_FEATURE } from './view/paintSnapshotSupport'
+import { detectPlatform } from '@shaulavo/hotkeys'
 import { EditorHotkeys, type EditorKeymapContext, type EditorKeymapNodeOptions } from './hotkeys'
 import { InputSelectionController } from './input/inputSelectionController'
 import { defaultRtlMoveVisually } from './navigationTargets'

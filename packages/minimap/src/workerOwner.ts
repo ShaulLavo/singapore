@@ -1,4 +1,4 @@
-import { createError } from '@singapore-editor/core/internals'
+import { createError } from '@singapore-editor/core'
 import type { MinimapWorkerRequest, MinimapWorkerResponse } from './types'
 
 export type MinimapWorkerLifecycleState = 'ready' | 'disposed' | 'crashed'

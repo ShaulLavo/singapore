@@ -1,20 +1,22 @@
 import { type DisplayRow } from '../../text/displayTransforms'
 import {
   type TransformBias,
-  getPieceTreeSnapshot,
-  measureTextSnapshotRange,
-  measureString,
-  TextMeasurements,
-  createTextEditBatch,
-  mapTextEditBatchOffset,
-  type TextEditBatch,
-} from '@singapore-editor/core/internals'
-import {
   createStringTextSnapshot,
   type TextSnapshot,
   RangeText,
   type TextContent,
 } from '@singapore-editor/core'
+import {
+  getPieceTreeSnapshot,
+  measureTextSnapshotRange,
+  measureString,
+  TextMeasurements,
+} from '@singapore-editor/core/internals'
+import {
+  createTextEditBatch,
+  mapTextEditBatchOffset,
+  type TextEditBatch,
+} from '../../syntax/textEditBatch'
 
 import { updateFoldMapForEdit } from '../../foldMap'
 import { inlineMapFromRanges, inlineReplacementsForBufferRow } from '../../text/inlineMap'

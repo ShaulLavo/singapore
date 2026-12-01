@@ -2,8 +2,8 @@ import {
   createStringTextSnapshot,
   type TextReadSnapshot,
   type EditorDisposable,
+  createError,
 } from '@singapore-editor/core'
-import { createError } from '@singapore-editor/core/internals'
 import { LineStartsView } from './virtualization/lineStartIndex'
 import { EditorViewResources } from './viewResources'
 import type {

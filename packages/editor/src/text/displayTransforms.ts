@@ -6,9 +6,9 @@ import {
   clampColumn,
   visualWidthForChar,
   type TransformBias,
-  type MeasuredText,
-} from '@singapore-editor/core/internals'
-import type { TextContent } from '@singapore-editor/core'
+  type TextContent,
+} from '@singapore-editor/core'
+import type { MeasuredText } from '@singapore-editor/core/internals'
 import type { Point } from '@singapore-editor/textbuffer'
 
 declare const tabPointBrand: unique symbol

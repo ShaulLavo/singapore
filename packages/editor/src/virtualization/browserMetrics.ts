@@ -1,5 +1,8 @@
-import { EditorDisposableStore, MutableEditorDisposable } from '@singapore-editor/core/internals'
-import type { EditorDisposable } from '@singapore-editor/core'
+import {
+  EditorDisposableStore,
+  MutableEditorDisposable,
+  type EditorDisposable,
+} from '@singapore-editor/core'
 import {
   clearGlyphAdvancesCache,
   glyphAdvancesCacheKey,

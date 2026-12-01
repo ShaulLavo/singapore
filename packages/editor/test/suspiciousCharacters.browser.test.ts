@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import '../src/style.css'
 
-import { loadSuspiciousCharacterData } from '@singapore-editor/core/internals'
+import { loadSuspiciousCharacterData } from '../src/unicode/unicodeHighlight'
 import { VirtualizedTextView } from '../src/virtualization'
 
 // The markers draw in the pass that mounts a row once the tables are in.

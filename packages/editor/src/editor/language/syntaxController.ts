@@ -10,6 +10,8 @@ import {
   type EditorTheme,
   EditorTokenStore,
   EditorWorkScheduler,
+  editorPerformanceDiagnosticsEnabled,
+  recordEditorPerformanceDiagnostic,
 } from '@singapore-editor/core'
 import {
   type EditorAnalysisDisplayDemand,
@@ -19,8 +21,6 @@ import {
   sameSyntaxRange,
   syntaxRangeCoverage,
   nowMs,
-  editorPerformanceDiagnosticsEnabled,
-  recordEditorPerformanceDiagnostic,
 } from '@singapore-editor/core/internals'
 import type { EditorLogInput } from '../../plugins'
 import type {

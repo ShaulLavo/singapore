@@ -1,6 +1,6 @@
 import { packedEditorTokenTransfers } from '@singapore-editor/core'
 import type { Parser, Tree } from 'web-tree-sitter'
-import { mergeRangeHasErrors } from './mergeUnits'
+import { treeRangeHasErrors } from './mergeUnits'
 import {
   nextSnapshotUse,
   type FlattenedDocument,
@@ -269,7 +269,7 @@ const bootstrapPreviewUnsettled = (
   const lookaheadEnd = Math.min(sourceLength, range.endIndex + BOOTSTRAP_LOOKAHEAD_UNITS)
   const fromStart = { startIndex: 0, endIndex: range.endIndex }
   if (preview.size >= lookaheadEnd)
-    return preview.layers.some((layer) => mergeRangeHasErrors(layer.tree.rootNode, fromStart))
+    return preview.layers.some((layer) => treeRangeHasErrors(layer.tree.rootNode, fromStart))
   // Near the end of the prefix there is less lookahead than that, and recovery in a tree cut that
   // close can reinterpret tokens before its error. Any error then waits for the complete tree.
   return preview.layers.some((layer) => layer.tree.rootNode.hasError)

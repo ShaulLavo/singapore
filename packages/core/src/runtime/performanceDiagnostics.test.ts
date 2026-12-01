@@ -7,7 +7,9 @@ import {
   beginEditorPerformanceView,
   editorPerformanceDiagnosticsEnabled,
   endEditorPerformanceInput,
+  endEditorPerformancePass,
   endEditorPerformanceScope,
+  markEditorPerformanceFlush,
   measureEditorPerformance,
   recordEditorPerformanceDiagnostic,
   traceEditorInput,
@@ -136,4 +138,24 @@ test('throwing input and deferred callbacks cannot leak context into unrelated w
   expect(records.find((event) => event.name === 'deferred')).toMatchObject({
     operation: { input: 'origin' },
   })
+})
+
+test('scope and pass handles keep stack state off the runtime objects', () => {
+  vi.stubGlobal('__EDITOR_PERFORMANCE_DIAGNOSTICS__', () => {})
+  const scope = beginEditorPerformanceInput('input')!
+  const pass = beginEditorPerformancePass()!
+  try {
+    expect(Reflect.ownKeys(scope)).toEqual([])
+    expect(Reflect.ownKeys(pass)).toEqual([])
+    expect(Object.isFrozen(scope)).toBe(true)
+    expect(Object.isFrozen(pass)).toBe(true)
+    expect(beginEditorPerformanceCommand('nested')).toBeNull()
+    markEditorPerformanceFlush(pass)
+    const nested = beginEditorPerformanceCommand('nested')
+    expect(nested).not.toBeNull()
+    endEditorPerformanceScope(nested)
+  } finally {
+    endEditorPerformancePass(pass)
+    endEditorPerformanceInput(scope)
+  }
 })

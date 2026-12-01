@@ -14,8 +14,8 @@ import {
   insertIntoPieceTable,
 } from '@singapore-editor/textbuffer'
 
+import { createTextEditBatch } from '../src/syntax/textEditBatch'
 import {
-  createTextEditBatch,
   EditorRegionMarkerClassifier,
   indentationFoldingRules,
 } from '@singapore-editor/core/internals'

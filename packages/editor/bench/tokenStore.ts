@@ -1,8 +1,13 @@
 // What one keystroke costs the token path, end to end, at two document sizes:
 // project the store through the edit, splice the highlighter's re-tokenized line into its store,
 // compare the two for the view, and derive the minimap's token patch.
-import { projectTokensThroughEdit, type EditorToken } from '@singapore-editor/core/internals'
-import { packEditorTokens, type PackedEditorTokens, EditorTokenStore } from '@singapore-editor/core'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
+import {
+  type EditorToken,
+  packEditorTokens,
+  type PackedEditorTokens,
+  EditorTokenStore,
+} from '@singapore-editor/core'
 
 const LINE_LENGTH = 41
 const TOKENS_PER_LINE = 5

@@ -4,12 +4,10 @@ import {
   importVscodeTheme,
   type PortableAbortSignal,
   type VscodeTheme,
-} from '@singapore-editor/core'
-import {
   createPortableAbortController,
-  waitForDocumentWork,
   isAbortError,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import { waitForDocumentWork } from '@singapore-editor/core/internals'
 import {
   createPieceTableSnapshot,
   insertIntoPieceTable,

@@ -105,6 +105,7 @@ function expand(
         },
       ]
     if (script === 'bidi:check' && part === 'bun scripts/generateBidiClass.mjs --check') return []
+    if (script === 'languages:hydrate' && part === 'bun scripts/hydrate-grammars.ts') return []
     throw new Error(`Unsupported test script: ${workspace.directory}/${script}: ${part}`)
   })
 }

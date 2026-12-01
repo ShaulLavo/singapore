@@ -4,16 +4,11 @@ import { invalidateRowRectMeasurements } from '../../virtualization/virtualizedT
 import type { EditorDocumentBufferBinding } from '../document/documentBufferBinding'
 import type { EditorDisplayProjections } from './displayProjections'
 import type { EditorFolds } from '../editorFolds'
+import { projectTokensThroughEdit, projectTokensThroughEdits } from '../../syntax/tokenProjection'
+import { createTextEditBatch, type TextEditBatch } from '../../syntax/textEditBatch'
 import {
-  projectTokensThroughEdit,
-  projectTokensThroughEdits,
-  createTextEditBatch,
-  type TextEditBatch,
   measureEditorPerformance,
   recordEditorPerformanceDiagnostic,
-  getPieceTreeSnapshot,
-} from '@singapore-editor/core/internals'
-import {
   documentSessionChangeTextSnapshot,
   type DocumentSessionChange,
   EditorTokenStore,
@@ -21,6 +16,7 @@ import {
   createStringTextSnapshot,
   type TextSnapshot,
 } from '@singapore-editor/core'
+import { getPieceTreeSnapshot } from '@singapore-editor/core/internals'
 import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
 import type { EditorLifecycleLogger } from '../lifecycleLogger'

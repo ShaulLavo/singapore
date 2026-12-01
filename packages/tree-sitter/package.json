@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/tree-sitter",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "Worker-based Tree-sitter parsing for Singapore syntax colors, folds, and brackets.",
   "keywords": [
     "browser",
@@ -30,6 +30,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./internals": {
+      "types": "./dist/internals.d.ts",
+      "import": "./dist/internals.js",
+      "default": "./dist/internals.js"
     }
   },
   "publishConfig": {

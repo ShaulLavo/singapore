@@ -5,18 +5,15 @@ import {
   nextWordOffset,
   previousCodePointOffset,
   previousWordOffset,
-} from '@singapore-editor/core'
-import { offsetToPoint, type PieceTableSnapshot, pointToOffset } from '@singapore-editor/textbuffer'
-
-import { type AtomicRanges, atomicCaretOffset } from '../text/atomicRanges'
-import {
-  SelectionGoal,
-  type ResolvedSelection,
   nextWordPartOffset,
   nextWordStartOffset,
   previousWordEndOffset,
   previousWordPartOffset,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import { offsetToPoint, type PieceTableSnapshot, pointToOffset } from '@singapore-editor/textbuffer'
+
+import { type AtomicRanges, atomicCaretOffset } from '../text/atomicRanges'
+import { SelectionGoal, type ResolvedSelection } from '@singapore-editor/core/internals'
 
 import type { EditorCommandId } from './commands'
 

@@ -12,6 +12,7 @@ import { createDiffPaneRows, diffSourceOffsets, type DiffSourceOffsets } from '.
 import type {
   DiffLiveSource,
   DiffOptions,
+  DiffPaneOptions,
   DiffPaneSide,
   DiffPatchSource,
   DiffPlugin,
@@ -791,9 +792,22 @@ function sameLayout(left?: DiffSplitLayout, right?: DiffSplitLayout): boolean {
     sameAppearance(original, nextOriginal) &&
     original?.inputLabel === nextOriginal?.inputLabel &&
     original?.gutterLeadingInset === nextOriginal?.gutterLeadingInset &&
+    original?.hotkeys === nextOriginal?.hotkeys &&
+    original?.hotkeysParent === nextOriginal?.hotkeysParent &&
+    original?.keymap === nextOriginal?.keymap &&
+    sameKeymapContext(original?.keymapContext, nextOriginal?.keymapContext) &&
     samePlugins(original?.plugins, nextOriginal?.plugins) &&
     sameAppearance(left?.paneOptions?.modified, right?.paneOptions?.modified)
   )
+}
+
+function sameKeymapContext(
+  left: DiffPaneOptions['keymapContext'],
+  right: DiffPaneOptions['keymapContext'],
+): boolean {
+  if (left === right) return true
+  if (!left || !right) return false
+  return left.mode === right.mode && left.extension === right.extension
 }
 
 function sameAppearance(

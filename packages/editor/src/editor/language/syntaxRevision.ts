@@ -1,8 +1,9 @@
-import type { EditorSyntaxResult, EditorSyntaxSession } from '@singapore-editor/core'
 import {
-  type EditorRetainedSyntaxSession,
+  type EditorSyntaxResult,
+  type EditorSyntaxSession,
   recordEditorPerformanceDiagnostic,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import type { EditorRetainedSyntaxSession } from '@singapore-editor/core/internals'
 import type { SyntaxPublication } from './syntaxPublication'
 import type {
   EditorPreparedStructuralBorrow,

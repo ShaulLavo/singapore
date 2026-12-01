@@ -21,7 +21,8 @@
   "files": [
     "README.md",
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "UNICODE-LICENSE"
   ],
   "type": "module",
   "sideEffects": [

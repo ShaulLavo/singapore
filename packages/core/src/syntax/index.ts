@@ -47,7 +47,7 @@ export type {
   PackedEditorTokenWriter,
 } from './packedTokens'
 export { EditorTokenStore, toEditorTokenStore } from './tokenStore'
-export type { EditorTokenInput, EditorTokenStoreOrigin } from './tokenStore'
+export type { EditorTokenInput, EditorTokenRun, EditorTokenStoreOrigin } from './tokenStore'
 export { createSemanticTokenStyles } from './semanticTokens'
 export type {
   SemanticTokenDropReason,

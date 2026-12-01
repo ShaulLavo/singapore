@@ -1,5 +1,5 @@
+import { isSimpleRowText } from '@singapore-editor/core/internals'
 import {
-  isSimpleRowText,
   loadSuspiciousCharacterData,
   normalizeSuspiciousCharactersOptions,
   type ResolvedSuspiciousCharactersOptions,
@@ -9,7 +9,7 @@ import {
   type SuspiciousCharacterKind,
   type SuspiciousCharacterRange,
   suspiciousCharactersEnabled,
-} from '@singapore-editor/core/internals'
+} from '../unicode/unicodeHighlight'
 import type { EditorMarkerHit } from '../pointQueries'
 import type { TextContent } from '@singapore-editor/core'
 import { measureWhitespaceDotGlyph, type WhitespaceDotGlyph } from './browserMetrics'

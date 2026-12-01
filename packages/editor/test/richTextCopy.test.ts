@@ -5,8 +5,7 @@ import {
   richTextForCopy,
   type RichTextFont,
 } from '../src/editor/editing/richText'
-import { EditorTokenStore } from '@singapore-editor/core'
-import type { EditorToken } from '@singapore-editor/core/internals'
+import { EditorTokenStore, type EditorToken } from '@singapore-editor/core'
 
 // What a copy hands to something that is not a text editor. Everything here is about what the
 // markup is allowed to say: which characters survive into it, and which of them never reach it.

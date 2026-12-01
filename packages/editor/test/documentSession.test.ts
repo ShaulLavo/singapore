@@ -6,10 +6,10 @@ import {
   rotateDocumentSyncSegment,
   exceedsHeapOperationBudget,
   MAX_HEAP_OPERATION_LENGTH,
-  EditorEventSource,
-  type EditorEventSubscription,
 } from '@singapore-editor/core/internals'
 import {
+  EditorEventSource,
+  type EditorEventSubscription,
   createDocumentSession,
   createEditorBufferSession,
   createEditorTextBuffer,

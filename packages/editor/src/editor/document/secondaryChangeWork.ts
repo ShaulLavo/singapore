@@ -1,8 +1,8 @@
-import type { DocumentSessionChange } from '@singapore-editor/core'
 import {
+  type DocumentSessionChange,
   measureEditorPerformance,
   traceEditorPerformanceTask,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
 import type { EditorDocumentController } from '../documentController'
 import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
 import { isTextSessionChange } from '../operation'

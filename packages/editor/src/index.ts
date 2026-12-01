@@ -315,7 +315,7 @@ export type {
   EditorWorkPriority as EditorSecondaryWorkPriority,
   EditorWorkTags as EditorSecondaryWorkTags,
   EditorWorkTaskClass as EditorSecondaryWorkTaskClass,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
 export { decodeSnapshot as decodePaintSnapshot } from './paint/documentPaint'
 export type { PaintSnapshot, SavedDocumentPaint, DocumentPaintCapture } from './paint/documentPaint'
 export type { MountedPaintSnapshot } from './virtualization/paint/documentPaintRows'
@@ -357,9 +357,9 @@ export {
 } from './public/secondaryViews'
 export type { EditorConsoleLoggingPluginOptions, EditorLoggingPluginOptions } from './logging'
 export type { EditorSyntaxControllerFactory } from './editor/language/syntaxController'
-export {
-  suspiciousCharacterRanges,
-  type SuspiciousCharacterKind,
-  type SuspiciousCharacterRange,
-  type EditorSuspiciousCharactersOptions,
-} from '@singapore-editor/core/internals'
+export { suspiciousCharacterRanges } from './unicode/suspiciousCharacterRanges'
+export type {
+  SuspiciousCharacterKind,
+  SuspiciousCharacterRange,
+  EditorSuspiciousCharactersOptions,
+} from './unicode/unicodeHighlight'

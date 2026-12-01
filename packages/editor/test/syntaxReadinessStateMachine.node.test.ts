@@ -22,8 +22,8 @@ import {
   type EditorDocumentAnalysis,
   compactSyntaxRangeTokens,
   createEditorStructuralOperation,
-  projectTokensThroughEdit,
 } from '@singapore-editor/core/internals'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
 import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { EditorPlainSyntax } from '../src/editor/language/syntaxPipeline'
 import { EditorSyntaxPublication } from '../src/editor/language/syntaxPublication'

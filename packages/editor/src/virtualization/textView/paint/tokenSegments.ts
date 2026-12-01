@@ -3,7 +3,7 @@ import {
   type EditorTokenStyle,
   editorPerformanceDiagnosticsEnabled,
   recordEditorPerformanceDiagnostic,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
 
 import { clamp, normalizeTokenStyle, serializeTokenStyle } from '../../../style-utils'
 import {

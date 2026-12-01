@@ -2,8 +2,11 @@ import { isTextareaElement } from '../../../dom'
 import { CaretBlink } from '../../caretBlink'
 import { ScrollViewport } from '../../viewport/scrollViewport'
 import { glyphAdvancesFor } from '../../projection/glyphAdvances'
-import { normalizeTabSize } from '@singapore-editor/core/internals'
-import { createStringTextSnapshot, EditorTokenStore } from '@singapore-editor/core'
+import {
+  normalizeTabSize,
+  createStringTextSnapshot,
+  EditorTokenStore,
+} from '@singapore-editor/core'
 import type { EditorGutterWidthContext } from '../../../plugins'
 
 import { applyEditorTheme } from '../../../theme'

@@ -1,8 +1,8 @@
-import {
-  type DocumentProjectionReceipt,
-  type DocumentWorkerIdentity,
-  createError,
+import type {
+  DocumentProjectionReceipt,
+  DocumentWorkerIdentity,
 } from '@singapore-editor/core/internals'
+import { createError } from '@singapore-editor/core'
 
 import type { MinimapWorkerRequest } from './types'
 import { MinimapWorkerRenderer } from './renderer'

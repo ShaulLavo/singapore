@@ -6,8 +6,6 @@ import {
 } from '@singapore-editor/textbuffer/internals'
 import {
   appendDocumentTextMeasurements,
-  bufferColumnToVisualColumn,
-  visualColumnToBufferColumn,
   measureTextSnapshotRange,
   containsRTL,
   isSimpleRowText,
@@ -18,18 +16,19 @@ import {
   type MeasuredTextRange,
 } from '@singapore-editor/core/internals'
 import {
+  bufferColumnToVisualColumn,
+  visualColumnToBufferColumn,
+  createDocumentTextSnapshot,
+  createEditorBufferSession,
+  createEditorTextBuffer,
+} from '@singapore-editor/core'
+import {
   createPieceTableSnapshot,
   insertIntoPieceTable,
   deleteFromPieceTable,
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-import {
-  createDocumentTextSnapshot,
-  createEditorBufferSession,
-  createEditorTextBuffer,
-} from '@singapore-editor/core'
 
 import {
   estimatedColumnToBufferColumn,

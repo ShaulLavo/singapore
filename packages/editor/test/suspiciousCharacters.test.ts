@@ -3,13 +3,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Editor } from '../src/editor/Editor'
 import { EDITOR_OPTION_DESCRIPTORS } from '../src/editor/optionDescriptors'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
+import { suspiciousCharacterRanges } from '../src/unicode/suspiciousCharacterRanges'
 import {
-  suspiciousCharacterRanges,
   type EditorSuspiciousCharactersOptions,
   loadSuspiciousCharacterData,
   normalizeSuspiciousCharactersOptions,
   type SuspiciousCharacterRange,
-} from '@singapore-editor/core/internals'
+} from '../src/unicode/unicodeHighlight'
 
 import { VirtualizedTextView } from '../src/virtualization'
 import { createVisibleEditor } from './factories/visibleEditor'

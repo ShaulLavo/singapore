@@ -7,8 +7,8 @@ import type {
   EditorDocumentTransactions,
   ReplacementTransactionBefore,
 } from './documentTransactions'
-import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
 import {
+  recordEditorPerformanceDiagnostic,
   EditorTokenStore,
   toEditorTokenStore,
   type DocumentSession,

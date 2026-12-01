@@ -12,7 +12,11 @@ import {
 import { EditorViewContributionController } from '../src/editor/view/viewContributions'
 import { MAX_VISIBLE_PAINT_RECTANGLES } from '../src/editor/view/visiblePaint'
 import { createInlineMap } from '../src/text/inlineMap'
-import { createPieceTableSnapshot, EditorTokenStore } from '@singapore-editor/core'
+import {
+  createPieceTableSnapshot,
+  EditorTokenStore,
+  type EditorToken,
+} from '@singapore-editor/core'
 import type {
   EditorMountedChunkPaintJSON,
   EditorViewContribution,
@@ -21,7 +25,6 @@ import type {
   EditorVisibleRowSnapshot,
 } from '../src/plugins'
 
-import type { EditorToken } from '@singapore-editor/core/internals'
 import { VirtualizedTextView } from '../src/virtualization'
 
 const TEXT = 'const value = 1'
