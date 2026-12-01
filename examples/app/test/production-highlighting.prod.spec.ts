@@ -100,3 +100,25 @@ test('renders Tree-sitter syntax highlights across App.tsx, Markdown, and Diff i
 
   expect(issues).toEqual([])
 })
+
+test('recovers Tree-sitter highlighting after a transient 503 on the worker implementation chunk', async ({
+  page,
+}) => {
+  let failedOnce = false
+  let mainChunkRequests = 0
+  await page.route('**/assets/treeSitterWorkerMain-*.js', async (route) => {
+    mainChunkRequests += 1
+    if (!failedOnce) {
+      failedOnce = true
+      await route.fulfill({ status: 503, contentType: 'text/plain', body: 'Temporary failure' })
+      return
+    }
+    await route.continue()
+  })
+
+  await page.goto('/')
+  await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
+  await expect(page.getByTestId('demo-code-editor')).toContainText('buildSnapshotSummary')
+  await expectSyntaxHighlights(page, 'demo-code-editor', 4)
+  expect(mainChunkRequests).toBeGreaterThanOrEqual(2)
+})

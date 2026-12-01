@@ -59,7 +59,7 @@ export function fullDocumentTransform(code, id) {
     })
     export type Runtime = HighlightRuntime & {`,
     )
-  if (id.endsWith('/tree-sitter/src/treeSitter/treeSitter.worker.ts')) {
+  if (id.endsWith('/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts')) {
     code = replaceRequired(
       code,
       'const request = event.data',

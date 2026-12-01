@@ -1,10 +1,10 @@
-import type { TreeSitterWorkerRequest, TreeSitterWorkerResponse } from './types'
+import type { TreeSitterWorkerRequest } from './types'
 
 type WorkerMessageHandler = (event: MessageEvent<TreeSitterWorkerRequest>) => void
 
 type WorkerScope = typeof globalThis & {
   onmessage?: WorkerMessageHandler
-  postMessage?: (response: TreeSitterWorkerResponse, transfer?: Transferable[]) => void
+  postMessage?: unknown
 }
 
 const workerScope = globalThis as WorkerScope
@@ -14,15 +14,22 @@ const shouldInstallWorkerHandler = (): boolean => {
   return typeof document === 'undefined'
 }
 
-const createErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message
-  return String(error)
-}
-
-const postBootstrapError = (event: MessageEvent<TreeSitterWorkerRequest>, error: string): void => {
-  const request = event.data
-  if (!request || typeof request.id !== 'number') return
-  workerScope.postMessage?.({ id: request.id, ok: false, error })
+const crashWorkerBootstrap = (error: unknown): void => {
+  if (typeof globalThis.reportError === 'function') {
+    globalThis.reportError(error)
+    return
+  }
+  if (typeof MessageChannel === 'function') {
+    const channel = new MessageChannel()
+    channel.port1.onmessage = () => {
+      channel.port1.close()
+      channel.port2.close()
+      throw error
+    }
+    channel.port2.postMessage(undefined)
+    return
+  }
+  throw error
 }
 
 // Keep the worker entry free of static runtime imports so dynamically imported worker chunks
@@ -32,15 +39,10 @@ const postBootstrapError = (event: MessageEvent<TreeSitterWorkerRequest>, error:
 const installWorkerEntry = (): void => {
   const pendingEvents: MessageEvent<TreeSitterWorkerRequest>[] = []
   let activeHandler: WorkerMessageHandler | null = null
-  let bootstrapError: string | null = null
 
   workerScope.onmessage = (event: MessageEvent<TreeSitterWorkerRequest>): void => {
     if (activeHandler) {
       activeHandler(event)
-      return
-    }
-    if (bootstrapError !== null) {
-      postBootstrapError(event, bootstrapError)
       return
     }
     pendingEvents.push(event)
@@ -57,8 +59,8 @@ const installWorkerEntry = (): void => {
         for (const event of pendingEvents.splice(0)) handleTreeSitterWorkerMessage(event)
       },
       (error: unknown) => {
-        bootstrapError = createErrorMessage(error)
-        for (const event of pendingEvents.splice(0)) postBootstrapError(event, bootstrapError)
+        pendingEvents.length = 0
+        crashWorkerBootstrap(error)
       },
     )
 }
