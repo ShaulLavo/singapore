@@ -2,8 +2,6 @@ import {
   createDocumentLogicalRevisionScope,
   createEditorDocumentAnalysis,
   defineHighlighterOperation,
-  commitPreparedDocumentTransaction,
-  prepareDocumentTransaction,
   DocumentDelivery,
   type DocumentSourceConnection,
   type DocumentSourceEndpoint,
@@ -493,78 +491,60 @@ it.each(['waiting', 'admitting'] as const)(
   },
 )
 
-it.each(['atomic', 'deferred', 'logical-only'] as const)(
-  'preserves scoped logical counts for %s projected delivery',
+it.each(['edit', 'unchanged-reconcile'] as const)(
+  'preserves revision and textVersion across %s projected delivery',
   async (mode) => {
     const buffer = createEditorTextBuffer('abc')
     const delivery = new DocumentDelivery(buffer, 'scoped.ts')
     const unsubscribe = buffer.subscribe((event) => delivery.accept(event))
     const scope = createDocumentLogicalRevisionScope()
-    const peerScope = createDocumentLogicalRevisionScope()
     const first = delivery.createScope()
-    const peer = delivery.createScope()
-    function projected(logicalRevisionScope: typeof scope) {
-      const updates: DocumentProjectionUpdate[] = []
-      let registration = 0
-      const connection = {
-        generation: 1,
-        nextRegistration: () => ++registration,
-        admit: async (update: DocumentProjectionUpdate) => {
-          updates.push(update)
-          return {
-            kind: 'delivered' as const,
-            identity: update.identity,
-            base: update.base,
-            target: update.target,
-          }
-        },
-        release: () => {},
-      }
-      const endpoint: DocumentProjectionEndpoint = {
-        logicalRevisionScope,
-        connect: async () => connection,
-      }
-      return { updates, endpoint }
+    const updates: DocumentProjectionUpdate[] = []
+    let registration = 0
+    const connection = {
+      generation: 1,
+      nextRegistration: () => ++registration,
+      admit: async (update: DocumentProjectionUpdate) => {
+        updates.push(update)
+        return {
+          kind: 'delivered' as const,
+          identity: update.identity,
+          base: update.base,
+          target: update.target,
+        }
+      },
+      release: () => {},
     }
-    const own = projected(scope)
-    const other = projected(peerScope)
+    const endpoint: DocumentProjectionEndpoint = {
+      logicalRevisionScope: scope,
+      connect: async () => connection,
+    }
     const base = delivery.current()!
-    await first.source.prepareProjection(own.endpoint, base)
-    await peer.source.prepareProjection(other.endpoint, base)
-    const count = mode === 'deferred' ? 3 : 4
-    const edits =
-      mode === 'logical-only' ? [{ from: 1, to: 2, text: 'b' }] : [{ from: 3, to: 3, text: 'X' }]
-    const committed = commitPreparedDocumentTransaction(
-      { buffer, sourceView: null },
-      prepareDocumentTransaction(buffer, edits, count, scope),
-      { history: { kind: 'external-barrier', groupId: 'scope' } },
-    )
-    expect(committed.status).toBe(mode === 'logical-only' ? 'logical-only' : 'committed')
-    if (mode === 'deferred')
-      createEditorBufferSession(buffer).applyEdits([{ from: 4, to: 4, text: 'Y' }])
+    await first.source.prepareProjection(endpoint, base)
+    if (mode === 'unchanged-reconcile') {
+      buffer.reconcile(buffer.getSnapshot(), [], { edits: [] })
+    } else {
+      createEditorBufferSession(buffer).applyEdits([{ from: 3, to: 3, text: 'X' }])
+    }
     const target = delivery.current()!
     expect(
       first.source.changesBetween(base.revision, target.revision, scope)?.logicalRevisionCount,
-    ).toBe(4)
-    await first.source.prepareProjection(own.endpoint, target)
-    await peer.source.prepareProjection(other.endpoint, target)
-    expect(own.updates[1].changes?.logicalRevisionCount).toBe(4)
-    let expectedOtherCount = 1
-    if (mode === 'deferred') expectedOtherCount = 2
-    else if (mode === 'logical-only') expectedOtherCount = 0
-    expect(other.updates[1].changes?.logicalRevisionCount).toBe(expectedOtherCount)
-    expect(own.updates[1].baseRead).toBe(base)
-    expect(own.updates[1].read).toBe(target)
-    if (mode === 'logical-only') {
+    ).toBe(mode === 'unchanged-reconcile' ? 0 : 1)
+    await first.source.prepareProjection(endpoint, target)
+    expect(updates[1]!.baseRead).toBe(base)
+    expect(updates[1]!.read).toBe(target)
+    if (mode === 'unchanged-reconcile') {
       expect(target.text.readRange(0, target.text.length)).toBe(
         base.text.readRange(0, base.text.length),
       )
       expect(target.revision.point.textVersion).toBe(base.revision.point.textVersion)
       expect(target.revision.point.revision).toBe(base.revision.point.revision + 1)
-      expect(own.updates[1].changes?.edits).toEqual([])
+      expect(updates[1]!.changes?.edits).toEqual([])
+    } else {
+      expect(target.revision.point.textVersion).toBe(base.revision.point.textVersion + 1)
+      expect(updates[1]!.changes?.edits).toEqual([{ from: 3, to: 3, text: 'X' }])
     }
     first.dispose()
-    peer.dispose()
     unsubscribe()
     await delivery.dispose()
   },

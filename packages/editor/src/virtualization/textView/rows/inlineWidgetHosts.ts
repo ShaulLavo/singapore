@@ -6,7 +6,10 @@ import {
 } from '../../../text/inlineMap'
 import { createRowResizeObserver, elementMeasuredSize } from '../../virtualizedTextViewHelpers'
 import { resetContentWidthScan, updateVirtualizerRows } from '../../virtualizedTextViewLayout'
-import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
+import type {
+  ReadonlyVirtualizedView,
+  VirtualizedTextViewInternal,
+} from '../../virtualizedTextViewInternals'
 import {
   type InlineWidgetPlacement,
   clearRowGeometryCaches,
@@ -16,7 +19,7 @@ import { disposeResourceSnapshot } from './rowPool'
 
 const INLINE_WIDGET_CLASS = 'editor-inline-widget'
 
-const inlineWidgetsByView = new WeakMap<VirtualizedTextViewInternal, InlineWidgets>()
+const inlineWidgetsByView = new WeakMap<ReadonlyVirtualizedView, InlineWidgets>()
 
 const pendingInlineWidgetRepaints = new WeakMap<VirtualizedTextViewInternal, () => void>()
 
@@ -25,7 +28,7 @@ type InlineWidgets = {
   readonly hosts: Map<string, InlineWidgetHost>
   /** The map the live ids were last taken from; a different one is what retires a mount. */
   inlineMap: InlineMap | null
-  wrapAdvance: VirtualizedTextViewInternal['wrapAdvance']
+  wrapAdvance: VirtualizedTextViewInternal['viewport']['wrapAdvance']
   wrapColumn: number | null
   widthVersion: number
 }
@@ -57,13 +60,13 @@ export type InlineWidgetRun = {
 }
 
 export function inlineWidgetMeasuredWidth(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   id: string,
 ): number | null {
   return inlineWidgetsByView.get(view)?.hosts.get(id)?.measuredWidth ?? null
 }
 
-export function inlineWidgetWidthVersion(view: VirtualizedTextViewInternal): number {
+export function inlineWidgetWidthVersion(view: ReadonlyVirtualizedView): number {
   return inlineWidgetsByView.get(view)?.widthVersion ?? 0
 }
 
@@ -125,9 +128,9 @@ function inlineWidgets(view: VirtualizedTextViewInternal): InlineWidgets {
 
   const widgets = {
     hosts: new Map<string, InlineWidgetHost>(),
-    inlineMap: view.model.inlineMap,
-    wrapAdvance: view.wrapAdvance,
-    wrapColumn: view.model.wrapColumn,
+    inlineMap: view.rows.model.inlineMap,
+    wrapAdvance: view.viewport.wrapAdvance,
+    wrapColumn: view.rows.model.wrapColumn,
     widthVersion: 0,
   }
   inlineWidgetsByView.set(view, widgets)
@@ -227,7 +230,7 @@ function scheduleInlineWidgetRepaint(view: VirtualizedTextViewInternal): void {
   const handle = win.setTimeout(() => {
     pendingInlineWidgetRepaints.delete(view)
     resetContentWidthScan(view)
-    view.lastRenderedRowsKey = ''
+    view.rows.lastRenderedRowsKey = ''
     updateVirtualizerRows(view)
   }, 0)
   pendingInlineWidgetRepaints.set(view, () => win.clearTimeout(handle))
@@ -246,14 +249,15 @@ export function retireInlineWidgets(view: VirtualizedTextViewInternal): void {
   const widgets = inlineWidgetsByView.get(view)
   if (!widgets) return
   const before = widgets.inlineMap
-  const after = view.model.inlineMap
+  const after = view.rows.model.inlineMap
   const wrapChanged =
-    widgets.wrapAdvance !== view.wrapAdvance || widgets.wrapColumn !== view.model.wrapColumn
+    widgets.wrapAdvance !== view.viewport.wrapAdvance ||
+    widgets.wrapColumn !== view.rows.model.wrapColumn
   if (before === after && !wrapChanged) return
 
-  widgets.inlineMap = view.model.inlineMap
-  widgets.wrapAdvance = view.wrapAdvance
-  widgets.wrapColumn = view.model.wrapColumn
+  widgets.inlineMap = view.rows.model.inlineMap
+  widgets.wrapAdvance = view.viewport.wrapAdvance
+  widgets.wrapColumn = view.rows.model.wrapColumn
   const affected = !wrapChanged ? inlineRowsAffectedByReveal(before, after) : undefined
   const pending =
     affected && before && after
@@ -262,7 +266,7 @@ export function retireInlineWidgets(view: VirtualizedTextViewInternal): void {
   if (pending.length > 0) widgets.widthVersion += 1
   for (const [id] of pending) widgets.hosts.delete(id)
   if (pending.some(([, host]) => host.fragment)) {
-    for (const row of view.rowElements.values()) Object.assign(row, { chunkKey: '' })
+    for (const row of view.rows.rowElements.values()) Object.assign(row, { chunkKey: '' })
     clearRowGeometryCaches(view)
   }
   const cleanup = pending.map(([, host]) => captureInlineWidgetCleanup(host))

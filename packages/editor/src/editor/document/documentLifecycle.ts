@@ -7,23 +7,47 @@ import type {
   EditorDocumentTransactions,
   ReplacementTransactionBefore,
 } from './documentTransactions'
-import type { EditorDocumentViewBinding } from '../view/documentViewBinding'
+import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
 import {
-  getDocumentMutationLeaseState,
-  recordEditorPerformanceDiagnostic,
-} from '@singapore-editor/core/internals'
-import type { DocumentSession } from '@singapore-editor/core'
+  EditorTokenStore,
+  toEditorTokenStore,
+  type DocumentSession,
+  type EditorTokenInput,
+  type TextSnapshot,
+} from '@singapore-editor/core'
 import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
 import { DOCUMENT_START_SCROLL_POSITION, preservedScrollPosition } from '../../scroll'
 import type { ResetOwnedDocumentOptions } from '../editorDocument'
-import { type EditorDocumentController, editorBufferSession } from '../documentController'
+import { editorBufferSession, type EditorDocumentController } from '../documentController'
 import type { EditorLifecycleLogger } from '../lifecycleLogger'
+import type { EditorFolds } from '../editorFolds'
+import type { InputSelectionController } from '../input/inputSelectionController'
+import type { EditorPreparedDocumentPayload } from '../preparedDocument'
+import type { EditorViewConfiguration } from '../viewConfiguration'
+import type { EditorDecorationStore } from '../view/decorationStore'
+import type { EditorDisplayProjections } from '../view/displayProjections'
+import type { EditorDocumentRenderer } from '../view/documentRenderer'
+import type { EditorInlinePresentation } from '../view/inlinePresentation'
+import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type {
   EditorDocumentConfiguration,
   EditorOpenDocumentOptions,
   EditorScrollPosition,
   EditorSessionOptions,
 } from '../types'
+
+export type EditorDocumentLifecycleView = {
+  readonly view: VirtualizedTextView
+  readonly input: InputSelectionController
+  readonly configuration: EditorViewConfiguration
+  readonly renderer: EditorDocumentRenderer
+  readonly folds: EditorFolds
+  readonly inline: EditorInlinePresentation
+  readonly projections: EditorDisplayProjections
+  readonly decorations: EditorDecorationStore
+  readonly restoreScrollPosition: (position: Required<EditorScrollPosition>) => void
+  readonly notify: (kind: 'document' | 'content' | 'clear' | 'layout') => void
+}
 
 function preparedTransferStage(
   transfer: { readonly readyResult: unknown } | null | undefined,
@@ -35,7 +59,7 @@ function preparedTransferStage(
 export class EditorDocumentLifecycle {
   constructor(
     private readonly document: EditorDocumentController,
-    private readonly view: EditorDocumentViewBinding,
+    private readonly host: EditorDocumentLifecycleView,
     private readonly presentation: EditorPresentation,
     private readonly syntaxInstallation: EditorSyntaxInstallation,
     private readonly bufferBinding: EditorDocumentBufferBinding,
@@ -93,7 +117,7 @@ export class EditorDocumentLifecycle {
     const analysis = options.analysis ?? options.preparedDocument?.analysis
     requireAnalysisBuffer(session, analysis)
     this.runDocumentReplacement(() => {
-      this.view.clearPendingDocumentSync()
+      this.host.input.clearPendingDocumentSync()
       const savedScroll = this.presentation.prepareReplacement()
       if (savedScroll)
         options = {
@@ -103,7 +127,7 @@ export class EditorDocumentLifecycle {
       const replacingDocument = this.document.session !== null
       this.bufferBinding.disposeBufferSubscriptions()
       const attachment = this.document.attachSession(session, options)
-      this.view.useExternalWrap()
+      this.host.configuration.restoreViewWordWrap()
       this.presentation.adoptDocument(attachment.documentVersion)
       this.bufferBinding.attachAnalysis(session, analysis)
       this.bufferBinding.subscribeToBufferSession(session)
@@ -114,23 +138,23 @@ export class EditorDocumentLifecycle {
       const prepared = this.syntaxInstallation.borrowPreparedDocument(
         syntaxDocument,
         options,
-        this.view.tabSizePolicy,
+        this.host.configuration.tabSizePolicy,
       )
       recordEditorPerformanceDiagnostic('editor.document.attach', {
         prepared: prepared !== null,
         structural: preparedTransferStage(prepared?.structural),
         highlighter: preparedTransferStage(prepared?.highlighter),
       })
-      this.view.invalidateCaptures()
+      this.host.inline.invalidateCaptures()
       this.syntaxInstallation.pipeline.startDocument(syntaxDocument, prepared)
       this.telemetry.documentEvent('startedCount')
       this.syncViewEditability()
-      this.view.renderAttached(attachment.textSnapshot, options.scrollPosition, prepared, () => {
+      this.renderAttached(attachment.textSnapshot, options.scrollPosition, prepared, () => {
         const range = this.getPrefetchRange()
         if (prepared) this.syntaxInstallation.pipeline.adoptPreparedReadyResults(prepared, range)
         else this.syntaxInstallation.pipeline.adoptReadyAnalysis(range)
       })
-      this.view.publishReplacement(
+      this.publishReplacement(
         prepared ? 'prepared' : 'attached',
         replacingDocument,
         options.scrollPosition,
@@ -152,7 +176,7 @@ export class EditorDocumentLifecycle {
       if (!changed) return
       if (changed === 'syntax') this.restartSyntax(session, previous)
       this.syncViewEditability()
-      this.view.notifyConfigurationChanged()
+      this.host.notify('layout')
       this.operations.notifyChange(null)
     })
   }
@@ -168,18 +192,23 @@ export class EditorDocumentLifecycle {
     }
     const prepared =
       options.preparedDocument !== previous.preparedDocument
-        ? this.syntaxInstallation.borrowPreparedDocument(source, options, this.view.tabSizePolicy)
+        ? this.syntaxInstallation.borrowPreparedDocument(
+            source,
+            options,
+            this.host.configuration.tabSizePolicy,
+          )
         : null
     const scroll = this.getScrollPosition()
     const syntax = this.syntaxInstallation.pipeline
-    this.view.restartSyntax(
-      () => syntax.startDocument(source, prepared),
-      () => {
-        const range = this.getPrefetchRange()
-        if (prepared) syntax.adoptPreparedReadyResults(prepared, range)
-        else syntax.adoptReadyAnalysis(range)
-      },
-    )
+    this.host.view.runAtomicRender(() => {
+      this.host.inline.invalidateCaptures()
+      this.host.view.adoptTokens(EditorTokenStore.empty())
+      syntax.startDocument(source, prepared)
+      this.host.folds.clearSyntaxFolds()
+      const range = this.getPrefetchRange()
+      if (prepared) syntax.adoptPreparedReadyResults(prepared, range)
+      else syntax.adoptReadyAnalysis(range)
+    })
     this.presentation.finishSyntaxUpdate()
     this.refreshSyntax(this.document.documentVersion)
     this.applyDocumentScrollPosition(scroll)
@@ -188,38 +217,44 @@ export class EditorDocumentLifecycle {
   runWhenCompositionEnds(run: () => void): void {
     if (this.isDisposed()) return
     const version = this.document.documentVersion
-    this.view.runWhenCompositionEnds(() => {
+    this.host.input.runWhenCompositionEnds(() => {
       if (!this.isDisposed() && version === this.document.documentVersion) run()
     })
   }
 
   detachSession(): void {
     this.transactions.hold(() => {
-      this.view.clearPendingDocumentSync()
+      this.host.input.clearPendingDocumentSync()
       this.navigationHistory.clearJumps()
-      this.view.resetFolds()
+      this.host.folds.reset()
       this.bufferBinding.disposeBufferSubscriptions()
       this.syntaxInstallation.pipeline.clearDocument()
       this.bufferBinding.releaseAnalysis()
       this.document.detachSession()
-      this.view.useHostWrap()
-      this.view.closeView()
+      this.useHostWrap()
+      this.host.input.clearSelectionHighlight()
+      this.host.view.setEditable(false)
       this.telemetry.documentEvent('detachedCount')
     })
   }
 
   clear(): void {
     this.transactions.hold(() => {
-      this.view.clearPendingDocumentSync()
+      this.host.input.clearPendingDocumentSync()
       this.navigationHistory.clearJumps()
       this.presentation.clear()
       this.bufferBinding.rotateDetachedHistory()
       this.bufferBinding.disposeBufferSubscriptions()
       this.document.clear()
-      this.view.useHostWrap()
+      this.useHostWrap()
       this.syntaxInstallation.pipeline.clearDocument()
       this.bufferBinding.releaseAnalysis()
-      this.view.clearView()
+      this.host.input.clearSelectionHighlight()
+      this.forgetOutgoingDocumentProjections()
+      this.host.view.setEditable(false)
+      this.host.renderer.renderContent('')
+      this.applyDocumentScrollPosition()
+      this.host.notify('clear')
       this.telemetry.documentEvent('clearedCount')
     })
   }
@@ -229,7 +264,7 @@ export class EditorDocumentLifecycle {
     options: ResetOwnedDocumentOptions,
     transactionBefore?: ReplacementTransactionBefore,
   ): number {
-    this.view.clearPendingDocumentSync()
+    this.host.input.clearPendingDocumentSync()
     const savedScroll = this.presentation.prepareReplacement()
     if (savedScroll)
       options = {
@@ -247,19 +282,19 @@ export class EditorDocumentLifecycle {
       attachment.session,
       attachment.text,
     )
-    this.view.useHostWrap(attachment.session)
+    this.useHostWrap(attachment.session)
     this.bufferBinding.attachAnalysis(attachment.session)
     this.bufferBinding.subscribeToBufferSession(attachment.session)
     this.presentation.adoptDocument(attachment.documentVersion)
-    this.view.invalidateCaptures()
+    this.host.inline.invalidateCaptures()
     this.syntaxInstallation.pipeline.startDocument({
       ...this.document.syntaxSource(attachment.session),
       analysis: this.bufferBinding.analysis,
     })
     this.telemetry.documentEvent('startedCount')
     this.syncViewEditability()
-    this.view.renderOwned(attachment.textSnapshot, options.scrollPosition, document.tokens)
-    this.view.publishReplacement('owned', replacingDocument, options.scrollPosition)
+    this.renderOwned(attachment.textSnapshot, options.scrollPosition, document.tokens)
+    this.publishReplacement('owned', replacingDocument, options.scrollPosition)
     this.presentation.finishReplacement()
     transaction?.()
     return attachment.documentVersion
@@ -279,19 +314,81 @@ export class EditorDocumentLifecycle {
   }
 
   applyDocumentScrollPosition(scrollPosition?: EditorScrollPosition): void {
-    this.view.applyDocumentScrollPosition(scrollPosition)
+    this.host.restoreScrollPosition(
+      preservedScrollPosition(DOCUMENT_START_SCROLL_POSITION, scrollPosition),
+    )
   }
 
   canEditDocument(): boolean {
-    if (this.view.provisional) return false
-    if (!this.document.canEditDocument()) return false
-    const session = editorBufferSession(this.document.session)
-    if (!session) return true
-    return !getDocumentMutationLeaseState(session.buffer).isLeased
+    if (this.host.view.isProvisional) return false
+    return this.document.canEditDocument()
   }
 
   syncViewEditability(): void {
-    this.view.syncEditability(this.canEditDocument())
+    const editable = this.canEditDocument()
+    this.host.view.setEditable(editable)
+    this.host.input.syncNativeInputHandlers(editable)
+  }
+
+  private useHostWrap(session?: DocumentSession): void {
+    this.host.configuration.resetWordWrapOwner()
+    if (session)
+      editorBufferSession(session)?.view.setWordWrap(this.host.configuration.wordWrapPreference)
+  }
+
+  private renderAttached(
+    text: TextSnapshot,
+    scroll: EditorScrollPosition | undefined,
+    prepared: EditorPreparedDocumentPayload | null,
+    adoptReadySyntax: () => void,
+  ): void {
+    if (prepared) this.host.configuration.adoptPreparedDocumentTabSize(prepared.tabSize)
+    else this.host.configuration.adoptDocumentTabSize(text)
+    this.requestInitialScroll(scroll)
+    this.host.view.runAtomicRender(() => {
+      if (prepared) this.host.renderer.renderPreparedDocument(text, prepared)
+      else this.host.renderer.renderContent(text)
+      adoptReadySyntax()
+    })
+  }
+
+  private renderOwned(
+    text: TextSnapshot,
+    scroll: EditorScrollPosition | undefined,
+    tokens: EditorTokenInput | undefined,
+  ): void {
+    this.host.configuration.adoptDocumentTabSize(text)
+    this.requestInitialScroll(scroll)
+    this.host.renderer.renderContent(
+      text,
+      tokens !== undefined ? toEditorTokenStore(tokens) : undefined,
+    )
+  }
+
+  private requestInitialScroll(scroll?: EditorScrollPosition): void {
+    // Request the restored viewport before the text lands so the outgoing offset is never rendered.
+    this.host.view.requestScrollTop(scroll?.top ?? DOCUMENT_START_SCROLL_POSITION.top)
+  }
+
+  private publishReplacement(
+    source: 'prepared' | 'attached' | 'owned',
+    replacingDocument: boolean,
+    scroll?: EditorScrollPosition,
+  ): void {
+    if (replacingDocument) this.forgetOutgoingDocumentProjections()
+    if (source === 'owned') this.host.projections.applyRangeDecorations()
+    // Settle the horizontal offset and clamp the requested top against the mounted rows.
+    this.applyDocumentScrollPosition(scroll)
+    this.host.input.syncDomSelection()
+    if (source === 'prepared') this.host.notify('content')
+    this.host.notify('document')
+  }
+
+  private forgetOutgoingDocumentProjections(): void {
+    // Document replacement gives these offsets and suggestions a different meaning.
+    // Owners can restate what applies when they receive the new document.
+    this.host.decorations.clear()
+    this.host.inline.setInlineSuggestion(null)
   }
 }
 

@@ -1,5 +1,4 @@
 import { EditorSecondaryChangeWork } from './document/secondaryChangeWork'
-import { EditorDocumentViewBinding } from './view/documentViewBinding'
 import { EditorViewportNotifications } from './view/viewportNotifications'
 import { EditorDocumentLifecycle } from './document/documentLifecycle'
 import { EditorViewConfiguration } from './viewConfiguration'
@@ -28,7 +27,6 @@ import { EditorDocumentAnchors } from './document/documentAnchors'
 import { EditorDocumentTransactions } from './document/documentTransactions'
 import { editorSizing, type EditorHeight } from '../virtualization/viewport/editorHeight'
 import {
-  getDocumentMutationLeaseState,
   nowMs,
   beginEditorPerformanceCommand,
   endEditorPerformanceInput,
@@ -251,7 +249,6 @@ export class Editor {
         withOperation: (run) => this.operations.withOperation(run),
         applyPublishedSessionChange: (change, totalName, totalStart, options) =>
           this.operations.applyPublishedSessionChange(change, totalName, totalStart, options),
-        syncViewEditability: () => this.lifecycle.syncViewEditability(),
         acceptReconcile: () => this.inputSelection.acceptReconcile(),
       },
     )
@@ -533,18 +530,18 @@ export class Editor {
     )
     this.lifecycle = new EditorDocumentLifecycle(
       this.document,
-      new EditorDocumentViewBinding(
-        this.view,
-        this.inputSelection,
-        this.configuration,
-        this.renderer,
-        this.folds,
-        this.inline,
-        this.projections,
-        this.decorations,
-        (position) => this.applyScrollPosition(position, 'restore'),
-        (kind) => this.notifyViewContributions(kind, null),
-      ),
+      {
+        view: this.view,
+        input: this.inputSelection,
+        configuration: this.configuration,
+        renderer: this.renderer,
+        folds: this.folds,
+        inline: this.inline,
+        projections: this.projections,
+        decorations: this.decorations,
+        restoreScrollPosition: (position) => this.applyScrollPosition(position, 'restore'),
+        notify: (kind) => this.notifyViewContributions(kind, null),
+      },
       this.presentation,
       this.syntaxInstallation,
       this.bufferBinding,
@@ -781,17 +778,6 @@ export class Editor {
     edits: readonly TextEdit[],
     tokens: EditorTokenStore | null,
   ): void {
-    const lease = getDocumentMutationLeaseState(session.buffer)
-    if (lease.isLeased) {
-      throw createError({
-        code: 'EDITOR_BUFFER_LEASED',
-        status: 409,
-        message: `${operation} cannot edit the buffer while another writer holds its lease`,
-        why: 'A leased buffer refuses every edit until the lease is released.',
-        fix: 'Wait for the lease holder to release the buffer, then edit again.',
-        internal: { operation, sessionKind: 'buffer', leaseOwner: lease.ownerId },
-      })
-    }
     // The same gate edit() applies, so a read-only or still-provisional view cannot write the buffer.
     if (this.view.isProvisional || !this.document.canEditDocument()) {
       throw createError({

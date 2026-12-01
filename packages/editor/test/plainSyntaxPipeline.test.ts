@@ -115,7 +115,9 @@ test('tokens a host sets on a plain editor paint and follow edits', async () => 
 
   expect(syntaxOf(editor)).toBeInstanceOf(pipeline.EditorPlainSyntax)
   expect(editor['syntax'].tokens.toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
-  expect(editor['view']['view'].tokens.toTokens()).toEqual([{ start: 0, end: 5, style: STRING }])
+  expect(editor['view']['view'].overlays.tokens.toTokens()).toEqual([
+    { start: 0, end: 5, style: STRING },
+  ])
 
   editor.edit([{ from: 0, to: 0, text: '  ' }])
   await vi.advanceTimersByTimeAsync(200)

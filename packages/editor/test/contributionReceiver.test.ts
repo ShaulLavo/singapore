@@ -6,9 +6,7 @@ import {
 import { expect, it, vi } from 'vitest'
 
 import {
-  acquireDocumentMutationLease,
   rotateDocumentSyncSegment,
-  releaseDocumentMutationLease,
   createEditorDocumentAnalysis,
   defineDocumentOperation,
   createEditorHighlighterOperation,
@@ -474,15 +472,7 @@ it.each(['ready', 'in-flight'] as const)(
     const old = buffer.getDocumentSyncPoint()
     if (phase === 'ready') expect(await initial).toBe(old)
     else await started
-    const acquired = acquireDocumentMutationLease(
-      buffer,
-      buffer.getRevision(),
-      buffer.getSnapshot(),
-      'rotation',
-    )
-    expect(acquired.status).toBe('acquired')
-    if (acquired.status !== 'acquired') return
-    expect(rotateDocumentSyncSegment(buffer, old, acquired.lease).status).toBe('rotated')
+    expect(rotateDocumentSyncSegment(buffer, old).status).toBe('rotated')
     const current = buffer.getDocumentSyncPoint()
     expect(current.revision).toBe(old.revision)
     expect(current.segment).not.toBe(old.segment)
@@ -494,7 +484,6 @@ it.each(['ready', 'in-flight'] as const)(
     expect(retained.read().kind).toBe('pending')
     expect(await retained.request()).toBe(current)
     expect(runs).toBe(2)
-    releaseDocumentMutationLease(buffer, acquired.lease)
     retained.dispose()
     analysis.dispose()
   },
@@ -587,15 +576,7 @@ it.each(['source', 'configuration'] as const)(
     })
     await started
     if (change === 'source') {
-      const acquired = acquireDocumentMutationLease(
-        buffer,
-        buffer.getRevision(),
-        buffer.getSnapshot(),
-        'stale',
-      )
-      if (acquired.status !== 'acquired') throw new TypeError('Expected mutation lease')
-      rotateDocumentSyncSegment(buffer, buffer.getDocumentSyncPoint(), acquired.lease)
-      releaseDocumentMutationLease(buffer, acquired.lease)
+      rotateDocumentSyncSegment(buffer, buffer.getDocumentSyncPoint())
     } else {
       expect(
         await analysis.contributions.request(operation, 'new', {

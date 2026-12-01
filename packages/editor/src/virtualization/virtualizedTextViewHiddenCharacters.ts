@@ -17,8 +17,9 @@ import { setStyleValue } from './virtualizedTextViewHelpers'
 import { rangeSegments, unitRectForOffset } from './virtualizedTextViewGeometry'
 
 import type {
+  ReadonlyVirtualizedView,
+  RowsDomainView,
   VirtualizedStoredSelection,
-  VirtualizedTextViewInternal,
 } from './virtualizedTextViewInternals'
 import type {
   HiddenCharactersMode,
@@ -75,7 +76,7 @@ export type SuspiciousCharacterSettings = {
 }
 
 type HiddenCharacterRowContext = {
-  readonly view: VirtualizedTextViewInternal
+  readonly view: RowsDomainView
   readonly row: MountedVirtualizedTextRow
   readonly pass: HiddenCharacterPass
   bounds: NonWhitespaceBounds | null
@@ -147,26 +148,26 @@ export function normalizeHiddenCharactersMode(
  * being restated.
  */
 export function setSuspiciousCharacters(
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   options: ResolvedSuspiciousCharactersOptions,
 ): boolean {
-  if (sameSuspiciousCharactersOptions(view.suspiciousCharacters.options, options)) return false
+  if (sameSuspiciousCharactersOptions(view.rows.suspiciousCharacters.options, options)) return false
 
   suspiciousRevision += 1
-  view.suspiciousCharacters = { options, revision: suspiciousRevision }
+  view.rows.suspiciousCharacters = { options, revision: suspiciousRevision }
   renderHiddenCharacters(view)
 
   return true
 }
 
-const viewsAwaitingSuspiciousCharacterData = new WeakSet<VirtualizedTextViewInternal>()
+const viewsAwaitingSuspiciousCharacterData = new WeakSet<ReadonlyVirtualizedView>()
 
 /**
  * The code point tables load on the first row that is not plain ASCII, so that row draws without
  * its suspicious-character markers for the moment the load takes. Bumping the revision once they
  * arrive is what makes every mounted row rebuild its markers rather than keep the ones it drew.
  */
-function redrawWhenSuspiciousCharacterDataLoads(view: VirtualizedTextViewInternal): void {
+function redrawWhenSuspiciousCharacterDataLoads(view: RowsDomainView): void {
   if (viewsAwaitingSuspiciousCharacterData.has(view)) return
   viewsAwaitingSuspiciousCharacterData.add(view)
   loadSuspiciousCharacterData().then(
@@ -174,8 +175,8 @@ function redrawWhenSuspiciousCharacterDataLoads(view: VirtualizedTextViewInterna
       viewsAwaitingSuspiciousCharacterData.delete(view)
       if (view.disposed) return
       suspiciousRevision += 1
-      view.suspiciousCharacters = {
-        options: view.suspiciousCharacters.options,
+      view.rows.suspiciousCharacters = {
+        options: view.rows.suspiciousCharacters.options,
         revision: suspiciousRevision,
       }
       renderHiddenCharacters(view)
@@ -192,17 +193,17 @@ function redrawWhenSuspiciousCharacterDataLoads(view: VirtualizedTextViewInterna
  * drawing into a row dirties that layout, so alternating the two per row makes each row pay to
  * settle the one before it. Splitting them means the pass settles at most once.
  */
-export function renderHiddenCharacters(view: VirtualizedTextViewInternal): void {
+export function renderHiddenCharacters(view: RowsDomainView): void {
   if (view.provisional) return
   const pass: HiddenCharacterPass = {
-    mode: view.hiddenCharacters,
+    mode: view.rows.hiddenCharacters,
     selectionKey: hiddenCharacterSelectionKey(view),
-    suspicious: view.suspiciousCharacters,
+    suspicious: view.rows.suspiciousCharacters,
     spaceGlyph: null,
     trailingColumns: new Map(),
   }
   const plans: HiddenCharacterRowPlan[] = []
-  for (const row of view.rowElements.values()) {
+  for (const row of view.rows.rowElements.values()) {
     plans.push(planHiddenCharactersForRow(view, row, pass))
   }
 
@@ -210,7 +211,7 @@ export function renderHiddenCharacters(view: VirtualizedTextViewInternal): void 
 }
 
 function planHiddenCharactersForRow(
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   pass: HiddenCharacterPass,
 ): HiddenCharacterRowPlan {
@@ -269,9 +270,11 @@ function hiddenCharacterInputKey(
   ].join(':')
 }
 
-function hiddenCharacterSelectionKey(view: VirtualizedTextViewInternal): string {
-  if (view.hiddenCharacters !== 'show-on-selection') return ''
-  return view.selections.map((selection) => `${selection.start}-${selection.end}`).join(',')
+function hiddenCharacterSelectionKey(view: RowsDomainView): string {
+  if (view.rows.hiddenCharacters !== 'show-on-selection') return ''
+  return view.selection.selections
+    .map((selection) => `${selection.start}-${selection.end}`)
+    .join(',')
 }
 
 function rememberHiddenCharacterInputs(row: MountedVirtualizedTextRow, key: string): void {
@@ -279,7 +282,7 @@ function rememberHiddenCharacterInputs(row: MountedVirtualizedTextRow, key: stri
 }
 
 function hiddenCharacterMarkersForRow(
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   pass: HiddenCharacterPass,
 ): readonly HiddenCharacterMarker[] {
@@ -295,14 +298,14 @@ function hiddenCharacterMarkersForRow(
 
 function appendWhitespaceMarkers(
   markers: HiddenCharacterMarker[],
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   pass: HiddenCharacterPass,
 ): void {
   if (pass.mode === 'hidden') return
   if (
     pass.mode === 'show-on-selection' &&
-    !view.selections.some(
+    !view.selection.selections.some(
       (selection) =>
         selection.end > selection.start &&
         selection.start < row.endOffset &&
@@ -371,7 +374,7 @@ function appendWhitespaceMarker(
  */
 function appendSuspiciousCharacterMarkers(
   markers: HiddenCharacterMarker[],
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   pass: HiddenCharacterPass,
 ): void {
@@ -398,7 +401,7 @@ function appendSuspiciousCharacterMarkers(
 }
 
 function suspiciousCharacterMarkers(
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   line: SuspiciousCharacterScanLine,
   range: SuspiciousCharacterRange,
@@ -423,12 +426,12 @@ function suspiciousCharacterMarkers(
  * out of, however little of it this row draws.
  */
 function suspiciousCharacterScanLine(
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
 ): SuspiciousCharacterScanLine {
-  const metrics = view.model.projection.getRowMetrics(row.index)
+  const metrics = view.rows.model.projection.getRowMetrics(row.index)
   return {
-    text: view.model.projection.getLineText(row.index),
+    text: view.rows.model.projection.getLineText(row.index),
     start: metrics?.displayStartColumn ?? 0,
   }
 }
@@ -453,7 +456,9 @@ function shouldShowHiddenCharacter(
   if (mode === 'trailing') return isTrailingSpace(context, localIndex)
   if (mode !== 'show-on-selection') return false
 
-  return context.view.selections.some((selection) => selectionContainsOffset(selection, offset))
+  return context.view.selection.selections.some((selection) =>
+    selectionContainsOffset(selection, offset),
+  )
 }
 
 function isBoundarySpace(context: HiddenCharacterRowContext, localIndex: number): boolean {
@@ -486,12 +491,12 @@ function isTrailingSpace(context: HiddenCharacterRowContext, localIndex: number)
   let last = pass.trailingColumns.get(row.bufferRow)
   if (last === undefined) {
     // Trailing whitespace belongs to the source line, including spaces spread over several rows.
-    const text = view.model.projection.getLineText(row.index)
+    const text = view.rows.model.projection.getLineText(row.index)
     last = text.length - 1
     while (last >= 0 && whitespaceKind(text.charAt(last))) last -= 1
     pass.trailingColumns.set(row.bufferRow, last)
   }
-  const start = view.model.projection.getRowMetrics(row.index)?.displayStartColumn ?? 0
+  const start = view.rows.model.projection.getRowMetrics(row.index)?.displayStartColumn ?? 0
   return start + localIndex > last
 }
 

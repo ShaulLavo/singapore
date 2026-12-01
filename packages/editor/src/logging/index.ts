@@ -106,7 +106,6 @@ export function editorSessionChangeLog(
         ? {
             intent: change.transaction.metadata.intent,
             source: change.transaction.metadata.source,
-            undoGroup: change.transaction.metadata.undoGroup ?? null,
           }
         : null,
     },

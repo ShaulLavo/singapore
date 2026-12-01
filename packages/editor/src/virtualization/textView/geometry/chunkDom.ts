@@ -13,7 +13,7 @@ import {
   rowOffsetForLocalIndex,
 } from '../../virtualizedTextViewInlineMapping'
 import type {
-  MountedVirtualizedTextRow,
+  ReadonlyMountedVirtualizedTextRow,
   VirtualizedTextChunk,
   VirtualizedTextChunkPart,
   VirtualizedTextChunkTextPart,
@@ -188,7 +188,7 @@ export function createDomRangeForChunkLocalRange(
 
 export function createDomRangeForChunkRange(
   document: Document,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
   end: number,
@@ -205,7 +205,7 @@ export function createDomRangeForChunkRange(
 
 export function createStaticRangeForChunkRange(
   document: Document,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
   end: number,
@@ -223,7 +223,7 @@ export function createStaticRangeForChunkRange(
 }
 
 function domBoundariesForChunkRange(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
   end: number,
@@ -271,14 +271,14 @@ function normalizedRangeBoundary(boundary: DomBoundary, side: 'start' | 'end'): 
 }
 
 export function domBoundaryForOffset(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   offset: number,
 ): DomBoundary | null {
   return domBoundaryForRowLocalOffset(row, rowLocalIndexForOffset(row, offset))
 }
 
 export function domBoundaryForRowLocalOffset(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   localOffset: number,
 ): DomBoundary | null {
   const local = clamp(localOffset, 0, row.text.length)
@@ -288,7 +288,7 @@ export function domBoundaryForRowLocalOffset(
 }
 
 export function localOffsetFromDomBoundary(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   node: Node,
   offset: number,
 ): number | null {
@@ -315,7 +315,7 @@ export function localOffsetFromDomBoundary(
 }
 
 export function offsetFromDomBoundary(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   node: Node,
   offset: number,
 ): number | null {
@@ -337,7 +337,7 @@ export function offsetFromDomBoundary(
  * resolves to an edge of the span rather than to whatever the row ends in.
  */
 function offsetFromInlineWidgetBoundary(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   node: Node,
   offset: number,
 ): number | null {
@@ -349,7 +349,7 @@ function offsetFromInlineWidgetBoundary(
 }
 
 function inlineWidgetPartForNode(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   node: Node,
 ): Extract<VirtualizedTextChunkPart, { readonly kind: 'widget' }> | null {
   for (const chunk of row.chunks) {
@@ -493,7 +493,7 @@ function firstTextNode(parts: readonly VirtualizedTextChunkPart[]): Text | null 
 }
 
 function chunkForLocalOffset(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   local: number,
 ): VirtualizedTextChunk | null {
   for (const chunk of row.chunks) {
@@ -571,7 +571,7 @@ function childNodeIndex(parent: Node, child: Node): number {
 }
 
 function offsetFromTextPartBoundary(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   node: Node,
   offset: number,
 ): number | null {
@@ -583,7 +583,7 @@ function offsetFromTextPartBoundary(
 }
 
 function offsetFromControlPartBoundary(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   node: Node,
   offset: number,
 ): number | null {
@@ -599,7 +599,7 @@ function offsetFromControlPartBoundary(
 }
 
 function offsetFromElementBoundary(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   node: Node,
   offset: number,
 ): number | null {
@@ -622,7 +622,7 @@ function offsetFromElementBoundary(
 }
 
 function chunkForElement(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   element: HTMLElement,
 ): VirtualizedTextChunk | null {
   for (const chunk of row.chunks) {
@@ -633,7 +633,7 @@ function chunkForElement(
 }
 
 function textPartForNode(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   node: Node,
 ): VirtualizedTextChunkTextPart | null {
   for (const chunk of row.chunks) {
@@ -647,7 +647,7 @@ function textPartForNode(
 }
 
 function controlPartForNode(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   node: Node,
 ): Extract<VirtualizedTextChunkPart, { readonly kind: 'control' }> | null {
   for (const chunk of row.chunks) {
@@ -662,7 +662,7 @@ function controlPartForNode(
 }
 
 function partAtElementChildBoundary(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   element: HTMLElement,
   offset: number,
 ): VirtualizedTextChunkPart | null {
@@ -677,7 +677,10 @@ function partAtElementChildBoundary(
   return null
 }
 
-function partForNode(row: MountedVirtualizedTextRow, node: Node): VirtualizedTextChunkPart | null {
+function partForNode(
+  row: ReadonlyMountedVirtualizedTextRow,
+  node: Node,
+): VirtualizedTextChunkPart | null {
   for (const chunk of row.chunks) {
     const part = chunk.parts.find((candidate) => partContainsNode(candidate, node))
     if (part) return part
@@ -687,7 +690,7 @@ function partForNode(row: MountedVirtualizedTextRow, node: Node): VirtualizedTex
 }
 
 function lastPartInElement(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   element: HTMLElement,
 ): VirtualizedTextChunkPart | null {
   let last: VirtualizedTextChunkPart | null = null

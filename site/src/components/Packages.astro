@@ -2,7 +2,9 @@
 const purposes: Record<string, string> = {
   core: 'Editor views, documents, extensions, rendering, syntax, keymaps and testing.',
   textbuffer: 'Persistent AVL piece table, versioned reads and anchors.',
-  collab: 'Host-ordered collaborative text core. Editor and network integration are separate work.',
+  collab: 'Headless, portable host-ordered collaborative text core with zero DOM dependencies.',
+  collaboration:
+    'Browser editor binding, session protocols, encrypted transports, signaling broker, and remote presence built on collab.',
   'tree-sitter': 'Worker syntax parsing, highlighting, folds and structural selection.',
   'tree-sitter-languages': 'Bundled grammar assets and language contributions.',
   lsp: 'Language Server Protocol client, transports, and editor features.',

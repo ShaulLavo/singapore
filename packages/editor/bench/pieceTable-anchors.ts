@@ -10,10 +10,7 @@ import {
   type RealAnchor,
   resolveAnchor,
 } from '@singapore-editor/textbuffer'
-import {
-  buildReverseIndex,
-  reverseIndexEntries,
-} from '@singapore-editor/textbuffer/internal/reverseIndex'
+import { buildReverseIndex, reverseIndexEntries } from '@singapore-editor/textbuffer/internals'
 
 type MemorySample = {
   heapUsedMb: number

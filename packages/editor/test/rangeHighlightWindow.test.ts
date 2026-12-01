@@ -49,7 +49,7 @@ function highlightGroupRanges(
   view: VirtualizedTextView,
   name: string,
 ): VirtualizedTextHighlightRange[] {
-  const group = internals(view).rangeHighlightGroups.get(name)
+  const group = internals(view).overlays.rangeHighlightGroups.get(name)
   if (!group) throw new Error(`no highlight group named ${name}`)
 
   return group.ranges as VirtualizedTextHighlightRange[]
@@ -192,7 +192,7 @@ describe('range highlight visible window', () => {
     view.setRangeHighlight('test-find', [lineRange(30)], HIGHLIGHT_STYLE)
 
     const clearsAfterPaint = highlightClears
-    const group = internals(view).rangeHighlightGroups.get('test-find')!
+    const group = internals(view).overlays.rangeHighlightGroups.get('test-find')!
     group.ranges = [lineRange(32)]
     renderRangeHighlight(internals(view), 'test-find')
 

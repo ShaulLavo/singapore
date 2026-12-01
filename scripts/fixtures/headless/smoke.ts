@@ -6,9 +6,6 @@ import {
   type VscodeTheme,
 } from '@singapore-editor/core'
 import {
-  commitPreparedDocumentTransaction,
-  prepareDocumentTransaction,
-  reverseDocumentTransaction,
   createPortableAbortController,
   waitForDocumentWork,
   isAbortError,
@@ -20,7 +17,7 @@ import {
 } from '@singapore-editor/textbuffer'
 import { validatePieceTreeInvariants } from '@singapore-editor/textbuffer/debug'
 import { setTextBufferDiagnosticSink } from '@singapore-editor/textbuffer/diagnostics'
-import { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internal/lineEndings'
+import { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internals'
 import { Host, Participant, TextbufferEngine } from '@singapore-editor/collab'
 import './collaboration.ts'
 import './diff.ts'
@@ -117,20 +114,15 @@ if (participant.state().pending.length !== 0) throw new Error('The edit was not 
 
 const buffer = createEditorTextBuffer('one\ntwo')
 const view = createEditorBufferSession(buffer)
-const target = { buffer, sourceView: null }
 const originalText = buffer.getTextSnapshot()
-const transaction = prepareDocumentTransaction(buffer, [{ from: 4, to: 7, text: 'three' }], 1, null)
-const committed = commitPreparedDocumentTransaction(target, transaction, {
-  history: { kind: 'external-barrier', groupId: 'smoke' },
-})
-if (committed.status !== 'committed') throw new Error('The prepared edit did not commit')
+const applied = view.applyEdits([{ from: 4, to: 7, text: 'three' }])
+if (applied.kind !== 'edit') throw new Error('The edit did not commit')
 if (buffer.getTextSnapshot().readRange(0, 9) !== 'one\nthree')
-  throw new Error('The buffer did not publish the prepared edit')
+  throw new Error('The buffer did not publish the edit')
 if (originalText.readRange(0, 7) !== 'one\ntwo') throw new Error('The old snapshot changed')
-if (reverseDocumentTransaction(target, committed.receipt).status !== 'reversed')
-  throw new Error('The prepared edit did not reverse')
+if (view.undo().kind !== 'undo') throw new Error('The edit did not undo')
 if (view.getTextSnapshot().readRange(0, 7) !== 'one\ntwo')
-  throw new Error('The view did not see the reversal')
+  throw new Error('The view did not see the undo')
 
 const cancellation = createPortableAbortController()
 const signal: PortableAbortSignal = cancellation.signal

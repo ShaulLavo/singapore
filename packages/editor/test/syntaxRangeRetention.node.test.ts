@@ -17,8 +17,6 @@ import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
 import {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
-  commitPreparedDocumentTransaction,
-  prepareDocumentTransaction,
   createEditorDocumentAnalysis,
   retainedSyntaxCanWarm,
   type EditorDocumentAnalysis,
@@ -150,18 +148,12 @@ describe('syntax refresh after an edit', () => {
       await vi.waitFor(() => expect(rangeCalls).toBe(2))
       expect(view.syntax.status).toBe('loading')
 
-      // Commit a logical-only synchronize while the edit range query is pending; this advances
+      // Commit an unchanged reconcile while the edit range query is pending; this advances
       // the buffer sync point and aborts the retained pending query without changing text.
-      const firstChar = buffer.getTextSnapshot().readRange(0, 1)
-      const committed = commitPreparedDocumentTransaction(
-        { buffer, sourceView: null },
-        prepareDocumentTransaction(buffer, [{ from: 0, to: 1, text: firstChar }], 1, null),
-        { history: { kind: 'external-barrier', groupId: 'scope' } },
-      )
-      expect(committed.status).toBe('logical-only')
-      if (committed.status !== 'logical-only') throw new Error('expected logical-only commit')
-      view.syntax.acceptChange(committed.change)
-      view.syntax.refresh(1, committed.change)
+      const reconcileChange = buffer.reconcile(buffer.getSnapshot(), [], { edits: [] })
+      expect(reconcileChange.kind).toBe('reconcile')
+      view.syntax.acceptChange(reconcileChange)
+      view.syntax.refresh(1, reconcileChange)
 
       // Controller must recover to `ready` on its own without requiring another edit or scroll.
       await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
@@ -220,19 +212,13 @@ describe('syntax refresh after an edit', () => {
       view.syntax.refresh(1, editChange)
       await vi.waitFor(() => expect(rangeCalls).toBe(2))
 
-      const firstChar = buffer.getTextSnapshot().readRange(0, 1)
       for (let i = 0; i < 6; i += 1) {
         holdNextQuery = i < 5
         const callsBefore = rangeCalls
-        const committed = commitPreparedDocumentTransaction(
-          { buffer, sourceView: null },
-          prepareDocumentTransaction(buffer, [{ from: 0, to: 1, text: firstChar }], 1, null),
-          { history: { kind: 'external-barrier', groupId: 'scope' } },
-        )
-        expect(committed.status).toBe('logical-only')
-        if (committed.status !== 'logical-only') throw new Error('expected logical-only')
-        view.syntax.acceptChange(committed.change)
-        view.syntax.refresh(1, committed.change)
+        const reconcileChange = buffer.reconcile(buffer.getSnapshot(), [], { edits: [] })
+        expect(reconcileChange.kind).toBe('reconcile')
+        view.syntax.acceptChange(reconcileChange)
+        view.syntax.refresh(1, reconcileChange)
         await vi.waitFor(() => expect(rangeCalls).toBeGreaterThan(callsBefore))
       }
 
@@ -370,17 +356,11 @@ describe('syntax refresh after an edit', () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
       expect(view.syntax.status).toBe('loading')
 
-      // Advance retained parseId via logical-only synchronize BEFORE the paint gate drains.
-      const firstChar = buffer.getTextSnapshot().readRange(0, 1)
-      const committed = commitPreparedDocumentTransaction(
-        { buffer, sourceView: null },
-        prepareDocumentTransaction(buffer, [{ from: 0, to: 1, text: firstChar }], 1, null),
-        { history: { kind: 'external-barrier', groupId: 'scope' } },
-      )
-      expect(committed.status).toBe('logical-only')
-      if (committed.status !== 'logical-only') throw new Error('expected logical-only')
-      view.syntax.acceptChange(committed.change)
-      view.syntax.refresh(1, committed.change)
+      // Advance retained parseId via unchanged reconcile BEFORE the paint gate drains.
+      const reconcileChange = buffer.reconcile(buffer.getSnapshot(), [], { edits: [] })
+      expect(reconcileChange.kind).toBe('reconcile')
+      view.syntax.acceptChange(reconcileChange)
+      view.syntax.refresh(1, reconcileChange)
       await new Promise((resolve) => setTimeout(resolve, 10))
 
       // Drain the paint gate via visibilitychange: stale parseId must trigger recovery to ready.

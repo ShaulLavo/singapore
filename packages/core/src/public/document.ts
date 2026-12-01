@@ -55,7 +55,7 @@ export type {
   HistoryViewerOptions,
   HistoryViewerState,
 } from '../document/model/historyViewer'
-export { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internal/lineEndings'
+export { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internals'
 export {
   createDocumentTextSnapshot,
   createStringTextSnapshot,
@@ -99,7 +99,6 @@ export type {
   EditorTextTransaction,
   DocumentSessionChange,
   DocumentSessionChangeKind,
-  EditorHistoryBarrier,
   EditorHistoryGraph,
   EditorHistoryGraphNode,
   EditorSaveCheckpoint,
@@ -117,14 +116,12 @@ export type {
   EditorViewMetadataValue,
   EditorViewScrollPosition,
   EditorViewSession,
-  ReleaseDocumentTransactionResult,
-  SealDocumentTransactionResult,
 } from '../document/model/documentSession'
 export type { DocumentChangesSinceSyncPoint, DocumentSyncPoint } from '../document/model/editChain'
 export type {
   DocumentTextRoundTripIssue,
   DocumentTextRoundTripStatus,
-} from '@singapore-editor/textbuffer/internal/lineEndings'
+} from '@singapore-editor/textbuffer/internals'
 export type {
   DocumentTextSnapshot,
   TextLineRange,

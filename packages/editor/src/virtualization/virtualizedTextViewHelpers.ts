@@ -1,3 +1,4 @@
+import type { ReadonlyMountedVirtualizedTextRow } from './virtualizedTextViewInternals'
 import { isElementNode } from '../dom'
 import type { TextContent } from '@singapore-editor/core'
 import type { FoldMap } from '../foldMap'
@@ -14,7 +15,6 @@ import type {
   EditorInputRoute,
   DocumentWithCaretHitTesting,
   HighlightRegistry,
-  MountedVirtualizedTextRow,
   OffsetRange,
   TokenRowSegment,
   VirtualizedFoldMarker,
@@ -279,7 +279,7 @@ export type TokenSegmentAppendResult = 'added' | 'merged-adjacent' | 'merged-gap
 
 export function appendTokenSegmentForChunk(
   segments: TokenRowSegment[],
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   range: OffsetRange,
   style: EditorTokenStyle,
@@ -316,7 +316,7 @@ export function appendTokenSegmentForChunk(
 }
 
 function tokenSegmentMergeResult(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   segment: TokenRowSegment,
   chunk: VirtualizedTextChunk,
   start: number,
@@ -336,7 +336,7 @@ function tokenStyleCanCoverWhitespaceGap(style: EditorTokenStyle): boolean {
 }
 
 function chunkRangeIsPlainWhitespace(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   startOffset: number,
   endOffset: number,
@@ -355,7 +355,7 @@ function chunkRangeIsPlainWhitespace(
 }
 
 export function tokenRowSignature(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   segments: readonly TokenRowSegment[],
 ): string {
   const parts = [tokenRowBaseSignature(row)]
@@ -366,7 +366,7 @@ export function tokenRowSignature(
   return parts.join('|')
 }
 
-function tokenRowBaseSignature(row: MountedVirtualizedTextRow): string {
+function tokenRowBaseSignature(row: ReadonlyMountedVirtualizedTextRow): string {
   return `${row.chunkKey}:${row.text.length}:${row.baseDomRevision}`
 }
 
@@ -379,7 +379,7 @@ function tokenSegmentSignature(segment: TokenRowSegment): string {
 export function addTokenRangeToChunk(
   document: Document,
   highlight: Highlight,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
   end: number,
@@ -393,7 +393,7 @@ export function addTokenRangeToChunk(
 
 export function tokenRangeForChunk(
   document: Document,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
   end: number,
@@ -523,17 +523,17 @@ export function hitTestBoundaryFromPoint(
 }
 
 export function updateMutableRow(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   values: {
     readonly index: number
     readonly bufferRow: number
-    readonly source: MountedVirtualizedTextRow['source']
+    readonly source: ReadonlyMountedVirtualizedTextRow['source']
     readonly injectedTextRowId?: string
     readonly metadata?: unknown
     readonly startOffset: number
     readonly endOffset: number
     readonly text: TextContent
-    readonly measurements?: MountedVirtualizedTextRow['measurements']
+    readonly measurements?: ReadonlyMountedVirtualizedTextRow['measurements']
     readonly inlineMapping: RowInlineMapping | null
     readonly kind: 'text'
     readonly top: number
@@ -547,13 +547,13 @@ export function updateMutableRow(
   const mutable = row as {
     index: number
     bufferRow: number
-    source: MountedVirtualizedTextRow['source']
+    source: ReadonlyMountedVirtualizedTextRow['source']
     injectedTextRowId?: string
     metadata?: unknown
     startOffset: number
     endOffset: number
     text: TextContent
-    measurements?: MountedVirtualizedTextRow['measurements']
+    measurements?: ReadonlyMountedVirtualizedTextRow['measurements']
     inlineMapping: RowInlineMapping | null
     kind: 'text'
     top: number
@@ -584,7 +584,7 @@ export function updateMutableRow(
 }
 
 export function updateMutableRowChunks(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunks: readonly VirtualizedTextChunk[],
 ): void {
   const mutable = row as { chunks: readonly VirtualizedTextChunk[]; textNode: Text }
@@ -593,7 +593,7 @@ export function updateMutableRowChunks(
   clearRowGeometryCache(row)
 }
 
-export function retireRowElements(rows: readonly MountedVirtualizedTextRow[]): void {
+export function retireRowElements(rows: readonly ReadonlyMountedVirtualizedTextRow[]): void {
   for (const row of rows) {
     retireElement(row.element, 'data-editor-virtual-row')
     retireElement(row.gutterElement, 'data-editor-virtual-gutter-row')
@@ -602,7 +602,7 @@ export function retireRowElements(rows: readonly MountedVirtualizedTextRow[]): v
 }
 
 export function restoreRowElements(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   rowParent: HTMLDivElement,
   gutterParent: HTMLDivElement | null,
 ): void {
@@ -625,7 +625,7 @@ function restoreElement(element: HTMLElement, parent: HTMLDivElement): void {
   element.hidden = false
 }
 
-export function markRowRetired(row: MountedVirtualizedTextRow): void {
+export function markRowRetired(row: ReadonlyMountedVirtualizedTextRow): void {
   const mutable = row as {
     index: number
     textRevision: number

@@ -17,28 +17,30 @@ export function projectFoldMarkersThroughMultiLineEdit(
   patch: MultiLineEditPatch,
   edit: TextEdit,
 ): void {
-  if (view.foldMarkers.length === 0) return
+  if (view.rows.foldMarkers.length === 0) return
 
   const rowDelta = multiLineEditRowDelta(patch)
   const offsetDelta = patch.delta
-  const markers = view.foldMarkers.map((marker) =>
-    projectFoldMarkerThroughEdit(marker, edit, offsetDelta, rowDelta, view.model.textLength),
+  const markers = view.rows.foldMarkers.map((marker) =>
+    projectFoldMarkerThroughEdit(marker, edit, offsetDelta, rowDelta, view.rows.model.textLength),
   )
-  view.foldMarkers = markers
-  view.foldMarkerByStartRow = indexFoldMarkersByStartRow(markers)
-  view.foldMarkerByKey = indexFoldMarkersByKey(markers)
+  view.rows.foldMarkers = markers
+  view.rows.foldMarkerByStartRow = indexFoldMarkersByStartRow(markers)
+  view.rows.foldMarkerByKey = indexFoldMarkersByKey(markers)
 }
 
 export function projectFoldMarkersThroughBatch(
   view: VirtualizedTextViewInternal,
   batch: TextEditBatch,
 ): void {
-  if (view.foldMarkers.length === 0) return
+  if (view.rows.foldMarkers.length === 0) return
 
-  const markers = view.foldMarkers.map((marker) => projectFoldMarkerThroughBatch(marker, batch))
-  view.foldMarkers = markers
-  view.foldMarkerByStartRow = indexFoldMarkersByStartRow(markers)
-  view.foldMarkerByKey = indexFoldMarkersByKey(markers)
+  const markers = view.rows.foldMarkers.map((marker) =>
+    projectFoldMarkerThroughBatch(marker, batch),
+  )
+  view.rows.foldMarkers = markers
+  view.rows.foldMarkerByStartRow = indexFoldMarkersByStartRow(markers)
+  view.rows.foldMarkerByKey = indexFoldMarkersByKey(markers)
 }
 
 function projectFoldMarkerThroughBatch(
@@ -124,13 +126,13 @@ export function projectRowDecorationsThroughMultiLineEdit(
   view: VirtualizedTextViewInternal,
   patch: MultiLineEditPatch,
 ): void {
-  if (view.rowDecorations.size === 0) return
+  if (view.rows.rowDecorations.size === 0) return
 
   const rowDelta = multiLineEditRowDelta(patch)
   if (rowDelta === 0) return
 
   const decorations = new Map<number, VirtualizedTextRowDecoration>()
-  for (const [row, decoration] of view.rowDecorations) {
+  for (const [row, decoration] of view.rows.rowDecorations) {
     if (row <= patch.startRow) {
       decorations.set(row, decoration)
       continue
@@ -141,7 +143,7 @@ export function projectRowDecorationsThroughMultiLineEdit(
     }
   }
 
-  view.rowDecorations = decorations
+  view.rows.rowDecorations = decorations
 }
 
 function multiLineEditRowDelta(patch: MultiLineEditPatch): number {

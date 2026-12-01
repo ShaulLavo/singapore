@@ -95,13 +95,13 @@
         {
           "kind": "type",
           "name": "DocumentTextRoundTripIssue",
-          "source": "@singapore-editor/textbuffer/internal/lineEndings",
+          "source": "@singapore-editor/textbuffer/internals",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentTextRoundTripStatus",
-          "source": "@singapore-editor/textbuffer/internal/lineEndings",
+          "source": "@singapore-editor/textbuffer/internals",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {
@@ -223,12 +223,6 @@
           "name": "EditorHighlightResult",
           "source": "packages/core/src/syntax/highlighter.ts",
           "via": "packages/core/src/index.ts"
-        },
-        {
-          "kind": "type",
-          "name": "EditorHistoryBarrier",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {
           "kind": "type",
@@ -502,20 +496,8 @@
         },
         {
           "kind": "type",
-          "name": "ReleaseDocumentTransactionResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
-        },
-        {
-          "kind": "type",
           "name": "ResolvedAnchor",
           "source": "@singapore-editor/textbuffer",
-          "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
-        },
-        {
-          "kind": "type",
-          "name": "SealDocumentTransactionResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {
@@ -893,7 +875,7 @@
         {
           "kind": "unknown",
           "name": "documentTextRoundTripStatus",
-          "source": "@singapore-editor/textbuffer/internal/lineEndings",
+          "source": "@singapore-editor/textbuffer/internals",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {
@@ -1510,30 +1492,6 @@
       "exports": [
         {
           "kind": "type",
-          "name": "AcquireDocumentMutationLeaseResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "BeginReverseDocumentTransactionSequenceResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "CompletePreparedDocumentSequenceResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "CompleteReverseDocumentTransactionSequenceResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
           "name": "DocumentContributionAudience",
           "source": "packages/core/src/document/analysis/contributionDemand.ts",
           "via": "packages/core/src/internals.ts"
@@ -1576,24 +1534,6 @@
         },
         {
           "kind": "type",
-          "name": "DocumentMutationLease",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "DocumentMutationLeaseState",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "DocumentMutationLeaseStateListener",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
           "name": "DocumentOperation",
           "source": "packages/core/src/document/analysis/contributionOperation.ts",
           "via": "packages/core/src/internals.ts"
@@ -1618,43 +1558,7 @@
         },
         {
           "kind": "type",
-          "name": "DocumentTransactionCommitOptions",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "DocumentTransactionCommitTarget",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "DocumentTransactionHistory",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
           "name": "DocumentTransactionMetadata",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "DocumentTransactionReceipt",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "DocumentTransactionSequenceReverseCursor",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "DocumentTransactionSequenceSegmentInput",
           "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/internals.ts"
         },
@@ -1726,61 +1630,7 @@
         },
         {
           "kind": "type",
-          "name": "PreparedDocumentCommitResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "PreparedDocumentSequenceSegmentCommitResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "PreparedDocumentTransaction",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "PreparedDocumentTransactionSequence",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "ReleaseDocumentMutationLeaseResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "ReverseDocumentTransactionResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "ReverseDocumentTransactionSequenceSegmentResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
           "name": "RotateDocumentSyncSegmentResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "SealDocumentTransactionResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "acquireDocumentMutationLease",
           "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/internals.ts"
         },
@@ -1864,12 +1714,6 @@
         },
         {
           "kind": "unknown",
-          "name": "beginReverseDocumentTransactionSequence",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "BIDI_CONTROL_CODE_POINTS",
           "source": "packages/core/src/text/textCharacters.ts",
           "via": "packages/core/src/internals.ts"
@@ -1924,12 +1768,6 @@
         },
         {
           "kind": "unknown",
-          "name": "clearEditorHistoryRedo",
-          "source": "packages/core/src/document/model/history.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "codePointLength",
           "source": "packages/core/src/text/graphemes.ts",
           "via": "packages/core/src/internals.ts"
@@ -1944,18 +1782,6 @@
           "kind": "unknown",
           "name": "commitEditorHistory",
           "source": "packages/core/src/document/model/history.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "commitPreparedDocumentTransaction",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "commitPreparedDocumentTransactionSequenceSegment",
-          "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -1980,18 +1806,6 @@
           "kind": "unknown",
           "name": "completeDocumentCleanup",
           "source": "packages/core/src/document/analysis/documentCleanup.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "completePreparedDocumentTransactionSequence",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "completeReverseDocumentTransactionSequence",
-          "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2518,12 +2332,6 @@
         },
         {
           "kind": "unknown",
-          "name": "getDocumentMutationLeaseState",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "getPieceTreeSnapshot",
           "source": "packages/core/src/document/model/documentTextSnapshot.ts",
           "via": "packages/core/src/internals.ts"
@@ -2794,18 +2602,6 @@
         },
         {
           "kind": "unknown",
-          "name": "prepareDocumentTransaction",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "prepareDocumentTransactionSequence",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "previousGraphemeBoundary",
           "source": "packages/core/src/text/graphemes.ts",
           "via": "packages/core/src/internals.ts"
@@ -2896,18 +2692,6 @@
         },
         {
           "kind": "unknown",
-          "name": "releaseDocumentMutationLease",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "releaseDocumentTransactionReceipt",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "replaceEditorHistoryState",
           "source": "packages/core/src/document/model/history.ts",
           "via": "packages/core/src/internals.ts"
@@ -2940,18 +2724,6 @@
           "kind": "unknown",
           "name": "retainedSyntaxCanWarm",
           "source": "packages/core/src/document/analysis/documentAnalysis.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "reverseDocumentTransaction",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "reverseNextDocumentTransactionSequenceSegment",
-          "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2994,12 +2766,6 @@
           "kind": "unknown",
           "name": "scanSuspiciousCharacters",
           "source": "packages/core/src/text/unicodeHighlight.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "sealDocumentTransactionReceipt",
-          "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -3048,12 +2814,6 @@
           "kind": "unknown",
           "name": "StructuralOperationContext",
           "source": "packages/core/src/document/analysis/operationDefinitions.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "subscribeDocumentMutationLeaseState",
-          "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/internals.ts"
         },
         {

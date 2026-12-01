@@ -35,6 +35,13 @@ export class SyntaxRequestCancelled extends Error {
 /** The snapshot a paced range query was reading was replaced or released while it was paused. */
 export class RangeSnapshotReleased extends SyntaxRequestCancelled {}
 
+export const isWorkerCancellationError = (error: unknown): boolean => {
+  if (error instanceof SyntaxRequestCancelled) return true
+  return (
+    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+  )
+}
+
 export const createErrorMessage = (error: unknown): string => {
   if (error instanceof Error) return error.message
   return String(error)
@@ -126,7 +133,7 @@ export const runOptionalWorkerPhase = <T>(
   try {
     return run()
   } catch (error) {
-    if (error instanceof SyntaxRequestCancelled) throw error
+    if (isWorkerCancellationError(error)) throw error
 
     recordOptionalWorkerPhaseFailure(phase, error, degraded, 'optional-phase-failed')
     return fallback
@@ -142,14 +149,15 @@ export const runOptionalAsyncWorkerPhase = async <T>(
   try {
     return await run()
   } catch (error) {
-    if (error instanceof SyntaxRequestCancelled) throw error
+    if (isWorkerCancellationError(error)) throw error
     recordOptionalWorkerPhaseFailure(phase, error, degraded, 'optional-phase-failed')
     return fallback
   }
 }
 
 const workerPhaseError = (phase: string, error: unknown): Error => {
-  if (error instanceof SyntaxRequestCancelled) return error
+  if (isWorkerCancellationError(error))
+    return error instanceof Error ? error : new SyntaxRequestCancelled()
 
   const message = `Tree-sitter ${phase} failed: ${createErrorMessage(error)}`
   const nextError = new Error(message)

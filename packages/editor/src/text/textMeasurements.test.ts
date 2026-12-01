@@ -1,4 +1,9 @@
-import { TextPageOwner, TextPageRegistry } from '@singapore-editor/textbuffer/internal/textPages'
+import {
+  TextPageOwner,
+  TextPageRegistry,
+  bufferSpanAt,
+  reclaimSnapshotStorage,
+} from '@singapore-editor/textbuffer/internals'
 import {
   appendDocumentTextMeasurements,
   bufferColumnToVisualColumn,
@@ -12,8 +17,6 @@ import {
   type ColumnMode,
   type MeasuredTextRange,
 } from '@singapore-editor/core/internals'
-import { bufferSpanAt } from '@singapore-editor/textbuffer/internal/buffers'
-import { reclaimSnapshotStorage } from '@singapore-editor/textbuffer/internal/reclamation'
 import {
   createPieceTableSnapshot,
   insertIntoPieceTable,

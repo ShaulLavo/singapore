@@ -84,12 +84,7 @@ export default defineConfig({
     ],
   },
   build: {
-    modulePreload: {
-      // WebKit logs unused-preload warnings for dynamic JS modulepreload links injected alongside
-      // lazy import() calls; keep static HTML preloads and lazy CSS preloads intact.
-      resolveDependencies: (_filename, deps, { hostType }) =>
-        hostType === 'html' ? deps : deps.filter((dep) => dep.endsWith('.css')),
-    },
+    modulePreload: false,
     rollupOptions: {
       input: {
         app: fileURLToPath(new URL('./index.html', import.meta.url)),

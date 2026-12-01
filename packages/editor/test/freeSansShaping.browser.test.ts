@@ -3,7 +3,6 @@ import { loadFreeSans } from './fixtures/freefont/load'
 import {
   clearGlyphAdvancesCache,
   glyphAdvancesFor,
-  type GlyphAdvances,
 } from '../src/virtualization/projection/glyphAdvances'
 import { VirtualizedTextView } from '../src/virtualization'
 import '../src/style.css'
@@ -78,7 +77,7 @@ test('retains native tab geometry after revealing and refreshing an editor', () 
     host.style.display = 'block'
     view.refreshMetrics()
     view.setScrollMetrics(0, 100, 360)
-    const glyphs = (view as unknown as { view: { glyphs: GlyphAdvances } }).view.glyphs
+    const glyphs = view['view'].viewport.glyphs!
     const native = probe.getBoundingClientRect().width
     expect(Math.abs(pixelsBeforeColumn(text, text.length, glyphs, 4) - native)).toBeLessThan(0.05)
     expect(view.getState().mountedRows[0]!.text).toBe(text)

@@ -6,10 +6,6 @@ import {
   type TextEdit,
 } from '@singapore-editor/core'
 
-import {
-  commitPreparedDocumentTransaction,
-  prepareDocumentTransaction,
-} from '@singapore-editor/core/internals'
 import { Editor } from '@singapore-editor/dom'
 import { createTreeSitterLanguagePlugin } from '../src/index'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
@@ -272,13 +268,9 @@ browserTest('completes a partial edit answer across a revision that keeps the te
   await expect.poll(() => held.length).toBeGreaterThan(0)
 
   // A revision that keeps the text, while the complete analysis is under way.
-  const same = [{ from: 0, to: 1, text: UNFLIPPED.slice(0, 1) }]
-  const committed = commitPreparedDocumentTransaction(
-    { buffer: document.buffer, sourceView: null },
-    prepareDocumentTransaction(document.buffer, same, 1, null),
-    { history: { kind: 'external-barrier', groupId: 'same-text' } },
-  )
-  expect(committed.status).toBe('logical-only')
+  const revisionBefore = document.buffer.getRevision()
+  document.buffer.reconcile(document.buffer.getSnapshot(), [], { edits: [] })
+  expect(document.buffer.getRevision()).toBe(revisionBefore + 1)
   await document.run()
   for (const parked of held) parked.release()
   await backend.awaitIdleFence()

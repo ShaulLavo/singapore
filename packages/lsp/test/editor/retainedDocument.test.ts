@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  acquireDocumentMutationLease,
-  releaseDocumentMutationLease,
-  rotateDocumentSyncSegment,
-  prepareDocumentTransaction,
-  commitPreparedDocumentTransaction,
-} from '@singapore-editor/core/internals'
+import { rotateDocumentSyncSegment } from '@singapore-editor/core/internals'
 import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
 import { createLanguageServerDocument } from '../../src/editor/document/document'
 import { LanguageServerDocumentSyncController } from '../../src/editor/documentSyncController'
@@ -104,26 +98,6 @@ function lane(document: ReturnType<ReturnType<typeof fixture>['create']>) {
   const first = document.lanes[0]
   if (!first) expect.unreachable('Fixture needs a lane')
   return first
-}
-
-function workspaceEdit(
-  f: ReturnType<typeof fixture>,
-  document: ReturnType<typeof f.create>,
-  count: number,
-  text: string,
-) {
-  const prepared = prepareDocumentTransaction(
-    f.buffer,
-    [{ from: 0, to: f.buffer.getTextSnapshot().length, text }],
-    count,
-    lane(document).connection.logicalRevisionScope,
-  )
-  const committed = commitPreparedDocumentTransaction(
-    { buffer: f.buffer, sourceView: f.view.view },
-    prepared,
-    { history: { kind: 'record' } },
-  )
-  if (committed.status === 'stale') expect.unreachable('Fixture transaction must commit')
 }
 
 describe('retained public language-server documents', () => {
@@ -289,7 +263,7 @@ describe('retained public language-server documents', () => {
       }
     },
   )
-  it('delivers initial source and automatic scoped publications through the real client', async () => {
+  it('delivers initial source and automatic edit publications through the real client', async () => {
     const f = fixture()
     const document = f.create()
     try {
@@ -298,16 +272,16 @@ describe('retained public language-server documents', () => {
         text: 'one',
         version: 0,
       })
-      workspaceEdit(f, document, 4, 'two')
-      await expect.poll(() => lane(document).sync.activeDocument?.lspVersion).toBe(4)
-      workspaceEdit(f, document, 3, 'twoX')
+      f.view.applyEdits([{ from: 0, to: 3, text: 'two' }])
+      await expect.poll(() => lane(document).sync.activeDocument?.lspVersion).toBe(1)
+      f.view.applyEdits([{ from: 3, to: 3, text: 'X' }])
       f.view.applyEdits([{ from: 4, to: 4, text: 'Y' }])
-      await expect.poll(() => lane(document).sync.activeDocument?.lspVersion).toBe(8)
+      await expect.poll(() => lane(document).sync.activeDocument?.lspVersion).toBe(3)
       expect(
         notifications('textDocument/didChange')
           .map(documentParam)
           .map((doc) => doc.version),
-      ).toEqual([4, 8])
+      ).toEqual([1, 3])
       expect(lane(document).sync.activeDocument?.textSnapshot.readRange(0, 5)).toBe('twoXY')
     } finally {
       document.dispose()
@@ -361,20 +335,23 @@ describe('retained public language-server documents', () => {
     }
   })
 
-  it('keeps two server scopes independent for text and logical-only workspace edits', async () => {
+  it('keeps two server scopes synchronized across text edits and unchanged reconcile', async () => {
     const f = fixture()
     const first = f.create('server-a')
     const second = f.create('server-b')
     try {
       await Promise.all([lane(first).connection.ready, lane(second).connection.ready])
-      workspaceEdit(f, first, 4, 'two')
-      await expect.poll(() => lane(first).sync.activeDocument?.lspVersion).toBe(4)
+      f.view.applyEdits([{ from: 0, to: 3, text: 'two' }])
+      await expect.poll(() => lane(first).sync.activeDocument?.lspVersion).toBe(1)
       await expect.poll(() => lane(second).sync.activeDocument?.lspVersion).toBe(1)
-      workspaceEdit(f, first, 2, 'two')
-      await expect.poll(() => lane(first).sync.activeDocument?.lspVersion).toBe(6)
+      f.buffer.reconcile(f.buffer.getSnapshot(), [], { edits: [] })
+      await expect
+        .poll(() => lane(first).sync.activeDocument?.sourceRevision)
+        .toBe(f.buffer.getRevision())
       await expect
         .poll(() => lane(second).sync.activeDocument?.sourceRevision)
         .toBe(f.buffer.getRevision())
+      expect(lane(first).sync.activeDocument?.lspVersion).toBe(1)
       expect(lane(second).sync.activeDocument?.lspVersion).toBe(1)
     } finally {
       first.dispose()
@@ -389,15 +366,7 @@ describe('retained public language-server documents', () => {
     try {
       await Promise.all([lane(first).connection.ready, lane(second).connection.ready])
       const previousSyncPoint = f.buffer.getDocumentSyncPoint()
-      const acquired = acquireDocumentMutationLease(
-        f.buffer,
-        f.buffer.getRevision(),
-        f.buffer.getSnapshot(),
-        'fixture',
-      )
-      if (acquired.status !== 'acquired') expect.unreachable('Rotation lease required')
-      const rotated = rotateDocumentSyncSegment(f.buffer, previousSyncPoint, acquired.lease)
-      releaseDocumentMutationLease(f.buffer, acquired.lease)
+      const rotated = rotateDocumentSyncSegment(f.buffer, previousSyncPoint)
       if (rotated.status !== 'rotated') expect.unreachable('Rotation must succeed')
       f.controller.transitionDocumentUri({
         fromUri: 'file:///src/index.ts',
@@ -419,15 +388,7 @@ describe('retained public language-server documents', () => {
         version: 1,
       })
       const previous = f.buffer.getDocumentSyncPoint()
-      const held = acquireDocumentMutationLease(
-        f.buffer,
-        f.buffer.getRevision(),
-        f.buffer.getSnapshot(),
-        'fixture',
-      )
-      if (held.status !== 'acquired') expect.unreachable('Second rotation lease required')
-      const moved = rotateDocumentSyncSegment(f.buffer, previous, held.lease)
-      releaseDocumentMutationLease(f.buffer, held.lease)
+      const moved = rotateDocumentSyncSegment(f.buffer, previous)
       if (moved.status !== 'rotated') expect.unreachable('Second rotation must succeed')
       f.controller.transitionDocumentUri({
         fromUri: 'file:///src/renamed.ts',
@@ -447,35 +408,31 @@ describe('retained public language-server documents', () => {
     }
   })
 
-  it.each(['ordinary', 'scoped'] as const)(
-    'starts an honest wire epoch after %s history expires',
-    async (kind) => {
-      const f = fixture('a')
-      const document = f.create()
-      try {
-        await lane(document).connection.ready
-        if (kind === 'scoped') workspaceEdit(f, document, 4, 'aW')
-        for (let index = 0; index < 129; index++) {
-          const end = f.buffer.getTextSnapshot().length
-          f.view.applyEdits([{ from: end, to: end, text: 'x' }])
-        }
-        await expect
-          .poll(() => lane(document).sync.activeDocument?.sourceRevision)
-          .toBe(f.buffer.getRevision())
-        expect(notifications('textDocument/didChange')).toEqual([])
-        expect(notifications('textDocument/didClose')).toHaveLength(1)
-        expect(
-          notifications('textDocument/didOpen')
-            .map(documentParam)
-            .map((doc) => doc.version),
-        ).toEqual([0, 1])
-        const text = 'a' + (kind === 'scoped' ? 'W' : '') + 'x'.repeat(129)
-        expect(documentParam(notifications('textDocument/didOpen')[1]!).text).toBe(text)
-      } finally {
-        document.dispose()
+  it('starts an honest wire epoch after ordinary history expires', async () => {
+    const f = fixture('a')
+    const document = f.create()
+    try {
+      await lane(document).connection.ready
+      for (let index = 0; index < 129; index++) {
+        const end = f.buffer.getTextSnapshot().length
+        f.view.applyEdits([{ from: end, to: end, text: 'x' }])
       }
-    },
-  )
+      await expect
+        .poll(() => lane(document).sync.activeDocument?.sourceRevision)
+        .toBe(f.buffer.getRevision())
+      expect(notifications('textDocument/didChange')).toEqual([])
+      expect(notifications('textDocument/didClose')).toHaveLength(1)
+      expect(
+        notifications('textDocument/didOpen')
+          .map(documentParam)
+          .map((doc) => doc.version),
+      ).toEqual([0, 1])
+      const text = 'a' + 'x'.repeat(129)
+      expect(documentParam(notifications('textDocument/didOpen')[1]!).text).toBe(text)
+    } finally {
+      document.dispose()
+    }
+  })
 
   it('cancels socket startup before any source work and leaves no protocol document', async () => {
     const f = fixture()

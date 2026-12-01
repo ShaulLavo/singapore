@@ -1,14 +1,9 @@
 import {
-  applyBatchToPieceTable,
   normalizeLineEndings,
-  pieceTableSnapshotsHaveSameText,
   readPieceTableTextRange,
-  snapBatchEditRanges,
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
-import { copyTextRange } from '@singapore-editor/textbuffer/internal/buffers'
-import type { PreparedDocumentTransaction } from './model/documentSession'
-import type { DocumentLogicalRevisionScope } from './model/editChain'
+import { copyTextRange } from '@singapore-editor/textbuffer/internals'
 import type { TextEdit } from '../tokens'
 
 // Line endings are flattened here rather than inside insertIntoPieceTable so
@@ -46,28 +41,4 @@ export function invertTextEdits(
 
   // Equal-offset insertions apply in reverse text order, including adjacent deletions' inverses.
   return inverse.reverse().sort((left, right) => left.from - right.from || left.to - right.to)
-}
-
-export function prepareDocumentTransactionForSnapshot(
-  expectedRevision: number,
-  snapshotBefore: PieceTableSnapshot,
-  edits: readonly TextEdit[],
-  logicalRevisionCount: number,
-  logicalRevisionScope: DocumentLogicalRevisionScope | null,
-): PreparedDocumentTransaction {
-  const normalized = normalizeTextEdits(edits)
-  const applied = snapBatchEditRanges(snapshotBefore, normalized).filter(isEffectiveTextEdit)
-  const candidate = applyBatchToPieceTable(snapshotBefore, applied)
-  const hasTextChange = !pieceTableSnapshotsHaveSameText(snapshotBefore, candidate)
-  const snapshotAfter = hasTextChange ? candidate : snapshotBefore
-  return Object.freeze({
-    hasTextChange,
-    logicalRevisionCount,
-    logicalRevisionScope,
-    expectedRevision,
-    snapshotBefore,
-    snapshotAfter,
-    edits: applied,
-    inverseEdits: invertTextEdits(snapshotBefore, applied),
-  })
 }

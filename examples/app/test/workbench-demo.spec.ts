@@ -45,6 +45,22 @@ async function tokenHighlightCount(page: Page): Promise<number> {
   })
 }
 
+async function readOrderedEditorText(page: Page, testId: string): Promise<string> {
+  return page.evaluate((id) => {
+    const host = document.querySelector(`[data-testid="${id}"]`)
+    if (!host) return ''
+    const rows = Array.from(
+      host.querySelectorAll<HTMLElement>('.editor-virtualized-content .editor-virtualized-row'),
+    )
+      .filter(
+        (row) =>
+          !row.hidden && !row.hasAttribute('aria-hidden') && row.getBoundingClientRect().height > 0,
+      )
+      .toSorted((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+    return rows.map((row) => row.textContent ?? '').join('')
+  }, testId)
+}
+
 test.describe('Singapore Workbench live showcase (desktop)', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -91,7 +107,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await expect(page.getByTestId('demo-status-theme')).toHaveText('Gruvbox Dark')
     await page.getByTestId('demo-toggle-scheme').click()
     await expect(page.getByTestId('singapore-workbench-demo')).toHaveAttribute(
-      'data-theme',
+      'data-wb-color-scheme',
       'light',
     )
     await page.getByTestId('demo-theme-select').selectOption('github-dark')
@@ -299,6 +315,193 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     expect(errors).toEqual([])
     expect(externalGitHubCalls).toEqual([])
   })
+
+  test('renders rich inline Markdown and streams Composer replies via live visual-mode Singapore editor', async ({
+    page,
+  }) => {
+    const { errors, externalGitHubCalls } = collectRuntimeErrors(page)
+
+    await page.goto('/')
+    await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
+
+    // 1. Markdown showcase renders strikethrough, bold+italic, formatted links, and GFM table cells.
+    await page.getByTestId('demo-tab-docs/release-notes.md').click()
+    const mdEditor = page.getByTestId('demo-markdown-editor').locator('.editor-virtualized-content')
+    await expect(
+      mdEditor.locator('[data-editor-inline-run].editor-markdown-strikethrough'),
+    ).toContainText('mutable line arrays')
+    await expect(
+      mdEditor.locator('[data-editor-inline-run].editor-markdown-strong.editor-markdown-emphasis'),
+    ).toContainText('zero-copy structural sharing')
+    await expect(mdEditor.locator('a.editor-markdown-link .editor-markdown-strong')).toContainText(
+      'architecture notes',
+    )
+    await expect(mdEditor.locator('a.editor-markdown-link .editor-markdown-code')).toContainText(
+      'inlineMap.ts',
+    )
+    await expect(
+      mdEditor.locator('a.editor-markdown-link', { hasText: 'inlineMap.ts' }),
+    ).toHaveAttribute(
+      'href',
+      'https://github.com/ShaulLavo/singapore/blob/main/packages/editor/src/text/inlineMap.ts',
+    )
+    await expect(
+      mdEditor.locator('[data-editor-inline-run].editor-markdown-code-table').first(),
+    ).toContainText('@singapore-editor/core')
+
+    // 2. Composer renders starter Markdown + @file chips and switches Reveal | Visual | Source cleanly.
+    await page.getByTestId('demo-tab-composer/prompt.md').click()
+    const composer = page.getByTestId('wb-markdown-composer')
+    const composerContent = composer.locator('.editor-virtualized-content')
+    await expect(composer).toBeVisible()
+    await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(2)
+    await expect(
+      composerContent.locator('[data-editor-inline-run].editor-markdown-strikethrough'),
+    ).toContainText('draft')
+    await expect(
+      composerContent.locator('[data-editor-inline-run].editor-markdown-code'),
+    ).toContainText('inlineMap.ts')
+
+    await page.getByTestId('demo-composer-visual').click()
+    await expect(page.locator('[data-demo-pane="composer"]')).toHaveAttribute(
+      'data-composer-mode',
+      'visual',
+    )
+    await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(2)
+
+    await page.getByTestId('demo-composer-source').click()
+    await expect(page.locator('[data-demo-pane="composer"]')).toHaveAttribute(
+      'data-composer-mode',
+      'source',
+    )
+    await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(0)
+
+    await page.getByTestId('demo-composer-reveal').click()
+    await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(2)
+
+    // 3. Send button extracts mentions via findMentionRanges and streams a visual-mode Markdown reply
+    // incrementally (verifying a partial intermediate state before the final chunks arrive).
+    await page.evaluate(() => {
+      const timeline = document.querySelector('[data-testid="demo-composer-timeline"]')
+      const snapshots: string[] = []
+      const record = () => {
+        const host = timeline?.querySelector('[data-testid="demo-composer-stream-editor"]')
+        const text = host?.textContent ?? ''
+        if (text && snapshots[snapshots.length - 1] !== text) {
+          snapshots.push(text)
+        }
+      }
+      const observer = new MutationObserver(record)
+      if (timeline) {
+        observer.observe(timeline, { childList: true, subtree: true, characterData: true })
+      }
+      ;(
+        window as unknown as {
+          __demoStreamProbe?: { snapshots: string[]; observer: MutationObserver }
+        }
+      ).__demoStreamProbe = { snapshots, observer }
+    })
+
+    await page.getByTestId('demo-composer-send').click()
+    const streamEditor = page.getByTestId('demo-composer-stream-editor')
+    await expect(streamEditor).toHaveCount(1)
+    await expect(streamEditor).toContainText('Linked 2 workspace files', { timeout: 15_000 })
+    await expect(
+      streamEditor.locator('.editor-markdown-heading:not([aria-hidden="true"])'),
+    ).toContainText('Linked 2 workspace files', { timeout: 15_000 })
+    await expect(
+      streamEditor.locator('[data-editor-inline-run].editor-markdown-strong'),
+    ).toContainText('inline Markdown')
+    await expect(
+      streamEditor.locator('[data-editor-inline-run].editor-markdown-emphasis'),
+    ).toContainText('shared')
+    await expect(
+      streamEditor.locator('[data-editor-inline-run].editor-markdown-strikethrough'),
+    ).toContainText('static HTML')
+    await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
+    await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true', { timeout: 15_000 })
+    await expect
+      .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
+      .toContain('bufferSession.applyEdits([{ from: end, to: end, text: chunk }])')
+    await expect
+      .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
+      .not.toContain('```')
+
+    const observedStreamSnapshots = await page.evaluate(() => {
+      const probe = (
+        window as unknown as {
+          __demoStreamProbe?: { snapshots: string[]; observer: MutationObserver }
+        }
+      ).__demoStreamProbe
+      probe?.observer.disconnect()
+      return probe?.snapshots ?? []
+    })
+    const sawPartialBeforeComplete = observedStreamSnapshots.some(
+      (snapshot) => snapshot.includes('Linked 2') && !snapshot.includes('bufferSession.applyEdits'),
+    )
+    expect(sawPartialBeforeComplete).toBe(true)
+
+    const firstReplyChips = page
+      .getByTestId('demo-composer-timeline')
+      .locator('.demo-composer-msg[data-role="assistant"]')
+      .last()
+      .locator('.demo-chip-link')
+    await expect(firstReplyChips).toHaveText(['@src/App.tsx', '@diff/avl-refactor.diff.ts'])
+
+    // 4. Enter submit matches Send button mention extraction (ignores mentions inside inline code,
+    // preserves 4-space leading indentation on fence-like lines) and keeps at most one live
+    // streaming editor while older replies stay formatted with working links.
+    const indentedFencePrompt = '    ```\n@src/App.tsx and ignore `@bench/100k-lines.ts`\n```'
+    await composer.locator('.editor-virtualized').click()
+    await page.keyboard.insertText(indentedFencePrompt)
+    await page.keyboard.press('Enter')
+
+    await expect(streamEditor).toHaveCount(1)
+    await expect(streamEditor).toContainText('Linked 1 workspace file', { timeout: 15_000 })
+    const secondReplyChips = page
+      .getByTestId('demo-composer-timeline')
+      .locator('.demo-composer-msg[data-role="assistant"]')
+      .last()
+      .locator('.demo-chip-link')
+    await expect(secondReplyChips).toHaveText(['@src/App.tsx'])
+
+    // Verify the collapsed first reply kept its formatted heading, spans, link, and code block.
+    const collapsedFirstReply = page
+      .getByTestId('demo-composer-timeline')
+      .locator('.demo-composer-msg[data-role="assistant"]')
+      .nth(1)
+    await expect(collapsedFirstReply.locator('h3')).toContainText('Linked 2 workspace files')
+    await expect(collapsedFirstReply.locator('strong').nth(1)).toHaveText('inline Markdown')
+    await expect(collapsedFirstReply.locator('em')).toHaveText('shared')
+    await expect(collapsedFirstReply.locator('del')).toHaveText('static HTML')
+    await expect(collapsedFirstReply.locator('a.demo-composer-static-link')).toHaveAttribute(
+      'href',
+      'https://singapore.shaulavo.dev/docs/concepts/architecture/',
+    )
+    await expect(collapsedFirstReply.locator('pre code')).toContainText('bufferSession.applyEdits')
+    await expect(collapsedFirstReply).not.toContainText('###')
+    await expect(collapsedFirstReply).not.toContainText('**inline Markdown**')
+
+    // Verify Send button extracts the exact same mention on the exact same 4-space-indented fence input.
+    await composer.locator('.editor-virtualized').click()
+    await page.keyboard.insertText(indentedFencePrompt)
+    await page.getByTestId('demo-composer-send').click()
+    await expect(streamEditor).toHaveCount(1)
+    await expect(streamEditor).toContainText('Linked 1 workspace file', { timeout: 15_000 })
+    const thirdReplyChips = page
+      .getByTestId('demo-composer-timeline')
+      .locator('.demo-composer-msg[data-role="assistant"]')
+      .last()
+      .locator('.demo-chip-link')
+    await expect(thirdReplyChips).toHaveText(['@src/App.tsx'])
+
+    // 5. Switching tabs disposes the streaming editor cleanly with zero runtime errors.
+    await page.getByTestId('demo-tab-src/App.tsx').click()
+    await expect(page.getByTestId('demo-composer-stream-editor')).toHaveCount(0)
+
+    expect(errors).toEqual([])
+    expect(externalGitHubCalls).toEqual([])
+  })
 })
 
 test.describe('Singapore Workbench live showcase (390px mobile)', () => {
@@ -330,7 +533,7 @@ test.describe('Singapore Workbench live showcase (390px mobile)', () => {
     // Switch theme on mobile.
     await page.getByTestId('demo-toggle-scheme').click()
     await expect(page.getByTestId('singapore-workbench-demo')).toHaveAttribute(
-      'data-theme',
+      'data-wb-color-scheme',
       'light',
     )
 

@@ -10,8 +10,7 @@ import {
   type Point,
   pointToOffset,
 } from '@singapore-editor/textbuffer'
-import type { PieceTreeNode } from '@singapore-editor/textbuffer/internal/pieceTableTypes'
-import { lineStartOffset } from '@singapore-editor/textbuffer/internal/positions'
+import { type PieceTreeNode, lineStartOffset } from '@singapore-editor/textbuffer/internals'
 
 describe('piece table positions', () => {
   it('converts offsets to points at line boundaries', () => {

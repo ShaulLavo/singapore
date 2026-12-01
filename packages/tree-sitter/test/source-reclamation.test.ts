@@ -7,7 +7,7 @@ import {
   type PieceTableSnapshot,
   createDocumentTextSnapshot,
 } from '@singapore-editor/core'
-import { reclaimPieceTableText } from '@singapore-editor/textbuffer/internal/reclamation'
+import { reclaimPieceTableText } from '@singapore-editor/textbuffer/internals'
 import { DocumentWorkerReader } from '@singapore-editor/core/internals'
 
 import { createTreeSitterInput, readTreeSitterInputRange } from '../src/treeSitter/source.ts'

@@ -34,7 +34,11 @@ import type {
   VirtualizedFoldMarker,
   VirtualizedTextRowDecoration,
 } from './virtualizedTextViewTypes'
-import type { VirtualizedTextViewInternal } from './virtualizedTextViewInternals'
+import type {
+  ReadonlyVirtualizedView,
+  RowsDomainView,
+  VirtualizedTextViewInternal,
+} from './virtualizedTextViewInternals'
 import {
   type RowInlineMapping,
   rowInlineMappingForDisplayRow,
@@ -105,7 +109,7 @@ const CURSOR_LINE_ROW_CLASS = 'editor-virtualized-cursor-line-row'
 
 type RowUpdatePass = {
   readonly cursorBufferRow: number | null
-  readonly cursorLineHighlight: VirtualizedTextViewInternal['cursorLineHighlight']
+  readonly cursorLineHighlight: VirtualizedTextViewInternal['rows']['cursorLineHighlight']
   readonly foldMarkers: ReadonlyMap<number, VirtualizedFoldMarker>
   readonly lineCount: number
   readonly toggleFold: EditorGutterRowContext['toggleFold']
@@ -138,7 +142,7 @@ export function renderRows(
   reconcileRows(view, snapshot.virtualItems, snapshot, updatePass, onRemoveSlot)
   if (view.disposed) return
   renderHiddenCharacters(view)
-  if (!view.monospace) updateContentWidth(view, snapshot.virtualItems)
+  if (!view.viewport.monospace) updateContentWidth(view, snapshot.virtualItems)
 }
 
 function reconcileRows(
@@ -147,20 +151,22 @@ function reconcileRows(
   snapshot: FixedRowVirtualizerSnapshot,
   updatePass: RowUpdatePass,
   onRemoveSlot: (row: MountedVirtualizedTextRow) => void,
+  shouldContinue?: () => boolean,
 ): void {
-  const contributions = view.gutterContributions
+  const contributions = view.viewport.gutterContributions
   const reusableRows = releaseRowsOutside(view, items)
   try {
     for (const item of items) {
-      mountOrUpdateRow(view, item, reusableRows, snapshot, updatePass)
-      if (view.disposed) break
+      if (shouldContinue && !shouldContinue()) break
+      mountOrUpdateRow(view, item, reusableRows, snapshot, updatePass, shouldContinue)
+      if (view.disposed || (shouldContinue && !shouldContinue())) break
     }
   } finally {
     if (view.disposed)
       disposeResourceSnapshot(reusableRows, (row) => disposeUnownedRow(row, contributions))
     else removeReusableRows(view, reusableRows, onRemoveSlot)
   }
-  if (!view.disposed) updateReadingOrder(view, items)
+  if (!view.disposed && (!shouldContinue || shouldContinue())) updateReadingOrder(view, items)
 }
 
 // Separate package instances share the page, so each module owns a distinct id namespace.
@@ -174,7 +180,7 @@ function updateReadingOrder(
 ): void {
   const ids: string[] = []
   for (const item of items) {
-    const row = view.rowElements.get(item.index)
+    const row = view.rows.rowElements.get(item.index)
     if (!row) continue
     if (!row.element.id) row.element.id = `${readingRowPrefix}-${nextReadingRowId++}`
     ids.push(row.element.id)
@@ -191,23 +197,25 @@ function mountOrUpdateRow(
   reusableRows: MountedVirtualizedTextRow[],
   snapshot: FixedRowVirtualizerSnapshot,
   updatePass: RowUpdatePass,
+  shouldContinue?: () => boolean,
 ): void {
-  const existing = view.rowElements.get(item.index)
+  const existing = view.rows.rowElements.get(item.index)
   if (existing) {
     updateRow(view, existing, item, snapshot, updatePass)
     return
   }
 
-  const row = reusableRows.pop() ?? view.rowPool.pop() ?? createRow(view)
+  const row = reusableRows.pop() ?? view.rows.rowPool.pop() ?? createRow(view)
   if (!row) return
-  const contributions = view.gutterContributions
-  const gutterParent = view.gutterContributions.length > 0 ? view.gutterElement : null
+  const contributions = view.viewport.gutterContributions
+  const gutterParent = view.viewport.gutterContributions.length > 0 ? view.gutterElement : null
   let mounted = false
   try {
+    if (shouldContinue && !shouldContinue()) return
     restoreRowElements(row, view.spacer, gutterParent)
     updateRow(view, row, item, snapshot, updatePass)
     if (view.disposed) return
-    view.rowElements.set(item.index, row)
+    view.rows.rowElements.set(item.index, row)
     mounted = true
   } finally {
     if (!mounted) disposeUnownedRow(row, contributions)
@@ -248,7 +256,7 @@ export function createRow(view: VirtualizedTextViewInternal): MountedVirtualized
   foldPlaceholderElement.hidden = true
   for (const cell of gutterCells.values()) gutterElement.appendChild(cell)
   element.appendChild(textNode)
-  if (view.gutterContributions.length > 0) view.gutterElement.appendChild(gutterElement)
+  if (view.viewport.gutterContributions.length > 0) view.gutterElement.appendChild(gutterElement)
   view.spacer.appendChild(element)
 
   return {
@@ -273,7 +281,7 @@ export function createRow(view: VirtualizedTextViewInternal): MountedVirtualized
     baseDomRevision: 0,
     tokenDomRevision: 0,
     textRevision: -1,
-    tokenHighlightSlotId: view.nextTokenHighlightSlotId++,
+    tokenHighlightSlotId: view.overlays.nextTokenHighlightSlotId++,
     chunkKey: '',
     foldMarkerKey: '',
     foldCollapsed: false,
@@ -303,34 +311,34 @@ export function createRow(view: VirtualizedTextViewInternal): MountedVirtualized
 const noopToggleFold: EditorGutterRowContext['toggleFold'] = () => {}
 
 function createRowUpdatePass(
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   rows: Iterable<{ readonly index: number }>,
 ): RowUpdatePass {
   return {
     cursorBufferRow: cursorLineBufferRow(view),
-    cursorLineHighlight: view.cursorLineHighlight,
+    cursorLineHighlight: view.rows.cursorLineHighlight,
     foldMarkers: foldMarkersForPass(view, rows),
-    lineCount: view.model.lineCount,
-    toggleFold: view.onFoldToggle ?? noopToggleFold,
+    lineCount: view.rows.model.lineCount,
+    toggleFold: view.rows.onFoldToggle ?? noopToggleFold,
   }
 }
 
 function foldMarkersForPass(
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   rows: Iterable<{ readonly index: number }>,
 ): ReadonlyMap<number, VirtualizedFoldMarker> {
-  const source = view.foldMarkerSource
-  if (!source || source.size === 0) return view.foldMarkerByStartRow
-  if (view.gutterContributions.length === 0 && !view.model.foldMap?.ranges.length)
-    return view.foldMarkerByStartRow
+  const source = view.rows.foldMarkerSource
+  if (!source || source.size === 0) return view.rows.foldMarkerByStartRow
+  if (view.viewport.gutterContributions.length === 0 && !view.rows.model.foldMap?.ranges.length)
+    return view.rows.foldMarkerByStartRow
 
   const bufferRows: number[] = []
   for (const { index } of rows) {
-    const row = view.model.projection.getRow(index)
+    const row = view.rows.model.projection.getRow(index)
     if (!isDocumentTextDisplayRow(row) || row.sourceStartColumn !== 0) continue
     bufferRows.push(row.bufferRow)
   }
-  if (bufferRows.length === 0) return view.foldMarkerByStartRow
+  if (bufferRows.length === 0) return view.rows.foldMarkerByStartRow
   return source.readRows(bufferRows)
 }
 
@@ -343,7 +351,7 @@ function mountedBufferRow(view: VirtualizedTextViewInternal, index: number): num
     message: 'The editor mounted a display row its projection does not have',
     why: 'Rows are mounted from the virtualizer, which must agree with the display projection.',
     fix: 'Report this editor bug with the document that triggered it.',
-    internal: { index, rowCount: view.model.projection.rowCount },
+    internal: { index, rowCount: view.rows.model.projection.rowCount },
   })
 }
 
@@ -352,7 +360,7 @@ function rowUpdateState(
   index: number,
   updatePass: RowUpdatePass,
 ): RowUpdateState {
-  const displayRow = view.model.projection.getRow(index)
+  const displayRow = view.rows.model.projection.getRow(index)
   const bufferRow = mountedBufferRow(view, index)
   const primaryText = isDocumentTextDisplayRow(displayRow) && displayRow.sourceStartColumn === 0
 
@@ -378,7 +386,7 @@ function rowUpdateState(
 }
 
 function mountedRowUpdateState(
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   updatePass: RowUpdatePass,
 ): RowUpdateState {
@@ -506,7 +514,7 @@ function updateRow(
       text: state.text,
       measurements: state.measurements,
       inlineMapping: state.inlineMapping,
-      textRevision: view.textRevision,
+      textRevision: view.rows.textRevision,
       top: item.start,
       chunkKey: rowChunkKey(view, state, snapshot, state.inlineMapping),
     })
@@ -525,7 +533,7 @@ function updateUnchangedRow(
 ): void {
   if (freshness === 'shifted') {
     rowShiftCount += 1
-    shiftRowOffsets(row, view.model.projection.getRow(item.index))
+    shiftRowOffsets(row, view.rows.model.projection.getRow(item.index))
   }
   const state = mountedRowUpdateState(view, row, updatePass)
   updateCursorLineContentClass(view, row, state.cursorLine)
@@ -574,7 +582,7 @@ export function updateMountedRowsAfterSameLineEdit(
   const updatePass = createRowUpdatePass(view, items)
   let editedRowPatchedInPlace = false
   for (const item of items) {
-    const row = view.rowElements.get(item.index)
+    const row = view.rows.rowElements.get(item.index)
     if (!row) continue
     const freshness =
       item.index === patch.rowIndex ? 'stale' : rowFreshness(view, row, item, snapshot, updatePass)
@@ -592,8 +600,8 @@ export function updateMountedRowsAfterSameLineEdit(
 }
 
 export function updateMountedFoldMarkers(view: VirtualizedTextViewInternal): void {
-  const pass = createRowUpdatePass(view, view.rowElements.values())
-  for (const row of view.rowElements.values()) {
+  const pass = createRowUpdatePass(view, view.rows.rowElements.values())
+  for (const row of view.rows.rowElements.values()) {
     const state = mountedRowUpdateState(view, row, pass)
     const marker = state.foldMarker
     // A marker keeps its key while its extent moves, and gutter contributions read the extent.
@@ -663,7 +671,7 @@ function updateRowAfterSameLineEdit(
       text: state.text,
       measurements: state.measurements,
       inlineMapping: state.inlineMapping,
-      textRevision: view.textRevision,
+      textRevision: view.rows.textRevision,
       top: item.start,
       chunkKey: rowChunkKey(view, state, snapshot, state.inlineMapping),
     })
@@ -722,27 +730,27 @@ function updateFoldPlaceholder(
   row.element.appendChild(row.foldPlaceholderElement)
 }
 
-export function cursorLineBufferRow(view: VirtualizedTextViewInternal): number | null {
+export function cursorLineBufferRow(view: ReadonlyVirtualizedView): number | null {
   if (!hasCollapsedSelection(view)) return null
 
-  return bufferRowForOffset(view, view.selectionHead!)
+  return bufferRowForOffset(view, view.selection.selectionHead!)
 }
 
-function hasCollapsedSelection(view: VirtualizedTextViewInternal): boolean {
-  if (view.selectionHead === null) return false
-  if (view.selectionStart === null || view.selectionEnd === null) return false
+function hasCollapsedSelection(view: ReadonlyVirtualizedView): boolean {
+  if (view.selection.selectionHead === null) return false
+  if (view.selection.selectionStart === null || view.selection.selectionEnd === null) return false
 
-  return view.selectionStart === view.selectionEnd
+  return view.selection.selectionStart === view.selection.selectionEnd
 }
 
 export function refreshCursorLineRows(
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   previousBufferRow: number | null,
 ): void {
   const nextBufferRow = cursorLineBufferRow(view)
   if (previousBufferRow === nextBufferRow) return
 
-  const rows = Array.from(view.rowElements.values()).filter(
+  const rows = Array.from(view.rows.rowElements.values()).filter(
     (row) => row.bufferRow === previousBufferRow || row.bufferRow === nextBufferRow,
   )
   const updatePass = createRowUpdatePass(view, rows)
@@ -750,25 +758,25 @@ export function refreshCursorLineRows(
     const state = mountedRowUpdateState(view, row, updatePass)
     updateCursorLineContentClass(view, row, state.cursorLine)
     updateMountedGutterFacts(view, row, state)
-    if (view.gutterContributions.length === 0) continue
+    if (view.viewport.gutterContributions.length === 0) continue
     updateGutterContributionCells(view, row, state)
   }
 }
 
 function updateCursorLineContentClass(
-  view: VirtualizedTextViewInternal,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   active: boolean,
 ): void {
-  const enabled = view.cursorLineHighlight.rowBackground && active
+  const enabled = view.rows.cursorLineHighlight.rowBackground && active
   if (row.cursorLineContentActive === enabled) return
 
   setCursorLineContentActive(row, enabled)
   row.element.classList.toggle(CURSOR_LINE_ROW_CLASS, enabled)
 }
 
-function isPrimaryTextRow(view: VirtualizedTextViewInternal, row: number): boolean {
-  const displayRow = view.model.projection.getRow(row)
+function isPrimaryTextRow(view: ReadonlyVirtualizedView, row: number): boolean {
+  const displayRow = view.rows.model.projection.getRow(row)
   if (!isDocumentTextDisplayRow(displayRow)) return false
   return displayRow.sourceStartColumn === 0
 }
@@ -800,7 +808,7 @@ function rowFreshness(
   const bufferRow = bufferRowForVirtualRow(view, item.index)
   if (row.bufferRow !== bufferRow) return 'stale'
 
-  const displayRow = view.model.projection.getRow(item.index)
+  const displayRow = view.rows.model.projection.getRow(item.index)
   if (row.source !== displayRowSource(displayRow)) return 'stale'
   if (row.injectedTextRowId !== injectedTextRowId(displayRow)) return 'stale'
   if (row.metadata !== displayRowMetadata(displayRow)) return 'stale'
@@ -809,7 +817,7 @@ function rowFreshness(
   // A wrap segment draws facts read from its whole logical line — trailing whitespace, mixed-script
   // warnings — which an edit to another segment changes without touching this one's text. The edit
   // may sit in a segment that is not even mounted, so any edit since the row was written rebuilds it.
-  if (row.textRevision !== view.textRevision && isWrapSegment(view, item.index, displayRow))
+  if (row.textRevision !== view.rows.textRevision && isWrapSegment(view, item.index, displayRow))
     return 'stale'
 
   const text = lineText(view, item.index)
@@ -848,7 +856,7 @@ function isWrapSegment(
 ): boolean {
   if (!isDocumentTextDisplayRow(displayRow)) return false
   if (displayRow.wrapSegment > 0) return true
-  const next = view.model.projection.getRowMetrics(index + 1)
+  const next = view.rows.model.projection.getRowMetrics(index + 1)
   return next?.source === 'document' && next.bufferRow === displayRow.bufferRow
 }
 
@@ -928,12 +936,12 @@ function rowDecorationForVirtualRow(
   view: VirtualizedTextViewInternal,
   virtualRow: number,
 ): VirtualizedTextRowDecoration | undefined {
-  const displayRow = view.model.projection.getRow(virtualRow)
+  const displayRow = view.rows.model.projection.getRow(virtualRow)
   if (isInjectedTextDisplayRow(displayRow)) return injectedRowDecoration(displayRow)
 
   const bufferRow = bufferRowForVirtualRow(view, virtualRow)
   if (bufferRow === null) return undefined
-  return view.rowDecorations.get(bufferRow)
+  return view.rows.rowDecorations.get(bufferRow)
 }
 
 function injectedRowDecoration(
@@ -1082,10 +1090,20 @@ function splitClassNames(className: string): string[] {
 export function renderCaptureBatch(
   view: VirtualizedTextViewInternal,
   snapshot: FixedRowVirtualizerSnapshot,
+  shouldContinue?: () => boolean,
 ): readonly MountedVirtualizedTextRow[] {
   const items = snapshot.virtualItems
-  reconcileRows(view, items, snapshot, createRowUpdatePass(view, items), () => {})
-  if (view.disposed) return []
+  reconcileRows(
+    view,
+    items,
+    snapshot,
+    createRowUpdatePass(view, items),
+    (row) => {
+      view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
+    },
+    shouldContinue,
+  )
+  if (view.disposed || (shouldContinue && !shouldContinue())) return []
   renderHiddenCharacters(view)
   return getMountedRows(view)
 }

@@ -158,11 +158,11 @@ export function updateRowTextChunks(
   content: MeasuredText,
   startOffset: number,
   mapping: RowInlineMapping | null,
-  snapshot = view.virtualizer.getSnapshot(),
+  snapshot = view.viewport.virtualizer.getSnapshot(),
 ): void {
   const { text } = content
   setCoreBidiRefusal(row, false)
-  if (!view.monospace) {
+  if (!view.viewport.monospace) {
     const rtl = memoizedContainsRTL(view, content)
     const ceiling = rtl ? BIDI_LINE_MEASUREMENT_CEILING : PROPORTIONAL_INTACT_NODE_CEILING
     let geometry = 'native'
@@ -216,7 +216,10 @@ function setDirectRowText(
 
   // Splitting costs the row the in-place `Text.data` patch it lives on while the user types, so a
   // row short enough to be scanned cheaply keeps its single node and pays nothing.
-  if (!isSimpleRowText(content) || (view.monospace && text.length > MAX_SINGLE_NODE_ROW_LENGTH)) {
+  if (
+    !isSimpleRowText(content) ||
+    (view.viewport.monospace && text.length > MAX_SINGLE_NODE_ROW_LENGTH)
+  ) {
     setRenderedDirectRowText(view, row, content, startOffset, mapping)
     return
   }
@@ -555,7 +558,7 @@ function inlineRowWindow(
   content: MeasuredText,
   widgets: readonly InlineWidgetRun[],
   mapping: RowInlineMapping | null,
-  snapshot = view.virtualizer.getSnapshot(),
+  snapshot = view.viewport.virtualizer.getSnapshot(),
 ): { window: HorizontalChunkWindow; layout: InlineRowPixelLayout | null } {
   if (!shouldChunkLine(view, content, true))
     return { window: { start: 0, end: content.text.length }, layout: null }
@@ -584,9 +587,9 @@ function columnBeforeWidgetAdvances(
   for (const widget of widgets) {
     const width = inlineWidgetMeasuredWidth(view, widget.id)
     if (width === null) continue
-    const start = estimatedDisplayCellForColumn(content, widget.localStart, view.tabSize)
+    const start = estimatedDisplayCellForColumn(content, widget.localStart, view.viewport.tabSize)
     if (column < start + delta) break
-    const end = estimatedDisplayCellForColumn(content, widget.localEnd, view.tabSize)
+    const end = estimatedDisplayCellForColumn(content, widget.localEnd, view.viewport.tabSize)
     if (column <= start + delta + width / cellWidth) return bias === 'before' ? start : end
     delta += width / cellWidth - (end - start)
   }
@@ -950,7 +953,7 @@ function createRowChunks(
   const simple = isSimpleRowText(text)
   let localStart = window.start
   while (localStart < window.end) {
-    const targetEnd = Math.min(localStart + view.longLineChunkSize, window.end)
+    const targetEnd = Math.min(localStart + view.viewport.longLineChunkSize, window.end)
     const localEnd = simple ? targetEnd : graphemeChunkEnd(text, targetEnd)
     chunks.push(createRowChunk(view, text, localStart, localEnd, startOffset, mapping))
     localStart = localEnd
@@ -1126,7 +1129,7 @@ function bidiMeasurementRefusalLabel(refusal: BidiMeasurementRefusal): string {
 export function rowChunkKey(
   view: VirtualizedTextViewInternal,
   content: MeasuredText,
-  snapshot = view.virtualizer.getSnapshot(),
+  snapshot = view.viewport.virtualizer.getSnapshot(),
   mapping: RowInlineMapping | null = null,
 ): string {
   if (!shouldChunkLine(view, content, hasInlineRowBoxes(mapping, content.text.length)))
@@ -1143,12 +1146,12 @@ export function rowChunkKey(
 function horizontalChunkWindow(
   view: VirtualizedTextViewInternal,
   content: MeasuredText,
-  snapshot = view.virtualizer.getSnapshot(),
+  snapshot = view.viewport.virtualizer.getSnapshot(),
   widgets: readonly InlineWidgetRun[] = [],
   layout: InlineRowPixelLayout | null = null,
 ): HorizontalChunkWindow {
-  if (view.scrollMode === 'content') return { start: 0, end: content.text.length }
-  const glyphs = layout?.glyphs ?? view.glyphs
+  if (view.viewport.scrollMode === 'content') return { start: 0, end: content.text.length }
+  const glyphs = layout?.glyphs ?? view.viewport.glyphs
   if (glyphs) return proportionalChunkWindow(view, content, snapshot, glyphs, layout)
   const { text } = content
   const viewportColumns = horizontalViewportColumns(view, snapshot.viewportWidth)
@@ -1156,22 +1159,22 @@ function horizontalChunkWindow(
     0,
     Math.floor(horizontalTextScrollLeft(view, snapshot.scrollLeft) / characterWidth(view)),
   )
-  const startColumn = Math.max(0, leftColumn - view.horizontalOverscanColumns)
-  const endColumn = leftColumn + viewportColumns + view.horizontalOverscanColumns
+  const startColumn = Math.max(0, leftColumn - view.viewport.horizontalOverscanColumns)
+  const endColumn = leftColumn + viewportColumns + view.viewport.horizontalOverscanColumns
   const startBufferColumn = bufferColumnForEstimatedColumn(
     content,
     columnBeforeWidgetAdvances(view, content, widgets, startColumn, 'before'),
     'before',
-    view.tabSize,
+    view.viewport.tabSize,
   )
   const endBufferColumn = bufferColumnForEstimatedColumn(
     content,
     columnBeforeWidgetAdvances(view, content, widgets, endColumn, 'after'),
     'after',
-    view.tabSize,
+    view.viewport.tabSize,
   )
-  const start = alignChunkStart(startBufferColumn, view.longLineChunkSize)
-  const end = alignChunkEnd(Math.min(text.length, endBufferColumn), view.longLineChunkSize)
+  const start = alignChunkStart(startBufferColumn, view.viewport.longLineChunkSize)
+  const end = alignChunkEnd(Math.min(text.length, endBufferColumn), view.viewport.longLineChunkSize)
 
   const clampedEnd = clamp(end, start, text.length)
   if (isSimpleRowText(content)) return { start, end: clampedEnd }
@@ -1194,7 +1197,7 @@ function proportionalChunkWindow(
 ): HorizontalChunkWindow {
   const { text } = content
   const left = horizontalTextScrollLeft(view, snapshot.scrollLeft)
-  const overscan = view.horizontalOverscanColumns * characterWidth(view)
+  const overscan = view.viewport.horizontalOverscanColumns * characterWidth(view)
   const right =
     left +
     Math.max(0, snapshot.viewportWidth - visibleGutterWidth(view, snapshot.scrollLeft)) +
@@ -1202,11 +1205,11 @@ function proportionalChunkWindow(
   const columnAt = (pixels: number, bias: 'before' | 'after') =>
     layout
       ? layout.widths.columnAt(pixels, bias)
-      : columnAtPixels(text, pixels, glyphs, view.tabSize, bias)
+      : columnAtPixels(text, pixels, glyphs, view.viewport.tabSize, bias)
   const startColumn = columnAt(left - overscan, 'before')
   const endColumn = columnAt(right, 'after')
-  const start = alignChunkStart(startColumn, view.longLineChunkSize)
-  const end = clamp(alignChunkEnd(endColumn, view.longLineChunkSize), start, text.length)
+  const start = alignChunkStart(startColumn, view.viewport.longLineChunkSize)
+  const end = clamp(alignChunkEnd(endColumn, view.viewport.longLineChunkSize), start, text.length)
   if (isSimpleRowText(content)) return { start, end }
   return {
     start: start === 0 ? 0 : previousGraphemeBoundary(text, start + 1),
@@ -1227,10 +1230,10 @@ function bufferColumnForEstimatedColumn(
 
 export function horizontalViewportColumns(
   view: VirtualizedTextViewInternal,
-  viewportWidth = view.virtualizer.getSnapshot().viewportWidth,
-  wrapEnabled = view.wrapEnabled,
+  viewportWidth = view.viewport.virtualizer.getSnapshot().viewportWidth,
+  wrapEnabled = view.viewport.wrapEnabled,
 ): number {
-  if (viewportWidth === 0) return view.model.wrapColumn ?? 1
+  if (viewportWidth === 0) return view.rows.model.wrapColumn ?? 1
 
   const inset = wrapEnabled ? gutterWidth(view) : visibleGutterWidth(view)
   const width = Math.max(0, viewportWidth - inset)
@@ -1240,7 +1243,7 @@ export function horizontalViewportColumns(
 
 function horizontalTextScrollLeft(
   view: VirtualizedTextViewInternal,
-  scrollLeft = view.virtualizer.getSnapshot().scrollLeft,
+  scrollLeft = view.viewport.virtualizer.getSnapshot().scrollLeft,
 ): number {
   return Math.max(0, scrollLeft - gutterWidth(view))
 }
@@ -1257,7 +1260,7 @@ export function horizontalWindowKey(
   let key = ''
   for (const item of items) {
     const content = lineContent(view, item.index)
-    const mapping = rowInlineMappingForDisplayRow(view.model.projection.getRow(item.index))
+    const mapping = rowInlineMappingForDisplayRow(view.rows.model.projection.getRow(item.index))
     if (!shouldChunkLine(view, content, hasInlineRowBoxes(mapping, content.text.length))) continue
     const widgets = inlineRowRuns(mapping, content.text).widgets
     const { window } = inlineRowWindow(view, content, widgets, mapping, snapshot)

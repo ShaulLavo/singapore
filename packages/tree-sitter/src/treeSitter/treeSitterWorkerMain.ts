@@ -34,6 +34,7 @@ import {
 import { DocumentWorkerReader } from '@singapore-editor/core/internals'
 import {
   SyntaxRequestCancelled,
+  isWorkerCancellationError,
   type CancellationContext,
   assertNotCancelled,
   currentGrammarReplacementVersion,
@@ -1039,7 +1040,7 @@ const queryDocumentRange = async (
   try {
     return await queryDocumentRangeWithContext(request, context)
   } catch (error) {
-    if (error instanceof SyntaxRequestCancelled)
+    if (isWorkerCancellationError(error))
       return {
         ...parseAckResult(request, [], phaseTimings(context)),
         range: request.range,
@@ -1198,7 +1199,7 @@ const runCancellableRequest = async <
   try {
     return await run(context)
   } catch (error) {
-    if (error instanceof SyntaxRequestCancelled)
+    if (isWorkerCancellationError(error))
       return {
         ...parseAckResult(request, [], phaseTimings(context)),
         status: 'cancelled',

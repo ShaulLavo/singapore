@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bufferStorageIdentity } from '@singapore-editor/textbuffer/internal/buffers'
+import { bufferStorageIdentity } from '@singapore-editor/textbuffer/internals'
 import {
   anchorAt,
   createPieceTableSnapshot,
@@ -9,15 +9,7 @@ import {
   resolveAnchor,
   type RealAnchor,
 } from '@singapore-editor/textbuffer'
-import {
-  TextStorageMaintenance,
-  acquireDocumentMutationLease,
-  commitPreparedDocumentTransaction,
-  prepareDocumentTransaction,
-  releaseDocumentMutationLease,
-  releaseDocumentTransactionReceipt,
-  reverseDocumentTransaction,
-} from '@singapore-editor/core/internals'
+import { TextStorageMaintenance } from '@singapore-editor/core/internals'
 
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 
@@ -47,7 +39,7 @@ function fixture() {
 }
 
 describe('automatic buffer storage maintenance', () => {
-  it('reclaims partial chunks while a prepared transaction and its lease retain identity', async () => {
+  it('reclaims partial chunks while preserving snapshot identity, edits, and undo', async () => {
     const buffer = createEditorTextBuffer('prefix suffix')
     const session = createEditorBufferSession(buffer)
     for (let cycle = 0; cycle < 300; cycle++) {
@@ -56,29 +48,14 @@ describe('automatic buffer storage maintenance', () => {
     }
     const text = buffer.materializeFullText()
     const before = buffer.getSnapshot()
-    const prepared = prepareDocumentTransaction(
-      buffer,
-      [{ from: 0, to: 6, text: 'PREFIX' }],
-      1,
-      null,
-    )
-    const acquired = acquireDocumentMutationLease(buffer, buffer.getRevision(), before, 'partial')
-    if (acquired.status !== 'acquired') throw new RangeError('expected lease')
     await vi.runAllTimersAsync()
     expect(buffer.getSnapshot()).toBe(before)
     expect(buffer.getStorageMaintenanceStats().codeUnits).toBeGreaterThan(100_000)
     expect(buffer.materializeFullText()).toBe(text)
-    const target = { buffer, sourceView: null, mutationLease: acquired.lease }
-    const committed = commitPreparedDocumentTransaction(target, prepared, {
-      history: { kind: 'external-barrier', groupId: 'partial' },
-    })
-    if (committed.status !== 'committed') throw new RangeError('expected commit')
+    session.applyEdits([{ from: 0, to: 6, text: 'PREFIX' }])
     expect(buffer.materializeFullText()).toBe('PREFIX' + text.slice(6))
-    const reversed = reverseDocumentTransaction(target, committed.receipt)
-    if (reversed.status !== 'reversed') throw new RangeError('expected reversal')
+    buffer.undo()
     expect(buffer.materializeFullText()).toBe(text)
-    releaseDocumentTransactionReceipt(target, reversed.receipt)
-    releaseDocumentMutationLease(buffer, acquired.lease)
   })
 
   it('reclaims original-only storage after save/history release while an external snapshot stays readable', async () => {
@@ -200,40 +177,6 @@ describe('automatic buffer storage maintenance', () => {
     expect(buffer.materializeFullText()).toBe('x'.repeat(8000))
   }, 30_000)
 
-  it('keeps prepared transactions and receipt reversal valid across publication', async () => {
-    const { buffer } = fixture()
-    buffer.markClean()
-    const before = buffer.getSnapshot()
-    const storage = before.buffers
-    const prepared = prepareDocumentTransaction(buffer, [{ from: 0, to: 1, text: 'A' }], 1, null)
-    const acquired = acquireDocumentMutationLease(
-      buffer,
-      buffer.getRevision(),
-      before,
-      'maintenance',
-    )
-    if (acquired.status !== 'acquired') throw new RangeError('expected lease')
-    await vi.runAllTimersAsync()
-    expect(before.buffers).not.toBe(storage)
-    const target = { buffer, sourceView: null, mutationLease: acquired.lease }
-    const committed = commitPreparedDocumentTransaction(target, prepared, {
-      history: { kind: 'external-barrier', groupId: 'maintenance' },
-    })
-    if (committed.status !== 'committed') throw new RangeError('expected commit')
-    expect(buffer.materializeFullText()).toBe('A!bc')
-    buffer.markClean()
-    await vi.runAllTimersAsync()
-    const reversed = reverseDocumentTransaction(target, committed.receipt)
-    if (reversed.status !== 'reversed') throw new RangeError('expected reversal')
-    expect(buffer.materializeFullText()).toBe('a!bc')
-    releaseDocumentTransactionReceipt(target, reversed.receipt)
-    releaseDocumentMutationLease(buffer, acquired.lease)
-    buffer.undo()
-    expect(buffer.materializeFullText()).toBe('abc')
-    buffer.redo()
-    expect(buffer.materializeFullText()).toBe('a!bc')
-  })
-
   it('shares reclaimed history storage and preserves every undo and redo', async () => {
     const { buffer } = fixture()
     await vi.runAllTimersAsync()
@@ -277,23 +220,6 @@ describe('automatic buffer storage maintenance', () => {
     expect(buffer.getStorageMaintenanceStats().chunks).toBeGreaterThan(0)
   })
 
-  it('reclaims again when a prepared commit lands on the unreclaimed log', async () => {
-    const { buffer } = fixture()
-    const prepared = prepareDocumentTransaction(buffer, [{ from: 0, to: 1, text: 'A' }], 1, null)
-    await vi.runAllTimersAsync()
-    const first = buffer.getStorageMaintenanceStats()
-    expect(first.completed).toBe(1)
-    const committed = commitPreparedDocumentTransaction({ buffer, sourceView: null }, prepared, {
-      history: { kind: 'external-barrier', groupId: 'maintenance' },
-    })
-    if (committed.status !== 'committed') throw new RangeError('expected commit')
-    await vi.runAllTimersAsync()
-    const second = buffer.getStorageMaintenanceStats()
-    expect(second.completed).toBe(2)
-    expect(second.chunks).toBeGreaterThan(first.chunks)
-    expect(buffer.materializeFullText()).toBe('A!bc')
-  })
-
   it('reclaims text that only cleared history still showed', async () => {
     const { buffer } = fixture()
     await vi.runAllTimersAsync()
@@ -321,15 +247,5 @@ describe('automatic buffer storage maintenance', () => {
     maintenance.request(0, true)
     await vi.runAllTimersAsync()
     expect(maintenance.getStats().chunks).toBeGreaterThan(0)
-  })
-
-  // Publication swaps storage inside the snapshot because a copied snapshot is a stale one.
-  it('requires snapshot identity for lease acquisition, even with an identical root', () => {
-    const buffer = createEditorTextBuffer('abc')
-    const snapshot = buffer.getSnapshot()
-    expect(acquireDocumentMutationLease(buffer, 0, { ...snapshot }, 'stale')).toEqual({
-      status: 'stale',
-    })
-    expect(acquireDocumentMutationLease(buffer, 0, snapshot, 'current').status).toBe('acquired')
   })
 })

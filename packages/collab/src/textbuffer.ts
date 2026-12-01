@@ -77,7 +77,7 @@ export class TextbufferEngine implements Engine<TextbufferSnapshot> {
 
   /** Bootstrap accepts a fresh, identity-enabled snapshot with one contiguous ID run. */
   constructor(
-    buffer = createPieceTableSnapshot('', {
+    buffer: PieceTableSnapshot = createPieceTableSnapshot('', {
       normalized: true,
       charIds: { bunch: 'bootstrap:0', counter: 0 },
     }),

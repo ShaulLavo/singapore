@@ -44,20 +44,20 @@ describe('BiDi row classifier', () => {
   })
 
   it('scans a row once per text revision', () => {
-    const view = { textRevision: 4 } as VirtualizedTextViewInternal
+    const view = { rows: { textRevision: 4 } } as VirtualizedTextViewInternal
     const line = 'א'.repeat(6_000)
 
     expect(memoizedContainsRTL(view, line)).toBe(true)
     expect(memoizedContainsRTL(view, line)).toBe(true)
     expect(rtlClassifierScanCount(view)).toBe(1)
 
-    ;(view as { textRevision: number }).textRevision = 5
+    ;(view.rows as { textRevision: number }).textRevision = 5
     expect(memoizedContainsRTL(view, line)).toBe(true)
     expect(rtlClassifierScanCount(view)).toBe(1)
   })
 
   it('memoizes the absence proof for a 2MB ASCII line', () => {
-    const view = { textRevision: 9 } as VirtualizedTextViewInternal
+    const view = { rows: { textRevision: 9 } } as VirtualizedTextViewInternal
     const line = 'x'.repeat(2_000_000)
 
     expect(memoizedContainsRTL(view, line)).toBe(false)
@@ -66,7 +66,7 @@ describe('BiDi row classifier', () => {
   })
 
   it('reuses the memo when caret geometry classifies an ASCII row', () => {
-    const view = { textRevision: 11 } as VirtualizedTextViewInternal
+    const view = { rows: { textRevision: 11 } } as VirtualizedTextViewInternal
     const row = { text: 'x'.repeat(2_000_000) } as MountedVirtualizedTextRow
 
     expect(rowMightContainRTL(view, row)).toBe(false)

@@ -4,8 +4,9 @@ Singapore's browser editor and view plugin API.
 
 ## Install
 
-Not on npm yet. Build it from a Singapore checkout with
-`bun install --frozen-lockfile` and `bun run build` at the repository root.
+```sh
+bun add @singapore-editor/dom
+```
 
 ## Usage
 

@@ -49,7 +49,7 @@ There is no runnable example with a host and two participants. The example above
 
 ## In the Singapore family
 
-You can use this package on its own. `@singapore-editor/core` owns editor views; optional packages add syntax, search, gutters, and language features.
+`@singapore-editor/collab` is intentionally split from `@singapore-editor/collaboration` along the portable/DOM boundary: this package stays headless with zero DOM dependencies (depending only on `@singapore-editor/textbuffer`), while `@singapore-editor/collaboration` builds browser editor plugins, session protocols, transports, and remote presence on top of it. `@singapore-editor/core` owns portable document/editor contracts; optional packages add syntax, search, gutters, and language features.
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)
 

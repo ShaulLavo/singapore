@@ -278,13 +278,13 @@ describe('inline replacements that render their own DOM', () => {
     applyReplacements(view, text, [imageSpec(mount)])
 
     const mounted = widgetElement(rowForIndex(view, 0))
-    const pooled = internals(view).rowPool.length
+    const pooled = internals(view).rows.rowPool.length
 
     view.setScrollMetrics(ROW_HEIGHT * 300, ROW_HEIGHT * 5, 4_000)
 
     expect(view.getState().mountedRows.map((row) => row.index)).not.toContain(0)
     // The virtualizer really handed the row back rather than growing the window.
-    expect(internals(view).rowPool.length).toBeGreaterThanOrEqual(pooled)
+    expect(internals(view).rows.rowPool.length).toBeGreaterThanOrEqual(pooled)
 
     view.setScrollMetrics(0, ROW_HEIGHT * 5, 4_000)
 

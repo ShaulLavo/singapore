@@ -2,10 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { createPlugin, type EditorViewScope } from '../src/createPlugin'
 import {
-  acquireDocumentMutationLease,
-  releaseDocumentMutationLease,
-} from '@singapore-editor/core/internals'
-import {
   createDocumentSession,
   createEditorBufferSession,
   createEditorTextBuffer,
@@ -544,7 +540,7 @@ describe('atomic reconcile', () => {
     expect(charIdAt(before, 0)).toEqual({ bunch: 'base', counter: 0 })
   })
 
-  it('routes shared-view history through its author and waits for mutation leases', () => {
+  it('routes shared-view history through its author', () => {
     const buffer = createEditorTextBuffer('seedown')
     const first = createEditorBufferSession(buffer)
     const second = createEditorBufferSession(buffer)
@@ -574,18 +570,6 @@ describe('atomic reconcile', () => {
       ),
     )
     expect(second.canUndo()).toBe(true)
-    const lease = acquireDocumentMutationLease(
-      buffer,
-      buffer.getRevision(),
-      buffer.getSnapshot(),
-      'history',
-    )
-    expect(lease.status).toBe('acquired')
-    if (lease.status === 'acquired') {
-      second.undo()
-      expect(actions).toEqual([])
-      releaseDocumentMutationLease(buffer, lease.lease)
-    }
     second.undo()
     expect(actions).toEqual(['undo'])
     expect(first.materializeFullText()).toBe('seed')
@@ -603,7 +587,7 @@ describe('atomic reconcile', () => {
     expect(actions).toEqual(['undo', 'redo'])
   })
 
-  it('keeps existing undo graph entries and rejects reentrant mutation leases', () => {
+  it('keeps existing undo graph entries across reconcile', () => {
     const session = createDocumentSession('abc')
     session.applyEdits([{ from: 1, to: 1, text: 'L' }])
     const buffer = (session as ReturnType<typeof createEditorBufferSession>).buffer
@@ -617,19 +601,6 @@ describe('atomic reconcile', () => {
       before.nodes.map((node) => node.id),
     )
     expect(buffer.getHistoryGraph().currentId).toBe(before.currentId)
-    const leased = acquireDocumentMutationLease(
-      buffer,
-      buffer.getRevision(),
-      buffer.getSnapshot(),
-      'test',
-    )
-    expect(leased.status).toBe('acquired')
-    expect(
-      session.reconcile(createPieceTableSnapshot('blocked'), [], {
-        edits: [{ from: 0, to: 5, text: 'blocked' }],
-      }).kind,
-    ).toBe('none')
     expect(session.materializeFullText()).toBe('RaLbc')
-    if (leased.status === 'acquired') releaseDocumentMutationLease(buffer, leased.lease)
   })
 })

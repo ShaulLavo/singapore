@@ -1,9 +1,5 @@
 import { afterEach, expect, test } from 'vitest'
-import {
-  acquireDocumentMutationLease,
-  releaseDocumentMutationLease,
-  rotateDocumentSyncSegment,
-} from '@singapore-editor/core/internals'
+import { rotateDocumentSyncSegment } from '@singapore-editor/core/internals'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import { Editor } from '../src/editor'
 import type { EditorEditContributionContext, EditorPluginContext } from '../src/public/extensions'
@@ -50,15 +46,7 @@ test('mounted public contributions expose the live segment after eventless rotat
   editor.attachSession(session)
   session.applyText('b')
   const point = buffer.getDocumentSyncPoint()
-  const acquired = acquireDocumentMutationLease(
-    buffer,
-    buffer.getRevision(),
-    buffer.getSnapshot(),
-    'rotation-proof',
-  )
-  if (acquired.status !== 'acquired') throw new TypeError('Expected an acquired mutation lease')
-  expect(rotateDocumentSyncSegment(buffer, point, acquired.lease).status).toBe('rotated')
-  releaseDocumentMutationLease(buffer, acquired.lease)
+  expect(rotateDocumentSyncSegment(buffer, point).status).toBe('rotated')
 
   expect(contexts).toHaveLength(2)
   for (const context of contexts) {

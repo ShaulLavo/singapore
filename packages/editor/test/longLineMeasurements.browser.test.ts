@@ -284,7 +284,7 @@ function applyChange(views: readonly VirtualizedTextView[], change: DocumentSess
 function checkCaret(view: VirtualizedTextView, text: string, offset: number): void {
   const internal = Reflect.get(view, 'view') as VirtualizedTextViewInternal
   const { characterWidth } = view.getState().metrics
-  const column = estimatedDisplayCellForColumn(text, offset, internal.tabSize)
+  const column = estimatedDisplayCellForColumn(text, offset, internal.viewport.tabSize)
   view.setScrollMetrics(0, 100, 360, Math.max(0, (column - 12) * characterWidth))
   view.setSelection(offset, offset)
   const row = view.getState().mountedRows[0]!

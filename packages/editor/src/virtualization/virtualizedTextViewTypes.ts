@@ -362,6 +362,12 @@ export type MountedVirtualizedTextRow = VirtualizedTextRow & {
   readonly geometryCache: unknown | null
 }
 
+export type ReadonlyMountedVirtualizedTextRow = Readonly<
+  Omit<MountedVirtualizedTextRow, 'gutterCells'>
+> & {
+  readonly gutterCells: ReadonlyMap<string, HTMLElement>
+}
+
 export type SameLineEditPatch = {
   readonly rowIndex: number
   readonly localFrom: number

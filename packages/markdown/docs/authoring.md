@@ -2,8 +2,6 @@
 
 Set `authoring: true` in `createMarkdownPlugin()` to use these commands in any Markdown mode.
 Source mode starts the parser when the first command needs structural records.
-`createMarkdownAuthoringPlugin()` provides the commands when the editor already has a Markdown
-syntax provider.
 
 | command                  | does                                                                 |
 | ------------------------ | -------------------------------------------------------------------- |

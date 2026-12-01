@@ -1,3 +1,13 @@
+import type { LspTextSnapshot } from './types'
+
+export type WorkspaceTextDocumentProvenance = {
+  readonly textSnapshot: LspTextSnapshot
+  readonly uri: string
+  readonly version: number
+  readonly sourceRevision: number
+  readonly sourceSegment: object
+}
+
 export type ParsedWorkspaceEdit = {
   readonly annotations: ReadonlyMap<string, WorkspaceEditAnnotation>
   readonly operations: readonly WorkspaceEditOperation[]
@@ -62,15 +72,10 @@ export type WorkspaceEditFailure = {
 }
 
 export type WorkspaceEditFailureCode =
-  | 'ambiguous-inserts'
   | 'invalid-annotation'
   | 'invalid-position'
   | 'invalid-workspace-edit'
-  | 'overlapping-edits'
-  | 'reversed-range'
-  | 'snapshot-drift'
   | 'unsupported-snippet'
-  | 'version-mismatch'
 
 export type ParseWorkspaceEditResult = ParseResult<ParsedWorkspaceEdit>
 
@@ -496,15 +501,3 @@ function compareCodeUnits(left: string, right: string): number {
   if (left > right) return 1
   return 0
 }
-
-export { prepareWorkspaceTextReplay } from './workspaceTextEdits'
-export type {
-  PreparedWorkspaceTextEdit,
-  PreparedWorkspaceTextSegment,
-  PreparedWorkspaceTextStep,
-  PrepareWorkspaceTextReplayResult,
-  WorkspaceTextDocumentProvenance,
-  WorkspaceTextReplayInput,
-  WorkspaceTextReplaySegmentInput,
-  WorkspaceTextReplayTarget,
-} from './workspaceTextEdits'

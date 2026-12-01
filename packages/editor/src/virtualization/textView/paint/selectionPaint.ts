@@ -7,105 +7,103 @@ import {
   caretPosition,
   cursorLineBufferRow,
   positionInputAtCaret,
-  refreshCursorLineRows,
   resolveMountedOffset,
   textOffsetFromDomBoundary,
 } from '../../virtualizedTextViewRows'
-import { renderHiddenCharacters } from '../../virtualizedTextViewHiddenCharacters'
 import { clearSelectionLayer, renderSelectionLayer } from '../../virtualizedTextViewSelectionLayer'
 import {
   domBoundaryForRowLocalOffset,
   localOffsetFromDomBoundary,
 } from '../../virtualizedTextViewGeometry'
+import type { VirtualizedCaretPosition } from '../../virtualizedTextViewTypes'
 import type {
-  MountedVirtualizedTextRow,
-  VirtualizedCaretPosition,
-} from '../../virtualizedTextViewTypes'
-import type {
+  ReadonlyMountedVirtualizedTextRow,
+  ReadonlyVirtualizedView,
   VirtualizedStoredSelection,
   VirtualizedTextSelection,
-  VirtualizedTextViewInternal,
+  SelectionDomainView,
 } from '../../virtualizedTextViewInternals'
 
-export function setSelections(
-  view: VirtualizedTextViewInternal,
-  selections: readonly VirtualizedTextSelection[],
-  reconcileReveal: () => boolean,
-): void {
-  const previousCursorLine = setStoredSelections(view, selections)
-  if (reconcileReveal()) return
-  paintSelectionState(view, previousCursorLine)
+export type SelectionSyncHooks = {
+  readonly reconcileReveal: () => boolean
+  readonly refreshHiddenCharacters: () => void
+  readonly refreshCursorLineRows: (previousBufferRow: number | null) => void
 }
 
-export function clearSelection(
-  view: VirtualizedTextViewInternal,
-  reconcileReveal: () => boolean,
+export function setSelections(
+  view: SelectionDomainView,
+  selections: readonly VirtualizedTextSelection[],
+  hooks: SelectionSyncHooks,
 ): void {
+  const previousCursorLine = setStoredSelections(view, selections)
+  if (hooks.reconcileReveal()) return
+  paintSelectionState(view, previousCursorLine, hooks)
+}
+
+export function clearSelection(view: SelectionDomainView, hooks: SelectionSyncHooks): void {
   const previousCursorLine = clearStoredSelection(view)
-  if (reconcileReveal()) return
-  paintClearedSelectionState(view, previousCursorLine)
+  if (hooks.reconcileReveal()) return
+  paintClearedSelectionState(view, previousCursorLine, hooks)
 }
 
 function setStoredSelections(
-  view: VirtualizedTextViewInternal,
+  view: SelectionDomainView,
   selections: readonly VirtualizedTextSelection[],
 ): number | null {
   const previousCursorLine = cursorLineBufferRow(view)
   const stored = selections.map((selection) => clampSelection(view, selection))
-  view.selections = stored
+  view.selection.selections = stored
   setPrimarySelection(view, stored[0] ?? null)
   return previousCursorLine
 }
 
-function clearStoredSelection(view: VirtualizedTextViewInternal): number | null {
+function clearStoredSelection(view: SelectionDomainView): number | null {
   const previousCursorLine = cursorLineBufferRow(view)
-  view.selectionStart = null
-  view.selectionEnd = null
-  view.selectionHead = null
-  view.selections = []
+  view.selection.selectionStart = null
+  view.selection.selectionEnd = null
+  view.selection.selectionHead = null
+  view.selection.selections = []
   return previousCursorLine
 }
 
 function paintSelectionState(
-  view: VirtualizedTextViewInternal,
+  view: SelectionDomainView,
   previousCursorLine: number | null,
+  hooks: SelectionSyncHooks,
 ): void {
   renderSelectionHighlight(view)
-  renderHiddenCharacters(view)
-  refreshCursorLineRows(view, previousCursorLine)
+  hooks.refreshHiddenCharacters()
+  hooks.refreshCursorLineRows(previousCursorLine)
 }
 
 function paintClearedSelectionState(
-  view: VirtualizedTextViewInternal,
+  view: SelectionDomainView,
   previousCursorLine: number | null,
+  hooks: SelectionSyncHooks,
 ): void {
   clearSelectionHighlight(view)
-  renderHiddenCharacters(view)
+  hooks.refreshHiddenCharacters()
   renderCaret(view)
-  refreshCursorLineRows(view, previousCursorLine)
+  hooks.refreshCursorLineRows(previousCursorLine)
 }
 
-export function renderSelectionHighlight(view: VirtualizedTextViewInternal): void {
+export function renderSelectionHighlight(view: SelectionDomainView): void {
   if (view.provisional) return
-  view.selectionRenderPass += 1
+  view.selection.selectionRenderPass += 1
   renderCaret(view)
-  if (!hasSelectionRanges(view.selections)) {
+  if (!hasSelectionRanges(view.selection.selections)) {
     clearSelectionHighlight(view)
     return
   }
   renderSelectionLayer(view)
 }
 
-export function clearSelectionHighlight(view: VirtualizedTextViewInternal): void {
+export function clearSelectionHighlight(view: SelectionDomainView): void {
   clearSelectionLayer(view)
-  view.lastSelectionHighlightSignature = ''
-  if (!view.selectionHighlightRegistered || !view.highlightRegistry) return
-
-  view.highlightRegistry.delete(view.selectionHighlightName)
-  view.selectionHighlightRegistered = false
+  view.selection.lastSelectionHighlightSignature = ''
 }
 
-function renderCaret(view: VirtualizedTextViewInternal): void {
+function renderCaret(view: SelectionDomainView): void {
   if (!viewHoldsFocus(view) && caretReadsLayout(view)) {
     deferCaret(view)
     return
@@ -118,44 +116,44 @@ function renderCaret(view: VirtualizedTextViewInternal): void {
 // after every write of the open or render that asked for it, so opening one forces no layout.
 // A caret whose row is not mounted is only hidden, which reads nothing: scrolling it out of view
 // must not cost the extra frame.
-function caretReadsLayout(view: VirtualizedTextViewInternal): boolean {
-  for (const selection of view.selections) {
-    if (view.rowElements.has(rowForCaretPosition(view, selection.head, selection.affinity)))
+function caretReadsLayout(view: SelectionDomainView): boolean {
+  for (const selection of view.selection.selections) {
+    if (view.rows.rowElements.has(rowForCaretPosition(view, selection.head, selection.affinity)))
       return true
   }
   return false
 }
 
-function deferCaret(view: VirtualizedTextViewInternal): void {
-  if (view.deferredCaret) return
-  view.deferredCaret = scheduleFrame(() => {
-    view.deferredCaret = null
+function deferCaret(view: SelectionDomainView): void {
+  if (view.selection.deferredCaret) return
+  view.selection.deferredCaret = scheduleFrame(() => {
+    view.selection.deferredCaret = null
     if (view.provisional) return
     renderCaretNow(view)
   })
 }
 
-export function cancelDeferredCaret(view: VirtualizedTextViewInternal): void {
-  view.deferredCaret?.cancel()
-  view.deferredCaret = null
+export function cancelDeferredCaret(view: SelectionDomainView): void {
+  view.selection.deferredCaret?.cancel()
+  view.selection.deferredCaret = null
 }
 
-export function flushDeferredCaret(view: VirtualizedTextViewInternal): void {
-  if (!view.deferredCaret) return
+export function flushDeferredCaret(view: SelectionDomainView): void {
+  if (!view.selection.deferredCaret) return
   cancelDeferredCaret(view)
   renderCaretNow(view)
 }
 
-function viewHoldsFocus(view: VirtualizedTextViewInternal): boolean {
+function viewHoldsFocus(view: SelectionDomainView): boolean {
   return view.inputElement.matches(':focus')
 }
 
-function renderCaretNow(view: VirtualizedTextViewInternal): void {
-  const selections = view.selections
+function renderCaretNow(view: SelectionDomainView): void {
+  const selections = view.selection.selections
   if (selections.length === 0) {
     hideCaretElement(view.caretElement)
     hideSecondaryCaretElements(view, 0)
-    view.caretBlink.update(null)
+    view.selection.caretBlink.update(null)
     return
   }
 
@@ -188,14 +186,14 @@ function renderCaretNow(view: VirtualizedTextViewInternal): void {
   }
   hideSecondaryCaretElements(view, secondaryIndex)
   // Positions are document coordinates, so a scroll repaint keeps the key and the blink's phase.
-  view.caretBlink.update(drawn.length > 0 ? drawn.join(' ') : null)
+  view.selection.caretBlink.update(drawn.length > 0 ? drawn.join(' ') : null)
   // Whatever the OS is about to anchor on the input — a candidate window, an accent picker — belongs
   // over the caret the reader is watching, and this is where that caret stops moving.
   positionInputAtCaret(view, primaryPositions?.[0] ?? null)
 }
 
 function renderPooledCaret(
-  view: VirtualizedTextViewInternal,
+  view: SelectionDomainView,
   index: number,
   position: VirtualizedCaretPosition,
   bidiSecondary: boolean,
@@ -211,23 +209,23 @@ function caretKey(position: VirtualizedCaretPosition): string {
   return `${position.left},${position.top}`
 }
 
-export function rebaseCaretPaint(view: VirtualizedTextViewInternal): void {
+export function rebaseCaretPaint(view: SelectionDomainView): void {
   positionCaretPaint(view, view.caretElement)
-  for (const element of view.secondaryCaretElements) positionCaretPaint(view, element)
+  for (const element of view.selection.secondaryCaretElements) positionCaretPaint(view, element)
 }
 
-function positionCaretPaint(view: VirtualizedTextViewInternal, element: HTMLElement): void {
+function positionCaretPaint(view: SelectionDomainView, element: HTMLElement): void {
   const position = caretPaintPositions.get(element)
   if (!position || element.hidden) return
   setStyleValue(
     element,
     'transform',
-    `translate(${position.left}px, ${position.top + view.viewport.paintOffsetY}px)`,
+    `translate(${position.left}px, ${position.top + view.viewport.scroll.paintOffsetY}px)`,
   )
 }
 
 function renderCaretElement(
-  view: VirtualizedTextViewInternal,
+  view: SelectionDomainView,
   element: HTMLElement,
   position: VirtualizedCaretPosition | null,
   bidiSecondary: boolean,
@@ -245,18 +243,20 @@ function renderCaretElement(
   positionCaretPaint(view, element)
 }
 
-export function clampStoredSelection(view: VirtualizedTextViewInternal): void {
-  if (view.selections.length === 0) return
+export function clampStoredSelection(view: SelectionDomainView): void {
+  if (view.selection.selections.length === 0) return
 
-  view.selections = view.selections.map((selection) => clampStoredSelectionRange(view, selection))
-  setPrimarySelection(view, view.selections[0] ?? null)
+  view.selection.selections = view.selection.selections.map((selection) =>
+    clampStoredSelectionRange(view, selection),
+  )
+  setPrimarySelection(view, view.selection.selections[0] ?? null)
 }
 
 type CapturedSelectionEndpoint =
   | { readonly kind: 'dom'; readonly node: Node | null; readonly offset: number }
   | {
       readonly kind: 'row-local'
-      readonly row: MountedVirtualizedTextRow
+      readonly row: ReadonlyMountedVirtualizedTextRow
       readonly localOffset: number
     }
   | { readonly kind: 'editor'; readonly offset: number }
@@ -271,17 +271,17 @@ function isPreservedInlineSubtreeNode(node: Node, boundary: HTMLElement): boolea
 }
 
 function mountedRowContainingNode(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   node: Node,
-): MountedVirtualizedTextRow | null {
-  for (const row of view.rowElements.values()) {
+): ReadonlyMountedVirtualizedTextRow | null {
+  for (const row of view.rows.rowElements.values()) {
     if (row.element === node || row.element.contains(node)) return row
   }
   return null
 }
 
 function captureSelectionEndpoint(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   node: Node | null,
   offset: number,
 ): CapturedSelectionEndpoint {
@@ -300,7 +300,7 @@ function captureSelectionEndpoint(
 }
 
 function resolveSelectionEndpoint(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   endpoint: CapturedSelectionEndpoint,
 ): { readonly node: Node; readonly offset: number } | null {
   if (endpoint.kind === 'dom') {
@@ -315,7 +315,7 @@ function resolveSelectionEndpoint(
 }
 
 export function preserveNativeSelectionAroundDomMutation<T>(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   mutate: () => T,
 ): T {
   const selection = view.scrollElement.ownerDocument.defaultView?.getSelection()
@@ -345,11 +345,11 @@ export function preserveNativeSelectionAroundDomMutation<T>(
 }
 
 function clampSelection(
-  view: VirtualizedTextViewInternal,
+  view: SelectionDomainView,
   selection: VirtualizedTextSelection,
 ): VirtualizedStoredSelection {
-  const anchor = clamp(selection.anchorOffset, 0, view.model.textLength)
-  const head = clamp(selection.headOffset, 0, view.model.textLength)
+  const anchor = clamp(selection.anchorOffset, 0, view.rows.model.textLength)
+  const head = clamp(selection.headOffset, 0, view.rows.model.textLength)
   return {
     start: Math.min(anchor, head),
     end: Math.max(anchor, head),
@@ -359,41 +359,41 @@ function clampSelection(
 }
 
 function clampStoredSelectionRange(
-  view: VirtualizedTextViewInternal,
+  view: SelectionDomainView,
   selection: VirtualizedStoredSelection,
 ): VirtualizedStoredSelection {
-  const start = clamp(selection.start, 0, view.model.textLength)
+  const start = clamp(selection.start, 0, view.rows.model.textLength)
   return {
     start,
-    end: clamp(selection.end, start, view.model.textLength),
-    head: clamp(selection.head, 0, view.model.textLength),
+    end: clamp(selection.end, start, view.rows.model.textLength),
+    head: clamp(selection.head, 0, view.rows.model.textLength),
     affinity: selection.affinity,
   }
 }
 
 function setPrimarySelection(
-  view: VirtualizedTextViewInternal,
+  view: SelectionDomainView,
   selection: VirtualizedStoredSelection | null,
 ): void {
-  view.selectionStart = selection?.start ?? null
-  view.selectionEnd = selection?.end ?? null
-  view.selectionHead = selection?.head ?? null
+  view.selection.selectionStart = selection?.start ?? null
+  view.selection.selectionEnd = selection?.end ?? null
+  view.selection.selectionHead = selection?.head ?? null
 }
 
 function hasSelectionRanges(selections: readonly VirtualizedStoredSelection[]): boolean {
   return selections.some((selection) => selection.start !== selection.end)
 }
 
-function secondaryCaretElementAt(view: VirtualizedTextViewInternal, index: number): HTMLDivElement {
-  const existing = view.secondaryCaretElements[index]
+function secondaryCaretElementAt(view: SelectionDomainView, index: number): HTMLDivElement {
+  const existing = view.selection.secondaryCaretElements[index]
   if (existing) return existing
 
   const created = createSecondaryCaretElement(view)
-  view.secondaryCaretElements.push(created)
+  view.selection.secondaryCaretElements.push(created)
   return created
 }
 
-function createSecondaryCaretElement(view: VirtualizedTextViewInternal): HTMLDivElement {
+function createSecondaryCaretElement(view: SelectionDomainView): HTMLDivElement {
   const element = view.scrollElement.ownerDocument.createElement('div')
   element.className = 'editor-virtualized-caret editor-virtualized-caret-secondary'
   element.hidden = true
@@ -405,8 +405,8 @@ function hideCaretElement(element: HTMLElement): void {
   setElementHidden(element, true)
 }
 
-function hideSecondaryCaretElements(view: VirtualizedTextViewInternal, startIndex: number): void {
-  for (let index = startIndex; index < view.secondaryCaretElements.length; index += 1) {
-    hideCaretElement(view.secondaryCaretElements[index]!)
+function hideSecondaryCaretElements(view: SelectionDomainView, startIndex: number): void {
+  for (let index = startIndex; index < view.selection.secondaryCaretElements.length; index += 1) {
+    hideCaretElement(view.selection.secondaryCaretElements[index]!)
   }
 }
