@@ -412,28 +412,5 @@ const PAPER_DARK_VSCODE: VscodeTheme = {
  * editor switches between Paper and curated VS Code presets through the unified syntax pipeline.
  */
 export function buildPaperVscodeTheme(host: HTMLElement): VscodeTheme {
-  const palette = paletteTheme(host, 'code-bg')
-  const base = palette.type === 'dark' ? PAPER_DARK_VSCODE : PAPER_LIGHT_VSCODE
-  return {
-    ...base,
-    colors: {
-      ...base.colors,
-      ...(palette.backgroundColor ? { 'editor.background': palette.backgroundColor } : {}),
-      ...(palette.foregroundColor ? { 'editor.foreground': palette.foregroundColor } : {}),
-      ...(palette.gutterBackgroundColor
-        ? { 'editorGutter.background': palette.gutterBackgroundColor }
-        : {}),
-      ...(palette.gutterForegroundColor
-        ? { 'editorLineNumber.foreground': palette.gutterForegroundColor }
-        : {}),
-      ...(palette.foregroundColor
-        ? { 'editorLineNumber.activeForeground': palette.foregroundColor }
-        : {}),
-      ...(palette.caretColor ? { 'editorCursor.foreground': palette.caretColor } : {}),
-      ...(palette.selectionColor ? { 'editor.selectionBackground': palette.selectionColor } : {}),
-      ...(palette.popupBackgroundColor
-        ? { 'editorWidget.background': palette.popupBackgroundColor }
-        : {}),
-    },
-  }
+  return paletteTheme(host, 'code-bg').type === 'dark' ? PAPER_DARK_VSCODE : PAPER_LIGHT_VSCODE
 }

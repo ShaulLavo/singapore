@@ -170,6 +170,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
   it('paints 100k-line TypeScript viewport-first before background parse finishes, handles large jumps, and retains 1 document', async () => {
     const holdBackgroundParse = createDeferred<void>()
     let backgroundParseHeld = false
+    let backgroundParseReleased = false
     let heldMessage: { worker: Worker; post: (msg: unknown) => void; msg: unknown } | null = null
 
     const owner = createTreeSitterWorkerOwner({
@@ -188,6 +189,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
             backgroundParseHeld = true
             heldMessage = { worker, post: originalPost, msg: message }
             void holdBackgroundParse.promise.then(() => {
+              backgroundParseReleased = true
               originalPost(message)
             })
             return
@@ -221,7 +223,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     const source100k = make100kTs()
     editor.setText(source100k, { languageId: 'typescript' })
 
-    // Initial paint MUST complete while the background full parseOnly is still deterministically held!
+    // Initial paint MUST complete while the background full parseOnly is still held (never released).
     await vi.waitFor(
       () => {
         expect(editor.getState().initialHighlightStatus).toBe('painted')
@@ -239,8 +241,17 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       },
       { timeout: 15_000 },
     )
-    expect(backgroundParseHeld).toBe(true)
-    expect(heldMessage).not.toBeNull()
+    expect(backgroundParseReleased).toBe(false)
+
+    // completeAnalysis() yields a macrotask before posting parseOnly, so wait for the hold
+    // before releasing it and asserting unified full-document retention.
+    await vi.waitFor(
+      () => {
+        expect(backgroundParseHeld).toBe(true)
+        expect(heldMessage).not.toBeNull()
+      },
+      { timeout: 15_000 },
+    )
 
     // Release background full parse and verify unified retention (1 document, 1 snapshot, 1 tree).
     holdBackgroundParse.resolve()
