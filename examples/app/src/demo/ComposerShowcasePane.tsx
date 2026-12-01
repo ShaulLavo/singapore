@@ -23,12 +23,37 @@ import {
 import { createMarkdownPlugin } from '@singapore-editor/markdown'
 import { fileLabel, type DemoWorkspaceStore } from './workspace.ts'
 
-type ComposerEntry = {
-  readonly id: string
-  readonly role: 'user' | 'assistant'
-  readonly text: string
-  readonly mentions: readonly string[]
+type InlineRun =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'strong'; readonly text: string }
+  | { readonly kind: 'em'; readonly text: string }
+  | { readonly kind: 'del'; readonly text: string }
+  | { readonly kind: 'code'; readonly text: string }
+  | { readonly kind: 'link'; readonly href: string; readonly children: readonly InlineRun[] }
+
+type StructuredReply = {
+  readonly heading?: string
+  readonly body: readonly InlineRun[]
+  readonly codeBlock?: {
+    readonly language: string
+    readonly lines: readonly string[]
+  }
 }
+
+type ComposerEntry =
+  | {
+      readonly id: string
+      readonly role: 'user'
+      readonly text: string
+      readonly mentions: readonly string[]
+    }
+  | {
+      readonly id: string
+      readonly role: 'assistant'
+      readonly reply: StructuredReply
+      readonly markdown: string
+      readonly mentions: readonly string[]
+    }
 
 export type ComposerShowcasePaneProps = {
   readonly path: string
@@ -42,8 +67,6 @@ export type ComposerShowcasePaneProps = {
 const PROSE_FONT = '"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
 const STREAM_CHUNK_CHARS = 24
 const STREAM_INTERVAL_MS = 24
-const INLINE_MARKDOWN_RE =
-  /(\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*([^*]+)\*\*|~~([^~]+)~~|\*([^*]+)\*|`([^`]+)`)/g
 
 const PRESENTATION_MODES: readonly {
   readonly id: ComposerPresentationMode
@@ -88,11 +111,88 @@ const QUICK_CHIPS = [
   'bench/100k-lines.ts',
 ] as const
 
+function serializeInlineRun(run: InlineRun): string {
+  switch (run.kind) {
+    case 'text':
+      return run.text
+    case 'strong':
+      return `**${run.text}**`
+    case 'em':
+      return `*${run.text}*`
+    case 'del':
+      return `~~${run.text}~~`
+    case 'code':
+      return `\`${run.text}\``
+    case 'link':
+      return `[${run.children.map(serializeInlineRun).join('')}](${run.href})`
+  }
+}
+
+function serializeReplyToMarkdown(reply: StructuredReply): string {
+  const sections: string[] = []
+  if (reply.heading) sections.push(`### ${reply.heading}`)
+  sections.push(reply.body.map(serializeInlineRun).join(''))
+  if (reply.codeBlock) {
+    sections.push(
+      [`\`\`\`${reply.codeBlock.language}`].concat(reply.codeBlock.lines, ['```']).join('\n'),
+    )
+  }
+  return sections.join('\n\n')
+}
+
+function renderInlineRun(run: InlineRun, key: string): ReactNode {
+  switch (run.kind) {
+    case 'text':
+      return run.text
+    case 'strong':
+      return <strong key={key}>{run.text}</strong>
+    case 'em':
+      return <em key={key}>{run.text}</em>
+    case 'del':
+      return <del key={key}>{run.text}</del>
+    case 'code':
+      return (
+        <code key={key} className='demo-composer-inline-code'>
+          {run.text}
+        </code>
+      )
+    case 'link':
+      return (
+        <a
+          key={key}
+          className='demo-composer-static-link'
+          href={run.href}
+          target='_blank'
+          rel='noopener noreferrer'
+        >
+          {run.children.map((child, idx) => renderInlineRun(child, `${key}-${idx}`))}
+        </a>
+      )
+  }
+}
+
+const WELCOME_REPLY: StructuredReply = {
+  body: [
+    { kind: 'text', text: 'This composer runs on Singapore (' },
+    { kind: 'code', text: '@singapore-editor/markdown' },
+    { kind: 'text', text: ' + atomic inline replacements). Type ' },
+    { kind: 'code', text: '@' },
+    { kind: 'text', text: ' for file chips, ' },
+    { kind: 'code', text: '/' },
+    { kind: 'text', text: ' for commands, ' },
+    { kind: 'code', text: 'Shift+Enter' },
+    { kind: 'text', text: ' for a newline, or ' },
+    { kind: 'code', text: 'Enter' },
+    { kind: 'text', text: ' to send.' },
+  ],
+}
+
 const INITIAL_ENTRIES: readonly ComposerEntry[] = [
   {
     id: 'welcome',
     role: 'assistant',
-    text: 'This composer runs on Singapore (`@singapore-editor/markdown` + atomic inline replacements). Type `@` for file chips, `/` for commands, `Shift+Enter` for a newline, or `Enter` to send.',
+    reply: WELCOME_REPLY,
+    markdown: serializeReplyToMarkdown(WELCOME_REPLY),
     mentions: ['src/App.tsx', 'docs/release-notes.md'],
   },
 ]
@@ -103,159 +203,96 @@ function normalizeSubmittedPrompt(raw: string): string {
   return raw.replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd()
 }
 
-function buildAssistantReply(text: string, mentions: readonly string[]): string {
+function buildMentionCodeRuns(mentions: readonly string[]): InlineRun[] {
+  const runs: InlineRun[] = []
+  for (let index = 0; index < mentions.length; index += 1) {
+    if (index > 0) runs.push({ kind: 'text', text: ', ' })
+    runs.push({ kind: 'code', text: mentions[index]! })
+  }
+  return runs
+}
+
+function buildAssistantReply(text: string, mentions: readonly string[]): StructuredReply {
   const uniqueMentions = Array.from(new Set(mentions))
   if (uniqueMentions.length > 0) {
     const noun = uniqueMentions.length === 1 ? 'file' : 'files'
-    const fileList = uniqueMentions.map((item) => `\`${item}\``).join(', ')
-    return [
-      `### Linked ${uniqueMentions.length} workspace ${noun}`,
-      '',
-      `Streaming live **inline Markdown** for ${fileList} with *shared* Tree-sitter syntax, ~~static HTML~~ replaced by live \`EditorBufferSession.applyEdits\`, and [architecture notes](https://singapore.shaulavo.dev/docs/concepts/architecture/).`,
-      '',
-      '```ts',
-      `const targets = ${JSON.stringify(uniqueMentions)}`,
-      'bufferSession.applyEdits([{ from: end, to: end, text: chunk }])',
-      '```',
-    ].join('\n')
-  }
-
-  return [
-    '### Prompt captured',
-    '',
-    `Received **${text.length} chars** with *live* \`visual\`-mode Markdown streaming (~~raw plain text~~ replaced by [Singapore docs](https://singapore.shaulavo.dev/)).`,
-    '',
-    '```ts',
-    'const markdown = createMarkdownPlugin({ mode: "visual" })',
-    '```',
-  ].join('\n')
-}
-
-function renderInlineMatch(match: RegExpExecArray, key: string): ReactNode {
-  if (match[2] !== undefined && match[3] !== undefined) {
-    return (
-      <a
-        key={key}
-        className='demo-composer-static-link'
-        href={match[3]}
-        target='_blank'
-        rel='noopener noreferrer'
-      >
-        {match[2]}
-      </a>
-    )
-  }
-  if (match[4] !== undefined) return <strong key={key}>{match[4]}</strong>
-  if (match[5] !== undefined) return <del key={key}>{match[5]}</del>
-  if (match[6] !== undefined) return <em key={key}>{match[6]}</em>
-  if (match[7] !== undefined) {
-    return (
-      <code key={key} className='demo-composer-inline-code'>
-        {match[7]}
-      </code>
-    )
-  }
-  return match[0]
-}
-
-function renderStaticInlineMarkdown(text: string, keyPrefix: string): readonly ReactNode[] {
-  const nodes: ReactNode[] = []
-  let lastIndex = 0
-  let tokenIndex = 0
-  INLINE_MARKDOWN_RE.lastIndex = 0
-  for (let match = INLINE_MARKDOWN_RE.exec(text); match; match = INLINE_MARKDOWN_RE.exec(text)) {
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index))
+    return {
+      heading: `Linked ${uniqueMentions.length} workspace ${noun}`,
+      body: (
+        [
+          { kind: 'text', text: 'Streaming live ' },
+          { kind: 'strong', text: 'inline Markdown' },
+          { kind: 'text', text: ' for ' },
+        ] as InlineRun[]
+      ).concat(buildMentionCodeRuns(uniqueMentions), [
+        { kind: 'text', text: ' with ' },
+        { kind: 'em', text: 'shared' },
+        { kind: 'text', text: ' Tree-sitter syntax, ' },
+        { kind: 'del', text: 'static HTML' },
+        { kind: 'text', text: ' replaced by live ' },
+        { kind: 'code', text: 'EditorBufferSession.applyEdits' },
+        { kind: 'text', text: ', and ' },
+        {
+          kind: 'link',
+          href: 'https://singapore.shaulavo.dev/docs/concepts/architecture/',
+          children: [{ kind: 'text', text: 'architecture notes' }],
+        },
+        { kind: 'text', text: '.' },
+      ]),
+      codeBlock: {
+        language: 'ts',
+        lines: [
+          `const targets = ${JSON.stringify(uniqueMentions)}`,
+          'bufferSession.applyEdits([{ from: end, to: end, text: chunk }])',
+        ],
+      },
     }
-    nodes.push(renderInlineMatch(match, `${keyPrefix}-${tokenIndex}`))
-    tokenIndex += 1
-    lastIndex = match.index + match[0].length
   }
-  if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex))
+
+  return {
+    heading: 'Prompt captured',
+    body: [
+      { kind: 'text', text: 'Received ' },
+      { kind: 'strong', text: `${text.length} chars` },
+      { kind: 'text', text: ' with ' },
+      { kind: 'em', text: 'live' },
+      { kind: 'text', text: ' ' },
+      { kind: 'code', text: 'visual' },
+      { kind: 'text', text: '-mode Markdown streaming (' },
+      { kind: 'del', text: 'raw plain text' },
+      { kind: 'text', text: ' replaced by ' },
+      {
+        kind: 'link',
+        href: 'https://singapore.shaulavo.dev/',
+        children: [{ kind: 'text', text: 'Singapore docs' }],
+      },
+      { kind: 'text', text: ').' },
+    ],
+    codeBlock: {
+      language: 'ts',
+      lines: ['const markdown = createMarkdownPlugin({ mode: "visual" })'],
+    },
   }
-  return nodes
 }
 
-type StaticBlock =
-  | { readonly kind: 'heading'; readonly text: string }
-  | { readonly kind: 'code'; readonly text: string }
-  | { readonly kind: 'paragraph'; readonly text: string }
-
-function consumeFencedCodeBlock(
-  lines: readonly string[],
-  startIndex: number,
-): { readonly block: StaticBlock; readonly nextIndex: number } {
-  const codeLines: string[] = []
-  let index = startIndex + 1
-  while (index < lines.length && !(lines[index] ?? '').startsWith('```')) {
-    codeLines.push(lines[index] ?? '')
-    index += 1
-  }
-  const nextIndex = index < lines.length ? index + 1 : index
-  return { block: { kind: 'code', text: codeLines.join('\n') }, nextIndex }
-}
-
-function parseStaticMarkdownBlocks(markdown: string): readonly StaticBlock[] {
-  const blocks: StaticBlock[] = []
-  const lines = markdown.split('\n')
-  let index = 0
-  while (index < lines.length) {
-    const line = lines[index] ?? ''
-    if (!line.trim()) {
-      index += 1
-      continue
-    }
-    if (line.startsWith('```')) {
-      const consumed = consumeFencedCodeBlock(lines, index)
-      blocks.push(consumed.block)
-      index = consumed.nextIndex
-      continue
-    }
-    const headingMatch = /^#{1,6}\s+(.*)$/.exec(line)
-    if (headingMatch) {
-      blocks.push({ kind: 'heading', text: headingMatch[1] ?? '' })
-      index += 1
-      continue
-    }
-    blocks.push({ kind: 'paragraph', text: line })
-    index += 1
-  }
-  return blocks
-}
-
-function StaticMarkdownTranscript({
+function StaticReplyView({
   entryId,
-  text,
+  reply,
 }: {
   readonly entryId: string
-  readonly text: string
+  readonly reply: StructuredReply
 }) {
-  const blocks = useMemo(() => parseStaticMarkdownBlocks(text), [text])
   return (
     <div className='demo-composer-static-markdown' data-testid={`demo-composer-static-${entryId}`}>
-      {blocks.map((block, index) => {
-        const key = `${entryId}-b${index}`
-        if (block.kind === 'heading') {
-          return (
-            <h3 key={key} className='demo-composer-static-heading'>
-              {renderStaticInlineMarkdown(block.text, key)}
-            </h3>
-          )
-        }
-        if (block.kind === 'code') {
-          return (
-            <pre key={key} className='demo-composer-static-code'>
-              <code>{block.text}</code>
-            </pre>
-          )
-        }
-        return (
-          <p key={key} className='demo-composer-msg-body'>
-            {renderStaticInlineMarkdown(block.text, key)}
-          </p>
-        )
-      })}
+      {reply.heading ? <h3 className='demo-composer-static-heading'>{reply.heading}</h3> : null}
+      <p className='demo-composer-msg-body'>
+        {reply.body.map((run, index) => renderInlineRun(run, `${entryId}-r${index}`))}
+      </p>
+      {reply.codeBlock ? (
+        <pre className='demo-composer-static-code'>
+          <code>{reply.codeBlock.lines.join('\n')}</code>
+        </pre>
+      ) : null}
     </div>
   )
 }
@@ -298,6 +335,7 @@ function StreamingMarkdownReply({
 }: StreamingMarkdownReplyProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
+  const [completedReplyId, setCompletedReplyId] = useState<string | null>(null)
   const readInitialTheme = useEffectEvent(() => buildStreamTheme(editorTheme))
   const notifyChunk = useEffectEvent(() => {
     onStreamChunk?.()
@@ -348,29 +386,26 @@ function StreamingMarkdownReply({
     const scheduler = new EditorWorkScheduler()
     let disposed = false
     let cursor = 0
-    const scheduleNext = (): void => {
+    const appendChunk = (): void => {
       if (disposed || cursor >= fullText.length) return
+      const chunk = nextStreamChunk(fullText, cursor)
+      cursor += chunk.length
+      const end = buffer.getSnapshot().length
+      bufferSession.applyEdits([{ from: end, to: end, text: chunk }])
+      notifyChunk()
+      if (cursor >= fullText.length) {
+        setCompletedReplyId(replyId)
+        return
+      }
       scheduler.schedule({
         key: 'composer.stream.chunk',
         taskClass: 'visible-render',
         delayMs: STREAM_INTERVAL_MS,
-        run: () => {
-          if (disposed || cursor >= fullText.length) return
-          const chunk = nextStreamChunk(fullText, cursor)
-          cursor += chunk.length
-          const end = buffer.getSnapshot().length
-          bufferSession.applyEdits([{ from: end, to: end, text: chunk }])
-          notifyChunk()
-          scheduleNext()
-        },
+        run: appendChunk,
       })
     }
 
-    const firstChunk = nextStreamChunk(fullText, 0)
-    cursor += firstChunk.length
-    bufferSession.applyEdits([{ from: 0, to: 0, text: firstChunk }])
-    notifyChunk()
-    scheduleNext()
+    appendChunk()
 
     return () => {
       disposed = true
@@ -389,6 +424,7 @@ function StreamingMarkdownReply({
       ref={hostRef}
       className='demo-composer-stream-host'
       data-testid='demo-composer-stream-editor'
+      data-stream-complete={completedReplyId === replyId ? 'true' : 'false'}
     />
   )
 }
@@ -448,10 +484,12 @@ export function ComposerShowcasePane({
       mentions: payload.mentions,
     }
     const assistantId = `assistant-${seq}`
+    const reply = buildAssistantReply(payload.text, payload.mentions)
     const assistantEntry: ComposerEntry = {
       id: assistantId,
       role: 'assistant',
-      text: buildAssistantReply(payload.text, payload.mentions),
+      reply,
+      markdown: serializeReplyToMarkdown(reply),
       mentions: payload.mentions,
     }
     setEntries((prev) => prev.concat([userEntry, assistantEntry]))
@@ -471,11 +509,14 @@ export function ComposerShowcasePane({
   }
 
   function renderEntryBody(entry: ComposerEntry): ReactNode {
-    if (entry.role === 'assistant' && entry.id === activeStreamId) {
+    if (entry.role === 'user') {
+      return <p className='demo-composer-msg-body'>{entry.text}</p>
+    }
+    if (entry.id === activeStreamId) {
       return (
         <StreamingMarkdownReply
           replyId={entry.id}
-          fullText={entry.text}
+          fullText={entry.markdown}
           editorTheme={editorTheme}
           highlightingService={highlightingService}
           highlightingTheme={highlightingTheme}
@@ -483,10 +524,7 @@ export function ComposerShowcasePane({
         />
       )
     }
-    if (entry.role === 'assistant') {
-      return <StaticMarkdownTranscript entryId={entry.id} text={entry.text} />
-    }
-    return <p className='demo-composer-msg-body'>{entry.text}</p>
+    return <StaticReplyView entryId={entry.id} reply={entry.reply} />
   }
 
   return (

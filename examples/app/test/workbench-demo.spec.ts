@@ -403,7 +403,11 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
       streamEditor.locator('[data-editor-inline-run].editor-markdown-strikethrough'),
     ).toContainText('static HTML')
     await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
-    await expect(streamEditor).toContainText('bufferSession.applyEdits')
+    await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true', { timeout: 15_000 })
+    await expect(streamEditor).toContainText(
+      'bufferSession.applyEdits([{ from: end, to: end, text: chunk }])',
+    )
+    await expect(streamEditor).not.toContainText('```')
 
     const observedStreamSnapshots = await page.evaluate(() => {
       const probe = (

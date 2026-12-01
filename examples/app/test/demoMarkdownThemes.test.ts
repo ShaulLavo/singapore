@@ -32,6 +32,21 @@ function expectedColorForScope(preset: DemoThemePreset, scopeName: string): stri
   throw new Error(`Theme ${preset.id} is missing foreground color for ${scopeName}`)
 }
 
+function relativeLuminance(hex: string): number {
+  const value = Number.parseInt(hex.slice(1), 16)
+  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel) => {
+    const normalized = channel / 255
+    return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!
+}
+
+function contrastRatio(firstHex: string, secondHex: string): number {
+  const first = relativeLuminance(firstHex)
+  const second = relativeLuminance(secondHex)
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
+}
+
 function normalizeCssColor(color: string): string {
   const probe = document.createElement('span')
   probe.style.color = color
@@ -151,6 +166,15 @@ describe('Demo Markdown themes and canonical markdown exports', () => {
       const distinct = new Set([heading, bold, italic, code, link, linkTitle])
       expect(distinct.size).toBe(6)
       expect(distinct.has(foreground ?? '')).toBe(false)
+
+      const background = preset.vscode.colors?.['editor.background']
+      expect(background).toBeTruthy()
+      for (const tokenColor of distinct) {
+        expect(
+          contrastRatio(background!, tokenColor),
+          `${preset.id}: ${tokenColor} on ${background} must meet WCAG AA (4.5:1)`,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
     }
 
     const host = document.createElement('div')
