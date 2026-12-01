@@ -109,6 +109,7 @@ type SyntaxRequestOutcomes = {
   settleCancelledOrTerminalPartialBase(guard: RequestGuard, parseId: number | null): void
   resetForProducedStructuralSyntax(version: number): void
   isFirstRowsEligible(): boolean
+  isThemedStructuralProvider(): boolean
   needsFullViewportColorReplacement(): boolean
   debugContext(documentVersion: number): EditorSyntaxDebugPayload
 }
@@ -365,6 +366,7 @@ export class SyntaxRequests {
       hasStructuralHook &&
       (this.viewport.needsAuthoritativeRecordsQuery(range) ||
         ((this.options.needsSyntaxCaptures?.() ?? false) &&
+          this.outcomes.isThemedStructuralProvider() &&
           !this.viewport.hasAuthoritativeRecordsFor(range)))
     if (wantsStructuralRecords && this.revision.retained?.canQueryRange?.()) {
       this.refreshStructuralRecords(documentVersion, range, { delayMs: options.delayMs ?? 0 })
@@ -901,6 +903,7 @@ export class SyntaxRequests {
         hasStructuralHook &&
         (needsAuthoritativeRecords ||
           ((this.options.needsSyntaxCaptures?.() ?? false) &&
+            this.outcomes.isThemedStructuralProvider() &&
             !this.viewport.hasAuthoritativeRecordsFor(visibleRange)))
       ) {
         this.refreshStructuralRecords(guard.documentVersion, visibleRange, { delayMs: 0 })

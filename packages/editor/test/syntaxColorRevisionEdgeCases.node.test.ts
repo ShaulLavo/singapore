@@ -1472,4 +1472,57 @@ describe('syntax color revision edge-case regressions', () => {
       bracketHarness.dispose()
     }
   })
+
+  it('does not publish captures ahead of renderDataReady via queryStructuralRange for unthemed providers', async () => {
+    const colorGate = deferred<EditorSyntaxResult>()
+    let structuralRangeCalls = 0
+    const headingCapture: readonly EditorSyntaxCapture[] = [
+      { captureName: 'markup.heading', startIndex: 0, endIndex: 9 },
+    ]
+    const provider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        canQueryRange: () => true,
+        analyze: async () => createEmptySyntaxResult(),
+        queryRange: () => colorGate.promise,
+        queryStructuralRange: async (range) => {
+          structuralRangeCalls += 1
+          return makeRangeResult(range, '#ffffff', { captures: headingCapture })
+        },
+      })),
+    }
+
+    const harness = createHarness({
+      text: '# Heading\n',
+      languageId: 'markdown',
+      provider,
+      visibleRange: { startIndex: 0, endIndex: 10 },
+      needsCaptures: true,
+      documentId: 'unthemed-records-order.md',
+    })
+    try {
+      harness.start()
+      harness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(harness.syntax.status).toBe('loading'))
+      await Promise.resolve()
+      await Promise.resolve()
+
+      // Unthemed provider must not race queryStructuralRange ahead of queryRange on initial open.
+      expect(structuralRangeCalls).toBe(0)
+      expect(harness.capturePublications).toHaveLength(0)
+      expect(harness.syntax.renderDataReady).toBe(false)
+
+      // When queryRange resolves, captures and renderDataReady land together atomically.
+      colorGate.resolve(
+        makeRangeResult({ startIndex: 0, endIndex: 10 }, '#88ff44', {
+          captures: headingCapture,
+        }),
+      )
+      await vi.waitFor(() => expect(harness.syntax.renderDataReady).toBe(true))
+      expect(harness.capturePublications).toHaveLength(1)
+      expect(harness.capturePublications[0]!.captures).toEqual(headingCapture)
+    } finally {
+      harness.dispose()
+    }
+  })
 })

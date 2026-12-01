@@ -113,7 +113,7 @@ export function currentTargetColorKey(ctx: StructuralColorContext): string | nul
   return ctx.options.pluginHost.getSyntaxProvider()?.colorKey?.() ?? null
 }
 
-function isThemedStructuralProvider(ctx: StructuralColorContext): boolean {
+export function isThemedStructuralProvider(ctx: StructuralColorContext): boolean {
   if (ctx.state.pendingColorReplacement !== null) return true
   if (currentTargetColorKey(ctx) !== null) return true
   const provider = ctx.options.pluginHost.getSyntaxProvider()

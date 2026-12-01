@@ -65,6 +65,7 @@ import {
   handleStructuralThemeFailure,
   handleUnderCoveredRangeColorReplacement,
   isFirstRowsColorEligible,
+  isThemedStructuralProvider,
   needsColorReplacement,
   needsFullViewportColorReplacement,
   observeStructuralProviderTheme,
@@ -191,6 +192,7 @@ export class EditorSyntaxController {
         resetForProducedStructuralSyntax: (...args) =>
           this.#resetForProducedStructuralSyntax(...args),
         isFirstRowsEligible: () => isFirstRowsColorEligible(this.#color),
+        isThemedStructuralProvider: () => isThemedStructuralProvider(this.#color),
         needsFullViewportColorReplacement: () => needsFullViewportColorReplacement(this.#color),
         debugContext: (...args) => this.#debugContext(...args),
       },
