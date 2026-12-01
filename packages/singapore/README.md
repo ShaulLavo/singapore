@@ -4,7 +4,9 @@ One browser entry for Singapore's editor, persona kits, and React and Solid comp
 
 ## Install
 
-Not on npm yet. Build the staged tarballs with `bun run release:tarballs` in the repository.
+```sh
+bun add @singapore-editor/singapore
+```
 
 ## Use
 

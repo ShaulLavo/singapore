@@ -1,6 +1,5 @@
 import type {
   EditorInlineReplacementContext,
-  EditorPlugin,
   EditorPluginContext,
   EditorInlineReplacementRegistration,
   VirtualizedTextRowDecoration,
@@ -18,27 +17,7 @@ import { MARKDOWN_INLINE_PRIORITY } from './inlineStyles'
 import type { MarkdownLinkOptions } from './linkRender'
 import { markdownInlineReplacements } from './replacements'
 
-export type MarkdownPreviewPluginOptions = MarkdownLinkOptions & {
-  /** Language ids this applies to. Defaults to markdown only. */
-  readonly languageIds?: readonly string[]
-}
-
 const MARKDOWN_LANGUAGES = new Set(['markdown'])
-
-/** Projects Markdown records supplied by an existing syntax provider. */
-export function createMarkdownPreviewPlugin(
-  options: MarkdownPreviewPluginOptions = {},
-): EditorPlugin {
-  const languageIds = options.languageIds ? new Set(options.languageIds) : MARKDOWN_LANGUAGES
-  return {
-    name: 'markdown-preview',
-    activate: (context) => {
-      const projection = new MarkdownProjection(context, languageIds)
-      projection.configure('touch', options)
-      return projection
-    },
-  }
-}
 
 export class MarkdownProjection {
   private readonly registrations = new EditorDisposableStore()

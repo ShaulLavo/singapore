@@ -422,10 +422,7 @@ const lspPlugin = members([
   ['rendering', ['LanguageServerDiagnosticMarkerClaim', 'LanguageServerDiagnosticMarkerEvent']],
 ])
 
-const markdown = members([
-  ['behavior', ['createMarkdownAuthoringPlugin']],
-  ['rendering', ['createMarkdownPreviewPlugin']],
-])
+const markdown = members([['rendering', ['createMarkdownPlugin']]])
 
 const paged = members([
   [

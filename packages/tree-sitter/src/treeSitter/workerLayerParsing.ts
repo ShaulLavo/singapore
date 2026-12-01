@@ -16,8 +16,8 @@ import type { Range as TreeSitterRange, Tree, Node, Query } from 'web-tree-sitte
 import type { TreeSitterLanguageScope } from './registry'
 import {
   type CancellationContext,
+  isWorkerCancellationError,
   runOptionalAsyncWorkerPhase,
-  SyntaxRequestCancelled,
   recordOptionalWorkerPhaseFailure,
   measurePhase,
   assertNotCancelled,
@@ -491,7 +491,7 @@ const appendInjectionLayers = async (
       // nested injections in untouched segments of a reparsed combined parent are never carried stale.
       await appendInjectionLayers(layers, layer, { ...options, injectionRanges: null })
     } catch (error) {
-      if (error instanceof SyntaxRequestCancelled) throw error
+      if (isWorkerCancellationError(error)) throw error
       if (options.layerInvalidationRanges) {
         recordLayerRanges(options.layerInvalidationRanges, plan.ranges)
       }
@@ -821,7 +821,7 @@ const reparseCarriedLayer = async (
   try {
     return await parseInjectionLayer(plan, options)
   } catch (error) {
-    if (error instanceof SyntaxRequestCancelled) throw error
+    if (isWorkerCancellationError(error)) throw error
     if (options.layerInvalidationRanges) {
       recordLayerRanges(options.layerInvalidationRanges, plan.ranges)
     }
@@ -839,7 +839,7 @@ const reparsePartialCombinedLayer = async (
   try {
     return await parseInjectionLayer(plan, options)
   } catch (error) {
-    if (error instanceof SyntaxRequestCancelled) throw error
+    if (isWorkerCancellationError(error)) throw error
     if (options.layerInvalidationRanges) {
       recordLayerRanges(options.layerInvalidationRanges, plan.ranges)
     }

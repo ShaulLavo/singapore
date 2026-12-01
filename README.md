@@ -18,7 +18,7 @@ Read the [noisy baseline](docs/performance/browser-compare-2026-10-08.md) and [v
 
 ## Quick start
 
-`@singapore-editor/singapore` and `@singapore-editor/dom` are not on npm yet. Portable packages such as `@singapore-editor/core`, `@singapore-editor/textbuffer`, and `@singapore-editor/collaboration` are on npm. Build staged tarballs locally with `bun install --frozen-lockfile && bun run release:tarballs`. Browser entries load their own CSS; `/markdown`, `/composer`, and `/diff` export kits, and `/react` and `/solid` export `<Editor />` components:
+Install with `bun add @singapore-editor/singapore` (or `@singapore-editor/dom` and individual packages directly). Browser entries load their own CSS; `/markdown`, `/composer`, and `/diff` export kits, and `/react` and `/solid` export `<Editor />` components:
 
 ```ts
 import { Editor } from '@singapore-editor/singapore'

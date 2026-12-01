@@ -84,6 +84,7 @@ export default defineConfig({
     ],
   },
   build: {
+    modulePreload: false,
     rollupOptions: {
       input: {
         app: fileURLToPath(new URL('./index.html', import.meta.url)),
