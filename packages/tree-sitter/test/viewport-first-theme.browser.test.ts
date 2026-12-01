@@ -1329,6 +1329,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
           range: viewport,
           includeHighlights: true,
           includeCaptures: true,
+          pacing: { isCurrent: () => true, resumedAt: performance.now() },
           theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
         },
       )
@@ -1351,4 +1352,185 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       resolvedTheme.release()
     }
   }, 30_000)
+
+  it('degrades optionally on malformed highlight queries during fully masked raw-capture queries', async () => {
+    const jsonContribution = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
+      (entry) => entry.id === 'json',
+    )!
+    const resolved = await resolveTreeSitterLanguageContribution(jsonContribution)
+    const owner = createTreeSitterWorkerOwner({
+      maxTokenizationLineLength: () => 8,
+    })
+    owners.push(owner)
+
+    const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+    provider.registerLanguage({
+      ...resolved,
+      id: 'json-malformed-masked',
+      aliases: [],
+      extensions: [],
+      filenames: [],
+      highlightQuerySource: '(not_a_real_node) @number',
+    })
+    const malformedTheme = makeTheme('malformed-dark', '#ff4444')
+    const themedProvider = provider.withTheme({
+      current: () => ({ format: 'vscode', theme: 'malformed-dark' }),
+      peekTheme: () => malformedTheme,
+      resolveTheme: async () => malformedTheme,
+    })
+    const text = `[1, 2, 3, 4, 5, 6, 7, 8]\n`
+    const buffer = createEditorTextBuffer(text)
+    const analysis = createEditorDocumentAnalysis({
+      buffer,
+      documentId: 'malformed-masked.json',
+    })
+    const lease = analysis.borrowStructural({
+      provider: themedProvider,
+      languageId: 'json-malformed-masked',
+      includeHighlights: true,
+      includeCaptures: true,
+      syntaxMode: 'range',
+    })!
+    cleanups.push(() => {
+      lease.dispose()
+      analysis.dispose()
+      themedProvider.dispose()
+    })
+
+    await lease.refresh(buffer.getTextSnapshot())
+    const rangeResult = await lease.queryRange({ startIndex: 0, endIndex: text.length })
+    expect(rangeResult.degraded?.kind).toBe('optional-phase-failed')
+    expect(rangeResult.captures).toEqual([])
+  }, 20_000)
+
+  it('preserves captures crossing viewport start when a combined injection begins after the viewport start in a masked themed query', async () => {
+    const jsonContribution = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
+      (entry) => entry.id === 'json',
+    )!
+    const resolvedJson = await resolveTreeSitterLanguageContribution(jsonContribution)
+    __treeSitterWorkerInternalsForTests.registerLanguages([
+      {
+        ...resolvedJson,
+        id: 'json-split-container',
+        aliases: [],
+        extensions: [],
+        filenames: [],
+        highlightQuerySource: '(array) @container\n(number) @number',
+      },
+    ])
+    const runtime = await ensureRuntime('json-split-container')
+
+    // Split JSON array `[1, 2]` across two ranges `[8, 11)` (`[1,`) and `[15, 18)` (` 2]`)
+    // on a single long line (masked at maxLineLength: 8).
+    const sourceText = 'xxxxxxxx[1,xxxx 2]yyyyyyyy\n'
+    const firstRange = {
+      startIndex: 8,
+      endIndex: 11,
+      startPosition: { row: 0, column: 8 },
+      endPosition: { row: 0, column: 11 },
+    }
+    const secondRange = {
+      startIndex: 15,
+      endIndex: 18,
+      startPosition: { row: 0, column: 15 },
+      endPosition: { row: 0, column: 18 },
+    }
+    const tree = runtime.parser.parse(sourceText, null, {
+      includedRanges: [firstRange, secondRange],
+    })!
+    cleanups.push(() => {
+      tree.delete()
+    })
+
+    const buffer = createEditorTextBuffer(sourceText)
+    const textSnapshot = buffer.getTextSnapshot()
+    const source: ParsedDocument['source'] = {
+      read: {
+        identity: {
+          documentId: 'split-gap.html',
+          documentGeneration: 1,
+          endpointGeneration: 1,
+          registrationId: 1,
+        },
+        point: { segment: 'split-gap', revision: 1, textVersion: 1 },
+        text: textSnapshot,
+        isValid: () => true,
+        retain: () => source.read,
+        dispose: () => undefined,
+      },
+      length: sourceText.length,
+      retain: () => source,
+      dispose: () => undefined,
+    }
+    const combinedLayer: ParsedLayer = {
+      id: 'combined-json',
+      key: 'combined-json',
+      kind: 'combined-injection',
+      parentId: 'html-root',
+      parentLanguageId: 'html',
+      languageId: 'json-split-container',
+      depth: 1,
+      tree,
+      ranges: [firstRange, secondRange],
+    }
+    const doc: ParsedDocument = {
+      readOnly: false,
+      snapshotVersion: 1,
+      languageId: 'html',
+      source,
+      layers: [combinedLayer],
+      degraded: [],
+      missingLanguages: [],
+      size: sourceText.length,
+      lastUsed: 1,
+    }
+    ensureLayerRangeIndex(doc)
+
+    const theme = makeTheme('split-gap-dark', '#ff4444')
+    const context = { flag: null, startedAt: performance.now(), budgetMs: 60_000 }
+    const resolvedTheme = await __treeSitterWorkerInternalsForTests.prepareRequestTheme(
+      {
+        themeRevision: computeVscodeThemeRevision(theme),
+        themeName: 'split-gap-dark',
+        themeRegistration: theme,
+        maxLineLength: 8,
+      },
+      true,
+      'full',
+      false,
+      context,
+    )
+    expect(resolvedTheme.kind).toBe('ready')
+    try {
+      // Viewport begins at 11 (in the gap between `[8, 11)` and `[15, 18)`), while `@container`
+      // starts at 8 and spans to 18.
+      const flattened = await __treeSitterWorkerInternalsForTests.flattenDocumentRange(
+        doc,
+        context,
+        {
+          range: { startIndex: 11, endIndex: sourceText.length },
+          includeHighlights: true,
+          includeCaptures: true,
+          pacing: { isCurrent: () => true, resumedAt: performance.now() },
+          theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
+        },
+      )
+      expect(flattened.captures).toContainEqual(
+        expect.objectContaining({
+          captureName: 'container',
+          startIndex: 8,
+          endIndex: 18,
+        }),
+      )
+      expect(flattened.captures).toContainEqual(
+        expect.objectContaining({
+          captureName: 'number',
+          startIndex: 16,
+          endIndex: 17,
+        }),
+      )
+    } finally {
+      resolvedTheme.release()
+    }
+  }, 20_000)
 })

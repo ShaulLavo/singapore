@@ -552,7 +552,7 @@ describe('TreeSitterSyntaxSession unified theme, recovery, and PR #227 seam inva
     expect(rangeReads).toBeLessThan(count * 3)
   })
 
-  it('retries language registration once after a transient worker bootstrap crash and rethrows on disposal or live errors', async () => {
+  it('shares one bounded startup crash retry across concurrent sessions on TreeSitterWorkerClient and preserves disposal, double-crash, and live-error failures', async () => {
     const languageResolver = {
       resolveTreeSitterLanguage: async () => ({
         id: 'typescript',
@@ -564,79 +564,180 @@ describe('TreeSitterSyntaxSession unified theme, recovery, and PR #227 seam inva
       }),
     }
 
-    // Case 1: Transient startup 503 crashes Worker #1 (generation === null); retry boots Worker #2!
-    let generation: number | null = null
-    let registerCalls = 0
-    const transientBackend: TreeSitterBackend = {
-      get generation() {
-        return generation
-      },
-      sourceEndpoint: createGenerationSourceEndpoint(() => generation ?? 1),
-      registerLanguages: async () => {
-        registerCalls += 1
-        if (registerCalls === 1) {
-          generation = null
-          throw new Error('TypeError: Importing a module script failed.')
-        }
-        generation = 2
-      },
-      parse: async (payload): Promise<TreeSitterParseResult> => makeParseResult(payload),
-      edit: async () => undefined,
-      select: async () => undefined,
-      disposeDocument: () => undefined,
+    class BootstrapMockWorker extends EventTarget implements Worker {
+      onmessage: Worker['onmessage'] = null
+      onerror: Worker['onerror'] = null
+      onmessageerror: Worker['onmessageerror'] = null
+      public constructor(
+        private readonly mode: 'crash-init' | 'ready' | 'hold-init' | 'fail-register',
+        private readonly reader: DocumentWorkerReader,
+        private readonly onInit?: () => void,
+      ) {
+        super()
+      }
+      terminate(): void {}
+      postMessage(request: TreeSitterWorkerRequest): void {
+        queueMicrotask(() => {
+          const reply = (response: TreeSitterWorkerResponse): void => {
+            this.onmessage?.call(this, new MessageEvent('message', { data: response }))
+          }
+          if (request.payload.type === 'init') {
+            this.onInit?.()
+            if (this.mode === 'hold-init') return
+            if (this.mode === 'crash-init') {
+              this.onerror?.call(this, {
+                message: 'TypeError: Importing a module script failed.',
+              } as ErrorEvent)
+              return
+            }
+            reply({ id: request.id, ok: true, result: undefined })
+            return
+          }
+          if (request.payload.type === 'registerLanguages') {
+            if (this.mode === 'fail-register') {
+              reply({ id: request.id, ok: false, error: 'bad grammar' })
+              return
+            }
+            reply({ id: request.id, ok: true, result: undefined })
+            return
+          }
+          if (request.payload.type === 'source') {
+            reply({
+              id: request.id,
+              ok: true,
+              result: this.reader.apply(request.payload.command),
+            })
+            return
+          }
+          if (request.payload.type === 'parse') {
+            reply({
+              id: request.id,
+              ok: true,
+              result: {
+                documentId: request.payload.documentId,
+                snapshotVersion: request.payload.snapshotVersion,
+                languageId: request.payload.languageId,
+                captures: [],
+                folds: [],
+                brackets: [],
+                errors: [],
+                injections: [],
+                timings: [],
+              },
+            })
+            return
+          }
+          reply({ id: request.id, ok: true, result: undefined })
+        })
+      }
     }
-    const transientDoc = createTreeDocument({
-      backend: transientBackend,
-      documentId: 'transient-503.ts',
+
+    const createMockWorker = (
+      mode: 'crash-init' | 'ready' | 'hold-init' | 'fail-register',
+      reader: DocumentWorkerReader,
+      onInit?: () => void,
+    ): Worker => new BootstrapMockWorker(mode, reader, onInit)
+
+    // Case 1: Two concurrent sessions share one TreeSitterWorkerClient; Worker #1 crashes on init,
+    // Worker #2 succeeds — BOTH sessions recover cleanly and spawn exactly 2 workers!
+    let transientWorkers = 0
+    const transientClient = new TreeSitterWorkerClient({
+      workerFactory: () => {
+        transientWorkers += 1
+        return createMockWorker(
+          transientWorkers === 1 ? 'crash-init' : 'ready',
+          new DocumentWorkerReader(),
+        )
+      },
+    })
+    const docA = createTreeDocument({
+      backend: transientClient,
+      documentId: 'shared-a.ts',
       languageId: 'typescript',
       languageResolver,
       syntaxMode: 'full',
-      text: 'const ok = 1\n',
+      text: 'const a = 1\n',
     })
-    const recovered = await transientDoc.run()
-    expect(registerCalls).toBe(2)
-    expect(recovered.degraded).toBeNull()
+    const docB = createTreeDocument({
+      backend: transientClient,
+      documentId: 'shared-b.ts',
+      languageId: 'typescript',
+      languageResolver,
+      syntaxMode: 'full',
+      text: 'const b = 2\n',
+    })
+    const [resA, resB] = await Promise.all([docA.run(), docB.run()])
+    expect(transientWorkers).toBe(2)
+    expect(resA.degraded).toBeNull()
+    expect(resB.degraded).toBeNull()
+    await transientClient.dispose()
 
-    // Case 2: Disposed owner stays generation === null after retry -> rethrows original error!
-    let disposedCalls = 0
-    const disposedBackend: TreeSitterBackend = {
-      generation: null,
-      sourceEndpoint: createGenerationSourceEndpoint(() => 1),
-      registerLanguages: async () => {
-        disposedCalls += 1
-        if (disposedCalls === 1) throw new Error('Tree-sitter worker disposed')
+    // Case 2: Double bootstrap crash — both concurrent sessions reject, lifecycle === 'crashed',
+    // and only 2 workers are spawned (bounded to 1 shared retry).
+    let doubleCrashWorkers = 0
+    const doubleCrashClient = new TreeSitterWorkerClient({
+      workerFactory: () => {
+        doubleCrashWorkers += 1
+        return createMockWorker('crash-init', new DocumentWorkerReader())
       },
-      parse: async (payload): Promise<TreeSitterParseResult> => makeParseResult(payload),
-      edit: async () => undefined,
-      select: async () => undefined,
-      disposeDocument: () => undefined,
-    }
+    })
+    const failA = createTreeDocument({
+      backend: doubleCrashClient,
+      documentId: 'double-a.ts',
+      languageId: 'typescript',
+      languageResolver,
+      syntaxMode: 'full',
+      text: 'const x = 1\n',
+    })
+    const failB = createTreeDocument({
+      backend: doubleCrashClient,
+      documentId: 'double-b.ts',
+      languageId: 'typescript',
+      languageResolver,
+      syntaxMode: 'full',
+      text: 'const y = 2\n',
+    })
+    const doubleSettled = await Promise.allSettled([failA.run(), failB.run()])
+    expect(doubleCrashWorkers).toBe(2)
+    expect(doubleSettled.map((entry) => entry.status)).toEqual(['rejected', 'rejected'])
+    expect(doubleCrashClient.inspect().lifecycle).toBe('crashed')
+    await doubleCrashClient.dispose()
+
+    // Case 3: Owner disposed while bootstrap init is in flight -> rejects with zero retries (1 worker).
+    let disposedWorkers = 0
+    const initStarted = createDeferred<void>()
+    const disposedClient = new TreeSitterWorkerClient({
+      workerFactory: () => {
+        disposedWorkers += 1
+        return createMockWorker('hold-init', new DocumentWorkerReader(), () =>
+          initStarted.resolve(),
+        )
+      },
+    })
     const disposedDoc = createTreeDocument({
-      backend: disposedBackend,
+      backend: disposedClient,
       documentId: 'disposed-reg.ts',
       languageId: 'typescript',
       languageResolver,
       syntaxMode: 'full',
       text: 'const disposed = 1\n',
     })
-    await expect(disposedDoc.run()).rejects.toThrow('Tree-sitter worker disposed')
+    const pendingDisposed = disposedDoc.run()
+    await initStarted.promise
+    await disposedClient.dispose()
+    await expect(pendingDisposed).rejects.toThrow('Tree-sitter worker disposed')
+    expect(disposedWorkers).toBe(1)
 
-    // Case 3: Live worker (non-null generation) rejection does NOT retry.
-    let liveCalls = 0
-    const liveBackend: TreeSitterBackend = {
-      generation: 1,
-      sourceEndpoint: createGenerationSourceEndpoint(() => 1),
-      registerLanguages: async () => {
-        liveCalls += 1
-        throw new Error('bad grammar')
+    // Case 4: Live worker registerLanguages rejection does NOT retry (1 worker).
+    let liveWorkers = 0
+    const liveClient = new TreeSitterWorkerClient({
+      workerFactory: () => {
+        liveWorkers += 1
+        return createMockWorker('fail-register', new DocumentWorkerReader())
       },
-      parse: async (payload): Promise<TreeSitterParseResult> => makeParseResult(payload),
-      edit: async () => undefined,
-      select: async () => undefined,
-      disposeDocument: () => undefined,
-    }
+    })
     const liveDoc = createTreeDocument({
-      backend: liveBackend,
+      backend: liveClient,
       documentId: 'live-err.ts',
       languageId: 'typescript',
       languageResolver,
@@ -644,7 +745,8 @@ describe('TreeSitterSyntaxSession unified theme, recovery, and PR #227 seam inva
       text: 'const bad = 1\n',
     })
     await expect(liveDoc.run()).rejects.toThrow('bad grammar')
-    expect(liveCalls).toBe(1)
+    expect(liveWorkers).toBe(1)
+    await liveClient.dispose()
   })
 
   it('deterministically frees prepared Markdown fence trees, injected MDX handles, and sources on commit-boundary cancellation', async () => {

@@ -393,60 +393,65 @@ type LayerFlattenContext = {
   readonly assertSnapshotLive: () => void
 }
 
-const collectBoundedLayerCaptures = (
+const collectOptionalLayerCaptures = (
   layer: ParsedLayer,
   runtime: Runtime,
   context: CancellationContext,
   degraded: TreeSitterDegradedState[],
-  theme: ThemeFlattenContext | undefined,
   range?: TreeSitterSyntaxRange,
 ): readonly TreeSitterCapture[] => {
   const phase = range ? 'collect range highlights' : 'collect highlights'
-  return runOptionalWorkerPhase(phase, [] as readonly TreeSitterCapture[], degraded, () => {
-    const run = () =>
-      withInjectionDepth(collectCaptures(layer.tree, runtime, context, range), layer.depth)
-    return theme ? theme.support.withBoundedPredicateReads(layer.tree, run) : run()
-  })
+  return runOptionalWorkerPhase(phase, [] as readonly TreeSitterCapture[], degraded, () =>
+    withInjectionDepth(collectCaptures(layer.tree, runtime, context, range), layer.depth),
+  )
 }
 
 const appendGapSubRangeCaptures = async (input: {
   readonly layer: ParsedLayer
   readonly runtime: Runtime
   readonly query: ReturnType<typeof ensureHighlightQuery>
+  readonly capturePhase: string
   readonly rangeStart: number
   readonly rangeEnd: number
-  readonly targetStart: number
+  readonly chunkOwnership: { claimedStart: boolean }
   readonly result: Writable<FlattenedDocument>
   readonly context: CancellationContext
   readonly theme: ThemeFlattenContext | undefined
   readonly pacing?: RangePacing
   readonly assertSnapshotLive?: () => void
 }): Promise<void> => {
-  const { layer, runtime, query, rangeStart, rangeEnd, targetStart, result, context, theme } = input
+  const {
+    layer,
+    runtime,
+    query,
+    capturePhase,
+    rangeStart,
+    rangeEnd,
+    chunkOwnership,
+    result,
+    context,
+    theme,
+  } = input
   for (let start = rangeStart; start < rangeEnd; start += RANGE_SLICE_UNITS) {
     if (input.pacing) await pauseRangeQuery(context, input.pacing, input.assertSnapshotLive)
     const chunk = { startIndex: start, endIndex: Math.min(rangeEnd, start + RANGE_SLICE_UNITS) }
-    const sliceIndex = start === targetStart ? 0 : 1
+    const sliceIndex = chunkOwnership.claimedStart ? 1 : 0
+    chunkOwnership.claimedStart = true
     if (theme && query) {
-      const raw = theme.support.collectBoundedFallbackSliceCaptures(
-        layer,
-        query,
-        chunk,
-        context,
-        result.degraded,
+      const raw = runOptionalWorkerPhase(capturePhase, null, result.degraded, () =>
+        theme.support.collectBoundedFallbackSliceCaptures(
+          layer,
+          query,
+          chunk,
+          context,
+          result.degraded,
+        ),
       )
       if (!raw) continue
       appendOwnedRawCaptures(result.captures, layer, raw, chunk, sliceIndex)
       continue
     }
-    const captures = collectBoundedLayerCaptures(
-      layer,
-      runtime,
-      context,
-      result.degraded,
-      theme,
-      chunk,
-    )
+    const captures = collectOptionalLayerCaptures(layer, runtime, context, result.degraded, chunk)
     for (const capture of captures) {
       if (belongsToSlice(capture, chunk, sliceIndex)) result.captures.push(capture)
     }
@@ -480,8 +485,10 @@ const appendOwnedRawCaptures = (
 const appendGapCaptures = async (input: {
   readonly layer: ParsedLayer
   readonly runtime: Runtime
+  readonly query: ReturnType<typeof ensureHighlightQuery>
+  readonly capturePhase: string
   readonly gap: TreeSitterSyntaxRange
-  readonly targetStart: number
+  readonly chunkOwnership: { claimedStart: boolean }
   readonly activeRanges: readonly TreeSitterSyntaxRange[]
   readonly rangeCursor: { index: number }
   readonly result: Writable<FlattenedDocument>
@@ -490,9 +497,19 @@ const appendGapCaptures = async (input: {
   readonly pacing?: RangePacing
   readonly assertSnapshotLive?: () => void
 }): Promise<void> => {
-  const { layer, runtime, gap, targetStart, activeRanges, rangeCursor, result, context, theme } =
-    input
-  const query = theme ? ensureHighlightQuery(runtime) : null
+  const {
+    layer,
+    runtime,
+    query,
+    capturePhase,
+    gap,
+    chunkOwnership,
+    activeRanges,
+    rangeCursor,
+    result,
+    context,
+    theme,
+  } = input
   while (rangeCursor.index < activeRanges.length) {
     const candidate = activeRanges[rangeCursor.index]!
     if (candidate.endIndex > gap.startIndex) break
@@ -508,9 +525,10 @@ const appendGapCaptures = async (input: {
         layer,
         runtime,
         query,
+        capturePhase,
         rangeStart,
         rangeEnd,
-        targetStart,
+        chunkOwnership,
         result,
         context,
         theme,
@@ -540,29 +558,39 @@ export const appendLayerCapturesWithReuse = async (input: {
   if (!theme && reusedSlices.length === 0) {
     appendItems(
       result.captures,
-      collectBoundedLayerCaptures(
+      collectOptionalLayerCaptures(
         layer,
         runtime,
         context,
         result.degraded,
-        theme,
         input.unfilteredFallbackRange,
       ),
     )
     return
   }
+  const capturePhase = input.unfilteredFallbackRange
+    ? 'collect range highlights'
+    : 'collect highlights'
+  const query = theme
+    ? runOptionalWorkerPhase(capturePhase, null, result.degraded, () =>
+        ensureHighlightQuery(runtime),
+      )
+    : null
   const rangeCursor = { index: 0 }
+  const chunkOwnership = { claimedStart: false }
   let cursor = targetRange.startIndex
   for (const entry of reusedSlices) {
     const sliceStart = Math.max(cursor, entry.slice.startIndex)
     const sliceEnd = Math.min(targetRange.endIndex, entry.slice.endIndex)
-    if (sliceStart > cursor) {
+    if (sliceStart > cursor && (!theme || query !== null)) {
       const gap = { startIndex: cursor, endIndex: Math.min(sliceStart, targetRange.endIndex) }
       await appendGapCaptures({
         layer,
         runtime,
+        query,
+        capturePhase,
         gap,
-        targetStart: targetRange.startIndex,
+        chunkOwnership,
         activeRanges,
         rangeCursor,
         result,
@@ -574,16 +602,19 @@ export const appendLayerCapturesWithReuse = async (input: {
     }
     if (sliceEnd > sliceStart) {
       appendItems(result.captures, entry.captures)
+      chunkOwnership.claimedStart = true
       cursor = sliceEnd
     }
   }
-  if (cursor < targetRange.endIndex) {
+  if (cursor < targetRange.endIndex && (!theme || query !== null)) {
     const tail = { startIndex: cursor, endIndex: targetRange.endIndex }
     await appendGapCaptures({
       layer,
       runtime,
+      query,
+      capturePhase,
       gap: tail,
-      targetStart: targetRange.startIndex,
+      chunkOwnership,
       activeRanges,
       rangeCursor,
       result,
@@ -870,11 +901,7 @@ export const flattenLayerSlices = async (
   for (const [sliceIndex, slice] of slices.entries()) {
     await pauseRangeQuery(context, pacing, options.assertSnapshotLive)
     if (needsSliceCaptures) {
-      appendSliceCaptures(layer, runtime, result, context, {
-        slice,
-        sliceIndex,
-        theme: options.theme,
-      })
+      appendSliceCaptures(layer, runtime, result, context, { slice, sliceIndex })
     }
     const folds = runOptionalWorkerPhase(
       'collect range folds',
@@ -900,21 +927,16 @@ const appendSliceCaptures = (
   {
     slice,
     sliceIndex,
-    theme,
   }: {
     readonly slice: TreeSitterSyntaxRange
     readonly sliceIndex: number
-    readonly theme?: ThemeFlattenContext
   },
 ): void => {
   const captures = runOptionalWorkerPhase(
     'collect range highlights',
     [] as readonly TreeSitterCapture[],
     result.degraded,
-    () => {
-      const run = () => collectCaptures(layer.tree, runtime, context, slice)
-      return theme ? theme.support.withBoundedPredicateReads(layer.tree, run) : run()
-    },
+    () => collectCaptures(layer.tree, runtime, context, slice),
   )
   appendItems(
     result.captures,

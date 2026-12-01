@@ -171,7 +171,10 @@ export type TreeSitterBackend = {
   canUseWorker?(): boolean
   maxTokenizationLineLength?(): number
   setHighlightUntokenizedLines?(runtimeSessionId: string, count: number | null): void
-  registerLanguages(languages: readonly TreeSitterLanguageDescriptor[]): Promise<void>
+  registerLanguages(
+    languages: readonly TreeSitterLanguageDescriptor[],
+    options?: { readonly retryBootstrap?: boolean },
+  ): Promise<void>
   /** Starts the worker, then registers and compiles `languages` ahead of their first document. */
   warmLanguages?(languages: readonly TreeSitterLanguageDescriptor[]): Promise<void>
   parse(
@@ -217,6 +220,10 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   private lifecycle: TreeSitterWorkerLifecycleState = 'idle'
   private lastError: Error | null = null
   private initPromise: Promise<void> | null = null
+  private bootstrapRetry: {
+    readonly failedGeneration: number
+    readonly promise: Promise<Worker | null>
+  } | null = null
   private readonly pendingRequests = new Map<number, PendingRequest>()
   private readonly abortedWorkerAcks = new Map<
     number,
@@ -308,8 +315,13 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     this.registeredThemes.add(theme.themeRevision)
   }
 
-  public registerLanguages(languages: readonly TreeSitterLanguageDescriptor[]): Promise<void> {
-    return this.trackClientTask(this.finishRegisterLanguages(languages))
+  public registerLanguages(
+    languages: readonly TreeSitterLanguageDescriptor[],
+    options?: { readonly retryBootstrap?: boolean },
+  ): Promise<void> {
+    return this.trackClientTask(
+      this.finishRegisterLanguages(languages, options?.retryBootstrap === true),
+    )
   }
 
   public resolveRegisteredLanguage(languageId: TreeSitterLanguageId): TreeSitterLanguageId | null {
@@ -328,11 +340,12 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   private async finishRegisterLanguages(
     languages: readonly TreeSitterLanguageDescriptor[],
+    retryBootstrap = false,
   ): Promise<void> {
     const nextLanguages = this.unregisteredLanguages(languages)
     if (nextLanguages.length === 0) return
 
-    const handle = await this.ensureWorkerReady()
+    const handle = await this.ensureWorkerReady(retryBootstrap)
     if (!handle) return
 
     await this.postRequest({ type: 'registerLanguages', languages: nextLanguages })
@@ -841,20 +854,43 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     return handle
   }
 
-  private async ensureWorkerReady(): Promise<Worker | null> {
+  private async ensureWorkerReady(retryBootstrap = false): Promise<Worker | null> {
     const handle = this.getWorker()
     if (!handle) return null
 
+    const attemptGeneration = this.workerGeneration
     if (!this.initPromise) {
       this.initPromise = this.postRequest({ type: 'init' }).then(() => {
         if (this.worker === handle) this.lifecycle = 'ready'
       })
     }
 
-    await this.initPromise
+    try {
+      await this.initPromise
+    } catch (error) {
+      if (!retryBootstrap || this.lifecycle === 'disposing' || this.lifecycle === 'disposed') {
+        throw error
+      }
+      return await this.retryFailedBootstrap(attemptGeneration, error)
+    }
     if (this.lifecycle === 'disposing' || this.lifecycle === 'disposed') return null
     if (this.worker !== handle) return null
     return handle
+  }
+
+  private async retryFailedBootstrap(
+    failedGeneration: number,
+    originalError: unknown,
+  ): Promise<Worker | null> {
+    if (this.bootstrapRetry?.failedGeneration === failedGeneration) {
+      const retried = await this.bootstrapRetry.promise
+      return this.worker === retried ? retried : null
+    }
+    if (this.worker !== null || this.lifecycle !== 'crashed') throw originalError
+    const promise = this.ensureWorkerReady(false)
+    this.bootstrapRetry = { failedGeneration, promise }
+    const retried = await promise
+    return this.worker === retried ? retried : null
   }
 
   private postRequest(
@@ -1204,6 +1240,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     this.registeredThemes.clear()
     this.warmedLanguages.clear()
     if (lifecycle === 'disposed') {
+      this.bootstrapRetry = null
       this.sliceLanguages.clear()
       this.highlightUntokenizedLines.clear()
     }
