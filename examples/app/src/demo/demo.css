@@ -385,6 +385,16 @@
     white-space: pre-wrap;
   }
 
+  .demo-composer-stream-host {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .demo-composer-stream-host > .editor-virtualized {
+    width: 100%;
+    background: transparent;
+  }
+
   .demo-composer-msg-chips {
     display: flex;
     flex-wrap: wrap;

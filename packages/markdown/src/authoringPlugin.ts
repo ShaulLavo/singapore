@@ -7,10 +7,6 @@ import {
 } from './authoring'
 import { Kind } from 'tree-sitter-md'
 
-export function createMarkdownAuthoringPlugin(): EditorPlugin {
-  return markdownAuthoringPlugin(() => undefined)
-}
-
 export function markdownAuthoringPlugin(requestRecords: () => void): EditorPlugin {
   return createPlugin({
     name: 'markdown.authoring',

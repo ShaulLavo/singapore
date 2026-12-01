@@ -1,12 +1,26 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useSubscribable } from '@shaulavo/workbench'
 import {
+  findMentionRanges,
   MarkdownComposer,
   type ComposerMentionItem,
   type ComposerPresentationMode,
   type ComposerSlashCommand,
   type MarkdownComposerHandle,
 } from '@shaulavo/workbench/editor/composer'
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  EditorWorkScheduler,
+  type EditorTheme,
+} from '@singapore-editor/core'
+import { Editor } from '@singapore-editor/dom'
+import {
+  createHighlightingPlugin,
+  type HighlightingService,
+  type HighlightingThemeSource,
+} from '@singapore-editor/highlighting'
+import { createMarkdownPlugin } from '@singapore-editor/markdown'
 import { fileLabel, type DemoWorkspaceStore } from './workspace.ts'
 
 type ComposerEntry = {
@@ -19,8 +33,24 @@ type ComposerEntry = {
 export type ComposerShowcasePaneProps = {
   readonly path: string
   readonly workspace: DemoWorkspaceStore
+  readonly editorTheme: EditorTheme
+  readonly highlightingService: HighlightingService
+  readonly highlightingTheme: HighlightingThemeSource
   readonly onOpenFilePath: (path: string) => void
 }
+
+const PROSE_FONT = '"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+const STREAM_CHUNK_CHARS = 24
+const STREAM_INTERVAL_MS = 24
+
+const PRESENTATION_MODES: readonly {
+  readonly id: ComposerPresentationMode
+  readonly label: string
+}[] = [
+  { id: 'reveal', label: 'Reveal' },
+  { id: 'visual', label: 'Visual' },
+  { id: 'source', label: 'Source' },
+]
 
 const SLASH_COMMANDS: readonly ComposerSlashCommand[] = [
   {
@@ -66,23 +96,198 @@ const INITIAL_ENTRIES: readonly ComposerEntry[] = [
 ]
 
 function buildAssistantReply(text: string, mentions: readonly string[]): string {
-  if (mentions.length > 0) {
-    return `Linked ${mentions.length} workspace file${mentions.length === 1 ? '' : 's'} (${mentions.join(', ')}). Click any chip below to jump straight to that tab.`
+  const uniqueMentions = Array.from(new Set(mentions))
+  if (uniqueMentions.length > 0) {
+    const noun = uniqueMentions.length === 1 ? 'file' : 'files'
+    const fileList = uniqueMentions.map((item) => `\`${item}\``).join(', ')
+    return [
+      `### Linked ${uniqueMentions.length} workspace ${noun}`,
+      '',
+      `Streaming live **inline Markdown** for ${fileList} with *shared* Tree-sitter syntax, ~~static HTML~~ replaced by live \`EditorBufferSession.applyEdits\`, and [architecture notes](https://singapore.shaulavo.dev/docs/concepts/architecture/).`,
+      '',
+      '```ts',
+      `const targets = ${JSON.stringify(uniqueMentions)}`,
+      'bufferSession.applyEdits([{ from: end, to: end, text: chunk }])',
+      '```',
+    ].join('\n')
   }
-  return `Captured prompt (${text.length} chars). Try inserting an @file mention or typing / to trigger slash commands.`
+
+  return [
+    '### Prompt captured',
+    '',
+    `Received **${text.length} chars** with *live* \`visual\`-mode Markdown streaming (~~raw plain text~~ replaced by [Singapore docs](https://singapore.shaulavo.dev/)).`,
+    '',
+    '```ts',
+    'const markdown = createMarkdownPlugin({ mode: "visual" })',
+    '```',
+  ].join('\n')
+}
+
+function nextStreamChunk(text: string, offset: number): string {
+  const rawEnd = Math.min(text.length, offset + STREAM_CHUNK_CHARS)
+  if (rawEnd >= text.length) return text.slice(offset)
+  let end = rawEnd
+  const lastCode = text.charCodeAt(end - 1)
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff && end < text.length) {
+    end += 1
+  }
+  return text.slice(offset, end)
+}
+
+function buildStreamTheme(editorTheme: EditorTheme): EditorTheme {
+  return {
+    ...editorTheme,
+    backgroundColor: 'transparent',
+    gutterBackgroundColor: 'transparent',
+  }
+}
+
+type StreamingMarkdownReplyProps = {
+  readonly replyId: string
+  readonly fullText: string
+  readonly editorTheme: EditorTheme
+  readonly highlightingService: HighlightingService
+  readonly highlightingTheme: HighlightingThemeSource
+  readonly onStreamChunk?: () => void
+}
+
+function StreamingMarkdownReply({
+  replyId,
+  fullText,
+  editorTheme,
+  highlightingService,
+  highlightingTheme,
+  onStreamChunk,
+}: StreamingMarkdownReplyProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null)
+  const editorRef = useRef<Editor | null>(null)
+  const readInitialTheme = useEffectEvent(() => buildStreamTheme(editorTheme))
+  const notifyChunk = useEffectEvent(() => {
+    onStreamChunk?.()
+  })
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+
+    const buffer = createEditorTextBuffer('')
+    const bufferSession = createEditorBufferSession(buffer)
+    const editor = new Editor(host, {
+      editability: 'readonly',
+      height: 'content',
+      theme: readInitialTheme(),
+      plugins: [
+        createHighlightingPlugin({
+          name: 'demo.composer.stream.highlighting',
+          service: highlightingService,
+          theme: highlightingTheme,
+        }),
+        createMarkdownPlugin({
+          mode: 'visual',
+          openLink: (href) => {
+            window.open(href, '_blank', 'noopener,noreferrer')
+          },
+        }),
+      ],
+      fontFamily: PROSE_FONT,
+      fontSize: 14,
+      lineHeight: 22,
+      wordWrap: true,
+      wordWrapBreak: 'word',
+      scrollPastEnd: false,
+      cursorLineHighlight: {
+        rowBackground: false,
+        gutterBackground: false,
+        gutterNumber: false,
+      },
+      inputLabel: 'Streaming Markdown reply',
+    })
+    editor.attachSession(bufferSession, {
+      documentId: `composer-stream:${replyId}`,
+      languageId: 'markdown',
+    })
+    editorRef.current = editor
+
+    const scheduler = new EditorWorkScheduler()
+    let disposed = false
+    let cursor = 0
+    const scheduleNext = (): void => {
+      if (disposed || cursor >= fullText.length) return
+      scheduler.schedule({
+        key: 'composer.stream.chunk',
+        taskClass: 'visible-render',
+        delayMs: STREAM_INTERVAL_MS,
+        run: () => {
+          if (disposed || cursor >= fullText.length) return
+          const chunk = nextStreamChunk(fullText, cursor)
+          cursor += chunk.length
+          const end = buffer.getSnapshot().length
+          bufferSession.applyEdits([{ from: end, to: end, text: chunk }])
+          notifyChunk()
+          scheduleNext()
+        },
+      })
+    }
+
+    const firstChunk = nextStreamChunk(fullText, 0)
+    cursor += firstChunk.length
+    bufferSession.applyEdits([{ from: 0, to: 0, text: firstChunk }])
+    notifyChunk()
+    scheduleNext()
+
+    return () => {
+      disposed = true
+      scheduler.dispose()
+      editorRef.current = null
+      editor.dispose()
+    }
+  }, [replyId, fullText, highlightingService, highlightingTheme])
+
+  useEffect(() => {
+    editorRef.current?.setTheme(buildStreamTheme(editorTheme))
+  }, [editorTheme])
+
+  return (
+    <div
+      ref={hostRef}
+      className='demo-composer-stream-host'
+      data-testid='demo-composer-stream-editor'
+    />
+  )
 }
 
 export function ComposerShowcasePane({
   path,
   workspace,
+  editorTheme,
+  highlightingService,
+  highlightingTheme,
   onOpenFilePath,
 }: ComposerShowcasePaneProps) {
   const composerRef = useRef<MarkdownComposerHandle | null>(null)
+  const timelineRef = useRef<HTMLDivElement | null>(null)
   const files = useSubscribable(workspace.fileList)
   const [presentation, setPresentation] = useState<ComposerPresentationMode>('reveal')
   const [entries, setEntries] = useState<readonly ComposerEntry[]>(INITIAL_ENTRIES)
+  const [activeStreamId, setActiveStreamId] = useState<string | null>(null)
   const [history, setHistory] = useState<readonly string[]>([])
 
+  useEffect(() => {
+    const timeline = timelineRef.current
+    if (!timeline) return
+    timeline.scrollTop = timeline.scrollHeight
+  }, [entries.length])
+
+  function handleStreamChunk(): void {
+    const timeline = timelineRef.current
+    if (!timeline) return
+    const distanceFromBottom = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight
+    if (distanceFromBottom <= 160) {
+      timeline.scrollTop = timeline.scrollHeight
+    }
+  }
+
+  const knownPaths = useMemo(() => new Set(files), [files])
   const mentionItems = useMemo<readonly ComposerMentionItem[]>(
     () =>
       files.map((filePath) => ({
@@ -105,13 +310,15 @@ export function ComposerShowcasePane({
       text: payload.text,
       mentions: payload.mentions,
     }
+    const assistantId = `assistant-${seq}`
     const assistantEntry: ComposerEntry = {
-      id: `assistant-${seq}`,
+      id: assistantId,
       role: 'assistant',
       text: buildAssistantReply(payload.text, payload.mentions),
       mentions: payload.mentions,
     }
     setEntries((prev) => prev.concat([userEntry, assistantEntry]))
+    setActiveStreamId(assistantId)
     setHistory((prev) => prev.concat([payload.text]))
   }
 
@@ -120,59 +327,79 @@ export function ComposerShowcasePane({
     if (!handle) return
     const text = handle.getText().trim()
     if (!text) return
-    const mentions = files.filter((filePath) => text.includes(`@${filePath}`))
+    const mentions = findMentionRanges(text, knownPaths).map((range) => range.path)
     handleSubmit({ text, mentions })
     handle.clear()
     handle.focus()
   }
 
   return (
-    <div className='demo-composer-pane' data-demo-pane='composer' data-demo-path={path}>
+    <div
+      className='demo-composer-pane'
+      data-demo-pane='composer'
+      data-demo-path={path}
+      data-composer-mode={presentation}
+    >
       <div className='demo-subbanner demo-composer-bar'>
         <span>Rich composer · atomic @file chips · / slash commands · ArrowUp history</span>
         <div className='demo-segmented' role='group' aria-label='Composer markdown presentation'>
-          <button
-            type='button'
-            className='demo-seg-btn'
-            aria-pressed={presentation === 'reveal'}
-            onClick={() => setPresentation('reveal')}
-          >
-            Reveal
-          </button>
-          <button
-            type='button'
-            className='demo-seg-btn'
-            aria-pressed={presentation === 'source'}
-            onClick={() => setPresentation('source')}
-          >
-            Source
-          </button>
+          {PRESENTATION_MODES.map((item) => (
+            <button
+              key={item.id}
+              type='button'
+              className='demo-seg-btn'
+              data-testid={`demo-composer-${item.id}`}
+              aria-pressed={presentation === item.id}
+              onClick={() => setPresentation(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className='demo-composer-timeline' data-testid='demo-composer-timeline'>
-        {entries.map((entry) => (
-          <article key={entry.id} className='demo-composer-msg' data-role={entry.role}>
-            <header className='demo-composer-msg-head'>
-              <strong>{entry.role === 'user' ? 'You' : 'Singapore'}</strong>
-            </header>
-            <p className='demo-composer-msg-body'>{entry.text}</p>
-            {entry.mentions.length > 0 ? (
-              <div className='demo-composer-msg-chips'>
-                {entry.mentions.map((mentionPath) => (
-                  <button
-                    key={`${entry.id}-${mentionPath}`}
-                    type='button'
-                    className='demo-chip-link'
-                    onClick={() => onOpenFilePath(mentionPath)}
-                  >
-                    @{mentionPath}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </article>
-        ))}
+      <div
+        ref={timelineRef}
+        className='demo-composer-timeline'
+        data-testid='demo-composer-timeline'
+      >
+        {entries.map((entry) => {
+          const uniqueMentions = Array.from(new Set(entry.mentions))
+          const isStreaming = entry.role === 'assistant' && entry.id === activeStreamId
+          return (
+            <article key={entry.id} className='demo-composer-msg' data-role={entry.role}>
+              <header className='demo-composer-msg-head'>
+                <strong>{entry.role === 'user' ? 'You' : 'Singapore'}</strong>
+              </header>
+              {isStreaming ? (
+                <StreamingMarkdownReply
+                  replyId={entry.id}
+                  fullText={entry.text}
+                  editorTheme={editorTheme}
+                  highlightingService={highlightingService}
+                  highlightingTheme={highlightingTheme}
+                  onStreamChunk={handleStreamChunk}
+                />
+              ) : (
+                <p className='demo-composer-msg-body'>{entry.text}</p>
+              )}
+              {uniqueMentions.length > 0 ? (
+                <div className='demo-composer-msg-chips'>
+                  {uniqueMentions.map((mentionPath) => (
+                    <button
+                      key={`${entry.id}-${mentionPath}`}
+                      type='button'
+                      className='demo-chip-link'
+                      onClick={() => onOpenFilePath(mentionPath)}
+                    >
+                      @{mentionPath}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </article>
+          )
+        })}
       </div>
 
       <div className='demo-composer-dock'>
@@ -198,6 +425,8 @@ export function ComposerShowcasePane({
             defaultValue={workspace.getText(path)}
             placeholder='Write a prompt… Type @ for files or / for commands'
             presentation={presentation}
+            highlightingService={highlightingService}
+            highlightingTheme={highlightingTheme}
             mentionItems={mentionItems}
             slashCommands={SLASH_COMMANDS}
             promptHistory={history}

@@ -91,7 +91,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await expect(page.getByTestId('demo-status-theme')).toHaveText('Gruvbox Dark')
     await page.getByTestId('demo-toggle-scheme').click()
     await expect(page.getByTestId('singapore-workbench-demo')).toHaveAttribute(
-      'data-theme',
+      'data-wb-color-scheme',
       'light',
     )
     await page.getByTestId('demo-theme-select').selectOption('github-dark')
@@ -299,6 +299,125 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     expect(errors).toEqual([])
     expect(externalGitHubCalls).toEqual([])
   })
+
+  test('renders rich inline Markdown and streams Composer replies via live visual-mode Singapore editor', async ({
+    page,
+  }) => {
+    const { errors, externalGitHubCalls } = collectRuntimeErrors(page)
+
+    await page.goto('/')
+    await expect(page.getByTestId('singapore-workbench-demo')).toBeVisible()
+
+    // 1. Markdown showcase renders strikethrough, bold+italic, formatted links, and GFM table cells.
+    await page.getByTestId('demo-tab-docs/release-notes.md').click()
+    const mdEditor = page.getByTestId('demo-markdown-editor').locator('.editor-virtualized-content')
+    await expect(
+      mdEditor.locator('[data-editor-inline-run].editor-markdown-strikethrough'),
+    ).toContainText('mutable line arrays')
+    await expect(
+      mdEditor.locator('[data-editor-inline-run].editor-markdown-strong.editor-markdown-emphasis'),
+    ).toContainText('zero-copy structural sharing')
+    await expect(mdEditor.locator('a.editor-markdown-link .editor-markdown-strong')).toContainText(
+      'architecture notes',
+    )
+    await expect(mdEditor.locator('a.editor-markdown-link .editor-markdown-code')).toContainText(
+      'inlineMap.ts',
+    )
+    await expect(
+      mdEditor.locator('[data-editor-inline-run].editor-markdown-code-table').first(),
+    ).toContainText('@singapore-editor/core')
+
+    // 2. Composer renders starter Markdown + @file chips and switches Reveal | Visual | Source cleanly.
+    await page.getByTestId('demo-tab-composer/prompt.md').click()
+    const composer = page.getByTestId('wb-markdown-composer')
+    const composerContent = composer.locator('.editor-virtualized-content')
+    await expect(composer).toBeVisible()
+    await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(2)
+    await expect(
+      composerContent.locator('[data-editor-inline-run].editor-markdown-strikethrough'),
+    ).toContainText('draft')
+    await expect(
+      composerContent.locator('[data-editor-inline-run].editor-markdown-code'),
+    ).toContainText('inlineMap.ts')
+
+    await page.getByTestId('demo-composer-visual').click()
+    await expect(page.locator('[data-demo-pane="composer"]')).toHaveAttribute(
+      'data-composer-mode',
+      'visual',
+    )
+    await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(2)
+
+    await page.getByTestId('demo-composer-source').click()
+    await expect(page.locator('[data-demo-pane="composer"]')).toHaveAttribute(
+      'data-composer-mode',
+      'source',
+    )
+    await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(0)
+
+    await page.getByTestId('demo-composer-reveal').click()
+    await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(2)
+
+    // 3. Send button extracts mentions via findMentionRanges and streams a visual-mode Markdown reply.
+    await page.getByTestId('demo-composer-send').click()
+    const streamEditor = page.getByTestId('demo-composer-stream-editor')
+    await expect(streamEditor).toHaveCount(1)
+    await expect(streamEditor).toContainText('Linked 2 workspace files', { timeout: 15_000 })
+    await expect(
+      streamEditor.locator('.editor-markdown-heading:not([aria-hidden="true"])'),
+    ).toContainText('Linked 2 workspace files', { timeout: 15_000 })
+    await expect(
+      streamEditor.locator('[data-editor-inline-run].editor-markdown-strong'),
+    ).toContainText('inline Markdown')
+    await expect(
+      streamEditor.locator('[data-editor-inline-run].editor-markdown-emphasis'),
+    ).toContainText('shared')
+    await expect(
+      streamEditor.locator('[data-editor-inline-run].editor-markdown-strikethrough'),
+    ).toContainText('static HTML')
+    await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
+    await expect(streamEditor).toContainText('bufferSession.applyEdits')
+    const firstReplyChips = page
+      .getByTestId('demo-composer-timeline')
+      .locator('.demo-composer-msg[data-role="assistant"]')
+      .last()
+      .locator('.demo-chip-link')
+    await expect(firstReplyChips).toHaveText(['@src/App.tsx', '@diff/avl-refactor.diff.ts'])
+
+    // 4. Enter submit matches Send button mention extraction (ignores mentions inside inline code)
+    // and keeps at most one live streaming Singapore editor mounted in the timeline.
+    await composer.locator('.editor-virtualized').click()
+    await page.keyboard.type('Check **@src/App.tsx** and ignore `@bench/100k-lines.ts`')
+    await page.keyboard.press('Enter')
+
+    await expect(streamEditor).toHaveCount(1)
+    await expect(streamEditor).toContainText('Linked 1 workspace file', { timeout: 15_000 })
+    const secondReplyChips = page
+      .getByTestId('demo-composer-timeline')
+      .locator('.demo-composer-msg[data-role="assistant"]')
+      .last()
+      .locator('.demo-chip-link')
+    await expect(secondReplyChips).toHaveText(['@src/App.tsx'])
+
+    // Verify Send button extracts the exact same mentions on the same code-wrapped input.
+    await composer.locator('.editor-virtualized').click()
+    await page.keyboard.type('Check **@src/App.tsx** and ignore `@bench/100k-lines.ts`')
+    await page.getByTestId('demo-composer-send').click()
+    await expect(streamEditor).toHaveCount(1)
+    await expect(streamEditor).toContainText('Linked 1 workspace file', { timeout: 15_000 })
+    const thirdReplyChips = page
+      .getByTestId('demo-composer-timeline')
+      .locator('.demo-composer-msg[data-role="assistant"]')
+      .last()
+      .locator('.demo-chip-link')
+    await expect(thirdReplyChips).toHaveText(['@src/App.tsx'])
+
+    // 5. Switching tabs disposes the streaming editor cleanly with zero runtime errors.
+    await page.getByTestId('demo-tab-src/App.tsx').click()
+    await expect(page.getByTestId('demo-composer-stream-editor')).toHaveCount(0)
+
+    expect(errors).toEqual([])
+    expect(externalGitHubCalls).toEqual([])
+  })
 })
 
 test.describe('Singapore Workbench live showcase (390px mobile)', () => {
@@ -330,7 +449,7 @@ test.describe('Singapore Workbench live showcase (390px mobile)', () => {
     // Switch theme on mobile.
     await page.getByTestId('demo-toggle-scheme').click()
     await expect(page.getByTestId('singapore-workbench-demo')).toHaveAttribute(
-      'data-theme',
+      'data-wb-color-scheme',
       'light',
     )
 

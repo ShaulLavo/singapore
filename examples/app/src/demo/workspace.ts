@@ -1,4 +1,9 @@
-import type { FileSystemAdapter, IndexedTreeSnapshot, Subscribable } from '@shaulavo/workbench/core'
+import type {
+  FileSystemAdapter,
+  IndexedTreeSnapshot,
+  Subscribable,
+  TreeEditResult,
+} from '@shaulavo/workbench/core'
 import { createEditorTextBuffer, type EditorTextBuffer } from '@singapore-editor/core'
 
 export type DemoFileKind = 'code' | 'markdown' | 'diff' | 'composer' | 'large' | 'collab'
@@ -226,11 +231,16 @@ Click any formatted line to reveal its raw Markdown syntax, or toggle **Reveal**
 
 ## Why one engine matters
 
-- **Persistent AVL piece table** keeps every snapshot immutable and resolves anchors across edits.
+- **Persistent AVL piece table** keeps every snapshot immutable and resolves anchors across edits, replacing ~~mutable line arrays~~ with ***zero-copy structural sharing***.
 - *CSS Custom Highlights* paint syntax tokens without wrapping every word in DOM spans.
 - Inline rendering runs directly over \`tree-sitter-md\` with zero separate WYSIWYG state tree.
 
-> Read the [architecture notes](https://singapore.shaulavo.dev/docs/concepts/architecture/) for piece-table invariants, virtualization geometry, and worker ownership.
+> Read the [**architecture notes**](https://singapore.shaulavo.dev/docs/concepts/architecture/) and [\`inlineMap.ts\`](https://singapore.shaulavo.dev/docs/display/browser-virtualization/) or visit <https://singapore.shaulavo.dev/> for piece-table invariants, virtualization geometry, and worker ownership.
+
+| Layer | Role | Highlight |
+| --- | --- | --- |
+| **Core** | Piece table & anchors | \`@singapore-editor/core\` |
+| **Markdown** | Live inline projection | \`@singapore-editor/markdown\` |
 
 ## Capability checklist
 
@@ -366,7 +376,8 @@ export const CURATED_FILES: readonly DemoFileMeta[] = [
     badge: 'CHAT',
     languageId: 'markdown',
     description: 'Rich chat/prompt composer with atomic @file chips and / slash commands',
-    initialText: 'Review @src/App.tsx and @diff/avl-refactor.diff.ts before shipping the release.',
+    initialText:
+      'Review **@src/App.tsx** and *check* `inlineMap.ts` in @diff/avl-refactor.diff.ts before shipping ~~draft~~ **v0.3**.',
   },
   {
     path: LARGE_FILE_PATH,
@@ -586,6 +597,7 @@ export function createDemoWorkspace(): DemoWorkspaceStore {
   }
 
   const rejectReadOnlyMutation = async (): Promise<void> => undefined
+  const rejectReadOnlyMove = async (): Promise<TreeEditResult> => ({ status: 'stopped', count: 0 })
 
   const fs: FileSystemAdapter = {
     workspaceId: 'singapore-demo',
@@ -594,7 +606,7 @@ export function createDemoWorkspace(): DemoWorkspaceStore {
     readText: async (path) => getText(path),
     createFile: rejectReadOnlyMutation,
     createDirectory: rejectReadOnlyMutation,
-    move: rejectReadOnlyMutation,
+    move: rejectReadOnlyMove,
     remove: rejectReadOnlyMutation,
     indexed: {
       snapshot: treeSnapshot,

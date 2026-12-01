@@ -4,8 +4,9 @@ Markdown display and editing commands for the [Singapore editor](https://singapo
 
 ## Install
 
-This version uses the new browser package, `@singapore-editor/dom`. Build both from a Singapore
-checkout. [Development setup](../../docs/development.md)
+```sh
+bun add @singapore-editor/dom @singapore-editor/markdown
+```
 
 ## Use
 

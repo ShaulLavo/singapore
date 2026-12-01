@@ -251,6 +251,9 @@ function renderActivePane(props: EditorGroupPaneProps): ReactNode {
         key={path}
         path={path}
         workspace={props.workspace}
+        editorTheme={props.editorTheme}
+        highlightingService={props.highlightingService}
+        highlightingTheme={props.highlightingTheme}
         onOpenFilePath={(target) => props.onOpenFilePath(target)}
       />
     )
