@@ -136,13 +136,30 @@ export const queryLayerRangeIndex = (
   return groupLayerMatches(index.root, matches, slice)
 }
 
+export const layerFullBounds = (layer: ParsedLayer): TreeSitterSyntaxRange => {
+  if (layer.bounds) return layer.bounds
+  let startIndex = Infinity
+  let endIndex = -Infinity
+  for (const range of layer.ranges) {
+    if (range.startIndex < startIndex) startIndex = range.startIndex
+    if (range.endIndex > endIndex) endIndex = range.endIndex
+  }
+  const bounds = startIndex <= endIndex ? { startIndex, endIndex } : { startIndex: 0, endIndex: 0 }
+  layer.bounds = bounds
+  return bounds
+}
+
 const appendNonRootEntries = (
   entries: LayerRangeEntry[],
   layer: ParsedLayer,
   layerIndex: number,
 ): void => {
+  let minStart = Infinity
+  let maxEnd = -Infinity
   for (let rangeIndex = 0; rangeIndex < layer.ranges.length; rangeIndex += 1) {
     const range = layer.ranges[rangeIndex]!
+    if (range.startIndex < minStart) minStart = range.startIndex
+    if (range.endIndex > maxEnd) maxEnd = range.endIndex
     if (range.endIndex <= range.startIndex) continue
     entries.push({
       layerIndex,
@@ -152,6 +169,8 @@ const appendNonRootEntries = (
       endIndex: range.endIndex,
     })
   }
+  layer.bounds =
+    minStart <= maxEnd ? { startIndex: minStart, endIndex: maxEnd } : { startIndex: 0, endIndex: 0 }
 }
 
 const compareLayerRangeEntries = (left: LayerRangeEntry, right: LayerRangeEntry): number =>

@@ -312,12 +312,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     // Full-mode analyze() NEVER awaits async resolveTheme() and never lets a warm lookup or
     // normalization error block structural admission: attach theme on sync hit, or admit the
     // structural parse via parseOnly so recolorFull() handles cold or invalid themes cleanly.
-    let peeked: ReturnType<TreeSitterSessionThemeController['peekResolvedTheme']> = null
-    try {
-      peeked = this.themeController!.peekResolvedTheme(colorSnapshot)
-    } catch {
-      peeked = null
-    }
+    const peeked = this.themeController!.peekResolvedTheme(colorSnapshot)
     if (!peeked) {
       return {
         colorSnapshot,

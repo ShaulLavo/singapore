@@ -1107,83 +1107,51 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     expect(parseCount).toBe(parsesAfterOpen)
   }, 30_000)
 
-  it('releases prepared Markdown fence trees and injected MDX handles when cancelled at commit', async () => {
-    let cancelTargetBuffer: SharedArrayBuffer | null = null
-    const owner = createTreeSitterWorkerOwner({
-      workerFactory: () => {
-        const worker = new Worker(
-          new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url),
-          { type: 'module' },
-        )
-        const originalPost = worker.postMessage.bind(worker)
-        vi.spyOn(worker, 'postMessage').mockImplementation((message: TreeSitterWorkerRequest) => {
-          if (
-            message.payload.type === 'parse' &&
-            message.payload.languageId === 'markdown' &&
-            message.payload.cancellationBuffer
-          ) {
-            cancelTargetBuffer = message.payload.cancellationBuffer
-          }
-          originalPost(message)
-        })
-        return worker
-      },
-    })
+  it('enforces fallback capture caps on masked gap slices when raw captures are requested', async () => {
+    const owner = createTreeSitterWorkerOwner({ maxTokenizationLineLength: () => 512 })
     owners.push(owner)
-
+    const jsonLang = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'json')!
+    const loadedJson = await jsonLang.load!()
+    // Five capture rules on `(number)` exceed FALLBACK_SLICE_CAPTURE_CAP (16,384) inside one 8,192-unit slice!
+    const denseFallbackJson = {
+      id: 'fallback-dense-masked-json',
+      aliases: [],
+      extensions: [],
+      filenames: [],
+      wasmUrl: loadedJson.wasmUrl,
+      highlightQuerySource:
+        '(number) @number\n(number) @constant\n(number) @constant.numeric\n(number) @variable\n(number) @keyword\n',
+    }
     const provider = makeProvider(
       owner,
       {
-        current: () => ({ format: 'vscode', theme: 'md-cancel' }),
-        resolveTheme: async () => makeTheme('md-cancel', '#ff4444'),
+        current: () => ({ format: 'vscode', theme: 'cap-dark' }),
+        resolveTheme: async () => makeTheme('cap-dark', '#ff4444'),
+        maxTokenizationLineLength: () => 512,
       },
-      ['markdown', 'typescript', 'mdx'],
+      [],
     )
+    provider.registerLanguage(denseFallbackJson, { replace: true })
 
-    const markdown = [
-      '# Title',
-      '',
-      '```ts',
-      'export const a = 1',
-      '```',
-      '',
-      '```mdx',
-      '# Nested MDX',
-      '',
-      '<Card title="hi" />',
-      '```',
-    ].join('\n')
+    // Line 1 is a 10,001-unit masked line of `,1` pairs (4,096+ numbers in Slice 0 => >20,480 raw captures);
+    // Line 2 is a short unmasked number in Slice 1 that triggers fallback reuse.
+    const denseLine = `[${Array.from({ length: 5_000 }, () => '1').join(',')},`
+    const text = `${denseLine}\n42]\n`
+    const buffer = createEditorTextBuffer(text)
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'dense-masked.json' })
+    cleanups.push(() => analysis.dispose())
+    const session = analysis.borrowStructural({
+      provider,
+      languageId: 'fallback-dense-masked-json',
+      includeHighlights: true,
+      includeCaptures: true,
+      syntaxMode: 'full',
+    })!
+    cleanups.push(() => session.dispose())
 
-    for (const delayMs of [0, 2, 10]) {
-      cancelTargetBuffer = null
-      const buffer = createEditorTextBuffer(markdown)
-      const analysis = createEditorDocumentAnalysis({
-        buffer,
-        documentId: `cancel-md-${delayMs}.md`,
-      })
-      const session = analysis.borrowStructural({
-        provider,
-        languageId: 'markdown',
-        includeHighlights: true,
-        syntaxMode: 'full',
-      })!
-      const refreshPromise = session.refresh(buffer.getTextSnapshot()).catch(() => undefined)
-      await new Promise((resolve) => setTimeout(resolve, delayMs))
-      if (cancelTargetBuffer) {
-        Atomics.store(new Int32Array(cancelTargetBuffer), 0, 1)
-      }
-      session.dispose()
-      analysis.dispose()
-      await refreshPromise
-    }
-
-    await owner.awaitIdleFence()
-    const retention = await owner.inspectRetention()
-    expect(retention).toMatchObject({
-      documentCount: 0,
-      snapshotCount: 0,
-      treeCount: 0,
-      source: { documentCount: 0, readCount: 0, pinCount: 0, sourceUnits: 0 },
-    })
+    const result = await session.refresh(buffer.getTextSnapshot())
+    expect(result.degraded?.kind).toBe('optional-phase-failed')
+    expect(result.captures.length).toBeLessThanOrEqual(16_384)
+    expect(result.captures.some((capture) => capture.captureName === 'number')).toBe(true)
   }, 30_000)
 })

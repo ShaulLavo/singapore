@@ -3,7 +3,6 @@ import type { MarkdownDocument } from 'tree-sitter-md'
 import {
   type ParsedDocument,
   type ParsedLayer,
-  nextSnapshotUse,
   rootLayerForDocument,
   type FlattenedDocument,
   appendItems,
@@ -74,6 +73,7 @@ import {
   getMarkdownSnapshot,
   setMarkdownSnapshot,
   commitMarkdownSnapshot,
+  prepareAndCommitMarkdownSnapshot,
   prepareMdxMarkdown,
   disposeLayer,
   disposeMarkdownDocument,
@@ -333,51 +333,20 @@ const parseMarkdownDocument = async (
     document = ownedNewMarkdown
   }
 
-  const retainedSource = source.retain()
-  let committed = false
-  let prepared: ParsedDocument | null = null
-  try {
-    const parsed: ParsedDocument = {
-      readOnly: request.type === 'parse' && request.readOnly === true,
-      markdown: document,
-      snapshotVersion: request.snapshotVersion,
-      languageId: request.languageId,
-      languageScope,
-      source: retainedSource,
-      layers: [],
-      degraded: [],
-      missingLanguages: [],
-      size: source.length,
-      lastUsed: nextSnapshotUse(),
-    }
-    prepared = await parseMarkdownFences(
-      parsed,
-      context,
-      oldDocument,
-      request.type === 'edit' ? request.inputEdits : [],
-    )
-    assertRuntimeSessionActive(request.runtimeSessionId)
-    assertNotCancelled(context)
-    if (ownedNewMarkdown) {
-      commitMarkdownSnapshot(request.runtimeSessionId, {
-        document: ownedNewMarkdown,
-        snapshotVersion: request.snapshotVersion,
-        languageScope,
-      })
-      ownedNewMarkdown = null
-    }
-    replaceCachedDocument(request.runtimeSessionId, prepared)
-    committed = true
-  } catch (error) {
-    if (!committed) {
-      if (prepared) disposeCachedSnapshot(prepared)
-      else retainedSource.dispose()
-      ownedNewMarkdown?.dispose()
-    }
-    throw error
-  } finally {
-    if (detachedOldDocument && oldDocument) disposeCachedSnapshot(oldDocument)
-  }
+  const prepared = await commitMarkdownDocument({
+    runtimeSessionId: request.runtimeSessionId,
+    snapshotVersion: request.snapshotVersion,
+    languageId: request.languageId,
+    languageScope,
+    readOnly: request.type === 'parse' && request.readOnly === true,
+    document,
+    ownedNewMarkdown,
+    source,
+    oldDocument,
+    detachedOldDocument,
+    inputEdits: request.type === 'edit' ? request.inputEdits : [],
+    context,
+  })
 
   const timings = [{ name: 'treeSitter.parse', durationMs: nowMs() - start }].concat(
     phaseTimings(context),
@@ -1608,6 +1577,20 @@ export const handleTreeSitterWorkerMessage = (
     })
 }
 
+const commitMarkdownDocument = (
+  input: Omit<
+    Parameters<typeof prepareAndCommitMarkdownSnapshot>[0],
+    'prepareFences' | 'assertSessionActive' | 'replaceSnapshot' | 'disposeSnapshot'
+  > & { readonly prepareFences?: typeof parseMarkdownFences },
+): Promise<ParsedDocument> =>
+  prepareAndCommitMarkdownSnapshot({
+    ...input,
+    prepareFences: input.prepareFences ?? parseMarkdownFences,
+    assertSessionActive: assertRuntimeSessionActive,
+    replaceSnapshot: replaceCachedDocument,
+    disposeSnapshot: disposeCachedSnapshot,
+  })
+
 export const __treeSitterWorkerInternalsForTests = {
   applyTextEdit,
   applyTextEdits,
@@ -1616,6 +1599,7 @@ export const __treeSitterWorkerInternalsForTests = {
   collectError,
   collectFolds,
   collectTreeData,
+  flattenDocumentRange,
   flattenLayerSlices,
   rangeSlices,
   sortFolds,
@@ -1631,6 +1615,7 @@ export const __treeSitterWorkerInternalsForTests = {
   assertNotCancelled,
   cancellationAnalysis,
   parseFullDocument,
+  prepareAndCommitMarkdownSnapshot: commitMarkdownDocument,
   registerLanguages,
   yieldWorker,
 }

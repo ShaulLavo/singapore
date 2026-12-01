@@ -804,7 +804,7 @@ const resolveRootPack = async (
   context: CancellationContext,
   assertSnapshotLive: () => void,
 ): Promise<RootPackResolution> => {
-  const rootLayer = document.layers.find((layer) => layer.kind === 'root') ?? null
+  const rootLayer = ensureLayerRangeIndex(document).root?.layer ?? null
   if (!rootLayer) {
     const info = fallbackScopeInfo(document.languageId)
     return {
@@ -1368,13 +1368,21 @@ type FallbackLayerInput = {
   readonly spans: MultiLayerSpan[]
 }
 
-const appendFallbackLayerSpans = (input: FallbackLayerInput): boolean => {
-  const { layer, query, slice, context, degraded } = input
+/**
+ * Runs a single highlight-query capture slice with predicate-read, match-limit, progress, and
+ * capture-count caps. Shared by fallback coloring and raw capture gap collection.
+ */
+export const collectBoundedFallbackSliceCaptures = (
+  layer: ParsedLayer,
+  query: Query,
+  slice: TreeSitterSyntaxRange,
+  context: CancellationContext,
+  degraded: TreeSitterDegradedState[],
+): ReturnType<Query['captureRanges']> | null => {
   const rootNode = layer.tree.rootNode
   let progressChecks = 0
-  let rawCaptures: ReturnType<Query['captureRanges']>
   try {
-    rawCaptures = withBoundedPredicateReads(layer.tree, () =>
+    const rawCaptures = withBoundedPredicateReads(layer.tree, () =>
       query.captureRanges(rootNode, {
         startIndex: slice.startIndex,
         endIndex: slice.endIndex,
@@ -1395,6 +1403,7 @@ const appendFallbackLayerSpans = (input: FallbackLayerInput): boolean => {
         `Fallback capture slice exceeded budget (captures=${rawCaptures.length}, progress=${progressChecks})`,
       )
     }
+    return rawCaptures
   } catch (error) {
     if (error instanceof SyntaxRequestCancelled) throw error
     if (!(error instanceof FallbackSliceBudgetExceeded)) throw error
@@ -1403,6 +1412,14 @@ const appendFallbackLayerSpans = (input: FallbackLayerInput): boolean => {
       phase: 'fallback highlight slice',
       message: error.message,
     })
+    return null
+  }
+}
+
+const appendFallbackLayerSpans = (input: FallbackLayerInput): boolean => {
+  const { layer, query, slice, context, degraded } = input
+  const rawCaptures = collectBoundedFallbackSliceCaptures(layer, query, slice, context, degraded)
+  if (!rawCaptures) {
     if (input.reusedCapturesByLayer) {
       recordReusedSlice(input.reusedCapturesByLayer, layer.id, slice, [])
     }

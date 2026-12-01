@@ -32,14 +32,13 @@ import {
 } from './workerCancellation'
 import { appendMarkdownResult, appendInjectedMarkdown } from './workerMarkdown'
 import { packHighlights, collectCaptures, collectFolds } from './workerQueries'
+import { ensureLayerRangeIndex, layerFullBounds, queryLayerRangeIndex } from './scopeCompatSweep'
 import {
-  layerIntersectsSyntaxRange,
-  minRangeStartIndex,
-  maxRangeEndIndex,
-  rangeSpan,
-} from './workerSyntaxRanges'
-import { ensureLayerRangeIndex, queryLayerRangeIndex } from './scopeCompatSweep'
-import { ensureRuntime, retainRuntime, type Runtime } from './workerLanguageRuntime'
+  ensureHighlightQuery,
+  ensureRuntime,
+  retainRuntime,
+  type Runtime,
+} from './workerLanguageRuntime'
 import {
   emptyTreeData,
   collectTreeData,
@@ -94,6 +93,7 @@ export const flattenDocument = async (
       ? new Map<string, ScopeCompatSupportModule.ReusedLayerCaptures>()
       : undefined
 
+  const pacing = options.pacing ?? { isCurrent: () => true, resumedAt: nowMs() }
   let coloredResult: ScopeCompatSupportModule.ColorizeDocumentRangeResult | null = null
   let colorFailure: { readonly themeRevision: string; readonly error: string } | null = null
   if (themed) {
@@ -106,7 +106,7 @@ export const flattenDocument = async (
         compat: themed.compat,
         context: queryContext,
         includeCaptures,
-        pacing: options.pacing ?? { isCurrent: () => true, resumedAt: nowMs() },
+        pacing,
         assertSnapshotLive,
         degraded: result.degraded,
         reusedCapturesByLayer,
@@ -131,13 +131,16 @@ export const flattenDocument = async (
   )
   appendItems(result.degraded, document.degraded)
 
+  const fullRange = { startIndex: 0, endIndex: document.size }
   for (const layer of document.layers) {
     assertNotCancelled(queryContext)
     assertSnapshotLive()
     await flattenLayer(layer, result, queryContext, {
       documentSize: document.size,
+      activeRanges: layer.kind === 'root' ? [fullRange] : layer.ranges,
       withCaptures: collectStructuralCaptures,
       theme: themed,
+      pacing,
       reusedCapturesByLayer,
       assertSnapshotLive,
     })
@@ -237,10 +240,14 @@ export const flattenDocumentRange = async (
     }
   }
 
-  for (const { layer } of queryLayerRangeIndex(ensureLayerRangeIndex(document), options.range)) {
+  for (const { layer, activeRanges } of queryLayerRangeIndex(
+    ensureLayerRangeIndex(document),
+    options.range,
+  )) {
     if (options.pacing) await pauseRangeQuery(context, options.pacing, assertSnapshotLive)
     await flattenLayerRange(layer, result, context, {
       ...options,
+      activeRanges,
       withCaptures: collectStructuralCaptures,
       reusedCapturesByLayer,
       assertSnapshotLive,
@@ -278,8 +285,10 @@ export const flattenDocumentRange = async (
 
 type LayerFlattenContext = {
   readonly documentSize: number
+  readonly activeRanges: readonly TreeSitterSyntaxRange[]
   readonly withCaptures: boolean
   readonly theme?: ThemeFlattenContext
+  readonly pacing?: RangePacing
   readonly reusedCapturesByLayer?: Map<string, ScopeCompatSupportModule.ReusedLayerCaptures>
   readonly assertSnapshotLive: () => void
 }
@@ -300,18 +309,36 @@ const collectBoundedLayerCaptures = (
   })
 }
 
-const appendGapCaptures = (
-  layer: ParsedLayer,
-  runtime: Runtime,
-  gap: TreeSitterSyntaxRange,
-  targetStart: number,
-  result: Writable<FlattenedDocument>,
-  context: CancellationContext,
-  theme: ThemeFlattenContext | undefined,
-): void => {
-  for (let start = gap.startIndex; start < gap.endIndex; start += RANGE_SLICE_UNITS) {
-    const chunk = { startIndex: start, endIndex: Math.min(gap.endIndex, start + RANGE_SLICE_UNITS) }
-    if (layer.kind !== 'root' && !layerIntersectsSyntaxRange(layer, chunk)) continue
+const appendGapSubRangeCaptures = async (input: {
+  readonly layer: ParsedLayer
+  readonly runtime: Runtime
+  readonly query: ReturnType<typeof ensureHighlightQuery>
+  readonly rangeStart: number
+  readonly rangeEnd: number
+  readonly targetStart: number
+  readonly result: Writable<FlattenedDocument>
+  readonly context: CancellationContext
+  readonly theme: ThemeFlattenContext | undefined
+  readonly pacing?: RangePacing
+  readonly assertSnapshotLive?: () => void
+}): Promise<void> => {
+  const { layer, runtime, query, rangeStart, rangeEnd, targetStart, result, context, theme } = input
+  for (let start = rangeStart; start < rangeEnd; start += RANGE_SLICE_UNITS) {
+    if (input.pacing) await pauseRangeQuery(context, input.pacing, input.assertSnapshotLive)
+    const chunk = { startIndex: start, endIndex: Math.min(rangeEnd, start + RANGE_SLICE_UNITS) }
+    const sliceIndex = start === targetStart ? 0 : 1
+    if (theme && query) {
+      const raw = theme.support.collectBoundedFallbackSliceCaptures(
+        layer,
+        query,
+        chunk,
+        context,
+        result.degraded,
+      )
+      if (!raw) continue
+      appendOwnedRawCaptures(result.captures, layer, raw, chunk, sliceIndex)
+      continue
+    }
     const captures = collectBoundedLayerCaptures(
       layer,
       runtime,
@@ -320,36 +347,84 @@ const appendGapCaptures = (
       theme,
       chunk,
     )
-    appendFilteredSliceCaptures(result.captures, captures, chunk, start === targetStart)
+    for (const capture of captures) {
+      if (belongsToSlice(capture, chunk, sliceIndex)) result.captures.push(capture)
+    }
   }
 }
 
-const appendFilteredSliceCaptures = (
+const appendOwnedRawCaptures = (
   target: TreeSitterCapture[],
-  captures: readonly TreeSitterCapture[],
+  layer: ParsedLayer,
+  rawCaptures: readonly {
+    readonly startIndex: number
+    readonly endIndex: number
+    readonly name: string
+  }[],
   chunk: TreeSitterSyntaxRange,
-  isTargetStart: boolean,
+  sliceIndex: number,
 ): void => {
-  for (const capture of captures) {
-    if (capture.startIndex >= chunk.endIndex) continue
-    const beforeStart = isTargetStart
-      ? capture.endIndex <= chunk.startIndex
-      : capture.startIndex < chunk.startIndex
-    if (beforeStart) continue
-    target.push(capture)
+  for (const capture of rawCaptures) {
+    if (capture.startIndex >= capture.endIndex) continue
+    if (!belongsToSlice(capture, chunk, sliceIndex)) continue
+    target.push({
+      startIndex: capture.startIndex,
+      endIndex: capture.endIndex,
+      captureName: capture.name,
+      languageId: layer.languageId,
+      ...(layer.depth > 0 ? { injectionDepth: layer.depth } : {}),
+    })
   }
 }
 
-const appendLayerCapturesWithReuse = (
-  layer: ParsedLayer,
-  runtime: Runtime,
-  targetRange: TreeSitterSyntaxRange,
-  unfilteredFallbackRange: TreeSitterSyntaxRange | undefined,
-  result: Writable<FlattenedDocument>,
-  context: CancellationContext,
-  theme: ThemeFlattenContext | undefined,
-  reused: ScopeCompatSupportModule.ReusedLayerCaptures | undefined,
-): void => {
+const appendGapCaptures = async (input: {
+  readonly layer: ParsedLayer
+  readonly runtime: Runtime
+  readonly gap: TreeSitterSyntaxRange
+  readonly targetStart: number
+  readonly activeRanges: readonly TreeSitterSyntaxRange[]
+  readonly result: Writable<FlattenedDocument>
+  readonly context: CancellationContext
+  readonly theme: ThemeFlattenContext | undefined
+  readonly pacing?: RangePacing
+  readonly assertSnapshotLive?: () => void
+}): Promise<void> => {
+  const { layer, runtime, gap, targetStart, activeRanges, result, context, theme } = input
+  const query = theme ? ensureHighlightQuery(runtime) : null
+  for (const active of activeRanges) {
+    const rangeStart = Math.max(gap.startIndex, active.startIndex)
+    const rangeEnd = Math.min(gap.endIndex, active.endIndex)
+    if (rangeEnd <= rangeStart) continue
+    await appendGapSubRangeCaptures({
+      layer,
+      runtime,
+      query,
+      rangeStart,
+      rangeEnd,
+      targetStart,
+      result,
+      context,
+      theme,
+      pacing: input.pacing,
+      assertSnapshotLive: input.assertSnapshotLive,
+    })
+  }
+}
+
+const appendLayerCapturesWithReuse = async (input: {
+  readonly layer: ParsedLayer
+  readonly runtime: Runtime
+  readonly targetRange: TreeSitterSyntaxRange
+  readonly activeRanges: readonly TreeSitterSyntaxRange[]
+  readonly unfilteredFallbackRange: TreeSitterSyntaxRange | undefined
+  readonly result: Writable<FlattenedDocument>
+  readonly context: CancellationContext
+  readonly theme: ThemeFlattenContext | undefined
+  readonly pacing?: RangePacing
+  readonly assertSnapshotLive?: () => void
+  readonly reused: ScopeCompatSupportModule.ReusedLayerCaptures | undefined
+}): Promise<void> => {
+  const { layer, runtime, targetRange, activeRanges, result, context, theme, reused } = input
   if (!reused || reused.slices.length === 0) {
     appendItems(
       result.captures,
@@ -359,7 +434,7 @@ const appendLayerCapturesWithReuse = (
         context,
         result.degraded,
         theme,
-        unfilteredFallbackRange,
+        input.unfilteredFallbackRange,
       ),
     )
     return
@@ -370,7 +445,18 @@ const appendLayerCapturesWithReuse = (
     const sliceEnd = Math.min(targetRange.endIndex, entry.slice.endIndex)
     if (sliceStart > cursor) {
       const gap = { startIndex: cursor, endIndex: Math.min(sliceStart, targetRange.endIndex) }
-      appendGapCaptures(layer, runtime, gap, targetRange.startIndex, result, context, theme)
+      await appendGapCaptures({
+        layer,
+        runtime,
+        gap,
+        targetStart: targetRange.startIndex,
+        activeRanges,
+        result,
+        context,
+        theme,
+        pacing: input.pacing,
+        assertSnapshotLive: input.assertSnapshotLive,
+      })
     }
     if (sliceEnd > sliceStart) {
       appendItems(result.captures, entry.captures)
@@ -379,7 +465,18 @@ const appendLayerCapturesWithReuse = (
   }
   if (cursor < targetRange.endIndex) {
     const tail = { startIndex: cursor, endIndex: targetRange.endIndex }
-    appendGapCaptures(layer, runtime, tail, targetRange.startIndex, result, context, theme)
+    await appendGapCaptures({
+      layer,
+      runtime,
+      gap: tail,
+      targetStart: targetRange.startIndex,
+      activeRanges,
+      result,
+      context,
+      theme,
+      pacing: input.pacing,
+      assertSnapshotLive: input.assertSnapshotLive,
+    })
   }
 }
 
@@ -413,16 +510,19 @@ const flattenLayer = async (
       () => measurePhase(context, 'structuralWalk', () => collectTreeData(layer.tree)),
     )
     if (layerContext.withCaptures) {
-      appendLayerCapturesWithReuse(
+      await appendLayerCapturesWithReuse({
         layer,
         runtime,
-        { startIndex: 0, endIndex: layerContext.documentSize },
-        undefined,
+        targetRange: { startIndex: 0, endIndex: layerContext.documentSize },
+        activeRanges: layerContext.activeRanges,
+        unfilteredFallbackRange: undefined,
         result,
         context,
-        layerContext.theme,
-        layerContext.reusedCapturesByLayer?.get(layer.id),
-      )
+        theme: layerContext.theme,
+        pacing: layerContext.pacing,
+        assertSnapshotLive: layerContext.assertSnapshotLive,
+        reused: layerContext.reusedCapturesByLayer?.get(layer.id),
+      })
     }
     appendItems(
       result.folds,
@@ -439,6 +539,7 @@ const flattenLayer = async (
 }
 
 type LayerRangeFlattenOptions = RangeFlattenOptions & {
+  readonly activeRanges: readonly TreeSitterSyntaxRange[]
   readonly withCaptures: boolean
   readonly reusedCapturesByLayer?: Map<string, ScopeCompatSupportModule.ReusedLayerCaptures>
   readonly assertSnapshotLive: () => void
@@ -466,7 +567,7 @@ const flattenLayerRange = async (
     // A grammar that was still loading let other requests run, and one of them may have replaced
     // the snapshot this layer belongs to.
     if (pacing && !pacing.isCurrent()) throw new RangeSnapshotReleased()
-    const slices = pacing ? rangeSlices(layer, options.range) : []
+    const slices = pacing ? rangeSlices(layer, options.range, options.activeRanges) : []
     if (pacing && slices.length > 1) {
       await flattenLayerSlices(layer, runtime, result, context, { options, pacing, slices })
       return
@@ -479,16 +580,19 @@ const flattenLayerRange = async (
         measurePhase(context, 'structuralWalk', () => collectTreeData(layer.tree, options.range)),
     )
     if (options.withCaptures) {
-      appendLayerCapturesWithReuse(
+      await appendLayerCapturesWithReuse({
         layer,
         runtime,
-        options.range,
-        options.range,
+        targetRange: options.range,
+        activeRanges: options.activeRanges,
+        unfilteredFallbackRange: options.range,
         result,
         context,
-        options.theme,
-        options.reusedCapturesByLayer?.get(layer.id),
-      )
+        theme: options.theme,
+        pacing: options.pacing,
+        assertSnapshotLive: options.assertSnapshotLive,
+        reused: options.reusedCapturesByLayer?.get(layer.id),
+      })
     }
     appendItems(
       result.folds,
@@ -534,19 +638,30 @@ const pauseRangeQuery = async (
   assertSnapshotLive?.()
 }
 
+const resolveSliceBounds = (
+  layer: ParsedLayer,
+  range: TreeSitterSyntaxRange,
+  activeRanges?: readonly TreeSitterSyntaxRange[],
+): TreeSitterSyntaxRange => {
+  if (layer.kind === 'root') return range
+  if (activeRanges && activeRanges.length > 0) {
+    return {
+      startIndex: activeRanges[0]!.startIndex,
+      endIndex: activeRanges[activeRanges.length - 1]!.endIndex,
+    }
+  }
+  return layerFullBounds(layer)
+}
+
 /** The part of `range` a layer covers, cut into slices short enough to run between messages. */
 export const rangeSlices = (
   layer: ParsedLayer,
   range: TreeSitterSyntaxRange,
+  activeRanges?: readonly TreeSitterSyntaxRange[],
 ): TreeSitterSyntaxRange[] => {
-  const startIndex =
-    layer.kind === 'root'
-      ? range.startIndex
-      : Math.max(range.startIndex, minRangeStartIndex(layer.ranges))
-  const endIndex =
-    layer.kind === 'root'
-      ? range.endIndex
-      : Math.min(range.endIndex, maxRangeEndIndex(layer.ranges))
+  const bounds = resolveSliceBounds(layer, range, activeRanges)
+  const startIndex = Math.max(range.startIndex, bounds.startIndex)
+  const endIndex = Math.min(range.endIndex, bounds.endIndex)
   if (endIndex - startIndex <= RANGE_SLICE_UNITS) return [range]
 
   const slices: TreeSitterSyntaxRange[] = []
@@ -589,6 +704,7 @@ const belongsToSlice = (
 
 type LayerSlices = {
   readonly options: RangeFlattenOptions & {
+    readonly activeRanges?: readonly TreeSitterSyntaxRange[]
     readonly withCaptures?: boolean
     readonly reusedCapturesByLayer?: Map<string, ScopeCompatSupportModule.ReusedLayerCaptures>
     readonly assertSnapshotLive?: () => void
@@ -616,16 +732,20 @@ export const flattenLayerSlices = async (
     options.withCaptures ?? (options.includeHighlights || options.includeCaptures)
   const reused = withCaptures ? options.reusedCapturesByLayer?.get(layer.id) : undefined
   if (reused && reused.slices.length > 0) {
-    appendLayerCapturesWithReuse(
+    await appendLayerCapturesWithReuse({
       layer,
       runtime,
-      options.range,
-      options.range,
+      targetRange: options.range,
+      activeRanges:
+        options.activeRanges ?? (layer.kind === 'root' ? [options.range] : layer.ranges),
+      unfilteredFallbackRange: options.range,
       result,
       context,
-      options.theme,
+      theme: options.theme,
+      pacing,
+      assertSnapshotLive: options.assertSnapshotLive,
       reused,
-    )
+    })
   }
   const needsSliceCaptures = withCaptures && (!reused || reused.slices.length === 0)
 
@@ -727,7 +847,7 @@ const withInjectionDepth = (
 }
 
 const injectionInfoForLayer = (layer: ParsedLayer): TreeSitterInjectionInfo => {
-  const span = rangeSpan(layer.ranges)
+  const span = layerFullBounds(layer)
   return {
     parentLanguageId: layer.parentLanguageId ?? layer.languageId,
     languageId: layer.languageId,

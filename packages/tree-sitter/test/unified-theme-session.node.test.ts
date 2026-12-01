@@ -11,9 +11,16 @@ import {
   createTreeSitterSyntaxProvider,
   type TreeSitterThemeOptions,
 } from '../src/index'
-import type { ParsedLayer } from '../src/treeSitter/parsedDocument'
-import { buildLayerRangeIndex, queryLayerRangeIndex } from '../src/treeSitter/scopeCompatSweep'
+import type { ParsedDocument, ParsedLayer } from '../src/treeSitter/parsedDocument'
+import {
+  buildLayerRangeIndex,
+  ensureLayerRangeIndex,
+  layerFullBounds,
+  queryLayerRangeIndex,
+} from '../src/treeSitter/scopeCompatSweep'
 import { createTreeSitterThemeController } from '../src/treeSitter/themeController'
+import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitterWorkerMain'
+import { SyntaxRequestCancelled } from '../src/treeSitter/workerCancellation'
 import type {
   TreeSitterParseAckResult,
   TreeSitterParseResult,
@@ -483,6 +490,195 @@ describe('TreeSitterSyntaxSession unified theme, recovery, and PR #227 seam inva
     // Total entries at 2,048 offscreen fences = 4,100+; logarithmic traversal visits < 80 nodes!
     expect(large.visited).toBeLessThan(80)
     expect(large.visited - small.visited).toBeLessThan(60)
+
+    // Verify complete viewport path after admission does ZERO scans of offscreen Markdown fences
+    // or offscreen combined-injection ranges during root lookup, slicing, and metadata bounds!
+    const mdLayers: ParsedLayer[] = []
+    const combinedRanges: { startIndex: number; endIndex: number }[] = []
+    for (let i = 0; i < 2_048; i += 1) {
+      const base = i < 1_024 ? i * 100 : 700_000 + i * 100
+      mdLayers.push(
+        makeLayer(`md-fence-${i}`, 'injection', [{ startIndex: base, endIndex: base + 40 }]),
+      )
+      combinedRanges.push({ startIndex: base + 50, endIndex: base + 90 })
+    }
+    combinedRanges.push({ startIndex: 500_200, endIndex: 500_500 })
+    const combinedLayer = makeLayer('md-combined', 'combined-injection', combinedRanges)
+    mdLayers.push(combinedLayer)
+
+    const mdDoc = {
+      readOnly: false,
+      snapshotVersion: 1,
+      languageId: 'markdown',
+      source: {} as ParsedDocument['source'],
+      layers: mdLayers,
+      degraded: [],
+      missingLanguages: [],
+      size: 2_000_000,
+      lastUsed: 1,
+    } as ParsedDocument
+    ensureLayerRangeIndex(mdDoc)
+
+    let layerReads = 0
+    let combinedRangeReads = 0
+    const trackedLayers = new Proxy(mdLayers, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) layerReads += 1
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+    const trackedRanges = new Proxy(combinedLayer.ranges, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) combinedRangeReads += 1
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+    ;(mdDoc as { layers: readonly ParsedLayer[] }).layers = trackedLayers
+    ;(combinedLayer as { ranges: ParsedLayer['ranges'] }).ranges = trackedRanges
+
+    const viewport = { startIndex: 500_000, endIndex: 504_096 }
+    const indexed = ensureLayerRangeIndex(mdDoc)
+    expect(indexed.root).toBeNull()
+    const hits = queryLayerRangeIndex(indexed, viewport)
+    expect(hits.map((h) => h.layer.id)).toEqual(['md-combined'])
+    const slices = __treeSitterWorkerInternalsForTests.rangeSlices(
+      hits[0]!.layer,
+      viewport,
+      hits[0]!.activeRanges,
+    )
+    expect(slices).toEqual([viewport])
+    expect(layerFullBounds(hits[0]!.layer)).toEqual({
+      startIndex: 50,
+      endIndex: 700_000 + 2_047 * 100 + 90,
+    })
+    expect(layerReads).toBe(0)
+    expect(combinedRangeReads).toBe(0)
+  })
+
+  it('deterministically frees prepared Markdown fence trees, injected MDX handles, and sources on commit-boundary cancellation', async () => {
+    const cancelBuffer = new SharedArrayBuffer(4)
+    const cancelFlag = new Int32Array(cancelBuffer)
+    const context = {
+      flag: cancelFlag,
+      startedAt: performance.now(),
+      budgetMs: 60_000,
+    }
+
+    let retainedSourceDisposes = 0
+    let ownedMarkdownDisposes = 0
+    let fenceTreeDeletes = 0
+    let injectedMdxDisposes = 0
+    const mockSource: ParsedDocument['source'] = {
+      read: {} as ParsedDocument['source']['read'],
+      length: 64,
+      retain: () => ({
+        ...mockSource,
+        dispose: () => {
+          retainedSourceDisposes += 1
+        },
+      }),
+      dispose: () => undefined,
+    }
+    const mockMarkdown = {
+      dispose: () => {
+        ownedMarkdownDisposes += 1
+      },
+    } as unknown as NonNullable<ParsedDocument['markdown']>
+    const injectedMdx = {
+      document: {
+        dispose: () => {
+          injectedMdxDisposes += 1
+        },
+      } as unknown as NonNullable<ParsedDocument['markdown']>,
+      refCount: 1,
+    }
+
+    await expect(
+      __treeSitterWorkerInternalsForTests.prepareAndCommitMarkdownSnapshot({
+        runtimeSessionId: 'md-cancel-commit-1',
+        snapshotVersion: 1,
+        languageId: 'markdown',
+        languageScope: undefined,
+        readOnly: false,
+        document: mockMarkdown,
+        ownedNewMarkdown: mockMarkdown,
+        source: mockSource,
+        oldDocument: null,
+        detachedOldDocument: false,
+        inputEdits: [],
+        context,
+        prepareFences: async (parsed) => {
+          const fenceLayer: ParsedLayer = {
+            id: 'fence:0',
+            key: 'fence:0',
+            kind: 'injection',
+            parentId: 'markdown',
+            parentLanguageId: 'markdown',
+            languageId: 'mdx',
+            depth: 1,
+            tree: {
+              delete: () => {
+                fenceTreeDeletes += 1
+              },
+            } as unknown as ParsedLayer['tree'],
+            ranges: [],
+            injectedMarkdown: injectedMdx,
+          }
+          // Flip cancellation right before commit boundary after fence + MDX handles are allocated!
+          Atomics.store(cancelFlag, 0, 1)
+          return { ...parsed, layers: [fenceLayer] }
+        },
+      }),
+    ).rejects.toBeInstanceOf(SyntaxRequestCancelled)
+
+    expect(fenceTreeDeletes).toBe(1)
+    expect(injectedMdxDisposes).toBe(1)
+    expect(injectedMdx.refCount).toBe(0)
+    expect(retainedSourceDisposes).toBe(1)
+    expect(ownedMarkdownDisposes).toBe(1)
+
+    // Pre-return preparation failure also releases bare retainedSource and ownedNewMarkdown cleanly.
+    let preRetainDisposes = 0
+    let preMarkdownDisposes = 0
+    const preSource: ParsedDocument['source'] = {
+      read: {} as ParsedDocument['source']['read'],
+      length: 32,
+      retain: () => ({
+        ...preSource,
+        dispose: () => {
+          preRetainDisposes += 1
+        },
+      }),
+      dispose: () => undefined,
+    }
+    const preMarkdown = {
+      dispose: () => {
+        preMarkdownDisposes += 1
+      },
+    } as unknown as NonNullable<ParsedDocument['markdown']>
+    Atomics.store(cancelFlag, 0, 0)
+    await expect(
+      __treeSitterWorkerInternalsForTests.prepareAndCommitMarkdownSnapshot({
+        runtimeSessionId: 'md-cancel-commit-2',
+        snapshotVersion: 1,
+        languageId: 'markdown',
+        languageScope: undefined,
+        readOnly: false,
+        document: preMarkdown,
+        ownedNewMarkdown: preMarkdown,
+        source: preSource,
+        oldDocument: null,
+        detachedOldDocument: false,
+        inputEdits: [],
+        context,
+        prepareFences: async () => {
+          throw new Error('fence prep failed')
+        },
+      }),
+    ).rejects.toThrow('fence prep failed')
+
+    expect(preRetainDisposes).toBe(1)
+    expect(preMarkdownDisposes).toBe(1)
   })
 
   it('sets invalidationPolicy to all on range-mode parseOnly edits under VS Code themes and narrow under editor palette', async () => {

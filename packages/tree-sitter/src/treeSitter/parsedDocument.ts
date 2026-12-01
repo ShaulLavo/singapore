@@ -29,6 +29,7 @@ export type ParsedLayer = {
   readonly depth: number
   readonly tree: Tree
   readonly ranges: readonly TreeSitterRange[]
+  bounds?: TreeSitterSyntaxRange
   injectedMarkdown?: SharedInjectedMarkdown
 }
 
