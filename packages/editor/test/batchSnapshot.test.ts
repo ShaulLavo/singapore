@@ -96,6 +96,6 @@ test('shared-view snapshots publish text, selections and synchronization from on
     ).toBe(true)
   }
   for (const editor of [first, second, third]) {
-    expect(editor['view']['view'].model.textSnapshot).toBe(buffer.getTextSnapshot())
+    expect(editor['view']['view'].rows.model.textSnapshot).toBe(buffer.getTextSnapshot())
   }
 })

@@ -10,7 +10,11 @@ import {
 import { pixelsBeforeColumn, RowPixelPrefixes } from '../../proportionalRows'
 import { estimatedDisplayCellForColumn } from '../../virtualizedTextViewGeometry'
 import type { RowInlineMapping } from '../../virtualizedTextViewInlineMapping'
-import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
+import type {
+  ReadonlyVirtualizedView,
+  ViewportDomainView,
+  VirtualizedTextViewInternal,
+} from '../../virtualizedTextViewInternals'
 import {
   inlineBoxMetricsResolver,
   inlineRowMetricClasses,
@@ -24,7 +28,7 @@ export type InlineRowPixelLayout = {
 }
 
 type CachedLayout = {
-  readonly snapshot: VirtualizedTextViewInternal['model']['textSnapshot']
+  readonly snapshot: VirtualizedTextViewInternal['rows']['model']['textSnapshot']
   readonly displayStartColumn: number
   readonly length: number
   readonly tabSize: number
@@ -35,21 +39,21 @@ type CachedLayout = {
 }
 
 const viewLayouts = new WeakMap<
-  VirtualizedTextViewInternal,
+  ReadonlyVirtualizedView,
   WeakMap<RowInlineMapping['line'], CachedLayout>
 >()
 
 export function inlineRowPixelLayout(
-  view: VirtualizedTextViewInternal,
+  view: ViewportDomainView,
   content: MeasuredText,
   mapping: RowInlineMapping | null,
 ): InlineRowPixelLayout | null {
   if (!hasInlineRowBoxes(mapping, content.text.length)) return null
   const rowClasses = inlineRowMetricClasses(view, mapping.bufferRow)
-  let glyphs = view.model.projection.config.rowWrapAdvances?.get(mapping.bufferRow)?.glyphs
+  let glyphs = view.rows.model.projection.config.rowWrapAdvances?.get(mapping.bufferRow)?.glyphs
   if (!glyphs && rowClasses)
     glyphs = glyphAdvancesFor(styledRowFace(view, rowClasses).element) ?? undefined
-  glyphs ??= view.glyphs ?? glyphAdvancesFor(view.scrollElement) ?? undefined
+  glyphs ??= view.viewport.glyphs ?? glyphAdvancesFor(view.scrollElement) ?? undefined
   if (!glyphs) return null
 
   const resolve = inlineBoxMetricsResolver(view, rowClasses, glyphs)
@@ -58,15 +62,15 @@ export function inlineRowPixelLayout(
   const cache = viewLayouts.get(view) ?? new WeakMap<RowInlineMapping['line'], CachedLayout>()
   if (!viewLayouts.has(view)) viewLayouts.set(view, cache)
   const previous = cache.get(mapping.line)
-  const snapshot = view.model.textSnapshot
-  const { characterWidth } = view.metrics
+  const snapshot = view.rows.model.textSnapshot
+  const { characterWidth } = view.viewport.metrics
   const { displayStartColumn } = mapping
   if (
     previous &&
     previous.snapshot === snapshot &&
     previous.displayStartColumn === displayStartColumn &&
     previous.length === length &&
-    previous.tabSize === view.tabSize &&
+    previous.tabSize === view.viewport.tabSize &&
     previous.characterWidth === characterWidth &&
     previous.widgetWidths === widgetWidths &&
     previous.resolve === resolve
@@ -74,7 +78,7 @@ export function inlineRowPixelLayout(
     return previous.layout
 
   const uniformBaseAdvance =
-    view.monospace && !rowClasses && isSimpleRowText(content) && !hasTabs(content)
+    view.viewport.monospace && !rowClasses && isSimpleRowText(content) && !hasTabs(content)
       ? characterWidth
       : undefined
   const boxes = inlineLayoutBoxes(
@@ -97,7 +101,7 @@ export function inlineRowPixelLayout(
   const scan = new InlineLayoutScan(
     content.text,
     glyphs,
-    view.tabSize,
+    view.viewport.tabSize,
     boxes,
     true,
     uniformBaseAdvance,
@@ -108,7 +112,7 @@ export function inlineRowPixelLayout(
       scan.reset(from, origin)
       return scan.widthThrough(to)
     },
-    view.longLineChunkSize,
+    view.viewport.longLineChunkSize,
     (column) => finishInlineWidthBlock(boxes, column, length),
   )
   const layout = { glyphs, widths }
@@ -116,7 +120,7 @@ export function inlineRowPixelLayout(
     snapshot,
     displayStartColumn,
     length,
-    tabSize: view.tabSize,
+    tabSize: view.viewport.tabSize,
     characterWidth,
     widgetWidths,
     resolve,
@@ -156,7 +160,7 @@ function finishInlineWidthBlock(
 }
 
 export function inlineRowContentWidth(
-  view: VirtualizedTextViewInternal,
+  view: ViewportDomainView,
   content: MeasuredText,
   mapping: RowInlineMapping,
   end: number,
@@ -166,7 +170,7 @@ export function inlineRowContentWidth(
 }
 
 export function inlineRowPixelsBefore(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   content: MeasuredText,
   layout: InlineRowPixelLayout | null,
   offset: number,
@@ -176,13 +180,14 @@ export function inlineRowPixelsBefore(
 
 /** Advances used to position text outside the mounted horizontal window. */
 export function textPixelsBeforeColumn(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   content: MeasuredText,
   column: number,
 ): number {
-  if (view.glyphs) return pixelsBeforeColumn(content.text, column, view.glyphs, view.tabSize)
+  if (view.viewport.glyphs)
+    return pixelsBeforeColumn(content.text, column, view.viewport.glyphs, view.viewport.tabSize)
   return (
-    estimatedDisplayCellForColumn(content, column, view.tabSize) *
-    Math.max(1, view.metrics.characterWidth)
+    estimatedDisplayCellForColumn(content, column, view.viewport.tabSize) *
+    Math.max(1, view.viewport.metrics.characterWidth)
   )
 }

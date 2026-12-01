@@ -112,7 +112,7 @@ function perKeystrokeWork(groupCount: number): RepaintWork {
     // The first shifted push must repaint every group, including groups outside the edited row.
     push(2)
 
-    const groups = [...internal.rangeHighlightGroups.values()]
+    const groups = [...internal.overlays.rangeHighlightGroups.values()]
     const painted = groups
       .map((group) => group.highlight)
       .filter((highlight) => highlight instanceof MockHighlight)
@@ -122,10 +122,12 @@ function perKeystrokeWork(groupCount: number): RepaintWork {
     }
 
     const work: RepaintWork = { groupVisits: 0, clears: 0, rangeAdds: 0 }
-    const values = internal.rangeHighlightGroups.values.bind(internal.rangeHighlightGroups)
+    const values = internal.overlays.rangeHighlightGroups.values.bind(
+      internal.overlays.rangeHighlightGroups,
+    )
     // Unchanged CSS text hides repeated rule construction from a DOM-write counter.
     const visits = vi
-      .spyOn(internal.rangeHighlightGroups, 'values')
+      .spyOn(internal.overlays.rangeHighlightGroups, 'values')
       .mockImplementation(function* () {
         for (const group of values()) {
           work.groupVisits += 1

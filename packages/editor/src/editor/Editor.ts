@@ -1,5 +1,4 @@
 import { EditorSecondaryChangeWork } from './document/secondaryChangeWork'
-import { EditorDocumentViewBinding } from './view/documentViewBinding'
 import { EditorViewportNotifications } from './view/viewportNotifications'
 import { EditorDocumentLifecycle } from './document/documentLifecycle'
 import { EditorViewConfiguration } from './viewConfiguration'
@@ -531,18 +530,18 @@ export class Editor {
     )
     this.lifecycle = new EditorDocumentLifecycle(
       this.document,
-      new EditorDocumentViewBinding(
-        this.view,
-        this.inputSelection,
-        this.configuration,
-        this.renderer,
-        this.folds,
-        this.inline,
-        this.projections,
-        this.decorations,
-        (position) => this.applyScrollPosition(position, 'restore'),
-        (kind) => this.notifyViewContributions(kind, null),
-      ),
+      {
+        view: this.view,
+        input: this.inputSelection,
+        configuration: this.configuration,
+        renderer: this.renderer,
+        folds: this.folds,
+        inline: this.inline,
+        projections: this.projections,
+        decorations: this.decorations,
+        restoreScrollPosition: (position) => this.applyScrollPosition(position, 'restore'),
+        notify: (kind) => this.notifyViewContributions(kind, null),
+      },
       this.presentation,
       this.syntaxInstallation,
       this.bufferBinding,

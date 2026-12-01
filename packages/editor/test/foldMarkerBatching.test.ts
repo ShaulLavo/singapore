@@ -42,7 +42,7 @@ describe('visible fold marker batches', () => {
       text: 'root\n  child\nnext\n  tail\nend',
     })
     await vi.runAllTimersAsync()
-    const source = editor['view']['view'].foldMarkerSource!
+    const source = editor['view']['view'].rows.foldMarkerSource!
     const readRows = vi.spyOn(source, 'readRows')
     editor.edit({ from: 4, to: 4, text: '!' })
     await vi.runAllTimersAsync()
@@ -82,7 +82,7 @@ describe('visible fold marker batches', () => {
     await vi.runAllTimersAsync()
     const original = snapshots.at(-1)!
     const index = editor['folds']['fallbackFolds'].index!
-    const source = editor['view']['view'].foldMarkerSource!
+    const source = editor['view']['view'].rows.foldMarkerSource!
     const headers = vi.spyOn(index, 'headers')
     const readRows = vi.spyOn(source, 'readRows')
     const all = vi.spyOn(index, 'all')
@@ -176,7 +176,7 @@ describe('visible fold marker batches', () => {
         metadata: { kind: 'diff-delete' },
       },
     ])
-    const source = fixture.view['view'].foldMarkerSource!
+    const source = fixture.view['view'].rows.foldMarkerSource!
     const readRows = vi.spyOn(source, 'readRows')
     const headers = vi.spyOn(fixture.index, 'headers')
 
@@ -197,7 +197,7 @@ describe('visible fold marker batches', () => {
     const root = fixture.index.headers(0, 0)[0]!
     const equal = { ...root, type: 'manual-equal' }
     fixture.folds.setFoldProjections([foldProjection([equal])], fixture.index)
-    expect(fixture.view['view'].foldMarkerSource?.readRows([0]).get(0)?.key).toBe(
+    expect(fixture.view['view'].rows.foldMarkerSource?.readRows([0]).get(0)?.key).toBe(
       foldRangeKey(root),
     )
 
@@ -212,7 +212,7 @@ describe('visible fold marker batches', () => {
       fixture.index,
     )
 
-    const markers = fixture.view['view'].foldMarkerSource?.readRows([0, 0, 3])
+    const markers = fixture.view['view'].rows.foldMarkerSource?.readRows([0, 0, 3])
     expect(markers?.size).toBe(1)
     expect(markers?.get(0)?.key).toBe(foldRangeKey(shorter))
   })
@@ -220,12 +220,12 @@ describe('visible fold marker batches', () => {
   it('clears an indexed source before a document replacement', () => {
     const fixture = createFixture('root\n  child\nnext')
     fixture.view.setScrollMetrics(0, 100, 240)
-    const source = fixture.view['view'].foldMarkerSource!
+    const source = fixture.view['view'].rows.foldMarkerSource!
     const readRows = vi.spyOn(source, 'readRows')
     const all = vi.spyOn(source, 'all')
 
     fixture.view.setFoldState([], null)
-    expect(fixture.view['view'].foldMarkerSource).toBeNull()
+    expect(fixture.view['view'].rows.foldMarkerSource).toBeNull()
     expect(fixture.view.getState().mountedRows.every((row) => row.foldMarkerKey === '')).toBe(true)
     fixture.view.setText('replacement\n  child\nend')
 
@@ -238,7 +238,7 @@ describe('visible fold marker batches', () => {
     const fixture = createFixture('root\n  child\nnext\n  tail\nend')
     fixture.view.setScrollMetrics(0, 100, 240)
     fixture.view.setSelection(0, 0)
-    const source = fixture.view['view'].foldMarkerSource!
+    const source = fixture.view['view'].rows.foldMarkerSource!
     const readRows = vi.spyOn(source, 'readRows')
 
     const offset = fixture.snapshot.lineStart(2)

@@ -162,7 +162,7 @@ function editsFor(text, kind) {
 }
 
 function projectionWork(view, before) {
-  const projection = view.view.model.projection
+  const projection = view.view.rows.model.projection
   const after = view.getProjectionDiagnostics()
   const work = {}
   for (const key of [
@@ -182,7 +182,7 @@ function verifyResult(editor, view, expected) {
   const state = view.getState()
   assert.ok(state.mountedRows.length > 0, 'The view must be visible')
   for (const row of state.mountedRows) verifyMountedRow(row, expected)
-  assert.equal(view.view.model.textSnapshot.length, expected.length)
+  assert.equal(view.view.rows.model.textSnapshot.length, expected.length)
   return { mountedRows: state.mountedRows.length, scrollTop: state.scrollTop }
 }
 
@@ -211,7 +211,7 @@ function measure(editor, view, text, kind, diagnostic, decorated) {
   const edits = editsFor(text, kind)
   const expected = `prefix\n${text}${kind === 'single-edit' ? '' : '\nsuffix'}`
   const before = {
-    projection: view.view.model.projection,
+    projection: view.view.rows.model.projection,
     counters: view.getProjectionDiagnostics(),
   }
   const counters = diagnostic ? emptyCounters() : null

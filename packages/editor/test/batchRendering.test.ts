@@ -57,10 +57,10 @@ test('a sparse batch preserves highlights, collapsed syntax folds and row decora
   expect(editor['folds']['syntaxFoldProjection']()).toEqual([
     { startIndex: startIndex + 6, endIndex: endIndex + 6, startLine: 2, endLine: 4, type: 'block' },
   ])
-  expect(editor['view']['view'].foldMarkers).toEqual([
+  expect(editor['view']['view'].rows.foldMarkers).toEqual([
     expect.objectContaining({ startRow: 2, endRow: 4, collapsed: true }),
   ])
-  expect(editor['view']['view'].rowDecorations.get(5)?.className).toBe('tail-marker')
+  expect(editor['view']['view'].rows.rowDecorations.get(5)?.className).toBe('tail-marker')
   expect(editor['view'].contentElement.textContent).not.toContain('body();')
   expect(editor.materializeFullText()).toBe(`first\n${text}\nlast`)
 })
@@ -270,7 +270,7 @@ test('three shared views deliver reentrant batches once in committed order', () 
 
   for (const editor of [first, second, third]) {
     expect(editor.materializeFullText()).toBe('1Alpha\n2beta\nGamma')
-    expect(editor['view']['view'].model.textSnapshot.materializeFullText()).toBe(
+    expect(editor['view']['view'].rows.model.textSnapshot.materializeFullText()).toBe(
       '1Alpha\n2beta\nGamma',
     )
     expect(editor['view'].contentElement.textContent).toContain('1Alpha')
@@ -314,7 +314,7 @@ test.each(['editor', 'session'])(
       { from: 5, to: 6, text: 'E' },
     ])
     expect(second.getState().cursor).toEqual({ row: 0, column: 0 })
-    expect(second['view']['view'].model.textSnapshot.materializeFullText()).toBe('XaBc\nYdEf')
+    expect(second['view']['view'].rows.model.textSnapshot.materializeFullText()).toBe('XaBc\nYdEf')
   },
 )
 
@@ -330,7 +330,7 @@ test('adjacent deletions undo to the same text in the session and the view', () 
   expect(editor['view'].contentElement.textContent).toContain('abX')
   editor.dispatchCommand('redo')
   expect(editor.materializeFullText()).toBe('X')
-  expect(editor['view']['view'].model.projection.getRow(0)?.text).toBe('X')
+  expect(editor['view']['view'].rows.model.projection.getRow(0)?.text).toBe('X')
 })
 
 test('sparse edits and undo retain the scrolled viewport', () => {
@@ -347,7 +347,7 @@ test('sparse edits and undo retain the scrolled viewport', () => {
   expect(editor.getScrollPosition()).toEqual(before)
   editor.dispatchCommand('undo')
   expect(editor.getScrollPosition()).toEqual(before)
-  expect(editor['view']['view'].model.projection.textSnapshot.materializeFullText()).toBe(text)
+  expect(editor['view']['view'].rows.model.projection.textSnapshot.materializeFullText()).toBe(text)
 })
 
 test.each([
@@ -375,7 +375,7 @@ test.each([
     const original = editor.materializeFullText()
     editor.edit(edits)
     expect(editor.materializeFullText()).toBe(expected)
-    const projection = editor['view']['view'].model.projection
+    const projection = editor['view']['view'].rows.model.projection
     expect(
       Array.from({ length: projection.rowCount }, (_, row) => projection.getRow(row)?.text).join(
         '\n',

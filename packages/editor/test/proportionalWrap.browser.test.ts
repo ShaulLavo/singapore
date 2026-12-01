@@ -123,7 +123,8 @@ describe.each(['Noto Sans', 'Geometry FreeSans'])('%s geometry', (FACE) => {
   function bufferRow(editor: Editor, index: number): number {
     const view: unknown = Reflect.get(editor, 'view')
     const internal: unknown = Reflect.get(view as object, 'view')
-    const projection = Reflect.get(Reflect.get(internal as object, 'model') as object, 'projection')
+    const rows: unknown = Reflect.get(internal as object, 'rows')
+    const projection = Reflect.get(Reflect.get(rows as object, 'model') as object, 'projection')
     return (projection as { getRowMetrics(row: number): { bufferRow: number } }).getRowMetrics(
       index,
     ).bufferRow

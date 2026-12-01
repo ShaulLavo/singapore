@@ -22,15 +22,15 @@ test.each([
         { id: 'close', startIndex: 11, endIndex: 13, text: '', groupId: 'bold' },
       ]),
     )
-    expect(view['view'].model.projection.getRow(1)?.text).toBe('bold')
+    expect(view['view'].rows.model.projection.getRow(1)?.text).toBe('bold')
     if (revealed) view.setSelection(9, 9)
     const edit = { from: 0, to, text: 'X' }
     const after = createDocumentTextSnapshot(applyBatchToPieceTable(piece, [edit]))
     view.applyEdit(edit, after)
-    expect(view['view'].model.projection.getRow(1)?.text).toBe(revealed ? '**bold**' : 'bold')
+    expect(view['view'].rows.model.projection.getRow(1)?.text).toBe(revealed ? '**bold**' : 'bold')
     view.setSelection(after.length, after.length)
-    expect(view['view'].model.projection.getRow(1)?.text).toBe('bold')
-    expect(view['view'].inlineMapBase?.snapshot).toBe(after.snapshot)
+    expect(view['view'].rows.model.projection.getRow(1)?.text).toBe('bold')
+    expect(view['view'].selection.inlineMapBase?.snapshot).toBe(after.snapshot)
   } finally {
     view.dispose()
   }
@@ -52,9 +52,9 @@ test('a projected multiline edit moves fold controls and row decorations with so
     const edit = { from: 0, to: 0, text: '\n' }
     const after = createDocumentTextSnapshot(applyBatchToPieceTable(piece, [edit]))
     view.applyEdit(edit, after)
-    expect(view['view'].model.foldMap?.ranges[0]?.startPoint.row).toBe(2)
-    expect(view['view'].foldMarkers[0]?.startRow).toBe(2)
-    expect(view['view'].rowDecorations.get(4)).toEqual({ className: 'tail' })
+    expect(view['view'].rows.model.foldMap?.ranges[0]?.startPoint.row).toBe(2)
+    expect(view['view'].rows.foldMarkers[0]?.startRow).toBe(2)
+    expect(view['view'].rows.rowDecorations.get(4)).toEqual({ className: 'tail' })
   } finally {
     view.dispose()
   }

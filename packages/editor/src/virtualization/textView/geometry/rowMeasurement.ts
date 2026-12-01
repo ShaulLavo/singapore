@@ -9,7 +9,7 @@ import {
 } from '@singapore-editor/core/internals'
 
 import type {
-  MountedVirtualizedTextRow,
+  ReadonlyMountedVirtualizedTextRow,
   VirtualizedTextChunk,
   VirtualizedTextChunkPart,
   VirtualizedTextChunkTextPart,
@@ -24,7 +24,7 @@ import { renderedPartNode } from './chunkDom'
  */
 export type RowMeasurementContext = {
   readonly trimSpaces?: boolean
-  readonly row: MountedVirtualizedTextRow
+  readonly row: ReadonlyMountedVirtualizedTextRow
   readonly scale: number
 }
 
@@ -59,9 +59,9 @@ type NativeRowCache = {
   readonly tokenDomRevision: number
 }
 
-const nativeRows = new WeakMap<MountedVirtualizedTextRow, NativeRowCache>()
+const nativeRows = new WeakMap<ReadonlyMountedVirtualizedTextRow, NativeRowCache>()
 
-export function releaseNativeRowGeometry(row: MountedVirtualizedTextRow): void {
+export function releaseNativeRowGeometry(row: ReadonlyMountedVirtualizedTextRow): void {
   nativeRows.delete(row)
 }
 
@@ -71,7 +71,7 @@ export function nativeRowCarets(
     readonly tabSize: number
     readonly monospace: boolean
   },
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): NativeCarets | null {
   if (view.monospace || row.inlineMapping || row.text.length >= PROPORTIONAL_INTACT_NODE_CEILING)
     return null
@@ -244,7 +244,7 @@ export function rowLocalRect(
  * rounding is noise, not a transform: dividing by it would bend every measured x on a host that has
  * no transform at all.
  */
-export function rowClientRectScale(row: MountedVirtualizedTextRow): number {
+export function rowClientRectScale(row: ReadonlyMountedVirtualizedTextRow): number {
   const cached = measuredRowScales?.get(row.element)
   if (cached !== undefined) return cached
 
@@ -253,7 +253,7 @@ export function rowClientRectScale(row: MountedVirtualizedTextRow): number {
   return scale
 }
 
-function readRowClientRectScale(row: MountedVirtualizedTextRow): number {
+function readRowClientRectScale(row: ReadonlyMountedVirtualizedTextRow): number {
   const layoutWidth = row.element.offsetWidth
   return normalizedRowClientRectScale(measuredRowRect(row).width, layoutWidth)
 }
@@ -296,7 +296,7 @@ export function endRowRectMeasurements(): void {
   measuredRowScales = null
 }
 
-function measuredRowRect(row: MountedVirtualizedTextRow): DOMRect {
+function measuredRowRect(row: ReadonlyMountedVirtualizedTextRow): DOMRect {
   const cached = measuredRowRects?.get(row.element)
   if (cached) return cached
 

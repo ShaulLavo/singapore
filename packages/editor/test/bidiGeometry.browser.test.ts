@@ -837,7 +837,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       const row = mountedDocumentRow(mounted, targetRowIndex)
       const internal = Reflect.get(mounted.view, 'view') as BidiGeometryFixture['internal']
       const position = caretPosition(internal, targetOffset, 'after')?.[0]
-      const viewport = internal.virtualizer.getSnapshot()
+      const viewport = internal.viewport.virtualizer.getSnapshot()
       expect(position).toBeDefined()
       const remainingWidth = viewport.scrollLeft + viewport.viewportWidth - position!.left
       // Reveal keeps a full character cell visible, rounded up to a native scroll pixel.
@@ -2501,13 +2501,13 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       })
 
       const internal = Reflect.get(mounted.view, 'view') as BidiGeometryFixture['internal']
-      const revision = internal.displayProjectionRevision
+      const revision = internal.rows.displayProjectionRevision
       mounted.view.setInlineMap(
         createInlineMap(createPieceTableSnapshot(BIDI_CORPUS.mixed), [
           { id: 'same-text', startIndex: 0, endIndex: 1, text: 'l' },
         ]),
       )
-      expect(internal.displayProjectionRevision).toBeGreaterThan(revision)
+      expect(internal.rows.displayProjectionRevision).toBeGreaterThan(revision)
 
       const extend = boundaryHitPoint(mounted, 0, 'after')
       const shiftDown = new MouseEvent('mousedown', {
@@ -2564,8 +2564,8 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       const revealedRow = mounted.view.getState().mountedRows[0]!
       expect(revealedRow.text).toBe(text)
       const revealedInternal = Reflect.get(mounted.view, 'view') as BidiGeometryFixture['internal']
-      expect(revealedInternal.textRevision).toBe(measuredAnchor!.textRevision)
-      expect(revealedInternal.displayProjectionRevision).toBeGreaterThan(
+      expect(revealedInternal.rows.textRevision).toBe(measuredAnchor!.textRevision)
+      expect(revealedInternal.rows.displayProjectionRevision).toBeGreaterThan(
         measuredAnchor!.displayProjectionRevision,
       )
       const target = sourceBoundaryHitPoint(mounted, revealedRow, 12, 'after')

@@ -39,18 +39,18 @@ import {
 } from './virtualizedTextViewGeometry'
 import type {
   EditorTokenPainting,
-  MountedVirtualizedTextRow,
   RowTokenPainterKind,
   TokenRowSegment,
   HighlightRegistry,
   VirtualizedTextChunk,
 } from './virtualizedTextViewTypes'
 import type {
+  ReadonlyMountedVirtualizedTextRow,
   SameLineTokenEdit,
   VirtualizedTextHighlightGroup,
   VirtualizedTextHighlightRange,
   VirtualizedTextHighlightStyle,
-  VirtualizedTextViewInternal,
+  OverlaysDomainView,
 } from './virtualizedTextViewInternals'
 import {
   appendTokenSegmentsForMountedRow,
@@ -118,24 +118,27 @@ const rangeHighlightIndexes = new WeakMap<
   RangeHighlightIndex
 >()
 
-export function setTokens(view: VirtualizedTextViewInternal, tokens: EditorTokenInput): void {
+export function setTokens(view: OverlaysDomainView, tokens: EditorTokenInput): void {
   adoptTokens(view, toEditorTokenStore(tokens))
 }
 
-export function adoptTokens(view: VirtualizedTextViewInternal, tokens: EditorTokenStore): void {
-  if (view.highlightOverlaySnapshot && view.highlightOverlaySnapshot !== view.model.textSnapshot) {
+export function adoptTokens(view: OverlaysDomainView, tokens: EditorTokenStore): void {
+  if (
+    view.overlays.highlightOverlaySnapshot &&
+    view.overlays.highlightOverlaySnapshot !== view.rows.model.textSnapshot
+  ) {
     installTokens(view, tokens)
-    view.sameLineTokenEdit = null
-    view.tokenProjectionDirtyStartRow = null
+    view.overlays.sameLineTokenEdit = null
+    view.overlays.tokenProjectionDirtyStartRow = null
     refreshHighlightOverlayMask(view)
     return
   }
-  const projectionStatus = tokenProjectionLiveRangeStatus(view.tokens, tokens)
-  if (projectionStatus === true && !view.sameLineTokenEdit) {
+  const projectionStatus = tokenProjectionLiveRangeStatus(view.overlays.tokens, tokens)
+  if (projectionStatus === true && !view.overlays.sameLineTokenEdit) {
     installTokens(view, tokens)
     if (
       needsPainterReconcileForTokens(view) ||
-      (!view.tokenPainter.hasPaintedState() && tokens.length > 0)
+      (!view.overlays.tokenPainter.hasPaintedState() && tokens.length > 0)
     ) {
       renderTokenHighlights(view)
     }
@@ -145,8 +148,8 @@ export function adoptTokens(view: VirtualizedTextViewInternal, tokens: EditorTok
   if (canKeepLiveTokenRanges(view, tokens, projectionStatus)) {
     installTokens(view, tokens)
     if (needsPainterReconcileForTokens(view)) {
-      view.sameLineTokenEdit = null
-      view.tokenProjectionDirtyStartRow = null
+      view.overlays.sameLineTokenEdit = null
+      view.overlays.tokenProjectionDirtyStartRow = null
       renderTokenHighlights(view)
       return
     }
@@ -154,10 +157,10 @@ export function adoptTokens(view: VirtualizedTextViewInternal, tokens: EditorTok
     return
   }
 
-  if (view.tokens === tokens) {
+  if (view.overlays.tokens === tokens) {
     if (
       needsPainterReconcileForTokens(view) ||
-      (!view.tokenPainter.hasPaintedState() && tokens.length > 0)
+      (!view.overlays.tokenPainter.hasPaintedState() && tokens.length > 0)
     ) {
       renderTokenHighlights(view)
     }
@@ -169,9 +172,9 @@ export function adoptTokens(view: VirtualizedTextViewInternal, tokens: EditorTok
     return
   }
 
-  view.tokenProjectionDirtyStartRow = null
-  if (view.sameLineTokenEdit && view.tokens.equals(tokens)) {
-    view.sameLineTokenEdit = null
+  view.overlays.tokenProjectionDirtyStartRow = null
+  if (view.overlays.sameLineTokenEdit && view.overlays.tokens.equals(tokens)) {
+    view.overlays.sameLineTokenEdit = null
     installTokens(view, tokens)
     renderTokenHighlights(view)
     return
@@ -180,9 +183,9 @@ export function adoptTokens(view: VirtualizedTextViewInternal, tokens: EditorTok
   adoptChangedTokens(view, tokens)
 }
 
-function adoptChangedTokens(view: VirtualizedTextViewInternal, tokens: EditorTokenStore): void {
+function adoptChangedTokens(view: OverlaysDomainView, tokens: EditorTokenStore): void {
   const pendingEdit = takeSameLineTokenEdit(view)
-  const dirtyStartRow = view.tokenProjectionDirtyStartRow
+  const dirtyStartRow = view.overlays.tokenProjectionDirtyStartRow
   installTokens(view, tokens)
   if (pendingEdit && !needsPainterReconcileForTokens(view)) {
     reconcileTokenHighlightsFromRow(
@@ -193,37 +196,38 @@ function adoptChangedTokens(view: VirtualizedTextViewInternal, tokens: EditorTok
     return
   }
 
-  view.tokenProjectionDirtyStartRow = null
+  view.overlays.tokenProjectionDirtyStartRow = null
   renderTokenHighlights(view)
 }
 
-function needsPainterReconcileForTokens(view: VirtualizedTextViewInternal): boolean {
+function needsPainterReconcileForTokens(view: OverlaysDomainView): boolean {
   if (view.provisional) return false
   const decidedByRowCount = resolveTokenPainterKindByRowCount(
-    view.tokenPainting,
-    view.highlightRegistry,
-    view.scrollMode,
-    view.tokenPainter.kind,
-    view.rowElements.size,
+    view.overlays.tokenPainting,
+    view.overlays.highlightRegistry,
+    view.viewport.scrollMode,
+    view.overlays.tokenPainter.kind,
+    view.rows.rowElements.size,
   )
-  if (decidedByRowCount !== null) return decidedByRowCount !== view.tokenPainter.kind
+  if (decidedByRowCount !== null) return decidedByRowCount !== view.overlays.tokenPainter.kind
 
   const mountedRows = getMountedRows(view)
   const desired = resolveTokenPainterKind(
-    view.tokenPainting,
-    view.highlightRegistry,
-    view.scrollMode,
-    view.tokenPainter.kind,
+    view.overlays.tokenPainting,
+    view.overlays.highlightRegistry,
+    view.viewport.scrollMode,
+    view.overlays.tokenPainter.kind,
     mountedRows.length,
     tokenSegmentCount(tokenSegmentsForRows(view, mountedRows)),
   )
-  return desired !== view.tokenPainter.kind
+  return desired !== view.overlays.tokenPainter.kind
 }
 
 // A palette only changes by growing or being replaced, so its identity says when groups are stale.
-function installTokens(view: VirtualizedTextViewInternal, tokens: EditorTokenStore): void {
-  if (!sameTokenStyles(view.tokens.styles, tokens.styles)) view.tokenPaletteDirty = true
-  view.tokens = tokens
+function installTokens(view: OverlaysDomainView, tokens: EditorTokenStore): void {
+  if (!sameTokenStyles(view.overlays.tokens.styles, tokens.styles))
+    view.overlays.tokenPaletteDirty = true
+  view.overlays.tokens = tokens
 }
 
 function sameTokenStyles(
@@ -252,7 +256,7 @@ function sameTokenStyles(
 }
 
 export function setRangeHighlight(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   name: string,
   ranges: readonly VirtualizedTextHighlightRange[],
   style: VirtualizedTextHighlightStyle,
@@ -263,7 +267,7 @@ export function setRangeHighlight(
     return
   }
 
-  const previousOverlay = view.rangeHighlightGroups.get(name)?.style.overlay
+  const previousOverlay = view.overlays.rangeHighlightGroups.get(name)?.style.overlay
   const nextRanges = sortedRangeHighlights(view, ranges)
   const group = getOrCreateRangeHighlightGroup(view, name, style)
   // Equal-priority highlights paint in registry order, which we cannot keep stable across mount
@@ -271,7 +275,7 @@ export function setRangeHighlight(
   if (group.highlight) group.highlight.priority = (style.zIndex ?? 0) - (style.color ? 0 : 100)
   if (canSkipRangeHighlightUpdate(view, group, nextRanges, style)) return
 
-  if (!sameHighlightStyle(group.style, style)) view.rangeHighlightRuleVersion += 1
+  if (!sameHighlightStyle(group.style, style)) view.overlays.rangeHighlightRuleVersion += 1
   group.ranges = nextRanges
   group.style = style
   group.signature = staleRangeHighlightSignature()
@@ -286,8 +290,8 @@ export function setRangeHighlight(
 
 // An emptied group keeps its rule, so only a style change rewrites the view's <style>. Occurrence
 // highlights empty and refill every few keys; dropping the rule restyled every mounted row each time.
-function emptyRangeHighlight(view: VirtualizedTextViewInternal, name: string): void {
-  const group = view.rangeHighlightGroups.get(name)
+function emptyRangeHighlight(view: OverlaysDomainView, name: string): void {
+  const group = view.overlays.rangeHighlightGroups.get(name)
   if (!group || group.ranges.length === 0) return
 
   group.ranges = []
@@ -301,22 +305,19 @@ function emptyRangeHighlight(view: VirtualizedTextViewInternal, name: string): v
   rebuildStyleRules(view)
 }
 
-export function renderRangeHighlight(view: VirtualizedTextViewInternal, name: string): void {
+export function renderRangeHighlight(view: OverlaysDomainView, name: string): void {
   if (view.provisional) return
-  const group = view.rangeHighlightGroups.get(name)
-  if (!group || !view.highlightRegistry) return
+  const group = view.overlays.rangeHighlightGroups.get(name)
+  if (!group || !view.overlays.highlightRegistry) return
   if (group.style.overlay) {
-    for (const base of view.overlayBaseGroups.values()) renderPaintGroup(view, base)
+    for (const base of view.overlays.overlayBaseGroups.values()) renderPaintGroup(view, base)
     return
   }
   renderPaintGroup(view, group)
   for (const twin of group.twins?.values() ?? []) renderPaintGroup(view, twin)
 }
 
-function renderPaintGroup(
-  view: VirtualizedTextViewInternal,
-  group: VirtualizedTextHighlightGroup,
-): void {
+function renderPaintGroup(view: OverlaysDomainView, group: VirtualizedTextHighlightGroup): void {
   if (!group.highlight) return
   const signature = rangeHighlightSignature(view, group)
   if (signature === group.signature) return
@@ -326,41 +327,41 @@ function renderPaintGroup(
   addMountedRangeHighlightRanges(view, group)
   // Find/diagnostic range highlights swap StaticRanges over recycled rows the
   // same way token highlights do, so they need the same Gecko repaint nudge.
-  scheduleHighlightRepaintNudge(view.highlightRegistry)
+  scheduleHighlightRepaintNudge(view.overlays.highlightRegistry)
   // A group whose ranges have all scrolled out stays registered with an empty Highlight. Dropping
   // it and re-registering on the way back would move it to the end of the registry, which is
   // where paint order comes from once priorities tie.
   ensureRangeHighlightRegistered(view, group)
 }
 
-export function clearRangeHighlight(view: VirtualizedTextViewInternal, name: string): void {
-  const group = view.rangeHighlightGroups.get(name)
+export function clearRangeHighlight(view: OverlaysDomainView, name: string): void {
+  const group = view.overlays.rangeHighlightGroups.get(name)
   if (!group) return
 
   clearPaintGroup(view, group)
-  view.rangeHighlightGroups.delete(name)
-  view.rangeHighlightRuleVersion += 1
+  view.overlays.rangeHighlightGroups.delete(name)
+  view.overlays.rangeHighlightRuleVersion += 1
   if (group.style.overlay) refreshHighlightOverlayMask(view)
   rebuildStyleRules(view)
-  scheduleHighlightRepaintNudge(view.highlightRegistry)
+  scheduleHighlightRepaintNudge(view.overlays.highlightRegistry)
 }
 
 export function setTokenPaintingMode(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   mode: EditorTokenPainting | undefined,
 ): boolean {
   const next = normalizeTokenPainting(mode)
-  if (view.tokenPainting === next) return false
+  if (view.overlays.tokenPainting === next) return false
 
-  view.tokenPainting = next
-  if (view.provisional || view.sameLineTokenEdit) return true
+  view.overlays.tokenPainting = next
+  if (view.provisional || view.overlays.sameLineTokenEdit) return true
 
   const mountedRows = getMountedRows(view)
   const desired = resolveTokenPainterKind(
     next,
-    view.highlightRegistry,
-    view.scrollMode,
-    view.tokenPainter.kind,
+    view.overlays.highlightRegistry,
+    view.viewport.scrollMode,
+    view.overlays.tokenPainter.kind,
     mountedRows.length,
     0,
   )
@@ -369,14 +370,14 @@ export function setTokenPaintingMode(
   return true
 }
 
-export function syncTokenPainterAfterProvisionalCommit(view: VirtualizedTextViewInternal): void {
+export function syncTokenPainterAfterProvisionalCommit(view: OverlaysDomainView): void {
   if (view.provisional) return
   const mountedRows = getMountedRows(view)
   const desired = resolveTokenPainterKind(
-    view.tokenPainting,
-    view.highlightRegistry,
-    view.scrollMode,
-    view.tokenPainter.kind,
+    view.overlays.tokenPainting,
+    view.overlays.highlightRegistry,
+    view.viewport.scrollMode,
+    view.overlays.tokenPainter.kind,
     mountedRows.length,
     0,
   )
@@ -384,26 +385,26 @@ export function syncTokenPainterAfterProvisionalCommit(view: VirtualizedTextView
 }
 
 function switchTokenPainterIfNeeded(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   desired: RowTokenPainterKind,
-  mountedRows: readonly MountedVirtualizedTextRow[],
+  mountedRows: readonly ReadonlyMountedVirtualizedTextRow[],
 ): boolean {
-  if (desired === view.tokenPainter.kind) return false
+  if (desired === view.overlays.tokenPainter.kind) return false
 
   preserveNativeSelectionAroundDomMutation(view, () => {
-    const outgoing = view.tokenPainter
+    const outgoing = view.overlays.tokenPainter
     const previousPaintsOverlayBase = outgoing.paintsOverlayBase
     const wasSpans = outgoing.kind === 'spans'
     outgoing.clearAll(mountedRows)
     outgoing.flushStyles()
-    view.rowTokenSignatures.clear()
-    view.tokenPainter = createRowTokenPainter(view, desired)
+    view.overlays.rowTokenSignatures.clear()
+    view.overlays.tokenPainter = createRowTokenPainter(view, desired)
     view.scrollElement.dataset.editorTokenPainting = desired
-    view.tokenPaletteDirty = true
-    view.rangeHighlightRuleVersion += 1
-    if (previousPaintsOverlayBase !== view.tokenPainter.paintsOverlayBase) {
+    view.overlays.tokenPaletteDirty = true
+    view.overlays.rangeHighlightRuleVersion += 1
+    if (previousPaintsOverlayBase !== view.overlays.tokenPainter.paintsOverlayBase) {
       syncOverlayBaseGroups(view)
-      for (const base of view.overlayBaseGroups.values()) renderPaintGroup(view, base)
+      for (const base of view.overlays.overlayBaseGroups.values()) renderPaintGroup(view, base)
     }
     if (wasSpans) refreshRangeHighlightsAfterTokenDomChange(view)
     rebuildStyleRules(view)
@@ -411,47 +412,57 @@ function switchTokenPainterIfNeeded(
   return true
 }
 
-function refreshRangeHighlightsAfterTokenDomChange(view: VirtualizedTextViewInternal): void {
-  if (view.rangeHighlightGroups.size === 0 || !supportsCssHighlights(view.highlightRegistry)) return
-  for (const name of view.rangeHighlightGroups.keys()) renderRangeHighlight(view, name)
+function refreshRangeHighlightsAfterTokenDomChange(view: OverlaysDomainView): void {
+  if (
+    view.overlays.rangeHighlightGroups.size === 0 ||
+    !supportsCssHighlights(view.overlays.highlightRegistry)
+  )
+    return
+  for (const name of view.overlays.rangeHighlightGroups.keys()) renderRangeHighlight(view, name)
 }
 
-export function renderTokenHighlights(view: VirtualizedTextViewInternal): void {
+export function renderTokenHighlights(view: OverlaysDomainView): void {
   if (view.provisional) return
-  if (view.highlightOverlaySnapshot && view.highlightOverlaySnapshot !== view.model.textSnapshot) {
+  if (
+    view.overlays.highlightOverlaySnapshot &&
+    view.overlays.highlightOverlaySnapshot !== view.rows.model.textSnapshot
+  ) {
     refreshHighlightOverlayMask(view)
     return
   }
-  const pendingEdit = view.sameLineTokenEdit
-  if (view.model.textLength === 0 || view.rowElements.size === 0) {
+  const pendingEdit = view.overlays.sameLineTokenEdit
+  if (view.rows.model.textLength === 0 || view.rows.rowElements.size === 0) {
     clearTokenHighlights(view)
     return
   }
 
   const mountedRows = getMountedRows(view)
-  if (view.tokens.length === 0) {
+  if (view.overlays.tokens.length === 0) {
     const desired = resolveTokenPainterKind(
-      view.tokenPainting,
-      view.highlightRegistry,
-      view.scrollMode,
-      view.tokenPainter.kind,
+      view.overlays.tokenPainting,
+      view.overlays.highlightRegistry,
+      view.viewport.scrollMode,
+      view.overlays.tokenPainter.kind,
       mountedRows.length,
       0,
     )
     switchTokenPainterIfNeeded(view, desired, mountedRows)
-    if (!view.tokenPainter.paintsOverlayBase || view.highlightOverlayMask.length === 0) {
+    if (
+      !view.overlays.tokenPainter.paintsOverlayBase ||
+      view.overlays.highlightOverlayMask.length === 0
+    ) {
       clearTokenHighlights(view)
       return
     }
   } else if (
-    view.tokenPainter.kind === 'css-highlight' &&
-    !supportsCssHighlights(view.highlightRegistry)
+    view.overlays.tokenPainter.kind === 'css-highlight' &&
+    !supportsCssHighlights(view.overlays.highlightRegistry)
   ) {
     const desired = resolveTokenPainterKind(
-      view.tokenPainting,
-      view.highlightRegistry,
-      view.scrollMode,
-      view.tokenPainter.kind,
+      view.overlays.tokenPainting,
+      view.overlays.highlightRegistry,
+      view.viewport.scrollMode,
+      view.overlays.tokenPainter.kind,
       mountedRows.length,
       0,
     )
@@ -470,18 +481,18 @@ export function renderTokenHighlights(view: VirtualizedTextViewInternal): void {
   const reconcileStartedAt = reconcileStats ? performanceNow() : 0
   let segmentsByRow = tokenSegmentsForRows(view, mountedRows)
   const desired = resolveTokenPainterKind(
-    view.tokenPainting,
-    view.highlightRegistry,
-    view.scrollMode,
-    view.tokenPainter.kind,
+    view.overlays.tokenPainting,
+    view.overlays.highlightRegistry,
+    view.viewport.scrollMode,
+    view.overlays.tokenPainter.kind,
     mountedRows.length,
     tokenSegmentCount(segmentsByRow),
   )
-  const previousPaintsOverlayBase = view.tokenPainter.paintsOverlayBase
+  const previousPaintsOverlayBase = view.overlays.tokenPainter.paintsOverlayBase
   if (switchTokenPainterIfNeeded(view, desired, mountedRows)) {
     if (
-      previousPaintsOverlayBase !== view.tokenPainter.paintsOverlayBase &&
-      view.highlightOverlayMask.length > 0
+      previousPaintsOverlayBase !== view.overlays.tokenPainter.paintsOverlayBase &&
+      view.overlays.highlightOverlayMask.length > 0
     ) {
       segmentsByRow = tokenSegmentsForRows(view, mountedRows)
     } else {
@@ -490,8 +501,8 @@ export function renderTokenHighlights(view: VirtualizedTextViewInternal): void {
   }
 
   if (
-    view.tokenPainter.kind === 'css-highlight' &&
-    !supportsCssHighlights(view.highlightRegistry)
+    view.overlays.tokenPainter.kind === 'css-highlight' &&
+    !supportsCssHighlights(view.overlays.highlightRegistry)
   ) {
     clearTokenHighlights(view)
     return
@@ -515,7 +526,7 @@ export function renderTokenHighlights(view: VirtualizedTextViewInternal): void {
   }
 
   const { styleRulesDirty, domMutated } =
-    view.tokenPainter.kind === 'spans'
+    view.overlays.tokenPainter.kind === 'spans'
       ? preserveNativeSelectionAroundDomMutation(view, paintBatch)
       : paintBatch()
 
@@ -525,14 +536,14 @@ export function renderTokenHighlights(view: VirtualizedTextViewInternal): void {
 }
 
 function reconcileTokenHighlightsForRow(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
+  view: OverlaysDomainView,
+  row: ReadonlyMountedVirtualizedTextRow,
   segments: readonly TokenRowSegment[],
   force = false,
   stats: TokenRangeReconcileStats | null = null,
 ): { readonly styleRulesDirty: boolean; readonly domMutated: boolean } {
   const signature = tokenRowSignature(row, segments)
-  const previousSignature = view.rowTokenSignatures.get(row.tokenHighlightSlotId)
+  const previousSignature = view.overlays.rowTokenSignatures.get(row.tokenHighlightSlotId)
   if (!force && previousSignature === signature) {
     if (stats) stats.skippedRowCount += 1
     return { styleRulesDirty: false, domMutated: false }
@@ -546,11 +557,11 @@ function reconcileTokenHighlightsForRow(
     stats.liveRangeCount += result.liveRangeCount
     stats.staticRangeCount += result.staticRangeCount
   }
-  view.rowTokenSignatures.set(row.tokenHighlightSlotId, signature)
+  view.overlays.rowTokenSignatures.set(row.tokenHighlightSlotId, signature)
   return { styleRulesDirty: result.styleRulesDirty, domMutated: result.domMutated }
 }
 
-function reconcileTokenHighlightsAfterSameLineEdit(view: VirtualizedTextViewInternal): void {
+function reconcileTokenHighlightsAfterSameLineEdit(view: OverlaysDomainView): void {
   const edit = takeSameLineTokenEdit(view)
   if (!edit) return
 
@@ -558,22 +569,19 @@ function reconcileTokenHighlightsAfterSameLineEdit(view: VirtualizedTextViewInte
 }
 
 function reconcileTokenHighlightsAfterEdit(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   edit: SameLineTokenEdit,
 ): void {
   if (edit.kind === 'multi-line') {
     reconcileTokenHighlightsFromRow(view, edit.rowIndex)
-    view.tokenProjectionDirtyStartRow = null
+    view.overlays.tokenProjectionDirtyStartRow = null
     return
   }
 
   reconcileSameLineTokenRows(view, edit)
 }
 
-function reconcileSameLineTokenRows(
-  view: VirtualizedTextViewInternal,
-  edit: SameLineTokenEdit,
-): void {
+function reconcileSameLineTokenRows(view: OverlaysDomainView, edit: SameLineTokenEdit): void {
   const rows = rowsNeedingSameLineProjectionReconcile(view, edit)
   if (rows.length === 0) return
 
@@ -594,13 +602,15 @@ function reconcileSameLineTokenRows(
     return { styleRulesDirty, domMutated }
   }
   const { styleRulesDirty, domMutated } =
-    view.tokenPainter.kind === 'spans' ? preserveNativeSelectionAroundDomMutation(view, run) : run()
+    view.overlays.tokenPainter.kind === 'spans'
+      ? preserveNativeSelectionAroundDomMutation(view, run)
+      : run()
   if (domMutated) refreshRangeHighlightsAfterTokenDomChange(view)
   if (styleRulesDirty) rebuildStyleRules(view)
 }
 
 function reconcileTokenHighlightsFromRow(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   startRow: number,
   force = false,
 ): void {
@@ -624,14 +634,16 @@ function reconcileTokenHighlightsFromRow(
     return { styleRulesDirty, domMutated }
   }
   const { styleRulesDirty, domMutated } =
-    view.tokenPainter.kind === 'spans' ? preserveNativeSelectionAroundDomMutation(view, run) : run()
+    view.overlays.tokenPainter.kind === 'spans'
+      ? preserveNativeSelectionAroundDomMutation(view, run)
+      : run()
   if (domMutated) refreshRangeHighlightsAfterTokenDomChange(view)
   if (styleRulesDirty) rebuildStyleRules(view)
 }
 
-function takeSameLineTokenEdit(view: VirtualizedTextViewInternal): SameLineTokenEdit | null {
-  const edit = view.sameLineTokenEdit
-  view.sameLineTokenEdit = null
+function takeSameLineTokenEdit(view: OverlaysDomainView): SameLineTokenEdit | null {
+  const edit = view.overlays.sameLineTokenEdit
+  view.overlays.sameLineTokenEdit = null
   return edit
 }
 
@@ -641,11 +653,11 @@ function dirtyTokenProjectionStartRow(current: number | null, row: number): numb
 }
 
 function rowsNeedingSameLineProjectionReconcile(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   edit: SameLineTokenEdit,
-): readonly MountedVirtualizedTextRow[] {
+): readonly ReadonlyMountedVirtualizedTextRow[] {
   const rows = getMountedRows(view)
-  const needed: MountedVirtualizedTextRow[] = []
+  const needed: ReadonlyMountedVirtualizedTextRow[] = []
   const seen = new Set<number>()
 
   const editedRow = rows.find((row) => row.index === edit.rowIndex)
@@ -656,7 +668,7 @@ function rowsNeedingSameLineProjectionReconcile(
 
   for (const row of rows) {
     if (seen.has(row.tokenHighlightSlotId)) continue
-    if (view.rowTokenSignatures.has(row.tokenHighlightSlotId)) continue
+    if (view.overlays.rowTokenSignatures.has(row.tokenHighlightSlotId)) continue
 
     needed.push(row)
     seen.add(row.tokenHighlightSlotId)
@@ -666,7 +678,7 @@ function rowsNeedingSameLineProjectionReconcile(
 }
 
 function shouldForceTokenRowRebuild(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   edit: SameLineTokenEdit | null,
 ): boolean {
   if (!edit) return false
@@ -675,33 +687,29 @@ function shouldForceTokenRowRebuild(
   return row.index === edit.rowIndex
 }
 
-export function clearTokenHighlightsFromRow(
-  view: VirtualizedTextViewInternal,
-  startRow: number,
-): void {
+export function clearTokenHighlightsFromRow(view: OverlaysDomainView, startRow: number): void {
   const run = () => {
     for (const row of getMountedRows(view)) {
       if (row.index < startRow) continue
 
-      view.tokenPainter.clearRow(row.tokenHighlightSlotId, row)
-      view.rowTokenSignatures.delete(row.tokenHighlightSlotId)
+      view.overlays.tokenPainter.clearRow(row.tokenHighlightSlotId, row)
+      view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
     }
   }
-  if (view.tokenPainter.kind === 'spans') preserveNativeSelectionAroundDomMutation(view, run)
+  if (view.overlays.tokenPainter.kind === 'spans')
+    preserveNativeSelectionAroundDomMutation(view, run)
   else run()
 }
 
-export function restoreHighlightsAfterPresentation(view: VirtualizedTextViewInternal): void {
+export function restoreHighlightsAfterPresentation(view: OverlaysDomainView): void {
   if (!view.scrollElement.isConnected) return
-  view.tokenPainter.restore('presentation')
-  const registry = view.highlightRegistry
+  view.overlays.tokenPainter.restore('presentation')
+  const registry = view.overlays.highlightRegistry
   if (registry) restoreRangeHighlightGroups(view, registry)
   syncStyleElementConnection(view, view.styleEl.textContent ?? '')
 }
 
-export function subscribeToForegroundHighlightRestore(
-  view: VirtualizedTextViewInternal,
-): () => void {
+export function subscribeToForegroundHighlightRestore(view: OverlaysDomainView): () => void {
   const doc = view.scrollElement.ownerDocument
   const win = doc.defaultView
   if (!win) return () => {}
@@ -724,27 +732,27 @@ export function subscribeToForegroundHighlightRestore(
   }
 }
 
-function restoreHighlightsAfterBrowserResume(view: VirtualizedTextViewInternal): void {
+function restoreHighlightsAfterBrowserResume(view: OverlaysDomainView): void {
   if (!view.scrollElement.isConnected) return
 
-  const restoredTokenHighlights = view.tokenPainter.restore('resume')
-  const registry = view.highlightRegistry
+  const restoredTokenHighlights = view.overlays.tokenPainter.restore('resume')
+  const registry = view.overlays.highlightRegistry
   const restoredRangeHighlights = registry ? restoreRangeHighlightGroups(view, registry) : false
   syncStyleElementConnection(view, view.styleEl.textContent ?? '')
   if (!registry || (!restoredTokenHighlights && !restoredRangeHighlights)) return
-  if (view.tokenPainter.kind === 'spans' && !restoredRangeHighlights) return
+  if (view.overlays.tokenPainter.kind === 'spans' && !restoredRangeHighlights) return
 
   reregisterHighlights(registry)
 }
 
 function restoreRangeHighlightGroups(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   registry: HighlightRegistry,
 ): boolean {
   let restored = false
-  for (const base of view.overlayBaseGroups.values())
+  for (const base of view.overlays.overlayBaseGroups.values())
     restored = restorePaintGroup(registry, base) || restored
-  for (const group of view.rangeHighlightGroups.values()) {
+  for (const group of view.overlays.rangeHighlightGroups.values()) {
     restored = restorePaintGroup(registry, group) || restored
     for (const twin of group.twins?.values() ?? [])
       restored = restorePaintGroup(registry, twin) || restored
@@ -762,17 +770,17 @@ function restorePaintGroup(
 }
 
 // Groups follow the palette, which is a few dozen styles however long the document is.
-function syncTokenGroupsToPalette(view: VirtualizedTextViewInternal): void {
-  if (!view.tokenPaletteDirty) return
+function syncTokenGroupsToPalette(view: OverlaysDomainView): void {
+  if (!view.overlays.tokenPaletteDirty) return
 
   const styles = new Map<string, EditorTokenStyle>()
-  for (const style of view.tokens.styles) {
+  for (const style of view.overlays.tokens.styles) {
     const renderStyle = tokenRenderStyle(style)
     if (renderStyle) styles.set(renderStyle.styleKey, renderStyle.style)
   }
   retainOverlayTokenStyles(view, styles)
   syncTokenGroupsToStyles(view, styles)
-  view.tokenPaletteDirty = false
+  view.overlays.tokenPaletteDirty = false
 }
 
 function firstStartingAtOrAfter(
@@ -787,8 +795,8 @@ function firstEndingAfter(maxEnds: readonly number[], offset: number, endIndex: 
 }
 
 function tokenSegmentsForRows(
-  view: VirtualizedTextViewInternal,
-  rows: readonly MountedVirtualizedTextRow[],
+  view: OverlaysDomainView,
+  rows: readonly ReadonlyMountedVirtualizedTextRow[],
 ): Map<number, TokenRowSegment[]> {
   const segmentsByRow = new Map<number, TokenRowSegment[]>()
   const stats = createTokenSegmentBuildStats(rows)
@@ -801,16 +809,19 @@ function tokenSegmentsForRows(
 }
 
 export function documentPaintTokenRanges(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
+  view: OverlaysDomainView,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): readonly { readonly style: EditorTokenStyle; readonly range: AbstractRange }[] {
-  if (view.tokens.length === 0) return []
-  if (view.tokenPainter.kind === 'css-highlight' && !supportsCssHighlights(view.highlightRegistry))
+  if (view.overlays.tokens.length === 0) return []
+  if (
+    view.overlays.tokenPainter.kind === 'css-highlight' &&
+    !supportsCssHighlights(view.overlays.highlightRegistry)
+  )
     return []
   const segments = new Map<number, TokenRowSegment[]>()
   appendTokenSegmentsForMountedRow(view, segments, row, null)
   const rowSegments = segments.get(row.tokenHighlightSlotId) ?? []
-  if (view.tokenPainter.kind === 'spans') {
+  if (view.overlays.tokenPainter.kind === 'spans') {
     return documentPaintSpanRanges(row, rowSegments)
   }
 
@@ -834,8 +845,8 @@ export function documentPaintTokenRanges(
 }
 
 function createTokenRangeReconcileStats(
-  view: VirtualizedTextViewInternal,
-  mountedRows: readonly MountedVirtualizedTextRow[],
+  view: OverlaysDomainView,
+  mountedRows: readonly ReadonlyMountedVirtualizedTextRow[],
 ): TokenRangeReconcileStats | null {
   if (!editorPerformanceDiagnosticsEnabled()) return null
 
@@ -847,7 +858,7 @@ function createTokenRangeReconcileStats(
     rebuiltRowCount: 0,
     skippedRowCount: 0,
     staticRangeCount: 0,
-    tokenPaletteDirty: view.tokenPaletteDirty,
+    tokenPaletteDirty: view.overlays.tokenPaletteDirty,
   }
 }
 
@@ -874,21 +885,22 @@ function recordTokenRangeReconcileStats(
 }
 
 function addTokenSegmentsForRow(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
+  view: OverlaysDomainView,
+  row: ReadonlyMountedVirtualizedTextRow,
   segments: readonly TokenRowSegment[],
 ): TokenRangeAddResult {
-  return view.tokenPainter.paintRow(row, segments)
+  return view.overlays.tokenPainter.paintRow(row, segments)
 }
 
-export function clearTokenHighlights(view: VirtualizedTextViewInternal): void {
-  if (!view.tokenPainter.hasPaintedState() && view.rowTokenSignatures.size === 0) return
+export function clearTokenHighlights(view: OverlaysDomainView): void {
+  if (!view.overlays.tokenPainter.hasPaintedState() && view.overlays.rowTokenSignatures.size === 0)
+    return
 
   const run = () => {
-    view.tokenPainter.clearAll(getMountedRows(view))
-    view.rowTokenSignatures.clear()
+    view.overlays.tokenPainter.clearAll(getMountedRows(view))
+    view.overlays.rowTokenSignatures.clear()
   }
-  if (view.tokenPainter.kind === 'spans') {
+  if (view.overlays.tokenPainter.kind === 'spans') {
     preserveNativeSelectionAroundDomMutation(view, run)
     refreshRangeHighlightsAfterTokenDomChange(view)
   } else {
@@ -898,44 +910,47 @@ export function clearTokenHighlights(view: VirtualizedTextViewInternal): void {
 }
 
 function syncTokenGroupsToStyles(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   styles: ReadonlyMap<string, EditorTokenStyle>,
 ): void {
-  const requiresTokenHighlightClear = [view.model.textLength === 0, styles.size === 0].some(Boolean)
+  const requiresTokenHighlightClear = [view.rows.model.textLength === 0, styles.size === 0].some(
+    Boolean,
+  )
   if (requiresTokenHighlightClear) {
     clearTokenHighlights(view)
     return
   }
 
-  const changed = view.tokenPainter.syncPalette(styles, (rowSlotId) => {
-    view.rowTokenSignatures.delete(rowSlotId)
+  const changed = view.overlays.tokenPainter.syncPalette(styles, (rowSlotId) => {
+    view.overlays.rowTokenSignatures.delete(rowSlotId)
   })
   if (changed) rebuildStyleRules(view)
 }
 
 function canKeepLiveTokenRanges(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   tokens: EditorTokenStore,
   projectionStatus: boolean | null,
 ): boolean {
-  if (!view.sameLineTokenEdit) return false
+  if (!view.overlays.sameLineTokenEdit) return false
   if (projectionStatus !== null) return projectionStatus
-  return view.tokens.stylesEqual(tokens)
+  return view.overlays.tokens.stylesEqual(tokens)
 }
 
 export function deleteTokenRangesForRow(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
+  view: OverlaysDomainView,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): number {
-  return view.tokenPainter.clearRow(row.tokenHighlightSlotId, row)
+  view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
+  return view.overlays.tokenPainter.clearRow(row.tokenHighlightSlotId, row)
 }
 
-export function clearRowTokenState(view: VirtualizedTextViewInternal): void {
+export function clearRowTokenState(view: OverlaysDomainView): void {
   const run = () => {
-    view.tokenPainter.clearRows(getMountedRows(view))
-    view.rowTokenSignatures.clear()
+    view.overlays.tokenPainter.clearRows(getMountedRows(view))
+    view.overlays.rowTokenSignatures.clear()
   }
-  if (view.tokenPainter.kind === 'spans') {
+  if (view.overlays.tokenPainter.kind === 'spans') {
     preserveNativeSelectionAroundDomMutation(view, run)
     refreshRangeHighlightsAfterTokenDomChange(view)
   } else {
@@ -944,17 +959,17 @@ export function clearRowTokenState(view: VirtualizedTextViewInternal): void {
 }
 
 export function clearRowTokenStateForRows(
-  view: VirtualizedTextViewInternal,
-  rows: readonly MountedVirtualizedTextRow[],
+  view: OverlaysDomainView,
+  rows: readonly ReadonlyMountedVirtualizedTextRow[],
 ): void {
   if (rows.length === 0) return
   const run = () => {
     for (const row of rows) {
-      view.tokenPainter.clearRow(row.tokenHighlightSlotId, row)
-      view.rowTokenSignatures.delete(row.tokenHighlightSlotId)
+      view.overlays.tokenPainter.clearRow(row.tokenHighlightSlotId, row)
+      view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
     }
   }
-  if (view.tokenPainter.kind === 'spans') {
+  if (view.overlays.tokenPainter.kind === 'spans') {
     preserveNativeSelectionAroundDomMutation(view, run)
     refreshRangeHighlightsAfterTokenDomChange(view)
   } else {
@@ -962,16 +977,16 @@ export function clearRowTokenStateForRows(
   }
 }
 
-function createHighlight(view: VirtualizedTextViewInternal): Highlight | null {
-  return supportsCssHighlights(view.highlightRegistry) ? new Highlight() : null
+function createHighlight(view: OverlaysDomainView): Highlight | null {
+  return supportsCssHighlights(view.overlays.highlightRegistry) ? new Highlight() : null
 }
 
 function getOrCreateRangeHighlightGroup(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   name: string,
   style: VirtualizedTextHighlightStyle,
 ): VirtualizedTextHighlightGroup {
-  const existing = view.rangeHighlightGroups.get(name)
+  const existing = view.overlays.rangeHighlightGroups.get(name)
   if (existing) return existing
 
   const group: VirtualizedTextHighlightGroup = {
@@ -982,13 +997,13 @@ function getOrCreateRangeHighlightGroup(
     registered: false,
     signature: '',
   }
-  view.rangeHighlightGroups.set(name, group)
-  view.rangeHighlightRuleVersion += 1
+  view.overlays.rangeHighlightGroups.set(name, group)
+  view.overlays.rangeHighlightRuleVersion += 1
   return group
 }
 
 function canSkipRangeHighlightUpdate(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
   ranges: readonly VirtualizedTextHighlightRange[],
   style: VirtualizedTextHighlightStyle,
@@ -1043,12 +1058,12 @@ function sameHighlightRange(
  * a common letter in a big file arrives as tens of thousands of ranges.
  */
 function sortedRangeHighlights(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   ranges: readonly VirtualizedTextHighlightRange[],
 ): readonly VirtualizedTextHighlightRange[] {
   const clamped = ranges.map((range) => ({
-    start: clamp(range.start, 0, view.model.textLength),
-    end: clamp(range.end, 0, view.model.textLength),
+    start: clamp(range.start, 0, view.rows.model.textLength),
+    end: clamp(range.end, 0, view.rows.model.textLength),
   }))
 
   return clamped.sort(compareRangeHighlights)
@@ -1082,7 +1097,7 @@ function rangeHighlightIndex(
 }
 
 function addMountedRangeHighlightRanges(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
 ): void {
   const ranges = group.paintRanges ?? group.ranges
@@ -1093,9 +1108,9 @@ function addMountedRangeHighlightRanges(
 }
 
 function addMountedRangeHighlightRangesForRow(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   index: RangeHighlightIndex,
   ranges: readonly VirtualizedTextHighlightRange[],
 ): void {
@@ -1107,9 +1122,9 @@ function addMountedRangeHighlightRangesForRow(
 }
 
 function addMountedRangeHighlightRange(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   range: VirtualizedTextHighlightRange,
 ): void {
   if (range.start === range.end) return
@@ -1121,9 +1136,9 @@ function addMountedRangeHighlightRange(
 }
 
 function addRangeHighlightToChunk(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   range: VirtualizedTextHighlightRange,
 ): void {
@@ -1142,23 +1157,23 @@ function addRangeHighlightToChunk(
 }
 
 function ensureRangeHighlightRegistered(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
 ): void {
   if (group.registered) return
-  if (!view.highlightRegistry || !group.highlight) return
+  if (!view.overlays.highlightRegistry || !group.highlight) return
 
-  view.highlightRegistry.set(group.name, group.highlight)
+  view.overlays.highlightRegistry.set(group.name, group.highlight)
   group.registered = true
 }
 
 function unregisterRangeHighlight(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
 ): void {
   if (!group.registered) return
 
-  view.highlightRegistry?.delete(group.name)
+  view.overlays.highlightRegistry?.delete(group.name)
   group.registered = false
 }
 
@@ -1172,7 +1187,7 @@ function staleRangeHighlightSignature(): string {
  * number, and the set as a whole rides along as the fingerprint the index already carries.
  */
 function rangeHighlightSignature(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
 ): string {
   const index = rangeHighlightIndex(group.ranges)
@@ -1186,7 +1201,7 @@ function rangeHighlightSignature(
 
 function mixRangeHighlightRowSignature(
   hash: number,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   group: VirtualizedTextHighlightGroup,
   index: RangeHighlightIndex,
 ): number {
@@ -1202,7 +1217,7 @@ function mixRangeHighlightRowSignature(
 
 function mixRangeHighlightRangeSignature(
   hash: number,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   range: VirtualizedTextHighlightRange,
 ): number {
   if (range.start === range.end) return hash
@@ -1216,13 +1231,13 @@ function mixRangeHighlightRangeSignature(
   return mixed
 }
 
-export function rebuildStyleRules(view: VirtualizedTextViewInternal): void {
+export function rebuildStyleRules(view: OverlaysDomainView): void {
   if (view.provisional) return
   orderRangeHighlights(view)
   // Token paint rules live in the shared per-document stylesheet (highlight or span),
   // written once here per batch. The per-view style element only carries range/decoration
   // highlight rules, which are specific to this view's ranges.
-  view.tokenPainter.flushStyles()
+  view.overlays.tokenPainter.flushStyles()
 
   // A range rule reads only a group's name and its style, so a call that moved ranges around cannot
   // have changed any of them. Without this, a repaint that pushes N groups rebuilds every rule N
@@ -1238,17 +1253,18 @@ export function rebuildStyleRules(view: VirtualizedTextViewInternal): void {
   // is itself a version change, so skipping the sync along with the rebuild is safe. That the
   // version moves whenever a group is added, removed or restyled is what `editor.test.ts`'s
   // "updates semantic range highlights in place" covers.
-  if (view.rangeHighlightRuleVersion === view.renderedRangeHighlightRuleVersion) return
-  view.renderedRangeHighlightRuleVersion = view.rangeHighlightRuleVersion
+  if (view.overlays.rangeHighlightRuleVersion === view.overlays.renderedRangeHighlightRuleVersion)
+    return
+  view.overlays.renderedRangeHighlightRuleVersion = view.overlays.rangeHighlightRuleVersion
 
-  const includeTokenSpans = view.tokenPainter.kind === 'spans'
+  const includeTokenSpans = view.overlays.tokenPainter.kind === 'spans'
   const rules: string[] = []
-  for (const group of view.rangeHighlightGroups.values()) {
+  for (const group of view.overlays.rangeHighlightGroups.values()) {
     const rule = rangeHighlightRule(view.highlightScope, group.name, group.style, includeTokenSpans)
     if (rule) rules.push(rule)
     for (const twin of group.twins?.values() ?? []) appendPaintRule(rules, view, twin)
   }
-  for (const base of view.overlayBaseGroups.values()) appendPaintRule(rules, view, base)
+  for (const base of view.overlays.overlayBaseGroups.values()) appendPaintRule(rules, view, base)
 
   const nextRules = rules.join('\n')
   if (view.styleEl.textContent === nextRules) {
@@ -1260,7 +1276,7 @@ export function rebuildStyleRules(view: VirtualizedTextViewInternal): void {
   syncStyleElementConnection(view, nextRules)
 }
 
-function syncStyleElementConnection(view: VirtualizedTextViewInternal, rules: string): void {
+function syncStyleElementConnection(view: OverlaysDomainView, rules: string): void {
   if (rules.length === 0) {
     view.styleEl.remove()
     return
@@ -1294,7 +1310,7 @@ function rangeHighlightRule(
 
 function mixRangeHighlightChunkSignature(
   hash: number,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
   end: number,
@@ -1333,10 +1349,7 @@ function validateRangeHighlightStyle(style: VirtualizedTextHighlightStyle): void
   validateHighlightOverlay(style.overlay)
 }
 
-function clearPaintGroup(
-  view: VirtualizedTextViewInternal,
-  group: VirtualizedTextHighlightGroup,
-): void {
+function clearPaintGroup(view: OverlaysDomainView, group: VirtualizedTextHighlightGroup): void {
   for (const twin of group.twins?.values() ?? []) {
     twin.highlight?.clear()
     unregisterRangeHighlight(view, twin)
@@ -1346,19 +1359,21 @@ function clearPaintGroup(
   unregisterRangeHighlight(view, group)
 }
 
-function refreshHighlightOverlayMask(view: VirtualizedTextViewInternal): void {
-  const ranges = [...view.rangeHighlightGroups.values()].flatMap((group) =>
+function refreshHighlightOverlayMask(view: OverlaysDomainView): void {
+  const ranges = [...view.overlays.rangeHighlightGroups.values()].flatMap((group) =>
     group.style.overlay
       ? group.ranges.map((range) => ({ ...range, overlay: group.style.overlay! }))
       : [],
   )
-  const snapshot = view.model.textSnapshot
-  view.highlightOverlaySnapshot = ranges.length ? snapshot : null
-  view.highlightOverlayMask = buildHighlightOverlayMask(ranges, snapshot.length, (offset) =>
-    snapshot.readRange(offset, offset + 1).charCodeAt(0),
+  const snapshot = view.rows.model.textSnapshot
+  view.overlays.highlightOverlaySnapshot = ranges.length ? snapshot : null
+  view.overlays.highlightOverlayMask = buildHighlightOverlayMask(
+    ranges,
+    snapshot.length,
+    (offset) => snapshot.readRange(offset, offset + 1).charCodeAt(0),
   )
   syncOverlayBaseGroups(view)
-  for (const group of view.rangeHighlightGroups.values()) {
+  for (const group of view.overlays.rangeHighlightGroups.values()) {
     group.signature = staleRangeHighlightSignature()
     if (group.style.overlay) {
       clearPaintGroup(view, group)
@@ -1366,9 +1381,10 @@ function refreshHighlightOverlayMask(view: VirtualizedTextViewInternal): void {
     }
     prepareRangeHighlightTwins(view, group)
   }
-  view.rangeHighlightRuleVersion++
-  view.tokenPaletteDirty = true
-  for (const group of view.rangeHighlightGroups.values()) renderRangeHighlight(view, group.name)
+  view.overlays.rangeHighlightRuleVersion++
+  view.overlays.tokenPaletteDirty = true
+  for (const group of view.overlays.rangeHighlightGroups.values())
+    renderRangeHighlight(view, group.name)
   renderTokenHighlights(view)
   orderRangeHighlights(view)
   rebuildStyleRules(view)
@@ -1376,29 +1392,29 @@ function refreshHighlightOverlayMask(view: VirtualizedTextViewInternal): void {
 
 // One base group per distinct overlay, reused across edits, so the registry grows with the
 // overlay kinds in play and a keystroke re-fills Highlights instead of re-registering them.
-function syncOverlayBaseGroups(view: VirtualizedTextViewInternal): void {
-  if (view.tokenPainter.paintsOverlayBase) {
-    if (view.overlayBaseGroups.size === 0) return
-    for (const base of view.overlayBaseGroups.values()) clearPaintGroup(view, base)
-    view.overlayBaseGroups.clear()
-    view.rangeHighlightRuleVersion++
+function syncOverlayBaseGroups(view: OverlaysDomainView): void {
+  if (view.overlays.tokenPainter.paintsOverlayBase) {
+    if (view.overlays.overlayBaseGroups.size === 0) return
+    for (const base of view.overlays.overlayBaseGroups.values()) clearPaintGroup(view, base)
+    view.overlays.overlayBaseGroups.clear()
+    view.overlays.rangeHighlightRuleVersion++
     return
   }
   const rangesByKey = new Map<string, HighlightOverlayRange[]>()
-  for (const range of view.highlightOverlayMask) {
+  for (const range of view.overlays.highlightOverlayMask) {
     const key = overlayKey(range.overlay)
     const ranges = rangesByKey.get(key)
     if (ranges) ranges.push(range)
     else rangesByKey.set(key, [range])
   }
-  for (const [key, base] of view.overlayBaseGroups) {
+  for (const [key, base] of view.overlays.overlayBaseGroups) {
     if (rangesByKey.has(key)) continue
     clearPaintGroup(view, base)
-    view.overlayBaseGroups.delete(key)
-    view.rangeHighlightRuleVersion++
+    view.overlays.overlayBaseGroups.delete(key)
+    view.overlays.rangeHighlightRuleVersion++
   }
   for (const [key, ranges] of rangesByKey) {
-    const existing = view.overlayBaseGroups.get(key)
+    const existing = view.overlays.overlayBaseGroups.get(key)
     if (existing) {
       existing.ranges = ranges
       existing.signature = staleRangeHighlightSignature()
@@ -1406,11 +1422,11 @@ function syncOverlayBaseGroups(view: VirtualizedTextViewInternal): void {
     }
     // WebKit omits text decorations from negative-priority highlights.
     const style = { ...overlayColorStyle({}, ranges[0]!.overlay), zIndex: 0 }
-    view.overlayBaseGroups.set(
+    view.overlays.overlayBaseGroups.set(
       key,
       createOverlayPaintGroup(view, nextOverlayBaseName(view), ranges, style),
     )
-    view.rangeHighlightRuleVersion++
+    view.overlays.rangeHighlightRuleVersion++
   }
 }
 
@@ -1418,8 +1434,8 @@ function overlayKey(overlay: HighlightOverlay): string {
   return `${overlay.dim ?? 1}|${overlay.textDecoration ?? ''}`
 }
 
-function nextOverlayBaseName(view: VirtualizedTextViewInternal): string {
-  const names = new Set(Array.from(view.overlayBaseGroups.values(), (group) => group.name))
+function nextOverlayBaseName(view: OverlaysDomainView): string {
+  const names = new Set(Array.from(view.overlays.overlayBaseGroups.values(), (group) => group.name))
   for (let index = 0; ; index++) {
     const name = `${view.highlightScope}-overlay-base-${index}`
     if (!names.has(name)) return name
@@ -1427,7 +1443,7 @@ function nextOverlayBaseName(view: VirtualizedTextViewInternal): string {
 }
 
 function createOverlayPaintGroup(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   name: string,
   ranges: readonly VirtualizedTextHighlightRange[],
   style: VirtualizedTextHighlightStyle,
@@ -1445,29 +1461,34 @@ function createOverlayPaintGroup(
 }
 
 function prepareRangeHighlightTwins(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
 ): void {
   const hadTwins = Boolean(group.twins?.size)
   for (const twin of group.twins?.values() ?? []) clearPaintGroup(view, twin)
   group.twins?.clear()
   group.paintRanges = undefined
-  if (hadTwins) view.rangeHighlightRuleVersion++
-  if (!group.style.color || group.style.overlay || view.highlightOverlayMask.length === 0) return
+  if (hadTwins) view.overlays.rangeHighlightRuleVersion++
+  if (!group.style.color || group.style.overlay || view.overlays.highlightOverlayMask.length === 0)
+    return
   const ordinary: VirtualizedTextHighlightRange[] = []
   const twins = new Map<string, OverlayPaintGroup>()
   for (const range of group.ranges) {
-    for (const part of splitHighlightOverlay(range.start, range.end, view.highlightOverlayMask)) {
+    for (const part of splitHighlightOverlay(
+      range.start,
+      range.end,
+      view.overlays.highlightOverlayMask,
+    )) {
       appendRangeOverlayPart(view, group, part, ordinary, twins)
     }
   }
   group.paintRanges = ordinary
   group.twins = twins
-  view.rangeHighlightRuleVersion++
+  view.overlays.rangeHighlightRuleVersion++
 }
 
 function appendRangeOverlayPart(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
   part: ReturnType<typeof splitHighlightOverlay>[number],
   ordinary: VirtualizedTextHighlightRange[],
@@ -1494,18 +1515,18 @@ function appendRangeOverlayPart(
   )
 }
 
-function orderRangeHighlights(view: VirtualizedTextViewInternal): void {
-  if (view.highlightOverlayMask.length === 0 || !view.highlightRegistry) return
+function orderRangeHighlights(view: OverlaysDomainView): void {
+  if (view.overlays.highlightOverlayMask.length === 0 || !view.overlays.highlightRegistry) return
   orderOverlayBases(view)
   const groups = orderedPaintGroups(view)
-  if (rangeHighlightsInOrder(view.highlightRegistry, groups)) return
+  if (rangeHighlightsInOrder(view.overlays.highlightRegistry, groups)) return
   for (const group of groups) reregisterPaintGroup(view, group)
 }
 
-function orderOverlayBases(view: VirtualizedTextViewInternal): void {
-  const registry = view.highlightRegistry
+function orderOverlayBases(view: OverlaysDomainView): void {
+  const registry = view.overlays.highlightRegistry
   if (!registry?.entries) return
-  const bases = new Set(Array.from(view.overlayBaseGroups.values(), (group) => group.name))
+  const bases = new Set(Array.from(view.overlays.overlayBaseGroups.values(), (group) => group.name))
   const producers = new Set(orderedPaintGroups(view).map((group) => group.name))
   const isProducer = (name: string) =>
     name.startsWith(SHARED_TOKEN_HIGHLIGHT_PREFIX) || producers.has(name)
@@ -1520,9 +1541,9 @@ function orderOverlayBases(view: VirtualizedTextViewInternal): void {
   }
 }
 
-function orderedPaintGroups(view: VirtualizedTextViewInternal): VirtualizedTextHighlightGroup[] {
+function orderedPaintGroups(view: OverlaysDomainView): VirtualizedTextHighlightGroup[] {
   const groups: VirtualizedTextHighlightGroup[] = []
-  for (const group of view.rangeHighlightGroups.values()) {
+  for (const group of view.overlays.rangeHighlightGroups.values()) {
     if (group.style.overlay) continue
     if (group.registered) groups.push(group)
     for (const twin of group.twins?.values() ?? []) if (twin.registered) groups.push(twin)
@@ -1552,30 +1573,30 @@ function rangeHighlightsInOrder(
 }
 
 function reregisterPaintGroup(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
 ): void {
   if (!group.registered || !group.highlight) return
-  view.highlightRegistry?.delete(group.name)
-  view.highlightRegistry?.set(group.name, group.highlight)
+  view.overlays.highlightRegistry?.delete(group.name)
+  view.overlays.highlightRegistry?.set(group.name, group.highlight)
 }
 
 function appendPaintRule(
   rules: string[],
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
 ): void {
   const rule = rangeHighlightRule(
     view.highlightScope,
     group.name,
     group.style,
-    view.tokenPainter.kind === 'spans',
+    view.overlays.tokenPainter.kind === 'spans',
   )
   if (rule) rules.push(rule)
 }
 
 function documentPaintSpanRanges(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   rowSegments: readonly TokenRowSegment[],
 ): readonly { readonly style: EditorTokenStyle; readonly range: AbstractRange }[] {
   const byChunk = new Map<VirtualizedTextChunk, TokenRowSegment[]>()

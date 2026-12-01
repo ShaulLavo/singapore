@@ -18,14 +18,17 @@ import { memoizedContainsRTL } from './virtualizedTextViewBidi'
 import type {
   EditorTokenPainting,
   HighlightRegistry,
-  MountedVirtualizedTextRow,
   RowTokenPainterKind,
   TokenGroup,
   TokenRowSegment,
   VirtualizedTextChunk,
   VirtualizedTextChunkPart,
 } from './virtualizedTextViewTypes'
-import type { VirtualizedTextViewInternal } from './virtualizedTextViewInternals'
+import type {
+  ReadonlyMountedVirtualizedTextRow,
+  OverlaysDomainView,
+  ReadonlyVirtualizedView,
+} from './virtualizedTextViewInternals'
 
 export type RowTokenPaintResult = {
   readonly addedRangeCount: number
@@ -48,12 +51,12 @@ export interface RowTokenPainter {
     onStyleRemoved: (rowSlotId: number) => void,
   ): boolean
   paintRow(
-    row: MountedVirtualizedTextRow,
+    row: ReadonlyMountedVirtualizedTextRow,
     segments: readonly TokenRowSegment[],
   ): RowTokenPaintResult
-  clearRow(rowSlotId: number, row?: MountedVirtualizedTextRow): number
-  clearRows(rows?: Iterable<MountedVirtualizedTextRow>): void
-  clearAll(rows?: Iterable<MountedVirtualizedTextRow>): void
+  clearRow(rowSlotId: number, row?: ReadonlyMountedVirtualizedTextRow): number
+  clearRows(rows?: Iterable<ReadonlyMountedVirtualizedTextRow>): void
+  clearAll(rows?: Iterable<ReadonlyMountedVirtualizedTextRow>): void
   flushStyles(): void
   restore(reason: 'presentation' | 'resume'): boolean
 }
@@ -87,7 +90,7 @@ export function supportsCssHighlights(registry: HighlightRegistry | null): boole
 export function resolveTokenPainterKindByRowCount(
   mode: EditorTokenPainting,
   registry: HighlightRegistry | null,
-  scrollMode: VirtualizedTextViewInternal['scrollMode'],
+  scrollMode: ReadonlyVirtualizedView['viewport']['scrollMode'],
   currentKind: RowTokenPainterKind | null,
   mountedRowCount: number,
 ): RowTokenPainterKind | null {
@@ -104,7 +107,7 @@ export function resolveTokenPainterKindByRowCount(
 export function resolveTokenPainterKind(
   mode: EditorTokenPainting,
   registry: HighlightRegistry | null,
-  scrollMode: VirtualizedTextViewInternal['scrollMode'],
+  scrollMode: ReadonlyVirtualizedView['viewport']['scrollMode'],
   currentKind: RowTokenPainterKind | null,
   mountedRowCount: number,
   segmentCount: number,
@@ -133,7 +136,7 @@ export function isTokenSpanElement(node: Node | null): node is HTMLSpanElement {
 }
 
 export function createRowTokenPainter(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   kind: RowTokenPainterKind,
 ): RowTokenPainter {
   return kind === 'spans' ? new SpanRowTokenPainter(view) : new CssHighlightRowTokenPainter(view)
@@ -142,11 +145,11 @@ export function createRowTokenPainter(
 class CssHighlightRowTokenPainter implements RowTokenPainter {
   public readonly kind = 'css-highlight' as const
   public readonly paintsOverlayBase = false
-  readonly #view: VirtualizedTextViewInternal
+  readonly #view: OverlaysDomainView
   readonly #tokenGroups = new Map<string, TokenGroup>()
   readonly #rowTokenRanges = new Map<number, Map<string, readonly AbstractRange[]>>()
 
-  public constructor(view: VirtualizedTextViewInternal) {
+  public constructor(view: OverlaysDomainView) {
     this.#view = view
   }
 
@@ -166,14 +169,14 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
     styles: ReadonlyMap<string, EditorTokenStyle>,
     onStyleRemoved: (rowSlotId: number) => void,
   ): boolean {
-    if (!supportsCssHighlights(this.#view.highlightRegistry)) return false
+    if (!supportsCssHighlights(this.#view.overlays.highlightRegistry)) return false
     let changed = false
     for (const [styleKey, style] of styles) {
       changed = this.#ensureTokenGroup(styleKey, style).created || changed
     }
     const shared = getSharedTokenHighlights(
       this.#view.scrollElement.ownerDocument,
-      this.#view.highlightRegistry,
+      this.#view.overlays.highlightRegistry,
     )
     for (const [key, group] of this.#tokenGroups) {
       if (styles.has(key)) continue
@@ -192,10 +195,10 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
   }
 
   public paintRow(
-    row: MountedVirtualizedTextRow,
+    row: ReadonlyMountedVirtualizedTextRow,
     segments: readonly TokenRowSegment[],
   ): RowTokenPaintResult {
-    if (!supportsCssHighlights(this.#view.highlightRegistry)) return NO_PAINT_RESULT
+    if (!supportsCssHighlights(this.#view.overlays.highlightRegistry)) return NO_PAINT_RESULT
     const deletedRangeCount = this.clearRow(row.tokenHighlightSlotId)
     const rangesByStyle = new Map<string, AbstractRange[]>()
     const document = this.#view.scrollElement.ownerDocument
@@ -229,7 +232,7 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
     if (rangesByStyle.size > 0) {
       this.#rowTokenRanges.set(row.tokenHighlightSlotId, rangesByStyle)
     }
-    scheduleHighlightRepaintNudge(this.#view.highlightRegistry)
+    scheduleHighlightRepaintNudge(this.#view.overlays.highlightRegistry)
     return {
       addedRangeCount,
       deletedRangeCount,
@@ -254,7 +257,7 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
 
     this.#rowTokenRanges.delete(rowSlotId)
     if (deletedRangeCount > 0) {
-      scheduleHighlightRepaintNudge(this.#view.highlightRegistry)
+      scheduleHighlightRepaintNudge(this.#view.overlays.highlightRegistry)
     }
     return deletedRangeCount
   }
@@ -269,7 +272,7 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
     this.clearRows()
     const shared = getSharedTokenHighlights(
       this.#view.scrollElement.ownerDocument,
-      this.#view.highlightRegistry,
+      this.#view.overlays.highlightRegistry,
     )
     for (const group of this.#tokenGroups.values()) shared?.release(group.styleKey)
     this.#tokenGroups.clear()
@@ -279,12 +282,12 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
   public flushStyles(): void {
     getSharedTokenHighlights(
       this.#view.scrollElement.ownerDocument,
-      this.#view.highlightRegistry,
+      this.#view.overlays.highlightRegistry,
     )?.flush()
   }
 
   public restore(reason: 'presentation' | 'resume'): boolean {
-    const registry = this.#view.highlightRegistry
+    const registry = this.#view.overlays.highlightRegistry
     if (!supportsCssHighlights(registry) || !registry) return false
 
     let restored = false
@@ -327,7 +330,7 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
 
     const shared = getSharedTokenHighlights(
       this.#view.scrollElement.ownerDocument,
-      this.#view.highlightRegistry,
+      this.#view.overlays.highlightRegistry,
     )
     if (!shared) return { group: null, created: false }
 
@@ -432,7 +435,7 @@ type LocalPaintInterval = {
 }
 
 type PaintedSpanRowState = {
-  readonly row: MountedVirtualizedTextRow
+  readonly row: ReadonlyMountedVirtualizedTextRow
   readonly taggedElements: HTMLElement[]
 }
 
@@ -463,11 +466,11 @@ function resolvePaintStyle(style: EditorTokenStyle): PaintStyle | null {
 class SpanRowTokenPainter implements RowTokenPainter {
   public readonly kind = 'spans' as const
   public readonly paintsOverlayBase = true
-  readonly #view: VirtualizedTextViewInternal
+  readonly #view: OverlaysDomainView
   readonly #acquiredStyles = new Map<string, SharedSpanStyleHandle>()
   readonly #paintedRows = new Map<number, PaintedSpanRowState>()
 
-  public constructor(view: VirtualizedTextViewInternal) {
+  public constructor(view: OverlaysDomainView) {
     this.#view = view
   }
 
@@ -506,7 +509,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
   }
 
   public paintRow(
-    row: MountedVirtualizedTextRow,
+    row: ReadonlyMountedVirtualizedTextRow,
     segments: readonly TokenRowSegment[],
   ): RowTokenPaintResult {
     const previous = this.#paintedRows.get(row.tokenHighlightSlotId)
@@ -562,7 +565,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
     }
   }
 
-  public clearRow(rowSlotId: number, row?: MountedVirtualizedTextRow): number {
+  public clearRow(rowSlotId: number, row?: ReadonlyMountedVirtualizedTextRow): number {
     const state = this.#paintedRows.get(rowSlotId)
     const targetRow = row ?? state?.row
     if (state) {
@@ -573,7 +576,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
     return this.#unwrapRow(targetRow) ? 1 : 0
   }
 
-  public clearRows(rows?: Iterable<MountedVirtualizedTextRow>): void {
+  public clearRows(rows?: Iterable<ReadonlyMountedVirtualizedTextRow>): void {
     const visited = new Set<number>()
     for (const [slotId, state] of this.#paintedRows) {
       visited.add(slotId)
@@ -588,7 +591,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
     this.#paintedRows.clear()
   }
 
-  public clearAll(rows?: Iterable<MountedVirtualizedTextRow>): void {
+  public clearAll(rows?: Iterable<ReadonlyMountedVirtualizedTextRow>): void {
     this.clearRows(rows)
     if (this.#acquiredStyles.size === 0) return
     const shared = getSharedTokenSpanStyles(this.#view.scrollElement.ownerDocument)
@@ -628,7 +631,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
     return { handle, created: true }
   }
 
-  #unwrapRow(row: MountedVirtualizedTextRow): boolean {
+  #unwrapRow(row: ReadonlyMountedVirtualizedTextRow): boolean {
     const maxNodeLength = spanTextNodeLimit(this.#view, row)
     let domMutated = false
     for (const chunk of row.chunks) {
@@ -640,7 +643,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
   }
 
   #paintChunk(
-    row: MountedVirtualizedTextRow,
+    row: ReadonlyMountedVirtualizedTextRow,
     chunk: VirtualizedTextChunk,
     intervals: readonly LocalPaintInterval[],
     maxNodeLength: number,
@@ -824,11 +827,11 @@ function firstTextNode(parts: readonly VirtualizedTextChunkPart[]): Text | null 
 }
 
 function spanTextNodeLimit(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
+  view: ReadonlyVirtualizedView,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): number {
   if (memoizedContainsRTL(view, row)) return MAX_SPLIT_TEXT_NODE_LENGTH
-  if (row.textRenderMode === 'rendered' && view.monospace && row.text.length > 512) {
+  if (row.textRenderMode === 'rendered' && view.viewport.monospace && row.text.length > 512) {
     return MAX_SPLIT_TEXT_NODE_LENGTH
   }
   return Number.POSITIVE_INFINITY
@@ -933,7 +936,7 @@ function groupSegmentsByChunk(
 }
 
 export function resolveChunkLocalIntervals(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   segments: readonly TokenRowSegment[],
 ): readonly LocalPaintInterval[] {
@@ -1131,7 +1134,7 @@ function findIntersectingInterval(
 }
 
 function markRowTokenDomUpdated(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   hasTokenSpans: boolean,
   domMutated: boolean,
 ): void {

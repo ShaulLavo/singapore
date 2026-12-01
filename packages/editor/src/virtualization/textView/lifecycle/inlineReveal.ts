@@ -19,23 +19,25 @@ export function reconcileInlineReveal(
   view: VirtualizedTextViewInternal,
   isAtomicRenderPending: () => boolean,
 ): boolean {
-  const pass = view.selectionRenderPass
+  const pass = view.selection.selectionRenderPass
   const rerendered = refreshInlineReveal(view)
   return (
-    view.disposed || view.selectionRenderPass !== pass || (rerendered && isAtomicRenderPending())
+    view.disposed ||
+    view.selection.selectionRenderPass !== pass ||
+    (rerendered && isAtomicRenderPending())
   )
 }
 
 // Selection reveal, mapping, and painting share the same derived inline map.
 export function refreshInlineReveal(view: VirtualizedTextViewInternal): boolean {
-  const base = view.inlineMapBase
-  const previous = view.model.inlineMap
-  const next = base ? revealInlineMap(base, view.selections, previous) : null
+  const base = view.selection.inlineMapBase
+  const previous = view.rows.model.inlineMap
+  const next = base ? revealInlineMap(base, view.selection.selections, previous) : null
   if (previous === next) return false
 
   const affected = inlineRowsAffectedByReveal(previous, next)
   const changedBufferRows = changedInlineBufferRows(previous, next, affected)
-  view.model.inlineMap = next
+  view.rows.model.inlineMap = next
   refreshDisplayProjection(
     view,
     horizontalViewportColumns(view),
@@ -43,15 +45,15 @@ export function refreshInlineReveal(view: VirtualizedTextViewInternal): boolean 
     affected ? changedBufferRows : undefined,
   )
   if (changedBufferRows.size === 0) return false
-  if (!view.wrapEnabled && !affected) resetContentWidthScan(view)
-  else view.lastWidthScanEnd = -1
+  if (!view.viewport.wrapEnabled && !affected) resetContentWidthScan(view)
+  else view.viewport.lastWidthScanEnd = -1
   const invalidated = mountedRowsInvalidatedByInlineReveal(
-    view.rowElements.values(),
-    view.model.projection,
+    view.rows.rowElements.values(),
+    view.rows.model.projection,
     changedBufferRows,
   )
   clearRowTokenStateForRows(view, invalidated)
-  view.lastRenderedRowsKey = ''
+  view.rows.lastRenderedRowsKey = ''
   updateVirtualizerRows(view)
   return true
 }
@@ -128,7 +130,7 @@ function sameInlineReplacements(
 
 function mountedRowsInvalidatedByInlineReveal(
   rows: Iterable<MountedVirtualizedTextRow>,
-  projection: Pick<VirtualizedTextViewInternal['model']['projection'], 'getRowMetrics'>,
+  projection: Pick<VirtualizedTextViewInternal['rows']['model']['projection'], 'getRowMetrics'>,
   changedBufferRows: ReadonlySet<number>,
 ): readonly MountedVirtualizedTextRow[] {
   const invalidated: MountedVirtualizedTextRow[] = []

@@ -1745,7 +1745,7 @@ describe('VirtualizedTextView', () => {
 
     view.runAtomicRender(() => {
       view.applyEdit(edit, next, () => {
-        expect(view['view'].model.textSnapshot).toBe(next)
+        expect(view['view'].rows.model.textSnapshot).toBe(next)
         expect(first.textNode.data).toBe('root')
         folds.setFoldProjections([], nextIndex)
       })
@@ -2497,7 +2497,7 @@ describe('VirtualizedTextView', () => {
     view.adoptTokens(projected)
 
     expect(scans()).toBe(0)
-    expect(view['view'].tokens).toBe(projected)
+    expect(view['view'].overlays.tokens).toBe(projected)
   })
 
   it('keeps token highlights below same-line edits when local segments match', () => {
@@ -3764,10 +3764,8 @@ describe('VirtualizedTextView', () => {
       // Whatever the rows had to give, the first pass already took.
       measure()
 
-      const internal = Reflect.get(view, 'view') as {
-        virtualizer: { getSnapshot: () => unknown }
-      }
-      const snapshots = vi.spyOn(internal.virtualizer, 'getSnapshot')
+      const internal = Reflect.get(view, 'view') as VirtualizedTextViewInternal
+      const snapshots = vi.spyOn(internal.viewport.virtualizer, 'getSnapshot')
       measure()
 
       expect(snapshots).not.toHaveBeenCalled()

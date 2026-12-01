@@ -5,25 +5,25 @@ import {
   rowHasFullWidthDom,
 } from '../../virtualizedTextViewGeometry'
 import { updateContentWidth } from '../../virtualizedTextViewRows'
-import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
+import type { ViewportDomainView } from '../../virtualizedTextViewInternals'
 
-function raiseVisualColumnsSeen(view: VirtualizedTextViewInternal, width: number): boolean {
-  const columns = width / Math.max(1, view.metrics.characterWidth)
-  if (columns <= view.maxVisualColumnsSeen) return false
+function raiseVisualColumnsSeen(view: ViewportDomainView, width: number): boolean {
+  const columns = width / Math.max(1, view.viewport.metrics.characterWidth)
+  if (columns <= view.viewport.maxVisualColumnsSeen) return false
 
-  view.maxVisualColumnsSeen = columns
+  view.viewport.maxVisualColumnsSeen = columns
   return true
 }
 
 export class ContentWidthMeasurement {
   private cancelContentWidthMeasurement: (() => void) | null = null
 
-  public constructor(private readonly view: VirtualizedTextViewInternal) {}
+  public constructor(private readonly view: ViewportDomainView) {}
 
   public updateAfterMount(snapshot: FixedRowVirtualizerSnapshot): void {
     const view = this.view
     let unmeasured = false
-    for (const row of view.rowElements.values()) {
+    for (const row of view.rows.rowElements.values()) {
       if (row.kind !== 'text' || !rowHasFullWidthDom(row)) continue
 
       const width = knownRowScrollWidth(view, row)
@@ -73,14 +73,14 @@ export class ContentWidthMeasurement {
   private measureContentWidths(): void {
     const view = this.view
     let raised = false
-    for (const row of view.rowElements.values()) {
+    for (const row of view.rows.rowElements.values()) {
       if (row.kind !== 'text' || !rowHasFullWidthDom(row)) continue
 
       raised = raiseVisualColumnsSeen(view, measureRowScrollWidth(view, row)) || raised
     }
 
-    if (!raised && !view.wrapEnabled) return
-    updateContentWidth(view, view.virtualizer.getSnapshot().virtualItems)
+    if (!raised && !view.viewport.wrapEnabled) return
+    updateContentWidth(view, view.viewport.virtualizer.getSnapshot().virtualItems)
   }
 
   public cancel(): void {

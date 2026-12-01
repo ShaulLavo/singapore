@@ -148,6 +148,7 @@ import {
   horizontalViewportColumns,
   pageRowDelta,
   positionInputAtCaret,
+  refreshCursorLineRows,
   renderRows,
   resetContentWidthScan,
   resolveMountedOffset,
@@ -273,18 +274,15 @@ export class VirtualizedTextView {
       (height) => this.reportContentHeight(height),
       () => this.commitProvisionalPaint(),
     )
-    const { scrollElement, virtualizer } = view
-
-    virtualizer.attachScrollElement(
+    const { scrollElement, viewport } = view
+    viewport.virtualizer.attachScrollElement(
       scrollElement,
-      (snapshot) => {
-        this.renderSnapshot(snapshot)
-      },
+      (snapshot) => this.renderSnapshot(snapshot),
       {
         readInitialScrollPosition: false,
         observeNativeClip: options.onViewportChange !== undefined,
         onScroll: () => {
-          this.synchronizeScrollPaint(virtualizer.getViewportSnapshot())
+          this.synchronizeScrollPaint(viewport.virtualizer.getViewportSnapshot())
           options.onViewportScroll?.()
         },
       },
@@ -301,10 +299,10 @@ export class VirtualizedTextView {
     this.styledFaceFrame = null
     releaseStyledRowFaces(view, new Set())
     this.atomicRenderPending = false
-    const rows = new Set(view.rowElements.values())
-    for (const row of view.rowPool) rows.add(row)
-    view.rowElements.clear()
-    view.rowPool.length = 0
+    const rows = new Set(view.rows.rowElements.values())
+    for (const row of view.rows.rowPool) rows.add(row)
+    view.rows.rowElements.clear()
+    view.rows.rowPool.length = 0
     const releaseWidgets = takeInlineWidgets(view)
     const releaseCells = takeGutterCells(view, rows)
     for (const row of rows) {
@@ -316,26 +314,26 @@ export class VirtualizedTextView {
     this.contentWidthMeasurement.cancel()
     this.disposeForegroundHighlightRestore()
     cancelDeferredCaret(view)
-    view.caretBlink.stop()
+    view.selection.caretBlink.stop()
     clearSelectionHighlight(view)
-    for (const name of view.rangeHighlightGroups.keys()) clearRangeHighlight(view, name)
+    for (const name of view.overlays.rangeHighlightGroups.keys()) clearRangeHighlight(view, name)
     clearTokenHighlights(view)
-    view.virtualizer.dispose()
+    view.viewport.virtualizer.dispose()
     this.scrollElement.remove()
     view.styleEl.remove()
-    view.model.projection.dispose()
-    view.model.textSnapshot = view.model.projection.textSnapshot
-    view.model.textLength = 0
-    view.model.lineCount = 1
-    view.model.visibleLineCount = 0
-    view.model.foldMap = null
-    view.model.inlineMap = null
-    view.model.injectedTextRows = []
-    view.inlineMapBase = null
-    view.foldMarkers = []
-    view.foldMarkerSource = null
-    view.foldMarkerByStartRow = new Map()
-    view.foldMarkerByKey = new Map()
+    view.rows.model.projection.dispose()
+    view.rows.model.textSnapshot = view.rows.model.projection.textSnapshot
+    view.rows.model.textLength = 0
+    view.rows.model.lineCount = 1
+    view.rows.model.visibleLineCount = 0
+    view.rows.model.foldMap = null
+    view.rows.model.inlineMap = null
+    view.rows.model.injectedTextRows = []
+    view.selection.inlineMapBase = null
+    view.rows.foldMarkers = []
+    view.rows.foldMarkerSource = null
+    view.rows.foldMarkerByStartRow = new Map()
+    view.rows.foldMarkerByKey = new Map()
     let failure: { readonly error: unknown } | null = null
     try {
       releaseWidgets()
@@ -354,20 +352,20 @@ export class VirtualizedTextView {
   public requestScrollTop(value: number): void {
     this.pendingReveal = null
     if (this.isPageScrolled) return
-    this.view.virtualizer.requestScrollTop(value)
+    this.view.viewport.virtualizer.requestScrollTop(value)
   }
 
   public paintConfiguration(): string {
     const view = this.view
     return JSON.stringify({
-      rowGap: view.rowGap,
-      gutterLeadingInset: view.gutterLeadingInset,
-      gutterScroll: view.viewport.gutterScroll,
-      rowPositioning: view.rowPositioning,
-      scrollMode: view.scrollMode,
-      hiddenCharacters: view.hiddenCharacters,
-      suspiciousCharacters: view.suspiciousCharacters,
-      cursorLineHighlight: view.cursorLineHighlight,
+      rowGap: view.viewport.rowGap,
+      gutterLeadingInset: view.viewport.gutterLeadingInset,
+      gutterScroll: view.viewport.scroll.gutterScroll,
+      rowPositioning: view.viewport.rowPositioning,
+      scrollMode: view.viewport.scrollMode,
+      hiddenCharacters: view.rows.hiddenCharacters,
+      suspiciousCharacters: view.rows.suspiciousCharacters,
+      cursorLineHighlight: view.rows.cursorLineHighlight,
       // Overlay reservations depend on live document overflow. Saved paint owns
       // its geometry until takeover; an empty bootstrap has different reservations.
     })
@@ -385,7 +383,7 @@ export class VirtualizedTextView {
       return [
         {
           left: bounds.left - origin.left,
-          top: bounds.top - origin.top - this.view.viewport.paintOffsetY,
+          top: bounds.top - origin.top - this.view.viewport.scroll.paintOffsetY,
           width: bounds.width,
           height: bounds.height,
           backgroundColor: window?.getComputedStyle(element).backgroundColor ?? '',
@@ -425,16 +423,16 @@ export class VirtualizedTextView {
   }
 
   public measureInitialViewport(): void {
-    if (this.view.virtualizer.hasMeasuredViewport()) return
+    if (this.view.viewport.virtualizer.hasMeasuredViewport()) return
     if (this.isPageScrolled) {
-      this.view.virtualizer.refreshPageViewport()
+      this.view.viewport.virtualizer.refreshPageViewport()
       return
     }
     // Layout first: the padding read after it finds style already clean.
     const clientWidth = this.scrollElement.clientWidth
     const clientHeight = this.scrollElement.clientHeight
     const padding = scrollElementPadding(this.scrollElement)
-    this.view.virtualizer.setScrollMetrics({
+    this.view.viewport.virtualizer.setScrollMetrics({
       scrollTop: 0,
       scrollLeft: 0,
       viewportWidth: Math.max(0, clientWidth - padding.left - padding.right),
@@ -462,19 +460,19 @@ export class VirtualizedTextView {
     const overlayWidths = this.provisionalPaint.takeOverlayWidths()
     for (const [side, width] of overlayWidths ?? []) this.reserveOverlayWidth(side, width)
     const view = this.view
-    view.lastRenderedRowsKey = ''
-    view.gutterContributionWidths = new Map()
-    view.gutterWidthDirty = true
+    view.rows.lastRenderedRowsKey = ''
+    view.viewport.gutterContributionWidths = new Map()
+    view.viewport.gutterWidthDirty = true
     clearRowTokenState(view)
     syncTokenPainterAfterProvisionalCommit(view)
     clearRowGeometryCaches(view)
     resetContentWidthScan(view)
-    this.renderSnapshot(view.virtualizer.getSnapshot())
+    this.renderSnapshot(view.viewport.virtualizer.getSnapshot())
   }
 
   public preparedVisibleRange(): { startIndex: number; endIndex: number } {
     const view = this.view
-    const snapshot = view.virtualizer.getSnapshot()
+    const snapshot = view.viewport.virtualizer.getSnapshot()
     const first = snapshot.virtualItems[0]?.index ?? 0
     const last = snapshot.virtualItems.at(-1)?.index ?? first
     return { startIndex: lineStartOffset(view, first), endIndex: lineEndOffset(view, last) }
@@ -495,7 +493,7 @@ export class VirtualizedTextView {
   }
 
   get isPageScrolled(): boolean {
-    return this.view.scrollMode === 'content'
+    return this.view.viewport.scrollMode === 'content'
   }
 
   public setText(
@@ -505,13 +503,13 @@ export class VirtualizedTextView {
   ): void {
     const textSnapshot = typeof text === 'string' ? createStringTextSnapshot(text) : text
     const view = this.view
-    view.caretBlink.requestRestart()
+    view.selection.caretBlink.requestRestart()
     this.pendingReveal = null
-    view.sameLineTokenEdit = null
-    view.tokenProjectionDirtyStartRow = null
+    view.overlays.sameLineTokenEdit = null
+    view.overlays.tokenProjectionDirtyStartRow = null
     if (preparedTokens) {
-      view.tokens = preparedTokens
-      view.tokenPaletteDirty = true
+      view.overlays.tokens = preparedTokens
+      view.overlays.tokenPaletteDirty = true
     }
     const { lineCountChanged } = setTextLayoutState(view, textSnapshot, preparedLineStarts)
     this.finishTextReplacement(lineCountChanged)
@@ -519,51 +517,53 @@ export class VirtualizedTextView {
 
   public refreshGutterWidth(): void {
     const view = this.view
-    view.gutterWidthDirty = true
-    this.renderSnapshot(view.virtualizer.getSnapshot())
+    view.viewport.gutterWidthDirty = true
+    this.renderSnapshot(view.viewport.virtualizer.getSnapshot())
   }
 
   public setFoldMap(foldMap: FoldMap | null): void {
-    if (this.view.foldMarkerSource) {
-      this.setIndexedFoldState(this.view.foldMarkerSource, foldMap)
+    if (this.view.rows.foldMarkerSource) {
+      this.setIndexedFoldState(this.view.rows.foldMarkerSource, foldMap)
       return
     }
-    this.setFoldState(this.view.foldMarkers, foldMap)
+    this.setFoldState(this.view.rows.foldMarkers, foldMap)
   }
 
   /** Spans of source the painted map stands something else in for; insertions cover none. */
   public inlineReplacementRanges(): readonly TextOffsetRange[] {
-    const ranges = this.view.model.inlineMap?.ranges ?? []
+    const ranges = this.view.rows.model.inlineMap?.ranges ?? []
     return ranges
       .filter((range) => range.insertion !== true && range.passthrough !== true)
       .map((range) => ({ start: range.startOffset, end: range.endOffset }))
   }
 
   public setInlineMap(inlineMap: InlineMap | null): void {
-    const view = this.view
-    view.inlineMapBase = inlineMapMatchesText(inlineMap, view.model.textLength) ? inlineMap : null
-    refreshInlineReveal(view)
+    const { selection, rows } = this.view
+    const matched = inlineMapMatchesText(inlineMap, rows.model.textLength)
+    selection.inlineMapBase = matched ? inlineMap : null
+    refreshInlineReveal(this.view)
   }
 
   public get baseInlineMapVersion(): number {
-    if (this.lastBaseInlineMap !== this.view.inlineMapBase) {
-      this.lastBaseInlineMap = this.view.inlineMapBase
+    if (this.lastBaseInlineMap !== this.view.selection.inlineMapBase) {
+      this.lastBaseInlineMap = this.view.selection.inlineMapBase
       this.baseInlineRevision += 1
     }
     return this.baseInlineRevision
   }
 
   public getBaseInlineRowText(row: number): string | null {
-    const { inlineMapBase, model } = this.view
-    if (row < 0 || row >= model.textSnapshot.lineCount) return null
+    const { inlineMapBase } = this.view.selection
+    const { textSnapshot } = this.view.rows.model
+    if (row < 0 || row >= textSnapshot.lineCount) return null
     if (!inlineMapBase || inlineReplacementsForBufferRow(inlineMapBase, row).length === 0)
       return null
-    const { start, end } = model.textSnapshot.lineRange(row)
-    return inlineRowForBufferRow(inlineMapBase, row, model.textSnapshot.readRange(start, end)).text
+    const { start, end } = textSnapshot.lineRange(row)
+    return inlineRowForBufferRow(inlineMapBase, row, textSnapshot.readRange(start, end)).text
   }
 
   public setFoldMarkers(markers: readonly VirtualizedFoldMarker[]): void {
-    this.setFoldState(markers, this.view.model.foldMap)
+    this.setFoldState(markers, this.view.rows.model.foldMap)
   }
 
   public setFoldState(markers: readonly VirtualizedFoldMarker[], foldMap: FoldMap | null): void {
@@ -575,7 +575,7 @@ export class VirtualizedTextView {
     if (update.foldMapChanged) refreshDisplayProjection(view, horizontalViewportColumns(view))
 
     if (update.foldMapChanged) {
-      view.lastRenderedRowsKey = ''
+      view.rows.lastRenderedRowsKey = ''
       updateVirtualizerRows(view)
       return
     }
@@ -596,21 +596,21 @@ export class VirtualizedTextView {
       return
     }
 
-    view.lastRenderedRowsKey = ''
-    this.renderSnapshot(view.virtualizer.getSnapshot())
+    view.rows.lastRenderedRowsKey = ''
+    this.renderSnapshot(view.viewport.virtualizer.getSnapshot())
   }
 
   public setIndexedFoldState(source: FoldMarkerSource, foldMap: FoldMap | null): void {
     const view = this.view
-    const nextMap = foldMapMatchesText(foldMap, view.model.textLength) ? foldMap : null
-    const mapChanged = view.model.foldMap !== nextMap
-    view.foldMarkerSource = source
-    view.foldMarkers = []
-    view.foldMarkerByStartRow = new Map()
-    view.foldMarkerByKey = new Map()
-    view.model.foldMap = nextMap
+    const nextMap = foldMapMatchesText(foldMap, view.rows.model.textLength) ? foldMap : null
+    const mapChanged = view.rows.model.foldMap !== nextMap
+    view.rows.foldMarkerSource = source
+    view.rows.foldMarkers = []
+    view.rows.foldMarkerByStartRow = new Map()
+    view.rows.foldMarkerByKey = new Map()
+    view.rows.model.foldMap = nextMap
     if (mapChanged) {
-      view.lastRenderedRowsKey = ''
+      view.rows.lastRenderedRowsKey = ''
       clearRowTokenState(view)
       refreshDisplayProjection(view, horizontalViewportColumns(view))
       updateVirtualizerRows(view)
@@ -618,7 +618,7 @@ export class VirtualizedTextView {
     }
     if (this.applyingEdit) return
     if (this.atomicRenderPending) {
-      view.lastRenderedRowsKey = ''
+      view.rows.lastRenderedRowsKey = ''
       return
     }
     updateMountedFoldMarkers(view)
@@ -628,43 +628,43 @@ export class VirtualizedTextView {
     if (this.view.disposed || this.styledFaceFrame) return
     this.styledFaceFrame = scheduleFrame(() => {
       this.styledFaceFrame = null
-      if (this.view.disposed || this.view.styledRowFaces.size === 0) return
+      if (this.view.disposed || this.view.viewport.styledRowFaces.size === 0) return
       this.remeasureMetrics()
     }, this.scrollElement.ownerDocument.defaultView ?? globalThis)
   }
 
   public refreshMetrics(): BrowserTextMetrics {
-    const view = this.view
+    const { viewport } = this.view
     invalidateScrollElementPadding(this.scrollElement)
-    const face = measuredTextFace(this.scrollElement, view.textMetrics)
-    view.monospace = face.monospace
-    view.glyphs = face.monospace ? null : glyphAdvancesFor(this.scrollElement)
-    const rowHeightValue = normalizeRowHeight(view.lineHeightOverride ?? face.metrics.rowHeight)
-    this.applyMetrics({ rowHeight: rowHeightValue, characterWidth: face.metrics.characterWidth })
-    return view.metrics
+    const face = measuredTextFace(this.scrollElement, viewport.textMetrics)
+    viewport.monospace = face.monospace
+    viewport.glyphs = face.monospace ? null : glyphAdvancesFor(this.scrollElement)
+    const rowHeight = normalizeRowHeight(viewport.lineHeightOverride ?? face.metrics.rowHeight)
+    this.applyMetrics({ rowHeight, characterWidth: face.metrics.characterWidth })
+    return viewport.metrics
   }
 
   /** Re-measures and applies a reading that differs from the one in use; null when none does. */
   public remeasureMetrics(): BrowserTextMetrics | null {
-    const view = this.view
+    const { viewport } = this.view
     invalidateScrollElementPadding(this.scrollElement)
-    const face = measuredTextFace(this.scrollElement, view.textMetrics)
-    const rowHeight = normalizeRowHeight(view.lineHeightOverride ?? face.metrics.rowHeight)
+    const face = measuredTextFace(this.scrollElement, viewport.textMetrics)
+    const rowHeight = normalizeRowHeight(viewport.lineHeightOverride ?? face.metrics.rowHeight)
     const glyphs = face.monospace ? null : glyphAdvancesFor(this.scrollElement)
     const unchanged =
-      rowHeight === view.metrics.rowHeight &&
-      face.metrics.characterWidth === view.metrics.characterWidth &&
-      face.monospace === view.monospace
+      rowHeight === viewport.metrics.rowHeight &&
+      face.metrics.characterWidth === viewport.metrics.characterWidth &&
+      face.monospace === viewport.monospace
     if (unchanged) {
       // A late face can keep the average width and still move single glyphs.
-      if (glyphs !== view.glyphs || view.styledRowFaces.size > 0) this.applyGlyphs(glyphs)
+      if (glyphs !== viewport.glyphs || viewport.styledRowFaces.size > 0) this.applyGlyphs(glyphs)
       return null
     }
 
-    view.monospace = face.monospace
-    view.glyphs = glyphs
+    viewport.monospace = face.monospace
+    viewport.glyphs = glyphs
     this.applyMetrics({ rowHeight, characterWidth: face.metrics.characterWidth })
-    return view.metrics
+    return viewport.metrics
   }
 
   /**
@@ -686,15 +686,15 @@ export class VirtualizedTextView {
   public setTabSize(tabSize: number | undefined): boolean {
     const view = this.view
     const next = normalizeTabSize(tabSize)
-    if (view.tabSize === next) return false
+    if (view.viewport.tabSize === next) return false
 
-    view.tabSize = next
+    view.viewport.tabSize = next
     setStyleValue(view.scrollElement, '--editor-tab-size', String(next))
     // A tab's width moves every column after it: wrap points, the horizontal extent, hit tests.
     refreshDisplayProjection(view, horizontalViewportColumns(view))
     resetContentWidthScan(view)
     clearRowGeometryCaches(view)
-    view.lastRenderedRowsKey = ''
+    view.rows.lastRenderedRowsKey = ''
     updateVirtualizerRows(view)
     return true
   }
@@ -702,24 +702,24 @@ export class VirtualizedTextView {
   /** Adopts metrics measured elsewhere, for a view that mirrors another view's rows. */
   public setTextMetrics(metrics: BrowserTextMetrics): boolean {
     const view = this.view
-    view.textMetrics = metrics
-    view.lineHeightOverride = normalizeRowHeight(metrics.rowHeight)
+    view.viewport.textMetrics = metrics
+    view.viewport.lineHeightOverride = normalizeRowHeight(metrics.rowHeight)
     return this.remeasureMetrics() !== null
   }
 
   public setLineHeight(lineHeight: number | undefined): boolean {
     const view = this.view
     if (lineHeight === undefined) {
-      if (view.lineHeightOverride === null) return false
-      view.lineHeightOverride = null
+      if (view.viewport.lineHeightOverride === null) return false
+      view.viewport.lineHeightOverride = null
       return this.remeasureMetrics() !== null
     }
 
     const rowHeightValue = normalizeRowHeight(lineHeight)
-    view.lineHeightOverride = rowHeightValue
-    if (view.metrics.rowHeight === rowHeightValue) return false
+    view.viewport.lineHeightOverride = rowHeightValue
+    if (view.viewport.metrics.rowHeight === rowHeightValue) return false
 
-    this.applyMetrics({ ...view.metrics, rowHeight: rowHeightValue })
+    this.applyMetrics({ ...view.viewport.metrics, rowHeight: rowHeightValue })
     return true
   }
 
@@ -729,30 +729,30 @@ export class VirtualizedTextView {
 
   public setGutterScroll(mode: NonNullable<VirtualizedTextViewOptions['gutterScroll']>): boolean {
     if (!updateGutterScrollMode(this.view, mode)) return false
-    this.renderSnapshot(this.view.virtualizer.getSnapshot())
+    this.renderSnapshot(this.view.viewport.virtualizer.getSnapshot())
     return true
   }
 
   public setGutterLeadingInset(inset: number): boolean {
     const view = this.view
     const next = normalizeGutterLeadingInset(inset)
-    if (view.gutterLeadingInset === next) return false
+    if (view.viewport.gutterLeadingInset === next) return false
 
-    view.gutterLeadingInset = next
-    view.lastRenderedRowsKey = ''
-    view.gutterWidthDirty = true
-    this.renderSnapshot(view.virtualizer.getSnapshot())
+    view.viewport.gutterLeadingInset = next
+    view.rows.lastRenderedRowsKey = ''
+    view.viewport.gutterWidthDirty = true
+    this.renderSnapshot(view.viewport.virtualizer.getSnapshot())
     return true
   }
 
   public setRowGap(rowGap: number): boolean {
     const view = this.view
     const nextRowGap = normalizeRowGap(rowGap)
-    if (view.rowGap === nextRowGap) return false
+    if (view.viewport.rowGap === nextRowGap) return false
 
-    view.rowGap = nextRowGap
+    view.viewport.rowGap = nextRowGap
     clearRowGeometryCaches(view)
-    view.lastRenderedRowsKey = ''
+    view.rows.lastRenderedRowsKey = ''
     updateVirtualizerRows(view)
     return true
   }
@@ -760,12 +760,12 @@ export class VirtualizedTextView {
   public setScrollMode(scrollMode: VirtualizedTextViewScrollMode | undefined): boolean {
     const view = this.view
     const nextScrollMode = normalizeScrollMode(scrollMode)
-    if (view.scrollMode === nextScrollMode) return false
+    if (view.viewport.scrollMode === nextScrollMode) return false
 
-    view.scrollMode = nextScrollMode
+    view.viewport.scrollMode = nextScrollMode
     setScrollModeAttribute(view.scrollElement, nextScrollMode)
-    view.lastRenderedRowsKey = ''
-    view.virtualizer.updateOptions({
+    view.rows.lastRenderedRowsKey = ''
+    view.viewport.virtualizer.updateOptions({
       scrollMode: nextScrollMode,
       maxScrollHeight: nextScrollMode === 'virtualized' ? this.measuredMaxScrollHeight : undefined,
     })
@@ -774,10 +774,10 @@ export class VirtualizedTextView {
 
   public setHeight(sizing: EditorSizing): boolean {
     const view = this.view
-    const previous = view.sizing
+    const previous = view.viewport.sizing
     if (previous?.height === sizing.height && previous.maxHeight === sizing.maxHeight) return false
 
-    view.sizing = sizing
+    view.viewport.sizing = sizing
     applySizingStyle(view.scrollElement, sizing)
     updateVirtualizerRows(view)
     return true
@@ -785,12 +785,12 @@ export class VirtualizedTextView {
 
   private applyGlyphs(glyphs: GlyphAdvances | null): void {
     const view = this.view
-    view.glyphs = glyphs
+    view.viewport.glyphs = glyphs
     invalidateInlineBoxMetrics(view)
     clearRowGeometryCaches(view)
     resetContentWidthScan(view)
-    view.lastRenderedRowsKey = ''
-    if (view.styledRowFaces.size > 0)
+    view.rows.lastRenderedRowsKey = ''
+    if (view.viewport.styledRowFaces.size > 0)
       refreshDisplayProjection(view, horizontalViewportColumns(view))
     if (this.refreshWrapWidth()) return
     updateVirtualizerRows(view)
@@ -798,17 +798,17 @@ export class VirtualizedTextView {
 
   private applyMetrics(metrics: BrowserTextMetrics): void {
     const view = this.view
-    view.metrics = metrics
+    view.viewport.metrics = metrics
     invalidateInlineBoxMetrics(view)
     resetContentWidthScan(view)
     clearRowGeometryCaches(view)
     const rowHeightValue = metrics.rowHeight
     applyRowHeight(view, rowHeightValue)
-    view.gutterWidthDirty = true
+    view.viewport.gutterWidthDirty = true
     updateGutterWidthIfNeeded(view)
     if (view.disposed) return
-    view.lastRenderedRowsKey = ''
-    if (view.styledRowFaces.size > 0)
+    view.rows.lastRenderedRowsKey = ''
+    if (view.viewport.styledRowFaces.size > 0)
       refreshDisplayProjection(view, horizontalViewportColumns(view))
     if (this.refreshWrapWidth()) return
     updateVirtualizerRows(view)
@@ -823,7 +823,7 @@ export class VirtualizedTextView {
     const textSnapshot =
       typeof nextText === 'string' ? createStringTextSnapshot(nextText) : nextText
     // An edit that leaves the caret where it stood still shows it solid.
-    view.caretBlink.requestRestart()
+    view.selection.caretBlink.requestRestart()
     this.applyingEdit = true
     try {
       const sameLinePatch = sameLineEditPatch(view, edit)
@@ -847,18 +847,18 @@ export class VirtualizedTextView {
 
   public applyEditBatch(batch: TextEditBatch): void {
     const view = this.view
-    view.caretBlink.requestRestart()
-    const previousLineCount = view.model.lineCount
+    view.selection.caretBlink.requestRestart()
+    const previousLineCount = view.rows.model.lineCount
     applyTextLayoutTransition(view, batch)
     projectFoldMarkersThroughBatch(view, batch)
-    view.rowDecorations = projectRowDecorationMapThroughEdits(view.rowDecorations, batch)
-    view.sameLineTokenEdit = null
-    view.tokenProjectionDirtyStartRow = null
-    if (previousLineCount !== view.model.lineCount) view.gutterWidthDirty = true
+    view.rows.rowDecorations = projectRowDecorationMapThroughEdits(view.rows.rowDecorations, batch)
+    view.overlays.sameLineTokenEdit = null
+    view.overlays.tokenProjectionDirtyStartRow = null
+    if (previousLineCount !== view.rows.model.lineCount) view.viewport.gutterWidthDirty = true
     clampStoredSelection(view)
     clearRowTokenState(view)
     clearRowGeometryCaches(view)
-    view.lastRenderedRowsKey = ''
+    view.rows.lastRenderedRowsKey = ''
     resetContentWidthScan(view)
     updateVirtualizerRows(view)
   }
@@ -868,7 +868,7 @@ export class VirtualizedTextView {
   }
 
   public getActiveTokenPainting(): RowTokenPainterKind {
-    return this.view.tokenPainter.kind
+    return this.view.overlays.tokenPainter.kind
   }
 
   public setTokens(tokens: EditorTokenInput): void {
@@ -937,7 +937,7 @@ export class VirtualizedTextView {
     if (this.isPageScrolled) return DOCUMENT_START_SCROLL_POSITION
     const provisional = this.provisionalScrollPosition
     if (provisional) return provisional
-    const { scrollTop, scrollLeft } = this.view.virtualizer.getViewportSnapshot()
+    const { scrollTop, scrollLeft } = this.view.viewport.virtualizer.getViewportSnapshot()
     return { top: scrollTop, left: scrollLeft }
   }
 
@@ -963,7 +963,7 @@ export class VirtualizedTextView {
     viewportWidth?: number,
     scrollLeft?: number,
   ): void {
-    this.view.virtualizer.setScrollMetrics({
+    this.view.viewport.virtualizer.setScrollMetrics({
       scrollTop,
       viewportHeight,
       viewportWidth,
@@ -972,7 +972,7 @@ export class VirtualizedTextView {
   }
 
   public isWrapEnabled(): boolean {
-    return this.view.wrapEnabled
+    return this.view.viewport.wrapEnabled
   }
 
   public setWrapEnabled(enabled: boolean): void {
@@ -982,7 +982,7 @@ export class VirtualizedTextView {
 
     resetContentWidthScan(view)
     clearRowGeometryCaches(view)
-    view.lastRenderedRowsKey = ''
+    view.rows.lastRenderedRowsKey = ''
     updateVirtualizerRows(view)
   }
 
@@ -993,9 +993,9 @@ export class VirtualizedTextView {
   public setHiddenCharacters(mode: HiddenCharactersMode): void {
     const view = this.view
     const next = normalizeHiddenCharactersMode(mode)
-    if (view.hiddenCharacters === next) return
+    if (view.rows.hiddenCharacters === next) return
 
-    view.hiddenCharacters = next
+    view.rows.hiddenCharacters = next
     renderHiddenCharacters(view)
   }
 
@@ -1004,24 +1004,24 @@ export class VirtualizedTextView {
     setInjectedTextRowsLayout(view, injectedTextRows, horizontalViewportColumns(view))
     resetContentWidthScan(view)
     clearRowGeometryCaches(view)
-    view.lastRenderedRowsKey = ''
-    view.gutterWidthDirty = true
+    view.rows.lastRenderedRowsKey = ''
+    view.viewport.gutterWidthDirty = true
     updateVirtualizerRows(view)
   }
 
   public setRowDecorations(decorations: ReadonlyMap<number, VirtualizedTextRowDecoration>): void {
     const view = this.view
-    view.rowDecorations = decorations
+    view.rows.rowDecorations = decorations
     refreshDisplayProjection(view, horizontalViewportColumns(view))
     clearRowGeometryCaches(view)
-    view.lastRenderedRowsKey = ''
+    view.rows.lastRenderedRowsKey = ''
     updateVirtualizerRows(view)
   }
 
   public setGutterContributions(contributions: readonly EditorGutterContribution[]): boolean {
     if (!updateGutterContributions(this.view, contributions)) return false
 
-    this.renderSnapshot(this.view.virtualizer.getSnapshot())
+    this.renderSnapshot(this.view.viewport.virtualizer.getSnapshot())
     return true
   }
 
@@ -1036,11 +1036,11 @@ export class VirtualizedTextView {
   }
 
   public reservedOverlayWidth(side: 'left' | 'right'): number {
-    return this.view.viewport.reservedOverlayWidth(side)
+    return this.view.viewport.scroll.reservedOverlayWidth(side)
   }
 
   public onReservedOverlayWidthChange(listener: ((side: 'left' | 'right') => void) | null): void {
-    this.view.viewport.onReservedOverlayWidthChange = listener
+    this.view.viewport.scroll.onReservedOverlayWidthChange = listener
   }
 
   /** Return the projected row top for a document offset. */
@@ -1056,7 +1056,7 @@ export class VirtualizedTextView {
       this.pendingReveal = { offset, block: 'nearest' }
       return
     }
-    if (this.view.scrollMode === 'content') {
+    if (this.view.viewport.scrollMode === 'content') {
       this.reveal(offset, 'nearest')
       return
     }
@@ -1082,22 +1082,23 @@ export class VirtualizedTextView {
     }
     const view = this.view
     this.pendingReveal = null
-    if (view.scrollMode === 'content') {
+    if (view.viewport.scrollMode === 'content') {
       const index = affinity
         ? rowForCaretPosition(view, offset, affinity)
         : rowForOffset(view, offset)
-      const row = view.rowElements.get(index)?.element
+      const row = view.rows.rowElements.get(index)?.element
       flushDeferredCaret(view)
+      const { selection, caretElement } = view
       const target =
-        view.selections[0]?.head === offset && !view.caretElement.hidden ? view.caretElement : row
+        selection.selections[0]?.head === offset && !caretElement.hidden ? caretElement : row
       if (target) revealContentRow(target, requested)
       else this.revealUnmountedPageRow(index, requested)
-      view.virtualizer.refreshPageViewport()
+      view.viewport.virtualizer.refreshPageViewport()
       return
     }
 
     // Initial navigation can arrive before ResizeObserver measures the viewport.
-    if (requested !== 'nearest' && view.virtualizer.getSnapshot().viewportHeight === 0) {
+    if (requested !== 'nearest' && view.viewport.virtualizer.getSnapshot().viewportHeight === 0) {
       this.pendingReveal = { offset, block: requested, affinity }
       return
     }
@@ -1116,10 +1117,10 @@ export class VirtualizedTextView {
   private revealUnmountedPageRow(index: number, block: RevealBlock): void {
     const view = this.view
     const offset = rowTop(view, index)
-    const snapshot = view.virtualizer.getViewportSnapshot()
+    const snapshot = view.viewport.virtualizer.getViewportSnapshot()
     const bounds = contentReadingBounds(view.scrollElement)
     const height = Math.max(0, bounds.bottom - bounds.top) / pointViewport(view.scrollElement).scale
-    const available = Math.max(0, height - view.metrics.rowHeight)
+    const available = Math.max(0, height - view.viewport.metrics.rowHeight)
     let alignment = 0
     if (block === 'center' || block === 'center-if-outside') {
       alignment = available / 2
@@ -1127,10 +1128,10 @@ export class VirtualizedTextView {
       alignment = available
     }
     const top =
-      view.virtualizer.pagePositionForRowOffset(offset, height, alignment) +
+      view.viewport.virtualizer.pagePositionForRowOffset(offset, height, alignment) +
       scrollElementPadding(view.scrollElement).top
     const target = view.scrollElement.ownerDocument.createElement('div')
-    target.style.cssText = `position:absolute;pointer-events:none;inset-inline-start:0;top:${top}px;height:${view.metrics.rowHeight}px;width:1px`
+    target.style.cssText = `position:absolute;pointer-events:none;inset-inline-start:0;top:${top}px;height:${view.viewport.metrics.rowHeight}px;width:1px`
     view.scrollElement.append(target)
     try {
       revealContentRow(target, block)
@@ -1141,15 +1142,15 @@ export class VirtualizedTextView {
 
   /** The rendered replacements a caret steps over whole and a delete takes whole. */
   public atomicRanges(): AtomicRanges {
-    return atomicRangesForInlineMap(this.view.model.inlineMap)
+    return atomicRangesForInlineMap(this.view.rows.model.inlineMap)
   }
 
   public hasHiddenInlineMarkers(): boolean {
-    return inlineMapHasHiddenMarkers(this.view.model.inlineMap)
+    return inlineMapHasHiddenMarkers(this.view.rows.model.inlineMap)
   }
 
   public skipHiddenInlineMarkers(offset: number, direction: 'backward' | 'forward'): number {
-    return skipHiddenInlineMarkers(this.view.model.inlineMap, offset, direction)
+    return skipHiddenInlineMarkers(this.view.rows.model.inlineMap, offset, direction)
   }
 
   public visualHorizontalTarget(
@@ -1196,7 +1197,7 @@ export class VirtualizedTextView {
   }
 
   public getProjectionDiagnostics() {
-    return this.view.model.projection.diagnostics
+    return this.view.rows.model.projection.diagnostics
   }
 
   public getLineStarts(): readonly number[] {
@@ -1204,11 +1205,11 @@ export class VirtualizedTextView {
   }
 
   public getLineStartsView(): LineStartsView {
-    return new LineStartsView(this.view.model.textSnapshot)
+    return new LineStartsView(this.view.rows.model.textSnapshot)
   }
 
   public getLineCount(): number {
-    return this.view.model.lineCount
+    return this.view.rows.model.lineCount
   }
 
   public createRange(
@@ -1238,8 +1239,8 @@ export class VirtualizedTextView {
     const view = this.view
     const snapshot =
       geometry === 'clipped'
-        ? view.virtualizer.getClippedViewportSnapshot()
-        : view.virtualizer.getViewportSnapshot()
+        ? view.viewport.virtualizer.getClippedViewportSnapshot()
+        : view.viewport.virtualizer.getViewportSnapshot()
     return {
       scrollTop: snapshot.scrollTop,
       scrollRow: snapshot.scrollRow,
@@ -1255,42 +1256,42 @@ export class VirtualizedTextView {
   }
 
   public get viewportOverlayElement(): HTMLDivElement {
-    return this.view.viewport.overlay
+    return this.view.viewport.scroll.overlay
   }
 
   public captureDeferredFoldMarkerSource(): FoldMarkerSource | null {
-    const view = this.view
-    const source = view.foldMarkerSource
+    const { viewport, rows } = this.view
+    const source = rows.foldMarkerSource
     if (!source || source.size === 0) return null
-    if (view.gutterContributions.length > 0 || view.model.foldMap?.ranges.length) return null
+    if (viewport.gutterContributions.length > 0 || rows.model.foldMap?.ranges.length) return null
     return source
   }
 
   public getState(): VirtualizedTextViewState {
     const view = this.view
-    const snapshot = view.virtualizer.getSnapshot()
-    const markerSource = view.foldMarkerSource
-    const foldMarkers = view.foldMarkers
+    const snapshot = view.viewport.virtualizer.getSnapshot()
+    const markerSource = view.rows.foldMarkerSource
+    const foldMarkers = view.rows.foldMarkers
     return {
-      lineCount: view.model.lineCount,
-      contentWidth: view.contentWidth,
-      gutterWidth: view.currentGutterWidth,
+      lineCount: view.rows.model.lineCount,
+      contentWidth: view.viewport.contentWidth,
+      gutterWidth: view.viewport.currentGutterWidth,
       gutterLayout: {
-        leadingInset: view.currentGutterLeadingInset,
+        leadingInset: view.viewport.currentGutterLeadingInset,
         fixedWidth:
-          view.currentGutterWidth -
-          view.currentGutterLeadingInset -
-          Array.from(view.gutterContributionWidths.values()).reduce(
+          view.viewport.currentGutterWidth -
+          view.viewport.currentGutterLeadingInset -
+          Array.from(view.viewport.gutterContributionWidths.values()).reduce(
             (total, width) => total + width,
             0,
           ),
-        lanes: view.gutterContributions.map((contribution) => ({
+        lanes: view.viewport.gutterContributions.map((contribution) => ({
           id: contribution.id,
-          width: view.gutterContributionWidths.get(contribution.id) ?? 0,
+          width: view.viewport.gutterContributionWidths.get(contribution.id) ?? 0,
         })),
       },
-      foldMapActive: view.model.foldMap !== null,
-      metrics: view.metrics,
+      foldMapActive: view.rows.model.foldMap !== null,
+      metrics: view.viewport.metrics,
       scrollHeight: Math.max(snapshot.viewportHeight, snapshot.scrollHeight),
       scrollLeft: snapshot.scrollLeft,
       scrollTop: snapshot.scrollTop,
@@ -1306,8 +1307,8 @@ export class VirtualizedTextView {
       get foldMarkers() {
         return markerSource?.all() ?? foldMarkers
       },
-      wrapActive: view.wrapEnabled,
-      tabSize: view.tabSize,
+      wrapActive: view.viewport.wrapEnabled,
+      tabSize: view.viewport.tabSize,
     }
   }
 
@@ -1329,7 +1330,7 @@ export class VirtualizedTextView {
   }
 
   public getRowPresentation(displayRow: number): EditorRowPresentation | null {
-    const row = this.view.rowElements.get(displayRow)
+    const row = this.view.rows.rowElements.get(displayRow)
     return row ? acquireRowPresentation(row.element) : null
   }
 
@@ -1392,15 +1393,20 @@ export class VirtualizedTextView {
   }
 
   public setSelections(selections: readonly VirtualizedTextSelection[]): void {
-    setSelections(this.view, selections, () =>
-      reconcileInlineReveal(this.view, () => this.atomicRenderPending),
-    )
+    setSelections(this.view, selections, this.selectionSyncHooks())
   }
 
   public clearSelection(): void {
-    clearSelection(this.view, () =>
-      reconcileInlineReveal(this.view, () => this.atomicRenderPending),
-    )
+    clearSelection(this.view, this.selectionSyncHooks())
+  }
+
+  private selectionSyncHooks() {
+    return {
+      reconcileReveal: () => reconcileInlineReveal(this.view, () => this.atomicRenderPending),
+      refreshHiddenCharacters: () => renderHiddenCharacters(this.view),
+      refreshCursorLineRows: (previousBufferRow: number | null) =>
+        refreshCursorLineRows(this.view, previousBufferRow),
+    }
   }
 
   public setRangeHighlight(
@@ -1417,7 +1423,8 @@ export class VirtualizedTextView {
 
   /** The rows' own height, wrapped rows included, so a host can size itself to its text. */
   public getContentHeight(): number {
-    return this.provisionalPaint.contentHeight() ?? this.view.virtualizer.getSnapshot().totalSize
+    const provisional = this.provisionalPaint.contentHeight()
+    return provisional ?? this.view.viewport.virtualizer.getSnapshot().totalSize
   }
 
   private reportContentHeight(height: number): void {
@@ -1427,12 +1434,12 @@ export class VirtualizedTextView {
   }
 
   private refreshNativeScrollHeightLimit(): boolean {
-    const limit = this.view.viewport.maxScrollHeight
+    const limit = this.view.viewport.scroll.maxScrollHeight
     if (limit === undefined || limit === this.measuredMaxScrollHeight) return false
 
     const recalibrating = this.measuredMaxScrollHeight !== undefined
     this.measuredMaxScrollHeight = limit
-    const changed = this.view.virtualizer.updateOptions({ maxScrollHeight: limit })
+    const changed = this.view.viewport.virtualizer.updateOptions({ maxScrollHeight: limit })
     // The hidden input uses native coordinates even when the mounted logical rows are unchanged.
     if (recalibrating && changed && !this.view.disposed) positionInputAtCaret(this.view)
     return changed
@@ -1451,14 +1458,14 @@ export class VirtualizedTextView {
     }
 
     const view = this.view
-    const viewportChanged = view.viewport.setViewportSize(
+    const viewportChanged = view.viewport.scroll.setViewportSize(
       snapshot.viewportWidth,
       snapshot.viewportHeight,
     )
     if (
       (this.measuredMaxScrollHeight === undefined || viewportChanged) &&
-      view.scrollMode !== 'static' &&
-      view.model.textLength > 0 &&
+      view.viewport.scrollMode !== 'static' &&
+      view.rows.model.textLength > 0 &&
       // Discover before native caps are reached, while ordinary opens remain layout-free.
       snapshot.totalSize > DEFAULT_MAX_SCROLL_HEIGHT / 4 &&
       snapshot.scrollHeight > snapshot.viewportHeight &&
@@ -1472,7 +1479,7 @@ export class VirtualizedTextView {
     if (visible) {
       const first = snapshot.virtualItems[0]?.index ?? 0
       const last = snapshot.virtualItems.at(-1)?.index ?? -1
-      view.model.projection.retainWindow(first, last + 1)
+      view.rows.model.projection.retainWindow(first, last + 1)
     }
     const revealed = visible && !this.viewportVisible
     this.viewportVisible = visible
@@ -1486,31 +1493,31 @@ export class VirtualizedTextView {
     if ((visible || pageWidthKnown) && this.refreshWrapWidth(snapshot.viewportWidth)) return
     if (!visible) {
       this.contentWidthMeasurement.cancel()
-      view.model.projection.clearCache()
+      view.rows.model.projection.clearCache()
     }
 
-    const previousPaintOffsetY = view.viewport.paintOffsetY
+    const previousPaintOffsetY = view.viewport.scroll.paintOffsetY
     updateSpacerHeight(view, snapshot)
-    if (view.viewport.paintOffsetY !== previousPaintOffsetY) rebaseCaretPaint(view)
+    if (view.viewport.scroll.paintOffsetY !== previousPaintOffsetY) rebaseCaretPaint(view)
     // An edit resets the width scan; the row pass below rescans and writes the width. Writing it
     // here from the reset value shrank the document to the viewport and grew it back on every key
     // that deferred its render: two wasted writes to the element every mounted row is sized by.
-    const contentWidthKnown = view.contentWidth > 0
+    const contentWidthKnown = view.viewport.contentWidth > 0
     if (contentWidthKnown) updateSpacerWidth(view, snapshot.viewportWidth)
     const key = rowsKey(view, snapshot)
-    if (key === view.lastRenderedRowsKey) {
+    if (key === view.rows.lastRenderedRowsKey) {
       if (!contentWidthKnown) updateSpacerWidth(view, snapshot.viewportWidth)
       this.reportViewportChange()
       this.flushPendingReveal()
       return
     }
 
-    view.lastRenderedRowsKey = key
+    view.rows.lastRenderedRowsKey = key
     renderRows(view, snapshot, (row) => deleteTokenRangesForRow(view, row))
     if (view.disposed) return
     this.contentWidthMeasurement.updateAfterMount(snapshot)
     renderTokenHighlights(view)
-    for (const name of view.rangeHighlightGroups.keys()) renderRangeHighlight(view, name)
+    for (const name of view.overlays.rangeHighlightGroups.keys()) renderRangeHighlight(view, name)
     renderSelectionHighlight(view)
     refreshCompositionPreedit(view)
     this.reportViewportChange()
@@ -1522,7 +1529,7 @@ export class VirtualizedTextView {
     const wasReporting = this.reportingViewportChange
     this.reportingViewportChange = true
     try {
-      this.view.onViewportChange?.()
+      this.view.viewport.onViewportChange?.()
     } finally {
       this.reportingViewportChange = wasReporting
     }
@@ -1532,11 +1539,11 @@ export class VirtualizedTextView {
     snapshot: Pick<FixedRowVirtualizerSnapshot, 'scrollLeft' | 'nativeScrollTop'>,
   ): void {
     if (this.view.provisional || this.atomicRenderDepth > 0 || this.applyingEdit) return
-    this.view.viewport.setScrollPosition(
+    this.view.viewport.scroll.setScrollPosition(
       snapshot.scrollLeft,
       snapshot.nativeScrollTop,
       this.isPageScrolled,
-      this.view.virtualizer.nativeOverlayOffset,
+      this.view.viewport.virtualizer.nativeOverlayOffset,
     )
   }
 
@@ -1554,7 +1561,7 @@ export class VirtualizedTextView {
     const wasFlushing = this.flushingAtomicRender
     this.flushingAtomicRender = true
     try {
-      this.renderSnapshot(this.view.virtualizer.getSnapshot())
+      this.renderSnapshot(this.view.viewport.virtualizer.getSnapshot())
     } finally {
       this.flushingAtomicRender = wasFlushing
     }
@@ -1575,9 +1582,9 @@ export class VirtualizedTextView {
     updateFoldState?: () => void,
   ): void {
     const view = this.view
-    const snapshot = view.virtualizer.getSnapshot()
+    const snapshot = view.viewport.virtualizer.getSnapshot()
     applyTextLayoutTransition(view, {
-      before: view.model.textSnapshot,
+      before: view.rows.model.textSnapshot,
       after: nextText,
       edits: [edit],
     })
@@ -1586,8 +1593,8 @@ export class VirtualizedTextView {
     clearRowGeometryCaches(view)
     updateFoldState?.()
     if (this.atomicRenderPending) {
-      view.sameLineTokenEdit = null
-      view.lastRenderedRowsKey = ''
+      view.overlays.sameLineTokenEdit = null
+      view.rows.lastRenderedRowsKey = ''
       return
     }
     updateContentWidth(view, snapshot.virtualItems)
@@ -1598,13 +1605,13 @@ export class VirtualizedTextView {
       snapshot,
     )
     if (view.disposed) return
-    view.sameLineTokenEdit = {
+    view.overlays.sameLineTokenEdit = {
       rowIndex: patch.rowIndex,
       editedRowPatchedInPlace,
       kind: 'same-line',
     }
     renderHiddenCharacters(view)
-    if (!view.monospace) updateContentWidth(view, snapshot.virtualItems)
+    if (!view.viewport.monospace) updateContentWidth(view, snapshot.virtualItems)
   }
 
   private applyMultiLineEdit(
@@ -1615,22 +1622,23 @@ export class VirtualizedTextView {
   ): void {
     const view = this.view
     applyTextLayoutTransition(view, {
-      before: view.model.textSnapshot,
+      before: view.rows.model.textSnapshot,
       after: nextText,
       edits: [edit],
     })
     clampStoredSelection(view)
     resetContentWidthScan(view)
     clearRowGeometryCaches(view)
-    if (patch.insertedLineBreaks !== patch.endRow - patch.startRow) view.gutterWidthDirty = true
-    view.lastRenderedRowsKey = ''
-    view.sameLineTokenEdit = {
+    const { viewport, rows, overlays } = view
+    if (patch.insertedLineBreaks !== patch.endRow - patch.startRow) viewport.gutterWidthDirty = true
+    rows.lastRenderedRowsKey = ''
+    overlays.sameLineTokenEdit = {
       rowIndex: patch.startRow,
       editedRowPatchedInPlace: false,
       kind: 'multi-line',
     }
-    view.tokenProjectionDirtyStartRow = dirtyTokenProjectionStartRow(
-      view.tokenProjectionDirtyStartRow,
+    overlays.tokenProjectionDirtyStartRow = Math.min(
+      overlays.tokenProjectionDirtyStartRow ?? patch.startRow,
       patch.startRow,
     )
     projectFoldMarkersThroughMultiLineEdit(view, patch, edit)
@@ -1647,10 +1655,10 @@ export class VirtualizedTextView {
     updateFoldState?: () => void,
   ): void {
     const view = this.view
-    const previousLineCount = view.model.lineCount
+    const previousLineCount = view.rows.model.lineCount
     const patch = sourceEditPatch(view, edit)
     applyTextLayoutTransition(view, {
-      before: view.model.textSnapshot,
+      before: view.rows.model.textSnapshot,
       after: textSnapshot,
       edits: [edit],
     })
@@ -1658,13 +1666,13 @@ export class VirtualizedTextView {
       projectFoldMarkersThroughMultiLineEdit(view, patch, edit)
       projectRowDecorationsThroughMultiLineEdit(view, patch)
     }
-    view.sameLineTokenEdit = null
-    view.tokenProjectionDirtyStartRow = null
-    if (previousLineCount !== view.model.lineCount) view.gutterWidthDirty = true
+    view.overlays.sameLineTokenEdit = null
+    view.overlays.tokenProjectionDirtyStartRow = null
+    if (previousLineCount !== view.rows.model.lineCount) view.viewport.gutterWidthDirty = true
     clampStoredSelection(view)
     clearRowTokenState(view)
     clearRowGeometryCaches(view)
-    view.lastRenderedRowsKey = ''
+    view.rows.lastRenderedRowsKey = ''
     resetContentWidthScan(view)
     updateFoldState?.()
     updateVirtualizerRows(view)
@@ -1672,18 +1680,18 @@ export class VirtualizedTextView {
 
   private finishTextReplacement(lineCountChanged: boolean): void {
     const view = this.view
-    if (lineCountChanged) view.gutterWidthDirty = true
+    if (lineCountChanged) view.viewport.gutterWidthDirty = true
     if (view.provisional) updateGutterWidthIfNeeded(view)
     refreshDisplayProjection(view, horizontalViewportColumns(view))
     clampStoredSelection(view)
     clearRowTokenState(view)
-    view.lastRenderedRowsKey = ''
+    view.rows.lastRenderedRowsKey = ''
     resetContentWidthScan(view)
     updateVirtualizerRows(view)
   }
 
   private refreshWrapWidth(
-    viewportWidth = this.view.virtualizer.getSnapshot().viewportWidth,
+    viewportWidth = this.view.viewport.virtualizer.getSnapshot().viewportWidth,
   ): boolean {
     const view = this.view
     const changed = refreshDisplayProjectionForWrapWidth(
@@ -1694,13 +1702,8 @@ export class VirtualizedTextView {
     if (!changed) return false
 
     resetContentWidthScan(view)
-    view.lastRenderedRowsKey = ''
+    view.rows.lastRenderedRowsKey = ''
     updateVirtualizerRows(view)
     return true
   }
-}
-
-function dirtyTokenProjectionStartRow(current: number | null, row: number): number {
-  if (current === null) return row
-  return Math.min(current, row)
 }
