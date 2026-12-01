@@ -63,13 +63,16 @@ export function mountDiffSplit(
 
     const originalAppearance = layout?.paneOptions?.original
     const snapshot = scope.view.getSnapshot()
+    const diffOptions = createDiffEditorOptions()
     original = new Editor(elements.original, {
-      ...createDiffEditorOptions(),
+      ...diffOptions,
       theme: snapshot.theme ?? undefined,
       lineHeight: snapshot.metrics.rowHeight,
       tabSize: snapshot.tabSize,
       inputLabel: 'Original',
       ...originalAppearance,
+      keymap: originalAppearance?.keymap ?? diffOptions.keymap,
+      keymapContext: originalAppearance?.keymapContext ?? diffOptions.keymapContext,
       plugins: (originalAppearance?.plugins ?? []).concat(pane.plugin('singapore.diff.original')),
     })
     if (!canMount()) return null
