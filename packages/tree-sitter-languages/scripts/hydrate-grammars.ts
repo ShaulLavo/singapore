@@ -245,11 +245,12 @@ function listSafeWasmTarEntries(archivePath: string): readonly string[] | null {
   for (let index = 0; index < names.length; index++) {
     const name = names[index]!
     const detail = details[index]!
-    if (detail.startsWith('l') || detail.startsWith('h')) return null
+    if (!detail.startsWith('-') && !detail.startsWith('d')) return null
     const normalized = normalizeTarPath(name)
     if (seenPaths.has(normalized)) return null
     seenPaths.add(normalized)
-    if (!isSafeRelativeWasmPath(name)) continue
+    if (!normalized.endsWith('.wasm')) continue
+    if (!isSafeRelativeWasmPath(name)) return null
     const match = TAR_VERBOSE_REGULAR_ENTRY.exec(detail)
     if (!match) return null
     const size = Number(match[2])
