@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { createBrowserDispatcher } from '@shaulavo/hotkeys'
 import type { Editor } from '@singapore-editor/dom'
 import { createVisibleEditor } from './support/visibleEditor'
 import { createDiffEditorOptions, createDiffPlugin, type DiffPlugin } from '../src/editor'
@@ -93,4 +94,106 @@ it('keeps the default expansion store isolated to its diff', () => {
   first.toggleRegion(keyOf(first))
   expect(first.originalEditor?.materializeFullText()).toBe('alpha\nbeta\ngamma')
   expect(second.originalEditor?.materializeFullText()).toBe('gamma')
+})
+
+it('forwards hosted hotkeys, parent, and keymapContext to the split original editor', () => {
+  const dispatcher = createBrowserDispatcher({
+    root: document,
+    platform: 'linux',
+    keymap: [
+      {
+        keys: 'Control+K',
+        command: 'workspace.customDiffChord',
+        context: 'Editor && mode == diff',
+      },
+    ],
+  })
+  const parent = dispatcher.createNode({ context: 'Workspace' })
+  const detachRoot = dispatcher.attachElement(parent, document.documentElement)
+  const triggered = vi.fn(() => true)
+  const removeHandler = parent.handle('workspace.customDiffChord', triggered)
+
+  try {
+    const plugin = createDiffPlugin({
+      source,
+      mode: 'split',
+      syntaxHighlight: false,
+      splitLayout: {
+        paneOptions: {
+          original: {
+            hotkeys: dispatcher,
+            hotkeysParent: parent,
+            keymapContext: { mode: 'diff', extension: 'txt' },
+          },
+        },
+      },
+    })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const editor = createVisibleEditor(host, {
+      ...createDiffEditorOptions(),
+      hotkeys: dispatcher,
+      hotkeysParent: parent,
+      keymapContext: { mode: 'diff', extension: 'txt' },
+      plugins: [plugin],
+    })
+    mounted.push({ editor, host })
+
+    const original = plugin.originalEditor
+    expect(original).not.toBeNull()
+    expect(original!.getHotkeysHost().dispatcher).toBe(dispatcher)
+    expect(editor.getHotkeysHost().dispatcher).toBe(dispatcher)
+
+    const originalInput = original!.getInputElement()
+    originalInput.focus()
+    originalInput.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        code: 'KeyK',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    expect(triggered).toHaveBeenCalledTimes(1)
+
+    const modifiedInput = editor.getInputElement()
+    modifiedInput.focus()
+    modifiedInput.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        code: 'KeyK',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    expect(triggered).toHaveBeenCalledTimes(2)
+
+    const replacement = createBrowserDispatcher({ root: document, platform: 'linux', keymap: [] })
+    const replacementParent = replacement.createNode({ context: 'Workspace' })
+    try {
+      plugin.configure({
+        source,
+        mode: 'split',
+        syntaxHighlight: false,
+        splitLayout: {
+          paneOptions: {
+            original: {
+              hotkeys: replacement,
+              hotkeysParent: replacementParent,
+              keymapContext: { mode: 'diff', extension: 'ts' },
+            },
+          },
+        },
+      })
+      expect(plugin.originalEditor?.getHotkeysHost().dispatcher).toBe(replacement)
+    } finally {
+      replacement.dispose()
+    }
+  } finally {
+    removeHandler()
+    detachRoot()
+    dispatcher.dispose()
+  }
 })

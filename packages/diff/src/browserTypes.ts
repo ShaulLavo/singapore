@@ -31,7 +31,16 @@ export type DiffViewMode = 'unified' | 'split'
 
 export type DiffPaneOptions = Pick<
   EditorOptions,
-  'theme' | 'fontSize' | 'fontFamily' | 'gutterLeadingInset' | 'plugins' | 'inputLabel'
+  | 'theme'
+  | 'fontSize'
+  | 'fontFamily'
+  | 'gutterLeadingInset'
+  | 'plugins'
+  | 'inputLabel'
+  | 'hotkeys'
+  | 'hotkeysParent'
+  | 'keymap'
+  | 'keymapContext'
 >
 
 export type DiffPaneElements = Readonly<Record<DiffPaneSide, HTMLElement>>

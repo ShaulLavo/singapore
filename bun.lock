@@ -162,6 +162,7 @@
         "diff": "^9.0.0",
       },
       "devDependencies": {
+        "@shaulavo/hotkeys": "catalog:",
         "@vitest/browser-playwright": "5.0.2",
         "happy-dom": "^20.14.5",
         "oxfmt": "0.70.0",
