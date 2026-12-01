@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
-import { init, MarkdownDocument } from 'tree-sitter-md'
+import { init, Kind, MarkdownDocument } from 'tree-sitter-md'
 import { Editor } from '../src/editor/Editor'
 import {
   activatePaintSnapshotHighlights,
@@ -202,6 +202,133 @@ function changedPixels(before: ImageData, after: ImageData): number {
 const code =
   'const value = "a long string with words and averylongidentifier";\n// spaces   tabs\tCJK 中文 combining é emoji 😀\nlast'
 
+const UNSUPPORTED_INLINE_STYLES = new Set<number>([
+  Kind.Strong,
+  Kind.Emphasis,
+  Kind.Strikethrough,
+  Kind.CodeSpan,
+])
+
+function inlineDelimiterLength(source: string, start: number, end: number, kind: number): number {
+  if (kind === Kind.Strong) return 2
+  if (kind === Kind.Emphasis) return 1
+  if (kind === Kind.Strikethrough) {
+    return start + 1 < end && source[start] === '~' && source[start + 1] === '~' ? 2 : 1
+  }
+  let count = 0
+  while (start + count < end && source[start + count] === '`') count += 1
+  return count
+}
+
+function inlineStyleRemovalsFromRecords(source: string, records: Uint32Array): [number, number][] {
+  const removals: [number, number][] = []
+  for (let index = 0; index < records.length; index += 4) {
+    const start = records[index]!
+    const end = records[index + 1]!
+    const kind = records[index + 2]!
+    if (!UNSUPPORTED_INLINE_STYLES.has(kind)) continue
+    const count = inlineDelimiterLength(source, start, end, kind)
+    if (count <= 0 || end - start <= 2 * count) continue
+    removals.push([start, start + count], [end - count, end])
+  }
+  return removals
+}
+
+function collectInlineStyleRemovals(source: string): [number, number][] {
+  const parser = new MarkdownDocument()
+  try {
+    parser.setText(source)
+    return inlineStyleRemovalsFromRecords(source, parser.decorations(0, source.length))
+  } finally {
+    parser.dispose()
+  }
+}
+
+function supportedMarkdownSubset(source: string): string {
+  const removals = collectInlineStyleRemovals(source)
+  if (removals.length === 0) return source
+  removals.sort((left, right) => left[0] - right[0])
+  const chunks: string[] = []
+  let cursor = 0
+  for (const [start, end] of removals) {
+    if (start < cursor) continue
+    chunks.push(source.slice(cursor, start))
+    cursor = end
+  }
+  chunks.push(source.slice(cursor))
+  const subset = chunks.join('')
+  expect(collectInlineStyleRemovals(subset)).toEqual([])
+  return subset
+}
+
+const UNSUPPORTED_MARKDOWN_INLINE_CASES = [
+  {
+    label: 'strong',
+    line: '**bold**',
+    expectedRowText: 'bold',
+    selector: '.editor-markdown-strong',
+    expectedText: 'bold',
+    assertStyle: (style: CSSStyleDeclaration) => {
+      expect(style.fontWeight).toBe('700')
+    },
+  },
+  {
+    label: 'emphasis',
+    line: '*italic*',
+    expectedRowText: 'italic',
+    selector: '.editor-markdown-emphasis',
+    expectedText: 'italic',
+    assertStyle: (style: CSSStyleDeclaration) => {
+      expect(style.fontStyle).toBe('italic')
+    },
+  },
+  {
+    label: 'strikethrough',
+    line: '~~strike~~',
+    expectedRowText: 'strike',
+    selector: '.editor-markdown-strikethrough',
+    expectedText: 'strike',
+    assertStyle: (style: CSSStyleDeclaration) => {
+      expect(style.textDecorationLine).toContain('line-through')
+    },
+  },
+  {
+    label: 'inline code',
+    line: '`inline code`',
+    expectedRowText: 'inline code',
+    selector: '.editor-markdown-code',
+    expectedText: 'inline code',
+    assertStyle: (style: CSSStyleDeclaration) => {
+      expect(style.fontFamily).toContain('monospace')
+      expect(style.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+      expect(style.boxShadow).not.toBe('none')
+    },
+  },
+  {
+    label: 'link with styled label',
+    line: '[**bold link**](https://example.com)',
+    expectedRowText: 'bold link',
+    selector: 'a.editor-markdown-link .editor-markdown-strong',
+    expectedText: 'bold link',
+    assertStyle: (style: CSSStyleDeclaration, element: HTMLElement) => {
+      expect(element.closest('a')?.getAttribute('href')).toBe('https://example.com')
+      expect(style.fontWeight).toBe('700')
+    },
+  },
+  {
+    label: 'styled link',
+    line: '**[outer bold link](https://example.com)**',
+    expectedRowText: 'outer bold link',
+    selector: 'a.editor-markdown-link.editor-markdown-strong',
+    expectedText: 'outer bold link',
+    assertStyle: (style: CSSStyleDeclaration, element: HTMLElement) => {
+      expect(element.getAttribute('href')).toBe('https://example.com')
+      expect(style.fontWeight).toBe('700')
+      expect(style.textDecorationLine).toContain('underline')
+    },
+  },
+] as const
+
 it('captures rows outside the live window without changing it or the scroll position', async () => {
   const lines = Array.from({ length: 150 }, (_, i) => `const row${i} = ${i}`)
   const text = lines.join('\n')
@@ -316,11 +443,11 @@ it.each([
   ['Snapshot Sans', false],
   ['Snapshot Sans', true],
 ] as const)(
-  'captures real Markdown preview and preserves its links, headings and text in %s, dark=%s',
+  'captures supported Markdown preview and preserves its links, headings and text in %s, dark=%s',
   async (family, dark) => {
     const text =
-      '# Heading\n**bold** *italic* ~~strike~~ `inline code`\nread [the long label with words and averylongidentifier](https://example.com) now\n\n' +
-      manual +
+      '# Heading\nplain text run with words and spaces\nread [the long label with words and averylongidentifier](https://example.com) now\n\n' +
+      supportedMarkdownSubset(manual) +
       '\nlast'
     const fixture = mount(text, true, family, dark)
     const { host, options, item } = fixture
@@ -331,6 +458,13 @@ it.each([
     expect(saved.status, JSON.stringify(saved)).toBe('ready')
     if (saved.status !== 'ready') return
     const paint = decodePaintSnapshot(saved.paint)!
+    expect(paint.format).toBe(6)
+    if (paint.format === 6) {
+      expect(paint.rows[0]?.style.fontWeight).toBe('700')
+      expect(Number.parseFloat(paint.rows[0]?.style.fontSize ?? '0')).toBeGreaterThan(
+        Number.parseFloat(paint.style.fontSize),
+      )
+    }
     for (const width of [320, 390, 1280]) {
       host.style.width = `${width}px`
       await frames()
@@ -371,7 +505,13 @@ it.each([
       highlights.dispose()
       overlay.remove()
       scroller.style.visibility = ''
-      await benchmark(saved.paint, width, { fixture: 'manual', family, dark })
+      await benchmark(saved.paint, width, {
+        fixture: 'manual-supported-markdown',
+        markdownMode: 'reveal',
+        markdownSubset: 'headings-links-plain',
+        family,
+        dark,
+      })
       editor.dispose()
       editor = new Editor(host, { ...options, snapshot: saved.paint })
       item.editor = editor
@@ -397,6 +537,64 @@ it.each([
     }
   },
 )
+
+it.each(UNSUPPORTED_MARKDOWN_INLINE_CASES)(
+  'refuses live Markdown $label inline boxes under format 6 after canonical plugin styling renders',
+  async ({ line, expectedRowText, selector, expectedText, assertStyle }) => {
+    const { host, editor } = mount(`${line}\nlast`, true, 'Snapshot Serif', false)
+    await awaitMarkdown(editor)
+    await frames()
+    await expect
+      .poll(() => host.querySelector<HTMLElement>('[data-editor-virtual-row="0"]')?.textContent)
+      .toBe(expectedRowText)
+    const row = host.querySelector<HTMLElement>('[data-editor-virtual-row="0"]')!
+    const styled = row.querySelector<HTMLElement>(selector)
+    expect(styled).not.toBeNull()
+    expect(styled?.textContent).toBe(expectedText)
+    assertStyle(getComputedStyle(styled!), styled!)
+    expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+      status: 'unsupported',
+      reason: 'unsafe-or-unsupported-fragment',
+    })
+  },
+)
+
+it('refuses mixed Markdown inline boxes under format 6 after headings, links and canonical inline styles render', async () => {
+  const text =
+    '# Heading\n**bold** *italic* ~~strike~~ `inline code`\nread [link](https://example.com) now\nlast'
+  const { host, editor } = mount(text, true, 'Snapshot Serif', false)
+  await awaitMarkdown(editor)
+  await frames()
+  await expect
+    .poll(() => host.querySelector<HTMLElement>('[data-editor-virtual-row="1"]')?.textContent)
+    .toBe('bold italic strike inline code')
+  const headingRow = host.querySelector<HTMLElement>('[data-editor-virtual-row="0"]')!
+  const inlineRow = host.querySelector<HTMLElement>('[data-editor-virtual-row="1"]')!
+  const linkRow = host.querySelector<HTMLElement>('[data-editor-virtual-row="2"]')!
+  expect(headingRow.getAttribute('role')).toBe('heading')
+  expect(headingRow.classList.contains('editor-markdown-heading-1')).toBe(true)
+  expect(getComputedStyle(headingRow).fontWeight).toBe('700')
+  expect(getComputedStyle(inlineRow.querySelector('.editor-markdown-strong')!).fontWeight).toBe(
+    '700',
+  )
+  expect(getComputedStyle(inlineRow.querySelector('.editor-markdown-emphasis')!).fontStyle).toBe(
+    'italic',
+  )
+  expect(
+    getComputedStyle(inlineRow.querySelector('.editor-markdown-strikethrough')!).textDecorationLine,
+  ).toContain('line-through')
+  const codeSpan = getComputedStyle(inlineRow.querySelector('.editor-markdown-code')!)
+  expect(codeSpan.fontFamily).toContain('monospace')
+  expect(codeSpan.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+  expect(codeSpan.boxShadow).not.toBe('none')
+  expect(linkRow.querySelector('a.editor-markdown-link')?.getAttribute('href')).toBe(
+    'https://example.com',
+  )
+  expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+    status: 'unsupported',
+    reason: 'unsafe-or-unsupported-fragment',
+  })
+})
 
 it('captures and mounts every row in a document above 400 rows', async () => {
   const text = Array.from({ length: 450 }, (_, index) => `line ${index} alpha beta gamma`).join(
@@ -527,15 +725,27 @@ async function benchmark(payload: string, width: number, fixture: Record<string,
   )
 }
 
-it('measures the largest checked-in manual at every required width', async () => {
-  const { editor } = mount(largestManual + '\nlast', true, 'Snapshot Serif', false)
+it('measures the largest checked-in manual supported Markdown subset at every required width', async () => {
+  const text = supportedMarkdownSubset(largestManual) + '\nlast'
+  const { editor } = mount(text, true, 'Snapshot Serif', false)
   await awaitMarkdown(editor)
   await frames()
   const saved = editor.captureSnapshot({ scope: 'document' })
   expect(saved.status, JSON.stringify(saved)).toBe('ready')
   if (saved.status !== 'ready') return
+  const paint = decodePaintSnapshot(saved.paint)
+  expect(paint?.format).toBe(6)
+  if (paint?.format === 6) {
+    expect(paint.rows.length).toBeGreaterThanOrEqual(200)
+    expect(paint.rows.some((row) => row.heading !== null)).toBe(true)
+    expect(paint.rows.some((row) => row.runs.some((run) => run.href !== null))).toBe(true)
+  }
   for (const width of [320, 390, 1280])
-    await benchmark(saved.paint, width, { fixture: 'largest-manual' })
+    await benchmark(saved.paint, width, {
+      fixture: 'largest-manual-supported-markdown',
+      markdownMode: 'reveal',
+      markdownSubset: 'headings-links-plain',
+    })
 })
 
 it('admits equivalent font serialization and refuses different fonts and palettes', async () => {
@@ -568,10 +778,11 @@ it('admits equivalent font serialization and refuses different fonts and palette
   }
 })
 
-it('records Chromium CPU slowdown as a restore experiment', async () => {
+it('records Chromium CPU slowdown on the largest manual supported Markdown subset as a restore experiment', async () => {
   const chromium = await commands.proofDocumentPaintThrottle(1)
   if (!chromium) return
-  const { editor } = mount(largestManual + '\nlast', true, 'Snapshot Serif', false)
+  const text = supportedMarkdownSubset(largestManual) + '\nlast'
+  const { editor } = mount(text, true, 'Snapshot Serif', false)
   await awaitMarkdown(editor)
   await frames()
   const saved = editor.captureSnapshot({ scope: 'document' })
@@ -581,7 +792,9 @@ it('records Chromium CPU slowdown as a restore experiment', async () => {
     await commands.proofDocumentPaintThrottle(4)
     for (const width of [320, 390, 1280])
       await benchmark(saved.paint, width, {
-        fixture: 'largest-manual',
+        fixture: 'largest-manual-supported-markdown',
+        markdownMode: 'reveal',
+        markdownSubset: 'headings-links-plain',
         cpuSlowdown: 4,
         experiment: true,
       })
