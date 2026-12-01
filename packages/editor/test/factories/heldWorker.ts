@@ -8,7 +8,7 @@ type ReplyGate = {
   armed: boolean
   deliver: ((event: MessageEvent<unknown>) => void) | null
 }
-export function heldNativeWorkerReplies(url: URL, kinds: readonly string[]) {
+export function heldNativeWorkerReplies(source: URL | (() => Worker), kinds: readonly string[]) {
   const gate: ReplyGate = {
     requests: [],
     ids: new Set(),
@@ -29,15 +29,19 @@ export function heldNativeWorkerReplies(url: URL, kinds: readonly string[]) {
       gate.armed = false
       while (gate.held.length) releaseFirst(gate)
     },
-    createWorker: () => gatedWorker(url, kinds, gate),
+    createWorker: () => gatedWorker(source, kinds, gate),
   }
 }
 function releaseFirst(gate: ReplyGate): void {
   const event = gate.held.shift()
   if (event) gate.deliver?.(event)
 }
-function gatedWorker(url: URL, kinds: readonly string[], gate: ReplyGate): Worker {
-  const worker = new Worker(url, { type: 'module' })
+function gatedWorker(
+  source: URL | (() => Worker),
+  kinds: readonly string[],
+  gate: ReplyGate,
+): Worker {
+  const worker = typeof source === 'function' ? source() : new Worker(source, { type: 'module' })
   trackRequests(worker, kinds, gate)
   const descriptor = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage')
   if (!descriptor?.set) expect.fail('Native worker message descriptor unavailable')

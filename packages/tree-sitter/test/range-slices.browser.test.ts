@@ -9,7 +9,7 @@ import {
 } from '@singapore-editor/core'
 import { resolveTreeSitterLanguageContribution } from '../src'
 import { createTreeSitterInput } from '../src/treeSitter/source'
-import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitter.worker'
+import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitterWorkerMain'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'

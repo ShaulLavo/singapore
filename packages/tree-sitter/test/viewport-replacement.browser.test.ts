@@ -98,7 +98,10 @@ it.each(cases)(
       'display:flex;width:800px;height:400px;min-width:0;min-height:0;overflow:hidden'
     document.body.append(host)
     const gate = heldNativeWorkerReplies(
-      new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url),
+      () =>
+        new Worker(new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url), {
+          type: 'module',
+        }),
       ['parse', 'queryRange'],
     )
     const owner = createTreeSitterWorkerOwner({ workerFactory: gate.createWorker })

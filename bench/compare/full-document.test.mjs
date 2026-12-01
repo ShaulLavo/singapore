@@ -7,7 +7,7 @@ import { fixture } from './fixture.mjs'
 for (const file of [
   'editor/src/editor/language/syntaxController.ts',
   'tree-sitter/src/session.ts',
-  'tree-sitter/src/treeSitter/treeSitter.worker.ts',
+  'tree-sitter/src/treeSitter/treeSitterWorkerMain.ts',
   'tree-sitter/src/treeSitter/workerLanguageRuntime.ts',
 ]) {
   test(`full-document probe targets current ${file}`, async () => {
@@ -18,7 +18,7 @@ for (const file of [
       assert.ok(transformed.includes("['matches', 'captures', 'captureRanges']"))
       assert.ok(transformed.includes("if (typeof original !== 'function') continue"))
     }
-    if (file.endsWith('treeSitter.worker.ts')) {
+    if (file.endsWith('treeSitterWorkerMain.ts')) {
       assert.ok(transformed.includes('...compareQueryStatistics()'))
     }
     if (file.endsWith('session.ts')) {

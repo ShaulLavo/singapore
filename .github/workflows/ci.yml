@@ -122,6 +122,12 @@ jobs:
         if: *code
         run: bun scripts/release-tarballs.ts --check-packed-workers
 
+      - name: Check built example app syntax highlighting in WebKit
+        if: *code
+        run: |
+          bun run build -- --concurrency=4 --filter=@singapore-editor/example-app...
+          bun run --cwd examples/app check:webkit-prod
+
       - name: Check native language catalog
         if: *code
         run: bun run --cwd packages/tree-sitter-languages languages:generate -- --check

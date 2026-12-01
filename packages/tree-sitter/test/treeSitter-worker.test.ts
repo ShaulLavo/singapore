@@ -6,7 +6,7 @@ import {
   type DocumentWorkerReadReference,
 } from '@singapore-editor/core/internals'
 import { createTreeSitterInput, readTreeSitterInputRange } from '../src/treeSitter/source.ts'
-import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitter.worker.ts'
+import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitterWorkerMain.ts'
 
 const {
   applyTextEdit,
