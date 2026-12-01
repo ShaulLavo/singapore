@@ -40,6 +40,7 @@ const { values } = parseArgs({
     'full-document': { type: 'boolean', default: false },
     'open-only': { type: 'boolean', default: false },
     corpus: { type: 'string', default: 'repeated' },
+    theme: { type: 'string', default: 'palette' },
     editors: { type: 'string', default: 'singapore,monaco,codemirror' },
     warm: { type: 'boolean', default: false },
     lifecycle: { type: 'boolean', default: false },
@@ -53,6 +54,8 @@ const frames = Number(values['scroll-frames'])
 const timeout = Number(values.timeout)
 if (
   !corpora.includes(values.corpus) ||
+  !['palette', 'vscode'].includes(values.theme) ||
+  (values.theme !== 'palette' && selectedEditors.join(',') !== 'singapore') ||
   (values.lifecycle && (!values['full-document'] || selectedEditors.join(',') !== 'singapore')) ||
   selectedEditors.some((editor) => !['singapore', 'monaco', 'codemirror'].includes(editor)) ||
   new Set(selectedEditors).size !== selectedEditors.length ||
@@ -197,6 +200,7 @@ let results = {
     fullDocument: values['full-document'],
     openOnly: values['open-only'],
     corpus: values.corpus,
+    theme: values.theme,
     editors: selectedEditors,
     startup: values.warm ? 'warm-runtime-fresh-document' : 'cold-context',
     selected,
@@ -361,6 +365,7 @@ async function sample(editor, mib, repetition) {
     mib,
     repetition,
     corpus: values.corpus,
+    theme: values.theme,
     startup: results.config.startup,
     status: 'failed',
     errors: [],
@@ -383,7 +388,7 @@ async function sample(editor, mib, repetition) {
   try {
     if (values['profile-open']) await page.addInitScript(installOpenProbe)
     await page.goto(
-      `http://127.0.0.1:${port}/${editor}-typescript/index.html?delay=${results.config.delayMs}&fullDocument=${results.config.fullDocument}&corpus=${values.corpus}`,
+      `http://127.0.0.1:${port}/${editor}-typescript/index.html?delay=${results.config.delayMs}&fullDocument=${results.config.fullDocument}&corpus=${values.corpus}&theme=${values.theme}`,
     )
     await page.waitForFunction(() => !!window.bench)
     if (values.warm) await page.evaluate(() => window.bench.warm())
