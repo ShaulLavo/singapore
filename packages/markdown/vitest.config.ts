@@ -13,7 +13,11 @@ export default defineConfig({
         },
       },
       {
-        test: { name: 'dom', environment: 'happy-dom', include: ['test/preview.test.ts'] },
+        test: {
+          name: 'dom',
+          environment: 'happy-dom',
+          include: ['test/preview.test.ts', 'test/headings.test.ts'],
+        },
       },
       {
         test: {
