@@ -148,8 +148,9 @@ export class InlineLayoutScan {
   }
 
   private boxThrough(box: InlineLayoutBox, end: number): number {
-    if (box.measuredWidth !== undefined && this.start === box.start && end === box.end) {
-      return this.settled + box.measuredWidth
+    if (box.measuredWidth !== undefined && this.start === box.start) {
+      const fraction = (end - box.start) / (box.end - box.start)
+      return this.settled + box.measuredWidth * fraction
     }
     const { glyphs, leftExtraPx, rightExtraPx } = box.metrics
     const opening = this.start === box.start ? leftExtraPx : 0

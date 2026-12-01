@@ -38,8 +38,8 @@ import type {
 import type { RevealBlock } from '../../revealBlock'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 import {
+  localIndexForOffset,
   rowInlineMappingForDisplayRow,
-  rowLocalIndexForOffset,
 } from '../../virtualizedTextViewInlineMapping'
 import {
   boundaryPositionXsForAffinity,
@@ -52,7 +52,8 @@ import {
 import { memoizedContainsRTL } from '../../virtualizedTextViewBidi'
 import { pixelsBeforeColumn } from '../../proportionalRows'
 import { PROPORTIONAL_INTACT_NODE_CEILING } from '../../nativeCarets'
-import { inlineRowContentWidth, textPixelsBeforeColumn } from './inlineRowWidth'
+import { hasInlineRowBoxes, inlineRowContentWidth, textPixelsBeforeColumn } from './inlineRowWidth'
+import { measureUnobservedWidgetsInRow } from './inlineWidgetHosts'
 
 export function shouldChunkLine(
   view: VirtualizedTextViewInternal,
@@ -322,15 +323,20 @@ function scrollHorizontallyToOffset(
   affinity?: SelectionAffinity,
 ): void {
   const content = lineContent(view, row)
-  if (!shouldChunkLine(view, content)) return
+  const mapping = view.model.inlineMap
+    ? rowInlineMappingForDisplayRow(view.model.projection.getRow(row))
+    : null
+  const inline = hasInlineRowBoxes(mapping, content.text.length)
+  if (!shouldChunkLine(view, content, inline)) return
 
   // The offset has no mounted DOM boundary. Use the same advances that place the text window.
   const mounted = view.rowElements.get(row)
-  const column =
-    mounted?.kind === 'text'
-      ? rowLocalIndexForOffset(mounted, offset, affinity)
-      : offset - lineStartOffset(view, row)
-  const left = textPixelsBeforeColumn(view, content, clamp(column, 0, content.text.length))
+  if (inline && mounted) measureUnobservedWidgetsInRow(view, mounted.element)
+  const index = localIndexForOffset(mapping, lineStartOffset(view, row), offset, affinity)
+  const column = clamp(index, 0, content.text.length)
+  const left = inline
+    ? inlineRowContentWidth(view, content, mapping, column)
+    : textPixelsBeforeColumn(view, content, column)
   setViewportScrollPosition(view, { left })
 }
 

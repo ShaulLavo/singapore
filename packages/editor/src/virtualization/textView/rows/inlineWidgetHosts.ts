@@ -74,10 +74,25 @@ export function measureUnobservedInlineWidgets(
   const hosts = inlineWidgetsByView.get(view)?.hosts
   if (!hosts) return
   for (const widget of widgets) {
-    const host = hosts.get(widget.id)
-    if (!host || host.measuredWidth !== null || !host.element.isConnected) continue
-    measureInlineWidget(view, host.element)
+    measureUnobservedWidget(view, hosts.get(widget.id))
   }
+}
+
+export function measureUnobservedWidgetsInRow(
+  view: VirtualizedTextViewInternal,
+  row: HTMLElement,
+): void {
+  const hosts = inlineWidgetsByView.get(view)?.hosts
+  if (!hosts?.size) return
+  for (const widget of row.querySelectorAll<HTMLElement>('[data-editor-inline-widget]')) {
+    const id = widget.dataset.editorInlineWidget
+    if (id !== undefined) measureUnobservedWidget(view, hosts.get(id))
+  }
+}
+
+function measureUnobservedWidget(view: VirtualizedTextViewInternal, host?: InlineWidgetHost): void {
+  if (!host || host.measuredWidth !== null || !host.element.isConnected) return
+  measureInlineWidget(view, host.element)
 }
 
 /**

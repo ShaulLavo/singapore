@@ -120,6 +120,24 @@ test('reuses settled pixel checkpoints for previously measured portions of a lon
   expect(Math.max(...read.mock.calls.map(([start, end]) => end - start))).toBeLessThanOrEqual(512)
 })
 
+test('finds text after a measured widget that is narrower than its label', () => {
+  const face = fixedFace(8)
+  const text = 'x'.repeat(1_200)
+  const boxes = [
+    { ...inlineBox(500, 520, face, 0, true), measuredWidth: 100 },
+    { ...inlineBox(530, 950, face, 0, true), measuredWidth: 20 },
+  ]
+  const index = new RowPixelPrefixes(
+    text.length,
+    (from, to, origin) => inlineLayoutWidth(text, from, to, face, 4, boxes, undefined, origin),
+    512,
+    (end) => (end === 512 ? 520 : end),
+  )
+  expect(index.before(1_030)).toBe(4_840)
+  expect(index.columnAt(4_839, 'before')).toBe(1_029)
+  expect(index.columnAt(4_839, 'after')).toBe(1_030)
+})
+
 function input(text: string): DisplayProjectionInput {
   return {
     textSnapshot: createDocumentTextSnapshot(createPieceTableSnapshot(text)),

@@ -50,6 +50,7 @@ import {
 import { memoizedContainsRTL } from '../../virtualizedTextViewBidi'
 import type { GlyphAdvances } from '../../projection/glyphAdvances'
 import {
+  hasInlineRowBoxes,
   inlineRowPixelLayout,
   inlineRowPixelsBefore,
   textPixelsBeforeColumn,
@@ -1128,7 +1129,8 @@ export function rowChunkKey(
   snapshot = view.virtualizer.getSnapshot(),
   mapping: RowInlineMapping | null = null,
 ): string {
-  if (!shouldChunkLine(view, content, mapping !== null)) return 'direct'
+  if (!shouldChunkLine(view, content, hasInlineRowBoxes(mapping, content.text.length)))
+    return 'direct'
 
   // Only the aligned window bounds describe what the row rendered. Folding the raw scroll position
   // or viewport width in would invalidate the row — and the geometry measured for it — on every
@@ -1256,7 +1258,7 @@ export function horizontalWindowKey(
   for (const item of items) {
     const content = lineContent(view, item.index)
     const mapping = rowInlineMappingForDisplayRow(view.model.projection.getRow(item.index))
-    if (!shouldChunkLine(view, content, mapping !== null)) continue
+    if (!shouldChunkLine(view, content, hasInlineRowBoxes(mapping, content.text.length))) continue
     const widgets = inlineRowRuns(mapping, content.text).widgets
     const { window } = inlineRowWindow(view, content, widgets, mapping, snapshot)
     key += `${item.index}:${window.start}:${window.end}|`

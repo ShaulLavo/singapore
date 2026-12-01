@@ -44,8 +44,7 @@ export function inlineRowPixelLayout(
   content: MeasuredText,
   mapping: RowInlineMapping | null,
 ): InlineRowPixelLayout | null {
-  if (!mapping || !mapping.line.segments.some((segment) => segment.className || segment.render))
-    return null
+  if (!hasInlineRowBoxes(mapping, content.text.length)) return null
   const rowClasses = inlineRowMetricClasses(view, mapping.bufferRow)
   let glyphs = view.model.projection.config.rowWrapAdvances?.get(mapping.bufferRow)?.glyphs
   if (!glyphs && rowClasses)
@@ -124,6 +123,20 @@ export function inlineRowPixelLayout(
     layout,
   })
   return layout
+}
+
+export function hasInlineRowBoxes(
+  mapping: RowInlineMapping | null,
+  length: number,
+): mapping is RowInlineMapping {
+  if (!mapping) return false
+  return mapping.line.segments.some((segment) => {
+    if (!segment.render && segment.className === undefined) return false
+    const start = segment.displayStartColumn - mapping.displayStartColumn
+    const end = segment.displayEndColumn - mapping.displayStartColumn
+    if (segment.wrap === 'text') return Math.min(length, end) > Math.max(0, start)
+    return start >= 0 && end <= length && end > start
+  })
 }
 
 function hasTabs(content: MeasuredText): boolean {

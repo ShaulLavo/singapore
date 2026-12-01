@@ -88,6 +88,44 @@ describe('indexed long-line geometry', () => {
     },
   )
 
+  it('reveals unmounted text on a proportional row chunked to paint an inline box', () => {
+    const source = '**' + 'text'.repeat(750)
+    const buffer = createEditorTextBuffer(source)
+    const view = mountView(4)
+    const style = document.createElement('style')
+    style.textContent = '.test-inline-reveal { font: 25px monospace; padding-inline: 12px }'
+    document.head.append(style)
+    try {
+      view.setFontFamily('Arial')
+      view.setText(buffer.getTextSnapshot())
+      view.setScrollMetrics(0, 100, 360)
+      view.setInlineMap(
+        createInlineMap(buffer.getSnapshot(), [
+          { id: 'hide', startIndex: 0, endIndex: 2, text: '', reveal: 'never' },
+          {
+            id: 'style',
+            startIndex: 2,
+            endIndex: source.length,
+            text: '',
+            className: 'test-inline-reveal',
+            wrap: 'text',
+            passthrough: true,
+            reveal: 'never',
+          },
+        ]),
+      )
+
+      const target = 2_700
+      expect(view.getState().scrollLeft).toBe(0)
+      expect(view.createRange(target, target, { scrollIntoView: false })).toBeNull()
+      const range = view.createRange(target, target)
+      expect(range).not.toBeNull()
+      expect(view.textOffsetFromDomBoundary(range!.startContainer, range!.startOffset)).toBe(target)
+    } finally {
+      style.remove()
+    }
+  })
+
   it.each([160, 8_000])(
     'keeps a %ipx inline widget advance after scrolling it out of the window',
     (widgetWidth) => {
@@ -121,6 +159,12 @@ describe('indexed long-line geometry', () => {
       expect(width).toBe(widgetWidth)
       const { characterWidth } = view.getState().metrics
       const target = 5_000
+      expect(view.getState().scrollLeft).toBe(0)
+      const revealed = view.createRange(target, target)
+      expect(revealed).not.toBeNull()
+      expect(view.textOffsetFromDomBoundary(revealed!.startContainer, revealed!.startOffset)).toBe(
+        target,
+      )
       view.setScrollMetrics(0, 100, 360, (target - 8) * characterWidth + width)
       const row = view.getState().mountedRows[0]!
       const caret = view.createRange(target, target)!
