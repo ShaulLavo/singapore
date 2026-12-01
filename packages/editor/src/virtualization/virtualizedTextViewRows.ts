@@ -151,20 +151,22 @@ function reconcileRows(
   snapshot: FixedRowVirtualizerSnapshot,
   updatePass: RowUpdatePass,
   onRemoveSlot: (row: MountedVirtualizedTextRow) => void,
+  shouldContinue?: () => boolean,
 ): void {
   const contributions = view.viewport.gutterContributions
   const reusableRows = releaseRowsOutside(view, items)
   try {
     for (const item of items) {
-      mountOrUpdateRow(view, item, reusableRows, snapshot, updatePass)
-      if (view.disposed) break
+      if (shouldContinue && !shouldContinue()) break
+      mountOrUpdateRow(view, item, reusableRows, snapshot, updatePass, shouldContinue)
+      if (view.disposed || (shouldContinue && !shouldContinue())) break
     }
   } finally {
     if (view.disposed)
       disposeResourceSnapshot(reusableRows, (row) => disposeUnownedRow(row, contributions))
     else removeReusableRows(view, reusableRows, onRemoveSlot)
   }
-  if (!view.disposed) updateReadingOrder(view, items)
+  if (!view.disposed && (!shouldContinue || shouldContinue())) updateReadingOrder(view, items)
 }
 
 // Separate package instances share the page, so each module owns a distinct id namespace.
@@ -195,6 +197,7 @@ function mountOrUpdateRow(
   reusableRows: MountedVirtualizedTextRow[],
   snapshot: FixedRowVirtualizerSnapshot,
   updatePass: RowUpdatePass,
+  shouldContinue?: () => boolean,
 ): void {
   const existing = view.rows.rowElements.get(item.index)
   if (existing) {
@@ -208,6 +211,7 @@ function mountOrUpdateRow(
   const gutterParent = view.viewport.gutterContributions.length > 0 ? view.gutterElement : null
   let mounted = false
   try {
+    if (shouldContinue && !shouldContinue()) return
     restoreRowElements(row, view.spacer, gutterParent)
     updateRow(view, row, item, snapshot, updatePass)
     if (view.disposed) return
@@ -1086,12 +1090,20 @@ function splitClassNames(className: string): string[] {
 export function renderCaptureBatch(
   view: VirtualizedTextViewInternal,
   snapshot: FixedRowVirtualizerSnapshot,
+  shouldContinue?: () => boolean,
 ): readonly MountedVirtualizedTextRow[] {
   const items = snapshot.virtualItems
-  reconcileRows(view, items, snapshot, createRowUpdatePass(view, items), (row) => {
-    view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
-  })
-  if (view.disposed) return []
+  reconcileRows(
+    view,
+    items,
+    snapshot,
+    createRowUpdatePass(view, items),
+    (row) => {
+      view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
+    },
+    shouldContinue,
+  )
+  if (view.disposed || (shouldContinue && !shouldContinue())) return []
   renderHiddenCharacters(view)
   return getMountedRows(view)
 }

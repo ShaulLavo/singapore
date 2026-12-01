@@ -268,3 +268,126 @@ it('refuses document paint capture when a gutter callback replaces text mid-capt
   expect(staged.size).toBeGreaterThan(0)
   expect(released.mock.calls.map(([cell]) => cell)).toEqual(Array.from(staged))
 })
+
+it('refuses document paint capture cleanly when a gutter callback shrinks 150 rows to one row', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:400px;height:100px;overflow:clip'
+  document.body.append(host)
+  const initialText = Array.from({ length: 150 }, (_, index) => `row-${index}`).join('\n')
+  const staged = new Set<HTMLElement>()
+  const released = vi.fn()
+  let capturing = false
+  let shrank = false
+  let editor: Editor
+  editor = new Editor(host, {
+    height: 'content',
+    lineHeight: 20,
+    plugins: [
+      createPaintSnapshotPlugin(),
+      {
+        activate: (context) =>
+          context.registerGutterContribution({
+            id: 'line-gutter',
+            width: () => 25,
+            snapshotRenderer: { key: 'test', capture: () => '', restore: () => true },
+            createCell(doc) {
+              const cell = doc.createElement('div')
+              if (capturing) staged.add(cell)
+              return cell
+            },
+            updateCell: (cell, state) => {
+              cell.style.counterSet = `editor-line ${state.bufferRow + 1}`
+              if (!capturing || shrank || state.bufferRow !== 0) return
+              shrank = true
+              editor.setText('one row')
+            },
+            disposeCell: (cell) => {
+              if (staged.has(cell)) released(cell)
+            },
+          }),
+      },
+    ],
+  })
+  releases.push(() => {
+    editor.dispose()
+    host.remove()
+  })
+  editor.setText(initialText)
+  await expect
+    .poll(() => host.querySelectorAll('[data-editor-virtual-row]').length)
+    .toBeGreaterThan(0)
+  await frames()
+  capturing = true
+  const saved = editor.captureSnapshot({ scope: 'document' })
+  capturing = false
+
+  expect(shrank).toBe(true)
+  expect(saved).toMatchObject({ status: 'unsupported', reason: 'document-not-ready' })
+  expect(staged.size).toBe(1)
+  expect(released.mock.calls.map(([cell]) => cell)).toEqual(Array.from(staged))
+})
+
+it('refuses document paint capture when a staged gutter disposeCell mutates tabSize or text', async () => {
+  for (const mode of ['tabSize', 'text'] as const) {
+    const host = document.createElement('div')
+    host.style.cssText = 'width:400px;height:100px;overflow:clip'
+    document.body.append(host)
+    const initialText = Array.from({ length: 150 }, (_, index) => `\trow-${index}`).join('\n')
+    const replacementText = Array.from({ length: 150 }, (_, index) => `\talt-${index}`).join('\n')
+    const staged = new Set<HTMLElement>()
+    const released = vi.fn()
+    let capturing = false
+    let mutated = false
+    let editor: Editor
+    editor = new Editor(host, {
+      height: 'content',
+      lineHeight: 20,
+      tabSize: 4,
+      plugins: [
+        createPaintSnapshotPlugin(),
+        {
+          activate: (context) =>
+            context.registerGutterContribution({
+              id: 'line-gutter',
+              width: () => 25,
+              snapshotRenderer: { key: 'test', capture: () => '', restore: () => true },
+              createCell(doc) {
+                const cell = doc.createElement('div')
+                if (capturing) staged.add(cell)
+                return cell
+              },
+              updateCell: (cell, state) => {
+                cell.style.counterSet = `editor-line ${state.bufferRow + 1}`
+              },
+              disposeCell: (cell) => {
+                if (!staged.has(cell)) return
+                released(cell)
+                if (mutated) return
+                mutated = true
+                if (mode === 'tabSize') editor.setTabSize(12)
+                else editor.setText(replacementText)
+              },
+            }),
+        },
+      ],
+    })
+    releases.push(() => {
+      editor.dispose()
+      host.remove()
+    })
+    editor.setText(initialText)
+    await expect
+      .poll(() => host.querySelectorAll('[data-editor-virtual-row]').length)
+      .toBeGreaterThan(0)
+    await frames()
+    capturing = true
+    const saved = editor.captureSnapshot({ scope: 'document' })
+    capturing = false
+
+    expect(mutated).toBe(true)
+    expect(saved).toMatchObject({ status: 'unsupported', reason: 'document-not-ready' })
+    expect(staged.size).toBe(64)
+    expect(released).toHaveBeenCalledTimes(staged.size)
+    expect(new Set(released.mock.calls.map(([cell]) => cell))).toEqual(staged)
+  }
+})

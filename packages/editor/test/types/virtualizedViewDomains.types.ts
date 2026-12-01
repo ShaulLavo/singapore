@@ -100,3 +100,24 @@ selectionView.overlays.rangeHighlightGroups.get('group')?.twins?.clear()
 overlaysView.selection.deferredCaret?.cancel()
 // @ts-expect-error RowsDomainView cannot invoke borrowed viewport onStyledFaceChange callback.
 rowsView.viewport.onStyledFaceChange()
+
+// Negative: borrowed query methods and highlight handles cannot be overwritten or mutated.
+// @ts-expect-error SelectionDomainView cannot overwrite borrowed projection.getRow.
+selectionView.rows.model.projection.getRow = () => undefined
+// @ts-expect-error SelectionDomainView cannot overwrite borrowed virtualizer.getSnapshot.
+selectionView.viewport.virtualizer.getSnapshot = () =>
+  selectionView.viewport.virtualizer.getSnapshot()
+// @ts-expect-error SelectionDomainView cannot overwrite borrowed textSnapshot.getLine.
+selectionView.rows.model.textSnapshot.getLine = () => ''
+// @ts-expect-error RowsDomainView cannot overwrite borrowed gutter contribution updateCell.
+rowsView.viewport.gutterContributions[0]!.updateCell = () => {}
+// @ts-expect-error RowsDomainView cannot overwrite borrowed glyphs.advance.
+rowsView.viewport.glyphs!.advance = () => 0
+// @ts-expect-error SelectionDomainView cannot overwrite borrowed foldMarkerSource.readRows.
+selectionView.rows.foldMarkerSource!.readRows = () => new Map()
+// @ts-expect-error SelectionDomainView cannot clear borrowed range highlight handle.
+selectionView.overlays.rangeHighlightGroups.get('group')?.highlight?.clear()
+// @ts-expect-error RowsDomainView cannot clear borrowed token-group highlight handle.
+rowsView.overlays.tokenPainter.tokenGroups?.get('token')?.highlight.clear()
+// @ts-expect-error SelectionDomainView cannot clear borrowed highlight registry entry.
+Array.from(selectionView.overlays.highlightRegistry?.entries?.() ?? [])[0]?.[1].clear()

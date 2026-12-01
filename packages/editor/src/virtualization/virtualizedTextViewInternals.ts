@@ -31,6 +31,7 @@ import type {
   HighlightRegistry,
   MountedVirtualizedTextRow,
   ReadonlyMountedVirtualizedTextRow,
+  TokenGroup,
   VirtualizedFoldMarker,
   VirtualizedTextViewRowPositioning,
   VirtualizedTextViewScrollMode,
@@ -233,55 +234,89 @@ export interface VirtualizedViewShell {
   readonly highlightScope: string
 }
 
-export type ReadonlyHighlightRegistry = Pick<HighlightRegistry, 'entries'>
-
-export type ReadonlyScrollViewport = Pick<
-  ScrollViewport,
-  | 'textContent'
-  | 'textSpacer'
-  | 'gutterSpacer'
-  | 'overlay'
-  | 'reservedOverlayWidth'
-  | 'visibleGutterWidth'
-  | 'gutterScroll'
-  | 'maxScrollHeight'
-  | 'paintOffsetY'
+export type ReadonlyHighlight = Readonly<
+  Pick<
+    Highlight,
+    | 'size'
+    | 'priority'
+    | 'type'
+    | 'has'
+    | 'entries'
+    | 'keys'
+    | 'values'
+    | 'forEach'
+    | typeof Symbol.iterator
+  >
 >
 
-export type ReadonlyRowVirtualizer = Pick<
-  FixedRowVirtualizer,
-  'getSnapshot' | 'getViewportSnapshot' | 'logicalScrollTop' | 'scrollOriginForDelta'
+export type ReadonlyHighlightRegistry = Readonly<{
+  readonly entries?: () => IterableIterator<[string, ReadonlyHighlight]>
+}>
+
+export type ReadonlyTokenGroup = Readonly<Omit<TokenGroup, 'highlight'>> & {
+  readonly highlight: ReadonlyHighlight
+}
+
+export type ReadonlyScrollViewport = Readonly<
+  Pick<
+    ScrollViewport,
+    | 'textContent'
+    | 'textSpacer'
+    | 'gutterSpacer'
+    | 'overlay'
+    | 'reservedOverlayWidth'
+    | 'visibleGutterWidth'
+    | 'gutterScroll'
+    | 'maxScrollHeight'
+    | 'paintOffsetY'
+  >
 >
 
-export type ReadonlyRowTokenPainter = Pick<
-  RowTokenPainter,
-  'kind' | 'paintsOverlayBase' | 'tokenGroups' | 'rowTokenRanges' | 'hasPaintedState'
+export type ReadonlyRowVirtualizer = Readonly<
+  Pick<
+    FixedRowVirtualizer,
+    'getSnapshot' | 'getViewportSnapshot' | 'logicalScrollTop' | 'scrollOriginForDelta'
+  >
 >
 
-export type ReadonlyDisplayProjection = Pick<
-  DisplayProjection,
-  | 'supportsIncrementalRowPatch'
-  | 'rowCount'
-  | 'revision'
-  | 'config'
-  | 'textSnapshot'
-  | 'diagnostics'
-  | 'getRowMetrics'
-  | 'getRow'
-  | 'getRowTextWindow'
-  | 'getRowMeasurements'
-  | 'getLineText'
-  | 'materializeWindow'
-  | 'rowForBufferRow'
-  | 'bufferRowForRow'
-  | 'rowForOffset'
-  | 'nextDocumentRow'
->
+export type ReadonlyRowTokenPainter = Readonly<
+  Pick<RowTokenPainter, 'kind' | 'paintsOverlayBase' | 'rowTokenRanges' | 'hasPaintedState'>
+> & {
+  readonly tokenGroups?: ReadonlyMap<string, ReadonlyTokenGroup>
+}
+
+export type ReadonlyTextSnapshot = Readonly<VirtualizedTextViewModelState['textSnapshot']>
+
+export type ReadonlyDisplayProjection = Readonly<
+  Pick<
+    DisplayProjection,
+    | 'supportsIncrementalRowPatch'
+    | 'rowCount'
+    | 'revision'
+    | 'config'
+    | 'diagnostics'
+    | 'getRowMetrics'
+    | 'getRow'
+    | 'getRowTextWindow'
+    | 'getRowMeasurements'
+    | 'getLineText'
+    | 'materializeWindow'
+    | 'rowForBufferRow'
+    | 'bufferRowForRow'
+    | 'rowForOffset'
+    | 'nextDocumentRow'
+  >
+> & {
+  readonly textSnapshot: ReadonlyTextSnapshot | null
+}
 
 export type ReadonlyVirtualizedTextViewModelState = Readonly<
-  Omit<VirtualizedTextViewModelState, 'projection'>
+  Omit<VirtualizedTextViewModelState, 'projection' | 'textSnapshot' | 'foldMap' | 'inlineMap'>
 > & {
   readonly projection: ReadonlyDisplayProjection
+  readonly textSnapshot: ReadonlyTextSnapshot
+  readonly foldMap: Readonly<NonNullable<VirtualizedTextViewModelState['foldMap']>> | null
+  readonly inlineMap: Readonly<InlineMap> | null
 }
 
 export type { ReadonlyMountedVirtualizedTextRow } from './virtualizedTextViewTypes'
@@ -299,34 +334,49 @@ export type ReadonlyStyledRowFace = {
 }
 
 export type ReadonlyVirtualizedTextHighlightGroup = Readonly<
-  Omit<VirtualizedTextHighlightGroup, 'twins'>
+  Omit<VirtualizedTextHighlightGroup, 'highlight' | 'twins'>
 > & {
+  readonly highlight: ReadonlyHighlight | null
   readonly twins?: ReadonlyMap<string, ReadonlyVirtualizedTextHighlightGroup>
 }
 
 export type ReadonlyVirtualizedViewViewportState = Readonly<
   Omit<
     VirtualizedViewViewportState,
-    'scroll' | 'virtualizer' | 'styledRowFaces' | 'onStyledFaceChange'
+    | 'scroll'
+    | 'virtualizer'
+    | 'styledRowFaces'
+    | 'onStyledFaceChange'
+    | 'glyphs'
+    | 'wrapAdvance'
+    | 'gutterContributions'
   >
 > & {
   readonly scroll: ReadonlyScrollViewport
   readonly virtualizer: ReadonlyRowVirtualizer
   readonly styledRowFaces: ReadonlyMap<string, ReadonlyStyledRowFace>
+  readonly glyphs: Readonly<GlyphAdvances> | null
+  readonly wrapAdvance: Readonly<WrapAdvance> | null
+  readonly gutterContributions: readonly Readonly<EditorGutterContribution>[]
 }
 
 export type ReadonlyVirtualizedViewRowsState = Readonly<
-  Omit<VirtualizedViewRowsState, 'rowElements' | 'rowPool' | 'model'>
+  Omit<VirtualizedViewRowsState, 'rowElements' | 'rowPool' | 'model' | 'foldMarkerSource'>
 > & {
   readonly rowElements: ReadonlyMap<number, ReadonlyMountedVirtualizedTextRow>
   readonly rowPool: readonly ReadonlyMountedVirtualizedTextRow[]
   readonly model: ReadonlyVirtualizedTextViewModelState
+  readonly foldMarkerSource: Readonly<FoldMarkerSource> | null
 }
 
 export type ReadonlyVirtualizedViewSelectionState = Readonly<
-  Omit<VirtualizedViewSelectionState, 'caretBlink' | 'deferredCaret' | 'secondaryCaretElements'>
+  Omit<
+    VirtualizedViewSelectionState,
+    'caretBlink' | 'deferredCaret' | 'secondaryCaretElements' | 'inlineMapBase'
+  >
 > & {
   readonly secondaryCaretElements: readonly HTMLDivElement[]
+  readonly inlineMapBase: Readonly<InlineMap> | null
 }
 
 export type ReadonlyVirtualizedViewOverlaysState = Readonly<
@@ -335,6 +385,8 @@ export type ReadonlyVirtualizedViewOverlaysState = Readonly<
     | 'highlightRegistry'
     | 'rangeHighlightGroups'
     | 'overlayBaseGroups'
+    | 'highlightOverlaySnapshot'
+    | 'tokens'
     | 'rowTokenSignatures'
     | 'tokenPainter'
   >
@@ -342,6 +394,8 @@ export type ReadonlyVirtualizedViewOverlaysState = Readonly<
   readonly highlightRegistry: ReadonlyHighlightRegistry | null
   readonly rangeHighlightGroups: ReadonlyMap<string, ReadonlyVirtualizedTextHighlightGroup>
   readonly overlayBaseGroups: ReadonlyMap<string, ReadonlyVirtualizedTextHighlightGroup>
+  readonly highlightOverlaySnapshot: ReadonlyTextSnapshot | null
+  readonly tokens: Readonly<EditorTokenStore>
   readonly rowTokenSignatures: ReadonlyMap<number, string>
   readonly tokenPainter: ReadonlyRowTokenPainter
 }

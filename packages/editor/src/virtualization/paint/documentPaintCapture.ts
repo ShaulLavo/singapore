@@ -86,11 +86,25 @@ function captureDocumentRowBatches(
   const startTextRevision = view.rows.textRevision
   const startProjectionRevision = view.rows.displayProjectionRevision
   const startSnapshot = view.rows.model.textSnapshot
+  const startTabSize = view.viewport.tabSize
+  const startWrapEnabled = view.viewport.wrapEnabled
+  const startWrapBreak = view.viewport.wrapBreak
+  const startMonospace = view.viewport.monospace
+  const startGutterWidth = view.viewport.currentGutterWidth
+  const startRowGap = view.viewport.rowGap
+  const startCharacterWidth = view.viewport.metrics.characterWidth
   const captureUnchanged = () =>
     !view.disposed &&
     view.rows.textRevision === startTextRevision &&
     view.rows.displayProjectionRevision === startProjectionRevision &&
-    view.rows.model.textSnapshot === startSnapshot
+    view.rows.model.textSnapshot === startSnapshot &&
+    view.viewport.tabSize === startTabSize &&
+    view.viewport.wrapEnabled === startWrapEnabled &&
+    view.viewport.wrapBreak === startWrapBreak &&
+    view.viewport.monospace === startMonospace &&
+    view.viewport.currentGutterWidth === startGutterWidth &&
+    view.viewport.rowGap === startRowGap &&
+    view.viewport.metrics.characterWidth === startCharacterWidth
   const count = view.rows.model.visibleLineCount
   const mounted = getMountedRows(view)
   if (mounted.length === count && !mounted.some((row) => row.hasTokenSpans)) {
@@ -137,8 +151,9 @@ function captureDocumentRowBatches(
     CAPTURE_BATCH_SIZE * view.viewport.metrics.rowHeight,
   )
   viewport.setDocumentWidth(snapshot.viewportWidth)
+  let refusal: string | null = null
   try {
-    return captureDocumentRows(source, count, snapshot, captureUnchanged, capture)
+    refusal = captureDocumentRows(source, count, snapshot, captureUnchanged, capture)
   } finally {
     const releaseWidgets = takeInlineWidgets(source)
     const releaseCells = takeGutterCells(
@@ -152,6 +167,7 @@ function captureDocumentRowBatches(
       releaseCells()
     }
   }
+  return refusal ?? (captureUnchanged() ? null : 'document-not-ready')
 }
 
 function captureDocumentRows(
@@ -165,13 +181,14 @@ function captureDocumentRows(
   ) => string | null,
 ): string | null {
   for (let start = 0; start < count; start += CAPTURE_BATCH_SIZE) {
+    if (!captureUnchanged()) return 'document-not-ready'
     const end = Math.min(start + CAPTURE_BATCH_SIZE, count)
     const items = Array.from({ length: end - start }, (_, offset) => {
       const index = start + offset
       return { index, start: rowTop(source, index), size: source.viewport.metrics.rowHeight }
     })
     const batch = { ...snapshot, scrollTop: 0, scrollLeft: 0, virtualItems: items }
-    const mounted = renderCaptureBatch(source, batch)
+    const mounted = renderCaptureBatch(source, batch, captureUnchanged)
     if (!captureUnchanged()) return 'document-not-ready'
     const refusal = capture(source, mounted)
     if (refusal) return refusal
