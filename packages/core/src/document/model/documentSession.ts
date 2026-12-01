@@ -12,8 +12,6 @@ import {
   type InitialBufferSource,
 } from '../pieceTableTextBuffer'
 import { createDocumentSessionChange } from '../sessionChange'
-import { prepareDocumentTransactionForSnapshot } from '../textEdits'
-import { refreshReceipt } from '../transactionReceipts'
 import {
   createEditorBufferSession,
   createEditorViewSession,
@@ -36,13 +34,6 @@ import type { EditorViewFoldState } from './viewFolds'
 
 export {
   attachBufferWorkScheduler,
-  beginReverseDocumentTransactionSequence,
-  commitPreparedDocumentTransaction,
-  completeReverseDocumentTransactionSequence,
-  releaseDocumentTransactionReceipt,
-  reverseDocumentTransaction,
-  reverseNextDocumentTransactionSequenceSegment,
-  sealDocumentTransactionReceipt,
   exceedsHeapOperationBudget,
   MAX_HEAP_OPERATION_LENGTH,
   subscribeDocumentTransactions,
@@ -200,21 +191,12 @@ export type EditorHistoryGraphNode = {
   readonly transaction: DocumentTransaction | null
 }
 
-// The nearest workspace-edit barrier beneath the graph's root. Native checkout stops
-// there: the states before it belong to a multi-file group the host owns.
-export type EditorHistoryBarrier = {
-  readonly groupId: string
-  readonly phase: 'provisional' | 'sealed'
-  readonly segmentCount: number
-}
-
 export type EditorHistoryGraph = {
   readonly revision: number
   readonly rootId: HistoryNodeId
   readonly currentId: HistoryNodeId
   readonly retainedStates: number
   readonly nodes: readonly EditorHistoryGraphNode[]
-  readonly barrier: EditorHistoryBarrier | null
 }
 
 /** Supplies authored identities before native input mutates an identity-enabled document. */
@@ -415,158 +397,9 @@ export type DocumentTransaction = {
   readonly metadata: DocumentTransactionMetadata
 }
 
-export type PreparedDocumentTransaction = {
-  readonly hasTextChange: boolean
-  readonly logicalRevisionCount: number
-  readonly logicalRevisionScope: DocumentLogicalRevisionScope | null
-  readonly expectedRevision: number
-  readonly snapshotBefore: PieceTableSnapshot
-  readonly snapshotAfter: PieceTableSnapshot
-  readonly edits: readonly TextEdit[]
-  readonly inverseEdits: readonly TextEdit[]
-}
-
-declare const preparedDocumentTransactionSequenceBrand: unique symbol
-declare const documentTransactionSequenceReverseBrand: unique symbol
-declare const documentTransactionReceiptBrand: unique symbol
-declare const documentMutationLeaseBrand: unique symbol
-
-export type PreparedDocumentTransactionSequence = {
-  readonly [preparedDocumentTransactionSequenceBrand]: true
-  readonly expectedRevision: number
-  readonly segments: readonly PreparedDocumentTransaction[]
-  readonly snapshotAfter: PieceTableSnapshot
-  readonly snapshotBefore: PieceTableSnapshot
-}
-
-export type DocumentTransactionSequenceSegmentInput = {
-  readonly edits: readonly TextEdit[]
-  readonly logicalRevisionCount: number
-  readonly logicalRevisionScope: DocumentLogicalRevisionScope | null
-}
-
-export type DocumentTransactionSequenceReverseCursor = {
-  readonly [documentTransactionSequenceReverseBrand]: true
-  readonly nextSegmentIndex: number
-}
-
-export type DocumentTransactionHistory =
-  | { readonly kind: 'record'; readonly undoGroup?: string }
-  | { readonly groupId: string; readonly kind: 'external-barrier' }
-
-export type DocumentTransactionCommitTarget = {
-  readonly buffer: EditorTextBuffer
-  readonly mutationLease?: DocumentMutationLease
-  readonly sourceView: EditorViewSession | null
-}
-
-export type DocumentTransactionCommitOptions = {
-  readonly history: DocumentTransactionHistory
-  readonly selection?: DocumentSessionEditSelection
-  readonly selections?: readonly DocumentSessionEditSelection[]
-}
-
-export type DocumentMutationLease = {
-  readonly [documentMutationLeaseBrand]: true
-  readonly ownerId: string
-}
-
-export type AcquireDocumentMutationLeaseResult =
-  | { readonly lease: DocumentMutationLease; readonly status: 'acquired' }
-  | { readonly status: 'busy' | 'stale' }
-
-export type DocumentMutationLeaseState = {
-  readonly isLeased: boolean
-  readonly ownerId: string | null
-}
-
-export type DocumentMutationLeaseStateListener = (state: DocumentMutationLeaseState) => void
-
-export type DocumentTransactionReceipt = {
-  readonly [documentTransactionReceiptBrand]: true
-  readonly edits: readonly TextEdit[]
-  readonly history: DocumentTransactionHistory
-  readonly inverseEdits: readonly TextEdit[]
-  readonly logicalRevisionCount: number
-  readonly phase: 'provisional' | 'sealed'
-  readonly revisionAfter: number
-  readonly revisionBefore: number
-  readonly segmentCount: number
-  readonly snapshotAfter: PieceTableSnapshot
-  readonly snapshotBefore: PieceTableSnapshot
-}
-
-export type PreparedDocumentCommitResult =
-  | {
-      readonly status: 'committed'
-      readonly change: DocumentSessionChange
-      readonly receipt: DocumentTransactionReceipt
-    }
-  | { readonly status: 'logical-only'; readonly change: DocumentSessionChange }
-  | { readonly status: 'stale' }
-
-export type PreparedDocumentSequenceSegmentCommitResult =
-  | {
-      readonly change: DocumentSessionChange
-      readonly receipt: DocumentTransactionReceipt | null
-      readonly status: 'committed' | 'logical-only'
-    }
-  | { readonly status: 'out-of-order' | 'stale' }
-
-export type CompletePreparedDocumentSequenceResult =
-  | { readonly receipt: DocumentTransactionReceipt | null; readonly status: 'completed' }
-  | { readonly status: 'incomplete' | 'stale' }
-
-export type BeginReverseDocumentTransactionSequenceResult =
-  | {
-      readonly cursor: DocumentTransactionSequenceReverseCursor
-      readonly status: 'started'
-    }
-  | { readonly status: 'stale' }
-
-export type ReverseDocumentTransactionSequenceSegmentResult =
-  | {
-      readonly change: DocumentSessionChange
-      readonly cursor: DocumentTransactionSequenceReverseCursor
-      readonly status: 'reversed'
-    }
-  | { readonly status: 'out-of-order' | 'stale' }
-
-export type CompleteReverseDocumentTransactionSequenceResult =
-  | { readonly receipt: DocumentTransactionReceipt; readonly status: 'completed' }
-  | { readonly status: 'incomplete' | 'stale' }
-
 export type RotateDocumentSyncSegmentResult =
   | { readonly status: 'rotated'; readonly syncPoint: DocumentSyncPoint }
   | { readonly status: 'stale' }
-
-export type ReverseDocumentTransactionResult =
-  | {
-      readonly status: 'reversed'
-      readonly change: DocumentSessionChange
-      readonly receipt: DocumentTransactionReceipt
-    }
-  | { readonly status: 'stale' }
-
-export type SealDocumentTransactionResult = {
-  readonly receipt: DocumentTransactionReceipt
-  readonly status: 'sealed' | 'already-sealed'
-}
-
-export type ReleaseDocumentTransactionResult = {
-  readonly status: 'released' | 'already-released'
-}
-
-export type ReleaseDocumentMutationLeaseResult = {
-  readonly status: 'released' | 'already-released'
-}
-
-type PreparedSequenceState = {
-  nextSegmentIndex: number
-  receipt: DocumentTransactionReceipt | null
-}
-
-const sequenceStates = new WeakMap<PreparedDocumentTransactionSequence, PreparedSequenceState>()
 
 type OwnedDocumentMode = 'session' | 'static'
 
@@ -720,143 +553,9 @@ export function createEditorDocumentSession(
   }
 }
 
-export function prepareDocumentTransaction(
-  buffer: EditorTextBuffer,
-  edits: readonly TextEdit[],
-  logicalRevisionCount: number,
-  logicalRevisionScope: DocumentLogicalRevisionScope | null,
-): PreparedDocumentTransaction {
-  pieceTableBuffer(buffer).assertNativeTransactions()
-  assertLogicalRevisionCount(logicalRevisionCount)
-  return prepareDocumentTransactionForSnapshot(
-    buffer.getRevision(),
-    buffer.getSnapshot(),
-    edits,
-    logicalRevisionCount,
-    logicalRevisionScope,
-  )
-}
-
-export function prepareDocumentTransactionSequence(
-  buffer: EditorTextBuffer,
-  segments: readonly DocumentTransactionSequenceSegmentInput[],
-): PreparedDocumentTransactionSequence {
-  pieceTableBuffer(buffer).assertNativeTransactions()
-  let snapshot = buffer.getSnapshot()
-  const expectedRevision = buffer.getRevision()
-  const preparedSegments: PreparedDocumentTransaction[] = []
-
-  for (let index = 0; index < segments.length; index += 1) {
-    const segment = segments[index]!
-    assertLogicalRevisionCount(segment.logicalRevisionCount)
-    const prepared = prepareDocumentTransactionForSnapshot(
-      expectedRevision + index,
-      snapshot,
-      segment.edits,
-      segment.logicalRevisionCount,
-      segment.logicalRevisionScope,
-    )
-    preparedSegments.push(prepared)
-    snapshot = prepared.snapshotAfter
-  }
-
-  const sequence = Object.freeze({
-    expectedRevision,
-    segments: Object.freeze(preparedSegments),
-    snapshotAfter: snapshot,
-    snapshotBefore: buffer.getSnapshot(),
-  }) as PreparedDocumentTransactionSequence
-  sequenceStates.set(sequence, { nextSegmentIndex: 0, receipt: null })
-  return sequence
-}
-
-export function acquireDocumentMutationLease(
-  buffer: EditorTextBuffer,
-  expectedRevision: number,
-  expectedSnapshot: PieceTableSnapshot,
-  ownerId: string,
-): AcquireDocumentMutationLeaseResult {
-  return pieceTableBuffer(buffer).acquireMutationLease(expectedRevision, expectedSnapshot, ownerId)
-}
-
-export function releaseDocumentMutationLease(
-  buffer: EditorTextBuffer,
-  lease: DocumentMutationLease,
-): ReleaseDocumentMutationLeaseResult {
-  return pieceTableBuffer(buffer).releaseMutationLease(lease)
-}
-
-export function getDocumentMutationLeaseState(
-  buffer: EditorTextBuffer,
-): DocumentMutationLeaseState {
-  return pieceTableBuffer(buffer).getMutationLeaseState()
-}
-
-export function subscribeDocumentMutationLeaseState(
-  buffer: EditorTextBuffer,
-  listener: DocumentMutationLeaseStateListener,
-): () => void {
-  return pieceTableBuffer(buffer).subscribeMutationLeaseState(listener)
-}
-
-export function commitPreparedDocumentTransactionSequenceSegment(
-  target: DocumentTransactionCommitTarget,
-  sequence: PreparedDocumentTransactionSequence,
-  segmentIndex: number,
-  options: DocumentTransactionCommitOptions,
-): PreparedDocumentSequenceSegmentCommitResult {
-  const state = sequenceStates.get(sequence)
-  if (!state || state.nextSegmentIndex !== segmentIndex) return { status: 'out-of-order' }
-  if (options.history.kind === 'record' && sequence.segments.length > 1) {
-    throw new RangeError('multi-segment native history is not supported')
-  }
-
-  const prepared = sequence.segments[segmentIndex]
-  if (!prepared) return { status: 'out-of-order' }
-  const result = pieceTableBuffer(target.buffer).commitPrepared(
-    target,
-    prepared,
-    options,
-    state.receipt,
-  )
-  if (result.status === 'stale') return result
-
-  state.nextSegmentIndex += 1
-  if (result.status === 'committed') state.receipt = result.receipt
-  if (result.status === 'logical-only' && state.receipt) {
-    state.receipt = refreshReceipt(state.receipt)
-  }
-  return {
-    change: result.change,
-    receipt: state.receipt,
-    status: result.status,
-  }
-}
-
-export function completePreparedDocumentTransactionSequence(
-  target: DocumentTransactionCommitTarget,
-  sequence: PreparedDocumentTransactionSequence,
-): CompletePreparedDocumentSequenceResult {
-  const state = sequenceStates.get(sequence)
-  if (!state || state.nextSegmentIndex !== sequence.segments.length) {
-    return { status: 'incomplete' }
-  }
-  if (target.buffer.getSnapshot() !== sequence.snapshotAfter) return { status: 'stale' }
-  if (target.buffer.getRevision() !== sequence.expectedRevision + sequence.segments.length) {
-    return { status: 'stale' }
-  }
-  return { status: 'completed', receipt: state.receipt }
-}
-
 export function rotateDocumentSyncSegment(
   buffer: EditorTextBuffer,
   expectedPoint: DocumentSyncPoint,
-  mutationLease: DocumentMutationLease,
 ): RotateDocumentSyncSegmentResult {
-  return pieceTableBuffer(buffer).rotateSyncSegment(expectedPoint, mutationLease)
-}
-
-function assertLogicalRevisionCount(count: number): void {
-  if (Number.isSafeInteger(count) && count > 0) return
-  throw new RangeError('logicalRevisionCount must be a positive safe integer')
+  return pieceTableBuffer(buffer).rotateSyncSegment(expectedPoint)
 }

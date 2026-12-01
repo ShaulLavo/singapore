@@ -6,11 +6,7 @@ import {
   EditorTokenStore,
   toEditorTokenStore,
 } from '@singapore-editor/core'
-import {
-  commitPreparedDocumentTransactionSequenceSegment,
-  createEditorHighlighterOperation,
-  prepareDocumentTransactionSequence,
-} from '@singapore-editor/core/internals'
+import { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
 import {
   createDiffPlugin,
   diffRowAtEvent,
@@ -257,12 +253,7 @@ test('logical-only document commit while worker diff is in flight still publishe
   expect(diff.getProjection()?.file.hunks).toEqual([])
 
   replaceLine(editor, 40, 'const logical_edited = true')
-  const seq = prepareDocumentTransactionSequence(buffer, [
-    { edits: [], logicalRevisionCount: 1, logicalRevisionScope: null },
-  ])
-  commitPreparedDocumentTransactionSequenceSegment({ buffer, sourceView: null }, seq, 0, {
-    history: { kind: 'record' },
-  })
+  buffer.reconcile(buffer.getSnapshot(), [], { edits: [] })
 
   await diff.whenSettled()
   expect(diff.getProjection()?.file.hunks).toHaveLength(1)

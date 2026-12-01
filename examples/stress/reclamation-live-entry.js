@@ -1,9 +1,5 @@
 import { Editor } from '@singapore-editor/dom'
-import {
-  acquireDocumentMutationLease,
-  releaseDocumentMutationLease,
-  rotateDocumentSyncSegment,
-} from '@singapore-editor/core/internals'
+import { rotateDocumentSyncSegment } from '@singapore-editor/core/internals'
 import {
   createEditorTextBuffer,
   createEditorBufferSession,
@@ -94,16 +90,7 @@ function churnParagraphs(cycles) {
 }
 
 function releaseSyncPayload() {
-  const acquired = acquireDocumentMutationLease(
-    buffer,
-    buffer.getRevision(),
-    buffer.getSnapshot(),
-    'heap-fixture',
-  )
-  if (acquired.status !== 'acquired') return acquired.status
-  const rotated = rotateDocumentSyncSegment(buffer, buffer.getDocumentSyncPoint(), acquired.lease)
-  releaseDocumentMutationLease(buffer, acquired.lease)
-  return rotated.status
+  return rotateDocumentSyncSegment(buffer, buffer.getDocumentSyncPoint()).status
 }
 
 function state() {

@@ -8,7 +8,6 @@ import type {
   DocumentTransaction,
   DocumentTransactionMetadata,
   EditorHistoryGraph,
-  EditorHistoryBarrier,
 } from './model/documentSession'
 import {
   amendEditorHistory,
@@ -336,10 +335,7 @@ function sameOperationGroup(left: AuthoredHistoryEdge, right: AuthoredHistoryEdg
 const operationKey = (id: { readonly actor: string; readonly seq: number }): string =>
   JSON.stringify([id.actor, id.seq])
 
-export function describeDocumentHistory(
-  history: DocumentHistory,
-  barrier: EditorHistoryBarrier | null,
-): EditorHistoryGraph {
+export function describeDocumentHistory(history: DocumentHistory): EditorHistoryGraph {
   return {
     revision: history.graphRevision,
     rootId: history.rootId,
@@ -358,7 +354,6 @@ export function describeDocumentHistory(
       snapshot: node.snapshot,
       transaction: node.transaction ?? null,
     })),
-    barrier,
   }
 }
 

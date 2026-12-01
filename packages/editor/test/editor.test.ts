@@ -27,11 +27,6 @@ import {
   type EditorHighlighterOperationContext,
   createEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
-  acquireDocumentMutationLease,
-  commitPreparedDocumentTransaction,
-  prepareDocumentTransaction,
-  releaseDocumentMutationLease,
-  reverseDocumentTransaction,
   type EditorToken,
   SelectionGoal,
 } from '@singapore-editor/core/internals'
@@ -2713,28 +2708,6 @@ describe('Editor', () => {
       expect(buffer.materializeFullText()).toBe('abc')
     })
 
-    it('refuses routed edits while another writer leases the buffer', () => {
-      const buffer = createEditorTextBuffer('abc')
-      editor.attachSession(createEditorBufferSession(buffer))
-      const acquired = acquireDocumentMutationLease(
-        buffer,
-        buffer.getRevision(),
-        buffer.getSnapshot(),
-        'editor-render-guard',
-      )
-      if (acquired.status !== 'acquired') throw new RangeError('expected lease')
-
-      const leased = expect.objectContaining({ code: 'EDITOR_BUFFER_LEASED' })
-      expect(() => editor.setContent('bypass')).toThrow(leased)
-      expect(() =>
-        editor.applyEdit({ from: 0, to: 1, text: 'X' }, [], createStringTextSnapshot('Xbc')),
-      ).toThrow(leased)
-
-      expect(buffer.materializeFullText()).toBe('abc')
-      expect(editorRoot().textContent).toBe('abc')
-      releaseDocumentMutationLease(buffer, acquired.lease)
-    })
-
     it('disposes old buffer subscriptions before resetting to an owned document', () => {
       const buffer = createEditorTextBuffer('old')
       const session = createEditorBufferSession(buffer)
@@ -2750,7 +2723,7 @@ describe('Editor', () => {
       expect(editorRoot().textContent).toBe('new')
     })
 
-    it('observes one external commit and rollback in two mounted views without double-applying a source-view edit', () => {
+    it('observes one buffer edit and undo in two mounted views without double-applying a source-view edit', () => {
       editor.dispose()
       const secondContainer = document.createElement('div')
       document.body.appendChild(secondContainer)
@@ -2779,20 +2752,18 @@ describe('Editor', () => {
         editor.setScrollPosition({ top: 11, left: 2 })
         secondEditor.setScrollPosition({ top: 22, left: 4 })
 
-        const committed = commitPreparedDocumentTransaction(
-          { buffer, sourceView: null },
-          prepareDocumentTransaction(buffer, [{ from: 2, to: 2, text: 'X' }], 1, null),
-          { history: { kind: 'external-barrier', groupId: 'group' } },
+        const edited = buffer.applyEdits(
+          firstSession.getSelections(),
+          [{ from: 2, to: 2, text: 'X' }],
+          { origin: 'external' },
         )
-        if (committed.status !== 'committed') throw new RangeError('expected commit')
+        expect(edited.kind).toBe('edit')
         expect(editor.materializeFullText()).toBe('abXcd\nsecond')
         expect(secondEditor.materializeFullText()).toBe('abXcd\nsecond')
         expect(firstChanges).toHaveLength(1)
         expect(secondChanges).toHaveLength(1)
 
-        expect(
-          reverseDocumentTransaction({ buffer, sourceView: null }, committed.receipt).status,
-        ).toBe('reversed')
+        expect(buffer.undo().kind).toBe('undo')
         expect(editor.materializeFullText()).toBe('abcd\nsecond')
         expect(secondEditor.materializeFullText()).toBe('abcd\nsecond')
         expect(editor.getScrollPosition()).toEqual({ top: 11, left: 2 })

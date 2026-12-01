@@ -8,7 +8,6 @@ import {
   type PieceTableAnchor,
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
-import { bufferStorageIdentity } from '@singapore-editor/textbuffer/internal/buffers'
 import { captureIdentitySelections, resolveIdentitySelections } from './model/authoredHistory'
 import {
   applyTextToSelections,
@@ -19,13 +18,7 @@ import {
   outdentSelections,
 } from './model/documentSelectionEdits'
 import type {
-  AcquireDocumentMutationLeaseResult,
-  BeginReverseDocumentTransactionSequenceResult,
-  CompleteReverseDocumentTransactionSequenceResult,
   DocumentEditAuthor,
-  DocumentMutationLease,
-  DocumentMutationLeaseState,
-  DocumentMutationLeaseStateListener,
   DocumentSessionApplyEditsOptions,
   DocumentSessionChange,
   DocumentSessionChangeKind,
@@ -33,12 +26,7 @@ import type {
   DocumentSessionEditSelection,
   DocumentSessionReconcileOptions,
   DocumentTransaction,
-  DocumentTransactionCommitOptions,
-  DocumentTransactionCommitTarget,
-  DocumentTransactionHistory,
   DocumentTransactionMetadata,
-  DocumentTransactionReceipt,
-  DocumentTransactionSequenceReverseCursor,
   EditorHistoryGraph,
   EditorSaveCheckpoint,
   EditorTextBuffer,
@@ -47,14 +35,7 @@ import type {
   EditorTextBufferOptions,
   EditorTextOrigin,
   EditorViewSession,
-  PreparedDocumentCommitResult,
-  PreparedDocumentTransaction,
-  ReleaseDocumentMutationLeaseResult,
-  ReleaseDocumentTransactionResult,
-  ReverseDocumentTransactionResult,
-  ReverseDocumentTransactionSequenceSegmentResult,
   RotateDocumentSyncSegmentResult,
-  SealDocumentTransactionResult,
 } from './model/documentSession'
 import { createDocumentTextSnapshot, type DocumentTextSnapshot } from './model/documentTextSnapshot'
 import {
@@ -69,8 +50,6 @@ import { EditorBufferChangeQueue } from './bufferChangeQueue'
 import type { EditorWorkScheduler } from '../runtime/workScheduler'
 import {
   checkoutEditorHistory,
-  clearEditorHistoryRedo,
-  commitEditorHistory,
   createEditorHistory,
   editorHistoryPath,
   preferEditorHistoryBranch,
@@ -113,18 +92,6 @@ import {
   ordinaryTransactionMetadata,
 } from './sessionChange'
 import { invertTextEdits, isEffectiveTextEdit, normalizeTextEdits } from './textEdits'
-import {
-  createDetachedBarrier,
-  createReceipt,
-  createReverseCursor,
-  describeDocumentBarrier,
-  preparedTransactionRecord,
-  receiptStates,
-  reciprocalTransaction,
-  reverseCursorStates,
-  type DocumentBarrierState,
-  type ReverseSequenceState,
-} from './transactionReceipts'
 import {
   captureReconciledViewSelections,
   capturePublishedViewSelections,
@@ -197,21 +164,11 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   private readonly changes = new EditorEventSource<EditorTextBufferChange>({
     action: 'editor.buffer.change_listener_failed',
   })
-  private readonly leaseChanges = new EditorEventSource<DocumentMutationLeaseState>({
-    action: 'editor.buffer.lease_listener_failed',
-  })
   private readonly editChain = new DocumentEditChain(0, 0)
   private applyLocalEdits: DocumentEditAuthor = applyBatchToPieceTable
   private history: DocumentHistory
   private readonly saveState: DocumentSaveState
   private revision = 0
-  private mutationLease: DocumentMutationLease | null = null
-  private deferredReconcile: {
-    readonly snapshot: PieceTableSnapshot
-    readonly options: DocumentSessionReconcileOptions
-    readonly sourceView: EditorViewSession | null
-  } | null = null
-  private currentBarrier: DocumentBarrierState | null = null
   private typingRun: TypingRun | null = null
   private textSnapshot: DocumentTextSnapshot
   private readonly tooLargeForHeapOperation: boolean
@@ -256,19 +213,12 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     }
   }
 
-  public assertNativeTransactions(): void {
-    if (this.applyLocalEdits !== applyBatchToPieceTable)
-      throw new TypeError('authored documents require local edits or reconcile')
-  }
-
   public applyText(
     selections: SelectionSet<PieceTableAnchor>,
     rawText: string,
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease)
-      return appendTiming(this.createChange('none', []), 'session.applyText', start)
     // Pasted text is the common CRLF carrier; flatten before the edits are
     // derived so selections land where the inserted text actually ends.
     const text = normalizeLineEndings(rawText)
@@ -300,9 +250,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease) {
-      return appendTiming(this.createChange('none', []), 'session.indentSelection', start)
-    }
     const result = indentSelections(this.history.current, selections, text, this.applyLocalEdits)
     return appendTiming(
       this.commitEdit(result.snapshot, result.selections, result.edits, {
@@ -322,9 +269,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease) {
-      return appendTiming(this.createChange('none', []), 'session.outdentSelection', start)
-    }
     const result = outdentSelections(
       this.history.current,
       selections,
@@ -350,9 +294,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease) {
-      return appendTiming(this.createChange('none', []), 'session.applyEdits', start)
-    }
     if (
       options.origin &&
       options.origin !== 'local' &&
@@ -408,10 +349,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
       const edits = snapBatchEditRanges(snapshot, normalizeTextEdits(batch))
       snapshot = applyBatchToPieceTable(snapshot, edits)
     }
-    if (this.mutationLease) {
-      this.deferredReconcile = { snapshot, options, sourceView }
-      return this.createChange('none', [])
-    }
     const supplied =
       options?.edits && snapBatchEditRanges(before, normalizeTextEdits(options.edits))
     const edits = reconciledEdits(before, snapshot, supplied)
@@ -445,9 +382,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     tabSize?: number,
   ): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease) {
-      return appendTiming(this.createChange('none', []), 'session.backspace', start)
-    }
     const result = backspaceSelections(
       this.history.current,
       selections,
@@ -471,9 +405,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease) {
-      return appendTiming(this.createChange('none', []), 'session.delete', start)
-    }
     const result = deleteSelections(this.history.current, selections, this.applyLocalEdits)
     return appendTiming(
       this.commitEdit(result.snapshot, result.selections, result.edits, {
@@ -492,9 +423,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease) {
-      return appendTiming(this.createChange('none', []), 'session.delete', start)
-    }
     const result = forwardDeleteSelections(this.history.current, selections, this.applyLocalEdits)
     return appendTiming(
       this.commitEdit(result.snapshot, result.selections, result.edits, {
@@ -510,8 +438,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
 
   public undo(sourceView: EditorViewSession | null = null): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease)
-      return appendTiming(this.createChange('none', []), 'session.undo', start)
     if (this.applyLocalEdits.history)
       return this.moveAuthoredHistory(undoEditorHistory(this.history), 'undo', sourceView)
     if (this.applyLocalEdits.undo) {
@@ -552,8 +478,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
 
   public redo(sourceView: EditorViewSession | null = null): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease)
-      return appendTiming(this.createChange('none', []), 'session.redo', start)
     if (this.applyLocalEdits.history)
       return this.moveAuthoredHistory(redoEditorHistory(this.history), 'redo', sourceView)
     if (this.applyLocalEdits.redo) {
@@ -636,7 +560,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   }
 
   public getHistoryGraph(): EditorHistoryGraph {
-    return describeDocumentHistory(this.history, describeDocumentBarrier(this.currentBarrier))
+    return describeDocumentHistory(this.history)
   }
 
   public checkoutHistoryState(
@@ -644,9 +568,6 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     sourceView: EditorViewSession | null = null,
   ): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease) {
-      return appendTiming(this.createChange('none', []), 'session.checkout', start)
-    }
     const next = checkoutEditorHistory(this.history, id)
     if (this.applyLocalEdits.history) return this.moveAuthoredHistory(next, 'checkout', sourceView)
     if (next === this.history) {
@@ -759,7 +680,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
 
   public clearHistory(sourceView: EditorViewSession | null = null): DocumentSessionChange {
     const start = nowMs()
-    if (this.mutationLease || this.history.nodes.size === 1) {
+    if (this.history.nodes.size === 1) {
       return appendTiming(this.createChange('none', []), 'session.clearHistory', start)
     }
     this.applyLocalEdits.history?.seal()
@@ -783,7 +704,7 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
   }
 
   public restoreHistory(data: SerializedEditorHistory): boolean {
-    if (this.mutationLease || this.currentBarrier || this.history.nodes.size !== 1) return false
+    if (this.history.nodes.size !== 1) return false
     const restored = restoreDocumentHistory(data, this.history.current, {
       retainedStates: this.retainedHistoryStates,
       authored: this.applyLocalEdits.history,
@@ -865,537 +786,13 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     yield* this.saveState.storageSnapshots()
     yield this.textSnapshot.snapshot
     yield* historyStorageSnapshots(this.history)
-    for (let barrier = this.currentBarrier; barrier; barrier = barrier.older) {
-      yield* historyStorageSnapshots(barrier.historyBefore)
-      for (const segment of barrier.segments) {
-        yield segment.snapshotBefore
-        yield segment.snapshotAfter
-      }
-    }
   }
 
-  public acquireMutationLease(
-    expectedRevision: number,
-    expectedSnapshot: PieceTableSnapshot,
-    ownerId: string,
-  ): AcquireDocumentMutationLeaseResult {
-    if (this.revision !== expectedRevision || this.getSnapshot() !== expectedSnapshot) {
-      return { status: 'stale' }
-    }
-    if (this.mutationLease) {
-      if (this.mutationLease.ownerId === ownerId) {
-        return { status: 'acquired', lease: this.mutationLease }
-      }
-      return { status: 'busy' }
-    }
-
-    const lease = Object.freeze({ ownerId }) as DocumentMutationLease
-    this.mutationLease = lease
-    this.leaseChanges.fire(this.getMutationLeaseState())
-    return { status: 'acquired', lease }
-  }
-
-  public releaseMutationLease(lease: DocumentMutationLease): ReleaseDocumentMutationLeaseResult {
-    if (this.mutationLease !== lease) return { status: 'already-released' }
-
-    this.mutationLease = null
-    const deferred = this.deferredReconcile
-    this.deferredReconcile = null
-    if (deferred) {
-      // A lease may have committed another edit; derive the transition from the actual buffer.
-      const edit = diffPieceTableSnapshots(this.history.current, deferred.snapshot)
-      this.reconcile(
-        deferred.snapshot,
-        [],
-        { ...deferred.options, edits: edit ? [edit] : [] },
-        deferred.sourceView,
-      )
-    }
-    this.leaseChanges.fire(this.getMutationLeaseState())
-    return { status: 'released' }
-  }
-
-  public getMutationLeaseState(): DocumentMutationLeaseState {
-    return {
-      isLeased: this.mutationLease !== null,
-      ownerId: this.mutationLease?.ownerId ?? null,
-    }
-  }
-
-  public subscribeMutationLeaseState(listener: DocumentMutationLeaseStateListener): () => void {
-    const subscription = this.leaseChanges.subscribe(listener)
-    return () => subscription.dispose()
-  }
-
-  public commitPrepared(
-    target: DocumentTransactionCommitTarget,
-    prepared: PreparedDocumentTransaction,
-    options: DocumentTransactionCommitOptions,
-    existingReceipt: DocumentTransactionReceipt | null = null,
-  ): PreparedDocumentCommitResult {
-    if (this.applyLocalEdits !== applyBatchToPieceTable || !this.canUsePrepared(target, prepared))
-      return { status: 'stale' }
-    if (!prepared.hasTextChange) {
-      const cumulativeBarrier = this.cumulativeBarrier(existingReceipt)
-      if (existingReceipt && !cumulativeBarrier) return { status: 'stale' }
-      return this.commitLogicalOnly(target, prepared, cumulativeBarrier)
-    }
-
-    const selectionBefore = target.sourceView?.getSelections() ?? this.history.selections
-    const selectionAfter = this.selectionsAfterProgrammaticEdit(
-      prepared.snapshotAfter,
-      selectionBefore,
-      options.selection,
-      options.selections,
-    )
-    const transaction = preparedTransactionRecord(
-      prepared,
-      selectionBefore,
-      selectionAfter,
-      options,
-    )
-    const revisionBefore = this.revision
-    const historyBefore = this.history
-    // Maintenance may have moved history to a reclaimed log while this was prepared on the old one.
-    const storageBefore = bufferStorageIdentity(prepared.snapshotBefore.buffers)
-    if (bufferStorageIdentity(prepared.snapshotAfter.buffers) !== storageBefore) {
-      this.storageMaintenance.request(0, true)
-    }
-    const barrier = this.commitPreparedHistory(
-      transaction,
-      options.history,
-      existingReceipt,
-      historyBefore,
-      revisionBefore,
-    )
-
-    target.sourceView?.acceptBufferSelections(selectionAfter)
-    this.typingRun = null
-    barrier.revisionAfter = revisionBefore + 1
-    const change = this.publish({
-      revision: {
-        edits: prepared.edits,
-        logicalRevisionCount: prepared.logicalRevisionCount,
-        logicalRevisionScope: prepared.logicalRevisionScope,
-        textChanged: true,
-      },
-      createChange: () => this.createChange('edit', prepared.edits, transaction),
-      sourceView: target.sourceView,
-      origin: 'external',
-    })
-    const receipt = createReceipt(barrier)
-    return { status: 'committed', change, receipt }
-  }
-
-  public reverseReceipt(
-    target: DocumentTransactionCommitTarget,
-    receipt: DocumentTransactionReceipt,
-  ): ReverseDocumentTransactionResult {
-    const barrier = receiptStates.get(receipt)
-    if (!barrier || barrier.buffer !== this || receipt.segmentCount !== 1) {
-      return { status: 'stale' }
-    }
-    if (!this.canReverse(target, receipt, barrier)) return { status: 'stale' }
-
-    const transaction = barrier.segments[0]!
-    const historyAtAfter = this.history
-    const wasInstalled = barrier.installed
-    this.restoreHistoryForReverse(barrier, transaction)
-    target.sourceView?.acceptBufferSelections(transaction.selectionBefore)
-    const revisionBefore = this.revision
-    const publication = {
-      edits: receipt.inverseEdits,
-      logicalRevisionCount: 1,
-      logicalRevisionScope: null,
-      textChanged: true,
-    }
-
-    const reverseTransaction = reciprocalTransaction(transaction)
-    const change = this.publish({
-      revision: publication,
-      createChange: () => this.createChange('edit', receipt.inverseEdits, reverseTransaction),
-      sourceView: target.sourceView,
-      origin: 'external',
-    })
-    const reciprocalBarrier = this.createReciprocalBarrier(
-      barrier,
-      reverseTransaction,
-      historyAtAfter,
-      wasInstalled,
-      revisionBefore,
-    )
-    reciprocalBarrier.revisionAfter = this.revision
-    const reciprocal = createReceipt(reciprocalBarrier)
-    return { status: 'reversed', change, receipt: reciprocal }
-  }
-
-  public beginReverseSequence(
-    target: DocumentTransactionCommitTarget,
-    receipt: DocumentTransactionReceipt,
-  ): BeginReverseDocumentTransactionSequenceResult {
-    const barrier = receiptStates.get(receipt)
-    if (!barrier || barrier.buffer !== this || receipt.segmentCount <= 1) {
-      return { status: 'stale' }
-    }
-    if (!this.canReverse(target, receipt, barrier)) return { status: 'stale' }
-
-    const nextSegmentIndex = receipt.segmentCount - 1
-    const cursor = createReverseCursor(nextSegmentIndex)
-    reverseCursorStates.set(cursor, {
-      barrier,
-      expectedCurrentBarrier: this.currentBarrier,
-      expectedRevision: this.revision,
-      historyBeforeReverse: this.history,
-      receipt,
-      revisionBefore: this.revision,
-      wasInstalled: barrier.installed,
-      completed: false,
-      nextSegmentIndex,
-      reversedTransactions: [],
-    })
-    return { status: 'started', cursor }
-  }
-
-  public reverseSequenceSegment(
-    target: DocumentTransactionCommitTarget,
-    cursor: DocumentTransactionSequenceReverseCursor,
-    segmentIndex: number,
-  ): ReverseDocumentTransactionSequenceSegmentResult {
-    const state = reverseCursorStates.get(cursor)
-    if (!state || state.nextSegmentIndex !== segmentIndex) return { status: 'out-of-order' }
-    if (cursor.nextSegmentIndex !== segmentIndex) return { status: 'out-of-order' }
-    if (!this.canContinueReverseSequence(target, state)) return { status: 'stale' }
-
-    const transaction = state.barrier.segments[segmentIndex]
-    if (!transaction || this.getSnapshot() !== transaction.snapshotAfter) {
-      return { status: 'stale' }
-    }
-
-    if (segmentIndex === state.receipt.segmentCount - 1 && state.wasInstalled) {
-      this.currentBarrier = state.barrier.older
-      state.barrier.installed = false
-      state.expectedCurrentBarrier = this.currentBarrier
-    }
-    this.setHistoryForSequenceReverse(state, transaction, segmentIndex)
-    target.sourceView?.acceptBufferSelections(transaction.selectionBefore)
-    const revisionBefore = this.revision
-    const publication = {
-      edits: transaction.inverseEdits,
-      logicalRevisionCount: 1,
-      logicalRevisionScope: null,
-      textChanged: true,
-    }
-
-    state.expectedRevision = revisionBefore + 1
-    const reciprocal = reciprocalTransaction(transaction)
-    state.reversedTransactions.push(reciprocal)
-    state.nextSegmentIndex -= 1
-    const change = this.publish({
-      revision: publication,
-      createChange: () => this.createChange('edit', transaction.inverseEdits, reciprocal),
-      sourceView: target.sourceView,
-      origin: 'external',
-    })
-    const nextCursor = createReverseCursor(state.nextSegmentIndex)
-    reverseCursorStates.set(nextCursor, state)
-    return { status: 'reversed', change, cursor: nextCursor }
-  }
-
-  public completeReverseSequence(
-    target: DocumentTransactionCommitTarget,
-    cursor: DocumentTransactionSequenceReverseCursor,
-  ): CompleteReverseDocumentTransactionSequenceResult {
-    const state = reverseCursorStates.get(cursor)
-    if (!state || state.completed) return { status: 'incomplete' }
-    if (cursor.nextSegmentIndex !== state.nextSegmentIndex) return { status: 'incomplete' }
-    if (state.nextSegmentIndex >= 0) return { status: 'incomplete' }
-    if (!this.canContinueReverseSequence(target, state)) return { status: 'stale' }
-    if (this.getSnapshot() !== state.receipt.snapshotBefore) return { status: 'stale' }
-
-    const transactions = state.reversedTransactions
-    const first = transactions[0]
-    const last = transactions.at(-1)
-    if (!first || !last) return { status: 'incomplete' }
-
-    const barrier: DocumentBarrierState = {
-      buffer: this,
-      historyBefore: this.history,
-      older: this.currentBarrier,
-      phase: state.barrier.phase,
-      released: false,
-      installed: !state.wasInstalled,
-      revisionBefore: state.revisionBefore,
-      revisionAfter: this.revision,
-      history: state.barrier.history,
-      segments: transactions,
-    }
-    if (barrier.installed) {
-      barrier.historyBefore = state.historyBeforeReverse
-      this.currentBarrier = barrier
-      this.history = this.createHistory(last.snapshotAfter, last.selectionAfter)
-    }
-    state.completed = true
-    this.storageMaintenance.request(0, true)
-    const receipt = createReceipt(barrier)
-    return { status: 'completed', receipt }
-  }
-
-  public sealReceipt(receipt: DocumentTransactionReceipt): SealDocumentTransactionResult | null {
-    const barrier = receiptStates.get(receipt)
-    if (!barrier || barrier.buffer !== this || barrier.released) return null
-    const alreadySealed = barrier.phase === 'sealed'
-    barrier.phase = 'sealed'
-    barrier.historyBefore = clearEditorHistoryRedo(barrier.historyBefore)
-    this.storageMaintenance.request(0, true)
-    const sealedReceipt = createReceipt(barrier)
-    return {
-      receipt: sealedReceipt,
-      status: alreadySealed ? 'already-sealed' : 'sealed',
-    }
-  }
-
-  public releaseReceipt(receipt: DocumentTransactionReceipt): ReleaseDocumentTransactionResult {
-    const barrier = receiptStates.get(receipt)
-    if (!barrier || barrier.buffer !== this || barrier.released) {
-      return { status: 'already-released' }
-    }
-
-    barrier.released = true
-    barrier.installed = false
-    this.unlinkBarrier(barrier)
-    this.storageMaintenance.request(0, true)
-    return { status: 'released' }
-  }
-
-  public rotateSyncSegment(
-    expectedPoint: DocumentSyncPoint,
-    lease: DocumentMutationLease,
-  ): RotateDocumentSyncSegmentResult {
-    if (this.mutationLease !== lease) return { status: 'stale' }
+  public rotateSyncSegment(expectedPoint: DocumentSyncPoint): RotateDocumentSyncSegmentResult {
     if (this.editChain.point !== expectedPoint) return { status: 'stale' }
 
     this.editChain.rotate()
     return { status: 'rotated', syncPoint: this.editChain.point }
-  }
-
-  private canUsePrepared(
-    target: DocumentTransactionCommitTarget,
-    prepared: PreparedDocumentTransaction,
-  ): boolean {
-    if (this.revision !== prepared.expectedRevision) return false
-    if (this.getSnapshot() !== prepared.snapshotBefore) return false
-    if (this.mutationLease && target.mutationLease !== this.mutationLease) return false
-    if (target.mutationLease && target.mutationLease !== this.mutationLease) return false
-    return true
-  }
-
-  private commitLogicalOnly(
-    target: DocumentTransactionCommitTarget,
-    prepared: PreparedDocumentTransaction,
-    cumulativeBarrier: DocumentBarrierState | null,
-  ): PreparedDocumentCommitResult {
-    const revisionBefore = this.revision
-    const publication = {
-      edits: [],
-      logicalRevisionCount: prepared.logicalRevisionCount,
-      logicalRevisionScope: prepared.logicalRevisionScope,
-      textChanged: false,
-    }
-
-    if (cumulativeBarrier) cumulativeBarrier.revisionAfter = revisionBefore + 1
-    const change = this.publish({
-      revision: publication,
-      createChange: () => this.createSynchronizeChange(prepared, target.sourceView),
-      sourceView: target.sourceView,
-      origin: 'external',
-    })
-    return { status: 'logical-only', change }
-  }
-
-  private cumulativeBarrier(
-    receipt: DocumentTransactionReceipt | null,
-  ): DocumentBarrierState | null {
-    if (!receipt) return null
-    const barrier = receiptStates.get(receipt)
-    if (!barrier || barrier.buffer !== this) return null
-    if (barrier.released || !barrier.installed) return null
-    if (this.currentBarrier !== barrier) return null
-    if (receipt.revisionAfter !== this.revision) return null
-    if (receipt.snapshotAfter !== this.getSnapshot()) return null
-    return barrier
-  }
-
-  private createSynchronizeChange(
-    prepared: PreparedDocumentTransaction,
-    sourceView: EditorViewSession | null,
-  ): DocumentSessionChange {
-    return createDocumentSessionChange({
-      kind: 'synchronize',
-      edits: [],
-      transaction: null,
-      snapshot: this.history.current,
-      selections: sourceView?.getSelections() ?? this.history.selections,
-      textSnapshot: this.textSnapshot,
-      timings: [],
-      canUndo: this.canUndo(),
-      canRedo: this.canRedo(),
-      isDirty: this.isDirty(),
-      logicalRevisionCount: prepared.logicalRevisionCount,
-      logicalRevisionScope: prepared.logicalRevisionScope,
-    })
-  }
-
-  private commitPreparedHistory(
-    transaction: DocumentTransaction,
-    history: DocumentTransactionHistory,
-    existingReceipt: DocumentTransactionReceipt | null,
-    historyBefore: DocumentHistory,
-    revisionBefore: number,
-  ): DocumentBarrierState {
-    if (history.kind === 'record') {
-      this.history = commitEditorHistory(
-        historyBefore,
-        transaction.snapshotAfter,
-        transaction.selectionAfter,
-        transaction,
-        { committedAt: this.now(), selectionsBefore: transaction.selectionBefore },
-      )
-      return createDetachedBarrier(
-        this,
-        historyBefore,
-        this.currentBarrier,
-        history,
-        transaction,
-        revisionBefore,
-      )
-    }
-
-    const existing = existingReceipt ? receiptStates.get(existingReceipt) : null
-    if (existing && !existing.released && existing.installed) {
-      existing.segments.push(transaction)
-      this.history = replaceEditorHistoryState(
-        this.history,
-        transaction.snapshotAfter,
-        transaction.selectionAfter,
-        { clearRedo: true },
-      )
-      return existing
-    }
-
-    const barrier: DocumentBarrierState = {
-      buffer: this,
-      historyBefore,
-      older: this.currentBarrier,
-      phase: 'provisional',
-      released: false,
-      installed: true,
-      revisionBefore,
-      revisionAfter: revisionBefore,
-      history,
-      segments: [transaction],
-    }
-    this.currentBarrier = barrier
-    this.history = this.createHistory(transaction.snapshotAfter, transaction.selectionAfter)
-    return barrier
-  }
-
-  private canReverse(
-    target: DocumentTransactionCommitTarget,
-    receipt: DocumentTransactionReceipt,
-    barrier: DocumentBarrierState,
-  ): boolean {
-    if (barrier.released) return false
-    if (this.revision !== receipt.revisionAfter) return false
-    if (this.getSnapshot() !== receipt.snapshotAfter) return false
-    if (this.mutationLease && target.mutationLease !== this.mutationLease) return false
-    if (target.mutationLease && target.mutationLease !== this.mutationLease) return false
-    if (barrier.installed && this.currentBarrier !== barrier) return false
-    return true
-  }
-
-  private canUseLease(lease: DocumentMutationLease | undefined): boolean {
-    if (this.mutationLease) return lease === this.mutationLease
-    return lease === undefined
-  }
-
-  private canContinueReverseSequence(
-    target: DocumentTransactionCommitTarget,
-    state: ReverseSequenceState,
-  ): boolean {
-    if (!this.canUseLease(target.mutationLease)) return false
-    if (state.barrier.released) return false
-    if (this.revision !== state.expectedRevision) return false
-    return this.currentBarrier === state.expectedCurrentBarrier
-  }
-
-  private setHistoryForSequenceReverse(
-    state: ReverseSequenceState,
-    transaction: DocumentTransaction,
-    segmentIndex: number,
-  ): void {
-    if (segmentIndex === 0 && state.wasInstalled) {
-      this.history = state.barrier.historyBefore
-      return
-    }
-    this.history = this.createHistory(transaction.snapshotBefore, transaction.selectionBefore)
-  }
-
-  private restoreHistoryForReverse(
-    barrier: DocumentBarrierState,
-    transaction: DocumentTransaction,
-  ): void {
-    if (barrier.installed) {
-      this.currentBarrier = barrier.older
-      barrier.installed = false
-      this.history = barrier.historyBefore
-      return
-    }
-
-    this.history = replaceEditorHistoryState(
-      this.history,
-      transaction.snapshotBefore,
-      transaction.selectionBefore,
-      { clearRedo: true },
-    )
-  }
-
-  private createReciprocalBarrier(
-    previous: DocumentBarrierState,
-    transaction: DocumentTransaction,
-    historyAtAfter: DocumentHistory,
-    previousWasInstalled: boolean,
-    revisionBefore: number,
-  ): DocumentBarrierState {
-    const reciprocal = createDetachedBarrier(
-      this,
-      this.history,
-      this.currentBarrier,
-      previous.history,
-      transaction,
-      revisionBefore,
-      previous.phase,
-    )
-    if (previousWasInstalled) return reciprocal
-
-    reciprocal.installed = true
-    reciprocal.historyBefore = historyAtAfter
-    reciprocal.older = this.currentBarrier
-    this.currentBarrier = reciprocal
-    this.history = this.createHistory(transaction.snapshotAfter, transaction.selectionAfter)
-    return reciprocal
-  }
-
-  private unlinkBarrier(target: DocumentBarrierState): void {
-    if (this.currentBarrier === target) {
-      this.currentBarrier = target.older
-      return
-    }
-
-    for (let barrier = this.currentBarrier; barrier; barrier = barrier.older) {
-      if (barrier.older !== target) continue
-      barrier.older = target.older
-      return
-    }
   }
 
   private commitEdit(
@@ -1578,61 +975,5 @@ export function afterPendingBufferChanges(buffer: EditorTextBuffer, notify: () =
 
 export function pieceTableBuffer(buffer: EditorTextBuffer): PieceTableEditorTextBuffer {
   if (buffer instanceof PieceTableEditorTextBuffer) return buffer
-  throw new TypeError('transaction target is not an Editor piece-table buffer')
-}
-
-export function commitPreparedDocumentTransaction(
-  target: DocumentTransactionCommitTarget,
-  prepared: PreparedDocumentTransaction,
-  options: DocumentTransactionCommitOptions,
-): PreparedDocumentCommitResult {
-  return pieceTableBuffer(target.buffer).commitPrepared(target, prepared, options)
-}
-
-export function reverseDocumentTransaction(
-  target: DocumentTransactionCommitTarget,
-  receipt: DocumentTransactionReceipt,
-): ReverseDocumentTransactionResult {
-  if (receipt.segmentCount > 1) {
-    throw new RangeError('sequence receipts must be reversed segment by segment')
-  }
-  return pieceTableBuffer(target.buffer).reverseReceipt(target, receipt)
-}
-
-export function beginReverseDocumentTransactionSequence(
-  target: DocumentTransactionCommitTarget,
-  receipt: DocumentTransactionReceipt,
-): BeginReverseDocumentTransactionSequenceResult {
-  return pieceTableBuffer(target.buffer).beginReverseSequence(target, receipt)
-}
-
-export function reverseNextDocumentTransactionSequenceSegment(
-  target: DocumentTransactionCommitTarget,
-  cursor: DocumentTransactionSequenceReverseCursor,
-  segmentIndex: number,
-): ReverseDocumentTransactionSequenceSegmentResult {
-  return pieceTableBuffer(target.buffer).reverseSequenceSegment(target, cursor, segmentIndex)
-}
-
-export function completeReverseDocumentTransactionSequence(
-  target: DocumentTransactionCommitTarget,
-  cursor: DocumentTransactionSequenceReverseCursor,
-): CompleteReverseDocumentTransactionSequenceResult {
-  return pieceTableBuffer(target.buffer).completeReverseSequence(target, cursor)
-}
-
-export function sealDocumentTransactionReceipt(
-  target: DocumentTransactionCommitTarget,
-  receipt: DocumentTransactionReceipt,
-): SealDocumentTransactionResult {
-  const result = pieceTableBuffer(target.buffer).sealReceipt(receipt)
-  if (result) return result
-  return { status: 'already-sealed', receipt }
-}
-
-export function releaseDocumentTransactionReceipt(
-  target: DocumentTransactionCommitTarget,
-  receipt: DocumentTransactionReceipt,
-): ReleaseDocumentTransactionResult {
-  return pieceTableBuffer(target.buffer).releaseReceipt(receipt)
+  throw new TypeError('target is not an Editor piece-table buffer')
 }

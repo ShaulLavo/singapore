@@ -122,7 +122,7 @@ class HistoryPanelController implements HistoryPanel {
     this.renderList(viewer)
     this.restoreButton.disabled =
       state.focusedId === null || state.focusedId === state.graph.currentId
-    this.status.textContent = statusText(state.lostIds, state.graph.barrier)
+    this.status.textContent = statusText(state.lostIds)
     this.compareOutput.textContent = comparisonText(state.comparison)
   }
 
@@ -255,14 +255,9 @@ function linePrefix(type: string): string {
   return ' '
 }
 
-function statusText(
-  lostIds: readonly number[],
-  barrier: { readonly groupId: string; readonly segmentCount: number } | null,
-): string {
-  const parts: string[] = []
-  if (lostIds.length > 0) parts.push(`State ${lostIds[0]} is no longer retained.`)
-  if (barrier) parts.push(`Earlier history sits behind workspace edit ${barrier.groupId}.`)
-  return parts.join(' ')
+function statusText(lostIds: readonly number[]): string {
+  if (lostIds.length > 0) return `State ${lostIds[0]} is no longer retained.`
+  return ''
 }
 
 function nodeClass(

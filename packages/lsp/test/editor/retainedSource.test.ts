@@ -1,14 +1,5 @@
-import {
-  commitPreparedDocumentTransaction,
-  createDocumentLogicalRevisionScope,
-  prepareDocumentTransaction,
-  type DocumentLogicalRevisionScope,
-} from '@singapore-editor/core/internals'
-import {
-  createEditorBufferSession,
-  createEditorTextBuffer,
-  type TextEdit,
-} from '@singapore-editor/core'
+import { createDocumentLogicalRevisionScope } from '@singapore-editor/core/internals'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import {
   LspWorkspace,
   type LspDocument,
@@ -19,51 +10,16 @@ import { describe, expect, it } from 'vitest'
 import { retainLanguageServerSource } from '../../src/editor/document/retainedSource'
 import type { LanguageServerSourceConnection } from '../../src/editor/document/retainedSource'
 import { captureWorkspaceEditOriginGuard } from '../../src/editor/connection/serverSet'
-import { prepareWorkspaceTextReplay } from '../../src/workspaceTextEdits'
 
 describe('retained language-server source', () => {
-  it('accepts captured canonical dirty provenance and rejects its edited source', async () => {
+  it('captures canonical dirty provenance and rejects its edited source', async () => {
     const fixture = createFixture('dirty')
     try {
       await fixture.source.request()
       const guard = captureWorkspaceEditOriginGuard(fixture.workspace)
       expect(guard.documents[0]?.textSnapshot).not.toBe(fixture.buffer.getTextSnapshot())
-      const replay = () =>
-        prepareWorkspaceTextReplay({
-          logicalRevisionScope: fixture.scope,
-          provenance: guard.documents,
-          target: {
-            buffer: fixture.buffer,
-            initialSnapshot: fixture.buffer.getTextSnapshot(),
-            expectedRevision: fixture.buffer.getRevision(),
-            initialSyncPoint: fixture.buffer.getDocumentSyncPoint(),
-          },
-          segments: [
-            {
-              segmentIndex: 0,
-              uri: 'file:///src/index.ts',
-              operations: [
-                {
-                  operationIndex: 0,
-                  operation: {
-                    kind: 'text-document',
-                    uri: 'file:///src/index.ts',
-                    version: 0,
-                    edits: [
-                      {
-                        newText: 'D',
-                        range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
-          ],
-        })
-      expect(replay()).toMatchObject({ ok: true })
+      expect(guard.isCurrent('file:///src/index.ts')).toBe(true)
       fixture.view.applyEdits([{ from: 5, to: 5, text: '!' }])
-      expect(replay()).toMatchObject({ ok: false, error: { code: 'version-mismatch' } })
       await fixture.source.request()
       expect(guard.isCurrent('file:///src/index.ts')).toBe(false)
       expect(guard.documents[0]?.sourceRevision).toBe(0)
@@ -113,24 +69,24 @@ describe('retained language-server source', () => {
       fixture.dispose()
     }
   })
-  it('delivers scoped atomic4 and deferred3 plus ordinary1 through canonical ownership', async () => {
+  it('delivers composed edits and unchanged reconcile through canonical ownership', async () => {
     const fixture = createFixture('abc')
     try {
       await fixture.source.request()
-      fixture.workspaceEdit(4, [{ from: 0, to: 3, text: 'two' }])
+      fixture.view.applyEdits([{ from: 0, to: 3, text: 'two' }])
       await fixture.source.request()
-      expect(fixture.source.current()?.version).toBe(4)
-      fixture.workspaceEdit(3, [{ from: 3, to: 3, text: 'X' }])
+      expect(fixture.source.current()?.version).toBe(1)
+      fixture.view.applyEdits([{ from: 3, to: 3, text: 'X' }])
       fixture.view.applyEdits([{ from: 4, to: 4, text: 'Y' }])
       await fixture.source.request()
-      expect(fixture.source.current()?.version).toBe(8)
-      expect(fixture.recorder.events).toEqual(['open:0:abc', 'change:4:two', 'change:8:twoXY'])
+      expect(fixture.source.current()?.version).toBe(3)
+      expect(fixture.recorder.events).toEqual(['open:0:abc', 'change:1:two', 'change:3:twoXY'])
     } finally {
       fixture.dispose()
     }
   })
 
-  it('keeps logical-only and non-originating server versions independent', async () => {
+  it('keeps peer server versions synchronized across edits and unchanged reconcile', async () => {
     const fixture = createFixture('one')
     const peerWorkspace = new LspWorkspace()
     const recorder = new ProtocolRecorder()
@@ -146,12 +102,12 @@ describe('retained language-server source', () => {
     if (!peer) expect.unreachable('Peer source is required')
     try {
       await Promise.all([fixture.source.request(), peer.request()])
-      fixture.workspaceEdit(3, [{ from: 0, to: 3, text: 'two' }])
+      fixture.view.applyEdits([{ from: 0, to: 3, text: 'two' }])
       await Promise.all([fixture.source.request(), peer.request()])
       const guard = captureWorkspaceEditOriginGuard(peerWorkspace)
-      fixture.workspaceEdit(2, [{ from: 0, to: 3, text: 'two' }])
+      fixture.buffer.reconcile(fixture.buffer.getSnapshot(), [], { edits: [] })
       await Promise.all([fixture.source.request(), peer.request()])
-      expect(fixture.source.current()?.version).toBe(5)
+      expect(fixture.source.current()?.version).toBe(1)
       expect(peer.current()?.version).toBe(1)
       expect(guard.isCurrent('file:///src/index.ts')).toBe(false)
       expect(recorder.events).toEqual(['open:0:one', 'change:1:two'])
@@ -164,31 +120,27 @@ describe('retained language-server source', () => {
     }
   })
 
-  it.each(['ordinary', 'scoped'] as const)(
-    'starts an explicit protocol epoch after a %s history gap',
-    async (kind) => {
-      const fixture = createFixture('a')
-      try {
-        await fixture.source.request()
-        if (kind === 'scoped') fixture.workspaceEdit(4, [{ from: 1, to: 1, text: 'W' }])
-        for (let index = 0; index < 129; index++) {
-          const end = fixture.buffer.getTextSnapshot().length
-          fixture.view.applyEdits([{ from: end, to: end, text: 'x' }])
-        }
-        await fixture.source.request()
-        const expected = 'a' + (kind === 'scoped' ? 'W' : '') + 'x'.repeat(129)
-        expect(fixture.recorder.events).toEqual(['open:0:a', 'close:0:a', `open:1:${expected}`])
-        expect(fixture.source.current()?.version).toBe(1)
-        expect(fixture.source.current()?.textSnapshot.readRange(0, expected.length)).toBe(expected)
+  it('starts an explicit protocol epoch after an ordinary history gap', async () => {
+    const fixture = createFixture('a')
+    try {
+      await fixture.source.request()
+      for (let index = 0; index < 129; index++) {
         const end = fixture.buffer.getTextSnapshot().length
-        fixture.view.applyEdits([{ from: end, to: end, text: '!' }])
-        await fixture.source.request()
-        expect(fixture.source.current()?.version).toBe(2)
-      } finally {
-        fixture.dispose()
+        fixture.view.applyEdits([{ from: end, to: end, text: 'x' }])
       }
-    },
-  )
+      await fixture.source.request()
+      const expected = 'a' + 'x'.repeat(129)
+      expect(fixture.recorder.events).toEqual(['open:0:a', 'close:0:a', `open:1:${expected}`])
+      expect(fixture.source.current()?.version).toBe(1)
+      expect(fixture.source.current()?.textSnapshot.readRange(0, expected.length)).toBe(expected)
+      const end = fixture.buffer.getTextSnapshot().length
+      fixture.view.applyEdits([{ from: end, to: end, text: '!' }])
+      await fixture.source.request()
+      expect(fixture.source.current()?.version).toBe(2)
+    } finally {
+      fixture.dispose()
+    }
+  })
 
   it('shares one protocol attachment between interests and retires only its final peer', async () => {
     const fixture = createFixture('shared')
@@ -333,25 +285,8 @@ function createFixture(
     scope,
     source,
     connection,
-    workspaceEdit(count: number, edits: readonly TextEdit[]) {
-      applyWorkspace(buffer, view, scope, count, edits)
-    },
     dispose: () => source.dispose(),
   }
-}
-
-function applyWorkspace(
-  buffer: ReturnType<typeof createEditorTextBuffer>,
-  view: ReturnType<typeof createEditorBufferSession>,
-  scope: DocumentLogicalRevisionScope,
-  count: number,
-  edits: readonly TextEdit[],
-) {
-  const prepared = prepareDocumentTransaction(buffer, edits, count, scope)
-  const result = commitPreparedDocumentTransaction({ buffer, sourceView: view.view }, prepared, {
-    history: { kind: 'record' },
-  })
-  if (result.status === 'stale') expect.unreachable('Workspace fixture must commit')
 }
 
 class ProtocolRecorder implements LspWorkspaceSyncTarget {

@@ -1,44 +1,7 @@
-export {
-  acquireDocumentMutationLease,
-  beginReverseDocumentTransactionSequence,
-  commitPreparedDocumentTransaction,
-  commitPreparedDocumentTransactionSequenceSegment,
-  completePreparedDocumentTransactionSequence,
-  completeReverseDocumentTransactionSequence,
-  getDocumentMutationLeaseState,
-  prepareDocumentTransaction,
-  prepareDocumentTransactionSequence,
-  releaseDocumentMutationLease,
-  releaseDocumentTransactionReceipt,
-  reverseDocumentTransaction,
-  reverseNextDocumentTransactionSequenceSegment,
-  rotateDocumentSyncSegment,
-  sealDocumentTransactionReceipt,
-  subscribeDocumentMutationLeaseState,
-} from './document/model/documentSession'
+export { rotateDocumentSyncSegment } from './document/model/documentSession'
 export type {
-  AcquireDocumentMutationLeaseResult,
-  BeginReverseDocumentTransactionSequenceResult,
-  CompletePreparedDocumentSequenceResult,
-  CompleteReverseDocumentTransactionSequenceResult,
-  DocumentMutationLease,
-  DocumentMutationLeaseState,
-  DocumentMutationLeaseStateListener,
-  DocumentTransactionCommitOptions,
-  DocumentTransactionCommitTarget,
-  DocumentTransactionHistory,
-  DocumentTransactionReceipt,
-  DocumentTransactionSequenceReverseCursor,
-  DocumentTransactionSequenceSegmentInput,
   DocumentTransaction,
   DocumentTransactionMetadata,
-  PreparedDocumentCommitResult,
-  PreparedDocumentSequenceSegmentCommitResult,
-  PreparedDocumentTransaction,
-  PreparedDocumentTransactionSequence,
-  ReleaseDocumentMutationLeaseResult,
-  ReverseDocumentTransactionResult,
-  ReverseDocumentTransactionSequenceSegmentResult,
   RotateDocumentSyncSegmentResult,
 } from './document/model/documentSession'
 export type { DocumentLogicalRevisionScope, DocumentSyncSegment } from './document/model/editChain'
@@ -337,6 +300,5 @@ export {
   visualWidthForChar,
   type TransformBias,
 } from './text/tabColumns'
-export type { SealDocumentTransactionResult } from './document/model/documentSession'
 export { createEvlogError, EditorEvlogError, type EditorEvlogErrorOptions } from './logging/errors'
 export { nowMs } from './runtime/clock'

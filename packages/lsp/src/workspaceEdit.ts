@@ -1,3 +1,13 @@
+import type { LspTextSnapshot } from './types'
+
+export type WorkspaceTextDocumentProvenance = {
+  readonly textSnapshot: LspTextSnapshot
+  readonly uri: string
+  readonly version: number
+  readonly sourceRevision: number
+  readonly sourceSegment: object
+}
+
 export type ParsedWorkspaceEdit = {
   readonly annotations: ReadonlyMap<string, WorkspaceEditAnnotation>
   readonly operations: readonly WorkspaceEditOperation[]
@@ -496,15 +506,3 @@ function compareCodeUnits(left: string, right: string): number {
   if (left > right) return 1
   return 0
 }
-
-export { prepareWorkspaceTextReplay } from './workspaceTextEdits'
-export type {
-  PreparedWorkspaceTextEdit,
-  PreparedWorkspaceTextSegment,
-  PreparedWorkspaceTextStep,
-  PrepareWorkspaceTextReplayResult,
-  WorkspaceTextDocumentProvenance,
-  WorkspaceTextReplayInput,
-  WorkspaceTextReplaySegmentInput,
-  WorkspaceTextReplayTarget,
-} from './workspaceTextEdits'

@@ -1,8 +1,6 @@
 import { expect, test } from 'vitest'
 import { createEditorTextBuffer } from '@singapore-editor/core'
 import {
-  acquireDocumentMutationLease,
-  releaseDocumentMutationLease,
   rotateDocumentSyncSegment,
   createEditorDocumentAnalysis,
   defineDocumentOperation,
@@ -46,15 +44,7 @@ test('actual opaque rotation rejects the previous encoded segment and admits the
     const first = await lease.request()
     expect(received[0].nativePoint.segment).toBe(initial.segment)
     expect(guard.matches(first.identity, first.target, initial)).toBe(true)
-    const held = acquireDocumentMutationLease(
-      buffer,
-      buffer.getRevision(),
-      buffer.getSnapshot(),
-      'segment-proof',
-    )
-    expect(held.status).toBe('acquired')
-    const rotation = rotateDocumentSyncSegment(buffer, initial, held.lease)
-    releaseDocumentMutationLease(buffer, held.lease)
+    const rotation = rotateDocumentSyncSegment(buffer, initial)
     expect(rotation.status).toBe('rotated')
     const current = buffer.getDocumentSyncPoint()
     expect(current.segment).not.toBe(initial.segment)

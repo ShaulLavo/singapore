@@ -31,7 +31,7 @@ describe('public API facade', () => {
     expect(LspWorkspace).toBeTypeOf('function')
     expect(lspApi.pathToFileUri('/main.ts')).toBe('file:///main.ts')
     expect(lspApi.parseWorkspaceEdit(null).ok).toBe(true)
-    expect(lspApi.prepareWorkspaceTextReplay).toBeTypeOf('function')
+    expect(lspApi).not.toHaveProperty('prepareWorkspaceTextReplay')
     expect(defaultClientCapabilities().textDocument?.synchronization?.didSave).toBe(false)
     expect(offsetToLspPosition('abc', 1)).toEqual({ line: 0, character: 1 })
     expect(edit).toEqual({ from: 0, to: 0, text: 'x' })

@@ -46,8 +46,6 @@
         "packages/core/src/document/model/viewFolds.ts",
         "packages/core/src/document/pieceTableTextBuffer.ts",
         "packages/core/src/document/sessionChange.ts",
-        "packages/core/src/document/textEdits.ts",
-        "packages/core/src/document/transactionReceipts.ts",
         "packages/core/src/document/viewSession.ts",
         "packages/core/src/syntax/highlighter.ts",
         "packages/core/src/syntax/providerTheme.ts",
@@ -113,8 +111,7 @@
         "packages/lsp/src/editor/documentSyncController.ts",
         "packages/lsp/src/editor/pluginTypes.ts",
         "packages/lsp/src/editor/types.ts"
-      ],
-      ["packages/lsp/src/workspaceEdit.ts", "packages/lsp/src/workspaceTextEdits.ts"]
+      ]
     ],
     "plugin-ui": [
       [
