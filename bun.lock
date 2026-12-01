@@ -155,7 +155,7 @@
     },
     "packages/diff": {
       "name": "@singapore-editor/diff",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
@@ -245,7 +245,7 @@
     },
     "packages/highlighting": {
       "name": "@singapore-editor/highlighting",
-      "version": "0.2.21",
+      "version": "0.2.22",
       "dependencies": {
         "@shikijs/themes": "^4.4.3",
         "@singapore-editor/diff": "workspace:*",
@@ -297,7 +297,7 @@
     },
     "packages/markdown": {
       "name": "@singapore-editor/markdown",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
@@ -465,7 +465,7 @@
     },
     "packages/singapore": {
       "name": "@singapore-editor/singapore",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/diff": "workspace:*",
@@ -552,7 +552,7 @@
     },
     "packages/tree-sitter": {
       "name": "@singapore-editor/tree-sitter",
-      "version": "0.2.20",
+      "version": "0.2.21",
       "dependencies": {
         "@noble/hashes": "2.4.0",
         "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#70ad700aef972ef7b397ad1e280c6e55c5635af1",
@@ -579,7 +579,7 @@
     },
     "packages/tree-sitter-languages": {
       "name": "@singapore-editor/tree-sitter-languages",
-      "version": "0.2.21",
+      "version": "0.2.22",
       "dependencies": {
         "@davisvaughan/tree-sitter-r": "1.3.0",
         "@singapore-editor/tree-sitter": "workspace:*",

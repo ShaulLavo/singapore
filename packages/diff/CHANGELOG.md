@@ -1,5 +1,11 @@
 # @singapore-editor/diff
 
+## 0.2.18
+
+### Patch Changes
+
+- bd83100: Allow `paneOptions.original` in split diffs to accept `hotkeys`, `hotkeysParent`, `keymap`, and `keymapContext` so hosted keymap dispatchers own both split diff panes.
+
 ## 0.2.17
 
 ### Patch Changes
