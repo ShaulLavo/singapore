@@ -1,5 +1,13 @@
 # @singapore-editor/markdown
 
+## 0.2.18
+
+### Patch Changes
+
+- 07ee793: Remove the deprecated `createMarkdownPreviewPlugin`, `MarkdownPreviewPluginOptions`, and `createMarkdownAuthoringPlugin` exports in favor of `createMarkdownPlugin`.
+- Updated dependencies [07ee793]
+  - @singapore-editor/tree-sitter@0.2.21
+
 ## 0.2.17
 
 ### Patch Changes
