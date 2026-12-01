@@ -8,7 +8,7 @@ import {
   type EditorSyntaxSession,
   type EditorSyntaxLanguageId,
   type EditorTheme,
-  type EditorTokenStore,
+  EditorTokenStore,
   EditorWorkScheduler,
 } from '@singapore-editor/core'
 import {
@@ -33,6 +33,7 @@ import type {
   RequestGuard,
   EditorSyntaxLoadResult,
 } from './syntaxControllerTypes'
+import { LatestAsyncRequest } from '../latestAsyncRequest'
 import {
   EditorSyntaxPublication,
   type EditorInitialHighlightStatus,
@@ -56,11 +57,31 @@ import {
   syntaxDebugError,
   syntaxErrorMessage,
 } from './syntaxDiagnostics'
+import {
+  applyCommittedStructuralTheme,
+  createStructuralColorState,
+  currentTargetColorKey,
+  disposeStructuralColorState,
+  handleStructuralThemeFailure,
+  needsColorReplacement,
+  observeStructuralProviderTheme,
+  observeStructuralTheme,
+  recolorPreparedMismatch,
+  refreshStructuralProviderTheme,
+  resetStructuralColorState,
+  setStructuralTheme,
+  shouldHandleAsThemeFailure,
+  shouldHandleDocumentErrorAsThemeFailure,
+  tryCommitFullColorReplacement,
+  tryCommitRangeColorReplacement,
+  type StructuralColorContext,
+} from './syntaxColorReplacement'
 
 export type {
   EditorPreparedDocumentBorrowOptions,
   EditorSyntaxDocumentStartOptions,
   EditorSyntaxRefreshOptions,
+  EditorThemeCommitEvent,
 } from './syntaxControllerTypes'
 
 export type EditorSyntaxControllerOptions = Omit<SyntaxHostOptions, 'log'> & {
@@ -99,6 +120,7 @@ export class EditorSyntaxController {
   private readonly revision: SyntaxRevision
   private readonly requests: SyntaxRequests
   readonly #highlighter: SyntaxHighlighter
+  readonly #color: StructuralColorContext
   private disposed = false
   #observingPreparedStructural = false
   readonly #workScheduler: EditorWorkScheduler
@@ -112,6 +134,16 @@ export class EditorSyntaxController {
       : ''
     this.#workScheduler = scheduler
     this.#ownsWorkScheduler = !options.workScheduler
+    const structuralThemeRequests = new LatestAsyncRequest<EditorTheme | null | undefined>({
+      key: `${keyPrefix}editor.syntax.structuralTheme`,
+      taskClass: 'background-derived',
+      scheduler,
+    })
+    const structuralRecolorRequests = new LatestAsyncRequest<EditorSyntaxResult>({
+      key: `${keyPrefix}editor.syntax.structuralRecolor`,
+      taskClass: 'viewport-derived',
+      scheduler,
+    })
     this.revision = new SyntaxRevision(
       options,
       this.#publication,
@@ -164,6 +196,44 @@ export class EditorSyntaxController {
       scheduler,
       keyPrefix,
     )
+    this.#color = {
+      state: createStructuralColorState(),
+      options,
+      publication: this.#publication,
+      viewport: this.viewport,
+      revision: this.revision,
+      requests: this.requests,
+      themeRequests: structuralThemeRequests,
+      recolorRequests: structuralRecolorRequests,
+      isDisposed: () => this.disposed,
+      isHighlighterActive: () => this.#highlighter.active,
+      beginInitialHighlightReplacement: (replacement) =>
+        this.#beginInitialHighlightReplacement(replacement),
+      settlePlainInitialHighlightIfNeeded: () => this.#settlePlainInitialHighlightIfNeeded(),
+      commitInitialHighlightStatus: (status, commit, generation) =>
+        this.#commitInitialHighlightStatus(status, commit, generation),
+      publishFullDocumentResult: (result, guard) => this.#publishFullDocumentResult(result, guard),
+      handleRequiredRangeFailure: (range, guard, opts) =>
+        this.#handleRequiredRangeFailure(range, guard, {
+          preserveProvisionalPaint: opts?.preserveProvisionalPaint ?? false,
+        }),
+      refreshVisibleRange: (documentVersion, opts) =>
+        this.refreshVisibleRange(documentVersion, opts),
+      warmSyntaxAroundRange: (documentVersion, range) =>
+        this.warmSyntaxAroundRange(documentVersion, range),
+      logThemeFailure: (guard, error, hasPriorPaint) =>
+        this.options.log?.({
+          action: 'editor.syntax.theme_request_failed',
+          level: 'warn',
+          error,
+          syntax: {
+            ...this.#debugContext(guard.documentVersion),
+            replacementEpoch: guard.replacementEpoch,
+            hasPriorPaint,
+          },
+        }),
+    }
+    observeStructuralProviderTheme(this.#color)
   }
 
   get usesFallbackFolds(): boolean {
@@ -244,15 +314,25 @@ export class EditorSyntaxController {
   }
 
   get providerTheme(): EditorTheme | null {
-    return this.#highlighter.providerTheme
+    if (this.#highlighter.active || this.options.pluginHost.getHighlighterProvider() !== null) {
+      return this.#highlighter.providerTheme
+    }
+    return this.#color.state.structuralProviderTheme
   }
 
   get theme(): EditorTheme | null {
-    return this.#highlighter.theme
+    return this.#highlighter.active ? this.#highlighter.theme : this.#color.state.structuralTheme
   }
 
   refreshHighlighterTheme(retryFailed = true): void {
     this.#highlighter.refreshHighlighterTheme(retryFailed)
+    if (
+      !this.#highlighter.active &&
+      this.options.pluginHost.getHighlighterProvider() === null &&
+      !this.revision.session
+    ) {
+      refreshStructuralProviderTheme(this.#color, false)
+    }
   }
 
   setTokens(tokens: EditorTokenStore, current = true, copyTokens = tokens): void {
@@ -306,6 +386,7 @@ export class EditorSyntaxController {
     if (this.disposed) return
 
     this.#advanceInitialHighlightConfigurationGeneration()
+    resetStructuralColorState(this.#color)
     this.#disposeSyntaxSession()
     this.#highlighter.disposeHighlighterSession()
     this.viewport.paint.clearPendingStrips()
@@ -319,14 +400,25 @@ export class EditorSyntaxController {
     this.#highlighter.markPreparedContent(prepared?.highlighter)
     this.revision.trackSession()
     this.viewport.paint.beginDocument()
+    const hasStructuralProviderTheme =
+      !this.#highlighter.active &&
+      this.options.pluginHost.getHighlighterProvider() === null &&
+      !this.revision.session &&
+      this.options.pluginHost.getSyntaxProvider()?.loadTheme !== undefined
     this.#publication.resetPaint(
-      this.#highlighter.active || this.revision.session || this.#highlighter.themePending
+      this.#highlighter.active ||
+        this.revision.session ||
+        this.#highlighter.themePending ||
+        hasStructuralProviderTheme
         ? 'loading'
         : 'plain',
     )
     this.requests.resetAbortRecovery()
     this.#highlighter.refreshAfterStart()
     this.revision.observeProducedStructuralSyntax()
+    observeStructuralTheme(this.#color)
+    observeStructuralProviderTheme(this.#color)
+    if (hasStructuralProviderTheme) refreshStructuralProviderTheme(this.#color, false)
     this.#observePreparedResults(prepared)
     this.#logSyntaxStatus('editor.syntax.document_started')
   }
@@ -342,8 +434,16 @@ export class EditorSyntaxController {
     if (!structural) {
       this.#adoptReadyStructuralAnalysis(prefetchRange, guard)
     } else if (structural.readyResult) {
-      this.#applyPreparedStructuralResult(structural, structural.readyResult, guard)
-      this.#adoptReadyPrefetch(prefetchRange, guard)
+      const targetColorKey = currentTargetColorKey(this.#color)
+      if (
+        !this.#highlighter.active &&
+        (structural.readyResult.colorKey ?? null) !== targetColorKey
+      ) {
+        recolorPreparedMismatch(this.#color, guard)
+      } else {
+        this.#applyPreparedStructuralResult(structural, structural.readyResult, guard)
+        this.#adoptReadyPrefetch(prefetchRange, guard)
+      }
     } else {
       if (!this.#observingPreparedStructural) this.#observePreparedStructural(structural, guard)
     }
@@ -429,6 +529,7 @@ export class EditorSyntaxController {
 
   clearDocument(): void {
     this.#advanceInitialHighlightConfigurationGeneration()
+    resetStructuralColorState(this.#color)
     this.revision.advance()
     this.requests.resetAbortRecovery()
     this.revision.markPlain()
@@ -442,12 +543,18 @@ export class EditorSyntaxController {
     this.#publication.resetDocument(null)
     this.#disposeSyntaxSession()
     this.#highlighter.disposeHighlighterSession()
+    setStructuralTheme(this.#color, null)
+    observeStructuralProviderTheme(this.#color)
     this.#highlighter.refreshHighlighterTheme()
+    if (!this.#highlighter.active && this.options.pluginHost.getHighlighterProvider() === null) {
+      refreshStructuralProviderTheme(this.#color, false)
+    }
     this.#logSyntaxStatus('editor.syntax.document_cleared')
   }
 
   dispose(): void {
     this.disposed = true
+    disposeStructuralColorState(this.#color)
     this.revision.advance()
     this.requests.resetAbortRecovery()
     this.revision.markPlain()
@@ -492,6 +599,7 @@ export class EditorSyntaxController {
     if (resetInitialHighlight) this.#beginInitialHighlightReplacement('syntax')
     if (this.disposed) return
 
+    resetStructuralColorState(this.#color)
     this.revision.advance()
     this.requests.resetAbortRecovery()
     this.#disposeSyntaxSession()
@@ -501,6 +609,10 @@ export class EditorSyntaxController {
     const session = this.options.getSession()
     if (!session) {
       this.revision.markPlain()
+      observeStructuralProviderTheme(this.#color)
+      if (!this.#highlighter.active && this.options.pluginHost.getHighlighterProvider() === null) {
+        refreshStructuralProviderTheme(this.#color, false)
+      }
       this.#settlePlainInitialHighlightIfNeeded()
       return
     }
@@ -511,6 +623,8 @@ export class EditorSyntaxController {
       textSnapshot: session.getTextSnapshot(),
       snapshot: session.getSnapshot(),
     })
+    observeStructuralTheme(this.#color)
+    observeStructuralProviderTheme(this.#color)
     this.options.clearSyntaxFolds()
     this.#logSyntaxStatus('editor.syntax.reloaded')
     const configurationGeneration = this.#publication.configurationGeneration
@@ -530,7 +644,11 @@ export class EditorSyntaxController {
     if (resetInitialHighlight) this.refresh(documentVersion, null)
     else this.requests.refreshStructuralSyntax(documentVersion, null)
     this.options.notifyChange(null)
-    this.#settlePlainInitialHighlightIfNeeded()
+    if (!this.#highlighter.active && !this.revision.session) {
+      refreshStructuralProviderTheme(this.#color, false)
+    } else {
+      this.#settlePlainInitialHighlightIfNeeded()
+    }
   }
 
   beginThemeReplacement(): number {
@@ -539,6 +657,7 @@ export class EditorSyntaxController {
 
   completeThemeReplacement(configurationGeneration: number): boolean {
     if (!this.options.getSession()) return false
+    if (this.#color.state.pendingColorReplacement !== null) return false
     if (!this.#publication.pendingReplacementMatches('theme', configurationGeneration)) return false
 
     const status = this.#publication.lastTerminalStatus ?? this.#currentApplicableTerminalStatus()
@@ -598,6 +717,8 @@ export class EditorSyntaxController {
     if (change.kind === 'none' || change.kind === 'selection' || change.kind === 'synchronize') {
       return
     }
+    this.#color.state.pendingColorReplacement = null
+    this.#color.recolorRequests.cancel()
     this.requests.clearWarmStop()
     this.#publication.advanceContentVersion()
     this.revision.advance()
@@ -685,6 +806,13 @@ export class EditorSyntaxController {
   ): void {
     if (this.revision.session !== transfer.session) return
     if (!this.revision.isRequestCurrent(guard)) return
+    if (
+      !this.#highlighter.active &&
+      (result.colorKey ?? null) !== currentTargetColorKey(this.#color)
+    ) {
+      recolorPreparedMismatch(this.#color, guard)
+      return
+    }
 
     const canRange = Boolean(
       this.revision.session?.queryRange && this.revision.canProviderQuerySyntaxRange(),
@@ -745,6 +873,9 @@ export class EditorSyntaxController {
   }
 
   #disposeSyntaxSession(): void {
+    this.#color.state.unsubscribeStructuralTheme?.()
+    this.#color.state.unsubscribeStructuralTheme = null
+    this.#color.recolorRequests.cancel()
     this.requests.invalidatePendingEditApply()
     this.requests.clearKeystrokePaintGate()
     this.revision.stopObserving()
@@ -765,6 +896,10 @@ export class EditorSyntaxController {
   ): void {
     if (error instanceof DOMException && error.name === 'AbortError') return
     if (!this.revision.isRequestCurrent(guard)) return
+    if (!this.#highlighter.active && shouldHandleAsThemeFailure(this.#color, guard)) {
+      handleStructuralThemeFailure(this.#color, guard, error)
+      return
+    }
     if (this.revision.state.kind === 'parsed' && this.revision.state.mode === 'full') return
     const { gaps, emptyGap, recordsGap } = this.viewport.stillRequiredGaps(
       range,
@@ -838,6 +973,11 @@ export class EditorSyntaxController {
       (isTerminalIncompleteSyntaxResult(result) ||
         !syntaxResultCoversRange(result, loadResult.range))
     ) {
+      return false
+    }
+
+    // Block first-rows provisional paint whenever a color replacement commit is required.
+    if (isFirstRows && needsColorReplacement(this.#color, result)) {
       return false
     }
 
@@ -971,6 +1111,12 @@ export class EditorSyntaxController {
     const admitRange =
       terminalPartial && partial && coveredPartialRange ? coveredPartialRange : loadResult.range
 
+    // Explicit replacement commit gate runs BEFORE provisional/prefetch/warm admission whenever
+    // a theme replacement is pending or the reply's colorKey differs from the displayed store.
+    if (needsColorReplacement(this.#color, result)) {
+      return tryCommitRangeColorReplacement(this.#color, admitRange, loadResult, guard, snapshot)
+    }
+
     // Admit range entry according to strict disjoint ownership & copy-eligibility rules.
     const admitted = this.viewport.admitRangeEntry(
       admitRange,
@@ -996,6 +1142,9 @@ export class EditorSyntaxController {
 
     // Paint tokens & copy store (updating `rangeCopyOwner` BEFORE painting for `firstRows` provenance).
     if (!this.#highlighter.active) {
+      if (!isOptional && !isFirstRows && result.theme !== undefined) {
+        applyCommittedStructuralTheme(this.#color, result.theme)
+      }
       this.viewport.paint.paintAfterRangeAdmission(
         admitted,
         isFirstRows,
@@ -1017,6 +1166,9 @@ export class EditorSyntaxController {
     let scopeFactsApplied = false
     if (!partial && !isFirstRows && visibleRange) {
       scopeFactsApplied = this.#reconcilePublishedRange(visibleRange, guard, isOptional)
+      if (!this.#highlighter.active && scopeFactsApplied) {
+        this.#color.state.hasCommittedStructuralPaint = true
+      }
     } else if (
       !this.#highlighter.active &&
       !isFirstRows &&
@@ -1025,6 +1177,7 @@ export class EditorSyntaxController {
       !terminalPartial
     ) {
       // Provisional tokens have painted. Settle while preserving external copy ownership.
+      this.#color.state.hasCommittedStructuralPaint = true
       this.viewport.paint.settlePartialTokens(
         result.degraded ? 'degraded' : 'painted',
         guard.configurationGeneration,
@@ -1160,12 +1313,17 @@ export class EditorSyntaxController {
   }
 
   #publishFullDocumentResult(result: EditorSyntaxResult, guard: RequestGuard): boolean {
+    if (needsColorReplacement(this.#color, result)) {
+      return tryCommitFullColorReplacement(this.#color, result, guard)
+    }
     const partial = result.projection.analysis?.kind === 'partial'
     const degraded = result.degraded !== null
     this.requests.cancelRanges()
     this.viewport.publishFullScope(result, partial, degraded)
 
     if (!this.#highlighter.active) {
+      this.#color.state.hasCommittedStructuralPaint = true
+      if (result.theme !== undefined) applyCommittedStructuralTheme(this.#color, result.theme)
       this.viewport.paint.applyFullTokens(
         result,
         degraded ? 'degraded' : 'painted',
@@ -1309,6 +1467,14 @@ export class EditorSyntaxController {
   ): void {
     if (error instanceof DOMException && error.name === 'AbortError') return
     if (!this.revision.isRequestCurrent(guard)) return
+    if (
+      !change &&
+      !this.#highlighter.active &&
+      shouldHandleDocumentErrorAsThemeFailure(this.#color, guard)
+    ) {
+      handleStructuralThemeFailure(this.#color, guard, error)
+      return
+    }
     const changeKind = change?.kind ?? 'refresh'
 
     if (!change) this.#applySyntaxError(guard)
@@ -1363,6 +1529,7 @@ export class EditorSyntaxController {
   #settlePlainInitialHighlightIfNeeded(): void {
     if (!this.options.getSession()) return
     if (this.#highlighter.active || this.revision.session) return
+    if (this.#color.state.pendingColorReplacement !== null) return
 
     this.#commitInitialHighlightStatus(
       'plain',

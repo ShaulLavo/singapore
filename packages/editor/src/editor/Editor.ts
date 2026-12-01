@@ -36,6 +36,7 @@ import {
   normalizeTabSize,
   normalizeSuspiciousCharactersOptions,
   EditorDisposableStore,
+  EditorEventSource,
   createError,
 } from '@singapore-editor/core/internals'
 import type { JumpCause } from './jumpHistory'
@@ -100,6 +101,7 @@ import type {
   EditorSetTextOptions,
   EditorSessionOptions,
   EditorState,
+  EditorThemeCommitEvent,
 } from './types'
 import { EditorViewContributionController } from './view/viewContributions'
 import type { FoldMap } from '../foldMap'
@@ -174,6 +176,9 @@ export class Editor {
   private readonly selectionRanges: SelectionRangeStore
   private readonly telemetry: EditorLifecycleLogger
   private readonly announcer: EditorAnnouncer
+  private readonly themeCommitEvents = new EditorEventSource<EditorThemeCommitEvent>({
+    action: 'editor.theme.commit_listener_failed',
+  })
   private disposed = false
 
   private get textSnapshot(): TextSnapshot {
@@ -400,6 +405,14 @@ export class Editor {
       notifyViewUpdate: () => this.notifyViewContributions('tokens', null),
       onInitialPaint: (event) => this.presentation.onInitialPaint(event),
       notifyThemeChanged: () => this.configuration.applyResolvedTheme(),
+      onDidCommitTheme: (event) => {
+        const committed: EditorThemeCommitEvent = {
+          ...event,
+          theme: this.configuration.resolvedTheme() ?? event.theme,
+        }
+        options.onDidCommitTheme?.(committed)
+        this.themeCommitEvents.fire(committed)
+      },
       log: (event) => this.telemetry.syntaxEvent(event),
     })
     this.renderer = new EditorDocumentRenderer(
@@ -593,7 +606,9 @@ export class Editor {
         this.inputSelection.applyNavigationCommand(command, context),
     })
     if (this.syntax.providerTheme || this.syntax.theme) this.configuration.applyResolvedTheme()
-    if (this.pluginHost.hasHighlighterProviders()) this.syntax.refreshHighlighterTheme()
+    if (this.pluginHost.hasHighlighterProviders() || this.pluginHost.hasSyntaxProviders()) {
+      this.syntax.refreshHighlighterTheme()
+    }
     this.contributions = new EditorContributions(
       this.view,
       container,
@@ -1175,6 +1190,11 @@ export class Editor {
 
   setTheme(theme: EditorTheme | null | undefined): void {
     this.configuration.setTheme(theme)
+  }
+
+  onDidCommitTheme(listener: (event: EditorThemeCommitEvent) => void): EditorDisposable {
+    if (this.disposed) return disposableOnce(() => undefined)
+    return this.themeCommitEvents.subscribe(listener)
   }
 
   setHiddenCharacters(mode: HiddenCharactersMode): void {

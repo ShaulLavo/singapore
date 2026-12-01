@@ -421,10 +421,13 @@ function createStructuralStage(
   }, request.abortSignal)
   if (stage.disposed()) return createMissingStructuralStage(request.abortSignal, 'aborted')
 
-  const result = session.refresh(textSnapshot).then(() => {
-    if (!session) throw new DOMException('Prepared stage disposed', 'AbortError')
-    return session.queryRange(request.range, { signal: request.abortSignal })
-  })
+  const result =
+    request.configuration.syntaxMode === 'full'
+      ? session.recolor(request.abortSignal)
+      : session.refresh(textSnapshot).then(() => {
+          if (!session) throw new DOMException('Prepared stage disposed', 'AbortError')
+          return session.queryRange(request.range, { signal: request.abortSignal })
+        })
   const tracked = stage.track(result)
   return {
     ...stage,
@@ -602,9 +605,12 @@ function borrowStructural(
   session.setDisplayDemand({ kind: 'unknown' })
   stage.dispose()
   const range = stage.range
-  const result = session
-    .refresh(analysis.buffer.getTextSnapshot())
-    .then(() => session.queryRange?.(range) ?? session.getResult())
+  const result =
+    stage.configuration.syntaxMode === 'full'
+      ? session.recolor()
+      : session
+          .refresh(analysis.buffer.getTextSnapshot())
+          .then(() => session.queryRange?.(range) ?? session.getResult())
   void result.catch(() => undefined)
   return borrowWithReadyResult(
     {
@@ -619,8 +625,12 @@ function borrowStructural(
       dispose: () => session.dispose(),
     },
     () => {
-      const state = session.read(stage.range ?? undefined)
-      return state.kind === 'ready' ? state.result : null
+      const state = session.read(
+        stage.configuration.syntaxMode === 'full' ? undefined : (stage.range ?? undefined),
+      )
+      if (state.kind !== 'ready') return null
+      if ((state.result.colorKey ?? null) !== session.colorKey()) return null
+      return state.result
     },
   )
 }

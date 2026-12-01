@@ -42,30 +42,60 @@ export function createSnippetTokensFeature(
 ): EditorSnippetTokensFeature {
   const sources: EditorSnippetTokenSource[] = []
   const listeners = new Set<() => void>()
+  let hostRegistration: EditorDisposable | null = null
+  const themeRegistrations = new Map<EditorSyntaxProvider, EditorDisposable>()
   const notify = (): void => {
     for (const listener of listeners) listener()
+  }
+  const syncThemeSubscriptions = (): void => {
+    if (listeners.size === 0) {
+      for (const registration of themeRegistrations.values()) registration.dispose()
+      themeRegistrations.clear()
+      hostRegistration?.dispose()
+      hostRegistration = null
+      return
+    }
+    hostRegistration ??= pluginHost.onDidChangeHighlightProviders(() => {
+      syncThemeSubscriptions()
+      notify()
+    })
+    const active = new Set<EditorSyntaxProvider>(pluginHost.getSyntaxProviders())
+    for (const source of sources) {
+      if (source.syntax) active.add(source.syntax)
+    }
+    for (const [provider, registration] of themeRegistrations) {
+      if (active.has(provider)) continue
+      registration.dispose()
+      themeRegistrations.delete(provider)
+    }
+    for (const provider of active) {
+      if (themeRegistrations.has(provider) || !provider.onDidChangeTheme) continue
+      themeRegistrations.set(provider, provider.onDidChangeTheme(notify))
+    }
   }
   return {
     tokenize: (text, languageId) => tokenizeSnippet(pluginHost, sources, text, languageId),
     onDidChangeProviders: (listener) => {
       listeners.add(listener)
-      const registration = pluginHost.onDidChangeHighlightProviders(listener)
+      syncThemeSubscriptions()
       return {
         dispose: () => {
           listeners.delete(listener)
-          registration.dispose()
+          syncThemeSubscriptions()
         },
       }
     },
     addSource: (source) => {
       const registered = { ...source }
       sources.push(registered)
+      syncThemeSubscriptions()
       notify()
       return {
         dispose: () => {
           const index = sources.indexOf(registered)
           if (index < 0) return
           sources.splice(index, 1)
+          syncThemeSubscriptions()
           notify()
         },
       }
@@ -96,16 +126,19 @@ async function tokenizeSnippet(
   const analysis = createEditorDocumentAnalysis({ buffer: folded.buffer, documentId })
   try {
     for (const provider of structural) {
-      const audience = analysis.contributions.createAudience()
-      const task = analysis.contributions.request(
-        provider.operation,
-        { languageId, includeHighlights: true, syntaxMode: 'full' },
-        { kind: 'latest', audience },
-      )
-      const outcome = await task.settled
-      audience.dispose()
-      if (outcome.kind === 'failed') throw outcome.failure
-      if (outcome.kind === 'completed') return folded.submittedTokens(outcome.result.tokens)
+      const session = analysis.borrowStructural({
+        provider,
+        languageId,
+        includeHighlights: true,
+        syntaxMode: 'full',
+      })
+      if (!session) continue
+      try {
+        const result = await session.recolor()
+        return folded.submittedTokens(result.tokens)
+      } finally {
+        session.dispose()
+      }
     }
     return []
   } finally {

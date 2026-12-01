@@ -64,6 +64,7 @@ export class StructuralDefinition extends DocumentOperation<
           runtimeSessionId,
           host.retention,
           context.scheduling,
+          input.syntaxMode,
         )
       : null
   }

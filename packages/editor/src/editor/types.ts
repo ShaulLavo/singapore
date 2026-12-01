@@ -14,11 +14,14 @@ import type {
   EditorWorkScheduler,
 } from '@singapore-editor/core'
 
+import type { EditorThemeCommitEvent } from './language/syntaxControllerTypes'
 import type {
   EditorInitialHighlightStatus,
   EditorInitialPaintEvent,
   EditorPlugin,
 } from '../plugins'
+
+export type { EditorThemeCommitEvent } from './language/syntaxControllerTypes'
 
 import type {
   EditorCursorLineHighlightOptions,
@@ -167,6 +170,7 @@ export type EditorOptions = {
   readonly theme?: EditorTheme | null
   readonly onChange?: EditorChangeHandler
   readonly onInitialPaint?: (event: EditorInitialPaintEvent) => void
+  readonly onDidCommitTheme?: (event: EditorThemeCommitEvent) => void
   readonly kit?: EditorKit
   readonly features?: readonly EditorFeature[]
   readonly plugins?: readonly EditorPlugin[]
