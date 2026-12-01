@@ -162,7 +162,7 @@ connect fails the test.
 
 ## In the Singapore family
 
-You can use this package on its own. `@singapore-editor/dom` owns editor views; optional packages add syntax, search, gutters, and language features.
+`@singapore-editor/collaboration` is the browser/editor and transport layer built on top of `@singapore-editor/collab` (the headless, portable host-ordered text core with zero DOM dependencies). Keep server/worker text-core logic on `@singapore-editor/collab`, and attach `@singapore-editor/collaboration` when you need session protocols, encrypted transports, remote presence, or `@singapore-editor/dom` editor plugins.
 
 [Singapore README](https://github.com/ShaulLavo/singapore/blob/main/README.md) · [Documentation](https://singapore.shaulavo.dev/docs/start-here/introduction/)
 

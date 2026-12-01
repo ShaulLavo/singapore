@@ -8,7 +8,7 @@ import {
   createEditorBufferSession,
   readPieceTableTextRange,
 } from '@singapore-editor/core'
-import { bufferStoreExtent } from '../../packages/textbuffer/dist/buffers.js'
+import { bufferStoreExtent } from '@singapore-editor/textbuffer/internals'
 
 const workload = new URLSearchParams(location.search).get('workload') ?? 'aligned'
 const ORIGINAL_UNITS = 4 * 1024 * 1024

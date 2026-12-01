@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   createInitialBuffers,
   createOriginalPiece,
-} from '@singapore-editor/textbuffer/internal/buffers'
-import { PIECE_ORDER_STEP } from '@singapore-editor/textbuffer/internal/orders'
-import type { EditContext } from '@singapore-editor/textbuffer/internal/internalTypes'
-import { createNode, getSubtreeVisibleLength } from '@singapore-editor/textbuffer/internal/node'
-import {
+  PIECE_ORDER_STEP,
+  type EditContext,
+  createNode,
+  getSubtreeVisibleLength,
   collectTextInRange,
   findOriginalPiece,
   findPieceByOrder,
@@ -15,7 +14,7 @@ import {
   flattenPieces,
   hideVisibleRange,
   normalizePieceOrders,
-} from '@singapore-editor/textbuffer/internal/tree'
+} from '@singapore-editor/textbuffer/internals'
 
 describe('piece table tree', () => {
   it('builds trees, collects ranges, and finds visible pieces', () => {

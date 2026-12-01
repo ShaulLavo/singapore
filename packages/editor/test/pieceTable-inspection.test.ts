@@ -11,14 +11,14 @@ import {
   materializePieceTableFullText,
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
-import { createSnapshot } from '@singapore-editor/textbuffer/internal/snapshot'
-import { createNode } from '@singapore-editor/textbuffer/internal/node'
-import { normalizePieceOrders } from '@singapore-editor/textbuffer/internal/tree'
 import {
+  createSnapshot,
+  createNode,
+  normalizePieceOrders,
   buildReverseIndex,
   reverseIndexSlot,
-} from '@singapore-editor/textbuffer/internal/reverseIndex'
-import type { PieceTreeNode } from '@singapore-editor/textbuffer/internal/pieceTableTypes'
+  type PieceTreeNode,
+} from '@singapore-editor/textbuffer/internals'
 
 function control(): PieceTableSnapshot {
   const base = createPieceTableSnapshot('a\nb\n')

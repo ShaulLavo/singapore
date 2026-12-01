@@ -132,7 +132,7 @@ async function buildCandidate(entry, scratch, kind) {
           if (kind !== 'eager') return
           build.onLoad({ filter: /documentTextSourceCache\.ts$/ }, ({ path }) => ({
             contents:
-              "import { copyTextRange } from '@singapore-editor/textbuffer/internal/buffers'\n" +
+              "import { copyTextRange } from '@singapore-editor/textbuffer/internals'\n" +
               readFileSync(path, 'utf8').replace(
                 'owner.page(text, start, end)',
                 'copyTextRange(text, start, end)',

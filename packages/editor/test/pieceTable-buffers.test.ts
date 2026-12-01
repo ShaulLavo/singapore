@@ -11,7 +11,7 @@ import {
   extendTailChunk,
   getBufferText,
   pieceLineBreakOffsets,
-} from '@singapore-editor/textbuffer/internal/buffers'
+} from '@singapore-editor/textbuffer/internals'
 import {
   createPieceTableSnapshot,
   deleteFromPieceTable,

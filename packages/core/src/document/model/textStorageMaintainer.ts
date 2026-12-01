@@ -2,11 +2,9 @@ import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import {
   compactTombstones,
   type TombstoneCompactionResult,
-} from '@singapore-editor/textbuffer/internal/compaction'
-import {
   reclaimSnapshotStorage,
   type TextReclamationResult,
-} from '@singapore-editor/textbuffer/internal/reclamation'
+} from '@singapore-editor/textbuffer/internals'
 
 export type StorageMaintenanceResult = TextReclamationResult & TombstoneCompactionResult
 

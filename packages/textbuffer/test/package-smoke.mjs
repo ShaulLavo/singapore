@@ -8,7 +8,7 @@ import {
 } from '@singapore-editor/textbuffer'
 import { validatePieceTreeInvariants } from '@singapore-editor/textbuffer/debug'
 import { setTextBufferDiagnosticSink } from '@singapore-editor/textbuffer/diagnostics'
-import { getBufferText } from '@singapore-editor/textbuffer/internal/buffers'
+import { getBufferText } from '@singapore-editor/textbuffer/internals'
 
 const original = createPieceTableSnapshot('abc\n😀')
 const changed = insertIntoPieceTable(original, 1, 'X')
@@ -19,4 +19,8 @@ assert.equal(readPieceTableLine(changed, 1), '😀')
 assert.equal(getBufferText(original.buffers, original.buffers.original), 'abc\n😀')
 assert.equal(typeof validatePieceTreeInvariants, 'function')
 assert.equal(typeof setTextBufferDiagnosticSink, 'function')
+await assert.rejects(
+  () => import('@singapore-editor/textbuffer/internal/buffers'),
+  (error) => error?.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED',
+)
 console.log('Published ESM entry points and persistent snapshot smoke test passed')

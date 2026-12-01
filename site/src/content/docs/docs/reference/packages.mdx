@@ -17,12 +17,19 @@ This table comes from the current workspace manifests. Every public declaration 
 
 `@singapore-editor/dom` provides the browser editor, view plugins and paint. It is a private workspace package. The opt-in evlog integration is available at `@singapore-editor/dom/logging/evlog`.
 
+## Collaboration packages
+
+Collaboration is intentionally split along the portable/DOM boundary:
+
+- `@singapore-editor/collab` is the headless host-ordered text core with zero DOM dependencies (depending only on `@singapore-editor/textbuffer`), usable in servers, workers, and non-browser runtimes.
+- `@singapore-editor/collaboration` builds on `@singapore-editor/collab` to add session protocols, encrypted BroadcastChannel and WebRTC transports, the Bun signaling broker, remote cursor presence, and browser editor plugins.
+
 ## Stylesheets
 
 A bundler that handles CSS imports loads the editor stylesheet from the DOM entry point. Feature packages load their own styles.
 
 ## Status
 
-The editable core, worker syntax, language-server integrations, framework adapters and read-only paged viewer exist today. The `collab` package contains a host-ordered text core; full collaborative editor and network integration remain separate planned work. Vim mode, multibuffers and editable paging remain plans.
+The editable core, worker syntax, language-server integrations, framework adapters, read-only paged viewer, and host-ordered collaboration stack (`collab` + `collaboration`) exist today. Vim mode, multibuffers and editable paging remain plans.
 
 Open an issue or pull request in the [Singapore repository](https://github.com/ShaulLavo/singapore) for planned work and contributions.

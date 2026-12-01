@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bufferStorageIdentity } from '@singapore-editor/textbuffer/internal/buffers'
+import { bufferStorageIdentity } from '@singapore-editor/textbuffer/internals'
 import {
   anchorAt,
   createPieceTableSnapshot,

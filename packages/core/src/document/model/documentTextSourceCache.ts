@@ -1,4 +1,4 @@
-import type { TextPageOwner } from '@singapore-editor/textbuffer/internal/textPages'
+import type { TextPageOwner } from '@singapore-editor/textbuffer/internals'
 import { TextSourceIndex, type MeasuredTextRange } from '../../text/textMeasurements'
 
 const SOURCE_PAGE_LENGTH = 16 * 1024

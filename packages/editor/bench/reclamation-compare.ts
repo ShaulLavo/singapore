@@ -76,7 +76,7 @@ function churn(seed: number, cycles: number, reclaim: Reclaim) {
 async function sample(mode: Mode, seed: number, cycles: number) {
   const reclaim: Reclaim =
     mode === 'reclaim'
-      ? (await import('@singapore-editor/textbuffer/internal/reclamation')).reclaimPieceTableText
+      ? (await import('@singapore-editor/textbuffer/internals')).reclaimPieceTableText
       : (snapshot) => snapshot
   churn(seed, 100, reclaim)
   await new Promise((resolve) => setTimeout(resolve, 0))

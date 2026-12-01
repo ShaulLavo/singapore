@@ -1,14 +1,17 @@
 import { appendDocumentTextMeasurements } from './documentTextSourceCache'
 import {
+  lineRange,
   streamPieceTableTextChunks,
   materializePieceTableFullText,
   offsetToPoint,
   type PieceTableSnapshot,
   readPieceTableTextRange,
 } from '@singapore-editor/textbuffer'
-import { getSubtreeLineBreaks } from '@singapore-editor/textbuffer/internal/node'
-import { forEachTextInRange } from '@singapore-editor/textbuffer/internal/tree'
-import { lineRange, lineStartOffset } from '@singapore-editor/textbuffer/internal/positions'
+import {
+  forEachTextInRange,
+  getSubtreeLineBreaks,
+  lineStartOffset,
+} from '@singapore-editor/textbuffer/internals'
 
 import { RangeText } from '../../text/textContent'
 import {

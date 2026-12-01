@@ -21,9 +21,8 @@ import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-edito
 
 const readCounter = vi.hoisted(() => ({ characters: 0 }))
 
-vi.mock('@singapore-editor/textbuffer/internal/reads', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@singapore-editor/textbuffer/internal/reads')>()
+vi.mock('@singapore-editor/textbuffer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@singapore-editor/textbuffer')>()
   return {
     ...actual,
     readPieceTableTextRange: (...args: Parameters<typeof actual.readPieceTableTextRange>) => {
