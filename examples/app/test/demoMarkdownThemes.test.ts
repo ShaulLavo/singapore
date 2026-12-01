@@ -192,9 +192,14 @@ function highlightCoversPosition(
   return false
 }
 
-function paintedColorForText(container: HTMLElement, needle: string): string | null {
+function paintedColorForText(
+  container: HTMLElement,
+  needle: string,
+  charOffset = 0,
+): string | null {
   const pos = findTextPosition(container, needle)
   if (!pos) return null
+  const target = { node: pos.node, offset: pos.offset + charOffset }
   const registry = (
     globalThis.CSS as
       | { highlights?: Iterable<[string, Iterable<AbstractRange> & { readonly size: number }]> }
@@ -206,7 +211,7 @@ function paintedColorForText(container: HTMLElement, needle: string): string | n
   for (const [name, highlight] of registry) {
     const color = ruleColors.get(name)
     if (!color || highlight.size === 0) continue
-    if (highlightCoversPosition(highlight, pos)) {
+    if (highlightCoversPosition(highlight, target)) {
       winner = color
     }
   }
@@ -316,26 +321,43 @@ describe('Demo Markdown themes and canonical markdown exports', () => {
       ])
       expect(colors.size).toBe(5)
 
-      // Verify fenced TypeScript tokens also paint and meet WCAG AA (>= 4.5:1) on both surfaces.
-      await waitForCondition(
-        () =>
-          paintedColorForText(host, 'const') !== null &&
-          paintedColorForText(host, 'bufferSession') !== null &&
-          paintedColorForText(host, 'applyEdits') !== null,
+      // Verify fenced TypeScript tokens (keyword, variable, function call, string body, and both
+      // bracket characters) all resolve to painted highlights and meet WCAG AA (>= 4.5:1).
+      const fencedProbes: readonly {
+        readonly needle: string
+        readonly charOffset?: number
+        readonly label: string
+      }[] = [
+        { needle: 'const', label: 'const' },
+        { needle: 'bufferSession', label: 'bufferSession' },
+        { needle: 'applyEdits', label: 'applyEdits' },
+        { needle: '"src/App.tsx"', charOffset: 1, label: 'string body (src/App.tsx)' },
+        { needle: '[{ from', charOffset: 0, label: 'fence [' },
+        { needle: '[{ from', charOffset: 1, label: 'fence {' },
+      ]
+      await waitForCondition(() =>
+        fencedProbes.every(
+          (probe) => paintedColorForText(host, probe.needle, probe.charOffset ?? 0) !== null,
+        ),
       )
-      const editorBg = preset.vscode.colors?.['editor.background']!
-      const panelBg = preset.chrome['--wb-bg-panel']!
-      for (const token of ['const', 'bufferSession', 'applyEdits', '"src/App.tsx"', '[{']) {
-        const painted = paintedColorForText(host, token)
-        if (!painted) continue
-        const hex = rgbToHex(painted)
+      const editorBg = preset.vscode.colors?.['editor.background']
+      const panelBg = preset.chrome['--wb-bg-panel']
+      expect(editorBg).toBeTruthy()
+      expect(panelBg).toBeTruthy()
+      for (const probe of fencedProbes) {
+        const painted = paintedColorForText(host, probe.needle, probe.charOffset ?? 0)
         expect(
-          contrastRatio(editorBg, hex),
-          `${preset.id}: rendered fence token ${token} (${hex}) on ${editorBg}`,
+          painted,
+          `${preset.id}: rendered fence token ${probe.label} must be painted`,
+        ).not.toBeNull()
+        const hex = rgbToHex(painted!)
+        expect(
+          contrastRatio(editorBg!, hex),
+          `${preset.id}: rendered fence token ${probe.label} (${hex}) on ${editorBg}`,
         ).toBeGreaterThanOrEqual(4.5)
         expect(
-          contrastRatio(panelBg, hex),
-          `${preset.id}: rendered fence token ${token} (${hex}) on ${panelBg}`,
+          contrastRatio(panelBg!, hex),
+          `${preset.id}: rendered fence token ${probe.label} (${hex}) on ${panelBg}`,
         ).toBeGreaterThanOrEqual(4.5)
       }
     }
