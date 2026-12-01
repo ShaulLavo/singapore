@@ -207,6 +207,47 @@ it('applies multi-cursor batch edits in one editBatch call matching a fresh pars
   client.disposeDocument('batch-fresh')
 })
 
+it('preserves piece-table same-offset insert and replace ordering in editBatch vs fresh parse', async () => {
+  const text = '[label](https://example.com/) and [other](https://example.com/old)\n'
+  const document = sourceDocument(text)
+  await document.withRead((source) => client.parse({ ...identity, snapshotVersion: 1, source }))
+  const previous = document.delivery.current()!
+  const insertAt = text.indexOf(')')
+  const replaceAt = text.indexOf('old')
+  const edits = [
+    { from: insertAt, to: insertAt, text: 'a' },
+    { from: insertAt, to: insertAt, text: 'b' },
+    { from: replaceAt, to: replaceAt + 3, text: 'X' },
+    { from: replaceAt, to: replaceAt, text: 'Y' },
+  ]
+  document.view.applyEdits(edits)
+  const expectedText = document.buffer.materializeFullText()
+  expect(expectedText).toBe('[label](https://example.com/ba) and [other](https://example.com/YX)\n')
+
+  const actual = await document.withRead(async (source) => {
+    const payload = createTreeSitterEditPayload({
+      ...identity,
+      previousSnapshotVersion: 1,
+      snapshotVersion: 2,
+      previousRead: previous.text,
+      source,
+      edits,
+    })
+    if (!payload) throw new TypeError('Expected tied same-offset Markdown edit payload')
+    return client.edit(payload)
+  })
+  const freshDoc = sourceDocument(expectedText)
+  const fresh = await freshDoc.withRead((source) =>
+    client.parse({ ...identity, runtimeSessionId: 'tied-fresh', snapshotVersion: 2, source }),
+  )
+  expect(actual?.records).toEqual(fresh?.records)
+  expect(actual?.records?.linkTargets?.map((target) => target.url)).toEqual([
+    'https://example.com/ba',
+    'https://example.com/YX',
+  ])
+  client.disposeDocument('tied-fresh')
+})
+
 it('edits and undoes EOF definitions and moving fences with all outputs matching a fresh document', async () => {
   let text = '[label][ref]\n\n```javascript\nconst value = 1\n```\n\n[ref]: /url\n'
   const document = sourceDocument(text)

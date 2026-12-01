@@ -46,11 +46,15 @@ type SnapshotCounters = {
   readRange: number
 }
 
-function parseMarkdown(text: string): Uint32Array {
+function parseMarkdown(text: string): NonNullable<EditorInlineReplacementContext['records']> {
   const doc = new MarkdownDocument({ frontmatter: true })
   try {
     doc.setText(text)
-    return doc.decorations(0, text.length)
+    return {
+      languageId: 'markdown',
+      data: doc.decorations(0, text.length),
+      linkTargets: doc.linkTargets(0, text.length),
+    }
   } finally {
     doc.dispose()
   }
@@ -89,7 +93,7 @@ function createCountedSnapshot(text: string): {
 
 function createInlineReplacementContext(
   textSnapshot: TextReadSnapshot,
-  data: Uint32Array,
+  records: NonNullable<EditorInlineReplacementContext['records']>,
   recordsRange: EditorInlineReplacementContext['recordsRange'] | null = {
     start: 0,
     end: textSnapshot.length,
@@ -100,7 +104,7 @@ function createInlineReplacementContext(
     textSnapshot,
     captures: [],
     selections: [],
-    records: { languageId: 'markdown', data },
+    records,
     recordsRange: recordsRange ?? undefined,
     registerKeymapNode: () => ({ dispose: () => undefined }),
   }
@@ -200,13 +204,15 @@ function countSetHasCalls<T>(run: () => T): { readonly result: T; readonly setHa
 
 function createBaseRowProjector(
   source: string,
-  records: Uint32Array,
+  records: NonNullable<EditorInlineReplacementContext['records']>,
 ): {
   readonly read: (row: number) => string | null
   readonly calls: () => number
 } {
   const textSnapshot = createStringTextSnapshot(source)
-  const specs = markdownInlineReplacements(textSnapshot, records)
+  const specs = markdownInlineReplacements(textSnapshot, records.data, {
+    linkTargets: records.linkTargets,
+  })
   const inlineMap = createInlineMap(createPieceTableSnapshot(source), specs)
   let baseRowCalls = 0
   return {

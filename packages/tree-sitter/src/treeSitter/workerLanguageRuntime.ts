@@ -140,8 +140,7 @@ const markdownGrammarUrls = (): MarkdownSupportModule.MarkdownGrammarUrls => {
   const resolver = urls?.['resolver']
   if (!grammar || !resolver)
     throw new Error('Markdown needs a markdown or mdx language registered with its grammars')
-  const math = urls?.['math']
-  return math ? { grammar, resolver, math } : { grammar, resolver }
+  return { grammar, resolver }
 }
 
 /** For code that reads a Markdown document, which only exists once `loadMarkdown` has settled. */

@@ -10,7 +10,6 @@ export { MarkdownDocument }
 export type MarkdownGrammarUrls = {
   readonly grammar: string
   readonly resolver: string
-  readonly math?: string
 }
 
 let initialization: Promise<void> | undefined
@@ -31,6 +30,11 @@ export const initializeMarkdown = (urls: MarkdownGrammarUrls): Promise<void> => 
   return initialization
 }
 
+const compareEditsDescending = (left: TextEdit, right: TextEdit): number => {
+  if (left.from !== right.from) return right.from - left.from
+  return right.to - left.to
+}
+
 export function editMarkdown(document: MarkdownDocument, edits: readonly TextEdit[]): void {
   if (edits.length === 0) return
   if (edits.length === 1) {
@@ -38,8 +42,12 @@ export function editMarkdown(document: MarkdownDocument, edits: readonly TextEdi
     document.edit(edit.from, edit.to, edit.text)
     return
   }
+  // PieceTableTextBuffer applies edits in stable descending order so later tied inserts land
+  // in front. Reversing that order produces ascending non-overlapping left-to-right splices
+  // with identical same-offset semantics for native editBatch().
   const ordered = edits
-    .toSorted((a, b) => a.from - b.from || a.to - b.to)
+    .toSorted(compareEditsDescending)
+    .reverse()
     .map((edit) => ({ start: edit.from, oldEnd: edit.to, inserted: edit.text }))
   document.editBatch(ordered)
 }
