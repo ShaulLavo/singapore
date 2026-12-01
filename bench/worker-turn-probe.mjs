@@ -1,7 +1,8 @@
-// Exact synchronous worker turn and piece-table read tracker for bench/100k-lines.
-// Measures uninterrupted worker execution between cooperative yieldWorker(),
-// task-wait barriers (awaitAllWorkerTasks/awaitRuntimeTasks), timers, and async I/O
-// without counting idle wait or macrotask scheduling delay.
+// Worker turn-interval and piece-table read tracker for bench/100k-lines.
+// Tracks uninterrupted worker intervals across cooperative yieldWorker(),
+// task-wait barriers (awaitAllWorkerTasks/awaitRuntimeTasks), tracked timers,
+// and fetch/Response.arrayBuffer/WebAssembly waits rather than attempting full
+// JS runtime event-loop reconstruction across untracked async boundaries.
 
 const READ_KIND_MATERIALIZED = 0
 const READ_KIND_STREAMED = 1
