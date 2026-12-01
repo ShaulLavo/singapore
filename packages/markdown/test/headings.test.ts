@@ -496,10 +496,12 @@ describe('markdown headings complexity and contract', () => {
     const expectedH1: VirtualizedTextRowDecoration = {
       className: 'editor-markdown-heading editor-markdown-heading-1',
       affectsMetrics: true,
+      snapshotStyle: 'typography',
     }
     const expectedH6: VirtualizedTextRowDecoration = {
       className: 'editor-markdown-heading editor-markdown-heading-6',
       affectsMetrics: true,
+      snapshotStyle: 'typography',
     }
     expect(decorations.get(0)).toEqual(expectedH1)
     expect(decorations.get(1)).toEqual(expectedH1)

@@ -32,6 +32,7 @@ const HEADING_DECORATIONS: readonly VirtualizedTextRowDecoration[] = Array.from(
   (_, index) => ({
     className: `editor-markdown-heading editor-markdown-heading-${index + 1}`,
     affectsMetrics: true,
+    snapshotStyle: 'typography',
   }),
 )
 
@@ -61,6 +62,7 @@ export function headingDecorations(
     const decoration = HEADING_DECORATIONS[span.level - 1] ?? {
       className: `editor-markdown-heading editor-markdown-heading-${span.level}`,
       affectsMetrics: true,
+      snapshotStyle: 'typography',
     }
     for (let row = span.startRow; row <= span.endRow; row += 1) rows.set(row, decoration)
   }

@@ -292,7 +292,7 @@ export function createRow(view: VirtualizedTextViewInternal): MountedVirtualized
     rowDecorationGutterClassName: '',
     rowDecorationKey: '',
     rowDecorationAffectsMetrics: false,
-    rowDecorationSnapshotStyle: false,
+    rowDecorationSnapshotStyle: null,
     inlineKindsClassName: '',
     cursorLineContentActive: false,
     textRenderMode: 'simple',
@@ -897,8 +897,9 @@ function applyRowDecoration(
   virtualRow: number,
 ): void {
   const decoration = rowDecorationForVirtualRow(view, virtualRow)
-  ;(row as { rowDecorationSnapshotStyle: boolean }).rowDecorationSnapshotStyle =
-    decoration?.snapshotStyle === 'colors'
+  ;(
+    row as { rowDecorationSnapshotStyle: 'colors' | 'typography' | null }
+  ).rowDecorationSnapshotStyle = resolvedRowDecorationSnapshotStyle(decoration)
   ;(row as { rowDecorationAffectsMetrics: boolean }).rowDecorationAffectsMetrics =
     decoration?.affectsMetrics === true
   if (!decoration) {
@@ -909,6 +910,14 @@ function applyRowDecoration(
   setRowDecorationClass(row, decoration.className ?? '')
   setRowDecorationGutterClass(row, decoration.gutterClassName ?? '')
   setRowDecorationKey(row, rowDecorationKeyForDecoration(decoration))
+}
+
+function resolvedRowDecorationSnapshotStyle(
+  decoration: VirtualizedTextRowDecoration | undefined,
+): 'colors' | 'typography' | null {
+  if (decoration?.snapshotStyle === 'colors') return decoration.affectsMetrics ? null : 'colors'
+  if (decoration?.snapshotStyle === 'typography') return 'typography'
+  return null
 }
 
 function rowDecorationKey(view: VirtualizedTextViewInternal, virtualRow: number): string {
@@ -973,7 +982,7 @@ function setRowDecorationGutterClass(row: MountedVirtualizedTextRow, className: 
 function updateMountedRowPaintFacts(row: MountedVirtualizedTextRow, state: RowUpdateState): void {
   const unsupportedClass =
     row.inlineKindsClassName.length > 0 ||
-    (!row.rowDecorationSnapshotStyle &&
+    (row.rowDecorationSnapshotStyle !== 'colors' &&
       (row.rowDecorationClassName.length > 0 || row.rowDecorationGutterClassName.length > 0))
   const unsupportedWidget = row.textRenderMode === 'widget' && !row.coreBidiRefusal
   const mutable = row as {

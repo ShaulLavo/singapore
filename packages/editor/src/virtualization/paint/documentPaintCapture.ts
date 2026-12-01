@@ -160,7 +160,7 @@ function captureBatch(
   headings: ReadonlyMap<number, NonNullable<DocumentPaintRow['heading']>>,
 ): string | null {
   for (const row of batch) {
-    const rowRefusal = unsupportedRowReason(row)
+    const rowRefusal = unsupportedRowReason(view, row)
     if (rowRefusal) return rowRefusal
     const runs = captureRuns(view, row)
     if (!runs) return 'unsafe-or-unsupported-fragment'
@@ -176,13 +176,17 @@ function captureBatch(
   return null
 }
 
-function unsupportedRowReason(row: MountedVirtualizedTextRow): string | null {
+function unsupportedRowReason(
+  view: VirtualizedTextViewInternal,
+  row: MountedVirtualizedTextRow,
+): string | null {
   if (row.source !== 'document') return 'injected-row'
   if (row.foldMarker?.collapsed) return 'fold-placeholder'
   if (row.coreBidiRefusal) return 'bidi-row'
   if (row.leftSpacerWidth) return 'horizontally-windowed-row'
-  if (row.rowDecorationClassName && !row.rowDecorationSnapshotStyle) return 'plugin-row-style'
-  if (row.rowDecorationGutterClassName && !row.rowDecorationSnapshotStyle)
+  if (row.rowDecorationClassName && !supportedRowDecorationPaint(view, row))
+    return 'plugin-row-style'
+  if (row.rowDecorationGutterClassName && row.rowDecorationSnapshotStyle !== 'colors')
     return 'plugin-gutter-style'
   if (row.inlineKindsClassName.split(/\s+/).some((name) => name && !MARKDOWN_KIND.test(name)))
     return 'plugin-inline-kind'
@@ -375,6 +379,100 @@ const UNREPRESENTED_EFFECTS = [
   'boxShadow',
   'backgroundImage',
 ] as const
+
+const UNREPRESENTED_ROW_EFFECTS = ['filter', 'textShadow', 'boxShadow', 'backgroundImage'] as const
+
+const UNREPRESENTED_ROW_TRANSFORMS = ['translate', 'scale', 'rotate'] as const
+
+const UNREPRESENTED_ROW_BOX_ZERO = [
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+  'borderTopWidth',
+  'borderRightWidth',
+  'borderBottomWidth',
+  'borderLeftWidth',
+  'borderTopLeftRadius',
+  'borderTopRightRadius',
+  'borderBottomRightRadius',
+  'borderBottomLeftRadius',
+  'marginTop',
+  'marginRight',
+  'marginBottom',
+  'marginLeft',
+  'textIndent',
+] as const
+
+function supportedRowDecorationPaint(
+  view: VirtualizedTextViewInternal,
+  row: MountedVirtualizedTextRow,
+): boolean {
+  if (!row.rowDecorationSnapshotStyle) return false
+  if (row.rowDecorationSnapshotStyle === 'colors' && row.rowDecorationAffectsMetrics) return false
+  const window = row.element.ownerDocument.defaultView
+  if (!window) return false
+  const style = window.getComputedStyle(row.element)
+  if (!hasSupportedRowEffects(window, view, row, style)) return false
+  return hasSupportedRowLayout(window, view, row, style)
+}
+
+function hasSupportedRowEffects(
+  window: Window,
+  view: VirtualizedTextViewInternal,
+  row: MountedVirtualizedTextRow,
+  style: CSSStyleDeclaration,
+): boolean {
+  if (style.opacity !== '1') return false
+  if (style.clipPath !== 'none' || style.mixBlendMode !== 'normal') return false
+  if (UNREPRESENTED_ROW_EFFECTS.some((key) => style[key] !== 'none')) return false
+  if (style.outlineStyle !== 'none' && style.outlineWidth !== '0px') return false
+  if (!hasSupportedRowTransform(view, row, style)) return false
+  return (['::before', '::after'] as const).every((pseudo) =>
+    ['none', 'normal'].includes(window.getComputedStyle(row.element, pseudo).content),
+  )
+}
+
+function hasSupportedRowTransform(
+  view: VirtualizedTextViewInternal,
+  row: MountedVirtualizedTextRow,
+  style: CSSStyleDeclaration,
+): boolean {
+  for (const key of UNREPRESENTED_ROW_TRANSFORMS) {
+    const value = style[key]
+    if (value && value !== 'none') return false
+  }
+  const expectedY = row.top + view.viewport.paintOffsetY
+  if (view.rowPositioning === 'top') return style.transform === 'none'
+  if (style.transform === 'none') return Math.abs(expectedY) <= 0.5
+  const match = /^matrix\(1, 0, 0, 1, 0, (-?\d+(?:\.\d+)?)\)$/.exec(style.transform)
+  if (!match) return false
+  return Math.abs(Number(match[1]) - expectedY) <= 0.5
+}
+
+function hasSupportedRowLayout(
+  window: Window,
+  view: VirtualizedTextViewInternal,
+  row: MountedVirtualizedTextRow,
+  style: CSSStyleDeclaration,
+): boolean {
+  if (style.display !== 'block' || style.position !== 'absolute' || style.whiteSpace !== 'pre')
+    return false
+  if (style.textTransform !== 'none') return false
+  if (UNREPRESENTED_ROW_BOX_ZERO.some((key) => style[key] !== '0px')) return false
+  const height = Number.parseFloat(style.height)
+  const lineHeight = Number.parseFloat(style.lineHeight)
+  const left = Number.parseFloat(style.left)
+  if (!(Math.abs(height - row.height) <= 0.5) || !(Math.abs(lineHeight - row.height) <= 0.5))
+    return false
+  if (!(Math.abs(left - view.currentGutterWidth) <= 0.5)) return false
+  const baseStyle = window.getComputedStyle(view.scrollElement)
+  if (style.textAlign !== baseStyle.textAlign) return false
+  if (style.wordSpacing !== baseStyle.wordSpacing) return false
+  if (style.direction !== baseStyle.direction) return false
+  if (style.writingMode !== baseStyle.writingMode) return false
+  return true
+}
 
 function supportedInlinePaint(element: HTMLElement): boolean {
   const view = element.ownerDocument.defaultView!

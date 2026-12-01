@@ -500,3 +500,123 @@ test.each([
     }
   },
 )
+
+const UNREPRESENTED_HEADING_RULES = [
+  [
+    'border',
+    '.editor-virtualized-row.editor-markdown-heading-1 { border-bottom: 1px solid #000; }',
+  ],
+  ['padding', '.editor-virtualized-row.editor-markdown-heading-1 { padding-left: 8px; }'],
+  ['margin', '.editor-virtualized-row.editor-markdown-heading-1 { margin-left: 8px; }'],
+  ['outline', '.editor-virtualized-row.editor-markdown-heading-1 { outline: 1px solid #000; }'],
+  ['border-radius', '.editor-virtualized-row.editor-markdown-heading-1 { border-radius: 4px; }'],
+  [
+    'box-shadow',
+    '.editor-virtualized-row.editor-markdown-heading-1 { box-shadow: 0 1px 2px #000; }',
+  ],
+  [
+    'text-shadow',
+    '.editor-virtualized-row.editor-markdown-heading-1 { text-shadow: 1px 1px red; }',
+  ],
+  ['opacity', '.editor-virtualized-row.editor-markdown-heading-1 { opacity: 0.5; }'],
+  ['filter', '.editor-virtualized-row.editor-markdown-heading-1 { filter: blur(1px); }'],
+  [
+    'background-image',
+    '.editor-virtualized-row.editor-markdown-heading-1 { background-image: linear-gradient(red, blue); }',
+  ],
+  [
+    'transform',
+    '.editor-virtualized-row.editor-markdown-heading-1 { transform: translateX(4px) !important; }',
+  ],
+  ['text-indent', '.editor-virtualized-row.editor-markdown-heading-1 { text-indent: 8px; }'],
+  [
+    'text-transform',
+    '.editor-virtualized-row.editor-markdown-heading-1 { text-transform: uppercase; }',
+  ],
+  ['text-align', '.editor-virtualized-row.editor-markdown-heading-1 { text-align: center; }'],
+  ['height', '.editor-virtualized-row.editor-markdown-heading-1 { height: 44px !important; }'],
+  ['line-height', '.editor-virtualized-row.editor-markdown-heading-1 { line-height: 44px; }'],
+  [
+    'pseudo-element',
+    ".editor-virtualized-row.editor-markdown-heading-1::after { content: ' tag'; }",
+  ],
+] as const
+
+test('refuses unsupported row decoration contracts and unrepresented heading effects', async () => {
+  const sheet = document.createElement('style')
+  sheet.textContent = '.test-heading-bg { background-color: rgb(245, 245, 245); }'
+  document.head.append(sheet)
+  const container = document.createElement('div')
+  container.style.cssText = 'position:relative;width:320px'
+  document.body.append(container)
+  const text = '# Heading text\nlast'
+  const editor = new Editor(container, {
+    plugins: [createPaintSnapshotPlugin(), createMarkdownPlugin({ mode: 'reveal' })],
+    scrollMode: 'content',
+    wordWrap: true,
+    wordWrapBreak: 'word',
+    fontFamily: 'monospace',
+    fontSize: 14,
+    lineHeight: 26,
+  })
+  try {
+    editor.setText(text, { languageId: 'markdown' })
+    editor.setSelection(text.length)
+    await expect
+      .poll(
+        () =>
+          container.querySelectorAll('[data-editor-virtual-row].editor-markdown-heading-1').length,
+      )
+      .toBe(1)
+    await settleStyledRows()
+
+    expect(editor.captureSnapshot()).toBeNull()
+    expect(editor.captureSnapshot({ scope: 'document' })).toMatchObject({ status: 'ready' })
+
+    editor.setRowDecorations(
+      new Map([[0, { className: 'test-heading-bg', snapshotStyle: 'colors' }]]),
+    )
+    expect(editor.captureSnapshot()).toBeNull()
+    expect(editor.captureSnapshot({ scope: 'document' })).toMatchObject({ status: 'ready' })
+
+    editor.setRowDecorations(new Map([[0, { className: 'test-arbitrary-row' }]]))
+    expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+      status: 'unsupported',
+      reason: 'plugin-row-style',
+    })
+
+    editor.setRowDecorations(
+      new Map([
+        [1, { className: 'test-metric-color', affectsMetrics: true, snapshotStyle: 'colors' }],
+      ]),
+    )
+    expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+      status: 'unsupported',
+      reason: 'plugin-row-style',
+    })
+
+    editor.setRowDecorations(
+      new Map([[1, { gutterClassName: 'test-gutter-typography', snapshotStyle: 'typography' }]]),
+    )
+    expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+      status: 'unsupported',
+      reason: 'plugin-gutter-style',
+    })
+
+    editor.setRowDecorations(new Map())
+    for (const [label, rule] of UNREPRESENTED_HEADING_RULES) {
+      sheet.textContent = rule
+      expect(editor.captureSnapshot({ scope: 'document' }), label).toEqual({
+        status: 'unsupported',
+        reason: 'plugin-row-style',
+      })
+    }
+
+    sheet.textContent = ''
+    expect(editor.captureSnapshot({ scope: 'document' })).toMatchObject({ status: 'ready' })
+  } finally {
+    editor.dispose()
+    container.remove()
+    sheet.remove()
+  }
+})
