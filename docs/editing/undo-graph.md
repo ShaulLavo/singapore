@@ -34,17 +34,12 @@ browser built on it; persistence is in [persisted undo history](e018-persisted-u
   is never pruned, a parent whose child was pruned loses that child as its preferred redo, and an
   advanced root drops its incoming transaction and the selections it would have undone into, so
   nothing dropped stays reachable.
-- The barrier and receipt semantics did not move. A workspace group still stashes the buffer's
-  history in the barrier and replaces it with a fresh one; sealing clears the stashed history's
-  preferred redo instead of its redo stack, which keeps the branch in the graph while the two keys
-  forget it. Every barrier test passed unchanged.
 - The buffer exposes `getHistoryGraph()`: graph revision, root and current ids, the retention
-  budget, one entry per node with `isCurrent`, its snapshot and its transaction, and the nearest
-  installed workspace-edit `barrier` (group id, phase, segment count) beneath the root.
+  budget, and one entry per node with `isCurrent`, its snapshot, and its transaction.
   `checkoutHistoryState(id, sourceView)` publishes one `'checkout'` change whose transaction holds
   the single replacement `diffPieceTableSnapshots` computed between the two states, so every
-  attached view and the language client receive one consistent edit whatever the path was; it is
-  refused while a mutation lease is held. `preferHistoryBranch(id)` is the branch selection, and
+  attached view and the language client receive one consistent edit whatever the path was.
+  `preferHistoryBranch(id)` is the branch selection, and
   `clearHistory()` forgets every state but the current one with a `'checkout'` change that carries
   no edits, so views learn that undo and redo went away without a revision moving.
 - `Editor.getBufferSession()` hands a host the buffer and view behind an owned document, which is
@@ -71,6 +66,4 @@ reachability test in `history.test.ts` proves a pruned node's snapshot and selec
 
 - [Persisted undo history](e018-persisted-undo.md) serializes the graph for restarts. The graph itself has no codec; node ids are per buffer
   generation and `committedAt` is wall clock.
-- The barrier is still a cut, not a node. The graph beneath a workspace group is stashed and
-  invisible until the group is undone; the host shows the barrier from `getHistoryGraph().barrier`.
 - Anchor and snapshot ownership across pruning coordinates with [text reclamation](../storage/e006-text-reclamation.md) the way the stacks did.

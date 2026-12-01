@@ -8,15 +8,12 @@ import type {
   ReplacementTransactionBefore,
 } from './documentTransactions'
 import type { EditorDocumentViewBinding } from '../view/documentViewBinding'
-import {
-  getDocumentMutationLeaseState,
-  recordEditorPerformanceDiagnostic,
-} from '@singapore-editor/core/internals'
+import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
 import type { DocumentSession } from '@singapore-editor/core'
 import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
 import { DOCUMENT_START_SCROLL_POSITION, preservedScrollPosition } from '../../scroll'
 import type { ResetOwnedDocumentOptions } from '../editorDocument'
-import { type EditorDocumentController, editorBufferSession } from '../documentController'
+import type { EditorDocumentController } from '../documentController'
 import type { EditorLifecycleLogger } from '../lifecycleLogger'
 import type {
   EditorDocumentConfiguration,
@@ -284,10 +281,7 @@ export class EditorDocumentLifecycle {
 
   canEditDocument(): boolean {
     if (this.view.provisional) return false
-    if (!this.document.canEditDocument()) return false
-    const session = editorBufferSession(this.document.session)
-    if (!session) return true
-    return !getDocumentMutationLeaseState(session.buffer).isLeased
+    return this.document.canEditDocument()
   }
 
   syncViewEditability(): void {

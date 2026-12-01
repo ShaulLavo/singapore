@@ -1,4 +1,4 @@
-import type { WorkspaceTextDocumentProvenance } from '../../workspaceTextEdits'
+import type { WorkspaceTextDocumentProvenance } from '../../workspaceEdit'
 import type { PortableAbortSignal } from '@singapore-editor/core'
 import type { LspRequestOptions, LspWorkspace } from '../../index'
 import type * as lsp from 'vscode-languageserver-protocol'

@@ -1,7 +1,5 @@
 import { expect, it } from 'vitest'
 import {
-  acquireDocumentMutationLease,
-  releaseDocumentMutationLease,
   rotateDocumentSyncSegment,
   createEditorDocumentAnalysis,
   setRetainedSyntaxDisplayDemand,
@@ -29,16 +27,9 @@ it('rejects outgoing range contributors after a same-revision segment rotation',
   const oldResult = await lease.queryRange(range)
   const frame = { kind: 'frame', snapshot, ranges: [range] } as const
   setRetainedSyntaxDisplayDemand(lease, frame, [{ range, result: oldResult }])
-  const acquired = acquireDocumentMutationLease(
-    buffer,
-    buffer.getRevision(),
-    buffer.getSnapshot(),
-    'range-rotation',
-  )
-  if (acquired.status !== 'acquired') expect.unreachable('Expected mutation lease')
   try {
     const point = buffer.getDocumentSyncPoint()
-    expect(rotateDocumentSyncSegment(buffer, point, acquired.lease).status).toBe('rotated')
+    expect(rotateDocumentSyncSegment(buffer, point).status).toBe('rotated')
     expect(buffer.getDocumentSyncPoint().revision).toBe(point.revision)
     await lease.refresh(snapshot)
     setRetainedSyntaxDisplayDemand(lease, frame, [{ range, result: oldResult }])
@@ -48,7 +39,6 @@ it('rejects outgoing range contributors after a same-revision segment rotation',
     expect(current).not.toBe(oldResult)
     expect(lease.read(range)).toMatchObject({ kind: 'ready', result: current })
   } finally {
-    releaseDocumentMutationLease(buffer, acquired.lease)
     lease.dispose()
     analysis.dispose()
   }

@@ -329,18 +329,16 @@ export const preferEditorHistoryBranch = <TSnapshot, TSelectionState, TTransacti
 }
 
 // Replaces what the current state holds without recording a transition. Used for
-// edits the session tracks outside the graph and for barrier bookkeeping.
+// edits the session tracks outside the graph.
 export const replaceEditorHistoryState = <TSnapshot, TSelectionState, TTransaction = never>(
   history: EditorHistory<TSnapshot, TSelectionState, TTransaction>,
   current: TSnapshot,
   selections: TSelectionState,
-  options: { readonly clearRedo?: boolean } = {},
 ): EditorHistory<TSnapshot, TSelectionState, TTransaction> => {
   if (history.nodes instanceof HistoryNodesView && history.nodes.tip.id === history.currentId) {
     const node = history.nodes.tip
     const replaced: Node<TSnapshot, TSelectionState, TTransaction> = {
       ...node,
-      preferredChildId: options.clearRedo ? null : node.preferredChildId,
       snapshot: current,
       selections,
     }
@@ -358,22 +356,9 @@ export const replaceEditorHistoryState = <TSnapshot, TSelectionState, TTransacti
   const node = state.nodes.get(state.currentId)!
   state.nodes.set(node.id, {
     ...node,
-    preferredChildId: options.clearRedo ? null : node.preferredChildId,
     snapshot: current,
     selections,
   })
-  return finish(state)
-}
-
-// Redo from here stops offering a branch. The branch itself stays retained for the
-// graph; only the two-key path forgets it.
-export const clearEditorHistoryRedo = <TSnapshot, TSelectionState, TTransaction = never>(
-  history: EditorHistory<TSnapshot, TSelectionState, TTransaction>,
-): EditorHistory<TSnapshot, TSelectionState, TTransaction> => {
-  const node = history.nodes.get(history.currentId)!
-  if (node.preferredChildId === null) return history
-  const state = clone(history)
-  state.nodes.set(node.id, { ...node, preferredChildId: null })
   return finish(state)
 }
 

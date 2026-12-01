@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  commitPreparedDocumentTransaction,
-  prepareDocumentTransaction,
-  reverseDocumentTransaction,
-} from '@singapore-editor/core/internals'
-import {
   createEditorBufferSession,
   createEditorTextBuffer,
   type EditorTextBufferChange,
@@ -67,22 +62,14 @@ describe('committed document publication', () => {
     expect(observed.map((event) => event.syncPointAfter.revision)).toEqual([1, 2, 3, 4, 4])
   })
 
-  it('publishes logical, prepared and compensation transitions with their exact identities', () => {
+  it('publishes unchanged reconcile, edit, and undo transitions with their exact identities', () => {
     const buffer = createEditorTextBuffer('a')
-    const target = { buffer, sourceView: null }
+    const session = createEditorBufferSession(buffer)
     const observed: EditorTextBufferChange[] = []
     buffer.subscribe((event) => observed.push(event))
-    commitPreparedDocumentTransaction(target, prepareDocumentTransaction(buffer, [], 2, null), {
-      history: { kind: 'record' },
-    })
-    const committed = commitPreparedDocumentTransaction(
-      target,
-      prepareDocumentTransaction(buffer, [{ from: 0, to: 1, text: 'b' }], 1, null),
-      { history: { kind: 'external-barrier', groupId: 'publication' } },
-    )
-    expect(committed.status).toBe('committed')
-    if (committed.status !== 'committed') return
-    expect(reverseDocumentTransaction(target, committed.receipt).status).toBe('reversed')
+    buffer.reconcile(buffer.getSnapshot(), [], { edits: [] })
+    session.applyEdits([{ from: 0, to: 1, text: 'b' }])
+    session.undo()
     expect(
       observed.map((event) => [
         event.change.kind,
@@ -91,9 +78,9 @@ describe('committed document publication', () => {
         event.syncPointAfter.textVersion,
       ]),
     ).toEqual([
-      ['synchronize', 0, 1, 0],
+      ['reconcile', 0, 1, 0],
       ['edit', 1, 2, 1],
-      ['edit', 2, 3, 2],
+      ['undo', 2, 3, 2],
     ])
     expect(observed.map((event) => event.textSnapshotBefore.materializeFullText())).toEqual([
       'a',

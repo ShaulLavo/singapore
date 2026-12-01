@@ -5,7 +5,6 @@ import {
   type DocumentLogicalRevisionScope,
   type EditorDocumentAnalysis,
   attachBufferWorkScheduler,
-  subscribeDocumentMutationLeaseState,
   DocumentEditChain,
   nowMs,
   publishedSelectionForView,
@@ -36,7 +35,6 @@ type BufferBindingHooks = {
     totalStart: number,
     options: SessionChangeOptions,
   ) => void
-  readonly syncViewEditability: () => void
   readonly acceptReconcile: () => void
 }
 
@@ -78,8 +76,6 @@ export class EditorDocumentBufferBinding {
   private unsubscribeBufferChanges: (() => void) | null = null
 
   private detachBufferWorkScheduler: (() => void) | null = null
-
-  private unsubscribeLeaseChanges: (() => void) | null = null
 
   private readonly publishedBufferSnapshots = new WeakSet<TextSnapshot>()
 
@@ -191,9 +187,6 @@ export class EditorDocumentBufferBinding {
     this.unsubscribeBufferChanges = bufferSession.buffer.subscribe((event) =>
       this.handleBufferChange(bufferSession, event),
     )
-    this.unsubscribeLeaseChanges = subscribeDocumentMutationLeaseState(bufferSession.buffer, () =>
-      this.hooks.syncViewEditability(),
-    )
   }
 
   private handleBufferChange(session: EditorBufferSession, event: EditorTextBufferChange): void {
@@ -238,10 +231,8 @@ export class EditorDocumentBufferBinding {
     this.transactions.detach()
     this.bufferPublication = null
     this.unsubscribeBufferChanges?.()
-    this.unsubscribeLeaseChanges?.()
     this.detachBufferWorkScheduler?.()
     this.unsubscribeBufferChanges = null
-    this.unsubscribeLeaseChanges = null
     this.detachBufferWorkScheduler = null
   }
 

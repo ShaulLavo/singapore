@@ -1,7 +1,6 @@
 import { Editor } from '@singapore-editor/dom'
 import {
-  acquireDocumentMutationLease,
-  releaseDocumentMutationLease,
+  measureTextSnapshotRange,
   rotateDocumentSyncSegment,
 } from '@singapore-editor/core/internals'
 import {
@@ -9,7 +8,6 @@ import {
   createEditorBufferSession,
   readPieceTableTextRange,
 } from '@singapore-editor/core'
-import { measureTextSnapshotRange } from '../../packages/editor/dist/document/model/documentTextSnapshot.js'
 import { bufferStoreExtent } from '../../packages/textbuffer/dist/buffers.js'
 
 const workload = new URLSearchParams(location.search).get('workload') ?? 'aligned'
@@ -94,16 +92,7 @@ function churnParagraphs(cycles) {
 }
 
 function releaseSyncPayload() {
-  const acquired = acquireDocumentMutationLease(
-    buffer,
-    buffer.getRevision(),
-    buffer.getSnapshot(),
-    'heap-fixture',
-  )
-  if (acquired.status !== 'acquired') return acquired.status
-  const rotated = rotateDocumentSyncSegment(buffer, buffer.getDocumentSyncPoint(), acquired.lease)
-  releaseDocumentMutationLease(buffer, acquired.lease)
-  return rotated.status
+  return rotateDocumentSyncSegment(buffer, buffer.getDocumentSyncPoint()).status
 }
 
 function state() {

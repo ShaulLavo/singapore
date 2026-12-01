@@ -2,11 +2,6 @@ import { afterEach, expect, test } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
 import { applyBatchToPieceTable, materializePieceTableFullText } from '@singapore-editor/textbuffer'
 import { createEditorBufferSession } from '@singapore-editor/core'
-import {
-  acquireDocumentMutationLease,
-  releaseDocumentMutationLease,
-  prepareDocumentTransaction,
-} from '@singapore-editor/core/internals'
 import { CollaborationDocument } from '../src/document'
 import { createCollaborationPlugin } from '../src/editor'
 import { CollaborationSession } from '../src/index'
@@ -136,37 +131,6 @@ test('review: native undo after detachment publishes matching inverse and preser
   expect(text(editor)).toBe('seedownremote')
   editor.dispatchCommand('redo')
   expect(text(editor)).toBe('seedownremote')
-})
-
-test('review: remote reconciliation survives mutation lease', () => {
-  room = new EditorRoom(2, 'seed')
-  const buffer = room.editors[1]!.getBufferSession()!.buffer
-  const lease = acquireDocumentMutationLease(
-    buffer,
-    buffer.getRevision(),
-    buffer.getSnapshot(),
-    'review',
-  )
-  expect(lease.status).toBe('acquired')
-  if (lease.status !== 'acquired') return
-  room.editors[0]!.edit({ from: 4, to: 4, text: 'remote' })
-  room.flush()
-  releaseDocumentMutationLease(buffer, lease.lease)
-  room.flush()
-  expect(room.texts()).toEqual(['seedremote', 'seedremote'])
-})
-
-test.each([
-  { from: 0, to: 1, text: '' },
-  { from: 0, to: 0, text: 'new' },
-])('prepared edit cannot silently bypass author: %j', (edit) => {
-  room = new EditorRoom(2, 'seed')
-  const session = room.editors[0]!.getBufferSession()!
-  expect(() => prepareDocumentTransaction(session.buffer, [edit], 1, null)).toThrow(
-    'authored documents require local edits or reconcile',
-  )
-  room.flush()
-  expect(room.texts()).toEqual(['seed', 'seed'])
 })
 
 test('review: branch install retains origins before replaying pending dependent', () => {

@@ -12,8 +12,7 @@ import type { LanguageServerConnectionContext } from './connection/connectionCon
 import type { LanguageServerDocumentSyncController } from './documentSyncController'
 import type { LspConnectionProvider, LspReconnectOptions } from './connection/lspConnection'
 import type { LspWebSocketFactoryOptions } from '../websocket'
-import type { ParsedWorkspaceEdit } from '../workspaceEdit'
-import type { WorkspaceTextDocumentProvenance } from '../workspaceTextEdits'
+import type { ParsedWorkspaceEdit, WorkspaceTextDocumentProvenance } from '../workspaceEdit'
 export type { LanguageServerConnectionContext } from './connection/connectionContext'
 import type {
   LanguageServerSemanticTokensFactory,

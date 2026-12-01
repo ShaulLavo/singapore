@@ -99,7 +99,6 @@ export type {
   EditorTextTransaction,
   DocumentSessionChange,
   DocumentSessionChangeKind,
-  EditorHistoryBarrier,
   EditorHistoryGraph,
   EditorHistoryGraphNode,
   EditorSaveCheckpoint,
@@ -117,8 +116,6 @@ export type {
   EditorViewMetadataValue,
   EditorViewScrollPosition,
   EditorViewSession,
-  ReleaseDocumentTransactionResult,
-  SealDocumentTransactionResult,
 } from '../document/model/documentSession'
 export type { DocumentChangesSinceSyncPoint, DocumentSyncPoint } from '../document/model/editChain'
 export type {
