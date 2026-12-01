@@ -327,8 +327,8 @@ it('refuses document paint capture cleanly when a gutter callback shrinks 150 ro
   expect(released.mock.calls.map(([cell]) => cell)).toEqual(Array.from(staged))
 })
 
-it('refuses document paint capture when a staged gutter disposeCell mutates tabSize or text', async () => {
-  for (const mode of ['tabSize', 'text'] as const) {
+it('refuses document paint capture when a staged gutter disposeCell mutates tabSize, text, lineHeight, or theme', async () => {
+  for (const mode of ['tabSize', 'text', 'lineHeight', 'theme'] as const) {
     const host = document.createElement('div')
     host.style.cssText = 'width:400px;height:100px;overflow:clip'
     document.body.append(host)
@@ -343,6 +343,7 @@ it('refuses document paint capture when a staged gutter disposeCell mutates tabS
       height: 'content',
       lineHeight: 20,
       tabSize: 4,
+      theme: { foregroundColor: '#123456' },
       plugins: [
         createPaintSnapshotPlugin(),
         {
@@ -365,7 +366,9 @@ it('refuses document paint capture when a staged gutter disposeCell mutates tabS
                 if (mutated) return
                 mutated = true
                 if (mode === 'tabSize') editor.setTabSize(12)
-                else editor.setText(replacementText)
+                else if (mode === 'text') editor.setText(replacementText)
+                else if (mode === 'lineHeight') editor.setLineHeight(40)
+                else editor.setTheme({ foregroundColor: '#ff0000' })
               },
             }),
         },

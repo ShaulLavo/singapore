@@ -52,9 +52,14 @@ export function captureDocumentPaint(
     view.viewport.virtualizer.getViewportSnapshot().totalSize > DOCUMENT_PAINT_LIMITS.height
   )
     return unsupported('document-paint-limit')
+  const startStyle = captureStyle(view.scrollElement)
+  const startGutterBackgroundColor = currentGutterBackgroundColor(view)
   const rows: DocumentPaintRow[] = []
-  const refusal = captureDocumentRowBatches(view, (source, batch) =>
-    captureBatch(source, batch, rows, headings),
+  const refusal = captureDocumentRowBatches(
+    view,
+    startStyle,
+    startGutterBackgroundColor,
+    (source, batch) => captureBatch(source, batch, rows, headings),
   )
   if (refusal) return unsupported(refusal)
   if (rows.length !== view.rows.model.lineCount) return unsupported('incomplete-document')
@@ -62,10 +67,8 @@ export function captureDocumentPaint(
     format: 6,
     scope: 'document',
     appearance,
-    style: captureStyle(view.scrollElement),
-    gutterBackgroundColor: view.viewport.currentGutterWidth
-      ? getComputedStyle(view.gutterElement).backgroundColor
-      : 'transparent',
+    style: startStyle,
+    gutterBackgroundColor: startGutterBackgroundColor,
     characterWidth: view.viewport.metrics.characterWidth,
     monospace: view.viewport.monospace,
     gutterWidth: view.viewport.currentGutterWidth,
@@ -76,8 +79,16 @@ export function captureDocumentPaint(
   })
 }
 
+function currentGutterBackgroundColor(view: VirtualizedTextViewInternal): string {
+  return view.viewport.currentGutterWidth
+    ? getComputedStyle(view.gutterElement).backgroundColor
+    : 'transparent'
+}
+
 function captureDocumentRowBatches(
   view: VirtualizedTextViewInternal,
+  startStyle: DocumentPaintStyle,
+  startGutterBackgroundColor: string,
   capture: (
     source: VirtualizedTextViewInternal,
     rows: readonly MountedVirtualizedTextRow[],
@@ -92,7 +103,17 @@ function captureDocumentRowBatches(
   const startMonospace = view.viewport.monospace
   const startGutterWidth = view.viewport.currentGutterWidth
   const startRowGap = view.viewport.rowGap
+  const startLineHeightOverride = view.viewport.lineHeightOverride
+  const startRowHeight = view.viewport.metrics.rowHeight
   const startCharacterWidth = view.viewport.metrics.characterWidth
+  const startTokensRevision = view.overlays.tokens.revision
+  const startRangeHighlightRuleVersion = view.overlays.rangeHighlightRuleVersion
+  const startRangeHighlightSize = view.overlays.rangeHighlightGroups.size
+  const startFoldRangeCount = view.rows.model.foldMap?.ranges.length ?? 0
+  const startStyleKey = JSON.stringify(startStyle)
+  const startStyleText = view.styleEl.textContent
+  const startScrollCss = view.scrollElement.style.cssText
+  const startGutterCss = view.gutterElement.style.cssText
   const captureUnchanged = () =>
     !view.disposed &&
     view.rows.textRevision === startTextRevision &&
@@ -104,12 +125,25 @@ function captureDocumentRowBatches(
     view.viewport.monospace === startMonospace &&
     view.viewport.currentGutterWidth === startGutterWidth &&
     view.viewport.rowGap === startRowGap &&
-    view.viewport.metrics.characterWidth === startCharacterWidth
+    view.viewport.lineHeightOverride === startLineHeightOverride &&
+    view.viewport.metrics.rowHeight === startRowHeight &&
+    view.viewport.metrics.characterWidth === startCharacterWidth &&
+    view.overlays.tokens.revision === startTokensRevision &&
+    view.overlays.rangeHighlightRuleVersion === startRangeHighlightRuleVersion &&
+    view.overlays.rangeHighlightGroups.size === startRangeHighlightSize &&
+    (view.rows.model.foldMap?.ranges.length ?? 0) === startFoldRangeCount
+  const capturePaintStable = () =>
+    captureUnchanged() &&
+    view.styleEl.textContent === startStyleText &&
+    view.scrollElement.style.cssText === startScrollCss &&
+    view.gutterElement.style.cssText === startGutterCss &&
+    JSON.stringify(captureStyle(view.scrollElement)) === startStyleKey &&
+    currentGutterBackgroundColor(view) === startGutterBackgroundColor
   const count = view.rows.model.visibleLineCount
   const mounted = getMountedRows(view)
   if (mounted.length === count && !mounted.some((row) => row.hasTokenSpans)) {
     const refusal = capture(view, mounted)
-    return refusal ?? (captureUnchanged() ? null : 'document-not-ready')
+    return refusal ?? (capturePaintStable() ? null : 'document-not-ready')
   }
 
   const snapshot = view.viewport.virtualizer.getViewportSnapshot()
@@ -167,7 +201,7 @@ function captureDocumentRowBatches(
       releaseCells()
     }
   }
-  return refusal ?? (captureUnchanged() ? null : 'document-not-ready')
+  return refusal ?? (capturePaintStable() ? null : 'document-not-ready')
 }
 
 function captureDocumentRows(

@@ -121,3 +121,14 @@ selectionView.overlays.rangeHighlightGroups.get('group')?.highlight?.clear()
 rowsView.overlays.tokenPainter.tokenGroups?.get('token')?.highlight.clear()
 // @ts-expect-error SelectionDomainView cannot clear borrowed highlight registry entry.
 Array.from(selectionView.overlays.highlightRegistry?.entries?.() ?? [])[0]?.[1].clear()
+const borrowedRangeHighlight = selectionView.overlays.rangeHighlightGroups.get('group')?.highlight
+const borrowedTokenHighlight = rowsView.overlays.tokenPainter.tokenGroups?.get('token')?.highlight
+const borrowedRegistryEntry = selectionView.overlays.highlightRegistry?.entries?.().next().value
+// @ts-expect-error SelectionDomainView cannot access forEach on borrowed range highlight.
+borrowedRangeHighlight?.forEach(() => {})
+// @ts-expect-error RowsDomainView cannot access forEach on borrowed token highlight.
+borrowedTokenHighlight?.forEach(() => {})
+// @ts-expect-error SelectionDomainView cannot mutate borrowed registry highlight via iterator next().
+borrowedRegistryEntry?.[1].clear()
+// @ts-expect-error SelectionDomainView cannot access forEach on borrowed registry highlight.
+borrowedRegistryEntry?.[1].forEach(() => {})

@@ -234,23 +234,19 @@ export interface VirtualizedViewShell {
   readonly highlightScope: string
 }
 
-export type ReadonlyHighlight = Readonly<
-  Pick<
-    Highlight,
-    | 'size'
-    | 'priority'
-    | 'type'
-    | 'has'
-    | 'entries'
-    | 'keys'
-    | 'values'
-    | 'forEach'
-    | typeof Symbol.iterator
-  >
->
+export type ReadonlyHighlight = Readonly<{
+  readonly size: number
+  readonly priority: number
+  readonly type: HighlightType
+  readonly has: (value: AbstractRange) => boolean
+  readonly entries: () => IterableIterator<[AbstractRange, AbstractRange], undefined>
+  readonly keys: () => IterableIterator<AbstractRange, undefined>
+  readonly values: () => IterableIterator<AbstractRange, undefined>
+  readonly [Symbol.iterator]: () => IterableIterator<AbstractRange, undefined>
+}>
 
 export type ReadonlyHighlightRegistry = Readonly<{
-  readonly entries?: () => IterableIterator<[string, ReadonlyHighlight]>
+  readonly entries?: () => IterableIterator<[string, ReadonlyHighlight], undefined>
 }>
 
 export type ReadonlyTokenGroup = Readonly<Omit<TokenGroup, 'highlight'>> & {
