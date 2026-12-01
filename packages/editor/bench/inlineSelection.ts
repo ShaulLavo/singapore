@@ -30,7 +30,7 @@ try {
     await page.goto(new URL('/inline-selection', server.resolvedUrls!.local[0]).href)
     await page.evaluate(() => document.fonts.ready)
     const runs = await page.evaluate(
-      async ({ entry, coreEntry, passthrough }) => {
+      async ({ entry, coreEntry, passthrough, horizontal }) => {
         const { Editor, createInlineMap } = (await import(entry)) as typeof import('../src/index')
         const core = (await import(coreEntry)) as typeof import('@singapore-editor/core')
         const host = document.querySelector<HTMLElement>('#host')!
@@ -125,6 +125,53 @@ try {
             editor.dispose()
           }
         }
+        if (horizontal) {
+          const editor = new Editor(host, { fontFamily: 'Arial', wordWrap: false })
+          try {
+            const source = 'AV and fi tabs\t'.repeat(1_000)
+            editor.setText(source)
+            const start = 400
+            const end = source.length - 400
+            editor.setInlineMap(
+              createInlineMap(core.createPieceTableSnapshot(source), [
+                {
+                  id: 'styled',
+                  startIndex: start,
+                  endIndex: end,
+                  className: 'bench-box',
+                  wrap: 'text',
+                  reveal: 'never',
+                  passthrough,
+                  text: passthrough ? '' : source.slice(start, end),
+                },
+              ]),
+            )
+            const view = (
+              editor as unknown as {
+                view: import('../src/virtualization/virtualizedTextView').VirtualizedTextView
+              }
+            ).view
+            view.setScrollMetrics(0, 480, 700, 36_000)
+            const previous = view.getProjectionDiagnostics()
+            const samples = Array.from({ length: 160 }, (_, tick) => {
+              const start = performance.now()
+              view.setScrollMetrics(0, 480, 700, 30_000 + (tick % 40) * 146)
+              return performance.now() - start
+            }).sort((a, b) => a - b)
+            const after = view.getProjectionDiagnostics()
+            return [
+              {
+                units: source.length,
+                mode: 'horizontal',
+                p50Ms: samples[79],
+                p95Ms: samples[151],
+                sourceBytesRead: after.sourceBytesRead - previous.sourceBytesRead,
+              },
+            ]
+          } finally {
+            editor.dispose()
+          }
+        }
         return [
           measure(100_000, 'plain'),
           measure(1_000, 'prose'),
@@ -136,7 +183,9 @@ try {
       {
         entry: `/@fs${entry}`,
         coreEntry: `/@fs${resolve(import.meta.dir, '../../core/dist/index.js')}`,
-        passthrough: process.env.SINGAPORE_DOM_ENTRY === undefined,
+        passthrough:
+          process.env.SINGAPORE_DOM_ENTRY === undefined || process.argv.includes('--passthrough'),
+        horizontal: process.argv.includes('--horizontal'),
       },
     )
     for (const run of runs) console.log(JSON.stringify(run))

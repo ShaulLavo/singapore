@@ -27,6 +27,7 @@ type InlineWidgets = {
   inlineMap: InlineMap | null
   wrapAdvance: VirtualizedTextViewInternal['wrapAdvance']
   wrapColumn: number | null
+  widthVersion: number
 }
 
 type InlineWidgetHost = {
@@ -60,6 +61,10 @@ export function inlineWidgetMeasuredWidth(
   id: string,
 ): number | null {
   return inlineWidgetsByView.get(view)?.hosts.get(id)?.measuredWidth ?? null
+}
+
+export function inlineWidgetWidthVersion(view: VirtualizedTextViewInternal): number {
+  return inlineWidgetsByView.get(view)?.widthVersion ?? 0
 }
 
 export function measureUnobservedInlineWidgets(
@@ -108,6 +113,7 @@ function inlineWidgets(view: VirtualizedTextViewInternal): InlineWidgets {
     inlineMap: view.model.inlineMap,
     wrapAdvance: view.wrapAdvance,
     wrapColumn: view.model.wrapColumn,
+    widthVersion: 0,
   }
   inlineWidgetsByView.set(view, widgets)
   return widgets
@@ -166,8 +172,12 @@ function applyInlineWidgetWidth(
   // rects at all. The columns it stands on are a better guess than collapsing it to nothing.
   if (!Number.isFinite(width) || width <= 0) return
   const id = element.dataset.editorInlineWidget
-  const host = id === undefined ? undefined : inlineWidgetsByView.get(view)?.hosts.get(id)
-  if (host) host.measuredWidth = width
+  const widgets = inlineWidgetsByView.get(view)
+  const host = id === undefined ? undefined : widgets?.hosts.get(id)
+  if (widgets && host && host.measuredWidth !== width) {
+    host.measuredWidth = width
+    widgets.widthVersion += 1
+  }
   if (!setInlineWidgetMeasuredWidth(element, width)) return
 
   // Row geometry is cached against the row's text and classes, none of which move when the node a
@@ -234,6 +244,7 @@ export function retireInlineWidgets(view: VirtualizedTextViewInternal): void {
     affected && before && after
       ? widgetsChangedByReveal(widgets.hosts, before, after, affected)
       : widgetsChangedByLayout(widgets.hosts, after)
+  if (pending.length > 0) widgets.widthVersion += 1
   for (const [id] of pending) widgets.hosts.delete(id)
   if (pending.some(([, host]) => host.fragment)) {
     for (const row of view.rowElements.values()) Object.assign(row, { chunkKey: '' })

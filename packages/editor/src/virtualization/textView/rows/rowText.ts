@@ -50,7 +50,6 @@ import {
 import { memoizedContainsRTL } from '../../virtualizedTextViewBidi'
 import type { GlyphAdvances } from '../../projection/glyphAdvances'
 import {
-  inlineRowColumnAtPixels,
   inlineRowPixelLayout,
   inlineRowPixelsBefore,
   textPixelsBeforeColumn,
@@ -503,14 +502,7 @@ function setInlineRunRowText(
   runs: InlineRowRuns,
 ): void {
   const { text } = content
-  const layout = inlineRowPixelLayout(view, content, mapping)
-  const window = inlineRowWindow(
-    view,
-    content,
-    runs.widgets,
-    view.virtualizer.getSnapshot(),
-    layout,
-  )
+  const { window, layout } = inlineRowWindow(view, content, runs.widgets, mapping)
   const placements = runs.widgets
     .filter((run) => run.localStart < window.end && run.localEnd > window.start)
     .map((run) => inlineWidgetPlacement(view, run))
@@ -561,11 +553,13 @@ function inlineRowWindow(
   view: VirtualizedTextViewInternal,
   content: MeasuredText,
   widgets: readonly InlineWidgetRun[],
+  mapping: RowInlineMapping | null,
   snapshot = view.virtualizer.getSnapshot(),
-  layout: InlineRowPixelLayout | null = null,
-): HorizontalChunkWindow {
-  if (!shouldChunkLine(view, content, true)) return { start: 0, end: content.text.length }
+): { window: HorizontalChunkWindow; layout: InlineRowPixelLayout | null } {
+  if (!shouldChunkLine(view, content, true))
+    return { window: { start: 0, end: content.text.length }, layout: null }
   measureUnobservedInlineWidgets(view, widgets)
+  const layout = inlineRowPixelLayout(view, content, mapping)
   const window = horizontalChunkWindow(view, content, snapshot, widgets, layout)
   let start = window.start
   let end = window.end
@@ -574,7 +568,7 @@ function inlineRowWindow(
     start = Math.min(start, run.localStart)
     end = Math.max(end, run.localEnd)
   }
-  return { start, end }
+  return { window: { start, end }, layout }
 }
 
 function columnBeforeWidgetAdvances(
@@ -1140,13 +1134,7 @@ export function rowChunkKey(
   // or viewport width in would invalidate the row — and the geometry measured for it — on every
   // pixel of horizontal scroll, even though the mounted chunks are identical.
   const widgets = inlineRowRuns(mapping, content.text).widgets
-  const window = inlineRowWindow(
-    view,
-    content,
-    widgets,
-    snapshot,
-    inlineRowPixelLayout(view, content, mapping),
-  )
+  const { window } = inlineRowWindow(view, content, widgets, mapping, snapshot)
   return `${window.start}:${window.end}`
 }
 
@@ -1211,7 +1199,7 @@ function proportionalChunkWindow(
     overscan
   const columnAt = (pixels: number, bias: 'before' | 'after') =>
     layout
-      ? inlineRowColumnAtPixels(view, content, layout, pixels, bias)
+      ? layout.widths.columnAt(pixels, bias)
       : columnAtPixels(text, pixels, glyphs, view.tabSize, bias)
   const startColumn = columnAt(left - overscan, 'before')
   const endColumn = columnAt(right, 'after')
@@ -1270,13 +1258,7 @@ export function horizontalWindowKey(
     const mapping = rowInlineMappingForDisplayRow(view.model.projection.getRow(item.index))
     if (!shouldChunkLine(view, content, mapping !== null)) continue
     const widgets = inlineRowRuns(mapping, content.text).widgets
-    const window = inlineRowWindow(
-      view,
-      content,
-      widgets,
-      snapshot,
-      inlineRowPixelLayout(view, content, mapping),
-    )
+    const { window } = inlineRowWindow(view, content, widgets, mapping, snapshot)
     key += `${item.index}:${window.start}:${window.end}|`
   }
 

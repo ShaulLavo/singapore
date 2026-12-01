@@ -38,8 +38,3 @@ export type EditorMinimapFeature = {
 
 export const EDITOR_MINIMAP_FEATURE =
   createEditorCapabilityToken<EditorMinimapFeature>(EDITOR_MINIMAP_FEATURE_ID)
-
-/**
- * A change as a contribution receives it: the same object the document produced, typed so that its
- * text is a read source and the piece table and transaction behind it stay with the owners.
- */

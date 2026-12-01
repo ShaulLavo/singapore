@@ -154,7 +154,7 @@ function estimatedDisplayRowColumns(view: VirtualizedTextViewInternal, rowIndex:
   const mapping = rowInlineMappingForDisplayRow(displayRow)
   if (
     mounted?.kind === 'text' &&
-    (view.wrapEnabled || !view.monospace || mapping) &&
+    (view.wrapEnabled || !view.monospace || mapping || mounted.rowDecorationAffectsMetrics) &&
     mounted.inlineMapping?.line === mapping?.line
   ) {
     const width = knownRowScrollWidth(view, mounted)

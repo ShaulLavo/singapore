@@ -19,6 +19,7 @@ import {
 } from '../src/virtualization/projection/inlineLayout'
 import type { GlyphAdvances } from '../src/virtualization/projection/glyphAdvances'
 import { styledWrapEnds } from '../src/virtualization/projection/wordWrap'
+import { RowPixelPrefixes } from '../src/virtualization/proportionalRows'
 
 const fixedFace = (width: number, minimumTabAdvance = 0): GlyphAdvances => ({
   advance: () => width,
@@ -81,6 +82,42 @@ test('replays a shaped suffix after wrapping and protects widgets across a combi
     [3, 6],
   ] as const
   expect(styledWrapEnds('a\u0301BCDEx', widths, base, [], runs)).toEqual([3, 6])
+})
+
+test('a grapheme crossing two adjacent boxes cannot split either one', () => {
+  const face = fixedFace(8)
+  const rules = {
+    width: 10,
+    words: false,
+    tabSize: 4,
+    advance: face.advance,
+    measure: face.measure,
+  }
+  expect(
+    styledWrapEnds(
+      'a\u0301\u0302Z',
+      rules,
+      face,
+      [],
+      [
+        [1, 2],
+        [2, 4],
+      ],
+    ),
+  ).toEqual([])
+})
+
+test('reuses settled pixel checkpoints for previously measured portions of a long row', () => {
+  const read = vi.fn((start: number, end: number, origin: number) => origin + 4 * (end - start))
+  const index = new RowPixelPrefixes(100_000, read)
+  expect(index.before(100_000)).toBe(400_000)
+  read.mockClear()
+  for (const pixel of [12_000, 200_003, 399_997, 9_002, 30_599]) {
+    expect(index.columnAt(pixel, 'before')).toBe(Math.floor(pixel / 4))
+    expect(index.columnAt(pixel, 'after')).toBe(Math.ceil(pixel / 4))
+  }
+  expect(read.mock.calls.length).toBeLessThan(120)
+  expect(Math.max(...read.mock.calls.map(([start, end]) => end - start))).toBeLessThanOrEqual(512)
 })
 
 function input(text: string): DisplayProjectionInput {

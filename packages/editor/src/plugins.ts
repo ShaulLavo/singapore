@@ -209,6 +209,11 @@ function cacheDemandPluginFactory(load: EditorDemandPluginLoader): EditorDemandP
   }
 }
 
+/**
+ * A change as a contribution receives it: the same object the document produced, typed so that its
+ * text is a read source and the piece table and transaction behind it stay with the owners.
+ */
+
 export type EditorContributionChange = Omit<
   DocumentSessionChange,
   'snapshot' | 'textSnapshot' | 'transaction'

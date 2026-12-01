@@ -88,7 +88,11 @@ export function styledWrapEnds(
     const run = atomic[runIndex]
     const clusterEnd = nextStyledWrapCluster(clusters, cluster, from, text.length)
     const startsAtomic = run !== undefined && run[0] < clusterEnd
-    const to = startsAtomic ? Math.max(run[1], clusterEnd) : clusterEnd
+    let to = clusterEnd
+    while (atomic[runIndex] && atomic[runIndex]![0] < to) {
+      to = Math.max(to, atomic[runIndex]![1])
+      runIndex += 1
+    }
     const code = text.charCodeAt(from)
     const space = !startsAtomic && spaceCode(code)
     const cjk = !startsAtomic && code >= 0x2e80 && isCjkCodeUnit(code)
@@ -109,10 +113,7 @@ export function styledWrapEnds(
         scan.reset(from)
       }
     }
-    if (startsAtomic) {
-      previousAtomicEnd = to
-      runIndex += 1
-    }
+    if (startsAtomic) previousAtomicEnd = to
     previousSpace = space
     previousCjk = cjk
     while (clusters?.[cluster] && clusters[cluster]!.index < to) cluster += 1

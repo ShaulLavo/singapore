@@ -81,9 +81,10 @@ export function inlineLayoutWidth(
   tabSize: number,
   boxes: readonly InlineLayoutBox[],
   uniformBaseAdvance?: number,
+  origin = 0,
 ): number {
   const scan = new InlineLayoutScan(text, glyphs, tabSize, boxes, true, uniformBaseAdvance)
-  scan.reset(start)
+  scan.reset(start, origin)
   return scan.widthThrough(end)
 }
 
@@ -104,10 +105,10 @@ export class InlineLayoutScan {
     private readonly uniformBaseAdvance?: number,
   ) {}
 
-  reset(start: number): void {
+  reset(start: number, origin = 0): void {
     this.start = start
     this.boxIndex = firstLayoutBoxAfter(this.boxes, start)
-    this.settled = 0
+    this.settled = origin
     this.textRun = null
     this.widget = null
   }
@@ -237,7 +238,7 @@ class InlineTextRun {
   }
 }
 
-function firstLayoutBoxAfter(boxes: readonly InlineLayoutBox[], offset: number): number {
+export function firstLayoutBoxAfter(boxes: readonly InlineLayoutBox[], offset: number): number {
   let low = 0
   let high = boxes.length
   while (low < high) {
