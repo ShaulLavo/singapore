@@ -1,3 +1,4 @@
+import { packEditorTokens } from '@singapore-editor/core'
 import type * as ScopeCompatSupportModule from './scopeCompat'
 import type {
   TreeSitterSyntaxRange,
@@ -36,6 +37,8 @@ import { ensureLayerRangeIndex, layerFullBounds, queryLayerRangeIndex } from './
 import {
   ensureHighlightQuery,
   ensureRuntime,
+  loadScopeCompat,
+  loadedScopeCompat,
   retainRuntime,
   type Runtime,
 } from './workerLanguageRuntime'
@@ -53,6 +56,103 @@ export type ThemeFlattenContext = {
   readonly pinnedTheme: ScopeCompatSupportModule.CompiledThemeEntry
   readonly compat: Awaited<ReturnType<typeof ScopeCompatSupportModule.ensureScopeCompat>>
 }
+
+export type ResolvedRequestTheme =
+  | { readonly kind: 'none'; readonly release: () => void }
+  | { readonly kind: 'missing'; readonly missingTheme: string; readonly release: () => void }
+  | {
+      readonly kind: 'ready'
+      readonly flatten: ThemeFlattenContext
+      readonly release: () => void
+    }
+  | {
+      readonly kind: 'failed'
+      readonly themeRevision: string
+      readonly error: string
+      readonly release: () => void
+    }
+
+const NOOP_RELEASE = () => undefined
+
+export const prepareRequestTheme = async (
+  themeRequest: TreeSitterRequestTheme | undefined,
+  includeHighlights: boolean,
+  resultMode: 'full' | 'parseOnly' | 'bootstrap' | undefined,
+  allowFailureFallback: boolean,
+  context: CancellationContext,
+): Promise<ResolvedRequestTheme> => {
+  if (
+    !themeRequest ||
+    !includeHighlights ||
+    resultMode === 'parseOnly' ||
+    resultMode === 'bootstrap'
+  ) {
+    return { kind: 'none', release: NOOP_RELEASE }
+  }
+  if (!themeRequest.themeRegistration) {
+    const support = loadedScopeCompat()
+    const pinned = support?.pinCompiledThemeIfPresent(themeRequest.themeRevision) ?? null
+    if (!pinned || !support) {
+      return { kind: 'missing', missingTheme: themeRequest.themeRevision, release: NOOP_RELEASE }
+    }
+    try {
+      const compat = await support.ensureScopeCompat()
+      assertNotCancelled(context)
+      return {
+        kind: 'ready',
+        flatten: { support, themeRequest, pinnedTheme: pinned, compat },
+        release: () => support.releaseCompiledTheme(pinned),
+      }
+    } catch (error) {
+      support.releaseCompiledTheme(pinned)
+      throw error
+    }
+  }
+
+  let pinnedTheme: ScopeCompatSupportModule.CompiledThemeEntry | null = null
+  let loadedSupport: typeof ScopeCompatSupportModule | null = null
+  try {
+    const support = await loadScopeCompat()
+    loadedSupport = support
+    assertNotCancelled(context)
+    const compat = await support.ensureScopeCompat()
+    assertNotCancelled(context)
+    pinnedTheme = support.acquireCompiledTheme(
+      compat,
+      themeRequest.themeRevision,
+      themeRequest.themeRegistration,
+    )
+    const entry = pinnedTheme
+    return {
+      kind: 'ready',
+      flatten: { support, themeRequest, pinnedTheme: entry, compat },
+      release: () => support.releaseCompiledTheme(entry),
+    }
+  } catch (error) {
+    if (pinnedTheme && loadedSupport) loadedSupport.releaseCompiledTheme(pinnedTheme)
+    if (error instanceof SyntaxRequestCancelled || !allowFailureFallback) throw error
+    return {
+      kind: 'failed',
+      themeRevision: themeRequest.themeRevision,
+      error: createErrorMessage(error),
+      release: NOOP_RELEASE,
+    }
+  }
+}
+
+export const applyFailedThemeToResult = (
+  result: FlattenedDocument,
+  resolvedTheme: Extract<ResolvedRequestTheme, { kind: 'failed' }>,
+): FlattenedDocument => ({
+  ...result,
+  tokensPacked: packEditorTokens([]),
+  theme: null,
+  colorReceipt: {
+    themeRevision: resolvedTheme.themeRevision,
+    status: 'failed',
+    error: resolvedTheme.error,
+  },
+})
 
 type FullFlattenOptions = {
   readonly theme?: ThemeFlattenContext
@@ -383,35 +483,46 @@ const appendGapCaptures = async (input: {
   readonly gap: TreeSitterSyntaxRange
   readonly targetStart: number
   readonly activeRanges: readonly TreeSitterSyntaxRange[]
+  readonly rangeCursor: { index: number }
   readonly result: Writable<FlattenedDocument>
   readonly context: CancellationContext
   readonly theme: ThemeFlattenContext | undefined
   readonly pacing?: RangePacing
   readonly assertSnapshotLive?: () => void
 }): Promise<void> => {
-  const { layer, runtime, gap, targetStart, activeRanges, result, context, theme } = input
+  const { layer, runtime, gap, targetStart, activeRanges, rangeCursor, result, context, theme } =
+    input
   const query = theme ? ensureHighlightQuery(runtime) : null
-  for (const active of activeRanges) {
+  while (rangeCursor.index < activeRanges.length) {
+    const candidate = activeRanges[rangeCursor.index]!
+    if (candidate.endIndex > gap.startIndex) break
+    rangeCursor.index += 1
+  }
+  for (let index = rangeCursor.index; index < activeRanges.length; index += 1) {
+    const active = activeRanges[index]!
+    if (active.startIndex >= gap.endIndex) break
     const rangeStart = Math.max(gap.startIndex, active.startIndex)
     const rangeEnd = Math.min(gap.endIndex, active.endIndex)
-    if (rangeEnd <= rangeStart) continue
-    await appendGapSubRangeCaptures({
-      layer,
-      runtime,
-      query,
-      rangeStart,
-      rangeEnd,
-      targetStart,
-      result,
-      context,
-      theme,
-      pacing: input.pacing,
-      assertSnapshotLive: input.assertSnapshotLive,
-    })
+    if (rangeEnd > rangeStart) {
+      await appendGapSubRangeCaptures({
+        layer,
+        runtime,
+        query,
+        rangeStart,
+        rangeEnd,
+        targetStart,
+        result,
+        context,
+        theme,
+        pacing: input.pacing,
+        assertSnapshotLive: input.assertSnapshotLive,
+      })
+    }
+    if (active.endIndex <= gap.endIndex) rangeCursor.index = index + 1
   }
 }
 
-const appendLayerCapturesWithReuse = async (input: {
+export const appendLayerCapturesWithReuse = async (input: {
   readonly layer: ParsedLayer
   readonly runtime: Runtime
   readonly targetRange: TreeSitterSyntaxRange
@@ -425,7 +536,8 @@ const appendLayerCapturesWithReuse = async (input: {
   readonly reused: ScopeCompatSupportModule.ReusedLayerCaptures | undefined
 }): Promise<void> => {
   const { layer, runtime, targetRange, activeRanges, result, context, theme, reused } = input
-  if (!reused || reused.slices.length === 0) {
+  const reusedSlices = reused?.slices ?? []
+  if (!theme && reusedSlices.length === 0) {
     appendItems(
       result.captures,
       collectBoundedLayerCaptures(
@@ -439,8 +551,9 @@ const appendLayerCapturesWithReuse = async (input: {
     )
     return
   }
+  const rangeCursor = { index: 0 }
   let cursor = targetRange.startIndex
-  for (const entry of reused.slices) {
+  for (const entry of reusedSlices) {
     const sliceStart = Math.max(cursor, entry.slice.startIndex)
     const sliceEnd = Math.min(targetRange.endIndex, entry.slice.endIndex)
     if (sliceStart > cursor) {
@@ -451,6 +564,7 @@ const appendLayerCapturesWithReuse = async (input: {
         gap,
         targetStart: targetRange.startIndex,
         activeRanges,
+        rangeCursor,
         result,
         context,
         theme,
@@ -471,6 +585,7 @@ const appendLayerCapturesWithReuse = async (input: {
       gap: tail,
       targetStart: targetRange.startIndex,
       activeRanges,
+      rangeCursor,
       result,
       context,
       theme,
@@ -731,7 +846,10 @@ export const flattenLayerSlices = async (
   const withCaptures =
     options.withCaptures ?? (options.includeHighlights || options.includeCaptures)
   const reused = withCaptures ? options.reusedCapturesByLayer?.get(layer.id) : undefined
-  if (reused && reused.slices.length > 0) {
+  const useBoundedCapturePass =
+    withCaptures &&
+    (options.theme !== undefined || (reused !== undefined && reused.slices.length > 0))
+  if (useBoundedCapturePass) {
     await appendLayerCapturesWithReuse({
       layer,
       runtime,
@@ -747,7 +865,7 @@ export const flattenLayerSlices = async (
       reused,
     })
   }
-  const needsSliceCaptures = withCaptures && (!reused || reused.slices.length === 0)
+  const needsSliceCaptures = withCaptures && !useBoundedCapturePass
 
   for (const [sliceIndex, slice] of slices.entries()) {
     await pauseRangeQuery(context, pacing, options.assertSnapshotLive)

@@ -14,14 +14,20 @@ import githubDark from '@shikijs/themes/github-dark'
 import githubLight from '@shikijs/themes/github-light'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import {
+  computeVscodeThemeRevision,
   createTreeSitterLanguagePlugin,
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
+  resolveTreeSitterLanguageContribution,
   type TreeSitterSyntaxProvider,
   type TreeSitterThemeOptions,
   type TreeSitterThemeSelection,
   type TreeSitterWorkerOwner,
 } from '../src/index'
+import type { ParsedDocument, ParsedLayer } from '../src/treeSitter/parsedDocument'
+import { ensureLayerRangeIndex } from '../src/treeSitter/scopeCompatSweep'
+import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitterWorkerMain'
+import { ensureRuntime } from '../src/treeSitter/workerLanguageRuntime'
 import type { TreeSitterWorkerRequest } from '../src/treeSitter/types'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
@@ -1153,5 +1159,196 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     expect(result.degraded?.kind).toBe('optional-phase-failed')
     expect(result.captures.length).toBeLessThanOrEqual(16_384)
     expect(result.captures.some((capture) => capture.captureName === 'number')).toBe(true)
+
+    // All-masked variant (closing `]` on the single masked line -> empty reuse list) MUST ALSO
+    // route through the shared bounded collector instead of emitting 25,000 captures in one pass!
+    const allMaskedText = `[${Array.from({ length: 5_000 }, () => '1').join(',')}]`
+    const allMaskedBuffer = createEditorTextBuffer(allMaskedText)
+    const allMaskedAnalysis = createEditorDocumentAnalysis({
+      buffer: allMaskedBuffer,
+      documentId: 'all-masked-dense.json',
+    })
+    cleanups.push(() => allMaskedAnalysis.dispose())
+    const allMaskedSession = allMaskedAnalysis.borrowStructural({
+      provider,
+      languageId: 'fallback-dense-masked-json',
+      includeHighlights: true,
+      includeCaptures: true,
+      syntaxMode: 'full',
+    })!
+    cleanups.push(() => allMaskedSession.dispose())
+    const allMaskedResult = await allMaskedSession.refresh(allMaskedBuffer.getTextSnapshot())
+    expect(allMaskedResult.degraded?.kind).toBe('optional-phase-failed')
+    expect(allMaskedResult.captures.length).toBeLessThanOrEqual(16_384)
+  }, 30_000)
+
+  it('drives a real themed flattenDocumentRange on 2,048 offscreen fences and combined ranges with zero linear scans', async () => {
+    const tsContribution = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
+      (entry) => entry.id === 'typescript',
+    )!
+    const descriptor = await resolveTreeSitterLanguageContribution(tsContribution)
+    __treeSitterWorkerInternalsForTests.registerLanguages([descriptor])
+    const runtime = await ensureRuntime('typescript')
+
+    const snippet = 'export const visible = 42;\n'
+    const prefixLines = 250_100
+    const visibleStart = prefixLines * 2
+    const visibleEnd = visibleStart + snippet.length
+    const sourceText = ' \n'.repeat(prefixLines) + snippet + '\n'
+    const tree = runtime.parser.parse(sourceText, null, {
+      includedRanges: [
+        {
+          startIndex: visibleStart,
+          endIndex: visibleEnd,
+          startPosition: { row: prefixLines, column: 0 },
+          endPosition: { row: prefixLines + 1, column: 0 },
+        },
+      ],
+    })!
+    cleanups.push(() => {
+      tree.delete()
+    })
+
+    const point = { row: 0, column: 0 }
+    const offscreenCount = 2_048
+    const mdLayers: ParsedLayer[] = []
+    const combinedRanges: ParsedLayer['ranges'][number][] = []
+    for (let i = 0; i < offscreenCount; i += 1) {
+      const base = i < offscreenCount / 2 ? i * 100 : 700_000 + i * 100
+      mdLayers.push({
+        id: `fence-${i}`,
+        key: `fence-${i}`,
+        kind: 'injection',
+        parentId: 'markdown',
+        parentLanguageId: 'markdown',
+        languageId: 'typescript',
+        depth: 1,
+        tree,
+        ranges: [
+          { startIndex: base, endIndex: base + 40, startPosition: point, endPosition: point },
+        ],
+      })
+      combinedRanges.push({
+        startIndex: base + 50,
+        endIndex: base + 90,
+        startPosition: point,
+        endPosition: point,
+      })
+    }
+    combinedRanges.push({
+      startIndex: visibleStart,
+      endIndex: visibleEnd,
+      startPosition: { row: prefixLines, column: 0 },
+      endPosition: { row: prefixLines + 1, column: 0 },
+    })
+    const combinedLayer: ParsedLayer = {
+      id: 'combined-visible',
+      key: 'combined-visible',
+      kind: 'combined-injection',
+      parentId: 'markdown',
+      parentLanguageId: 'markdown',
+      languageId: 'typescript',
+      depth: 1,
+      tree,
+      ranges: combinedRanges,
+    }
+    mdLayers.push(combinedLayer)
+
+    const buffer = createEditorTextBuffer(sourceText)
+    const textSnapshot = buffer.getTextSnapshot()
+    const source: ParsedDocument['source'] = {
+      read: {
+        identity: {
+          documentId: 'locality.md',
+          documentGeneration: 1,
+          endpointGeneration: 1,
+          registrationId: 1,
+        },
+        point: { segment: 'locality', revision: 1, textVersion: 1 },
+        text: textSnapshot,
+        isValid: () => true,
+        retain: () => source.read,
+        dispose: () => undefined,
+      },
+      length: sourceText.length,
+      retain: () => source,
+      dispose: () => undefined,
+    }
+
+    const mdDoc: ParsedDocument = {
+      readOnly: false,
+      snapshotVersion: 1,
+      languageId: 'markdown',
+      source,
+      layers: mdLayers,
+      degraded: [],
+      missingLanguages: [],
+      size: sourceText.length,
+      lastUsed: 1,
+    }
+    ensureLayerRangeIndex(mdDoc)
+
+    let layerReads = 0
+    let combinedRangeReads = 0
+    const trackedLayers = new Proxy(mdLayers, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) layerReads += 1
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+    const trackedRanges = new Proxy(combinedRanges, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) combinedRangeReads += 1
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+    ;(mdDoc as { layers: readonly ParsedLayer[] }).layers = trackedLayers
+    ;(combinedLayer as { ranges: ParsedLayer['ranges'] }).ranges = trackedRanges
+
+    const theme = makeTheme('locality-dark', '#ff4444')
+    const context = { flag: null, startedAt: performance.now(), budgetMs: 60_000 }
+    const resolvedTheme = await __treeSitterWorkerInternalsForTests.prepareRequestTheme(
+      {
+        themeRevision: computeVscodeThemeRevision(theme),
+        themeName: 'locality-dark',
+        themeRegistration: theme,
+        maxLineLength: 20_000,
+      },
+      true,
+      'full',
+      false,
+      context,
+    )
+    expect(resolvedTheme.kind).toBe('ready')
+    try {
+      const viewport = { startIndex: 500_000, endIndex: 504_096 }
+      const flattened = await __treeSitterWorkerInternalsForTests.flattenDocumentRange(
+        mdDoc,
+        context,
+        {
+          range: viewport,
+          includeHighlights: true,
+          includeCaptures: true,
+          theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
+        },
+      )
+      expect(flattened.colorReceipt?.status).toBe('colored')
+      expect(flattened.tokensPacked?.starts.length ?? 0).toBeGreaterThan(0)
+      expect(flattened.captures.length).toBeGreaterThan(0)
+      expect(flattened.injections).toEqual([
+        {
+          parentLanguageId: 'markdown',
+          languageId: 'typescript',
+          startIndex: 50,
+          endIndex: 700_000 + (offscreenCount - 1) * 100 + 90,
+        },
+      ])
+      // Restoring either resolveRootPack's linear layer search OR injectionInfoForLayer's/rangeSlices'
+      // linear range scan immediately drives these counters to 2,048+!
+      expect(layerReads).toBe(0)
+      expect(combinedRangeReads).toBe(0)
+    } finally {
+      resolvedTheme.release()
+    }
   }, 30_000)
 })

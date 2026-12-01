@@ -12,12 +12,7 @@ import {
   type TreeSitterThemeOptions,
 } from '../src/index'
 import type { ParsedDocument, ParsedLayer } from '../src/treeSitter/parsedDocument'
-import {
-  buildLayerRangeIndex,
-  ensureLayerRangeIndex,
-  layerFullBounds,
-  queryLayerRangeIndex,
-} from '../src/treeSitter/scopeCompatSweep'
+import { buildLayerRangeIndex, queryLayerRangeIndex } from '../src/treeSitter/scopeCompatSweep'
 import { createTreeSitterThemeController } from '../src/treeSitter/themeController'
 import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitterWorkerMain'
 import { SyntaxRequestCancelled } from '../src/treeSitter/workerCancellation'
@@ -490,69 +485,166 @@ describe('TreeSitterSyntaxSession unified theme, recovery, and PR #227 seam inva
     // Total entries at 2,048 offscreen fences = 4,100+; logarithmic traversal visits < 80 nodes!
     expect(large.visited).toBeLessThan(80)
     expect(large.visited - small.visited).toBeLessThan(60)
+  })
 
-    // Verify complete viewport path after admission does ZERO scans of offscreen Markdown fences
-    // or offscreen combined-injection ranges during root lookup, slicing, and metadata bounds!
-    const mdLayers: ParsedLayer[] = []
-    const combinedRanges: { startIndex: number; endIndex: number }[] = []
-    for (let i = 0; i < 2_048; i += 1) {
-      const base = i < 1_024 ? i * 100 : 700_000 + i * 100
-      mdLayers.push(
-        makeLayer(`md-fence-${i}`, 'injection', [{ startIndex: base, endIndex: base + 40 }]),
-      )
-      combinedRanges.push({ startIndex: base + 50, endIndex: base + 90 })
+  it('walks combined-injection ranges and capture gaps linearly in O(R + G) with zero quadratic rescans', async () => {
+    const point = { row: 0, column: 0 }
+    const count = 2_048
+    const activeRanges: { startIndex: number; endIndex: number }[] = []
+    const reusedSlices: {
+      readonly slice: { readonly startIndex: number; readonly endIndex: number }
+      readonly captures: []
+    }[] = []
+    for (let i = 0; i < count; i += 1) {
+      const start = i * 200
+      // Even 100-unit bands are covered by reuse; odd 100-unit bands are gaps containing zero active ranges!
+      activeRanges.push({ startIndex: start, endIndex: start + 100 })
+      reusedSlices.push({ slice: { startIndex: start, endIndex: start + 100 }, captures: [] })
     }
-    combinedRanges.push({ startIndex: 500_200, endIndex: 500_500 })
-    const combinedLayer = makeLayer('md-combined', 'combined-injection', combinedRanges)
-    mdLayers.push(combinedLayer)
 
-    const mdDoc = {
-      readOnly: false,
-      snapshotVersion: 1,
-      languageId: 'markdown',
-      source: {} as ParsedDocument['source'],
-      layers: mdLayers,
+    let rangeReads = 0
+    const trackedActiveRanges = new Proxy(activeRanges, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) rangeReads += 1
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+    const layer: ParsedLayer = {
+      id: 'combined:0',
+      key: 'combined:0',
+      kind: 'combined-injection',
+      parentId: 'root',
+      parentLanguageId: 'html',
+      languageId: 'typescript',
+      depth: 1,
+      tree: {} as ParsedLayer['tree'],
+      ranges: activeRanges.map((r) => ({
+        startIndex: r.startIndex,
+        endIndex: r.endIndex,
+        startPosition: point,
+        endPosition: point,
+      })),
+    }
+    const result = {
+      captures: [],
+      folds: [],
+      brackets: [],
+      errors: [],
+      injections: [],
       degraded: [],
-      missingLanguages: [],
-      size: 2_000_000,
-      lastUsed: 1,
-    } as ParsedDocument
-    ensureLayerRangeIndex(mdDoc)
+      tokens: [],
+    }
+    await __treeSitterWorkerInternalsForTests.appendLayerCapturesWithReuse({
+      layer,
+      runtime: {} as Parameters<
+        typeof __treeSitterWorkerInternalsForTests.appendLayerCapturesWithReuse
+      >[0]['runtime'],
+      targetRange: { startIndex: 0, endIndex: count * 200 },
+      activeRanges: trackedActiveRanges,
+      unfilteredFallbackRange: undefined,
+      result,
+      context: { flag: null, startedAt: performance.now(), budgetMs: 60_000 },
+      theme: undefined,
+      reused: { slices: reusedSlices },
+    })
 
-    let layerReads = 0
-    let combinedRangeReads = 0
-    const trackedLayers = new Proxy(mdLayers, {
-      get(target, prop, receiver) {
-        if (typeof prop === 'string' && /^\d+$/.test(prop)) layerReads += 1
-        return Reflect.get(target, prop, receiver)
-      },
-    })
-    const trackedRanges = new Proxy(combinedLayer.ranges, {
-      get(target, prop, receiver) {
-        if (typeof prop === 'string' && /^\d+$/.test(prop)) combinedRangeReads += 1
-        return Reflect.get(target, prop, receiver)
-      },
-    })
-    ;(mdDoc as { layers: readonly ParsedLayer[] }).layers = trackedLayers
-    ;(combinedLayer as { ranges: ParsedLayer['ranges'] }).ranges = trackedRanges
+    // Previously 2,048 * 2,048 = 4,192,256 visits; two-pointer cursor stays strictly linear!
+    expect(rangeReads).toBeLessThan(count * 3)
+  })
 
-    const viewport = { startIndex: 500_000, endIndex: 504_096 }
-    const indexed = ensureLayerRangeIndex(mdDoc)
-    expect(indexed.root).toBeNull()
-    const hits = queryLayerRangeIndex(indexed, viewport)
-    expect(hits.map((h) => h.layer.id)).toEqual(['md-combined'])
-    const slices = __treeSitterWorkerInternalsForTests.rangeSlices(
-      hits[0]!.layer,
-      viewport,
-      hits[0]!.activeRanges,
-    )
-    expect(slices).toEqual([viewport])
-    expect(layerFullBounds(hits[0]!.layer)).toEqual({
-      startIndex: 50,
-      endIndex: 700_000 + 2_047 * 100 + 90,
+  it('retries language registration once after a transient worker bootstrap crash and rethrows on disposal or live errors', async () => {
+    const languageResolver = {
+      resolveTreeSitterLanguage: async () => ({
+        id: 'typescript',
+        wasmUrl: '/ts.wasm',
+        highlightQuerySource: '(identifier) @variable',
+        extensions: ['.ts'],
+        filenames: [],
+        aliases: ['ts'],
+      }),
+    }
+
+    // Case 1: Transient startup 503 crashes Worker #1 (generation === null); retry boots Worker #2!
+    let generation: number | null = null
+    let registerCalls = 0
+    const transientBackend: TreeSitterBackend = {
+      get generation() {
+        return generation
+      },
+      sourceEndpoint: createGenerationSourceEndpoint(() => generation ?? 1),
+      registerLanguages: async () => {
+        registerCalls += 1
+        if (registerCalls === 1) {
+          generation = null
+          throw new Error('TypeError: Importing a module script failed.')
+        }
+        generation = 2
+      },
+      parse: async (payload): Promise<TreeSitterParseResult> => makeParseResult(payload),
+      edit: async () => undefined,
+      select: async () => undefined,
+      disposeDocument: () => undefined,
+    }
+    const transientDoc = createTreeDocument({
+      backend: transientBackend,
+      documentId: 'transient-503.ts',
+      languageId: 'typescript',
+      languageResolver,
+      syntaxMode: 'full',
+      text: 'const ok = 1\n',
     })
-    expect(layerReads).toBe(0)
-    expect(combinedRangeReads).toBe(0)
+    const recovered = await transientDoc.run()
+    expect(registerCalls).toBe(2)
+    expect(recovered.degraded).toBeNull()
+
+    // Case 2: Disposed owner stays generation === null after retry -> rethrows original error!
+    let disposedCalls = 0
+    const disposedBackend: TreeSitterBackend = {
+      generation: null,
+      sourceEndpoint: createGenerationSourceEndpoint(() => 1),
+      registerLanguages: async () => {
+        disposedCalls += 1
+        if (disposedCalls === 1) throw new Error('Tree-sitter worker disposed')
+      },
+      parse: async (payload): Promise<TreeSitterParseResult> => makeParseResult(payload),
+      edit: async () => undefined,
+      select: async () => undefined,
+      disposeDocument: () => undefined,
+    }
+    const disposedDoc = createTreeDocument({
+      backend: disposedBackend,
+      documentId: 'disposed-reg.ts',
+      languageId: 'typescript',
+      languageResolver,
+      syntaxMode: 'full',
+      text: 'const disposed = 1\n',
+    })
+    await expect(disposedDoc.run()).rejects.toThrow('Tree-sitter worker disposed')
+
+    // Case 3: Live worker (non-null generation) rejection does NOT retry.
+    let liveCalls = 0
+    const liveBackend: TreeSitterBackend = {
+      generation: 1,
+      sourceEndpoint: createGenerationSourceEndpoint(() => 1),
+      registerLanguages: async () => {
+        liveCalls += 1
+        throw new Error('bad grammar')
+      },
+      parse: async (payload): Promise<TreeSitterParseResult> => makeParseResult(payload),
+      edit: async () => undefined,
+      select: async () => undefined,
+      disposeDocument: () => undefined,
+    }
+    const liveDoc = createTreeDocument({
+      backend: liveBackend,
+      documentId: 'live-err.ts',
+      languageId: 'typescript',
+      languageResolver,
+      syntaxMode: 'full',
+      text: 'const bad = 1\n',
+    })
+    await expect(liveDoc.run()).rejects.toThrow('bad grammar')
+    expect(liveCalls).toBe(1)
   })
 
   it('deterministically frees prepared Markdown fence trees, injected MDX handles, and sources on commit-boundary cancellation', async () => {

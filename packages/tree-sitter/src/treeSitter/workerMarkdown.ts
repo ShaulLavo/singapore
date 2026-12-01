@@ -3,7 +3,6 @@ import type {
   TreeSitterCapture,
   TreeSitterDegradedState,
   TreeSitterEditRequest,
-  TreeSitterLanguageId,
   TreeSitterParseRequest,
   TreeSitterSyntaxRange,
 } from './types'
@@ -15,7 +14,6 @@ import {
   type Writable,
   type FlattenedDocument,
   appendItems,
-  nextSnapshotUse,
 } from './parsedDocument'
 import { type CancellationContext, assertNotCancelled } from './workerCancellation'
 import { loadMarkdown, loadedMarkdown } from './workerLanguageRuntime'
@@ -240,76 +238,4 @@ export const disposeLayer = (layer: ParsedLayer): void => {
   releaseInjectedMarkdown(layer.injectedMarkdown)
   layer.injectedMarkdown = undefined
   layer.tree.delete()
-}
-
-export type PrepareMarkdownSnapshotInput = {
-  readonly runtimeSessionId: string
-  readonly snapshotVersion: number
-  readonly languageId: TreeSitterLanguageId
-  readonly languageScope: TreeSitterLanguageScope | undefined
-  readonly readOnly: boolean
-  readonly document: MarkdownDocument
-  readonly ownedNewMarkdown: MarkdownDocument | null
-  readonly source: TreeSitterPieceTableInput
-  readonly oldDocument: ParsedDocument | null
-  readonly detachedOldDocument: boolean
-  readonly inputEdits: readonly TreeSitterEditRequest['inputEdits'][number][]
-  readonly context: CancellationContext
-  readonly prepareFences: (
-    parsed: ParsedDocument,
-    context: CancellationContext,
-    oldDocument: ParsedDocument | null,
-    inputEdits: readonly TreeSitterEditRequest['inputEdits'][number][],
-  ) => Promise<ParsedDocument>
-  readonly assertSessionActive: (runtimeSessionId: string) => void
-  readonly replaceSnapshot: (runtimeSessionId: string, snapshot: ParsedDocument) => void
-  readonly disposeSnapshot: (snapshot: ParsedDocument) => void
-}
-
-export const prepareAndCommitMarkdownSnapshot = async (
-  input: PrepareMarkdownSnapshotInput,
-): Promise<ParsedDocument> => {
-  const { runtimeSessionId, snapshotVersion, languageScope, context } = input
-  const retainedSource = input.source.retain()
-  let ownedNewMarkdown = input.ownedNewMarkdown
-  let committed = false
-  let prepared: ParsedDocument | null = null
-  try {
-    const parsed: ParsedDocument = {
-      readOnly: input.readOnly,
-      markdown: input.document,
-      snapshotVersion,
-      languageId: input.languageId,
-      languageScope,
-      source: retainedSource,
-      layers: [],
-      degraded: [],
-      missingLanguages: [],
-      size: input.source.length,
-      lastUsed: nextSnapshotUse(),
-    }
-    prepared = await input.prepareFences(parsed, context, input.oldDocument, input.inputEdits)
-    input.assertSessionActive(runtimeSessionId)
-    assertNotCancelled(context)
-    if (ownedNewMarkdown) {
-      commitMarkdownSnapshot(runtimeSessionId, {
-        document: ownedNewMarkdown,
-        snapshotVersion,
-        languageScope,
-      })
-      ownedNewMarkdown = null
-    }
-    input.replaceSnapshot(runtimeSessionId, prepared)
-    committed = true
-    return prepared
-  } catch (error) {
-    if (!committed) {
-      if (prepared) input.disposeSnapshot(prepared)
-      else retainedSource.dispose()
-      ownedNewMarkdown?.dispose()
-    }
-    throw error
-  } finally {
-    if (input.detachedOldDocument && input.oldDocument) input.disposeSnapshot(input.oldDocument)
-  }
 }

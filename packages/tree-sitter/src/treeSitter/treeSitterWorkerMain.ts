@@ -1,15 +1,15 @@
-import type * as ScopeCompatSupportModule from './scopeCompat'
 import type { MarkdownDocument } from 'tree-sitter-md'
 import {
   type ParsedDocument,
   type ParsedLayer,
+  nextSnapshotUse,
   rootLayerForDocument,
-  type FlattenedDocument,
   appendItems,
 } from './parsedDocument'
 import { Parser, type Tree } from 'web-tree-sitter'
 import type {
   TreeSitterEditRequest,
+  TreeSitterLanguageId,
   TreeSitterWorkerResult,
   TreeSitterParseRequest,
   TreeSitterProjectedMergeUnitsRequest,
@@ -21,7 +21,6 @@ import type {
   TreeSitterParseInvalidation,
   TreeSitterRangeRequest,
   TreeSitterRangeResult,
-  TreeSitterRequestTheme,
   TreeSitterWorkerRequest,
   TreeSitterWorkerResponse,
 } from './types'
@@ -57,8 +56,6 @@ import {
 import {
   ensureParserRuntime,
   loadMarkdown,
-  loadScopeCompat,
-  loadedScopeCompat,
   ensureRuntime,
   retainRuntime,
   resolveRegisteredLanguageAlias,
@@ -73,7 +70,6 @@ import {
   getMarkdownSnapshot,
   setMarkdownSnapshot,
   commitMarkdownSnapshot,
-  prepareAndCommitMarkdownSnapshot,
   prepareMdxMarkdown,
   disposeLayer,
   disposeMarkdownDocument,
@@ -98,11 +94,15 @@ import {
   runtimeQueriesStayInRootChildren,
 } from './workerLayerParsing'
 import {
+  appendLayerCapturesWithReuse,
+  applyFailedThemeToResult,
   flattenDocument,
   flattenDocumentRange,
   flattenLayerSlices,
+  prepareRequestTheme,
   rangeSlices,
   sortFolds,
+  type ResolvedRequestTheme,
   type ThemeFlattenContext,
 } from './workerDocumentAnalysis'
 import {
@@ -132,10 +132,9 @@ import {
 import { selectDocument } from './workerSelection'
 import { queryReviewBatch, queryMergeUnit, queryProjectedMergeUnits } from './workerMergeReview'
 import { inspectRetention } from './workerRetention'
-import type { TreeSitterLanguageDescriptor } from './registry'
+import type { TreeSitterLanguageDescriptor, TreeSitterLanguageScope } from './registry'
 import { collectBracket, collectError, collectTreeData } from './workerTreeDiagnostics'
 import { collectCaptures, collectFolds } from './workerQueries'
-import { packEditorTokens } from '@singapore-editor/core'
 
 import {
   applyTextEdit,
@@ -151,102 +150,6 @@ import {
   sourceTag,
   type StagedEdit,
 } from './workerBootstrap'
-type ResolvedRequestTheme =
-  | { readonly kind: 'none'; readonly release: () => void }
-  | { readonly kind: 'missing'; readonly missingTheme: string; readonly release: () => void }
-  | {
-      readonly kind: 'ready'
-      readonly flatten: ThemeFlattenContext
-      readonly release: () => void
-    }
-  | {
-      readonly kind: 'failed'
-      readonly themeRevision: string
-      readonly error: string
-      readonly release: () => void
-    }
-
-const NOOP_RELEASE = () => undefined
-
-const prepareRequestTheme = async (
-  themeRequest: TreeSitterRequestTheme | undefined,
-  includeHighlights: boolean,
-  resultMode: 'full' | 'parseOnly' | 'bootstrap' | undefined,
-  allowFailureFallback: boolean,
-  context: CancellationContext,
-): Promise<ResolvedRequestTheme> => {
-  if (
-    !themeRequest ||
-    !includeHighlights ||
-    resultMode === 'parseOnly' ||
-    resultMode === 'bootstrap'
-  ) {
-    return { kind: 'none', release: NOOP_RELEASE }
-  }
-  if (!themeRequest.themeRegistration) {
-    const support = loadedScopeCompat()
-    const pinned = support?.pinCompiledThemeIfPresent(themeRequest.themeRevision) ?? null
-    if (!pinned || !support) {
-      return { kind: 'missing', missingTheme: themeRequest.themeRevision, release: NOOP_RELEASE }
-    }
-    try {
-      const compat = await support.ensureScopeCompat()
-      assertNotCancelled(context)
-      return {
-        kind: 'ready',
-        flatten: { support, themeRequest, pinnedTheme: pinned, compat },
-        release: () => support.releaseCompiledTheme(pinned),
-      }
-    } catch (error) {
-      support.releaseCompiledTheme(pinned)
-      throw error
-    }
-  }
-
-  let pinnedTheme: ScopeCompatSupportModule.CompiledThemeEntry | null = null
-  let loadedSupport: typeof ScopeCompatSupportModule | null = null
-  try {
-    const support = await loadScopeCompat()
-    loadedSupport = support
-    assertNotCancelled(context)
-    const compat = await support.ensureScopeCompat()
-    assertNotCancelled(context)
-    pinnedTheme = support.acquireCompiledTheme(
-      compat,
-      themeRequest.themeRevision,
-      themeRequest.themeRegistration,
-    )
-    const entry = pinnedTheme
-    return {
-      kind: 'ready',
-      flatten: { support, themeRequest, pinnedTheme: entry, compat },
-      release: () => support.releaseCompiledTheme(entry),
-    }
-  } catch (error) {
-    if (pinnedTheme && loadedSupport) loadedSupport.releaseCompiledTheme(pinnedTheme)
-    if (error instanceof SyntaxRequestCancelled || !allowFailureFallback) throw error
-    return {
-      kind: 'failed',
-      themeRevision: themeRequest.themeRevision,
-      error: createErrorMessage(error),
-      release: NOOP_RELEASE,
-    }
-  }
-}
-
-const applyFailedThemeToResult = (
-  result: FlattenedDocument,
-  resolvedTheme: Extract<ResolvedRequestTheme, { kind: 'failed' }>,
-): FlattenedDocument => ({
-  ...result,
-  tokensPacked: packEditorTokens([]),
-  theme: null,
-  colorReceipt: {
-    themeRevision: resolvedTheme.themeRevision,
-    status: 'failed',
-    error: resolvedTheme.error,
-  },
-})
 
 const latestSnapshotVersions = new Map<string, number>()
 
@@ -1577,23 +1480,71 @@ export const handleTreeSitterWorkerMessage = (
     })
 }
 
-const commitMarkdownDocument = (
-  input: Omit<
-    Parameters<typeof prepareAndCommitMarkdownSnapshot>[0],
-    'prepareFences' | 'assertSessionActive' | 'replaceSnapshot' | 'disposeSnapshot'
-  > & { readonly prepareFences?: typeof parseMarkdownFences },
-): Promise<ParsedDocument> =>
-  prepareAndCommitMarkdownSnapshot({
-    ...input,
-    prepareFences: input.prepareFences ?? parseMarkdownFences,
-    assertSessionActive: assertRuntimeSessionActive,
-    replaceSnapshot: replaceCachedDocument,
-    disposeSnapshot: disposeCachedSnapshot,
-  })
+const commitMarkdownDocument = async (input: {
+  readonly runtimeSessionId: string
+  readonly snapshotVersion: number
+  readonly languageId: TreeSitterLanguageId
+  readonly languageScope: TreeSitterLanguageScope | undefined
+  readonly readOnly: boolean
+  readonly document: MarkdownDocument
+  readonly ownedNewMarkdown: MarkdownDocument | null
+  readonly source: TreeSitterPieceTableInput
+  readonly oldDocument: ParsedDocument | null
+  readonly detachedOldDocument: boolean
+  readonly inputEdits: readonly TreeSitterEditRequest['inputEdits'][number][]
+  readonly context: CancellationContext
+  readonly prepareFences?: typeof parseMarkdownFences
+}): Promise<ParsedDocument> => {
+  const { runtimeSessionId, snapshotVersion, languageScope, context } = input
+  const retainedSource = input.source.retain()
+  let ownedNewMarkdown = input.ownedNewMarkdown
+  let prepared: ParsedDocument | null = null
+  try {
+    const parsed: ParsedDocument = {
+      readOnly: input.readOnly,
+      markdown: input.document,
+      snapshotVersion,
+      languageId: input.languageId,
+      languageScope,
+      source: retainedSource,
+      layers: [],
+      degraded: [],
+      missingLanguages: [],
+      size: input.source.length,
+      lastUsed: nextSnapshotUse(),
+    }
+    prepared = await (input.prepareFences ?? parseMarkdownFences)(
+      parsed,
+      context,
+      input.oldDocument,
+      input.inputEdits,
+    )
+    assertRuntimeSessionActive(runtimeSessionId)
+    assertNotCancelled(context)
+    if (ownedNewMarkdown) {
+      commitMarkdownSnapshot(runtimeSessionId, {
+        document: ownedNewMarkdown,
+        snapshotVersion,
+        languageScope,
+      })
+      ownedNewMarkdown = null
+    }
+    replaceCachedDocument(runtimeSessionId, prepared)
+    return prepared
+  } catch (error) {
+    if (prepared) disposeCachedSnapshot(prepared)
+    else retainedSource.dispose()
+    ownedNewMarkdown?.dispose()
+    throw error
+  } finally {
+    if (input.detachedOldDocument && input.oldDocument) disposeCachedSnapshot(input.oldDocument)
+  }
+}
 
 export const __treeSitterWorkerInternalsForTests = {
   applyTextEdit,
   applyTextEdits,
+  appendLayerCapturesWithReuse,
   collectBracket,
   collectCaptures,
   collectError,
@@ -1616,6 +1567,7 @@ export const __treeSitterWorkerInternalsForTests = {
   cancellationAnalysis,
   parseFullDocument,
   prepareAndCommitMarkdownSnapshot: commitMarkdownDocument,
+  prepareRequestTheme,
   registerLanguages,
   yieldWorker,
 }

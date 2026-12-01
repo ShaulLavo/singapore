@@ -1303,7 +1303,13 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     this.currentFoldingSupport = descriptor.foldQuerySource?.trim() ? 'supported' : 'unsupported'
 
     if (this.disposed) return false
-    await this.backend.registerLanguages([descriptor])
+    try {
+      await this.backend.registerLanguages([descriptor])
+    } catch (error) {
+      if (this.disposed || this.backend.generation !== null) throw error
+      await this.backend.registerLanguages([descriptor])
+      if (this.backend.generation === null) throw error
+    }
     return true
   }
 
