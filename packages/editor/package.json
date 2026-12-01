@@ -1,7 +1,6 @@
 {
   "name": "@singapore-editor/dom",
-  "version": "0.2.16",
-  "private": true,
+  "version": "0.2.17",
   "description": "The Singapore browser editor, with input, layout, paint, and view plugins.",
   "keywords": [
     "code-editor",
@@ -39,6 +38,11 @@
       "import": "./dist/logging/evlog.js",
       "default": "./dist/logging/evlog.js"
     }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "build": "bun ../../scripts/build-package.ts",

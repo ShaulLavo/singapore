@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/core",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Portable document state, editing, history, and analysis for Singapore.",
   "keywords": [
     "code-editor",

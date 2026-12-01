@@ -1,5 +1,16 @@
 # @singapore-editor/lsp
 
+## 0.2.15
+
+### Patch Changes
+
+- f730a85: Update Singapore dependencies for the inline Markdown projection and shared Tree-sitter worker.
+- Updated dependencies [f730a85]
+- Updated dependencies [8130179]
+  - @singapore-editor/plugin-ui@0.2.17
+  - @singapore-editor/core@0.2.17
+  - @singapore-editor/dom@0.2.17
+
 ## 0.2.14
 
 ### Patch Changes

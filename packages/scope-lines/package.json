@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/scope-lines",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Indent guides, sticky headers, and bracket pair colors for the Singapore editor.",
   "keywords": [
     "browser",
