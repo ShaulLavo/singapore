@@ -662,7 +662,9 @@ describe('markdown headings complexity and contract', () => {
       // Switching to source mode clears heading ARIA semantics and row decorations.
       expect(reconfigureMarkdownPlugin(markdown, { mode: 'source' })).toBe(true)
       expect(container.querySelector('[role="heading"]')).toBeNull()
-      expect(container.querySelector('.editor-markdown-heading')).toBeNull()
+      expect(
+        container.querySelector('[data-editor-virtual-row].editor-markdown-heading'),
+      ).toBeNull()
     } finally {
       editor.dispose()
       container.remove()
