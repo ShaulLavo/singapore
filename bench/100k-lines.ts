@@ -107,6 +107,33 @@ export function benchProbeTransform(code: string, id: string): string | undefine
       'workerCancellation.ts yieldWorker',
     )
   }
+  if (id.endsWith('/packages/tree-sitter/src/treeSitter/scopeCompat.ts')) {
+    const postCutoverRetention = `export const inspectScopeCompatRetention = () => ({
+  packCount: compiledPacks.size,
+  themeCount: compiledThemes.size,
+})`
+    const preCutoverRetention = `export const inspectScopeCompatRetention = () => ({
+  documentCount: scopeDocuments.size,
+  packCount: compiledPacks.size,
+  themeCount: compiledThemes.size,
+})`
+    if (code.includes(postCutoverRetention)) {
+      return code.replace(
+        postCutoverRetention,
+        `export const inspectScopeCompatRetention = () => ({
+  documentCount: 0,
+  packCount: compiledPacks.size,
+  themeCount: compiledThemes.size,
+})`,
+      )
+    }
+    if (!code.includes(preCutoverRetention)) {
+      throw new Error(
+        'Bench probe transform target missing in scopeCompat.ts inspectScopeCompatRetention',
+      )
+    }
+    return undefined
+  }
   if (id.endsWith('/packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts')) {
     let next = replaceRequired(
       code,
@@ -117,9 +144,9 @@ export function benchProbeTransform(code: string, id: string): string | undefine
       `const awaitRuntimeTasks = (runtimeSessionId: string): Promise<TreeSitterWorkerResult> => {
   const tasks = [...(activeRuntimeTasks.get(runtimeSessionId) ?? [])]
   if (tasks.length === 0) return Promise.resolve(undefined)
-  const __benchTurn = (globalThis as { __benchWorkerTurn?: { wrapPendingWait: <T>(run: () => Promise<T>) => Promise<T> } }).__benchWorkerTurn
+  const __benchTurn = (globalThis as { __benchWorkerTurn?: { wrapPendingWait: <T>(tasks: readonly Promise<unknown>[], run: () => Promise<T>) => Promise<T> } }).__benchWorkerTurn
   const wait = () => Promise.allSettled(tasks).then(() => undefined)
-  return __benchTurn ? __benchTurn.wrapPendingWait(wait) : wait()
+  return __benchTurn ? __benchTurn.wrapPendingWait(tasks, wait) : wait()
 }`,
       'treeSitterWorkerMain.ts awaitRuntimeTasks',
     )
@@ -130,9 +157,9 @@ export function benchProbeTransform(code: string, id: string): string | undefine
       `const awaitAllWorkerTasks = (): Promise<TreeSitterWorkerResult> => {
   const tasks = Array.from(activeWorkerTasks)
   if (tasks.length === 0) return Promise.resolve(undefined)
-  const __benchTurn = (globalThis as { __benchWorkerTurn?: { wrapPendingWait: <T>(run: () => Promise<T>) => Promise<T> } }).__benchWorkerTurn
+  const __benchTurn = (globalThis as { __benchWorkerTurn?: { wrapPendingWait: <T>(tasks: readonly Promise<unknown>[], run: () => Promise<T>) => Promise<T> } }).__benchWorkerTurn
   const wait = () => Promise.allSettled(tasks).then(() => undefined)
-  return __benchTurn ? __benchTurn.wrapPendingWait(wait) : wait()
+  return __benchTurn ? __benchTurn.wrapPendingWait(tasks, wait) : wait()
 }`,
       'treeSitterWorkerMain.ts awaitAllWorkerTasks',
     )
@@ -152,25 +179,25 @@ export function benchProbeTransform(code: string, id: string): string | undefine
   event: MessageEvent<TreeSitterWorkerRequest>,
 ): void => {
   const request = event.data
-  const __benchTurn = (globalThis as { __benchWorkerTurn?: { onRequestStart: (type: string) => void; onRequestSyncReturn: () => void; scheduleTurnEnd: () => void } }).__benchWorkerTurn
+  const __benchTurn = (globalThis as { __benchWorkerTurn?: { onRequestStart: (type: string) => void; onRequestSyncReturn: () => void; onRequestEnd: () => void } }).__benchWorkerTurn
   __benchTurn?.onRequestStart(request.payload.type)
   let __benchPromise: ReturnType<typeof executeRequest>
   try {
     __benchPromise = executeRequest(request)
   } catch (error) {
     postResponse({ id: request.id, ok: false, error: createErrorMessage(error) })
-    __benchTurn?.scheduleTurnEnd()
+    __benchTurn?.onRequestEnd()
     return
   }
   __benchTurn?.onRequestSyncReturn()
   void __benchPromise
     .then((result) => {
       postResponse({ id: request.id, ok: true, result })
-      __benchTurn?.scheduleTurnEnd()
+      __benchTurn?.onRequestEnd()
     })
     .catch((error) => {
       postResponse({ id: request.id, ok: false, error: createErrorMessage(error) })
-      __benchTurn?.scheduleTurnEnd()
+      __benchTurn?.onRequestEnd()
     })
 }`,
       'treeSitterWorkerMain.ts handleTreeSitterWorkerMessage',
@@ -669,10 +696,11 @@ function installWorkerProbeScript(): void {
         }
         requireFiniteNonNegativeInt(highlight, 'packCount', 'highlight retention')
         requireFiniteNonNegativeInt(highlight, 'themeCount', 'highlight retention')
-        const highlightDocs =
-          highlight.documentCount !== undefined
-            ? requireFiniteNonNegativeInt(highlight, 'documentCount', 'highlight retention')
-            : 0
+        const highlightDocs = requireFiniteNonNegativeInt(
+          highlight,
+          'documentCount',
+          'highlight retention',
+        )
         // Pre-cutover ScopeHighlightSession holds one full-document tree per highlight document.
         highlightTrees +=
           highlight.treeCount !== undefined

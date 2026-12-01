@@ -94,16 +94,26 @@ test('imported highlight color verification distinguishes dark, light, and fallb
   assert.notEqual(GITHUB_STYLE_DARK_THEME.name, GITHUB_STYLE_LIGHT_THEME.name)
 })
 
-test('worker turn tracker splits yielded turns, excludes idle waits/timers, and keeps lifetime peaks', async () => {
+test('worker turn tracker splits yielded turns, excludes idle waits/timers, and measures full continuations', async () => {
   let clock = 0
   const tracker = createWorkerTurnTracker(() => clock)
-  const flushMicrotasks = () => Promise.resolve().then(() => Promise.resolve())
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve()
+  }
+
+  const runMessage = (type, execute) => {
+    tracker.onRequestStart(type)
+    const promise = execute()
+    tracker.onRequestSyncReturn()
+    return promise.finally(() => {
+      tracker.onRequestEnd()
+    })
+  }
 
   // Control 1: one uninterrupted 48 ms turn -> 48 ms
-  tracker.onRequestStart('parse')
-  clock += 48
-  tracker.scheduleTurnEnd()
-  await flushMicrotasks()
+  await runMessage('parse', async () => {
+    clock += 48
+  })
   assert.deepEqual(tracker.snapshot(), {
     maxUninterruptedMs: 48,
     maxUninterruptedTrigger: 'parse',
@@ -113,75 +123,228 @@ test('worker turn tracker splits yielded turns, excludes idle waits/timers, and 
 
   // Control 2: two 24 ms turns separated by yield + 3 ms gap -> 24 ms (not 51 ms)
   tracker.reset(true)
-  tracker.onRequestStart('queryRange')
-  clock += 24
-  let resumed = false
-  const resumeYield = tracker.onYield(() => {
-    resumed = true
+  let resumeYield
+  const yieldReq = runMessage('queryRange', async () => {
+    clock += 24
+    await new Promise((resolve) => {
+      resumeYield = tracker.onYield(resolve)
+    })
+    clock += 24
   })
   clock += 3
   resumeYield()
-  assert.equal(resumed, true)
-  clock += 24
-  tracker.scheduleTurnEnd()
-  await flushMicrotasks()
+  await yieldReq
   assert.equal(tracker.snapshot().maxUninterruptedMs, 24)
 
   // Control 3: 100 ms scheduling delay before a 48 ms turn -> 48 ms (not 148 ms)
   tracker.reset(true)
-  tracker.onRequestStart('queryRange')
-  clock += 10
-  const resumeDelayed = tracker.onYield(() => undefined)
-  clock += 100
-  resumeDelayed()
-  clock += 48
-  tracker.scheduleTurnEnd()
-  await flushMicrotasks()
-  assert.equal(tracker.snapshot().maxUninterruptedMs, 48)
-
-  // Control 4: idleFence waiting 100 ms on a yielded parse with a 24 ms continuation -> 24 ms (not 100 ms)
-  tracker.reset(true)
-  tracker.onRequestStart('parse')
-  clock += 8
-  const resumeParse = tracker.onYield(() => undefined)
-  clock += 2
-  tracker.onRequestStart('idleFence')
-  let resolveWait
-  const pendingWait = tracker.wrapPendingWait(
-    () =>
-      new Promise((resolve) => {
-        resolveWait = resolve
-      }),
-  )
-  tracker.onRequestSyncReturn()
-  clock += 100
-  resumeParse()
-  clock += 24
-  resolveWait()
-  tracker.scheduleTurnEnd()
-  await pendingWait
-  tracker.scheduleTurnEnd()
-  await flushMicrotasks()
-  assert.equal(tracker.snapshot().maxUninterruptedMs, 24)
-  assert.equal(tracker.snapshot().maxUninterruptedTrigger, 'parse')
-
-  // Control 5: disposal with 3 ms before a 100 ms timer and 48 ms after -> 48 ms (not 151 ms)
-  tracker.reset(true)
-  tracker.onRequestStart('disposeDocument')
-  clock += 3
-  const timerCallback = tracker.wrapTimerCallback(() => {
+  let resumeDelayed
+  const delayedReq = runMessage('queryRange', async () => {
+    clock += 10
+    await new Promise((resolve) => {
+      resumeDelayed = tracker.onYield(resolve)
+    })
     clock += 48
   })
   clock += 100
-  timerCallback()
+  resumeDelayed()
+  await delayedReq
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 48)
+
+  // Control 4: real disposal chain (releaseDocument -> waitForQuiet -> setTimeout(resolve) -> 48 ms disposeLayer)
+  // Must exclude the 100 ms timer wait and measure the full 48 ms continuation across multiple promise hops.
+  tracker.reset(true)
+  const scheduledTimers = new Map()
+  let nextTimerId = 1
+  const timers = tracker.createTimerWrappers(
+    (fn) => {
+      const id = nextTimerId++
+      scheduledTimers.set(id, fn)
+      return id
+    },
+    (id) => {
+      scheduledTimers.delete(id)
+    },
+  )
+  let requestsReceived = 0
+  const releaseQuietRound = () =>
+    new Promise((resolve) => {
+      timers.setTimeout(resolve, 20)
+    })
+  const waitForQuiet = async () => {
+    for (let waited = 0; waited < 10; waited += 1) {
+      const before = requestsReceived
+      await releaseQuietRound()
+      if (requestsReceived === before) return
+    }
+  }
+  const disposeReq = runMessage('disposeDocument', async () => {
+    requestsReceived += 1
+    clock += 3
+    await waitForQuiet()
+    clock += 48
+  })
   await flushMicrotasks()
+  assert.equal(scheduledTimers.size, 1)
+  // A quick source request arrives during round 1 of waitForQuiet, triggering a second quiet round.
+  clock += 40
+  await runMessage('source', async () => {
+    requestsReceived += 1
+    clock += 2
+  })
+  clock += 60
+  const [round1Id, round1Fn] = Array.from(scheduledTimers.entries())[0]
+  scheduledTimers.delete(round1Id)
+  round1Fn()
+  await flushMicrotasks()
+  assert.equal(scheduledTimers.size, 1)
+  clock += 100
+  const [round2Id, round2Fn] = Array.from(scheduledTimers.entries())[0]
+  scheduledTimers.delete(round2Id)
+  round2Fn()
+  await disposeReq
   assert.equal(tracker.snapshot().maxUninterruptedMs, 48)
   assert.equal(tracker.snapshot().maxUninterruptedTrigger, 'disposeDocument')
 
-  // Control 6: checkpoint reset clears checkpoint peak while preserving runMaxUninterruptedMs
+  // Control 5: yielded parse + idleFence (awaitAllWorkerTasks) excludes 100 ms idle wait
+  // and measures contiguous 50 ms parse + 26 ms retention/response as one 76 ms turn.
+  tracker.reset(true)
+  const activeWorkerTasks = new Set()
+  let resumeParse
+  const parseTask = (async () => {
+    clock += 8
+    await new Promise((resolve) => {
+      resumeParse = tracker.onYield(resolve)
+    })
+    clock += 50
+  })()
+  activeWorkerTasks.add(parseTask)
+  const parseMsg = runMessage('parse', async () => parseTask)
+  clock += 2
+  const idleFenceMsg = runMessage('idleFence', async () => {
+    const tasks = Array.from(activeWorkerTasks)
+    await tracker.wrapPendingWait(tasks, () => Promise.allSettled(tasks).then(() => undefined))
+    clock += 26
+  })
+  await flushMicrotasks()
+  clock += 100
+  resumeParse()
+  await Promise.all([parseMsg, idleFenceMsg])
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 76)
+
+  // Control 6: two yielded parses + idleFence waiting on both pauses after parse1 (50 ms)
+  // while parse2 stays yielded for 100 ms, then measures parse2 (30 ms) + idleFence (26 ms) = 56 ms.
+  tracker.reset(true)
+  let resumeP1
+  let resumeP2
+  const p1Task = (async () => {
+    clock += 5
+    await new Promise((resolve) => {
+      resumeP1 = tracker.onYield(resolve)
+    })
+    clock += 50
+  })()
+  const p1Msg = runMessage('parse', async () => p1Task)
+  const p2Task = (async () => {
+    clock += 5
+    await new Promise((resolve) => {
+      resumeP2 = tracker.onYield(resolve)
+    })
+    clock += 30
+  })()
+  const p2Msg = runMessage('parse', async () => p2Task)
+  const fenceBothMsg = runMessage('idleFence', async () => {
+    const tasks = [p1Task, p2Task]
+    await tracker.wrapPendingWait(tasks, () => Promise.allSettled(tasks).then(() => undefined))
+    clock += 26
+  })
+  await flushMicrotasks()
+  clock += 100
+  resumeP1()
+  await p1Msg
+  await flushMicrotasks()
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 50)
+  clock += 100
+  resumeP2()
+  await Promise.all([p2Msg, fenceBothMsg])
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 56)
+
+  // Control 7: separate runtime barrier unblocks immediately when its own task finishes even while
+  // another runtime stays yielded (50 ms parseB + 10 ms disposeB detach = 60 ms, excludes 100 ms wait).
+  tracker.reset(true)
+  let resumeA
+  let resumeB
+  const taskA = (async () => {
+    await new Promise((resolve) => {
+      resumeA = tracker.onYield(resolve)
+    })
+    clock += 5
+  })()
+  const msgA = runMessage('parse', async () => taskA)
+  const taskB = (async () => {
+    await new Promise((resolve) => {
+      resumeB = tracker.onYield(resolve)
+    })
+    clock += 50
+  })()
+  const msgB = runMessage('parse', async () => taskB)
+  const disposeB = runMessage('disposeDocument', async () => {
+    await tracker.wrapPendingWait([taskB], () => Promise.allSettled([taskB]).then(() => undefined))
+    clock += 10
+    await releaseQuietRound()
+    clock += 42
+  })
+  await flushMicrotasks()
+  clock += 100
+  resumeB()
+  await msgB
+  await flushMicrotasks()
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 60)
+  clock += 100
+  const [disposeTimerId, disposeTimerFn] = Array.from(scheduledTimers.entries())[0]
+  scheduledTimers.delete(disposeTimerId)
+  disposeTimerFn()
+  await disposeB
+  resumeA()
+  await msgA
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 60)
+
+  // Control 8: clearTimeout cancels tracked timer without leaking wait count, and nested async I/O
+  // (e.g. instantiateStreaming(fetch())) stays paused until both complete.
+  tracker.reset(true)
+  let resolveFetch
+  let resolveWasm
+  const ioReq = runMessage('parse', async () => {
+    const cancelId = timers.setTimeout(() => undefined, 50)
+    timers.clearTimeout(cancelId)
+    clock += 12
+    const fetchP = tracker.wrapAsyncIo(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+    const wasmP = tracker.wrapAsyncIo(
+      () =>
+        new Promise((resolve) => {
+          resolveWasm = resolve
+        }),
+    )
+    await Promise.all([fetchP, wasmP])
+    clock += 18
+  })
+  clock += 90
+  resolveFetch('bytes')
+  await flushMicrotasks()
+  clock += 90
+  resolveWasm('module')
+  await ioReq
+  assert.equal(tracker.snapshot().maxUninterruptedMs, 18)
+
+  // Control 9: checkpoint reset clears checkpoint peak while preserving runMaxUninterruptedMs
   tracker.reset(false)
   assert.equal(tracker.snapshot().maxUninterruptedMs, 0)
-  assert.equal(tracker.snapshot().runMaxUninterruptedMs, 48)
+  assert.equal(tracker.snapshot().runMaxUninterruptedMs, 18)
 })
 
 test('timestamped read log applies first-paint cutoff accurately', () => {
@@ -212,4 +375,16 @@ test('compare provenance and run freshness hashes include the shared theme fixtu
   const run = await readFile(resolve(compareDir, 'run.mjs'), 'utf8')
   assert.ok(provenance.includes("'../vscode-theme-fixture.mjs'"))
   assert.ok(run.includes("'../vscode-theme-fixture.mjs'"))
+})
+
+test('100k-lines normalizes post-cutover scopeCompat retention and requires highlight.documentCount', async () => {
+  const harness = await readFile(resolve(compareDir, '..', '100k-lines.ts'), 'utf8')
+  assert.ok(harness.includes("id.endsWith('/packages/tree-sitter/src/treeSitter/scopeCompat.ts')"))
+  assert.ok(harness.includes('documentCount: 0,'))
+  assert.ok(
+    harness.includes(
+      "requireFiniteNonNegativeInt(\n          highlight,\n          'documentCount',\n          'highlight retention',\n        )",
+    ),
+  )
+  assert.equal(harness.includes('highlight.documentCount !== undefined'), false)
 })
