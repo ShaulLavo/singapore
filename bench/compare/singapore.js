@@ -2,34 +2,27 @@ import { Editor } from '@singapore-editor/dom'
 import { html } from '@singapore-editor/tree-sitter-languages/html'
 import { markdown } from '@singapore-editor/tree-sitter-languages/markdown'
 import { typeScript } from '@singapore-editor/tree-sitter-languages/typescript'
+import {
+  DARK_IMPORTED_TOKEN_HEXES,
+  GITHUB_STYLE_DARK_THEME,
+  hasVisibleHighlightColor,
+} from '../vscode-theme-fixture.mjs'
 
-const BENCH_VSCODE_THEME = {
-  name: 'compare-github-dark',
-  type: 'dark',
-  colors: {
-    'editor.background': '#0d1117',
-    'editor.foreground': '#e6edf3',
-    'editor.lineHighlightBackground': '#161b22',
-    'editor.selectionBackground': '#264f78',
-    'editorLineNumber.foreground': '#6e7681',
-    'editorCursor.foreground': '#58a6ff',
-  },
-  tokenColors: [
-    { scope: ['comment', 'punctuation.definition.comment'], settings: { foreground: '#8b949e' } },
-    { scope: ['keyword', 'storage', 'storage.type'], settings: { foreground: '#ff7b72' } },
-    { scope: ['entity.name.type', 'support.type'], settings: { foreground: '#ffa657' } },
-    { scope: ['entity.name.function', 'support.function'], settings: { foreground: '#d2a8ff' } },
-    { scope: ['string', 'punctuation.definition.string'], settings: { foreground: '#a5d6ff' } },
-    { scope: ['constant.numeric', 'constant.language'], settings: { foreground: '#79c0ff' } },
-    {
-      scope: ['variable', 'variable.other', 'variable.parameter'],
-      settings: { foreground: '#e6edf3' },
-    },
-    { scope: ['keyword.operator', 'punctuation'], settings: { foreground: '#c9d1d9' } },
-    { scope: ['entity.name.tag'], settings: { foreground: '#7ee787' } },
-    { scope: ['entity.other.attribute-name'], settings: { foreground: '#79c0ff' } },
-    { scope: ['markup.heading', 'entity.name.section'], settings: { foreground: '#79c0ff' } },
-  ],
+function hasGenericSharedHighlight(host) {
+  return [...CSS.highlights].some(
+    ([name, ranges]) =>
+      name.startsWith('editor-shared-token-') &&
+      [...ranges].some((range) => host.contains(range.startContainer)),
+  )
+}
+
+function hasImportedDarkThemePaint(host) {
+  const themed = host.querySelector('[data-editor-theme-type="dark"]')
+  if (!themed) return false
+  if (themed.style.getPropertyValue('--editor-background').trim().toLowerCase() !== '#0d1117') {
+    return false
+  }
+  return hasVisibleHighlightColor(host, DARK_IMPORTED_TOKEN_HEXES)
 }
 
 export function mount(host, text, highlighted) {
@@ -42,9 +35,9 @@ export function mount(host, text, highlighted) {
     highlighted && themeMode === 'vscode'
       ? {
           theme: {
-            current: () => ({ format: 'vscode', theme: BENCH_VSCODE_THEME.name }),
-            peekTheme: () => BENCH_VSCODE_THEME,
-            resolveTheme: async () => BENCH_VSCODE_THEME,
+            current: () => ({ format: 'vscode', theme: GITHUB_STYLE_DARK_THEME.name }),
+            peekTheme: () => GITHUB_STYLE_DARK_THEME,
+            resolveTheme: async () => GITHUB_STYLE_DARK_THEME,
           },
         }
       : undefined
@@ -67,11 +60,7 @@ export function mount(host, text, highlighted) {
     },
     scrollTop: () => editor.getScrollPosition().top,
     highlighted: () =>
-      [...CSS.highlights].some(
-        ([name, ranges]) =>
-          name.startsWith('editor-shared-token-') &&
-          [...ranges].some((range) => host.contains(range.startContainer)),
-      ),
+      themeMode === 'vscode' ? hasImportedDarkThemePaint(host) : hasGenericSharedHighlight(host),
     viewport: () => host.querySelector('.editor-virtualized'),
     rowCount: () => host.querySelectorAll('.editor-virtualized-row:not([hidden])').length,
     dispose: () => editor.dispose(),

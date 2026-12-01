@@ -1,148 +1,34 @@
-import { createEditorTextBuffer, EditorTokenStore, type VscodeTheme } from '@singapore-editor/core'
+import { EditorTokenStore, type VscodeTheme } from '@singapore-editor/core'
 import { Editor, type EditorPlugin, type EditorViewSnapshot } from '@singapore-editor/dom'
 import {
   createHighlightingPlugin,
   createHighlightingService,
   type HighlightingThemeSelection,
 } from '@singapore-editor/highlighting'
+import type {
+  Bench100kRunResult,
+  CheckpointMetrics,
+  SourceCopyCounts,
+  WorkerProbeApi,
+} from './100k-lines-types'
+import {
+  DARK_IMPORTED_TOKEN_HEXES,
+  GITHUB_STYLE_DARK_THEME,
+  GITHUB_STYLE_LIGHT_THEME,
+  LIGHT_IMPORTED_TOKEN_HEXES,
+  hasVisibleHighlightColor,
+} from './vscode-theme-fixture.mjs'
 
-type WorkerRetentionSummary = {
-  readonly workerCount: number
-  readonly structuralTrees: number
-  readonly highlightTrees: number
-  readonly totalTrees: number
-  readonly documentCount: number
-  readonly snapshotCount: number
-  readonly highlightDocumentCount: number
-}
-
-type WorkerTimingSample = {
-  readonly requestType: string
-  readonly rpcDurationMs: number
-  readonly maxPhaseMs: number
-  readonly maxPhaseName: string | null
-  readonly rangeStart?: number
-  readonly rangeEnd?: number
-}
-
-type WorkerProbeApi = {
-  readonly resetMetrics: () => void
-  readonly snapshotMetrics: () => {
-    readonly sentUnits: number
-    readonly parseOrEditRpcs: number
-    readonly maxRpcMs: number
-    readonly maxRpcType: string | null
-    readonly maxPhaseMs: number
-    readonly maxPhaseName: string | null
-    readonly samples: readonly WorkerTimingSample[]
-  }
-  readonly inspectRetention: () => Promise<WorkerRetentionSummary>
-}
-
-type CheckpointMetrics = {
-  readonly retention: WorkerRetentionSummary
-  readonly tokenCount: number
-  readonly tokenBackingBytes: number
-  readonly pieceTableCopiedUnits: number
-  readonly workerSentUnits: number
-  readonly maxWorkerRpcMs: number
-  readonly maxWorkerPhaseMs: number
-  readonly maxWorkerPhaseName: string | null
-  readonly workerRpcs: readonly WorkerTimingSample[]
-}
-
-type Bench100kRunResult = {
-  readonly lines: number
-  readonly length: number
-  readonly themeMode: 'vscode' | 'palette'
-  readonly coldFirstPaintMs: number
-  readonly warmFirstPaintMs: number
-  readonly coldPieceTableCopiedBeforeFirstPaint: number
-  readonly coldWorkerSentBeforeFirstPaint: number
-  readonly warmPieceTableCopiedBeforeFirstPaint: number
-  readonly warmWorkerSentBeforeFirstPaint: number
-  readonly steadyStateScrollPieceTableCopiedUnits: number
-  readonly steadyStateScrollWorkerSentUnits: number
-  readonly longestWorkerRpcMs: number
-  readonly longestWorkerRpcType: string | null
-  readonly longestWorkerPhaseMs: number
-  readonly longestWorkerPhaseName: string | null
-  readonly themeSwitchMs: number
-  readonly themeSwitchParseOrEditRpcs: number
-  readonly checkpoints: {
-    readonly open: CheckpointMetrics
-    readonly jump50k: CheckpointMetrics
-    readonly jump100k: CheckpointMetrics
-    readonly scroll: CheckpointMetrics
-    readonly editError: CheckpointMetrics
-    readonly editClosed: CheckpointMetrics
-    readonly themeSwitch: CheckpointMetrics
-  }
-  readonly afterDispose: WorkerRetentionSummary
-}
+type ReadKind = 'range' | 'line' | 'stream' | 'retained'
 
 declare global {
   interface Window {
+    __benchPieceTableRead?: (units: number, kind: ReadKind) => void
     __workerProbe?: WorkerProbeApi
     __bench100k?: {
-      run: (options: {
-        readonly lines: number
-        readonly themeMode: 'vscode' | 'palette'
-      }) => Promise<Bench100kRunResult>
+      run: (options: { readonly lines: number }) => Promise<Bench100kRunResult>
     }
   }
-}
-
-const GITHUB_DARK_VSCODE: VscodeTheme = {
-  name: 'bench-github-dark',
-  type: 'dark',
-  colors: {
-    'editor.background': '#0d1117',
-    'editor.foreground': '#e6edf3',
-    'editor.lineHighlightBackground': '#161b22',
-    'editor.selectionBackground': '#264f78',
-    'editorLineNumber.foreground': '#6e7681',
-    'editorCursor.foreground': '#58a6ff',
-  },
-  tokenColors: [
-    { scope: ['comment', 'punctuation.definition.comment'], settings: { foreground: '#8b949e' } },
-    { scope: ['keyword', 'storage', 'storage.type'], settings: { foreground: '#ff7b72' } },
-    { scope: ['entity.name.type', 'support.type'], settings: { foreground: '#ffa657' } },
-    { scope: ['entity.name.function', 'support.function'], settings: { foreground: '#d2a8ff' } },
-    { scope: ['string', 'punctuation.definition.string'], settings: { foreground: '#a5d6ff' } },
-    { scope: ['constant.numeric', 'constant.language'], settings: { foreground: '#79c0ff' } },
-    {
-      scope: ['variable', 'variable.other', 'variable.parameter'],
-      settings: { foreground: '#e6edf3' },
-    },
-    { scope: ['keyword.operator', 'punctuation'], settings: { foreground: '#c9d1d9' } },
-  ],
-}
-
-const GITHUB_LIGHT_VSCODE: VscodeTheme = {
-  name: 'bench-github-light',
-  type: 'light',
-  colors: {
-    'editor.background': '#ffffff',
-    'editor.foreground': '#1f2328',
-    'editor.lineHighlightBackground': '#f6f8fa',
-    'editor.selectionBackground': '#b6e3ff',
-    'editorLineNumber.foreground': '#8c959f',
-    'editorCursor.foreground': '#0969da',
-  },
-  tokenColors: [
-    { scope: ['comment', 'punctuation.definition.comment'], settings: { foreground: '#57606a' } },
-    { scope: ['keyword', 'storage', 'storage.type'], settings: { foreground: '#cf222e' } },
-    { scope: ['entity.name.type', 'support.type'], settings: { foreground: '#953800' } },
-    { scope: ['entity.name.function', 'support.function'], settings: { foreground: '#8250df' } },
-    { scope: ['string', 'punctuation.definition.string'], settings: { foreground: '#0a3069' } },
-    { scope: ['constant.numeric', 'constant.language'], settings: { foreground: '#0550ae' } },
-    {
-      scope: ['variable', 'variable.other', 'variable.parameter'],
-      settings: { foreground: '#1f2328' },
-    },
-    { scope: ['keyword.operator', 'punctuation'], settings: { foreground: '#24292f' } },
-  ],
 }
 
 function buildTypeScriptFixture(lineCount: number): {
@@ -182,18 +68,15 @@ async function paintedFrames(count = 2): Promise<void> {
   for (let i = 0; i < count; i += 1) await frame()
 }
 
-function hasVisibleSharedHighlights(host: HTMLElement): boolean {
-  const highlights = (
-    globalThis.CSS as { highlights?: Iterable<[string, Iterable<AbstractRange>]> } | undefined
-  )?.highlights
-  if (!highlights) return false
-  for (const [name, ranges] of highlights) {
-    if (!name.startsWith('editor-shared-token-')) continue
-    for (const range of ranges) {
-      if (host.contains(range.startContainer)) return true
-    }
+function isThemePainted(host: HTMLElement, mode: 'dark' | 'light'): boolean {
+  const expectedBg = mode === 'dark' ? '#0d1117' : '#ffffff'
+  const expectedHexes = mode === 'dark' ? DARK_IMPORTED_TOKEN_HEXES : LIGHT_IMPORTED_TOKEN_HEXES
+  const themed = host.querySelector<HTMLElement>(`[data-editor-theme-type="${mode}"]`)
+  if (!themed) return false
+  if (themed.style.getPropertyValue('--editor-background').trim().toLowerCase() !== expectedBg) {
+    return false
   }
-  return false
+  return hasVisibleHighlightColor(host, expectedHexes)
 }
 
 async function waitForCondition(
@@ -210,52 +93,46 @@ async function waitForCondition(
   }
 }
 
-type CopyCounter = {
-  readonly read: () => number
+type MainCopyCounter = {
+  readonly read: () => SourceCopyCounts
   readonly reset: () => void
   readonly uninstall: () => void
 }
 
-function installPieceTableCopyCounter(): CopyCounter {
-  const sample = createEditorTextBuffer('seed\n').getTextSnapshot()
-  const proto = Object.getPrototypeOf(sample) as Record<string, unknown>
-  let copiedUnits = 0
-  const originals = new Map<string, (...args: unknown[]) => unknown>()
-  const methods = ['getText', 'readRange', 'getLine'] as const
-  for (const method of methods) {
-    const fn = proto[method]
-    if (typeof fn !== 'function') continue
-    const original = fn as (...args: unknown[]) => unknown
-    originals.set(method, original)
-    proto[method] = function (this: unknown, ...args: unknown[]) {
-      const value = original.apply(this, args)
-      if (typeof value === 'string') copiedUnits += value.length
-      return value
-    }
+function installMainPieceTableReadCounter(): MainCopyCounter {
+  let materializedUnits = 0
+  let streamedUnits = 0
+  let retainedUnits = 0
+  const previous = window.__benchPieceTableRead
+  window.__benchPieceTableRead = (units: number, kind: ReadKind) => {
+    if (kind === 'stream') streamedUnits += units
+    else if (kind === 'retained') retainedUnits += units
+    else materializedUnits += units
   }
   return {
-    read: () => copiedUnits,
+    read: () => ({ materializedUnits, streamedUnits, retainedUnits }),
     reset: () => {
-      copiedUnits = 0
+      materializedUnits = 0
+      streamedUnits = 0
+      retainedUnits = 0
     },
     uninstall: () => {
-      for (const [method, original] of originals) proto[method] = original
+      window.__benchPieceTableRead = previous
     },
   }
 }
 
-type TokenRetentionSample = {
-  readonly tokenCount: number
-  readonly tokenBackingBytes: number
+type ViewObserver = {
+  readonly plugin: EditorPlugin
+  readonly inspectTokens: () => { readonly tokenCount: number; readonly tokenBackingBytes: number }
+  readonly hasVisibleRowText: (needle: string) => boolean
+  readonly textVersion: () => number
 }
 
-function createTokenObserverPlugin(): {
-  readonly plugin: EditorPlugin
-  readonly inspectTokens: () => TokenRetentionSample
-} {
+function createViewObserverPlugin(): ViewObserver {
   let readSnapshot: (() => EditorViewSnapshot) | null = null
   const plugin: EditorPlugin = {
-    name: 'bench-token-observer',
+    name: 'bench-view-observer',
     activate(context) {
       return context.registerViewContribution({
         createContribution(viewContext) {
@@ -278,6 +155,11 @@ function createTokenObserverPlugin(): {
       const retention = EditorTokenStore.inspectRetention([store])
       return { tokenCount: retention.tokenCount, tokenBackingBytes: retention.backingBytes }
     },
+    hasVisibleRowText: (needle: string) => {
+      const rows = readSnapshot?.().visibleRows ?? []
+      return rows.some((row) => row.text.includes(needle))
+    },
+    textVersion: () => readSnapshot?.().textVersion ?? -1,
   }
 }
 
@@ -308,54 +190,94 @@ function getWorkerProbe(): WorkerProbeApi {
   return window.__workerProbe
 }
 
-function updateLongest(
-  longest: { rpcMs: number; rpcType: string | null; phaseMs: number; phaseName: string | null },
-  metrics: ReturnType<WorkerProbeApi['snapshotMetrics']>,
+type RunPeaks = {
+  rpcMs: number
+  rpcType: string | null
+  uninterruptedMs: number
+  uninterruptedTrigger: string | null
+}
+
+function updatePeaks(
+  peaks: RunPeaks,
+  metrics: Awaited<ReturnType<WorkerProbeApi['snapshotMetrics']>>,
 ): void {
-  if (metrics.maxRpcMs > longest.rpcMs) {
-    longest.rpcMs = metrics.maxRpcMs
-    longest.rpcType = metrics.maxRpcType
+  if (metrics.maxRpcMs > peaks.rpcMs) {
+    peaks.rpcMs = metrics.maxRpcMs
+    peaks.rpcType = metrics.maxRpcType
   }
-  if (metrics.maxPhaseMs > longest.phaseMs) {
-    longest.phaseMs = metrics.maxPhaseMs
-    longest.phaseName = metrics.maxPhaseName
+  if (metrics.maxUninterruptedWorkerMs > peaks.uninterruptedMs) {
+    peaks.uninterruptedMs = metrics.maxUninterruptedWorkerMs
+    peaks.uninterruptedTrigger = metrics.maxUninterruptedWorkerTrigger
   }
 }
 
 async function settleAndCaptureCheckpoint(input: {
   readonly editor: Editor
   readonly host: HTMLElement
+  readonly observer: ViewObserver
   readonly label: string
+  readonly themeMode: 'dark' | 'light'
+  readonly expectedRowText: string
+  readonly minTextVersion?: number
+  readonly expectedSyntaxError?: 'none' | 'error'
   readonly probe: WorkerProbeApi
-  readonly copyCounter: CopyCounter
-  readonly inspectTokens: () => TokenRetentionSample
-  readonly longest: {
-    rpcMs: number
-    rpcType: string | null
-    phaseMs: number
-    phaseName: string | null
-  }
+  readonly copyCounter: MainCopyCounter
+  readonly peaks: RunPeaks
 }): Promise<CheckpointMetrics> {
-  const { editor, host, label, probe, copyCounter, inspectTokens, longest } = input
-  await probe.inspectRetention()
+  const {
+    editor,
+    host,
+    observer,
+    label,
+    themeMode,
+    expectedRowText,
+    minTextVersion,
+    expectedSyntaxError,
+    probe,
+    copyCounter,
+    peaks,
+  } = input
+  await probe.inspectRetention({ requireLiveWorker: true })
   await paintedFrames(2)
   await waitForCondition(
-    () => editor.getState().syntaxStatus === 'ready' && hasVisibleSharedHighlights(host),
+    () =>
+      editor.getState().syntaxStatus === 'ready' &&
+      isThemePainted(host, themeMode) &&
+      observer.hasVisibleRowText(expectedRowText) &&
+      (minTextVersion === undefined || observer.textVersion() >= minTextVersion),
     label,
   )
-  const retention = await probe.inspectRetention()
-  const workerMetrics = probe.snapshotMetrics()
-  updateLongest(longest, workerMetrics)
-  const tokens = inspectTokens()
+  const retention = await probe.inspectRetention({ requireLiveWorker: true })
+  const workerMetrics = await probe.snapshotMetrics()
+  updatePeaks(peaks, workerMetrics)
+  if (expectedSyntaxError === 'none' && workerMetrics.lastQueryRangeErrorCount !== 0) {
+    throw new Error(
+      `Checkpoint "${label}" expected 0 syntax errors, got ${String(workerMetrics.lastQueryRangeErrorCount)}`,
+    )
+  }
+  if (
+    expectedSyntaxError === 'error' &&
+    (workerMetrics.lastQueryRangeErrorCount === null || workerMetrics.lastQueryRangeErrorCount <= 0)
+  ) {
+    throw new Error(
+      `Checkpoint "${label}" expected >0 syntax errors, got ${String(workerMetrics.lastQueryRangeErrorCount)}`,
+    )
+  }
+  const tokens = observer.inspectTokens()
+  if (tokens.tokenCount <= 0) {
+    throw new Error(`Checkpoint "${label}" retained 0 main-thread tokens`)
+  }
   return {
     retention,
     tokenCount: tokens.tokenCount,
     tokenBackingBytes: tokens.tokenBackingBytes,
-    pieceTableCopiedUnits: copyCounter.read(),
-    workerSentUnits: workerMetrics.sentUnits,
+    mainSourceReads: copyCounter.read(),
+    workerSourceReads: workerMetrics.workerSourceReads,
+    wireSentUnits: workerMetrics.sentUnits,
     maxWorkerRpcMs: workerMetrics.maxRpcMs,
-    maxWorkerPhaseMs: workerMetrics.maxPhaseMs,
-    maxWorkerPhaseName: workerMetrics.maxPhaseName,
+    maxUninterruptedWorkerMs: workerMetrics.maxUninterruptedWorkerMs,
+    maxUninterruptedWorkerTrigger: workerMetrics.maxUninterruptedWorkerTrigger,
+    syntaxErrorCount: workerMetrics.lastQueryRangeErrorCount,
     workerRpcs: workerMetrics.samples,
   }
 }
@@ -364,28 +286,23 @@ async function openAndWaitFirstThemedPaint(input: {
   readonly host: HTMLElement
   readonly service: ReturnType<typeof createHighlightingService>
   readonly themeSource: ReturnType<typeof createThemeController>['source']
-  readonly themeMode: 'vscode' | 'palette'
   readonly text: string
   readonly probe: WorkerProbeApi
-  readonly copyCounter: CopyCounter
-  readonly longest: {
-    rpcMs: number
-    rpcType: string | null
-    phaseMs: number
-    phaseName: string | null
-  }
+  readonly copyCounter: MainCopyCounter
+  readonly peaks: RunPeaks
 }): Promise<{
   readonly editor: Editor
-  readonly observer: ReturnType<typeof createTokenObserverPlugin>
+  readonly observer: ViewObserver
   readonly firstPaintMs: number
-  readonly pieceTableCopiedBeforeFirstPaint: number
-  readonly workerSentBeforeFirstPaint: number
+  readonly mainReads: SourceCopyCounts
+  readonly workerReads: SourceCopyCounts
+  readonly wireSentUnits: number
 }> {
-  const { host, service, themeSource, themeMode, text, probe, copyCounter, longest } = input
+  const { host, service, themeSource, text, probe, copyCounter, peaks } = input
   host.replaceChildren()
-  const observer = createTokenObserverPlugin()
+  const observer = createViewObserverPlugin()
   copyCounter.reset()
-  probe.resetMetrics()
+  await probe.resetMetrics()
   const started = performance.now()
   const editor = new Editor(host, {
     plugins: [createHighlightingPlugin({ service, theme: themeSource }), observer.plugin],
@@ -394,47 +311,103 @@ async function openAndWaitFirstThemedPaint(input: {
     lineHeight: 20,
   })
   editor.setText(text, { languageId: 'typescript' })
-  await waitForCondition(() => {
-    if (editor.getState().initialHighlightStatus !== 'painted') return false
-    if (!hasVisibleSharedHighlights(host)) return false
-    if (themeMode !== 'vscode') return true
-    const themed = host.querySelector<HTMLElement>('[data-editor-theme-type="dark"]')
-    return themed?.style.getPropertyValue('--editor-background').trim().toLowerCase() === '#0d1117'
-  }, 'initial themed paint')
+  await waitForCondition(
+    () =>
+      editor.getState().initialHighlightStatus === 'painted' &&
+      isThemePainted(host, 'dark') &&
+      observer.hasVisibleRowText('Compute metric bucket 0'),
+    'initial themed paint',
+  )
   await frame()
   const firstPaintMs = performance.now() - started
-  const workerMetrics = probe.snapshotMetrics()
-  updateLongest(longest, workerMetrics)
+  const mainReads = copyCounter.read()
+  const workerMetrics = await probe.snapshotMetrics()
+  updatePeaks(peaks, workerMetrics)
   return {
     editor,
     observer,
     firstPaintMs,
-    pieceTableCopiedBeforeFirstPaint: copyCounter.read(),
-    workerSentBeforeFirstPaint: workerMetrics.sentUnits,
+    mainReads,
+    workerReads: workerMetrics.workerSourceReads,
+    wireSentUnits: workerMetrics.sentUnits,
   }
 }
 
-async function runBench100k(options: {
-  readonly lines: number
-  readonly themeMode: 'vscode' | 'palette'
-}): Promise<Bench100kRunResult> {
+async function runSteadyStateScroll(input: {
+  readonly editor: Editor
+  readonly host: HTMLElement
+  readonly observer: ViewObserver
+  readonly startOffset: number
+  readonly probe: WorkerProbeApi
+  readonly copyCounter: MainCopyCounter
+  readonly peaks: RunPeaks
+}): Promise<CheckpointMetrics> {
+  const { editor, host, observer, startOffset, probe, copyCounter, peaks } = input
+  editor.setSelection(startOffset, startOffset, { reveal: true })
+  await settleAndCaptureCheckpoint({
+    editor,
+    host,
+    observer,
+    label: 'scroll start highlights',
+    themeMode: 'dark',
+    expectedRowText: 'Compute metric bucket 9992',
+    probe,
+    copyCounter,
+    peaks,
+  })
+  copyCounter.reset()
+  await probe.resetMetrics()
+  const baseTop = editor.getScrollPosition().top
+  let previousTop = baseTop
+  for (let step = 1; step <= 30; step += 1) {
+    const targetTop = baseTop + step * 3_000
+    editor.setScrollPosition({ top: targetTop })
+    await paintedFrames(2)
+    const currentTop = editor.getScrollPosition().top
+    if (currentTop <= previousTop) {
+      throw new Error(
+        `Steady-state scroll stalled at step ${step}: previousTop=${previousTop}, currentTop=${currentTop}`,
+      )
+    }
+    previousTop = currentTop
+  }
+  if (previousTop - baseTop < 30 * 2_000) {
+    throw new Error(`Steady-state scroll moved too little: ${previousTop - baseTop}px`)
+  }
+  return settleAndCaptureCheckpoint({
+    editor,
+    host,
+    observer,
+    label: 'steady-state scroll highlights',
+    themeMode: 'dark',
+    expectedRowText: 'Compute metric bucket',
+    probe,
+    copyCounter,
+    peaks,
+  })
+}
+
+async function runBench100k(options: { readonly lines: number }): Promise<Bench100kRunResult> {
   const host = document.querySelector<HTMLElement>('#editor')
   if (!host) throw new Error('Missing #editor host element')
+  if (options.lines < 100_000) {
+    throw new RangeError('Benchmark workload requires at least 100,000 lines')
+  }
   const probe = getWorkerProbe()
   const fixture = buildTypeScriptFixture(options.lines)
-  const copyCounter = installPieceTableCopyCounter()
-  const themeController = createThemeController(
-    options.themeMode === 'vscode' ? { format: 'vscode', id: 'github-dark' } : { format: 'editor' },
-  )
+  const copyCounter = installMainPieceTableReadCounter()
+  const themeController = createThemeController({ format: 'vscode', id: 'github-style-dark' })
   const service = createHighlightingService({
-    resolveTheme: async (id: string) =>
-      id === 'github-light' ? GITHUB_LIGHT_VSCODE : GITHUB_DARK_VSCODE,
+    resolveTheme: async (id: string): Promise<VscodeTheme> =>
+      id === 'github-style-light'
+        ? (GITHUB_STYLE_LIGHT_THEME as VscodeTheme)
+        : (GITHUB_STYLE_DARK_THEME as VscodeTheme),
   })
-  const longest = {
+  const peaks: RunPeaks = {
     rpcMs: 0,
-    rpcType: null as string | null,
-    phaseMs: 0,
-    phaseName: null as string | null,
+    rpcType: null,
+    uninterruptedMs: 0,
+    uninterruptedTrigger: null,
   }
   let activeEditor: Editor | null = null
 
@@ -444,14 +417,13 @@ async function runBench100k(options: {
       host,
       service,
       themeSource: themeController.source,
-      themeMode: options.themeMode,
       text: fixture.text,
       probe,
       copyCounter,
-      longest,
+      peaks,
     })
     activeEditor = cold.editor
-    await probe.inspectRetention()
+    await probe.inspectRetention({ requireLiveWorker: true })
     cold.editor.dispose()
     activeEditor = null
     host.replaceChildren()
@@ -462,115 +434,139 @@ async function runBench100k(options: {
       host,
       service,
       themeSource: themeController.source,
-      themeMode: options.themeMode,
       text: fixture.text,
       probe,
       copyCounter,
-      longest,
+      peaks,
     })
     activeEditor = warm.editor
-    const capture = (label: string) =>
+    const capture = (
+      label: string,
+      expectedRowText: string,
+      extra?: {
+        readonly themeMode?: 'dark' | 'light'
+        readonly minTextVersion?: number
+        readonly expectedSyntaxError?: 'none' | 'error'
+      },
+    ) =>
       settleAndCaptureCheckpoint({
         editor: warm.editor,
         host,
+        observer: warm.observer,
         label,
+        themeMode: extra?.themeMode ?? 'dark',
+        expectedRowText,
+        minTextVersion: extra?.minTextVersion,
+        expectedSyntaxError: extra?.expectedSyntaxError,
         probe,
         copyCounter,
-        inspectTokens: warm.observer.inspectTokens,
-        longest,
+        peaks,
       })
-    const openCheckpoint = await capture('warm settled syntax')
+    const openCheckpoint = await capture('warm settled syntax', 'Compute metric bucket 0')
 
-    // 3. Jump to line 50,000
-    const offset50k = fixture.lineStarts[Math.min(49_999, fixture.lineStarts.length - 1)]!
+    // 3. Jump to line 50,000 (0-based line 49,999; nearest block header is line 49,992)
+    const offset50k = fixture.lineStarts[49_999]!
     copyCounter.reset()
-    probe.resetMetrics()
+    await probe.resetMetrics()
     warm.editor.setSelection(offset50k, offset50k, { reveal: true })
-    const jump50k = await capture('jump 50k highlights')
+    const jump50k = await capture('jump 50k highlights', 'Compute metric bucket 49992')
 
-    // 4. Jump to line 100,000
-    const offset100k = fixture.lineStarts[fixture.lineStarts.length - 1]!
+    // 4. Jump to last line (line 100,000; nearest block header is lineCount - 8)
+    const offsetEnd = fixture.lineStarts[fixture.lineStarts.length - 1]!
+    const lastBlockLine = Math.floor((options.lines - 1) / 8) * 8
     copyCounter.reset()
-    probe.resetMetrics()
-    warm.editor.setSelection(offset100k, offset100k, { reveal: true })
-    const jump100k = await capture('jump 100k highlights')
+    await probe.resetMetrics()
+    warm.editor.setSelection(offsetEnd, offsetEnd, { reveal: true })
+    const jump100k = await capture('jump 100k highlights', `Compute metric bucket ${lastBlockLine}`)
 
     // 5. Steady-state scrolling (30 steps of +3,000px starting from line 10,000)
-    const offset10k = fixture.lineStarts[Math.min(9_999, fixture.lineStarts.length - 1)]!
-    warm.editor.setSelection(offset10k, offset10k, { reveal: true })
-    await capture('scroll start highlights')
-    copyCounter.reset()
-    probe.resetMetrics()
-    const baseTop = warm.editor.getScrollPosition().top
-    for (let step = 1; step <= 30; step += 1) {
-      warm.editor.setScrollPosition({ top: baseTop + step * 3_000 })
-      await paintedFrames(2)
-    }
-    const scrollCheckpoint = await capture('steady-state scroll highlights')
+    const scrollCheckpoint = await runSteadyStateScroll({
+      editor: warm.editor,
+      host,
+      observer: warm.observer,
+      startOffset: fixture.lineStarts[9_999]!,
+      probe,
+      copyCounter,
+      peaks,
+    })
 
-    // 6. Edit at line 50,000: unfinished statement (hasError === true) then closing tokens
+    // 6. Edit at line 50,000: clean -> unfinished statement (hasError) -> closing tokens (clean)
     warm.editor.setSelection(offset50k, offset50k, { reveal: true })
-    await capture('pre-edit 50k highlights')
+    await capture('pre-edit 50k clean', 'Compute metric bucket 49992', {
+      expectedSyntaxError: 'none',
+    })
+    const versionBeforeError = warm.observer.textVersion()
     copyCounter.reset()
-    probe.resetMetrics()
+    await probe.resetMetrics()
     const unfinished = 'const unfinished = '
     warm.editor.edit({ from: offset50k, to: offset50k, text: unfinished })
-    const editError = await capture('post-error-edit highlights')
+    const editError = await capture('post-error-edit highlights', 'const unfinished =', {
+      minTextVersion: versionBeforeError + 1,
+      expectedSyntaxError: 'error',
+    })
 
+    const versionBeforeClose = warm.observer.textVersion()
     copyCounter.reset()
-    probe.resetMetrics()
+    await probe.resetMetrics()
     const closing = '42;\n'
     warm.editor.edit({
       from: offset50k + unfinished.length,
       to: offset50k + unfinished.length,
       text: closing,
     })
-    const editClosed = await capture('post-close-edit highlights')
+    const editClosed = await capture('post-close-edit highlights', 'const unfinished = 42;', {
+      minTextVersion: versionBeforeClose + 1,
+      expectedSyntaxError: 'none',
+    })
 
-    // 7. Theme switch (github-dark -> github-light in vscode mode)
+    // 7. Theme switch (github-style-dark -> github-style-light; verify light token colors + 0 parse/edit RPCs)
     copyCounter.reset()
-    probe.resetMetrics()
+    await probe.resetMetrics()
     const switchStarted = performance.now()
-    if (options.themeMode === 'vscode') {
-      themeController.set({ format: 'vscode', id: 'github-light' })
-      await waitForCondition(() => {
-        const themed = host.querySelector<HTMLElement>('[data-editor-theme-type="light"]')
-        return (
-          themed?.style.getPropertyValue('--editor-background').trim().toLowerCase() ===
-            '#ffffff' && hasVisibleSharedHighlights(host)
-        )
-      }, 'github-light theme switch')
-    }
+    themeController.set({ format: 'vscode', id: 'github-style-light' })
+    await waitForCondition(
+      () => isThemePainted(host, 'light'),
+      'github-style-light token and chrome paint',
+    )
     await frame()
     const themeSwitchMs = performance.now() - switchStarted
-    const switchWorkerMetrics = probe.snapshotMetrics()
-    const themeSwitch = await capture('theme-switch settled highlights')
+    const themeSwitch = await capture('theme-switch settled highlights', 'const unfinished = 42;', {
+      themeMode: 'light',
+    })
+    const settledSwitchMetrics = await probe.snapshotMetrics()
 
-    // 8. Disposal retention check
+    // 8. Disposal retention check (service worker is still alive, document trees must drop to 0)
     warm.editor.dispose()
     activeEditor = null
     host.replaceChildren()
     await paintedFrames(2)
-    const afterDispose = await probe.inspectRetention()
+    const afterDispose = await probe.inspectRetention({ requireLiveWorker: true })
 
     return {
       lines: options.lines,
       length: fixture.text.length,
-      themeMode: options.themeMode,
       coldFirstPaintMs: cold.firstPaintMs,
       warmFirstPaintMs: warm.firstPaintMs,
-      coldPieceTableCopiedBeforeFirstPaint: cold.pieceTableCopiedBeforeFirstPaint,
-      coldWorkerSentBeforeFirstPaint: cold.workerSentBeforeFirstPaint,
-      warmPieceTableCopiedBeforeFirstPaint: warm.pieceTableCopiedBeforeFirstPaint,
-      warmWorkerSentBeforeFirstPaint: warm.workerSentBeforeFirstPaint,
-      steadyStateScrollPieceTableCopiedUnits: scrollCheckpoint.pieceTableCopiedUnits,
-      steadyStateScrollWorkerSentUnits: scrollCheckpoint.workerSentUnits,
-      longestWorkerRpcMs: longest.rpcMs,
-      longestWorkerRpcType: longest.rpcType,
-      longestWorkerPhaseMs: longest.phaseMs,
-      longestWorkerPhaseName: longest.phaseName,
+      coldMainMaterializedBeforeFirstPaint: cold.mainReads.materializedUnits,
+      coldMainStreamedOrRetainedBeforeFirstPaint:
+        cold.mainReads.streamedUnits + cold.mainReads.retainedUnits,
+      coldWorkerMaterializedBeforeFirstPaint: cold.workerReads.materializedUnits,
+      coldWireSentBeforeFirstPaint: cold.wireSentUnits,
+      warmMainMaterializedBeforeFirstPaint: warm.mainReads.materializedUnits,
+      warmMainStreamedOrRetainedBeforeFirstPaint:
+        warm.mainReads.streamedUnits + warm.mainReads.retainedUnits,
+      warmWorkerMaterializedBeforeFirstPaint: warm.workerReads.materializedUnits,
+      warmWireSentBeforeFirstPaint: warm.wireSentUnits,
+      steadyStateScrollMainMaterializedUnits: scrollCheckpoint.mainSourceReads.materializedUnits,
+      steadyStateScrollWorkerMaterializedUnits:
+        scrollCheckpoint.workerSourceReads.materializedUnits,
+      steadyStateScrollWireSentUnits: scrollCheckpoint.wireSentUnits,
+      longestWorkerRpcMs: peaks.rpcMs,
+      longestWorkerRpcType: peaks.rpcType,
+      longestUninterruptedWorkerMs: peaks.uninterruptedMs,
+      longestUninterruptedWorkerTrigger: peaks.uninterruptedTrigger,
       themeSwitchMs,
-      themeSwitchParseOrEditRpcs: switchWorkerMetrics.parseOrEditRpcs,
+      themeSwitchParseOrEditRpcs: settledSwitchMetrics.parseOrEditRpcs,
       checkpoints: {
         open: openCheckpoint,
         jump50k,
