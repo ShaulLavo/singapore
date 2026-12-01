@@ -13,7 +13,11 @@ export default defineConfig({
         },
       },
       {
-        test: { name: 'dom', environment: 'happy-dom', include: ['test/preview.test.ts'] },
+        test: {
+          name: 'dom',
+          environment: 'happy-dom',
+          include: ['test/preview.test.ts', 'test/headings.test.ts'],
+        },
       },
       {
         test: {
@@ -22,7 +26,7 @@ export default defineConfig({
             enabled: true,
             headless: true,
             provider: playwright(),
-            instances: [{ browser: 'chromium' }],
+            instances: [{ browser: 'chromium' }, { browser: 'webkit' }],
           },
           include: ['test/**/*.browser.test.ts'],
           testTimeout: 30_000,

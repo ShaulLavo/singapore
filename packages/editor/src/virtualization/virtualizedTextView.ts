@@ -91,7 +91,6 @@ import {
   renderTokenHighlights,
   restoreHighlightsAfterPresentation,
   setRangeHighlight,
-  setSelection,
   setSelections,
   setTokenPaintingMode,
   setTokens as setViewTokens,
@@ -217,7 +216,7 @@ import {
   type VerticalSelectionGoal,
   visualHorizontalTarget,
 } from './textView/navigation/caretNavigation'
-import { refreshInlineReveal } from './textView/lifecycle/inlineReveal'
+import { reconcileInlineReveal, refreshInlineReveal } from './textView/lifecycle/inlineReveal'
 
 export type {
   HiddenCharactersMode,
@@ -1389,18 +1388,19 @@ export class VirtualizedTextView {
     headOffset: number,
     affinity: SelectionAffinity = 'after',
   ): void {
-    setSelection(this.view, anchorOffset, headOffset, affinity)
-    refreshInlineReveal(this.view)
+    this.setSelections([{ anchorOffset, headOffset, affinity }])
   }
 
   public setSelections(selections: readonly VirtualizedTextSelection[]): void {
-    setSelections(this.view, selections)
-    refreshInlineReveal(this.view)
+    setSelections(this.view, selections, () =>
+      reconcileInlineReveal(this.view, () => this.atomicRenderPending),
+    )
   }
 
   public clearSelection(): void {
-    clearSelection(this.view)
-    refreshInlineReveal(this.view)
+    clearSelection(this.view, () =>
+      reconcileInlineReveal(this.view, () => this.atomicRenderPending),
+    )
   }
 
   public setRangeHighlight(

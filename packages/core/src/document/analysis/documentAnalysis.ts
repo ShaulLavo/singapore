@@ -762,6 +762,30 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     return { kind: 'pending', revision: state.revision }
   }
 
+  async queryStructuralRange(
+    range: EditorSyntaxRange,
+    signal?: PortableAbortSignal,
+  ): Promise<EditorSyntaxResult> {
+    const point = this.buffer.getDocumentSyncPoint()
+    const snapshot = this.buffer.getTextSnapshot()
+    const bounded = boundedRange(range, snapshot.length)
+    const read = this.structuralSession.queryStructuralRange?.bind(this.structuralSession)
+    if (!read) return this.current()
+    const stillCurrent = () =>
+      !signal?.aborted &&
+      this.buffer.getDocumentSyncPoint() === point &&
+      this.buffer.getTextSnapshot() === snapshot
+    return this.query(async (interest) => {
+      if (!stillCurrent()) throw cancelled()
+      const generation = this.generation
+      const result = await withAbortSignals(signal ? [interest, signal] : [interest], (combined) =>
+        read(bounded, combined),
+      )
+      if (!stillCurrent() || this.generation !== generation) throw cancelled()
+      return result
+    })
+  }
+
   /**
    * One shared query per range: a caller asking for a range already on its way joins it. A caller
    * that passes `signal` holds the query only until the signal aborts. A query every caller has
@@ -1470,6 +1494,14 @@ function structuralLease(
         )
         .finally(waiter.dispose)
     },
+    queryStructuralRange: entry.structuralSession.queryStructuralRange
+      ? (range, signal) => {
+          const waiter = leaseCancellation(lease.signal, entry.retention, signal)
+          return waiter
+            .wait(() => entry.queryStructuralRange(range, waiter.signal))
+            .finally(waiter.dispose)
+        }
+      : undefined,
     getResult: () => {
       const state = entry.readRange(demand)
       return state.kind === 'ready' ? state.result : createEmptySyntaxResult()

@@ -1,5 +1,5 @@
 import { createError } from '@singapore-editor/core/internals'
-import type { TextReadSnapshot } from '@singapore-editor/core'
+import type { EditorSyntaxLanguageId, TextReadSnapshot } from '@singapore-editor/core'
 import type { DocumentPaintRow } from '../../paint/documentPaint'
 import type {
   EditorContributionChange,
@@ -85,19 +85,52 @@ export class EditorViewContributionController {
 
   public captureDocumentHeadings(
     source: TextReadSnapshot,
-  ): ReadonlyMap<number, NonNullable<DocumentPaintRow['heading']>> {
+    languageId: EditorSyntaxLanguageId | null,
+  ):
+    | {
+        readonly status: 'ready'
+        readonly headings: ReadonlyMap<number, NonNullable<DocumentPaintRow['heading']>>
+      }
+    | { readonly status: 'incomplete' } {
     const headings = new Map<number, NonNullable<DocumentPaintRow['heading']>>()
     for (const contribution of this.contributions.slice()) {
-      if (!contribution.captureDocumentHeadings || !this.members.has(contribution)) continue
-      try {
-        const rows = contribution.captureDocumentHeadings(source)
-        for (const [row, heading] of rows ?? []) headings.set(row, heading)
-      } catch (error) {
-        this.#removeFailedContribution(contribution, 'capture-document-paint', error)
-        this.#notifyMembershipChange()
+      if (!this.members.has(contribution)) continue
+      if (!this.#isContributionDocumentPaintReady(contribution, source, languageId)) {
+        return { status: 'incomplete' }
       }
+      if (!contribution.captureDocumentHeadings) continue
+      this.#collectContributionDocumentHeadings(contribution, source, headings)
     }
-    return headings
+    return { status: 'ready', headings }
+  }
+
+  #isContributionDocumentPaintReady(
+    contribution: EditorViewContribution,
+    source: TextReadSnapshot,
+    languageId: EditorSyntaxLanguageId | null,
+  ): boolean {
+    if (!contribution.isDocumentPaintReady) return true
+    try {
+      return contribution.isDocumentPaintReady(source, languageId)
+    } catch (error) {
+      this.#removeFailedContribution(contribution, 'capture-document-paint', error)
+      this.#notifyMembershipChange()
+      return false
+    }
+  }
+
+  #collectContributionDocumentHeadings(
+    contribution: EditorViewContribution,
+    source: TextReadSnapshot,
+    headings: Map<number, NonNullable<DocumentPaintRow['heading']>>,
+  ): void {
+    try {
+      const rows = contribution.captureDocumentHeadings?.(source)
+      for (const [row, heading] of rows ?? []) headings.set(row, heading)
+    } catch (error) {
+      this.#removeFailedContribution(contribution, 'capture-document-paint', error)
+      this.#notifyMembershipChange()
+    }
   }
 
   private join(contribution: EditorViewContribution): void {

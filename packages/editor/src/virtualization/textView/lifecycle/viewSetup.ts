@@ -249,6 +249,7 @@ export function createViewState(
     inlineMapBase: null,
     lastSelectionHighlightSignature: '',
     lastRenderedRowsKey: '',
+    selectionRenderPass: 0,
     gutterContributionWidths: new Map(),
     gutterWidthDirty: true,
     currentGutterWidth: 0,

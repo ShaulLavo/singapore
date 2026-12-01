@@ -47,6 +47,7 @@ export const configurations: readonly Configuration[] = defaultConfigurations.co
       ['node', 'node'],
       ['dom', 'node'],
       ['browser (chromium)', 'chromium'],
+      ['browser (webkit)', 'webkit'],
     ]),
     ordinary('packages/collab', [
       ['reference', 'node'],

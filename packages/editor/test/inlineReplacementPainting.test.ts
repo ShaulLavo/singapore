@@ -293,6 +293,114 @@ describe.each(['css-highlight', 'spans'] as const)(
       expect(paintRowSpy.mock.calls.map(([row]) => row.index)).toEqual([2])
       expect(viewInternal.rowElements.get(2)!.text).toBe('a bold b')
     })
+
+    it('paints selection once on final DOM when reveal changes, preserves no-op/clear/atomic paths', async () => {
+      const lines = ['plain one', 'a **bold text** b', 'plain two']
+      const text = lines.join('\n')
+      editor.setText(text)
+      const boldRowStart = lines[0]!.length + 1
+      editor.setInlineReplacementProvider(() => [
+        {
+          id: 'open',
+          startIndex: boldRowStart + 2,
+          endIndex: boldRowStart + 4,
+          text: '',
+          kind: 'marker',
+          groupId: 'bold',
+        },
+        {
+          id: 'close',
+          startIndex: boldRowStart + 13,
+          endIndex: boldRowStart + 15,
+          text: '',
+          kind: 'marker',
+          groupId: 'bold',
+        },
+      ])
+      await flush()
+
+      const viewWrapper = Reflect.get(editor, 'view') as VirtualizedTextView
+      const viewInternal = Reflect.get(viewWrapper, 'view') as VirtualizedTextViewInternal
+      viewWrapper.focusInput()
+      editor.setSelection(0, 0)
+      expect(viewInternal.rowElements.get(1)!.text).toBe('a bold text b')
+      expect(
+        viewInternal.rowElements
+          .get(0)!
+          .element.classList.contains('editor-virtualized-cursor-line-row'),
+      ).toBe(true)
+
+      const observedRowTextDuringCaretPaint: string[] = []
+      const blinkSpy = vi.spyOn(viewInternal.caretBlink, 'update').mockImplementation(() => {
+        observedRowTextDuringCaretPaint.push(viewInternal.rowElements.get(1)?.text.toString() ?? '')
+      })
+
+      // Entering **bold text** reveals markers and paints selection once on the revealed DOM.
+      viewWrapper.setSelection(boldRowStart + 4, boldRowStart + 4)
+      expect(blinkSpy).toHaveBeenCalledTimes(1)
+      expect(observedRowTextDuringCaretPaint).toEqual(['a **bold text** b'])
+      expect(
+        viewInternal.rowElements
+          .get(0)!
+          .element.classList.contains('editor-virtualized-cursor-line-row'),
+      ).toBe(false)
+      expect(
+        viewInternal.rowElements
+          .get(1)!
+          .element.classList.contains('editor-virtualized-cursor-line-row'),
+      ).toBe(true)
+
+      // No-op reveal move within the same revealed span still paints once.
+      blinkSpy.mockClear()
+      observedRowTextDuringCaretPaint.length = 0
+      viewWrapper.setSelection(boldRowStart + 6, boldRowStart + 6)
+      expect(blinkSpy).toHaveBeenCalledTimes(1)
+      expect(observedRowTextDuringCaretPaint).toEqual(['a **bold text** b'])
+
+      // Clearing selection collapses reveal back and paints cleared state once on re-hidden DOM.
+      blinkSpy.mockClear()
+      observedRowTextDuringCaretPaint.length = 0
+      viewWrapper.clearSelection()
+      expect(blinkSpy).toHaveBeenCalledTimes(1)
+      expect(blinkSpy).toHaveBeenCalledWith(null)
+      expect(observedRowTextDuringCaretPaint).toEqual(['a bold text b'])
+      expect(viewInternal.caretElement.hidden).toBe(true)
+      expect(
+        viewInternal.rowElements
+          .get(1)!
+          .element.classList.contains('editor-virtualized-cursor-line-row'),
+      ).toBe(false)
+
+      // Ordinary clear when no reveal changes still clears cursor-line and hides caret.
+      viewWrapper.setSelection(0, 0)
+      expect(
+        viewInternal.rowElements
+          .get(0)!
+          .element.classList.contains('editor-virtualized-cursor-line-row'),
+      ).toBe(true)
+      blinkSpy.mockClear()
+      viewWrapper.clearSelection()
+      expect(blinkSpy).toHaveBeenCalledTimes(1)
+      expect(blinkSpy).toHaveBeenCalledWith(null)
+      expect(
+        viewInternal.rowElements
+          .get(0)!
+          .element.classList.contains('editor-virtualized-cursor-line-row'),
+      ).toBe(false)
+
+      // Atomic render defers reveal + selection paint until flush, then paints once on final DOM.
+      blinkSpy.mockClear()
+      observedRowTextDuringCaretPaint.length = 0
+      viewWrapper.runAtomicRender(() => {
+        viewWrapper.setSelections([
+          { anchorOffset: boldRowStart + 13, headOffset: boldRowStart + 4 },
+        ])
+        expect(blinkSpy).not.toHaveBeenCalled()
+      })
+      expect(blinkSpy).toHaveBeenCalledTimes(1)
+      expect(observedRowTextDuringCaretPaint).toEqual(['a **bold text** b'])
+      expect(viewInternal.selectionHead).toBe(boldRowStart + 4)
+    })
   },
 )
 

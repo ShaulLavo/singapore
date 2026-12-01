@@ -38,6 +38,7 @@ export function mountDocumentPaint(
     overflow: 'visible',
     tabSize: String(paint.tabSize),
     pointerEvents: 'auto',
+    willChange: 'transform',
   })
   host.append(root)
   const glyphs = glyphAdvancesFor(root)
@@ -71,6 +72,10 @@ export function mountDocumentPaint(
     measure: paint.monospace ? undefined : glyphs?.measure,
     minimumTabAdvance: paint.monospace ? undefined : glyphs?.minimumTabAdvance,
   }
+  // Match live style.css: root holds the shared layer; gutter rows promote layers only in WebKit.
+  const promoteGutterRowLayers = Boolean(
+    document.defaultView?.CSS?.supports?.('-webkit-nbsp-mode', 'space'),
+  )
   const probe = document.createElement('div')
   probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none'
   root.append(probe)
@@ -121,7 +126,7 @@ export function mountDocumentPaint(
         element.append(document.createTextNode(text.slice(start, end)))
       } else appendRuns(element, row.runs, start, end, row.style)
       fragment.append(element)
-      appendGutter(gutter, row, start === 0, top, paint.gutterWidth)
+      appendGutter(gutter, row, start === 0, top, paint.gutterWidth, promoteGutterRowLayers)
       top += row.height + paint.rowGap
       start = end
     }
@@ -218,6 +223,7 @@ function appendGutter(
   first: boolean,
   top: number,
   width: number,
+  promoteLayer: boolean,
 ): void {
   if (!width) return
   const element = parent.ownerDocument.createElement('div')
@@ -232,9 +238,9 @@ function appendGutter(
     alignItems: 'center',
     lineHeight: `${row.height}px`,
     contain: 'layout paint style size',
-    willChange: 'transform',
     backgroundColor: row.gutterBackgroundColor,
   })
+  if (promoteLayer) element.style.willChange = 'transform'
   const inset = width - row.gutter.reduce((sum, cell) => sum + cell.width, 0)
   element.style.paddingLeft = `${inset}px`
   element.style.boxSizing = 'border-box'

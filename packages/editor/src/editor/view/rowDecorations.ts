@@ -200,11 +200,29 @@ function mergeRowDecoration(
 
   return {
     affectsMetrics: Boolean(base.affectsMetrics || next.affectsMetrics),
-    snapshotStyle:
-      base.snapshotStyle === 'colors' && next.snapshotStyle === 'colors' ? 'colors' : undefined,
+    snapshotStyle: mergeSnapshotStyle(base, next),
     className: joinClassNames(base.className, next.className),
     gutterClassName: joinClassNames(base.gutterClassName, next.gutterClassName),
   }
+}
+
+function validSnapshotStyle(
+  decoration: VirtualizedTextRowDecoration,
+): VirtualizedTextRowDecoration['snapshotStyle'] {
+  if (decoration.snapshotStyle === 'colors') return decoration.affectsMetrics ? undefined : 'colors'
+  if (decoration.snapshotStyle === 'typography') return 'typography'
+  return undefined
+}
+
+function mergeSnapshotStyle(
+  base: VirtualizedTextRowDecoration,
+  next: VirtualizedTextRowDecoration,
+): VirtualizedTextRowDecoration['snapshotStyle'] {
+  const left = validSnapshotStyle(base)
+  const right = validSnapshotStyle(next)
+  if (!left || !right) return undefined
+  if (left === 'colors' && right === 'colors') return 'colors'
+  return 'typography'
 }
 
 function joinClassNames(left: string | undefined, right: string | undefined): string | undefined {

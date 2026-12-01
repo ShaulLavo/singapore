@@ -5,6 +5,13 @@ import { Kind } from 'tree-sitter-md'
 import { indexMarkdownDefinitions, markdownLinkDestination } from './linkDestination'
 import { renderMarkdownLinks, type MarkdownLink, type MarkdownLinkOptions } from './linkRender'
 import { radixOrderByOffset } from './radixOrder'
+import {
+  appendMarkdownStyleRuns,
+  inlineStyleIndex,
+  MARKDOWN_INLINE_PRIORITY,
+  MARKDOWN_LINK_PRIORITY,
+  type MarkdownStyleSpan,
+} from './inlineStyles'
 
 type Span = { readonly start: number; readonly end: number }
 type Container = Span & { readonly order: number }
@@ -25,6 +32,7 @@ export function markdownInlineReplacements(
 ): InlineReplacementSpec[] {
   const reader = new TextBlockReader(text)
   const specs: InlineReplacementSpec[] = []
+  const styles: MarkdownStyleSpan[] = []
   const links: (Span & { readonly kind: number })[] = []
   const renderedLinks: MarkdownLink[] = []
   const containers = collectContainers(records)
@@ -53,11 +61,17 @@ export function markdownInlineReplacements(
           ? markdownLinkDestination(text, link, { start, end }, records, linkLookupOptions)
           : null
       if (link?.kind === Kind.Image || href !== null)
-        appendLink(specs, reader, link, { start, end })
+        appendLink(
+          specs,
+          reader,
+          link,
+          { start, end },
+          href === null ? MARKDOWN_INLINE_PRIORITY : MARKDOWN_LINK_PRIORITY,
+        )
       if (link && href !== null) renderedLinks.push({ span: link, label: { start, end }, href })
     }
     const before = specs.length
-    appendMarker(specs, reader, { start, end }, kind, extra)
+    appendMarker(specs, styles, reader, { start, end }, kind, extra)
     if (specs.length === before) continue
     const parent = markerParentKind(kind)
     if (parent === undefined || !containers.byKind.has(parent)) continue
@@ -76,7 +90,8 @@ export function markdownInlineReplacements(
     }
   }
 
-  renderMarkdownLinks(specs, text, renderedLinks, options)
+  appendMarkdownStyleRuns(specs, styles, text, containers.tables)
+  renderMarkdownLinks(specs, text, renderedLinks, options, styles)
   return preserveTableWidths(specs, text, containers.tables)
 }
 
@@ -145,6 +160,7 @@ function preserveTableWidths(
 }
 
 function padTableSpec(spec: InlineReplacementSpec, sourceLength: number): InlineReplacementSpec {
+  if (spec.passthrough) return spec
   const width = Math.max(0, Math.min(sourceLength, spec.endIndex) - Math.max(0, spec.startIndex))
   const padding = ' '.repeat(Math.max(0, width - spec.text.length))
   if (!padding) return spec
@@ -178,21 +194,22 @@ function paddedRender(
 
 function appendMarker(
   specs: InlineReplacementSpec[],
+  styles: MarkdownStyleSpan[],
   reader: TextBlockReader,
   span: Span,
   kind: number,
   extra: number,
 ): void {
   const group = `${kind}:${span.start}:${span.end}`
-  if (
-    kind === Kind.Emphasis ||
-    kind === Kind.Strong ||
-    kind === Kind.Strikethrough ||
-    kind === Kind.CodeSpan
-  ) {
+  const style = inlineStyleIndex(kind)
+  if (style >= 0) {
     const count = delimiterLength(reader, span, kind)
-    specs.push(replacement(span.start, span.start + count, '', 'marker', group))
-    specs.push(replacement(span.end - count, span.end, '', 'marker', group))
+    if (count <= 0 || span.end - span.start <= 2 * count) return
+    const start = span.start + count
+    const end = span.end - count
+    specs.push(replacement(span.start, start, '', 'marker', group))
+    specs.push(replacement(end, span.end, '', 'marker', group))
+    styles.push({ start, end, style })
     return
   }
   if (kind === Kind.HeadingMark) {
@@ -222,7 +239,8 @@ function delimiterLength(reader: TextBlockReader, span: Span, kind: number): num
   if (kind === Kind.Strong) return 2
   if (kind === Kind.Emphasis) return 1
   if (kind === Kind.Strikethrough) {
-    return reader.charCodeAt(span.start) === TILDE_CODE &&
+    return span.start + 1 < span.end &&
+      reader.charCodeAt(span.start) === TILDE_CODE &&
       reader.charCodeAt(span.start + 1) === TILDE_CODE
       ? 2
       : 1
@@ -239,11 +257,12 @@ function appendLink(
   reader: TextBlockReader,
   link: Span | undefined,
   label: Span,
+  priority: number,
 ): void {
   if (!link) return
   const group = `link:${link.start}:${link.end}`
-  appendHiddenLines(specs, reader, link.start, label.start, 'link-marker', group, link)
-  appendHiddenLines(specs, reader, label.end, link.end, 'link-target', group, link)
+  appendHiddenLines(specs, reader, link.start, label.start, 'link-marker', group, link, priority)
+  appendHiddenLines(specs, reader, label.end, link.end, 'link-target', group, link, priority)
 }
 
 function appendHiddenLines(
@@ -254,6 +273,7 @@ function appendHiddenLines(
   kind: string,
   group: string,
   owner: Span,
+  priority: number,
 ): void {
   const source = reader.slice(start, end)
   let offset = start
@@ -262,6 +282,7 @@ function appendHiddenLines(
       specs.push({
         ...replacement(offset, offset + line.length, '', kind, group),
         revealRange: owner,
+        priority,
       })
     offset += line.length
   }
@@ -274,7 +295,15 @@ function replacement(
   kind: string,
   groupId: string,
 ): InlineReplacementSpec {
-  return { id: `${kind}:${startIndex}:${endIndex}`, startIndex, endIndex, text, kind, groupId }
+  return {
+    id: `${kind}:${startIndex}:${endIndex}`,
+    startIndex,
+    endIndex,
+    text,
+    kind,
+    groupId,
+    priority: MARKDOWN_INLINE_PRIORITY,
+  }
 }
 
 function leadingSpaces(reader: TextBlockReader, offset: number): number {

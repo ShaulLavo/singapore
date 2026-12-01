@@ -171,7 +171,9 @@ export class EditorPresentation {
     const appearance = this.hooks.capture().appearance('refuse', 'document')
     if (appearance === null)
       return { status: 'unsupported', reason: 'appearance-not-ready' } as const
-    return this.hooks.capture().captureDocument(support, appearance, this.document.textSnapshot)
+    return this.hooks
+      .capture()
+      .captureDocument(support, appearance, this.document.textSnapshot, this.document.languageId)
   }
 
   captureViewportSnapshot(): EditorViewportPaintCapture | null {

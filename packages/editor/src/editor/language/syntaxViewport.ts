@@ -766,7 +766,7 @@ export class SyntaxViewport {
     if (this.#unavailableRecordsClearsScope) {
       this.#rangeScopeOwners = []
       this.options.clearSyntaxFolds()
-      this.options.setSyntaxCaptures?.([], undefined)
+      this.options.setSyntaxCaptures?.([], undefined, { reason: 'structural', degraded: true })
     }
     this.#settleDegradedHighlight(configurationGeneration)
   }
@@ -804,7 +804,7 @@ export class SyntaxViewport {
       if (clearsScope) {
         this.#rangeScopeOwners = []
         this.options.clearSyntaxFolds()
-        this.options.setSyntaxCaptures?.([], undefined)
+        this.options.setSyntaxCaptures?.([], undefined, { reason: 'structural', degraded: true })
       }
       this.#settleDegradedHighlight(options.configurationGeneration)
       return { kind: 'settled-degraded' }
@@ -869,13 +869,18 @@ export class SyntaxViewport {
       unavailable: false,
     }
     if (!sameSingleOwner) {
+      const retainedRange =
+        unsupersededSole && sole
+          ? { start: sole.range.startIndex, end: sole.range.endIndex }
+          : { start: visibleRange.startIndex, end: visibleRange.endIndex }
       this.#rangeScopeOwners = finalContributors
       this.#currentBrackets = composed.brackets
       this.#currentInjections = composed.injections
       this.options.setSyntaxFolds(composed.folds)
       this.options.setSyntaxCaptures?.(composed.captures, composed.records, {
         reason: 'structural',
-        retainedRange: { start: visibleRange.startIndex, end: visibleRange.endIndex },
+        retainedRange,
+        degraded: composed.degraded,
       })
     }
     return {
@@ -1236,7 +1241,12 @@ export class SyntaxViewport {
       this.#currentInjections = result.injections
       this.#publishedScope = { kind: 'full', degraded }
       this.options.setSyntaxFolds(result.folds)
-      this.options.setSyntaxCaptures?.(result.captures, result.records)
+      const length = this.options.getSession()?.getSnapshot().length
+      this.options.setSyntaxCaptures?.(result.captures, result.records, {
+        reason: 'structural',
+        retainedRange: !degraded && length !== undefined ? { start: 0, end: length } : undefined,
+        degraded,
+      })
     } else if (degraded) {
       this.#publishedScope = { kind: 'full', degraded: true }
     }

@@ -18,7 +18,7 @@ import type {
 
 import { createFileTransitionPlugin } from '@singapore-editor/file-animation'
 import { createMinimapPlugin } from '@singapore-editor/minimap'
-import { createMarkdownPreviewPlugin } from '@singapore-editor/markdown'
+import { createMarkdownPlugin } from '@singapore-editor/markdown'
 import { createScopeLinesPlugin } from '@singapore-editor/scope-lines'
 
 import { createInputLatencyProbe } from './inputLatency.ts'
@@ -127,7 +127,7 @@ function plugins(config: BoundaryConfig): EditorPlugin[] {
   if (config === 'minimap') return [createMinimapPlugin()]
   return [
     markdownCaptures(),
-    createMarkdownPreviewPlugin(),
+    createMarkdownPlugin({ mode: 'reveal' }),
     createScopeLinesPlugin(),
     createFileTransitionPlugin(),
     createMergeConflictPlugin(),

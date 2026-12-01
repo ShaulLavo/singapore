@@ -7,7 +7,7 @@ import {
   type TreeSitterLanguageContribution,
 } from '../../tree-sitter/src/index'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
-import { createMarkdownPreviewPlugin } from '../../markdown/src/index'
+import { createMarkdownPlugin } from '../../markdown/src/index'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -61,7 +61,7 @@ it.for(['plain', 'delayed', 'document', 'decorated', 'wrapped'] as const)(
             ? TREE_SITTER_LANGUAGE_CONTRIBUTIONS.map(delayMarkdownGrammar)
             : TREE_SITTER_LANGUAGE_CONTRIBUTIONS,
         ),
-        createMarkdownPreviewPlugin(),
+        createMarkdownPlugin({ mode: 'reveal' }),
         captureReaderPlugin((reader) => {
           readCaptures = reader
         }),

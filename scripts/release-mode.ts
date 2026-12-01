@@ -66,12 +66,13 @@ async function main(): Promise<void> {
     return
   }
   const packages = (await readPackageInfos()).map(({ manifest }) => manifest)
-  const [version, staged] = await Promise.all([
+  const [pending, staged] = await Promise.all([
     hasPendingChangesets(process.cwd()),
     stagedReleaseWorkspaces(),
   ])
-  const publish = staged.length === 0 && (await releaseVersionsIntroduced(packages)).length > 0
-  console.log(`version=${version}\npublish=${publish}`)
+  const unstaged = staged.length === 0
+  const publish = unstaged && (await releaseVersionsIntroduced(packages)).length > 0
+  console.log(`version=${unstaged && pending}\npublish=${publish}`)
 }
 
 if (import.meta.main) await main()

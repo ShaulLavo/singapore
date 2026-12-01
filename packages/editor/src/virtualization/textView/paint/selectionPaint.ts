@@ -1,5 +1,4 @@
 import { isElementNode } from '../../../dom'
-import type { SelectionAffinity } from '@singapore-editor/core'
 import { scheduleFrame } from '../../../runtime/scheduleFrame'
 import { clamp } from '../../../style-utils'
 import { rowForCaretPosition } from '../../virtualizedTextViewLayout'
@@ -28,34 +27,58 @@ import type {
   VirtualizedTextViewInternal,
 } from '../../virtualizedTextViewInternals'
 
-export function setSelection(
-  view: VirtualizedTextViewInternal,
-  anchorOffset: number,
-  headOffset: number,
-  affinity: SelectionAffinity = 'after',
-): void {
-  setSelections(view, [{ anchorOffset, headOffset, affinity }])
-}
-
 export function setSelections(
   view: VirtualizedTextViewInternal,
   selections: readonly VirtualizedTextSelection[],
+  reconcileReveal: () => boolean,
 ): void {
+  const previousCursorLine = setStoredSelections(view, selections)
+  if (reconcileReveal()) return
+  paintSelectionState(view, previousCursorLine)
+}
+
+export function clearSelection(
+  view: VirtualizedTextViewInternal,
+  reconcileReveal: () => boolean,
+): void {
+  const previousCursorLine = clearStoredSelection(view)
+  if (reconcileReveal()) return
+  paintClearedSelectionState(view, previousCursorLine)
+}
+
+function setStoredSelections(
+  view: VirtualizedTextViewInternal,
+  selections: readonly VirtualizedTextSelection[],
+): number | null {
   const previousCursorLine = cursorLineBufferRow(view)
   const stored = selections.map((selection) => clampSelection(view, selection))
   view.selections = stored
   setPrimarySelection(view, stored[0] ?? null)
-  renderSelectionHighlight(view)
-  renderHiddenCharacters(view)
-  refreshCursorLineRows(view, previousCursorLine)
+  return previousCursorLine
 }
 
-export function clearSelection(view: VirtualizedTextViewInternal): void {
+function clearStoredSelection(view: VirtualizedTextViewInternal): number | null {
   const previousCursorLine = cursorLineBufferRow(view)
   view.selectionStart = null
   view.selectionEnd = null
   view.selectionHead = null
   view.selections = []
+  return previousCursorLine
+}
+
+function paintSelectionState(
+  view: VirtualizedTextViewInternal,
+  previousCursorLine: number | null,
+): void {
+  renderSelectionHighlight(view)
+  renderHiddenCharacters(view)
+  refreshCursorLineRows(view, previousCursorLine)
+}
+
+function paintClearedSelectionState(
+  view: VirtualizedTextViewInternal,
+  previousCursorLine: number | null,
+): void {
   clearSelectionHighlight(view)
   renderHiddenCharacters(view)
   renderCaret(view)
@@ -64,6 +87,7 @@ export function clearSelection(view: VirtualizedTextViewInternal): void {
 
 export function renderSelectionHighlight(view: VirtualizedTextViewInternal): void {
   if (view.provisional) return
+  view.selectionRenderPass += 1
   renderCaret(view)
   if (!hasSelectionRanges(view.selections)) {
     clearSelectionHighlight(view)

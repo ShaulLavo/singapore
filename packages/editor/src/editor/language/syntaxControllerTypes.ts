@@ -66,6 +66,7 @@ export type EditorSyntaxCapturePublication = {
   readonly reason: 'structural' | 'theme-recolor' | 'structural-rebind'
   readonly structuralBindingId: number
   readonly retainedRange?: TextOffsetRange
+  readonly degraded?: boolean
   readonly colorReceiptStatus?: 'colored' | 'empty' | 'failed'
 }
 

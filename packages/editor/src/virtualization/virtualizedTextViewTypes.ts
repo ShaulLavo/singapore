@@ -181,8 +181,12 @@ export type VirtualizedTextHighlightStyle =
 
 export type VirtualizedTextRowDecoration = {
   readonly affectsMetrics?: boolean
-  /** Declares that these classes change only foreground/background paint. */
-  readonly snapshotStyle?: 'colors'
+  /**
+   * Declares which row styles these classes change for snapshot capture:
+   * - `'colors'`: foreground/background paint only (viewport and document snapshots).
+   * - `'typography'`: row font/text/color styles representable by document snapshots only.
+   */
+  readonly snapshotStyle?: 'colors' | 'typography'
   readonly className?: string
   readonly gutterClassName?: string
 }
@@ -351,7 +355,7 @@ export type MountedVirtualizedTextRow = VirtualizedTextRow & {
   readonly rowDecorationGutterClassName: string
   readonly rowDecorationKey: string
   readonly rowDecorationAffectsMetrics: boolean
-  readonly rowDecorationSnapshotStyle: boolean
+  readonly rowDecorationSnapshotStyle: 'colors' | 'typography' | null
   /** Classes derived from the row's inline replacement kinds (`editor-inline-<kind>`). */
   readonly inlineKindsClassName: string
   readonly cursorLineContentActive: boolean

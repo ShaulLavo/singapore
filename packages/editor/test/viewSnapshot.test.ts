@@ -402,6 +402,26 @@ describe('editor view snapshot serialization', () => {
     expect(decorated.snapshot.toVisibleSnapshot()).toBeNull()
     expect(decorated.readRange).not.toHaveBeenCalled()
 
+    view.setRowDecorations(
+      new Map([
+        [0, { className: 'heading-row', affectsMetrics: true, snapshotStyle: 'typography' }],
+      ]),
+    )
+    const typography = snapshotHarnessFromView(view, text)
+    expect(typography.snapshot.toVisibleSnapshot()).toBeNull()
+    expect(typography.readRange).not.toHaveBeenCalled()
+
+    view.setRowDecorations(
+      new Map([[0, { className: 'bad-row', affectsMetrics: true, snapshotStyle: 'colors' }]]),
+    )
+    const metricColors = snapshotHarnessFromView(view, text)
+    expect(metricColors.snapshot.toVisibleSnapshot()).toBeNull()
+    expect(metricColors.readRange).not.toHaveBeenCalled()
+
+    view.setRowDecorations(new Map([[0, { className: 'color-row', snapshotStyle: 'colors' }]]))
+    const colors = snapshotHarnessFromView(view, text)
+    expect(colors.snapshot.toVisibleSnapshot()).not.toBeNull()
+
     view.setRowDecorations(new Map())
     view.setInlineMap(
       createInlineMap(createPieceTableSnapshot(text), [

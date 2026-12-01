@@ -1283,7 +1283,7 @@ export class EditorSyntaxController {
     this.revision.markError(guard)
     this.viewport.clearScope()
     this.options.clearSyntaxFolds()
-    this.options.setSyntaxCaptures?.([], undefined)
+    this.options.setSyntaxCaptures?.([], undefined, { reason: 'structural', degraded: true })
     this.options.notifyViewUpdate()
     if (!this.#highlighter.active) this.#commitInitialHighlightError(guard.configurationGeneration)
     if (

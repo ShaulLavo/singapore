@@ -15,18 +15,23 @@ import { horizontalViewportColumns } from '../../virtualizedTextViewRows'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 import type { MountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
 
+export function reconcileInlineReveal(
+  view: VirtualizedTextViewInternal,
+  isAtomicRenderPending: () => boolean,
+): boolean {
+  const pass = view.selectionRenderPass
+  const rerendered = refreshInlineReveal(view)
+  return (
+    view.disposed || view.selectionRenderPass !== pass || (rerendered && isAtomicRenderPending())
+  )
+}
+
 // Selection reveal, mapping, and painting share the same derived inline map.
-export function refreshInlineReveal(view: VirtualizedTextViewInternal): void {
+export function refreshInlineReveal(view: VirtualizedTextViewInternal): boolean {
   const base = view.inlineMapBase
   const previous = view.model.inlineMap
-  const next = base
-    ? revealInlineMap(
-        base,
-        view.selections.map(({ start, end }) => ({ start, end })),
-        previous,
-      )
-    : null
-  if (previous === next) return
+  const next = base ? revealInlineMap(base, view.selections, previous) : null
+  if (previous === next) return false
 
   const affected = inlineRowsAffectedByReveal(previous, next)
   const changedBufferRows = changedInlineBufferRows(previous, next, affected)
@@ -37,7 +42,7 @@ export function refreshInlineReveal(view: VirtualizedTextViewInternal): void {
     undefined,
     affected ? changedBufferRows : undefined,
   )
-  if (changedBufferRows.size === 0) return
+  if (changedBufferRows.size === 0) return false
   if (!view.wrapEnabled && !affected) resetContentWidthScan(view)
   else view.lastWidthScanEnd = -1
   const invalidated = mountedRowsInvalidatedByInlineReveal(
@@ -48,6 +53,7 @@ export function refreshInlineReveal(view: VirtualizedTextViewInternal): void {
   clearRowTokenStateForRows(view, invalidated)
   view.lastRenderedRowsKey = ''
   updateVirtualizerRows(view)
+  return true
 }
 
 function changedInlineBufferRows(

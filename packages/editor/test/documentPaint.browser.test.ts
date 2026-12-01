@@ -8,19 +8,12 @@ import {
   mountPaintSnapshot,
 } from '../src/paint'
 import { createLineGutterPlugin } from '../../gutters/src/lineGutter'
-import { markdownInlineReplacements } from '../../markdown/src/replacements'
-import {
-  headingContribution,
-  markdownHeadings,
-  type MarkdownHeadings,
-} from '../../markdown/src/headings'
-import type { EditorPlugin } from '../src/plugins'
+import { createMarkdownPlugin } from '../../markdown/src/plugin'
+import { createEmptySyntaxResult } from '@singapore-editor/core'
+import { createEmptySyntaxRuntime, createSyntaxPlugin } from './factories/syntaxRuntime'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 import { createTreeSitterLanguagePlugin } from '../../tree-sitter/src/index'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
-
-import largestManual from '../../../site/src/content/docs/docs/guides/frameworks.md?raw'
-import manual from '../../../site/src/content/docs/docs/start-here/quick-start.md?raw'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -111,16 +104,27 @@ function mount(text: string, markdown: boolean, family: string, dark: boolean) {
   host.id = 'document-paint-proof'
   host.style.cssText = 'position:relative;width:1280px'
   document.body.append(host)
-  const parser = markdown ? new MarkdownDocument() : null
-  parser?.setText(text)
-  let headings: MarkdownHeadings | null = null
-  const plugin: EditorPlugin = {
-    name: 'snapshot-headings',
-    activate(context) {
-      return context.registerViewContribution({
-        createContribution: (view) => headingContribution(view, () => headings),
-      })
-    },
+  const plugins = [createLineGutterPlugin(), createPaintSnapshotPlugin()]
+  if (markdown) {
+    const parser = new MarkdownDocument()
+    try {
+      parser.setText(text)
+      const result = {
+        ...createEmptySyntaxResult(),
+        records: { languageId: 'markdown', data: parser.decorations(0, text.length) },
+      }
+      // The paint fixture supplies full records, including headings outside the mounted window.
+      plugins.push(
+        createSyntaxPlugin(() => ({
+          ...createEmptySyntaxRuntime(),
+          analyze: async () => result,
+          getResult: () => result,
+        })),
+        createMarkdownPlugin({ mode: 'reveal' }),
+      )
+    } finally {
+      parser.dispose()
+    }
   }
   const options = {
     scrollMode: 'content' as const,
@@ -131,7 +135,7 @@ function mount(text: string, markdown: boolean, family: string, dark: boolean) {
     lineHeight: 22,
     tabSize: 4,
     gutterScroll: 'content' as const,
-    plugins: [createLineGutterPlugin(), plugin, createPaintSnapshotPlugin()],
+    plugins,
     cursorLineHighlight: { rowBackground: false, gutterNumber: false, gutterBackground: false },
     theme: {
       type: dark ? ('dark' as const) : ('light' as const),
@@ -142,28 +146,16 @@ function mount(text: string, markdown: boolean, family: string, dark: boolean) {
     },
   }
   const editor = new Editor(host, options)
-  const item = { host, editor, dispose: () => parser?.dispose() }
+  const item = { host, editor }
   mounted.push(item)
-  editor.setText(text)
+  editor.setText(text, markdown ? { languageId: 'markdown' } : undefined)
   editor.setSelection(text.length)
-  const installPreview = (target: Editor) => {
-    if (!parser) return
-    target.setInlineReplacementProvider(
-      (context) => {
-        const records = parser.decorations(0, text.length)
-        const replacements = markdownInlineReplacements(context.textSnapshot, records)
-        headings = markdownHeadings(
-          { ...context, records: { languageId: 'markdown', data: records } },
-          replacements,
-        )
-        return replacements
-      },
-      { trigger: 'edit' },
-    )
-  }
-  if (parser) installPreview(editor)
-  else editor.setTokens([{ start: 0, end: 5, style: { color: '#cc3311' } }])
-  return { host, editor, options, item, installPreview }
+  if (!markdown) editor.setTokens([{ start: 0, end: 5, style: { color: '#cc3311' } }])
+  return { host, editor, options, item }
+}
+
+async function awaitMarkdown(editor: Editor): Promise<void> {
+  await expect.poll(() => editor.getSyntaxRecords()?.languageId).toBe('markdown')
 }
 
 async function frames() {
@@ -207,6 +199,174 @@ function changedPixels(before: ImageData, after: ImageData): number {
 const code =
   'const value = "a long string with words and averylongidentifier";\n// spaces   tabs\tCJK 中文 combining é emoji 😀\nlast'
 
+const SUPPORTED_MARKDOWN_FIXTURE = [
+  '# Heading',
+  'plain text run with words and spaces',
+  'read [the long label with words and averylongidentifier](https://example.com) now',
+  '',
+  '# Quick start',
+  '',
+  'Mount an editable text view in a browser application. You need a client-side JavaScript entry point and a bundler that resolves ESM and CSS imports, such as Vite.',
+  '',
+  '## 1. Build the workspace',
+  '',
+  'Build the staged Singapore packages in a repository checkout:',
+  '',
+  '```sh',
+  'bun install --frozen-lockfile',
+  'bun run build',
+  '```',
+  '',
+  '## 2. Give the editor a container',
+  '',
+  'Add an HTML element with the id editor. Set height 20rem, display flex and flex-direction column in your stylesheet. This constrains the scroll area to the element height.',
+  '',
+  '## 3. Mount it',
+  '',
+  'Save this as main.ts. The code kit adds gutters and common editing tools. The browser entries load their own CSS. Retain the editor so you can dispose it when the view closes.',
+  '',
+  '```ts',
+  "import { Editor } from '@singapore-editor/singapore'",
+  "const element = document.querySelector<HTMLElement>('#editor')!",
+  'const editor = new Editor(element)',
+  'editor.setText(\'const greeting = "Hello, Singapore"\\n\')',
+  '```',
+  '',
+  'You should see one line of text and be able to move the caret, select text and type. If nothing shows, see [If it does not work](#if-it-does-not-work).',
+  '',
+  '## If it does not work',
+  '',
+  '### The editor has no visible rows',
+  '',
+  'Check the container height and flex layout, and make sure your bundler handles CSS imports.',
+  '',
+  '### Highlighting is absent',
+  '',
+  'Follow the [languages and Tree-sitter guide](https://example.com/guides/languages) to add a language package.',
+  '',
+  'Continue with [documents and sessions](https://example.com/guides/documents) or [themes](https://example.com/guides/themes).',
+  'last',
+].join('\n')
+
+function buildSupportedLargeManualFixture(): string {
+  const sections: string[] = [
+    '# Framework integration guide',
+    '',
+    'Mount Singapore inside client-rendered applications with deterministic layout, clean disposal, and stable scroll state.',
+    '',
+  ]
+  const frameworks = [
+    'React',
+    'Solid',
+    'Vue',
+    'Svelte',
+    'Preact',
+    'Lit',
+    'Astro',
+    'Angular',
+    'Qwik',
+    'Web Components',
+    'Vanilla TypeScript',
+    'Electron',
+  ]
+  for (let index = 0; index < frameworks.length; index++) {
+    const name = frameworks[index]!
+    const slug = name.toLowerCase().replace(/\s+/g, '-')
+    sections.push(
+      `## ${index + 1}. ${name} integration`,
+      '',
+      `Mount the editor once the ${name} host element is connected to the DOM. Keep the container width bounded so wrapped prose and headings match their painted snapshot across viewport widths.`,
+      '',
+      `### ${name} lifecycle and cleanup`,
+      '',
+      `- Create the editor inside the ${name} mount hook after the container ref is available.`,
+      `- Pass the language identifier and initial content through setText or openDocument.`,
+      `- Dispose the editor instance when the ${name} component unmounts to release observers and workers.`,
+      '',
+      '```ts',
+      `// ${name} mount example ${index + 1}`,
+      `const editor = new Editor(host, { scrollMode: 'content', wordWrap: true })`,
+      `editor.setText(initialSource, { languageId: 'markdown' })`,
+      '```',
+      '',
+      `Read the [${name} setup notes](https://example.com/guides/${slug}) and [API reference](https://example.com/reference/${slug}) for details.`,
+      '',
+    )
+  }
+  sections.push('last')
+  return sections.join('\n')
+}
+
+const SUPPORTED_LARGE_MANUAL_FIXTURE = buildSupportedLargeManualFixture()
+
+const UNSUPPORTED_MARKDOWN_INLINE_CASES = [
+  {
+    label: 'strong',
+    line: '**bold**',
+    expectedRowText: 'bold',
+    selector: '.editor-markdown-strong',
+    expectedText: 'bold',
+    assertStyle: (style: CSSStyleDeclaration) => {
+      expect(style.fontWeight).toBe('700')
+    },
+  },
+  {
+    label: 'emphasis',
+    line: '*italic*',
+    expectedRowText: 'italic',
+    selector: '.editor-markdown-emphasis',
+    expectedText: 'italic',
+    assertStyle: (style: CSSStyleDeclaration) => {
+      expect(style.fontStyle).toBe('italic')
+    },
+  },
+  {
+    label: 'strikethrough',
+    line: '~~strike~~',
+    expectedRowText: 'strike',
+    selector: '.editor-markdown-strikethrough',
+    expectedText: 'strike',
+    assertStyle: (style: CSSStyleDeclaration) => {
+      expect(style.textDecorationLine).toContain('line-through')
+    },
+  },
+  {
+    label: 'inline code',
+    line: '`inline code`',
+    expectedRowText: 'inline code',
+    selector: '.editor-markdown-code',
+    expectedText: 'inline code',
+    assertStyle: (style: CSSStyleDeclaration) => {
+      expect(style.fontFamily).toContain('monospace')
+      expect(style.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+      expect(style.boxShadow).not.toBe('none')
+    },
+  },
+  {
+    label: 'link with styled label',
+    line: '[**bold link**](https://example.com)',
+    expectedRowText: 'bold link',
+    selector: 'a.editor-markdown-link .editor-markdown-strong',
+    expectedText: 'bold link',
+    assertStyle: (style: CSSStyleDeclaration, element: HTMLElement) => {
+      expect(element.closest('a')?.getAttribute('href')).toBe('https://example.com')
+      expect(style.fontWeight).toBe('700')
+    },
+  },
+  {
+    label: 'styled link',
+    line: '**[outer bold link](https://example.com)**',
+    expectedRowText: 'outer bold link',
+    selector: 'a.editor-markdown-link.editor-markdown-strong',
+    expectedText: 'outer bold link',
+    assertStyle: (style: CSSStyleDeclaration, element: HTMLElement) => {
+      expect(element.getAttribute('href')).toBe('https://example.com')
+      expect(style.fontWeight).toBe('700')
+      expect(style.textDecorationLine).toContain('underline')
+    },
+  },
+] as const
+
 it('captures rows outside the live window without changing it or the scroll position', async () => {
   const lines = Array.from({ length: 150 }, (_, i) => `const row${i} = ${i}`)
   const text = lines.join('\n')
@@ -246,6 +406,7 @@ it('keeps a Markdown heading outside the live window in document paint', async (
     false,
   )
   editor.setSelection(0, 0, { reveal: false })
+  await awaitMarkdown(editor)
   window.scrollTo(0, 0)
   await frames()
   expect(host.querySelector('[role="heading"]')).toBeNull()
@@ -320,20 +481,25 @@ it.each([
   ['Snapshot Sans', false],
   ['Snapshot Sans', true],
 ] as const)(
-  'captures real Markdown preview and preserves its links, headings and text in %s, dark=%s',
+  'captures supported Markdown preview and preserves its links, headings and text in %s, dark=%s',
   async (family, dark) => {
-    const text =
-      '# Heading\n**bold** *italic* ~~strike~~ `inline code`\nread [the long label with words and averylongidentifier](https://example.com) now\n\n' +
-      manual +
-      '\nlast'
+    const text = SUPPORTED_MARKDOWN_FIXTURE
     const fixture = mount(text, true, family, dark)
-    const { host, options, item, installPreview } = fixture
+    const { host, options, item } = fixture
     let editor = fixture.editor
+    await awaitMarkdown(editor)
     await frames()
     const saved = editor.captureSnapshot({ scope: 'document' })
     expect(saved.status, JSON.stringify(saved)).toBe('ready')
     if (saved.status !== 'ready') return
     const paint = decodePaintSnapshot(saved.paint)!
+    expect(paint.format).toBe(6)
+    if (paint.format === 6) {
+      expect(paint.rows[0]?.style.fontWeight).toBe('700')
+      expect(Number.parseFloat(paint.rows[0]?.style.fontSize ?? '0')).toBeGreaterThan(
+        Number.parseFloat(paint.style.fontSize),
+      )
+    }
     for (const width of [320, 390, 1280]) {
       host.style.width = `${width}px`
       await frames()
@@ -374,7 +540,13 @@ it.each([
       highlights.dispose()
       overlay.remove()
       scroller.style.visibility = ''
-      await benchmark(saved.paint, width, { fixture: 'manual', family, dark })
+      await benchmark(saved.paint, width, {
+        fixture: 'manual-supported-markdown',
+        markdownMode: 'reveal',
+        markdownSubset: 'headings-links-plain',
+        family,
+        dark,
+      })
       editor.dispose()
       editor = new Editor(host, { ...options, snapshot: saved.paint })
       item.editor = editor
@@ -382,9 +554,9 @@ it.each([
       expect(
         changedPixels(live, await pixels(`markdown-${family}-${dark}-${width}-provisional`)),
       ).toBe(0)
-      editor.setText(text)
+      editor.setText(text, { languageId: 'markdown' })
       editor.setSelection(text.length)
-      installPreview(editor)
+      await awaitMarkdown(editor)
       await frames()
       expect(editor.getPresentationState()).toBe('live')
       expect(
@@ -400,6 +572,64 @@ it.each([
     }
   },
 )
+
+it.each(UNSUPPORTED_MARKDOWN_INLINE_CASES)(
+  'refuses live Markdown $label inline boxes under format 6 after canonical plugin styling renders',
+  async ({ line, expectedRowText, selector, expectedText, assertStyle }) => {
+    const { host, editor } = mount(`${line}\nlast`, true, 'Snapshot Serif', false)
+    await awaitMarkdown(editor)
+    await frames()
+    await expect
+      .poll(() => host.querySelector<HTMLElement>('[data-editor-virtual-row="0"]')?.textContent)
+      .toBe(expectedRowText)
+    const row = host.querySelector<HTMLElement>('[data-editor-virtual-row="0"]')!
+    const styled = row.querySelector<HTMLElement>(selector)
+    expect(styled).not.toBeNull()
+    expect(styled?.textContent).toBe(expectedText)
+    assertStyle(getComputedStyle(styled!), styled!)
+    expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+      status: 'unsupported',
+      reason: 'unsafe-or-unsupported-fragment',
+    })
+  },
+)
+
+it('refuses mixed Markdown inline boxes under format 6 after headings, links and canonical inline styles render', async () => {
+  const text =
+    '# Heading\n**bold** *italic* ~~strike~~ `inline code`\nread [link](https://example.com) now\nlast'
+  const { host, editor } = mount(text, true, 'Snapshot Serif', false)
+  await awaitMarkdown(editor)
+  await frames()
+  await expect
+    .poll(() => host.querySelector<HTMLElement>('[data-editor-virtual-row="1"]')?.textContent)
+    .toBe('bold italic strike inline code')
+  const headingRow = host.querySelector<HTMLElement>('[data-editor-virtual-row="0"]')!
+  const inlineRow = host.querySelector<HTMLElement>('[data-editor-virtual-row="1"]')!
+  const linkRow = host.querySelector<HTMLElement>('[data-editor-virtual-row="2"]')!
+  expect(headingRow.getAttribute('role')).toBe('heading')
+  expect(headingRow.classList.contains('editor-markdown-heading-1')).toBe(true)
+  expect(getComputedStyle(headingRow).fontWeight).toBe('700')
+  expect(getComputedStyle(inlineRow.querySelector('.editor-markdown-strong')!).fontWeight).toBe(
+    '700',
+  )
+  expect(getComputedStyle(inlineRow.querySelector('.editor-markdown-emphasis')!).fontStyle).toBe(
+    'italic',
+  )
+  expect(
+    getComputedStyle(inlineRow.querySelector('.editor-markdown-strikethrough')!).textDecorationLine,
+  ).toContain('line-through')
+  const codeSpan = getComputedStyle(inlineRow.querySelector('.editor-markdown-code')!)
+  expect(codeSpan.fontFamily).toContain('monospace')
+  expect(codeSpan.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+  expect(codeSpan.boxShadow).not.toBe('none')
+  expect(linkRow.querySelector('a.editor-markdown-link')?.getAttribute('href')).toBe(
+    'https://example.com',
+  )
+  expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+    status: 'unsupported',
+    reason: 'unsafe-or-unsupported-fragment',
+  })
+})
 
 it('captures and mounts every row in a document above 400 rows', async () => {
   const text = Array.from({ length: 450 }, (_, index) => `line ${index} alpha beta gamma`).join(
@@ -530,14 +760,27 @@ async function benchmark(payload: string, width: number, fixture: Record<string,
   )
 }
 
-it('measures the largest checked-in manual at every required width', async () => {
-  const { editor } = mount(largestManual + '\nlast', true, 'Snapshot Serif', false)
+it('measures the fixed supported large-manual Markdown fixture at every required width', async () => {
+  const text = SUPPORTED_LARGE_MANUAL_FIXTURE
+  const { editor } = mount(text, true, 'Snapshot Serif', false)
+  await awaitMarkdown(editor)
   await frames()
   const saved = editor.captureSnapshot({ scope: 'document' })
   expect(saved.status, JSON.stringify(saved)).toBe('ready')
   if (saved.status !== 'ready') return
+  const paint = decodePaintSnapshot(saved.paint)
+  expect(paint?.format).toBe(6)
+  if (paint?.format === 6) {
+    expect(paint.rows.length).toBeGreaterThanOrEqual(200)
+    expect(paint.rows.some((row) => row.heading !== null)).toBe(true)
+    expect(paint.rows.some((row) => row.runs.some((run) => run.href !== null))).toBe(true)
+  }
   for (const width of [320, 390, 1280])
-    await benchmark(saved.paint, width, { fixture: 'largest-manual' })
+    await benchmark(saved.paint, width, {
+      fixture: 'largest-manual-supported-markdown',
+      markdownMode: 'reveal',
+      markdownSubset: 'headings-links-plain',
+    })
 })
 
 it('admits equivalent font serialization and refuses different fonts and palettes', async () => {
@@ -570,10 +813,12 @@ it('admits equivalent font serialization and refuses different fonts and palette
   }
 })
 
-it('records Chromium CPU slowdown as a restore experiment', async () => {
+it('records Chromium CPU slowdown on the fixed supported large-manual Markdown fixture as a restore experiment', async () => {
   const chromium = await commands.proofDocumentPaintThrottle(1)
   if (!chromium) return
-  const { editor } = mount(largestManual + '\nlast', true, 'Snapshot Serif', false)
+  const text = SUPPORTED_LARGE_MANUAL_FIXTURE
+  const { editor } = mount(text, true, 'Snapshot Serif', false)
+  await awaitMarkdown(editor)
   await frames()
   const saved = editor.captureSnapshot({ scope: 'document' })
   expect(saved.status, JSON.stringify(saved)).toBe('ready')
@@ -582,7 +827,9 @@ it('records Chromium CPU slowdown as a restore experiment', async () => {
     await commands.proofDocumentPaintThrottle(4)
     for (const width of [320, 390, 1280])
       await benchmark(saved.paint, width, {
-        fixture: 'largest-manual',
+        fixture: 'largest-manual-supported-markdown',
+        markdownMode: 'reveal',
+        markdownSubset: 'headings-links-plain',
         cpuSlowdown: 4,
         experiment: true,
       })
@@ -1062,6 +1309,7 @@ it.each([false, true])(
       ? '# Heading\n\nRead [link](https://example.com).\n\nLast paragraph.'
       : 'alpha beta\nlast'
     const { host, editor } = mount(source, markdown, 'Snapshot Serif', false)
+    if (markdown) await awaitMarkdown(editor)
     await frames()
     const saved = editor.captureSnapshot({ scope: 'document' })
     expect(saved.status).toBe('ready')
@@ -1266,4 +1514,137 @@ it('checks shaping eligibility once per decoded run across wrapped slices', asyn
     handle?.dispose()
     root.remove()
   }
+})
+
+it('refuses partial 88 KB visual Markdown with naturally retained records and restores naturally covered visual Markdown', async () => {
+  const host = document.createElement('div')
+  host.id = 'document-paint-proof'
+  host.style.cssText = 'position:relative;width:390px'
+  document.body.append(host)
+  const editor = new Editor(host, {
+    scrollMode: 'content',
+    wordWrap: true,
+    wordWrapBreak: 'word',
+    fontFamily: 'Snapshot Serif',
+    fontSize: 14,
+    lineHeight: 22,
+    tabSize: 4,
+    gutterScroll: 'content',
+    plugins: [
+      createLineGutterPlugin(),
+      createPaintSnapshotPlugin(),
+      createMarkdownPlugin({ mode: 'visual' }),
+    ],
+    cursorLineHighlight: { rowBackground: false, gutterNumber: false, gutterBackground: false },
+    theme: {
+      type: 'light',
+      foregroundColor: '#222222',
+      backgroundColor: '#ffffff',
+      gutterForegroundColor: '#555555',
+      gutterBackgroundColor: '#ffffff',
+    },
+  })
+  mounted.push({ host, editor })
+
+  const filler = 'Plain prose paragraph sentence kept strictly within supported Markdown.'
+  const largeDoc =
+    '# Top heading\n\n' +
+    Array.from({ length: 1220 }, (_, index) => `${filler} ${index}`).join('\n') +
+    '\n\n# Offscreen heading\n\n**offscreen bold**\nlast'
+  expect(largeDoc.length).toBeGreaterThan(88_000)
+
+  editor.setText(largeDoc, { languageId: 'markdown' })
+  editor.setSelection(0, 0, { reveal: false })
+  await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+  await expect
+    .poll(
+      () =>
+        host.querySelector<HTMLElement>('[data-editor-virtual-row].editor-markdown-heading-1')
+          ?.textContent,
+    )
+    .toBe('Top heading')
+  await frames()
+
+  expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+    status: 'unsupported',
+    reason: 'incomplete-document-projection',
+  })
+
+  const smallDoc = [
+    '# Visual heading',
+    '',
+    '## Section overview',
+    '',
+    'Plain paragraph with words and spaces.',
+    'last',
+  ].join('\n')
+  editor.setText(smallDoc, { languageId: 'markdown' })
+  editor.setSelection(smallDoc.length)
+  await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+  await expect
+    .poll(
+      () =>
+        host.querySelector<HTMLElement>('[data-editor-virtual-row].editor-markdown-heading-1')
+          ?.textContent,
+    )
+    .toBe('Visual heading')
+  await frames()
+
+  const saved = editor.captureSnapshot({ scope: 'document' })
+  expect(saved.status, JSON.stringify(saved)).toBe('ready')
+  if (saved.status !== 'ready') return
+  const decoded = decodePaintSnapshot(saved.paint)!
+  expect(decoded.format).toBe(6)
+  if (decoded.format !== 6) return
+  expect(decoded.rows[0]?.heading).toEqual({
+    id: 'visual-heading',
+    level: 1,
+    name: 'Visual heading',
+  })
+  expect(decoded.rows[0]?.style.fontWeight).toBe('700')
+  const live = await pixels('natural-visual-markdown-live')
+  const overlay = document.createElement('div')
+  overlay.style.cssText = 'position:absolute;inset:0'
+  host.append(overlay)
+  const restored = mountPaintSnapshot(overlay, decoded, { width: 390 })!
+  expect(restored).not.toBeNull()
+  expect(restored.height).toBe(editor.getContentHeight())
+  const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
+  scroller.style.visibility = 'hidden'
+  expect(changedPixels(live, await pixels('natural-visual-markdown-static'))).toBe(0)
+  restored.dispose()
+  overlay.remove()
+  scroller.style.visibility = ''
+
+  const linkedDoc = '# Linked heading\n\nRead [the guide](https://example.com) for details.\nlast'
+  editor.setText(linkedDoc, { languageId: 'markdown' })
+  editor.setSelection(linkedDoc.length)
+  await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+  await expect
+    .poll(() =>
+      host.querySelector<HTMLAnchorElement>('a.editor-markdown-link')?.getAttribute('href'),
+    )
+    .toBe('https://example.com')
+  await frames()
+
+  const linkedSaved = editor.captureSnapshot({ scope: 'document' })
+  expect(linkedSaved.status, JSON.stringify(linkedSaved)).toBe('ready')
+  if (linkedSaved.status !== 'ready') return
+  const linkedPaint = decodePaintSnapshot(linkedSaved.paint)!
+  expect(linkedPaint.format).toBe(6)
+  if (linkedPaint.format !== 6) return
+  const linkedOverlay = document.createElement('div')
+  linkedOverlay.style.cssText = 'position:absolute;inset:0'
+  host.append(linkedOverlay)
+  const linkedRestored = mountPaintSnapshot(linkedOverlay, linkedPaint, { width: 390 })!
+  expect(linkedRestored).not.toBeNull()
+  expect(linkedRestored.height).toBe(editor.getContentHeight())
+  expect(linkedRestored.element.querySelector('[role=heading]')?.getAttribute('aria-label')).toBe(
+    'Linked heading',
+  )
+  expect(linkedRestored.element.querySelector('a')?.getAttribute('href')).toBe(
+    'https://example.com',
+  )
+  linkedRestored.dispose()
+  linkedOverlay.remove()
 })

@@ -23,6 +23,8 @@ export type EditorResolvedSelection = {
 export type EditorInlineReplacementContext = {
   readonly registerKeymapNode?: (options: EditorKeymapNodeOptions) => EditorDisposable
   readonly records?: EditorSyntaxRecords
+  /** Source offset span covered by current non-degraded syntax records/captures, when known. */
+  readonly recordsRange?: TextOffsetRange
   readonly textSnapshot: TextReadSnapshot
   readonly languageId: EditorSyntaxLanguageId | null
   readonly captures: readonly EditorSyntaxCapture[]

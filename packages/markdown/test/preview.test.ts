@@ -16,7 +16,7 @@ import {
   type EditorSyntaxRuntime,
 } from '@singapore-editor/core'
 import { init, MarkdownDocument } from 'tree-sitter-md'
-import { createMarkdownAuthoringPlugin, createMarkdownPreviewPlugin } from '../src/index'
+import { createMarkdownPlugin } from '../src/index'
 
 const DOCUMENT = '# Title\na **bold** b'
 
@@ -86,11 +86,7 @@ describe('markdown preview plugin', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     editor = new Editor(container, {
-      plugins: [
-        markdownSyntaxPlugin,
-        createMarkdownPreviewPlugin(),
-        createMarkdownAuthoringPlugin(),
-      ],
+      plugins: [markdownSyntaxPlugin, createMarkdownPlugin({ mode: 'reveal', authoring: true })],
     })
     // happy-dom has no layout, so deliver the first visible viewport measurement explicitly.
     getTestTextView(editor).setScrollMetrics(0, 240, 640)
@@ -314,7 +310,7 @@ describe('markdown preview plugin', () => {
     const opened: string[] = []
     editor.setPlugins([
       markdownSyntaxPlugin,
-      createMarkdownPreviewPlugin({ openLink: (href) => opened.push(href) }),
+      createMarkdownPlugin({ mode: 'reveal', openLink: (href) => opened.push(href) }),
     ])
     const source =
       'start\n\n[**docs**](https://example.com/a(b)?x=1&amp;y=2 "Docs")\n\n[reference][ref]\n\n[ref]: /guide.md\n'

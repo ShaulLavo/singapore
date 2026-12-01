@@ -181,6 +181,7 @@ export interface VirtualizedTextViewInternal {
   inlineMapBase: InlineMap | null
   lastSelectionHighlightSignature: string
   lastRenderedRowsKey: string
+  selectionRenderPass: number
   gutterContributionWidths: ReadonlyMap<string, number>
   gutterWidthDirty: boolean
   currentGutterWidth: number

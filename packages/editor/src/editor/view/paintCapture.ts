@@ -1,4 +1,9 @@
-import type { TextReadSnapshot, EditorTheme, EditorTextBuffer } from '@singapore-editor/core'
+import type {
+  EditorSyntaxLanguageId,
+  TextReadSnapshot,
+  EditorTheme,
+  EditorTextBuffer,
+} from '@singapore-editor/core'
 import type { EditorGutterContribution } from '../../plugins'
 
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
@@ -28,12 +33,13 @@ export class EditorPaintCapture {
     support: EditorPaintSnapshotSupport,
     appearance: string,
     text: TextReadSnapshot,
+    languageId: EditorSyntaxLanguageId | null,
   ): DocumentPaintCapture {
-    return this.view.captureDocumentPaint(
-      support,
-      appearance,
-      this.viewContributions.captureDocumentHeadings(text),
-    )
+    const captured = this.viewContributions.captureDocumentHeadings(text, languageId)
+    if (captured.status !== 'ready') {
+      return { status: 'unsupported', reason: 'incomplete-document-projection' }
+    }
+    return this.view.captureDocumentPaint(support, appearance, captured.headings)
   }
 
   captureViewport(

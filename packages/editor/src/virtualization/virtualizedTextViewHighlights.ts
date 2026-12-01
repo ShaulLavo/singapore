@@ -63,7 +63,6 @@ import {
 } from './textView/paint/tokenSegments'
 import { preserveNativeSelectionAroundDomMutation } from './textView/paint/selectionPaint'
 export {
-  setSelection,
   setSelections,
   clearSelection,
   renderSelectionHighlight,

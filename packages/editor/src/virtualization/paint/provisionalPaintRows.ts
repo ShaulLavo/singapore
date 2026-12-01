@@ -252,7 +252,7 @@ function releaseProvisionalSlot(
     rowDecorationGutterClassName: '',
     rowDecorationKey: '',
     rowDecorationAffectsMetrics: false,
-    rowDecorationSnapshotStyle: false,
+    rowDecorationSnapshotStyle: null,
     inlineKindsClassName: '',
     hasTokenSpans: false,
     baseDomRevision: slot.baseDomRevision + 1,

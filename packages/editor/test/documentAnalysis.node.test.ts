@@ -21,6 +21,80 @@ import {
 
 import { describe, expect, it, vi } from 'vitest'
 
+describe('retained structural range queries', () => {
+  it('serves records during a held color query without publishing into the range cache', async () => {
+    const buffer = createEditorTextBuffer('**alpha** beta')
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'records.md' })
+    const color = deferred<EditorSyntaxResult>()
+    const queryRange = vi.fn(() => color.promise)
+    const range = { startIndex: 0, endIndex: 9 }
+    const structural = {
+      ...createEmptySyntaxResult({ requestedRanges: [range] }),
+      records: { languageId: 'markdown', data: new Uint32Array([0, 9, 1, 0]) },
+    }
+    const queryStructuralRange = vi.fn(async () => structural)
+    const provider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...emptyStructuralRuntime(),
+        queryRange,
+        queryStructuralRange,
+        canQueryRange: () => true,
+      })),
+    }
+    const lease = analysis.borrowStructural({ provider, languageId: 'markdown' })!
+    try {
+      await lease.refreshBase()
+      const colored = lease.queryRange(range)
+      await vi.waitFor(() => expect(queryRange).toHaveBeenCalledTimes(1))
+
+      expect(await lease.queryStructuralRange?.(range)).toBe(structural)
+      expect(queryRange).toHaveBeenCalledTimes(1)
+      expect(queryStructuralRange).toHaveBeenCalledTimes(1)
+      expect(analysis.inspectRetention().entries[0]?.cachedRangeCount).toBe(0)
+      expect(lease.read(range).kind).toBe('pending')
+
+      const paint = createEmptySyntaxResult({ requestedRanges: [range] })
+      color.resolve(paint)
+      expect(await colored).toBe(paint)
+    } finally {
+      color.resolve(createEmptySyntaxResult())
+      lease.dispose()
+      analysis.dispose()
+    }
+  })
+
+  it('cancels the requested records while the shared base is still loading', async () => {
+    const buffer = createEditorTextBuffer('**alpha**')
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'stalled.md' })
+    const base = deferred<EditorSyntaxResult>()
+    const analyze = vi.fn(() => base.promise)
+    const queryStructuralRange = vi.fn(async () => createEmptySyntaxResult())
+    const provider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...emptyStructuralRuntime(),
+        analyze,
+        queryStructuralRange,
+      })),
+    }
+    const lease = analysis.borrowStructural({ provider, languageId: 'markdown' })!
+    try {
+      const controller = new AbortController()
+      const pending = lease.queryStructuralRange!({ startIndex: 0, endIndex: 9 }, controller.signal)
+      await vi.waitFor(() => expect(analyze).toHaveBeenCalledTimes(1))
+      controller.abort()
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+      expect(queryStructuralRange).not.toHaveBeenCalled()
+      base.resolve(createEmptySyntaxResult())
+      await lease.refreshBase()
+      expect(analyze).toHaveBeenCalledTimes(1)
+    } finally {
+      base.resolve(createEmptySyntaxResult())
+      lease.dispose()
+      analysis.dispose()
+    }
+  })
+})
+
 describe('active range retention', () => {
   it.each(['cancelled', 'partial', 'range-unavailable'] as const)(
     'returns an unusable %s reply without retaining it as range coverage',

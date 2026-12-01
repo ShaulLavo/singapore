@@ -137,6 +137,42 @@ describe('Tree-sitter syntax capture conversion', () => {
     await expect(registry.resolveTreeSitterLanguage('typescript')).resolves.toBeNull()
   })
 
+  it('uses one effective scope for fallback languages, overrides, and reference counts', async () => {
+    const changed = vi.fn()
+    const registry = new TreeSitterLanguageRegistry(changed)
+    const fallback = { ...testLanguage('markdown', ['.md']), aliases: ['fallback-md'] }
+    const first = registry.retainFallbackLanguage(fallback)
+    const second = registry.retainFallbackLanguage(fallback)
+    const fallbackKey = registry.languageScope().ids.markdown
+    expect(fallbackKey).toBeDefined()
+    expect(registry.resolveLanguageAlias('fallback-md')).toBe('markdown')
+    expect((await registry.resolveTreeSitterLanguage('fallback-md'))?.registrationKey).toBe(
+      fallbackKey,
+    )
+    expect(changed).toHaveBeenCalledTimes(1)
+
+    const primary = registry.registerLanguage({
+      ...testLanguage('markdown', ['.md']),
+      aliases: ['primary-md'],
+    })
+    const primaryKey = registry.languageScope().ids.markdown
+    expect(primaryKey).not.toBe(fallbackKey)
+    expect(registry.resolveLanguageAlias('fallback-md')).toBeNull()
+    expect((await registry.resolveTreeSitterLanguage('primary-md'))?.registrationKey).toBe(
+      primaryKey,
+    )
+    expect(changed).toHaveBeenCalledTimes(2)
+
+    first.dispose()
+    expect(changed).toHaveBeenCalledTimes(2)
+    primary.dispose()
+    expect(registry.languageScope().ids.markdown).toBe(fallbackKey)
+    expect(registry.resolveLanguageAlias('fallback-md')).toBe('markdown')
+    second.dispose()
+    expect(registry.hasLanguage('markdown')).toBe(false)
+    expect(changed).toHaveBeenCalledTimes(4)
+  })
+
   it('registers language contributions through typed editor plugin providers', () => {
     const host = new EditorPluginHost([
       createTreeSitterLanguagePlugin([testLanguage('sql', ['.sql'])], { name: 'sql-language' }),
@@ -707,6 +743,43 @@ describe('Tree-sitter syntax capture conversion', () => {
     expect(calls).toBe(3)
     expect(tokenObjects(retried.tokens)).toEqual(tokens)
     expect(doc.runtime.canQueryRange()).toBe(true)
+  })
+
+  it('queries retained structure without replacing the last painted range', async () => {
+    const payloads: TreeSitterRangePayload[] = []
+    const records = { languageId: 'markdown', data: new Uint32Array([0, 9, 1, 0]) }
+    const backend = {
+      generation: 1,
+      sourceEndpoint: createSourceEndpoint(),
+      disposeDocument: () => undefined,
+      edit: async () => undefined,
+      parse: async (payload) => createParseAck(payload.snapshotVersion),
+      queryRange: async (payload) => {
+        payloads.push(payload)
+        const tokens = payload.includeHighlights
+          ? [{ start: 2, end: 7, style: { color: '#123456' } }]
+          : []
+        return { ...createRangeResult(payload, tokens), records }
+      },
+      registerLanguages: async () => undefined,
+      select: async () => undefined,
+    } satisfies TreeSitterBackend
+    const document = createTreeDocument({
+      backend,
+      documentId: 'notes.md',
+      languageId: 'markdown',
+      syntaxMode: 'range',
+      text: '**alpha**',
+    })
+    await document.run()
+    const range = { startIndex: 0, endIndex: 9 }
+    const painted = await document.runtime.queryRange(range)
+    const structural = await document.runtime.queryStructuralRange(range)
+    expect(payloads.map(({ includeHighlights }) => includeHighlights)).toEqual([true, false])
+    expect(payloads.map(({ snapshotVersion }) => snapshotVersion)).toEqual([1, 1])
+    expect(structural.records).toBe(records)
+    expect(tokenObjects(structural.tokens)).toEqual([])
+    expect(document.runtime.getResult()).toBe(painted)
   })
 
   it('uses parse acknowledgements and explicit range queries in range syntax mode', async () => {
