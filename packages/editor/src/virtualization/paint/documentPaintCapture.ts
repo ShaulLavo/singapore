@@ -252,12 +252,11 @@ function captureRuns(
   view: VirtualizedTextViewInternal,
   row: MountedVirtualizedTextRow,
 ): readonly DocumentPaintRun[] | null {
-  if (
-    [...row.element.querySelectorAll<HTMLElement>('*')].some(
-      (element) => !safeInlineParents(element, row.element),
-    )
-  )
-    return null
+  const window = row.element.ownerDocument.defaultView
+  if (!window) return null
+  for (const element of row.element.querySelectorAll('*')) {
+    if (!(element instanceof window.HTMLElement) || !safeInlineElement(element, window)) return null
+  }
   const document = row.element.ownerDocument
   const walker = document.createTreeWalker(row.element, 4)
   const nodes: Text[] = []
@@ -267,7 +266,6 @@ function captureRuns(
   const nodeIndexes = new Map(nodes.map((node, index) => [node, index]))
   for (const node of nodes) {
     const parent = node.parentElement!
-    if (!safeInlineParents(parent, row.element)) return null
     const anchor = parent.closest('a')
     const href = anchor?.getAttribute('href') ?? null
     if (href !== null && !safePaintLink(href)) return null
@@ -504,6 +502,8 @@ function hasSupportedRowLayout(
   if (style.overflowX !== 'visible' || style.overflowY !== 'visible') return false
   if (style.textOverflow !== 'clip') return false
   if (style.maxWidth !== 'none' || style.maxHeight !== 'none') return false
+  const contentVisibility = style.getPropertyValue('content-visibility')
+  if (contentVisibility && contentVisibility !== 'visible') return false
   if (
     view.scrollElement.dataset.editorScrollMode === 'content' &&
     /\b(?:paint|strict|content)\b/.test(style.contain)
@@ -575,8 +575,7 @@ function hasSupportedRowTextDecoration(
   return style.getPropertyValue('text-decoration-color') === style.color
 }
 
-function supportedInlinePaint(element: HTMLElement): boolean {
-  const view = element.ownerDocument.defaultView!
+function supportedInlinePaint(element: HTMLElement, view: Window): boolean {
   const style = view.getComputedStyle(element)
   if (style.opacity !== '1' || UNREPRESENTED_EFFECTS.some((key) => style[key] !== 'none'))
     return false
@@ -585,19 +584,11 @@ function supportedInlinePaint(element: HTMLElement): boolean {
   )
 }
 
-function safeInlineParents(element: HTMLElement, row: HTMLElement): boolean {
-  for (
-    let current: HTMLElement | null = element;
-    current && current !== row;
-    current = current.parentElement
-  ) {
-    if (!supportedInlinePaint(current)) return false
-    if (current.tagName !== 'SPAN' && current.tagName !== 'A') return false
-    if (current.tagName === 'A' && current.className !== 'editor-markdown-link') return false
-    if ([...current.classList].some((name) => !SAFE_INLINE_CLASS.has(name))) return false
-    if (current.querySelector('img,svg,iframe,script,style')) return false
-  }
-  return true
+function safeInlineElement(element: HTMLElement, view: Window): boolean {
+  if (element.tagName !== 'SPAN' && element.tagName !== 'A') return false
+  if (element.tagName === 'A' && element.className !== 'editor-markdown-link') return false
+  if ([...element.classList].some((name) => !SAFE_INLINE_CLASS.has(name))) return false
+  return supportedInlinePaint(element, view)
 }
 
 function mergeRuns(runs: readonly DocumentPaintRun[]): DocumentPaintRun[] {

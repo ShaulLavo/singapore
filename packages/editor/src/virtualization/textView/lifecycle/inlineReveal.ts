@@ -15,6 +15,17 @@ import { horizontalViewportColumns } from '../../virtualizedTextViewRows'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 import type { MountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
 
+export function reconcileInlineReveal(
+  view: VirtualizedTextViewInternal,
+  isAtomicRenderPending: () => boolean,
+): boolean {
+  const pass = view.selectionRenderPass
+  const rerendered = refreshInlineReveal(view)
+  return (
+    view.disposed || view.selectionRenderPass !== pass || (rerendered && isAtomicRenderPending())
+  )
+}
+
 // Selection reveal, mapping, and painting share the same derived inline map.
 export function refreshInlineReveal(view: VirtualizedTextViewInternal): boolean {
   const base = view.inlineMapBase

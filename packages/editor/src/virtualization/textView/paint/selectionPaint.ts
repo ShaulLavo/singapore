@@ -27,7 +27,26 @@ import type {
   VirtualizedTextViewInternal,
 } from '../../virtualizedTextViewInternals'
 
-export function setStoredSelections(
+export function setSelections(
+  view: VirtualizedTextViewInternal,
+  selections: readonly VirtualizedTextSelection[],
+  reconcileReveal: () => boolean,
+): void {
+  const previousCursorLine = setStoredSelections(view, selections)
+  if (reconcileReveal()) return
+  paintSelectionState(view, previousCursorLine)
+}
+
+export function clearSelection(
+  view: VirtualizedTextViewInternal,
+  reconcileReveal: () => boolean,
+): void {
+  const previousCursorLine = clearStoredSelection(view)
+  if (reconcileReveal()) return
+  paintClearedSelectionState(view, previousCursorLine)
+}
+
+function setStoredSelections(
   view: VirtualizedTextViewInternal,
   selections: readonly VirtualizedTextSelection[],
 ): number | null {
@@ -38,7 +57,7 @@ export function setStoredSelections(
   return previousCursorLine
 }
 
-export function clearStoredSelection(view: VirtualizedTextViewInternal): number | null {
+function clearStoredSelection(view: VirtualizedTextViewInternal): number | null {
   const previousCursorLine = cursorLineBufferRow(view)
   view.selectionStart = null
   view.selectionEnd = null
@@ -47,7 +66,7 @@ export function clearStoredSelection(view: VirtualizedTextViewInternal): number 
   return previousCursorLine
 }
 
-export function paintSelectionState(
+function paintSelectionState(
   view: VirtualizedTextViewInternal,
   previousCursorLine: number | null,
 ): void {
@@ -56,7 +75,7 @@ export function paintSelectionState(
   refreshCursorLineRows(view, previousCursorLine)
 }
 
-export function paintClearedSelectionState(
+function paintClearedSelectionState(
   view: VirtualizedTextViewInternal,
   previousCursorLine: number | null,
 ): void {
@@ -68,6 +87,7 @@ export function paintClearedSelectionState(
 
 export function renderSelectionHighlight(view: VirtualizedTextViewInternal): void {
   if (view.provisional) return
+  view.selectionRenderPass += 1
   renderCaret(view)
   if (!hasSelectionRanges(view.selections)) {
     clearSelectionHighlight(view)

@@ -77,15 +77,13 @@ import {
   clampStoredSelection,
   clearRangeHighlight,
   clearRowTokenState,
+  clearSelection,
   clearSelectionHighlight,
-  clearStoredSelection,
   cancelDeferredCaret,
   clearTokenHighlights,
   clearTokenHighlightsFromRow,
   deleteTokenRangesForRow,
   flushDeferredCaret,
-  paintClearedSelectionState,
-  paintSelectionState,
   rebuildStyleRules,
   rebaseCaretPaint,
   renderRangeHighlight,
@@ -93,7 +91,7 @@ import {
   renderTokenHighlights,
   restoreHighlightsAfterPresentation,
   setRangeHighlight,
-  setStoredSelections,
+  setSelections,
   setTokenPaintingMode,
   setTokens as setViewTokens,
   subscribeToForegroundHighlightRestore,
@@ -218,7 +216,7 @@ import {
   type VerticalSelectionGoal,
   visualHorizontalTarget,
 } from './textView/navigation/caretNavigation'
-import { refreshInlineReveal } from './textView/lifecycle/inlineReveal'
+import { reconcileInlineReveal, refreshInlineReveal } from './textView/lifecycle/inlineReveal'
 
 export type {
   HiddenCharactersMode,
@@ -250,7 +248,6 @@ export class VirtualizedTextView {
   private flushingAtomicRender = false
   private reportingViewportChange = false
   private applyingEdit = false
-  private selectionRenderPass = 0
   private contentHeight = -1
   private readonly onContentHeightChange: ((height: number) => void) | null
   private pendingReveal: {
@@ -1395,23 +1392,15 @@ export class VirtualizedTextView {
   }
 
   public setSelections(selections: readonly VirtualizedTextSelection[]): void {
-    const previousCursorLine = setStoredSelections(this.view, selections)
-    if (this.reconcileInlineRevealAfterSelectionChange()) return
-    paintSelectionState(this.view, previousCursorLine)
+    setSelections(this.view, selections, () =>
+      reconcileInlineReveal(this.view, () => this.atomicRenderPending),
+    )
   }
 
   public clearSelection(): void {
-    const previousCursorLine = clearStoredSelection(this.view)
-    if (this.reconcileInlineRevealAfterSelectionChange()) return
-    paintClearedSelectionState(this.view, previousCursorLine)
-  }
-
-  private reconcileInlineRevealAfterSelectionChange(): boolean {
-    const pass = this.selectionRenderPass
-    const rerendered = refreshInlineReveal(this.view)
-    if (this.view.disposed) return true
-    if (this.selectionRenderPass !== pass) return true
-    return rerendered && this.atomicRenderPending
+    clearSelection(this.view, () =>
+      reconcileInlineReveal(this.view, () => this.atomicRenderPending),
+    )
   }
 
   public setRangeHighlight(
@@ -1523,7 +1512,6 @@ export class VirtualizedTextView {
     renderTokenHighlights(view)
     for (const name of view.rangeHighlightGroups.keys()) renderRangeHighlight(view, name)
     renderSelectionHighlight(view)
-    this.selectionRenderPass += 1
     refreshCompositionPreedit(view)
     this.reportViewportChange()
     this.flushPendingReveal()

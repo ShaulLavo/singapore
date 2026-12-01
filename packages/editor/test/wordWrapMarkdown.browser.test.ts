@@ -590,6 +590,10 @@ const UNREPRESENTED_HEADING_RULES = [
     'mask-image',
     '.editor-virtualized-row.editor-markdown-heading-1 { mask-image: linear-gradient(black, transparent); -webkit-mask-image: linear-gradient(black, transparent); }',
   ],
+  [
+    'content-visibility-hidden',
+    '.editor-virtualized-row.editor-markdown-heading-1 { content-visibility: hidden; }',
+  ],
 ] as const
 
 test('refuses unsupported row decoration contracts and unrepresented heading effects', async () => {
