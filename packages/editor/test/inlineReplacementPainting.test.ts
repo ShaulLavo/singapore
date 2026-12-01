@@ -243,12 +243,12 @@ describe.each(['css-highlight', 'spans'] as const)(
 
       const viewWrapper = Reflect.get(editor, 'view') as VirtualizedTextView
       const viewInternal = Reflect.get(viewWrapper, 'view') as VirtualizedTextViewInternal
-      expect(viewInternal.tokenPainter.kind).toBe(tokenPainting)
-      expect(viewInternal.rowElements.size).toBe(lines.length)
+      expect(viewInternal.overlays.tokenPainter.kind).toBe(tokenPainting)
+      expect(viewInternal.rows.rowElements.size).toBe(lines.length)
 
       // Capture untouched span node references for the 'spans' painter.
-      const untouchedRow0 = viewInternal.rowElements.get(0)!
-      const untouchedRow4 = viewInternal.rowElements.get(4)!
+      const untouchedRow0 = viewInternal.rows.rowElements.get(0)!
+      const untouchedRow4 = viewInternal.rows.rowElements.get(4)!
       const untouchedSpan0 = untouchedRow0.element.querySelector('.editor-token')
       const untouchedSpan4 = untouchedRow4.element.querySelector('.editor-token')
       if (tokenPainting === 'spans') {
@@ -256,21 +256,21 @@ describe.each(['css-highlight', 'spans'] as const)(
         expect(untouchedSpan4).not.toBeNull()
       }
 
-      const clearRowSpy = vi.spyOn(viewInternal.tokenPainter, 'clearRow')
-      const clearRowsSpy = vi.spyOn(viewInternal.tokenPainter, 'clearRows')
-      const paintRowSpy = vi.spyOn(viewInternal.tokenPainter, 'paintRow')
+      const clearRowSpy = vi.spyOn(viewInternal.overlays.tokenPainter, 'clearRow')
+      const clearRowsSpy = vi.spyOn(viewInternal.overlays.tokenPainter, 'clearRows')
+      const paintRowSpy = vi.spyOn(viewInternal.overlays.tokenPainter, 'paintRow')
 
       // Enter **bold** on row 2: only row 2 should be cleared and repainted.
       editor.setSelection(boldRowStart + 5, boldRowStart + 5)
 
       expect(clearRowsSpy).not.toHaveBeenCalled()
       expect(new Set(clearRowSpy.mock.calls.map(([slotId]) => slotId))).toEqual(
-        new Set([viewInternal.rowElements.get(2)!.tokenHighlightSlotId]),
+        new Set([viewInternal.rows.rowElements.get(2)!.tokenHighlightSlotId]),
       )
       expect(paintRowSpy.mock.calls.map(([row]) => row.index)).toEqual([2])
-      expect(viewInternal.rowElements.get(2)!.text).toBe('a **bold** b')
-      expect(viewInternal.rowElements.get(0)!.text).toBe('Heading')
-      expect(viewInternal.rowElements.get(4)!.text).toBe('c other d')
+      expect(viewInternal.rows.rowElements.get(2)!.text).toBe('a **bold** b')
+      expect(viewInternal.rows.rowElements.get(0)!.text).toBe('Heading')
+      expect(viewInternal.rows.rowElements.get(4)!.text).toBe('c other d')
       if (tokenPainting === 'spans') {
         expect(untouchedRow0.element.querySelector('.editor-token')).toBe(untouchedSpan0)
         expect(untouchedRow4.element.querySelector('.editor-token')).toBe(untouchedSpan4)
@@ -288,10 +288,10 @@ describe.each(['css-highlight', 'spans'] as const)(
       editor.setSelection(plainRow1Start, plainRow1Start)
       expect(clearRowsSpy).not.toHaveBeenCalled()
       expect(new Set(clearRowSpy.mock.calls.map(([slotId]) => slotId))).toEqual(
-        new Set([viewInternal.rowElements.get(2)!.tokenHighlightSlotId]),
+        new Set([viewInternal.rows.rowElements.get(2)!.tokenHighlightSlotId]),
       )
       expect(paintRowSpy.mock.calls.map(([row]) => row.index)).toEqual([2])
-      expect(viewInternal.rowElements.get(2)!.text).toBe('a bold b')
+      expect(viewInternal.rows.rowElements.get(2)!.text).toBe('a bold b')
     })
 
     it('paints selection once on final DOM when reveal changes, preserves no-op/clear/atomic paths', async () => {
@@ -323,29 +323,33 @@ describe.each(['css-highlight', 'spans'] as const)(
       const viewInternal = Reflect.get(viewWrapper, 'view') as VirtualizedTextViewInternal
       viewWrapper.focusInput()
       editor.setSelection(0, 0)
-      expect(viewInternal.rowElements.get(1)!.text).toBe('a bold text b')
+      expect(viewInternal.rows.rowElements.get(1)!.text).toBe('a bold text b')
       expect(
-        viewInternal.rowElements
+        viewInternal.rows.rowElements
           .get(0)!
           .element.classList.contains('editor-virtualized-cursor-line-row'),
       ).toBe(true)
 
       const observedRowTextDuringCaretPaint: string[] = []
-      const blinkSpy = vi.spyOn(viewInternal.caretBlink, 'update').mockImplementation(() => {
-        observedRowTextDuringCaretPaint.push(viewInternal.rowElements.get(1)?.text.toString() ?? '')
-      })
+      const blinkSpy = vi
+        .spyOn(viewInternal.selection.caretBlink, 'update')
+        .mockImplementation(() => {
+          observedRowTextDuringCaretPaint.push(
+            viewInternal.rows.rowElements.get(1)?.text.toString() ?? '',
+          )
+        })
 
       // Entering **bold text** reveals markers and paints selection once on the revealed DOM.
       viewWrapper.setSelection(boldRowStart + 4, boldRowStart + 4)
       expect(blinkSpy).toHaveBeenCalledTimes(1)
       expect(observedRowTextDuringCaretPaint).toEqual(['a **bold text** b'])
       expect(
-        viewInternal.rowElements
+        viewInternal.rows.rowElements
           .get(0)!
           .element.classList.contains('editor-virtualized-cursor-line-row'),
       ).toBe(false)
       expect(
-        viewInternal.rowElements
+        viewInternal.rows.rowElements
           .get(1)!
           .element.classList.contains('editor-virtualized-cursor-line-row'),
       ).toBe(true)
@@ -366,7 +370,7 @@ describe.each(['css-highlight', 'spans'] as const)(
       expect(observedRowTextDuringCaretPaint).toEqual(['a bold text b'])
       expect(viewInternal.caretElement.hidden).toBe(true)
       expect(
-        viewInternal.rowElements
+        viewInternal.rows.rowElements
           .get(1)!
           .element.classList.contains('editor-virtualized-cursor-line-row'),
       ).toBe(false)
@@ -374,7 +378,7 @@ describe.each(['css-highlight', 'spans'] as const)(
       // Ordinary clear when no reveal changes still clears cursor-line and hides caret.
       viewWrapper.setSelection(0, 0)
       expect(
-        viewInternal.rowElements
+        viewInternal.rows.rowElements
           .get(0)!
           .element.classList.contains('editor-virtualized-cursor-line-row'),
       ).toBe(true)
@@ -383,7 +387,7 @@ describe.each(['css-highlight', 'spans'] as const)(
       expect(blinkSpy).toHaveBeenCalledTimes(1)
       expect(blinkSpy).toHaveBeenCalledWith(null)
       expect(
-        viewInternal.rowElements
+        viewInternal.rows.rowElements
           .get(0)!
           .element.classList.contains('editor-virtualized-cursor-line-row'),
       ).toBe(false)
@@ -399,7 +403,7 @@ describe.each(['css-highlight', 'spans'] as const)(
       })
       expect(blinkSpy).toHaveBeenCalledTimes(1)
       expect(observedRowTextDuringCaretPaint).toEqual(['a **bold text** b'])
-      expect(viewInternal.selectionHead).toBe(boldRowStart + 4)
+      expect(viewInternal.selection.selectionHead).toBe(boldRowStart + 4)
     })
   },
 )

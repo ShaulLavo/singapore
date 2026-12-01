@@ -99,27 +99,12 @@ export type SameLineTokenEdit = {
   readonly kind?: 'same-line' | 'multi-line'
 }
 
-export interface VirtualizedTextViewInternal {
-  disposed: boolean
-  provisional: boolean
-  readonly scrollElement: HTMLDivElement
-  readonly viewport: ScrollViewport
-  readonly contentElement: HTMLDivElement
-  readonly inputElement: HTMLElement
-  readonly spacer: HTMLDivElement
-  readonly gutterElement: HTMLDivElement
-  gutterContributions: readonly EditorGutterContribution[]
-  readonly gutterWidthProvider: ((context: EditorGutterWidthContext) => number) | null
-  /** Configured; the gutter applies it only while it is shown. */
-  gutterLeadingInset: number
-  readonly caretLayerElement: HTMLDivElement
-  readonly caretBlink: CaretBlink
-  readonly caretElement: HTMLDivElement
-  readonly secondaryCaretElements: HTMLDivElement[]
-  /** A caret render waiting for the next frame because the editor does not hold focus. */
-  deferredCaret: ScheduledFrame | null
-  readonly styleEl: HTMLStyleElement
-  readonly highlightScope: string
+/**
+ * Viewport, sizing, virtualizer, wrap, font-metrics, gutter-width, and horizontal width-scan state.
+ * Allocated once at view construction; mutated by layout/viewport/measurement modules.
+ */
+export interface VirtualizedViewViewportState {
+  readonly scroll: ScrollViewport
   readonly virtualizer: FixedRowVirtualizer
   sizing: EditorSizing | null
   scrollMode: VirtualizedTextViewScrollMode
@@ -127,14 +112,86 @@ export interface VirtualizedTextViewInternal {
   readonly longLineChunkSize: number
   readonly longLineChunkThreshold: number
   readonly horizontalOverscanColumns: number
-  readonly onFoldToggle: ((marker: VirtualizedFoldMarker) => void) | null
   readonly onViewportChange: (() => void) | null
-  readonly cursorLineHighlight: Required<EditorCursorLineHighlightOptions>
+  wrapEnabled: boolean
+  wrapBreak: WrapBreak
+  /** The measured-width wrap in the projection's config, when the face is proportional. */
+  wrapAdvance: WrapAdvance | null
+  readonly styledRowFaces: Map<string, StyledRowFace>
+  readonly onStyledFaceChange: () => void
+  /** The face's glyph advances while it is proportional; null keeps every estimate on columns. */
+  glyphs: GlyphAdvances | null
+  tabSize: number
+  gutterContributions: readonly EditorGutterContribution[]
+  readonly gutterWidthProvider: ((context: EditorGutterWidthContext) => number) | null
+  /** Configured; the gutter applies it only while it is shown. */
+  gutterLeadingInset: number
+  gutterContributionWidths: ReadonlyMap<string, number>
+  gutterWidthDirty: boolean
+  currentGutterWidth: number
+  /** The inset `currentGutterWidth` includes. */
+  currentGutterLeadingInset: number
+  contentWidth: number
+  maxVisualColumnsSeen: number
+  lastWidthScanStart: number
+  lastWidthScanEnd: number
+  lineHeightOverride: number | null
+  rowGap: number
+  metrics: BrowserTextMetrics
+  /** False when the font's glyph advances differ, which retires calculated row geometry. */
+  monospace: boolean
+  textMetrics: BrowserTextMetrics | null
+}
+
+/**
+ * Mounted row DOM, pool, display projection model, revisions, fold markers, row decorations,
+ * and hidden/suspicious character display settings.
+ */
+export interface VirtualizedViewRowsState {
   readonly rowElements: Map<number, MountedVirtualizedTextRow>
   readonly rowPool: MountedVirtualizedTextRow[]
-  readonly highlightRegistry: HighlightRegistry | null
+  model: VirtualizedTextViewModelState
+  textRevision: number
+  displayProjectionRevision: number
+  lastRenderedRowsKey: string
+  readonly cursorLineHighlight: Required<EditorCursorLineHighlightOptions>
+  readonly onFoldToggle: ((marker: VirtualizedFoldMarker) => void) | null
+  foldMarkers: readonly VirtualizedFoldMarker[]
+  foldMarkerSource: FoldMarkerSource | null
+  rowDecorations: ReadonlyMap<number, VirtualizedTextRowDecoration>
+  foldMarkerByStartRow: ReadonlyMap<number, VirtualizedFoldMarker>
+  foldMarkerByKey: ReadonlyMap<string, VirtualizedFoldMarker>
+  hiddenCharacters: HiddenCharactersMode
+  suspiciousCharacters: SuspiciousCharacterSettings
+}
+
+/**
+ * Caret blink/deferred render, selection highlight registration, stored selection offsets,
+ * and base inline map prior to selection-driven construct reveal.
+ */
+export interface VirtualizedViewSelectionState {
+  readonly caretBlink: CaretBlink
+  /** A caret render waiting for the next frame because the editor does not hold focus. */
+  deferredCaret: ScheduledFrame | null
   readonly selectionHighlightName: string
   readonly selectionHighlight: Highlight | null
+  selectionHighlightRegistered: boolean
+  selectionStart: number | null
+  selectionEnd: number | null
+  selectionHead: number | null
+  selections: readonly VirtualizedStoredSelection[]
+  /** The inline map as supplied; rows.model.inlineMap is this with the selection's constructs revealed. */
+  inlineMapBase: InlineMap | null
+  lastSelectionHighlightSignature: string
+  selectionRenderPass: number
+}
+
+/**
+ * CSS Highlight registry, token painter/store, range highlight groups, overlay mask,
+ * and style-rule version tracking.
+ */
+export interface VirtualizedViewOverlaysState {
+  readonly highlightRegistry: HighlightRegistry | null
   readonly rangeHighlightGroups: Map<string, VirtualizedTextHighlightGroup>
   highlightOverlaySnapshot: VirtualizedTextViewModelState['textSnapshot'] | null
   highlightOverlayMask: readonly HighlightOverlayRange[]
@@ -147,59 +204,80 @@ export interface VirtualizedTextViewInternal {
   // correction live with the regression in test/semanticTokenRepaintCost.test.ts.
   rangeHighlightRuleVersion: number
   renderedRangeHighlightRuleVersion: number
-  selectionHighlightRegistered: boolean
-  model: VirtualizedTextViewModelState
-  textRevision: number
-  displayProjectionRevision: number
   tokens: EditorTokenStore
   /** The palette changed since the token highlight groups were last matched to it. */
   tokenPaletteDirty: boolean
-  foldMarkers: readonly VirtualizedFoldMarker[]
-  foldMarkerSource: FoldMarkerSource | null
-  rowDecorations: ReadonlyMap<number, VirtualizedTextRowDecoration>
-  foldMarkerByStartRow: ReadonlyMap<number, VirtualizedFoldMarker>
-  foldMarkerByKey: ReadonlyMap<string, VirtualizedFoldMarker>
-  wrapEnabled: boolean
-  wrapBreak: WrapBreak
-  /** The measured-width wrap in the projection's config, when the face is proportional. */
-  wrapAdvance: WrapAdvance | null
-  readonly styledRowFaces: Map<string, StyledRowFace>
-  readonly onStyledFaceChange: () => void
-  /** The face's glyph advances while it is proportional; null keeps every estimate on columns. */
-  glyphs: GlyphAdvances | null
-  tabSize: number
   tokenPainting: EditorTokenPainting
   tokenPainter: RowTokenPainter
   rowTokenSignatures: Map<number, string>
   tokenProjectionDirtyStartRow: number | null
   nextTokenHighlightSlotId: number
-  selectionStart: number | null
-  selectionEnd: number | null
-  selectionHead: number | null
-  selections: readonly VirtualizedStoredSelection[]
-  /** The inline map as supplied; model.inlineMap is this with the selection's constructs revealed. */
-  inlineMapBase: InlineMap | null
-  lastSelectionHighlightSignature: string
-  lastRenderedRowsKey: string
-  selectionRenderPass: number
-  gutterContributionWidths: ReadonlyMap<string, number>
-  gutterWidthDirty: boolean
-  currentGutterWidth: number
-  /** The inset `currentGutterWidth` includes. */
-  currentGutterLeadingInset: number
-  contentWidth: number
-  maxVisualColumnsSeen: number
-  lastWidthScanStart: number
-  lastWidthScanEnd: number
   sameLineTokenEdit: SameLineTokenEdit | null
-  lineHeightOverride: number | null
-  rowGap: number
-  metrics: BrowserTextMetrics
-  /** False when the font's glyph advances differ, which retires calculated row geometry. */
-  monospace: boolean
-  textMetrics: BrowserTextMetrics | null
-  hiddenCharacters: HiddenCharactersMode
-  suspiciousCharacters: SuspiciousCharacterSettings
+}
+
+/**
+ * Shell DOM roots and lifecycle flags shared across all 4 virtualization state domains.
+ */
+export interface VirtualizedViewShell {
+  disposed: boolean
+  provisional: boolean
+  readonly scrollElement: HTMLDivElement
+  readonly contentElement: HTMLDivElement
+  readonly inputElement: HTMLElement
+  readonly spacer: HTMLDivElement
+  readonly gutterElement: HTMLDivElement
+  readonly caretLayerElement: HTMLDivElement
+  readonly caretElement: HTMLDivElement
+  readonly secondaryCaretElements: HTMLDivElement[]
+  readonly styleEl: HTMLStyleElement
+  readonly highlightScope: string
+}
+
+export interface VirtualizedTextViewInternal extends VirtualizedViewShell {
+  readonly viewport: VirtualizedViewViewportState
+  readonly rows: VirtualizedViewRowsState
+  readonly selection: VirtualizedViewSelectionState
+  readonly overlays: VirtualizedViewOverlaysState
+}
+
+/** Read-only access across all four virtualization domains (e.g. pure geometry queries). */
+export interface ReadonlyVirtualizedView extends Readonly<VirtualizedViewShell> {
+  readonly viewport: Readonly<VirtualizedViewViewportState>
+  readonly rows: Readonly<VirtualizedViewRowsState>
+  readonly selection: Readonly<VirtualizedViewSelectionState>
+  readonly overlays: Readonly<VirtualizedViewOverlaysState>
+}
+
+/** Narrow view granting mutation rights only to `viewport` state. */
+export interface ViewportDomainView extends Readonly<VirtualizedViewShell> {
+  readonly viewport: VirtualizedViewViewportState
+  readonly rows: Readonly<VirtualizedViewRowsState>
+  readonly selection: Readonly<VirtualizedViewSelectionState>
+  readonly overlays: Readonly<VirtualizedViewOverlaysState>
+}
+
+/** Narrow view granting mutation rights only to `rows` state. */
+export interface RowsDomainView extends Readonly<VirtualizedViewShell> {
+  readonly viewport: Readonly<VirtualizedViewViewportState>
+  readonly rows: VirtualizedViewRowsState
+  readonly selection: Readonly<VirtualizedViewSelectionState>
+  readonly overlays: Readonly<VirtualizedViewOverlaysState>
+}
+
+/** Narrow view granting mutation rights only to `selection` state. */
+export interface SelectionDomainView extends Readonly<VirtualizedViewShell> {
+  readonly viewport: Readonly<VirtualizedViewViewportState>
+  readonly rows: Readonly<VirtualizedViewRowsState>
+  readonly selection: VirtualizedViewSelectionState
+  readonly overlays: Readonly<VirtualizedViewOverlaysState>
+}
+
+/** Narrow view granting mutation rights only to `overlays` state. */
+export interface OverlaysDomainView extends Readonly<VirtualizedViewShell> {
+  readonly viewport: Readonly<VirtualizedViewViewportState>
+  readonly rows: Readonly<VirtualizedViewRowsState>
+  readonly selection: Readonly<VirtualizedViewSelectionState>
+  readonly overlays: VirtualizedViewOverlaysState
 }
 
 export type StyledRowFace = {

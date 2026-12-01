@@ -1,5 +1,8 @@
 import { setElementHidden, setStyleValue } from './virtualizedTextViewHelpers'
-import type { VirtualizedTextViewInternal } from './virtualizedTextViewInternals'
+import type {
+  ReadonlyVirtualizedView,
+  VirtualizedTextViewInternal,
+} from './virtualizedTextViewInternals'
 import { caretPosition } from './virtualizedTextViewRows'
 
 /**
@@ -21,7 +24,7 @@ const compositionPreedits = new WeakMap<VirtualizedTextViewInternal, HTMLElement
  * Empty text is what takes it down again — a composition that reached the document, and one the
  * reader abandoned, both end with nothing left to show.
  */
-export function setCompositionPreedit(view: VirtualizedTextViewInternal, text: string): void {
+export function setCompositionPreedit(view: ReadonlyVirtualizedView, text: string): void {
   const existing = compositionPreedits.get(view)
   if (text.length === 0) {
     existing?.remove()
@@ -34,13 +37,13 @@ export function setCompositionPreedit(view: VirtualizedTextViewInternal, text: s
   positionCompositionPreedit(view, element)
 }
 
-export function refreshCompositionPreedit(view: VirtualizedTextViewInternal): void {
+export function refreshCompositionPreedit(view: ReadonlyVirtualizedView): void {
   const element = compositionPreedits.get(view)
   if (element) positionCompositionPreedit(view, element)
 }
 
 /** Where each character of the drawn candidate sits, for an IME placing its candidate window. */
-export function compositionCharacterRects(view: VirtualizedTextViewInternal): DOMRect[] {
+export function compositionCharacterRects(view: ReadonlyVirtualizedView): DOMRect[] {
   const node = compositionPreedits.get(view)?.firstChild
   if (!node || node.nodeType !== Node.TEXT_NODE) return []
 
@@ -59,8 +62,8 @@ export function compositionCharacterRects(view: VirtualizedTextViewInternal): DO
  * The composition has not touched the document, so the caret still marks where its text will go —
  * which is also the left edge of what is being composed.
  */
-function positionCompositionPreedit(view: VirtualizedTextViewInternal, element: HTMLElement): void {
-  const selection = view.selections[0]
+function positionCompositionPreedit(view: ReadonlyVirtualizedView, element: HTMLElement): void {
+  const selection = view.selection.selections[0]
   const position = selection
     ? (caretPosition(view, selection.head, selection.affinity)?.[0] ?? null)
     : null
@@ -75,11 +78,11 @@ function positionCompositionPreedit(view: VirtualizedTextViewInternal, element: 
   setStyleValue(
     element,
     'transform',
-    `translate(${position.left}px, ${position.top + view.viewport.paintOffsetY}px)`,
+    `translate(${position.left}px, ${position.top + view.viewport.scroll.paintOffsetY}px)`,
   )
 }
 
-function createCompositionPreedit(view: VirtualizedTextViewInternal): HTMLElement {
+function createCompositionPreedit(view: ReadonlyVirtualizedView): HTMLElement {
   const element = view.scrollElement.ownerDocument.createElement('span')
   element.className = 'editor-virtualized-composition'
   // The characters are already in the hidden input, which is the copy a screen reader is following.

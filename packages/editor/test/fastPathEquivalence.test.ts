@@ -56,15 +56,15 @@ test.each(kinds.flatMap((kind) => seeds.map((seed) => ({ kind, seed }))))(
         { id: 'hint', anchorBufferRow: 1, placement: 'before', text: 'hint' },
       ])
     if (kind === 'wrap' || kind === 'combined') view.setWrapEnabled(true)
-    expect(view['view'].model.projection.supportsIncrementalRowPatch).toBe(kind === 'plain')
+    expect(view['view'].rows.model.projection.supportsIncrementalRowPatch).toBe(kind === 'plain')
     if (kind !== 'plain') {
       expect(sameLineEditPatch(view['view'], { from: 0, to: 0, text: 'x' })).toBeNull()
       expect(multiLineEditPatch(view['view'], { from: 0, to: 0, text: '\n' })).toBeNull()
     }
     for (let step = 0; step < 24; step += 1) {
       const state = view['view']
-      const from = Math.floor(random() * (state.model.textLength + 1))
-      const to = Math.min(state.model.textLength, from + Math.floor(random() * 4))
+      const from = Math.floor(random() * (state.rows.model.textLength + 1))
+      const to = Math.min(state.rows.model.textLength, from + Math.floor(random() * 4))
       const text = ['x', '\n', 'ab\ncd', '', '\t', 'é', '👩‍💻'][Math.floor(random() * 7)]!
       const edit = snapBatchEditRanges(piece, [{ from, to, text }])[0]!
       const same = sameLineEditPatch(state, edit)
@@ -79,9 +79,9 @@ test.each(kinds.flatMap((kind) => seeds.map((seed) => ({ kind, seed }))))(
 
 function compareFullLayout(view: VirtualizedTextView, step: number): void {
   const state = view['view']
-  const projection = state.model.projection
+  const projection = state.rows.model.projection
   const full = new DisplayProjection({
-    textSnapshot: state.model.textSnapshot,
+    textSnapshot: state.rows.model.textSnapshot,
     ...projection.config,
   })
   expect(projection.rowCount, `step ${step}`).toBe(full.rowCount)
@@ -90,13 +90,13 @@ function compareFullLayout(view: VirtualizedTextView, step: number): void {
   )
   const rebuilt = createView()
   try {
-    rebuilt.setText(state.model.textSnapshot)
+    rebuilt.setText(state.rows.model.textSnapshot)
     rebuilt.setScrollMetrics(0, 2000, 40)
     rebuilt.setFoldState([], projection.config.foldMap)
     rebuilt.setInlineMap(projection.config.inlineMap)
     rebuilt.setInjectedTextRows(projection.config.injectedTextRows)
-    rebuilt.setWrapEnabled(state.wrapEnabled)
-    rebuilt.setRowDecorations(state.rowDecorations)
+    rebuilt.setWrapEnabled(state.viewport.wrapEnabled)
+    rebuilt.setRowDecorations(state.rows.rowDecorations)
     expect(rowText(view), `mounted step ${step}`).toEqual(rowText(rebuilt))
   } finally {
     rebuilt.dispose()
@@ -111,7 +111,7 @@ function createView(): VirtualizedTextView {
 }
 
 function rowText(view: VirtualizedTextView) {
-  return Array.from(view['view'].rowElements.values(), (row) => ({
+  return Array.from(view['view'].rows.rowElements.values(), (row) => ({
     index: row.index,
     bufferRow: row.bufferRow,
     text: row.element.textContent,

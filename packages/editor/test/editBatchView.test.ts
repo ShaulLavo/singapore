@@ -44,7 +44,7 @@ test('a sparse batch paints the viewport without reading the unchanged gap', () 
   expect(view.getState().lineCount).toBe(100_002)
   expect(full).not.toHaveBeenCalled()
   expect(reads.mock.calls.every(([from, to]) => to - from < 100)).toBe(true)
-  expect(view['view'].model.projection.diagnostics.indexNodes).toBeLessThan(20)
+  expect(view['view'].rows.model.projection.diagnostics.indexNodes).toBeLessThan(20)
 })
 
 test('an atomic batch publishes mounted rows only after the final transition', () => {
@@ -57,7 +57,7 @@ test('an atomic batch publishes mounted rows only after the final transition', (
   view.runAtomicRender(() => {
     view.applyEditBatch(batch)
     expect(view.isRenderingAtomically).toBe(true)
-    expect(view['view'].model.textSnapshot).toBe(after)
+    expect(view['view'].rows.model.textSnapshot).toBe(after)
     expect(view.getState().mountedRows.map((row) => row.text)).toEqual(['one', 'two', 'three'])
   })
 
@@ -119,12 +119,16 @@ test('a batch keeps collapsed folds, controls and decorated source rows aligned'
 
   view.applyEditBatch(batch)
 
-  expect(view['view'].foldMarkers[0]).toMatchObject({ startRow: 2, endRow: 4, collapsed: true })
-  expect(view['view'].model.foldMap?.ranges[0]).toMatchObject({
+  expect(view['view'].rows.foldMarkers[0]).toMatchObject({
+    startRow: 2,
+    endRow: 4,
+    collapsed: true,
+  })
+  expect(view['view'].rows.model.foldMap?.ranges[0]).toMatchObject({
     startPoint: { row: 2, column: 0 },
     endPoint: { row: 4, column: 5 },
   })
-  expect(view['view'].rowDecorations.get(5)).toEqual({ className: 'tail' })
+  expect(view['view'].rows.rowDecorations.get(5)).toEqual({ className: 'tail' })
 })
 
 test('a boundary edit retains syntax fold controls until the owner refreshes them', () => {
@@ -138,10 +142,10 @@ test('a boundary edit retains syntax fold controls until the owner refreshes the
 
   view.applyEditBatch(batch)
 
-  expect(view['view'].foldMarkers).toEqual([
+  expect(view['view'].rows.foldMarkers).toEqual([
     { key: 'fold', startOffset: 2, endOffset: 15, startRow: 1, endRow: 2, collapsed: false },
   ])
-  expect(view['view'].foldMarkerByKey.size).toBe(1)
+  expect(view['view'].rows.foldMarkerByKey.size).toBe(1)
 })
 
 test.each([false, true])('a batch rebases the complete inline map with reveal %j', (revealed) => {
@@ -159,11 +163,11 @@ test.each([false, true])('a batch rebases the complete inline map with reveal %j
 
   view.applyEditBatch(batch)
 
-  const projection = view['view'].model.projection
+  const projection = view['view'].rows.model.projection
   expect(projection.getRow(projection.rowForBufferRow(2))?.text).toBe(
     revealed ? '**bold**' : 'bold',
   )
   view.setSelection(after.length, after.length)
   expect(projection.getRow(projection.rowForBufferRow(2))?.text).toBe('bold')
-  expect(view['view'].inlineMapBase?.snapshot).toBe(after.snapshot)
+  expect(view['view'].selection.inlineMapBase?.snapshot).toBe(after.snapshot)
 })

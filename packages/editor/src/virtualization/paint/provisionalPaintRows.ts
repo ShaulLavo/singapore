@@ -28,17 +28,17 @@ export function paintProvisionalRows(
   paint: SavedPaint,
 ): (() => void) | null {
   const paintedRows: PaintedProvisionalRow[] = []
-  for (const row of view.rowElements.values()) {
+  for (const row of view.rows.rowElements.values()) {
     invalidateRowPresentations(row.element)
     releaseNativeRowGeometry(row)
     markRowRetired(row)
     row.element.remove()
     row.gutterElement.remove()
-    view.rowPool.push(row)
+    view.rows.rowPool.push(row)
   }
-  view.rowElements.clear()
+  view.rows.rowElements.clear()
   for (const row of paint.rows) {
-    const slot = view.rowPool.pop() ?? createRow(view)
+    const slot = view.rows.rowPool.pop() ?? createRow(view)
     if (slot) paintedRows.push({ row, slot })
     if (slot && paintProvisionalRow(view, slot, row, paint)) continue
     for (const { slot: created } of paintedRows) releaseProvisionalSlot(view, created)
@@ -182,7 +182,7 @@ function paintProvisionalGutter(
       'editor-virtualized-cursor-line-gutter',
       row.activeLanes.includes(lane.id),
     )
-    const renderer = view.gutterContributions.find(
+    const renderer = view.viewport.gutterContributions.find(
       (contribution) => contribution.id === lane.id,
     )?.snapshotRenderer
     const savedCell = row.gutterCells.find((saved) => saved.id === lane.id)
@@ -192,7 +192,7 @@ function paintProvisionalGutter(
   setCursorLineGutterBand(
     slot.gutterElement,
     paint.gutterLayout.leadingInset > 0 &&
-      view.cursorLineHighlight.gutterBackground === true &&
+      view.rows.cursorLineHighlight.gutterBackground === true &&
       row.activeLanes.length > 0,
   )
   slot.gutterElement.style.backgroundColor = row.gutterBackgroundColor
@@ -257,7 +257,7 @@ function releaseProvisionalSlot(
     hasTokenSpans: false,
     baseDomRevision: slot.baseDomRevision + 1,
   })
-  view.rowPool.push(slot)
+  view.rows.rowPool.push(slot)
 }
 
 export function captureGutterPaint(
@@ -277,7 +277,7 @@ function captureRowGutterPaint(
   row: MountedVirtualizedTextRow,
 ): SavedPaintRow['gutterCells'] | null {
   const cells: { id: string; paint: string }[] = []
-  for (const contribution of view.gutterContributions) {
+  for (const contribution of view.viewport.gutterContributions) {
     const cell = row.gutterCells.get(contribution.id)
     const paint = cell && contribution.snapshotRenderer?.capture(cell)
     if (paint === undefined || paint === null) return null

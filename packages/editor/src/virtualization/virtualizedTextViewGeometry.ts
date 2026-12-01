@@ -21,7 +21,7 @@ import type {
   VirtualizedBidiRun,
   VirtualizedTextChunk,
 } from './virtualizedTextViewTypes'
-import type { VirtualizedTextViewInternal } from './virtualizedTextViewInternals'
+import type { ReadonlyVirtualizedView } from './virtualizedTextViewInternals'
 import { bidiVisualRunIndexAt } from './virtualizedTextViewBidi'
 import { pixelsBeforeColumn } from './proportionalRows'
 import {
@@ -199,17 +199,17 @@ export function clearRowGeometryCache(row: MountedVirtualizedTextRow): void {
   ;(row as MutableRowGeometryCache).geometryCache = null
 }
 
-export function clearRowGeometryCaches(view: VirtualizedTextViewInternal): void {
-  for (const row of view.rowElements.values()) clearRowGeometryCache(row)
-  for (const row of view.rowPool) clearRowGeometryCache(row)
+export function clearRowGeometryCaches(view: ReadonlyVirtualizedView): void {
+  for (const row of view.rows.rowElements.values()) clearRowGeometryCache(row)
+  for (const row of view.rows.rowPool) clearRowGeometryCache(row)
 }
 
 export function offsetToX(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
 ): number {
-  const native = nativeRowCarets(view, row)
+  const native = nativeRowCarets(view.viewport, row)
   if (native) return native.position(clamp(offset - row.startOffset, 0, row.text.length))
   const geometry = ensureRowGeometry(view, row)
   const clamped = clamp(offset, row.startOffset, row.endOffset)
@@ -217,12 +217,12 @@ export function offsetToX(
 }
 
 export function xToOffset(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   x: number,
   scale?: number,
 ): number {
-  const native = nativeRowCarets(view, row)
+  const native = nativeRowCarets(view.viewport, row)
   if (native) {
     const before = native.columnAt(x, 'before')
     const after = Math.min(row.text.length, before + 1)
@@ -237,20 +237,25 @@ export function xToOffset(
 
 /** Intact proportional rows settle their native end once; other measured paths can return null. */
 export function knownRowContentWidth(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): number | null {
-  const native = nativeRowCarets(view, row)
+  const native = nativeRowCarets(view.viewport, row)
   if (native) return native.position(row.text.length)
   // A mounted window cannot supply the complete scroll extent of an approximate source row.
   if (
-    !view.monospace &&
+    !view.viewport.monospace &&
     !row.inlineMapping &&
-    view.glyphs &&
+    view.viewport.glyphs &&
     row.text.length >= PROPORTIONAL_INTACT_NODE_CEILING &&
     isSimpleRowText(row)
   )
-    return pixelsBeforeColumn(row.text, row.text.length, view.glyphs, view.tabSize)
+    return pixelsBeforeColumn(
+      row.text,
+      row.text.length,
+      view.viewport.glyphs,
+      view.viewport.tabSize,
+    )
   const key = rowGeometryCacheKey(view, row)
   const cached = row.geometryCache as RowGeometryCache | null
   if (cached?.key === key && !cached.geometry.plan && Number.isFinite(cached.geometry.width))
@@ -263,11 +268,11 @@ export function knownRowContentWidth(
 
 /** Hanging wrap spaces retain caret geometry but contribute no scrolling width. */
 export function knownRowScrollWidth(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): number | null {
   if (!rowHasFullWidthDom(row)) return null
-  if (!view.wrapEnabled || !/[ \t]$/.test(row.text.slice(-1))) {
+  if (!view.viewport.wrapEnabled || !/[ \t]$/.test(row.text.slice(-1))) {
     return knownRowContentWidth(view, row)
   }
   const cached = measuredScrollWidths.get(row.element)
@@ -283,10 +288,10 @@ export function rowHasFullWidthDom(row: MountedVirtualizedTextRow): boolean {
 }
 
 export function measureRowScrollWidth(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): number {
-  if (!view.wrapEnabled || !/[ \t]$/.test(row.text.slice(-1))) {
+  if (!view.viewport.wrapEnabled || !/[ \t]$/.test(row.text.slice(-1))) {
     return measureRowContentWidth(view, row)
   }
   const key = rowGeometryCacheKey(view, row)
@@ -308,14 +313,14 @@ export function measureRowScrollWidth(
  * read empty is asked once rather than once per frame.
  */
 export function measureRowContentWidth(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): number {
   return measuredRowContent(view, row).width
 }
 
 export function rowTextExtent(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): RowTextExtent {
   return measuredRowContent(view, row).extent
@@ -328,7 +333,7 @@ export function rowLocalXFromClientPoint(row: MountedVirtualizedTextRow, clientX
 }
 
 function measuredRowContent(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): RowContentWidthCache {
   const key = rowGeometryCacheKey(view, row)
@@ -343,7 +348,7 @@ function measuredRowContent(
   const measurement = { row, scale: rowClientRectScale(row) }
   const measured = measuredRowContentsRect(measurement)
   const contentRight = measured ? measured.left + measured.width : 0
-  const width = measured ? contentRight : estimatedRowContentWidth(view, row)
+  const width = measured ? contentRight : estimatedRowContentWidth(view.viewport, row)
   const extent = measured ? { left: measured.left, right: contentRight } : { left: 0, right: width }
   const content = { key, width, extent }
   measuredRowWidths.set(row.element, content)
@@ -351,7 +356,7 @@ function measuredRowContent(
 }
 
 export function boundaryPositionXs(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
 ): readonly number[] {
@@ -365,7 +370,7 @@ export function boundaryPositionXs(
 
 /** Null means no engine result is available, so callers must keep the logical path. */
 export function bidiRunsForRow(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): readonly VirtualizedBidiRun[] | null {
   if (!rowMightContainRTL(view, row)) return null
@@ -447,7 +452,7 @@ function classifyRtlText(text: TextContent): RtlTextClassification {
 }
 
 export function visualCaretMoveInRow(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
   affinity: SelectionAffinity,
@@ -478,7 +483,7 @@ export function visualCaretMoveInRow(
 }
 
 export function homogeneousRtlCaretMoveInRow(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
   direction: 'left' | 'right',
@@ -490,7 +495,7 @@ export function homogeneousRtlCaretMoveInRow(
 }
 
 export function homogeneousRtlCaretAtRowEdge(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   edge: 'left' | 'right',
 ): VisualCaretTarget | null {
@@ -518,7 +523,7 @@ function homogeneousRtlCaretMove(
 }
 
 function plainCaretMoveInRow(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
   direction: 'left' | 'right',
@@ -559,7 +564,7 @@ function nextBidiCaretMove(
 }
 
 function strongCaretX(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   target: VisualCaretTarget,
 ): number {
@@ -567,7 +572,7 @@ function strongCaretX(
 }
 
 export function visualCaretAtRowEdge(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   edge: 'left' | 'right',
 ): VisualCaretTarget | null {
@@ -579,7 +584,7 @@ export function visualCaretAtRowEdge(
 }
 
 function plainCaretAtRowEdge(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   edge: 'left' | 'right',
 ): VisualCaretTarget | null {
@@ -623,7 +628,7 @@ function visualRunEdgeTarget(run: VirtualizedBidiRun, edge: 'left' | 'right'): V
 }
 
 function buildBidiRuns(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   geometry: RowGeometry,
 ): readonly VirtualizedBidiRun[] | null {
@@ -661,7 +666,7 @@ function probeBidiRunBoundaries(
 }
 
 function positionedBidiRun(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   geometry: RowGeometry,
   singleXs: Float64Array,
@@ -680,7 +685,7 @@ function positionedBidiRun(
 }
 
 function bidiRunEdges(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   start: BidiRunBoundary,
   end: BidiRunBoundary,
@@ -692,7 +697,7 @@ function bidiRunEdges(
 }
 
 function bidiRunDirection(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   geometry: RowGeometry,
   singleXs: Float64Array,
@@ -774,7 +779,7 @@ function visibleUnitInRun(
 }
 
 function directionFromUnit(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   unit: { readonly start: number; readonly end: number },
 ): VirtualizedBidiRun['direction'] {
@@ -796,7 +801,7 @@ function comparePositionedBidiRuns(left: PositionedBidiRun, right: PositionedBid
 }
 
 export function isBidiMeasurementRefusalRow(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): boolean {
   const key = rowGeometryCacheKey(view, row)
@@ -825,7 +830,7 @@ export function getRtlTextClassificationScanCount(): number {
 }
 
 export function unitRectForOffset(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
 ): { readonly left: number; readonly width: number } | null {
@@ -847,7 +852,7 @@ export function unitRectForOffset(
 }
 
 export function boundaryPositionXsForAffinity(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
   affinity: SelectionAffinity,
@@ -865,7 +870,7 @@ export function boundaryPositionXsForAffinity(
 }
 
 export function boundaryAffinityForX(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
   x: number,
@@ -905,7 +910,7 @@ function orderBoundaryPositionsForAffinity(
 }
 
 function preferredBoundaryPositionIndex(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
   positions: readonly number[],
@@ -925,7 +930,7 @@ function preferredBoundaryPositionIndex(
 }
 
 function coincidentUnitBoundaryIndex(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
   positions: readonly number[],
@@ -1008,7 +1013,7 @@ function unitEdgeDistance(
 }
 
 function calculatedUnitRect(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   offset: number,
 ): { readonly left: number; readonly width: number } | null {
@@ -1024,7 +1029,7 @@ function calculatedUnitRect(
 }
 
 export function rangeSegments(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   start: number,
   end: number,
@@ -1042,7 +1047,7 @@ export function rangeSegments(
 }
 
 function ensureRowGeometry(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): RowGeometry {
   const cached = cachedRowGeometry(view, row)
@@ -1055,7 +1060,7 @@ function ensureRowGeometry(
 }
 
 function cachedRowGeometry(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): RowGeometry | null {
   const key = rowGeometryCacheKey(view, row)
@@ -1064,7 +1069,7 @@ function cachedRowGeometry(
 }
 
 function rowGeometryCacheKey(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): string {
   return [
@@ -1072,7 +1077,7 @@ function rowGeometryCacheKey(
     row.tokenDomRevision,
     // Display text and source spans can stay equal while a fresh inline projection changes the
     // rendered glyphs or turns a row into an endpoint-only refusal placeholder.
-    view.displayProjectionRevision,
+    view.rows.displayProjectionRevision,
     row.chunkKey,
     // Pins the key to a line: a row's element and its record are both recycled onto whatever line
     // scrolls into their place, and every other part of this key survives that move intact.
@@ -1085,13 +1090,13 @@ function rowGeometryCacheKey(
     // A replacement that settles on its real size moves every column after it, and the row's own
     // text is unchanged when it does — nothing else in this key notices.
     inlineWidgetWidthRevision,
-    view.tabSize,
-    view.metrics.characterWidth,
+    view.viewport.tabSize,
+    view.viewport.metrics.characterWidth,
   ].join(':')
 }
 
 function buildRowGeometry(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): RowGeometry {
   const path = rowGeometryPath(view, row)
@@ -1104,7 +1109,7 @@ function buildRowGeometry(
 }
 
 function rowUsesCalculatedGeometry(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): boolean {
   return rowGeometryPath(view, row) === 'calculated'
@@ -1116,13 +1121,13 @@ function rowUsesCalculatedGeometry(
  * markdown heading row is bold and larger — so their advance widths only exist in the DOM.
  */
 function rowGeometryPath(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): RowGeometryPath {
   if (row.inlineMapping) return 'inline-mapping'
   if (row.rowDecorationAffectsMetrics) return 'row-decoration'
   if (!isSimpleRowText(row)) return 'non-simple-text'
-  if (!view.monospace) return 'proportional-font'
+  if (!view.viewport.monospace) return 'proportional-font'
   // CSS tab stops can disagree with the estimated cell grid after a horizontal spacer.
   const hasTabs =
     row.measurements?.hasTabs ?? (typeof row.text === 'string' && row.text.includes('\t'))
@@ -1130,7 +1135,7 @@ function rowGeometryPath(
 }
 
 function buildCalculatedRowGeometry(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): RowGeometry {
   const boundaries = createBoundaryBuffer(row)
@@ -1147,16 +1152,13 @@ function buildCalculatedRowGeometry(
   return geometryFromBoundaries(row, boundaries, calculatedRowWidth(view, row), anchors)
 }
 
-function calculatedRowWidth(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-): number {
-  const columns = bufferColumnToVisualColumn(row, row.text.length, view.tabSize)
-  return columns * view.metrics.characterWidth
+function calculatedRowWidth(view: ReadonlyVirtualizedView, row: MountedVirtualizedTextRow): number {
+  const columns = bufferColumnToVisualColumn(row, row.text.length, view.viewport.tabSize)
+  return columns * view.viewport.metrics.characterWidth
 }
 
 function calculatedXToOffset(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   x: number,
   scale?: number,
@@ -1174,7 +1176,7 @@ function calculatedXToOffset(
   // columns the next anchor owns — a click landing a character or two right of
   // where the caret is drawn, and not even monotonically.
   const visualColumn = clamp(anchor.column + Math.floor(cells), anchor.column, anchor.lastColumn)
-  const local = visualColumnToBufferColumn(row, visualColumn, 'nearest', view.tabSize)
+  const local = visualColumnToBufferColumn(row, visualColumn, 'nearest', view.viewport.tabSize)
   return rowOffsetForLocalIndex(row, clampLocalOffsetToMountedChunks(row, local))
 }
 
@@ -1185,11 +1187,11 @@ type CalculatedRowAnchor = {
 }
 
 function calculatedRowAnchorForX(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   x: number,
 ): CalculatedRowAnchor {
-  const lastColumn = bufferColumnToVisualColumn(row, row.text.length, view.tabSize)
+  const lastColumn = bufferColumnToVisualColumn(row, row.text.length, view.viewport.tabSize)
   const base = { x: 0, column: 0, lastColumn }
   if (row.text.length <= KEY_COLUMN_DISTANCE) return base
 
@@ -1211,8 +1213,8 @@ function calculatedRowAnchorForX(
 // The measured advances an anchor is built from are read back in the row's own
 // space, so the estimate they are extended with has to be too: metrics are
 // probed through the host, which may scale everything it contains.
-function cellWidthInRowSpace(view: VirtualizedTextViewInternal, scale: number): number {
-  return view.metrics.characterWidth / scale
+function cellWidthInRowSpace(view: ReadonlyVirtualizedView, scale: number): number {
+  return view.viewport.metrics.characterWidth / scale
 }
 
 function clampLocalOffsetToMountedChunks(
@@ -1227,7 +1229,7 @@ function clampLocalOffsetToMountedChunks(
 
 function appendCalculatedChunkBoundaries(
   boundaries: BoundaryBuffer,
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   cellWidth: number,
@@ -1240,7 +1242,7 @@ function appendCalculatedChunkBoundaries(
   let anchorX = 0
   let nextAnchorLocal = chunk.localStart
 
-  let column = bufferColumnToVisualColumn(row, chunk.localStart, view.tabSize)
+  let column = bufferColumnToVisualColumn(row, chunk.localStart, view.viewport.tabSize)
   for (let local = chunk.localStart; local <= chunk.localEnd; local += 1) {
     if (measurement && local >= nextAnchorLocal) {
       nextAnchorLocal = local + KEY_COLUMN_DISTANCE
@@ -1257,7 +1259,10 @@ function appendCalculatedChunkBoundaries(
       rowOffsetForLocalIndex(row, local),
       anchorX + (column - anchorColumn) * cellWidth,
     )
-    column += row.text.charCodeAt(local) === 9 ? view.tabSize - (column % view.tabSize) : 1
+    column +=
+      row.text.charCodeAt(local) === 9
+        ? view.viewport.tabSize - (column % view.viewport.tabSize)
+        : 1
   }
 }
 
@@ -1286,7 +1291,7 @@ function keyColumnX(
  * questions that genuinely need the whole row: which offset an x falls on, and how wide the row
  * draws. Both search across boundaries rather than at one, and neither can bound where it looks.
  */
-function resolveRowGeometry(view: VirtualizedTextViewInternal, geometry: RowGeometry): RowGeometry {
+function resolveRowGeometry(view: ReadonlyVirtualizedView, geometry: RowGeometry): RowGeometry {
   const plan = geometry.plan
   if (!plan) return geometry
 
@@ -1363,7 +1368,7 @@ function boundaryOrderByX(offsets: Float64Array, xs: Float64Array): Uint32Array 
 
 function appendRangeSegmentForChunk(
   segments: GeometryRangeSegment[],
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
@@ -1392,7 +1397,7 @@ function appendRangeSegmentForChunk(
  */
 function appendUnmeasuredRangeSegment(
   segments: GeometryRangeSegment[],
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
@@ -1454,7 +1459,7 @@ function firstBoundaryAtOrAfterOffset(offsets: Float64Array, offset: number): nu
   return low
 }
 
-function offsetForX(view: VirtualizedTextViewInternal, lazy: RowGeometry, x: number): number {
+function offsetForX(view: ReadonlyVirtualizedView, lazy: RowGeometry, x: number): number {
   const geometry = resolveRowGeometry(view, lazy)
   const { offsets, xs, xOrder } = geometry
   const first = boundaryAtXRank(xOrder, 0)

@@ -2,7 +2,7 @@ import { setStyleValue } from './virtualizedTextViewHelpers'
 import { rangeSegments } from './virtualizedTextViewGeometry'
 import type {
   VirtualizedStoredSelection,
-  VirtualizedTextViewInternal,
+  ReadonlyVirtualizedView,
 } from './virtualizedTextViewInternals'
 import type { MountedVirtualizedTextRow } from './virtualizedTextViewTypes'
 
@@ -13,21 +13,21 @@ type SelectionSegment = {
 
 const SELECTION_RECT_MERGE_EPSILON = 0.9
 
-export function renderSelectionLayer(view: VirtualizedTextViewInternal): void {
-  for (const row of view.rowElements.values()) {
+export function renderSelectionLayer(view: ReadonlyVirtualizedView): void {
+  for (const row of view.rows.rowElements.values()) {
     renderSelectionLayerForRow(view, row)
   }
 }
 
-export function clearSelectionLayer(view: VirtualizedTextViewInternal): void {
-  for (const row of view.rowElements.values()) {
+export function clearSelectionLayer(view: ReadonlyVirtualizedView): void {
+  for (const row of view.rows.rowElements.values()) {
     if (!row.selectionLayerElement.parentElement) continue
     clearSelectionLayerForRow(row)
   }
 }
 
 function renderSelectionLayerForRow(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): void {
   const segments = selectionSegmentsForRow(view, row)
@@ -50,13 +50,13 @@ function renderSelectionLayerForRow(
 }
 
 function selectionSegmentsForRow(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): readonly SelectionSegment[] {
   if (row.kind !== 'text') return []
 
   const segments: SelectionSegment[] = []
-  for (const selection of view.selections)
+  for (const selection of view.selection.selections)
     appendSelectionSegmentForRange(segments, view, row, selection)
 
   return mergeSelectionSegments(segments)
@@ -64,7 +64,7 @@ function selectionSegmentsForRow(
 
 function appendSelectionSegmentForRange(
   segments: SelectionSegment[],
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   selection: VirtualizedStoredSelection,
 ): void {
@@ -78,7 +78,7 @@ function appendSelectionSegmentForRange(
 }
 
 function emptyRowSelectionSegment(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   selection: VirtualizedStoredSelection,
 ): SelectionSegment | null {
@@ -88,18 +88,19 @@ function emptyRowSelectionSegment(
 
   return {
     left: 0,
-    width: Math.max(1, view.metrics.characterWidth),
+    width: Math.max(1, view.viewport.metrics.characterWidth),
   }
 }
 
 function emptyRowSelectionOffset(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
 ): number | null {
   if (row.text.length !== 0) return null
-  if (row.startOffset < view.model.textLength) return row.startOffset
+  if (row.startOffset < view.rows.model.textLength) return row.startOffset
   if (row.startOffset === 0) return null
-  if (view.model.textSnapshot.readRange(row.startOffset - 1, row.startOffset) !== '\n') return null
+  if (view.rows.model.textSnapshot.readRange(row.startOffset - 1, row.startOffset) !== '\n')
+    return null
   return row.startOffset - 1
 }
 

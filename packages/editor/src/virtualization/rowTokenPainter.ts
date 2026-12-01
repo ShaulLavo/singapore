@@ -87,7 +87,7 @@ export function supportsCssHighlights(registry: HighlightRegistry | null): boole
 export function resolveTokenPainterKindByRowCount(
   mode: EditorTokenPainting,
   registry: HighlightRegistry | null,
-  scrollMode: VirtualizedTextViewInternal['scrollMode'],
+  scrollMode: VirtualizedTextViewInternal['viewport']['scrollMode'],
   currentKind: RowTokenPainterKind | null,
   mountedRowCount: number,
 ): RowTokenPainterKind | null {
@@ -104,7 +104,7 @@ export function resolveTokenPainterKindByRowCount(
 export function resolveTokenPainterKind(
   mode: EditorTokenPainting,
   registry: HighlightRegistry | null,
-  scrollMode: VirtualizedTextViewInternal['scrollMode'],
+  scrollMode: VirtualizedTextViewInternal['viewport']['scrollMode'],
   currentKind: RowTokenPainterKind | null,
   mountedRowCount: number,
   segmentCount: number,
@@ -166,14 +166,14 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
     styles: ReadonlyMap<string, EditorTokenStyle>,
     onStyleRemoved: (rowSlotId: number) => void,
   ): boolean {
-    if (!supportsCssHighlights(this.#view.highlightRegistry)) return false
+    if (!supportsCssHighlights(this.#view.overlays.highlightRegistry)) return false
     let changed = false
     for (const [styleKey, style] of styles) {
       changed = this.#ensureTokenGroup(styleKey, style).created || changed
     }
     const shared = getSharedTokenHighlights(
       this.#view.scrollElement.ownerDocument,
-      this.#view.highlightRegistry,
+      this.#view.overlays.highlightRegistry,
     )
     for (const [key, group] of this.#tokenGroups) {
       if (styles.has(key)) continue
@@ -195,7 +195,7 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
     row: MountedVirtualizedTextRow,
     segments: readonly TokenRowSegment[],
   ): RowTokenPaintResult {
-    if (!supportsCssHighlights(this.#view.highlightRegistry)) return NO_PAINT_RESULT
+    if (!supportsCssHighlights(this.#view.overlays.highlightRegistry)) return NO_PAINT_RESULT
     const deletedRangeCount = this.clearRow(row.tokenHighlightSlotId)
     const rangesByStyle = new Map<string, AbstractRange[]>()
     const document = this.#view.scrollElement.ownerDocument
@@ -229,7 +229,7 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
     if (rangesByStyle.size > 0) {
       this.#rowTokenRanges.set(row.tokenHighlightSlotId, rangesByStyle)
     }
-    scheduleHighlightRepaintNudge(this.#view.highlightRegistry)
+    scheduleHighlightRepaintNudge(this.#view.overlays.highlightRegistry)
     return {
       addedRangeCount,
       deletedRangeCount,
@@ -254,7 +254,7 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
 
     this.#rowTokenRanges.delete(rowSlotId)
     if (deletedRangeCount > 0) {
-      scheduleHighlightRepaintNudge(this.#view.highlightRegistry)
+      scheduleHighlightRepaintNudge(this.#view.overlays.highlightRegistry)
     }
     return deletedRangeCount
   }
@@ -269,7 +269,7 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
     this.clearRows()
     const shared = getSharedTokenHighlights(
       this.#view.scrollElement.ownerDocument,
-      this.#view.highlightRegistry,
+      this.#view.overlays.highlightRegistry,
     )
     for (const group of this.#tokenGroups.values()) shared?.release(group.styleKey)
     this.#tokenGroups.clear()
@@ -279,12 +279,12 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
   public flushStyles(): void {
     getSharedTokenHighlights(
       this.#view.scrollElement.ownerDocument,
-      this.#view.highlightRegistry,
+      this.#view.overlays.highlightRegistry,
     )?.flush()
   }
 
   public restore(reason: 'presentation' | 'resume'): boolean {
-    const registry = this.#view.highlightRegistry
+    const registry = this.#view.overlays.highlightRegistry
     if (!supportsCssHighlights(registry) || !registry) return false
 
     let restored = false
@@ -327,7 +327,7 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
 
     const shared = getSharedTokenHighlights(
       this.#view.scrollElement.ownerDocument,
-      this.#view.highlightRegistry,
+      this.#view.overlays.highlightRegistry,
     )
     if (!shared) return { group: null, created: false }
 
@@ -828,7 +828,7 @@ function spanTextNodeLimit(
   row: MountedVirtualizedTextRow,
 ): number {
   if (memoizedContainsRTL(view, row)) return MAX_SPLIT_TEXT_NODE_LENGTH
-  if (row.textRenderMode === 'rendered' && view.monospace && row.text.length > 512) {
+  if (row.textRenderMode === 'rendered' && view.viewport.monospace && row.text.length > 512) {
     return MAX_SPLIT_TEXT_NODE_LENGTH
   }
   return Number.POSITIVE_INFINITY

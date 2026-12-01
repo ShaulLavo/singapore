@@ -30,7 +30,7 @@ afterEach(() => {
 describe('virtualized text view layout', () => {
   it('maps distant plain offsets without materializing display rows', () => {
     const view = layoutView('x\n'.repeat(99_999) + 'x')
-    const reads = vi.spyOn(view.model.textSnapshot, 'readRange')
+    const reads = vi.spyOn(view.rows.model.textSnapshot, 'readRange')
 
     expect(rowForOffset(view, 199_998)).toBe(99_999)
     expect(virtualRowForBufferRow(view, 99_999)).toBe(99_999)
@@ -48,7 +48,7 @@ describe('virtualized text view layout', () => {
 
   it('positions fixed rows with row gaps', () => {
     const view = layoutView('a\nb\nc')
-    view.rowGap = 4
+    view.viewport.rowGap = 4
 
     expect(getRowHeight(view)).toBe(20)
     expect(rowTop(view, 2)).toBe(48)
@@ -56,7 +56,7 @@ describe('virtualized text view layout', () => {
 
   it('uses measured row metrics without re-entering the virtualizer', () => {
     const view = layoutView('x')
-    const read = vi.spyOn(view.virtualizer, 'getSnapshot')
+    const read = vi.spyOn(view.viewport.virtualizer, 'getSnapshot')
 
     expect(getRowHeight(view)).toBe(20)
     expect(scrollableHeight(view, fixedSnapshot({ totalSize: 20, viewportHeight: 60 }))).toBe(60)
@@ -69,15 +69,15 @@ describe('virtualized text view layout', () => {
     const after = createDocumentTextSnapshot(insertIntoPieceTable(before, 1, 'X'))
 
     applyTextLayoutTransition(view, {
-      before: view.model.textSnapshot,
+      before: view.rows.model.textSnapshot,
       after,
       edits: [{ from: 1, to: 1, text: 'X' }],
     })
 
-    expect(view.model.projection.getRow(0)).toMatchObject({ text: 'aX' })
+    expect(view.rows.model.projection.getRow(0)).toMatchObject({ text: 'aX' })
     expect(bufferLineStartOffset(view, 1)).toBe(3)
     expect(rowForOffset(view, 3)).toBe(1)
-    expect(view.model.textSnapshot).toBe(after)
+    expect(view.rows.model.textSnapshot).toBe(after)
   })
 
   it('publishes the final source coordinates across consecutive edits', () => {
@@ -87,21 +87,21 @@ describe('virtualized text view layout', () => {
     const view = layoutView('a\nb\nc')
 
     applyTextLayoutTransition(view, {
-      before: view.model.textSnapshot,
+      before: view.rows.model.textSnapshot,
       after: createDocumentTextSnapshot(middle),
       edits: [{ from: 1, to: 1, text: 'X' }],
     })
     applyTextLayoutTransition(view, {
-      before: view.model.textSnapshot,
+      before: view.rows.model.textSnapshot,
       after: createDocumentTextSnapshot(after),
       edits: [{ from: 4, to: 4, text: 'Y' }],
     })
 
-    expect(view.model.projection.getRow(1)).toMatchObject({ text: 'bY' })
+    expect(view.rows.model.projection.getRow(1)).toMatchObject({ text: 'bY' })
     expect(bufferLineStartOffset(view, 1)).toBe(3)
     expect(bufferLineStartOffset(view, 2)).toBe(6)
     expect(rowForOffset(view, 6)).toBe(2)
-    expect(view.displayProjectionRevision).toBe(3)
+    expect(view.rows.displayProjectionRevision).toBe(3)
   })
 
   it('adds a top newline without reading the unchanged suffix text', () => {
@@ -111,13 +111,13 @@ describe('virtualized text view layout', () => {
     const reads = vi.spyOn(after, 'readRange')
 
     applyTextLayoutTransition(view, {
-      before: view.model.textSnapshot,
+      before: view.rows.model.textSnapshot,
       after,
       edits: [{ from: 0, to: 0, text: 'new\n' }],
     })
 
-    expect(view.model.lineCount).toBe(100_001)
-    expect(view.model.visibleLineCount).toBe(100_001)
+    expect(view.rows.model.lineCount).toBe(100_001)
+    expect(view.rows.model.visibleLineCount).toBe(100_001)
     expect(bufferLineStartOffset(view, 100_000)).toBe(200_002)
     expect(rowForOffset(view, 200_002)).toBe(100_000)
     expect(reads).not.toHaveBeenCalled()
@@ -135,7 +135,7 @@ describe('virtualized text view layout', () => {
 
     view.setWrapEnabled(true)
 
-    const projection = view['view'].model.projection
+    const projection = view['view'].rows.model.projection
     expect(projection.diagnostics.summaryLinesMeasured).toBe(lines.length)
   })
 })

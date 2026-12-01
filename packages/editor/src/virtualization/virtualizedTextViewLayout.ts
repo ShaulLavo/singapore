@@ -91,17 +91,17 @@ function setTextSnapshotLayoutState(
   view: VirtualizedTextViewInternal,
   textSnapshot: TextSnapshot,
 ): { readonly lineCountChanged: boolean } {
-  const previousLineCount = view.model.lineCount
+  const previousLineCount = view.rows.model.lineCount
   const inlineSnapshot = getPieceTreeSnapshot(textSnapshot)
-  view.model.textSnapshot = textSnapshot
-  view.model.textLength = textSnapshot.length
-  view.textRevision += 1
-  view.model.lineCount = textSnapshot.lineCount
-  view.model.foldMap = foldMapMatchesText(view.model.foldMap, textSnapshot.length)
-    ? view.model.foldMap
+  view.rows.model.textSnapshot = textSnapshot
+  view.rows.model.textLength = textSnapshot.length
+  view.rows.textRevision += 1
+  view.rows.model.lineCount = textSnapshot.lineCount
+  view.rows.model.foldMap = foldMapMatchesText(view.rows.model.foldMap, textSnapshot.length)
+    ? view.rows.model.foldMap
     : null
-  if (view.inlineMapBase?.snapshot !== inlineSnapshot) view.inlineMapBase = null
-  if (view.model.inlineMap?.snapshot !== inlineSnapshot) view.model.inlineMap = null
+  if (view.selection.inlineMapBase?.snapshot !== inlineSnapshot) view.selection.inlineMapBase = null
+  if (view.rows.model.inlineMap?.snapshot !== inlineSnapshot) view.rows.model.inlineMap = null
   return { lineCountChanged: previousLineCount !== textSnapshot.lineCount }
 }
 
@@ -110,25 +110,25 @@ export function applyTextLayoutTransition(
   transition: DisplayProjectionTransition | TextEditBatch,
 ): void {
   const { after: textSnapshot } = transition
-  const base = view.inlineMapBase
-  const renderedInlineMap = view.model.inlineMap
-  view.model.projection.update(transition)
-  view.model.textSnapshot = textSnapshot
-  view.model.textLength = textSnapshot.length
-  view.model.lineCount = textSnapshot.lineCount
-  view.model.visibleLineCount = view.model.projection.rowCount
-  view.model.foldMap = view.model.projection.config.foldMap
-  view.model.inlineMap = view.model.projection.config.inlineMap
+  const base = view.selection.inlineMapBase
+  const renderedInlineMap = view.rows.model.inlineMap
+  view.rows.model.projection.update(transition)
+  view.rows.model.textSnapshot = textSnapshot
+  view.rows.model.textLength = textSnapshot.length
+  view.rows.model.lineCount = textSnapshot.lineCount
+  view.rows.model.visibleLineCount = view.rows.model.projection.rowCount
+  view.rows.model.foldMap = view.rows.model.projection.config.foldMap
+  view.rows.model.inlineMap = view.rows.model.projection.config.inlineMap
   const snapshot = getPieceTreeSnapshot(textSnapshot)
-  if (base === renderedInlineMap) view.inlineMapBase = view.model.inlineMap
+  if (base === renderedInlineMap) view.selection.inlineMapBase = view.rows.model.inlineMap
   if (base !== renderedInlineMap && base) {
-    view.inlineMapBase = snapshot
+    view.selection.inlineMapBase = snapshot
       ? inlineMapFromRanges(snapshot, base.candidates, base.snapshot)
       : null
   }
-  view.model.injectedTextRows = view.model.projection.config.injectedTextRows
-  view.textRevision += 1
-  view.displayProjectionRevision += 1
+  view.rows.model.injectedTextRows = view.rows.model.projection.config.injectedTextRows
+  view.rows.textRevision += 1
+  view.rows.displayProjectionRevision += 1
 }
 
 export function setFoldStateLayout(
@@ -136,83 +136,83 @@ export function setFoldStateLayout(
   markers: readonly VirtualizedFoldMarker[],
   foldMap: FoldMap | null,
 ): FoldStateUpdate {
-  const nextFoldMap = foldMapMatchesText(foldMap, view.model.textLength) ? foldMap : null
-  const foldMapChanged = view.model.foldMap !== nextFoldMap
+  const nextFoldMap = foldMapMatchesText(foldMap, view.rows.model.textLength) ? foldMap : null
+  const foldMapChanged = view.rows.model.foldMap !== nextFoldMap
   if (
     !foldMapChanged &&
-    view.foldMarkerSource === null &&
+    view.rows.foldMarkerSource === null &&
     markers.length === 0 &&
-    view.foldMarkerByStartRow.size === 0
+    view.rows.foldMarkerByStartRow.size === 0
   ) {
     return { foldMapChanged: false, foldMarkersChanged: false, changed: false }
   }
 
-  const nextFoldMarkers = normalizeFoldMarkers(markers, view.model.textLength)
+  const nextFoldMarkers = normalizeFoldMarkers(markers, view.rows.model.textLength)
   const foldMarkersChanged =
-    view.foldMarkerSource !== null || !foldMarkersEqual(view.foldMarkers, nextFoldMarkers)
+    view.rows.foldMarkerSource !== null || !foldMarkersEqual(view.rows.foldMarkers, nextFoldMarkers)
   if (!foldMapChanged && !foldMarkersChanged) {
     return { foldMapChanged: false, foldMarkersChanged: false, changed: false }
   }
 
   if (foldMarkersChanged) {
-    view.foldMarkerSource = null
-    view.foldMarkers = nextFoldMarkers
-    view.foldMarkerByStartRow = indexFoldMarkersByStartRow(nextFoldMarkers)
-    view.foldMarkerByKey = indexFoldMarkersByKey(nextFoldMarkers)
+    view.rows.foldMarkerSource = null
+    view.rows.foldMarkers = nextFoldMarkers
+    view.rows.foldMarkerByStartRow = indexFoldMarkersByStartRow(nextFoldMarkers)
+    view.rows.foldMarkerByKey = indexFoldMarkersByKey(nextFoldMarkers)
   }
 
-  view.model.foldMap = nextFoldMap
+  view.rows.model.foldMap = nextFoldMap
   return { foldMapChanged, foldMarkersChanged, changed: true }
 }
 
 export function resetContentWidthScan(view: VirtualizedTextViewInternal): void {
-  view.contentWidth = 0
-  view.maxVisualColumnsSeen = 0
-  view.lastWidthScanStart = 0
-  view.lastWidthScanEnd = -1
+  view.viewport.contentWidth = 0
+  view.viewport.maxVisualColumnsSeen = 0
+  view.viewport.lastWidthScanStart = 0
+  view.viewport.lastWidthScanEnd = -1
 }
 
 export function refreshDisplayProjection(
   view: VirtualizedTextViewInternal,
   viewportColumns: number | null,
-  viewportWidth = view.virtualizer.getSnapshot().viewportWidth,
+  viewportWidth = view.viewport.virtualizer.getSnapshot().viewportWidth,
   inlineRows?: ReadonlySet<number>,
 ): void {
   const wrapAdvance = proportionalWrapAdvance(view, viewportWidth)
   if (
     inlineRows &&
-    wrapAdvance === view.wrapAdvance &&
-    (!view.wrapEnabled || viewportColumns === view.model.wrapColumn)
+    wrapAdvance === view.viewport.wrapAdvance &&
+    (!view.viewport.wrapEnabled || viewportColumns === view.rows.model.wrapColumn)
   ) {
-    const rowWrapAdvances = view.model.projection.config.rowWrapAdvances as
+    const rowWrapAdvances = view.rows.model.projection.config.rowWrapAdvances as
       | Map<number, WrapAdvance>
       | undefined
     if (rowWrapAdvances)
       updateStyledRowWrapAdvances(view, viewportWidth, inlineRows, rowWrapAdvances)
-    view.model.projection.reconfigureInlineRows(
-      { inlineMap: view.model.inlineMap, rowWrapAdvances },
+    view.rows.model.projection.reconfigureInlineRows(
+      { inlineMap: view.rows.model.inlineMap, rowWrapAdvances },
       inlineRows,
     )
-    view.model.visibleLineCount = view.model.projection.rowCount
-    view.displayProjectionRevision += 1
+    view.rows.model.visibleLineCount = view.rows.model.projection.rowCount
+    view.rows.displayProjectionRevision += 1
     return
   }
-  view.wrapAdvance = wrapAdvance
-  view.model.projection.reconfigure({
-    textSnapshot: view.model.textSnapshot,
-    foldMap: view.model.foldMap,
-    inlineMap: view.model.inlineMap,
-    injectedTextRows: view.model.injectedTextRows,
-    wrapColumn: view.wrapEnabled ? viewportColumns : null,
-    wrapBreak: view.wrapBreak,
-    wrapAdvance: view.wrapAdvance,
+  view.viewport.wrapAdvance = wrapAdvance
+  view.rows.model.projection.reconfigure({
+    textSnapshot: view.rows.model.textSnapshot,
+    foldMap: view.rows.model.foldMap,
+    inlineMap: view.rows.model.inlineMap,
+    injectedTextRows: view.rows.model.injectedTextRows,
+    wrapColumn: view.viewport.wrapEnabled ? viewportColumns : null,
+    wrapBreak: view.viewport.wrapBreak,
+    wrapAdvance: view.viewport.wrapAdvance,
     rowWrapAdvances: styledRowWrapAdvances(view, viewportWidth),
-    tabSize: view.tabSize,
+    tabSize: view.viewport.tabSize,
   })
-  view.model.wrapColumn = view.wrapEnabled ? viewportColumns : null
-  view.model.tabSize = view.tabSize
-  view.model.visibleLineCount = view.model.projection.rowCount
-  view.displayProjectionRevision += 1
+  view.rows.model.wrapColumn = view.viewport.wrapEnabled ? viewportColumns : null
+  view.rows.model.tabSize = view.viewport.tabSize
+  view.rows.model.visibleLineCount = view.rows.model.projection.rowCount
+  view.rows.displayProjectionRevision += 1
 }
 
 export function refreshDisplayProjectionForWrapWidth(
@@ -220,9 +220,10 @@ export function refreshDisplayProjectionForWrapWidth(
   viewportColumns: number,
   viewportWidth: number,
 ): boolean {
-  if (!view.wrapEnabled) return false
+  if (!view.viewport.wrapEnabled) return false
   const advance = proportionalWrapAdvance(view, viewportWidth)
-  if (viewportColumns === view.model.wrapColumn && advance === view.wrapAdvance) return false
+  if (viewportColumns === view.rows.model.wrapColumn && advance === view.viewport.wrapAdvance)
+    return false
 
   refreshDisplayProjection(view, viewportColumns, viewportWidth)
   return true
@@ -237,25 +238,25 @@ function proportionalWrapAdvance(
   view: VirtualizedTextViewInternal,
   viewportWidth: number,
 ): WrapAdvance | null {
-  if (!view.wrapEnabled || viewportWidth <= 0) return null
-  const glyphs = view.glyphs ?? glyphAdvancesFor(view.scrollElement)
+  if (!view.viewport.wrapEnabled || viewportWidth <= 0) return null
+  const glyphs = view.viewport.glyphs ?? glyphAdvancesFor(view.scrollElement)
   if (!glyphs) return null
   const width = Math.max(
     1,
     viewportWidth -
-      view.currentGutterWidth -
-      view.metrics.characterWidth -
+      view.viewport.currentGutterWidth -
+      view.viewport.metrics.characterWidth -
       PROPORTIONAL_WRAP_MARGIN_PX,
   )
-  const current = view.wrapAdvance
+  const current = view.viewport.wrapAdvance
   if (current && current.width === width && current.glyphs === glyphs) return current
 
   return {
     width,
     glyphs,
     advance: (codePoint) => glyphs.advance(codePoint),
-    measure: view.monospace ? undefined : glyphs.measure,
-    minimumTabAdvance: view.monospace ? undefined : glyphs.minimumTabAdvance,
+    measure: view.viewport.monospace ? undefined : glyphs.measure,
+    minimumTabAdvance: view.viewport.monospace ? undefined : glyphs.minimumTabAdvance,
   }
 }
 
@@ -264,15 +265,15 @@ function styledRowWrapAdvances(
   view: VirtualizedTextViewInternal,
   viewportWidth: number,
 ): ReadonlyMap<number, WrapAdvance> | undefined {
-  const base = view.wrapAdvance
+  const base = view.viewport.wrapAdvance
   if (!base) {
-    if (!view.model.inlineMap) releaseStyledRowFaces(view, new Set())
+    if (!view.rows.model.inlineMap) releaseStyledRowFaces(view, new Set())
     return undefined
   }
-  const { inlineMap } = view.model
+  const { inlineMap } = view.rows.model
   const rows = new Set(
     Array.from(inlineMap ? inlineCandidateRows(inlineMap) : []).concat(
-      Array.from(view.rowDecorations.keys()),
+      Array.from(view.rows.rowDecorations.keys()),
     ),
   )
   if (!rows.size) {
@@ -292,7 +293,7 @@ function updateStyledRowWrapAdvances(
   advances: Map<number, WrapAdvance>,
 ): ReadonlySet<string> {
   const byClass = new Map<string, WrapAdvance | null>()
-  const { inlineMap } = view.model
+  const { inlineMap } = view.rows.model
   for (const row of rows) {
     const replacements = inlineMap ? inlineReplacementsForBufferRow(inlineMap, row) : []
     const classes = inlineRowMetricClasses(view, row)
@@ -308,7 +309,7 @@ function updateStyledRowWrapAdvances(
 }
 
 export function inlineRowMetricClasses(view: VirtualizedTextViewInternal, row: number): string {
-  const map = view.model.inlineMap
+  const map = view.rows.model.inlineMap
   const replacements = map ? inlineReplacementsForBufferRow(map, row) : []
   const kinds = new Set(
     replacements
@@ -316,7 +317,7 @@ export function inlineRowMetricClasses(view: VirtualizedTextViewInternal, row: n
       .filter((kind): kind is string => Boolean(kind && /^[a-z0-9-]+$/.test(kind))),
   )
   return Array.from(kinds, (kind) => `editor-inline-${kind}`)
-    .concat(view.rowDecorations.get(row)?.className ?? '')
+    .concat(view.rows.rowDecorations.get(row)?.className ?? '')
     .join(' ')
     .trim()
 }
@@ -327,7 +328,7 @@ function styledRowWrapAdvance(
   viewportWidth: number,
   boxes: boolean,
 ): WrapAdvance | null {
-  const base = view.wrapAdvance
+  const base = view.viewport.wrapAdvance
   if (!base || (!classes && !boxes)) return null
   const face = styledRowFace(view, classes)
   const glyphs = classes ? (glyphAdvancesFor(face.element) ?? base.glyphs) : base.glyphs
@@ -337,7 +338,10 @@ function styledRowWrapAdvance(
   return {
     width: Math.max(
       1,
-      viewportWidth - view.currentGutterWidth - glyphs.advance(48) - PROPORTIONAL_WRAP_MARGIN_PX,
+      viewportWidth -
+        view.viewport.currentGutterWidth -
+        glyphs.advance(48) -
+        PROPORTIONAL_WRAP_MARGIN_PX,
     ),
     glyphs,
     advance: (codePoint) => glyphs.advance(codePoint),
@@ -379,7 +383,7 @@ function inlineBoxMetrics(
       const current = face.inlineBoxes.get(classes)
       if (current) current.metrics = undefined
       face.inlineResolver = undefined
-      view.onStyledFaceChange()
+      view.viewport.onStyledFaceChange()
     })
     box = { element, observer, metrics: undefined }
     face.inlineBoxes.set(classes, box)
@@ -396,7 +400,7 @@ function inlineBoxMetrics(
 const cssPixels = (value: string | undefined): number => Number.parseFloat(value ?? '') || 0
 
 export function styledRowFace(view: VirtualizedTextViewInternal, classes: string): StyledRowFace {
-  const existing = view.styledRowFaces.get(classes)
+  const existing = view.viewport.styledRowFaces.get(classes)
   if (existing) return existing
   const element = view.scrollElement.ownerDocument.createElement('div')
   element.style.cssText =
@@ -405,17 +409,17 @@ export function styledRowFace(view: VirtualizedTextViewInternal, classes: string
   element.className = `editor-virtualized-row ${classes}`
   view.spacer.append(element)
   const observer = observeBrowserTextMetricsInvalidation(element, () => {
-    const current = view.styledRowFaces.get(classes)
+    const current = view.viewport.styledRowFaces.get(classes)
     if (current) clearInlineFaceMetrics(current)
-    view.onStyledFaceChange()
+    view.viewport.onStyledFaceChange()
   })
   const face = { element, observer, inlineBoxes: new Map() }
-  view.styledRowFaces.set(classes, face)
+  view.viewport.styledRowFaces.set(classes, face)
   return face
 }
 
 export function invalidateInlineBoxMetrics(view: VirtualizedTextViewInternal): void {
-  for (const face of view.styledRowFaces.values()) clearInlineFaceMetrics(face)
+  for (const face of view.viewport.styledRowFaces.values()) clearInlineFaceMetrics(face)
 }
 
 function clearInlineFaceMetrics(face: StyledRowFace): void {
@@ -427,12 +431,12 @@ export function releaseStyledRowFaces(
   view: VirtualizedTextViewInternal,
   retained: ReadonlySet<string>,
 ): void {
-  for (const [classes, face] of view.styledRowFaces) {
+  for (const [classes, face] of view.viewport.styledRowFaces) {
     if (retained.has(classes)) continue
     face.observer.dispose()
     for (const box of face.inlineBoxes.values()) box.observer.dispose()
     face.element.remove()
-    view.styledRowFaces.delete(classes)
+    view.viewport.styledRowFaces.delete(classes)
   }
 }
 
@@ -441,10 +445,10 @@ export function setWrapEnabledLayout(
   enabled: boolean,
   viewportColumns: number | null,
 ): boolean {
-  if (view.wrapEnabled === enabled) return false
+  if (view.viewport.wrapEnabled === enabled) return false
 
-  view.wrapEnabled = enabled
-  view.model.wrapColumn = null
+  view.viewport.wrapEnabled = enabled
+  view.rows.model.wrapColumn = null
   refreshDisplayProjection(view, viewportColumns)
   return true
 }
@@ -454,12 +458,12 @@ export function setInjectedTextRowsLayout(
   injectedTextRows: readonly InjectedTextRow[],
   viewportColumns: number | null,
 ): void {
-  view.model.injectedTextRows = injectedTextRows
+  view.rows.model.injectedTextRows = injectedTextRows
   refreshDisplayProjection(view, viewportColumns)
 }
 
 function displayHeight(view: VirtualizedTextViewInternal, count: number): number {
-  return count * getRowHeight(view) + Math.max(0, count - 1) * view.rowGap
+  return count * getRowHeight(view) + Math.max(0, count - 1) * view.viewport.rowGap
 }
 
 export function sizedScrollMode(
@@ -476,19 +480,19 @@ export function sizedScrollMode(
 export function updateVirtualizerRows(view: VirtualizedTextViewInternal): void {
   const count = visibleLineCount(view)
   const height = displayHeight(view, count)
-  const mode = sizedScrollMode(view.sizing, height, view.scrollMode)
-  if (mode !== view.scrollMode) {
-    view.scrollMode = mode
+  const mode = sizedScrollMode(view.viewport.sizing, height, view.viewport.scrollMode)
+  if (mode !== view.viewport.scrollMode) {
+    view.viewport.scrollMode = mode
     view.scrollElement.dataset.editorScrollMode = mode
-    view.lastRenderedRowsKey = ''
+    view.rows.lastRenderedRowsKey = ''
   }
-  const changed = view.virtualizer.updateOptions({
+  const changed = view.viewport.virtualizer.updateOptions({
     count,
-    rowGap: view.rowGap,
+    rowGap: view.viewport.rowGap,
     rowHeight: getRowHeight(view),
     scrollMode: mode,
   })
-  if (!changed && view.lastRenderedRowsKey === '') view.virtualizer.refresh()
+  if (!changed && view.rows.lastRenderedRowsKey === '') view.viewport.virtualizer.refresh()
 }
 
 export function applySizingStyle(element: HTMLElement, sizing: EditorSizing | null): void {
@@ -522,7 +526,7 @@ function visualColumnForDisplayRowOffset(
   row: number,
   offset: number,
 ): number {
-  const displayRow = view.model.projection.getRow(row)
+  const displayRow = view.rows.model.projection.getRow(row)
   if (!isDocumentTextDisplayRow(displayRow)) return 0
 
   const localOffset = clamp(
@@ -534,7 +538,7 @@ function visualColumnForDisplayRowOffset(
     0,
     displayRow.text.length,
   )
-  return bufferColumnToVisualColumn(displayRow, localOffset, view.tabSize)
+  return bufferColumnToVisualColumn(displayRow, localOffset, view.viewport.tabSize)
 }
 
 export function offsetForViewportColumn(
@@ -542,12 +546,17 @@ export function offsetForViewportColumn(
   row: number,
   visualColumn: number,
 ): number {
-  const displayRow = view.model.projection.getRow(row)
-  if (!displayRow) return view.model.textLength
+  const displayRow = view.rows.model.projection.getRow(row)
+  if (!displayRow) return view.rows.model.textLength
   const startOffset = lineStartOffset(view, row)
   if (!isDocumentTextDisplayRow(displayRow)) return startOffset
 
-  const bufferColumn = visualColumnToBufferColumn(displayRow, visualColumn, 'nearest', view.tabSize)
+  const bufferColumn = visualColumnToBufferColumn(
+    displayRow,
+    visualColumn,
+    'nearest',
+    view.viewport.tabSize,
+  )
   return offsetForLocalIndex(
     rowInlineMappingForDisplayRow(displayRow),
     startOffset,
@@ -556,25 +565,25 @@ export function offsetForViewportColumn(
 }
 
 export function lineStartOffset(view: VirtualizedTextViewInternal, row: number): number {
-  return view.model.projection.getRowMetrics(row)?.startOffset ?? view.model.textLength
+  return view.rows.model.projection.getRowMetrics(row)?.startOffset ?? view.rows.model.textLength
 }
 
 export function lineEndOffset(view: VirtualizedTextViewInternal, row: number): number {
-  return view.model.projection.getRowMetrics(row)?.endOffset ?? view.model.textLength
+  return view.rows.model.projection.getRowMetrics(row)?.endOffset ?? view.rows.model.textLength
 }
 
 export function bufferLineStartOffset(view: VirtualizedTextViewInternal, row: number): number {
-  if (row < 0) return view.model.textLength
-  return view.model.textSnapshot.lineStart(row)
+  if (row < 0) return view.rows.model.textLength
+  return view.rows.model.textSnapshot.lineStart(row)
 }
 
 export function lineText(view: VirtualizedTextViewInternal, row: number): TextContent {
-  return view.model.projection.getRow(row)?.text ?? ''
+  return view.rows.model.projection.getRow(row)?.text ?? ''
 }
 
 const EMPTY_TEXT_CONTENT = { text: '' }
 export function lineContent(view: VirtualizedTextViewInternal, row: number): MeasuredText {
-  return view.model.projection.getRow(row) ?? EMPTY_TEXT_CONTENT
+  return view.rows.model.projection.getRow(row) ?? EMPTY_TEXT_CONTENT
 }
 
 function lineBreakCount(text: string): number {
@@ -589,8 +598,8 @@ export function sameLineEditPatch(
   view: VirtualizedTextViewInternal,
   edit: TextEdit,
 ): SameLineEditPatch | null {
-  if (!view.model.projection.supportsIncrementalRowPatch) return null
-  if (edit.from < 0 || edit.to < edit.from || edit.to > view.model.textLength) return null
+  if (!view.rows.model.projection.supportsIncrementalRowPatch) return null
+  if (edit.from < 0 || edit.to < edit.from || edit.to > view.rows.model.textLength) return null
   if (edit.text.includes('\n')) return null
 
   const rowIndex = bufferRowForOffset(view, edit.from)
@@ -607,7 +616,7 @@ export function multiLineEditPatch(
   view: VirtualizedTextViewInternal,
   edit: TextEdit,
 ): MultiLineEditPatch | null {
-  if (!view.model.projection.supportsIncrementalRowPatch) return null
+  if (!view.rows.model.projection.supportsIncrementalRowPatch) return null
   const patch = sourceEditPatch(view, edit)
   if (!patch) return null
   if (patch.insertedLineBreaks === 0 && patch.startRow === patch.endRow) return null
@@ -618,7 +627,7 @@ export function sourceEditPatch(
   view: VirtualizedTextViewInternal,
   edit: TextEdit,
 ): MultiLineEditPatch | null {
-  if (edit.from < 0 || edit.to < edit.from || edit.to > view.model.textLength) return null
+  if (edit.from < 0 || edit.to < edit.from || edit.to > view.rows.model.textLength) return null
 
   const startRow = bufferRowForOffset(view, edit.from)
   const endRow = bufferRowForOffset(view, edit.to)
@@ -631,7 +640,7 @@ export function sourceEditPatch(
 }
 
 export function rowForOffset(view: VirtualizedTextViewInternal, offset: number): number {
-  return view.model.projection.rowForOffset(offset, 'before')
+  return view.rows.model.projection.rowForOffset(offset, 'before')
 }
 
 export function rowForCaretPosition(
@@ -639,11 +648,11 @@ export function rowForCaretPosition(
   offset: number,
   affinity: SelectionAffinity,
 ): number {
-  return view.model.projection.rowForOffset(offset, affinity)
+  return view.rows.model.projection.rowForOffset(offset, affinity)
 }
 
 export function bufferRowForOffset(view: VirtualizedTextViewInternal, offset: number): number {
-  return view.model.textSnapshot.lineAt(offset)
+  return view.rows.model.textSnapshot.lineAt(offset)
 }
 
 export function rowForViewportY(view: VirtualizedTextViewInternal, y: number): number {
@@ -651,37 +660,37 @@ export function rowForViewportY(view: VirtualizedTextViewInternal, y: number): n
 }
 
 export function scrollOffsetForPoint(view: VirtualizedTextViewInternal): number {
-  if (view.scrollMode !== 'content') return view.virtualizer.logicalScrollTop
-  const snapshot = view.virtualizer.getViewportSnapshot()
+  if (view.viewport.scrollMode !== 'content') return view.viewport.virtualizer.logicalScrollTop
+  const snapshot = view.viewport.virtualizer.getViewportSnapshot()
   return snapshot.scrollTop - snapshot.nativeScrollTop
 }
 
 export function visibleLineCount(view: VirtualizedTextViewInternal): number {
-  return Math.max(1, view.model.visibleLineCount)
+  return Math.max(1, view.rows.model.visibleLineCount)
 }
 
 export function bufferRowForVirtualRow(
   view: VirtualizedTextViewInternal,
   row: number,
 ): number | null {
-  return view.model.projection.bufferRowForRow(row)
+  return view.rows.model.projection.bufferRowForRow(row)
 }
 
 export function virtualRowForBufferRow(view: VirtualizedTextViewInternal, row: number): number {
-  return view.model.projection.rowForBufferRow(row)
+  return view.rows.model.projection.rowForBufferRow(row)
 }
 
 export function getRowHeight(view: VirtualizedTextViewInternal): number {
-  return normalizeRowHeight(view.metrics.rowHeight)
+  return normalizeRowHeight(view.viewport.metrics.rowHeight)
 }
 
 function rowStride(view: VirtualizedTextViewInternal): number {
-  return getRowHeight(view) + view.rowGap
+  return getRowHeight(view) + view.viewport.rowGap
 }
 
 function fixedRowForOffset(view: VirtualizedTextViewInternal, offset: number): number {
   const rowHeight = getRowHeight(view)
-  const stride = rowHeight + view.rowGap
+  const stride = rowHeight + view.viewport.rowGap
   const row = clamp(Math.floor(offset / stride), 0, visibleLineCount(view) - 1)
   const rowBottom = row * stride + rowHeight
   if (offset < rowBottom) return row

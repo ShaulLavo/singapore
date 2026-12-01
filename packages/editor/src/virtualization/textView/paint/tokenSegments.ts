@@ -23,14 +23,22 @@ type TokenRenderStyle = {
   readonly styleKey: string
 }
 
-type OverlayTokenSource = Pick<VirtualizedTextViewInternal, 'highlightOverlayMask'> & {
-  readonly tokenPainter: Pick<VirtualizedTextViewInternal['tokenPainter'], 'paintsOverlayBase'>
+type OverlayTokenSource = {
+  readonly overlays: Pick<VirtualizedTextViewInternal['overlays'], 'highlightOverlayMask'> & {
+    readonly tokenPainter: Pick<
+      VirtualizedTextViewInternal['overlays']['tokenPainter'],
+      'paintsOverlayBase'
+    >
+  }
 }
 
-type TokenSegmentSource = OverlayTokenSource &
-  Pick<VirtualizedTextViewInternal, 'tokens'> & {
-    readonly model: Pick<VirtualizedTextViewInternal['model'], 'textLength'>
+type TokenSegmentSource = {
+  readonly overlays: OverlayTokenSource['overlays'] &
+    Pick<VirtualizedTextViewInternal['overlays'], 'tokens'>
+  readonly rows: {
+    readonly model: Pick<VirtualizedTextViewInternal['rows']['model'], 'textLength'>
   }
+}
 
 type TokenSegmentBuildStats = {
   addedSegmentCount: number
@@ -47,9 +55,12 @@ export function retainOverlayTokenStyles(
   view: OverlayTokenSource,
   styles: Map<string, EditorTokenStyle>,
 ): void {
-  if (view.highlightOverlayMask.length === 0) return
+  if (view.overlays.highlightOverlayMask.length === 0) return
   const overlays = new Map(
-    view.highlightOverlayMask.map((range) => [JSON.stringify(range.overlay), range.overlay]),
+    view.overlays.highlightOverlayMask.map((range) => [
+      JSON.stringify(range.overlay),
+      range.overlay,
+    ]),
   )
   for (const style of Array.from(styles.values())) {
     for (const overlay of overlays.values()) {
@@ -57,7 +68,7 @@ export function retainOverlayTokenStyles(
       styles.set(serializeTokenStyle(twin), twin)
     }
   }
-  if (view.tokenPainter.paintsOverlayBase) {
+  if (view.overlays.tokenPainter.paintsOverlayBase) {
     for (const overlay of overlays.values()) {
       const base = overlayColorStyle({}, overlay)
       styles.set(serializeTokenStyle(base), base)
@@ -102,8 +113,8 @@ function appendTokenSegmentsForChunk(
   if (stats) stats.chunkCount += 1
 
   const paintsOverlayBase =
-    view.tokenPainter.paintsOverlayBase && view.highlightOverlayMask.length > 0
-  const tokens = view.tokens
+    view.overlays.tokenPainter.paintsOverlayBase && view.overlays.highlightOverlayMask.length > 0
+  const tokens = view.overlays.tokens
   const endIndex = tokens.firstStartingAtOrAfter(chunk.endOffset)
   const startIndex = tokens.firstEndingAfter(chunk.startOffset, endIndex)
   if (startIndex >= endIndex) {
@@ -122,7 +133,7 @@ function appendTokenSegmentsForChunk(
     return
   }
 
-  const textLength = view.model.textLength
+  const textLength = view.rows.model.textLength
   const segments = getOrCreateTokenSegments(segmentsByRow, row.tokenHighlightSlotId)
   let coveredUntil = chunk.startOffset
   tokens.forEachInRange(startIndex, endIndex, (tokenStart, tokenEnd, styleId) => {
@@ -150,7 +161,7 @@ function appendTokenSegmentsForChunk(
       coveredUntil = Math.max(coveredUntil, Math.min(end, chunk.endOffset))
     }
 
-    if (view.highlightOverlayMask.length > 0) {
+    if (view.overlays.highlightOverlayMask.length > 0) {
       appendOverlayTokenSegments(view, segments, row, chunk, start, end, renderStyle, stats)
       return
     }
@@ -170,7 +181,7 @@ function appendTokenSegmentsForChunk(
 }
 
 function appendOverlayBaseTokenSegments(
-  view: Pick<OverlayTokenSource, 'highlightOverlayMask'>,
+  view: { readonly overlays: Pick<OverlayTokenSource['overlays'], 'highlightOverlayMask'> },
   segments: TokenRowSegment[],
   row: MountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
@@ -179,7 +190,7 @@ function appendOverlayBaseTokenSegments(
   stats: TokenSegmentBuildStats | null,
 ): void {
   if (end <= start) return
-  for (const part of splitHighlightOverlay(start, end, view.highlightOverlayMask)) {
+  for (const part of splitHighlightOverlay(start, end, view.overlays.highlightOverlayMask)) {
     if (!part.overlay) continue
     const style = overlayColorStyle({}, part.overlay)
     const key = serializeTokenStyle(style)
@@ -269,7 +280,7 @@ export function performanceNow(): number {
 }
 
 function appendOverlayTokenSegments(
-  view: Pick<OverlayTokenSource, 'highlightOverlayMask'>,
+  view: { readonly overlays: Pick<OverlayTokenSource['overlays'], 'highlightOverlayMask'> },
   segments: TokenRowSegment[],
   row: MountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
@@ -281,7 +292,7 @@ function appendOverlayTokenSegments(
   for (const part of splitHighlightOverlay(
     Math.max(start, chunk.startOffset),
     Math.min(end, chunk.endOffset),
-    view.highlightOverlayMask,
+    view.overlays.highlightOverlayMask,
   )) {
     const style = part.overlay
       ? overlayColorStyle(renderStyle.style, part.overlay)

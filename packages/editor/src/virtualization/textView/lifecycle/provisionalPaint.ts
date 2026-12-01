@@ -34,7 +34,7 @@ export class ProvisionalPaint {
     paint: SavedDocumentPaint,
     support: EditorPaintSnapshotSupport,
   ): boolean {
-    if (this.view.scrollMode !== 'content') return false
+    if (this.view.viewport.scrollMode !== 'content') return false
     const width = this.documentPaintWidth()
     this.release()
     const mounted = support.mountDocument(this.view.spacer, paint, { width })
@@ -86,10 +86,10 @@ export class ProvisionalPaint {
       provisional.width = width
     }
     const height = provisional.mounted.height
-    this.view.viewport.setDocumentWidth(width)
-    this.view.viewport.setDocumentHeight(height, 0)
-    this.view.viewport.setViewportSize(width, height)
-    this.view.virtualizer.setProvisionalNativeScrollTop(0)
+    this.view.viewport.scroll.setDocumentWidth(width)
+    this.view.viewport.scroll.setDocumentHeight(height, 0)
+    this.view.viewport.scroll.setViewportSize(width, height)
+    this.view.viewport.virtualizer.setProvisionalNativeScrollTop(0)
     this.reportContentHeight(height)
   }
 
@@ -100,14 +100,14 @@ export class ProvisionalPaint {
 
   public restore(paint: PaintSnapshot, support: EditorPaintSnapshotSupport): boolean {
     if (paint.format === 6) return this.restoreDocumentPaint(paint, support)
-    const inset = paint.gutterWidth > 0 ? this.view.gutterLeadingInset : 0
+    const inset = paint.gutterWidth > 0 ? this.view.viewport.gutterLeadingInset : 0
     if (paint.gutterLayout.leadingInset !== inset) return false
 
     const liveWidths =
       this.pendingOverlayWidths ??
       new Map<'left' | 'right', number>([
-        ['left', this.view.viewport.reservedOverlayWidth('left')],
-        ['right', this.view.viewport.reservedOverlayWidth('right')],
+        ['left', this.view.viewport.scroll.reservedOverlayWidth('left')],
+        ['right', this.view.viewport.scroll.reservedOverlayWidth('right')],
       ])
     this.release()
     clearTokenHighlights(this.view)
@@ -115,19 +115,19 @@ export class ProvisionalPaint {
     this.view.caretLayerElement.hidden = true
     this.view.provisional = true
     this.pendingOverlayWidths = liveWidths
-    this.view.viewport.reserveOverlayWidth('left', paint.reservedLeft)
-    this.view.viewport.reserveOverlayWidth('right', paint.reservedRight)
+    this.view.viewport.scroll.reserveOverlayWidth('left', paint.reservedLeft)
+    this.view.viewport.scroll.reserveOverlayWidth('right', paint.reservedRight)
     this.view.scrollElement.dataset.editorPresentation = 'provisional'
     this.view.scrollElement.setAttribute('aria-busy', 'true')
     this.view.scrollElement.inert = true
     this.setInputEditable(false)
-    this.view.viewport.setDocumentWidth(paint.scrollWidth)
-    this.view.viewport.setDocumentHeight(paint.scrollHeight, 0)
-    this.view.viewport.setViewportSize(paint.viewportWidth, paint.viewportHeight)
-    this.view.viewport.setScrollPosition(
+    this.view.viewport.scroll.setDocumentWidth(paint.scrollWidth)
+    this.view.viewport.scroll.setDocumentHeight(paint.scrollHeight, 0)
+    this.view.viewport.scroll.setViewportSize(paint.viewportWidth, paint.viewportHeight)
+    this.view.viewport.scroll.setScrollPosition(
       paint.scrollLeft,
       paint.scrollTop,
-      this.view.scrollMode === 'content',
+      this.view.viewport.scrollMode === 'content',
     )
     this.view.scrollElement.style.setProperty('--editor-gutter-width', `${paint.gutterWidth}px`)
     setGutterLeadingInsetProperty(this.view, inset)
@@ -137,7 +137,7 @@ export class ProvisionalPaint {
       return false
     }
     this.provisionalPaint = { paint, release }
-    this.view.virtualizer.setProvisionalNativeScrollTop(paint.scrollTop)
+    this.view.viewport.virtualizer.setProvisionalNativeScrollTop(paint.scrollTop)
     this.view.scrollElement.addEventListener('wheel', this.preventProvisionalInput, {
       passive: false,
       capture: true,
@@ -159,7 +159,7 @@ export class ProvisionalPaint {
     this.provisionalPaint = null
     this.pendingOverlayWidths = null
     this.view.provisional = false
-    this.view.virtualizer.setProvisionalNativeScrollTop(null)
+    this.view.viewport.virtualizer.setProvisionalNativeScrollTop(null)
     this.view.scrollElement.inert = false
     this.view.caretLayerElement.hidden = false
     this.view.scrollElement.dataset.editorPresentation = 'live'
@@ -177,7 +177,7 @@ export class ProvisionalPaint {
   private readonly freezeProvisionalScroll = (): void => {
     const paint = this.provisionalPaint?.paint
     if (!paint) return
-    this.view.virtualizer.restoreNativeScrollTop()
+    this.view.viewport.virtualizer.restoreNativeScrollTop()
     this.view.scrollElement.scrollLeft = paint.scrollLeft
   }
 
@@ -197,7 +197,7 @@ export class ProvisionalPaint {
       this.pendingOverlayWidths?.set(side, width)
       return false
     }
-    return this.view.viewport.reserveOverlayWidth(side, width)
+    return this.view.viewport.scroll.reserveOverlayWidth(side, width)
   }
 
   public contentHeight(): number | undefined {

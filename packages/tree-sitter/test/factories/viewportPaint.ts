@@ -19,7 +19,7 @@ export function mountedColors(editor: Editor, length: number): readonly (string 
   const mounted: VirtualizedTextView = editor['view']
   const view = mounted['view']
   const offsets = new Map<Node, number>()
-  const chunks = [...view.rowElements.values()].flatMap((row) => row.chunks)
+  const chunks = Array.from(view.rows.rowElements.values()).flatMap((row) => row.chunks)
   for (const chunk of chunks) {
     offsets.set(chunk.textNode, chunk.startOffset)
     for (const part of chunk.parts) {
@@ -27,9 +27,9 @@ export function mountedColors(editor: Editor, length: number): readonly (string 
     }
   }
   const colors: (string | null)[] = Array.from({ length }, () => null)
-  const registered = new Map(view.highlightRegistry?.entries?.() ?? [])
-  const rowTokenRanges = view.tokenPainter.rowTokenRanges
-  const tokenGroups = view.tokenPainter.tokenGroups
+  const registered = new Map(view.overlays.highlightRegistry?.entries?.() ?? [])
+  const rowTokenRanges = view.overlays.tokenPainter.rowTokenRanges
+  const tokenGroups = view.overlays.tokenPainter.tokenGroups
   if (!rowTokenRanges || !tokenGroups) return colors
   const ranges = [...rowTokenRanges.values()].flatMap((row) =>
     [...row].flatMap(([key, spans]) => spans.map((range) => ({ key, range }))),

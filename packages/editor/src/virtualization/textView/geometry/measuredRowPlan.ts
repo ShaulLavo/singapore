@@ -34,7 +34,10 @@ import {
   type DisplayCellMetrics,
 } from './displayCellEstimates'
 
-type MeasuredRowView = DisplayCellMetrics & { readonly textRevision: number }
+type MeasuredRowView = {
+  readonly viewport: DisplayCellMetrics
+  readonly rows: { readonly textRevision: number }
+}
 
 export const BIDI_BOUNDARY_EPSILON = 0.9
 
@@ -310,7 +313,7 @@ function appendChunkPlan(
   row: MountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
 ): void {
-  const chunkX = estimatedPrefixWidth(view, row, chunk.localStart)
+  const chunkX = estimatedPrefixWidth(view.viewport, row, chunk.localStart)
   appendPlanBoundary(
     buffer,
     rowOffsetForLocalIndex(row, chunk.localStart),
@@ -1076,9 +1079,9 @@ function measuredUnitRect(
  */
 function estimatedUnitWidth(plan: MeasuredRowPlan, unit: MeasuredUnit): number {
   const { view, row } = plan
-  if (unit.kind === 'control') return unit.widthCells * view.metrics.characterWidth
+  if (unit.kind === 'control') return unit.widthCells * view.viewport.metrics.characterWidth
 
-  const estimated = estimatedLocalRangeWidth(view, row, unit.localStart, unit.localEnd)
+  const estimated = estimatedLocalRangeWidth(view.viewport, row, unit.localStart, unit.localEnd)
   if (unit.kind !== 'widget') return estimated
   return inlineWidgetWidths.get(unit.element!) ?? estimated
 }

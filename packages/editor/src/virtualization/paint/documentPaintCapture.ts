@@ -40,16 +40,16 @@ export function captureDocumentPaint(
   headings: ReadonlyMap<number, NonNullable<DocumentPaintRow['heading']>>,
 ): DocumentPaintCapture {
   if (view.disposed) return unsupported('document-not-ready')
-  if (view.sizing?.height !== 'content' && view.scrollMode !== 'content')
+  if (view.viewport.sizing?.height !== 'content' && view.viewport.scrollMode !== 'content')
     return unsupported('content-layout-required')
-  if (view.model.foldMap?.ranges.length) return unsupported('folded-document')
-  if (view.rangeHighlightGroups.size) return unsupported('range-highlight')
-  if (view.selections.some((selection) => selection.start !== selection.end))
+  if (view.rows.model.foldMap?.ranges.length) return unsupported('folded-document')
+  if (view.overlays.rangeHighlightGroups.size) return unsupported('range-highlight')
+  if (view.selection.selections.some((selection) => selection.start !== selection.end))
     return unsupported('unsafe-or-unsupported-fragment')
   if (
-    view.model.visibleLineCount > DOCUMENT_PAINT_LIMITS.rows ||
-    view.model.textLength > DOCUMENT_PAINT_LIMITS.text ||
-    view.virtualizer.getViewportSnapshot().totalSize > DOCUMENT_PAINT_LIMITS.height
+    view.rows.model.visibleLineCount > DOCUMENT_PAINT_LIMITS.rows ||
+    view.rows.model.textLength > DOCUMENT_PAINT_LIMITS.text ||
+    view.viewport.virtualizer.getViewportSnapshot().totalSize > DOCUMENT_PAINT_LIMITS.height
   )
     return unsupported('document-paint-limit')
   const rows: DocumentPaintRow[] = []
@@ -57,21 +57,21 @@ export function captureDocumentPaint(
     captureBatch(source, batch, rows, headings),
   )
   if (refusal) return unsupported(refusal)
-  if (rows.length !== view.model.lineCount) return unsupported('incomplete-document')
+  if (rows.length !== view.rows.model.lineCount) return unsupported('incomplete-document')
   return encodeDocumentPaint({
     format: 6,
     scope: 'document',
     appearance,
     style: captureStyle(view.scrollElement),
-    gutterBackgroundColor: view.currentGutterWidth
+    gutterBackgroundColor: view.viewport.currentGutterWidth
       ? getComputedStyle(view.gutterElement).backgroundColor
       : 'transparent',
-    characterWidth: view.metrics.characterWidth,
-    monospace: view.monospace,
-    gutterWidth: view.currentGutterWidth,
-    rowGap: view.rowGap,
-    tabSize: view.tabSize,
-    wrap: view.wrapEnabled ? view.wrapBreak : null,
+    characterWidth: view.viewport.metrics.characterWidth,
+    monospace: view.viewport.monospace,
+    gutterWidth: view.viewport.currentGutterWidth,
+    rowGap: view.viewport.rowGap,
+    tabSize: view.viewport.tabSize,
+    wrap: view.viewport.wrapEnabled ? view.viewport.wrapBreak : null,
     rows,
   })
 }
@@ -83,12 +83,12 @@ function captureDocumentRowBatches(
     rows: readonly MountedVirtualizedTextRow[],
   ) => string | null,
 ): string | null {
-  const count = view.model.visibleLineCount
+  const count = view.rows.model.visibleLineCount
   const mounted = getMountedRows(view)
   if (mounted.length === count && !mounted.some((row) => row.hasTokenSpans))
     return capture(view, mounted)
 
-  const snapshot = view.virtualizer.getViewportSnapshot()
+  const snapshot = view.viewport.virtualizer.getViewportSnapshot()
   if (snapshot.viewportWidth <= 0) return 'document-layout-not-ready'
   const viewport = new ScrollViewport(view.scrollElement, { capture: true })
   const gutterElement = view.scrollElement.ownerDocument.createElement('div')
@@ -100,17 +100,29 @@ function captureDocumentRowBatches(
     get disposed() {
       return view.disposed
     },
-    scrollMode: 'content',
-    viewport,
     contentElement: viewport.textContent,
     spacer: viewport.textSpacer,
     gutterElement,
-    rowElements: new Map(),
-    rowPool: [],
-    rowTokenSignatures: new Map(),
-    nextTokenHighlightSlotId: 0,
+    viewport: {
+      ...view.viewport,
+      scrollMode: 'content',
+      scroll: viewport,
+    },
+    rows: {
+      ...view.rows,
+      rowElements: new Map(),
+      rowPool: [],
+    },
+    overlays: {
+      ...view.overlays,
+      rowTokenSignatures: new Map(),
+      nextTokenHighlightSlotId: 0,
+    },
   }
-  viewport.setViewportSize(snapshot.viewportWidth, CAPTURE_BATCH_SIZE * view.metrics.rowHeight)
+  viewport.setViewportSize(
+    snapshot.viewportWidth,
+    CAPTURE_BATCH_SIZE * view.viewport.metrics.rowHeight,
+  )
   viewport.setDocumentWidth(snapshot.viewportWidth)
   try {
     return captureDocumentRows(source, count, snapshot, capture)
@@ -118,7 +130,7 @@ function captureDocumentRowBatches(
     const releaseWidgets = takeInlineWidgets(source)
     const releaseCells = takeGutterCells(
       source,
-      Array.from(source.rowElements.values()).concat(source.rowPool),
+      Array.from(source.rows.rowElements.values()).concat(source.rows.rowPool),
     )
     viewport.dispose()
     try {
@@ -142,7 +154,7 @@ function captureDocumentRows(
     const end = Math.min(start + CAPTURE_BATCH_SIZE, count)
     const items = Array.from({ length: end - start }, (_, offset) => {
       const index = start + offset
-      return { index, start: rowTop(source, index), size: source.metrics.rowHeight }
+      return { index, start: rowTop(source, index), size: source.viewport.metrics.rowHeight }
     })
     const batch = { ...snapshot, scrollTop: 0, scrollLeft: 0, virtualItems: items }
     const mounted = renderCaptureBatch(source, batch)
@@ -202,7 +214,8 @@ function captureRow(
 ): DocumentPaintRow {
   return {
     height: row.height,
-    characterWidth: glyphAdvancesFor(row.element)?.advance(48) ?? view.metrics.characterWidth,
+    characterWidth:
+      glyphAdvancesFor(row.element)?.advance(48) ?? view.viewport.metrics.characterWidth,
     style: captureStyle(row.element),
     runs,
     heading:
@@ -213,7 +226,7 @@ function captureRow(
             id: row.element.id,
           }
         : (heading ?? null),
-    gutterBackgroundColor: view.currentGutterWidth
+    gutterBackgroundColor: view.viewport.currentGutterWidth
       ? getComputedStyle(row.gutterElement).backgroundColor
       : 'transparent',
     gutterInsetBackgroundColor: row.gutterElement.classList.contains(
@@ -482,8 +495,8 @@ function hasSupportedRowTransform(
     const value = style[key]
     if (value && value !== 'none') return false
   }
-  const expectedY = row.top + view.viewport.paintOffsetY
-  if (view.rowPositioning === 'top') return style.transform === 'none'
+  const expectedY = row.top + view.viewport.scroll.paintOffsetY
+  if (view.viewport.rowPositioning === 'top') return style.transform === 'none'
   if (style.transform === 'none') return Math.abs(expectedY) <= 0.5
   const match = /^matrix\(1, 0, 0, 1, 0, (-?\d+(?:\.\d+)?)\)$/.exec(style.transform)
   if (!match) return false
@@ -527,13 +540,15 @@ function hasSupportedRowBoxMetrics(
   const width = Number.parseFloat(style.width)
   if (!(Math.abs(height - row.height) <= 0.5) || !(Math.abs(lineHeight - row.height) <= 0.5))
     return false
-  if (!(Math.abs(left - view.currentGutterWidth) <= 0.5) || !(Math.abs(right) <= 0.5)) return false
-  const expectedTop = view.rowPositioning === 'top' ? row.top + view.viewport.paintOffsetY : 0
+  if (!(Math.abs(left - view.viewport.currentGutterWidth) <= 0.5) || !(Math.abs(right) <= 0.5))
+    return false
+  const expectedTop =
+    view.viewport.rowPositioning === 'top' ? row.top + view.viewport.scroll.paintOffsetY : 0
   if (!(Math.abs(top - expectedTop) <= 0.5)) return false
   const spacer = row.element.parentElement
   if (!spacer) return false
   const spacerWidth = Number.parseFloat(window.getComputedStyle(spacer).width)
-  const expectedWidth = Math.max(0, spacerWidth - view.currentGutterWidth)
+  const expectedWidth = Math.max(0, spacerWidth - view.viewport.currentGutterWidth)
   return Math.abs(width - expectedWidth) <= 0.5
 }
 
@@ -613,7 +628,7 @@ function captureGutter(
   row: MountedVirtualizedTextRow,
 ): DocumentPaintRow['gutter'] | null {
   const result: DocumentPaintRow['gutter'][number][] = []
-  for (const contribution of view.gutterContributions) {
+  for (const contribution of view.viewport.gutterContributions) {
     if (contribution.id !== 'line-gutter' || !contribution.snapshotRenderer) return null
     const cell = row.gutterCells.get(contribution.id)
     if (!cell) return null
@@ -624,7 +639,7 @@ function captureGutter(
     if (!cell.hidden && !counter) return null
     result.push({
       text: cell.hidden ? '' : counter![1]!,
-      width: view.gutterContributionWidths.get(contribution.id) ?? 0,
+      width: view.viewport.gutterContributionWidths.get(contribution.id) ?? 0,
       color: style.color,
       backgroundColor: style.backgroundColor,
       paddingRight: Number.parseFloat(style.paddingRight) || 0,

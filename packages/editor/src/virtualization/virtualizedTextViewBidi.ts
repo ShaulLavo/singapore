@@ -11,7 +11,9 @@ type BidiClassifierMemo = {
 }
 
 type BidiClassifierHost = {
-  readonly textRevision: number
+  readonly rows: {
+    readonly textRevision: number
+  }
 }
 
 const classifierMemos = new WeakMap<BidiClassifierHost, BidiClassifierMemo>()
@@ -111,9 +113,13 @@ function logicalRunInsertionIndex(
 
 function classifierMemo(view: BidiClassifierHost): BidiClassifierMemo {
   const current = classifierMemos.get(view)
-  if (current?.revision === view.textRevision) return current
+  if (current?.revision === view.rows.textRevision) return current
 
-  const memo = { revision: view.textRevision, results: new Map<TextContent, boolean>(), scans: 0 }
+  const memo = {
+    revision: view.rows.textRevision,
+    results: new Map<TextContent, boolean>(),
+    scans: 0,
+  }
   classifierMemos.set(view, memo)
   return memo
 }

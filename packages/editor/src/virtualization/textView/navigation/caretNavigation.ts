@@ -126,7 +126,7 @@ export function locatePoint(
   if (view.provisional) return null
   const bounds = pointViewport(view.scrollElement)
   const readingBounds =
-    view.scrollMode === 'content' ? contentReadingBounds(view.scrollElement) : bounds
+    view.viewport.scrollMode === 'content' ? contentReadingBounds(view.scrollElement) : bounds
   if (
     !clamp &&
     (clientX < readingBounds.left ||
@@ -138,9 +138,12 @@ export function locatePoint(
   const metrics = viewportPointMetrics(view, clientX, clientY)
   const index = rowForViewportY(view, metrics.y)
   const y = scrollOffsetForPoint(view) + metrics.y
-  if (!clamp && (y < rowTop(view, index) || y >= rowTop(view, index) + view.metrics.rowHeight))
+  if (
+    !clamp &&
+    (y < rowTop(view, index) || y >= rowTop(view, index) + view.viewport.metrics.rowHeight)
+  )
     return null
-  const row = view.model.projection.getRowMetrics(index)
+  const row = view.rows.model.projection.getRowMetrics(index)
   return row ? { bounds, metrics, row } : null
 }
 
@@ -826,8 +829,9 @@ function rowCharacterAdvance(
 ): number {
   const rect = row.element.getBoundingClientRect()
   const scale = row.element.offsetWidth > 0 ? rect.width / row.element.offsetWidth : 1
-  if (!Number.isFinite(scale) || scale <= 0) return Math.max(1, view.metrics.characterWidth)
-  return Math.max(1, view.metrics.characterWidth / scale)
+  if (!Number.isFinite(scale) || scale <= 0)
+    return Math.max(1, view.viewport.metrics.characterWidth)
+  return Math.max(1, view.viewport.metrics.characterWidth / scale)
 }
 
 export function documentTextRowByDisplayDelta(
@@ -857,12 +861,12 @@ export function caretXForOffset(
   affinity: SelectionAffinity,
 ): number {
   const rowIndex = rowForCaretPosition(view, offset, affinity)
-  const row = view.rowElements.get(rowIndex)
+  const row = view.rows.rowElements.get(rowIndex)
   const measured = row?.source === 'document' ? mountedCaretX(view, row, offset, affinity) : null
   if (measured !== null) return measured
 
   const column = visualColumnForOffset(view, offset, affinity)
-  return column * Math.max(1, view.metrics.characterWidth)
+  return column * Math.max(1, view.viewport.metrics.characterWidth)
 }
 
 function mountedCaretX(
@@ -889,7 +893,7 @@ export function verticalCaretTarget(
     return { offset: lineEndOffset(view, targetRowIndex), affinity: 'before' }
   }
 
-  const row = view.rowElements.get(targetRowIndex)
+  const row = view.rows.rowElements.get(targetRowIndex)
   if (row?.source === 'document' && rowSupportsVerticalGeometry(view, row)) {
     const measured = textHitPositionAtRowX(view, row, goal.x)
     if (measured) return { offset: measured.offset, affinity: measured.affinity }
@@ -911,7 +915,7 @@ function fallbackVerticalCaretTarget(
   row: number,
   x: number,
 ): VisualCaretTarget {
-  const column = x / Math.max(1, view.metrics.characterWidth)
+  const column = x / Math.max(1, view.viewport.metrics.characterWidth)
   const offset = offsetForViewportColumn(view, row, column)
   const affinity = offset >= lineEndOffset(view, row) ? 'before' : 'after'
   return { offset, affinity }
@@ -924,7 +928,7 @@ export function visualHorizontalTarget(
   direction: 'left' | 'right',
 ): VisualCaretTarget | null {
   const rowIndex = rowForCaretPosition(view, offset, affinity)
-  const row = view.rowElements.get(rowIndex)
+  const row = view.rows.rowElements.get(rowIndex)
   if (!row || row.source !== 'document') return null
 
   const move = horizontalCaretMoveInRow(view, row, offset, affinity, direction)
@@ -1221,7 +1225,7 @@ function visualTargetAcrossDisplayRows(
   const targetRowIndex = documentTextRowByDisplayDelta(view, sourceRow, rowDelta)
   if (targetRowIndex === sourceRow) return origin
 
-  const targetRow = view.rowElements.get(targetRowIndex)
+  const targetRow = view.rows.rowElements.get(targetRowIndex)
   if (!targetRow || targetRow.source !== 'document') return null
 
   const edge = direction === 'left' ? 'right' : 'left'
@@ -1313,7 +1317,7 @@ function displayRowsShareBoundary(
 }
 
 function nextDocumentTextRow(view: VirtualizedTextViewInternal, row: number, step: 1 | -1): number {
-  return view.model.projection.nextDocumentRow(row, step) ?? row
+  return view.rows.model.projection.nextDocumentRow(row, step) ?? row
 }
 
 export function textPositionAt(
@@ -1331,7 +1335,7 @@ export function textPositionAt(
   }
   if (point.row.source !== 'document') return null
 
-  const mounted = view.rowElements.get(row)
+  const mounted = view.rows.rowElements.get(row)
   if (mounted?.kind === 'text' && rowMightContainRTL(view, mounted)) {
     if (includeAffinity) return bidiTextHitPosition(view, mounted, metrics)
     const offset = bidiOffsetFromViewportPoint(view, mounted, metrics)
@@ -1342,7 +1346,7 @@ export function textPositionAt(
     return textHitPosition(offset, endpointAffinity(mounted, offset), row, metrics.x)
   }
 
-  const column = Math.floor(metrics.x / Math.max(1, view.metrics.characterWidth))
+  const column = Math.floor(metrics.x / Math.max(1, view.viewport.metrics.characterWidth))
   const offset = offsetForViewportColumn(view, row, column)
   const affinity = offset === lineEndOffset(view, row) ? 'before' : 'after'
   return textHitPosition(offset, affinity, row, metrics.x)
@@ -1352,7 +1356,7 @@ export function createBidiSelectionAnchor(
   view: VirtualizedTextViewInternal,
   position: VirtualizedTextHitPosition,
 ): VirtualizedBidiSelectionAnchor | null {
-  const row = view.rowElements.get(position.displayRow)
+  const row = view.rows.rowElements.get(position.displayRow)
   if (row?.kind !== 'text') return null
   if (!rowMightContainRTL(view, row)) return null
 
@@ -1372,8 +1376,8 @@ export function createBidiSelectionAnchor(
   const mappings = bidiTwinAnchorMappings(intervalStart, intervalEnd, direction, anchorAtLeft)
   return {
     displayRow: position.displayRow,
-    displayProjectionRevision: view.displayProjectionRevision,
-    textRevision: view.textRevision,
+    displayProjectionRevision: view.rows.displayProjectionRevision,
+    textRevision: view.rows.textRevision,
     rawOffset: position.offset,
     rawAffinity: position.affinity,
     intervalStart,
@@ -1383,12 +1387,17 @@ export function createBidiSelectionAnchor(
 }
 
 export function resolveBidiSelectionAnchor(
-  view: Pick<VirtualizedTextViewInternal, 'textRevision' | 'displayProjectionRevision'>,
+  view: {
+    readonly rows: Pick<
+      VirtualizedTextViewInternal['rows'],
+      'textRevision' | 'displayProjectionRevision'
+    >
+  },
   anchor: VirtualizedBidiSelectionAnchor,
   head: VirtualizedTextHitPosition,
 ): number {
-  if (anchor.textRevision !== view.textRevision) return anchor.rawOffset
-  if (anchor.displayProjectionRevision !== view.displayProjectionRevision) {
+  if (anchor.textRevision !== view.rows.textRevision) return anchor.rawOffset
+  if (anchor.displayProjectionRevision !== view.rows.displayProjectionRevision) {
     return anchor.rawOffset
   }
   if (head.displayRow < anchor.displayRow) return anchor.rightOffset
@@ -1420,11 +1429,11 @@ export function rowAtPoint(
     visibleGutterWidth(view, view.scrollElement.scrollLeft)
   )
     return { ...base, region: 'gutter', offset: null }
-  const mounted = view.rowElements.get(displayRow)
+  const mounted = view.rows.rowElements.get(displayRow)
   const extent =
     mounted?.kind === 'text'
       ? rowTextExtent(view, mounted).right
-      : ((row.displayEndColumn - row.displayStartColumn) * view.metrics.characterWidth) /
+      : ((row.displayEndColumn - row.displayStartColumn) * view.viewport.metrics.characterWidth) /
         metrics.scale
   if (metrics.x > extent) return { ...base, region: 'trailing', offset: null }
   const offset = textPositionAt(view, point, false)?.offset ?? null
@@ -1443,6 +1452,6 @@ export function markerAtPoint(
     visibleGutterWidth(view, view.scrollElement.scrollLeft)
   )
     return null
-  const row = view.rowElements.get(point.row.index)
+  const row = view.rows.rowElements.get(point.row.index)
   return row?.kind === 'text' ? markerAtRowX(row, point.metrics.x) : null
 }

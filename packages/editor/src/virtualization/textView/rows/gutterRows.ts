@@ -25,7 +25,7 @@ export function createGutterCells(
   document: Document,
 ): Map<string, HTMLElement> {
   const cells = new Map<string, HTMLElement>()
-  const contributions = view.gutterContributions
+  const contributions = view.viewport.gutterContributions
   try {
     for (const contribution of contributions) {
       const cell = createGutterCell(view, contribution, document)
@@ -64,7 +64,7 @@ export function takeGutterCells(
   view: VirtualizedTextViewInternal,
   rows: Iterable<MountedVirtualizedTextRow>,
 ): () => void {
-  const owners = contributionMap(view.gutterContributions)
+  const owners = contributionMap(view.viewport.gutterContributions)
   const pending = Array.from(rows, (row) => {
     const cells = takeGutterCellMap(row.gutterCells, owners)
     setGutterCellList(row, [])
@@ -77,14 +77,14 @@ export function updateGutterContributions(
   view: VirtualizedTextViewInternal,
   contributions: readonly EditorGutterContribution[],
 ): boolean {
-  if (sameGutterContributions(view.gutterContributions, contributions)) return false
+  if (sameGutterContributions(view.viewport.gutterContributions, contributions)) return false
 
-  const previousContributions = contributionMap(view.gutterContributions)
-  view.gutterContributions = contributions
+  const previousContributions = contributionMap(view.viewport.gutterContributions)
+  view.viewport.gutterContributions = contributions
   syncGutterHostElement(view)
   syncGutterRows(view, previousContributions)
-  view.gutterWidthDirty = true
-  view.lastRenderedRowsKey = ''
+  view.viewport.gutterWidthDirty = true
+  view.rows.lastRenderedRowsKey = ''
   return true
 }
 
@@ -144,25 +144,25 @@ function syncGutterHostElement(view: VirtualizedTextViewInternal): void {
 
   if (view.gutterElement.isConnected) return
 
-  view.viewport.gutterSpacer.appendChild(view.gutterElement)
+  view.viewport.scroll.gutterSpacer.appendChild(view.gutterElement)
 }
 
 function gutterHostEnabled(view: VirtualizedTextViewInternal): boolean {
-  return view.gutterContributions.length > 0 || view.gutterWidthProvider !== null
+  return view.viewport.gutterContributions.length > 0 || view.viewport.gutterWidthProvider !== null
 }
 
 function syncGutterRows(
   view: VirtualizedTextViewInternal,
   previousContributions: ReadonlyMap<string, EditorGutterContribution>,
 ): void {
-  const currentContributions = contributionMap(view.gutterContributions)
+  const currentContributions = contributionMap(view.viewport.gutterContributions)
   for (const row of allRows(view)) {
     syncGutterRow(view, row, previousContributions, currentContributions)
   }
 }
 
 function allRows(view: VirtualizedTextViewInternal): readonly MountedVirtualizedTextRow[] {
-  return Array.from(view.rowElements.values()).concat(view.rowPool)
+  return Array.from(view.rows.rowElements.values()).concat(view.rows.rowPool)
 }
 
 function syncGutterRow(
@@ -196,7 +196,7 @@ function addCurrentGutterCells(
 ): void {
   const document = view.scrollElement.ownerDocument
   const cells: HTMLElement[] = []
-  for (const contribution of view.gutterContributions) {
+  for (const contribution of view.viewport.gutterContributions) {
     const cell =
       row.gutterCells.get(contribution.id) ?? createGutterCell(view, contribution, document)
     if (!cell || view.disposed) return
@@ -211,11 +211,11 @@ function syncGutterRowElement(
   view: VirtualizedTextViewInternal,
   row: MountedVirtualizedTextRow,
 ): void {
-  if (view.gutterContributions.length === 0) {
+  if (view.viewport.gutterContributions.length === 0) {
     row.gutterElement.remove()
     return
   }
-  if (!view.rowElements.has(row.index)) return
+  if (!view.rows.rowElements.has(row.index)) return
   if (row.gutterElement.isConnected) return
 
   view.gutterElement.appendChild(row.gutterElement)
@@ -228,7 +228,7 @@ export function updateGutterRowElement(
   state: EditorGutterRowContext,
 ): void {
   updateMountedGutterFacts(view, row, state)
-  if (view.gutterContributions.length === 0) return
+  if (view.viewport.gutterContributions.length === 0) return
 
   if (row.index !== item.index) {
     row.gutterElement.dataset.editorVirtualGutterRow = String(item.index)
@@ -250,19 +250,19 @@ export function updateMountedGutterFacts(
     gutterCursorLineBackgroundLaneIds: readonly string[]
   }
   mutable.gutterNumberCursorLine =
-    state.primaryText && state.cursorLine && view.cursorLineHighlight.gutterNumber
+    state.primaryText && state.cursorLine && view.rows.cursorLineHighlight.gutterNumber
   setCursorLineGutterBand(
     row.gutterElement,
     state.cursorLine &&
-      view.currentGutterLeadingInset > 0 &&
-      view.cursorLineHighlight.gutterBackground === true,
+      view.viewport.currentGutterLeadingInset > 0 &&
+      view.rows.cursorLineHighlight.gutterBackground === true,
   )
   if (!state.cursorLine) {
     mutable.gutterCursorLineBackgroundLaneIds = []
     return
   }
 
-  mutable.gutterCursorLineBackgroundLaneIds = view.gutterContributions
+  mutable.gutterCursorLineBackgroundLaneIds = view.viewport.gutterContributions
     .filter((contribution) => cursorLineGutterBackgroundEnabled(view, contribution.id))
     .map((contribution) => contribution.id)
 }
@@ -272,7 +272,7 @@ export function updateGutterContributionCells(
   row: MountedVirtualizedTextRow,
   state: EditorGutterRowContext,
 ): void {
-  const contributions = view.gutterContributions
+  const contributions = view.viewport.gutterContributions
   const cells = row.gutterCellList
 
   for (let index = 0; index < contributions.length; index += 1) {
@@ -291,7 +291,7 @@ function setCachedGutterCellWidth(
   cell: HTMLElement,
   contributionId: string,
 ): void {
-  const width = view.gutterContributionWidths.get(contributionId)
+  const width = view.viewport.gutterContributionWidths.get(contributionId)
   if (width === undefined) return
 
   setStyleValue(cell, 'width', `${width}px`)
@@ -325,7 +325,7 @@ function cursorLineGutterBackgroundEnabled(
   view: VirtualizedTextViewInternal,
   contributionId: string,
 ): boolean {
-  const setting = view.cursorLineHighlight.gutterBackground
+  const setting = view.rows.cursorLineHighlight.gutterBackground
   if (typeof setting === 'boolean') return setting
 
   return setting.includes(contributionId)
@@ -340,9 +340,9 @@ function setGutterCellList(
 }
 
 export function updateGutterWidthIfNeeded(view: VirtualizedTextViewInternal): void {
-  if (!view.gutterWidthDirty) return
+  if (!view.viewport.gutterWidthDirty) return
 
-  view.gutterWidthDirty = false
+  view.viewport.gutterWidthDirty = false
   applyGutterWidth(view)
 }
 
@@ -351,21 +351,21 @@ function applyGutterWidth(view: VirtualizedTextViewInternal): void {
   if (view.disposed) return
   const laneWidth = fixedGutterWidth(view) + totalGutterContributionWidth(widths)
   if (view.disposed) return
-  const leadingInset = laneWidth > 0 ? view.gutterLeadingInset : 0
+  const leadingInset = laneWidth > 0 ? view.viewport.gutterLeadingInset : 0
   const nextWidth = leadingInset + laneWidth
-  view.currentGutterLeadingInset = leadingInset
+  view.viewport.currentGutterLeadingInset = leadingInset
   if (view.provisional) {
-    view.gutterContributionWidths = widths
-    view.currentGutterWidth = nextWidth
+    view.viewport.gutterContributionWidths = widths
+    view.viewport.currentGutterWidth = nextWidth
     return
   }
   updateGutterContributionWidths(view, widths)
 
   setGutterLeadingInsetProperty(view, leadingInset)
   setStyleValue(view.scrollElement, '--editor-gutter-width', `${nextWidth}px`)
-  if (nextWidth === view.currentGutterWidth) return
+  if (nextWidth === view.viewport.currentGutterWidth) return
 
-  view.currentGutterWidth = nextWidth
+  view.viewport.currentGutterWidth = nextWidth
   applySpacerWidth(view)
 }
 
@@ -383,7 +383,7 @@ export function setGutterLeadingInsetProperty(
 }
 
 function fixedGutterWidth(view: VirtualizedTextViewInternal): number {
-  const width = view.gutterWidthProvider?.(gutterWidthContext(view)) ?? 0
+  const width = view.viewport.gutterWidthProvider?.(gutterWidthContext(view)) ?? 0
   if (!Number.isFinite(width) || width <= 0) return 0
   return Math.ceil(width)
 }
@@ -392,10 +392,10 @@ function gutterContributionWidthMap(
   view: VirtualizedTextViewInternal,
 ): ReadonlyMap<string, number> {
   const widths = new Map<string, number>()
-  if (view.gutterContributions.length === 0) return widths
+  if (view.viewport.gutterContributions.length === 0) return widths
 
   const context = gutterWidthContext(view)
-  for (const contribution of view.gutterContributions) {
+  for (const contribution of view.viewport.gutterContributions) {
     widths.set(contribution.id, gutterContributionWidth(contribution, context))
     if (view.disposed) break
   }
@@ -406,9 +406,9 @@ function updateGutterContributionWidths(
   view: VirtualizedTextViewInternal,
   widths: ReadonlyMap<string, number>,
 ): void {
-  if (sameGutterContributionWidths(view.gutterContributionWidths, widths)) return
+  if (sameGutterContributionWidths(view.viewport.gutterContributionWidths, widths)) return
 
-  view.gutterContributionWidths = widths
+  view.viewport.gutterContributionWidths = widths
   applyGutterContributionWidths(view)
 }
 
@@ -447,7 +447,7 @@ function gutterContributionWidth(
 
 function gutterWidthContext(view: VirtualizedTextViewInternal): EditorGutterWidthContext {
   return {
-    lineCount: view.model.lineCount,
-    metrics: view.metrics,
+    lineCount: view.rows.model.lineCount,
+    metrics: view.viewport.metrics,
   }
 }

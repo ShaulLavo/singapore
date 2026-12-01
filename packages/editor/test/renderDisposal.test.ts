@@ -35,7 +35,7 @@ function container(): HTMLDivElement {
 
 function projection(view: VirtualizedTextView): DisplayProjection {
   const internal = Reflect.get(view, 'view')
-  const value: unknown = internal.model.projection
+  const value: unknown = internal.rows.model.projection
   if (!(value instanceof DisplayProjection)) throw new TypeError('Expected the view projection')
   return value
 }
