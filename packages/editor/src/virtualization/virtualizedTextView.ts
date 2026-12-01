@@ -77,13 +77,15 @@ import {
   clampStoredSelection,
   clearRangeHighlight,
   clearRowTokenState,
-  clearSelection,
   clearSelectionHighlight,
+  clearStoredSelection,
   cancelDeferredCaret,
   clearTokenHighlights,
   clearTokenHighlightsFromRow,
   deleteTokenRangesForRow,
   flushDeferredCaret,
+  paintClearedSelectionState,
+  paintSelectionState,
   rebuildStyleRules,
   rebaseCaretPaint,
   renderRangeHighlight,
@@ -91,8 +93,7 @@ import {
   renderTokenHighlights,
   restoreHighlightsAfterPresentation,
   setRangeHighlight,
-  setSelection,
-  setSelections,
+  setStoredSelections,
   setTokenPaintingMode,
   setTokens as setViewTokens,
   subscribeToForegroundHighlightRestore,
@@ -249,6 +250,7 @@ export class VirtualizedTextView {
   private flushingAtomicRender = false
   private reportingViewportChange = false
   private applyingEdit = false
+  private selectionRenderPass = 0
   private contentHeight = -1
   private readonly onContentHeightChange: ((height: number) => void) | null
   private pendingReveal: {
@@ -1389,18 +1391,27 @@ export class VirtualizedTextView {
     headOffset: number,
     affinity: SelectionAffinity = 'after',
   ): void {
-    setSelection(this.view, anchorOffset, headOffset, affinity)
-    refreshInlineReveal(this.view)
+    this.setSelections([{ anchorOffset, headOffset, affinity }])
   }
 
   public setSelections(selections: readonly VirtualizedTextSelection[]): void {
-    setSelections(this.view, selections)
-    refreshInlineReveal(this.view)
+    const previousCursorLine = setStoredSelections(this.view, selections)
+    if (this.reconcileInlineRevealAfterSelectionChange()) return
+    paintSelectionState(this.view, previousCursorLine)
   }
 
   public clearSelection(): void {
-    clearSelection(this.view)
-    refreshInlineReveal(this.view)
+    const previousCursorLine = clearStoredSelection(this.view)
+    if (this.reconcileInlineRevealAfterSelectionChange()) return
+    paintClearedSelectionState(this.view, previousCursorLine)
+  }
+
+  private reconcileInlineRevealAfterSelectionChange(): boolean {
+    const pass = this.selectionRenderPass
+    const rerendered = refreshInlineReveal(this.view)
+    if (this.view.disposed) return true
+    if (this.selectionRenderPass !== pass) return true
+    return rerendered && this.atomicRenderPending
   }
 
   public setRangeHighlight(
@@ -1512,6 +1523,7 @@ export class VirtualizedTextView {
     renderTokenHighlights(view)
     for (const name of view.rangeHighlightGroups.keys()) renderRangeHighlight(view, name)
     renderSelectionHighlight(view)
+    this.selectionRenderPass += 1
     refreshCompositionPreedit(view)
     this.reportViewportChange()
     this.flushPendingReveal()
