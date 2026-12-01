@@ -3,7 +3,7 @@ import { commands, page } from 'vitest/browser'
 
 import { init, MarkdownDocument } from 'tree-sitter-md'
 import { markdownInlineReplacements } from '../../markdown/src/replacements'
-import { createMarkdownPlugin } from '../../markdown/src/plugin'
+import { createMarkdownPlugin, reconfigureMarkdownPlugin } from '../../markdown/src/plugin'
 import { createStringTextSnapshot } from '@singapore-editor/core'
 import { Editor } from '../src/editor/Editor'
 import {
@@ -540,6 +540,56 @@ const UNREPRESENTED_HEADING_RULES = [
     'pseudo-element',
     ".editor-virtualized-row.editor-markdown-heading-1::after { content: ' tag'; }",
   ],
+  [
+    'font-variant-caps',
+    '.editor-virtualized-row.editor-markdown-heading-1 { font-variant-caps: small-caps; }',
+  ],
+  [
+    'font-variant-numeric',
+    '.editor-virtualized-row.editor-markdown-heading-1 { font-variant-numeric: oldstyle-nums; }',
+  ],
+  [
+    'font-stretch',
+    '.editor-virtualized-row.editor-markdown-heading-1 { font-stretch: condensed; }',
+  ],
+  [
+    'text-decoration-style',
+    '.editor-virtualized-row.editor-markdown-heading-1 { text-decoration: underline wavy; }',
+  ],
+  [
+    'text-decoration-color',
+    '.editor-virtualized-row.editor-markdown-heading-1 { text-decoration: underline; text-decoration-color: rgb(255, 0, 0); }',
+  ],
+  ['width', '.editor-virtualized-row.editor-markdown-heading-1 { width: 36px; }'],
+  [
+    'clipped-width',
+    '.editor-virtualized-row.editor-markdown-heading-1 { width: 36px; overflow: hidden; }',
+  ],
+  [
+    'clipped-max-width',
+    '.editor-virtualized-row.editor-markdown-heading-1 { max-width: 36px; overflow: hidden; }',
+  ],
+  [
+    'right-inset',
+    '.editor-virtualized-row.editor-markdown-heading-1 { right: 200px; overflow: hidden; }',
+  ],
+  ['overflow-hidden', '.editor-virtualized-row.editor-markdown-heading-1 { overflow: hidden; }'],
+  [
+    'text-overflow',
+    '.editor-virtualized-row.editor-markdown-heading-1 { text-overflow: ellipsis; }',
+  ],
+  [
+    'contain-paint',
+    '.editor-virtualized-row.editor-markdown-heading-1 { contain: paint; width: 36px; }',
+  ],
+  [
+    'clip-rect',
+    '.editor-virtualized-row.editor-markdown-heading-1 { clip: rect(0px, 36px, 26px, 0px); }',
+  ],
+  [
+    'mask-image',
+    '.editor-virtualized-row.editor-markdown-heading-1 { mask-image: linear-gradient(black, transparent); -webkit-mask-image: linear-gradient(black, transparent); }',
+  ],
 ] as const
 
 test('refuses unsupported row decoration contracts and unrepresented heading effects', async () => {
@@ -612,11 +662,153 @@ test('refuses unsupported row decoration contracts and unrepresented heading eff
       })
     }
 
+    sheet.textContent =
+      '.editor-virtualized-row.editor-markdown-heading-1 { font-size: 24px; font-style: italic; letter-spacing: 0.5px; color: rgb(16, 64, 128); text-decoration: underline; }'
+    expect(editor.captureSnapshot({ scope: 'document' })).toMatchObject({ status: 'ready' })
+
     sheet.textContent = ''
     expect(editor.captureSnapshot({ scope: 'document' })).toMatchObject({ status: 'ready' })
   } finally {
     editor.dispose()
     container.remove()
     sheet.remove()
+  }
+})
+
+test('refuses partial 88 KB visual Markdown document paint and restores naturally covered visual Markdown', async () => {
+  const fillerLine = 'Plain prose paragraph sentence kept strictly within supported Markdown.'
+  const largeDoc =
+    '# Top heading\n\n' +
+    Array.from({ length: 1220 }, (_, index) => `${fillerLine} ${index}`).join('\n') +
+    '\n\n# Offscreen heading\n\n**offscreen bold**\nlast'
+  expect(largeDoc.length).toBeGreaterThan(88_000)
+
+  const container = document.createElement('div')
+  container.style.cssText = 'position:relative;width:390px'
+  document.body.append(container)
+  const markdown = createMarkdownPlugin({ mode: 'visual' })
+  const editor = new Editor(container, {
+    plugins: [createPaintSnapshotPlugin(), markdown],
+    scrollMode: 'content',
+    wordWrap: true,
+    wordWrapBreak: 'word',
+    fontFamily: 'monospace',
+    fontSize: 14,
+    lineHeight: 26,
+  })
+  let paintHost: HTMLElement | null = null
+  let disposePaint: (() => void) | undefined
+  try {
+    editor.setText(largeDoc, { languageId: 'markdown' })
+    editor.setSelection(0, 0, { reveal: false })
+    await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+    await expect
+      .poll(
+        () =>
+          container.querySelector<HTMLElement>(
+            '[data-editor-virtual-row].editor-markdown-heading-1',
+          )?.textContent,
+      )
+      .toBe('Top heading')
+    await settleStyledRows()
+
+    expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+      status: 'unsupported',
+      reason: 'incomplete-document-projection',
+    })
+
+    expect(reconfigureMarkdownPlugin(markdown, { mode: 'reveal' })).toBe(true)
+    await settleStyledRows()
+    expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+      status: 'unsupported',
+      reason: 'incomplete-document-projection',
+    })
+
+    expect(reconfigureMarkdownPlugin(markdown, { mode: 'source' })).toBe(true)
+    await expect
+      .poll(
+        () =>
+          container.querySelectorAll('[data-editor-virtual-row].editor-markdown-heading-1').length,
+      )
+      .toBe(0)
+    await settleStyledRows()
+    const sourceSaved = editor.captureSnapshot({ scope: 'document' })
+    expect(sourceSaved.status, JSON.stringify(sourceSaved)).toBe('ready')
+    if (sourceSaved.status === 'ready') {
+      const sourcePaint = decodePaintSnapshot(sourceSaved.paint)
+      expect(sourcePaint?.format).toBe(6)
+      if (sourcePaint?.format === 6) {
+        expect(sourcePaint.rows[0]?.runs.map((run) => run.text).join('')).toBe('# Top heading')
+      }
+    }
+
+    const smallSupported = [
+      '# Visual title',
+      '',
+      '## Section overview',
+      '',
+      'Read [the architecture guide](https://example.com) now.',
+      '',
+      'Plain trailing paragraph.',
+      'last',
+    ].join('\n')
+    expect(reconfigureMarkdownPlugin(markdown, { mode: 'visual' })).toBe(true)
+    editor.setText(smallSupported, { languageId: 'markdown' })
+    editor.setSelection(0, 0, { reveal: false })
+    await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+    await expect
+      .poll(
+        () =>
+          container.querySelector<HTMLElement>(
+            '[data-editor-virtual-row].editor-markdown-heading-1',
+          )?.textContent,
+      )
+      .toBe('Visual title')
+    await settleStyledRows()
+
+    const saved = editor.captureSnapshot({ scope: 'document' })
+    expect(saved.status, JSON.stringify(saved)).toBe('ready')
+    if (saved.status !== 'ready') return
+    const decoded = decodePaintSnapshot(saved.paint)!
+    expect(decoded.format).toBe(6)
+    if (decoded.format !== 6) return
+    expect(decoded.rows[0]?.heading).toEqual({
+      id: 'visual-title',
+      level: 1,
+      name: 'Visual title',
+    })
+    expect(decoded.rows[0]?.style.fontWeight).toBe('700')
+    expect(
+      decoded.rows.some((row) => row.runs.some((run) => run.href === 'https://example.com')),
+    ).toBe(true)
+
+    paintHost = document.createElement('div')
+    paintHost.style.width = '390px'
+    document.body.append(paintHost)
+    const mountedPaint = mountPaintSnapshot(paintHost, decoded, { width: 390 })!
+    expect(mountedPaint).not.toBeNull()
+    disposePaint = () => mountedPaint.dispose()
+    expect(
+      [...paintHost.querySelectorAll('[data-editor-document-paint-row]')].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(previewRows(container))
+
+    editor.setText('# Title\n\n**bold text**\nlast', { languageId: 'markdown' })
+    await expect
+      .poll(() => container.querySelector<HTMLElement>('.editor-markdown-strong')?.textContent, {
+        timeout: 20_000,
+      })
+      .toBe('bold text')
+    await settleStyledRows()
+    expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+      status: 'unsupported',
+      reason: 'unsafe-or-unsupported-fragment',
+    })
+  } finally {
+    disposePaint?.()
+    paintHost?.remove()
+    editor.dispose()
+    container.remove()
   }
 })

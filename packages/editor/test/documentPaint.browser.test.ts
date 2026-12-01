@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
-import { init, Kind, MarkdownDocument } from 'tree-sitter-md'
+import { init, MarkdownDocument } from 'tree-sitter-md'
 import { Editor } from '../src/editor/Editor'
 import {
   activatePaintSnapshotHighlights,
@@ -14,9 +14,6 @@ import { createEmptySyntaxRuntime, createSyntaxPlugin } from './factories/syntax
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 import { createTreeSitterLanguagePlugin } from '../../tree-sitter/src/index'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
-
-import largestManual from '../../../site/src/content/docs/docs/guides/frameworks.md?raw'
-import manual from '../../../site/src/content/docs/docs/start-here/quick-start.md?raw'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -202,64 +199,105 @@ function changedPixels(before: ImageData, after: ImageData): number {
 const code =
   'const value = "a long string with words and averylongidentifier";\n// spaces   tabs\tCJK 中文 combining é emoji 😀\nlast'
 
-const UNSUPPORTED_INLINE_STYLES = new Set<number>([
-  Kind.Strong,
-  Kind.Emphasis,
-  Kind.Strikethrough,
-  Kind.CodeSpan,
-])
+const SUPPORTED_MARKDOWN_FIXTURE = [
+  '# Heading',
+  'plain text run with words and spaces',
+  'read [the long label with words and averylongidentifier](https://example.com) now',
+  '',
+  '# Quick start',
+  '',
+  'Mount an editable text view in a browser application. You need a client-side JavaScript entry point and a bundler that resolves ESM and CSS imports, such as Vite.',
+  '',
+  '## 1. Build the workspace',
+  '',
+  'Build the staged Singapore packages in a repository checkout:',
+  '',
+  '```sh',
+  'bun install --frozen-lockfile',
+  'bun run build',
+  '```',
+  '',
+  '## 2. Give the editor a container',
+  '',
+  'Add an HTML element with the id editor. Set height 20rem, display flex and flex-direction column in your stylesheet. This constrains the scroll area to the element height.',
+  '',
+  '## 3. Mount it',
+  '',
+  'Save this as main.ts. The code kit adds gutters and common editing tools. The browser entries load their own CSS. Retain the editor so you can dispose it when the view closes.',
+  '',
+  '```ts',
+  "import { Editor } from '@singapore-editor/singapore'",
+  "const element = document.querySelector<HTMLElement>('#editor')!",
+  'const editor = new Editor(element)',
+  'editor.setText(\'const greeting = "Hello, Singapore"\\n\')',
+  '```',
+  '',
+  'You should see one line of text and be able to move the caret, select text and type. If nothing shows, see [If it does not work](#if-it-does-not-work).',
+  '',
+  '## If it does not work',
+  '',
+  '### The editor has no visible rows',
+  '',
+  'Check the container height and flex layout, and make sure your bundler handles CSS imports.',
+  '',
+  '### Highlighting is absent',
+  '',
+  'Follow the [languages and Tree-sitter guide](https://example.com/guides/languages) to add a language package.',
+  '',
+  'Continue with [documents and sessions](https://example.com/guides/documents) or [themes](https://example.com/guides/themes).',
+  'last',
+].join('\n')
 
-function inlineDelimiterLength(source: string, start: number, end: number, kind: number): number {
-  if (kind === Kind.Strong) return 2
-  if (kind === Kind.Emphasis) return 1
-  if (kind === Kind.Strikethrough) {
-    return start + 1 < end && source[start] === '~' && source[start + 1] === '~' ? 2 : 1
+function buildSupportedLargeManualFixture(): string {
+  const sections: string[] = [
+    '# Framework integration guide',
+    '',
+    'Mount Singapore inside client-rendered applications with deterministic layout, clean disposal, and stable scroll state.',
+    '',
+  ]
+  const frameworks = [
+    'React',
+    'Solid',
+    'Vue',
+    'Svelte',
+    'Preact',
+    'Lit',
+    'Astro',
+    'Angular',
+    'Qwik',
+    'Web Components',
+    'Vanilla TypeScript',
+    'Electron',
+  ]
+  for (let index = 0; index < frameworks.length; index++) {
+    const name = frameworks[index]!
+    const slug = name.toLowerCase().replace(/\s+/g, '-')
+    sections.push(
+      `## ${index + 1}. ${name} integration`,
+      '',
+      `Mount the editor once the ${name} host element is connected to the DOM. Keep the container width bounded so wrapped prose and headings match their painted snapshot across viewport widths.`,
+      '',
+      `### ${name} lifecycle and cleanup`,
+      '',
+      `- Create the editor inside the ${name} mount hook after the container ref is available.`,
+      `- Pass the language identifier and initial content through setText or openDocument.`,
+      `- Dispose the editor instance when the ${name} component unmounts to release observers and workers.`,
+      '',
+      '```ts',
+      `// ${name} mount example ${index + 1}`,
+      `const editor = new Editor(host, { scrollMode: 'content', wordWrap: true })`,
+      `editor.setText(initialSource, { languageId: 'markdown' })`,
+      '```',
+      '',
+      `Read the [${name} setup notes](https://example.com/guides/${slug}) and [API reference](https://example.com/reference/${slug}) for details.`,
+      '',
+    )
   }
-  let count = 0
-  while (start + count < end && source[start + count] === '`') count += 1
-  return count
+  sections.push('last')
+  return sections.join('\n')
 }
 
-function inlineStyleRemovalsFromRecords(source: string, records: Uint32Array): [number, number][] {
-  const removals: [number, number][] = []
-  for (let index = 0; index < records.length; index += 4) {
-    const start = records[index]!
-    const end = records[index + 1]!
-    const kind = records[index + 2]!
-    if (!UNSUPPORTED_INLINE_STYLES.has(kind)) continue
-    const count = inlineDelimiterLength(source, start, end, kind)
-    if (count <= 0 || end - start <= 2 * count) continue
-    removals.push([start, start + count], [end - count, end])
-  }
-  return removals
-}
-
-function collectInlineStyleRemovals(source: string): [number, number][] {
-  const parser = new MarkdownDocument()
-  try {
-    parser.setText(source)
-    return inlineStyleRemovalsFromRecords(source, parser.decorations(0, source.length))
-  } finally {
-    parser.dispose()
-  }
-}
-
-function supportedMarkdownSubset(source: string): string {
-  const removals = collectInlineStyleRemovals(source)
-  if (removals.length === 0) return source
-  removals.sort((left, right) => left[0] - right[0])
-  const chunks: string[] = []
-  let cursor = 0
-  for (const [start, end] of removals) {
-    if (start < cursor) continue
-    chunks.push(source.slice(cursor, start))
-    cursor = end
-  }
-  chunks.push(source.slice(cursor))
-  const subset = chunks.join('')
-  expect(collectInlineStyleRemovals(subset)).toEqual([])
-  return subset
-}
+const SUPPORTED_LARGE_MANUAL_FIXTURE = buildSupportedLargeManualFixture()
 
 const UNSUPPORTED_MARKDOWN_INLINE_CASES = [
   {
@@ -445,10 +483,7 @@ it.each([
 ] as const)(
   'captures supported Markdown preview and preserves its links, headings and text in %s, dark=%s',
   async (family, dark) => {
-    const text =
-      '# Heading\nplain text run with words and spaces\nread [the long label with words and averylongidentifier](https://example.com) now\n\n' +
-      supportedMarkdownSubset(manual) +
-      '\nlast'
+    const text = SUPPORTED_MARKDOWN_FIXTURE
     const fixture = mount(text, true, family, dark)
     const { host, options, item } = fixture
     let editor = fixture.editor
@@ -725,8 +760,8 @@ async function benchmark(payload: string, width: number, fixture: Record<string,
   )
 }
 
-it('measures the largest checked-in manual supported Markdown subset at every required width', async () => {
-  const text = supportedMarkdownSubset(largestManual) + '\nlast'
+it('measures the fixed supported large-manual Markdown fixture at every required width', async () => {
+  const text = SUPPORTED_LARGE_MANUAL_FIXTURE
   const { editor } = mount(text, true, 'Snapshot Serif', false)
   await awaitMarkdown(editor)
   await frames()
@@ -778,10 +813,10 @@ it('admits equivalent font serialization and refuses different fonts and palette
   }
 })
 
-it('records Chromium CPU slowdown on the largest manual supported Markdown subset as a restore experiment', async () => {
+it('records Chromium CPU slowdown on the fixed supported large-manual Markdown fixture as a restore experiment', async () => {
   const chromium = await commands.proofDocumentPaintThrottle(1)
   if (!chromium) return
-  const text = supportedMarkdownSubset(largestManual) + '\nlast'
+  const text = SUPPORTED_LARGE_MANUAL_FIXTURE
   const { editor } = mount(text, true, 'Snapshot Serif', false)
   await awaitMarkdown(editor)
   await frames()
@@ -1479,4 +1514,137 @@ it('checks shaping eligibility once per decoded run across wrapped slices', asyn
     handle?.dispose()
     root.remove()
   }
+})
+
+it('refuses partial 88 KB visual Markdown with naturally retained records and restores naturally covered visual Markdown', async () => {
+  const host = document.createElement('div')
+  host.id = 'document-paint-proof'
+  host.style.cssText = 'position:relative;width:390px'
+  document.body.append(host)
+  const editor = new Editor(host, {
+    scrollMode: 'content',
+    wordWrap: true,
+    wordWrapBreak: 'word',
+    fontFamily: 'Snapshot Serif',
+    fontSize: 14,
+    lineHeight: 22,
+    tabSize: 4,
+    gutterScroll: 'content',
+    plugins: [
+      createLineGutterPlugin(),
+      createPaintSnapshotPlugin(),
+      createMarkdownPlugin({ mode: 'visual' }),
+    ],
+    cursorLineHighlight: { rowBackground: false, gutterNumber: false, gutterBackground: false },
+    theme: {
+      type: 'light',
+      foregroundColor: '#222222',
+      backgroundColor: '#ffffff',
+      gutterForegroundColor: '#555555',
+      gutterBackgroundColor: '#ffffff',
+    },
+  })
+  mounted.push({ host, editor })
+
+  const filler = 'Plain prose paragraph sentence kept strictly within supported Markdown.'
+  const largeDoc =
+    '# Top heading\n\n' +
+    Array.from({ length: 1220 }, (_, index) => `${filler} ${index}`).join('\n') +
+    '\n\n# Offscreen heading\n\n**offscreen bold**\nlast'
+  expect(largeDoc.length).toBeGreaterThan(88_000)
+
+  editor.setText(largeDoc, { languageId: 'markdown' })
+  editor.setSelection(0, 0, { reveal: false })
+  await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+  await expect
+    .poll(
+      () =>
+        host.querySelector<HTMLElement>('[data-editor-virtual-row].editor-markdown-heading-1')
+          ?.textContent,
+    )
+    .toBe('Top heading')
+  await frames()
+
+  expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
+    status: 'unsupported',
+    reason: 'incomplete-document-projection',
+  })
+
+  const smallDoc = [
+    '# Visual heading',
+    '',
+    '## Section overview',
+    '',
+    'Plain paragraph with words and spaces.',
+    'last',
+  ].join('\n')
+  editor.setText(smallDoc, { languageId: 'markdown' })
+  editor.setSelection(smallDoc.length)
+  await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+  await expect
+    .poll(
+      () =>
+        host.querySelector<HTMLElement>('[data-editor-virtual-row].editor-markdown-heading-1')
+          ?.textContent,
+    )
+    .toBe('Visual heading')
+  await frames()
+
+  const saved = editor.captureSnapshot({ scope: 'document' })
+  expect(saved.status, JSON.stringify(saved)).toBe('ready')
+  if (saved.status !== 'ready') return
+  const decoded = decodePaintSnapshot(saved.paint)!
+  expect(decoded.format).toBe(6)
+  if (decoded.format !== 6) return
+  expect(decoded.rows[0]?.heading).toEqual({
+    id: 'visual-heading',
+    level: 1,
+    name: 'Visual heading',
+  })
+  expect(decoded.rows[0]?.style.fontWeight).toBe('700')
+  const live = await pixels('natural-visual-markdown-live')
+  const overlay = document.createElement('div')
+  overlay.style.cssText = 'position:absolute;inset:0'
+  host.append(overlay)
+  const restored = mountPaintSnapshot(overlay, decoded, { width: 390 })!
+  expect(restored).not.toBeNull()
+  expect(restored.height).toBe(editor.getContentHeight())
+  const scroller = host.querySelector<HTMLElement>('.editor-virtualized')!
+  scroller.style.visibility = 'hidden'
+  expect(changedPixels(live, await pixels('natural-visual-markdown-static'))).toBe(0)
+  restored.dispose()
+  overlay.remove()
+  scroller.style.visibility = ''
+
+  const linkedDoc = '# Linked heading\n\nRead [the guide](https://example.com) for details.\nlast'
+  editor.setText(linkedDoc, { languageId: 'markdown' })
+  editor.setSelection(linkedDoc.length)
+  await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+  await expect
+    .poll(() =>
+      host.querySelector<HTMLAnchorElement>('a.editor-markdown-link')?.getAttribute('href'),
+    )
+    .toBe('https://example.com')
+  await frames()
+
+  const linkedSaved = editor.captureSnapshot({ scope: 'document' })
+  expect(linkedSaved.status, JSON.stringify(linkedSaved)).toBe('ready')
+  if (linkedSaved.status !== 'ready') return
+  const linkedPaint = decodePaintSnapshot(linkedSaved.paint)!
+  expect(linkedPaint.format).toBe(6)
+  if (linkedPaint.format !== 6) return
+  const linkedOverlay = document.createElement('div')
+  linkedOverlay.style.cssText = 'position:absolute;inset:0'
+  host.append(linkedOverlay)
+  const linkedRestored = mountPaintSnapshot(linkedOverlay, linkedPaint, { width: 390 })!
+  expect(linkedRestored).not.toBeNull()
+  expect(linkedRestored.height).toBe(editor.getContentHeight())
+  expect(linkedRestored.element.querySelector('[role=heading]')?.getAttribute('aria-label')).toBe(
+    'Linked heading',
+  )
+  expect(linkedRestored.element.querySelector('a')?.getAttribute('href')).toBe(
+    'https://example.com',
+  )
+  linkedRestored.dispose()
+  linkedOverlay.remove()
 })

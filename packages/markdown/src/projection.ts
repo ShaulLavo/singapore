@@ -8,6 +8,7 @@ import type {
 } from '@singapore-editor/dom'
 import { EditorDisposableStore } from '@singapore-editor/core/internals'
 import {
+  hasCompleteMarkdownRecordsRange,
   headingContribution,
   headingDecorations,
   markdownHeadings,
@@ -73,6 +74,7 @@ export class MarkdownProjection {
             view,
             () => this.headings,
             (headings) => this.decorate?.(headingDecorations(headings)),
+            this.languageIds,
           ),
       }),
     )
@@ -103,7 +105,12 @@ export class MarkdownProjection {
       ...this.options,
       registerKeymapNode: context.registerKeymapNode,
     })
-    if (this.headings?.source !== textSnapshot || this.records !== records.data) {
+    const complete = hasCompleteMarkdownRecordsRange(textSnapshot, context.recordsRange)
+    if (
+      this.headings?.source !== textSnapshot ||
+      this.records !== records.data ||
+      this.headings.complete !== complete
+    ) {
       this.headings = markdownHeadings(context)
       this.records = records.data
     }

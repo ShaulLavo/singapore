@@ -430,6 +430,14 @@ export type EditorViewContribution = EditorDisposable & {
   captureDocumentHeadings?(
     source: TextReadSnapshot,
   ): ReadonlyMap<number, NonNullable<DocumentPaintRow['heading']>> | null
+  /**
+   * Reports whether this contribution's whole-document projection is complete for `source`.
+   * Returning false refuses document paint capture fail-closed instead of capturing partial state.
+   */
+  isDocumentPaintReady?(
+    source: TextReadSnapshot,
+    languageId: EditorSyntaxLanguageId | null,
+  ): boolean
   /** Scroll feedback at display rate, without rebuilding the document or mounted-row snapshot. */
   updateViewport?(viewport: EditorViewportSnapshot): void
   update(

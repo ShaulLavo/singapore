@@ -90,6 +90,10 @@ function createCountedSnapshot(text: string): {
 function createInlineReplacementContext(
   textSnapshot: TextReadSnapshot,
   data: Uint32Array,
+  recordsRange: EditorInlineReplacementContext['recordsRange'] | null = {
+    start: 0,
+    end: textSnapshot.length,
+  },
 ): EditorInlineReplacementContext {
   return {
     languageId: 'markdown',
@@ -97,6 +101,7 @@ function createInlineReplacementContext(
     captures: [],
     selections: [],
     records: { languageId: 'markdown', data },
+    recordsRange: recordsRange ?? undefined,
     registerKeymapNode: () => ({ dispose: () => undefined }),
   }
 }
@@ -457,7 +462,7 @@ describe('markdown headings complexity and contract', () => {
       endRow: index,
       level: 1,
     }))
-    let current: MarkdownHeadings = { source: firstSnapshot, spans: firstSpans }
+    let current: MarkdownHeadings = { source: firstSnapshot, spans: firstSpans, complete: true }
     const decorationUpdates: (MarkdownHeadings | null)[] = []
     const contribution = headingContribution(
       createTestViewContributionContext({
@@ -471,7 +476,7 @@ describe('markdown headings complexity and contract', () => {
     contribution.update!(createViewSnapshot(firstSnapshot, { baseInlineMapVersion: 1 }), 'content')
     expect(decorationUpdates).toHaveLength(1)
 
-    current = { source: secondSnapshot, spans: secondSpans }
+    current = { source: secondSnapshot, spans: secondSpans, complete: true }
     const secondView = createViewSnapshot(secondSnapshot, { baseInlineMapVersion: 2 })
     contribution.update!(secondView, 'content')
     expect(decorationUpdates).toHaveLength(1)
@@ -671,5 +676,57 @@ describe('markdown headings complexity and contract', () => {
       editor.dispose()
       container.remove()
     }
+  })
+
+  it('reports document paint ready only when Markdown records cover the entire source', () => {
+    const source = '# First\n\nparagraph text\n\n# Second'
+    const records = parseMarkdown(source)
+    const snapshot = createStringTextSnapshot(source)
+    const projector = createBaseRowProjector(source, records)
+    let headings: MarkdownHeadings | null = markdownHeadings(
+      createInlineReplacementContext(snapshot, records, { start: 0, end: 12 }),
+    )
+    const contribution = headingContribution(
+      createTestViewContributionContext({
+        getBaseInlineRowText: projector.read,
+        getSyntaxCaptures: () => [],
+      }),
+      () => headings,
+      () => undefined,
+    )
+
+    const visibleRows = [createVisibleRow(0, 0)]
+    contribution.update!(
+      createViewSnapshot(snapshot, { baseInlineMapVersion: 1, visibleRows }),
+      'tokens',
+    )
+    expect(headings.complete).toBe(false)
+    expect(contribution.isDocumentPaintReady?.(snapshot, 'markdown')).toBe(false)
+    expect(contribution.captureDocumentHeadings?.(snapshot)).toBeNull()
+    expect(contribution.isDocumentPaintReady?.(snapshot, 'typescript')).toBe(true)
+    expect(contribution.isDocumentPaintReady?.(snapshot, null)).toBe(true)
+
+    headings = markdownHeadings(createInlineReplacementContext(snapshot, records, null))
+    contribution.update!(
+      createViewSnapshot(snapshot, { baseInlineMapVersion: 2, visibleRows }),
+      'tokens',
+    )
+    expect(headings.complete).toBe(false)
+    expect(contribution.isDocumentPaintReady?.(snapshot, 'markdown')).toBe(false)
+
+    headings = markdownHeadings(
+      createInlineReplacementContext(snapshot, records, { start: 0, end: snapshot.length }),
+    )
+    contribution.update!(
+      createViewSnapshot(snapshot, { baseInlineMapVersion: 3, visibleRows }),
+      'tokens',
+    )
+    expect(headings.complete).toBe(true)
+    expect(contribution.isDocumentPaintReady?.(snapshot, 'markdown')).toBe(true)
+    expect(contribution.captureDocumentHeadings?.(snapshot)?.get(4)).toEqual({
+      level: 1,
+      name: 'Second',
+      id: 'second',
+    })
   })
 })

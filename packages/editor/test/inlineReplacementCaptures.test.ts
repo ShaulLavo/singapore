@@ -6,6 +6,7 @@ import { Editor } from '../src/editor/Editor'
 import type { EditorInlinePresentation } from '../src/editor/view/inlinePresentation'
 import { resetEditorInstanceCount } from '../src/public/testing'
 import type {
+  EditorInlineReplacementContext,
   EditorInlineReplacementRegistration,
   EditorPlugin,
   EditorViewContributionContext,
@@ -190,6 +191,56 @@ describe('syntax captures for inline replacement providers', () => {
 
     inline.setSyntaxCaptures([], undefined, { reason: 'structural-rebind' })
     expect(scope.getBaseInlineRowText(0)).toBe('**@aed**')
+  })
+
+  it('forwards retained recordsRange and clears it on degraded or rebind publications', () => {
+    const seenRanges: EditorInlineReplacementContext['recordsRange'][] = []
+    editor = new Editor(container, {
+      plugins: [
+        {
+          name: 'test.records-range',
+          activate: (context) =>
+            context.registerInlineReplacementProvider(
+              (input) => {
+                seenRanges.push(input.recordsRange)
+                return []
+              },
+              { trigger: 'edit', requiresSyntax: true },
+            ),
+        },
+      ],
+    })
+    editor.setText('# Top\n\nbody\n# Tail', { languageId: 'markdown' })
+    const inline = Reflect.get(editor, 'inline') as EditorInlinePresentation
+    const records = { languageId: 'markdown', data: new Uint32Array([0, 5]) }
+
+    inline.setSyntaxCaptures([], records, {
+      reason: 'structural',
+      retainedRange: { start: 0, end: 11 },
+    })
+    expect(seenRanges.at(-1)).toEqual({ start: 0, end: 11 })
+
+    inline.setSyntaxCaptures([], undefined, {
+      reason: 'theme-recolor',
+      colorReceiptStatus: 'failed',
+    })
+    expect(editor.getSyntaxRecords()).toBe(records)
+
+    inline.setSyntaxCaptures([], records, {
+      reason: 'structural',
+      retainedRange: { start: 0, end: 11 },
+      degraded: true,
+    })
+    expect(seenRanges.at(-1)).toBeUndefined()
+
+    inline.setSyntaxCaptures([], records, {
+      reason: 'structural',
+      retainedRange: { start: 0, end: editor.getTextSnapshot().length },
+    })
+    expect(seenRanges.at(-1)).toEqual({ start: 0, end: editor.getTextSnapshot().length })
+
+    inline.setSyntaxCaptures([], undefined, { reason: 'structural-rebind' })
+    expect(editor.getSyntaxRecords()).toBeNull()
   })
 
   async function openDocument(): Promise<void> {

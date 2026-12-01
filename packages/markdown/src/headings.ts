@@ -6,7 +6,7 @@ import type {
   EditorViewSnapshot,
   VirtualizedTextRowDecoration,
 } from '@singapore-editor/dom'
-import type { TextReadSnapshot } from '@singapore-editor/core'
+import type { TextOffsetRange, TextReadSnapshot } from '@singapore-editor/core'
 
 import { Kind } from 'tree-sitter-md'
 
@@ -25,6 +25,17 @@ type Heading = {
 export type MarkdownHeadings = {
   readonly source: TextReadSnapshot
   readonly spans: readonly HeadingSpan[]
+  readonly complete: boolean
+}
+
+const DEFAULT_MARKDOWN_LANGUAGES: ReadonlySet<string> = new Set(['markdown'])
+
+export function hasCompleteMarkdownRecordsRange(
+  source: TextReadSnapshot,
+  range: TextOffsetRange | undefined,
+): boolean {
+  if (!range) return false
+  return range.start <= 0 && range.end >= source.length
 }
 
 const HEADING_DECORATIONS: readonly VirtualizedTextRowDecoration[] = Array.from(
@@ -40,7 +51,8 @@ export function markdownHeadings(context: EditorInlineReplacementContext): Markd
   const source = context.textSnapshot
   const records = context.records?.data
   const spans: HeadingSpan[] = []
-  if (!records) return { source, spans }
+  if (!records) return { source, spans, complete: false }
+  const complete = hasCompleteMarkdownRecordsRange(source, context.recordsRange)
   for (let index = 0; index < records.length; index += 4) {
     const level = records[index + 3]!
     if (records[index + 2] !== Kind.Heading || level < 1 || level > 6) continue
@@ -51,7 +63,7 @@ export function markdownHeadings(context: EditorInlineReplacementContext): Markd
     const endRow = end - 1 === start ? startRow : source.lineAt(end - 1)
     spans.push({ startRow, endRow, level })
   }
-  return { source, spans }
+  return { source, spans, complete }
 }
 
 export function headingDecorations(
@@ -190,6 +202,7 @@ export function headingContribution(
   context: EditorViewContributionContext,
   read: () => MarkdownHeadings | null,
   setDecorations: (headings: MarkdownHeadings | null) => void,
+  languageIds: ReadonlySet<string> = DEFAULT_MARKDOWN_LANGUAGES,
 ): EditorViewContribution {
   const mounted = new Map<number, EditorRowPresentation>()
   let decorationHeadings: MarkdownHeadings | null = null
@@ -243,8 +256,19 @@ export function headingContribution(
   return {
     inputs: ['content', 'tokens', 'viewport', 'layout'],
     update,
+    isDocumentPaintReady(source, languageId) {
+      if (!languageId || !languageIds.has(languageId)) return true
+      const current = read()
+      if (!current || !current.complete || current.source !== source) return false
+      if (context.getSyntaxCaptures() === null) return false
+      if (current.spans.length > 0 && names?.headings !== current) return false
+      if (decorationHeadings !== current && (decorationHeadings?.spans.length ?? 0) > 0)
+        return false
+      return true
+    },
     captureDocumentHeadings(source) {
-      return names?.headings.source === source ? names.rows : null
+      if (!names?.headings.complete || names.headings.source !== source) return null
+      return names.rows
     },
     dispose() {
       for (const [index, presentation] of mounted) clear(index, presentation)

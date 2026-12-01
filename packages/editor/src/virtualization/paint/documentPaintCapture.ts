@@ -380,9 +380,42 @@ const UNREPRESENTED_EFFECTS = [
   'backgroundImage',
 ] as const
 
-const UNREPRESENTED_ROW_EFFECTS = ['filter', 'textShadow', 'boxShadow', 'backgroundImage'] as const
+const UNREPRESENTED_ROW_NONE_PROPS = [
+  'filter',
+  'text-shadow',
+  'box-shadow',
+  'background-image',
+  'mask-image',
+  '-webkit-mask-image',
+  'backdrop-filter',
+  '-webkit-backdrop-filter',
+] as const
 
 const UNREPRESENTED_ROW_TRANSFORMS = ['translate', 'scale', 'rotate'] as const
+
+const UNREPRESENTED_ROW_TYPOGRAPHY_PROPS = [
+  'font-variant-caps',
+  'font-variant-numeric',
+  'font-variant-east-asian',
+  'font-variant-alternates',
+  'font-variant-position',
+  'font-stretch',
+  'font-optical-sizing',
+  'font-synthesis-weight',
+  'font-synthesis-style',
+  'font-synthesis-small-caps',
+  'text-align',
+  'word-spacing',
+  'direction',
+  'writing-mode',
+  'tab-size',
+  'zoom',
+  'text-orientation',
+  'unicode-bidi',
+  'text-rendering',
+  'text-combine-upright',
+  'paint-order',
+] as const
 
 const UNREPRESENTED_ROW_BOX_ZERO = [
   'paddingTop',
@@ -414,7 +447,9 @@ function supportedRowDecorationPaint(
   if (!window) return false
   const style = window.getComputedStyle(row.element)
   if (!hasSupportedRowEffects(window, view, row, style)) return false
-  return hasSupportedRowLayout(window, view, row, style)
+  const baseStyle = window.getComputedStyle(view.scrollElement)
+  if (!hasSupportedRowLayout(window, view, row, style)) return false
+  return hasSupportedRowTypography(style, baseStyle)
 }
 
 function hasSupportedRowEffects(
@@ -425,7 +460,14 @@ function hasSupportedRowEffects(
 ): boolean {
   if (style.opacity !== '1') return false
   if (style.clipPath !== 'none' || style.mixBlendMode !== 'normal') return false
-  if (UNREPRESENTED_ROW_EFFECTS.some((key) => style[key] !== 'none')) return false
+  if (style.clip && style.clip !== 'auto') return false
+  if (
+    UNREPRESENTED_ROW_NONE_PROPS.some((prop) => {
+      const value = style.getPropertyValue(prop)
+      return value !== '' && value !== 'none'
+    })
+  )
+    return false
   if (style.outlineStyle !== 'none' && style.outlineWidth !== '0px') return false
   if (!hasSupportedRowTransform(view, row, style)) return false
   return (['::before', '::after'] as const).every((pseudo) =>
@@ -458,20 +500,79 @@ function hasSupportedRowLayout(
 ): boolean {
   if (style.display !== 'block' || style.position !== 'absolute' || style.whiteSpace !== 'pre')
     return false
-  if (style.textTransform !== 'none') return false
+  if (style.boxSizing !== 'border-box') return false
+  if (style.overflowX !== 'visible' || style.overflowY !== 'visible') return false
+  if (style.textOverflow !== 'clip') return false
+  if (style.maxWidth !== 'none' || style.maxHeight !== 'none') return false
+  if (
+    view.scrollElement.dataset.editorScrollMode === 'content' &&
+    /\b(?:paint|strict|content)\b/.test(style.contain)
+  )
+    return false
   if (UNREPRESENTED_ROW_BOX_ZERO.some((key) => style[key] !== '0px')) return false
+  return hasSupportedRowBoxMetrics(window, view, row, style)
+}
+
+function hasSupportedRowBoxMetrics(
+  window: Window,
+  view: VirtualizedTextViewInternal,
+  row: MountedVirtualizedTextRow,
+  style: CSSStyleDeclaration,
+): boolean {
   const height = Number.parseFloat(style.height)
   const lineHeight = Number.parseFloat(style.lineHeight)
   const left = Number.parseFloat(style.left)
+  const right = Number.parseFloat(style.right)
+  const top = Number.parseFloat(style.top)
+  const width = Number.parseFloat(style.width)
   if (!(Math.abs(height - row.height) <= 0.5) || !(Math.abs(lineHeight - row.height) <= 0.5))
     return false
-  if (!(Math.abs(left - view.currentGutterWidth) <= 0.5)) return false
-  const baseStyle = window.getComputedStyle(view.scrollElement)
-  if (style.textAlign !== baseStyle.textAlign) return false
-  if (style.wordSpacing !== baseStyle.wordSpacing) return false
-  if (style.direction !== baseStyle.direction) return false
-  if (style.writingMode !== baseStyle.writingMode) return false
-  return true
+  if (!(Math.abs(left - view.currentGutterWidth) <= 0.5) || !(Math.abs(right) <= 0.5)) return false
+  const expectedTop = view.rowPositioning === 'top' ? row.top + view.viewport.paintOffsetY : 0
+  if (!(Math.abs(top - expectedTop) <= 0.5)) return false
+  const spacer = row.element.parentElement
+  if (!spacer) return false
+  const spacerWidth = Number.parseFloat(window.getComputedStyle(spacer).width)
+  const expectedWidth = Math.max(0, spacerWidth - view.currentGutterWidth)
+  return Math.abs(width - expectedWidth) <= 0.5
+}
+
+function hasSupportedRowTypography(
+  style: CSSStyleDeclaration,
+  baseStyle: CSSStyleDeclaration,
+): boolean {
+  if (style.textTransform !== 'none') return false
+  for (const prop of UNREPRESENTED_ROW_TYPOGRAPHY_PROPS) {
+    if (style.getPropertyValue(prop) !== baseStyle.getPropertyValue(prop)) return false
+  }
+  const strokeWidth = style.getPropertyValue('-webkit-text-stroke-width')
+  if (strokeWidth && strokeWidth !== '0px') return false
+  const textFill = style.getPropertyValue('-webkit-text-fill-color')
+  if (textFill && textFill !== style.color) return false
+  return hasSupportedRowTextDecoration(style, baseStyle)
+}
+
+function hasSupportedRowTextDecoration(
+  style: CSSStyleDeclaration,
+  baseStyle: CSSStyleDeclaration,
+): boolean {
+  if (style.textDecorationLine === 'none') return true
+  if (
+    style.getPropertyValue('text-decoration-style') !==
+    baseStyle.getPropertyValue('text-decoration-style')
+  )
+    return false
+  if (
+    style.getPropertyValue('text-decoration-thickness') !==
+    baseStyle.getPropertyValue('text-decoration-thickness')
+  )
+    return false
+  if (
+    style.getPropertyValue('text-underline-offset') !==
+    baseStyle.getPropertyValue('text-underline-offset')
+  )
+    return false
+  return style.getPropertyValue('text-decoration-color') === style.color
 }
 
 function supportedInlinePaint(element: HTMLElement): boolean {

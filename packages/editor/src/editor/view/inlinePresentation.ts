@@ -3,6 +3,7 @@ import type {
   EditorSyntaxCapture,
   EditorDisposable,
   TextEdit,
+  TextOffsetRange,
   TextReadSnapshot,
 } from '@singapore-editor/core'
 import type { EditorKeymapNodeOptions } from '../hotkeys'
@@ -240,8 +241,19 @@ export class EditorInlinePresentation {
       captures: this.syntaxCaptures,
       records:
         this.syntaxCapturesVersion === this.document.textVersion ? this.syntaxRecords : undefined,
+      recordsRange: this.currentRecordsRange(),
       selections: this.getInput().resolveViewSelections(),
     }
+  }
+
+  private currentRecordsRange(): TextOffsetRange | undefined {
+    if (this.syntaxCapturesVersion !== this.document.textVersion) return undefined
+    if (this.capturePublication?.degraded) return undefined
+    if (this.capturePublication?.retainedRange) return this.capturePublication.retainedRange
+    if (this.syntaxRecords !== undefined) {
+      return { start: 0, end: this.document.liveTextSnapshot.length }
+    }
+    return undefined
   }
 
   acceptOperation(snapshot: PieceTableSnapshot, changes: EditorOperationFlush['changes']): void {
