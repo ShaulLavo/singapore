@@ -166,7 +166,7 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       tokenColors: [
         {
           scope: ['comment', 'punctuation.definition.comment'],
-          settings: { foreground: '#6e7781' },
+          settings: { foreground: '#59636e' },
         },
         { scope: ['keyword', 'storage', 'storage.type'], settings: { foreground: '#cf222e' } },
         { scope: ['string', 'punctuation.definition.string'], settings: { foreground: '#0a3069' } },
@@ -253,9 +253,9 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       tokenColors: [
         {
           scope: ['comment', 'punctuation.definition.comment'],
-          settings: { foreground: '#928374' },
+          settings: { foreground: '#a89984' },
         },
-        { scope: ['keyword', 'storage'], settings: { foreground: '#fb4934' } },
+        { scope: ['keyword', 'storage'], settings: { foreground: '#ff614e' } },
         { scope: ['storage.type', 'storage.modifier'], settings: { foreground: '#fe8019' } },
         { scope: ['string'], settings: { foreground: '#b8bb26' } },
         {
@@ -343,7 +343,7 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       tokenColors: [
         {
           scope: ['comment', 'punctuation.definition.comment'],
-          settings: { foreground: '#859289' },
+          settings: { foreground: '#9da9a0' },
         },
         {
           scope: ['keyword', 'keyword.control', 'storage.type.function'],
@@ -462,7 +462,7 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
           settings: { foreground: '#b8a965' },
         },
         { scope: ['variable'], settings: { foreground: '#bd976a' } },
-        { scope: ['punctuation'], settings: { foreground: '#666666' } },
+        { scope: ['punctuation'], settings: { foreground: '#858585' } },
         {
           scope: ['markup.heading', 'entity.name.section'],
           settings: { foreground: '#4d9375' },
@@ -524,16 +524,16 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       tokenColors: [
         {
           scope: ['comment', 'punctuation.definition.comment'],
-          settings: { foreground: '#a0ada0' },
+          settings: { foreground: '#5d6d5d' },
         },
         { scope: ['keyword'], settings: { foreground: '#1e754f' } },
         { scope: ['storage', 'storage.type'], settings: { foreground: '#ab5959' } },
-        { scope: ['string'], settings: { foreground: '#b56959' } },
+        { scope: ['string'], settings: { foreground: '#9a4e3f' } },
         { scope: ['constant.numeric'], settings: { foreground: '#2f798a' } },
         { scope: ['constant', 'constant.language'], settings: { foreground: '#a65e2b' } },
         {
           scope: ['entity.name.function', 'support.function', 'meta.function-call'],
-          settings: { foreground: '#59873a' },
+          settings: { foreground: '#3f6727' },
         },
         {
           scope: [
@@ -543,14 +543,14 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
             'entity.name.tag',
             'support.class.component',
           ],
-          settings: { foreground: '#2e8f82' },
+          settings: { foreground: '#1d6f64' },
         },
         {
           scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
-          settings: { foreground: '#998418' },
+          settings: { foreground: '#7c6a0e' },
         },
-        { scope: ['variable'], settings: { foreground: '#b07d48' } },
-        { scope: ['punctuation'], settings: { foreground: '#999999' } },
+        { scope: ['variable'], settings: { foreground: '#8a5b28' } },
+        { scope: ['punctuation'], settings: { foreground: '#686868' } },
         {
           scope: ['markup.heading', 'entity.name.section'],
           settings: { foreground: '#1e754f' },
@@ -612,15 +612,15 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       tokenColors: [
         {
           scope: ['comment', 'punctuation.definition.comment'],
-          settings: { foreground: '#586e75' },
+          settings: { foreground: '#7f969c' },
         },
         { scope: ['keyword', 'storage'], settings: { foreground: '#859900' } },
         { scope: ['storage.type'], settings: { foreground: '#b58900' } },
         { scope: ['string'], settings: { foreground: '#2aa198' } },
-        { scope: ['constant', 'constant.numeric'], settings: { foreground: '#d33682' } },
+        { scope: ['constant', 'constant.numeric'], settings: { foreground: '#ec63a4' } },
         {
           scope: ['entity.name.function', 'support.function', 'meta.function-call'],
-          settings: { foreground: '#268bd2' },
+          settings: { foreground: '#4ca6e8' },
         },
         {
           scope: ['entity.name.type', 'support.type', 'entity.name.class', 'entity.name.tag'],
@@ -628,10 +628,10 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
         },
         {
           scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
-          settings: { foreground: '#268bd2' },
+          settings: { foreground: '#4ca6e8' },
         },
         { scope: ['variable', 'variable.other'], settings: { foreground: '#93a1a1' } },
-        { scope: ['punctuation'], settings: { foreground: '#657b83' } },
+        { scope: ['punctuation'], settings: { foreground: '#839496' } },
         {
           scope: ['markup.heading', 'entity.name.section'],
           settings: { foreground: '#b58900' },
@@ -693,26 +693,26 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
       tokenColors: [
         {
           scope: ['comment', 'punctuation.definition.comment'],
-          settings: { foreground: '#93a1a1' },
+          settings: { foreground: '#586e75' },
         },
-        { scope: ['keyword', 'storage'], settings: { foreground: '#859900' } },
-        { scope: ['storage.type'], settings: { foreground: '#b58900' } },
-        { scope: ['string'], settings: { foreground: '#2aa198' } },
-        { scope: ['constant', 'constant.numeric'], settings: { foreground: '#d33682' } },
+        { scope: ['keyword', 'storage'], settings: { foreground: '#5b6a00' } },
+        { scope: ['storage.type'], settings: { foreground: '#806000' } },
+        { scope: ['string'], settings: { foreground: '#186e68' } },
+        { scope: ['constant', 'constant.numeric'], settings: { foreground: '#b02268' } },
         {
           scope: ['entity.name.function', 'support.function', 'meta.function-call'],
-          settings: { foreground: '#268bd2' },
+          settings: { foreground: '#1a69a8' },
         },
         {
           scope: ['entity.name.type', 'support.type', 'entity.name.class', 'entity.name.tag'],
-          settings: { foreground: '#b58900' },
+          settings: { foreground: '#806000' },
         },
         {
           scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
-          settings: { foreground: '#268bd2' },
+          settings: { foreground: '#1a69a8' },
         },
         { scope: ['variable', 'variable.other'], settings: { foreground: '#586e75' } },
-        { scope: ['punctuation'], settings: { foreground: '#839496' } },
+        { scope: ['punctuation'], settings: { foreground: '#586e75' } },
         {
           scope: ['markup.heading', 'entity.name.section'],
           settings: { foreground: '#806000' },

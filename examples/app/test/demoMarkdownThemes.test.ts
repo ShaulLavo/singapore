@@ -16,6 +16,11 @@ const SAMPLE_MARKDOWN = [
   'Plain **boldword** *italicword* `codeword`',
   '',
   'Link [**archlink**](https://example.org/dest) and [`codelink`](https://example.org/code) and <https://example.org/auto>',
+  '',
+  '```ts',
+  'const targets = ["src/App.tsx"]',
+  'bufferSession.applyEdits([{ from: end, to: end, text: chunk }])',
+  '```',
 ].join('\n')
 
 function ruleScopes(scope: string | readonly string[] | undefined): readonly string[] {
@@ -62,6 +67,17 @@ function contrastRatio(firstHex: string, secondHex: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
+function parseCssRgb(rgb: string): readonly [number, number, number] {
+  const match = /rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)/.exec(rgb)
+  if (!match) throw new Error(`Expected rgb(...) color, got: ${rgb}`)
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+function rgbToHex(rgb: string): string {
+  const [r, g, b] = parseCssRgb(rgb)
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`
+}
+
 function assertThemeContrast(
   preset: DemoThemePreset,
   distinct: ReadonlySet<string>,
@@ -79,15 +95,24 @@ function assertThemeContrast(
   expect(staticLink).toBeTruthy()
   expect(staticCode).toBeTruthy()
 
-  for (const tokenColor of distinct) {
+  // Verify every tokenColor in the theme (Markdown, TypeScript/fenced code, punctuation, comments)
+  // meets WCAG AA (4.5:1) on both editor.background and --wb-bg-panel.
+  for (const rule of preset.vscode.tokenColors ?? []) {
+    const tokenColor = rule.settings?.foreground
+    if (!tokenColor) continue
     expect(
       contrastRatio(editorBg!, tokenColor),
-      `${preset.id}: ${tokenColor} on editor.background ${editorBg}`,
+      `${preset.id}: ${JSON.stringify(rule.scope)} ${tokenColor} on editor.background ${editorBg}`,
     ).toBeGreaterThanOrEqual(4.5)
     expect(
       contrastRatio(panelBg!, tokenColor),
-      `${preset.id}: ${tokenColor} on --wb-bg-panel ${panelBg}`,
+      `${preset.id}: ${JSON.stringify(rule.scope)} ${tokenColor} on --wb-bg-panel ${panelBg}`,
     ).toBeGreaterThanOrEqual(4.5)
+  }
+
+  for (const tokenColor of distinct) {
+    expect(contrastRatio(editorBg!, tokenColor)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(panelBg!, tokenColor)).toBeGreaterThanOrEqual(4.5)
   }
 
   for (const surface of [editorBg!, panelBg!]) {
@@ -290,6 +315,29 @@ describe('Demo Markdown themes and canonical markdown exports', () => {
         paintedColorForText(host, 'https://example.org/auto'),
       ])
       expect(colors.size).toBe(5)
+
+      // Verify fenced TypeScript tokens also paint and meet WCAG AA (>= 4.5:1) on both surfaces.
+      await waitForCondition(
+        () =>
+          paintedColorForText(host, 'const') !== null &&
+          paintedColorForText(host, 'bufferSession') !== null &&
+          paintedColorForText(host, 'applyEdits') !== null,
+      )
+      const editorBg = preset.vscode.colors?.['editor.background']!
+      const panelBg = preset.chrome['--wb-bg-panel']!
+      for (const token of ['const', 'bufferSession', 'applyEdits', '"src/App.tsx"', '[{']) {
+        const painted = paintedColorForText(host, token)
+        if (!painted) continue
+        const hex = rgbToHex(painted)
+        expect(
+          contrastRatio(editorBg, hex),
+          `${preset.id}: rendered fence token ${token} (${hex}) on ${editorBg}`,
+        ).toBeGreaterThanOrEqual(4.5)
+        expect(
+          contrastRatio(panelBg, hex),
+          `${preset.id}: rendered fence token ${token} (${hex}) on ${panelBg}`,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
     }
 
     // Verify reveal and visual modes project <a> anchors with formatted children and keep autolink color.
