@@ -235,17 +235,15 @@ it('remounts the split original pane when keymapContext changes between omitted 
     const initialOriginal = plugin.originalEditor
     expect(initialOriginal).not.toBeNull()
     initialOriginal!.getInputElement().focus()
-    initialOriginal!
-      .getInputElement()
-      .dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'k',
-          code: 'KeyK',
-          ctrlKey: true,
-          bubbles: true,
-          cancelable: true,
-        }),
-      )
+    initialOriginal!.getInputElement().dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        code: 'KeyK',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
     expect(triggered).not.toHaveBeenCalled()
 
     plugin.configure({
@@ -262,7 +260,66 @@ it('remounts the split original pane when keymapContext changes between omitted 
     expect(updatedOriginal).not.toBeNull()
     expect(updatedOriginal).not.toBe(initialOriginal)
     updatedOriginal!.getInputElement().focus()
-    updatedOriginal!
+    updatedOriginal!.getInputElement().dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        code: 'KeyK',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    expect(triggered).toHaveBeenCalledTimes(1)
+  } finally {
+    removeHandler()
+    detachRoot()
+    dispatcher.dispose()
+  }
+})
+
+it('treats explicit undefined keymap and keymapContext identically to omitted on fresh mount and reconfigure', () => {
+  const dispatcher = createBrowserDispatcher({
+    root: document,
+    platform: 'linux',
+    keymap: [
+      { keys: 'Control+K', command: 'workspace.diffModeChord', context: 'Editor && mode == diff' },
+    ],
+  })
+  const parent = dispatcher.createNode({ context: 'Workspace' })
+  const detachRoot = dispatcher.attachElement(parent, document.documentElement)
+  const triggered = vi.fn(() => true)
+  const removeHandler = parent.handle('workspace.diffModeChord', triggered)
+
+  try {
+    const freshPlugin = createDiffPlugin({
+      source,
+      mode: 'split',
+      syntaxHighlight: false,
+      splitLayout: {
+        paneOptions: {
+          original: {
+            hotkeys: dispatcher,
+            hotkeysParent: parent,
+            keymap: undefined,
+            keymapContext: undefined,
+          },
+        },
+      },
+    })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const editor = createVisibleEditor(host, {
+      ...createDiffEditorOptions(),
+      hotkeys: dispatcher,
+      hotkeysParent: parent,
+      plugins: [freshPlugin],
+    })
+    mounted.push({ editor, host })
+
+    const freshOriginal = freshPlugin.originalEditor
+    expect(freshOriginal).not.toBeNull()
+    freshOriginal!.getInputElement().focus()
+    freshOriginal!
       .getInputElement()
       .dispatchEvent(
         new KeyboardEvent('keydown', {
@@ -274,9 +331,47 @@ it('remounts the split original pane when keymapContext changes between omitted 
         }),
       )
     expect(triggered).toHaveBeenCalledTimes(1)
+
+    freshPlugin.configure({
+      source,
+      mode: 'split',
+      syntaxHighlight: false,
+      splitLayout: {
+        paneOptions: {
+          original: { hotkeys: dispatcher, hotkeysParent: parent },
+        },
+      },
+    })
+    expect(freshPlugin.originalEditor).toBe(freshOriginal)
   } finally {
     removeHandler()
     detachRoot()
     dispatcher.dispose()
   }
+
+  // Standalone (unhosted) original pane with explicit `keymap: undefined` still gets readonlyDiffPack.
+  const standalonePlugin = createDiffPlugin({
+    source,
+    mode: 'split',
+    syntaxHighlight: false,
+    splitLayout: {
+      paneOptions: {
+        original: { keymap: undefined, keymapContext: undefined },
+      },
+    },
+  })
+  mount(standalonePlugin)
+  const standaloneOriginal = standalonePlugin.originalEditor!
+  standaloneOriginal.setSelection(0, 0)
+  standaloneOriginal.focus()
+  const selectAll = new KeyboardEvent('keydown', {
+    key: 'a',
+    code: 'KeyA',
+    ctrlKey: true,
+    metaKey: false,
+    bubbles: true,
+    cancelable: true,
+  })
+  standaloneOriginal.getInputElement().dispatchEvent(selectAll)
+  expect(selectAll.defaultPrevented).toBe(true)
 })
