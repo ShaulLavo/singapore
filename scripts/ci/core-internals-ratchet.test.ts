@@ -153,6 +153,59 @@ describe('core/internals export-count ratchet', () => {
     expect(cli.stderr).toContain('Core internals baseline maxExports grew from 1 to 2.')
   })
 
+  it('rejects missing local, package, transitive wildcard targets and missing named re-exports via CLI', () => {
+    const cases: readonly { readonly name: string; readonly files: Record<string, string> }[] = [
+      {
+        name: 'missing local wildcard',
+        files: {
+          'scripts/ci/core-internals-baseline.json': JSON.stringify({ maxExports: 10 }),
+          'packages/core/src/index.ts': 'export const pub = 1\n',
+          'packages/core/src/internals.ts': "export * from './missingLocal'\n",
+        },
+      },
+      {
+        name: 'missing package wildcard',
+        files: {
+          'scripts/ci/core-internals-baseline.json': JSON.stringify({ maxExports: 10 }),
+          'packages/core/src/index.ts': 'export const pub = 1\n',
+          'packages/core/src/internals.ts': "export * from 'nonexistent-pkg-xyz'\n",
+        },
+      },
+      {
+        name: 'missing transitive wildcard',
+        files: {
+          'scripts/ci/core-internals-baseline.json': JSON.stringify({ maxExports: 10 }),
+          'packages/core/src/index.ts': 'export const pub = 1\n',
+          'packages/core/src/barrel.ts': "export * from './missingLeaf'\n",
+          'packages/core/src/internals.ts': "export * from './barrel'\n",
+        },
+      },
+      {
+        name: 'missing named re-export member',
+        files: {
+          'scripts/ci/core-internals-baseline.json': JSON.stringify({ maxExports: 10 }),
+          'packages/core/src/index.ts': 'export const pub = 1\n',
+          'packages/core/src/present.ts': 'export const exists = 1\n',
+          'packages/core/src/internals.ts': "export { missingMember } from './present'\n",
+        },
+      },
+    ]
+
+    for (const testCase of cases) {
+      const rootDir = createFixture(testCase.files)
+      const result = checkCoreInternalsRatchet({ rootDir })
+      expect(result.errors.length, testCase.name).toBeGreaterThan(0)
+
+      const cli = spawnSync('bun', [path.join(repoRoot, 'scripts/ci/core-internals-ratchet.ts')], {
+        cwd: rootDir,
+        env: { ...process.env, CORE_INTERNALS_ROOT: rootDir, CORE_INTERNALS_BASE: '' },
+        encoding: 'utf8',
+      })
+      expect(cli.status, testCase.name).toBe(1)
+      expect(cli.stderr, testCase.name).toContain('Core internals ratchet failed:')
+    }
+  })
+
   it('rejects malformed baselines', () => {
     expect(() => readCoreInternalsBaseline('{"maxExports": -1}')).toThrow()
     expect(() => readCoreInternalsBaseline('[]')).toThrow()

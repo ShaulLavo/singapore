@@ -30,8 +30,8 @@ type PerformancePassState = {
   phase: 'collecting' | 'flushing'
 }
 
-const performanceScopeState = Symbol('editor.performanceScope')
-const performancePassState = Symbol('editor.performancePass')
+const scopeStates = new WeakMap<EditorPerformanceScope, PerformanceScopeState>()
+const passStates = new WeakMap<EditorPerformancePass, PerformancePassState>()
 
 declare const editorPerformanceScopeBrand: unique symbol
 declare const editorPerformancePassBrand: unique symbol
@@ -46,20 +46,24 @@ export type EditorPerformancePass = {
   readonly [editorPerformancePassBrand]: 'EditorPerformancePass'
 }
 
-type InternalPerformanceScope = EditorPerformanceScope & {
-  readonly [performanceScopeState]: PerformanceScopeState
+function createScopeHandle(state: PerformanceScopeState): EditorPerformanceScope {
+  const handle = Object.freeze({}) as unknown as EditorPerformanceScope
+  scopeStates.set(handle, state)
+  return handle
 }
 
-type InternalPerformancePass = EditorPerformancePass & {
-  readonly [performancePassState]: PerformancePassState
+function createPassHandle(state: PerformancePassState): EditorPerformancePass {
+  const handle = Object.freeze({}) as unknown as EditorPerformancePass
+  passStates.set(handle, state)
+  return handle
 }
 
 function readScopeState(scope: EditorPerformanceScope): PerformanceScopeState | undefined {
-  return (scope as Partial<InternalPerformanceScope>)[performanceScopeState]
+  return scopeStates.get(scope)
 }
 
 function readPassState(pass: EditorPerformancePass): PerformancePassState | undefined {
-  return (pass as Partial<InternalPerformancePass>)[performancePassState]
+  return passStates.get(pass)
 }
 
 export type EditorPerformanceDiagnostic = {
@@ -119,7 +123,7 @@ export function beginEditorPerformancePass(): EditorPerformancePass | null {
     phase: 'collecting',
   }
   activePass = state
-  return { [performancePassState]: state } as unknown as EditorPerformancePass
+  return createPassHandle(state)
 }
 
 export function markEditorPerformanceFlush(pass: EditorPerformancePass | null): void {
@@ -215,7 +219,7 @@ function runTracedTask<T>(
 function enterContext(current: EditorPerformanceContext): EditorPerformanceScope {
   const state: PerformanceScopeState = { previous: activeContext, current }
   activeContext = current
-  return { [performanceScopeState]: state } as unknown as EditorPerformanceScope
+  return createScopeHandle(state)
 }
 
 export function measureEditorPerformance<T>(

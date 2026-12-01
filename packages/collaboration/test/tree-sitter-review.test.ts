@@ -39,15 +39,22 @@ function createFakeBackend(options?: {
     request: Omit<TreeSitterReviewBatchRequest, 'type'>,
   ) => TreeSitterReviewBatchResult
 }) {
-  const pins = new Set<string>()
+  const pins = new Map<string, number>()
   let unpinCount = 0
   let registration = 0
   const retainedVersions = new Map<string, number[]>()
 
+  const pinKey = (identity: { readonly registrationId: number }, readId: string) =>
+    `${identity.registrationId}:${readId}`
+
   const connection: DocumentSourceConnection = {
     generation: 1,
     nextRegistration: () => ++registration,
-    release: () => {},
+    release: (identity) => {
+      for (const [key, ownerRegistration] of pins) {
+        if (ownerRegistration === identity.registrationId) pins.delete(key)
+      }
+    },
     async send(command: DocumentWorkerSourceCommand): Promise<DocumentWorkerSourceResult> {
       if (command.kind === 'register') {
         return { kind: 'registered', identity: command.identity }
@@ -61,7 +68,7 @@ function createFakeBackend(options?: {
         }
       }
       if (command.kind === 'pin' || command.kind === 'importRead') {
-        pins.add(command.readId)
+        pins.set(pinKey(command.identity, command.readId), command.identity.registrationId)
         return {
           kind: 'pinned',
           reference: {
@@ -73,8 +80,8 @@ function createFakeBackend(options?: {
       }
       if (command.kind === 'unpin') {
         unpinCount++
-        pins.delete(command.readId)
         if (options?.shouldRejectUnpin?.()) throw 'loan release refused'
+        pins.delete(pinKey(command.identity, command.readId))
         return { kind: 'released', identity: command.identity }
       }
       return { kind: 'released', identity: command.identity }

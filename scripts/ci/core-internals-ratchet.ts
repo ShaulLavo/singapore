@@ -47,29 +47,105 @@ function loadCompilerOptions(entryFile: string, rootDir: string): ts.CompilerOpt
   }
 }
 
+function formatDiagnostic(diagnostic: ts.Diagnostic, rootDir: string): string {
+  const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ')
+  if (!diagnostic.file || diagnostic.start === undefined) {
+    return `TS${diagnostic.code}: ${message}`
+  }
+  const location = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start)
+  const rel = path.relative(rootDir, diagnostic.file.fileName).replaceAll(path.sep, '/')
+  return `${rel}:${location.line + 1}:${location.character + 1} TS${diagnostic.code}: ${message}`
+}
+
+function collectExportGraphDiagnostics(
+  program: ts.Program,
+  options: ts.CompilerOptions,
+  entryFiles: readonly string[],
+  rootDir: string,
+): string[] {
+  const queue = entryFiles.map((file) => path.resolve(file))
+  const visited = new Set<string>()
+  const errors: string[] = []
+  const seenErrors = new Set<string>()
+
+  const recordError = (message: string): void => {
+    if (seenErrors.has(message)) return
+    seenErrors.add(message)
+    errors.push(message)
+  }
+
+  for (let index = 0; index < queue.length; index++) {
+    const filePath = queue[index]!
+    if (visited.has(filePath)) continue
+    visited.add(filePath)
+
+    const sourceFile = program.getSourceFile(filePath)
+    if (!sourceFile) {
+      recordError(`Unable to load TypeScript source file: ${filePath}`)
+      continue
+    }
+
+    const syntactic: readonly ts.Diagnostic[] = program.getSyntacticDiagnostics(sourceFile)
+    const diagnostics = syntactic.concat(program.getSemanticDiagnostics(sourceFile))
+    for (const diagnostic of diagnostics) {
+      if (diagnostic.category !== ts.DiagnosticCategory.Error) continue
+      recordError(formatDiagnostic(diagnostic, rootDir))
+    }
+
+    for (const stmt of sourceFile.statements) {
+      if (!ts.isExportDeclaration(stmt) || !stmt.moduleSpecifier) continue
+      if (!ts.isStringLiteral(stmt.moduleSpecifier)) continue
+      const specifier = stmt.moduleSpecifier.text
+      const resolved = ts.resolveModuleName(specifier, sourceFile.fileName, options, ts.sys)
+      if (!resolved.resolvedModule) {
+        const rel = path.relative(rootDir, sourceFile.fileName).replaceAll(path.sep, '/')
+        recordError(`${rel}: Unable to resolve re-export target "${specifier}".`)
+        continue
+      }
+      const nextFile = path.resolve(resolved.resolvedModule.resolvedFileName)
+      if (!visited.has(nextFile)) queue.push(nextFile)
+    }
+  }
+
+  return errors
+}
+
 export function collectResolvedExportsForEntries(
   entries: readonly string[],
   rootDir: string = repoRoot,
-): readonly Set<string>[] {
+): {
+  readonly exportsByEntry: readonly Set<string>[]
+  readonly resolutionErrors: readonly string[]
+} {
   const resolved = entries.map((entry) => path.resolve(entry))
   const options = loadCompilerOptions(resolved[0]!, rootDir)
   const program = ts.createProgram({ rootNames: resolved, options })
   const checker = program.getTypeChecker()
+  const resolutionErrors = collectExportGraphDiagnostics(program, options, resolved, rootDir)
 
-  return resolved.map((filePath) => {
+  const exportsByEntry = resolved.map((filePath) => {
     const sourceFile = program.getSourceFile(filePath)
-    if (!sourceFile) throw new Error(`Unable to load TypeScript source file: ${filePath}`)
+    if (!sourceFile) return new Set<string>()
     const moduleSymbol = checker.getSymbolAtLocation(sourceFile)
     if (!moduleSymbol) return new Set<string>()
     return new Set(checker.getExportsOfModule(moduleSymbol).map((symbol) => symbol.getName()))
   })
+
+  return { exportsByEntry, resolutionErrors }
 }
 
 export function collectModuleExportNames(
   entryFile: string,
   rootDir: string = repoRoot,
 ): Set<string> {
-  return collectResolvedExportsForEntries([entryFile], rootDir)[0]!
+  const { exportsByEntry, resolutionErrors } = collectResolvedExportsForEntries(
+    [entryFile],
+    rootDir,
+  )
+  if (resolutionErrors.length > 0) {
+    throw new Error(`Export resolution failed:\n${resolutionErrors.join('\n')}`)
+  }
+  return exportsByEntry[0]!
 }
 
 export function readCoreInternalsBaseline(contents: string): CoreInternalsBaseline {
@@ -140,15 +216,16 @@ export function checkCoreInternalsRatchet(options?: {
   const baselineAbsPath = path.resolve(rootDir, baselineRelPath)
 
   const baseline = readCoreInternalsBaseline(readFileSync(baselineAbsPath, 'utf8'))
-  const [internalsExports, publicExports] = collectResolvedExportsForEntries(
+  const { exportsByEntry, resolutionErrors } = collectResolvedExportsForEntries(
     [internalsEntry, publicEntry],
     rootDir,
   )
+  const [internalsExports, publicExports] = exportsByEntry
   const duplicates = Array.from(internalsExports!)
     .filter((name) => publicExports!.has(name))
     .sort()
 
-  const errors: string[] = []
+  const errors: string[] = Array.from(resolutionErrors)
   if (internalsExports!.size > baseline.maxExports) {
     errors.push(
       `@singapore-editor/core/internals exports ${internalsExports!.size} symbols, exceeding ratchet ceiling ${baseline.maxExports}.`,
