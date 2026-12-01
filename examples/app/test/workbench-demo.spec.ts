@@ -324,6 +324,12 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
       'inlineMap.ts',
     )
     await expect(
+      mdEditor.locator('a.editor-markdown-link', { hasText: 'inlineMap.ts' }),
+    ).toHaveAttribute(
+      'href',
+      'https://github.com/ShaulLavo/singapore/blob/main/packages/editor/src/text/inlineMap.ts',
+    )
+    await expect(
       mdEditor.locator('[data-editor-inline-run].editor-markdown-code-table').first(),
     ).toContainText('@singapore-editor/core')
 
@@ -357,7 +363,29 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await page.getByTestId('demo-composer-reveal').click()
     await expect(composerContent.locator('[data-wb-mention-chip]')).toHaveCount(2)
 
-    // 3. Send button extracts mentions via findMentionRanges and streams a visual-mode Markdown reply.
+    // 3. Send button extracts mentions via findMentionRanges and streams a visual-mode Markdown reply
+    // incrementally (verifying a partial intermediate state before the final chunks arrive).
+    await page.evaluate(() => {
+      const timeline = document.querySelector('[data-testid="demo-composer-timeline"]')
+      const snapshots: string[] = []
+      const record = () => {
+        const host = timeline?.querySelector('[data-testid="demo-composer-stream-editor"]')
+        const text = host?.textContent ?? ''
+        if (text && snapshots[snapshots.length - 1] !== text) {
+          snapshots.push(text)
+        }
+      }
+      const observer = new MutationObserver(record)
+      if (timeline) {
+        observer.observe(timeline, { childList: true, subtree: true, characterData: true })
+      }
+      ;(
+        window as unknown as {
+          __demoStreamProbe?: { snapshots: string[]; observer: MutationObserver }
+        }
+      ).__demoStreamProbe = { snapshots, observer }
+    })
+
     await page.getByTestId('demo-composer-send').click()
     const streamEditor = page.getByTestId('demo-composer-stream-editor')
     await expect(streamEditor).toHaveCount(1)
@@ -376,6 +404,21 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     ).toContainText('static HTML')
     await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
     await expect(streamEditor).toContainText('bufferSession.applyEdits')
+
+    const observedStreamSnapshots = await page.evaluate(() => {
+      const probe = (
+        window as unknown as {
+          __demoStreamProbe?: { snapshots: string[]; observer: MutationObserver }
+        }
+      ).__demoStreamProbe
+      probe?.observer.disconnect()
+      return probe?.snapshots ?? []
+    })
+    const sawPartialBeforeComplete = observedStreamSnapshots.some(
+      (snapshot) => snapshot.includes('Linked 2') && !snapshot.includes('bufferSession.applyEdits'),
+    )
+    expect(sawPartialBeforeComplete).toBe(true)
+
     const firstReplyChips = page
       .getByTestId('demo-composer-timeline')
       .locator('.demo-composer-msg[data-role="assistant"]')
@@ -383,10 +426,12 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
       .locator('.demo-chip-link')
     await expect(firstReplyChips).toHaveText(['@src/App.tsx', '@diff/avl-refactor.diff.ts'])
 
-    // 4. Enter submit matches Send button mention extraction (ignores mentions inside inline code)
-    // and keeps at most one live streaming Singapore editor mounted in the timeline.
+    // 4. Enter submit matches Send button mention extraction (ignores mentions inside inline code,
+    // preserves 4-space leading indentation on fence-like lines) and keeps at most one live
+    // streaming editor while older replies stay formatted with working links.
+    const indentedFencePrompt = '    ```\n@src/App.tsx and ignore `@bench/100k-lines.ts`\n```'
     await composer.locator('.editor-virtualized').click()
-    await page.keyboard.type('Check **@src/App.tsx** and ignore `@bench/100k-lines.ts`')
+    await page.keyboard.insertText(indentedFencePrompt)
     await page.keyboard.press('Enter')
 
     await expect(streamEditor).toHaveCount(1)
@@ -398,9 +443,26 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
       .locator('.demo-chip-link')
     await expect(secondReplyChips).toHaveText(['@src/App.tsx'])
 
-    // Verify Send button extracts the exact same mentions on the same code-wrapped input.
+    // Verify the collapsed first reply kept its formatted heading, spans, link, and code block.
+    const collapsedFirstReply = page
+      .getByTestId('demo-composer-timeline')
+      .locator('.demo-composer-msg[data-role="assistant"]')
+      .nth(1)
+    await expect(collapsedFirstReply.locator('h3')).toContainText('Linked 2 workspace files')
+    await expect(collapsedFirstReply.locator('strong').nth(1)).toHaveText('inline Markdown')
+    await expect(collapsedFirstReply.locator('em')).toHaveText('shared')
+    await expect(collapsedFirstReply.locator('del')).toHaveText('static HTML')
+    await expect(collapsedFirstReply.locator('a.demo-composer-static-link')).toHaveAttribute(
+      'href',
+      'https://singapore.shaulavo.dev/docs/concepts/architecture/',
+    )
+    await expect(collapsedFirstReply.locator('pre code')).toContainText('bufferSession.applyEdits')
+    await expect(collapsedFirstReply).not.toContainText('###')
+    await expect(collapsedFirstReply).not.toContainText('**inline Markdown**')
+
+    // Verify Send button extracts the exact same mention on the exact same 4-space-indented fence input.
     await composer.locator('.editor-virtualized').click()
-    await page.keyboard.type('Check **@src/App.tsx** and ignore `@bench/100k-lines.ts`')
+    await page.keyboard.insertText(indentedFencePrompt)
     await page.getByTestId('demo-composer-send').click()
     await expect(streamEditor).toHaveCount(1)
     await expect(streamEditor).toContainText('Linked 1 workspace file', { timeout: 15_000 })

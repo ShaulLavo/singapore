@@ -235,7 +235,7 @@ Click any formatted line to reveal its raw Markdown syntax, or toggle **Reveal**
 - *CSS Custom Highlights* paint syntax tokens without wrapping every word in DOM spans.
 - Inline rendering runs directly over \`tree-sitter-md\` with zero separate WYSIWYG state tree.
 
-> Read the [**architecture notes**](https://singapore.shaulavo.dev/docs/concepts/architecture/) and [\`inlineMap.ts\`](https://singapore.shaulavo.dev/docs/display/browser-virtualization/) or visit <https://singapore.shaulavo.dev/> for piece-table invariants, virtualization geometry, and worker ownership.
+> Read the [**architecture notes**](https://singapore.shaulavo.dev/docs/concepts/architecture/) and [\`inlineMap.ts\`](https://github.com/ShaulLavo/singapore/blob/main/packages/editor/src/text/inlineMap.ts) or visit <https://singapore.shaulavo.dev/> for piece-table invariants, virtualization geometry, and worker ownership.
 
 | Layer | Role | Highlight |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSubscribable } from '@shaulavo/workbench'
 import {
   findMentionRanges,
@@ -42,6 +42,8 @@ export type ComposerShowcasePaneProps = {
 const PROSE_FONT = '"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
 const STREAM_CHUNK_CHARS = 24
 const STREAM_INTERVAL_MS = 24
+const INLINE_MARKDOWN_RE =
+  /(\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*([^*]+)\*\*|~~([^~]+)~~|\*([^*]+)\*|`([^`]+)`)/g
 
 const PRESENTATION_MODES: readonly {
   readonly id: ComposerPresentationMode
@@ -90,10 +92,16 @@ const INITIAL_ENTRIES: readonly ComposerEntry[] = [
   {
     id: 'welcome',
     role: 'assistant',
-    text: 'This composer runs on Singapore (@singapore-editor/markdown + atomic inline replacements). Type @ for file chips, / for commands, Shift+Enter for a newline, or Enter to send.',
+    text: 'This composer runs on Singapore (`@singapore-editor/markdown` + atomic inline replacements). Type `@` for file chips, `/` for commands, `Shift+Enter` for a newline, or `Enter` to send.',
     mentions: ['src/App.tsx', 'docs/release-notes.md'],
   },
 ]
+
+/** Matches Workbench MarkdownComposer's Enter submit normalization, preserving first-line indentation. */
+function normalizeSubmittedPrompt(raw: string): string {
+  if (!raw.trim()) return ''
+  return raw.replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd()
+}
 
 function buildAssistantReply(text: string, mentions: readonly string[]): string {
   const uniqueMentions = Array.from(new Set(mentions))
@@ -121,6 +129,135 @@ function buildAssistantReply(text: string, mentions: readonly string[]): string 
     'const markdown = createMarkdownPlugin({ mode: "visual" })',
     '```',
   ].join('\n')
+}
+
+function renderInlineMatch(match: RegExpExecArray, key: string): ReactNode {
+  if (match[2] !== undefined && match[3] !== undefined) {
+    return (
+      <a
+        key={key}
+        className='demo-composer-static-link'
+        href={match[3]}
+        target='_blank'
+        rel='noopener noreferrer'
+      >
+        {match[2]}
+      </a>
+    )
+  }
+  if (match[4] !== undefined) return <strong key={key}>{match[4]}</strong>
+  if (match[5] !== undefined) return <del key={key}>{match[5]}</del>
+  if (match[6] !== undefined) return <em key={key}>{match[6]}</em>
+  if (match[7] !== undefined) {
+    return (
+      <code key={key} className='demo-composer-inline-code'>
+        {match[7]}
+      </code>
+    )
+  }
+  return match[0]
+}
+
+function renderStaticInlineMarkdown(text: string, keyPrefix: string): readonly ReactNode[] {
+  const nodes: ReactNode[] = []
+  let lastIndex = 0
+  let tokenIndex = 0
+  INLINE_MARKDOWN_RE.lastIndex = 0
+  for (let match = INLINE_MARKDOWN_RE.exec(text); match; match = INLINE_MARKDOWN_RE.exec(text)) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index))
+    }
+    nodes.push(renderInlineMatch(match, `${keyPrefix}-${tokenIndex}`))
+    tokenIndex += 1
+    lastIndex = match.index + match[0].length
+  }
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex))
+  }
+  return nodes
+}
+
+type StaticBlock =
+  | { readonly kind: 'heading'; readonly text: string }
+  | { readonly kind: 'code'; readonly text: string }
+  | { readonly kind: 'paragraph'; readonly text: string }
+
+function consumeFencedCodeBlock(
+  lines: readonly string[],
+  startIndex: number,
+): { readonly block: StaticBlock; readonly nextIndex: number } {
+  const codeLines: string[] = []
+  let index = startIndex + 1
+  while (index < lines.length && !(lines[index] ?? '').startsWith('```')) {
+    codeLines.push(lines[index] ?? '')
+    index += 1
+  }
+  const nextIndex = index < lines.length ? index + 1 : index
+  return { block: { kind: 'code', text: codeLines.join('\n') }, nextIndex }
+}
+
+function parseStaticMarkdownBlocks(markdown: string): readonly StaticBlock[] {
+  const blocks: StaticBlock[] = []
+  const lines = markdown.split('\n')
+  let index = 0
+  while (index < lines.length) {
+    const line = lines[index] ?? ''
+    if (!line.trim()) {
+      index += 1
+      continue
+    }
+    if (line.startsWith('```')) {
+      const consumed = consumeFencedCodeBlock(lines, index)
+      blocks.push(consumed.block)
+      index = consumed.nextIndex
+      continue
+    }
+    const headingMatch = /^#{1,6}\s+(.*)$/.exec(line)
+    if (headingMatch) {
+      blocks.push({ kind: 'heading', text: headingMatch[1] ?? '' })
+      index += 1
+      continue
+    }
+    blocks.push({ kind: 'paragraph', text: line })
+    index += 1
+  }
+  return blocks
+}
+
+function StaticMarkdownTranscript({
+  entryId,
+  text,
+}: {
+  readonly entryId: string
+  readonly text: string
+}) {
+  const blocks = useMemo(() => parseStaticMarkdownBlocks(text), [text])
+  return (
+    <div className='demo-composer-static-markdown' data-testid={`demo-composer-static-${entryId}`}>
+      {blocks.map((block, index) => {
+        const key = `${entryId}-b${index}`
+        if (block.kind === 'heading') {
+          return (
+            <h3 key={key} className='demo-composer-static-heading'>
+              {renderStaticInlineMarkdown(block.text, key)}
+            </h3>
+          )
+        }
+        if (block.kind === 'code') {
+          return (
+            <pre key={key} className='demo-composer-static-code'>
+              <code>{block.text}</code>
+            </pre>
+          )
+        }
+        return (
+          <p key={key} className='demo-composer-msg-body'>
+            {renderStaticInlineMarkdown(block.text, key)}
+          </p>
+        )
+      })}
+    </div>
+  )
 }
 
 function nextStreamChunk(text: string, offset: number): string {
@@ -325,12 +462,31 @@ export function ComposerShowcasePane({
   function handleSendClick(): void {
     const handle = composerRef.current
     if (!handle) return
-    const text = handle.getText().trim()
+    const text = normalizeSubmittedPrompt(handle.getText())
     if (!text) return
     const mentions = findMentionRanges(text, knownPaths).map((range) => range.path)
     handleSubmit({ text, mentions })
     handle.clear()
     handle.focus()
+  }
+
+  function renderEntryBody(entry: ComposerEntry): ReactNode {
+    if (entry.role === 'assistant' && entry.id === activeStreamId) {
+      return (
+        <StreamingMarkdownReply
+          replyId={entry.id}
+          fullText={entry.text}
+          editorTheme={editorTheme}
+          highlightingService={highlightingService}
+          highlightingTheme={highlightingTheme}
+          onStreamChunk={handleStreamChunk}
+        />
+      )
+    }
+    if (entry.role === 'assistant') {
+      return <StaticMarkdownTranscript entryId={entry.id} text={entry.text} />
+    }
+    return <p className='demo-composer-msg-body'>{entry.text}</p>
   }
 
   return (
@@ -365,24 +521,12 @@ export function ComposerShowcasePane({
       >
         {entries.map((entry) => {
           const uniqueMentions = Array.from(new Set(entry.mentions))
-          const isStreaming = entry.role === 'assistant' && entry.id === activeStreamId
           return (
             <article key={entry.id} className='demo-composer-msg' data-role={entry.role}>
               <header className='demo-composer-msg-head'>
                 <strong>{entry.role === 'user' ? 'You' : 'Singapore'}</strong>
               </header>
-              {isStreaming ? (
-                <StreamingMarkdownReply
-                  replyId={entry.id}
-                  fullText={entry.text}
-                  editorTheme={editorTheme}
-                  highlightingService={highlightingService}
-                  highlightingTheme={highlightingTheme}
-                  onStreamChunk={handleStreamChunk}
-                />
-              ) : (
-                <p className='demo-composer-msg-body'>{entry.text}</p>
-              )}
+              {renderEntryBody(entry)}
               {uniqueMentions.length > 0 ? (
                 <div className='demo-composer-msg-chips'>
                   {uniqueMentions.map((mentionPath) => (
