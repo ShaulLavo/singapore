@@ -18,6 +18,7 @@ export const LIVE_DIFF_SYNC_MAX_BYTES = 16 * 1024
 
 export type LiveDiffSyncBridge = {
   getSyncPoint(): DocumentSyncPoint | null
+  getTextSnapshot(): TextReadSnapshot | null
   changesBetween(
     base: DocumentSyncPoint,
     target: DocumentSyncPoint,
@@ -96,8 +97,8 @@ export class LiveDiffWorkerClient {
 
   /**
    * Request a diff for `(originalRaw, path)` against `(targetPoint, targetSnapshot)`.
-   * Returns a synchronous result immediately for tiny files or when `Worker` is unavailable;
-   * returns `null` when dispatched asynchronously to the Web Worker.
+   * Returns a synchronous result immediately for tiny files or when `Worker` is unavailable or fails
+   * synchronously; returns `null` when dispatched asynchronously to the Web Worker.
    */
   request(
     originalRaw: string,
@@ -124,19 +125,8 @@ export class LiveDiffWorkerClient {
     if (this.shouldRunSynchronously(targetSnapshot)) {
       this.inFlight = null
       this.queued = null
-      const modifiedText = readLiveDiffFullText(targetSnapshot)
-      const result = computeLiveDiffHunks(this.originalIndex.normalized, modifiedText, this.path)
-      this.workerAckPoint = targetPoint
-      this.publishedPoint = targetPoint
       this.workerBaselineInitialized = false
-      this.resolveSettled()
-      return {
-        baselineGeneration: this.baselineGeneration,
-        originalIndex: this.originalIndex,
-        targetPoint,
-        targetSnapshot,
-        result,
-      }
+      return this.computeSyncEvent(targetPoint, targetSnapshot)
     }
 
     if (this.inFlight !== null) {
@@ -144,8 +134,7 @@ export class LiveDiffWorkerClient {
       return null
     }
 
-    this.dispatch(targetPoint, targetSnapshot)
-    return null
+    return this.dispatch(targetPoint, targetSnapshot, true)
   }
 
   markPublished(point: DocumentSyncPoint | null): void {
@@ -161,6 +150,24 @@ export class LiveDiffWorkerClient {
     this.publishedPoint = null
     this.terminateWorker()
     this.resolveSettled()
+  }
+
+  private computeSyncEvent(
+    targetPoint: DocumentSyncPoint | null,
+    targetSnapshot: TextReadSnapshot,
+  ): LiveDiffSettledEvent {
+    const modifiedText = readLiveDiffFullText(targetSnapshot)
+    const result = computeLiveDiffHunks(this.originalIndex.normalized, modifiedText, this.path)
+    this.workerAckPoint = targetPoint
+    this.publishedPoint = targetPoint
+    this.resolveSettled()
+    return {
+      baselineGeneration: this.baselineGeneration,
+      originalIndex: this.originalIndex,
+      targetPoint,
+      targetSnapshot,
+      result,
+    }
   }
 
   private shouldRunSynchronously(snapshot: TextReadSnapshot): boolean {
@@ -186,8 +193,9 @@ export class LiveDiffWorkerClient {
       this.workerBaselineInitialized = false
       this.workerAckPoint = null
       return worker
-    } catch {
+    } catch (error) {
       this.workerBroken = true
+      this.options.onError?.(error)
       return null
     }
   }
@@ -201,35 +209,50 @@ export class LiveDiffWorkerClient {
     worker.terminate()
   }
 
-  private dispatch(targetPoint: DocumentSyncPoint | null, targetSnapshot: TextReadSnapshot): void {
+  private failWorkerToSync(
+    targetPoint: DocumentSyncPoint | null,
+    targetSnapshot: TextReadSnapshot,
+    inlineReturn: boolean,
+    error?: unknown,
+  ): LiveDiffSettledEvent | null {
+    this.inFlight = null
+    this.queued = null
+    this.workerBroken = true
+    this.workerBaselineInitialized = false
+    this.workerAckPoint = null
+    this.terminateWorker()
+    if (error !== undefined) this.options.onError?.(error)
+    const event = this.computeSyncEvent(targetPoint, targetSnapshot)
+    if (inlineReturn) return event
+    this.options.onResult(event)
+    return null
+  }
+
+  private dispatch(
+    targetPoint: DocumentSyncPoint | null,
+    targetSnapshot: TextReadSnapshot,
+    inlineReturn: boolean,
+  ): LiveDiffSettledEvent | null {
     const worker = this.ensureWorker()
     if (!worker) {
-      const modifiedText = readLiveDiffFullText(targetSnapshot)
-      const result = computeLiveDiffHunks(this.originalIndex.normalized, modifiedText, this.path)
-      this.workerAckPoint = targetPoint
-      this.publishedPoint = targetPoint
-      this.options.onResult({
-        baselineGeneration: this.baselineGeneration,
-        originalIndex: this.originalIndex,
-        targetPoint,
-        targetSnapshot,
-        result,
-      })
-      this.resolveSettled()
-      return
+      return this.failWorkerToSync(targetPoint, targetSnapshot, inlineReturn)
     }
 
     const requestId = this.nextRequestId++
     const baselineGeneration = this.baselineGeneration
-    this.inFlight = { requestId, baselineGeneration, targetPoint, targetSnapshot }
-
     const message = this.buildWorkerRequest(
       requestId,
       baselineGeneration,
       targetPoint,
       targetSnapshot,
     )
-    worker.postMessage(message)
+    this.inFlight = { requestId, baselineGeneration, targetPoint, targetSnapshot }
+    try {
+      worker.postMessage(message)
+      return null
+    } catch (error) {
+      return this.failWorkerToSync(targetPoint, targetSnapshot, inlineReturn, error)
+    }
   }
 
   private buildWorkerRequest(
@@ -288,12 +311,10 @@ export class LiveDiffWorkerClient {
     }
 
     this.workerAckPoint = matched.targetPoint
-    const currentPoint = this.syncBridge?.getSyncPoint() ?? matched.targetPoint
-    const isExactCurrent =
-      this.queued === null &&
-      (matched.targetPoint === null || sameSyncPoint(matched.targetPoint, currentPoint))
+    const currentSnapshot = this.syncBridge?.getTextSnapshot() ?? matched.targetSnapshot
+    const isCurrentText = this.queued === null && matched.targetSnapshot === currentSnapshot
 
-    if (isExactCurrent) {
+    if (isCurrentText) {
       this.publishedPoint = matched.targetPoint
       this.options.onResult({
         baselineGeneration: reply.baselineGeneration,
@@ -319,17 +340,18 @@ export class LiveDiffWorkerClient {
             targetSnapshot: this.inFlight.targetSnapshot,
           }
         : null)
+    const error = event.error ?? new Error(event.message || 'Live diff worker error')
+    if (pending) {
+      this.failWorkerToSync(pending.targetPoint, pending.targetSnapshot, false, error)
+      return
+    }
     this.inFlight = null
     this.queued = null
     this.workerBroken = true
     this.workerBaselineInitialized = false
     this.workerAckPoint = null
     this.terminateWorker()
-    this.options.onError?.(event.error ?? new Error(event.message || 'Live diff worker error'))
-    if (pending) {
-      this.dispatch(pending.targetPoint, pending.targetSnapshot)
-      return
-    }
+    this.options.onError?.(error)
     this.resolveSettled()
   }
 
@@ -340,21 +362,11 @@ export class LiveDiffWorkerClient {
       return
     }
     this.queued = null
-    this.dispatch(next.targetPoint, next.targetSnapshot)
+    this.dispatch(next.targetPoint, next.targetSnapshot, false)
   }
 
   private resolveSettled(): void {
     if (this.isPending) return
     for (const resolve of this.settleResolvers.splice(0)) resolve()
   }
-}
-
-function sameSyncPoint(left: DocumentSyncPoint | null, right: DocumentSyncPoint | null): boolean {
-  if (left === right) return true
-  if (left === null || right === null) return false
-  return (
-    left.segment === right.segment &&
-    left.revision === right.revision &&
-    left.textVersion === right.textVersion
-  )
 }

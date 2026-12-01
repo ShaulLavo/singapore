@@ -292,6 +292,7 @@ class DiffRuntime {
 
   private readonly liveSyncBridge: LiveDiffSyncBridge = {
     getSyncPoint: () => this.currentSyncPoint(),
+    getTextSnapshot: () => this.scope?.editor.getTextSnapshot() ?? null,
     changesBetween: (base, target) =>
       this.primary.getDecorationContext()?.changesBetweenDocumentSyncPoints(base, target, null) ??
       null,
@@ -403,8 +404,8 @@ class DiffRuntime {
         ? (this.liveSyncBridge.changesBetween(published.point, point)?.edits ?? null)
         : null
     const visualResult =
-      published && published.originalIndex === originalIndex
-        ? shiftLiveHunksForEdits(published.result, published.snapshot, pendingEdits ?? [], snapshot)
+      published && published.originalIndex === originalIndex && pendingEdits !== null
+        ? shiftLiveHunksForEdits(published.result, published.snapshot, pendingEdits, snapshot)
         : emptyLiveResult(originalIndex, snapshot)
     const visualFile = createLazyLiveDiffFile(source, snapshot, visualResult)
     this.liveVisualResult = visualResult

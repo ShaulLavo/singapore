@@ -1,8 +1,19 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
-import { createDiffPlugin, type DiffOptions, type DiffProjection } from '../src/editor'
+import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
+import {
+  commitPreparedDocumentTransactionSequenceSegment,
+  prepareDocumentTransactionSequence,
+} from '@singapore-editor/core/internals'
+import {
+  createDiffPlugin,
+  diffRowAtEvent,
+  type DiffOptions,
+  type DiffProjection,
+} from '../src/editor'
 import { createTextDiff } from '../src/model'
 import { joinRenderLines, splitTextLines } from '../src/lines'
+import type { LiveDiffWorkerRequest } from '../src/liveDiffProtocol'
 
 const cleanup: (() => void)[] = []
 
@@ -18,7 +29,7 @@ function makeLargeDocument(lineCount: number, prefix = 'const value'): string {
   return `${lines.join('\n')}\n`
 }
 
-function mountLive(options: DiffOptions, initialText: string) {
+function mountLive(options: DiffOptions, initialText?: string) {
   const host = document.createElement('div')
   host.style.cssText = 'width: 720px; height: 320px'
   document.body.append(host)
@@ -26,7 +37,7 @@ function mountLive(options: DiffOptions, initialText: string) {
   const diff = createDiffPlugin(options)
   const editor = new Editor(host, { plugins: [diff] })
   cleanup.push(() => editor.dispose())
-  editor.setText(initialText)
+  if (initialText !== undefined) editor.setText(initialText)
   return { editor, diff, host }
 }
 
@@ -62,7 +73,6 @@ test('real Worker settles large unified and split live diffs with full parity', 
   expect(projections.length).toBeGreaterThanOrEqual(1)
   expect(diff.getProjection()?.file.hunks).toEqual([])
 
-  // Single-line edit in unified mode
   replaceLine(editor, 200, 'const edited_200 = true')
   await diff.whenSettled()
 
@@ -83,7 +93,6 @@ test('real Worker settles large unified and split live diffs with full parity', 
     editedStart,
   )
 
-  // Switch to split mode on the same large document
   diff.configure({
     source: { kind: 'live', original, path: 'large.ts' },
     mode: 'split',
@@ -121,7 +130,6 @@ test('real Worker burst typing skips stale intermediate projections and settles 
   await diff.whenSettled()
   observedHunkTexts.length = 0
 
-  // Synchronous burst B -> C -> D before worker replies
   replaceLine(editor, 50, 'const burst_B = 1')
   replaceLine(editor, 150, 'const burst_C = 2')
   replaceLine(editor, 250, 'const burst_D = 3')
@@ -136,11 +144,22 @@ test('real Worker burst typing skips stale intermediate projections and settles 
   ])
 })
 
-test('onProjectionChange without reading lazy fields avoids full-document readRange on single-line edit', async () => {
+test('real Worker receives incremental edit without full-document reads during dispatch, settlement, or clicks', async () => {
   const original = makeLargeDocument(400)
+  const postedRequests: LiveDiffWorkerRequest[] = []
+  const realPostMessage = Worker.prototype.postMessage
+  const spyPost = vi.spyOn(Worker.prototype, 'postMessage').mockImplementation(function (
+    this: Worker,
+    message: unknown,
+  ) {
+    postedRequests.push(message as LiveDiffWorkerRequest)
+    realPostMessage.call(this, message)
+  })
+  cleanup.push(() => spyPost.mockRestore())
+
   let projectionEvents = 0
   let lastHunkCount = 0
-  const { editor, diff } = mountLive(
+  const { editor, diff, host } = mountLive(
     {
       source: { kind: 'live', original, path: 'lazy.ts' },
       mode: 'unified',
@@ -154,23 +173,59 @@ test('onProjectionChange without reading lazy fields avoids full-document readRa
   )
 
   await diff.whenSettled()
+  expect(postedRequests[0]?.kind).toBe('init')
+  postedRequests.length = 0
   projectionEvents = 0
 
-  // Apply single-line edit and spy on full-document readRange calls on the resulting snapshot
-  replaceLine(editor, 100, 'const lazy_edit = 1')
-  const editedSnapshot = editor.getTextSnapshot()
-  const readRangeSpy = vi.spyOn(editedSnapshot, 'readRange')
+  // Spy on snapshot reads BEFORE dispatch so synchronous dispatch is covered too
+  const snapshotProto = Object.getPrototypeOf(editor.getTextSnapshot()) as {
+    readRange(start: number, end: number): string
+  }
+  const origReadRange = snapshotProto.readRange
+  const fullReadCalls: [number, number][] = []
+  const activeReadSpy = vi.spyOn(snapshotProto, 'readRange').mockImplementation(function (
+    this: { readonly length: number },
+    start: number,
+    end: number,
+  ) {
+    if (start === 0 && end === this.length && this.length > 1000) {
+      fullReadCalls.push([start, end])
+    }
+    return origReadRange.call(this, start, end)
+  })
+  cleanup.push(() => activeReadSpy.mockRestore())
 
+  replaceLine(editor, 100, 'const lazy_edit = 1')
   await diff.whenSettled()
 
+  expect(postedRequests.map((request) => request.kind)).toEqual(['edit'])
   expect(projectionEvents).toBe(1)
   expect(lastHunkCount).toBe(1)
-  const fullReads = readRangeSpy.mock.calls.filter(
-    ([start, end]) => start === 0 && end === editedSnapshot.length,
-  )
-  expect(fullReads).toHaveLength(0)
+  expect(fullReadCalls).toHaveLength(0)
 
-  // Verify the published pane still exposes lazy getters cleanly
+  // Clicking a visible row must not materialize the whole live pane
+  const visibleRow = host.querySelector<HTMLElement>('[data-editor-virtual-row]')!
+  expect(visibleRow).not.toBeNull()
+  const rect = visibleRow.getBoundingClientRect()
+  const clickEvent = new MouseEvent('click', {
+    bubbles: true,
+    clientX: rect.left + 8,
+    clientY: rect.top + 8,
+    button: 0,
+  })
+  visibleRow.dispatchEvent(
+    new MouseEvent('mousedown', {
+      bubbles: true,
+      clientX: rect.left + 8,
+      clientY: rect.top + 8,
+      button: 0,
+    }),
+  )
+  visibleRow.dispatchEvent(clickEvent)
+  const hit = diffRowAtEvent(clickEvent)
+  expect(hit?.mapping.buffer?.row).toBeDefined()
+  expect(fullReadCalls).toHaveLength(0)
+
   const projection = diff.getProjection()!
   expect(Object.getOwnPropertyDescriptor(projection.modified, 'rows')?.get).toBeTypeOf('function')
   expect(Object.getOwnPropertyDescriptor(projection.modified, 'mappings')?.get).toBeTypeOf(
@@ -179,6 +234,61 @@ test('onProjectionChange without reading lazy fields avoids full-document readRa
   expect(Object.getOwnPropertyDescriptor(projection.modified, 'text')?.get).toBeTypeOf('function')
   expect(Object.getOwnPropertyDescriptor(projection.file, 'oldLines')?.get).toBeTypeOf('function')
   expect(Object.getOwnPropertyDescriptor(projection.file, 'newLines')?.get).toBeTypeOf('function')
+})
+
+test('logical-only document commit while worker diff is in flight still publishes settled hunks', async () => {
+  const original = makeLargeDocument(320)
+  const buffer = createEditorTextBuffer(original)
+  const session = createEditorBufferSession(buffer)
+  const { editor, diff } = mountLive({
+    source: { kind: 'live', original, path: 'logical.ts' },
+    mode: 'unified',
+    syntaxHighlight: false,
+  })
+  editor.attachSession(session)
+
+  await diff.whenSettled()
+  expect(diff.getProjection()?.file.hunks).toEqual([])
+
+  replaceLine(editor, 40, 'const logical_edited = true')
+  const seq = prepareDocumentTransactionSequence(buffer, [
+    { edits: [], logicalRevisionCount: 1, logicalRevisionScope: null },
+  ])
+  commitPreparedDocumentTransactionSequenceSegment({ buffer, sourceView: null }, seq, 0, {
+    history: { kind: 'record' },
+  })
+
+  await diff.whenSettled()
+  expect(diff.getProjection()?.file.hunks).toHaveLength(1)
+})
+
+test('Worker constructor SecurityError falls back synchronously when growing from small to large file', async () => {
+  const original = 'const one = 1\n'
+  const realWorker = globalThis.Worker
+  const ThrowingWorker = function () {
+    throw new DOMException('Worker blocked by CSP', 'SecurityError')
+  } as unknown as typeof Worker
+  vi.stubGlobal('Worker', ThrowingWorker)
+  try {
+    const { editor, diff } = mountLive(
+      {
+        source: { kind: 'live', original, path: 'csp.ts' },
+        mode: 'unified',
+        syntaxHighlight: false,
+      },
+      original,
+    )
+    expect(diff.getProjection()?.file.hunks).toEqual([])
+
+    const large = makeLargeDocument(320)
+    editor.setText(large)
+    await diff.whenSettled()
+
+    expect(diff.getProjection()?.file.hunks).toHaveLength(1)
+    expect(diff.getProjection()?.modified.text).toBe(large)
+  } finally {
+    vi.stubGlobal('Worker', realWorker)
+  }
 })
 
 test('source.original change mid-flight settles to the new baseline', async () => {
@@ -195,7 +305,6 @@ test('source.original change mid-flight settles to the new baseline', async () =
 
   await diff.whenSettled()
 
-  // Trigger an edit diff against originalA, then immediately change original to originalB
   replaceLine(editor, 10, 'const midflight = 1')
   diff.configure({
     source: { kind: 'live', original: originalB, path: 'rebaseline.ts' },
@@ -234,6 +343,29 @@ test('split mode preserves original pane text and vertical scroll on modified ed
   expect(originalEditor.getScrollPosition().top).toBe(editor.getScrollPosition().top)
 })
 
+test('disposing while a real Worker request is pending terminates the worker and resolves whenSettled', async () => {
+  const original = makeLargeDocument(450)
+  const terminateSpy = vi.spyOn(Worker.prototype, 'terminate')
+  cleanup.push(() => terminateSpy.mockRestore())
+
+  const { editor, diff } = mountLive(
+    {
+      source: { kind: 'live', original, path: 'dispose-pending.ts' },
+      mode: 'unified',
+      syntaxHighlight: false,
+    },
+    original,
+  )
+
+  await diff.whenSettled()
+  replaceLine(editor, 200, 'const disposed_midflight = true')
+  const pendingSettle = diff.whenSettled()
+  editor.dispose()
+
+  await pendingSettle
+  expect(terminateSpy).toHaveBeenCalledTimes(1)
+})
+
 test('falls back synchronously when Worker is unavailable and disposes cleanly', async () => {
   const original = makeLargeDocument(320)
   const realWorker = globalThis.Worker
@@ -248,7 +380,6 @@ test('falls back synchronously when Worker is unavailable and disposes cleanly',
       original,
     )
     replaceLine(editor, 120, 'const fallback_edit = 1')
-    // Synchronous fallback already settled without needing Worker
     expect(diff.getProjection()?.file.hunks).toHaveLength(1)
     await diff.whenSettled()
   } finally {

@@ -22,21 +22,26 @@ let currentOriginal: NormalizedOriginal = { text: '', lineCount: 0, endsWithNewl
 let currentModifiedText = ''
 let currentPath = ''
 
-workerScope.addEventListener('message', (event) => {
-  const request = event.data
+function applyWorkerRequest(request: LiveDiffWorkerRequest): boolean {
   if (request.kind === 'init') {
     currentBaselineGeneration = request.baselineGeneration
     currentOriginal = normalizeOriginalSource(request.originalText)
     currentModifiedText = request.modifiedText
     currentPath = request.path
-  } else if (request.baselineGeneration !== currentBaselineGeneration) {
-    return
-  } else if (request.kind === 'edit') {
-    currentModifiedText = applyLiveTextEdits(currentModifiedText, request.edits)
-  } else {
-    currentModifiedText = request.modifiedText
+    return true
   }
+  if (request.baselineGeneration !== currentBaselineGeneration) return false
+  if (request.kind === 'edit') {
+    currentModifiedText = applyLiveTextEdits(currentModifiedText, request.edits)
+    return true
+  }
+  currentModifiedText = request.modifiedText
+  return true
+}
 
+workerScope.addEventListener('message', (event) => {
+  const request = event.data
+  if (!applyWorkerRequest(request)) return
   const result = computeLiveDiffHunks(currentOriginal, currentModifiedText, currentPath)
   workerScope.postMessage({
     ...result,

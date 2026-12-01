@@ -306,6 +306,51 @@ describe('compact live diff panes', () => {
     expect(shifted.hunks[0]?.newStart).toBe(6)
     expect(shifted.hunks[0]?.lines.find((l) => l.type === 'addition')?.newLineNumber).toBe(6)
   })
+  test('shiftLiveHunksForEdits drops hunks crossed by a multiline deletion and keeps surviving hunks sorted', () => {
+    const lines = Array.from({ length: 20 }, (_, index) => `line_${index + 1}`)
+    const original = `${lines.join('\n')}\n`
+    const modifiedLines = lines.slice()
+    modifiedLines[2] = 'line_3_edited'
+    modifiedLines[5] = 'line_6_edited'
+    modifiedLines[14] = 'line_15_edited'
+    const baseText = `${modifiedLines.join('\n')}\n`
+    const baseSnapshot = createStringTextSnapshot(baseText)
+    const originalIndex = createOriginalTextIndex(original)
+    const baseResult = computeLiveDiffHunks(originalIndex.normalized, baseText, 'multiline.ts')
+    expect(baseResult.hunks.map((hunk) => hunk.newStart)).toEqual([3, 6, 15])
+
+    // Delete lines 4 through 13 (1-based), which crosses hunk at line 6
+    const from = baseSnapshot.lineStart(3)
+    const to = baseSnapshot.lineStart(13)
+    const deleteLines4To13: TextEdit = { from, to, text: '' }
+    const nextText = applyLiveTextEdits(baseText, [deleteLines4To13])
+    const nextSnapshot = createStringTextSnapshot(nextText)
+    const shifted = shiftLiveHunksForEdits(
+      baseResult,
+      baseSnapshot,
+      [deleteLines4To13],
+      nextSnapshot,
+    )
+
+    // Line 3 stays at 3, crossed line 6 is dropped, line 15 shifts to 5 (sorted!)
+    expect(shifted.hunks.map((hunk) => hunk.newStart)).toEqual([3, 5])
+    const lazyFile = createLazyLiveDiffFile(
+      { kind: 'live', original, path: 'multiline.ts' },
+      nextSnapshot,
+      shifted,
+    )
+    const pane = createCompactModifiedPaneRows(
+      lazyFile,
+      shifted,
+      nextSnapshot,
+      originalIndex,
+      'unified',
+    )
+    expect(pane.decorations.has(0)).toBe(false)
+    expect(pane.decorations.has(2)).toBe(true)
+    expect(pane.decorations.has(4)).toBe(true)
+    expect(pane.injectedRows.some((row) => row.anchorBufferRow === 0)).toBe(false)
+  })
 })
 
 describe('LiveDiffWorkerClient protocol', () => {
@@ -316,6 +361,7 @@ describe('LiveDiffWorkerClient protocol', () => {
 
     const bridge: LiveDiffSyncBridge = {
       getSyncPoint: () => chain.point,
+      getTextSnapshot: () => snapshot,
       changesBetween: (base, target) => chain.changesSince(base, null, target),
     }
 
@@ -334,6 +380,19 @@ describe('LiveDiffWorkerClient protocol', () => {
       return { point: chain.point, snapshot }
     }
 
+    function commitLogicalOnly() {
+      const rev = chain.point.revision
+      chain.record({
+        edits: [],
+        logicalRevisionCount: 1,
+        logicalRevisionScope: null,
+        revisionBefore: rev,
+        revisionAfter: rev + 1,
+        textChanged: false,
+      })
+      return chain.point
+    }
+
     return {
       chain,
       bridge,
@@ -347,6 +406,7 @@ describe('LiveDiffWorkerClient protocol', () => {
         return chain.point
       },
       applyEdit,
+      commitLogicalOnly,
     }
   }
 
@@ -508,5 +568,120 @@ describe('LiveDiffWorkerClient protocol', () => {
     const syncResult = client.request('a\nb\n', 'e.ts', doc.point, doc.snapshot, doc.bridge)
     expect(syncResult?.result.hunks).toHaveLength(1)
     client.dispose()
+  })
+
+  test('publishes reply when a logical-only revision advances revision without changing snapshot', async () => {
+    const worker = new ControllableMockWorker()
+    const published: number[] = []
+    const client = new LiveDiffWorkerClient({
+      createWorker: () => worker as unknown as Worker,
+      syncMaxLines: 0,
+      syncMaxBytes: 0,
+      onResult: (event) => published.push(event.result.hunks.length),
+    })
+
+    const doc = setupChain('a\nb\n')
+    client.request('a\nb\n', 'logical.ts', doc.point, doc.snapshot, doc.bridge)
+    worker.pending.shift()!.deliver()
+    published.length = 0
+
+    const editState = doc.applyEdit([{ from: 2, to: 3, text: 'B' }], 'a\nB\n')
+    client.request('a\nb\n', 'logical.ts', editState.point, editState.snapshot, doc.bridge)
+    // Logical-only commit advances revision while snapshot stays identical
+    const logicalPoint = doc.commitLogicalOnly()
+    expect(logicalPoint.revision).toBe(editState.point.revision + 1)
+
+    const settled = client.whenSettled()
+    worker.pending.shift()!.deliver()
+    await settled
+
+    expect(published).toEqual([1])
+    expect(client.currentWorkerAckPoint).toBe(editState.point)
+    client.dispose()
+  })
+
+  test('returns inline sync result on Worker constructor failure and settles cleanly on postMessage throw', async () => {
+    const errors: unknown[] = []
+    const ctorClient = new LiveDiffWorkerClient({
+      createWorker: () => {
+        throw new Error('SecurityError: Worker blocked')
+      },
+      syncMaxLines: 0,
+      syncMaxBytes: 0,
+      onResult: () => {},
+      onError: (err) => errors.push(err),
+    })
+    const doc = setupChain('a\nB\n')
+    const inline = ctorClient.request('a\nb\n', 'ctor.ts', doc.point, doc.snapshot, doc.bridge)
+    expect(inline?.result.hunks).toHaveLength(1)
+    expect(ctorClient.isPending).toBe(false)
+    expect(errors).toHaveLength(1)
+    await ctorClient.whenSettled()
+    ctorClient.dispose()
+
+    // Now test postMessage throwing both synchronously and on queued async dispatch
+    const postErrors: unknown[] = []
+    const asyncResults: number[] = []
+    let throwOnPost = false
+    const flakyWorker = new ControllableMockWorker()
+    const origPost = flakyWorker.postMessage.bind(flakyWorker)
+    flakyWorker.postMessage = (req) => {
+      if (throwOnPost) throw new Error('DataCloneError')
+      origPost(req)
+    }
+
+    const postClient = new LiveDiffWorkerClient({
+      createWorker: () => flakyWorker as unknown as Worker,
+      syncMaxLines: 0,
+      syncMaxBytes: 0,
+      onResult: (event) => asyncResults.push(event.result.hunks.length),
+      onError: (err) => postErrors.push(err),
+    })
+
+    // Sync postMessage failure returns inline result and never leaves whenSettled pending
+    throwOnPost = true
+    const syncFallback = postClient.request(
+      'a\nb\n',
+      'post.ts',
+      doc.point,
+      doc.snapshot,
+      doc.bridge,
+    )
+    expect(syncFallback?.result.hunks).toHaveLength(1)
+    expect(postClient.isPending).toBe(false)
+    expect(flakyWorker.terminated).toBe(true)
+    expect(postErrors).toHaveLength(1)
+    await postClient.whenSettled()
+    postClient.dispose()
+
+    // Async queued postMessage failure delivers via onResult and resolves whenSettled
+    const queuedErrors: unknown[] = []
+    const queuedResults: number[] = []
+    let postCount = 0
+    const queuedWorker = new ControllableMockWorker()
+    const origQueuedPost = queuedWorker.postMessage.bind(queuedWorker)
+    queuedWorker.postMessage = (req) => {
+      postCount += 1
+      if (postCount === 2) throw new Error('DataCloneError queued')
+      origQueuedPost(req)
+    }
+    const queuedClient = new LiveDiffWorkerClient({
+      createWorker: () => queuedWorker as unknown as Worker,
+      syncMaxLines: 0,
+      syncMaxBytes: 0,
+      onResult: (event) => queuedResults.push(event.result.hunks.length),
+      onError: (err) => queuedErrors.push(err),
+    })
+    const doc2 = setupChain('a\nb\n')
+    queuedClient.request('a\nb\n', 'q.ts', doc2.point, doc2.snapshot, doc2.bridge)
+    const nextState = doc2.applyEdit([{ from: 2, to: 3, text: 'B' }], 'a\nB\n')
+    queuedClient.request('a\nb\n', 'q.ts', nextState.point, nextState.snapshot, doc2.bridge)
+    const settled = queuedClient.whenSettled()
+    queuedWorker.pending.shift()!.deliver()
+    await settled
+    expect(queuedResults).toEqual([1])
+    expect(queuedErrors).toHaveLength(1)
+    expect(queuedWorker.terminated).toBe(true)
+    queuedClient.dispose()
   })
 })

@@ -405,21 +405,19 @@ function collectModifiedHunkVisuals(
   let unifiedDeletions = 0
 
   for (const line of entry.hunk.lines) {
-    if (line.type === 'deletion') {
-      if (mode === 'unified') {
-        appendUnifiedDeletion(
-          injectedRows,
-          byInjectedId,
-          deletionBaseBufferRow + priorInjected + unifiedDeletions,
-          entry,
-          line,
-          bufferLineCount,
-          originalIndex,
-          oldPath,
-          delDecoration,
-        )
-        unifiedDeletions += 1
-      }
+    if (line.type === 'deletion' && mode === 'unified') {
+      appendUnifiedDeletion(
+        injectedRows,
+        byInjectedId,
+        deletionBaseBufferRow + priorInjected + unifiedDeletions,
+        entry,
+        line,
+        bufferLineCount,
+        originalIndex,
+        oldPath,
+        delDecoration,
+      )
+      unifiedDeletions += 1
       continue
     }
     if (line.type !== 'addition' || line.newLineNumber === undefined) continue
@@ -900,9 +898,16 @@ function countNewlines(text: string): number {
   return count
 }
 
+type PendingLineEdit = {
+  readonly startLine: number
+  readonly endLine: number
+  readonly delta: number
+}
+
 /**
  * Shift existing published hunks locally across pending edits while a worker diff is in flight
- * so gutter bands and decorations stay visually stable without flashing.
+ * so gutter bands and decorations stay visually stable without flashing. Hunks overlapped by a
+ * pending edit are dropped rather than shifted out of order.
  */
 export function shiftLiveHunksForEdits(
   base: LiveDiffHunksResult,
@@ -910,17 +915,19 @@ export function shiftLiveHunksForEdits(
   edits: readonly TextEdit[],
   currentSnapshot: TextReadSnapshot,
 ): LiveDiffHunksResult {
+  const modifiedLineCount = currentSnapshot.length === 0 ? 0 : currentSnapshot.lineCount
+  const modifiedEndsWithNewline =
+    currentSnapshot.length > 0 &&
+    currentSnapshot.readRange(currentSnapshot.length - 1, currentSnapshot.length) === '\n'
   if (edits.length === 0 || base.hunks.length === 0) {
     return {
       ...base,
-      modifiedLineCount: currentSnapshot.length === 0 ? 0 : currentSnapshot.lineCount,
-      modifiedEndsWithNewline:
-        currentSnapshot.length > 0 &&
-        currentSnapshot.readRange(currentSnapshot.length - 1, currentSnapshot.length) === '\n',
+      modifiedLineCount,
+      modifiedEndsWithNewline,
     }
   }
 
-  const lineDeltas: { readonly line: number; readonly delta: number }[] = []
+  const lineEdits: PendingLineEdit[] = []
   for (const edit of edits) {
     const from = Math.min(edit.from, edit.to)
     const to = Math.max(edit.from, edit.to)
@@ -928,30 +935,34 @@ export function shiftLiveHunksForEdits(
     const endLine = baseSnapshot.lineAt(Math.min(to, baseSnapshot.length)) + 1
     const removedLines = endLine - startLine
     const insertedLines = countNewlines(edit.text)
-    const delta = insertedLines - removedLines
-    if (delta !== 0) lineDeltas.push({ line: startLine, delta })
+    lineEdits.push({ startLine, endLine, delta: insertedLines - removedLines })
   }
 
-  const shiftedHunks =
-    lineDeltas.length === 0 ? base.hunks : base.hunks.map((hunk) => shiftHunk(hunk, lineDeltas))
+  const shiftedHunks: DiffHunk[] = []
+  for (const hunk of base.hunks) {
+    const shifted = shiftOrDropHunk(hunk, lineEdits)
+    if (shifted !== null) shiftedHunks.push(shifted)
+  }
 
   return {
     ...base,
-    modifiedLineCount: currentSnapshot.length === 0 ? 0 : currentSnapshot.lineCount,
-    modifiedEndsWithNewline:
-      currentSnapshot.length > 0 &&
-      currentSnapshot.readRange(currentSnapshot.length - 1, currentSnapshot.length) === '\n',
+    modifiedLineCount,
+    modifiedEndsWithNewline,
     hunks: shiftedHunks,
   }
 }
 
-function shiftHunk(
-  hunk: DiffHunk,
-  deltas: readonly { readonly line: number; readonly delta: number }[],
-): DiffHunk {
+function shiftOrDropHunk(hunk: DiffHunk, edits: readonly PendingLineEdit[]): DiffHunk | null {
+  const hunkStart = hunk.newStart
+  const hunkEnd = hunk.newLines === 0 ? hunk.newStart : hunk.newStart + hunk.newLines - 1
   let offset = 0
-  for (const entry of deltas) {
-    if (entry.line <= hunk.newStart) offset += entry.delta
+  for (const edit of edits) {
+    if (edit.startLine > hunkEnd) continue
+    if (edit.endLine < hunkStart) {
+      offset += edit.delta
+      continue
+    }
+    return null
   }
   if (offset === 0) return hunk
   const nextNewStart = Math.max(1, hunk.newStart + offset)
