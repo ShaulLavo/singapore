@@ -107,9 +107,9 @@ describe('markdown inline replacements', () => {
   it('groups both fences of one construct so they reveal together', () => {
     const text = 'a **bold** b'
     const specs = markdownInlineReplacements(createStringTextSnapshot(text), parseMarkdown(text))
-    const groups = new Set(specs.map((spec) => spec.groupId))
+    const groups = new Set(specs.filter((spec) => !spec.passthrough).map((spec) => spec.groupId))
 
-    expect(specs.length).toBeGreaterThan(1)
+    expect(specs.filter((spec) => !spec.passthrough)).toHaveLength(2)
     expect(groups.size).toBe(1)
   })
 
@@ -117,7 +117,9 @@ describe('markdown inline replacements', () => {
     const text = '**a** and _b_'
     const specs = markdownInlineReplacements(createStringTextSnapshot(text), parseMarkdown(text))
 
-    expect(new Set(specs.map((spec) => spec.groupId)).size).toBe(2)
+    expect(
+      new Set(specs.filter((spec) => !spec.passthrough).map((spec) => spec.groupId)).size,
+    ).toBe(2)
     expect(preview(text)).toBe('a and b')
   })
 
@@ -226,7 +228,7 @@ it('visits link and marker ranges a bounded number of times as the document grow
     }
     specs.reverse()
     links.reverse()
-    renderMarkdownLinks(specs, createStringTextSnapshot(unit.repeat(count)), links, {})
+    renderMarkdownLinks(specs, createStringTextSnapshot(unit.repeat(count)), links, {}, [])
     expect(visits).toBeLessThan(count * 40)
     expect(specs.slice(0, count).map((spec) => spec.id)).toEqual(
       Array.from({ length: count }, (_, index) => `marker:${count - index - 1}`),
@@ -241,122 +243,25 @@ it('visits link and marker ranges a bounded number of times as the document grow
   }
 })
 
-it('keeps marker order and link fragment boundaries with formatted multiline labels', () => {
+it('retains source candidates behind formatted multiline links', () => {
   const text = 'before **plain** [**bold** and\n`code` ![alt](image)](target) after [second](url)'
+  const snapshot = createPieceTableSnapshot(text)
   const specs = markdownInlineReplacements(createStringTextSnapshot(text), parseMarkdown(text))
-  expect(
-    specs.map(({ kind, startIndex, endIndex, text, wrap, revealRange }) => ({
-      kind,
-      startIndex,
-      endIndex,
-      text,
-      wrap,
-      revealRange,
-    })),
-  ).toMatchInlineSnapshot(`
-    [
-      {
-        "endIndex": 9,
-        "kind": "marker",
-        "revealRange": undefined,
-        "startIndex": 7,
-        "text": "",
-        "wrap": undefined,
-      },
-      {
-        "endIndex": 16,
-        "kind": "marker",
-        "revealRange": undefined,
-        "startIndex": 14,
-        "text": "",
-        "wrap": undefined,
-      },
-      {
-        "endIndex": 18,
-        "kind": "link-marker",
-        "revealRange": {
-          "end": 60,
-          "kind": 16,
-          "start": 17,
-        },
-        "startIndex": 17,
-        "text": "",
-        "wrap": undefined,
-      },
-      {
-        "endIndex": 60,
-        "kind": "link-target",
-        "revealRange": {
-          "end": 60,
-          "kind": 16,
-          "start": 17,
-        },
-        "startIndex": 51,
-        "text": "",
-        "wrap": undefined,
-      },
-      {
-        "endIndex": 68,
-        "kind": "link-marker",
-        "revealRange": {
-          "end": 80,
-          "kind": 16,
-          "start": 67,
-        },
-        "startIndex": 67,
-        "text": "",
-        "wrap": undefined,
-      },
-      {
-        "endIndex": 80,
-        "kind": "link-target",
-        "revealRange": {
-          "end": 80,
-          "kind": 16,
-          "start": 67,
-        },
-        "startIndex": 74,
-        "text": "",
-        "wrap": undefined,
-      },
-      {
-        "endIndex": 30,
-        "kind": "link",
-        "revealRange": {
-          "end": 60,
-          "kind": 16,
-          "start": 17,
-        },
-        "startIndex": 18,
-        "text": "bold and",
-        "wrap": "text",
-      },
-      {
-        "endIndex": 51,
-        "kind": "link",
-        "revealRange": {
-          "end": 60,
-          "kind": 16,
-          "start": 17,
-        },
-        "startIndex": 31,
-        "text": "code alt",
-        "wrap": "text",
-      },
-      {
-        "endIndex": 74,
-        "kind": "link",
-        "revealRange": {
-          "end": 80,
-          "kind": 16,
-          "start": 67,
-        },
-        "startIndex": 68,
-        "text": "second",
-        "wrap": "text",
-      },
-    ]
-  `)
+  const map = createInlineMap(snapshot, specs)
+  const linkRuns = map.ranges.filter((range) => range.kind === 'link')
+  expect(linkRuns.map((range) => range.text)).toEqual(['bold and', 'code alt', 'second'])
+  expect(linkRuns.map((range) => range.wrapStyleRuns?.map((run) => run.className))).toEqual([
+    ['editor-markdown-strong'],
+    ['editor-markdown-code'],
+    undefined,
+  ])
+  const sourceStyles = specs.filter((range) => range.passthrough)
+  expect(sourceStyles.map((range) => text.slice(range.startIndex, range.endIndex))).toEqual([
+    'plain',
+    'bold',
+    'code',
+  ])
+  expect(sourceStyles.every((range) => range.text === '')).toBe(true)
 })
 
 it('orders nested formatting markers beyond the first 16 bits of source offsets', () => {

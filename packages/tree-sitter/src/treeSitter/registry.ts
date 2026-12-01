@@ -86,6 +86,17 @@ type TreeSitterLanguageRegistration = {
 
 export class TreeSitterLanguageRegistry implements TreeSitterLanguageResolver {
   private readonly registrations: TreeSitterLanguageRegistration[] = []
+  private readonly fallbackRegistrations: TreeSitterLanguageRegistration[] = []
+  private readonly fallbackLeases = new Map<
+    TreeSitterLanguageContribution,
+    {
+      readonly registration: TreeSitterLanguageRegistration
+      references: number
+    }
+  >()
+  private effective: ReadonlyMap<string, TreeSitterLanguageRegistration> | null = null
+
+  constructor(private readonly onEffectiveChange?: () => void) {}
 
   public registerLanguage(
     contribution: TreeSitterLanguageContribution,
@@ -94,10 +105,39 @@ export class TreeSitterLanguageRegistry implements TreeSitterLanguageResolver {
     const registration = createRegistration(contribution)
     this.assertCanRegister(registration.id, options)
     this.registrations.push(registration)
+    this.invalidateEffective()
 
     return {
-      dispose: () => this.unregisterLanguage(registration),
+      dispose: () => this.unregisterLanguage(this.registrations, registration),
     }
+  }
+
+  public retainFallbackLanguage(
+    contribution: TreeSitterLanguageContribution,
+  ): TreeSitterLanguageDisposable {
+    const entry = this.fallbackLeases.get(contribution) ?? this.registerFallback(contribution)
+    entry.references += 1
+    let released = false
+    return {
+      dispose: () => {
+        if (released) return
+        released = true
+        if (--entry.references > 0 || this.fallbackLeases.get(contribution) !== entry) return
+        this.fallbackLeases.delete(contribution)
+        this.unregisterLanguage(this.fallbackRegistrations, entry.registration)
+      },
+    }
+  }
+
+  private registerFallback(contribution: TreeSitterLanguageContribution) {
+    const registration = createRegistration(contribution)
+    const entry = { registration, references: 0 }
+    this.fallbackLeases.set(contribution, entry)
+    this.fallbackRegistrations.push(registration)
+    if (!this.registrations.some((candidate) => candidate.id === registration.id)) {
+      this.invalidateEffective()
+    }
+    return entry
   }
 
   public hasLanguage(languageId: string | null | undefined): boolean {
@@ -109,8 +149,7 @@ export class TreeSitterLanguageRegistry implements TreeSitterLanguageResolver {
   public languageScope(): TreeSitterLanguageScope {
     const ids = new Map<TreeSitterLanguageId, string>()
     const aliases = new Map<string, TreeSitterLanguageId>()
-    for (const registration of this.registrations.toReversed()) {
-      if (ids.has(registration.id)) continue
+    for (const registration of this.effectiveRegistrations().values()) {
       ids.set(registration.id, registration.key)
       for (const name of registration.aliases.concat(registration.id.toLowerCase())) {
         if (!aliases.has(name)) aliases.set(name, registration.id)
@@ -157,50 +196,66 @@ export class TreeSitterLanguageRegistry implements TreeSitterLanguageResolver {
 
   public clear(): void {
     this.registrations.length = 0
+    this.fallbackRegistrations.length = 0
+    this.fallbackLeases.clear()
+    this.effective = null
   }
 
   private assertCanRegister(
     languageId: TreeSitterLanguageId,
     options: TreeSitterLanguageRegistrationOptions,
   ): void {
-    if (options.replace) return
-    if (!this.hasLanguage(languageId)) return
-
+    if (options.replace || !this.registrations.some((entry) => entry.id === languageId)) return
     throw new Error(`Tree-sitter language "${languageId}" is already registered`)
   }
 
-  private unregisterLanguage(registration: TreeSitterLanguageRegistration): void {
-    const index = this.registrations.indexOf(registration)
+  private unregisterLanguage(
+    tier: TreeSitterLanguageRegistration[],
+    registration: TreeSitterLanguageRegistration,
+  ): void {
+    const index = tier.indexOf(registration)
     if (index === -1) return
-
-    this.registrations.splice(index, 1)
+    const active = this.activeRegistrationForId(registration.id) === registration
+    tier.splice(index, 1)
+    if (active) this.invalidateEffective()
   }
 
   private findActiveRegistration(
     predicate: (registration: TreeSitterLanguageRegistration) => boolean,
   ): TreeSitterLanguageRegistration | null {
-    for (let index = this.registrations.length - 1; index >= 0; index -= 1) {
-      const registration = this.registrations[index]!
-      if (!this.isActiveRegistration(registration)) continue
+    for (const registration of this.effectiveRegistrations().values()) {
       if (predicate(registration)) return registration
     }
-
     return null
   }
 
   private activeRegistrationForId(
     languageId: TreeSitterLanguageId,
   ): TreeSitterLanguageRegistration | null {
-    for (let index = this.registrations.length - 1; index >= 0; index -= 1) {
-      const registration = this.registrations[index]!
-      if (registration.id === languageId) return registration
-    }
-
-    return null
+    return this.effectiveRegistrations().get(languageId) ?? null
   }
 
-  private isActiveRegistration(registration: TreeSitterLanguageRegistration): boolean {
-    return this.activeRegistrationForId(registration.id) === registration
+  private effectiveRegistrations(): ReadonlyMap<string, TreeSitterLanguageRegistration> {
+    if (this.effective) return this.effective
+    const entries = new Map<string, TreeSitterLanguageRegistration>()
+    this.addTier(entries, this.registrations)
+    this.addTier(entries, this.fallbackRegistrations)
+    return (this.effective = entries)
+  }
+
+  private addTier(
+    entries: Map<string, TreeSitterLanguageRegistration>,
+    tier: readonly TreeSitterLanguageRegistration[],
+  ): void {
+    for (let index = tier.length - 1; index >= 0; index -= 1) {
+      const registration = tier[index]!
+      if (!entries.has(registration.id)) entries.set(registration.id, registration)
+    }
+  }
+
+  private invalidateEffective(): void {
+    this.effective = null
+    this.onEffectiveChange?.()
   }
 }
 

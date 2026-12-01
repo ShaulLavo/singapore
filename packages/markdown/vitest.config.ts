@@ -22,7 +22,7 @@ export default defineConfig({
             enabled: true,
             headless: true,
             provider: playwright(),
-            instances: [{ browser: 'chromium' }],
+            instances: [{ browser: 'chromium' }, { browser: 'webkit' }],
           },
           include: ['test/**/*.browser.test.ts'],
           testTimeout: 30_000,

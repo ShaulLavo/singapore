@@ -2,10 +2,18 @@ import type {
   EditorInlineReplacementContext,
   EditorPlugin,
   EditorPluginContext,
+  EditorInlineReplacementRegistration,
+  VirtualizedTextRowDecoration,
   InlineReplacementReveal,
 } from '@singapore-editor/dom'
-import { MutableEditorDisposable } from '@singapore-editor/core/internals'
-import { headingContribution, markdownHeadings, type MarkdownHeadings } from './headings'
+import { EditorDisposableStore } from '@singapore-editor/core/internals'
+import {
+  headingContribution,
+  headingDecorations,
+  markdownHeadings,
+  type MarkdownHeadings,
+} from './headings'
+import { MARKDOWN_INLINE_PRIORITY } from './inlineStyles'
 import type { MarkdownLinkOptions } from './linkRender'
 import { markdownInlineReplacements } from './replacements'
 
@@ -32,32 +40,59 @@ export function createMarkdownPreviewPlugin(
 }
 
 export class MarkdownProjection {
-  private readonly headingsRegistration
-  private readonly replacementsRegistration = new MutableEditorDisposable()
+  private readonly registrations = new EditorDisposableStore()
+  private readonly replacements: EditorInlineReplacementRegistration
   private headings: MarkdownHeadings | null = null
   private records: Uint32Array | undefined
+  private reveal: InlineReplacementReveal = 'touch'
+  private options: MarkdownLinkOptions = {}
+  private decorate: ((rows: ReadonlyMap<number, VirtualizedTextRowDecoration>) => void) | null =
+    null
 
   constructor(
-    private readonly context: EditorPluginContext,
-    private readonly languageIds: ReadonlySet<string> = MARKDOWN_LANGUAGES,
+    context: EditorPluginContext,
+    private readonly languageIds = MARKDOWN_LANGUAGES,
   ) {
-    this.headingsRegistration = context.registerViewContribution({
-      createContribution: (view) => headingContribution(view, () => this.headings),
-    })
-  }
-
-  configure(reveal: InlineReplacementReveal, options: MarkdownLinkOptions): void {
-    this.replacementsRegistration.value = this.context.registerInlineReplacementProvider(
-      (context) => this.provide(context, reveal, options),
-      { trigger: 'edit', requiresSyntax: true },
+    this.registrations.add(
+      context.registerDecorationContribution({
+        createContribution: (decoration) => {
+          this.decorate = (rows) => decoration.setRowDecorations('markdown.headings', rows)
+          return {
+            dispose: () => {
+              this.decorate = null
+              decoration.clearRowDecorations('markdown.headings')
+            },
+          }
+        },
+      }),
+    )
+    this.registrations.add(
+      context.registerViewContribution({
+        createContribution: (view) =>
+          headingContribution(
+            view,
+            () => this.headings,
+            (headings) => this.decorate?.(headingDecorations(headings)),
+          ),
+      }),
+    )
+    this.replacements = this.registrations.add(
+      context.registerInlineReplacementProvider((input) => this.provide(input), {
+        trigger: 'edit',
+        requiresSyntax: true,
+        priority: MARKDOWN_INLINE_PRIORITY,
+      }),
     )
   }
 
-  private provide(
-    context: EditorInlineReplacementContext,
-    reveal: InlineReplacementReveal,
-    options: MarkdownLinkOptions,
-  ) {
+  configure(reveal: InlineReplacementReveal, options: MarkdownLinkOptions): void {
+    if (this.reveal === reveal && this.options.openLink === options.openLink) return
+    this.reveal = reveal
+    this.options = options
+    this.replacements.invalidate()
+  }
+
+  private provide(context: EditorInlineReplacementContext) {
     const { languageId, records, textSnapshot } = context
     if (!languageId || !this.languageIds.has(languageId) || records?.languageId !== languageId) {
       this.headings = null
@@ -65,24 +100,22 @@ export class MarkdownProjection {
       return []
     }
     const replacements = markdownInlineReplacements(textSnapshot, records.data, {
-      ...options,
+      ...this.options,
       registerKeymapNode: context.registerKeymapNode,
     })
     if (this.headings?.source !== textSnapshot || this.records !== records.data) {
-      this.headings = markdownHeadings(context, replacements)
+      this.headings = markdownHeadings(context)
       this.records = records.data
     }
-    if (reveal === 'touch') return replacements
-    for (let index = 0; index < replacements.length; index++)
-      replacements[index] = { ...replacements[index]!, reveal }
+    if (this.reveal === 'touch') return replacements
+    for (let index = 0; index < replacements.length; index++) {
+      const spec = replacements[index]!
+      if (spec.reveal !== this.reveal) replacements[index] = { ...spec, reveal: this.reveal }
+    }
     return replacements
   }
 
   dispose(): void {
-    try {
-      this.replacementsRegistration.dispose()
-    } finally {
-      this.headingsRegistration.dispose()
-    }
+    this.registrations.dispose()
   }
 }

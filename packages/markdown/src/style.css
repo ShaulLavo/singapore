@@ -1,11 +1,3 @@
-/*
- * Markdown live preview. The buffer still holds markdown source, so these rules only style what the
- * inline transform already decided to show — they never hide anything themselves.
- *
- * The editor mirrors each row's replacement kinds as `editor-inline-<kind>` classes and routes
- * restyled rows through DOM-measured geometry, so a heading row may change font metrics without
- * breaking caret math. Row height stays fixed: sizes below must fit within --editor-row-height.
- */
 .editor-virtualized {
   --editor-markdown-heading-scale: 1;
 }
@@ -24,18 +16,75 @@
   visibility: hidden;
 }
 
-.editor-virtualized-row[class*='editor-inline-heading-marker-'] {
+.editor-virtualized-row.editor-markdown-heading {
   font-weight: 700;
 }
 
-.editor-virtualized-row.editor-inline-heading-marker-1 {
+.editor-virtualized-row.editor-markdown-heading-1 {
   font-size: calc(1em * 1.35 * var(--editor-markdown-heading-scale));
 }
 
-.editor-virtualized-row.editor-inline-heading-marker-2 {
+.editor-virtualized-row.editor-markdown-heading-2 {
   font-size: calc(1em * 1.2 * var(--editor-markdown-heading-scale));
 }
 
-.editor-virtualized-row.editor-inline-heading-marker-3 {
+.editor-virtualized-row.editor-markdown-heading-3 {
   font-size: calc(1em * 1.1 * var(--editor-markdown-heading-scale));
+}
+
+.editor-markdown-strong {
+  font-weight: 700;
+}
+
+.editor-markdown-emphasis {
+  font-style: italic;
+}
+
+.editor-markdown-strikethrough {
+  text-decoration: line-through;
+  text-decoration-thickness: from-font;
+}
+
+.editor-markdown-link.editor-markdown-strikethrough,
+.editor-markdown-link .editor-markdown-strikethrough {
+  text-decoration: underline line-through;
+}
+
+.editor-markdown-code {
+  font-family: var(
+    --editor-markdown-code-font-family,
+    ui-monospace,
+    'SFMono-Regular',
+    Menlo,
+    Consolas,
+    monospace
+  );
+  font-size: 0.9em;
+  line-height: 1;
+  padding: 0.08em 0.3em;
+  border-radius: 4px;
+  background-color: var(
+    --editor-markdown-code-background,
+    color-mix(in srgb, currentColor 8%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px
+    var(--editor-markdown-code-border, color-mix(in srgb, currentColor 14%, transparent));
+}
+
+.editor-markdown-code[data-editor-inline-clip~='start'] {
+  padding-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.editor-markdown-code[data-editor-inline-clip~='end'] {
+  padding-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.editor-markdown-code.editor-markdown-code-table {
+  font-family: inherit;
+  font-size: 1em;
+  padding: 0;
 }

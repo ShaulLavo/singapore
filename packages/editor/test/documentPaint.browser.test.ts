@@ -8,13 +8,9 @@ import {
   mountPaintSnapshot,
 } from '../src/paint'
 import { createLineGutterPlugin } from '../../gutters/src/lineGutter'
-import { markdownInlineReplacements } from '../../markdown/src/replacements'
-import {
-  headingContribution,
-  markdownHeadings,
-  type MarkdownHeadings,
-} from '../../markdown/src/headings'
-import type { EditorPlugin } from '../src/plugins'
+import { createMarkdownPlugin } from '../../markdown/src/plugin'
+import { createEmptySyntaxResult } from '@singapore-editor/core'
+import { createEmptySyntaxRuntime, createSyntaxPlugin } from './factories/syntaxRuntime'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 import { createTreeSitterLanguagePlugin } from '../../tree-sitter/src/index'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
@@ -111,16 +107,27 @@ function mount(text: string, markdown: boolean, family: string, dark: boolean) {
   host.id = 'document-paint-proof'
   host.style.cssText = 'position:relative;width:1280px'
   document.body.append(host)
-  const parser = markdown ? new MarkdownDocument() : null
-  parser?.setText(text)
-  let headings: MarkdownHeadings | null = null
-  const plugin: EditorPlugin = {
-    name: 'snapshot-headings',
-    activate(context) {
-      return context.registerViewContribution({
-        createContribution: (view) => headingContribution(view, () => headings),
-      })
-    },
+  const plugins = [createLineGutterPlugin(), createPaintSnapshotPlugin()]
+  if (markdown) {
+    const parser = new MarkdownDocument()
+    try {
+      parser.setText(text)
+      const result = {
+        ...createEmptySyntaxResult(),
+        records: { languageId: 'markdown', data: parser.decorations(0, text.length) },
+      }
+      // The paint fixture supplies full records, including headings outside the mounted window.
+      plugins.push(
+        createSyntaxPlugin(() => ({
+          ...createEmptySyntaxRuntime(),
+          analyze: async () => result,
+          getResult: () => result,
+        })),
+        createMarkdownPlugin({ mode: 'reveal' }),
+      )
+    } finally {
+      parser.dispose()
+    }
   }
   const options = {
     scrollMode: 'content' as const,
@@ -131,7 +138,7 @@ function mount(text: string, markdown: boolean, family: string, dark: boolean) {
     lineHeight: 22,
     tabSize: 4,
     gutterScroll: 'content' as const,
-    plugins: [createLineGutterPlugin(), plugin, createPaintSnapshotPlugin()],
+    plugins,
     cursorLineHighlight: { rowBackground: false, gutterNumber: false, gutterBackground: false },
     theme: {
       type: dark ? ('dark' as const) : ('light' as const),
@@ -142,28 +149,16 @@ function mount(text: string, markdown: boolean, family: string, dark: boolean) {
     },
   }
   const editor = new Editor(host, options)
-  const item = { host, editor, dispose: () => parser?.dispose() }
+  const item = { host, editor }
   mounted.push(item)
-  editor.setText(text)
+  editor.setText(text, markdown ? { languageId: 'markdown' } : undefined)
   editor.setSelection(text.length)
-  const installPreview = (target: Editor) => {
-    if (!parser) return
-    target.setInlineReplacementProvider(
-      (context) => {
-        const records = parser.decorations(0, text.length)
-        const replacements = markdownInlineReplacements(context.textSnapshot, records)
-        headings = markdownHeadings(
-          { ...context, records: { languageId: 'markdown', data: records } },
-          replacements,
-        )
-        return replacements
-      },
-      { trigger: 'edit' },
-    )
-  }
-  if (parser) installPreview(editor)
-  else editor.setTokens([{ start: 0, end: 5, style: { color: '#cc3311' } }])
-  return { host, editor, options, item, installPreview }
+  if (!markdown) editor.setTokens([{ start: 0, end: 5, style: { color: '#cc3311' } }])
+  return { host, editor, options, item }
+}
+
+async function awaitMarkdown(editor: Editor): Promise<void> {
+  await expect.poll(() => editor.getSyntaxRecords()?.languageId).toBe('markdown')
 }
 
 async function frames() {
@@ -246,6 +241,7 @@ it('keeps a Markdown heading outside the live window in document paint', async (
     false,
   )
   editor.setSelection(0, 0, { reveal: false })
+  await awaitMarkdown(editor)
   window.scrollTo(0, 0)
   await frames()
   expect(host.querySelector('[role="heading"]')).toBeNull()
@@ -327,8 +323,9 @@ it.each([
       manual +
       '\nlast'
     const fixture = mount(text, true, family, dark)
-    const { host, options, item, installPreview } = fixture
+    const { host, options, item } = fixture
     let editor = fixture.editor
+    await awaitMarkdown(editor)
     await frames()
     const saved = editor.captureSnapshot({ scope: 'document' })
     expect(saved.status, JSON.stringify(saved)).toBe('ready')
@@ -382,9 +379,9 @@ it.each([
       expect(
         changedPixels(live, await pixels(`markdown-${family}-${dark}-${width}-provisional`)),
       ).toBe(0)
-      editor.setText(text)
+      editor.setText(text, { languageId: 'markdown' })
       editor.setSelection(text.length)
-      installPreview(editor)
+      await awaitMarkdown(editor)
       await frames()
       expect(editor.getPresentationState()).toBe('live')
       expect(
@@ -532,6 +529,7 @@ async function benchmark(payload: string, width: number, fixture: Record<string,
 
 it('measures the largest checked-in manual at every required width', async () => {
   const { editor } = mount(largestManual + '\nlast', true, 'Snapshot Serif', false)
+  await awaitMarkdown(editor)
   await frames()
   const saved = editor.captureSnapshot({ scope: 'document' })
   expect(saved.status, JSON.stringify(saved)).toBe('ready')
@@ -574,6 +572,7 @@ it('records Chromium CPU slowdown as a restore experiment', async () => {
   const chromium = await commands.proofDocumentPaintThrottle(1)
   if (!chromium) return
   const { editor } = mount(largestManual + '\nlast', true, 'Snapshot Serif', false)
+  await awaitMarkdown(editor)
   await frames()
   const saved = editor.captureSnapshot({ scope: 'document' })
   expect(saved.status, JSON.stringify(saved)).toBe('ready')
@@ -1062,6 +1061,7 @@ it.each([false, true])(
       ? '# Heading\n\nRead [link](https://example.com).\n\nLast paragraph.'
       : 'alpha beta\nlast'
     const { host, editor } = mount(source, markdown, 'Snapshot Serif', false)
+    if (markdown) await awaitMarkdown(editor)
     await frames()
     const saved = editor.captureSnapshot({ scope: 'document' })
     expect(saved.status).toBe('ready')

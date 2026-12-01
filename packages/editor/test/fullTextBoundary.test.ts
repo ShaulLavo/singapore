@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Kind } from 'tree-sitter-md'
 
 import { createFileTransitionPlugin } from '../../file-animation/src/index'
-import { createMarkdownPreviewPlugin } from '../../markdown/src/index'
+import { createMarkdownPlugin } from '../../markdown/src/index'
 import { createScopeLinesPlugin } from '../../scope-lines/src/index'
 import {
   createEditorBufferSession,
@@ -262,18 +262,18 @@ let markdownReplacements = 0
 
 // The real plugin, with its provider's output counted, so a provider that throws cannot pass.
 function observedMarkdown(): EditorPlugin {
-  const plugin = createMarkdownPreviewPlugin()
+  const plugin = createMarkdownPlugin({ mode: 'reveal' })
   return {
     ...plugin,
     activate: (context) =>
       plugin.activate({
         ...context,
-        registerInlineReplacementProvider: (provider) =>
+        registerInlineReplacementProvider: (provider, options) =>
           context.registerInlineReplacementProvider((replacementContext) => {
             const specs = provider(replacementContext)
             markdownReplacements += specs.length
             return specs
-          }),
+          }, options),
       }),
   }
 }

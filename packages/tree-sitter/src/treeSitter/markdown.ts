@@ -145,15 +145,13 @@ export function markdownRecords(
     if (records[index]! >= range.endIndex || records[index + 1]! <= range.startIndex) continue
     links.push({ startIndex: records[index]!, endIndex: records[index + 1]! })
   }
+  const covers = markdownLinkCoverage(links)
   const visible: number[] = []
   for (let index = 0; index < records.length; index += 4) {
     const start = records[index]!,
       end = records[index + 1]!,
       kind = records[index + 2]!
-    const companion =
-      kind === Kind.LinkText &&
-      links.some((link) => link.startIndex <= start && link.endIndex >= end)
-    if (!companion && (start >= range.endIndex || end <= range.startIndex)) continue
+    if ((start >= range.endIndex || end <= range.startIndex) && !covers(start, end)) continue
     visible.push(start, end, kind, records[index + 3]!)
   }
   if (links.length && definitions) {
@@ -166,6 +164,23 @@ export function markdownRecords(
     }
   }
   return Uint32Array.from(visible)
+}
+
+function markdownLinkCoverage(links: readonly TreeSitterSyntaxRange[]) {
+  if (links.length === 0) return () => false
+  const ordered = links.toSorted((a, b) => a.startIndex - b.startIndex)
+  let farthest = 0
+  const lastEnds = ordered.map((link) => (farthest = Math.max(farthest, link.endIndex)))
+  return (start: number, end: number): boolean => {
+    let low = 0
+    let high = ordered.length
+    while (low < high) {
+      const middle = (low + high) >>> 1
+      if (ordered[middle]!.startIndex <= start) low = middle + 1
+      else high = middle
+    }
+    return low > 0 && lastEnds[low - 1]! >= end
+  }
 }
 
 export function markdownDefinitions(document: MarkdownDocument, size: number): Uint32Array {

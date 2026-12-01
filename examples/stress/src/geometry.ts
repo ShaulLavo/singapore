@@ -14,7 +14,7 @@ import type {
   EditorSyntaxRuntime,
 } from '@singapore-editor/core'
 
-import { createMarkdownPreviewPlugin } from '@singapore-editor/markdown'
+import { createMarkdownPlugin } from '@singapore-editor/markdown'
 
 // E036 step 1: which geometry path each row takes on real-shaped files, and what the measured path
 // costs a click, a caret move and a keystroke. `go-spaces` is `go-tabs` with each tab as 4 spaces.
@@ -233,7 +233,10 @@ function open(fixture: GeometryFixture, diagnostics: boolean, fontFamily?: strin
     lineHeight: 20,
     tabSize: 4,
     detectIndentation: false,
-    plugins: fixture === 'markdown' ? [markdownCaptures(text), createMarkdownPreviewPlugin()] : [],
+    plugins:
+      fixture === 'markdown'
+        ? [markdownCaptures(text), createMarkdownPlugin({ mode: 'reveal' })]
+        : [],
     onChange: () => applied(),
   })
   editor.attachSession(createEditorBufferSession(buffer), {

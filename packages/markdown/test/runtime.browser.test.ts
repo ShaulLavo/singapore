@@ -1,4 +1,14 @@
-import { Editor } from '@singapore-editor/dom'
+import { Editor, type EditorPlugin } from '@singapore-editor/dom'
+import {
+  createTreeSitterSyntaxPlugin,
+  createViewTreeSitterProvider,
+  type TreeSitterSyntaxProvider,
+} from '@singapore-editor/tree-sitter'
+import {
+  createHighlightingPlugin,
+  createHighlightingService,
+} from '../../highlighting/dist/index.js'
+import '../../editor/src/style.css'
 import {
   createMarkdownPlugin,
   reconfigureMarkdownPlugin,
@@ -77,14 +87,19 @@ it('loads Markdown on demand and switches presentation in place', async () => {
     expect(editor.materializeFullText()).toBe(edited)
     expect(editor.getSelections()).toEqual(selections)
     expect(editor.getScrollPosition()).toEqual(scroll)
-    expect(terminate).toHaveBeenCalledTimes(1)
+    expect(terminate).not.toHaveBeenCalled()
     expect(editor.dispatchCommand('undo')).toBe(true)
     expect(editor.materializeFullText()).toBe(source)
     expect(editor.dispatchCommand('redo')).toBe(true)
     expect(editor.materializeFullText()).toBe(edited)
+    configure({ mode: 'reveal' })
+    editor.setSelection(edited.indexOf('Read'))
+    await expect.poll(() => heading()?.textContent, parseWait).toBe('Title!')
+    expect(workers).toHaveBeenCalledTimes(1)
   } finally {
     view.dispose()
   }
+  await expect.poll(() => terminate.mock.calls.length, parseWait).toBe(1)
 })
 
 it('enables authoring independently and parses the first structural command in source', async () => {
@@ -133,5 +148,139 @@ it('leaves the latest source visible when projection or authoring is turned off 
     expect(workers).toHaveBeenCalledTimes(1)
   } finally {
     view.dispose()
+  }
+})
+
+it('paints the four inline styles, keeps heading names stable, and reveals formatted links', async () => {
+  const view = mount({ mode: 'reveal' })
+  const { editor, host } = view
+  const text =
+    '# [**bold**](https://example.com) tail\n' +
+    '**bold** *italic* ~~strike~~ `code` ***nested***\n' +
+    '[**bold** and `code`](https://example.com)\n' +
+    '**[link](https://example.com)**\n' +
+    '| one | two |\n| --- | --- |\n| **bold** | `code` |\n\nlast'
+  const row = (index: number) =>
+    host.querySelector<HTMLElement>(`[data-editor-virtual-row="${index}"]`)!
+  const style = (kind: string) =>
+    getComputedStyle(row(1).querySelector(`.editor-markdown-${kind}`)!)
+  try {
+    editor.setText(text, { languageId: 'markdown' })
+    editor.setSelection(text.length)
+    await expect.poll(() => row(1)?.textContent, parseWait).toBe('bold italic strike code nested')
+    expect(style('strong').fontWeight).toBe('700')
+    expect(style('emphasis').fontStyle).toBe('italic')
+    expect(style('strikethrough').textDecorationLine).toContain('line-through')
+    expect(style('code').fontFamily).toContain('monospace')
+    expect(style('code').backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+    const nested = row(1).querySelector('.editor-markdown-strong.editor-markdown-emphasis')!
+    expect(nested.textContent).toBe('nested')
+    expect(getComputedStyle(nested).fontStyle).toBe('italic')
+    expect(getComputedStyle(nested).fontWeight).toBe('700')
+
+    await expect.poll(() => row(0).getAttribute('aria-label')).toBe('bold tail')
+    const headingSize = getComputedStyle(row(0)).fontSize
+    const headingId = row(0).id
+    expect(getComputedStyle(row(3).querySelector('a')!).fontWeight).toBe('700')
+    const link = row(2).querySelector('a')!
+    expect(link.textContent).toBe('bold and code')
+    expect(link.querySelector('.editor-markdown-strong')?.textContent).toBe('bold')
+    expect(link.querySelector('.editor-markdown-code')?.textContent).toBe('code')
+    expect(row(6).querySelector('.editor-markdown-code-table')?.textContent).toBe('code')
+
+    editor.setSelection(1)
+    await expect.poll(() => row(0).textContent).toMatch(/^# /)
+    expect(row(0).id).toBe(headingId)
+    expect(row(0).getAttribute('aria-label')).toBe('bold tail')
+    expect(getComputedStyle(row(0)).fontSize).toBe(headingSize)
+
+    editor.setSelection(text.indexOf(' and '))
+    await expect.poll(() => row(2).querySelector('a')).toBeNull()
+    expect(row(2).querySelector('.editor-markdown-strong')?.textContent).toBe('bold')
+    expect(row(2).querySelector('.editor-markdown-code')?.textContent).toBe('code')
+    expect(row(2).textContent).toContain('](https://example.com)')
+  } finally {
+    view.dispose()
+  }
+})
+
+it.each([false, true])(
+  'reuses the highlighting worker with Markdown first %s',
+  async (markdownFirst) => {
+    const workers = vi.spyOn(globalThis, 'Worker')
+    const service = createHighlightingService({ preloadLanguages: () => [] })
+    const highlighting = createHighlightingPlugin({ service })
+    const markdown = createMarkdownPlugin({ mode: 'visual' })
+    let fallbackViewResources = 0
+    const observed: EditorPlugin = {
+      activate: (context) =>
+        markdown.activate({
+          ...context,
+          acquireViewResource: (create) => {
+            fallbackViewResources += 1
+            return context.acquireViewResource(create)
+          },
+        }),
+    }
+    const host = document.createElement('div')
+    host.style.cssText = 'display:flex;width:600px;height:240px'
+    document.body.append(host)
+    const editor = new Editor(host, {
+      plugins: markdownFirst ? [observed, highlighting] : [highlighting, observed],
+    })
+    try {
+      editor.setText('**with shared syntax**', { languageId: 'markdown' })
+      await expect
+        .poll(() => host.querySelector('.editor-markdown-strong')?.textContent, parseWait)
+        .toBe('with shared syntax')
+      expect(fallbackViewResources).toBe(0)
+      expect(workers).toHaveBeenCalledTimes(1)
+    } finally {
+      dispose(editor, host)
+      await service.dispose()
+    }
+  },
+)
+
+it('keeps one worker and grammar when a primary shares the standalone registry', async () => {
+  const workers = vi.spyOn(globalThis, 'Worker')
+  let shared: TreeSitterSyntaxProvider | undefined
+  let reloads = 0
+  const fixture: EditorPlugin = {
+    activate(context) {
+      const lease = context.acquireViewResource(createViewTreeSitterProvider)
+      shared = lease.value.provider
+      const logging = context.registerLogger((event) => {
+        if (event.action === 'editor.syntax.reloaded') reloads += 1
+      })
+      return [lease, logging]
+    },
+  }
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:600px;height:240px'
+  document.body.append(host)
+  const editor = new Editor(host, { plugins: [fixture, createMarkdownPlugin({ mode: 'visual' })] })
+  try {
+    editor.setText('**first**', { languageId: 'markdown' })
+    await expect
+      .poll(() => host.querySelector('.editor-markdown-strong')?.textContent, parseWait)
+      .toBe('first')
+    const provider = shared!
+    const operation = provider.operation
+    const before = reloads
+    const primary = editor.addPlugin(createTreeSitterSyntaxPlugin(provider))
+    await Promise.resolve()
+    expect(provider.operation).toBe(operation)
+    expect(reloads).toBe(before)
+
+    primary.dispose()
+    editor.edit({ from: 2, to: 7, text: 'second' })
+    await expect
+      .poll(() => host.querySelector('.editor-markdown-strong')?.textContent, parseWait)
+      .toBe('second')
+    expect(provider.operation).toBe(operation)
+    expect(workers).toHaveBeenCalledTimes(1)
+  } finally {
+    dispose(editor, host)
   }
 })

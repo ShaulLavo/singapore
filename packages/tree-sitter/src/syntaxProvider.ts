@@ -35,6 +35,7 @@ export type TreeSitterSyntaxProviderOptions = TreeSitterWorkerResourceOptions & 
 
 export const attachSyntaxProvider = Symbol('tree-sitter.attach')
 export const retainPluginLanguage = Symbol('tree-sitter.retain-language')
+const providerRegistry = Symbol('tree-sitter.registry')
 
 export type TreeSitterSyntaxProvider = EditorSyntaxProvider &
   TreeSitterLanguageResolver & {
@@ -46,6 +47,7 @@ export type TreeSitterSyntaxProvider = EditorSyntaxProvider &
     acquireWorker(): TreeSitterWorkerLease | null
     /** Closes the provider and terminates its owned worker. */
     dispose(): Promise<void>
+    readonly [providerRegistry]: TreeSitterLanguageRegistry
     [attachSyntaxProvider](context: EditorPluginContext): EditorDisposable
     [retainPluginLanguage](contribution: TreeSitterLanguageContribution): EditorDisposable
   }
@@ -53,7 +55,7 @@ export type TreeSitterSyntaxProvider = EditorSyntaxProvider &
 export const createTreeSitterSyntaxProvider = (
   options: TreeSitterSyntaxProviderOptions = {},
 ): TreeSitterSyntaxProvider => {
-  const registry = new TreeSitterLanguageRegistry()
+  const registry = new TreeSitterLanguageRegistry(() => registryChanged())
   const worker = new TreeSitterWorkerResource(options)
   const pluginLanguages = new Map<string, { disposable: EditorDisposable; references: number }>()
   const languageKey = createLanguageRegistrationKey()
@@ -66,17 +68,7 @@ export const createTreeSitterSyntaxProvider = (
     registrationOptions,
   ) => {
     if (worker.disposed) throw new Error('Tree-sitter syntax provider is disposed')
-    const registration = registry.registerLanguage(contribution, registrationOptions)
-    registryChanged()
-    let disposed = false
-    return {
-      dispose: () => {
-        if (disposed) return
-        disposed = true
-        registration.dispose()
-        registryChanged()
-      },
-    }
+    return registry.registerLanguage(contribution, registrationOptions)
   }
 
   const warm = (backend: TreeSitterBackend) => {
@@ -149,6 +141,7 @@ export const createTreeSitterSyntaxProvider = (
   }
 
   const provider: TreeSitterSyntaxProvider = {
+    [providerRegistry]: registry,
     get operation() {
       return operation
     },
@@ -193,6 +186,26 @@ export const createTreeSitterSyntaxProvider = (
     },
   }
   return provider
+}
+
+export function isTreeSitterSyntaxProvider(
+  provider: EditorSyntaxProvider,
+): provider is TreeSitterSyntaxProvider {
+  return providerRegistry in provider
+}
+
+export function sharesTreeSitterRegistry(
+  a: TreeSitterSyntaxProvider,
+  b: TreeSitterSyntaxProvider,
+): boolean {
+  return a[providerRegistry] === b[providerRegistry]
+}
+
+export function retainTreeSitterFallbackLanguage(
+  provider: TreeSitterSyntaxProvider,
+  contribution: TreeSitterLanguageContribution,
+): EditorDisposable {
+  return provider[providerRegistry].retainFallbackLanguage(contribution)
 }
 
 export const createViewTreeSitterProvider = () => {

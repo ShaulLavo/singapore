@@ -81,6 +81,10 @@ export {
 } from './structuralSelection'
 export {
   createTreeSitterSyntaxProvider,
+  createViewTreeSitterProvider,
+  isTreeSitterSyntaxProvider,
+  retainTreeSitterFallbackLanguage,
+  sharesTreeSitterRegistry,
   type TreeSitterSyntaxProvider,
   type TreeSitterSyntaxProviderOptions,
 } from './syntaxProvider'

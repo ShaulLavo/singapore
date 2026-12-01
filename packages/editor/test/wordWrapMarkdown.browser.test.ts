@@ -3,6 +3,7 @@ import { commands, page } from 'vitest/browser'
 
 import { init, MarkdownDocument } from 'tree-sitter-md'
 import { markdownInlineReplacements } from '../../markdown/src/replacements'
+import { createMarkdownPlugin } from '../../markdown/src/plugin'
 import { createStringTextSnapshot } from '@singapore-editor/core'
 import { Editor } from '../src/editor/Editor'
 import {
@@ -235,7 +236,7 @@ async function checkStyledPreview(text: string, width: number, replay: boolean):
   document.body.append(container)
   container.dataset.styledWrapProof = ''
   const editor = new Editor(container, {
-    plugins: [createPaintSnapshotPlugin()],
+    plugins: [createPaintSnapshotPlugin(), createMarkdownPlugin({ mode: 'reveal' })],
     scrollMode: 'content',
     wordWrap: true,
     wordWrapBreak: 'word',
@@ -243,27 +244,16 @@ async function checkStyledPreview(text: string, width: number, replay: boolean):
     fontSize: 14,
     lineHeight: 26,
   })
-  const parser = new MarkdownDocument()
   let paintHost: HTMLElement | null = null
   let disposePaint: (() => void) | undefined
   try {
-    parser.setText(text)
-    editor.setText(text)
+    editor.setText(text, { languageId: 'markdown' })
     editor.setSelection(text.length)
-    editor.setInlineReplacementProvider(
-      () =>
-        markdownInlineReplacements(
-          createStringTextSnapshot(text),
-          parser.decorations(0, text.length),
-        ),
-      { trigger: 'edit' },
-    )
     const scroller = container.querySelector<HTMLElement>('.editor-virtualized')!
     await expect
       .poll(
         () =>
-          container.querySelectorAll('[data-editor-virtual-row].editor-inline-heading-marker-2')
-            .length,
+          container.querySelectorAll('[data-editor-virtual-row].editor-markdown-heading-2').length,
       )
       .toBeGreaterThan(0)
     await expect.poll(() => scroller.clientWidth).toBe(width)
@@ -305,29 +295,20 @@ async function checkStyledPreview(text: string, width: number, replay: boolean):
     await expect.poll(() => scroller.clientWidth).toBe(width === 320 ? 390 : 320)
     await expect.poll(() => scroller.scrollWidth).toBe(scroller.clientWidth)
     expectContained(container)
+    const heading = () =>
+      container.querySelector<HTMLElement>('[data-editor-virtual-row].editor-markdown-heading-2')
+    const fontSize = getComputedStyle(heading()!).fontSize
     editor.setSelection(text.indexOf('2. Give') + 2)
-    await expect
-      .poll(
-        () =>
-          container.querySelectorAll('[data-editor-virtual-row].editor-inline-heading-marker-2')
-            .length,
-      )
-      .toBe(0)
+    await expect.poll(() => heading()?.textContent).toMatch(/^## /)
+    expect(getComputedStyle(heading()!).fontSize).toBe(fontSize)
     expectContained(container)
     editor.setSelection(text.length)
-    await expect
-      .poll(
-        () =>
-          container.querySelectorAll('[data-editor-virtual-row].editor-inline-heading-marker-2')
-            .length,
-      )
-      .toBeGreaterThan(0)
+    await expect.poll(() => heading()?.textContent).toMatch(/^2\. Give/)
     expectContained(container)
   } finally {
     disposePaint?.()
     paintHost?.remove()
     editor.dispose()
-    parser.dispose()
     container.remove()
   }
 }
@@ -382,10 +363,10 @@ test.each(['theme', 'stylesheet', 'font'] as const)(
     }
     sheet.textContent =
       change === 'theme'
-        ? '.editor-virtualized[data-editor-theme-type="dark"] .editor-inline-heading-marker-1 {font-size:24px}'
+        ? '.editor-virtualized[data-editor-theme-type="dark"] .editor-markdown-heading-1 {font-size:24px}'
         : ''
     if (change === 'font')
-      sheet.textContent = `.editor-inline-heading-marker-1 {font-family:"${family}","${fallbackFamily}"}`
+      sheet.textContent = `.editor-markdown-heading-1 {font-family:"${family}","${fallbackFamily}"}`
     document.head.append(sheet)
     const container = document.createElement('div')
     container.style.cssText = 'position:relative;width:320px'
@@ -393,7 +374,7 @@ test.each(['theme', 'stylesheet', 'font'] as const)(
     document.body.append(container)
     const text = '# ' + 'WWWWW WWWWW '.repeat(10) + '\nlast'
     const editor = new Editor(container, {
-      plugins: [createPaintSnapshotPlugin()],
+      plugins: [createPaintSnapshotPlugin(), createMarkdownPlugin({ mode: 'reveal' })],
       scrollMode: 'content',
       wordWrap: true,
       wordWrapBreak: 'word',
@@ -401,36 +382,29 @@ test.each(['theme', 'stylesheet', 'font'] as const)(
       fontSize: 14,
       lineHeight: 32,
     })
-    const parser = new MarkdownDocument()
     let face: FontFace | undefined
     try {
-      parser.setText(text)
-      editor.setText(text)
+      editor.setText(text, { languageId: 'markdown' })
       editor.setSelection(text.length)
-      editor.setInlineReplacementProvider(
-        () =>
-          markdownInlineReplacements(
-            createStringTextSnapshot(text),
-            parser.decorations(0, text.length),
-          ),
-        { trigger: 'edit' },
-      )
       await expect
-        .poll(() => container.querySelectorAll('[data-editor-virtual-row]').length)
-        .toBeGreaterThan(2)
+        .poll(
+          () =>
+            container.querySelectorAll('[data-editor-virtual-row].editor-markdown-heading-1')
+              .length,
+        )
+        .toBeGreaterThan(1)
       await settleStyledRows()
       expectContained(container)
       const before = previewRows(container)
       const initialHeading = container.querySelector<HTMLElement>(
-        '[data-editor-virtual-row].editor-inline-heading-marker-1',
+        '[data-editor-virtual-row].editor-markdown-heading-1',
       )!
       const beforeAdvance = glyphAdvancesFor(initialHeading)!.advance(87)
       const scroller = container.querySelector<HTMLElement>('.editor-virtualized')!
       const baseFont = getComputedStyle(scroller).font
       if (change === 'theme') editor.setTheme({ type: 'dark' })
       if (change === 'stylesheet')
-        sheet.textContent =
-          '.editor-virtualized-row.editor-inline-heading-marker-1 {font-size:24px}'
+        sheet.textContent = '.editor-virtualized-row.editor-markdown-heading-1 {font-size:24px}'
       if (change === 'font') {
         face = new FontFace(
           family,
@@ -445,7 +419,7 @@ test.each(['theme', 'stylesheet', 'font'] as const)(
       if (change !== 'font') await expect.poll(() => previewRows(container)).not.toEqual(before)
       expectContained(container)
       const heading = container.querySelector<HTMLElement>(
-        '[data-editor-virtual-row].editor-inline-heading-marker-1',
+        '[data-editor-virtual-row].editor-markdown-heading-1',
       )!
       if (change === 'font') {
         const node = document.createTextNode('W')
@@ -469,7 +443,6 @@ test.each(['theme', 'stylesheet', 'font'] as const)(
       )
     } finally {
       editor.dispose()
-      parser.dispose()
       container.remove()
       sheet.remove()
       if (face) document.fonts.delete(face)
@@ -481,7 +454,7 @@ test.each(['theme', 'stylesheet', 'font'] as const)(
 
 test.each([
   ['default', 316, ''],
-  ['30px', 320, '.editor-virtualized-row.editor-inline-heading-marker-1 {font-size:30px}'],
+  ['30px', 320, '.editor-virtualized-row.editor-markdown-heading-1 {font-size:30px}'],
 ] as const)(
   'reserves the effective %s heading caret width for live and static hanging spaces',
   async (_name, width, css) => {
@@ -497,7 +470,7 @@ test.each([
         ? '# ' + 'W'.repeat(27) + ' ' + 'W'.repeat(10) + '\nlast'
         : '# ' + 'WWWWW WWWWW '.repeat(10) + '\nlast'
     const editor = new Editor(container, {
-      plugins: [createPaintSnapshotPlugin()],
+      plugins: [createPaintSnapshotPlugin(), createMarkdownPlugin({ mode: 'reveal' })],
       scrollMode: 'content',
       wordWrap: true,
       wordWrapBreak: 'word',
@@ -505,29 +478,22 @@ test.each([
       fontSize: 14,
       lineHeight: 32,
     })
-    const parser = new MarkdownDocument()
     try {
-      parser.setText(text)
-      editor.setText(text)
+      editor.setText(text, { languageId: 'markdown' })
       editor.setSelection(text.length)
-      editor.setInlineReplacementProvider(
-        () =>
-          markdownInlineReplacements(
-            createStringTextSnapshot(text),
-            parser.decorations(0, text.length),
-          ),
-        { trigger: 'edit' },
-      )
       await expect
-        .poll(() => container.querySelectorAll('[data-editor-virtual-row]').length)
-        .toBeGreaterThan(2)
+        .poll(
+          () =>
+            container.querySelectorAll('[data-editor-virtual-row].editor-markdown-heading-1')
+              .length,
+        )
+        .toBeGreaterThan(1)
       await settleStyledRows()
       expectContained(container)
       await expectStyledReplay(editor, container)
       console.info('Styled budget evidence', _name, await commands.proofStyledWrapScreenshot(width))
     } finally {
       editor.dispose()
-      parser.dispose()
       container.remove()
       sheet.remove()
       clearBrowserTextMetricsCache()

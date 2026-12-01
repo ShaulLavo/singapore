@@ -4,37 +4,68 @@ import type {
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewSnapshot,
-  InlineReplacementSpec,
+  VirtualizedTextRowDecoration,
 } from '@singapore-editor/dom'
 import type { TextReadSnapshot } from '@singapore-editor/core'
 
 import { Kind } from 'tree-sitter-md'
 
-export type MarkdownHeadings = {
-  readonly source: TextReadSnapshot
-  readonly rows: ReadonlyMap<
-    number,
-    { readonly level: number; readonly name: string; readonly id: string }
-  >
+type HeadingSpan = {
+  readonly startRow: number
+  readonly endRow: number
+  readonly level: number
 }
 
-export function markdownHeadings(
-  context: EditorInlineReplacementContext,
-  replacements: readonly InlineReplacementSpec[],
-): MarkdownHeadings {
-  const rows = new Map<
-    number,
-    { readonly level: number; readonly name: string; readonly id: string }
-  >()
-  const ids = new Set<string>()
+type Heading = {
+  readonly level: number
+  readonly name: string
+  readonly id: string
+}
+
+export type MarkdownHeadings = {
+  readonly source: TextReadSnapshot
+  readonly spans: readonly HeadingSpan[]
+}
+
+export function markdownHeadings(context: EditorInlineReplacementContext): MarkdownHeadings {
+  const source = context.textSnapshot
   const records = context.records?.data
-  if (!records) return { source: context.textSnapshot, rows }
+  const spans: HeadingSpan[] = []
+  if (!records) return { source, spans }
   for (let index = 0; index < records.length; index += 4) {
     const level = records[index + 3]!
     if (records[index + 2] !== Kind.Heading || level < 1 || level > 6) continue
     const start = records[index]!
     const end = records[index + 1]!
-    const name = headingName(context.textSnapshot, replacements, start, end)
+    if (end <= start) continue
+    spans.push({ startRow: source.lineAt(start), endRow: source.lineAt(end - 1), level })
+  }
+  return { source, spans }
+}
+
+export function headingDecorations(
+  headings: MarkdownHeadings | null,
+): ReadonlyMap<number, VirtualizedTextRowDecoration> {
+  const rows = new Map<number, VirtualizedTextRowDecoration>()
+  for (const span of headings?.spans ?? []) {
+    const decoration = {
+      className: `editor-markdown-heading editor-markdown-heading-${span.level}`,
+      affectsMetrics: true,
+    }
+    for (let row = span.startRow; row <= span.endRow; row += 1) rows.set(row, decoration)
+  }
+  return rows
+}
+
+function projectedHeadingNames(
+  context: EditorViewContributionContext,
+  headings: MarkdownHeadings,
+): ReadonlyMap<number, Heading> {
+  const rows = new Map<number, Heading>()
+  const ids = new Map<string, number>()
+  const used = new Set<string>()
+  for (const { startRow, endRow, level } of headings.spans) {
+    const name = headingName(context, headings.source, startRow, endRow)
     const base =
       name
         .toLowerCase()
@@ -42,34 +73,64 @@ export function markdownHeadings(
         .trim()
         .replace(/\s+/g, '-')
         .slice(0, 128) || 'heading'
-    let id = base
-    let suffix = 1
-    while (ids.has(id)) id = `${base}-${suffix++}`
-    ids.add(id)
-    rows.set(context.textSnapshot.lineAt(start), { level, name, id })
+    let suffix = ids.get(base) ?? 0
+    let id = suffix === 0 ? base : `${base}-${suffix}`
+    while (used.has(id)) id = `${base}-${++suffix}`
+    ids.set(base, suffix + 1)
+    used.add(id)
+    rows.set(startRow, { level, name, id })
   }
-  return { source: context.textSnapshot, rows }
+  return rows
 }
 
 function headingName(
+  context: EditorViewContributionContext,
   source: TextReadSnapshot,
-  replacements: readonly InlineReplacementSpec[],
-  start: number,
-  end: number,
+  startRow: number,
+  endRow: number,
 ): string {
-  let text = source.readRange(start, end)
-  const contained = replacements.filter((spec) => spec.startIndex >= start && spec.endIndex <= end)
-  for (const spec of contained.sort((a, b) => b.startIndex - a.startIndex)) {
-    text = text.slice(0, spec.startIndex - start) + spec.text + text.slice(spec.endIndex - start)
+  const lines: string[] = []
+  for (let row = startRow; row <= endRow; row += 1) {
+    const projected = context.getBaseInlineRowText(row)
+    if (projected !== null) lines.push(projected)
+    else {
+      const { start, end } = source.lineRange(row)
+      lines.push(source.readRange(start, end))
+    }
   }
-  return text.replace(/\s+/g, ' ').trim()
+  return lines.join(' ').replace(/\s+/g, ' ').trim()
+}
+
+function sameHeadingRows(left: MarkdownHeadings | null, right: MarkdownHeadings | null): boolean {
+  if (left === right) return true
+  const leftSpans = left?.spans ?? []
+  const rightSpans = right?.spans ?? []
+  if (leftSpans.length !== rightSpans.length) return false
+  return leftSpans.every(({ startRow, endRow, level }, index) => {
+    const span = rightSpans[index]!
+    return startRow === span.startRow && endRow === span.endRow && level === span.level
+  })
 }
 
 export function headingContribution(
   context: EditorViewContributionContext,
   read: () => MarkdownHeadings | null,
+  setDecorations: (headings: MarkdownHeadings | null) => void,
 ): EditorViewContribution {
   const mounted = new Map<number, EditorRowPresentation>()
+  let decorationHeadings: MarkdownHeadings | null = null
+  let names: {
+    headings: MarkdownHeadings
+    version: number
+    rows: ReadonlyMap<number, Heading>
+  } | null = null
+  const refreshNames = (headings: MarkdownHeadings | null, version: number) => {
+    if (!headings) names = null
+    else if (names?.headings !== headings || names.version !== version) {
+      names = { headings, version, rows: projectedHeadingNames(context, headings) }
+    }
+    return names?.rows
+  }
   const clear = (index: number, presentation: EditorRowPresentation): void => {
     presentation.element.removeAttribute('id')
     presentation.element.removeAttribute('role')
@@ -88,8 +149,16 @@ export function headingContribution(
     return presentation
   }
   const update = (snapshot: EditorViewSnapshot): void => {
-    const headings = read()
-    const rows = headings?.source === snapshot.textSnapshot ? headings.rows : null
+    const candidate = read()
+    const headings =
+      candidate?.source === snapshot.textSnapshot && context.getSyntaxCaptures() !== null
+        ? candidate
+        : null
+    const rows = refreshNames(headings, snapshot.baseInlineMapVersion)
+    if (!sameHeadingRows(headings, decorationHeadings)) {
+      decorationHeadings = headings
+      setDecorations(headings)
+    }
     const retained = new Set<number>()
     for (const row of snapshot.visibleRows) {
       if (!row.primaryText || !row.firstWrapSegment) continue
@@ -114,8 +183,7 @@ export function headingContribution(
     inputs: ['content', 'tokens', 'viewport', 'layout'],
     update,
     captureDocumentHeadings(source) {
-      const headings = read()
-      return headings?.source === source ? headings.rows : null
+      return names?.headings.source === source ? names.rows : null
     },
     dispose() {
       for (const [index, presentation] of mounted) clear(index, presentation)

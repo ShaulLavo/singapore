@@ -205,7 +205,7 @@ export class EditorInlinePresentation {
     snapshot: PieceTableSnapshot,
     reason: InlineRefresh,
   ): readonly InlineReplacementRange[] {
-    if (source.requiresSyntax && !context.records) {
+    if (source.requiresSyntax && !context.records && reason !== 'syntax') {
       return cached ? this.carryCandidates(source, cached, context, snapshot) : []
     }
     if (

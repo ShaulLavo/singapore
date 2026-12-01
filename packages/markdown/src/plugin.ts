@@ -78,18 +78,16 @@ class MarkdownMount implements EditorDisposable {
   private readonly presentation = this.cleanup.add(new MutableEditorDisposable())
   private projection: MarkdownProjection | null = null
   private syntaxRequested = false
-  private sourceSyntaxRequested = false
 
   constructor(private readonly context: EditorPluginContext) {}
 
   configure(next: Configuration): void {
     const previous = this.options
     this.options = next
-    if (!next.authoring || next.mode !== 'source') this.sourceSyntaxRequested = false
     if (next.authoring !== previous.authoring) this.configureAuthoring(next.authoring)
     if (next.mode !== previous.mode || next.openLink !== previous.openLink)
       this.configureProjection(next)
-    this.syncSyntax()
+    if (next.mode !== 'source') this.ensureSyntax()
   }
 
   private configureProjection(options: Configuration): void {
@@ -112,10 +110,7 @@ class MarkdownMount implements EditorDisposable {
       this.authoring.value = null
       return
     }
-    const plugin = markdownAuthoringPlugin(() => {
-      if (this.options.mode === 'source') this.sourceSyntaxRequested = true
-      this.syncSyntax()
-    })
+    const plugin = markdownAuthoringPlugin(() => this.ensureSyntax())
     const registration = plugin.activate(this.context)
     const cleanup = new EditorDisposableStore()
     if (registration && 'dispose' in registration) cleanup.add(registration)
@@ -123,11 +118,10 @@ class MarkdownMount implements EditorDisposable {
     this.authoring.value = cleanup
   }
 
-  private syncSyntax(): void {
-    const needsSyntax = this.options.mode !== 'source' || this.sourceSyntaxRequested
-    if (needsSyntax === this.syntaxRequested) return
-    this.syntaxRequested = needsSyntax
-    this.syntax.value = needsSyntax ? mountLazySyntax(this.context) : null
+  private ensureSyntax(): void {
+    if (this.syntaxRequested) return
+    this.syntaxRequested = true
+    this.syntax.value = mountLazySyntax(this.context)
   }
 
   dispose(): void {

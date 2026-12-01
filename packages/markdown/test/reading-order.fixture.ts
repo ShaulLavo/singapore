@@ -1,5 +1,5 @@
 import { Editor } from '@singapore-editor/dom'
-import { createMarkdownPreviewPlugin } from '@singapore-editor/markdown'
+import { createMarkdownPlugin } from '@singapore-editor/markdown'
 import { markdown } from '../../tree-sitter-languages/dist/markdown.js'
 
 const text =
@@ -21,7 +21,9 @@ document.body.append(article)
 const container = document.createElement('main')
 container.style.cssText = 'height:540px;width:960px;font:14px/20px monospace'
 document.body.append(container)
-const editor = new Editor(container, { plugins: [markdown(), createMarkdownPreviewPlugin()] })
+const editor = new Editor(container, {
+  plugins: [markdown(), createMarkdownPlugin({ mode: 'reveal' })],
+})
 
 const proof = {
   takeover() {
