@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
-import type { EditorTheme } from '@singapore-editor/core'
+import { useEffect, useEffectEvent, useMemo } from 'react'
+import { createEditorViewSession, type EditorTheme } from '@singapore-editor/core'
 import type { Editor, EditorPlugin, EditorState } from '@singapore-editor/dom'
 import { createEditorFindPlugin } from '@singapore-editor/find'
 import {
@@ -37,9 +37,6 @@ export function MarkdownEditorPane({
   onEditorReady,
   onCursorChange,
 }: MarkdownEditorPaneProps) {
-  const activePathRef = useRef(path)
-  activePathRef.current = path
-
   const emitEditorReady = useEffectEvent((editor: Editor | null) => {
     onEditorReady(editor)
   })
@@ -82,14 +79,17 @@ export function MarkdownEditorPane({
     [highlightingService, highlightingTheme, markdownPlugin],
   )
 
-  const documentSpec = useMemo(
-    () => ({
+  const documentSpec = useMemo(() => {
+    const buffer = workspace.getBuffer(path)
+    const view = createEditorViewSession(buffer)
+    view.setSelection(0)
+    return {
       documentId: path,
-      defaultText: workspace.getText(path),
+      buffer,
+      view,
       languageId: 'markdown' as const,
-    }),
-    [path, workspace],
-  )
+    }
+  }, [path, workspace])
 
   const controller = useEditor({
     document: documentSpec,
@@ -116,8 +116,6 @@ export function MarkdownEditorPane({
         column: state.cursor.column + 1,
         lineCount: snap?.lineCount ?? 1,
       })
-      if (activePathRef.current !== path) return
-      workspace.updateText(path, controller.materializeFullText())
     },
   })
 

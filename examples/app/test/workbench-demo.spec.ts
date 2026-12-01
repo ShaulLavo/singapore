@@ -158,6 +158,95 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     expect(errors).toEqual([])
     expect(externalGitHubCalls).toEqual([])
   })
+
+  test('keeps split buffers in sync, scopes jumps, retains 100k edits, supports tab keyboard nav, and routes mobile resize cleanly', async ({
+    page,
+  }) => {
+    const { errors, externalGitHubCalls } = collectRuntimeErrors(page)
+
+    await page.goto('/')
+    await expect(page.getByTestId('demo-code-editor')).toContainText('buildSnapshotSummary')
+
+    // 1. Keyboard tab navigation and tabpanel association.
+    const primaryGroup = page.getByTestId('demo-editor-group-primary')
+    const appTabBtn = primaryGroup.getByTestId('demo-tab-src/App.tsx').locator('button[role="tab"]')
+    const releaseTabBtn = primaryGroup
+      .getByTestId('demo-tab-docs/release-notes.md')
+      .locator('button[role="tab"]')
+    const panel = primaryGroup.locator('[role="tabpanel"]')
+    const panelId = await panel.getAttribute('id')
+    expect(panelId).toBeTruthy()
+    await expect(appTabBtn).toHaveAttribute('aria-controls', panelId!)
+    const appTabId = await appTabBtn.getAttribute('id')
+    await expect(panel).toHaveAttribute('aria-labelledby', appTabId!)
+
+    await appTabBtn.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(releaseTabBtn).toBeFocused()
+    await expect(releaseTabBtn).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('ArrowLeft')
+    await expect(appTabBtn).toBeFocused()
+    await expect(appTabBtn).toHaveAttribute('aria-selected', 'true')
+
+    // 2. Split pane sharing the same file stays live-synced across both panes.
+    await page.getByTestId('demo-split-pane').click()
+    const secondaryGroup = page.getByTestId('demo-editor-group-secondary')
+    await expect(secondaryGroup).toBeVisible()
+    // Secondary group is active; open src/App.tsx in secondary pane too.
+    await page.getByTestId('wb-tree-row-src/App.tsx').click()
+    await expect(secondaryGroup.getByTestId('demo-code-editor')).toContainText(
+      'buildSnapshotSummary',
+    )
+
+    // Type in primary pane -> secondary pane receives it live.
+    await primaryGroup.locator('.editor-virtualized').click({ position: { x: 180, y: 12 } })
+    await page.keyboard.press('Home')
+    await page.keyboard.type('// primary-sync ')
+    await expect(secondaryGroup.getByTestId('demo-code-editor')).toContainText('// primary-sync ')
+
+    // Type in secondary pane -> primary pane receives it live, keeping both edits.
+    await secondaryGroup.locator('.editor-virtualized').click({ position: { x: 180, y: 12 } })
+    await page.keyboard.press('End')
+    await page.keyboard.type(' /* secondary-sync */')
+    await expect(primaryGroup.getByTestId('demo-code-editor')).toContainText('// primary-sync ')
+    await expect(primaryGroup.getByTestId('demo-code-editor')).toContainText('/* secondary-sync */')
+
+    // 3. Resizing to mobile while secondary pane is active routes file opens to the visible pane.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByTestId('singapore-workbench-demo')).toHaveAttribute(
+      'data-wb-shell',
+      'phone',
+    )
+    await page.getByTestId('mobile-pane-explorer').click()
+    await page.getByTestId('wb-tree-row-diff/avl-refactor.diff.ts').click()
+    await expect(page.getByTestId('demo-status-file')).toHaveText('diff/avl-refactor.diff.ts')
+    await expect(page.getByTestId('demo-diff-editor')).toBeVisible()
+
+    // Restore desktop viewport and close split pane.
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.getByTestId('demo-close-split').click()
+
+    // 4. 100k-line benchmark retains edits across tab switches and never replays jumps into App.tsx.
+    await page.getByTestId('wb-tree-row-bench/100k-lines.ts').click()
+    await expect(page.getByTestId('demo-large-metric')).toContainText('100,000 lines')
+    await page.locator('.editor-virtualized').click({ position: { x: 180, y: 12 } })
+    await page.keyboard.press('Home')
+    await page.keyboard.type('// bench-retained ')
+    await page.getByTestId('demo-jump-50000').click()
+    await expect(page.getByTestId('demo-status-cursor')).toContainText('Ln 50000,')
+
+    // Switch back to src/App.tsx: cursor stays at line 1 (jump does not replay).
+    await primaryGroup.getByTestId('demo-tab-src/App.tsx').click()
+    await expect(page.getByTestId('demo-status-cursor')).toContainText('Ln 1,')
+
+    // Switch back to bench/100k-lines.ts and jump to line 1: edit is still there.
+    await primaryGroup.getByTestId('demo-tab-bench/100k-lines.ts').click()
+    await page.getByTestId('demo-jump-1').click()
+    await expect(page.getByTestId('demo-code-editor')).toContainText('// bench-retained ')
+
+    expect(errors).toEqual([])
+    expect(externalGitHubCalls).toEqual([])
+  })
 })
 
 test.describe('Singapore Workbench live showcase (390px mobile)', () => {

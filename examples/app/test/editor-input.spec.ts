@@ -77,7 +77,7 @@ async function clickEditorTextOffset(page: Page, offset: number): Promise<void> 
 }
 
 test('routes real keyboard typing after clicking the editor surface', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await page.evaluate(async (entry) => {
     const { Editor } = await import(entry)
     const app = document.querySelector('#app')
@@ -111,7 +111,7 @@ test('routes real keyboard typing after clicking the editor surface', async ({ p
 })
 
 test('keeps Space from scrolling the focused editor', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await page.evaluate(async (entry) => {
     const { Editor } = await import(entry)
     const app = document.querySelector('#app')
@@ -141,7 +141,7 @@ test('keeps Space from scrolling the focused editor', async ({ page }) => {
 })
 
 test('inserts repeated typing at a placed caret', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await page.evaluate(async (entry) => {
     const { Editor } = await import(entry)
     const app = document.querySelector('#app')
@@ -175,7 +175,7 @@ test('inserts repeated typing at a placed caret', async ({ page }) => {
 })
 
 test('pressing Enter inserts a line break at a placed caret', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await page.evaluate(async (entry) => {
     const { Editor } = await import(entry)
     const app = document.querySelector('#app')
@@ -204,7 +204,7 @@ test('pressing Enter inserts a line break at a placed caret', async ({ page }) =
 })
 
 test('keeps focus and inserts a tab when Tab is pressed', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await page.evaluate(async (entry) => {
     const { Editor } = await import(entry)
     const app = document.querySelector('#app')
@@ -236,7 +236,7 @@ test('keeps focus and inserts a tab when Tab is pressed', async ({ page }) => {
 
 test('focuses the editor for typing after loading a GitHub source file', async ({ page }) => {
   await mockGitHubSource(page, 'README.md', 'abc')
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
 
   await expect(page.locator('.entry.file')).toContainText('README.md')
   await page.locator('.entry.file').click()
@@ -249,7 +249,7 @@ test('focuses the editor for typing after loading a GitHub source file', async (
 
 test('shows current file changes in editable live stacked diff mode', async ({ page }) => {
   await mockGitHubSource(page, 'README.md', 'abc')
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
 
   await page.locator('.entry.file').click()
   await page.keyboard.type('XYZ')
@@ -292,7 +292,7 @@ test('shows current file changes in editable live stacked diff mode', async ({ p
 
 test('keeps the first live diff deletion visible after inserting a newline', async ({ page }) => {
   await mockGitHubSource(page, 'README.md', 'abc')
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
 
   await page.locator('.entry.file').click()
   await page.getByRole('button', { name: 'Diff' }).click()
@@ -312,7 +312,7 @@ test('keeps the first live diff deletion visible after inserting a newline', asy
 
 test('keeps syntax highlights in live diff editor rows', async ({ page }) => {
   await mockGitHubSource(page, 'src/index.ts', 'const answer: number = 42;\n')
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
 
   await page.locator('.entry.file').click()
   await page.locator('.editor-virtualized').click({ position: { x: 150, y: 10 } })
@@ -392,7 +392,7 @@ async function rowBackgroundColor(page: Page, selector: string): Promise<string>
 }
 
 test('preserves scroll when refocusing a scrolled editor', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await page.evaluate(async (entry) => {
     const { Editor } = await import(entry)
     const app = document.querySelector('#app')

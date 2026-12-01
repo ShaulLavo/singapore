@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { BarTab, BarTabStrip, FileTypeIcon, StrokeIcon } from '@shaulavo/workbench'
 import type { EditorTheme } from '@singapore-editor/core'
 import type { DiffViewMode } from '@singapore-editor/diff/editor'
@@ -9,7 +9,7 @@ import type {
   TypeScriptLspDiagnosticSummary,
   TypeScriptLspStatus,
 } from '@singapore-editor/typescript-lsp'
-import { CodeEditorPane, type EditorCursorInfo } from './CodeEditorPane.tsx'
+import { CodeEditorPane, type EditorCursorInfo, type EditorJumpRequest } from './CodeEditorPane.tsx'
 import {
   fileLabel,
   findCuratedMeta,
@@ -53,7 +53,8 @@ export type EditorGroupPaneProps = {
   readonly diffMode: DiffViewMode
   readonly diffResetSeq: number
   readonly largeOpenStats: { readonly ms: number; readonly lines: number } | null
-  readonly jumpRequest: { readonly line: number; readonly seq: number } | null
+  readonly jumpRequest: EditorJumpRequest | null
+  readonly onConsumeJumpRequest: (seq: number) => void
   readonly onFocusGroup: () => void
   readonly onSelectTab: (path: string) => void
   readonly onCloseTab: (path: string) => void
@@ -282,6 +283,7 @@ function renderActivePane(props: EditorGroupPaneProps): ReactNode {
       wordWrap={props.wordWrap}
       showMinimap={props.showMinimap}
       jumpRequest={props.jumpRequest}
+      onConsumeJumpRequest={props.onConsumeJumpRequest}
       onEditorReady={props.onEditorReady}
       onCursorChange={props.onCursorChange}
       onLargeOpenMeasured={props.onLargeOpenMeasured}
@@ -291,8 +293,50 @@ function renderActivePane(props: EditorGroupPaneProps): ReactNode {
   )
 }
 
+function tabIdFor(groupId: 'primary' | 'secondary', path: string): string {
+  const slug = path.replace(/[^a-zA-Z0-9_-]/g, '-')
+  return `demo-tab-btn-${groupId}-${slug}`
+}
+
+function nextTabIndexForKey(key: string, currentIndex: number, total: number): number | null {
+  if (total <= 1) return null
+  if (key === 'ArrowRight') return (currentIndex + 1) % total
+  if (key === 'ArrowLeft') return (currentIndex - 1 + total) % total
+  if (key === 'Home') return 0
+  if (key === 'End') return total - 1
+  return null
+}
+
 export function EditorGroupPane(props: EditorGroupPaneProps) {
   const { group, isActiveGroup, canSplit, canCloseGroup, dirtyPaths } = props
+  const tabElementsRef = useRef<Map<string, HTMLDivElement>>(new Map())
+  const panelId = `demo-editor-panel-${group.id}`
+  const activeTabId = group.activePath ? tabIdFor(group.id, group.activePath) : undefined
+
+  useEffect(() => {
+    for (const tabPath of group.tabs) {
+      const trigger = tabElementsRef.current
+        .get(tabPath)
+        ?.querySelector<HTMLButtonElement>('button[role="tab"]')
+      if (!trigger) continue
+      trigger.id = tabIdFor(group.id, tabPath)
+      trigger.setAttribute('aria-controls', panelId)
+    }
+  }, [group.id, group.tabs, panelId])
+
+  function handleTabKeyDown(index: number, event: KeyboardEvent<HTMLButtonElement>): void {
+    const nextIndex = nextTabIndexForKey(event.key, index, group.tabs.length)
+    if (nextIndex === null) return
+    const nextPath = group.tabs[nextIndex]
+    if (!nextPath) return
+    event.preventDefault()
+    props.onSelectTab(nextPath)
+    const nextTrigger = tabElementsRef.current
+      .get(nextPath)
+      ?.querySelector<HTMLButtonElement>('button[role="tab"]')
+    nextTrigger?.focus()
+    nextTrigger?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
 
   const tabActions = (
     <div className='demo-tab-actions'>
@@ -333,9 +377,13 @@ export function EditorGroupPane(props: EditorGroupPaneProps) {
       onPointerDown={props.onFocusGroup}
     >
       <BarTabStrip label={`Open tabs (${group.id})`} actions={tabActions}>
-        {group.tabs.map((tabPath) => (
+        {group.tabs.map((tabPath, index) => (
           <BarTab
             key={tabPath}
+            tabRef={(node) => {
+              if (node) tabElementsRef.current.set(tabPath, node)
+              else tabElementsRef.current.delete(tabPath)
+            }}
             active={tabPath === group.activePath}
             label={fileLabel(tabPath)}
             title={tabPath}
@@ -343,12 +391,13 @@ export function EditorGroupPane(props: EditorGroupPaneProps) {
             data-testid={`demo-tab-${tabPath}`}
             icon={<FileTypeIcon entry={{ name: tabPath, type: 'file' }} />}
             onActivate={() => props.onSelectTab(tabPath)}
+            onTabKeyDown={(event) => handleTabKeyDown(index, event)}
             onClose={() => props.onCloseTab(tabPath)}
           />
         ))}
       </BarTabStrip>
 
-      <div className='demo-editor-body'>
+      <div className='demo-editor-body' role='tabpanel' id={panelId} aria-labelledby={activeTabId}>
         <Suspense fallback={<div className='demo-empty-group'>Loading view…</div>}>
           {renderActivePane(props)}
         </Suspense>

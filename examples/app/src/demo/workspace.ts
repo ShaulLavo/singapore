@@ -1,4 +1,5 @@
 import type { FileSystemAdapter, IndexedTreeSnapshot, Subscribable } from '@shaulavo/workbench/core'
+import { createEditorTextBuffer, type EditorTextBuffer } from '@singapore-editor/core'
 
 export type DemoFileKind = 'code' | 'markdown' | 'diff' | 'composer' | 'large' | 'collab'
 
@@ -488,12 +489,15 @@ export interface DemoWorkspaceStore {
   readonly fs: FileSystemAdapter
   readonly dirtyPaths: Subscribable<ReadonlySet<string>>
   readonly fileList: Subscribable<readonly string[]>
+  getBuffer(path: string): EditorTextBuffer
   getText(path: string): string
   getOriginalText(path: string): string
   updateText(path: string, text: string): void
+  markClean(path: string): void
   resetText(path: string): string
   getTypeScriptFiles(): readonly { readonly path: string; readonly text: string }[]
   subscribeText(path: string, listener: () => void): () => void
+  subscribeAnyText(listener: (path: string) => void): () => void
 }
 
 function collectParentDirs(dirs: Set<string>, filePath: string): void {
@@ -502,16 +506,13 @@ function collectParentDirs(dirs: Set<string>, filePath: string): void {
   }
 }
 
-function rebasePathPrefix(path: string, from: string, to: string): string {
-  if (path === from) return to
-  return `${to}${path.slice(from.length)}`
-}
-
 export function createDemoWorkspace(): DemoWorkspaceStore {
   const originals = new Map<string, string>()
   const current = new Map<string, string>()
+  const buffers = new Map<string, EditorTextBuffer>()
   const dirs = new Set<string>(CURATED_DIRECTORIES)
   const textListeners = new Map<string, Set<() => void>>()
+  const anyTextListeners = new Set<(path: string) => void>()
 
   for (const file of CURATED_FILES) {
     if (file.initialText !== undefined) {
@@ -521,59 +522,34 @@ export function createDemoWorkspace(): DemoWorkspaceStore {
     collectParentDirs(dirs, file.path)
   }
 
-  let treeRevision = 1
   const buildSnapshot = (): IndexedTreeSnapshot => {
     const entries: { readonly path: string; readonly kind: 'file' | 'directory' }[] = []
     for (const dir of dirs) entries.push({ path: dir, kind: 'directory' })
     for (const file of CURATED_FILES) {
-      if (!current.has(file.path) && file.path !== LARGE_FILE_PATH) continue
       entries.push({ path: file.path, kind: 'file' })
     }
-    for (const path of current.keys()) {
-      if (findCuratedMeta(path)) continue
-      entries.push({ path, kind: 'file' })
-    }
     return {
-      revision: treeRevision,
+      revision: 1,
       entries,
       loadedDirectoryPaths: new Set(['', ...dirs]),
     }
   }
 
-  const listAllPaths = (): readonly string[] => {
-    const seen = new Set<string>()
-    const result: string[] = []
-    for (const file of CURATED_FILES) {
-      if (!current.has(file.path) && file.path !== LARGE_FILE_PATH) continue
-      seen.add(file.path)
-      result.push(file.path)
-    }
-    for (const path of current.keys()) {
-      if (seen.has(path)) continue
-      result.push(path)
-    }
-    return result
-  }
+  const listAllPaths = (): readonly string[] => CURATED_FILES.map((file) => file.path)
 
   const treeSnapshot = createCell<IndexedTreeSnapshot>(buildSnapshot())
   const dirtyPaths = createCell<ReadonlySet<string>>(new Set())
   const fileList = createCell<readonly string[]>(listAllPaths())
 
-  const pushTree = (): void => {
-    treeRevision += 1
-    treeSnapshot.set(buildSnapshot())
-    fileList.set(listAllPaths())
-  }
-
   const emitTextChange = (path: string): void => {
     const listeners = textListeners.get(path)
-    if (!listeners) return
-    for (const listener of listeners) listener()
+    if (listeners) {
+      for (const listener of listeners) listener()
+    }
+    for (const listener of anyTextListeners) listener(path)
   }
 
-  const syncDirty = (path: string, nextText: string): void => {
-    const baseline = path === LARGE_FILE_PATH ? getLargeFileText() : (originals.get(path) ?? '')
-    const isDirty = nextText !== baseline
+  const setDirtyState = (path: string, isDirty: boolean): void => {
     const prev = dirtyPaths.getSnapshot()
     if (prev.has(path) === isDirty) return
     const next = new Set(prev)
@@ -582,64 +558,44 @@ export function createDemoWorkspace(): DemoWorkspaceStore {
     dirtyPaths.set(next)
   }
 
+  const syncDirty = (path: string, nextText: string): void => {
+    const baseline = path === LARGE_FILE_PATH ? getLargeFileText() : (originals.get(path) ?? '')
+    setDirtyState(path, nextText !== baseline)
+  }
+
   const getText = (path: string): string => {
+    const buffer = buffers.get(path)
+    if (buffer) return buffer.materializeFullText()
     const stored = current.get(path)
     if (stored !== undefined) return stored
     if (path === LARGE_FILE_PATH) return getLargeFileText()
     return ''
   }
 
+  const getBuffer = (path: string): EditorTextBuffer => {
+    const existing = buffers.get(path)
+    if (existing) return existing
+    const initialText = current.get(path) ?? (path === LARGE_FILE_PATH ? getLargeFileText() : '')
+    const buffer = createEditorTextBuffer(initialText)
+    buffer.subscribe(() => {
+      setDirtyState(path, buffer.isDirty())
+      emitTextChange(path)
+    })
+    buffers.set(path, buffer)
+    return buffer
+  }
+
+  const rejectReadOnlyMutation = async (): Promise<void> => undefined
+
   const fs: FileSystemAdapter = {
     workspaceId: 'singapore-demo',
-    writable: createCell(true),
+    writable: createCell(false),
     listFiles: async () => listAllPaths(),
     readText: async (path) => getText(path),
-    createFile: async (path, content = '') => {
-      const text = typeof content === 'string' ? content : new TextDecoder().decode(content)
-      collectParentDirs(dirs, path)
-      originals.set(path, text)
-      current.set(path, text)
-      pushTree()
-    },
-    createDirectory: async (path) => {
-      collectParentDirs(dirs, path)
-      dirs.add(path)
-      pushTree()
-    },
-    move: async (from, to) => {
-      const prefix = `${from}/`
-      const movedFiles = Array.from(current.entries()).filter(
-        ([path]) => path === from || path.startsWith(prefix),
-      )
-      const movedDirs = Array.from(dirs).filter((dir) => dir === from || dir.startsWith(prefix))
-      if (movedFiles.length === 0 && movedDirs.length === 0) return
-      collectParentDirs(dirs, to)
-      for (const [path] of movedFiles) {
-        current.delete(path)
-        originals.delete(path)
-      }
-      for (const [path, text] of movedFiles) {
-        const nextPath = rebasePathPrefix(path, from, to)
-        current.set(nextPath, text)
-        originals.set(nextPath, text)
-      }
-      for (const dir of movedDirs) dirs.delete(dir)
-      for (const dir of movedDirs) dirs.add(rebasePathPrefix(dir, from, to))
-      pushTree()
-    },
-    remove: async (path) => {
-      const prefix = `${path}/`
-      for (const key of Array.from(current.keys())) {
-        if (key !== path && !key.startsWith(prefix)) continue
-        current.delete(key)
-        originals.delete(key)
-      }
-      for (const dir of Array.from(dirs)) {
-        if (dir !== path && !dir.startsWith(prefix)) continue
-        dirs.delete(dir)
-      }
-      pushTree()
-    },
+    createFile: rejectReadOnlyMutation,
+    createDirectory: rejectReadOnlyMutation,
+    move: rejectReadOnlyMutation,
+    remove: rejectReadOnlyMutation,
     indexed: {
       snapshot: treeSnapshot,
       subscribePatches: () => () => undefined,
@@ -651,6 +607,7 @@ export function createDemoWorkspace(): DemoWorkspaceStore {
     fs,
     dirtyPaths,
     fileList,
+    getBuffer,
     getText,
     getOriginalText(path: string): string {
       if (path === LARGE_FILE_PATH) return getLargeFileText()
@@ -661,10 +618,15 @@ export function createDemoWorkspace(): DemoWorkspaceStore {
       syncDirty(path, text)
       emitTextChange(path)
     },
+    markClean(path: string): void {
+      const buffer = buffers.get(path)
+      if (buffer) buffer.markClean()
+      setDirtyState(path, false)
+    },
     resetText(path: string): string {
       const baseline = path === LARGE_FILE_PATH ? getLargeFileText() : (originals.get(path) ?? '')
       current.set(path, baseline)
-      syncDirty(path, baseline)
+      setDirtyState(path, false)
       emitTextChange(path)
       return baseline
     },
@@ -672,12 +634,13 @@ export function createDemoWorkspace(): DemoWorkspaceStore {
       const result: { readonly path: string; readonly text: string }[] = [
         { path: 'src/jsx-ambient.d.ts', text: WORKSPACE_JSX_AMBIENT },
       ]
-      for (const [path, text] of current.entries()) {
+      for (const file of CURATED_FILES) {
+        const path = file.path
         if (path === LARGE_FILE_PATH || path.startsWith('diff/') || path.startsWith('collab/')) {
           continue
         }
         if (path.endsWith('.ts') || path.endsWith('.tsx') || path === 'tsconfig.json') {
-          result.push({ path, text })
+          result.push({ path, text: getText(path) })
         }
       }
       return result
@@ -689,6 +652,12 @@ export function createDemoWorkspace(): DemoWorkspaceStore {
       return () => {
         set.delete(listener)
         if (set.size === 0) textListeners.delete(path)
+      }
+    },
+    subscribeAnyText(listener: (path: string) => void): () => void {
+      anyTextListeners.add(listener)
+      return () => {
+        anyTextListeners.delete(listener)
       }
     },
   }

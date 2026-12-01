@@ -29,7 +29,7 @@ import type {
   TypeScriptLspDiagnosticSummary,
   TypeScriptLspStatus,
 } from '@singapore-editor/typescript-lsp'
-import type { EditorCursorInfo } from './CodeEditorPane.tsx'
+import type { EditorCursorInfo, EditorJumpRequest } from './CodeEditorPane.tsx'
 import { EditorGroupPane, type DemoEditorGroup } from './EditorGroupPane.tsx'
 import {
   buildSyncedEditorTheme,
@@ -112,10 +112,7 @@ export function DemoApp() {
     readonly ms: number
     readonly lines: number
   } | null>(null)
-  const [jumpRequest, setJumpRequest] = useState<{
-    readonly line: number
-    readonly seq: number
-  } | null>(null)
+  const [jumpRequest, setJumpRequest] = useState<EditorJumpRequest | null>(null)
 
   const [primaryGroup, setPrimaryGroup] = useState<DemoEditorGroup>({
     id: 'primary',
@@ -135,6 +132,7 @@ export function DemoApp() {
 
   const primaryEditorRef = useRef<Editor | null>(null)
   const secondaryEditorRef = useRef<Editor | null>(null)
+  const nextJumpSeqRef = useRef(0)
 
   const [layout] = useState<LayoutAdapter>(() => {
     const geometry = createCell<GlobalPaneGeometry>({
@@ -168,8 +166,10 @@ export function DemoApp() {
   const themePreset = findDemoTheme(themeId)
   const editorTheme = useMemo(() => buildSyncedEditorTheme(themePreset), [themePreset])
 
+  const effectiveGroupId: 'primary' | 'secondary' =
+    isPhone || !secondaryGroup ? 'primary' : activeGroupId
   const activeGroup =
-    activeGroupId === 'secondary' && secondaryGroup ? secondaryGroup : primaryGroup
+    effectiveGroupId === 'secondary' && secondaryGroup ? secondaryGroup : primaryGroup
   const activePath = activeGroup.activePath
 
   useEffect(() => {
@@ -192,7 +192,10 @@ export function DemoApp() {
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 768px)')
-    const onChange = (): void => setIsPhone(mq.matches)
+    const onChange = (): void => {
+      setIsPhone(mq.matches)
+      if (mq.matches) setActiveGroupId('primary')
+    }
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
   }, [])
@@ -221,13 +224,15 @@ export function DemoApp() {
     targetGroupId: 'primary' | 'secondary',
     line?: number,
   ): void {
+    const resolvedGroupId: 'primary' | 'secondary' =
+      isPhone || !secondaryGroup ? 'primary' : targetGroupId
     const updateGroup = (group: DemoEditorGroup): DemoEditorGroup => ({
       ...group,
       tabs: group.tabs.includes(path) ? group.tabs : group.tabs.concat([path]),
       activePath: path,
     })
 
-    if (targetGroupId === 'secondary' && secondaryGroup) {
+    if (resolvedGroupId === 'secondary' && secondaryGroup) {
       setSecondaryGroup((prev) => (prev ? updateGroup(prev) : prev))
       setActiveGroupId('secondary')
     } else {
@@ -239,8 +244,19 @@ export function DemoApp() {
       layout.setMobileActivePane('editor')
     }
     if (line !== undefined) {
-      setJumpRequest((prev) => ({ line, seq: (prev?.seq ?? 0) + 1 }))
+      nextJumpSeqRef.current += 1
+      const seq = nextJumpSeqRef.current
+      setJumpRequest({
+        groupId: resolvedGroupId,
+        path,
+        line,
+        seq,
+      })
     }
+  }
+
+  function consumeJumpRequest(seq: number): void {
+    setJumpRequest((prev) => (prev?.seq === seq ? null : prev))
   }
 
   function closeTabInGroup(groupId: 'primary' | 'secondary', path: string): void {
@@ -283,14 +299,14 @@ export function DemoApp() {
 
   function triggerActiveFind(): void {
     const editor =
-      activeGroupId === 'secondary' && secondaryGroup
+      effectiveGroupId === 'secondary' && secondaryGroup
         ? secondaryEditorRef.current
         : primaryEditorRef.current
     editor?.openFind()
   }
 
   function jumpToLargeLine(line: number): void {
-    openFileInGroup(LARGE_FILE_PATH, activeGroupId, line)
+    openFileInGroup(LARGE_FILE_PATH, effectiveGroupId, line)
   }
 
   const paletteItems = useMemo<readonly CommandPaletteItem[]>(() => {
@@ -302,7 +318,7 @@ export function DemoApp() {
         label: fileLabel(filePath),
         detail: meta ? `${filePath} · ${meta.description}` : filePath,
         icon: <FileTypeIcon entry={{ name: filePath, type: 'file' }} />,
-        onSelect: () => openFileInGroup(filePath, activeGroupId),
+        onSelect: () => openFileInGroup(filePath, effectiveGroupId),
       }
     })
 
@@ -369,7 +385,7 @@ export function DemoApp() {
     return actionItems.concat(fileItems, themeItems)
   }, [
     fileList,
-    activeGroupId,
+    effectiveGroupId,
     themeId,
     themePreset,
     secondaryGroup,
@@ -404,16 +420,28 @@ export function DemoApp() {
             </span>
           )
         }}
-        onOpenFile={(path) => openFileInGroup(path, activeGroupId)}
+        onOpenFile={(path) => openFileInGroup(path, effectiveGroupId)}
       />
     </ToolPane>
   )
 
+  const primaryJumpRequest =
+    jumpRequest && jumpRequest.groupId === 'primary' && jumpRequest.path === primaryGroup.activePath
+      ? jumpRequest
+      : null
+  const secondaryJumpRequest =
+    jumpRequest &&
+    secondaryGroup &&
+    jumpRequest.groupId === 'secondary' &&
+    jumpRequest.path === secondaryGroup.activePath
+      ? jumpRequest
+      : null
+
   const editorArea = (
-    <div className='demo-editor-groups' data-split={secondaryGroup ? 'true' : 'false'}>
+    <div className='demo-editor-groups' data-split={!isPhone && secondaryGroup ? 'true' : 'false'}>
       <EditorGroupPane
         group={primaryGroup}
-        isActiveGroup={activeGroupId === 'primary'}
+        isActiveGroup={effectiveGroupId === 'primary'}
         canSplit={!isPhone && !secondaryGroup}
         canCloseGroup={false}
         workspace={workspace}
@@ -428,7 +456,8 @@ export function DemoApp() {
         diffMode={diffMode}
         diffResetSeq={diffResetSeq}
         largeOpenStats={largeOpenStats}
-        jumpRequest={activeGroupId === 'primary' ? jumpRequest : null}
+        jumpRequest={primaryJumpRequest}
+        onConsumeJumpRequest={consumeJumpRequest}
         onFocusGroup={() => setActiveGroupId('primary')}
         onSelectTab={(path) => openFileInGroup(path, 'primary')}
         onCloseTab={(path) => closeTabInGroup('primary', path)}
@@ -444,10 +473,11 @@ export function DemoApp() {
           primaryEditorRef.current = editor
         }}
         onCursorChange={(info) => {
-          if (activeGroupId === 'primary') setCursorInfo(info)
+          if (effectiveGroupId === 'primary') setCursorInfo(info)
         }}
         onLargeOpenMeasured={(ms, lines) => setLargeOpenStats({ ms, lines })}
         onTypeScriptStatus={(status, diagnostics) => {
+          if (effectiveGroupId !== 'primary') return
           setTsStatus(status)
           setTsDiagnostics(diagnostics)
         }}
@@ -458,7 +488,7 @@ export function DemoApp() {
           <div className='demo-split-divider' role='separator' aria-orientation='vertical' />
           <EditorGroupPane
             group={secondaryGroup}
-            isActiveGroup={activeGroupId === 'secondary'}
+            isActiveGroup={effectiveGroupId === 'secondary'}
             canSplit={false}
             canCloseGroup
             workspace={workspace}
@@ -473,7 +503,8 @@ export function DemoApp() {
             diffMode={diffMode}
             diffResetSeq={diffResetSeq}
             largeOpenStats={largeOpenStats}
-            jumpRequest={activeGroupId === 'secondary' ? jumpRequest : null}
+            jumpRequest={secondaryJumpRequest}
+            onConsumeJumpRequest={consumeJumpRequest}
             onFocusGroup={() => setActiveGroupId('secondary')}
             onSelectTab={(path) => openFileInGroup(path, 'secondary')}
             onCloseTab={(path) => closeTabInGroup('secondary', path)}
@@ -489,10 +520,11 @@ export function DemoApp() {
               secondaryEditorRef.current = editor
             }}
             onCursorChange={(info) => {
-              if (activeGroupId === 'secondary') setCursorInfo(info)
+              if (effectiveGroupId === 'secondary') setCursorInfo(info)
             }}
             onLargeOpenMeasured={(ms, lines) => setLargeOpenStats({ ms, lines })}
             onTypeScriptStatus={(status, diagnostics) => {
+              if (effectiveGroupId !== 'secondary') return
               setTsStatus(status)
               setTsDiagnostics(diagnostics)
             }}

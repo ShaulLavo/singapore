@@ -71,6 +71,18 @@ export default defineConfig({
   resolve: {
     alias: buildWorkspaceAliases(),
   },
+  optimizeDeps: {
+    entries: ['index.html', 'collaboration.html', 'test/fixtures/source-browser.html'],
+    include: [
+      'react',
+      'react-dom/client',
+      'react/jsx-runtime',
+      '@shaulavo/workbench',
+      '@shaulavo/workbench/core',
+      '@shaulavo/workbench/tree',
+      '@shaulavo/workbench/editor/composer',
+    ],
+  },
   build: {
     rollupOptions: {
       input: {

@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
-import type { EditorTheme } from '@singapore-editor/core'
+import { createEditorViewSession, type EditorTheme } from '@singapore-editor/core'
 import {
   createBracketMatchPlugin,
   createDocumentLinkPlugin,
   createMergeConflictPlugin,
   createOccurrenceHighlightPlugin,
   type Editor,
+  type EditorInitialPaintEvent,
   type EditorPlugin,
   type EditorState,
 } from '@singapore-editor/dom'
@@ -35,6 +36,13 @@ export type EditorCursorInfo = {
   readonly lineCount: number
 }
 
+export type EditorJumpRequest = {
+  readonly groupId: 'primary' | 'secondary'
+  readonly path: string
+  readonly line: number
+  readonly seq: number
+}
+
 export type CodeEditorPaneProps = {
   readonly path: string
   readonly workspace: DemoWorkspaceStore
@@ -44,7 +52,8 @@ export type CodeEditorPaneProps = {
   readonly isNarrow: boolean
   readonly wordWrap: boolean
   readonly showMinimap: boolean
-  readonly jumpRequest: { readonly line: number; readonly seq: number } | null
+  readonly jumpRequest: EditorJumpRequest | null
+  readonly onConsumeJumpRequest?: (seq: number) => void
   readonly onEditorReady: (editor: Editor | null) => void
   readonly onCursorChange: (info: EditorCursorInfo) => void
   readonly onLargeOpenMeasured?: (ms: number, lineCount: number) => void
@@ -84,6 +93,7 @@ export function CodeEditorPane({
   wordWrap,
   showMinimap,
   jumpRequest,
+  onConsumeJumpRequest,
   onEditorReady,
   onCursorChange,
   onLargeOpenMeasured,
@@ -93,13 +103,10 @@ export function CodeEditorPane({
   const isLargeFile = path === LARGE_FILE_PATH
   const languageId = languageIdForDemoPath(path)
   const lspEligible = isLspEligiblePath(path)
-  const activePathRef = useRef(path)
   const measuredOpenRef = useRef<string | null>(null)
   const handledJumpSeqRef = useRef<number>(0)
   const statusRef = useRef<TypeScriptLspStatus>('idle')
   const diagnosticsRef = useRef<TypeScriptLspDiagnosticSummary | null>(null)
-
-  activePathRef.current = path
 
   const emitEditorReady = useEffectEvent((editor: Editor | null) => {
     onEditorReady(editor)
@@ -109,6 +116,9 @@ export function CodeEditorPane({
   })
   const emitLargeMeasured = useEffectEvent((ms: number, lineCount: number) => {
     onLargeOpenMeasured?.(ms, lineCount)
+  })
+  const emitConsumeJump = useEffectEvent((seq: number) => {
+    onConsumeJumpRequest?.(seq)
   })
   const emitTypeScript = useEffectEvent(
     (status: TypeScriptLspStatus, diagnostics: TypeScriptLspDiagnosticSummary | null) => {
@@ -146,6 +156,11 @@ export function CodeEditorPane({
   useEffect(() => {
     if (!lspPlugin) return
     lspPlugin.setWorkspaceFiles(workspace.getTypeScriptFiles())
+    return workspace.subscribeAnyText((changedPath) => {
+      if (changedPath === LARGE_FILE_PATH) return
+      if (!isLspEligiblePath(changedPath) && changedPath !== 'tsconfig.json') return
+      lspPlugin.upsertWorkspaceFiles([{ path: changedPath, text: workspace.getText(changedPath) }])
+    })
   }, [lspPlugin, workspace, path])
 
   const plugins = useMemo<readonly EditorPlugin[]>(() => {
@@ -187,27 +202,22 @@ export function CodeEditorPane({
     return base
   }, [highlightingService, highlightingTheme, isNarrow, isLargeFile, showMinimap, lspPlugin])
 
-  const { documentSpec, largeStats } = useMemo(() => {
+  const { documentSpec, openStartMs } = useMemo(() => {
     const startMs = performance.now()
-    const text = workspace.getText(path)
-    const elapsedMs = performance.now() - startMs
-    const stats = isLargeFile ? { ms: elapsedMs, lineCount: text.split('\n').length } : null
+    const buffer = workspace.getBuffer(path)
+    const view = createEditorViewSession(buffer)
+    view.setSelection(0)
     return {
       documentSpec: {
         documentId: path,
         documentUri: pathOrUriToDocumentUri(path),
-        defaultText: text,
+        buffer,
+        view,
         languageId,
       },
-      largeStats: stats,
+      openStartMs: startMs,
     }
-  }, [path, workspace, languageId, isLargeFile])
-
-  useEffect(() => {
-    if (!largeStats || measuredOpenRef.current === path) return
-    measuredOpenRef.current = path
-    emitLargeMeasured(largeStats.ms, largeStats.lineCount)
-  }, [largeStats, path])
+  }, [path, workspace, languageId])
 
   const controller = useEditor({
     document: documentSpec,
@@ -227,6 +237,14 @@ export function CodeEditorPane({
     },
     storeSync: 'none',
     inputLabel: `Code editor: ${path}`,
+    onInitialPaint(event: EditorInitialPaintEvent) {
+      if (!isLargeFile || event.phase !== 'text' || measuredOpenRef.current === path) return
+      measuredOpenRef.current = path
+      const elapsedMs = Math.max(0.1, performance.now() - openStartMs)
+      const lineCount =
+        controller.getTextSnapshot()?.lineCount ?? documentSpec.buffer.getTextSnapshot().lineCount
+      emitLargeMeasured(elapsedMs, lineCount)
+    },
     onChange(state: EditorState) {
       const snap = controller.getTextSnapshot()
       emitCursor({
@@ -234,10 +252,6 @@ export function CodeEditorPane({
         column: state.cursor.column + 1,
         lineCount: snap?.lineCount ?? 1,
       })
-      if (activePathRef.current !== path || isLargeFile) return
-      const nextText = controller.materializeFullText()
-      workspace.updateText(path, nextText)
-      lspPlugin?.upsertWorkspaceFiles([{ path, text: nextText }])
     },
   })
 
@@ -247,7 +261,6 @@ export function CodeEditorPane({
     const instance = controller.getEditor()
     emitEditorReady(instance)
     if (instance) {
-      instance.setSelection(0)
       const state = instance.getState()
       const snap = instance.getTextSnapshot()
       emitCursor({
@@ -262,14 +275,21 @@ export function CodeEditorPane({
   }, [controller, documentSpec])
 
   useEffect(() => {
-    if (!jumpRequest || jumpRequest.seq === handledJumpSeqRef.current) return
+    if (
+      !jumpRequest ||
+      jumpRequest.path !== path ||
+      jumpRequest.seq === handledJumpSeqRef.current
+    ) {
+      return
+    }
     const instance = controller.getEditor()
     if (!instance) return
     handledJumpSeqRef.current = jumpRequest.seq
     const offset = offsetForOneBasedLine(instance, jumpRequest.line)
     instance.jumpTo(offset, undefined, 'go-to-line')
     instance.focus()
-  }, [controller, jumpRequest])
+    emitConsumeJump(jumpRequest.seq)
+  }, [controller, jumpRequest, path])
 
   return (
     <div

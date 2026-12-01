@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
-import type { EditorTheme } from '@singapore-editor/core'
+import { createEditorViewSession, type EditorTheme } from '@singapore-editor/core'
 import { createDiffPlugin, type DiffViewMode } from '@singapore-editor/diff/editor'
 import type { Editor, EditorPlugin, EditorState } from '@singapore-editor/dom'
 import {
@@ -112,14 +112,17 @@ export function DiffShowcasePane({
     [highlightingService, highlightingTheme, diffPlugin],
   )
 
-  const documentSpec = useMemo(
-    () => ({
+  const documentSpec = useMemo(() => {
+    const buffer = workspace.getBuffer(path)
+    const view = createEditorViewSession(buffer)
+    view.setSelection(0)
+    return {
       documentId: path,
-      defaultText: workspace.getText(path),
+      buffer,
+      view,
       languageId: 'typescript' as const,
-    }),
-    [path, workspace],
-  )
+    }
+  }, [path, workspace])
 
   const controller = useEditor({
     document: documentSpec,
@@ -141,18 +144,18 @@ export function DiffShowcasePane({
         column: state.cursor.column + 1,
         lineCount: snap?.lineCount ?? 1,
       })
-      workspace.updateText(path, controller.materializeFullText())
     },
   })
 
-  const { ref: editorRef, commands } = controller
+  const { ref: editorRef } = controller
 
   useEffect(() => {
     if (resetSeq === handledResetRef.current) return
     handledResetRef.current = resetSeq
     const baseline = workspace.resetText(path)
-    commands.setText(baseline)
-  }, [resetSeq, workspace, path, commands])
+    controller.getEditor()?.syncText(baseline)
+    workspace.markClean(path)
+  }, [resetSeq, workspace, path, controller])
 
   useEffect(() => {
     const instance = controller.getEditor()
