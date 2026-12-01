@@ -22,7 +22,7 @@ export function installProjections(editor) {
 export function inspectProjections(editor, initial, delta = 7) {
   if (!initial) return null
   const tokens = editor.tokens
-  const markers = editor.view.view.foldMarkers
+  const markers = editor.view.view.rows.foldMarkers
   const tokensCorrect =
     tokens.length === initial.tokens.length &&
     tokens.every((token, index) => {
