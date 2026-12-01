@@ -65,6 +65,7 @@ import {
   handleStructuralThemeFailure,
   isFirstRowsColorEligible,
   needsColorReplacement,
+  needsFullViewportColorReplacement,
   observeStructuralProviderTheme,
   observeStructuralTheme,
   recolorPreparedMismatch,
@@ -189,6 +190,8 @@ export class EditorSyntaxController {
         resetForProducedStructuralSyntax: (...args) =>
           this.#resetForProducedStructuralSyntax(...args),
         isFirstRowsEligible: () => isFirstRowsColorEligible(this.#color),
+        hasPendingColorReplacement: () => this.#color.state.pendingColorReplacement !== null,
+        needsFullViewportColorReplacement: () => needsFullViewportColorReplacement(this.#color),
         debugContext: (...args) => this.#debugContext(...args),
       },
       this.#publication,
@@ -361,11 +364,17 @@ export class EditorSyntaxController {
   ): EditorPreparedDocumentMatch {
     const highlighter = this.options.pluginHost.getHighlighterProvider()
     const structuralProvider = this.options.pluginHost.getSyntaxProvider()
-    const structuralConfiguration = this.#preparedStructuralConfiguration(
-      document.languageId,
-      structuralProvider !== null,
-      highlighter !== null,
-    )
+    const useEmptyProviderTheme =
+      document.snapshot.length === 0 &&
+      highlighter === null &&
+      structuralProvider?.loadTheme !== undefined
+    const structuralConfiguration = useEmptyProviderTheme
+      ? null
+      : this.#preparedStructuralConfiguration(
+          document.languageId,
+          structuralProvider !== null,
+          highlighter !== null,
+        )
     return {
       configuredTabSize: tags.configuredTabSize,
       tabSizePolicy: tags.tabSizePolicy,
@@ -434,7 +443,10 @@ export class EditorSyntaxController {
     if (!prepared) return
 
     const guard = this.revision.captureRequestGuard()
-    const structural = prepared.structural
+    const structural =
+      prepared.structural && this.revision.session === prepared.structural.session
+        ? prepared.structural
+        : null
     if (!structural) {
       this.#adoptReadyStructuralAnalysis(prefetchRange, guard)
     } else if (structural.readyResult) {
@@ -811,7 +823,10 @@ export class EditorSyntaxController {
     if (!prepared) return
 
     const guard = this.revision.captureRequestGuard()
-    const structural = prepared.structural
+    const structural =
+      prepared.structural && this.revision.session === prepared.structural.session
+        ? prepared.structural
+        : null
     if (structural && !structural.readyResult) {
       this.#observePreparedStructural(structural, guard)
     }
@@ -1342,7 +1357,7 @@ export class EditorSyntaxController {
       loadResult.promotedEntries ?? [],
     )
     if (!canRange) {
-      return this.#publishFullDocumentResult(baseResult, guard)
+      return this.#publishFullDocumentResult(loadResult.result, guard)
     }
     return null
   }

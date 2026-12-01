@@ -845,15 +845,20 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     if (normalizedColorKey !== targetColorKey) {
       throw new Error('Syntax recolor colorKey mismatch')
     }
-    this.fullColored = {
-      point,
-      snapshot,
-      generation,
-      colorKey: targetColorKey,
-      colorEpoch: targetColorEpoch,
-      result,
+    if (
+      result.projection.analysis?.kind !== 'cancelled' &&
+      result.degraded?.kind !== 'range-unavailable'
+    ) {
+      this.fullColored = {
+        point,
+        snapshot,
+        generation,
+        colorKey: targetColorKey,
+        colorEpoch: targetColorEpoch,
+        result,
+      }
+      this.retention.changed()
     }
-    this.retention.changed()
     return result
   }
 

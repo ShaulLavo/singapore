@@ -288,10 +288,12 @@ describe('syntax color revision edge-case regressions', () => {
     }
   })
 
-  it('preserves last good paint on returned range-unavailable during theme B and settles plain on unthemed full recolor mismatch', async () => {
+  it('preserves last good paint across repeated range-unavailable failures after rollback and recovers on theme C', async () => {
     let activeColorKey = 'theme-a'
     const themeListeners = new Set<() => void>()
     const themeA: EditorTheme = { backgroundColor: '#101010' }
+    const themeC: EditorTheme = { backgroundColor: '#303030' }
+    let themeBFailures = 0
 
     const rangeProvider: EditorSyntaxProvider = {
       operation: createEditorStructuralOperation(() => ({
@@ -307,6 +309,10 @@ describe('syntax color revision edge-case regressions', () => {
           if (activeColorKey === 'theme-a') {
             return makeRangeResult(range, '#11aa11', { colorKey: 'theme-a', theme: themeA })
           }
+          if (activeColorKey === 'theme-c') {
+            return makeRangeResult(range, '#3366ff', { colorKey: 'theme-c', theme: themeC })
+          }
+          themeBFailures += 1
           return {
             ...createEmptySyntaxResult({
               degraded: { kind: 'range-unavailable', message: 'theme B unavailable' },
@@ -319,7 +325,7 @@ describe('syntax color revision edge-case regressions', () => {
     }
 
     const harness = createHarness({
-      text: 'const ok = 1;\n',
+      text: 'const ok = 1;\nconst more = 2;\n',
       languageId: 'ts',
       provider: rangeProvider,
       visibleRange: { startIndex: 0, endIndex: 14 },
@@ -331,12 +337,29 @@ describe('syntax color revision edge-case regressions', () => {
       expect(harness.syntax.tokens.styles[0]?.color).toBe('#11aa11')
       expect(harness.syntax.theme).toEqual(themeA)
 
-      // Theme B returns range-unavailable: must keep A's tokens AND chrome intact.
+      // First theme B range-unavailable: must keep A's tokens AND chrome intact.
       activeColorKey = 'theme-b'
       for (const listener of themeListeners) listener()
+      await vi.waitFor(() => expect(themeBFailures).toBe(1))
       await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
       expect(harness.syntax.tokens.styles[0]?.color).toBe('#11aa11')
       expect(harness.syntax.theme).toEqual(themeA)
+
+      // Scroll to an overlapping range while B is still selected: second range-unavailable
+      // must STILL preserve A's tokens AND chrome intact (not erase tokens!).
+      harness.setVisibleRange({ startIndex: 4, endIndex: 28 })
+      harness.syntax.refreshVisibleRange(1, { delayMs: 0, range: { startIndex: 4, endIndex: 28 } })
+      await vi.waitFor(() => expect(themeBFailures).toBe(2))
+      await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#11aa11')
+      expect(harness.syntax.theme).toEqual(themeA)
+
+      // Switching to a valid theme C recovers atomically.
+      activeColorKey = 'theme-c'
+      for (const listener of themeListeners) listener()
+      await vi.waitFor(() => expect(harness.syntax.theme).toEqual(themeC))
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#3366ff')
+      expect(harness.syntax.initialHighlightStatus).toBe('painted')
     } finally {
       harness.dispose()
     }
@@ -369,6 +392,115 @@ describe('syntax color revision edge-case regressions', () => {
       })
     } finally {
       fullHarness.dispose()
+    }
+  })
+
+  it('settles plain and emits null theme on initial full-recolor budget cancellation while keeping base parse, and keeps degraded for cancelled base parse', async () => {
+    let activeColorKey = 'theme-a'
+    const themeListeners = new Set<() => void>()
+    const themeB: EditorTheme = { backgroundColor: '#242424' }
+    let analyzeCalls = 0
+
+    const recolorCancelledProvider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => activeColorKey,
+        onDidChangeTheme: (listener) => {
+          themeListeners.add(listener)
+          return () => themeListeners.delete(listener)
+        },
+        canQueryRange: () => false,
+        analyze: async () => {
+          analyzeCalls += 1
+          return { ...createEmptySyntaxResult(), colorKey: null }
+        },
+        recolorFull: async () => {
+          if (activeColorKey === 'theme-a') {
+            const base = createEmptySyntaxResult()
+            return {
+              ...base,
+              colorKey: 'theme-a',
+              projection: {
+                ...base.projection,
+                analysis: {
+                  kind: 'cancelled',
+                  coveredRange: { startIndex: 0, endIndex: 0 },
+                  reason: 'budget',
+                  elapsedMs: 100,
+                  budgetMs: 50,
+                },
+              },
+            }
+          }
+          return makeRangeResult({ startIndex: 0, endIndex: 12 }, '#22cc88', {
+            colorKey: 'theme-b',
+            theme: themeB,
+          })
+        },
+      })),
+    }
+
+    const harness = createHarness({
+      text: 'const x = 1;',
+      languageId: 'ts',
+      provider: recolorCancelledProvider,
+      visibleRange: { startIndex: 0, endIndex: 12 },
+    })
+    try {
+      harness.start()
+      harness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('plain'))
+      expect(harness.committedThemes).toContainEqual({
+        theme: null,
+        colorKey: null,
+        themeId: null,
+      })
+
+      // Base parse was accepted, so switching to theme B recolors without reparsing.
+      activeColorKey = 'theme-b'
+      for (const listener of themeListeners) listener()
+      await vi.waitFor(() => expect(harness.syntax.theme).toEqual(themeB))
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#22cc88')
+      expect(analyzeCalls).toBe(1)
+    } finally {
+      harness.dispose()
+    }
+
+    // An actual cancelled base parse still settles structurally degraded.
+    const cancelledBaseProvider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        canQueryRange: () => false,
+        analyze: async () => {
+          const base = createEmptySyntaxResult()
+          return {
+            ...base,
+            projection: {
+              ...base.projection,
+              analysis: {
+                kind: 'cancelled',
+                coveredRange: { startIndex: 0, endIndex: 0 },
+                reason: 'budget',
+                elapsedMs: 100,
+                budgetMs: 50,
+              },
+            },
+          }
+        },
+      })),
+    }
+    const degradedHarness = createHarness({
+      text: 'const y = 2;',
+      languageId: 'ts',
+      provider: cancelledBaseProvider,
+      visibleRange: { startIndex: 0, endIndex: 12 },
+    })
+    try {
+      degradedHarness.start()
+      degradedHarness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(degradedHarness.syntax.initialHighlightStatus).toBe('degraded'))
+    } finally {
+      degradedHarness.dispose()
     }
   })
 
@@ -415,8 +547,9 @@ describe('syntax color revision edge-case regressions', () => {
 
       activeColorKey = 'theme-b'
       for (const listener of themeListeners) listener()
-      await new Promise((resolve) => setTimeout(resolve, 25))
-      // Partial 4-unit result must NOT commit over the 12-unit displayed viewport.
+      // Full-only provider has no range completion path, so it must settle back to 'painted'
+      // (not stay stuck in 'loading') while keeping A's tokens and chrome intact.
+      await vi.waitFor(() => expect(fullHarness.syntax.initialHighlightStatus).toBe('painted'))
       expect(fullHarness.syntax.theme).toEqual(themeA)
       expect(fullHarness.syntax.tokens.styles[0]?.color).toBe('#aaaaaa')
     } finally {
@@ -667,9 +800,84 @@ describe('syntax color revision edge-case regressions', () => {
     } finally {
       harness.dispose()
     }
+
+    // Prepared empty open with a themed provider must still skip the empty structural stage,
+    // load provider chrome via loadTheme(), settle 'plain', and attach on first non-empty edit.
+    const preparedHarness = createHarness({
+      text: '',
+      languageId: 'ts',
+      provider,
+      visibleRange: { startIndex: 0, endIndex: 0 },
+      documentId: 'prepared-empty.ts',
+    })
+    const prepared = createEditorPreparedDocument({
+      analysis: preparedHarness.analysis,
+      buffer: preparedHarness.buffer,
+      documentId: 'prepared-empty.ts',
+      languageId: 'ts',
+      configuredTabSize: 2,
+      tabSizePolicy: 'fixed',
+      documentConfigurationTag: [],
+    })
+    const abort = new AbortController()
+    try {
+      const outcome = await prepared.startStage({
+        family: 'structural',
+        provider,
+        configuration: { includeCaptures: false, includeHighlights: true, syntaxMode: 'range' },
+        configurationTag: [],
+        range: { startIndex: 0, endIndex: 0 },
+        abortSignal: abort.signal,
+      })
+      expect(outcome).toBe('ready')
+      // Simulate both preparedDocumentMatch (returns null structuralConfiguration) AND a caller
+      // handing a manually borrowed empty structural stage into startDocument.
+      const match = preparedHarness.syntax.preparedDocumentMatch(
+        {
+          documentId: 'prepared-empty.ts',
+          languageId: 'ts',
+          snapshot: preparedHarness.session.getSnapshot(),
+          textSnapshot: preparedHarness.session.getTextSnapshot(),
+          analysis: preparedHarness.analysis,
+        },
+        {
+          configuredTabSize: 2,
+          tabSizePolicy: 'fixed',
+          documentConfigurationTag: [],
+          structuralConfigurationTag: [],
+          highlighterConfigurationTag: [],
+        },
+      )
+      expect(match.structuralConfiguration).toBeNull()
+      const manualBorrow = prepared.borrow({
+        ...match,
+        structuralConfiguration: {
+          includeCaptures: false,
+          includeHighlights: true,
+          syntaxMode: 'range',
+        },
+      })
+      expect(manualBorrow?.structural).not.toBeNull()
+      const loadCallsBefore = loadThemeCalls
+      preparedHarness.start(manualBorrow)
+      preparedHarness.syntax.adoptPreparedReadyResults(manualBorrow)
+      await vi.waitFor(() => expect(preparedHarness.syntax.initialHighlightStatus).toBe('plain'))
+      expect(loadThemeCalls).toBe(loadCallsBefore + 1)
+      expect(preparedHarness.syntax.providerTheme).toEqual(themeA)
+
+      const change = preparedHarness.session.applyEdits([{ from: 0, to: 0, text: 'const z = 9;' }])
+      preparedHarness.setVisibleRange({ startIndex: 0, endIndex: 12 })
+      preparedHarness.syntax.acceptChange(change)
+      preparedHarness.syntax.refresh(1, change)
+      await vi.waitFor(() => expect(preparedHarness.syntax.tokens.styles[0]?.color).toBe('#44ccff'))
+    } finally {
+      abort.abort()
+      prepared.dispose()
+      preparedHarness.dispose()
+    }
   })
 
-  it('serves records via queryStructuralRange while theme resolution is held and drops stale records after scroll', async () => {
+  it('requires complete coverage on queryStructuralRange, preserves authoritative records across later empty color paint, and handles color-before-records order', async () => {
     const themeA: EditorTheme = { backgroundColor: '#121212' }
     const themeGate = deferred<EditorSyntaxResult>()
     const recordsCalls: Array<{
@@ -708,6 +916,11 @@ describe('syntax color revision edge-case regressions', () => {
       await vi.waitFor(() => expect(recordsCalls).toHaveLength(1))
       expect(recordsCalls[0]!.range).toEqual({ startIndex: 0, endIndex: 8 })
 
+      // Duplicate refresh for the same range must NOT restart the identical in-flight records query.
+      harness.syntax.refreshVisibleRange(1, { delayMs: 0, range: { startIndex: 0, endIndex: 8 } })
+      await Promise.resolve()
+      expect(recordsCalls).toHaveLength(1)
+
       // Scroll viewport to [9, 18) BEFORE the first records reply arrives.
       harness.setVisibleRange({ startIndex: 9, endIndex: 18 })
       harness.syntax.refreshVisibleRange(1, { delayMs: 0, range: { startIndex: 9, endIndex: 18 } })
@@ -724,8 +937,21 @@ describe('syntax color revision edge-case regressions', () => {
       await Promise.resolve()
       expect(harness.capturePublications).toHaveLength(0)
 
-      // Resolve current [9, 18) records reply: publishes records without touching paint/chrome.
+      // Resolve [9, 18) with only PARTIAL coverage [9, 11): must NOT publish or mark authoritative!
       recordsCalls[1]!.gate.resolve(
+        makeRangeResult({ startIndex: 9, endIndex: 18 }, '#ffffff', {
+          partial: true,
+          coveredRange: { startIndex: 9, endIndex: 11 },
+          captures: [{ captureName: 'markup.heading', startIndex: 9, endIndex: 11 }],
+        }),
+      )
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      expect(harness.capturePublications).toHaveLength(0)
+
+      // Re-request [9, 18) and resolve with COMPLETE structural coverage: publishes heading.
+      harness.syntax.refreshVisibleRange(1, { delayMs: 0, range: { startIndex: 9, endIndex: 18 } })
+      await vi.waitFor(() => expect(recordsCalls).toHaveLength(3))
+      recordsCalls[2]!.gate.resolve(
         makeRangeResult({ startIndex: 9, endIndex: 18 }, '#ffffff', {
           captures: [{ captureName: 'markup.heading', startIndex: 9, endIndex: 17 }],
         }),
@@ -741,9 +967,74 @@ describe('syntax color revision edge-case regressions', () => {
       // Theme/paint remained untouched while themeGate is still held.
       expect(harness.syntax.tokens.length).toBe(0)
       expect(harness.syntax.theme).toBeNull()
-      void themeA
+
+      // Now release the color query with tokens and NO captures: must paint tokens & chrome
+      // WITHOUT overwriting the authoritative heading captures with [].
+      themeGate.resolve(
+        makeRangeResult({ startIndex: 9, endIndex: 18 }, '#55ddff', {
+          colorKey: 'theme-a',
+          theme: themeA,
+          captures: [],
+        }),
+      )
+      await vi.waitFor(() => expect(harness.syntax.theme).toEqual(themeA))
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#55ddff')
+      expect(harness.capturePublications).toHaveLength(1)
+      expect(harness.capturePublications[0]!.captures).toEqual([
+        { captureName: 'markup.heading', startIndex: 9, endIndex: 17 },
+      ])
     } finally {
       harness.dispose()
+    }
+
+    // Reverse resolution order: color query resolves FIRST with no captures, then records query resolves.
+    const reverseRecordsGate = deferred<EditorSyntaxResult>()
+    const reverseProvider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => 'theme-a',
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: async (range) =>
+          makeRangeResult(range, '#88ff44', {
+            colorKey: 'theme-a',
+            theme: themeA,
+            captures: [],
+          }),
+        queryStructuralRange: () => reverseRecordsGate.promise,
+      })),
+    }
+    const reverseHarness = createHarness({
+      text: '# Heading\n',
+      languageId: 'markdown',
+      provider: reverseProvider,
+      visibleRange: { startIndex: 0, endIndex: 10 },
+      needsCaptures: true,
+      documentId: 'reverse-order.md',
+    })
+    try {
+      reverseHarness.start()
+      reverseHarness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(reverseHarness.syntax.theme).toEqual(themeA))
+      expect(reverseHarness.syntax.tokens.styles[0]?.color).toBe('#88ff44')
+
+      // Trigger structural records and resolve AFTER color paint has already landed.
+      reverseHarness.syntax.refreshVisibleRange(1, {
+        delayMs: 0,
+        range: { startIndex: 0, endIndex: 10 },
+      })
+      reverseRecordsGate.resolve(
+        makeRangeResult({ startIndex: 0, endIndex: 10 }, '#ffffff', {
+          captures: [{ captureName: 'markup.heading', startIndex: 0, endIndex: 9 }],
+        }),
+      )
+      await vi.waitFor(() =>
+        expect(reverseHarness.capturePublications.at(-1)?.captures).toEqual([
+          { captureName: 'markup.heading', startIndex: 0, endIndex: 9 },
+        ]),
+      )
+    } finally {
+      reverseHarness.dispose()
     }
   })
 })

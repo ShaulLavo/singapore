@@ -127,6 +127,7 @@ export function needsColorReplacement(
   if (ctx.isHighlighterActive()) return false
   return (
     ctx.state.pendingColorReplacement !== null ||
+    currentTargetColorKey(ctx) !== ctx.state.committedColorKey ||
     (result.colorKey ?? null) !== ctx.state.committedColorKey
   )
 }
@@ -137,16 +138,22 @@ export function isFirstRowsColorEligible(ctx: StructuralColorContext): boolean {
   return currentTargetColorKey(ctx) === ctx.state.committedColorKey
 }
 
+export function needsFullViewportColorReplacement(ctx: StructuralColorContext): boolean {
+  if (ctx.isHighlighterActive()) return false
+  return (
+    ctx.state.pendingColorReplacement !== null ||
+    currentTargetColorKey(ctx) !== ctx.state.committedColorKey
+  )
+}
+
 export function shouldHandleAsThemeFailure(
   ctx: StructuralColorContext,
   guard: RequestGuard,
 ): boolean {
   if (ctx.state.pendingColorReplacement !== null) return true
-  return (
-    isThemedStructuralProvider(ctx) &&
-    !ctx.state.hasCommittedStructuralPaint &&
-    guard.replacementEpoch === ctx.publication.colorReplacementEpoch
-  )
+  if (guard.replacementEpoch !== ctx.publication.colorReplacementEpoch) return false
+  if (currentTargetColorKey(ctx) !== ctx.state.committedColorKey) return true
+  return isThemedStructuralProvider(ctx) && !ctx.state.hasCommittedStructuralPaint
 }
 
 export function shouldHandleDocumentErrorAsThemeFailure(
@@ -154,12 +161,10 @@ export function shouldHandleDocumentErrorAsThemeFailure(
   guard: RequestGuard,
 ): boolean {
   if (ctx.state.pendingColorReplacement !== null) return true
-  return (
-    isThemedStructuralProvider(ctx) &&
-    !ctx.state.hasCommittedStructuralPaint &&
-    ctx.revision.retained?.readBaseResult() !== null &&
-    guard.replacementEpoch === ctx.publication.colorReplacementEpoch
-  )
+  if (guard.replacementEpoch !== ctx.publication.colorReplacementEpoch) return false
+  if (ctx.revision.retained?.readBaseResult() === null) return false
+  if (currentTargetColorKey(ctx) !== ctx.state.committedColorKey) return true
+  return isThemedStructuralProvider(ctx) && !ctx.state.hasCommittedStructuralPaint
 }
 
 export function beginStructuralColorReplacement(ctx: StructuralColorContext): number {
@@ -384,6 +389,7 @@ export function tryCommitRangeColorReplacement(
       !isFirstRows &&
       displayedVisible &&
       (ctx.state.pendingColorReplacement?.epoch === guard.replacementEpoch ||
+        currentTargetColorKey(ctx) !== ctx.state.committedColorKey ||
         !ctx.state.hasCommittedStructuralPaint)
     ) {
       ctx.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: displayedVisible })
@@ -454,6 +460,23 @@ function resolveReplacementStatus(
   return degraded ? 'degraded' : 'painted'
 }
 
+function handleUnderCoveredFullReplacement(
+  ctx: StructuralColorContext,
+  guard: RequestGuard,
+  displayedVisible: EditorSyntaxRange,
+): boolean {
+  if (ctx.revision.session?.queryRange && ctx.revision.canQueryCurrentSyntaxRange()) {
+    ctx.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: displayedVisible })
+    return false
+  }
+  handleStructuralThemeFailure(
+    ctx,
+    guard,
+    new Error('Partial full-mode color result did not cover displayed viewport'),
+  )
+  return true
+}
+
 export function tryCommitFullColorReplacement(
   ctx: StructuralColorContext,
   result: EditorSyntaxResult,
@@ -478,22 +501,13 @@ export function tryCommitFullColorReplacement(
   if (guard.contentVersion !== ctx.publication.contentVersion) return false
 
   const partial = analysis?.kind === 'partial'
-  if (partial) {
-    const displayedVisible = ctx.options.getVisibleSyntaxRange()
-    if (
-      displayedVisible &&
-      !rangeCoversDisplayedViewport(analysis.coveredRange, displayedVisible)
-    ) {
-      if (
-        (ctx.state.pendingColorReplacement?.epoch === guard.replacementEpoch ||
-          !ctx.state.hasCommittedStructuralPaint) &&
-        ctx.revision.session?.queryRange &&
-        ctx.revision.canQueryCurrentSyntaxRange()
-      ) {
-        ctx.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: displayedVisible })
-      }
-      return false
-    }
+  const displayedVisible = partial ? ctx.options.getVisibleSyntaxRange() : null
+  if (
+    partial &&
+    displayedVisible &&
+    !rangeCoversDisplayedViewport(analysis.coveredRange, displayedVisible)
+  ) {
+    return handleUnderCoveredFullReplacement(ctx, guard, displayedVisible)
   }
   const degraded = result.degraded !== null
   ctx.requests.cancelRanges()

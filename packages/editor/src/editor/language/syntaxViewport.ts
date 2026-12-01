@@ -368,7 +368,10 @@ export class SyntaxViewport {
     const canRange = Boolean(
       this.revision.session?.queryRange && this.revision.canProviderQuerySyntaxRange(),
     )
-    const readyStructural = prepared?.structural?.readyResult
+    const readyStructural =
+      prepared?.structural && this.revision.session === prepared.structural.session
+        ? prepared.structural.readyResult
+        : undefined
     const structuralResult =
       readyStructural && !canRange
         ? (this.revision.retained?.readBaseResult() ?? readyStructural)
@@ -950,6 +953,10 @@ export class SyntaxViewport {
       sole !== undefined &&
       (visibleRange.endIndex <= visibleRange.startIndex ||
         sameSyntaxRanges(sole.scopeOwnedRanges, [sole.range]))
+    const hasAuthoritativeRecords = this.hasAuthoritativeRecordsFor(visibleRange)
+    const degraded =
+      composed.degraded ||
+      (hasAuthoritativeRecords && this.#authoritativeRecords!.result.degraded !== null)
     const sameSingleOwner =
       !entriesChanged &&
       unsupersededSole &&
@@ -957,35 +964,37 @@ export class SyntaxViewport {
       this.#rangeScopeOwners[0] === sole &&
       this.#publishedScope?.kind === 'range' &&
       !this.#publishedScope.unavailable &&
-      this.#publishedScope.degraded === composed.degraded
+      this.#publishedScope.degraded === degraded
 
     this.#publishedScope = {
       kind: 'range',
       range: visibleRange,
-      degraded: composed.degraded,
+      degraded,
       unavailable: false,
     }
     if (!sameSingleOwner) {
-      const retainedRange =
-        unsupersededSole && sole
-          ? { start: sole.range.startIndex, end: sole.range.endIndex }
-          : { start: visibleRange.startIndex, end: visibleRange.endIndex }
       this.#rangeScopeOwners = finalContributors
-      this.#currentBrackets = composed.brackets
-      this.#currentInjections = composed.injections
-      this.options.setSyntaxFolds(composed.folds)
-      this.options.setSyntaxCaptures?.(composed.captures, composed.records, {
-        reason: 'structural',
-        retainedRange,
-        degraded: composed.degraded,
-      })
+      if (!hasAuthoritativeRecords) {
+        const retainedRange =
+          unsupersededSole && sole
+            ? { start: sole.range.startIndex, end: sole.range.endIndex }
+            : { start: visibleRange.startIndex, end: visibleRange.endIndex }
+        this.#currentBrackets = composed.brackets
+        this.#currentInjections = composed.injections
+        this.options.setSyntaxFolds(composed.folds)
+        this.options.setSyntaxCaptures?.(composed.captures, composed.records, {
+          reason: 'structural',
+          retainedRange,
+          degraded: composed.degraded,
+        })
+      }
     }
     return {
       kind: 'settled',
-      degraded: composed.degraded,
+      degraded,
       contributors: finalContributors,
       promoted: entriesChanged,
-      scopeChanged: !sameSingleOwner,
+      scopeChanged: !sameSingleOwner && !hasAuthoritativeRecords,
     }
   }
 

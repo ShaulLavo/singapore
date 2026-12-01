@@ -109,6 +109,8 @@ type SyntaxRequestOutcomes = {
   settleCancelledOrTerminalPartialBase(guard: RequestGuard, parseId: number | null): void
   resetForProducedStructuralSyntax(version: number): void
   isFirstRowsEligible(): boolean
+  hasPendingColorReplacement(): boolean
+  needsFullViewportColorReplacement(): boolean
   debugContext(documentVersion: number): EditorSyntaxDebugPayload
 }
 
@@ -138,7 +140,12 @@ export class SyntaxRequests {
 
   readonly #structuralRecordsRequests: LatestAsyncRequest<EditorSyntaxResult>
 
-  #structuralRecordsSequence = 0
+  #pendingStructuralRecords: {
+    readonly retained: SyntaxRevision['retained']
+    readonly contentVersion: number
+    readonly parseGeneration: number
+    readonly range: EditorSyntaxRange
+  } | null = null
 
   private stoppedWarm: {
     readonly snapshot: DocumentTextSnapshot
@@ -256,11 +263,12 @@ export class SyntaxRequests {
   }
 
   cancelStructuralRecords(): void {
-    this.#structuralRecordsSequence += 1
+    this.#pendingStructuralRecords = null
     this.#structuralRecordsRequests.cancel()
   }
 
   dispose(): void {
+    this.#pendingStructuralRecords = null
     this.#syntaxRequests.dispose()
     this.rangeRequests.dispose()
     this.#prefetchRangeRequests.dispose()
@@ -294,20 +302,37 @@ export class SyntaxRequests {
     if (!targetRange) return false
 
     const guard = this.revision.captureRequestGuard(documentVersion)
-    const requestId = ++this.#structuralRecordsSequence
+    const pending = this.#pendingStructuralRecords
+    if (
+      this.#structuralRecordsRequests.isActive() &&
+      pending?.retained === retained &&
+      pending.contentVersion === guard.contentVersion &&
+      pending.parseGeneration === guard.parseGeneration &&
+      sameSyntaxRange(pending.range, targetRange)
+    ) {
+      return true
+    }
+    this.#pendingStructuralRecords = {
+      retained,
+      contentVersion: guard.contentVersion,
+      parseGeneration: guard.parseGeneration,
+      range: targetRange,
+    }
     this.#structuralRecordsRequests.schedule({
       delayMs: options.delayMs ?? 0,
       tags: syntaxWorkTags(documentVersion, guard.contentVersion, 'visible', targetRange),
       run: (signal) => retained.queryStructuralRange!(targetRange, signal),
       apply: (result) => {
-        if (requestId !== this.#structuralRecordsSequence) return
+        this.#pendingStructuralRecords = null
         if (this.revision.retained !== retained) return
         if (!this.revision.isRequestCurrent(guard)) return
         const currentVisible = this.options.getVisibleSyntaxRange()
         if (!currentVisible || !sameSyntaxRange(currentVisible, targetRange)) return
         if (
           result.degraded?.kind === 'range-unavailable' ||
-          result.projection.analysis?.kind === 'cancelled'
+          result.projection.analysis?.kind === 'cancelled' ||
+          result.projection.analysis?.kind === 'partial' ||
+          !syntaxResultCoversRange(result, targetRange)
         ) {
           return
         }
@@ -320,8 +345,8 @@ export class SyntaxRequests {
         this.options.notifyChange(null)
       },
       fail: (error) => {
+        this.#pendingStructuralRecords = null
         if (error instanceof DOMException && error.name === 'AbortError') return
-        if (requestId !== this.#structuralRecordsSequence) return
         if (this.revision.retained !== retained) return
         if (!this.revision.isRequestCurrent(guard)) return
         this.#logOptionalSyntaxFailure(documentVersion, error, nowMs())
@@ -352,6 +377,7 @@ export class SyntaxRequests {
     // Cache hit check (promotes copy eligibility for warmed/prefetched ranges when scrolled onto,
     // and honors terminal authoritative records failure when multi-strip coverage is unavailable).
     if (
+      !this.outcomes.hasPendingColorReplacement() &&
       this.viewport.repaintCachedVisibleSyntaxRange(range, configurationGeneration, () =>
         this.cancelVisibleRange(),
       )
@@ -362,12 +388,18 @@ export class SyntaxRequests {
 
     // When tokens are already completely covered and records are handled via queryStructuralRange,
     // avoid issuing a redundant color-bearing range query.
-    if (hasStructuralHook && this.viewport.rangeCoveredByTokens(range) && wantsStructuralRecords) {
+    if (
+      !this.outcomes.hasPendingColorReplacement() &&
+      hasStructuralHook &&
+      this.viewport.rangeCoveredByTokens(range) &&
+      wantsStructuralRecords
+    ) {
       return
     }
 
     // If all missing parts of `range` are already terminally unavailable, reconcile & settle.
     if (
+      !this.outcomes.hasPendingColorReplacement() &&
       !this.viewport.needsAuthoritativeRecordsQuery(range) &&
       this.viewport.rangeCoveredBySettled(range)
     ) {
@@ -376,7 +408,8 @@ export class SyntaxRequests {
     }
 
     const bypassCache = !hasStructuralHook && this.viewport.needsAuthoritativeRecordsQuery(range)
-    const queryRange = this.viewport.nextRequiredVisibleRange(range)
+    const needsFullReplacement = this.outcomes.needsFullViewportColorReplacement()
+    const queryRange = needsFullReplacement ? range : this.viewport.nextRequiredVisibleRange(range)
     if (!queryRange) return
 
     if (this.#pendingVisibleCovers(documentVersion, queryRange, bypassCache)) return
@@ -974,7 +1007,7 @@ export class SyntaxRequests {
         contentVersion: guard.contentVersion,
         parseGeneration: guard.parseGeneration,
         parseId: base.parseId,
-        baseResult: recolored,
+        baseResult: base.result,
         range: null,
         result: recolored,
         source: 'full',
