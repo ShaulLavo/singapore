@@ -74,8 +74,7 @@ import type {
   EditorSyntaxProvider,
   TextOffsetRange,
   SelectionAffinity,
-  DocumentChangesSinceSyncPoint,
-  DocumentSyncPoint,
+  EditorTextBuffer,
 } from '@singapore-editor/core'
 import {
   completeDocumentCleanup,
@@ -85,7 +84,6 @@ import {
   MutableEditorDisposable,
   captureThemeCohort,
   loadOrderedHighlighterTheme,
-  type DocumentLogicalRevisionScope,
 } from '@singapore-editor/core/internals'
 import type { EditorKeymapNodeOptions } from './editor/hotkeys'
 
@@ -452,23 +450,15 @@ export type EditorSelectionRange = {
 }
 
 /** Source reads and synchronization cursors identify the delivered publication during its callbacks. */
-type EditorDocumentContributionContext = {
+type EditorDocumentContributionContext = Pick<
+  EditorTextBuffer,
+  'getDocumentSyncPoint' | 'changesSinceDocumentSyncPoint' | 'changesBetweenDocumentSyncPoints'
+> & {
   hasDocument(): boolean
   log(event: EditorLogInput): void
   /** O(document length); for whole-document work such as a live diff, never per-row reads. */
   materializeFullText(): string
   getTextSnapshot(): TextReadSnapshot | null
-  /** Changes reach a contribution coalesced; a point taken here recovers every edit since it. */
-  getDocumentSyncPoint(): DocumentSyncPoint
-  changesSinceDocumentSyncPoint(
-    point: DocumentSyncPoint,
-    scope: DocumentLogicalRevisionScope | null,
-  ): DocumentChangesSinceSyncPoint | null
-  changesBetweenDocumentSyncPoints(
-    base: DocumentSyncPoint,
-    target: DocumentSyncPoint,
-    scope: DocumentLogicalRevisionScope | null,
-  ): DocumentChangesSinceSyncPoint | null
 }
 
 type EditorRangeHighlightContributionContext = {
