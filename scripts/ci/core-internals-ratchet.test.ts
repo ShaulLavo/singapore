@@ -189,6 +189,20 @@ describe('core/internals export-count ratchet', () => {
           'packages/core/src/internals.ts': "export { missingMember } from './present'\n",
         },
       },
+      {
+        name: 'missing named re-export in transitive declaration file',
+        files: {
+          'scripts/ci/core-internals-baseline.json': JSON.stringify({ maxExports: 10 }),
+          'node_modules/bad-dts-pkg/package.json': JSON.stringify({
+            name: 'bad-dts-pkg',
+            types: './index.d.ts',
+          }),
+          'node_modules/bad-dts-pkg/leaf.d.ts': 'export declare const present: number\n',
+          'node_modules/bad-dts-pkg/index.d.ts': "export { missingMember } from './leaf.js'\n",
+          'packages/core/src/index.ts': 'export const pub = 1\n',
+          'packages/core/src/internals.ts': "export * from 'bad-dts-pkg'\n",
+        },
+      },
     ]
 
     for (const testCase of cases) {
@@ -204,6 +218,31 @@ describe('core/internals export-count ratchet', () => {
       expect(cli.status, testCase.name).toBe(1)
       expect(cli.stderr, testCase.name).toContain('Core internals ratchet failed:')
     }
+  })
+
+  it('accepts valid type re-exports using explicit resolution-mode attributes', () => {
+    const rootDir = createFixture({
+      'scripts/ci/core-internals-baseline.json': JSON.stringify({ maxExports: 2 }),
+      'node_modules/fixture-package/package.json': JSON.stringify({
+        name: 'fixture-package',
+        exports: {
+          '.': {
+            require: {
+              types: './require.d.ts',
+              default: './require.cjs',
+            },
+          },
+        },
+      }),
+      'node_modules/fixture-package/require.d.ts':
+        'export interface Fixture { readonly ok: true }\n',
+      'packages/core/src/index.ts': 'export const pub = 1\n',
+      'packages/core/src/internals.ts':
+        'export type { Fixture } from \'fixture-package\' with { "resolution-mode": "require" }\n',
+    })
+    const result = checkCoreInternalsRatchet({ rootDir })
+    expect(result.errors).toEqual([])
+    expect(result.internalsCount).toBe(1)
   })
 
   it('rejects malformed baselines', () => {

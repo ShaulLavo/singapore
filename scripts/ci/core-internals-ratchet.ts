@@ -57,9 +57,44 @@ function formatDiagnostic(diagnostic: ts.Diagnostic, rootDir: string): string {
   return `${rel}:${location.line + 1}:${location.character + 1} TS${diagnostic.code}: ${message}`
 }
 
+function checkExportDeclaration(
+  checker: ts.TypeChecker,
+  sourceFile: ts.SourceFile,
+  stmt: ts.ExportDeclaration,
+  rootDir: string,
+  visited: ReadonlySet<string>,
+  queue: string[],
+  recordError: (message: string) => void,
+): void {
+  if (!stmt.moduleSpecifier || !ts.isStringLiteral(stmt.moduleSpecifier)) return
+  const specifier = stmt.moduleSpecifier.text
+  const rel = path.relative(rootDir, sourceFile.fileName).replaceAll(path.sep, '/')
+  const targetSymbol = checker.getSymbolAtLocation(stmt.moduleSpecifier)
+  if (!targetSymbol) {
+    recordError(`${rel}: Unable to resolve re-export target "${specifier}".`)
+    return
+  }
+
+  for (const decl of targetSymbol.declarations ?? []) {
+    if (!ts.isSourceFile(decl)) continue
+    const nextFile = path.resolve(decl.fileName)
+    if (!visited.has(nextFile)) queue.push(nextFile)
+  }
+
+  if (!stmt.exportClause || !ts.isNamedExports(stmt.exportClause)) return
+  const targetExports = new Set(
+    checker.getExportsOfModule(targetSymbol).map((symbol) => symbol.getName()),
+  )
+  for (const element of stmt.exportClause.elements) {
+    const importedName = (element.propertyName ?? element.name).text
+    if (targetExports.has(importedName)) continue
+    recordError(`${rel}: Module "${specifier}" has no exported member "${importedName}".`)
+  }
+}
+
 function collectExportGraphDiagnostics(
   program: ts.Program,
-  options: ts.CompilerOptions,
+  checker: ts.TypeChecker,
   entryFiles: readonly string[],
   rootDir: string,
 ): string[] {
@@ -93,17 +128,8 @@ function collectExportGraphDiagnostics(
     }
 
     for (const stmt of sourceFile.statements) {
-      if (!ts.isExportDeclaration(stmt) || !stmt.moduleSpecifier) continue
-      if (!ts.isStringLiteral(stmt.moduleSpecifier)) continue
-      const specifier = stmt.moduleSpecifier.text
-      const resolved = ts.resolveModuleName(specifier, sourceFile.fileName, options, ts.sys)
-      if (!resolved.resolvedModule) {
-        const rel = path.relative(rootDir, sourceFile.fileName).replaceAll(path.sep, '/')
-        recordError(`${rel}: Unable to resolve re-export target "${specifier}".`)
-        continue
-      }
-      const nextFile = path.resolve(resolved.resolvedModule.resolvedFileName)
-      if (!visited.has(nextFile)) queue.push(nextFile)
+      if (!ts.isExportDeclaration(stmt)) continue
+      checkExportDeclaration(checker, sourceFile, stmt, rootDir, visited, queue, recordError)
     }
   }
 
@@ -121,7 +147,7 @@ export function collectResolvedExportsForEntries(
   const options = loadCompilerOptions(resolved[0]!, rootDir)
   const program = ts.createProgram({ rootNames: resolved, options })
   const checker = program.getTypeChecker()
-  const resolutionErrors = collectExportGraphDiagnostics(program, options, resolved, rootDir)
+  const resolutionErrors = collectExportGraphDiagnostics(program, checker, resolved, rootDir)
 
   const exportsByEntry = resolved.map((filePath) => {
     const sourceFile = program.getSourceFile(filePath)
