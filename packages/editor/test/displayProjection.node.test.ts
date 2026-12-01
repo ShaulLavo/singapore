@@ -138,6 +138,18 @@ test('finds text after a measured widget that is narrower than its label', () =>
   expect(index.columnAt(4_839, 'after')).toBe(1_030)
 })
 
+test('measures the displayed fragment of a widget clipped by a wrap edge', () => {
+  const face = fixedFace(8)
+  const row = 'x'.repeat(30)
+  const opening = { ...inlineBox(10, 60, face, 0, true), measuredWidth: 180 }
+  const continuation = { ...inlineBox(-20, 20, face, 0, true), measuredWidth: 180 }
+
+  expect(inlineLayoutWidth(row, 0, 20, face, 4, [opening])).toBe(170)
+  expect(inlineLayoutWidth(row, 0, row.length, face, 4, [opening])).toBe(260)
+  expect(inlineLayoutWidth(row, 0, 10, face, 4, [continuation])).toBe(90)
+  expect(inlineLayoutWidth(row, 0, row.length, face, 4, [continuation])).toBe(260)
+})
+
 function input(text: string): DisplayProjectionInput {
   return {
     textSnapshot: createDocumentTextSnapshot(createPieceTableSnapshot(text)),

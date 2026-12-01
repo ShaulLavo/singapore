@@ -337,6 +337,16 @@ function scrollHorizontallyToOffset(
   const left = inline
     ? inlineRowContentWidth(view, content, mapping, column)
     : textPixelsBeforeColumn(view, content, column)
+  if (
+    inline &&
+    view.scrollMode !== 'content' &&
+    left + view.virtualizer.getSnapshot().viewportWidth > spacerWidth(view, 0)
+  ) {
+    // A widget's measured width can become available before its deferred repaint.
+    const width = inlineRowContentWidth(view, content, mapping, content.text.length)
+    view.maxVisualColumnsSeen = Math.max(view.maxVisualColumnsSeen, width / characterWidth(view))
+    applyContentWidth(view, view.maxVisualColumnsSeen)
+  }
   setViewportScrollPosition(view, { left })
 }
 

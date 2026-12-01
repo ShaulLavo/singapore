@@ -148,9 +148,14 @@ export class InlineLayoutScan {
   }
 
   private boxThrough(box: InlineLayoutBox, end: number): number {
-    if (box.measuredWidth !== undefined && this.start === box.start) {
-      const fraction = (end - box.start) / (box.end - box.start)
-      return this.settled + box.measuredWidth * fraction
+    if (box.measuredWidth !== undefined) {
+      // The widget was measured on the part mounted in this display row.
+      const measuredStart = Math.max(0, box.start)
+      const measuredEnd = Math.min(this.text.length, box.end)
+      if (this.start === measuredStart) {
+        const fraction = (end - measuredStart) / (measuredEnd - measuredStart)
+        return this.settled + box.measuredWidth * fraction
+      }
     }
     const { glyphs, leftExtraPx, rightExtraPx } = box.metrics
     const opening = this.start === box.start ? leftExtraPx : 0

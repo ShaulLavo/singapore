@@ -159,11 +159,12 @@ describe('indexed long-line geometry', () => {
       expect(width).toBe(widgetWidth)
       const { characterWidth } = view.getState().metrics
       const target = 5_000
+      const revealedTarget = widgetWidth === 8_000 ? 19_500 : target
       expect(view.getState().scrollLeft).toBe(0)
-      const revealed = view.createRange(target, target)
+      const revealed = view.createRange(revealedTarget, revealedTarget)
       expect(revealed).not.toBeNull()
       expect(view.textOffsetFromDomBoundary(revealed!.startContainer, revealed!.startOffset)).toBe(
-        target,
+        revealedTarget,
       )
       view.setScrollMetrics(0, 100, 360, (target - 8) * characterWidth + width)
       const row = view.getState().mountedRows[0]!
