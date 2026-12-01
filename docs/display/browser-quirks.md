@@ -932,3 +932,47 @@ Row syntax token painting is abstracted behind `RowTokenPainter`
   elements. `rangeHighlightRule()` targets both `.editor-virtualized-row::highlight(name)` and
   `.editor-token::highlight(name)` inside the view's highlight scope so range backgrounds paint
   consistently across Chromium, Firefox, and WebKit without using a universal `*` selector.
+
+## WebKit evaluates a module worker's entry URL a second time when a sub-chunk imports it
+
+Verified 2026-12-01 against Playwright WebKit (27.2) and Safari / iOS WebKit on the built
+`examples/app` production bundle (`worker.format = "es"`). Chromium deduplicates the worker entry
+module cleanly.
+
+### Symptom
+
+In production ES-module worker builds, opening any highlighted file in Safari or Playwright WebKit
+clears all Tree-sitter syntax highlights after logging:
+
+- `undefined is not an object (evaluating 'g.loadWebAssemblyModule')`
+- `Document source admission failed`
+
+### Root cause
+
+When a module worker entry statically imports modules that are also imported by dynamically imported
+worker chunks (`scopeCompat`, `markdown`, `textStorageMaintainer`), Rollup/Rolldown hoists the
+shared modules (`web-tree-sitter`, `@singapore-editor/core`, `workerLanguageRuntime`) into the
+worker entry chunk (`treeSitter.worker-*.js`) and emits static imports in the sub-chunks pointing
+back at the entry URL (`import { ... } from "./treeSitter.worker-*.js"`).
+
+WebKit does not deduplicate static imports of the worker's own entry URL against its module map, so
+loading a dynamic sub-chunk fetches and evaluates `treeSitter.worker-*.js` a second time inside the
+same worker. That creates a second uninitialized `web-tree-sitter` instance and a second empty
+`DocumentWorkerReader`, overwriting `onmessage` and breaking both WASM loading and source admission.
+
+### Fix
+
+`packages/tree-sitter/src/treeSitter/treeSitter.worker.ts` is a thin entry shell with zero static
+runtime imports and zero exports. It installs `onmessage` synchronously to queue early messages in
+FIFO order and dynamically imports `./treeSitterWorkerMain`, which owns the actual worker runtime.
+Because the entry shares no runtime modules with any sub-chunk, no bundler emits back-imports into
+the worker entry URL, and every sub-chunk shares the cached `treeSitterWorkerMain` module instance
+in WebKit's module map. `loadMarkdown()` also awaits `ensureParserRuntime()` before
+`initializeMarkdown()`.
+
+Regression coverage lives in:
+
+- `scripts/build-package.ts` (`rejectWorkerEntryBackImports`) and `scripts/umbrella-browser.ts`
+- `packages/tree-sitter/test/worker-bundle-invariant.test.ts`
+- `examples/app/test/production-highlighting.prod.spec.ts` (Playwright WebKit against the built
+  production bundle on desktop and 390 px mobile viewports)

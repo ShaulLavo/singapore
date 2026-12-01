@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "test": "vitest run --browser.enabled --browser.headless",
     "test:e2e": "playwright test",
+    "check:webkit-prod": "playwright test --config playwright.prod.config.ts",
     "test:iphone": "bun native-iphone/native.ts",
     "test:iphone:webkit": "bun native-iphone/local.ts",
     "typecheck:iphone": "tsc --noEmit -p native-iphone/tsconfig.json",

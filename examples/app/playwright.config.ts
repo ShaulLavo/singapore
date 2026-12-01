@@ -11,6 +11,7 @@ export default defineConfig({
     : 'test-results',
   testDir: 'test',
   testMatch: '**/*.spec.ts',
+  testIgnore: '**/*.prod.spec.ts',
   webServer: {
     command: `bun run dev -- --host ${APP_HOST} --port ${APP_PORT}`,
     reuseExistingServer: !process.env.CI,

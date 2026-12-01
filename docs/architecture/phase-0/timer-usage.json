@@ -39,7 +39,7 @@
       "file": "examples/stress/src/boundary.ts",
       "id": "examples/stress/src/boundary.ts:setTimeout:e6eb9a6545",
       "justification": "Benchmark settle between phases: it only resolves the awaited promise, so deferred editor work finishes before reads are counted.",
-      "line": 198,
+      "line": 195,
       "snippet": "return new Promise<void>((resolve) => setTimeout(resolve, 300))"
     },
     {
@@ -47,7 +47,7 @@
       "file": "examples/stress/src/browser.ts",
       "id": "examples/stress/src/browser.ts:requestAnimationFrame:dffa87e548",
       "justification": "Benchmark observation of the first animation frame after an applied key; it records a timestamp only, tracks the frame handle, and cancels pending frames on disposal.",
-      "line": 277,
+      "line": 275,
       "snippet": "const frame = requestAnimationFrame(() => {"
     },
     {
@@ -55,7 +55,7 @@
       "file": "examples/stress/src/browser.ts",
       "id": "examples/stress/src/browser.ts:setTimeout:e5c148c176",
       "justification": "The bounded churn benchmark yields to the browser every ten iterations so cancellation and rendering can run. The timer only resolves the awaited promise; the next iteration checks cancellation before editing.",
-      "line": 346,
+      "line": 344,
       "snippet": "if (index % 10 === 0) await new Promise((resolve) => setTimeout(resolve, 0))"
     },
     {
@@ -87,7 +87,7 @@
       "file": "examples/stress/src/firstPaint.ts",
       "id": "examples/stress/src/firstPaint.ts:requestAnimationFrame:eb626b3f90",
       "justification": "Measures the next input frame; each benchmark burst waits for it before disposal.",
-      "line": 254,
+      "line": 250,
       "snippet": "requestAnimationFrame(() => {"
     },
     {
@@ -95,7 +95,7 @@
       "file": "examples/stress/src/geometry.ts",
       "id": "examples/stress/src/geometry.ts:requestAnimationFrame:0b57ecfd28",
       "justification": "Benchmark observation of the first animation frame after an applied key; it records a timestamp only and schedules no editor work.",
-      "line": 210,
+      "line": 215,
       "snippet": "requestAnimationFrame(() => {"
     },
     {
@@ -103,7 +103,7 @@
       "file": "examples/stress/src/geometry.ts",
       "id": "examples/stress/src/geometry.ts:setTimeout:213bc5132e",
       "justification": "Benchmark settle between phases: it only resolves the awaited promise, so deferred editor work finishes before counts are taken.",
-      "line": 371,
+      "line": 376,
       "snippet": "return new Promise<void>((resolve) => setTimeout(resolve, 200))"
     },
     {
@@ -111,7 +111,7 @@
       "file": "examples/stress/src/inputLatency.ts",
       "id": "examples/stress/src/inputLatency.ts:queueMicrotask:2bd1143d41",
       "justification": "Benchmark observation of input dispatch completion after synchronous edit callbacks return. The enabled guard drops observations after disposal; measuring this boundary through the editor scheduler would change the interval being measured.",
-      "line": 103,
+      "line": 106,
       "snippet": "queueMicrotask(() => finishDispatch(sample))"
     },
     {
@@ -119,7 +119,7 @@
       "file": "examples/stress/src/inputLatency.ts",
       "id": "examples/stress/src/inputLatency.ts:requestAnimationFrame:4be2a86626",
       "justification": "Benchmark observation of the next animation frame after input dispatch. It records a timestamp only, tracks each frame handle, and cancels pending frames when the probe is disposed.",
-      "line": 90,
+      "line": 93,
       "snippet": "const frame = requestAnimationFrame(() => {"
     },
     {
@@ -127,7 +127,7 @@
       "file": "examples/stress/src/inputReadiness.ts",
       "id": "examples/stress/src/inputReadiness.ts:setTimeout:1fa46d1e38",
       "justification": "Harness readiness and cleanup only: the shared deadline bounds worker awaits outside captured input; the timer is cleared when the stage settles.",
-      "line": 32,
+      "line": 29,
       "snippet": "timer = setTimeout(() => reject(timeoutError(stage, observe)), remaining)"
     },
     {
@@ -135,7 +135,7 @@
       "file": "examples/stress/src/inputReadiness.ts",
       "id": "examples/stress/src/inputReadiness.ts:setTimeout:3e3c273e6a",
       "justification": "Harness readiness only: polling yields for states without a completion event, outside captured input and within the caller's absolute deadline.",
-      "line": 40,
+      "line": 37,
       "snippet": "return new Promise((resolve) => setTimeout(resolve, ms))"
     },
     {
@@ -447,7 +447,7 @@
       "file": "packages/markdown/src/authoringPlugin.ts",
       "id": "packages/markdown/src/authoringPlugin.ts:queueMicrotask:2fd8ec60a7",
       "justification": "Applies after the contribution pass so the edit never runs inside a view update; the pending request, disposal and document are rechecked when it runs.",
-      "line": 101,
+      "line": 109,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -527,7 +527,7 @@
       "file": "packages/react/src/index.tsx",
       "id": "packages/react/src/index.tsx:queueMicrotask:021fec5f8c",
       "justification": "Defers the callback past StrictMode's synchronous replay; the incarnation, document and state guards drop it when the editor moved on, and no editor work is scheduled.",
-      "line": 549,
+      "line": 564,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -535,7 +535,7 @@
       "file": "packages/react/src/index.tsx",
       "id": "packages/react/src/index.tsx:queueMicrotask:0b4181030c",
       "justification": "Waits out React's synchronous StrictMode unmount and remount; the generation guard drops the disposal when the component came straight back.",
-      "line": 283,
+      "line": 298,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -543,7 +543,7 @@
       "file": "packages/react/src/index.tsx",
       "id": "packages/react/src/index.tsx:queueMicrotask:95e4ae90ae",
       "justification": "Defers delivery until the mount survives React's synchronous StrictMode replay; the incarnation guard cancels disposed mounts, and no editor work is scheduled.",
-      "line": 506,
+      "line": 521,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -564,10 +564,10 @@
     },
     {
       "api": "setTimeout",
-      "file": "packages/tree-sitter/src/treeSitter/treeSitter.worker.ts",
-      "id": "packages/tree-sitter/src/treeSitter/treeSitter.worker.ts:setTimeout:12f91c71b2",
+      "file": "packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts",
+      "id": "packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts:setTimeout:b5a4c48052",
       "justification": "One quiet round before a closed document is freed. A timer, not a posted message: it has to outlast the round trips between the requests of a document opened in its place. `waitForQuiet` bounds the rounds.",
-      "line": 1264,
+      "line": 1278,
       "snippet": "setTimeout(resolve, DOCUMENT_RELEASE_QUIET_MS)"
     },
     {

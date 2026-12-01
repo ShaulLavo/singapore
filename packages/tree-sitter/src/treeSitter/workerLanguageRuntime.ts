@@ -123,6 +123,7 @@ export const loadScopeCompat = async (): Promise<ScopeCompatSupport> => {
 
 // Only Markdown and MDX use tree-sitter-md, so the worker loads it with the first of them.
 export const loadMarkdown = async (): Promise<MarkdownSupport> => {
+  await ensureParserRuntime()
   const support = (markdownSupport ??= await import('./markdown'))
   await support.initializeMarkdown(markdownGrammarUrls())
   return support

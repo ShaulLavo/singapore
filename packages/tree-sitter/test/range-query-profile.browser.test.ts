@@ -4,7 +4,7 @@ import { commands } from 'vitest/browser'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import { resolveTreeSitterLanguageContribution } from '../src/treeSitter/registry'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
-import workerSource from '../src/treeSitter/treeSitter.worker.ts?raw'
+import workerSource from '../src/treeSitter/treeSitterWorkerMain.ts?raw'
 
 /**
  * Worker time for one visible-range highlight request on a 50,000-line file, per phase and per

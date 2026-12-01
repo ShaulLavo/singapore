@@ -48,7 +48,13 @@ test.for([false, true])(
       workerOwner: referenceWorker,
     })
     const replacement = heldNativeWorkerReplies(
-      new URL('../../tree-sitter/src/treeSitter/treeSitter.worker.ts', import.meta.url),
+      () =>
+        new Worker(
+          new URL('../../tree-sitter/src/treeSitter/treeSitter.worker.ts', import.meta.url),
+          {
+            type: 'module',
+          },
+        ),
       ['parse', 'edit', 'queryRange'],
     )
     const tree = createTreeSitterWorkerOwner({ workerFactory: replacement.createWorker })

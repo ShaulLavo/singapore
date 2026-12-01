@@ -126,7 +126,7 @@ async function buildJavaScript(): Promise<void> {
     root: packageDir,
     worker: {
       format: 'es',
-      plugins: () => [patchWebTreeSitterUrls(), emitBinaryAssets()],
+      plugins: () => [patchWebTreeSitterUrls(), emitBinaryAssets(), rejectWorkerEntryBackImports()],
       rollupOptions: {
         external: [],
         output: {
@@ -541,6 +541,43 @@ function externalizeCssImports(): Plugin {
       if (!resolved) return null
 
       return { id: resolved.id, external: true }
+    },
+  }
+}
+
+type WorkerBundleChunk = {
+  readonly type: string
+  readonly fileName: string
+  readonly isEntry?: boolean
+  readonly imports?: readonly string[]
+  readonly dynamicImports?: readonly string[]
+}
+
+function findWorkerEntryBackImports(
+  bundle: Readonly<Record<string, WorkerBundleChunk>>,
+): readonly string[] {
+  const entries = new Set<string>()
+  for (const output of Object.values(bundle)) {
+    if (output.type === 'chunk' && output.isEntry) entries.add(output.fileName)
+  }
+  return Object.values(bundle).flatMap((output) => {
+    if (output.type !== 'chunk' || output.isEntry) return []
+    const edges = (output.imports ?? []).concat(output.dynamicImports ?? [])
+    return edges
+      .filter((target) => entries.has(target))
+      .map((target) => `${output.fileName} -> ${target}`)
+  })
+}
+
+function rejectWorkerEntryBackImports(): Plugin {
+  return {
+    name: 'singapore-reject-worker-entry-back-imports',
+    generateBundle(_options, bundle) {
+      const violations = findWorkerEntryBackImports(bundle)
+      if (violations.length === 0) return
+      throw new Error(
+        `Worker sub-chunks must not import the worker entry chunk:\n${violations.join('\n')}`,
+      )
     },
   }
 }
