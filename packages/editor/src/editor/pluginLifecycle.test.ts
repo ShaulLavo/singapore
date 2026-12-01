@@ -576,7 +576,7 @@ describe('editor plugin lifecycle', () => {
     host.dispose()
   })
 
-  test('disposes registrations made outside a plugin lifecycle body when the host is disposed', () => {
+  test('disposes late syntax registrations without notifying during host teardown', () => {
     const host = new EditorPluginHost()
     let changes = 0
     host.setEvents({
@@ -606,7 +606,7 @@ describe('editor plugin lifecycle', () => {
 
     host.dispose()
 
-    expect(changes).toBe(2)
+    expect(changes).toBe(1)
     expect(host.hasSyntaxProviders()).toBe(false)
   })
 
