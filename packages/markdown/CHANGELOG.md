@@ -1,5 +1,15 @@
 # @singapore-editor/markdown
 
+## 0.2.17
+
+### Patch Changes
+
+- 480088f: Render bold, italic, struck-through, and code spans in the Markdown editor while keeping their source editable. Markdown shares the active Tree-sitter worker, and inline replacement providers can compose on the same document.
+- Updated dependencies [480088f]
+  - @singapore-editor/core@0.2.17
+  - @singapore-editor/dom@0.2.17
+  - @singapore-editor/tree-sitter@0.2.20
+
 ## 0.2.16
 
 ### Patch Changes

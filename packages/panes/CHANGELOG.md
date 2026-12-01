@@ -1,5 +1,11 @@
 # @singapore-editor/panes
 
+## 0.2.13
+
+### Patch Changes
+
+- Upgrade `@shaulavo/hotkeys` to `0.1.0`.
+
 ## 0.2.12
 
 ### Patch Changes

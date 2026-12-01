@@ -8,7 +8,7 @@ import {
   releaseCanAdvanceLatest,
   versionBranchIsCurrent,
 } from '../release-mode'
-import { readPackageInfos } from '../release-tarballs'
+import { PUBLICATION_ORDER, readPackageInfos } from '../release-tarballs'
 
 const firstName = '@singapore-editor/highlighting'
 const lastName = '@singapore-editor/typescript-lsp'
@@ -137,7 +137,8 @@ function createRegistry() {
   function answerDistTags(request: Request, pathname: string): Response {
     const match = /^-\/package\/(.+)\/dist-tags$/u.exec(pathname)
     const metadata = match && visible.get(match[1])
-    if (!metadata) return Response.json({ error: 'Not found' }, { status: 404 })
+    // Public npm returns 401 from dist-tags for unpublished scoped packages without auth.
+    if (!metadata) return Response.json({ error: 'Unauthorized' }, { status: 401 })
     if (request.method !== 'GET') return new Response(null, { status: 405 })
     return Response.json(Object.fromEntries(metadata.tags))
   }
@@ -514,3 +515,29 @@ test('GitHub Latest can advance past an earlier release even when the branch has
     ).toBe(false)
   })
 }, 30_000)
+
+test('PUBLICATION_ORDER publishes every runtime workspace dependency before its dependents', async () => {
+  const infos = await readPackageInfos()
+  const orderByName = new Map(
+    infos.map(({ directory, manifest }) => [
+      manifest.name,
+      PUBLICATION_ORDER.indexOf(directory as (typeof PUBLICATION_ORDER)[number]),
+    ]),
+  )
+  for (const { directory, manifest } of infos) {
+    const selfIndex = orderByName.get(manifest.name)!
+    expect(selfIndex, directory).toBeGreaterThanOrEqual(0)
+    const raw = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>
+      optionalDependencies?: Record<string, string>
+    }
+    const runtimeDeps = Object.keys(raw.dependencies ?? {}).concat(
+      Object.keys(raw.optionalDependencies ?? {}),
+    )
+    for (const dep of runtimeDeps) {
+      const depIndex = orderByName.get(dep)
+      if (depIndex === undefined) continue
+      expect(depIndex, `${manifest.name} depends on ${dep}`).toBeLessThan(selfIndex)
+    }
+  }
+})

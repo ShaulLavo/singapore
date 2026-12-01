@@ -1,5 +1,13 @@
 # @singapore-editor/gutters
 
+## 0.2.17
+
+### Patch Changes
+
+- 480088f: Update Singapore dependencies for the inline Markdown projection and shared Tree-sitter worker.
+- Updated dependencies [480088f]
+  - @singapore-editor/dom@0.2.17
+
 ## 0.2.16
 
 ### Patch Changes
