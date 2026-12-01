@@ -1,6 +1,7 @@
 import {
   createPlugin,
   EDITOR_SNIPPET_TOKENS_FEATURE,
+  type EditorDecorationContributionContext,
   type EditorGutterRowContext,
   type EditorPlugin,
   type EditorPluginContext,
@@ -47,6 +48,7 @@ export function diffRowAtEvent(event: MouseEvent): DiffRowHit | null {
 export class DiffPane {
   private scope: EditorViewScope | null = null
   private context: EditorPluginContext | null = null
+  private decorationContext: EditorDecorationContributionContext | null = null
   private injectedChanged: (() => void) | null = null
   private setDecorations: ((rows: DiffPaneRows) => void) | null = null
   private gutter: EditorDisposable | null = null
@@ -114,9 +116,11 @@ export class DiffPane {
     })
     context.registerDecorationContribution({
       createContribution: (decoration) => {
+        this.decorationContext = decoration
         this.setDecorations = (rows) => decoration.setRowDecorations(ROW_SOURCE, rows.decorations)
         return {
           dispose: () => {
+            if (this.decorationContext === decoration) this.decorationContext = null
             this.setDecorations = null
             decoration.clearRowDecorations(ROW_SOURCE)
           },
@@ -132,6 +136,10 @@ export class DiffPane {
         dispose() {},
       }),
     })
+  }
+
+  getDecorationContext(): EditorDecorationContributionContext | null {
+    return this.decorationContext
   }
 
   hasRenderedText(snapshot: TextReadSnapshot): boolean {
@@ -160,25 +168,29 @@ export class DiffPane {
     this.rows = rows
     this.side = side
     this.live = live
-    this.expandable = rows.rows.some((row) => row.expandable === true)
+    this.expandable = rows.expandable
     if (!this.expandable) this.clearPointerCursor()
     this.syntaxOptions = options
+    const hadSyntax = this.syntax !== null
     this.ensureSyntax(refreshSyntax)
-    this.applySyntax(file)
+    const staticTextUnchanged =
+      !live &&
+      this.applied !== null &&
+      this.applied.text === rows.text &&
+      this.hasRenderedText(scope.editor.getTextSnapshot())
+    this.applySyntax(file, staticTextUnchanged)
 
     scope.editor.runInPresentationUpdate(() => {
       this.ensureGutter(changedSide)
       if (!this.snippet || backendChanged) this.registerSnippet(scope)
-      if (
-        !live &&
-        (this.applied?.text !== rows.text || !this.hasRenderedText(scope.editor.getTextSnapshot()))
-      ) {
-        scope.editor.setText(joinRenderLines(rows.contentRows), {
+      if (!live && !staticTextUnchanged) {
+        const nextText = rows.text
+        scope.editor.setText(joinRenderLines([{ text: nextText }]), {
           documentMode: 'static',
           tokens: this.syntax?.getTokens() ?? [],
         })
-        this.applied = { text: rows.text, snapshot: scope.editor.getTextSnapshot() }
-      } else if (!live) {
+        this.applied = { text: nextText, snapshot: scope.editor.getTextSnapshot() }
+      } else if (!live && (this.syntax || hadSyntax)) {
         scope.editor.setTokens(this.syntax?.getTokens() ?? [])
       }
       this.setDecorations?.(rows)
@@ -205,12 +217,24 @@ export class DiffPane {
   }
 
   rowHit(event: MouseEvent | TouchEvent): DiffRowHit | null {
+    const rows = this.rows
+    const mapping = this.mappingAtEvent(event)
+    if (!rows || !mapping) return null
+    return {
+      side: this.side,
+      rowIndex: mapping.index,
+      get rows() {
+        return rows.rows
+      },
+      mapping,
+    }
+  }
+
+  private mappingAtEvent(event: MouseEvent | TouchEvent): DiffRowMapping | null {
     const point = 'touches' in event ? event.touches[0] : event
     if (!point || !this.rows) return null
     const hit = this.scope?.view.rowAtPoint(point.clientX, point.clientY)
-    const mapping = hit && this.mappingAt(hit)
-    if (!mapping) return null
-    return { side: this.side, rowIndex: mapping.index, rows: this.rows.rows, mapping }
+    return (hit && this.mappingAt(hit)) ?? null
   }
 
   private attach(scope: EditorViewScope): void {
@@ -220,8 +244,9 @@ export class DiffPane {
     scope.own(
       scope.view.registerPressParticipant(
         (event) =>
+          !this.live &&
           (!('button' in event) || event.button === 0) &&
-          this.rowHit(event)?.mapping.row.type === 'hunk',
+          this.mappingAtEvent(event)?.row.type === 'hunk',
       ),
     )
     scrollElement.addEventListener('click', this.handleClick)
@@ -347,10 +372,10 @@ export class DiffPane {
     })
   }
 
-  private applySyntax(file: DiffFile): void {
+  private applySyntax(file: DiffFile, staticTextUnchanged = false): void {
     if (!this.syntax || !this.rows) return
     if (file === this.syntaxFile) {
-      this.syntax.setRows(this.rows.contentRows)
+      if (!staticTextUnchanged) this.syntax.setRows(this.rows.contentRows)
       return
     }
 
@@ -370,7 +395,7 @@ export class DiffPane {
   private readonly handlePointerMove = (event: MouseEvent): void => {
     if (!this.expandable || !this.scope) return
     const scroll = this.scope.view.scrollElement
-    const cursor = this.rowHit(event)?.mapping.row.expandable ? 'pointer' : ''
+    const cursor = this.mappingAtEvent(event)?.row.expandable ? 'pointer' : ''
     if (scroll.style.cursor !== cursor) scroll.style.cursor = cursor
   }
 
@@ -380,8 +405,8 @@ export class DiffPane {
   }
 
   private readonly handleClick = (event: MouseEvent): void => {
-    if (event.button !== 0) return
-    const row = this.rowHit(event)?.mapping.row
+    if (!this.expandable || event.button !== 0) return
+    const row = this.mappingAtEvent(event)?.row
     if (!row?.expandable || !row.expandKey) return
 
     event.preventDefault()

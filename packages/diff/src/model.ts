@@ -28,7 +28,7 @@ type ParsedPatchFile = {
   readonly hunks?: readonly ParsedPatchHunk[]
 }
 
-type ParsedPatchHunk = {
+export type ParsedPatchHunk = {
   readonly oldStart: number
   readonly oldLines: number
   readonly newStart: number
@@ -149,7 +149,7 @@ function convertParsedPatchFile(
   }
 }
 
-function convertPatchHunks(hunks: readonly ParsedPatchHunk[]): readonly DiffHunk[] {
+export function convertPatchHunks(hunks: readonly ParsedPatchHunk[]): readonly DiffHunk[] {
   return hunks.map((hunk) => convertPatchHunk(hunk))
 }
 

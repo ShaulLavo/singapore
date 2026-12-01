@@ -15,9 +15,9 @@
     "reason": "LSP full-sync mode and incremental recovery (E007 reasons) send the whole document by protocol."
   },
   {
-    "file": "packages/diff/src/editorDiffPlugin.ts",
-    "function": "liveDiffText",
-    "reason": "The live diff compares whole documents and the diff library takes strings."
+    "file": "packages/diff/src/liveDiffProtocol.ts",
+    "function": "readLiveDiffFullText",
+    "reason": "Live diff reads whole text only for initial worker handshake, resync fallback, small-file sync fallback, or explicit lazy projection materialization; steady-state edits send incremental TextEdit deltas."
   },
   {
     "file": "packages/react/src/index.tsx",

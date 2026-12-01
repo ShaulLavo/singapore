@@ -270,6 +270,8 @@ export class EditorContributions {
       getDocumentSyncPoint: () => this.bufferBinding.currentDocumentEditChain().point,
       changesSinceDocumentSyncPoint: (point, scope) =>
         this.bufferBinding.currentDocumentEditChain().changesSince(point, scope),
+      changesBetweenDocumentSyncPoints: (base, target, scope) =>
+        this.bufferBinding.currentDocumentEditChain().changesBetween(base, target, scope),
       getSelections: () => this.inputSelection.resolveViewSelections(),
       registerFeature: (key, feature) =>
         this.contributionLifetime.withClaims(claims, () =>
@@ -298,6 +300,8 @@ export class EditorContributions {
       getDocumentSyncPoint: () => this.bufferBinding.currentDocumentEditChain().point,
       changesSinceDocumentSyncPoint: (point, scope) =>
         this.bufferBinding.currentDocumentEditChain().changesSince(point, scope),
+      changesBetweenDocumentSyncPoints: (base, target, scope) =>
+        this.bufferBinding.currentDocumentEditChain().changesBetween(base, target, scope),
       setRangeHighlight: (name, ranges, style) => this.view.setRangeHighlight(name, ranges, style),
       clearRangeHighlight: (name) => this.view.clearRangeHighlight(name),
       setRowDecorations: (sourceId, decorations) =>
