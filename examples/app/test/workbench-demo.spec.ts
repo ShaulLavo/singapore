@@ -244,6 +244,49 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await page.getByTestId('demo-jump-1').click()
     await expect(page.getByTestId('demo-code-editor')).toContainText('// bench-retained ')
 
+    // 5. TS diagnostics stay scoped per group when closing a split pane.
+    await primaryGroup.getByTestId('demo-tab-src/App.tsx').click()
+    await expect(page.getByTestId('demo-status-ts')).toHaveAttribute('data-has-errors', 'true', {
+      timeout: 15_000,
+    })
+    const primaryTsLabel = await page.getByTestId('demo-status-ts').textContent()
+    expect(primaryTsLabel).toContain('error')
+    await page.getByTestId('demo-split-pane').click()
+    await page.getByTestId('wb-tree-row-src/pieceTable.ts').click()
+    await expect(page.getByTestId('demo-status-ts')).toContainText('0 issues', { timeout: 15_000 })
+    await page.getByTestId('demo-close-split').click()
+    await expect(page.getByTestId('demo-status-file')).toHaveText('src/App.tsx')
+    await expect(page.getByTestId('demo-status-ts')).toHaveText(primaryTsLabel!)
+
+    // 6. Singleton showcases (composer and collab) cannot be duplicated across split panes.
+    await primaryGroup.getByTestId('demo-tab-composer/prompt.md').click()
+    await expect(page.locator('[data-demo-pane="composer"]')).toHaveCount(1)
+    await page.getByTestId('demo-split-pane').click()
+    await page.getByTestId('wb-tree-row-composer/prompt.md').click()
+    await expect(page.locator('[data-demo-pane="composer"]')).toHaveCount(1)
+    await expect(primaryGroup).toHaveAttribute('data-active-group', 'true')
+    await page.getByTestId('demo-close-split').click()
+
+    // 7. Resetting diff clears undo history so Undo cannot restore discarded edits.
+    await primaryGroup.getByTestId('demo-tab-diff/avl-refactor.diff.ts').click()
+    await page.getByTestId('demo-diff-unified').click()
+    const diffTextbox = page.getByRole('textbox', {
+      name: 'Editable diff: diff/avl-refactor.diff.ts',
+    })
+    await page.locator('.editor-diff-row-addition').first().click()
+    await page.keyboard.type('DISCARD_ONE')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('DISCARD_TWO')
+    await expect(diffTextbox).toHaveValue(/DISCARD_ONE/)
+    await expect(diffTextbox).toHaveValue(/DISCARD_TWO/)
+    await page.getByTestId('demo-diff-reset').click()
+    await expect(diffTextbox).not.toHaveValue(/DISCARD_ONE/)
+    await expect(diffTextbox).not.toHaveValue(/DISCARD_TWO/)
+    await page.locator('.editor-diff-row-addition').first().click()
+    await page.keyboard.press('Control+z')
+    await expect(diffTextbox).not.toHaveValue(/DISCARD_ONE/)
+    await expect(diffTextbox).not.toHaveValue(/DISCARD_TWO/)
+
     expect(errors).toEqual([])
     expect(externalGitHubCalls).toEqual([])
   })
@@ -288,6 +331,15 @@ test.describe('Singapore Workbench live showcase (390px mobile)', () => {
     await page.getByTestId('demo-tab-collab/live-peers.ts').click()
     await page.getByTestId('demo-collab-concurrent').click()
     await expect(page.getByTestId('demo-collab-peer-b')).toContainText('Alice synced concurrently')
+
+    // Triggering Find from the Files pane reveals the Editor pane on mobile.
+    await page.getByTestId('demo-tab-src/App.tsx').click()
+    await page.getByTestId('mobile-pane-explorer').click()
+    await expect(page.getByTestId('wb-tree-row-src/App.tsx')).toBeVisible()
+    await page.getByTestId('demo-open-palette').click()
+    await page.getByRole('combobox').fill('Find and replace')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('demo-code-editor')).toBeVisible()
 
     const finalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,

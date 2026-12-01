@@ -58,6 +58,7 @@ export type CodeEditorPaneProps = {
   readonly onCursorChange: (info: EditorCursorInfo) => void
   readonly onLargeOpenMeasured?: (ms: number, lineCount: number) => void
   readonly onTypeScriptStatus?: (
+    path: string,
     status: TypeScriptLspStatus,
     diagnostics: TypeScriptLspDiagnosticSummary | null,
   ) => void
@@ -122,7 +123,7 @@ export function CodeEditorPane({
   })
   const emitTypeScript = useEffectEvent(
     (status: TypeScriptLspStatus, diagnostics: TypeScriptLspDiagnosticSummary | null) => {
-      onTypeScriptStatus?.(status, diagnostics)
+      onTypeScriptStatus?.(path, status, diagnostics)
     },
   )
   const emitOpenDefinition = useEffectEvent((targetPath: string, line: number) => {

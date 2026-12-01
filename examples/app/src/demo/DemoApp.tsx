@@ -73,6 +73,16 @@ function docsHref(): string {
   return 'https://singapore.shaulavo.dev/'
 }
 
+function isSingletonShowcasePath(path: string): boolean {
+  const kind = findCuratedMeta(path)?.kind
+  return kind === 'composer' || kind === 'collab'
+}
+
+type TypeScriptPaneStatus = {
+  readonly status: TypeScriptLspStatus
+  readonly diagnostics: TypeScriptLspDiagnosticSummary | null
+}
+
 function formatTypeScriptLabel(
   status: TypeScriptLspStatus,
   diagnostics: TypeScriptLspDiagnosticSummary | null,
@@ -127,8 +137,12 @@ export function DemoApp() {
     column: 1,
     lineCount: 1,
   })
-  const [tsStatus, setTsStatus] = useState<TypeScriptLspStatus>('idle')
-  const [tsDiagnostics, setTsDiagnostics] = useState<TypeScriptLspDiagnosticSummary | null>(null)
+  const [tsByGroup, setTsByGroup] = useState<
+    Readonly<Record<'primary' | 'secondary', Readonly<Record<string, TypeScriptPaneStatus>>>>
+  >({
+    primary: {},
+    secondary: {},
+  })
 
   const primaryEditorRef = useRef<Editor | null>(null)
   const secondaryEditorRef = useRef<Editor | null>(null)
@@ -219,6 +233,57 @@ export function DemoApp() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [isPhone, secondaryGroup, primaryGroup.activePath])
 
+  function recordTypeScriptStatus(
+    groupId: 'primary' | 'secondary',
+    path: string,
+    status: TypeScriptLspStatus,
+    diagnostics: TypeScriptLspDiagnosticSummary | null,
+  ): void {
+    setTsByGroup((prev) => ({
+      ...prev,
+      [groupId]: {
+        ...prev[groupId],
+        [path]: { status, diagnostics },
+      },
+    }))
+  }
+
+  function removeTabFromGroup(group: DemoEditorGroup, path: string): DemoEditorGroup {
+    if (!group.tabs.includes(path)) return group
+    const remaining = group.tabs.filter((tab) => tab !== path)
+    const nextActive = group.activePath === path ? (remaining[0] ?? null) : group.activePath
+    return { ...group, tabs: remaining, activePath: nextActive }
+  }
+
+  function detachTabFromGroup(groupId: 'primary' | 'secondary', path: string): void {
+    if (groupId === 'primary') {
+      setPrimaryGroup((prev) => removeTabFromGroup(prev, path))
+      return
+    }
+    setSecondaryGroup((prev) => {
+      if (!prev) return null
+      const updated = removeTabFromGroup(prev, path)
+      return updated.tabs.length > 0 ? updated : null
+    })
+  }
+
+  function reconcileSingletonOtherGroup(
+    path: string,
+    targetGroupId: 'primary' | 'secondary',
+  ): boolean {
+    if (!isSingletonShowcasePath(path) || !secondaryGroup) return false
+    const otherGroupId = targetGroupId === 'primary' ? 'secondary' : 'primary'
+    const otherGroup = otherGroupId === 'primary' ? primaryGroup : secondaryGroup
+    if (!isPhone && otherGroup.activePath === path) {
+      setActiveGroupId(otherGroupId)
+      return true
+    }
+    if (otherGroup.tabs.includes(path)) {
+      detachTabFromGroup(otherGroupId, path)
+    }
+    return false
+  }
+
   function openFileInGroup(
     path: string,
     targetGroupId: 'primary' | 'secondary',
@@ -226,6 +291,8 @@ export function DemoApp() {
   ): void {
     const resolvedGroupId: 'primary' | 'secondary' =
       isPhone || !secondaryGroup ? 'primary' : targetGroupId
+    if (reconcileSingletonOtherGroup(path, resolvedGroupId)) return
+
     const updateGroup = (group: DemoEditorGroup): DemoEditorGroup => ({
       ...group,
       tabs: group.tabs.includes(path) ? group.tabs : group.tabs.concat([path]),
@@ -285,6 +352,7 @@ export function DemoApp() {
     if (secondaryGroup) {
       setSecondaryGroup(null)
       setActiveGroupId('primary')
+      setTsByGroup((prev) => ({ ...prev, secondary: {} }))
       return
     }
     const splitPath =
@@ -298,6 +366,9 @@ export function DemoApp() {
   }
 
   function triggerActiveFind(): void {
+    if (isPhone) {
+      layout.setMobileActivePane('editor')
+    }
     const editor =
       effectiveGroupId === 'secondary' && secondaryGroup
         ? secondaryEditorRef.current
@@ -476,10 +547,8 @@ export function DemoApp() {
           if (effectiveGroupId === 'primary') setCursorInfo(info)
         }}
         onLargeOpenMeasured={(ms, lines) => setLargeOpenStats({ ms, lines })}
-        onTypeScriptStatus={(status, diagnostics) => {
-          if (effectiveGroupId !== 'primary') return
-          setTsStatus(status)
-          setTsDiagnostics(diagnostics)
+        onTypeScriptStatus={(path, status, diagnostics) => {
+          recordTypeScriptStatus('primary', path, status, diagnostics)
         }}
       />
 
@@ -523,10 +592,8 @@ export function DemoApp() {
               if (effectiveGroupId === 'secondary') setCursorInfo(info)
             }}
             onLargeOpenMeasured={(ms, lines) => setLargeOpenStats({ ms, lines })}
-            onTypeScriptStatus={(status, diagnostics) => {
-              if (effectiveGroupId !== 'secondary') return
-              setTsStatus(status)
-              setTsDiagnostics(diagnostics)
+            onTypeScriptStatus={(path, status, diagnostics) => {
+              recordTypeScriptStatus('secondary', path, status, diagnostics)
             }}
           />
         </>
@@ -534,7 +601,8 @@ export function DemoApp() {
     </div>
   )
 
-  const tsLabel = formatTypeScriptLabel(tsStatus, tsDiagnostics)
+  const activeTs = activePath ? tsByGroup[effectiveGroupId][activePath] : undefined
+  const tsLabel = activeTs ? formatTypeScriptLabel(activeTs.status, activeTs.diagnostics) : null
   const activeLanguage = activePath ? languageIdForDemoPath(activePath) : 'plain'
   const activeMeta = activePath ? findCuratedMeta(activePath) : undefined
 
@@ -639,7 +707,9 @@ export function DemoApp() {
                 <span
                   className='demo-status-ts'
                   data-has-errors={
-                    tsDiagnostics && tsDiagnostics.counts.error > 0 ? 'true' : 'false'
+                    activeTs?.diagnostics && activeTs.diagnostics.counts.error > 0
+                      ? 'true'
+                      : 'false'
                   }
                   data-testid='demo-status-ts'
                 >

@@ -154,8 +154,9 @@ export function DiffShowcasePane({
     handledResetRef.current = resetSeq
     const baseline = workspace.resetText(path)
     controller.getEditor()?.syncText(baseline)
+    documentSpec.buffer.clearHistory()
     workspace.markClean(path)
-  }, [resetSeq, workspace, path, controller])
+  }, [resetSeq, workspace, path, controller, documentSpec])
 
   useEffect(() => {
     const instance = controller.getEditor()

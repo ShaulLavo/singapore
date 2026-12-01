@@ -70,6 +70,7 @@ export type EditorGroupPaneProps = {
   readonly onCursorChange: (info: EditorCursorInfo) => void
   readonly onLargeOpenMeasured: (ms: number, lineCount: number) => void
   readonly onTypeScriptStatus: (
+    path: string,
     status: TypeScriptLspStatus,
     diagnostics: TypeScriptLspDiagnosticSummary | null,
   ) => void
