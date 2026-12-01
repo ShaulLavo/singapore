@@ -4,12 +4,22 @@ import type { TreeSitterParseResult, TreeSitterDegradedState } from './types'
 export type CancellationContext = {
   readonly startedAt: number
   readonly budgetMs: number
+  readonly grammarVersion?: number
   readonly parent?: CancellationContext
   readonly isStale?: () => boolean
   readonly yieldParsing?: boolean
   readonly flag: Int32Array | null
   readonly measurements?: Map<string, number>
   readonly counts?: Map<string, number>
+}
+
+let grammarReplacementVersion = 0
+
+export const currentGrammarReplacementVersion = (): number => grammarReplacementVersion
+
+export const bumpGrammarReplacementVersion = (): number => {
+  grammarReplacementVersion += 1
+  return grammarReplacementVersion
 }
 
 export const PARSE_BUDGET_MS = 20_000
@@ -37,13 +47,24 @@ export const createErrorMessage = (error: unknown): string => {
   return String(error)
 }
 
+export const isStale = (context: CancellationContext): boolean => {
+  if (context.parent && isStale(context.parent)) return true
+  if (
+    context.grammarVersion !== undefined &&
+    context.grammarVersion !== grammarReplacementVersion
+  ) {
+    return true
+  }
+  return Boolean(context.isStale?.())
+}
+
 export const cancellationAnalysis = (
   context: CancellationContext,
 ): Extract<EditorSyntaxAnalysis, { kind: 'cancelled' }> => ({
   kind: 'cancelled',
   coveredRange: { startIndex: 0, endIndex: 0 },
   reason:
-    context.isStale?.() || (context.flag && Atomics.load(context.flag, 0) === 1)
+    isStale(context) || (context.flag && Atomics.load(context.flag, 0) === 1)
       ? 'superseded'
       : 'budget',
   elapsedMs: nowMs() - context.startedAt,
@@ -57,6 +78,7 @@ export const createCancellationContext = (
 ): CancellationContext => ({
   startedAt: nowMs(),
   budgetMs,
+  grammarVersion: grammarReplacementVersion,
   measurements: new Map(),
   counts: new Map(),
   flag: cancellationBuffer ? new Int32Array(cancellationBuffer) : null,
@@ -187,7 +209,7 @@ export const disposeIdleYieldChannel = (): void => {
 
 export const isCancelled = (context: CancellationContext): boolean => {
   if (context.parent && isCancelled(context.parent)) return true
-  if (context.isStale?.()) return true
+  if (isStale(context)) return true
   if (context.flag && Atomics.load(context.flag, 0) === 1) return true
   return nowMs() - context.startedAt > context.budgetMs
 }

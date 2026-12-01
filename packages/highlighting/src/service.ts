@@ -4,7 +4,6 @@ import {
   type EditorDocumentAnalysis,
 } from '@singapore-editor/core/internals'
 import {
-  type EditorHighlighterProvider,
   effectiveEditorTheme,
   importVscodeTheme,
   resolveEditorThemeColor,
@@ -15,14 +14,13 @@ import {
 } from '@singapore-editor/core'
 
 import {
-  createTreeSitterHighlighterProvider,
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
   resolveTreeSitterSourceLanguage,
-  treeSitterGrammarForResult,
   type ResolvedTreeSitterSourceLanguage,
   type TreeSitterLanguageSource,
   type TreeSitterSyntaxProvider,
+  type TreeSitterThemeSelection,
   type TreeSitterWorkerOwner,
   type TreeSitterWorkerOwnerSnapshot,
 } from '@singapore-editor/tree-sitter'
@@ -30,7 +28,12 @@ import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitte
 
 import { DiffSyntaxStore, type DiffSyntaxSnapshot } from './diffs'
 import { catalogLanguage } from './languages'
-import { revisionName, workerThemeRegistration, type HighlightTheme } from './theme'
+import {
+  revisionName,
+  vscodeThemeRevisionName,
+  workerThemeRegistration,
+  type HighlightTheme,
+} from './theme'
 
 /** A language a host expects to open, by editor language id and optionally a path for inference. */
 export type HighlightingLanguage = {
@@ -48,8 +51,6 @@ export type HighlightingThemeSource = {
   readonly current: () => HighlightingThemeSelection
   /** Called when `current` may answer differently; returns an unsubscribe. */
   readonly subscribe?: (listener: () => void) => () => void
-  /** The imported theme a document keeps if it asks for colors while a built-in palette is on. */
-  readonly importedFallback?: () => string
 }
 
 export type HighlightingServiceOptions = {
@@ -80,9 +81,10 @@ export type HighlightResult = {
 }
 
 /** A document backend in the shape `@singapore-editor/diff` accepts. */
-export type HighlightingDocumentBackend =
-  | { readonly kind: 'highlighter'; readonly provider: EditorHighlighterProvider }
-  | { readonly kind: 'tree-sitter'; readonly provider: TreeSitterSyntaxProvider }
+export type HighlightingDocumentBackend = {
+  readonly kind: 'tree-sitter'
+  readonly provider: TreeSitterSyntaxProvider
+}
 
 export type HighlightingServiceSnapshot = {
   readonly disposed: boolean
@@ -98,13 +100,12 @@ export interface HighlightingService {
   highlight(text: string, options: HighlightOptions): Promise<HighlightResult>
   /** The grammar a label or language id selects, or null for plain text. */
   grammarFor(language: string, filename?: string): string | null
-  /** Structure (folds, brackets, injections, selection) and built-in palette colors. */
-  syntaxProvider(): TreeSitterSyntaxProvider
-  /** Imported-theme colors for documents; one provider per theme source. */
-  highlighterProvider(theme: HighlightingThemeSource): EditorHighlighterProvider
-  /** Whether documents under this theme take colors from the highlighter provider. */
-  usesHighlighter(theme: HighlightingThemeSource): boolean
-  /** The backend documents and diffs use under this theme; one object per source and engine. */
+  /**
+   * Structure (folds, brackets, injections, selection) and colors. Omit `theme` for built-in
+   * palette colors only, or pass a theme source for unified Editor palette / VS Code coloring.
+   */
+  syntaxProvider(theme?: HighlightingThemeSource): TreeSitterSyntaxProvider
+  /** The unified backend documents and diffs use under this theme; one object per source. */
   documentBackend(theme: HighlightingThemeSource): HighlightingDocumentBackend
   /** False when the diff is prepared, on screen, or being prepared under this theme's engine. */
   canPrepareDiff(file: DiffFile, theme: HighlightingThemeSource): boolean
@@ -162,15 +163,11 @@ export function createHighlightingService(
 class EditorHighlightingService implements HighlightingService {
   private treeSitterBackend: TreeSitterWorkerOwner | null = null
   private treeSitterProvider: TreeSitterSyntaxProvider | null = null
-  private readonly highlighterProviders = new WeakMap<
+  private readonly themedProviders = new WeakMap<
     HighlightingThemeSource,
-    EditorHighlighterProvider
+    TreeSitterSyntaxProvider
   >()
-  private readonly lastImportedTheme = new WeakMap<HighlightingThemeSource, string>()
-  private readonly backends = new WeakMap<
-    HighlightingThemeSource,
-    Partial<Record<HighlightingDocumentBackend['kind'], HighlightingDocumentBackend>>
-  >()
+  private readonly backends = new WeakMap<HighlightingThemeSource, HighlightingDocumentBackend>()
   private readonly sourceIds = new WeakMap<HighlightingThemeSource, number>()
   private readonly diffs = new DiffSyntaxStore()
   private readonly diffBorrowers = new WeakMap<HighlightingThemeSource, DiffPreparedSyntax>()
@@ -181,11 +178,10 @@ class EditorHighlightingService implements HighlightingService {
   // Callers waiting on shared acquisition settle when the service goes; the acquisition itself
   // belongs to no single caller.
   private readonly lifetime = new AbortController()
-  // Imported themes by id: the content revision documents were last given, and the worker name
-  // that carries it, so same-id content changes reach open sessions as a theme change.
+  // Imported themes by id: the content revision documents were last given, so same-id content
+  // changes reach open sessions as a theme change with out-of-order protection.
   private readonly documentThemes = new Map<string, { revision: string; name: string }>()
-  // The exact registration each worker name was given, captured with its revision: resolving the
-  // id again later could return newer content under an older revision's name.
+  // The exact registration captured with the winning revision for each id.
   private readonly documentThemeContent = new Map<string, VscodeTheme>()
   // The latest notification per id; an acquisition that a newer one overtook publishes nothing.
   private readonly documentThemeRefreshes = new Map<string, number>()
@@ -205,55 +201,41 @@ class EditorHighlightingService implements HighlightingService {
     return resolution?.packLanguageId ?? resolution?.languageId ?? null
   }
 
-  public syntaxProvider(): TreeSitterSyntaxProvider {
+  public syntaxProvider(theme?: HighlightingThemeSource): TreeSitterSyntaxProvider {
     this.assertLive()
-    if (this.treeSitterProvider) return this.treeSitterProvider
+    const base = this.ensureBaseSyntaxProvider()
+    if (!theme) return base
 
-    const backend = this.ensureTreeSitterBackend()
-    const provider = createTreeSitterSyntaxProvider({
-      workerOwner: backend,
-      warmLanguages: () => this.preloadGrammars(),
-    })
-    for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS) {
-      provider.registerLanguage(contribution, { replace: true })
-    }
-    this.treeSitterProvider = provider
-    return provider
-  }
-
-  public highlighterProvider(theme: HighlightingThemeSource): EditorHighlighterProvider {
-    this.assertLive()
-    const existing = this.highlighterProviders.get(theme)
+    const existing = this.themedProviders.get(theme)
     if (existing) return existing
 
-    const syntax = this.syntaxProvider()
-    const provider = createTreeSitterHighlighterProvider({
-      syntaxProvider: syntax,
-      warmLanguages: () => this.preloadGrammars(DEFAULT_PRELOAD_GRAMMARS),
+    const themed = base.withTheme({
+      current: (): TreeSitterThemeSelection => {
+        const selection = theme.current()
+        if (selection.format !== 'vscode') return { format: 'editor' }
+        return { format: 'vscode', theme: selection.id }
+      },
+      peekTheme: (id) => this.documentThemeContent.get(id),
+      resolveTheme: (id) => this.importedTheme(id),
       onThemeChanged: theme.subscribe && ((listener) => this.onDocumentTheme(theme, listener)),
-      resolveTheme: (name) => this.importedTheme(name),
-      theme: () => this.documentThemeName(this.importedThemeId(theme)),
       maxTokenizationLineLength: this.options.maxTokenizationLineLength,
     })
-    this.highlighterProviders.set(theme, provider)
-    return provider
-  }
-
-  public usesHighlighter(theme: HighlightingThemeSource): boolean {
-    return theme.current().format === 'vscode'
+    this.themedProviders.set(theme, themed)
+    return themed
   }
 
   public documentBackend(theme: HighlightingThemeSource): HighlightingDocumentBackend {
     this.assertLive()
-    const kind = this.usesHighlighter(theme) ? 'highlighter' : 'tree-sitter'
-    const cached = this.backends.get(theme) ?? {}
-    this.backends.set(theme, cached)
-    // Stable identity keeps diff sessions alive when only their colors change.
-    cached[kind] ??=
-      kind === 'highlighter'
-        ? { kind, provider: this.highlighterProvider(theme) }
-        : { kind, provider: this.syntaxProvider() }
-    return cached[kind]
+    const cached = this.backends.get(theme)
+    if (cached) return cached
+
+    // Stable identity keeps prepared diff sessions alive across Editor palette <-> VS Code switches.
+    const backend: HighlightingDocumentBackend = {
+      kind: 'tree-sitter',
+      provider: this.syntaxProvider(theme),
+    }
+    this.backends.set(theme, backend)
+    return backend
   }
 
   public canPrepareDiff(file: DiffFile, theme: HighlightingThemeSource): boolean {
@@ -330,6 +312,21 @@ class EditorHighlightingService implements HighlightingService {
     return this.disposeTask
   }
 
+  private ensureBaseSyntaxProvider(): TreeSitterSyntaxProvider {
+    if (this.treeSitterProvider) return this.treeSitterProvider
+
+    const backend = this.ensureTreeSitterBackend()
+    const provider = createTreeSitterSyntaxProvider({
+      workerOwner: backend,
+      warmLanguages: () => this.preloadGrammars(DEFAULT_PRELOAD_GRAMMARS),
+    })
+    for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS) {
+      provider.registerLanguage(contribution, { replace: true })
+    }
+    this.treeSitterProvider = provider
+    return provider
+  }
+
   private async runHighlight(text: string, highlight: HighlightOptions): Promise<HighlightResult> {
     const { signal } = highlight
     this.assertLive()
@@ -337,121 +334,112 @@ class EditorHighlightingService implements HighlightingService {
     const requested = highlight.theme ?? (await this.live(this.loadDefaultTheme(), signal))
     const source = { languageId: highlight.language, filename: highlight.filename }
     const resolution = this.resolveSource(source)
+
     if (requested.format === 'editor') {
-      if (resolution) {
-        return this.highlightStructure(text, source, resolution.languageId, requested, signal)
-      }
       const palette = effectiveEditorTheme(requested.definition)
       const revision = revisionName(requested.name ?? 'editor', requested.definition)
-      return highlightResult(PLAIN_TEXT, revision, [], palette)
+      if (!resolution) return highlightResult(PLAIN_TEXT, revision, [], palette)
+      return this.runSnippetSyntax(text, source, resolution.languageId, requested, revision, signal)
     }
+
     const registration = workerThemeRegistration(requested.definition)
-    const revision = revisionName(registration.name, registration)
+    const revision = vscodeThemeRevisionName(registration.name, registration)
     this.assertLive()
-    const snippet = createSnippetDocument(text, 'as-submitted')
-    const analysis = createEditorDocumentAnalysis({
-      buffer: snippet.buffer,
-      documentId: `highlight-snippet-${this.nextSnippetId++}`,
-    })
-    const syntax = this.syntaxProvider()
-    const provider = createTreeSitterHighlighterProvider({
-      syntaxProvider: syntax,
-      resolveTheme: async () => ({ ...registration, name: revision }),
-      theme: revision,
-      maxTokenizationLineLength: this.options.maxTokenizationLineLength,
-    })
-    this.snippetSessions++
-    try {
-      const result = resolution
-        ? await this.live(
-            analysis.contributions
-              .request(provider.operation, source, {
-                kind: 'latest',
-                audience: analysis.contributions.createAudience({ signal }),
-                signal,
-              })
-              .settled.then((outcome) => {
-                if (outcome.kind === 'completed') return outcome.result
-                if (outcome.kind === 'failed') throw outcome.failure
-                throw new HighlightingError(
-                  'unavailable',
-                  'This environment cannot complete a highlighting request',
-                )
-              }),
-            signal,
-          )
-        : null
-      if (resolution && !result) {
-        throw new HighlightingError(
-          'unavailable',
-          'This environment cannot start a highlighting worker',
-        )
-      }
-      const tokens = result ? snippet.submittedTokens(result.tokens).map(freezeToken) : []
-      const palette = result ? result.theme : await this.live(provider.loadTheme!(), signal)
-      this.assertLive()
-      const language = result ? (treeSitterGrammarForResult(result) ?? PLAIN_TEXT) : PLAIN_TEXT
-      return highlightResult(language, revision, tokens, palette ?? importVscodeTheme(registration))
-    } catch (error) {
-      if (error instanceof HighlightingError) throw error
-      throw new HighlightingError('failed', 'The highlighting worker failed', { cause: error })
-    } finally {
-      this.finishSnippet(analysis)
+    if (!resolution) {
+      return highlightResult(PLAIN_TEXT, revision, [], importVscodeTheme(registration))
     }
+    return this.runSnippetSyntax(
+      text,
+      source,
+      resolution.languageId,
+      { format: 'vscode', definition: registration },
+      revision,
+      signal,
+    )
   }
 
-  /**
-   * A built-in palette colors through Tree-sitter captures, as its documents do: one transient
-   * session, disposed however the request ends, with capture variables resolved against the palette.
-   */
-  private async highlightStructure(
+  private async runSnippetSyntax(
     text: string,
     source: { readonly languageId: string; readonly filename?: string },
     languageId: string,
-    theme: Extract<HighlightTheme, { format: 'editor' }>,
+    theme: HighlightTheme,
+    revision: string,
     signal: AbortSignal | undefined,
   ): Promise<HighlightResult> {
     if (typeof Worker === 'undefined') {
-      throw new HighlightingError('unavailable', 'This environment cannot start a syntax worker')
+      throw new HighlightingError(
+        'unavailable',
+        'This environment cannot start a highlighting worker',
+      )
     }
-    const palette = effectiveEditorTheme(theme.definition)
-    const foreground = palette.foregroundColor ?? DEFAULT_FOREGROUND
+    this.assertLive()
     const snippet = createSnippetDocument(text, 'as-document')
     const analysis = createEditorDocumentAnalysis({
       buffer: snippet.buffer,
       documentId: `highlight-snippet-${this.nextSnippetId++}`,
     })
+    const baseProvider = this.syntaxProvider()
+    const themedProvider =
+      theme.format === 'vscode'
+        ? baseProvider.withTheme({
+            current: () => ({ format: 'vscode', theme: theme.definition.name! }),
+            peekTheme: () => theme.definition,
+            resolveTheme: async () => theme.definition,
+            maxTokenizationLineLength: this.options.maxTokenizationLineLength,
+          })
+        : null
     const session = analysis.borrowStructural({
-      provider: this.syntaxProvider(),
+      provider: themedProvider ?? baseProvider,
       ...source,
       includeHighlights: true,
+      syntaxMode: 'full',
     })
     if (!session) {
+      void themedProvider?.dispose()
       analysis.dispose()
       throw new HighlightingError('failed', `No syntax operation for ${languageId}`)
     }
 
     this.snippetSessions += 1
     try {
-      const result = await this.live(session.refresh(snippet.textSnapshot), signal).catch(
-        (error: unknown) => {
-          if (error instanceof HighlightingError) throw error
-          throw new HighlightingError('failed', 'The syntax worker failed', { cause: error })
-        },
-      )
+      const result = await this.live(session.recolor(signal), signal).catch((error: unknown) => {
+        if (error instanceof HighlightingError) throw error
+        throw new HighlightingError('failed', 'The highlighting worker failed', { cause: error })
+      })
       this.assertLive()
-      const tokens = snippet
-        .submittedTokens(result.tokens)
-        .map((token) => paletteToken(token, palette, foreground))
-      const revision = revisionName(theme.name ?? 'editor', theme.definition)
-      return highlightResult(
-        result.projection.language.languageId ?? PLAIN_TEXT,
-        revision,
-        tokens,
-        palette,
-      )
+      if (result.degraded?.kind === 'language-unavailable') {
+        const palette =
+          theme.format === 'editor'
+            ? effectiveEditorTheme(theme.definition)
+            : (result.theme ?? importVscodeTheme(theme.definition))
+        return highlightResult(PLAIN_TEXT, revision, [], palette)
+      }
+      if (result.degraded?.kind === 'request-failed') {
+        throw new HighlightingError('failed', result.degraded.message)
+      }
+
+      const submitted = snippet.submittedTokens(result.tokens)
+      if (theme.format === 'editor') {
+        const palette = effectiveEditorTheme(theme.definition)
+        const foreground = palette.foregroundColor ?? DEFAULT_FOREGROUND
+        const tokens = submitted.map((token) => paletteToken(token, palette, foreground))
+        return highlightResult(
+          result.projection.language.languageId ?? PLAIN_TEXT,
+          revision,
+          tokens,
+          palette,
+        )
+      }
+      const tokens = submitted.map(freezeToken)
+      const palette = result.theme ?? importVscodeTheme(theme.definition)
+      const language =
+        result.highlightGrammarId ?? result.projection.language.languageId ?? PLAIN_TEXT
+      return highlightResult(language, revision, tokens, palette)
     } finally {
-      this.finishSnippet(analysis, () => session.dispose())
+      this.finishSnippet(analysis, () => {
+        session.dispose()
+        void themedProvider?.dispose()
+      })
     }
   }
 
@@ -518,7 +506,7 @@ class EditorHighlightingService implements HighlightingService {
       id = this.nextSnippetId++
       this.sourceIds.set(theme, id)
     }
-    return `${this.documentBackend(theme).kind}:${id}`
+    return `tree-sitter:${id}`
   }
 
   private ensureTreeSitterBackend(): TreeSitterWorkerOwner {
@@ -532,17 +520,22 @@ class EditorHighlightingService implements HighlightingService {
     return this.treeSitterBackend
   }
 
-  // `name` is the id, or the id's revision name after its content changed.
-  private async importedTheme(name: string) {
-    const captured = this.documentThemeContent.get(name)
-    if (captured) return workerThemeRegistration(captured, name)
+  private async importedTheme(id: string) {
+    const captured = this.documentThemeContent.get(id)
+    if (captured) return workerThemeRegistration(captured, id)
 
-    const registration = await this.resolveImported(name)
-    if (!this.disposeTask && !this.documentThemes.has(name)) {
-      this.documentThemes.set(name, { revision: revisionName(name, registration), name })
-      this.documentThemeContent.set(name, registration)
+    const refresh = this.documentThemeRefreshes.get(id) ?? 0
+    const registration = await this.resolveImported(id)
+    if (
+      !this.disposeTask &&
+      !this.documentThemes.has(id) &&
+      (this.documentThemeRefreshes.get(id) ?? 0) === refresh
+    ) {
+      const revision = vscodeThemeRevisionName(id, registration)
+      this.documentThemes.set(id, { revision, name: id })
+      this.documentThemeContent.set(id, registration)
     }
-    return workerThemeRegistration(registration, name)
+    return workerThemeRegistration(registration, id)
   }
 
   private async resolveImported(id: string) {
@@ -552,17 +545,17 @@ class EditorHighlightingService implements HighlightingService {
     return workerThemeRegistration(await resolve(id), id)
   }
 
-  private documentThemeName(id: string): string {
-    return this.documentThemes.get(id)?.name ?? id
-  }
-
   /**
    * Sessions hear a theme change only after the id's current content has been read, so a
-   * same-id replacement arrives under a new worker name and recolours instead of being skipped.
+   * same-id replacement arrives with the winning registration and out-of-order loads cannot poison it.
    */
   private onDocumentTheme(theme: HighlightingThemeSource, listener: () => void): () => void {
     return (
       theme.subscribe?.(() => {
+        if (theme.current().format !== 'vscode') {
+          listener()
+          return
+        }
         void this.refreshDocumentTheme(theme).then(listener, listener)
       }) ?? (() => undefined)
     )
@@ -576,29 +569,24 @@ class EditorHighlightingService implements HighlightingService {
     const id = selection.id
     const refresh = (this.documentThemeRefreshes.get(id) ?? 0) + 1
     this.documentThemeRefreshes.set(id, refresh)
-    const registration = await this.resolveImported(id)
+    let registration: VscodeTheme & { readonly name: string }
+    try {
+      registration = await this.resolveImported(id)
+    } catch (error) {
+      if (!this.disposeTask && this.documentThemeRefreshes.get(id) === refresh) {
+        this.documentThemes.delete(id)
+        this.documentThemeContent.delete(id)
+      }
+      throw error
+    }
     if (this.disposeTask || this.documentThemeRefreshes.get(id) !== refresh) return
 
-    const revision = revisionName(id, registration)
+    const revision = vscodeThemeRevisionName(id, registration)
     const known = this.documentThemes.get(id)
     if (known?.revision === revision) return
 
-    const name = known ? revision : id
-    this.documentThemes.set(id, { revision, name })
-    this.documentThemeContent.set(name, registration)
-  }
-
-  // A document asked for colors in the instant a built-in palette replaced the imported one keeps
-  // the last imported theme rather than naming one the resolver cannot load.
-  private importedThemeId(theme: HighlightingThemeSource): string {
-    const selection = theme.current()
-    if (selection.format === 'vscode') {
-      this.lastImportedTheme.set(theme, selection.id)
-      return selection.id
-    }
-    const fallback = this.lastImportedTheme.get(theme) ?? theme.importedFallback?.()
-    if (fallback) return fallback
-    throw new Error('Documents requested imported-theme colors under a built-in palette')
+    this.documentThemes.set(id, { revision, name: id })
+    this.documentThemeContent.set(id, registration)
   }
 
   private preloadGrammars(defaults: readonly string[] = []): readonly string[] {

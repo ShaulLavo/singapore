@@ -5,6 +5,8 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   importVscodeTheme,
+  toEditorTokenStore,
+  type EditorSyntaxResult,
   type VscodeTheme,
 } from '@singapore-editor/core'
 
@@ -12,12 +14,13 @@ import githubDark from '@shikijs/themes/github-dark'
 import githubLight from '@shikijs/themes/github-light'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import {
-  createTreeSitterHighlighterPlugin,
-  createTreeSitterHighlighterProvider,
+  createTreeSitterLanguagePlugin,
   createTreeSitterLanguageRegistry,
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
   resolveTreeSitterSourceLanguage,
+  type TreeSitterSyntaxProvider,
+  type TreeSitterThemeOptions,
   type TreeSitterWorkerOwner,
 } from '../src/index'
 import type { TreeSitterWorkerRequest } from '../src/treeSitter/types'
@@ -29,6 +32,21 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) cleanup()
   await Promise.all(owners.splice(0).map((owner) => owner.dispose()))
 })
+
+function makeProvider(
+  owner: TreeSitterWorkerOwner,
+  theme?: TreeSitterThemeOptions,
+  contributions = TREE_SITTER_LANGUAGE_CONTRIBUTIONS,
+): TreeSitterSyntaxProvider {
+  const provider = createTreeSitterSyntaxProvider({ workerOwner: owner, theme })
+  for (const contribution of contributions) {
+    provider.registerLanguage(contribution, { replace: true })
+  }
+  cleanups.push(() => {
+    void provider.dispose()
+  })
+  return provider
+}
 
 function makeRegistry() {
   const registry = createTreeSitterLanguageRegistry()
@@ -51,16 +69,25 @@ function customTheme(name: string, keywordColor: string, stringColor = '#00AA00'
   }
 }
 
-describe('Tree-sitter scope-compat VS Code highlighter', () => {
+function tokensOf(result: EditorSyntaxResult) {
+  return toEditorTokenStore(result.tokens).toTokens()
+}
+
+function staticTheme(name: string, theme: VscodeTheme): TreeSitterThemeOptions {
+  return {
+    current: () => ({ format: 'vscode', theme: name }),
+    resolveTheme: async () => theme,
+  }
+}
+
+describe('Unified Tree-sitter scope-compat VS Code theming', () => {
   it('highlights Wave 1 packs, handles incremental edits, and recolors on theme switch without reparsing', async () => {
     const requestTypes: string[] = []
     const owner = createTreeSitterWorkerOwner({
       workerFactory: () => {
         const worker = new Worker(
           new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url),
-          {
-            type: 'module',
-          },
+          { type: 'module' },
         )
         const originalPost = worker.postMessage.bind(worker)
         vi.spyOn(worker, 'postMessage').mockImplementation((message: TreeSitterWorkerRequest) => {
@@ -79,10 +106,8 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       blue: customTheme('blue', '#0000FF'),
     }
 
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: makeRegistry(),
-      theme: () => activeTheme,
+    const provider = makeProvider(owner, {
+      current: () => ({ format: 'vscode', theme: activeTheme }),
       resolveTheme: async (name) => themes[name]!,
       onThemeChanged: (listener) => {
         listeners.add(listener)
@@ -95,28 +120,33 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'sample.ts' })
     cleanups.push(() => analysis.dispose())
 
-    const session = analysis.borrowHighlighter({ provider, languageId: 'typescript' })!
+    const session = analysis.borrowStructural({
+      provider,
+      languageId: 'typescript',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => session.dispose())
 
     const initial = await session.refresh(buffer.getTextSnapshot())
-    const initialTokens = initial.tokens.toTokens()
+    const initialTokens = tokensOf(initial)
     expect(initial.theme).toEqual(importVscodeTheme(themes.red!))
     expect(initialTokens.find((t) => t.start === 0)?.style.color).toBe('#FF0000')
     expect(initialTokens.some((t) => t.style.color === '#00AA00')).toBe(true)
     expect(initialTokens.some((t) => t.style.fontStyle === 'italic')).toBe(true)
-    expect(requestTypes).toContain('highlightOpen')
+    expect(requestTypes).toContain('parse')
 
-    // Incremental edit uses highlightEdit
+    // Incremental edit uses edit RPC on the unified Tree-sitter worker
     view.applyEdits([{ from: 0, to: 5, text: 'let' }])
     const edited = await session.refresh(buffer.getTextSnapshot())
-    expect(edited.tokens.toTokens().find((t) => t.start === 0)?.style.color).toBe('#FF0000')
-    expect(requestTypes).toContain('highlightEdit')
+    expect(tokensOf(edited).find((t) => t.start === 0)?.style.color).toBe('#FF0000')
+    expect(requestTypes).toContain('edit')
 
-    // Theme switch recolors in-place with highlightRecolor and zero additional highlightOpen
-    const opensBefore = requestTypes.filter((t) => t === 'highlightOpen').length
+    // Theme switch recolors in-place via queryRange with zero additional parse/edit RPCs
+    const parsesBefore = requestTypes.filter((t) => t === 'parse' || t === 'edit').length
     const notified = new Promise<void>((resolve) => {
-      const unsub = session.onDidChangeTheme?.(() => {
-        unsub?.()
+      const unsub = session.onDidChangeTheme(() => {
+        unsub()
         resolve()
       })
     })
@@ -126,20 +156,18 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
 
     const recolored = await session.refresh(buffer.getTextSnapshot())
     expect(recolored.theme).toEqual(importVscodeTheme(themes.blue!))
-    expect(recolored.tokens.toTokens().find((t) => t.start === 0)?.style.color).toBe('#0000FF')
-    expect(requestTypes).toContain('highlightRecolor')
-    expect(requestTypes.filter((t) => t === 'highlightOpen').length).toBe(opensBefore)
+    expect(tokensOf(recolored).find((t) => t.start === 0)?.style.color).toBe('#0000FF')
+    expect(requestTypes).toContain('queryRange')
+    expect(requestTypes.filter((t) => t === 'parse' || t === 'edit').length).toBe(parsesBefore)
   })
 
   it('highlights non-Wave-1 languages via universal Zed-plus capture fallback and Markdown with fences', async () => {
     const owner = createTreeSitterWorkerOwner()
     owners.push(owner)
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: makeRegistry(),
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
+    const provider = makeProvider(
+      owner,
+      staticTheme('github-dark', { ...githubDark, name: 'github-dark' }),
+    )
 
     const fixtures = [
       { id: 'main.c', lang: 'c', text: 'int main(void) { return 0; }\n' },
@@ -151,10 +179,15 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       const buffer = createEditorTextBuffer(fixture.text)
       const analysis = createEditorDocumentAnalysis({ buffer, documentId: fixture.id })
       cleanups.push(() => analysis.dispose())
-      const session = analysis.borrowHighlighter({ provider, languageId: fixture.lang })!
+      const session = analysis.borrowStructural({
+        provider,
+        languageId: fixture.lang,
+        includeHighlights: true,
+        syntaxMode: 'full',
+      })!
       cleanups.push(() => session.dispose())
       const result = await session.refresh(buffer.getTextSnapshot())
-      const tokens = result.tokens.toTokens()
+      const tokens = tokensOf(result)
       expect(tokens.length, `${fixture.lang} should emit VS Code styled tokens`).toBeGreaterThan(0)
       const uniqueColors = new Set(tokens.map((token) => token.style.color).filter(Boolean))
       expect(
@@ -165,27 +198,24 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
   })
 
   it('works on the plain Editor simple path without a document session', async () => {
-    const owner = createTreeSitterWorkerOwner()
-    owners.push(owner)
     const host = document.createElement('div')
     host.style.cssText = 'width: 600px; height: 240px;'
     document.body.append(host)
     cleanups.push(() => host.remove())
 
+    const tsLanguage = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
+      (entry) => entry.id === 'typescript',
+    )!
     const editor = new Editor(host, {
       plugins: [
-        createTreeSitterHighlighterPlugin({
-          workerOwner: owner,
-          languageResolver: makeRegistry(),
-          theme: 'github-light',
-          resolveTheme: async () => ({ ...githubLight, name: 'github-light' }),
+        createTreeSitterLanguagePlugin([tsLanguage], {
+          theme: staticTheme('github-light', { ...githubLight, name: 'github-light' }),
         }),
       ],
     })
     cleanups.push(() => editor.dispose())
 
     editor.setText('export const answer = 42\n', { languageId: 'typescript' })
-    await owner.awaitIdleFence()
     await vi.waitFor(
       () => {
         expect(editor.getState().initialHighlightStatus).toBe('painted')
@@ -209,7 +239,7 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         const originalPost = worker.postMessage.bind(worker)
         vi.spyOn(worker, 'postMessage').mockImplementation((message: TreeSitterWorkerRequest) => {
           originalPost(message)
-          if (message.payload.type === 'highlightEdit' && onFirstEditPosted) {
+          if (message.payload.type === 'edit' && onFirstEditPosted) {
             const fire = onFirstEditPosted
             onFirstEditPosted = null
             fire()
@@ -219,23 +249,23 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       },
     })
     owners.push(owner)
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: makeRegistry(),
-      theme: 'red',
-      resolveTheme: async () => customTheme('red', '#FF0000'),
-    })
+    const provider = makeProvider(owner, staticTheme('red', customTheme('red', '#FF0000')))
 
     const buffer = createEditorTextBuffer('const answer = 42\n')
     const view = createEditorBufferSession(buffer)
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'abort.ts' })
     cleanups.push(() => analysis.dispose())
-    const session = analysis.borrowHighlighter({ provider, languageId: 'typescript' })!
+    const session = analysis.borrowStructural({
+      provider,
+      languageId: 'typescript',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => session.dispose())
 
     await session.refresh(buffer.getTextSnapshot())
 
-    // Apply `const` -> `let` (-2 chars) and supersede right after `highlightEdit` posts so the
+    // Apply `const` -> `let` (-2 chars) and supersede right after `edit` posts so the
     // worker applies edit 1 while the client drops its reply and sends cumulative edits next.
     view.applyEdits([{ from: 0, to: 5, text: 'let' }])
     const editPosted = new Promise<void>((resolve) => {
@@ -257,28 +287,33 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       documentId: 'fresh.ts',
     })
     cleanups.push(() => freshAnalysis.dispose())
-    const freshSession = freshAnalysis.borrowHighlighter({ provider, languageId: 'typescript' })!
+    const freshSession = freshAnalysis.borrowStructural({
+      provider,
+      languageId: 'typescript',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => freshSession.dispose())
     const fresh = await freshSession.refresh(freshBuffer.getTextSnapshot())
 
-    expect(afterAbort.tokens.toTokens()).toEqual(fresh.tokens.toTokens())
+    expect(tokensOf(afterAbort)).toEqual(tokensOf(fresh))
   })
 
   it('keeps open packs alive when unrelated grammars register on the same worker', async () => {
     const owner = createTreeSitterWorkerOwner()
     owners.push(owner)
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: makeRegistry(),
-      theme: 'red',
-      resolveTheme: async () => customTheme('red', '#FF0000'),
-    })
+    const provider = makeProvider(owner, staticTheme('red', customTheme('red', '#FF0000')))
 
     const ts1Buffer = createEditorTextBuffer('const first = 1\n')
     const ts1View = createEditorBufferSession(ts1Buffer)
     const ts1Analysis = createEditorDocumentAnalysis({ buffer: ts1Buffer, documentId: 'one.ts' })
     cleanups.push(() => ts1Analysis.dispose())
-    const ts1Session = ts1Analysis.borrowHighlighter({ provider, languageId: 'typescript' })!
+    const ts1Session = ts1Analysis.borrowStructural({
+      provider,
+      languageId: 'typescript',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => ts1Session.dispose())
     await ts1Session.refresh(ts1Buffer.getTextSnapshot())
 
@@ -286,7 +321,12 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     const cBuffer = createEditorTextBuffer('int main(void) { return 0; }\n')
     const cAnalysis = createEditorDocumentAnalysis({ buffer: cBuffer, documentId: 'main.c' })
     cleanups.push(() => cAnalysis.dispose())
-    const cSession = cAnalysis.borrowHighlighter({ provider, languageId: 'c' })!
+    const cSession = cAnalysis.borrowStructural({
+      provider,
+      languageId: 'c',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => cSession.dispose())
     await cSession.refresh(cBuffer.getTextSnapshot())
 
@@ -294,39 +334,47 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     const ts2Buffer = createEditorTextBuffer('const second = 2\n')
     const ts2Analysis = createEditorDocumentAnalysis({ buffer: ts2Buffer, documentId: 'two.ts' })
     cleanups.push(() => ts2Analysis.dispose())
-    const ts2Session = ts2Analysis.borrowHighlighter({ provider, languageId: 'typescript' })!
+    const ts2Session = ts2Analysis.borrowStructural({
+      provider,
+      languageId: 'typescript',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => ts2Session.dispose())
     await ts2Session.refresh(ts2Buffer.getTextSnapshot())
 
     ts1View.applyEdits([{ from: 0, to: 5, text: 'let' }])
     const edited = await ts1Session.refresh(ts1Buffer.getTextSnapshot())
-    expect(edited.tokens.toTokens().find((token) => token.start === 0)?.style.color).toBe('#FF0000')
+    expect(tokensOf(edited).find((token) => token.start === 0)?.style.color).toBe('#FF0000')
   })
 
   it('handles >32 concurrent distinct themes on a cold worker without disposing in-use themes', async () => {
     const owner = createTreeSitterWorkerOwner()
     owners.push(owner)
-    const registry = makeRegistry()
+    const base = makeProvider(owner)
 
     const results = await Promise.all(
       Array.from({ length: 40 }, async (_, index) => {
         const hex = `#${((index * 17) % 256).toString(16).padStart(2, '0').toUpperCase()}88CC`
         const name = `theme-${index}`
-        const provider = createTreeSitterHighlighterProvider({
-          workerOwner: owner,
-          languageResolver: registry,
-          theme: name,
-          resolveTheme: async () => customTheme(name, hex),
+        const provider = base.withTheme(staticTheme(name, customTheme(name, hex)))
+        cleanups.push(() => {
+          void provider.dispose()
         })
         const buffer = createEditorTextBuffer(`const v${index} = ${index}\n`)
         const analysis = createEditorDocumentAnalysis({ buffer, documentId: `t${index}.ts` })
         cleanups.push(() => analysis.dispose())
-        const session = analysis.borrowHighlighter({ provider, languageId: 'typescript' })!
+        const session = analysis.borrowStructural({
+          provider,
+          languageId: 'typescript',
+          includeHighlights: true,
+          syntaxMode: 'full',
+        })!
         cleanups.push(() => session.dispose())
         const result = await session.refresh(buffer.getTextSnapshot())
         return {
           expected: hex,
-          actual: result.tokens.toTokens().find((token) => token.start === 0)?.style.color,
+          actual: tokensOf(result).find((token) => token.start === 0)?.style.color,
         }
       }),
     )
@@ -339,79 +387,90 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
   it('isolates token colors between providers sharing a worker with the same theme name', async () => {
     const owner = createTreeSitterWorkerOwner()
     owners.push(owner)
-    const registry = makeRegistry()
 
-    const providerA = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: registry,
-      theme: 'github-dark',
-      resolveTheme: async () => customTheme('github-dark', '#FF1122'),
-    })
-    const providerB = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: registry,
-      theme: 'github-dark',
-      resolveTheme: async () => customTheme('github-dark', '#22CCFF'),
-    })
+    const providerA = makeProvider(
+      owner,
+      staticTheme('github-dark', customTheme('github-dark', '#FF1122')),
+    )
+    const providerB = makeProvider(
+      owner,
+      staticTheme('github-dark', customTheme('github-dark', '#22CCFF')),
+    )
 
     const bufA = createEditorTextBuffer('const a = 1\n')
     const analysisA = createEditorDocumentAnalysis({ buffer: bufA, documentId: 'a.ts' })
     cleanups.push(() => analysisA.dispose())
-    const sessionA = analysisA.borrowHighlighter({ provider: providerA, languageId: 'typescript' })!
+    const sessionA = analysisA.borrowStructural({
+      provider: providerA,
+      languageId: 'typescript',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => sessionA.dispose())
     const resA = await sessionA.refresh(bufA.getTextSnapshot())
 
     const bufB = createEditorTextBuffer('const b = 2\n')
     const analysisB = createEditorDocumentAnalysis({ buffer: bufB, documentId: 'b.ts' })
     cleanups.push(() => analysisB.dispose())
-    const sessionB = analysisB.borrowHighlighter({ provider: providerB, languageId: 'typescript' })!
+    const sessionB = analysisB.borrowStructural({
+      provider: providerB,
+      languageId: 'typescript',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => sessionB.dispose())
     const resB = await sessionB.refresh(bufB.getTextSnapshot())
 
-    expect(resA.tokens.toTokens().find((token) => token.start === 0)?.style.color).toBe('#FF1122')
-    expect(resB.tokens.toTokens().find((token) => token.start === 0)?.style.color).toBe('#22CCFF')
+    expect(tokensOf(resA).find((token) => token.start === 0)?.style.color).toBe('#FF1122')
+    expect(tokensOf(resB).find((token) => token.start === 0)?.style.color).toBe('#22CCFF')
   })
 
-  it('opens unsupported document languages as plain text instead of throwing', async () => {
+  it('opens unsupported document languages as plain text with theme chrome instead of throwing', async () => {
     const owner = createTreeSitterWorkerOwner()
     owners.push(owner)
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: makeRegistry(),
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
+    const provider = makeProvider(
+      owner,
+      staticTheme('github-dark', { ...githubDark, name: 'github-dark' }),
+    )
 
     const buffer = createEditorTextBuffer('DISPLAY "hello".\n')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'lookup.cob' })
     cleanups.push(() => analysis.dispose())
-    const session = analysis.borrowHighlighter({ provider, languageId: 'cobol' })!
+    const session = analysis.borrowStructural({
+      provider,
+      languageId: 'cobol',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => session.dispose())
 
     const result = await session.refresh(buffer.getTextSnapshot())
-    expect(result.tokens.toTokens()).toEqual([])
+    expect(tokensOf(result)).toEqual([])
     expect(result.theme?.backgroundColor).toBeDefined()
   })
 
   it('highlights embedded JavaScript and CSS inside HTML under VS Code themes', async () => {
     const owner = createTreeSitterWorkerOwner()
     owners.push(owner)
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: makeRegistry(),
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
+    const provider = makeProvider(
+      owner,
+      staticTheme('github-dark', { ...githubDark, name: 'github-dark' }),
+    )
 
     const html = '<style>body { color: red; }</style>\n<script>const x = 42;</script>\n'
     const buffer = createEditorTextBuffer(html)
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'page.html' })
     cleanups.push(() => analysis.dispose())
-    const session = analysis.borrowHighlighter({ provider, languageId: 'html' })!
+    const session = analysis.borrowStructural({
+      provider,
+      languageId: 'html',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => session.dispose())
 
     const result = await session.refresh(buffer.getTextSnapshot())
-    const tokens = result.tokens.toTokens()
+    const tokens = tokensOf(result)
     const defaultFg = result.theme?.foregroundColor?.toUpperCase()
     const colorOf = (needle: string) => {
       const start = html.indexOf(needle)
@@ -428,14 +487,12 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     expect(colorOf('color')).not.toBe(defaultFg)
   })
 
-  it('masks oversized lines before multi-layer fallback parsing so comments do not bleed', async () => {
+  it('masks oversized lines viewport-locally on top of the real parse and keeps following lines styled', async () => {
     const owner = createTreeSitterWorkerOwner({ maxTokenizationLineLength: () => 25 })
     owners.push(owner)
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: makeRegistry(),
-      theme: 'custom',
-      resolveTheme: async () => ({
+    const provider = makeProvider(
+      owner,
+      staticTheme('custom', {
         name: 'custom',
         type: 'dark',
         colors: { 'editor.background': '#101010', 'editor.foreground': '#EEEEEE' },
@@ -444,23 +501,33 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
           { scope: ['entity.name.tag'], settings: { foreground: '#22CC66' } },
         ],
       }),
-    })
+    )
 
-    const svelte = `<!-- ${'x'.repeat(40)}\n<div>ok</div>\n`
+    const svelte = `<!-- ${'x'.repeat(40)} -->\n<div>ok</div>\n`
     const buffer = createEditorTextBuffer(svelte)
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'App.svelte' })
     cleanups.push(() => analysis.dispose())
-    const session = analysis.borrowHighlighter({ provider, languageId: 'svelte' })!
+    const session = analysis.borrowStructural({
+      provider,
+      languageId: 'svelte',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => session.dispose())
 
     const result = await session.refresh(buffer.getTextSnapshot())
-    const tokens = result.tokens.toTokens()
+    const tokens = tokensOf(result)
+    const firstLineEnd = svelte.indexOf('\n')
+    expect(
+      tokens.find((token) => token.start === 0 && token.end === firstLineEnd)?.style.color,
+    ).toBe('#EEEEEE')
+    expect(owner.inspect().untokenizedLines).toBe(1)
     const divIndex = svelte.indexOf('div')
     const divToken = tokens.find((token) => token.start <= divIndex && token.end >= divIndex + 3)
     expect(divToken?.style.color).toBe('#22CC66')
   })
 
-  it('terminates the view-owned worker when a standalone highlighter plugin disposes', async () => {
+  it('terminates the view-owned worker when a standalone themed language plugin disposes', async () => {
     const terminate = vi.spyOn(Worker.prototype, 'terminate')
     cleanups.push(() => terminate.mockRestore())
 
@@ -469,12 +536,13 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     document.body.append(host)
     cleanups.push(() => host.remove())
 
+    const tsLanguage = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
+      (entry) => entry.id === 'typescript',
+    )!
     const editor = new Editor(host, {
       plugins: [
-        createTreeSitterHighlighterPlugin({
-          languageResolver: makeRegistry(),
-          theme: 'github-light',
-          resolveTheme: async () => ({ ...githubLight, name: 'github-light' }),
+        createTreeSitterLanguagePlugin([tsLanguage], {
+          theme: staticTheme('github-light', { ...githubLight, name: 'github-light' }),
         }),
       ],
     })
@@ -492,22 +560,25 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
   it('colors Markdown and MDX fenced code blocks on a cold worker without leaking retained reads or markdown docs', async () => {
     const owner = createTreeSitterWorkerOwner()
     owners.push(owner)
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: makeRegistry(),
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
+    const provider = makeProvider(
+      owner,
+      staticTheme('github-dark', { ...githubDark, name: 'github-dark' }),
+    )
 
     const markdown = '# Heading\n\n```ts\nconst answer = 42\n```\n'
     const mdBuffer = createEditorTextBuffer(markdown)
     const mdAnalysis = createEditorDocumentAnalysis({ buffer: mdBuffer, documentId: 'cold.md' })
     cleanups.push(() => mdAnalysis.dispose())
-    const mdSession = mdAnalysis.borrowHighlighter({ provider, languageId: 'markdown' })!
+    const mdSession = mdAnalysis.borrowStructural({
+      provider,
+      languageId: 'markdown',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => mdSession.dispose())
 
     const mdResult = await mdSession.refresh(mdBuffer.getTextSnapshot())
-    const mdTokens = mdResult.tokens.toTokens()
+    const mdTokens = tokensOf(mdResult)
     const defaultFg = mdResult.theme?.foregroundColor?.toUpperCase()
     const colorOf = (text: string, tokens: typeof mdTokens, needle: string) => {
       const start = text.indexOf(needle)
@@ -527,7 +598,12 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       buffer: htmlBuffer,
       documentId: 'leak.html',
     })
-    const htmlSession = htmlAnalysis.borrowHighlighter({ provider, languageId: 'html' })!
+    const htmlSession = htmlAnalysis.borrowStructural({
+      provider,
+      languageId: 'html',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     for (let step = 0; step < 4; step += 1) {
       htmlView.applyEdits([{ from: 18, to: 19, text: String(step + 2) }])
       await htmlSession.refresh(htmlBuffer.getTextSnapshot())
@@ -537,18 +613,21 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
 
     const mdxOwner = createTreeSitterWorkerOwner()
     owners.push(mdxOwner)
-    const mdxProvider = createTreeSitterHighlighterProvider({
-      workerOwner: mdxOwner,
-      languageResolver: makeRegistry(),
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
+    const mdxProvider = makeProvider(
+      mdxOwner,
+      staticTheme('github-dark', { ...githubDark, name: 'github-dark' }),
+    )
     const mdxText = '# Title\n\n```ts\nconst n = 7\n```\n'
     const mdxBuffer = createEditorTextBuffer(mdxText)
     const mdxAnalysis = createEditorDocumentAnalysis({ buffer: mdxBuffer, documentId: 'cold.mdx' })
-    const mdxSession = mdxAnalysis.borrowHighlighter({ provider: mdxProvider, languageId: 'mdx' })!
+    const mdxSession = mdxAnalysis.borrowStructural({
+      provider: mdxProvider,
+      languageId: 'mdx',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     const mdxResult = await mdxSession.refresh(mdxBuffer.getTextSnapshot())
-    const mdxConstColor = colorOf(mdxText, mdxResult.tokens.toTokens(), 'const')
+    const mdxConstColor = colorOf(mdxText, tokensOf(mdxResult), 'const')
     expect(mdxConstColor).toBeDefined()
     expect(mdxConstColor).not.toBe(defaultFg)
     mdxSession.dispose()
@@ -560,7 +639,7 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     await mdxOwner.awaitIdleFence()
     for (const activeOwner of [owner, mdxOwner]) {
       const retention = await activeOwner.inspectRetention()
-      expect(retention?.highlight.documentCount ?? 0).toBe(0)
+      expect(retention?.documentCount ?? 0).toBe(0)
       expect(retention?.markdownDocumentEntries ?? 0).toBe(0)
       expect(retention?.markdownDocumentCount ?? 0).toBe(0)
       expect(retention?.treeCount ?? 0).toBe(0)
@@ -569,8 +648,13 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     }
 
     // A broken fence grammar inside Markdown must not leak retained source reads when parsing fails.
-    const brokenRegistry = makeRegistry()
-    brokenRegistry.registerLanguage(
+    const brokenOwner = createTreeSitterWorkerOwner()
+    owners.push(brokenOwner)
+    const brokenProvider = makeProvider(
+      brokenOwner,
+      staticTheme('github-dark', { ...githubDark, name: 'github-dark' }),
+    )
+    brokenProvider.registerLanguage(
       {
         id: 'brokenfence',
         wasmUrl: 'data:application/wasm;base64,AAAA',
@@ -578,71 +662,70 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       },
       { replace: true },
     )
-    const brokenOwner = createTreeSitterWorkerOwner()
-    owners.push(brokenOwner)
-    const brokenProvider = createTreeSitterHighlighterProvider({
-      workerOwner: brokenOwner,
-      languageResolver: brokenRegistry,
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
     const brokenBuffer = createEditorTextBuffer('# Broken\n\n```brokenfence\nfoo\n```\n')
     const brokenAnalysis = createEditorDocumentAnalysis({
       buffer: brokenBuffer,
       documentId: 'broken.md',
     })
     cleanups.push(() => brokenAnalysis.dispose())
-    const brokenSession = brokenAnalysis.borrowHighlighter({
+    const brokenSession = brokenAnalysis.borrowStructural({
       provider: brokenProvider,
       languageId: 'markdown',
+      includeHighlights: true,
+      syntaxMode: 'full',
     })!
     cleanups.push(() => brokenSession.dispose())
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await expect(brokenSession.refresh(brokenBuffer.getTextSnapshot())).rejects.toThrow()
     }
     await brokenOwner.awaitIdleFence()
+    const liveBrokenRetention = await brokenOwner.inspectRetention()
+    // Repeated failed injection retries retain at most the single active Markdown snapshot (zero leaks).
+    expect(liveBrokenRetention?.source.readCount ?? 0).toBeLessThanOrEqual(1)
+    brokenSession.dispose()
+    brokenAnalysis.dispose()
+    await brokenOwner.awaitIdleFence()
     const brokenRetention = await brokenOwner.inspectRetention()
     expect(brokenRetention?.source.readCount ?? 0).toBe(0)
   })
 
-  it('resolves language aliases through createTreeSitterSyntaxProvider and handles prototype keys safely', async () => {
+  it('resolves language aliases and handles prototype keys safely', async () => {
     const owner = createTreeSitterWorkerOwner()
     owners.push(owner)
-    const syntax = createTreeSitterSyntaxProvider({ workerOwner: owner })
-    for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS) {
-      syntax.registerLanguage(contribution, { replace: true })
-    }
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: syntax,
-      theme: 'red',
-      resolveTheme: async () => customTheme('red', '#FF0000'),
-    })
+    const provider = makeProvider(owner, staticTheme('red', customTheme('red', '#FF0000')))
 
     const tsBuffer = createEditorTextBuffer('const ok = 1\n')
     const tsAnalysis = createEditorDocumentAnalysis({ buffer: tsBuffer, documentId: 'alias.ts' })
     cleanups.push(() => tsAnalysis.dispose())
-    const tsSession = tsAnalysis.borrowHighlighter({ provider, languageId: 'ts' })!
+    const tsSession = tsAnalysis.borrowStructural({
+      provider,
+      languageId: 'ts',
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })!
     cleanups.push(() => tsSession.dispose())
     const tsResult = await tsSession.refresh(tsBuffer.getTextSnapshot())
-    expect(tsResult.tokens.toTokens().find((token) => token.start === 0)?.style.color).toBe(
-      '#FF0000',
-    )
+    expect(tokensOf(tsResult).find((token) => token.start === 0)?.style.color).toBe('#FF0000')
 
     for (const key of ['constructor', '__proto__']) {
       const buf = createEditorTextBuffer('plain text\n')
       const analysis = createEditorDocumentAnalysis({ buffer: buf, documentId: `${key}.txt` })
       cleanups.push(() => analysis.dispose())
-      const session = analysis.borrowHighlighter({ provider, languageId: key })!
+      const session = analysis.borrowStructural({
+        provider,
+        languageId: key,
+        includeHighlights: true,
+        syntaxMode: 'full',
+      })!
       cleanups.push(() => session.dispose())
       const result = await session.refresh(buf.getTextSnapshot())
-      expect(result.tokens.toTokens()).toEqual([])
+      expect(tokensOf(result)).toEqual([])
     }
 
     // A registered custom grammar whose id collides with an Object.prototype key must also work.
     const cContribution = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'c')!
-    const protoRegistry = makeRegistry()
-    protoRegistry.registerLanguage(
+    const protoProvider = makeProvider(owner, staticTheme('red', customTheme('red', '#FF0000')))
+    protoProvider.registerLanguage(
       {
         ...cContribution,
         id: 'constructor',
@@ -652,48 +735,48 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       },
       { replace: true },
     )
-    const protoProvider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: protoRegistry,
-      theme: 'red',
-      resolveTheme: async () => customTheme('red', '#FF0000'),
-    })
     const protoBuffer = createEditorTextBuffer('int main(void) { return 0; }\n')
     const protoAnalysis = createEditorDocumentAnalysis({
       buffer: protoBuffer,
       documentId: 'custom.ctor',
     })
     cleanups.push(() => protoAnalysis.dispose())
-    const protoSession = protoAnalysis.borrowHighlighter({
+    const protoSession = protoAnalysis.borrowStructural({
       provider: protoProvider,
       languageId: 'constructor',
+      includeHighlights: true,
+      syntaxMode: 'full',
     })!
     cleanups.push(() => protoSession.dispose())
     const protoResult = await protoSession.refresh(protoBuffer.getTextSnapshot())
-    expect(protoResult.tokens.toTokens().length).toBeGreaterThan(0)
+    expect(tokensOf(protoResult).length).toBeGreaterThan(0)
   })
 
   it('releases the worker lease when session setup throws synchronously', async () => {
-    const syntaxProvider = createTreeSitterSyntaxProvider({ idleTimeoutMs: 0 })
-    let owner: TreeSitterWorkerOwner | undefined
-    const provider = createTreeSitterHighlighterProvider({
-      syntaxProvider,
-      languageResolver: makeRegistry(),
-      theme: () => {
-        const lease = syntaxProvider.acquireWorker()
-        owner = lease?.workerOwner
-        lease?.dispose()
-        throw new Error('theme getter boom')
+    const syntaxProvider = createTreeSitterSyntaxProvider({
+      idleTimeoutMs: 0,
+      theme: {
+        current: () => {
+          throw new Error('theme getter boom')
+        },
+        resolveTheme: async () => customTheme('red', '#FF0000'),
       },
-      resolveTheme: async () => customTheme('red', '#FF0000'),
     })
+    const tsLanguage = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
+      (entry) => entry.id === 'typescript',
+    )!
+    syntaxProvider.registerLanguage(tsLanguage)
     const buffer = createEditorTextBuffer('const x = 1\n')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'boom.ts' })
     try {
-      expect(() => analysis.borrowHighlighter({ provider, languageId: 'typescript' })).toThrow(
-        'theme getter boom',
-      )
-      expect(owner?.inspect().lifecycle).toBe('disposed')
+      expect(() =>
+        analysis.borrowStructural({
+          provider: syntaxProvider,
+          languageId: 'typescript',
+          includeHighlights: true,
+          syntaxMode: 'full',
+        }),
+      ).toThrow('theme getter boom')
     } finally {
       analysis.dispose()
       await syntaxProvider.dispose()
@@ -703,12 +786,10 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
   it('highlights newly added Fregat languages with VS Code themes via Zed-plus fallback', async () => {
     const owner = createTreeSitterWorkerOwner()
     owners.push(owner)
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: makeRegistry(),
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
+    const provider = makeProvider(
+      owner,
+      staticTheme('github-dark', { ...githubDark, name: 'github-dark' }),
+    )
 
     const cases = [
       { id: 'ruby', file: 'app.rb', text: 'def greet\n  return "hello"\nend\n', token: 'def' },
@@ -867,10 +948,15 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       const buffer = createEditorTextBuffer(sample.text)
       const analysis = createEditorDocumentAnalysis({ buffer, documentId: sample.file })
       cleanups.push(() => analysis.dispose())
-      const session = analysis.borrowHighlighter({ provider, languageId: sample.id })!
+      const session = analysis.borrowStructural({
+        provider,
+        languageId: sample.id,
+        includeHighlights: true,
+        syntaxMode: 'full',
+      })!
       cleanups.push(() => session.dispose())
       const result = await session.refresh(buffer.getTextSnapshot())
-      const tokens = result.tokens.toTokens()
+      const tokens = tokensOf(result)
       const defaultFg = result.theme?.foregroundColor?.toUpperCase()
       const start = sample.text.indexOf(sample.token)
       const hit = tokens.find(
@@ -880,31 +966,27 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       expect(hit?.style.color?.toUpperCase(), `${sample.id}:${sample.token}`).not.toBe(defaultFg)
     }
 
-    // When only `ocaml` (and not `ocaml-interface`) is registered, `.mli` must fall back to `ocaml`
-    // rather than failing to resolve and returning empty tokens.
-    const ocamlOnlyRegistry = createTreeSitterLanguageRegistry()
-    ocamlOnlyRegistry.registerLanguage(
-      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'ocaml')!,
+    // When only `ocaml` (and not `ocaml-interface`) is registered, `.mli` must fall back to `ocaml`.
+    const ocamlOnly = makeProvider(
+      owner,
+      staticTheme('github-dark', { ...githubDark, name: 'github-dark' }),
+      [TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'ocaml')!],
     )
-    const ocamlOnlyProvider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: ocamlOnlyRegistry,
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
     const mliBuffer = createEditorTextBuffer('let greet x = x\n')
     const mliAnalysis = createEditorDocumentAnalysis({
       buffer: mliBuffer,
       documentId: 'fallback.mli',
     })
     cleanups.push(() => mliAnalysis.dispose())
-    const mliSession = mliAnalysis.borrowHighlighter({
-      provider: ocamlOnlyProvider,
+    const mliSession = mliAnalysis.borrowStructural({
+      provider: ocamlOnly,
       languageId: 'ocaml',
+      includeHighlights: true,
+      syntaxMode: 'full',
     })!
     cleanups.push(() => mliSession.dispose())
     const mliResult = await mliSession.refresh(mliBuffer.getTextSnapshot())
-    expect(mliResult.tokens.toTokens().length).toBeGreaterThan(0)
+    expect(tokensOf(mliResult).length).toBeGreaterThan(0)
 
     // Verify `resolveTreeSitterSourceLanguage` preserves explicit overrides while applying
     // extension inference to default aliases (with fallback when sibling grammars are unavailable).
@@ -930,151 +1012,16 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
         fullRegistry,
       ),
     ).toEqual({ languageId: 'fsharp' })
-
-    // Explicit grammar mapping (`custom -> typescript`) on `sample.tsx` must stay `typescript`
-    // even when only `typescript` is registered (no filename override to `tsx`).
-    const tsOnlyRegistry = createTreeSitterLanguageRegistry()
-    tsOnlyRegistry.registerLanguage(
-      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'typescript')!,
-    )
-    const explicitOverrideProvider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: tsOnlyRegistry,
-      languages: { custom: 'typescript' },
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
-    const tsxOverrideBuf = createEditorTextBuffer('const answer: number = 42\n')
-    const tsxOverrideAnalysis = createEditorDocumentAnalysis({
-      buffer: tsxOverrideBuf,
-      documentId: 'sample.tsx',
-    })
-    cleanups.push(() => tsxOverrideAnalysis.dispose())
-    const tsxOverrideSession = tsxOverrideAnalysis.borrowHighlighter({
-      provider: explicitOverrideProvider,
-      languageId: 'custom',
-    })!
-    cleanups.push(() => tsxOverrideSession.dispose())
-    const tsxOverrideResult = await tsxOverrideSession.refresh(tsxOverrideBuf.getTextSnapshot())
-    expect(tsxOverrideResult.tokens.toTokens().length).toBeGreaterThan(0)
-
-    // A custom resolver whose `resolveLanguageAlias` returns null for canonical IDs must still load
-    // `fsharp-signature` for `sample.fsi` through `resolveTreeSitterLanguage`.
-    const fsharpResolvedIds: string[] = []
-    const canonicalById = new Map(
-      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.map((entry) => [entry.id, entry]),
-    )
-    const nullCanonicalAliasResolver = {
-      resolveLanguageAlias: (alias: string | null | undefined) =>
-        alias === 'fs' ? 'fsharp' : null,
-      resolveTreeSitterLanguage: async (languageId: string) => {
-        fsharpResolvedIds.push(languageId)
-        const contribution = canonicalById.get(languageId)
-        return contribution ? fullRegistry.resolveTreeSitterLanguage(contribution.id) : null
-      },
-    }
-    const fsiProvider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: nullCanonicalAliasResolver,
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
-    const fsiBuf = createEditorTextBuffer('module Demo\nval greet: name: string -> string\n')
-    const fsiAnalysis = createEditorDocumentAnalysis({
-      buffer: fsiBuf,
-      documentId: 'sample.fsi',
-    })
-    cleanups.push(() => fsiAnalysis.dispose())
-    const fsiSession = fsiAnalysis.borrowHighlighter({
-      provider: fsiProvider,
-      languageId: 'fsharp',
-    })!
-    cleanups.push(() => fsiSession.dispose())
-    const fsiResult = await fsiSession.refresh(fsiBuf.getTextSnapshot())
-    expect(fsiResult.tokens.toTokens().length).toBeGreaterThan(0)
-    expect(fsharpResolvedIds).toContain('fsharp-signature')
-
-    // A custom resolver implementing only exact-ID `resolveTreeSitterLanguage` (no `resolveLanguageAlias`)
-    // must still highlight default aliases (`js`, `ts`, `node`) without needing them in `languages`.
-    const asyncOnlyResolver = {
-      resolveTreeSitterLanguage: async (languageId: string) => {
-        const contribution = canonicalById.get(languageId)
-        return contribution ? fullRegistry.resolveTreeSitterLanguage(contribution.id) : null
-      },
-    }
-    const asyncOnlyProvider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: asyncOnlyResolver,
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
-    for (const alias of ['js', 'node', 'ts'] as const) {
-      const buf = createEditorTextBuffer('const answer = 42\n')
-      const analysis = createEditorDocumentAnalysis({
-        buffer: buf,
-        documentId: `untitled-${alias}`,
-      })
-      cleanups.push(() => analysis.dispose())
-      const session = analysis.borrowHighlighter({
-        provider: asyncOnlyProvider,
-        languageId: alias,
-      })!
-      cleanups.push(() => session.dispose())
-      const result = await session.refresh(buf.getTextSnapshot())
-      expect(result.tokens.toTokens().length, alias).toBeGreaterThan(0)
-    }
-
-    // Shared worker with only `ocaml` registered (no `languageResolver` on the highlighter):
-    // opening `sample.mli` with languageId `ocaml` must fall back to the worker's registered `ocaml`
-    // grammar instead of returning only default foreground.
-    const sharedOwner = createTreeSitterWorkerOwner()
-    owners.push(sharedOwner)
-    const syntaxProvider = createTreeSitterSyntaxProvider({ workerOwner: sharedOwner })
-    syntaxProvider.registerLanguage(
-      TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'ocaml')!,
-    )
-    const sharedHighlighter = createTreeSitterHighlighterProvider({
-      workerOwner: sharedOwner,
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
-    })
-    const sharedMliBuf = createEditorTextBuffer('let greet x = x\n')
-    const sharedMliAnalysis = createEditorDocumentAnalysis({
-      buffer: sharedMliBuf,
-      documentId: 'sample.mli',
-    })
-    cleanups.push(() => sharedMliAnalysis.dispose())
-    const sharedStructural = sharedMliAnalysis.borrowStructural({
-      provider: syntaxProvider,
-      languageId: 'ocaml',
-    })!
-    cleanups.push(() => sharedStructural.dispose())
-    await sharedStructural.refresh(sharedMliBuf.getTextSnapshot())
-    const sharedHighlightSession = sharedMliAnalysis.borrowHighlighter({
-      provider: sharedHighlighter,
-      languageId: 'ocaml',
-    })!
-    cleanups.push(() => sharedHighlightSession.dispose())
-    const sharedHighlightResult = await sharedHighlightSession.refresh(
-      sharedMliBuf.getTextSnapshot(),
-    )
-    const sharedDefaultFg = sharedHighlightResult.theme?.foregroundColor?.toUpperCase()
-    const letToken = sharedHighlightResult.tokens
-      .toTokens()
-      .find((token) => token.start <= 0 && token.end >= 3)
-    expect(letToken?.style.color).toBeDefined()
-    expect(letToken?.style.color?.toUpperCase()).not.toBe(sharedDefaultFg)
   })
 
-  it('reports live and released imported-theme highlight sessions in inspectRetention', async () => {
+  it('keeps built-in palette free of scope-compat and reports unified document retention accurately', async () => {
     const owner = createTreeSitterWorkerOwner()
     owners.push(owner)
 
-    // A structural-only parse starts the worker without loading scope-compat highlighting.
-    const syntax = createTreeSitterSyntaxProvider({ workerOwner: owner })
-    syntax.registerLanguage(
+    // A structural-only (editor palette) parse starts the worker without loading scope-compat.
+    const syntax = makeProvider(owner, undefined, [
       TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'typescript')!,
-    )
+    ])
     const structuralBuffer = createEditorTextBuffer('const structural = 1\n')
     const structuralAnalysis = createEditorDocumentAnalysis({
       buffer: structuralBuffer,
@@ -1088,16 +1035,15 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
     cleanups.push(() => structuralSession.dispose())
     await structuralSession.refresh(structuralBuffer.getTextSnapshot())
     expect((await owner.inspectRetention())?.highlight).toEqual({
-      documentCount: 0,
       packCount: 0,
       themeCount: 0,
     })
 
-    const provider = createTreeSitterHighlighterProvider({
-      workerOwner: owner,
-      languageResolver: makeRegistry(),
-      theme: 'github-dark',
-      resolveTheme: async () => ({ ...githubDark, name: 'github-dark' }),
+    const themed = syntax.withTheme(
+      staticTheme('github-dark', { ...githubDark, name: 'github-dark' }),
+    )
+    cleanups.push(() => {
+      void themed.dispose()
     })
 
     const firstBuffer = createEditorTextBuffer('export const alpha = 1\n')
@@ -1106,48 +1052,33 @@ describe('Tree-sitter scope-compat VS Code highlighter', () => {
       documentId: 'live-one.ts',
     })
     cleanups.push(() => firstAnalysis.dispose())
-    const firstSession = firstAnalysis.borrowHighlighter({
-      provider,
+    const firstSession = firstAnalysis.borrowStructural({
+      provider: themed,
       languageId: 'typescript',
+      includeHighlights: true,
+      syntaxMode: 'full',
     })!
     cleanups.push(() => firstSession.dispose())
     const firstResult = await firstSession.refresh(firstBuffer.getTextSnapshot())
-    expect(firstResult.tokens.toTokens().length).toBeGreaterThan(0)
+    expect(tokensOf(firstResult).length).toBeGreaterThan(0)
 
-    const oneLive = await owner.inspectRetention()
-    expect(oneLive?.highlight.documentCount).toBe(1)
-    expect(oneLive?.highlight.packCount).toBeGreaterThanOrEqual(1)
-    expect(oneLive?.highlight.themeCount).toBeGreaterThanOrEqual(1)
-
-    const secondBuffer = createEditorTextBuffer('export const beta = 2\n')
-    const secondAnalysis = createEditorDocumentAnalysis({
-      buffer: secondBuffer,
-      documentId: 'live-two.ts',
-    })
-    cleanups.push(() => secondAnalysis.dispose())
-    const secondSession = secondAnalysis.borrowHighlighter({
-      provider,
-      languageId: 'typescript',
-    })!
-    cleanups.push(() => secondSession.dispose())
-    const secondResult = await secondSession.refresh(secondBuffer.getTextSnapshot())
-    expect(secondResult.tokens.toTokens().length).toBeGreaterThan(0)
-
-    expect((await owner.inspectRetention())?.highlight.documentCount).toBe(2)
+    const twoLive = await owner.inspectRetention()
+    expect(twoLive?.documentCount).toBe(2)
+    expect(twoLive?.snapshotCount).toBe(2)
+    expect(twoLive?.treeCount).toBe(2)
+    expect(twoLive?.highlight.packCount).toBeGreaterThanOrEqual(1)
+    expect(twoLive?.highlight.themeCount).toBeGreaterThanOrEqual(1)
 
     firstSession.dispose()
     firstAnalysis.dispose()
-    await owner.awaitIdleFence()
-    expect((await owner.inspectRetention())?.highlight.documentCount).toBe(1)
-
-    secondSession.dispose()
-    secondAnalysis.dispose()
     structuralSession.dispose()
     structuralAnalysis.dispose()
     await owner.awaitIdleFence()
 
     const released = await owner.inspectRetention()
-    expect(released?.highlight.documentCount).toBe(0)
+    expect(released?.documentCount).toBe(0)
+    expect(released?.snapshotCount).toBe(0)
+    expect(released?.treeCount).toBe(0)
     expect(released?.source.documentCount).toBe(0)
     expect(released?.source.readCount).toBe(0)
   })

@@ -6,6 +6,7 @@ import {
 } from './parsedDocument'
 import type { TreeSitterLanguageId } from './types'
 import { getMarkdownSnapshot, disposeLayer } from './workerMarkdown'
+import { ensureLayerRangeIndex } from './scopeCompatSweep'
 
 const projectedDocuments = new Map<string, Map<number, ProjectedDocument>>()
 
@@ -45,6 +46,7 @@ export const disposeProjectedSnapshot = (snapshot: ParsedDocument): void => {
 }
 
 export const retainProjectedDocument = (entry: ProjectedDocument): void => {
+  ensureLayerRangeIndex(entry.document)
   const existing = entry.entries.get(entry.document.snapshotVersion)
   if (existing) releaseProjectedDocument(existing)
   entry.entries.set(entry.document.snapshotVersion, entry)
@@ -84,6 +86,7 @@ export const dropSnapshotProjections = (snapshot: ParsedDocument): void => {
 }
 
 export const replaceCachedDocument = (documentId: string, snapshot: ParsedDocument): void => {
+  ensureLayerRangeIndex(snapshot)
   const cache = ensureDocumentCache(documentId)
   if (snapshot.markdown) {
     for (const old of cache.snapshots) disposeCachedSnapshot(old)
@@ -209,7 +212,7 @@ const disposeCachedSnapshotsMatchingLanguage = (
   const retained: ParsedDocument[] = []
 
   for (const snapshot of cache.snapshots) {
-    if (snapshot.languageId !== languageId) {
+    if (!snapshotUsesLanguage(snapshot, languageId)) {
       retained.push(snapshot)
       continue
     }
@@ -219,4 +222,20 @@ const disposeCachedSnapshotsMatchingLanguage = (
 
   cache.snapshots.length = 0
   appendItems(cache.snapshots, retained)
+}
+
+export const snapshotUsesLanguage = (
+  snapshot: ParsedDocument,
+  languageId: TreeSitterLanguageId,
+): boolean =>
+  snapshot.languageId === languageId ||
+  snapshot.layers.some((layer) => layer.languageId === languageId)
+
+export const detachCachedSnapshot = (documentId: string, snapshot: ParsedDocument): boolean => {
+  const cache = documentCaches.get(documentId)
+  if (!cache) return false
+  const index = cache.snapshots.indexOf(snapshot)
+  if (index === -1) return false
+  cache.snapshots.splice(index, 1)
+  return true
 }

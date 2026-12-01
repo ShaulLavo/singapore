@@ -409,7 +409,7 @@ const PAPER_DARK_VSCODE: VscodeTheme = {
 
 /**
  * Returns the Paper VS Code theme matching the page's current light/dark palette so the Code
- * editor switches between Paper and curated VS Code presets via in-place `highlightRecolor`.
+ * editor switches between Paper and curated VS Code presets through the unified syntax pipeline.
  */
 export function buildPaperVscodeTheme(host: HTMLElement): VscodeTheme {
   return paletteTheme(host, 'code-bg').type === 'dark' ? PAPER_DARK_VSCODE : PAPER_LIGHT_VSCODE

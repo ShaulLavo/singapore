@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Editor } from '@singapore-editor/dom'
+import type { VscodeTheme } from '@singapore-editor/core'
+import { codeEditor } from '../src/code'
+
+const cleanups: (() => void)[] = []
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).toReversed()) cleanup()
+})
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
+
+function keywordTheme(name: string, keywordColor: string, background: string): VscodeTheme {
+  return {
+    name,
+    type: 'dark',
+    colors: { 'editor.background': background, 'editor.foreground': '#e8e8e8' },
+    tokenColors: [{ scope: ['keyword', 'storage'], settings: { foreground: keywordColor } }],
+  }
+}
+
+describe('codeEditor languageTheme', () => {
+  it('commits wrapper chrome and editor theme atomically across delayed theme switches', async () => {
+    const gateB = createDeferred<VscodeTheme>()
+    const gateC = createDeferred<VscodeTheme>()
+    let activeId = 'theme-a'
+    const listeners = new Set<() => void>()
+    const themes: Record<string, VscodeTheme> = {
+      'theme-a': keywordTheme('theme-a', '#ff2222', '#111111'),
+      'theme-b': keywordTheme('theme-b', '#22ff22', '#112211'),
+      'theme-c': keywordTheme('theme-c', '#2266ff', '#111133'),
+    }
+
+    const pane = document.createElement('div')
+    pane.style.cssText = 'width:600px;height:240px;position:relative;'
+    document.body.append(pane)
+    cleanups.push(() => pane.remove())
+
+    const committed: (string | null)[] = []
+    const editor = new Editor(pane, {
+      onDidCommitTheme: ({ theme, themeId }) => {
+        committed.push(themeId)
+        pane.dataset.workbenchTheme = themeId ?? 'none'
+        pane.style.setProperty('--wb-code-bg', theme?.backgroundColor ?? '')
+      },
+      kit: codeEditor({
+        lineNumbers: { minWidth: 40 },
+        foldGutter: false,
+        languages: [],
+        languageTheme: {
+          current: () => ({ format: 'vscode', theme: activeId }),
+          resolveTheme: async (id) => {
+            if (id === 'theme-b') return gateB.promise
+            if (id === 'theme-c') return gateC.promise
+            return themes[id]!
+          },
+          onThemeChanged: (listener) => {
+            listeners.add(listener)
+            return () => listeners.delete(listener)
+          },
+        },
+      }),
+    })
+    cleanups.push(() => editor.dispose())
+    editor.setText('export const demo = 1\n', { languageId: 'tsx' })
+
+    await vi.waitFor(
+      () => {
+        expect(pane.dataset.workbenchTheme).toBe('theme-a')
+        expect(pane.style.getPropertyValue('--wb-code-bg')).toBe('#111111')
+      },
+      { timeout: 10_000 },
+    )
+
+    activeId = 'theme-b'
+    for (const listener of listeners) listener()
+    activeId = 'theme-c'
+    for (const listener of listeners) listener()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(pane.dataset.workbenchTheme).toBe('theme-a')
+
+    gateC.resolve(themes['theme-c']!)
+    await vi.waitFor(
+      () => {
+        expect(pane.dataset.workbenchTheme).toBe('theme-c')
+        expect(pane.style.getPropertyValue('--wb-code-bg')).toBe('#111133')
+      },
+      { timeout: 10_000 },
+    )
+
+    gateB.resolve(themes['theme-b']!)
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect(pane.dataset.workbenchTheme).toBe('theme-c')
+    expect(committed.includes('theme-b')).toBe(false)
+  }, 25_000)
+})

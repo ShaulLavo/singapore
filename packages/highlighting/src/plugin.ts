@@ -1,9 +1,5 @@
-import {
-  createEditorSyntaxController,
-  type EditorPlugin,
-  type EditorPluginContext,
-} from '@singapore-editor/dom'
 import type { EditorDisposable } from '@singapore-editor/core'
+import type { EditorPlugin } from '@singapore-editor/dom'
 
 import { createTreeSitterSyntaxPlugin } from '@singapore-editor/tree-sitter'
 
@@ -22,14 +18,12 @@ export type HighlightingPluginOptions = {
   readonly name?: string
 }
 
-const EDITOR_PALETTE: HighlightingThemeSource = { current: () => ({ format: 'editor' }) }
-
 /**
  * Syntax for an editor: Tree-sitter structure always, with colors from the editor palette or, under
  * an imported theme, from its TextMate rules. Changing between the two swaps only the colors.
  */
 export function createHighlightingPlugin(options: HighlightingPluginOptions = {}): EditorPlugin {
-  const theme = themeSource(options.theme)
+  const theme = options.theme ? themeSource(options.theme) : undefined
   const name = options.name ?? 'highlighting'
 
   return {
@@ -37,15 +31,12 @@ export function createHighlightingPlugin(options: HighlightingPluginOptions = {}
     activate(context) {
       const owned = options.service ? null : createHighlightingService()
       const service = options.service ?? (owned as HighlightingService)
-      const structure = createTreeSitterSyntaxPlugin(service.syntaxProvider(), {
-        name: `${name}.structure`,
-      }).activate(context)
-      const colors = bindImportedColors(context, service, theme)
+      const provider = service.syntaxProvider(theme)
+      const activation = createTreeSitterSyntaxPlugin(provider, { name }).activate(context)
 
       return {
         dispose: () => {
-          colors.dispose()
-          disposeActivation(structure)
+          disposeActivation(activation)
           void owned?.dispose()
         },
       }
@@ -53,41 +44,9 @@ export function createHighlightingPlugin(options: HighlightingPluginOptions = {}
   }
 }
 
-// The Tree-sitter token output steps aside by itself while a highlighter session exists.
-function bindImportedColors(
-  context: EditorPluginContext,
-  service: HighlightingService,
-  theme: HighlightingThemeSource,
-): EditorDisposable {
-  let registration: EditorDisposable | null = null
-  const sync = () => {
-    const wanted = service.usesHighlighter(theme)
-    if (wanted === (registration !== null)) return
-
-    registration?.dispose()
-    registration = wanted
-      ? context.registerHighlighter(
-          service.highlighterProvider(theme),
-          createEditorSyntaxController,
-        )
-      : null
-  }
-
-  sync()
-  const unsubscribe = theme.subscribe?.(sync)
-  return {
-    dispose: () => {
-      unsubscribe?.()
-      registration?.dispose()
-      registration = null
-    },
-  }
-}
-
 function themeSource(
-  theme: HighlightingThemeSelection | HighlightingThemeSource | undefined,
+  theme: HighlightingThemeSelection | HighlightingThemeSource,
 ): HighlightingThemeSource {
-  if (!theme) return EDITOR_PALETTE
   if ('current' in theme) return theme
   return { current: () => theme }
 }

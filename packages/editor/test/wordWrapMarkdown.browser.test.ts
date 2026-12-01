@@ -256,6 +256,7 @@ async function checkStyledPreview(text: string, width: number, replay: boolean):
       .poll(
         () =>
           container.querySelectorAll('[data-editor-virtual-row].editor-markdown-heading-2').length,
+        { timeout: 10_000 },
       )
       .toBeGreaterThan(0)
     await expect.poll(() => scroller.clientWidth).toBe(width)

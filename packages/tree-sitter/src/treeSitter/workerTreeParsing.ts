@@ -1,4 +1,4 @@
-import type { Runtime } from './workerLanguageRuntime'
+import { retainRuntime, type Runtime } from './workerLanguageRuntime'
 import { type TreeSitterPieceTableInput, readTreeSitterPieceTableInput } from './source'
 import {
   type CancellationContext,
@@ -36,7 +36,12 @@ export const parseTreeSlices = async (
     ranges
       ? readInjectedInput(source, ranges, index, endIndex)
       : readTreeSitterPieceTableInput(source, index, endIndex)
-  return parseTreeInput(runtime.language, input, context, { ...options, ranges })
+  const releaseRuntime = retainRuntime(runtime)
+  try {
+    return await parseTreeInput(runtime.language, input, context, { ...options, ranges })
+  } finally {
+    releaseRuntime()
+  }
 }
 
 export const parseTreeInput = async (

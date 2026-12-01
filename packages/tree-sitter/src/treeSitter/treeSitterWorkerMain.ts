@@ -1,21 +1,21 @@
+import type { MarkdownDocument } from 'tree-sitter-md'
 import {
   type ParsedDocument,
   type ParsedLayer,
   nextSnapshotUse,
   rootLayerForDocument,
-  type FlattenedDocument,
   appendItems,
 } from './parsedDocument'
 import { Parser, type Tree } from 'web-tree-sitter'
 import type {
   TreeSitterEditRequest,
+  TreeSitterLanguageId,
   TreeSitterWorkerResult,
   TreeSitterParseRequest,
   TreeSitterProjectedMergeUnitsRequest,
-  TreeSitterHighlightOpenRequest,
-  TreeSitterHighlightEditRequest,
   TreeSitterParseResult,
   TreeSitterParseAckResult,
+  TreeSitterMissingThemeResult,
   TreeSitterDegradedState,
   TreeSitterSyntaxRange,
   TreeSitterParseInvalidation,
@@ -30,7 +30,6 @@ import {
   readTreeSitterInputRange,
   TREE_SITTER_BOOTSTRAP_UNITS,
   readTreeSitterPieceTableInput,
-  limitTreeSitterInput,
 } from './source'
 import { DocumentWorkerReader } from '@singapore-editor/core/internals'
 import {
@@ -38,6 +37,7 @@ import {
   isWorkerCancellationError,
   type CancellationContext,
   assertNotCancelled,
+  currentGrammarReplacementVersion,
   nowMs,
   phaseTimings,
   runAsyncWorkerPhase,
@@ -58,11 +58,11 @@ import {
   ensureParserRuntime,
   loadMarkdown,
   ensureRuntime,
+  retainRuntime,
   resolveRegisteredLanguageAlias,
   isLanguageRegistered,
   type Runtime,
-  disposeScopeDocument,
-  disposeAllScopeDocuments,
+  disposeAllScopeCompat,
   disposeLanguageRuntimes,
   registerLanguages as registerLanguageRuntimes,
   warmLanguages,
@@ -70,6 +70,7 @@ import {
 import {
   getMarkdownSnapshot,
   setMarkdownSnapshot,
+  commitMarkdownSnapshot,
   prepareMdxMarkdown,
   disposeLayer,
   disposeMarkdownDocument,
@@ -77,6 +78,7 @@ import {
 } from './workerMarkdown'
 import {
   cachedDocumentForVersion,
+  detachCachedSnapshot,
   replaceCachedDocument,
   dropCachedDocument,
   disposeCachedSnapshot,
@@ -93,11 +95,16 @@ import {
   runtimeQueriesStayInRootChildren,
 } from './workerLayerParsing'
 import {
+  appendLayerCapturesWithReuse,
+  applyFailedThemeToResult,
   flattenDocument,
   flattenDocumentRange,
   flattenLayerSlices,
+  prepareRequestTheme,
   rangeSlices,
   sortFolds,
+  type ResolvedRequestTheme,
+  type ThemeFlattenContext,
 } from './workerDocumentAnalysis'
 import {
   parseCompleteRoot,
@@ -117,51 +124,33 @@ import {
   normalizedSyntaxRange,
   rangeSpan,
 } from './workerSyntaxRanges'
-import { mergeRangeHasErrors } from './mergeUnits'
 import {
   disposeAllSliceLanguages,
   disposeSliceLanguage,
   prepareSliceLanguage,
   highlightSlice,
 } from './workerSliceLanguages'
-import {
-  highlightThemeOpen,
-  highlightThemeEdit,
-  highlightThemeRecolor,
-  highlightThemeLoad,
-} from './workerThemeHighlighting'
 import { selectDocument } from './workerSelection'
 import { queryReviewBatch, queryMergeUnit, queryProjectedMergeUnits } from './workerMergeReview'
 import { inspectRetention } from './workerRetention'
-import type { TreeSitterLanguageDescriptor } from './registry'
+import type { TreeSitterLanguageDescriptor, TreeSitterLanguageScope } from './registry'
 import { collectBracket, collectError, collectTreeData } from './workerTreeDiagnostics'
 import { collectCaptures, collectFolds } from './workerQueries'
-import { packedEditorTokenTransfers } from '@singapore-editor/core'
 
-type BootstrapPreview = Omit<ParsedDocument, 'layers'> & {
-  readonly layers: readonly [ParsedLayer]
-}
-
-/**
- * An edit whose reparse outlasted one parse slice, paused. The complete analysis resumes it, so
- * the edit costs what an incremental reparse costs, not a parse from scratch.
- */
-type StagedEdit = {
-  readonly parser: Parser
-  readonly reusableTree: Tree
-  readonly oldDocument: ParsedDocument
-  readonly inputEdits: TreeSitterEditRequest['inputEdits']
-}
-
-const bootstrapDocuments = new Map<
-  string,
-  {
-    readonly snapshotVersion: number
-    readonly source: TreeSitterPieceTableInput
-    preview: BootstrapPreview | null
-    edit: StagedEdit | null
-  }
->()
+import {
+  applyTextEdit,
+  applyTextEdits,
+  bootstrapDocuments,
+  disposeBootstrap,
+  disposeBootstrapForLanguage,
+  disposeStagedEdit,
+  parseAckResult,
+  queryBootstrapRange,
+  responseTransfers,
+  resultStatistics,
+  sourceTag,
+  type StagedEdit,
+} from './workerBootstrap'
 
 const latestSnapshotVersions = new Map<string, number>()
 
@@ -188,12 +177,7 @@ const assertRuntimeSessionActive = (runtimeSessionId: string): void => {
 
 // Capture before any parser await; later source deliveries may advance the same document.
 const resolveRequestSource = (
-  request:
-    | TreeSitterParseRequest
-    | TreeSitterEditRequest
-    | TreeSitterProjectedMergeUnitsRequest
-    | TreeSitterHighlightOpenRequest
-    | TreeSitterHighlightEditRequest,
+  request: TreeSitterParseRequest | TreeSitterEditRequest | TreeSitterProjectedMergeUnitsRequest,
 ): TreeSitterPieceTableInput => {
   const read = sourceReader.acquire(request.source)
   if (!read) throw new DOMException('Document source read is unavailable', 'AbortError')
@@ -204,6 +188,7 @@ const parseMarkdownDocument = async (
   request: TreeSitterParseRequest | TreeSitterEditRequest,
   source: TreeSitterPieceTableInput,
   context: CancellationContext,
+  resolvedTheme: Exclude<ResolvedRequestTheme, { kind: 'missing' }>,
 ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> => {
   assertNotCancelled(context)
   await ensureParserRuntime()
@@ -212,53 +197,65 @@ const parseMarkdownDocument = async (
   assertNotCancelled(context)
   const prior = getMarkdownSnapshot(request.runtimeSessionId)
   const languageScope = request.type === 'parse' ? request.languageScope : prior?.languageScope
-  const oldDocument =
-    request.type === 'edit'
-      ? cachedDocumentForVersion(
-          request.runtimeSessionId,
-          request.languageId,
-          request.previousSnapshotVersion,
-        )
-      : null
   if (prior && prior.snapshotVersion > request.snapshotVersion) return undefined
-  const document = prior?.document ?? new support.MarkdownDocument({ frontmatter: true })
+
+  const isIncrementalEdit =
+    request.type === 'edit' && prior?.snapshotVersion === request.previousSnapshotVersion
+  const isSameVersionRetry = prior?.snapshotVersion === request.snapshotVersion
   const start = nowMs()
-  if (prior?.snapshotVersion !== request.snapshotVersion) {
-    if (request.type === 'edit' && prior?.snapshotVersion === request.previousSnapshotVersion) {
-      support.editMarkdown(document, request.edits)
-    } else document.setText(readTreeSitterInputRange(source, 0, source.length))
+
+  let oldDocument: ParsedDocument | null = null
+  let detachedOldDocument = false
+  if (request.type === 'edit') {
+    oldDocument = cachedDocumentForVersion(
+      request.runtimeSessionId,
+      request.languageId,
+      request.previousSnapshotVersion,
+    )
   }
-  setMarkdownSnapshot(request.runtimeSessionId, {
-    document,
-    snapshotVersion: request.snapshotVersion,
-    languageScope,
-  })
-  const parsed: ParsedDocument = {
-    readOnly: request.type === 'parse' && request.readOnly === true,
-    markdown: document,
+
+  let ownedNewMarkdown: MarkdownDocument | null = null
+  let document: MarkdownDocument
+  if (isIncrementalEdit && prior) {
+    // Detach the old cached snapshot before mutating `prior.document` in place so no concurrent
+    // reader observes the newer text through the stale snapshot version.
+    if (oldDocument) {
+      detachedOldDocument = detachCachedSnapshot(request.runtimeSessionId, oldDocument)
+    }
+    support.editMarkdown(prior.document, request.edits)
+    setMarkdownSnapshot(request.runtimeSessionId, {
+      document: prior.document,
+      snapshotVersion: request.snapshotVersion,
+      languageScope,
+    })
+    document = prior.document
+  } else if (isSameVersionRetry && prior) {
+    document = prior.document
+  } else {
+    ownedNewMarkdown = new support.MarkdownDocument({ frontmatter: true })
+    ownedNewMarkdown.setText(readTreeSitterInputRange(source, 0, source.length))
+    document = ownedNewMarkdown
+  }
+
+  const prepared = await commitMarkdownDocument({
+    runtimeSessionId: request.runtimeSessionId,
     snapshotVersion: request.snapshotVersion,
     languageId: request.languageId,
     languageScope,
-    source: source.retain(),
-    layers: [],
-    degraded: [],
-    missingLanguages: [],
-    size: source.length,
-    lastUsed: nextSnapshotUse(),
-  }
-  const prepared = await parseMarkdownFences(
-    parsed,
-    context,
+    readOnly: request.type === 'parse' && request.readOnly === true,
+    document,
+    ownedNewMarkdown,
+    source,
     oldDocument,
-    request.type === 'edit' ? request.inputEdits : [],
-  )
-  assertRuntimeSessionActive(request.runtimeSessionId)
-  assertNotCancelled(context)
-  replaceCachedDocument(request.runtimeSessionId, prepared)
+    detachedOldDocument,
+    inputEdits: request.type === 'edit' ? request.inputEdits : [],
+    context,
+  })
+
   const timings = [{ name: 'treeSitter.parse', durationMs: nowMs() - start }].concat(
     phaseTimings(context),
   )
-  if (request.resultMode === 'parseOnly')
+  if (request.resultMode === 'parseOnly') {
     return parseAckResult(
       request,
       [{ startIndex: 0, endIndex: source.length }],
@@ -266,12 +263,30 @@ const parseMarkdownDocument = async (
       prepared.degraded,
       prepared.missingLanguages,
     )
-  const result = await flattenDocument(
+  }
+  const assertLive = () => {
+    assertNotCancelled(context)
+    if (!isCachedSnapshot(request.runtimeSessionId, prepared) || !prepared.source.read.isValid()) {
+      throw new RangeSnapshotReleased()
+    }
+  }
+  const flattened = await flattenDocument(
     prepared,
     context,
-    request.includeHighlights,
+    resolvedTheme.kind === 'failed' ? false : request.includeHighlights,
     request.includeCaptures ?? true,
+    {
+      theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
+      allowColorFailureFallback: true,
+      assertSnapshotLive: assertLive,
+      pacing: {
+        isCurrent: () => isCachedSnapshot(request.runtimeSessionId, prepared),
+        resumedAt: nowMs(),
+      },
+    },
   )
+  const result =
+    resolvedTheme.kind === 'failed' ? applyFailedThemeToResult(flattened, resolvedTheme) : flattened
   return {
     documentId: request.documentId,
     snapshotVersion: request.snapshotVersion,
@@ -287,7 +302,9 @@ const parseDocument = async (
   request: TreeSitterParseRequest,
   source: TreeSitterPieceTableInput,
   requestId: number,
-): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> =>
+): Promise<
+  TreeSitterParseResult | TreeSitterParseAckResult | TreeSitterMissingThemeResult | undefined
+> =>
   runCancellableRequest(
     request,
     (context) => parseRequestedDocument(request, source, context),
@@ -298,12 +315,16 @@ const parseRequestedDocument = async (
   request: TreeSitterParseRequest,
   source: TreeSitterPieceTableInput,
   context: CancellationContext,
-): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> => {
+): Promise<
+  TreeSitterParseResult | TreeSitterParseAckResult | TreeSitterMissingThemeResult | undefined
+> => {
   if (request.resultMode === 'bootstrap') {
     viewportFirstSessions.add(request.runtimeSessionId)
     disposeBootstrap(request.runtimeSessionId)
     bootstrapDocuments.set(request.runtimeSessionId, {
       snapshotVersion: request.snapshotVersion,
+      languageId: request.languageId,
+      grammarVersion: currentGrammarReplacementVersion(),
       source: source.retain(),
       preview: null,
       edit: null,
@@ -313,65 +334,118 @@ const parseRequestedDocument = async (
       analysis: { kind: 'partial', coveredRange: { startIndex: 0, endIndex: 0 } },
     }
   }
-  if (request.languageId === 'markdown') return parseMarkdownDocument(request, source, context)
-  if (
-    request.languageId === 'mdx' &&
-    (getMarkdownSnapshot(request.runtimeSessionId)?.snapshotVersion ?? 0) > request.snapshotVersion
+  const resolvedTheme = await prepareRequestTheme(
+    request.theme,
+    request.includeHighlights,
+    request.resultMode,
+    true,
+    context,
   )
-    return undefined
-  const runtime = await runAsyncWorkerPhase('load runtime', () => ensureRuntime(request.languageId))
-  const parseStart = nowMs()
-  const parsedDocument =
-    (await reusableParsedDocument(request, source, context)) ??
-    (await parseFullDocument(request, runtime, source, context))
-  const parseMs = nowMs() - parseStart
-  if (request.resultMode === 'parseOnly') {
-    return {
-      ...parseAckResult(
-        request,
-        [],
-        [{ name: 'treeSitter.parse', durationMs: parseMs }].concat(phaseTimings(context)),
-        parsedDocument.degraded,
-        parsedDocument.missingLanguages,
-      ),
-      analysis: { kind: 'full', coveredRange: { startIndex: 0, endIndex: source.length } },
-      statistics: { parseSlices: context.counts?.get('parseSlices') ?? 1 },
-    }
+  if (resolvedTheme.kind === 'missing') {
+    return { status: 'missing-theme', missingTheme: resolvedTheme.missingTheme }
   }
+  try {
+    if (request.languageId === 'markdown') {
+      return await parseMarkdownDocument(request, source, context, resolvedTheme)
+    }
+    if (
+      request.languageId === 'mdx' &&
+      (getMarkdownSnapshot(request.runtimeSessionId)?.snapshotVersion ?? 0) >
+        request.snapshotVersion
+    )
+      return undefined
+    const runtime = await runAsyncWorkerPhase('load runtime', () =>
+      ensureRuntime(request.languageId),
+    )
+    assertNotCancelled(context)
+    const releaseRuntime = retainRuntime(runtime)
+    let parsedDocument: ParsedDocument
+    const parseStart = nowMs()
+    try {
+      parsedDocument =
+        (await reusableParsedDocument(request, source, context)) ??
+        (await parseFullDocument(request, runtime, source, context))
+    } finally {
+      releaseRuntime()
+    }
+    const parseMs = nowMs() - parseStart
+    if (request.resultMode === 'parseOnly') {
+      assertNotCancelled(context)
+      return {
+        ...parseAckResult(
+          request,
+          [],
+          [{ name: 'treeSitter.parse', durationMs: parseMs }].concat(phaseTimings(context)),
+          parsedDocument.degraded,
+          parsedDocument.missingLanguages,
+        ),
+        analysis: { kind: 'full', coveredRange: { startIndex: 0, endIndex: source.length } },
+        statistics: { parseSlices: context.counts?.get('parseSlices') ?? 1 },
+      }
+    }
 
-  const queryStart = nowMs()
-  const result = await runAsyncWorkerPhase('flatten', () =>
-    flattenDocument(
-      parsedDocument,
-      context,
-      request.includeHighlights,
-      request.includeCaptures ?? true,
-    ),
-  )
-  assertNotCancelled(context)
-  const queryMs = nowMs() - queryStart
+    const queryStart = nowMs()
+    const assertLive = () => {
+      assertNotCancelled(context)
+      if (
+        !isCachedSnapshot(request.runtimeSessionId, parsedDocument) ||
+        !parsedDocument.source.read.isValid()
+      ) {
+        throw new RangeSnapshotReleased()
+      }
+    }
+    const flattened = await runAsyncWorkerPhase('flatten', () =>
+      flattenDocument(
+        parsedDocument,
+        context,
+        resolvedTheme.kind === 'failed' ? false : request.includeHighlights,
+        request.includeCaptures ?? true,
+        {
+          theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
+          allowColorFailureFallback: true,
+          assertSnapshotLive: assertLive,
+          pacing: {
+            isCurrent: () => isCachedSnapshot(request.runtimeSessionId, parsedDocument),
+            resumedAt: queryStart,
+          },
+        },
+      ),
+    )
+    assertNotCancelled(context)
+    const result =
+      resolvedTheme.kind === 'failed'
+        ? applyFailedThemeToResult(flattened, resolvedTheme)
+        : flattened
+    const queryMs = nowMs() - queryStart
 
-  return {
-    documentId: request.documentId,
-    snapshotVersion: request.snapshotVersion,
-    languageId: request.languageId,
-    source: sourceTag(source),
-    analysis: { kind: 'full', coveredRange: { startIndex: 0, endIndex: source.length } },
-    statistics: resultStatistics(parsedDocument, result, context),
-    missingLanguages: parsedDocument.missingLanguages,
-    captures: result.captures,
-    folds: result.folds,
-    brackets: result.brackets,
-    errors: result.errors,
-    injections: result.injections,
-    degraded: result.degraded,
-    tokens: result.tokens,
-    tokensPacked: result.tokensPacked,
-    records: result.records,
-    timings: phaseTimings(context).concat([
-      { name: 'treeSitter.parse', durationMs: parseMs },
-      { name: 'treeSitter.query', durationMs: queryMs },
-    ]),
+    return {
+      documentId: request.documentId,
+      snapshotVersion: request.snapshotVersion,
+      languageId: request.languageId,
+      grammarId: result.grammarId,
+      source: sourceTag(source),
+      analysis: { kind: 'full', coveredRange: { startIndex: 0, endIndex: source.length } },
+      statistics: resultStatistics(parsedDocument, result, context),
+      missingLanguages: parsedDocument.missingLanguages,
+      captures: result.captures,
+      folds: result.folds,
+      brackets: result.brackets,
+      errors: result.errors,
+      injections: result.injections,
+      degraded: result.degraded,
+      tokens: result.tokens,
+      tokensPacked: result.tokensPacked,
+      theme: result.theme,
+      untokenizedLines: result.untokenizedLines,
+      colorReceipt: result.colorReceipt,
+      records: result.records,
+      timings: phaseTimings(context).concat([
+        { name: 'treeSitter.parse', durationMs: parseMs },
+        { name: 'treeSitter.query', durationMs: queryMs },
+      ]),
+    }
+  } finally {
+    resolvedTheme.release()
   }
 }
 
@@ -418,26 +492,38 @@ const reloadInjections = async (
   cached: ParsedDocument,
   context: CancellationContext,
 ): Promise<ParsedDocument> => {
-  const root = cached.layers[0]!
-  const document = await parseParsedDocument({
-    readOnly: cached.readOnly,
-    documentId: request.documentId,
-    snapshotVersion: request.snapshotVersion,
-    languageId: request.languageId,
-    languageScope: request.languageScope,
-    source: cached.source,
-    rootLayer: { ...root, tree: root.tree.copy() },
-    markdown: cached.markdown,
-    context,
-    oldDocument: cached,
-    inputEdits: [],
-    injectionRanges: null,
-    degraded: [],
-  })
   assertNotCancelled(context)
-  assertRuntimeSessionActive(request.runtimeSessionId)
-  replaceCachedDocument(request.runtimeSessionId, document)
-  return document
+  if (!isCachedSnapshot(request.runtimeSessionId, cached) || !cached.source.read.isValid()) {
+    throw new SyntaxRequestCancelled()
+  }
+  const root = cached.layers[0]!
+  const copiedRoot = { ...root, tree: root.tree.copy() }
+  let document: ParsedDocument | null = null
+  try {
+    document = await parseParsedDocument({
+      readOnly: cached.readOnly,
+      documentId: request.documentId,
+      snapshotVersion: request.snapshotVersion,
+      languageId: request.languageId,
+      languageScope: request.languageScope,
+      source: cached.source,
+      rootLayer: copiedRoot,
+      markdown: cached.markdown,
+      context,
+      oldDocument: cached,
+      inputEdits: [],
+      injectionRanges: null,
+      degraded: [],
+    })
+    assertNotCancelled(context)
+    assertRuntimeSessionActive(request.runtimeSessionId)
+    replaceCachedDocument(request.runtimeSessionId, document)
+    return document
+  } catch (error) {
+    if (document) disposeCachedSnapshot(document)
+    else copiedRoot.tree.delete()
+    throw error
+  }
 }
 
 const parseFullDocument = async (
@@ -455,9 +541,11 @@ const parseFullDocument = async (
         measurePhase(context, 'parseRoot', () => parseRootLayer(runtime, source, null, context)),
       )
   let parsedDocument: ParsedDocument | null = null
+  let mdxMarkdown: MarkdownDocument | undefined
+  let committed = false
   try {
     const degraded: TreeSitterDegradedState[] = []
-    const markdown = await prepareMdxMarkdown(request, source, rootLayer)
+    mdxMarkdown = await prepareMdxMarkdown(request, source, rootLayer, context)
     parsedDocument = await parseParsedDocument({
       readOnly: request.readOnly === true,
       documentId: request.documentId,
@@ -466,7 +554,7 @@ const parseFullDocument = async (
       languageScope: request.languageScope,
       source,
       rootLayer,
-      markdown,
+      markdown: mdxMarkdown,
       context,
       oldDocument: null,
       inputEdits: [],
@@ -475,12 +563,22 @@ const parseFullDocument = async (
     })
     assertNotCancelled(context)
     assertRuntimeSessionActive(request.runtimeSessionId)
+    if (mdxMarkdown) {
+      commitMarkdownSnapshot(request.runtimeSessionId, {
+        document: mdxMarkdown,
+        snapshotVersion: request.snapshotVersion,
+      })
+    }
     replaceCachedDocument(request.runtimeSessionId, parsedDocument)
     disposeBootstrap(request.runtimeSessionId)
+    committed = true
     return parsedDocument
   } catch (error) {
-    if (parsedDocument) disposeCachedSnapshot(parsedDocument)
-    else rootLayer.tree.delete()
+    if (!committed) {
+      mdxMarkdown?.dispose()
+      if (parsedDocument) disposeCachedSnapshot(parsedDocument)
+      else rootLayer.tree.delete()
+    }
     throw error
   }
 }
@@ -489,155 +587,208 @@ const editDocument = async (
   request: TreeSitterEditRequest,
   source: TreeSitterPieceTableInput,
   requestId: number,
-): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> =>
+): Promise<
+  TreeSitterParseResult | TreeSitterParseAckResult | TreeSitterMissingThemeResult | undefined
+> =>
   runCancellableRequest(
     request,
     async (context) => {
-      const cached = cachedDocumentForVersion(
-        request.runtimeSessionId,
-        request.languageId,
-        request.previousSnapshotVersion,
+      const resolvedTheme = await prepareRequestTheme(
+        request.theme,
+        request.includeHighlights,
+        request.resultMode,
+        true,
+        context,
       )
-      if (cached?.readOnly) {
-        assertNotCancelled(context)
-        dropCachedDocument(request.runtimeSessionId, cached)
-        return parseRequestedDocument(
-          { ...request, type: 'parse', readOnly: false, languageScope: cached.languageScope },
-          source,
-          context,
-        )
+      if (resolvedTheme.kind === 'missing') {
+        return { status: 'missing-theme', missingTheme: resolvedTheme.missingTheme }
       }
-      if (request.languageId === 'markdown') return parseMarkdownDocument(request, source, context)
-      if (
-        request.languageId === 'mdx' &&
-        (getMarkdownSnapshot(request.runtimeSessionId)?.snapshotVersion ?? 0) >
-          request.snapshotVersion
-      )
-        return undefined
-      const runtime = await runAsyncWorkerPhase('load runtime', () =>
-        ensureRuntime(request.languageId),
-      )
-      if (!cached) return undefined
-
-      const editStart = nowMs()
-      const oldRootLayer = rootLayerForDocument(cached)
-      const reusableTree = runWorkerPhase('prepare reusable tree', () =>
-        editReusableTree(oldRootLayer.tree, request.inputEdits),
-      )
-      const editMs = nowMs() - editStart
-      const parseStart = nowMs()
-      let ownsReusableTree = true
-      let rootTree: Tree | null = null
-      let builtDocument: ParsedDocument | null = null
-      let cachedNewDocument = false
-      let parsedDocument: ParsedDocument
-      let changedRanges: readonly TreeSitterSyntaxRange[]
-      let invalidation: TreeSitterParseInvalidation
-      let parseMs: number
       try {
-        rootTree = stagesSlowEdit(request)
-          ? parseEditOrStage(
-              request,
-              runtime,
-              source,
-              { reusableTree, oldDocument: cached },
-              context,
-            )
-          : runWorkerPhase('parse root', () =>
-              measurePhase(context, 'parseRoot', () =>
-                parseSource(runtime.parser, source, reusableTree, context),
-              ),
-            )
-        if (!rootTree) {
-          ownsReusableTree = false
+        if (request.languageId === 'markdown') {
+          return await parseMarkdownDocument(request, source, context, resolvedTheme)
+        }
+        if (
+          request.languageId === 'mdx' &&
+          (getMarkdownSnapshot(request.runtimeSessionId)?.snapshotVersion ?? 0) >
+            request.snapshotVersion
+        )
+          return undefined
+        const runtime = await runAsyncWorkerPhase('load runtime', () =>
+          ensureRuntime(request.languageId),
+        )
+        assertNotCancelled(context)
+        assertRuntimeSessionActive(request.runtimeSessionId)
+        const cached = cachedDocumentForVersion(
+          request.runtimeSessionId,
+          request.languageId,
+          request.previousSnapshotVersion,
+        )
+        if (!cached) return undefined
+        if (cached.readOnly) {
+          assertNotCancelled(context)
+          dropCachedDocument(request.runtimeSessionId, cached)
+          return await parseRequestedDocument(
+            { ...request, type: 'parse', readOnly: false, languageScope: cached.languageScope },
+            source,
+            context,
+          )
+        }
+
+        const releaseRuntime = retainRuntime(runtime)
+        const editStart = nowMs()
+        const oldRootLayer = rootLayerForDocument(cached)
+        const reusableTree = runWorkerPhase('prepare reusable tree', () =>
+          editReusableTree(oldRootLayer.tree, request.inputEdits),
+        )
+        const editMs = nowMs() - editStart
+        const parseStart = nowMs()
+        let ownsReusableTree = true
+        let rootTree: Tree | null = null
+        let builtDocument: ParsedDocument | null = null
+        let mdxMarkdown: MarkdownDocument | undefined
+        let cachedNewDocument = false
+        let parsedDocument: ParsedDocument
+        let changedRanges: readonly TreeSitterSyntaxRange[]
+        let invalidation: TreeSitterParseInvalidation
+        let parseMs: number
+        try {
+          rootTree = stagesSlowEdit(request)
+            ? parseEditOrStage(
+                request,
+                runtime,
+                source,
+                { reusableTree, oldDocument: cached },
+                context,
+              )
+            : runWorkerPhase('parse root', () =>
+                measurePhase(context, 'parseRoot', () =>
+                  parseSource(runtime.parser, source, reusableTree, context),
+                ),
+              )
+          if (!rootTree) {
+            ownsReusableTree = false
+            return {
+              ...parseAckResult(request, [], phaseTimings(context)),
+              analysis: { kind: 'partial', coveredRange: { startIndex: 0, endIndex: 0 } },
+              statistics: editStatistics(context),
+            }
+          }
+          const edited = await parseEditedDocument(
+            request,
+            runtime,
+            source,
+            {
+              rootLayer: rootLayerForTree(runtime, rootTree),
+              reusableTree,
+              oldDocument: cached,
+              inputEdits: request.inputEdits,
+            },
+            context,
+          )
+          builtDocument = edited.parsedDocument
+          mdxMarkdown = edited.mdxMarkdown
+          changedRanges = edited.changedRanges
+          invalidation = edited.invalidation
+          parseMs = nowMs() - parseStart
+          assertNotCancelled(context)
+          assertRuntimeSessionActive(request.runtimeSessionId)
+          if (mdxMarkdown) {
+            commitMarkdownSnapshot(request.runtimeSessionId, {
+              document: mdxMarkdown,
+              snapshotVersion: request.snapshotVersion,
+            })
+          }
+          replaceCachedDocument(request.runtimeSessionId, builtDocument)
+          cachedNewDocument = true
+          parsedDocument = builtDocument
+        } catch (error) {
+          if (!cachedNewDocument) disposeUncommittedEdit(mdxMarkdown, builtDocument, rootTree)
+          throw error
+        } finally {
+          releaseRuntime()
+          if (ownsReusableTree) reusableTree.delete()
+        }
+        if (request.resultMode === 'parseOnly') {
           return {
-            ...parseAckResult(request, [], phaseTimings(context)),
-            analysis: { kind: 'partial', coveredRange: { startIndex: 0, endIndex: 0 } },
+            ...parseAckResult(
+              request,
+              changedRanges,
+              phaseTimings(context).concat([
+                { name: 'treeSitter.edit', durationMs: editMs },
+                { name: 'treeSitter.parse', durationMs: parseMs },
+              ]),
+              parsedDocument.degraded,
+              parsedDocument.missingLanguages,
+              invalidation,
+            ),
             statistics: editStatistics(context),
           }
         }
-        const edited = await parseEditedDocument(
-          request,
-          runtime,
-          source,
-          {
-            rootLayer: rootLayerForTree(runtime, rootTree),
-            reusableTree,
-            oldDocument: cached,
-            inputEdits: request.inputEdits,
-          },
-          context,
-        )
-        builtDocument = edited.parsedDocument
-        changedRanges = edited.changedRanges
-        invalidation = edited.invalidation
-        parseMs = nowMs() - parseStart
-        assertNotCancelled(context)
-        assertRuntimeSessionActive(request.runtimeSessionId)
-        replaceCachedDocument(request.runtimeSessionId, builtDocument)
-        cachedNewDocument = true
-        parsedDocument = builtDocument
-      } catch (error) {
-        if (!cachedNewDocument) {
-          if (builtDocument) disposeCachedSnapshot(builtDocument)
-          else rootTree?.delete()
+
+        const queryStart = nowMs()
+        const assertLive = () => {
+          assertNotCancelled(context)
+          if (
+            !isCachedSnapshot(request.runtimeSessionId, parsedDocument) ||
+            !parsedDocument.source.read.isValid()
+          ) {
+            throw new RangeSnapshotReleased()
+          }
         }
-        throw error
-      } finally {
-        if (ownsReusableTree) reusableTree.delete()
-      }
-      if (request.resultMode === 'parseOnly') {
-        return {
-          ...parseAckResult(
-            request,
-            changedRanges,
-            phaseTimings(context).concat([
-              { name: 'treeSitter.edit', durationMs: editMs },
-              { name: 'treeSitter.parse', durationMs: parseMs },
-            ]),
-            parsedDocument.degraded,
-            parsedDocument.missingLanguages,
-            invalidation,
+        const flattened = await runAsyncWorkerPhase('flatten', () =>
+          flattenDocument(
+            parsedDocument,
+            context,
+            resolvedTheme.kind === 'failed' ? false : request.includeHighlights,
+            request.includeCaptures ?? true,
+            {
+              theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
+              allowColorFailureFallback: true,
+              assertSnapshotLive: assertLive,
+              pacing: {
+                isCurrent: () => isCachedSnapshot(request.runtimeSessionId, parsedDocument),
+                resumedAt: queryStart,
+              },
+            },
           ),
-          statistics: editStatistics(context),
+        )
+        assertNotCancelled(context)
+        const result =
+          resolvedTheme.kind === 'failed'
+            ? applyFailedThemeToResult(flattened, resolvedTheme)
+            : flattened
+        const queryMs = nowMs() - queryStart
+
+        return {
+          documentId: request.documentId,
+          snapshotVersion: request.snapshotVersion,
+          languageId: request.languageId,
+          grammarId: result.grammarId,
+          statistics: {
+            ...resultStatistics(parsedDocument, result, context),
+            ...editStatistics(context),
+          },
+          missingLanguages: parsedDocument.missingLanguages,
+          captures: result.captures,
+          folds: result.folds,
+          brackets: result.brackets,
+          errors: result.errors,
+          injections: result.injections,
+          degraded: result.degraded,
+          tokens: result.tokens,
+          tokensPacked: result.tokensPacked,
+          theme: result.theme,
+          untokenizedLines: result.untokenizedLines,
+          colorReceipt: result.colorReceipt,
+          records: result.records,
+          timings: phaseTimings(context).concat([
+            { name: 'treeSitter.edit', durationMs: editMs },
+            { name: 'treeSitter.parse', durationMs: parseMs },
+            { name: 'treeSitter.query', durationMs: queryMs },
+          ]),
         }
-      }
-
-      const queryStart = nowMs()
-      const result = await runAsyncWorkerPhase('flatten', () =>
-        flattenDocument(
-          parsedDocument,
-          context,
-          request.includeHighlights,
-          request.includeCaptures ?? true,
-        ),
-      )
-      assertNotCancelled(context)
-      const queryMs = nowMs() - queryStart
-
-      return {
-        documentId: request.documentId,
-        snapshotVersion: request.snapshotVersion,
-        languageId: request.languageId,
-        statistics: {
-          ...resultStatistics(parsedDocument, result, context),
-          ...editStatistics(context),
-        },
-        missingLanguages: parsedDocument.missingLanguages,
-        captures: result.captures,
-        folds: result.folds,
-        brackets: result.brackets,
-        errors: result.errors,
-        injections: result.injections,
-        degraded: result.degraded,
-        tokens: result.tokens,
-        tokensPacked: result.tokensPacked,
-        records: result.records,
-        timings: phaseTimings(context).concat([
-          { name: 'treeSitter.edit', durationMs: editMs },
-          { name: 'treeSitter.parse', durationMs: parseMs },
-          { name: 'treeSitter.query', durationMs: queryMs },
-        ]),
+      } finally {
+        resolvedTheme.release()
       }
     },
     requestId,
@@ -660,6 +811,7 @@ const parseEditedDocument = async (
   context: CancellationContext,
 ): Promise<{
   parsedDocument: ParsedDocument
+  mdxMarkdown: MarkdownDocument | undefined
   changedRanges: TreeSitterSyntaxRange[]
   invalidation: TreeSitterParseInvalidation
 }> => {
@@ -680,28 +832,36 @@ const parseEditedDocument = async (
         )
       : null
   const layerInvalidationRanges: TreeSitterSyntaxRange[] = []
-  const markdown = await prepareMdxMarkdown(request, source, rootLayer)
-  const parsedDocument = await runAsyncWorkerPhase('parse injections', () =>
-    parseParsedDocument({
-      readOnly: false,
-      documentId: request.documentId,
-      snapshotVersion: request.snapshotVersion,
-      languageId: request.languageId,
-      languageScope: request.type === 'parse' ? request.languageScope : oldDocument?.languageScope,
-      source,
-      rootLayer,
-      markdown,
-      context,
-      oldDocument,
-      inputEdits: oldDocument ? edited.inputEdits : [],
-      injectionRanges,
-      layerInvalidationRanges,
-      degraded: [],
-    }),
-  )
+  const mdxMarkdown = await prepareMdxMarkdown(request, source, rootLayer, context)
+  let parsedDocument: ParsedDocument
+  try {
+    parsedDocument = await runAsyncWorkerPhase('parse injections', () =>
+      parseParsedDocument({
+        readOnly: false,
+        documentId: request.documentId,
+        snapshotVersion: request.snapshotVersion,
+        languageId: request.languageId,
+        languageScope:
+          request.type === 'parse' ? request.languageScope : oldDocument?.languageScope,
+        source,
+        rootLayer,
+        markdown: mdxMarkdown,
+        context,
+        oldDocument,
+        inputEdits: oldDocument ? edited.inputEdits : [],
+        injectionRanges,
+        layerInvalidationRanges,
+        degraded: [],
+      }),
+    )
+  } catch (error) {
+    mdxMarkdown?.dispose()
+    throw error
+  }
   const canEmitNarrowInvalidation =
     request.type === 'edit' &&
     request.resultMode === 'parseOnly' &&
+    request.invalidationPolicy !== 'all' &&
     oldDocument !== null &&
     request.languageId !== 'markdown' &&
     request.languageId !== 'mdx' &&
@@ -722,7 +882,7 @@ const parseEditedDocument = async (
         ),
       }
     : { kind: 'all' }
-  return { parsedDocument, changedRanges, invalidation }
+  return { parsedDocument, mdxMarkdown, changedRanges, invalidation }
 }
 
 /**
@@ -763,12 +923,21 @@ const parseEditOrStage = (
     parser.delete()
     throw error
   }
+  const grammarVersion = currentGrammarReplacementVersion()
   disposeBootstrap(request.runtimeSessionId)
   bootstrapDocuments.set(request.runtimeSessionId, {
     snapshotVersion: request.snapshotVersion,
+    languageId: request.languageId,
+    grammarVersion,
     source: source.retain(),
     preview: null,
-    edit: { parser, ...base, inputEdits: request.inputEdits },
+    edit: {
+      languageId: request.languageId,
+      grammarVersion,
+      parser,
+      ...base,
+      inputEdits: request.inputEdits,
+    },
   })
   return null
 }
@@ -781,7 +950,16 @@ const takeStagedEdit = (
   const staged = bootstrapDocuments.get(request.runtimeSessionId)
   const edit = staged?.edit
   if (!staged || !edit) return null
-  if (staged.snapshotVersion !== request.snapshotVersion) return null
+  const currentGrammar = currentGrammarReplacementVersion()
+  if (
+    staged.snapshotVersion !== request.snapshotVersion ||
+    staged.languageId !== request.languageId ||
+    staged.grammarVersion !== currentGrammar ||
+    edit.languageId !== request.languageId ||
+    edit.grammarVersion !== currentGrammar
+  ) {
+    return null
+  }
   if (staged.source.length !== source.length) return null
   staged.edit = null
   return edit
@@ -804,6 +982,8 @@ const completeStagedEdit = async (
   }
   edit.parser.delete()
   let parsedDocument: ParsedDocument | null = null
+  let mdxMarkdown: MarkdownDocument | undefined
+  let committed = false
   try {
     const { reusableTree, inputEdits } = edit
     // Evicted while the edit waited: its layers are then parsed anew rather than carried.
@@ -812,15 +992,31 @@ const completeStagedEdit = async (
       : null
     const rootLayer = rootLayerForTree(runtime, tree)
     const edited = { rootLayer, reusableTree, oldDocument, inputEdits }
-    ;({ parsedDocument } = await parseEditedDocument(request, runtime, source, edited, context))
+    ;({ parsedDocument, mdxMarkdown } = await parseEditedDocument(
+      request,
+      runtime,
+      source,
+      edited,
+      context,
+    ))
     assertNotCancelled(context)
     assertRuntimeSessionActive(request.runtimeSessionId)
+    if (mdxMarkdown) {
+      commitMarkdownSnapshot(request.runtimeSessionId, {
+        document: mdxMarkdown,
+        snapshotVersion: request.snapshotVersion,
+      })
+    }
     replaceCachedDocument(request.runtimeSessionId, parsedDocument)
     disposeBootstrap(request.runtimeSessionId)
+    committed = true
     return parsedDocument
   } catch (error) {
-    if (parsedDocument) disposeCachedSnapshot(parsedDocument)
-    else tree.delete()
+    if (!committed) {
+      mdxMarkdown?.dispose()
+      if (parsedDocument) disposeCachedSnapshot(parsedDocument)
+      else tree.delete()
+    }
     throw error
   } finally {
     edit.reusableTree.delete()
@@ -834,7 +1030,7 @@ const rootInput =
 
 const queryDocumentRange = async (
   request: TreeSitterRangeRequest,
-): Promise<TreeSitterRangeResult | undefined> => {
+): Promise<TreeSitterRangeResult | TreeSitterMissingThemeResult | undefined> => {
   const context: CancellationContext = {
     ...createCancellationContext(request.cancellationBuffer, QUERY_BUDGET_MS),
     isStale: () =>
@@ -859,24 +1055,63 @@ const queryDocumentRange = async (
   }
 }
 
+const disposeUncommittedEdit = (
+  mdxMarkdown: MarkdownDocument | undefined,
+  builtDocument: ParsedDocument | null,
+  rootTree: Tree | null,
+): void => {
+  mdxMarkdown?.dispose()
+  if (builtDocument) {
+    disposeCachedSnapshot(builtDocument)
+    return
+  }
+  rootTree?.delete()
+}
+
 const queryDocumentRangeWithContext = async (
   request: TreeSitterRangeRequest,
   context: CancellationContext,
+): Promise<TreeSitterRangeResult | TreeSitterMissingThemeResult | undefined> => {
+  const resolvedTheme = await prepareRequestTheme(
+    request.theme,
+    request.includeHighlights,
+    'full',
+    false,
+    context,
+  )
+  if (resolvedTheme.kind === 'missing') {
+    return { status: 'missing-theme', missingTheme: resolvedTheme.missingTheme }
+  }
+  const themeFlatten = resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined
+  try {
+    return await queryRangeWithRetries(request, context, themeFlatten)
+  } finally {
+    resolvedTheme.release()
+  }
+}
+
+const queryRangeWithRetries = async (
+  request: TreeSitterRangeRequest,
+  context: CancellationContext,
+  themeFlatten: ThemeFlattenContext | undefined,
 ): Promise<TreeSitterRangeResult | undefined> => {
-  // A parse of the same text again (injected grammars that have just loaded) replaces the snapshot
-  // a paused query was reading. The query starts over on the replacement, a bounded number of times.
+  // A parse of the same text again (injected grammars that have just loaded) or a bootstrap
+  // preview recut replaces the snapshot a paused query was reading. Retry a bounded number of times.
   for (let attempt = 0; ; attempt += 1) {
     const cached = cachedDocumentForVersion(
       request.runtimeSessionId,
       request.languageId,
       request.snapshotVersion,
     )
-    if (!cached) return queryBootstrapRange(request, context)
     try {
-      return await queryCachedDocumentRange(request, cached, context)
+      if (!cached)
+        return await queryBootstrapRange(request, context, themeFlatten, assertRuntimeSessionActive)
+      assertNotCancelled(context)
+      return await queryCachedDocumentRange(request, cached, context, themeFlatten)
     } catch (error) {
-      if (!(error instanceof RangeSnapshotReleased) || attempt >= RANGE_SNAPSHOT_RETRIES)
+      if (!(error instanceof RangeSnapshotReleased) || attempt >= RANGE_SNAPSHOT_RETRIES) {
         throw error
+      }
     }
   }
 }
@@ -887,14 +1122,23 @@ const queryCachedDocumentRange = async (
   request: TreeSitterRangeRequest,
   cached: ParsedDocument,
   context: CancellationContext,
+  themeFlatten: ThemeFlattenContext | undefined,
 ): Promise<TreeSitterRangeResult> => {
   const range = normalizedSyntaxRange(request.range, cached.size)
   const queryStart = nowMs()
+  const assertLive = () => {
+    assertNotCancelled(context)
+    if (!isCachedSnapshot(request.runtimeSessionId, cached) || !cached.source.read.isValid()) {
+      throw new RangeSnapshotReleased()
+    }
+  }
   const result = await runAsyncWorkerPhase('flatten range', () =>
     flattenDocumentRange(cached, context, {
       range,
       includeHighlights: request.includeHighlights,
       includeCaptures: request.includeCaptures ?? true,
+      theme: themeFlatten,
+      assertSnapshotLive: assertLive,
       pacing: {
         isCurrent: () => isCachedSnapshot(request.runtimeSessionId, cached),
         resumedAt: queryStart,
@@ -907,6 +1151,7 @@ const queryCachedDocumentRange = async (
     documentId: request.documentId,
     snapshotVersion: request.snapshotVersion,
     languageId: request.languageId,
+    grammarId: result.grammarId,
     range,
     source: sourceTag(cached.source),
     analysis: { kind: 'full', coveredRange: { startIndex: 0, endIndex: cached.size } },
@@ -918,6 +1163,9 @@ const queryCachedDocumentRange = async (
     degraded: result.degraded,
     tokens: result.tokens,
     tokensPacked: result.tokensPacked,
+    theme: result.theme,
+    untokenizedLines: result.untokenizedLines,
+    colorReceipt: result.colorReceipt,
     records: result.records,
     statistics: resultStatistics(cached, result, context, range),
     timings: [{ name: 'treeSitter.queryRange', durationMs: nowMs() - queryStart }].concat(
@@ -932,9 +1180,13 @@ const runCancellableRequest = async <
   request: TRequest,
   run: (
     context: CancellationContext,
-  ) => Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined>,
+  ) => Promise<
+    TreeSitterParseResult | TreeSitterParseAckResult | TreeSitterMissingThemeResult | undefined
+  >,
   requestId?: number,
-): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> => {
+): Promise<
+  TreeSitterParseResult | TreeSitterParseAckResult | TreeSitterMissingThemeResult | undefined
+> => {
   const context: CancellationContext = {
     ...createCancellationContext(request.cancellationBuffer, PARSE_BUDGET_MS),
     yieldParsing: viewportFirstSessions.has(request.runtimeSessionId),
@@ -955,252 +1207,6 @@ const runCancellableRequest = async <
         statistics: { parseSlices: context.counts?.get('parseSlices') ?? 0 },
       }
     throw error
-  }
-}
-
-const parseAckResult = (
-  request: Pick<
-    TreeSitterParseRequest | TreeSitterEditRequest,
-    'documentId' | 'languageId' | 'snapshotVersion'
-  > & { readonly source?: TreeSitterParseRequest['source'] },
-  changedRanges: readonly TreeSitterSyntaxRange[],
-  timings: TreeSitterParseAckResult['timings'],
-  degraded: readonly TreeSitterDegradedState[] = [],
-  missingLanguages: readonly string[] = [],
-  invalidation?: TreeSitterParseInvalidation,
-): Extract<TreeSitterParseAckResult, { status: 'parsed' }> => ({
-  documentId: request.documentId,
-  snapshotVersion: request.snapshotVersion,
-  languageId: request.languageId,
-  status: 'parsed',
-  source: request.source
-    ? { identity: request.source.identity, point: request.source.point }
-    : undefined,
-  missingLanguages,
-  changedRanges,
-  invalidation,
-  degraded,
-  timings,
-})
-
-const resultStatistics = (
-  document: ParsedDocument,
-  result: FlattenedDocument,
-  context: CancellationContext,
-  range?: TreeSitterSyntaxRange,
-): Readonly<Record<string, number>> => ({
-  layers: document.layers.length,
-  rawCaptures: context.counts?.get('rawCaptures') ?? 0,
-  uniqueCaptures: context.counts?.get('uniqueCaptures') ?? 0,
-  duplicateCaptures:
-    (context.counts?.get('rawCaptures') ?? 0) - (context.counts?.get('uniqueCaptures') ?? 0),
-  tokens: result.tokensPacked?.starts.length ?? 0,
-  transferredTokenBytes:
-    (result.tokensPacked?.starts.byteLength ?? 0) +
-    (result.tokensPacked?.ends.byteLength ?? 0) +
-    (result.tokensPacked?.styleIds.byteLength ?? 0),
-  rangeStart: range?.startIndex ?? 0,
-  rangeEnd: range?.endIndex ?? document.size,
-})
-
-const sourceTag = (
-  source: TreeSitterPieceTableInput,
-): NonNullable<TreeSitterParseResult['source']> => ({
-  identity: source.read.identity,
-  point: source.read.point,
-})
-
-const disposeBootstrap = (runtimeSessionId: string): void => {
-  const staged = bootstrapDocuments.get(runtimeSessionId)
-  if (!staged) return
-  if (staged.preview) disposeCachedSnapshot(staged.preview)
-  if (staged.edit) disposeStagedEdit(staged.edit)
-  staged.source.dispose()
-  bootstrapDocuments.delete(runtimeSessionId)
-}
-
-const disposeStagedEdit = (edit: StagedEdit): void => {
-  edit.parser.delete()
-  edit.reusableTree.delete()
-}
-
-const parseBootstrapPreview = (
-  request: TreeSitterRangeRequest,
-  completeSource: TreeSitterPieceTableInput,
-  runtime: Runtime,
-  end: number,
-  context: CancellationContext,
-): BootstrapPreview => {
-  const source = limitTreeSitterInput(completeSource, end)
-  let root: ParsedLayer | null = null
-  try {
-    root = measurePhase(context, 'bootstrapRoot', () =>
-      parseRootLayer(runtime, source, null, context),
-    )
-    return {
-      readOnly: true,
-      snapshotVersion: request.snapshotVersion,
-      languageId: request.languageId,
-      source: source.retain(),
-      layers: [root],
-      degraded: [],
-      missingLanguages: [],
-      size: source.length,
-      lastUsed: nextSnapshotUse(),
-    }
-  } catch (error) {
-    root?.tree.delete()
-    throw error
-  } finally {
-    source.dispose()
-  }
-}
-
-// Source parsed past the requested range, so that constructs which are still open at its end
-// (parameter lists, generics, JSX) see the text that settles them. 16K units costs about 3 ms.
-const BOOTSTRAP_LOOKAHEAD_UNITS = 16_384
-
-// After the full lookahead, the cut moves on to the next line end when one is near. A cut inside a
-// string or comment can make recovery wrap everything before it in one ERROR node; a cut between
-// lines leaves a MISSING delimiter at the cut.
-const BOOTSTRAP_LINE_END_SEARCH_UNITS = 4096
-
-const bootstrapPreviewEnd = (source: TreeSitterPieceTableInput, rangeEnd: number): number => {
-  const prefixEnd = Math.min(source.length, TREE_SITTER_BOOTSTRAP_UNITS)
-  const end = Math.min(prefixEnd, rangeEnd + BOOTSTRAP_LOOKAHEAD_UNITS)
-  const limit = Math.min(prefixEnd, end + BOOTSTRAP_LINE_END_SEARCH_UNITS)
-  if (limit <= end) return end
-  const newline = readTreeSitterInputRange(source, end, limit).indexOf('\n')
-  return newline === -1 ? end : end + newline + 1
-}
-
-// The lookahead to fall back on near the end of the prefix, where the full one does not fit. The
-// prefix limit can fall inside a comment or string that a cut this close to the range stops short of.
-const BOOTSTRAP_SHORT_LOOKAHEAD_UNITS = 4096
-
-/** Where to cut the prefix for a range that ends at `rangeEnd`, most lookahead first. */
-const bootstrapPreviewEnds = (
-  source: TreeSitterPieceTableInput,
-  rangeEnd: number,
-): readonly number[] => {
-  const prefixEnd = Math.min(source.length, TREE_SITTER_BOOTSTRAP_UNITS)
-  const end = bootstrapPreviewEnd(source, rangeEnd)
-  if (rangeEnd + BOOTSTRAP_LOOKAHEAD_UNITS <= prefixEnd) return [end]
-  const shortEnd = Math.min(prefixEnd, rangeEnd + BOOTSTRAP_SHORT_LOOKAHEAD_UNITS)
-  return shortEnd < end ? [end, shortEnd] : [end]
-}
-
-type StagedBootstrap = NonNullable<ReturnType<typeof bootstrapDocuments.get>>
-
-/**
- * The staged preview cut at `end`: one already parsed that far or further, or exactly that far
- * when `exact` is set. Null when the document was replaced during the parse.
- */
-const stageBootstrapPreview = (
-  staged: StagedBootstrap,
-  request: TreeSitterRangeRequest,
-  runtime: Runtime,
-  cut: { readonly end: number; readonly exact: boolean },
-  context: CancellationContext,
-): BootstrapPreview | null => {
-  const cached = staged.preview
-  if (cached && (cut.exact ? cached.size === cut.end : cached.size >= cut.end)) return cached
-  const preview = parseBootstrapPreview(request, staged.source, runtime, cut.end, context)
-  if (bootstrapDocuments.get(request.runtimeSessionId) !== staged) {
-    disposeCachedSnapshot(preview)
-    return null
-  }
-  if (cached) disposeCachedSnapshot(cached)
-  staged.preview = preview
-  return preview
-}
-
-/**
- * A preview that agrees with the complete tree inside `range`, or null to wait for that tree.
- * Near the end of the prefix a second, shorter cut is tried before waiting.
- */
-const settledBootstrapPreview = (
-  staged: StagedBootstrap,
-  request: TreeSitterRangeRequest,
-  runtime: Runtime,
-  range: TreeSitterSyntaxRange,
-  context: CancellationContext,
-): BootstrapPreview | null => {
-  const [end, shortEnd] = bootstrapPreviewEnds(staged.source, request.range.endIndex)
-  if (end === undefined) return null
-  const preview = stageBootstrapPreview(staged, request, runtime, { end, exact: false }, context)
-  if (!preview) return null
-  if (!bootstrapPreviewUnsettled(preview, range, staged.source.length)) return preview
-  if (shortEnd === undefined) return null
-  const cut = { end: shortEnd, exact: true }
-  const short = stageBootstrapPreview(staged, request, runtime, cut, context)
-  if (!short || bootstrapPreviewUnsettled(short, range, staged.source.length)) return null
-  return short
-}
-
-/** Whether the preview may disagree with the complete tree inside `range`. */
-const bootstrapPreviewUnsettled = (
-  preview: BootstrapPreview,
-  range: TreeSitterSyntaxRange,
-  sourceLength: number,
-): boolean => {
-  // Cutting the source almost always leaves an error at the cut, past the requested range.
-  // Recovery that reinterprets earlier tokens wraps them in an ERROR node, so with the full
-  // lookahead parsed, only an error between the start of the source and the end of the range
-  // puts the range in doubt: the range is then what a prefix with nothing wrong up to its end
-  // reads, the rule for a first screen that starts at offset zero. An error above a range that
-  // starts lower down counts too; it can be the opener of a block comment or string that runs past
-  // the cut, whose recovery reads the range as code.
-  // Text past the cut can still change how a token in the range reads (an arrow's `=>` after a
-  // parameter list longer than the lookahead, a call's `(` after a long run of blank lines), as it
-  // could for an error-free prefix; the complete analysis replaces the preview when it lands.
-  const lookaheadEnd = Math.min(sourceLength, range.endIndex + BOOTSTRAP_LOOKAHEAD_UNITS)
-  const fromStart = { startIndex: 0, endIndex: range.endIndex }
-  if (preview.size >= lookaheadEnd)
-    return preview.layers.some((layer) => mergeRangeHasErrors(layer.tree.rootNode, fromStart))
-  // Near the end of the prefix there is less lookahead than that, and recovery in a tree cut that
-  // close can reinterpret tokens before its error. Any error then waits for the complete tree.
-  return preview.layers.some((layer) => layer.tree.rootNode.hasError)
-}
-
-const queryBootstrapRange = async (
-  request: TreeSitterRangeRequest,
-  context: CancellationContext,
-): Promise<TreeSitterRangeResult | undefined> => {
-  const staged = bootstrapDocuments.get(request.runtimeSessionId)
-  if (!staged || staged.snapshotVersion !== request.snapshotVersion) return undefined
-  // A prefix preserves the grammar's entry state. Distant ranges wait for the complete tree.
-  if (request.range.endIndex > TREE_SITTER_BOOTSTRAP_UNITS) return undefined
-  const runtime = await ensureRuntime(request.languageId)
-  assertRuntimeSessionActive(request.runtimeSessionId)
-  if (bootstrapDocuments.get(request.runtimeSessionId) !== staged) return undefined
-  const range = normalizedSyntaxRange(request.range, staged.source.length)
-  const preview = settledBootstrapPreview(staged, request, runtime, range, context)
-  if (!preview) return undefined
-  const result = await flattenDocumentRange(preview, context, {
-    range,
-    includeHighlights: request.includeHighlights,
-    includeCaptures: request.includeCaptures ?? true,
-  })
-  assertNotCancelled(context)
-  return {
-    ...result,
-    documentId: request.documentId,
-    snapshotVersion: request.snapshotVersion,
-    languageId: request.languageId,
-    range,
-    source: sourceTag(staged.source),
-    analysis: { kind: 'partial', coveredRange: { startIndex: 0, endIndex: preview.size } },
-    folds: [],
-    errors: [],
-    brackets: [],
-    injections: [],
-    missingLanguages: preview.missingLanguages,
-    statistics: {
-      ...resultStatistics(preview, result, context, range),
-      bootstrapUnits: preview.size,
-    },
-    timings: phaseTimings(context),
   }
 }
 
@@ -1234,7 +1240,6 @@ let requestsReceived = 0
  * (the new document's complete parse, later range queries) runs between the releases.
  */
 const releaseDocument = async (runtimeSessionId: string): Promise<undefined> => {
-  disposeScopeDocument(runtimeSessionId)
   const snapshots = detachDocument(runtimeSessionId)
   if (snapshots.length === 0) return undefined
 
@@ -1288,7 +1293,7 @@ const markRuntimeSessionDisposed = (runtimeSessionId: string): void => {
 }
 
 const disposeAll = (): void => {
-  disposeAllScopeDocuments()
+  disposeAllScopeCompat()
   for (const runtimeSessionId of bootstrapDocuments.keys()) disposeBootstrap(runtimeSessionId)
   latestSnapshotVersions.clear()
   activeDocumentRequestIds.clear()
@@ -1305,29 +1310,11 @@ const disposeAll = (): void => {
   disposeIdleYieldChannel()
 }
 
-const applyTextEdit = (
-  text: string,
-  startIndex: number,
-  oldEndIndex: number,
-  insertedText: string,
-): string => text.slice(0, startIndex) + insertedText + text.slice(oldEndIndex)
-
-const applyTextEdits = (
-  text: string,
-  edits: readonly TreeSitterEditRequest['edits'][number][],
-): string => {
-  let next = text
-  const sorted = edits.toSorted((left, right) => right.from - left.from || right.to - left.to)
-
-  for (const edit of sorted) {
-    next = applyTextEdit(next, edit.from, edit.to, edit.text)
-  }
-
-  return next
-}
-
 const registerLanguages = (languages: readonly TreeSitterLanguageDescriptor[]): void => {
-  registerLanguageRuntimes(languages, disposeCachedSnapshotsForLanguage)
+  registerLanguageRuntimes(languages, (languageId) => {
+    disposeCachedSnapshotsForLanguage(languageId)
+    disposeBootstrapForLanguage(languageId)
+  })
 }
 
 const handleRequest = async (
@@ -1353,10 +1340,6 @@ const handleRequest = async (
     disposeSliceLanguage(payload.sliceLanguageId)
     return undefined
   }
-  if (payload.type === 'highlightOpen') return highlightThemeOpen(payload, source!)
-  if (payload.type === 'highlightEdit') return highlightThemeEdit(payload, source!)
-  if (payload.type === 'highlightRecolor') return highlightThemeRecolor(payload)
-  if (payload.type === 'highlightTheme') return highlightThemeLoad(payload)
 
   if (payload.type === 'parse') return parseDocument(payload, source!, request.id)
   if (payload.type === 'edit') return editDocument(payload, source!, request.id)
@@ -1412,11 +1395,7 @@ const executeRequest = async (
 
   const runtimeSessionId = runtimeSessionIdForRequest(payload)
   const source =
-    payload.type === 'parse' ||
-    payload.type === 'edit' ||
-    payload.type === 'projectMergeUnits' ||
-    payload.type === 'highlightOpen' ||
-    payload.type === 'highlightEdit'
+    payload.type === 'parse' || payload.type === 'edit' || payload.type === 'projectMergeUnits'
       ? resolveRequestSource(payload)
       : undefined
   const isDocumentRequest = payload.type === 'parse' || payload.type === 'edit'
@@ -1429,15 +1408,8 @@ const executeRequest = async (
   }
   const markdown =
     'languageId' in payload && (payload.languageId === 'markdown' || payload.languageId === 'mdx')
-  const isSerializedHighlight =
-    payload.type === 'highlightOpen' ||
-    payload.type === 'highlightEdit' ||
-    payload.type === 'highlightRecolor'
   const task =
-    (markdown ||
-      isSerializedHighlight ||
-      payload.type === 'projectMergeUnits' ||
-      payload.type === 'reviewBatch') &&
+    (markdown || payload.type === 'projectMergeUnits' || payload.type === 'reviewBatch') &&
     runtimeSessionId
       ? awaitRuntimeTasks(runtimeSessionId).then(() => handleRequest(request, source))
       : handleRequest(request, source)
@@ -1509,14 +1481,77 @@ export const handleTreeSitterWorkerMessage = (
     })
 }
 
+const commitMarkdownDocument = async (input: {
+  readonly runtimeSessionId: string
+  readonly snapshotVersion: number
+  readonly languageId: TreeSitterLanguageId
+  readonly languageScope: TreeSitterLanguageScope | undefined
+  readonly readOnly: boolean
+  readonly document: MarkdownDocument
+  readonly ownedNewMarkdown: MarkdownDocument | null
+  readonly source: TreeSitterPieceTableInput
+  readonly oldDocument: ParsedDocument | null
+  readonly detachedOldDocument: boolean
+  readonly inputEdits: readonly TreeSitterEditRequest['inputEdits'][number][]
+  readonly context: CancellationContext
+  readonly prepareFences?: typeof parseMarkdownFences
+}): Promise<ParsedDocument> => {
+  const { runtimeSessionId, snapshotVersion, languageScope, context } = input
+  const retainedSource = input.source.retain()
+  let ownedNewMarkdown = input.ownedNewMarkdown
+  let prepared: ParsedDocument | null = null
+  try {
+    const parsed: ParsedDocument = {
+      readOnly: input.readOnly,
+      markdown: input.document,
+      snapshotVersion,
+      languageId: input.languageId,
+      languageScope,
+      source: retainedSource,
+      layers: [],
+      degraded: [],
+      missingLanguages: [],
+      size: input.source.length,
+      lastUsed: nextSnapshotUse(),
+    }
+    prepared = await (input.prepareFences ?? parseMarkdownFences)(
+      parsed,
+      context,
+      input.oldDocument,
+      input.inputEdits,
+    )
+    assertRuntimeSessionActive(runtimeSessionId)
+    assertNotCancelled(context)
+    if (ownedNewMarkdown) {
+      commitMarkdownSnapshot(runtimeSessionId, {
+        document: ownedNewMarkdown,
+        snapshotVersion,
+        languageScope,
+      })
+      ownedNewMarkdown = null
+    }
+    replaceCachedDocument(runtimeSessionId, prepared)
+    return prepared
+  } catch (error) {
+    if (prepared) disposeCachedSnapshot(prepared)
+    else retainedSource.dispose()
+    ownedNewMarkdown?.dispose()
+    throw error
+  } finally {
+    if (input.detachedOldDocument && input.oldDocument) disposeCachedSnapshot(input.oldDocument)
+  }
+}
+
 export const __treeSitterWorkerInternalsForTests = {
   applyTextEdit,
   applyTextEdits,
+  appendLayerCapturesWithReuse,
   collectBracket,
   collectCaptures,
   collectError,
   collectFolds,
   collectTreeData,
+  flattenDocumentRange,
   flattenLayerSlices,
   rangeSlices,
   sortFolds,
@@ -1532,22 +1567,12 @@ export const __treeSitterWorkerInternalsForTests = {
   assertNotCancelled,
   cancellationAnalysis,
   parseFullDocument,
+  prepareAndCommitMarkdownSnapshot: commitMarkdownDocument,
+  prepareRequestTheme,
   registerLanguages,
   yieldWorker,
 }
 
 const postResponse = (response: TreeSitterWorkerResponse): void => {
   workerScope.postMessage?.(response, responseTransfers(response))
-}
-
-function responseTransfers(response: TreeSitterWorkerResponse): Transferable[] {
-  if (!response.ok) return []
-
-  const result = response.result
-  if (!result) return []
-  const transfers: Transferable[] = []
-  if ('tokensPacked' in result && result.tokensPacked)
-    transfers.push(...packedEditorTokenTransfers(result.tokensPacked))
-  if ('records' in result && result.records) transfers.push(result.records.data.buffer)
-  return transfers
 }

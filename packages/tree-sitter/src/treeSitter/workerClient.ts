@@ -11,18 +11,15 @@ import {
 
 import type {
   TreeSitterEditRequest,
-  TreeSitterHighlightEditRequest,
-  TreeSitterHighlightOpenRequest,
-  TreeSitterHighlightRecolorRequest,
-  TreeSitterHighlightResult,
   TreeSitterHighlightSliceResult,
-  TreeSitterHighlightThemeRequest,
   TreeSitterLanguageId,
+  TreeSitterMissingThemeResult,
   TreeSitterParseAckResult,
   TreeSitterParseRequest,
   TreeSitterParseResult,
   TreeSitterRangeRequest,
   TreeSitterRangeResult,
+  TreeSitterRequestTheme,
   TreeSitterSelectionRequest,
   TreeSitterMergeUnitRequest,
   TreeSitterReviewBatchRequest,
@@ -90,11 +87,12 @@ export type TreeSitterParsePayload = {
   readonly includeHighlights?: boolean
   readonly includeCaptures?: boolean
   readonly resultMode?: 'full'
+  readonly theme?: TreeSitterRequestTheme
   /** Immutable snapshots need no background warm-up for a later edit. */
   readonly readOnly?: boolean
   readonly source: DocumentWorkerReadReference
 }
-export type TreeSitterParseOnlyPayload = Omit<TreeSitterParsePayload, 'resultMode'> & {
+export type TreeSitterParseOnlyPayload = Omit<TreeSitterParsePayload, 'resultMode' | 'theme'> & {
   readonly resultMode: 'parseOnly' | 'bootstrap'
 }
 export type TreeSitterBackendParsePayload = TreeSitterParsePayload | TreeSitterParseOnlyPayload
@@ -108,11 +106,13 @@ export type TreeSitterEditPayload = {
   readonly includeHighlights: boolean
   readonly includeCaptures?: boolean
   readonly resultMode?: 'full'
+  readonly invalidationPolicy?: 'narrow' | 'all'
+  readonly theme?: TreeSitterRequestTheme
   readonly source: DocumentWorkerReadReference
   readonly edits: readonly TreeSitterEditRequest['edits'][number][]
   readonly inputEdits: readonly TreeSitterEditRequest['inputEdits'][number][]
 }
-export type TreeSitterEditOnlyPayload = Omit<TreeSitterEditPayload, 'resultMode'> & {
+export type TreeSitterEditOnlyPayload = Omit<TreeSitterEditPayload, 'resultMode' | 'theme'> & {
   readonly resultMode: 'parseOnly'
 }
 export type TreeSitterBackendEditPayload = TreeSitterEditPayload | TreeSitterEditOnlyPayload
@@ -123,6 +123,7 @@ export type TreeSitterRangePayload = {
   readonly languageId: TreeSitterLanguageId
   readonly includeHighlights?: boolean
   readonly includeCaptures?: boolean
+  readonly theme?: TreeSitterRequestTheme
   readonly range: TreeSitterSyntaxRange
 }
 export type TreeSitterMergeUnitPayload = Omit<TreeSitterMergeUnitRequest, 'type'>
@@ -167,7 +168,13 @@ export type TreeSitterWorkerOwnerSnapshot = {
 export type TreeSitterBackend = {
   readonly generation: number | null
   readonly sourceEndpoint: DocumentSourceEndpoint
-  registerLanguages(languages: readonly TreeSitterLanguageDescriptor[]): Promise<void>
+  canUseWorker?(): boolean
+  maxTokenizationLineLength?(): number
+  setHighlightUntokenizedLines?(runtimeSessionId: string, count: number | null): void
+  registerLanguages(
+    languages: readonly TreeSitterLanguageDescriptor[],
+    options?: { readonly retryBootstrap?: boolean },
+  ): Promise<void>
   /** Starts the worker, then registers and compiles `languages` ahead of their first document. */
   warmLanguages?(languages: readonly TreeSitterLanguageDescriptor[]): Promise<void>
   parse(
@@ -213,6 +220,11 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   private lifecycle: TreeSitterWorkerLifecycleState = 'idle'
   private lastError: Error | null = null
   private initPromise: Promise<void> | null = null
+  private bootstrapRetry: {
+    readonly failedGeneration: number
+    readonly targetGeneration: number
+    readonly promise: Promise<Worker | null>
+  } | null = null
   private readonly pendingRequests = new Map<number, PendingRequest>()
   private readonly abortedWorkerAcks = new Map<
     number,
@@ -234,6 +246,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     TreeSitterLanguageId,
     TreeSitterLanguageDescriptor
   >()
+  private readonly registeredThemes = new Set<string>()
   private readonly warmedLanguages = new Set<TreeSitterLanguageId>()
   private readonly sliceLanguages = new Set<SliceLanguageEntry>()
 
@@ -278,85 +291,38 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     }
   }
 
-  public highlightTheme(
-    payload: Omit<TreeSitterHighlightThemeRequest, 'type'>,
-    signal?: PortableAbortSignal,
-  ): Promise<TreeSitterHighlightResult | undefined> {
-    return this.trackClientTask(this.finishHighlightTheme(payload, signal))
+  private wireThemeForRequest(
+    theme: TreeSitterRequestTheme | undefined,
+    forceRegistration: boolean | undefined,
+  ): TreeSitterRequestTheme | undefined {
+    if (!theme) return undefined
+    if (forceRegistration || !this.registeredThemes.has(theme.themeRevision)) return theme
+    const { themeRegistration: _omitted, ...idOnly } = theme
+    return idOnly
   }
 
-  private async finishHighlightTheme(
-    payload: Omit<TreeSitterHighlightThemeRequest, 'type'>,
-    signal?: PortableAbortSignal,
-  ): Promise<TreeSitterHighlightResult | undefined> {
-    const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
-    if (!handle || this.worker !== handle) return undefined
-    const result = await this.postRequest({ type: 'highlightTheme', ...payload }, true, signal)
-    return isTreeSitterHighlightResult(result) ? result : undefined
+  private recordThemeOutcome(
+    handle: Worker,
+    theme: TreeSitterRequestTheme | undefined,
+    result: TreeSitterWorkerResult,
+  ): void {
+    if (!theme || this.worker !== handle) return
+    if (isTreeSitterMissingThemeResult(result)) {
+      this.registeredThemes.delete(result.missingTheme)
+      return
+    }
+    if (!result || !('colorReceipt' in result) || !result.colorReceipt) return
+    if (result.colorReceipt.status === 'failed') return
+    this.registeredThemes.add(theme.themeRevision)
   }
 
-  public highlightOpen(
-    payload: Omit<TreeSitterHighlightOpenRequest, 'type'>,
-    signal?: PortableAbortSignal,
-  ): Promise<TreeSitterHighlightResult | undefined> {
-    return this.trackRuntimeTask(
-      payload.runtimeSessionId,
-      this.finishHighlightOpen(payload, signal),
+  public registerLanguages(
+    languages: readonly TreeSitterLanguageDescriptor[],
+    options?: { readonly retryBootstrap?: boolean },
+  ): Promise<void> {
+    return this.trackClientTask(
+      this.finishRegisterLanguages(languages, options?.retryBootstrap === true),
     )
-  }
-
-  private async finishHighlightOpen(
-    payload: Omit<TreeSitterHighlightOpenRequest, 'type'>,
-    signal?: PortableAbortSignal,
-  ): Promise<TreeSitterHighlightResult | undefined> {
-    const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
-    if (!handle || this.worker !== handle) return undefined
-    const result = await this.postRequest({ type: 'highlightOpen', ...payload }, true, signal)
-    return isTreeSitterHighlightResult(result) ? result : undefined
-  }
-
-  public highlightEdit(
-    payload: Omit<TreeSitterHighlightEditRequest, 'type'>,
-    signal?: PortableAbortSignal,
-  ): Promise<TreeSitterHighlightResult | undefined> {
-    return this.trackRuntimeTask(
-      payload.runtimeSessionId,
-      this.finishHighlightEdit(payload, signal),
-    )
-  }
-
-  private async finishHighlightEdit(
-    payload: Omit<TreeSitterHighlightEditRequest, 'type'>,
-    signal?: PortableAbortSignal,
-  ): Promise<TreeSitterHighlightResult | undefined> {
-    const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
-    if (!handle || this.worker !== handle) return undefined
-    const result = await this.postRequest({ type: 'highlightEdit', ...payload }, true, signal)
-    return isTreeSitterHighlightResult(result) ? result : undefined
-  }
-
-  public highlightRecolor(
-    payload: Omit<TreeSitterHighlightRecolorRequest, 'type'>,
-    signal?: PortableAbortSignal,
-  ): Promise<TreeSitterHighlightResult | undefined> {
-    return this.trackRuntimeTask(
-      payload.runtimeSessionId,
-      this.finishHighlightRecolor(payload, signal),
-    )
-  }
-
-  private async finishHighlightRecolor(
-    payload: Omit<TreeSitterHighlightRecolorRequest, 'type'>,
-    signal?: PortableAbortSignal,
-  ): Promise<TreeSitterHighlightResult | undefined> {
-    const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
-    if (!handle || this.worker !== handle) return undefined
-    const result = await this.postRequest({ type: 'highlightRecolor', ...payload }, true, signal)
-    return isTreeSitterHighlightResult(result) ? result : undefined
-  }
-
-  public registerLanguages(languages: readonly TreeSitterLanguageDescriptor[]): Promise<void> {
-    return this.trackClientTask(this.finishRegisterLanguages(languages))
   }
 
   public resolveRegisteredLanguage(languageId: TreeSitterLanguageId): TreeSitterLanguageId | null {
@@ -375,11 +341,12 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   private async finishRegisterLanguages(
     languages: readonly TreeSitterLanguageDescriptor[],
+    retryBootstrap = false,
   ): Promise<void> {
     const nextLanguages = this.unregisteredLanguages(languages)
     if (nextLanguages.length === 0) return
 
-    const handle = await this.ensureWorkerReady()
+    const handle = await this.ensureWorkerReady(retryBootstrap)
     if (!handle) return
 
     await this.postRequest({ type: 'registerLanguages', languages: nextLanguages })
@@ -540,24 +507,36 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     payload: TreeSitterBackendParsePayload,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
-    const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
-    if (!handle || this.worker !== handle) return undefined
-    const request: TreeSitterParseDocumentRequest = {
-      type: 'parse',
-      documentId: payload.documentId,
-      runtimeSessionId: payload.runtimeSessionId,
-      snapshotVersion: payload.snapshotVersion,
-      languageId: payload.languageId,
-      languageScope: payload.languageScope,
-      includeHighlights: payload.includeHighlights ?? true,
-      includeCaptures: payload.includeCaptures,
-      resultMode: payload.resultMode,
-      readOnly: payload.readOnly,
-      source: payload.source,
+    const rawTheme = 'theme' in payload ? payload.theme : undefined
+    const send = async (forceTheme: boolean) => {
+      const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
+      if (!handle || this.worker !== handle) return undefined
+      const theme = this.wireThemeForRequest(rawTheme, forceTheme)
+      const request: TreeSitterParseDocumentRequest = {
+        type: 'parse',
+        documentId: payload.documentId,
+        runtimeSessionId: payload.runtimeSessionId,
+        snapshotVersion: payload.snapshotVersion,
+        languageId: payload.languageId,
+        languageScope: payload.languageScope,
+        includeHighlights: payload.includeHighlights ?? true,
+        includeCaptures: payload.includeCaptures,
+        resultMode: payload.resultMode,
+        ...(theme ? { theme } : {}),
+        readOnly: payload.readOnly,
+        source: payload.source,
+      }
+      const response = this.activeDocumentAcks.has(payload.runtimeSessionId)
+        ? await this.awaitAndPostDocumentRequest(handle, request, signal)
+        : await this.postDocumentRequest(request, signal)
+      this.recordThemeOutcome(handle, rawTheme, response)
+      return response
     }
-    const result = this.activeDocumentAcks.has(payload.runtimeSessionId)
-      ? await this.awaitAndPostDocumentRequest(handle, request, signal)
-      : await this.postDocumentRequest(request, signal)
+    let result = await send(false)
+    if (isTreeSitterMissingThemeResult(result) && rawTheme?.themeRegistration) {
+      signal?.throwIfAborted()
+      result = await send(true)
+    }
     if (isTreeSitterParseResult(result)) return result
     if (isTreeSitterParseAckResult(result)) return result
     return undefined
@@ -586,25 +565,38 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     payload: TreeSitterBackendEditPayload,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
-    const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
-    if (!handle || this.worker !== handle) return undefined
-    const request: TreeSitterEditDocumentRequest = {
-      type: 'edit',
-      documentId: payload.documentId,
-      runtimeSessionId: payload.runtimeSessionId,
-      previousSnapshotVersion: payload.previousSnapshotVersion,
-      snapshotVersion: payload.snapshotVersion,
-      languageId: payload.languageId,
-      includeHighlights: payload.includeHighlights,
-      includeCaptures: payload.includeCaptures,
-      resultMode: payload.resultMode,
-      source: payload.source,
-      edits: payload.edits,
-      inputEdits: payload.inputEdits,
+    const rawTheme = 'theme' in payload ? payload.theme : undefined
+    const send = async (forceTheme: boolean) => {
+      const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
+      if (!handle || this.worker !== handle) return undefined
+      const theme = this.wireThemeForRequest(rawTheme, forceTheme)
+      const request: TreeSitterEditDocumentRequest = {
+        type: 'edit',
+        documentId: payload.documentId,
+        runtimeSessionId: payload.runtimeSessionId,
+        previousSnapshotVersion: payload.previousSnapshotVersion,
+        snapshotVersion: payload.snapshotVersion,
+        languageId: payload.languageId,
+        includeHighlights: payload.includeHighlights,
+        includeCaptures: payload.includeCaptures,
+        resultMode: payload.resultMode,
+        invalidationPolicy: payload.invalidationPolicy,
+        ...(theme ? { theme } : {}),
+        source: payload.source,
+        edits: payload.edits,
+        inputEdits: payload.inputEdits,
+      }
+      const response = this.activeDocumentAcks.has(payload.runtimeSessionId)
+        ? await this.awaitAndPostDocumentRequest(handle, request, signal)
+        : await this.postDocumentRequest(request, signal)
+      this.recordThemeOutcome(handle, rawTheme, response)
+      return response
     }
-    const result = this.activeDocumentAcks.has(payload.runtimeSessionId)
-      ? await this.awaitAndPostDocumentRequest(handle, request, signal)
-      : await this.postDocumentRequest(request, signal)
+    let result = await send(false)
+    if (isTreeSitterMissingThemeResult(result) && rawTheme?.themeRegistration) {
+      signal?.throwIfAborted()
+      result = await send(true)
+    }
     if (isTreeSitterParseResult(result)) return result
     if (isTreeSitterParseAckResult(result)) return result
     return undefined
@@ -621,21 +613,32 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     payload: TreeSitterRangePayload,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterRangeResult | undefined> {
-    const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
-    if (!handle) return undefined
-    const result = await this.postRangeRequest(
-      {
-        type: 'queryRange',
-        documentId: payload.documentId,
-        runtimeSessionId: payload.runtimeSessionId,
-        snapshotVersion: payload.snapshotVersion,
-        languageId: payload.languageId,
-        includeHighlights: payload.includeHighlights ?? true,
-        includeCaptures: payload.includeCaptures,
-        range: payload.range,
-      },
-      signal,
-    )
+    const send = async (forceTheme: boolean) => {
+      const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
+      if (!handle) return undefined
+      const theme = this.wireThemeForRequest(payload.theme, forceTheme)
+      const response = await this.postRangeRequest(
+        {
+          type: 'queryRange',
+          documentId: payload.documentId,
+          runtimeSessionId: payload.runtimeSessionId,
+          snapshotVersion: payload.snapshotVersion,
+          languageId: payload.languageId,
+          includeHighlights: payload.includeHighlights ?? true,
+          includeCaptures: payload.includeCaptures,
+          ...(theme ? { theme } : {}),
+          range: payload.range,
+        },
+        signal,
+      )
+      this.recordThemeOutcome(handle, payload.theme, response)
+      return response
+    }
+    let result = await send(false)
+    if (isTreeSitterMissingThemeResult(result) && payload.theme?.themeRegistration) {
+      signal?.throwIfAborted()
+      result = await send(true)
+    }
     return isTreeSitterRangeResult(result) ? result : undefined
   }
 
@@ -852,20 +855,44 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     return handle
   }
 
-  private async ensureWorkerReady(): Promise<Worker | null> {
+  private async ensureWorkerReady(retryBootstrap = false): Promise<Worker | null> {
     const handle = this.getWorker()
     if (!handle) return null
 
+    const attemptGeneration = this.workerGeneration
     if (!this.initPromise) {
       this.initPromise = this.postRequest({ type: 'init' }).then(() => {
         if (this.worker === handle) this.lifecycle = 'ready'
       })
     }
 
-    await this.initPromise
+    try {
+      await this.initPromise
+    } catch (error) {
+      if (!retryBootstrap || this.lifecycle === 'disposing' || this.lifecycle === 'disposed') {
+        throw error
+      }
+      return await this.retryFailedBootstrap(attemptGeneration, error)
+    }
     if (this.lifecycle === 'disposing' || this.lifecycle === 'disposed') return null
     if (this.worker !== handle) return null
     return handle
+  }
+
+  private async retryFailedBootstrap(
+    failedGeneration: number,
+    originalError: unknown,
+  ): Promise<Worker | null> {
+    if (this.bootstrapRetry?.failedGeneration === failedGeneration) {
+      const retried = await this.bootstrapRetry.promise
+      return this.worker === retried ? retried : null
+    }
+    if (this.bootstrapRetry?.targetGeneration === failedGeneration) throw originalError
+    if (this.worker !== null || this.lifecycle !== 'crashed') throw originalError
+    const promise = this.ensureWorkerReady(false)
+    this.bootstrapRetry = { failedGeneration, targetGeneration: this.workerGeneration, promise }
+    const retried = await promise
+    return this.worker === retried ? retried : null
   }
 
   private postRequest(
@@ -991,7 +1018,10 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     const entry = { requestId: this.nextRequestId, promise: ackPromise, resolve: finishAck }
     this.activeDocumentAcks.set(payload.runtimeSessionId, entry)
     return this.postRequest(
-      this.withCancellation(this.cancelPreviousDocumentRequests(payload.runtimeSessionId), payload),
+      this.withCancellation(
+        this.cancelPreviousDocumentRequests(payload.runtimeSessionId, payload.snapshotVersion),
+        payload,
+      ),
       false,
       signal,
       finishAck,
@@ -1011,10 +1041,21 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     return this.postRequest(this.withCancellation(cancellation, payload), false, signal)
   }
 
-  private cancelPreviousDocumentRequests(runtimeSessionId: string): Int32Array | null {
+  private cancelPreviousDocumentRequests(
+    runtimeSessionId: string,
+    snapshotVersion: number,
+  ): Int32Array | null {
     const cancellationFlag = this.createCancellationFlag()
     for (const pending of this.pendingRequests.values()) {
       if (pending.runtimeSessionId !== runtimeSessionId) continue
+      // Completing a bootstrap preview into a full tree for the same snapshot must never cancel
+      // an in-flight visible range query for that snapshot.
+      if (
+        pending.payload.type === 'queryRange' &&
+        pending.payload.snapshotVersion === snapshotVersion
+      ) {
+        continue
+      }
       if (pending.cancellationFlag) Atomics.store(pending.cancellationFlag, 0, 1)
     }
 
@@ -1198,8 +1239,10 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     this.lifecycle = lifecycle
     this.initPromise = null
     this.registeredLanguages.clear()
+    this.registeredThemes.clear()
     this.warmedLanguages.clear()
     if (lifecycle === 'disposed') {
+      this.bootstrapRetry = null
       this.sliceLanguages.clear()
       this.highlightUntokenizedLines.clear()
     }
@@ -1346,11 +1389,7 @@ const isTreeSitterSelectionResult = (
 ): result is TreeSitterSelectionResult =>
   Boolean(result && 'status' in result && 'ranges' in result)
 
-const isTreeSitterHighlightResult = (
+const isTreeSitterMissingThemeResult = (
   result: TreeSitterWorkerResult,
-): result is TreeSitterHighlightResult =>
-  Boolean(
-    result &&
-    typeof result === 'object' &&
-    ('tokensPacked' in result || 'theme' in result || 'untokenizedLines' in result),
-  )
+): result is TreeSitterMissingThemeResult =>
+  Boolean(result && 'status' in result && result.status === 'missing-theme')

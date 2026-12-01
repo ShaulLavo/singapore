@@ -15,9 +15,17 @@ import {
   attestMinimapCurrentSource,
 } from '../input-worker-proof.mjs'
 
+type ColorAcceptedReceipt = {
+  readonly requestId: number
+  readonly range: { readonly startIndex: number; readonly endIndex: number } | null
+  readonly snapshotVersion: number
+  readonly themeRevision: string
+  readonly theme: string | null
+  readonly status: 'colored' | 'empty' | 'failed'
+}
+
 type ConsumerSession = {
-  readonly kind: 'shiki' | 'treeSitter' | 'treeSitterHighlight'
-  readonly theme?: string
+  readonly kind: 'shiki' | 'treeSitter'
   readonly worker: { readonly terminated: boolean }
   readonly log: readonly unknown[]
   readonly requested: number
@@ -25,6 +33,11 @@ type ConsumerSession = {
   readonly failed: number
   readonly requestedVersion: number | null
   readonly answeredVersion: number | null
+  readonly latestColorRequestId?: number
+  readonly colorRequestedTheme?: string | null
+  readonly colorRequestedRevision?: string | null
+  readonly colorFailed?: number
+  readonly colorAccepted?: ColorAcceptedReceipt | null
   readonly disposed: boolean
   readonly canonical?: unknown
 }
@@ -59,9 +72,33 @@ function consumerSessions(text: string, point: InputPublicationPoint, identity: 
       } else {
         source = replayTreeSitterSource(session.log)
       }
+      const accepted = session.colorAccepted ?? null
+      const latestColorRequestId = session.latestColorRequestId ?? 0
+      const sliceText = accepted?.range
+        ? text.slice(accepted.range.startIndex, accepted.range.endIndex)
+        : text
+      const colorCurrent =
+        session.kind === 'treeSitter' &&
+        accepted !== null &&
+        latestColorRequestId > 0 &&
+        accepted.requestId === latestColorRequestId &&
+        accepted.snapshotVersion === session.answeredVersion &&
+        accepted.themeRevision === session.colorRequestedRevision &&
+        (accepted.status === 'colored' ||
+          (accepted.status === 'empty' && sliceText.trim().length === 0))
+      const colorFailed =
+        session.kind === 'treeSitter' &&
+        latestColorRequestId > 0 &&
+        session.colorFailed === latestColorRequestId
       return {
         kind: session.kind,
-        ...(session.kind === 'treeSitterHighlight' ? { theme: session.theme } : {}),
+        ...(session.kind === 'treeSitter'
+          ? {
+              theme: accepted?.theme ?? session.colorRequestedTheme ?? null,
+              colorCurrent,
+              colorFailed,
+            }
+          : {}),
         current:
           source === text &&
           (!session.canonical ||

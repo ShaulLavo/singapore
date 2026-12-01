@@ -1,4 +1,4 @@
-import { createEditorTextBuffer } from '@singapore-editor/core'
+import { createEditorTextBuffer, toEditorTokenStore } from '@singapore-editor/core'
 import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { expect, test } from 'vitest'
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
@@ -29,14 +29,16 @@ test.each(['cap only', 'theme only', 'theme then cap', 'cap and theme'] as const
     const buffer = createEditorTextBuffer(text)
     const textSnapshot = buffer.getTextSnapshot()
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'review.ts' })
-    const session = analysis.borrowHighlighter({
-      provider: service.highlighterProvider(source),
+    const session = analysis.borrowStructural({
+      provider: service.syntaxProvider(source),
       languageId: 'typescript',
+      includeHighlights: true,
+      syntaxMode: 'full',
     })!
     let unsubscribe: (() => void) | undefined
     try {
       const initial = await session.refresh(textSnapshot)
-      expect(initial.tokens.toTokens()).toEqual([
+      expect(toEditorTokenStore(initial.tokens).toTokens()).toEqual([
         { start: 0, end: text.length, style: { color: '#EEEEEE' } },
       ])
       expect(service.inspect().treeSitter?.untokenizedLines).toBe(1)
@@ -50,7 +52,7 @@ test.each(['cap only', 'theme only', 'theme then cap', 'cap and theme'] as const
         await notification
         const themeResult = await session.refresh(textSnapshot)
         if (operation !== 'cap and theme')
-          expect(themeResult.tokens.toTokens()[0]?.style.color).toBe('#DDDDDD')
+          expect(toEditorTokenStore(themeResult.tokens).toTokens()[0]?.style.color).toBe('#DDDDDD')
       }
       if (operation !== 'theme only') limit = 100
       const result = await session.refresh(textSnapshot)

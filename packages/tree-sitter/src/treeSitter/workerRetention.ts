@@ -3,7 +3,7 @@ import type { MarkdownDocument } from 'tree-sitter-md'
 import type { Parser, Tree, Language, Query } from 'web-tree-sitter'
 import type { ParsedDocument } from './parsedDocument'
 import type { TreeSitterWorkerRetentionSnapshot } from './types'
-import { injectedMarkdownDocument, retainedMarkdownSnapshots } from './workerMarkdown'
+import { retainedMarkdownSnapshots } from './workerMarkdown'
 import {
   inspectWasmMemory,
   languageRuntimeCounts,
@@ -35,7 +35,7 @@ const inspectSnapshotRetention = (
   for (const layer of snapshot.layers) {
     trees.add(layer.tree)
     resources.trees.add(layer.tree)
-    const injected = injectedMarkdownDocument(layer.tree)
+    const injected = layer.injectedMarkdown?.document
     if (!injected) continue
     markdown.add(injected)
     resources.injectedMarkdown.add(injected)
