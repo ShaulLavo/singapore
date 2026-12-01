@@ -1,5 +1,4 @@
-import type { TextEdit } from '@singapore-editor/core'
-import { createError } from '@singapore-editor/core/internals'
+import { type TextEdit, createError } from '@singapore-editor/core'
 import { resolveMinimapOptions } from '../src/options'
 import { MinimapWorkerRenderer } from '../src/renderer'
 import type {

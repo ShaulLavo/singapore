@@ -1,5 +1,5 @@
 import type { TextSnapshot, TextEdit } from '@singapore-editor/core'
-import type { TextEditBatch } from '@singapore-editor/core/internals'
+import type { TextEditBatch } from '../../syntax/textEditBatch'
 
 import type { LineStartsView } from '../../virtualization/lineStartIndex'
 import { projectRowDecorationMapThroughEdits } from '../../virtualization/rowDecorationProjection'

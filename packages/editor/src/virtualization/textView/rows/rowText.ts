@@ -1,15 +1,16 @@
 import {
   recordEditorPerformanceDiagnostic,
-  type MeasuredText,
-  sliceTextContent,
-  isSimpleRowText,
   visualColumnToBufferColumn,
   nextGraphemeBoundary,
   previousGraphemeBoundary,
   segmentGraphemes,
+  type TextContent,
+} from '@singapore-editor/core'
+import {
+  type MeasuredText,
+  sliceTextContent,
+  isSimpleRowText,
 } from '@singapore-editor/core/internals'
-
-import type { TextContent } from '@singapore-editor/core'
 
 import { clamp } from '../../../style-utils'
 import type { EditorMountedChunkPaintJSON } from '../../../plugins'

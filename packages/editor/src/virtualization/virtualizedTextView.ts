@@ -20,21 +20,9 @@ import type { FoldMarkerSource } from './foldMarkerSource'
 import type { DocumentPaintCapture, DocumentPaintRow, PaintSnapshot } from '../paint/documentPaint'
 import type { EditorPaintSnapshotSupport } from './virtualizedTextViewInternals'
 import type { FoldMap } from '../foldMap'
+import type { ResolvedSuspiciousCharactersOptions } from '../unicode/unicodeHighlight'
 import {
-  type ResolvedSuspiciousCharactersOptions,
   normalizeTabSize,
-  type TextEditBatch,
-} from '@singapore-editor/core/internals'
-import { type AtomicRanges, atomicRangesForInlineMap } from '../text/atomicRanges'
-import { glyphAdvancesFor, type GlyphAdvances } from './projection/glyphAdvances'
-import {
-  type InlineMap,
-  inlineMapHasHiddenMarkers,
-  inlineReplacementsForBufferRow,
-  inlineRowForBufferRow,
-  skipHiddenInlineMarkers,
-} from '../text/inlineMap'
-import {
   type TextOffsetRange,
   createStringTextSnapshot,
   type TextSnapshot,
@@ -44,6 +32,16 @@ import {
   type EditorTokenInput,
   type TextEdit,
 } from '@singapore-editor/core'
+import type { TextEditBatch } from '../syntax/textEditBatch'
+import { type AtomicRanges, atomicRangesForInlineMap } from '../text/atomicRanges'
+import { glyphAdvancesFor, type GlyphAdvances } from './projection/glyphAdvances'
+import {
+  type InlineMap,
+  inlineMapHasHiddenMarkers,
+  inlineReplacementsForBufferRow,
+  inlineRowForBufferRow,
+  skipHiddenInlineMarkers,
+} from '../text/inlineMap'
 import { type InjectedTextRow } from '../text/displayTransforms'
 
 import type { EditorGutterContribution, EditorViewportSnapshot } from '../plugins'

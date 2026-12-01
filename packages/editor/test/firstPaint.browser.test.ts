@@ -2,8 +2,16 @@ import { createEditorSyntaxController } from '../src/editor/language/syntaxContr
 import {
   createEditorStructuralOperation,
   createEditorDocumentAnalysis,
-  createError,
 } from '@singapore-editor/core/internals'
+import {
+  createError,
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  createEmptySyntaxResult,
+  type EditorSyntaxProvider,
+  type EditorSyntaxRuntime,
+  EditorTokenStore,
+} from '@singapore-editor/core'
 import {
   treeSitterBackendForOwner,
   type TreeSitterWorkerClient,
@@ -13,14 +21,6 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { commands, page, userEvent } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
 
-import {
-  createEditorBufferSession,
-  createEditorTextBuffer,
-  createEmptySyntaxResult,
-  type EditorSyntaxProvider,
-  type EditorSyntaxRuntime,
-  EditorTokenStore,
-} from '@singapore-editor/core'
 import type { EditorInitialPaintEvent } from '../src/plugins'
 
 import {

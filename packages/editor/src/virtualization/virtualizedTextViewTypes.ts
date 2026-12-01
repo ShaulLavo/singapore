@@ -4,6 +4,7 @@ import type {
   SelectionAffinity,
   EditorWorkScheduler,
   EditorTheme,
+  EditorTokenStyle,
 } from '@singapore-editor/core'
 import type {
   EditorGutterContribution,
@@ -12,7 +13,7 @@ import type {
   EditorVisibleGutterLayoutJSON,
 } from '../plugins'
 
-import type { EditorTokenStyle, MeasuredText } from '@singapore-editor/core/internals'
+import type { MeasuredText } from '@singapore-editor/core/internals'
 import type { DisplayTextRowSource, InjectedTextRow } from '../text/displayTransforms'
 import type { BrowserTextMetrics } from './browserMetrics'
 import type { RowInlineMapping } from './virtualizedTextViewInlineMapping'

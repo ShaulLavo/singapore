@@ -1,13 +1,13 @@
-import type { PortableAbortSignal } from '@singapore-editor/core'
-import type { LspConnectionTransportFactory } from '../transport'
-import { LanguageServerDocument, type DocumentLanguageServerLane } from './document/document'
-import type { LanguageServerDocumentPluginOptions } from './types'
 import {
+  type PortableAbortSignal,
   type EditorCommandId,
   type EditorDisposable,
   wordRangeAtOffset,
   type TextEdit,
 } from '@singapore-editor/core'
+import type { LspConnectionTransportFactory } from '../transport'
+import { LanguageServerDocument, type DocumentLanguageServerLane } from './document/document'
+import type { LanguageServerDocumentPluginOptions } from './types'
 import type {
   EditorContributionChange,
   EditorCapabilityToken,

@@ -1,5 +1,4 @@
-import type { TextContent } from './textContent'
-import type { TextOffsetRange } from './textRanges'
+import type { TextContent, TextOffsetRange } from '@singapore-editor/core'
 import {
   provideSuspiciousCharacterData,
   type ResolvedSuspiciousCharactersOptions,

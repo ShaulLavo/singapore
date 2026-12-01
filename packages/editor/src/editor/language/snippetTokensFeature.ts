@@ -5,9 +5,10 @@ import {
   createSnippetDocument,
   type EditorSyntaxLanguageId,
   type EditorSyntaxProvider,
+  type EditorToken,
 } from '@singapore-editor/core'
 
-import { createEditorDocumentAnalysis, type EditorToken } from '@singapore-editor/core/internals'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 
 export const EDITOR_SNIPPET_TOKENS_FEATURE_ID = 'editor.snippetTokens'
 

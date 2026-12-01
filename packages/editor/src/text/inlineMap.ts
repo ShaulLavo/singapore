@@ -21,9 +21,7 @@ import {
   inlineColumnToSourceColumn,
   sourceColumnToInlineColumn,
 } from './displayTransforms'
-import { type TransformBias } from '@singapore-editor/core/internals'
-
-import type { TextReadSnapshot, TextOffsetRange } from '@singapore-editor/core'
+import type { TransformBias, TextReadSnapshot, TextOffsetRange } from '@singapore-editor/core'
 
 declare const inlinePointBrand: unique symbol
 

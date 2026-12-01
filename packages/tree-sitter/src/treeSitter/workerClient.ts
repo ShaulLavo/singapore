@@ -209,6 +209,12 @@ const supportsSharedCancellation = (): boolean => typeof SharedArrayBuffer !== '
 
 export const canUseTreeSitterWorker = (): boolean => supportsWorkers()
 
+export function createDefaultTreeSitterWorker(): Worker {
+  return new Worker(new URL('./treeSitter.worker.ts', import.meta.url), {
+    type: 'module',
+  })
+}
+
 export class TreeSitterWorkerClient implements TreeSitterBackend {
   public constructor(private readonly options: TreeSitterWorkerOwnerOptions = {}) {}
   private worker: Worker | null = null
@@ -841,11 +847,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     if (!this.options.workerFactory && !supportsWorkers()) return null
     if (this.worker) return this.worker
 
-    const handle =
-      this.options.workerFactory?.() ??
-      new Worker(new URL('./treeSitter.worker.ts', import.meta.url), {
-        type: 'module',
-      })
+    const handle = this.options.workerFactory?.() ?? createDefaultTreeSitterWorker()
     handle.onmessage = (event) => this.handleWorkerMessage(event)
     handle.onerror = (event) => this.handleWorkerError(handle, event)
     this.worker = handle

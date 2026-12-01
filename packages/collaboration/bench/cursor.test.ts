@@ -4,7 +4,7 @@ import { cpus } from 'node:os'
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { Language, Parser } from 'web-tree-sitter'
-import { analyzeLineMergeUnit } from '../../tree-sitter/src/treeSitter/mergeUnits'
+import { analyzeLineMergeUnit } from '@singapore-editor/tree-sitter/internals'
 
 const require = createRequire(new URL('../../tree-sitter-languages/package.json', import.meta.url))
 

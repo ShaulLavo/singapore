@@ -6,11 +6,15 @@ import {
 } from '../../gutters/src/index.ts'
 
 import { createFoldMap } from '../src/foldMap'
-import { createPieceTableSnapshot, EditorTokenStore } from '@singapore-editor/core'
+import {
+  createPieceTableSnapshot,
+  EditorTokenStore,
+  type EditorToken,
+} from '@singapore-editor/core'
 import { clearBrowserTextMetricsCache } from '../src/virtualization/browserMetrics'
 import { FixedRowVirtualizer } from '../src/virtualization/viewport/fixedRowVirtualizer'
 import { VirtualizedTextView } from '../src/virtualization'
-import { projectTokensThroughEdit, type EditorToken } from '@singapore-editor/core/internals'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
 
 describe.skipIf(typeof globalThis.Highlight === 'undefined')(
   'VirtualizedTextView native browser geometry',

@@ -1,5 +1,6 @@
 import { completeRowPresentation, invalidateRowPresentations } from '../rowPresentation'
-import { createError, type MeasuredText } from '@singapore-editor/core/internals'
+import { createError } from '@singapore-editor/core'
+import type { MeasuredText } from '@singapore-editor/core/internals'
 
 import {
   isDocumentTextDisplayRow,

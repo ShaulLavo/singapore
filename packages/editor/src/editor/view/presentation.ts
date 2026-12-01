@@ -1,4 +1,4 @@
-import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
+import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core'
 import type { DocumentPaintCapture } from '../../paint/documentPaint'
 import {
   appearanceDifference,

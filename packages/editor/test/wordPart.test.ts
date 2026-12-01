@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { nextWordPartOffset, previousWordPartOffset } from '@singapore-editor/core/internals'
+import { nextWordPartOffset, previousWordPartOffset } from '@singapore-editor/core'
 
 /** Walks the whole string, so a test reads as the subwords a caret would visit. */
 function forwardStops(text: string): string[] {

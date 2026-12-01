@@ -1,11 +1,11 @@
-import type { TextSnapshot } from '@singapore-editor/core'
 import {
-  type TextEditBatch,
+  type TextSnapshot,
   editorPerformanceDiagnosticsEnabled,
   recordEditorPerformanceDiagnostic,
   traceEditorPerformanceTask,
-  nowMs,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import type { TextEditBatch } from '../../syntax/textEditBatch'
+import { nowMs } from '@singapore-editor/core/internals'
 import { IndentationFoldIndex, sameIndentationSnapshot } from './indentationFoldIndex'
 
 import type { EditorSecondaryWorkScheduler } from '../secondaryWorkScheduler'

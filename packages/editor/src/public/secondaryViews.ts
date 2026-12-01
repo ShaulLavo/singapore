@@ -30,7 +30,7 @@ export type {
   EditorWorkPriority as EditorSecondaryWorkPriority,
   EditorWorkTags as EditorSecondaryWorkTags,
   EditorWorkTaskClass as EditorSecondaryWorkTaskClass,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
 export type { EditorWorkSchedulerOptions as EditorSecondaryWorkSchedulerOptions } from '@singapore-editor/core'
 
 export type EditorSecondaryTextViewOptions = Omit<

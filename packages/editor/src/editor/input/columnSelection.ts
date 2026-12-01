@@ -8,15 +8,13 @@ import {
   bufferColumnToVisualColumn,
   visualColumnLength,
   visualColumnToBufferColumn,
-  lastAddedSelectionIndex,
-} from '@singapore-editor/core/internals'
-import {
   type DocumentSession,
   type DocumentSessionChange,
   type DocumentSessionSelectionRange,
   resolveSelection,
   type SelectionSet,
 } from '@singapore-editor/core'
+import { lastAddedSelectionIndex } from '@singapore-editor/core/internals'
 
 import { clamp } from '../../style-utils'
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'

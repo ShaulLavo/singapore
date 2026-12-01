@@ -2,16 +2,17 @@ import '../src/presence.css'
 import { expect, test, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 import { ConfirmedWindow } from '@singapore-editor/collab'
+import { resolveTreeSitterLanguageContribution } from '@singapore-editor/tree-sitter'
 import {
-  createTreeSitterReviewSyntax,
-  resolveTreeSitterLanguageContribution,
-} from '@singapore-editor/tree-sitter'
+  TreeSitterWorkerClient,
+  createDefaultTreeSitterWorker,
+  lineMergeUnit,
+} from '@singapore-editor/tree-sitter/internals'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
-import { TreeSitterWorkerClient } from '../../tree-sitter/src/treeSitter/workerClient'
-import { lineMergeUnit } from '../../tree-sitter/src/treeSitter/mergeUnits'
 import { createDocumentTextSnapshot } from '@singapore-editor/core'
 import { MergeReviewDetector } from '../src/merge-review'
 import { ReviewView } from '../src/review-view'
+import { createTreeSitterReviewSyntax } from '../src/tree-sitter'
 import { hoverControllerFor } from '@singapore-editor/plugin-ui/hover-registry'
 import { EditorRoom } from '../test/editor-fixture'
 import { workload } from './workload'
@@ -46,10 +47,7 @@ test('measure real worker batches, dense conflicts, mark painting and hover open
   }[] = []
   const backend = new TreeSitterWorkerClient({
     workerFactory() {
-      const worker = new Worker(
-        new URL('../../tree-sitter/src/treeSitter/treeSitter.worker.ts', import.meta.url),
-        { type: 'module' },
-      )
+      const worker = createDefaultTreeSitterWorker()
       const pending = new Map<number, (typeof requests)[number]>()
       const send = worker.postMessage.bind(worker)
       worker.postMessage = (message, options?: StructuredSerializeOptions | Transferable[]) => {

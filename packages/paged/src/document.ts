@@ -1,4 +1,4 @@
-import { createError } from '@singapore-editor/core/internals'
+import { createError } from '@singapore-editor/core'
 import { DiscoveredPrefix, mergeTotals, TrustedIndex } from './checkpoints'
 import { natural, ReadBudget, SourceReader } from './source'
 import {

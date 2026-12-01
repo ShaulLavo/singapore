@@ -2,8 +2,8 @@ import type { EditorDocumentRenderer } from '../view/documentRenderer'
 import type { EditorNavigationHistory } from '../navigationHistory'
 import type { EditorSnapshotReader } from '../view/snapshotReader'
 import type { EditorInlinePresentation } from '../view/inlinePresentation'
+import { nowMs } from '@singapore-editor/core/internals'
 import {
-  nowMs,
   beginEditorPerformanceBatch,
   beginEditorPerformancePass,
   beginEditorPerformanceView,
@@ -14,8 +14,8 @@ import {
   measureEditorPerformance,
   markEditorPerformanceFlush,
   recordEditorPerformanceDiagnostic,
-} from '@singapore-editor/core/internals'
-import type { DocumentSessionChange } from '@singapore-editor/core'
+  type DocumentSessionChange,
+} from '@singapore-editor/core'
 import type { InputSelectionController } from '../input/inputSelectionController'
 import type { EditorSecondaryChangeWork } from './secondaryChangeWork'
 import { appendTiming } from '../timing'

@@ -1,14 +1,15 @@
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
-import { createEditorHighlighterOperation, createError } from '@singapore-editor/core/internals'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { Editor } from '../src/editor/Editor'
-import { VirtualizedTextView } from '../src/virtualization'
+import { createEditorHighlighterOperation } from '@singapore-editor/core/internals'
 import {
+  createError,
   createEditorBufferSession,
   createEditorTextBuffer,
   type EditorHighlightResult,
   EditorTokenStore,
 } from '@singapore-editor/core'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Editor } from '../src/editor/Editor'
+import { VirtualizedTextView } from '../src/virtualization'
 import type { EditorInitialPaintEvent, EditorPlugin, EditorViewSnapshot } from '../src/plugins'
 
 import { setHighlightRegistry } from '../src/public/testing'

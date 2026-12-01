@@ -1,5 +1,9 @@
-import { type TextReadSnapshot, nextWordOffset, type TextEdit } from '@singapore-editor/core'
-import { readLeadingWhitespace } from '@singapore-editor/core/internals'
+import {
+  type TextReadSnapshot,
+  nextWordOffset,
+  type TextEdit,
+  readLeadingWhitespace,
+} from '@singapore-editor/core'
 import type { InlineReplacementSpec } from '../../text/inlineMap'
 import { normalizeLineEndings, type PieceTableSnapshot } from '@singapore-editor/textbuffer'
 

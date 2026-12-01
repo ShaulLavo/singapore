@@ -1,7 +1,4 @@
-import {
-  createPortableAbortController,
-  type PortableAbortController,
-} from '@singapore-editor/core/internals'
+import { createPortableAbortController, type PortableAbortController } from '@singapore-editor/core'
 import { runEach } from '../../transportEvents'
 import type { LspConnectionTransportFactory } from '../../transport'
 import {

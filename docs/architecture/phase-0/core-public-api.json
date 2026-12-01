@@ -190,12 +190,6 @@
         },
         {
           "kind": "type",
-          "name": "EditorDisposable",
-          "source": "packages/core/src/runtime/disposables.ts",
-          "via": "packages/core/src/index.ts"
-        },
-        {
-          "kind": "type",
           "name": "EditorDocument",
           "source": "packages/core/src/tokens.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
@@ -335,6 +329,12 @@
         {
           "kind": "type",
           "name": "EditorTokenInput",
+          "source": "packages/core/src/syntax/tokenStore.ts",
+          "via": "packages/core/src/index.ts -> packages/core/src/syntax/index.ts"
+        },
+        {
+          "kind": "type",
+          "name": "EditorTokenRun",
           "source": "packages/core/src/syntax/tokenStore.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/syntax/index.ts"
         },
@@ -487,12 +487,6 @@
           "name": "Point",
           "source": "@singapore-editor/textbuffer",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
-        },
-        {
-          "kind": "type",
-          "name": "PortableAbortSignal",
-          "source": "packages/core/src/runtime/cancellation.ts",
-          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "type",
@@ -664,15 +658,51 @@
         },
         {
           "kind": "unknown",
+          "name": "beginEditorPerformanceBatch",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "beginEditorPerformanceCommand",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "beginEditorPerformancePass",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "beginEditorPerformanceView",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "BracketInfo",
           "source": "packages/core/src/syntax/session.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/syntax/index.ts"
         },
         {
           "kind": "unknown",
+          "name": "bufferColumnToVisualColumn",
+          "source": "packages/core/src/text/tabColumns.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "characterClassAt",
           "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "clampColumn",
+          "source": "packages/core/src/text/tabColumns.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -688,6 +718,12 @@
         },
         {
           "kind": "unknown",
+          "name": "codePointLength",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "codePointSizeAt",
           "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
@@ -697,6 +733,12 @@
           "name": "compareTextOffsetRanges",
           "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "createAbortError",
+          "source": "packages/core/src/runtime/cancellation.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -766,6 +808,18 @@
         },
         {
           "kind": "unknown",
+          "name": "createError",
+          "source": "packages/core/src/logging/errors.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "createEvlogError",
+          "source": "packages/core/src/logging/errors.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "createHistoryViewer",
           "source": "packages/core/src/document/model/historyViewer.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
@@ -799,6 +853,12 @@
           "name": "createPieceTableWalker",
           "source": "@singapore-editor/textbuffer",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "createPortableAbortController",
+          "source": "packages/core/src/runtime/cancellation.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -852,6 +912,12 @@
           "kind": "unknown",
           "name": "darkenEditorColor",
           "source": "packages/core/src/theme.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "DEFAULT_TAB_SIZE",
+          "source": "packages/core/src/text/tabColumns.ts",
           "via": "packages/core/src/index.ts"
         },
         {
@@ -946,8 +1012,44 @@
         },
         {
           "kind": "unknown",
+          "name": "EditorDisposable",
+          "source": "packages/core/src/runtime/disposables.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorDisposableStore",
+          "source": "packages/core/src/runtime/disposables.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "EditorEnterAction",
           "source": "packages/core/src/editor/languageConfiguration.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorEventSource",
+          "source": "packages/core/src/runtime/emitter.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorEventSubscription",
+          "source": "packages/core/src/runtime/emitter.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorEvlogError",
+          "source": "packages/core/src/logging/errors.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorEvlogErrorOptions",
+          "source": "packages/core/src/logging/errors.ts",
           "via": "packages/core/src/index.ts"
         },
         {
@@ -978,6 +1080,54 @@
           "kind": "unknown",
           "name": "EditorOnEnterRule",
           "source": "packages/core/src/editor/languageConfiguration.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorPerformanceDiagnostic",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "editorPerformanceDiagnosticsEnabled",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorPerformanceOperation",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorPerformancePass",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorPerformanceScope",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorPerformanceView",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorScheduledWorkHandle",
+          "source": "packages/core/src/runtime/workScheduler.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorScheduleWorkOptions",
+          "source": "packages/core/src/runtime/workScheduler.ts",
           "via": "packages/core/src/index.ts"
         },
         {
@@ -1120,6 +1270,30 @@
         },
         {
           "kind": "unknown",
+          "name": "EditorWorkContext",
+          "source": "packages/core/src/runtime/workScheduler.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorWorkEvent",
+          "source": "packages/core/src/runtime/workScheduler.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorWorkEventType",
+          "source": "packages/core/src/runtime/workScheduler.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorWorkPriority",
+          "source": "packages/core/src/runtime/workScheduler.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "EditorWorkScheduler",
           "source": "packages/core/src/runtime/workScheduler.ts",
           "via": "packages/core/src/index.ts"
@@ -1132,8 +1306,38 @@
         },
         {
           "kind": "unknown",
+          "name": "EditorWorkTags",
+          "source": "packages/core/src/runtime/workScheduler.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "EditorWorkTaskClass",
+          "source": "packages/core/src/runtime/workScheduler.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "effectiveEditorTheme",
           "source": "packages/core/src/theme.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "endEditorPerformanceInput",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "endEditorPerformancePass",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "endEditorPerformanceScope",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
           "via": "packages/core/src/index.ts"
         },
         {
@@ -1156,9 +1360,27 @@
         },
         {
           "kind": "unknown",
+          "name": "forEachTextWindow",
+          "source": "packages/core/src/text/textWindows.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "forEachTextWindowBackward",
+          "source": "packages/core/src/text/textWindows.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "getPieceTableLength",
           "source": "@singapore-editor/textbuffer",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "GraphemeText",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -1180,6 +1402,18 @@
         },
         {
           "kind": "unknown",
+          "name": "isAbortError",
+          "source": "packages/core/src/runtime/cancellation.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "isCombiningMark",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "isEditorCommandId",
           "source": "packages/core/src/editor/commandCatalog.ts",
           "via": "packages/core/src/index.ts"
@@ -1192,9 +1426,21 @@
         },
         {
           "kind": "unknown",
+          "name": "isSoloBefore",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "isTerminalIncompleteSyntaxResult",
           "source": "packages/core/src/syntax/session.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/syntax/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "isVariationSelector",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -1234,9 +1480,27 @@
         },
         {
           "kind": "unknown",
+          "name": "markEditorPerformanceFlush",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "materializePieceTableFullText",
           "source": "@singapore-editor/textbuffer",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "MAX_BOUNDARY_WINDOW",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "measureEditorPerformance",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -1270,15 +1534,39 @@
         },
         {
           "kind": "unknown",
+          "name": "MutableEditorDisposable",
+          "source": "packages/core/src/runtime/disposables.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "nextCodePointOffset",
           "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {
           "kind": "unknown",
+          "name": "nextGraphemeBoundary",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "nextWordOffset",
           "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "nextWordPartOffset",
+          "source": "packages/core/src/text/textRanges.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "nextWordStartOffset",
+          "source": "packages/core/src/text/textRanges.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -1291,6 +1579,12 @@
           "name": "normalizeSelectionSet",
           "source": "packages/core/src/text/selections.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "normalizeTabSize",
+          "source": "packages/core/src/text/tabColumns.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -1348,6 +1642,18 @@
         },
         {
           "kind": "unknown",
+          "name": "PortableAbortController",
+          "source": "packages/core/src/runtime/cancellation.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "PortableAbortSignal",
+          "source": "packages/core/src/runtime/cancellation.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "previousCodePointOffset",
           "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
@@ -1360,9 +1666,33 @@
         },
         {
           "kind": "unknown",
+          "name": "previousGraphemeBoundary",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "previousGraphemeStepper",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "previousWordEndOffset",
+          "source": "packages/core/src/text/textRanges.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "previousWordOffset",
           "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "previousWordPartOffset",
+          "source": "packages/core/src/text/textRanges.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -1372,9 +1702,21 @@
         },
         {
           "kind": "unknown",
+          "name": "readLeadingWhitespace",
+          "source": "packages/core/src/text/textWindows.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "readPieceTableTextRange",
           "source": "@singapore-editor/textbuffer",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "recordEditorPerformanceDiagnostic",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -1414,6 +1756,12 @@
         },
         {
           "kind": "unknown",
+          "name": "segmentGraphemes",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "SERIALIZED_EDITOR_HISTORY_VERSION",
           "source": "packages/core/src/document/model/historySerialization.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
@@ -1450,9 +1798,33 @@
         },
         {
           "kind": "unknown",
+          "name": "TextSegment",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "toEditorTokenStore",
           "source": "packages/core/src/syntax/tokenStore.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/syntax/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "traceEditorInput",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "traceEditorPerformanceTask",
+          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "TransformBias",
+          "source": "packages/core/src/text/tabColumns.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -1474,9 +1846,39 @@
         },
         {
           "kind": "unknown",
+          "name": "visualColumnLength",
+          "source": "packages/core/src/text/tabColumns.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "visualColumnToBufferColumn",
+          "source": "packages/core/src/text/tabColumns.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "visualWidthForChar",
+          "source": "packages/core/src/text/tabColumns.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "withAbortSignals",
+          "source": "packages/core/src/runtime/cancellation.ts",
+          "via": "packages/core/src/index.ts"
+        },
+        {
+          "kind": "unknown",
           "name": "wordRangeAtOffset",
           "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "wordSeparatorsForLanguage",
+          "source": "packages/core/src/text/textRanges.ts",
+          "via": "packages/core/src/index.ts"
         },
         {
           "kind": "unknown",
@@ -1552,18 +1954,6 @@
         },
         {
           "kind": "type",
-          "name": "DocumentTransaction",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
-          "name": "DocumentTransactionMetadata",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "type",
           "name": "DocumentWorkerIdentity",
           "source": "packages/core/src/document/analysis/workerReader.ts",
           "via": "packages/core/src/internals.ts -> packages/core/src/document/analysis/workerReader.ts"
@@ -1629,12 +2019,6 @@
           "via": "packages/core/src/internals.ts"
         },
         {
-          "kind": "type",
-          "name": "RotateDocumentSyncSegmentResult",
-          "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
           "kind": "unknown",
           "name": "acquireEditorDocumentAnalysis",
           "source": "packages/core/src/document/analysis/documentAnalysis.ts",
@@ -1690,38 +2074,8 @@
         },
         {
           "kind": "unknown",
-          "name": "beginEditorPerformanceBatch",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "beginEditorPerformanceCommand",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "beginEditorPerformancePass",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "beginEditorPerformanceView",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "BIDI_CONTROL_CODE_POINTS",
           "source": "packages/core/src/text/textCharacters.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "bufferColumnToVisualColumn",
-          "source": "packages/core/src/text/tabColumns.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -1758,18 +2112,6 @@
           "kind": "unknown",
           "name": "checkoutEditorHistory",
           "source": "packages/core/src/document/model/history.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "clampColumn",
-          "source": "packages/core/src/text/tabColumns.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "codePointLength",
-          "source": "packages/core/src/text/graphemes.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -1828,12 +2170,6 @@
         },
         {
           "kind": "unknown",
-          "name": "createAbortError",
-          "source": "packages/core/src/runtime/cancellation.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "createDocumentLogicalRevisionScope",
           "source": "packages/core/src/document/model/editChain.ts",
           "via": "packages/core/src/internals.ts"
@@ -1876,38 +2212,8 @@
         },
         {
           "kind": "unknown",
-          "name": "createError",
-          "source": "packages/core/src/logging/errors.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "createEvlogError",
-          "source": "packages/core/src/logging/errors.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "createPortableAbortController",
-          "source": "packages/core/src/runtime/cancellation.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "createTextEditBatch",
-          "source": "packages/core/src/document/model/textEditBatch.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "DEFAULT_AUTO_CLOSING_PAIRS",
           "source": "packages/core/src/editor/languageConfiguration.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "DEFAULT_TAB_SIZE",
-          "source": "packages/core/src/text/tabColumns.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -1955,12 +2261,6 @@
         {
           "kind": "unknown",
           "name": "DocumentOperationContext",
-          "source": "packages/core/src/document/analysis/operationDefinitions.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "DocumentOperationRuntime",
           "source": "packages/core/src/document/analysis/operationDefinitions.ts",
           "via": "packages/core/src/internals.ts"
         },
@@ -2080,12 +2380,6 @@
         },
         {
           "kind": "unknown",
-          "name": "EditorDisposableStore",
-          "source": "packages/core/src/runtime/disposables.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "EditorDocumentAnalysis",
           "source": "packages/core/src/document/analysis/documentAnalysis.ts",
           "via": "packages/core/src/internals.ts"
@@ -2094,30 +2388,6 @@
           "kind": "unknown",
           "name": "EditorDocumentContributions",
           "source": "packages/core/src/document/analysis/documentAnalysis.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorEventSource",
-          "source": "packages/core/src/runtime/emitter.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorEventSubscription",
-          "source": "packages/core/src/runtime/emitter.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorEvlogError",
-          "source": "packages/core/src/logging/errors.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorEvlogErrorOptions",
-          "source": "packages/core/src/logging/errors.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2146,18 +2416,6 @@
         },
         {
           "kind": "unknown",
-          "name": "EditorPerformanceDiagnostic",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "editorPerformanceDiagnosticsEnabled",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "EditorRegionMarker",
           "source": "packages/core/src/editor/languageConfiguration.ts",
           "via": "packages/core/src/internals.ts"
@@ -2182,98 +2440,14 @@
         },
         {
           "kind": "unknown",
-          "name": "EditorScheduledWorkHandle",
-          "source": "packages/core/src/runtime/workScheduler.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorScheduleWorkOptions",
-          "source": "packages/core/src/runtime/workScheduler.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "EditorStructuralContributionRequest",
           "source": "packages/core/src/document/analysis/documentAnalysis.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
           "kind": "unknown",
-          "name": "EditorSuspiciousCharactersOptions",
-          "source": "packages/core/src/text/unicodeHighlight.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "EditorSyntaxRecords",
           "source": "packages/core/src/syntax/session.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorToken",
-          "source": "packages/core/src/tokens.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorTokenStyle",
-          "source": "packages/core/src/tokens.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorWorkContext",
-          "source": "packages/core/src/runtime/workScheduler.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorWorkEvent",
-          "source": "packages/core/src/runtime/workScheduler.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorWorkEventType",
-          "source": "packages/core/src/runtime/workScheduler.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorWorkPriority",
-          "source": "packages/core/src/runtime/workScheduler.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorWorkTags",
-          "source": "packages/core/src/runtime/workScheduler.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "EditorWorkTaskClass",
-          "source": "packages/core/src/runtime/workScheduler.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "endEditorPerformanceInput",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "endEditorPerformancePass",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "endEditorPerformanceScope",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2290,12 +2464,6 @@
         },
         {
           "kind": "unknown",
-          "name": "firstBatchChangeEndingAtOrAfter",
-          "source": "packages/core/src/document/model/textEditBatch.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "firstUncoveredSyntaxRange",
           "source": "packages/core/src/editor/language/syntaxRangeProjection.ts",
           "via": "packages/core/src/internals.ts"
@@ -2304,24 +2472,6 @@
           "kind": "unknown",
           "name": "foldIntersectsSyntaxRange",
           "source": "packages/core/src/editor/language/syntaxRangeProjection.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "foldRangeKey",
-          "source": "packages/core/src/syntax/foldRangeKey.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "forEachTextWindow",
-          "source": "packages/core/src/text/textWindows.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "forEachTextWindowBackward",
-          "source": "packages/core/src/text/textWindows.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2374,24 +2524,6 @@
         },
         {
           "kind": "unknown",
-          "name": "INVISIBLE_CODE_POINT_DATA",
-          "source": "packages/core/src/text/unicodeHighlightData.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "isAbortError",
-          "source": "packages/core/src/runtime/cancellation.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "isCombiningMark",
-          "source": "packages/core/src/text/graphemes.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "isEditorColorRegistered",
           "source": "packages/core/src/theme.ts",
           "via": "packages/core/src/internals.ts"
@@ -2400,18 +2532,6 @@
           "kind": "unknown",
           "name": "isSimpleRowText",
           "source": "packages/core/src/text/textCharacters.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "isSoloBefore",
-          "source": "packages/core/src/text/graphemes.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "isVariationSelector",
-          "source": "packages/core/src/text/graphemes.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2428,24 +2548,6 @@
         },
         {
           "kind": "unknown",
-          "name": "loadSuspiciousCharacterData",
-          "source": "packages/core/src/text/unicodeHighlight.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "mapTextEditBatchOffset",
-          "source": "packages/core/src/document/model/textEditBatch.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "markEditorPerformanceFlush",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "markSelectionSetDirty",
           "source": "packages/core/src/text/selections.ts",
           "via": "packages/core/src/internals.ts"
@@ -2454,12 +2556,6 @@
           "kind": "unknown",
           "name": "matches",
           "source": "packages/core/src/editor/languageConfiguration.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "MAX_BOUNDARY_WINDOW",
-          "source": "packages/core/src/text/graphemes.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2478,12 +2574,6 @@
           "kind": "unknown",
           "name": "MeasuredTextRange",
           "source": "packages/core/src/text/textMeasurements.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "measureEditorPerformance",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2512,44 +2602,8 @@
         },
         {
           "kind": "unknown",
-          "name": "MutableEditorDisposable",
-          "source": "packages/core/src/runtime/disposables.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "nextGraphemeBoundary",
-          "source": "packages/core/src/text/graphemes.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "nextWordPartOffset",
-          "source": "packages/core/src/text/textRanges.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "nextWordStartOffset",
-          "source": "packages/core/src/text/textRanges.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "nextWorkSchedulerScopeId",
           "source": "packages/core/src/runtime/workScheduler.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "normalizeSuspiciousCharactersOptions",
-          "source": "packages/core/src/text/unicodeHighlight.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "normalizeTabSize",
-          "source": "packages/core/src/text/tabColumns.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2584,12 +2638,6 @@
         },
         {
           "kind": "unknown",
-          "name": "PortableAbortController",
-          "source": "packages/core/src/runtime/cancellation.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "preferEditorHistoryBranch",
           "source": "packages/core/src/document/model/history.ts",
           "via": "packages/core/src/internals.ts"
@@ -2598,30 +2646,6 @@
           "kind": "unknown",
           "name": "PreparedDocumentWorkerRead",
           "source": "packages/core/src/document/analysis/documentDelivery.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "previousGraphemeBoundary",
-          "source": "packages/core/src/text/graphemes.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "previousGraphemeStepper",
-          "source": "packages/core/src/text/graphemes.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "previousWordEndOffset",
-          "source": "packages/core/src/text/textRanges.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "previousWordPartOffset",
-          "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2644,38 +2668,14 @@
         },
         {
           "kind": "unknown",
-          "name": "projectTokensThroughEdit",
-          "source": "packages/core/src/syntax/tokenProjection.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "projectTokensThroughEdits",
-          "source": "packages/core/src/syntax/tokenProjection.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "publishedSelectionForView",
           "source": "packages/core/src/document/viewSession.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
           "kind": "unknown",
-          "name": "readLeadingWhitespace",
-          "source": "packages/core/src/text/textWindows.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "readRetainedHighlighterResult",
           "source": "packages/core/src/document/analysis/documentAnalysis.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "recordEditorPerformanceDiagnostic",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2710,12 +2710,6 @@
         },
         {
           "kind": "unknown",
-          "name": "ResolvedSuspiciousCharactersOptions",
-          "source": "packages/core/src/text/unicodeHighlight.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "resolveManualFolds",
           "source": "packages/core/src/document/model/viewFolds.ts",
           "via": "packages/core/src/internals.ts"
@@ -2740,12 +2734,6 @@
         },
         {
           "kind": "unknown",
-          "name": "sameSuspiciousCharactersOptions",
-          "source": "packages/core/src/text/unicodeHighlight.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "sameSyntaxRange",
           "source": "packages/core/src/editor/language/syntaxRangeProjection.ts",
           "via": "packages/core/src/internals.ts"
@@ -2760,18 +2748,6 @@
           "kind": "unknown",
           "name": "sameThemeCohort",
           "source": "packages/core/src/syntax/providerTheme.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "scanSuspiciousCharacters",
-          "source": "packages/core/src/text/unicodeHighlight.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "segmentGraphemes",
-          "source": "packages/core/src/text/graphemes.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2812,12 +2788,6 @@
         },
         {
           "kind": "unknown",
-          "name": "StructuralOperationContext",
-          "source": "packages/core/src/document/analysis/operationDefinitions.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "subscribeDocumentTransactions",
           "source": "packages/core/src/document/model/documentSession.ts",
           "via": "packages/core/src/internals.ts"
@@ -2832,36 +2802,6 @@
           "kind": "unknown",
           "name": "subtractSyntaxRanges",
           "source": "packages/core/src/editor/language/syntaxRangeProjection.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "suspiciousCharacterDataLoaded",
-          "source": "packages/core/src/text/unicodeHighlight.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "SuspiciousCharacterKind",
-          "source": "packages/core/src/text/unicodeHighlight.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "SuspiciousCharacterRange",
-          "source": "packages/core/src/text/unicodeHighlight.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "suspiciousCharacterRanges",
-          "source": "packages/core/src/text/suspiciousCharacterRanges.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "suspiciousCharactersEnabled",
-          "source": "packages/core/src/text/unicodeHighlight.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2890,20 +2830,8 @@
         },
         {
           "kind": "unknown",
-          "name": "TextEditBatch",
-          "source": "packages/core/src/document/model/textEditBatch.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "TextMeasurements",
           "source": "packages/core/src/text/textMeasurements.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "TextSegment",
-          "source": "packages/core/src/text/graphemes.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2926,50 +2854,8 @@
         },
         {
           "kind": "unknown",
-          "name": "tokenProjectionLiveRangeStatus",
-          "source": "packages/core/src/syntax/tokenProjection.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "traceEditorInput",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "traceEditorPerformanceTask",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "TransformBias",
-          "source": "packages/core/src/text/tabColumns.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "undoEditorHistory",
           "source": "packages/core/src/document/model/history.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "visualColumnLength",
-          "source": "packages/core/src/text/tabColumns.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "visualColumnToBufferColumn",
-          "source": "packages/core/src/text/tabColumns.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "visualWidthForChar",
-          "source": "packages/core/src/text/tabColumns.ts",
           "via": "packages/core/src/internals.ts"
         },
         {
@@ -2980,20 +2866,8 @@
         },
         {
           "kind": "unknown",
-          "name": "withAbortSignals",
-          "source": "packages/core/src/runtime/cancellation.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "withDocumentSessionChangeTimings",
           "source": "packages/core/src/document/model/documentSession.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
-          "name": "wordSeparatorsForLanguage",
-          "source": "packages/core/src/text/textRanges.ts",
           "via": "packages/core/src/internals.ts"
         },
         {

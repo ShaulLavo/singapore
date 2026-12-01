@@ -19,16 +19,15 @@ import {
 } from '@singapore-editor/textbuffer'
 
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
-import type { TreeSitterMergeUnit } from '@singapore-editor/tree-sitter'
+import { createTreeSitterInputEdits, type TreeSitterMergeUnit } from '@singapore-editor/tree-sitter'
 import {
   enclosingMergeUnit,
   touchingMergeUnits,
   analyzeLineMergeUnit,
   lineMergeUnit,
-} from '../../tree-sitter/src/treeSitter/mergeUnits'
+  parseProjectedTree,
+} from '@singapore-editor/tree-sitter/internals'
 import { createDocumentTextSnapshot } from '@singapore-editor/core'
-import { createTreeSitterInputEdits } from '../../tree-sitter/src/treeSitter/edits'
-import { parseProjectedTree } from '../../tree-sitter/src/treeSitter/projection'
 import { MergeReviewDetector } from '../src/merge-review'
 import type { MergeReviewSyntax } from '../src/merge-review'
 

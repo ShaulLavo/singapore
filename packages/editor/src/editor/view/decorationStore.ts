@@ -1,8 +1,7 @@
 import type { AnchorBias } from '@singapore-editor/textbuffer'
 import type { EditorMinimapDecoration } from '../../plugins'
-import type { TextEdit } from '@singapore-editor/core'
+import { type TextEdit, recordEditorPerformanceDiagnostic } from '@singapore-editor/core'
 import type { VirtualizedTextRowDecoration } from '../../virtualization/virtualizedTextViewTypes'
-import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
 import type { EditorRangeDecoration } from '../types'
 
 /**

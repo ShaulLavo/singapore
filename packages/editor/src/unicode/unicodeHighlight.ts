@@ -1,5 +1,9 @@
-import type { TextContent } from './textContent'
-import { clampTextOffset, type TextOffsetRange, wordRangeAtOffset } from './textRanges'
+import {
+  clampTextOffset,
+  wordRangeAtOffset,
+  type TextContent,
+  type TextOffsetRange,
+} from '@singapore-editor/core'
 
 /**
  * Characters that read as something they are not.

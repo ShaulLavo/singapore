@@ -20,9 +20,9 @@ import {
   createEditorDocumentAnalysis,
   retainedSyntaxCanWarm,
   type EditorDocumentAnalysis,
-  projectTokensThroughEdit,
   type DocumentRead,
 } from '@singapore-editor/core/internals'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
 import { describe, expect, it, vi } from 'vitest'
 
 import { EditorSyntaxController } from '../src/editor/language/syntaxController'

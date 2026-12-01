@@ -1,13 +1,13 @@
 import { nowMs } from './clock'
 import { setTextBufferDiagnosticSink } from '@singapore-editor/textbuffer/diagnostics'
 
-type EditorPerformanceOperation = {
+export type EditorPerformanceOperation = {
   readonly id: number
   readonly input: string
   readonly startedAtMs: number
 }
 
-type EditorPerformanceView = {
+export type EditorPerformanceView = {
   readonly id: string
   readonly documentId: string | null
   readonly documentVersion: number
@@ -19,15 +19,51 @@ type EditorPerformanceContext = {
   readonly view?: EditorPerformanceView
 }
 
-type EditorPerformanceScope = {
+type PerformanceScopeState = {
   readonly previous: EditorPerformanceContext | undefined
   readonly current: EditorPerformanceContext
 }
 
-type EditorPerformancePass = {
-  readonly previous: EditorPerformancePass | null
+type PerformancePassState = {
+  readonly previous: PerformancePassState | null
   readonly operation: EditorPerformanceOperation | undefined
   phase: 'collecting' | 'flushing'
+}
+
+const scopeStates = new WeakMap<EditorPerformanceScope, PerformanceScopeState>()
+const passStates = new WeakMap<EditorPerformancePass, PerformancePassState>()
+
+declare const editorPerformanceScopeBrand: unique symbol
+declare const editorPerformancePassBrand: unique symbol
+
+/** Opaque handle returned by `beginEditorPerformance*` and passed back to `endEditorPerformanceScope` or `endEditorPerformanceInput`. */
+export type EditorPerformanceScope = {
+  readonly [editorPerformanceScopeBrand]: 'EditorPerformanceScope'
+}
+
+/** Opaque handle returned by `beginEditorPerformancePass` and passed back to `markEditorPerformanceFlush` or `endEditorPerformancePass`. */
+export type EditorPerformancePass = {
+  readonly [editorPerformancePassBrand]: 'EditorPerformancePass'
+}
+
+function createScopeHandle(state: PerformanceScopeState): EditorPerformanceScope {
+  const handle = Object.freeze({}) as unknown as EditorPerformanceScope
+  scopeStates.set(handle, state)
+  return handle
+}
+
+function createPassHandle(state: PerformancePassState): EditorPerformancePass {
+  const handle = Object.freeze({}) as unknown as EditorPerformancePass
+  passStates.set(handle, state)
+  return handle
+}
+
+function readScopeState(scope: EditorPerformanceScope): PerformanceScopeState | undefined {
+  return scopeStates.get(scope)
+}
+
+function readPassState(pass: EditorPerformancePass): PerformancePassState | undefined {
+  return passStates.get(pass)
 }
 
 export type EditorPerformanceDiagnostic = {
@@ -56,7 +92,7 @@ type DiagnosticDetail =
   | undefined
 
 let activeContext: EditorPerformanceContext | undefined
-let activePass: EditorPerformancePass | null = null
+let activePass: PerformancePassState | null = null
 let nextOperationId = 0
 
 export function beginEditorPerformanceBatch(): EditorPerformanceScope | null {
@@ -81,16 +117,23 @@ export function beginEditorPerformancePass(): EditorPerformancePass | null {
   // A participating view can flush while the owning batch is still collecting.
   if (activePass && activePass.operation === activeContext?.operation) return null
 
-  activePass = { previous: activePass, operation: activeContext?.operation, phase: 'collecting' }
-  return activePass
+  const state: PerformancePassState = {
+    previous: activePass,
+    operation: activeContext?.operation,
+    phase: 'collecting',
+  }
+  activePass = state
+  return createPassHandle(state)
 }
 
 export function markEditorPerformanceFlush(pass: EditorPerformancePass | null): void {
-  if (pass) pass.phase = 'flushing'
+  const state = pass ? readPassState(pass) : undefined
+  if (state) state.phase = 'flushing'
 }
 
 export function endEditorPerformancePass(pass: EditorPerformancePass | null): void {
-  if (pass) activePass = pass.previous
+  const state = pass ? readPassState(pass) : undefined
+  if (state) activePass = state.previous
 }
 
 export function beginEditorPerformanceInput(input: string): EditorPerformanceScope | null {
@@ -103,7 +146,7 @@ export function beginEditorPerformanceInput(input: string): EditorPerformanceSco
 export function endEditorPerformanceInput(scope: EditorPerformanceScope | null): void {
   if (!scope) return
 
-  const operation = scope.current.operation
+  const operation = readScopeState(scope)?.current.operation
   try {
     recordEditorPerformanceDiagnostic(
       'editor.input',
@@ -144,7 +187,8 @@ export function beginEditorPerformanceView(
 }
 
 export function endEditorPerformanceScope(scope: EditorPerformanceScope | null): void {
-  if (scope) activeContext = scope.previous
+  const state = scope ? readScopeState(scope) : undefined
+  if (state) activeContext = state.previous
 }
 
 // Only scalar identities cross the async boundary; this adds no snapshot ownership.
@@ -173,9 +217,9 @@ function runTracedTask<T>(
 }
 
 function enterContext(current: EditorPerformanceContext): EditorPerformanceScope {
-  const scope = { previous: activeContext, current }
+  const state: PerformanceScopeState = { previous: activeContext, current }
   activeContext = current
-  return scope
+  return createScopeHandle(state)
 }
 
 export function measureEditorPerformance<T>(

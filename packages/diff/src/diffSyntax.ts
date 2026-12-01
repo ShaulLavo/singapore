@@ -15,11 +15,9 @@ import {
   type PortableAbortSignal,
   toEditorTokenStore,
   type EditorToken,
-} from '@singapore-editor/core'
-import {
-  createEditorDocumentAnalysis,
   createPortableAbortController,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 
 import type { DiffGutterSide } from './gutters'
 import { languageIdForPath } from './lines'

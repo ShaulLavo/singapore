@@ -7,13 +7,10 @@ import {
   type EditorWorkScheduler,
   type SelectionAffinity,
   type SelectionSet,
-} from '@singapore-editor/core'
-import {
-  nextWorkSchedulerScopeId,
-  nowMs,
   measureEditorPerformance,
   traceEditorInput,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import { nextWorkSchedulerScopeId, nowMs } from '@singapore-editor/core/internals'
 import {
   type PieceTableAnchor,
   type PieceTableSnapshot,

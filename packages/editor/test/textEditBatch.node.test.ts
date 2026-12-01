@@ -16,9 +16,8 @@ import { MANUAL_FOLD_TYPE } from '../src/editor/folding/foldOperations'
 import {
   projectTokensThroughEdits,
   tokenProjectionLiveRangeStatus,
-  createTextEditBatch,
-  mapTextEditBatchOffset,
-} from '@singapore-editor/core/internals'
+} from '../src/syntax/tokenProjection'
+import { createTextEditBatch, mapTextEditBatchOffset } from '../src/syntax/textEditBatch'
 import {
   applyBatchToPieceTable,
   createPieceTableSnapshot,

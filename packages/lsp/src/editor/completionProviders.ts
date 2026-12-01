@@ -1,10 +1,9 @@
-import type { PortableAbortSignal } from '@singapore-editor/core'
+import type { PortableAbortSignal, EditorDisposable } from '@singapore-editor/core'
 import {
   createEditorLanguageFeatureToken,
   type EditorViewContributionContext,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
-import type { EditorDisposable } from '@singapore-editor/core'
 import {
   offsetToLspPositionInSnapshot,
   type LspClient,

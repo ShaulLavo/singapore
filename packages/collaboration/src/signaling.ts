@@ -1,5 +1,4 @@
-import type { PortableAbortSignal } from '@singapore-editor/core'
-import { createPortableAbortController } from '@singapore-editor/core/internals'
+import { type PortableAbortSignal, createPortableAbortController } from '@singapore-editor/core'
 import type { SealedPacket } from './room-crypto'
 
 export interface SignalingClient {

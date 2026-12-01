@@ -1,10 +1,9 @@
 import { isHtmlElement } from '../../../dom'
-import type { TextContent } from '@singapore-editor/core'
+import { type TextContent, segmentGraphemes } from '@singapore-editor/core'
 import {
   controlCharacterInfo,
   oneCellControlCharacterLabel,
   type ControlCharacterInfo,
-  segmentGraphemes,
 } from '@singapore-editor/core/internals'
 
 import { clamp } from '../../../style-utils'

@@ -1,13 +1,13 @@
 import {
   withDocumentSessionChangeTimings,
   afterPendingBufferChanges,
+} from '@singapore-editor/core/internals'
+import {
   editorPerformanceDiagnosticsEnabled,
   recordEditorPerformanceDiagnostic,
-} from '@singapore-editor/core/internals'
-import type {
-  DocumentSessionChange,
-  EditorBufferSession,
-  TextSnapshot,
+  type DocumentSessionChange,
+  type EditorBufferSession,
+  type TextSnapshot,
 } from '@singapore-editor/core'
 
 import type { EditorViewContributionUpdateKind } from '../plugins'

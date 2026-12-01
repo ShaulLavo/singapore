@@ -1,12 +1,14 @@
 import type { EditorSizing } from './viewport/editorHeight'
-import type { TextContent, TextSnapshot, SelectionAffinity, TextEdit } from '@singapore-editor/core'
 import {
-  type MeasuredText,
+  type TextContent,
+  type TextSnapshot,
+  type SelectionAffinity,
+  type TextEdit,
   bufferColumnToVisualColumn,
   visualColumnToBufferColumn,
-  getPieceTreeSnapshot,
-  type TextEditBatch,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import { type MeasuredText, getPieceTreeSnapshot } from '@singapore-editor/core/internals'
+import type { TextEditBatch } from '../syntax/textEditBatch'
 import type { FoldMap } from '../foldMap'
 import { isDocumentTextDisplayRow, type InjectedTextRow } from '../text/displayTransforms'
 

@@ -1,5 +1,8 @@
-import type { TextReadSnapshot, TextOffsetRange } from '@singapore-editor/core'
-import { MAX_BOUNDARY_WINDOW } from '@singapore-editor/core/internals'
+import {
+  type TextReadSnapshot,
+  type TextOffsetRange,
+  MAX_BOUNDARY_WINDOW,
+} from '@singapore-editor/core'
 
 /**
  * How far a word scan may read past the offset it stops at: the grapheme search's widest window.

@@ -8,14 +8,12 @@ import {
   EditorWorkScheduler,
   createEmptySyntaxResult,
   type EditorSyntaxRuntime,
+  type EditorWorkEvent,
 } from '@singapore-editor/core'
 import { Editor } from '../src/editor'
 import { LatestAsyncRequest } from '../src/editor/latestAsyncRequest'
 import { EditorSecondaryWorkScheduler } from '../src/editor/secondaryWorkScheduler'
-import {
-  createEditorStructuralOperation,
-  type EditorWorkEvent,
-} from '@singapore-editor/core/internals'
+import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
 
 import { resetEditorInstanceCount } from '../src/public/testing'
 

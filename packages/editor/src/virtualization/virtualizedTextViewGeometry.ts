@@ -1,7 +1,7 @@
 import { PROPORTIONAL_INTACT_NODE_CEILING } from './nativeCarets'
-import type { TextContent, SelectionAffinity } from '@singapore-editor/core'
 import {
-  isSimpleRowText,
+  type TextContent,
+  type SelectionAffinity,
   bufferColumnToVisualColumn,
   visualColumnToBufferColumn,
   codePointLength,
@@ -10,8 +10,8 @@ import {
   nextGraphemeBoundary,
   previousGraphemeBoundary,
   recordEditorPerformanceDiagnostic,
-  RTL_BIDI_CHARACTER,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import { isSimpleRowText, RTL_BIDI_CHARACTER } from '@singapore-editor/core/internals'
 
 import { clamp } from '../style-utils'
 

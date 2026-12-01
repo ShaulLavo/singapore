@@ -5,7 +5,7 @@ export {
   createEvlogError,
   EditorEvlogError,
   type EditorEvlogErrorOptions,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
 
 type EvlogClient = {
   debug(event: Record<string, unknown>): void

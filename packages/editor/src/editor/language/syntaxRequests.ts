@@ -8,6 +8,7 @@ import {
   type EditorSyntaxRange,
   type EditorSyntaxResult,
   type EditorWorkScheduler,
+  traceEditorPerformanceTask,
 } from '@singapore-editor/core'
 import {
   retainedSyntaxCanWarm,
@@ -16,7 +17,6 @@ import {
   sameSyntaxRange,
   syntaxRangeCoverage,
   nowMs,
-  traceEditorPerformanceTask,
 } from '@singapore-editor/core/internals'
 import { scheduleFrame, type ScheduledFrame } from '../../runtime/scheduleFrame'
 import type { SyntaxPublication } from './syntaxPublication'

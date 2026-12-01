@@ -24,8 +24,8 @@ export type { EditorTextBuffer } from '@singapore-editor/core'
 export {
   createEditorDocumentAnalysis,
   createEditorStructuralOperation,
-  createError,
 } from '@singapore-editor/core/internals'
+export { createError } from '@singapore-editor/core'
 export type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
 export { createLanguageServerDocument, importVscodeTheme } from './benchmarkLanguageTools.ts'
 

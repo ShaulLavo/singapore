@@ -22,12 +22,6 @@ export {
   type TreeSitterSliceHighlightResult,
 } from './sliceHighlighting'
 export {
-  createTreeSitterReviewSyntax,
-  type TreeSitterReviewSyntax,
-  type TreeSitterReviewRead,
-  type TreeSitterReviewUnit,
-} from './mergeReview'
-export {
   TreeSitterLanguageRegistry,
   createTreeSitterLanguageRegistry,
   isTreeSitterLanguageId,

@@ -21,7 +21,7 @@ function category(stack: readonly string[]): string {
         'unitAt',
         'parentEligibility',
         'nodeContentKey',
-        'mergeRangeHasErrors',
+        'treeRangeHasErrors',
       ].includes(name),
     )
   )

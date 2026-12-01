@@ -1,10 +1,7 @@
+import { anchorManualFolds, resolveManualFolds } from '@singapore-editor/core/internals'
+import type { TextEditBatch } from '../syntax/textEditBatch'
 import {
-  anchorManualFolds,
-  resolveManualFolds,
-  type TextEditBatch,
   measureEditorPerformance,
-} from '@singapore-editor/core/internals'
-import {
   type EditorViewFoldState,
   resolveSelection,
   type FoldRange,

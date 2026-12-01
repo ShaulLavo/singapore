@@ -1,13 +1,13 @@
-import { type PortableAbortSignal, EditorWorkScheduler } from '@singapore-editor/core'
-
 import {
-  nextWorkSchedulerScopeId,
+  type PortableAbortSignal,
+  EditorWorkScheduler,
   type EditorScheduledWorkHandle,
   type EditorWorkPriority,
   type EditorWorkTags,
   type EditorWorkTaskClass,
-  nowMs,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+
+import { nextWorkSchedulerScopeId, nowMs } from '@singapore-editor/core/internals'
 
 export type LatestAsyncRequestOptions<T> = {
   readonly delayMs?: number

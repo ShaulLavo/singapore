@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest'
 import { existsSync } from 'node:fs'
-import { isAbsolute, normalize, resolve } from 'node:path'
+import { isAbsolute, normalize, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { packages } from '../scripts/packages'
 
@@ -20,7 +20,7 @@ test('published package groups have existing public declaration entry points', (
     for (const path of entry.entryPoints) {
       expect(isAbsolute(path), path).toBe(true)
       expect(path).toBe(normalize(path))
-      expect(path).not.toContain('internal')
+      expect(relative(root, path)).not.toContain('internal')
       expect(existsSync(path), path).toBe(true)
     }
   }

@@ -1,5 +1,8 @@
-import { createError } from '@singapore-editor/core/internals'
-import type { EditorSyntaxLanguageId, TextReadSnapshot } from '@singapore-editor/core'
+import {
+  createError,
+  type EditorSyntaxLanguageId,
+  type TextReadSnapshot,
+} from '@singapore-editor/core'
 import type { DocumentPaintRow } from '../../paint/documentPaint'
 import type {
   EditorContributionChange,

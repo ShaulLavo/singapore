@@ -1,5 +1,12 @@
 import {
   withAbortSignals,
+  type PortableAbortSignal,
+  type EditorHighlightResult,
+  type EditorTheme,
+  createEditorRuntimeSessionId,
+  EditorTokenStore,
+} from '@singapore-editor/core'
+import {
   decodeDocumentWorkerReply,
   waitForDocumentWork,
   type DocumentRead,
@@ -9,13 +16,6 @@ import {
   type EditorHighlighterRuntime,
   type HighlighterOperationContext,
 } from '@singapore-editor/core/internals'
-import {
-  type PortableAbortSignal,
-  type EditorHighlightResult,
-  type EditorTheme,
-  createEditorRuntimeSessionId,
-  EditorTokenStore,
-} from '@singapore-editor/core'
 
 import type {
   ShikiWorkerDocumentOptions,

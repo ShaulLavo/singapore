@@ -23,7 +23,7 @@
     "lint": "bun run lint:root && turbo lint",
     "format": "bun run format:root && turbo format",
     "format:check": "bun run format:check:root && turbo format:check",
-    "health": "bun run check:full-text && bun scripts/command-reference.ts --check && bun scripts/architecture-health.mjs",
+    "health": "bun run check:full-text && bun scripts/command-reference.ts --check && bun scripts/ci/core-internals-ratchet.ts && bun scripts/architecture-health.mjs",
     "commands:reference": "bun scripts/command-reference.ts",
     "tree-sitter-x:update": "bun scripts/update-tree-sitter-x.ts",
     "check:full-text": "bun scripts/check-full-text-boundary.mjs --self-test && bun scripts/check-full-text-boundary.mjs",
