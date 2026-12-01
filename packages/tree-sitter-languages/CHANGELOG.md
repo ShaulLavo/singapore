@@ -4,7 +4,10 @@
 
 ### Patch Changes
 
+- Updated dependencies
 - Updated dependencies [07ee793]
+  - @singapore-editor/core@0.2.18
+  - @singapore-editor/dom@0.2.18
   - @singapore-editor/tree-sitter@0.2.21
 
 ## 0.2.21

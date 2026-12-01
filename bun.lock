@@ -103,7 +103,7 @@
     },
     "packages/collab": {
       "name": "@singapore-editor/collab",
-      "version": "0.0.6",
+      "version": "0.0.7",
       "dependencies": {
         "@singapore-editor/textbuffer": "workspace:*",
       },
@@ -116,7 +116,7 @@
     },
     "packages/collaboration": {
       "name": "@singapore-editor/collaboration",
-      "version": "0.0.14",
+      "version": "0.0.15",
       "dependencies": {
         "@noble/hashes": "2.4.0",
         "@singapore-editor/collab": "workspace:*",
@@ -140,7 +140,7 @@
     },
     "packages/core": {
       "name": "@singapore-editor/core",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@singapore-editor/textbuffer": "workspace:*",
         "diff": "^9.0.0",
@@ -155,7 +155,7 @@
     },
     "packages/diff": {
       "name": "@singapore-editor/diff",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
@@ -172,7 +172,7 @@
     },
     "packages/editor": {
       "name": "@singapore-editor/dom",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@shaulavo/hotkeys": "catalog:",
         "@singapore-editor/core": "workspace:*",
@@ -196,7 +196,7 @@
     },
     "packages/file-animation": {
       "name": "@singapore-editor/file-animation",
-      "version": "0.2.18",
+      "version": "0.2.19",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
@@ -211,7 +211,7 @@
     },
     "packages/find": {
       "name": "@singapore-editor/find",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "devDependencies": {
         "@playwright/test": "^1.63.0",
         "@singapore-editor/core": "workspace:*",
@@ -230,7 +230,7 @@
     },
     "packages/gutters": {
       "name": "@singapore-editor/gutters",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@singapore-editor/dom": "workspace:*",
       },
@@ -270,7 +270,7 @@
     },
     "packages/lsp": {
       "name": "@singapore-editor/lsp",
-      "version": "0.2.15",
+      "version": "0.2.16",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/plugin-ui": "workspace:*",
@@ -316,7 +316,7 @@
     },
     "packages/minimap": {
       "name": "@singapore-editor/minimap",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
@@ -333,7 +333,7 @@
     },
     "packages/paged": {
       "name": "@singapore-editor/paged",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
       },
@@ -362,7 +362,7 @@
     },
     "packages/plugin-ui": {
       "name": "@singapore-editor/plugin-ui",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "remark-gfm": "^4.0.1",
         "remark-parse": "^11.0.0",
@@ -386,7 +386,7 @@
     },
     "packages/react": {
       "name": "@singapore-editor/react",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
@@ -421,7 +421,7 @@
     },
     "packages/scope-lines": {
       "name": "@singapore-editor/scope-lines",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
@@ -438,7 +438,7 @@
     },
     "packages/shiki": {
       "name": "@singapore-editor/shiki",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@shikijs/engine-oniguruma": "4.4.3",
         "shiki": "^4.4.3",
@@ -488,7 +488,7 @@
     },
     "packages/solid": {
       "name": "@singapore-editor/solid",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
@@ -515,7 +515,7 @@
     },
     "packages/spellcheck": {
       "name": "@singapore-editor/spellcheck",
-      "version": "0.2.18",
+      "version": "0.2.19",
       "dependencies": {
         "cspell-trie-lib": "10.3.4",
       },
@@ -539,7 +539,7 @@
     },
     "packages/textbuffer": {
       "name": "@singapore-editor/textbuffer",
-      "version": "0.2.9",
+      "version": "0.2.10",
       "devDependencies": {
         "@codemirror/state": "6.7.6",
         "oxfmt": "0.70.0",
@@ -635,7 +635,7 @@
     },
     "packages/typescript-lsp": {
       "name": "@singapore-editor/typescript-lsp",
-      "version": "0.2.20",
+      "version": "0.2.21",
       "dependencies": {
         "@singapore-editor/lsp": "workspace:*",
         "typescript-api": "npm:typescript@6.0.3",

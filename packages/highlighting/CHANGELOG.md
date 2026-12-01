@@ -4,7 +4,12 @@
 
 ### Patch Changes
 
+- Include merged `main` updates since Release N in Release N+1: syntax provider color revision and atomic theme replacement (`onDidCommitTheme`), unified viewport-first Tree-sitter VS Code theming (`codeEditor({ languageTheme })`), partitioned virtualized view state domains, explicit `textbuffer` `./internals` export, and removal of the 2PC workspace replay engine.
+- Updated dependencies
 - Updated dependencies [07ee793]
+  - @singapore-editor/core@0.2.18
+  - @singapore-editor/dom@0.2.18
+  - @singapore-editor/diff@0.2.18
   - @singapore-editor/tree-sitter@0.2.21
   - @singapore-editor/tree-sitter-languages@0.2.22
 

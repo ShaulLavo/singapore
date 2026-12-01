@@ -5,6 +5,9 @@
 ### Patch Changes
 
 - 07ee793: Treat `AbortError` from released document source scopes as normal worker cancellation rather than logging an optional-phase failure warning.
+- Updated dependencies
+  - @singapore-editor/core@0.2.18
+  - @singapore-editor/dom@0.2.18
 
 ## 0.2.20
 
