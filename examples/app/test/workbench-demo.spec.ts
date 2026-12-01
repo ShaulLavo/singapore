@@ -258,13 +258,22 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await expect(page.getByTestId('demo-status-file')).toHaveText('src/App.tsx')
     await expect(page.getByTestId('demo-status-ts')).toHaveText(primaryTsLabel!)
 
-    // 6. Singleton showcases (composer and collab) cannot be duplicated across split panes.
+    // 6. Singleton showcases (composer and collab) cannot be duplicated across split panes,
+    // and closing a singleton tab lets the command palette reopen it cleanly.
     await primaryGroup.getByTestId('demo-tab-composer/prompt.md').click()
     await expect(page.locator('[data-demo-pane="composer"]')).toHaveCount(1)
     await page.getByTestId('demo-split-pane').click()
     await page.getByTestId('wb-tree-row-composer/prompt.md').click()
     await expect(page.locator('[data-demo-pane="composer"]')).toHaveCount(1)
     await expect(primaryGroup).toHaveAttribute('data-active-group', 'true')
+    // Focus secondary, close primary's Composer tab, then reopen via command palette.
+    await secondaryGroup.click({ position: { x: 20, y: 12 } })
+    await primaryGroup.getByTestId('demo-tab-composer/prompt.md').locator('.wb-tab-close').click()
+    await expect(page.locator('[data-demo-pane="composer"]')).toHaveCount(0)
+    await page.getByTestId('demo-open-palette').click()
+    await page.getByRole('combobox').fill('prompt.md')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-demo-pane="composer"]')).toHaveCount(1)
     await page.getByTestId('demo-close-split').click()
 
     // 7. Resetting diff clears undo history so Undo cannot restore discarded edits.
@@ -332,7 +341,7 @@ test.describe('Singapore Workbench live showcase (390px mobile)', () => {
     await page.getByTestId('demo-collab-concurrent').click()
     await expect(page.getByTestId('demo-collab-peer-b')).toContainText('Alice synced concurrently')
 
-    // Triggering Find from the Files pane reveals the Editor pane on mobile.
+    // Triggering Find from the Files pane reveals the Editor pane and focuses the Find input on mobile.
     await page.getByTestId('demo-tab-src/App.tsx').click()
     await page.getByTestId('mobile-pane-explorer').click()
     await expect(page.getByTestId('wb-tree-row-src/App.tsx')).toBeVisible()
@@ -340,6 +349,7 @@ test.describe('Singapore Workbench live showcase (390px mobile)', () => {
     await page.getByRole('combobox').fill('Find and replace')
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('demo-code-editor')).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Find' })).toBeFocused()
 
     const finalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,

@@ -111,6 +111,7 @@ export function DemoApp() {
 
   const [isPhone, setIsPhone] = useState<boolean>(() => readIsPhone())
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [pendingFindSeq, setPendingFindSeq] = useState(0)
   const [wordWrap, setWordWrap] = useState(true)
   const [showMinimap, setShowMinimap] = useState(true)
   const [markdownMode, setMarkdownMode] = useState<MarkdownMode>('reveal')
@@ -365,9 +366,24 @@ export function DemoApp() {
     setActiveGroupId('secondary')
   }
 
+  useEffect(() => {
+    if (pendingFindSeq === 0 || paletteOpen) return
+    if (isPhone && mobilePane !== 'editor') return
+    const editor =
+      effectiveGroupId === 'secondary' && secondaryGroup
+        ? secondaryEditorRef.current
+        : primaryEditorRef.current
+    editor?.openFind()
+    setPendingFindSeq(0)
+  }, [pendingFindSeq, paletteOpen, isPhone, mobilePane, effectiveGroupId, secondaryGroup])
+
   function triggerActiveFind(): void {
     if (isPhone) {
       layout.setMobileActivePane('editor')
+    }
+    if (paletteOpen || (isPhone && mobilePane !== 'editor')) {
+      setPendingFindSeq((seq) => seq + 1)
+      return
     }
     const editor =
       effectiveGroupId === 'secondary' && secondaryGroup
@@ -457,9 +473,12 @@ export function DemoApp() {
   }, [
     fileList,
     effectiveGroupId,
+    primaryGroup,
+    secondaryGroup,
     themeId,
     themePreset,
-    secondaryGroup,
+    paletteOpen,
+    mobilePane,
     isPhone,
     wordWrap,
     showMinimap,
