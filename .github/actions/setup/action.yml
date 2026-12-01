@@ -35,3 +35,9 @@ runs:
         restore-keys: |
           turbo-${{ runner.os }}-bun-${{ steps.bun.outputs.bun-version }}-node-26-${{ github.job }}-
           turbo-${{ runner.os }}-bun-${{ steps.bun.outputs.bun-version }}-node-26-
+
+    - name: Cache hydrated Tree-sitter grammars
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/singapore/tree-sitter-grammars
+        key: tree-sitter-grammars-v1-${{ hashFiles('packages/tree-sitter-languages/languages.lock.json', 'packages/tree-sitter-languages/*-build.lock.json') }}

@@ -18,6 +18,54 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "@singapore-editor/tree-sitter-languages#languages:hydrate": {
+      "cache": false,
+      "passThroughEnv": [
+        "SINGAPORE_GRAMMAR_CACHE_DIR",
+        "SINGAPORE_GRAMMAR_BUNDLE_URL",
+        "SINGAPORE_GRAMMAR_HYDRATE_MODE",
+        "WASI_SDK_PATH"
+      ]
+    },
+    "@singapore-editor/tree-sitter-languages#build": {
+      "dependsOn": ["^build", "languages:hydrate"],
+      "outputs": ["dist/**"],
+      "passThroughEnv": [
+        "SINGAPORE_GRAMMAR_CACHE_DIR",
+        "SINGAPORE_GRAMMAR_BUNDLE_URL",
+        "SINGAPORE_GRAMMAR_HYDRATE_MODE",
+        "WASI_SDK_PATH"
+      ]
+    },
+    "@singapore-editor/tree-sitter-languages#test": {
+      "dependsOn": ["^build", "languages:hydrate", "build"],
+      "passThroughEnv": [
+        "SINGAPORE_GRAMMAR_CACHE_DIR",
+        "SINGAPORE_GRAMMAR_BUNDLE_URL",
+        "SINGAPORE_GRAMMAR_HYDRATE_MODE",
+        "WASI_SDK_PATH"
+      ]
+    },
+    "@singapore-editor/tree-sitter-languages#languages:generate": {
+      "dependsOn": ["languages:hydrate"],
+      "cache": false,
+      "passThroughEnv": [
+        "SINGAPORE_GRAMMAR_CACHE_DIR",
+        "SINGAPORE_GRAMMAR_BUNDLE_URL",
+        "SINGAPORE_GRAMMAR_HYDRATE_MODE",
+        "WASI_SDK_PATH"
+      ]
+    },
+    "@singapore-editor/tree-sitter-languages#languages:verify": {
+      "dependsOn": ["languages:hydrate", "build"],
+      "cache": false,
+      "passThroughEnv": [
+        "SINGAPORE_GRAMMAR_CACHE_DIR",
+        "SINGAPORE_GRAMMAR_BUNDLE_URL",
+        "SINGAPORE_GRAMMAR_HYDRATE_MODE",
+        "WASI_SDK_PATH"
+      ]
+    },
     "typecheck": {
       "dependsOn": ["^build", "build"]
     },
