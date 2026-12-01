@@ -745,6 +745,43 @@ describe('Tree-sitter syntax capture conversion', () => {
     expect(doc.runtime.canQueryRange()).toBe(true)
   })
 
+  it('queries retained structure without replacing the last painted range', async () => {
+    const payloads: TreeSitterRangePayload[] = []
+    const records = { languageId: 'markdown', data: new Uint32Array([0, 9, 1, 0]) }
+    const backend = {
+      generation: 1,
+      sourceEndpoint: createSourceEndpoint(),
+      disposeDocument: () => undefined,
+      edit: async () => undefined,
+      parse: async (payload) => createParseAck(payload.snapshotVersion),
+      queryRange: async (payload) => {
+        payloads.push(payload)
+        const tokens = payload.includeHighlights
+          ? [{ start: 2, end: 7, style: { color: '#123456' } }]
+          : []
+        return { ...createRangeResult(payload, tokens), records }
+      },
+      registerLanguages: async () => undefined,
+      select: async () => undefined,
+    } satisfies TreeSitterBackend
+    const document = createTreeDocument({
+      backend,
+      documentId: 'notes.md',
+      languageId: 'markdown',
+      syntaxMode: 'range',
+      text: '**alpha**',
+    })
+    await document.run()
+    const range = { startIndex: 0, endIndex: 9 }
+    const painted = await document.runtime.queryRange(range)
+    const structural = await document.runtime.queryStructuralRange(range)
+    expect(payloads.map(({ includeHighlights }) => includeHighlights)).toEqual([true, false])
+    expect(payloads.map(({ snapshotVersion }) => snapshotVersion)).toEqual([1, 1])
+    expect(structural.records).toBe(records)
+    expect(tokenObjects(structural.tokens)).toEqual([])
+    expect(document.runtime.getResult()).toBe(painted)
+  })
+
   it('uses parse acknowledgements and explicit range queries in range syntax mode', async () => {
     const parsePayloads: TreeSitterBackendParsePayload[] = []
     const rangePayloads: TreeSitterRangePayload[] = []

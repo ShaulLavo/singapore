@@ -445,36 +445,14 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     }
 
     const request = ++this.rangeRequests
-    let result = await this.backend.queryRange(
-      {
-        documentId: this.documentId,
-        runtimeSessionId: this.runtimeSessionId,
-        snapshotVersion: this.parsedSnapshotVersion,
-        languageId: this.languageId,
-        includeHighlights: this.includeHighlights,
-        includeCaptures: this.includeCaptures,
-        range,
-      },
-      signal,
-    )
+    let result = await this.readRetainedRange(range, this.includeHighlights, signal)
 
     signal?.throwIfAborted()
     for (let depth = 0; depth < 8 && result?.missingLanguages?.length; depth++) {
       if (!(await this.registerMissingLanguages(result.missingLanguages, this.snapshotVersion)))
         break
       signal?.throwIfAborted()
-      result = await this.backend.queryRange(
-        {
-          documentId: this.documentId,
-          runtimeSessionId: this.runtimeSessionId,
-          snapshotVersion: this.parsedSnapshotVersion,
-          languageId: this.languageId,
-          includeHighlights: this.includeHighlights,
-          includeCaptures: this.includeCaptures,
-          range,
-        },
-        signal,
-      )
+      result = await this.readRetainedRange(range, this.includeHighlights, signal)
     }
 
     if (
@@ -484,18 +462,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     ) {
       await this.startCompleteAnalysis()
       signal?.throwIfAborted()
-      result = await this.backend.queryRange(
-        {
-          documentId: this.documentId,
-          runtimeSessionId: this.runtimeSessionId,
-          snapshotVersion: this.parsedSnapshotVersion,
-          languageId: this.languageId,
-          includeHighlights: this.includeHighlights,
-          includeCaptures: this.includeCaptures,
-          range,
-        },
-        signal,
-      )
+      result = await this.readRetainedRange(range, this.includeHighlights, signal)
     }
     if (!result)
       return this.createRangeUnavailableResult(range, 'Complete syntax analysis is pending')
@@ -529,6 +496,60 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       if (!isTerminalIncompleteSyntaxResult(answer)) void this.startCompleteAnalysis()
     }
     return answer
+  }
+
+  public async queryStructuralRange(
+    range: EditorSyntaxRange,
+    signal?: PortableAbortSignal,
+  ): Promise<EditorSyntaxResult> {
+    signal?.throwIfAborted()
+    if (
+      this.disposed ||
+      !this.canQueryRange() ||
+      this.backend.generation !== this.analysedSourceGeneration
+    ) {
+      return this.createRangeUnavailableResult(range, 'No retained syntax snapshot for this range')
+    }
+
+    const version = this.parsedSnapshotVersion
+    const generation = this.backend.generation
+    const result = await this.readRetainedRange(range, false, signal)
+    signal?.throwIfAborted()
+    if (
+      !result ||
+      this.disposed ||
+      result.snapshotVersion !== version ||
+      !this.isCurrentSnapshotVersion(version) ||
+      generation !== this.backend.generation ||
+      !sameSyntaxRange(result.range, range)
+    ) {
+      return this.createRangeUnavailableResult(range, 'The retained syntax snapshot changed')
+    }
+
+    return treeSitterParseResultToEditorSyntaxResult(result, {
+      ...this.resultContext(this.analysedRead?.text.length ?? this.initialLength, [range]),
+      includeHighlights: false,
+      mode: 'range',
+    })
+  }
+
+  private readRetainedRange(
+    range: EditorSyntaxRange,
+    includeHighlights: boolean,
+    signal?: PortableAbortSignal,
+  ): Promise<TreeSitterRangeResult | undefined> | undefined {
+    return this.backend.queryRange?.(
+      {
+        documentId: this.documentId,
+        runtimeSessionId: this.runtimeSessionId,
+        snapshotVersion: this.parsedSnapshotVersion,
+        languageId: this.languageId,
+        includeHighlights,
+        includeCaptures: this.includeCaptures,
+        range,
+      },
+      signal,
+    )
   }
 
   public canQueryRange(): boolean {

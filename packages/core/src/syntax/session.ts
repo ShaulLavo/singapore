@@ -198,6 +198,10 @@ export type EditorSyntaxSession = {
   applyChange(change: DocumentSessionChange): Promise<EditorSyntaxResult>
   canQueryRange?(): boolean
   queryRange?(range: EditorSyntaxRange): Promise<EditorSyntaxResult>
+  queryStructuralRange?(
+    range: EditorSyntaxRange,
+    signal?: PortableAbortSignal,
+  ): Promise<EditorSyntaxResult>
   getResult(): EditorSyntaxResult
   getTokens(): EditorTokenInput
   getSnapshotVersion(): number
