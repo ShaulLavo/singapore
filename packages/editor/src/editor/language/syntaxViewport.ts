@@ -82,6 +82,7 @@ type SyntaxViewportHost = Pick<
   | 'notifyChange'
   | 'notifyViewUpdate'
   | 'needsSyntaxCaptures'
+  | 'pluginHost'
 >
 
 type WarmSyntax = {
@@ -111,6 +112,13 @@ export class SyntaxViewport {
   #unavailableRecordsRange: EditorSyntaxRange | null = null
 
   #unavailableRecordsClearsScope = false
+
+  #authoritativeRecords: {
+    readonly contentVersion: number
+    readonly parseGeneration: number
+    readonly range: EditorSyntaxRange
+    readonly result: EditorSyntaxResult
+  } | null = null
 
   #rangeScopeOwners: readonly CachedSyntaxRangeEntry[] = []
 
@@ -367,18 +375,25 @@ export class SyntaxViewport {
         : readyStructural
     const currentColorKey =
       this.revision.retained?.colorKey() ?? this.revision.session?.colorKey?.() ?? null
+    const provider = this.options.pluginHost.getSyntaxProvider()
+    const isThemedStructural =
+      currentColorKey !== null ||
+      (structuralResult?.colorKey ?? null) !== null ||
+      structuralResult?.theme !== undefined ||
+      provider?.loadTheme !== undefined ||
+      provider?.onDidChangeTheme !== undefined
     const structuralColorMatches =
       !structuralResult || (structuralResult.colorKey ?? null) === currentColorKey
-    const structuralTokens =
-      prepared?.highlighter || !structuralColorMatches ? undefined : structuralResult?.tokens
+    const stageStructuralTokens =
+      !prepared?.highlighter && !isThemedStructural && structuralColorMatches
+    const structuralTokens = stageStructuralTokens ? structuralResult?.tokens : undefined
     const tokens = highlighterResult?.tokens ?? toEditorTokenStore(structuralTokens ?? [])
 
     this.publication.stageTokens(tokens)
     const structural = prepared?.structural
     const read = canRange ? structural?.session.read(structural.range) : undefined
     const rangeSnapshot =
-      !prepared?.highlighter &&
-      structuralColorMatches &&
+      stageStructuralTokens &&
       canRange &&
       read?.kind === 'ready' &&
       read.result === structuralResult
@@ -887,6 +902,23 @@ export class SyntaxViewport {
       needsSyntaxCaptures: () => this.options.needsSyntaxCaptures?.() ?? false,
     })
     if (composed.kind === 'needs-authoritative-records-query') {
+      if (this.hasAuthoritativeRecordsFor(visibleRange)) {
+        const recordResult = this.#authoritativeRecords!.result
+        const degraded = recordResult.degraded !== null
+        this.#publishedScope = {
+          kind: 'range',
+          range: visibleRange,
+          degraded,
+          unavailable: false,
+        }
+        return {
+          kind: 'settled',
+          degraded,
+          contributors: this.#rangeEntries.filter((entry) => !entry.tokensOnly),
+          promoted: false,
+          scopeChanged: false,
+        }
+      }
       if (!this.#isRecordsUnavailableFor(visibleRange)) return composed
       this.#publishUnavailableRecords(visibleRange, configurationGeneration)
       return { kind: 'settled-degraded' }
@@ -986,8 +1018,37 @@ export class SyntaxViewport {
     return this.options.setSyntaxCaptures !== undefined
   }
 
+  hasAuthoritativeRecordsFor(range: EditorSyntaxRange): boolean {
+    const published = this.#authoritativeRecords
+    if (!published) return false
+    if (published.contentVersion !== this.publication.contentVersion) return false
+    if (published.parseGeneration !== this.revision.generation) return false
+    if (range.endIndex <= range.startIndex) return sameSyntaxRange(published.range, range)
+    return syntaxRangeCoverage(range, [published.range]) === 'full'
+  }
+
+  publishStructuralRecords(range: EditorSyntaxRange, result: EditorSyntaxResult): void {
+    this.#authoritativeRecords = {
+      contentVersion: this.publication.contentVersion,
+      parseGeneration: this.revision.generation,
+      range,
+      result,
+    }
+    this.#unavailableRecordsRange = null
+    this.#unavailableRecordsClearsScope = false
+    this.#currentBrackets = result.brackets
+    this.#currentInjections = result.injections
+    this.options.setSyntaxFolds(result.folds)
+    this.options.setSyntaxCaptures?.(result.captures, result.records, {
+      reason: 'structural',
+      retainedRange: { start: range.startIndex, end: range.endIndex },
+      degraded: result.degraded !== null,
+    })
+  }
+
   needsAuthoritativeRecordsQuery(visibleRange: EditorSyntaxRange): boolean {
     if (!this.#consumesSyntaxRecords()) return false
+    if (this.hasAuthoritativeRecordsFor(visibleRange)) return false
     if (this.#isRecordsUnavailableFor(visibleRange)) return false
     if (this.revision.state.kind === 'error') return false
     return entriesNeedAuthoritativeRecordsQuery(visibleRange, this.#rangeEntries)
@@ -1153,6 +1214,7 @@ export class SyntaxViewport {
     this.paint.clear(this.isDisposed())
     this.#rangeScopeOwners = []
     this.#publishedScope = null
+    this.#authoritativeRecords = null
     this.#rangeEntries = []
     this.#carriedEntries = null
     this.clearUnavailable()
@@ -1165,6 +1227,7 @@ export class SyntaxViewport {
 
   acceptEdit(change: DocumentSessionChange): void {
     this.#publishedScope = null
+    this.#authoritativeRecords = null
     this.clearUnavailable()
     // Immediately clear stale pre-edit brackets and injections while reanalysis is in flight.
     this.#currentBrackets = []

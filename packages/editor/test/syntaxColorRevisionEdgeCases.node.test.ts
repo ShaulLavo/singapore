@@ -1,0 +1,749 @@
+import {
+  createEditorBufferSession,
+  createEditorTextBuffer,
+  createEmptySyntaxResult,
+  EditorTokenStore,
+  type EditorSyntaxCapture,
+  type EditorSyntaxProvider,
+  type EditorSyntaxRange,
+  type EditorSyntaxResult,
+  type EditorTheme,
+  type PortableAbortSignal,
+} from '@singapore-editor/core'
+import {
+  createEditorDocumentAnalysis,
+  createEditorStructuralOperation,
+} from '@singapore-editor/core/internals'
+import { describe, expect, it, vi } from 'vitest'
+
+import {
+  createEditorSyntaxController,
+  EditorSyntaxController,
+  type EditorThemeCommitEvent,
+} from '../src/editor/language/syntaxController'
+import type { EditorSyntaxCapturePublication } from '../src/editor/language/syntaxControllerTypes'
+import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
+import { EditorPluginHost } from '../src/plugins'
+import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
+
+type Deferred<T> = {
+  readonly promise: Promise<T>
+  resolve(value: T): void
+  reject(error: unknown): void
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function makeTokens(range: EditorSyntaxRange, color: string): EditorTokenStore {
+  if (range.endIndex <= range.startIndex) return EditorTokenStore.empty()
+  return EditorTokenStore.fromTokens([
+    {
+      start: range.startIndex,
+      end: Math.min(range.endIndex, range.startIndex + 4),
+      style: { color },
+    },
+  ])
+}
+
+function makeRangeResult(
+  range: EditorSyntaxRange,
+  color: string,
+  options: {
+    readonly colorKey?: string | null
+    readonly theme?: EditorTheme | null
+    readonly themeId?: string | null
+    readonly partial?: boolean
+    readonly coveredRange?: EditorSyntaxRange
+    readonly captures?: readonly EditorSyntaxCapture[]
+  } = {},
+): EditorSyntaxResult {
+  const base = createEmptySyntaxResult({ requestedRanges: [range] })
+  return {
+    ...base,
+    captures: options.captures ?? [],
+    colorKey: options.colorKey,
+    theme: options.theme,
+    themeId: options.themeId,
+    tokens: makeTokens(range, color),
+    projection: {
+      ...base.projection,
+      analysis: options.partial
+        ? { kind: 'partial', coveredRange: options.coveredRange ?? range }
+        : { kind: 'full', coveredRange: options.coveredRange ?? range },
+    },
+  }
+}
+
+function createHarness(options: {
+  readonly text: string
+  readonly languageId: string | null
+  readonly provider: EditorSyntaxProvider
+  readonly visibleRange: EditorSyntaxRange | null
+  readonly mountedRange?: EditorSyntaxRange | null
+  readonly needsCaptures?: boolean
+  readonly documentId?: string
+}) {
+  const buffer = createEditorTextBuffer(options.text)
+  const session = createEditorBufferSession(buffer)
+  const analysis = createEditorDocumentAnalysis({
+    buffer,
+    documentId: options.documentId ?? 'edge-cases.ts',
+  })
+  const pluginHost = new EditorPluginHost([
+    {
+      name: 'edge-syntax-plugin',
+      activate: (context) => {
+        context.registerSyntaxProvider(options.provider, createEditorSyntaxController)
+      },
+    },
+  ])
+
+  let visibleRange = options.visibleRange
+  let mountedRange = options.mountedRange ?? null
+  const committedThemes: EditorThemeCommitEvent[] = []
+  const capturePublications: Array<{
+    readonly captures: readonly EditorSyntaxCapture[]
+    readonly publication: Omit<EditorSyntaxCapturePublication, 'structuralBindingId'> | undefined
+  }> = []
+
+  const syntax = new EditorSyntaxController({
+    pluginHost,
+    getDocumentVersion: () => 1,
+    getDocumentId: () => options.documentId ?? 'edge-cases.ts',
+    getCurrentSessionDocumentId: () => options.documentId ?? 'edge-cases.ts',
+    getTextVersion: () => 1,
+    getLanguageId: () => options.languageId,
+    getSession: () => session,
+    getVisibleSyntaxRange: () => visibleRange,
+    getMountedSyntaxRange: () => mountedRange,
+    needsSyntaxCaptures: () => options.needsCaptures === true,
+    adoptTokens: () => undefined,
+    clearSyntaxFolds: () => undefined,
+    setSyntaxFolds: () => undefined,
+    setSyntaxCaptures: options.needsCaptures
+      ? (captures, _records, publication) => {
+          capturePublications.push({ captures, publication })
+        }
+      : undefined,
+    notifyChange: () => undefined,
+    notifyViewUpdate: () => undefined,
+    notifyThemeChanged: () => undefined,
+    onDidCommitTheme: (event) => {
+      committedThemes.push(event)
+    },
+  })
+
+  return {
+    buffer,
+    session,
+    analysis,
+    pluginHost,
+    syntax,
+    committedThemes,
+    capturePublications,
+    start(prepared?: Parameters<EditorSyntaxController['startDocument']>[1]) {
+      syntax.startDocument(
+        {
+          documentId: options.documentId ?? 'edge-cases.ts',
+          languageId: options.languageId,
+          snapshot: session.getSnapshot(),
+          textSnapshot: session.getTextSnapshot(),
+          analysis,
+        },
+        prepared ?? null,
+      )
+      syntax.notifyBaseTextPainted()
+    },
+    setVisibleRange(next: EditorSyntaxRange | null) {
+      visibleRange = next
+    },
+    setMountedRange(next: EditorSyntaxRange | null) {
+      mountedRange = next
+    },
+    dispose() {
+      syntax.dispose()
+      pluginHost.dispose()
+      analysis.dispose()
+    },
+  }
+}
+
+describe('syntax color revision edge-case regressions', () => {
+  it('ignores late prepared color rejections after theme B commits and preserves theme listeners for C', async () => {
+    let activeColorKey = 'theme-a'
+    const themeListeners = new Set<() => void>()
+    const themeAGate = deferred<EditorSyntaxResult>()
+    let analyzeCalls = 0
+    const themeB: EditorTheme = { backgroundColor: '#222222' }
+    const themeC: EditorTheme = { backgroundColor: '#333333' }
+
+    const provider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => activeColorKey,
+        onDidChangeTheme: (listener) => {
+          themeListeners.add(listener)
+          return () => themeListeners.delete(listener)
+        },
+        canQueryRange: () => true,
+        analyze: async () => {
+          analyzeCalls += 1
+          return { ...createEmptySyntaxResult(), colorKey: null }
+        },
+        queryRange: (range) => {
+          if (activeColorKey === 'theme-a') return themeAGate.promise
+          if (activeColorKey === 'theme-b') {
+            return Promise.resolve(
+              makeRangeResult(range, '#00ff00', { colorKey: 'theme-b', theme: themeB }),
+            )
+          }
+          return Promise.resolve(
+            makeRangeResult(range, '#0000ff', { colorKey: 'theme-c', theme: themeC }),
+          )
+        },
+      })),
+    }
+
+    const text = 'const x = 1;\n'
+    const harness = createHarness({
+      text,
+      languageId: 'ts',
+      provider,
+      visibleRange: { startIndex: 0, endIndex: text.length },
+      documentId: 'prepared-late-reject.ts',
+    })
+    const prepared = createEditorPreparedDocument({
+      analysis: harness.analysis,
+      buffer: harness.buffer,
+      documentId: 'prepared-late-reject.ts',
+      languageId: 'ts',
+      configuredTabSize: 2,
+      tabSizePolicy: 'fixed',
+      documentConfigurationTag: [],
+    })
+    const abort = new AbortController()
+    const staging = prepared.startStage({
+      family: 'structural',
+      provider,
+      configuration: { includeCaptures: false, includeHighlights: true, syntaxMode: 'range' },
+      configurationTag: [],
+      range: { startIndex: 0, endIndex: text.length },
+      abortSignal: abort.signal,
+    })
+
+    try {
+      await vi.waitFor(() => expect(analyzeCalls).toBe(1))
+      const match = harness.syntax.preparedDocumentMatch(
+        {
+          documentId: 'prepared-late-reject.ts',
+          languageId: 'ts',
+          snapshot: harness.session.getSnapshot(),
+          textSnapshot: harness.session.getTextSnapshot(),
+          analysis: harness.analysis,
+        },
+        {
+          configuredTabSize: 2,
+          tabSizePolicy: 'fixed',
+          documentConfigurationTag: [],
+          structuralConfigurationTag: [],
+          highlighterConfigurationTag: [],
+        },
+      )
+      const borrowed = prepared.borrow(match)
+      expect(borrowed?.structural).not.toBeNull()
+      harness.start(borrowed)
+      harness.syntax.adoptPreparedReadyResults(borrowed)
+
+      // Switch to B while prepared A query is still pending.
+      activeColorKey = 'theme-b'
+      for (const listener of themeListeners) listener()
+      await vi.waitFor(() => expect(harness.syntax.theme).toEqual(themeB))
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#00ff00')
+
+      // Late rejection of prepared A must not tear down the live binding or drop theme listeners.
+      themeAGate.reject(new Error('late A color failure'))
+      await staging?.catch(() => undefined)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(harness.syntax.theme).toEqual(themeB)
+
+      // Switching to C must still recolor without reparsing.
+      activeColorKey = 'theme-c'
+      for (const listener of themeListeners) listener()
+      await vi.waitFor(() => expect(harness.syntax.theme).toEqual(themeC))
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#0000ff')
+      expect(analyzeCalls).toBe(1)
+    } finally {
+      abort.abort()
+      prepared.dispose()
+      harness.dispose()
+    }
+  })
+
+  it('preserves last good paint on returned range-unavailable during theme B and settles plain on unthemed full recolor mismatch', async () => {
+    let activeColorKey = 'theme-a'
+    const themeListeners = new Set<() => void>()
+    const themeA: EditorTheme = { backgroundColor: '#101010' }
+
+    const rangeProvider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => activeColorKey,
+        onDidChangeTheme: (listener) => {
+          themeListeners.add(listener)
+          return () => themeListeners.delete(listener)
+        },
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: async (range) => {
+          if (activeColorKey === 'theme-a') {
+            return makeRangeResult(range, '#11aa11', { colorKey: 'theme-a', theme: themeA })
+          }
+          return {
+            ...createEmptySyntaxResult({
+              degraded: { kind: 'range-unavailable', message: 'theme B unavailable' },
+              requestedRanges: [range],
+            }),
+            colorKey: null,
+          }
+        },
+      })),
+    }
+
+    const harness = createHarness({
+      text: 'const ok = 1;\n',
+      languageId: 'ts',
+      provider: rangeProvider,
+      visibleRange: { startIndex: 0, endIndex: 14 },
+    })
+    try {
+      harness.start()
+      harness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#11aa11')
+      expect(harness.syntax.theme).toEqual(themeA)
+
+      // Theme B returns range-unavailable: must keep A's tokens AND chrome intact.
+      activeColorKey = 'theme-b'
+      for (const listener of themeListeners) listener()
+      await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#11aa11')
+      expect(harness.syntax.theme).toEqual(themeA)
+    } finally {
+      harness.dispose()
+    }
+
+    // Fresh full-mode open where recolorFull returns an unthemed result (colorKey: null) for a non-null target:
+    // must settle 'plain' and emit onDidCommitTheme(null), NOT AbortError -> degraded.
+    const fullProvider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => 'theme-x',
+        canQueryRange: () => false,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        recolorFull: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+      })),
+    }
+    const fullHarness = createHarness({
+      text: 'const full = 2;\n',
+      languageId: 'ts',
+      provider: fullProvider,
+      visibleRange: { startIndex: 0, endIndex: 16 },
+    })
+    try {
+      fullHarness.start()
+      fullHarness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(fullHarness.syntax.initialHighlightStatus).toBe('plain'))
+      expect(fullHarness.committedThemes).toContainEqual({
+        theme: null,
+        colorKey: null,
+        themeId: null,
+      })
+    } finally {
+      fullHarness.dispose()
+    }
+  })
+
+  it('rejects partial full-mode recolor under-covering the viewport and withholds staging of too-small prepared themed strips', async () => {
+    const themeA: EditorTheme = { backgroundColor: '#111111' }
+    const themeB: EditorTheme = { backgroundColor: '#222222' }
+    let activeColorKey = 'theme-a'
+    const themeListeners = new Set<() => void>()
+
+    const fullProvider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => activeColorKey,
+        onDidChangeTheme: (listener) => {
+          themeListeners.add(listener)
+          return () => themeListeners.delete(listener)
+        },
+        canQueryRange: () => false,
+        analyze: async () =>
+          makeRangeResult({ startIndex: 0, endIndex: 12 }, '#aaaaaa', {
+            colorKey: 'theme-a',
+            theme: themeA,
+          }),
+        recolorFull: async () =>
+          makeRangeResult({ startIndex: 0, endIndex: 4 }, '#bbbbbb', {
+            colorKey: 'theme-b',
+            theme: themeB,
+            partial: true,
+            coveredRange: { startIndex: 0, endIndex: 4 },
+          }),
+      })),
+    }
+
+    const fullHarness = createHarness({
+      text: 'const a = 1;',
+      languageId: 'ts',
+      provider: fullProvider,
+      visibleRange: { startIndex: 0, endIndex: 12 },
+    })
+    try {
+      fullHarness.start()
+      fullHarness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(fullHarness.syntax.theme).toEqual(themeA))
+
+      activeColorKey = 'theme-b'
+      for (const listener of themeListeners) listener()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      // Partial 4-unit result must NOT commit over the 12-unit displayed viewport.
+      expect(fullHarness.syntax.theme).toEqual(themeA)
+      expect(fullHarness.syntax.tokens.styles[0]?.color).toBe('#aaaaaa')
+    } finally {
+      fullHarness.dispose()
+    }
+
+    // Prepared themed strip smaller than viewport must not pre-stage tokens with default chrome
+    // and must trigger a query for the complete displayed range.
+    const queriedRanges: EditorSyntaxRange[] = []
+    const preparedProvider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => 'theme-p',
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: async (range) => {
+          queriedRanges.push(range)
+          return makeRangeResult(range, '#33cc33', { colorKey: 'theme-p', theme: themeA })
+        },
+      })),
+    }
+    const text = 'const longLine = 123456;'
+    const prepHarness = createHarness({
+      text,
+      languageId: 'ts',
+      provider: preparedProvider,
+      visibleRange: { startIndex: 0, endIndex: text.length },
+      documentId: 'prepared-small-strip.ts',
+    })
+    const prepared = createEditorPreparedDocument({
+      analysis: prepHarness.analysis,
+      buffer: prepHarness.buffer,
+      documentId: 'prepared-small-strip.ts',
+      languageId: 'ts',
+      configuredTabSize: 2,
+      tabSizePolicy: 'fixed',
+      documentConfigurationTag: [],
+    })
+    const abort = new AbortController()
+    try {
+      const outcome = await prepared.startStage({
+        family: 'structural',
+        provider: preparedProvider,
+        configuration: { includeCaptures: false, includeHighlights: true, syntaxMode: 'range' },
+        configurationTag: [],
+        range: { startIndex: 0, endIndex: 5 },
+        abortSignal: abort.signal,
+      })
+      expect(outcome).toBe('ready')
+      const match = prepHarness.syntax.preparedDocumentMatch(
+        {
+          documentId: 'prepared-small-strip.ts',
+          languageId: 'ts',
+          snapshot: prepHarness.session.getSnapshot(),
+          textSnapshot: prepHarness.session.getTextSnapshot(),
+          analysis: prepHarness.analysis,
+        },
+        {
+          configuredTabSize: 2,
+          tabSizePolicy: 'fixed',
+          documentConfigurationTag: [],
+          structuralConfigurationTag: [],
+          highlighterConfigurationTag: [],
+        },
+      )
+      const borrowed = prepared.borrow(match)
+      expect(borrowed?.structural).not.toBeNull()
+      prepHarness.start(borrowed)
+      const staged = prepHarness.syntax.stagePreparedReadyTokens(borrowed)
+      // Must NOT stage themed tokens before chrome commit!
+      expect(staged.length).toBe(0)
+      expect(prepHarness.syntax.theme).toBeNull()
+
+      prepHarness.syntax.adoptPreparedReadyResults(borrowed)
+      // Must automatically request the complete displayed viewport [0, text.length).
+      await vi.waitFor(() => expect(prepHarness.syntax.theme).toEqual(themeA))
+      expect(queriedRanges).toContainEqual({ startIndex: 0, endIndex: text.length })
+    } finally {
+      abort.abort()
+      prepared.dispose()
+      prepHarness.dispose()
+    }
+  })
+
+  it('skips the discarded first-rows RPC while a color replacement commit is required', async () => {
+    const themeA: EditorTheme = { backgroundColor: '#181818' }
+    const queriedRanges: EditorSyntaxRange[] = []
+    const text = 'const line = 1;\n'.repeat(200)
+    const visibleRange = { startIndex: 0, endIndex: text.length }
+    const mountedRange = { startIndex: 0, endIndex: 16 }
+
+    const provider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => 'theme-a',
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: (range) => {
+          queriedRanges.push(range)
+          if (range.endIndex === mountedRange.endIndex) {
+            // If firstRows were sent, holding it forever would deadlock initial paint!
+            return deferred<EditorSyntaxResult>().promise
+          }
+          return Promise.resolve(
+            makeRangeResult(range, '#00dd88', { colorKey: 'theme-a', theme: themeA }),
+          )
+        },
+      })),
+    }
+
+    const harness = createHarness({
+      text,
+      languageId: 'ts',
+      provider,
+      visibleRange,
+      mountedRange,
+    })
+    try {
+      harness.start()
+      harness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
+      expect(harness.syntax.theme).toEqual(themeA)
+      expect(queriedRanges).toEqual([visibleRange])
+    } finally {
+      harness.dispose()
+    }
+  })
+
+  it('keeps explicit full-mode lease reads consistent regardless of borrow order with default leases', async () => {
+    const buffer = createEditorTextBuffer('const shared = 1;\n')
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'borrow-order.ts' })
+    const provider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => 'theme-a',
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: async (range) => makeRangeResult(range, '#ff0000', { colorKey: 'theme-a' }),
+        recolorFull: async () =>
+          makeRangeResult({ startIndex: 0, endIndex: 18 }, '#00ff00', { colorKey: 'theme-a' }),
+      })),
+    }
+
+    try {
+      // Order 1: default lease first, then explicit full lease.
+      const defaultFirst = analysis.borrowStructural({
+        provider,
+        languageId: 'ts',
+        includeHighlights: true,
+      })!
+      const explicitSecond = analysis.borrowStructural({
+        provider,
+        languageId: 'ts',
+        includeHighlights: true,
+        syntaxMode: 'full',
+      })!
+      await explicitSecond.recolor()
+      const explicitRead = explicitSecond.read({ startIndex: 0, endIndex: 10 })
+      expect(explicitRead.kind).toBe('ready')
+      if (explicitRead.kind === 'ready') {
+        expect(explicitRead.result.tokens).not.toBeNull()
+      }
+      // Default lease still checks range cache when given a range.
+      expect(defaultFirst.read({ startIndex: 0, endIndex: 10 }).kind).toBe('pending')
+
+      defaultFirst.dispose()
+      explicitSecond.dispose()
+
+      // Order 2: explicit full lease first, then default lease.
+      const explicitFirst = analysis.borrowStructural({
+        provider,
+        languageId: 'ts',
+        includeHighlights: true,
+        syntaxMode: 'full',
+      })!
+      const defaultSecond = analysis.borrowStructural({
+        provider,
+        languageId: 'ts',
+        includeHighlights: true,
+      })!
+      await explicitFirst.recolor()
+      expect(explicitFirst.read({ startIndex: 0, endIndex: 10 }).kind).toBe('ready')
+      expect(defaultSecond.read({ startIndex: 0, endIndex: 10 }).kind).toBe('pending')
+
+      explicitFirst.dispose()
+      defaultSecond.dispose()
+    } finally {
+      analysis.dispose()
+    }
+  })
+
+  it('loads provider chrome on an empty language-tagged document and attaches structural analysis on first edit', async () => {
+    const themeA: EditorTheme = { backgroundColor: '#141414', foregroundColor: '#eeeeee' }
+    let loadThemeCalls = 0
+    let analyzeCalls = 0
+
+    const provider: EditorSyntaxProvider = {
+      colorKey: () => 'theme-a',
+      themeId: () => 'theme-a',
+      loadTheme: async () => {
+        loadThemeCalls += 1
+        return themeA
+      },
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => 'theme-a',
+        canQueryRange: () => true,
+        analyze: async () => {
+          analyzeCalls += 1
+          return { ...createEmptySyntaxResult(), colorKey: null }
+        },
+        queryRange: async (range) =>
+          makeRangeResult(range, '#44ccff', {
+            colorKey: 'theme-a',
+            theme: themeA,
+            themeId: 'theme-a',
+          }),
+      })),
+    }
+
+    const harness = createHarness({
+      text: '',
+      languageId: 'ts',
+      provider,
+      visibleRange: { startIndex: 0, endIndex: 0 },
+    })
+
+    try {
+      harness.start()
+      await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('plain'))
+      expect(loadThemeCalls).toBe(1)
+      expect(analyzeCalls).toBe(0)
+      expect(harness.syntax.providerTheme).toEqual(themeA)
+      expect(harness.committedThemes).toContainEqual({
+        theme: themeA,
+        colorKey: 'theme-a',
+        themeId: 'theme-a',
+      })
+
+      // Empty-to-nonempty edit must attach structural analysis and paint tokens.
+      const change = harness.session.applyEdits([{ from: 0, to: 0, text: 'const x = 1;' }])
+      harness.setVisibleRange({ startIndex: 0, endIndex: 12 })
+      harness.syntax.acceptChange(change)
+      harness.syntax.refresh(1, change)
+
+      await vi.waitFor(() => expect(harness.syntax.tokens.styles[0]?.color).toBe('#44ccff'))
+      expect(analyzeCalls).toBe(1)
+    } finally {
+      harness.dispose()
+    }
+  })
+
+  it('serves records via queryStructuralRange while theme resolution is held and drops stale records after scroll', async () => {
+    const themeA: EditorTheme = { backgroundColor: '#121212' }
+    const themeGate = deferred<EditorSyntaxResult>()
+    const recordsCalls: Array<{
+      readonly range: EditorSyntaxRange
+      readonly gate: Deferred<EditorSyntaxResult>
+    }> = []
+
+    const provider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => 'theme-a',
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: () => themeGate.promise,
+        queryStructuralRange: (range, _signal?: PortableAbortSignal) => {
+          const gate = deferred<EditorSyntaxResult>()
+          recordsCalls.push({ range, gate })
+          return gate.promise
+        },
+      })),
+    }
+
+    const harness = createHarness({
+      text: '# First\n\n# Second\n',
+      languageId: 'markdown',
+      provider,
+      visibleRange: { startIndex: 0, endIndex: 8 },
+      needsCaptures: true,
+    })
+
+    try {
+      harness.start()
+      harness.syntax.refresh(1, null)
+
+      // Theme query is held, yet queryStructuralRange must still be asked for [0, 8).
+      await vi.waitFor(() => expect(recordsCalls).toHaveLength(1))
+      expect(recordsCalls[0]!.range).toEqual({ startIndex: 0, endIndex: 8 })
+
+      // Scroll viewport to [9, 18) BEFORE the first records reply arrives.
+      harness.setVisibleRange({ startIndex: 9, endIndex: 18 })
+      harness.syntax.refreshVisibleRange(1, { delayMs: 0, range: { startIndex: 9, endIndex: 18 } })
+      await vi.waitFor(() => expect(recordsCalls).toHaveLength(2))
+      expect(recordsCalls[1]!.range).toEqual({ startIndex: 9, endIndex: 18 })
+
+      // Resolve older [0, 8) records reply first: must be discarded!
+      recordsCalls[0]!.gate.resolve(
+        makeRangeResult({ startIndex: 0, endIndex: 8 }, '#ffffff', {
+          captures: [{ captureName: 'markup.heading', startIndex: 0, endIndex: 7 }],
+        }),
+      )
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(harness.capturePublications).toHaveLength(0)
+
+      // Resolve current [9, 18) records reply: publishes records without touching paint/chrome.
+      recordsCalls[1]!.gate.resolve(
+        makeRangeResult({ startIndex: 9, endIndex: 18 }, '#ffffff', {
+          captures: [{ captureName: 'markup.heading', startIndex: 9, endIndex: 17 }],
+        }),
+      )
+      await vi.waitFor(() => expect(harness.capturePublications).toHaveLength(1))
+      expect(harness.capturePublications[0]!.captures).toEqual([
+        { captureName: 'markup.heading', startIndex: 9, endIndex: 17 },
+      ])
+      expect(harness.capturePublications[0]!.publication?.retainedRange).toEqual({
+        start: 9,
+        end: 18,
+      })
+      // Theme/paint remained untouched while themeGate is still held.
+      expect(harness.syntax.tokens.length).toBe(0)
+      expect(harness.syntax.theme).toBeNull()
+      void themeA
+    } finally {
+      harness.dispose()
+    }
+  })
+})

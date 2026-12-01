@@ -12,6 +12,7 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import { createTextDiff, prepareDiffSyntax, type DiffFile, type DiffSyntaxBackend } from '../src'
+import { PreparedDiffSyntaxSource } from '../src/diffSyntax'
 
 type Deferred<T> = {
   readonly promise: Promise<T>
@@ -252,6 +253,46 @@ describe('diff syntax color revision and epoch guards', () => {
       expect(sources[0]!.tokens.styles[0]?.color).toBe('green')
     } finally {
       for (const source of sources) source.dispose()
+    }
+  })
+
+  it('wakes waitForInitialTokens immediately when sync B supersedes a still-pending session.refresh() A', async () => {
+    const source = new PreparedDiffSyntaxSource('new', [0])
+    const pendingA = deferred<EditorSyntaxResult>()
+    let calls = 0
+    const session = {
+      refresh: () => {
+        calls += 1
+        if (calls === 1) return pendingA.promise
+        return Promise.resolve({
+          ...createEmptySyntaxResult(),
+          tokens: EditorTokenStore.fromTokens([{ start: 0, end: 5, style: { color: '#00ff00' } }]),
+        })
+      },
+      dispose: () => undefined,
+    }
+
+    try {
+      const waiting = source.waitForInitialTokens(session, () => true)
+      expect(calls).toBe(1)
+
+      // Start sync B while A's refresh() promise stays genuinely unsettled (never rejects).
+      const syncB = source.syncTokens(session)
+      await Promise.all([waiting, syncB])
+
+      expect(calls).toBe(2)
+      expect(source.tokens.styles[0]?.color).toBe('#00ff00')
+
+      // Late resolution of A must not overwrite B.
+      pendingA.resolve({
+        ...createEmptySyntaxResult(),
+        tokens: EditorTokenStore.fromTokens([{ start: 0, end: 5, style: { color: '#ff0000' } }]),
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(source.tokens.styles[0]?.color).toBe('#00ff00')
+    } finally {
+      source.dispose()
     }
   })
 })

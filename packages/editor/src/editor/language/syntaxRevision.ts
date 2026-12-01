@@ -222,7 +222,7 @@ export class SyntaxRevision {
   }
 
   #createSyntaxSession(document: EditorSyntaxDocumentStartOptions): EditorSyntaxSession | null {
-    if (!document.languageId) return null
+    if (!document.languageId || document.snapshot.length === 0) return null
 
     const includeCaptures = this.options.needsSyntaxCaptures?.() ?? false
     this.#syntaxSessionIncludesCaptures = includeCaptures

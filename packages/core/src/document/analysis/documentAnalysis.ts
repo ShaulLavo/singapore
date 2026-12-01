@@ -102,7 +102,6 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     action: 'document.syntax.theme',
   })
   readonly syntaxMode: 'full' | 'range'
-  readonly explicitSyntaxMode: 'full' | 'range' | undefined
   private currentColorKey: string | null
   private colorEpoch = 0
   private readonly unsubscribeTheme: (() => void) | undefined
@@ -206,7 +205,6 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       retention,
       scheduling,
     )
-    this.explicitSyntaxMode = explicitSyntaxMode
     this.syntaxMode = explicitSyntaxMode ?? 'full'
     this.currentColorKey = structuralSession.colorKey?.() ?? null
     const unsubscribeTheme = structuralSession.onDidChangeTheme?.(() => {
@@ -692,9 +690,9 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     return { kind: 'pending', revision: state.revision }
   }
 
-  readRange(range?: EditorSyntaxRange): EditorAnalysisRead<EditorSyntaxResult> {
+  readRange(range?: EditorSyntaxRange, preferFull = false): EditorAnalysisRead<EditorSyntaxResult> {
     this.syncColorKey()
-    if (this.explicitSyntaxMode === 'full' || !range || !this.canQueryRange()) {
+    if (preferFull || !range || !this.canQueryRange()) {
       return this.readCurrentFullState()
     }
     const state = this.read()
@@ -840,10 +838,12 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       currentState.snapshot !== snapshot ||
       this.generation !== generation ||
       this.currentColorKey !== targetColorKey ||
-      this.colorEpoch !== targetColorEpoch ||
-      normalizedColorKey !== targetColorKey
+      this.colorEpoch !== targetColorEpoch
     ) {
       throw cancelled()
+    }
+    if (normalizedColorKey !== targetColorKey) {
+      throw new Error('Syntax recolor colorKey mismatch')
     }
     this.fullColored = {
       point,
@@ -916,14 +916,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
         return existing.promise
       }
     } else {
-      for (const query of this.queries.values()) {
-        if (
-          this.compatibleQuery(query, point, range, colorKey, colorEpoch) &&
-          rangeQueryIsOrphaned(query)
-        ) {
-          query.cancellation.abort(cancelled())
-        }
-      }
+      this.abortCompatibleOrphanedQueries(point, range, colorKey, colorEpoch)
     }
     this.cancelOrphanedQueries()
     let queried = false
@@ -1053,6 +1046,18 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       rangeKey(query.range) === rangeKey(range) &&
       (query.work.generation === null || query.work.generation === this.generation)
     )
+  }
+
+  private abortCompatibleOrphanedQueries(
+    point: DocumentSyncPoint,
+    range: EditorSyntaxRange,
+    colorKey: string | null,
+    colorEpoch: number,
+  ): void {
+    for (const query of this.queries.values()) {
+      if (!this.compatibleQuery(query, point, range, colorKey, colorEpoch)) continue
+      if (rangeQueryIsOrphaned(query)) query.cancellation.abort(cancelled())
+    }
   }
 
   private isCurrentPendingRange(key: string, query: PendingRangeQuery): boolean {
@@ -1396,7 +1401,7 @@ function createAnalysis(
       entry.dispose()
       entry = bindDocumentOperation(request.provider.operation, host, input, request)
     }
-    return entry ? structuralLease(entry, request.signal) : null
+    return entry ? structuralLease(entry, request.signal, request.syntaxMode === 'full') : null
   }
   function borrowHighlighter(request: EditorAnalysisHighlighterRequest) {
     if (lifecycle.signal.aborted || request.signal?.aborted) return null

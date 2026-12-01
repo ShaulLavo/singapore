@@ -125,25 +125,34 @@ async function tokenizeSnippet(
   const folded = createSnippetDocument(text, 'as-document')
   const analysis = createEditorDocumentAnalysis({ buffer: folded.buffer, documentId })
   try {
-    for (const provider of structural) {
-      const session = analysis.borrowStructural({
-        provider,
-        languageId,
-        includeHighlights: true,
-        syntaxMode: 'full',
-      })
-      if (!session) continue
-      try {
-        const result = await session.recolor()
-        return folded.submittedTokens(result.tokens)
-      } finally {
-        session.dispose()
-      }
-    }
-    return []
+    return await tokenizeWithStructuralProviders(analysis, folded, structural, languageId)
   } finally {
     analysis.dispose()
   }
+}
+
+async function tokenizeWithStructuralProviders(
+  analysis: ReturnType<typeof createEditorDocumentAnalysis>,
+  folded: ReturnType<typeof createSnippetDocument>,
+  structural: readonly EditorSyntaxProvider[],
+  languageId: EditorSyntaxLanguageId,
+): Promise<readonly EditorToken[]> {
+  for (const provider of structural) {
+    const session = analysis.borrowStructural({
+      provider,
+      languageId,
+      includeHighlights: true,
+      syntaxMode: 'full',
+    })
+    if (!session) continue
+    try {
+      const result = await session.recolor()
+      return folded.submittedTokens(result.tokens)
+    } finally {
+      session.dispose()
+    }
+  }
+  return []
 }
 
 async function tokenizeWithHighlighters(

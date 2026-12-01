@@ -63,6 +63,7 @@ import {
   currentTargetColorKey,
   disposeStructuralColorState,
   handleStructuralThemeFailure,
+  isFirstRowsColorEligible,
   needsColorReplacement,
   observeStructuralProviderTheme,
   observeStructuralTheme,
@@ -187,6 +188,7 @@ export class EditorSyntaxController {
           this.#settleCancelledOrTerminalPartialBase(...args),
         resetForProducedStructuralSyntax: (...args) =>
           this.#resetForProducedStructuralSyntax(...args),
+        isFirstRowsEligible: () => isFirstRowsColorEligible(this.#color),
         debugContext: (...args) => this.#debugContext(...args),
       },
       this.#publication,
@@ -219,6 +221,8 @@ export class EditorSyntaxController {
         }),
       refreshVisibleRange: (documentVersion, opts) =>
         this.refreshVisibleRange(documentVersion, opts),
+      refreshStructuralRecords: (documentVersion, range) =>
+        this.requests.refreshStructuralRecords(documentVersion, range),
       warmSyntaxAroundRange: (documentVersion, range) =>
         this.warmSyntaxAroundRange(documentVersion, range),
       logThemeFailure: (guard, error, hasPriorPaint) =>
@@ -719,6 +723,7 @@ export class EditorSyntaxController {
     }
     this.#color.state.pendingColorReplacement = null
     this.#color.recolorRequests.cancel()
+    this.requests.cancelStructuralRecords()
     this.requests.clearWarmStop()
     this.#publication.advanceContentVersion()
     this.revision.advance()
@@ -728,6 +733,19 @@ export class EditorSyntaxController {
     this.viewport.invalidateFrameDemand()
     this.requests.cancelRanges()
     this.viewport.acceptEdit(change)
+    if (!this.revision.session && this.options.getLanguageId() !== null) {
+      const session = this.options.getSession()
+      if (session && session.getSnapshot().length > 0) {
+        this.#color.themeRequests.cancel()
+        this.revision.reopen({
+          documentId: this.options.getCurrentSessionDocumentId(),
+          languageId: this.options.getLanguageId(),
+          textSnapshot: session.getTextSnapshot(),
+          snapshot: session.getSnapshot(),
+        })
+        observeStructuralTheme(this.#color)
+      }
+    }
     if (this.revision.session) this.revision.markLoading()
     this.#highlighter.acceptChange(change)
   }
@@ -757,6 +775,7 @@ export class EditorSyntaxController {
     this.revision.advance()
     this.requests.invalidatePendingEditApply()
     this.requests.cancelRanges()
+    this.requests.cancelStructuralRecords()
     this.viewport.clearSyntaxRangeCache()
     if (hadRangeOwnedPaint) this.viewport.paint.preserveProducedSyntaxPaint()
     this.revision.markLoading()
@@ -784,7 +803,7 @@ export class EditorSyntaxController {
     this.#observingPreparedStructural = true
     void structural.result.then(
       (result) => this.#applyPreparedStructuralResult(structural, result, guard),
-      () => this.#recoverPreparedStructural(structural, guard),
+      (error: unknown) => this.#recoverPreparedStructural(structural, guard, error),
     )
   }
 
@@ -806,6 +825,7 @@ export class EditorSyntaxController {
   ): void {
     if (this.revision.session !== transfer.session) return
     if (!this.revision.isRequestCurrent(guard)) return
+    if (guard.replacementEpoch !== this.#publication.colorReplacementEpoch) return
     if (
       !this.#highlighter.active &&
       (result.colorKey ?? null) !== currentTargetColorKey(this.#color)
@@ -836,7 +856,11 @@ export class EditorSyntaxController {
     )
   }
 
-  #recoverPreparedStructural(transfer: EditorPreparedStructuralBorrow, guard: RequestGuard): void {
+  #recoverPreparedStructural(
+    transfer: EditorPreparedStructuralBorrow,
+    guard: RequestGuard,
+    error: unknown,
+  ): void {
     if (
       !this.#preparedResultStillCurrent(
         transfer.session,
@@ -847,6 +871,11 @@ export class EditorSyntaxController {
       return
     }
     if (guard.parseGeneration !== this.revision.generation) return
+    if (guard.replacementEpoch !== this.#publication.colorReplacementEpoch) return
+    if (!this.#highlighter.active && shouldHandleDocumentErrorAsThemeFailure(this.#color, guard)) {
+      handleStructuralThemeFailure(this.#color, guard, error)
+      return
+    }
 
     this.revision.advance()
     this.requests.resetAbortRecovery()
@@ -859,6 +888,7 @@ export class EditorSyntaxController {
       textSnapshot: session.getTextSnapshot(),
       snapshot: session.getSnapshot(),
     })
+    observeStructuralTheme(this.#color)
     this.requests.refreshStructuralSyntax(guard.documentVersion, null)
   }
 
@@ -1024,6 +1054,14 @@ export class EditorSyntaxController {
     // Handle required `cancelled` outcome on a visible range query.
     if (analysis?.kind === 'cancelled') {
       if (analysis.reason === 'superseded') return false
+      if (!this.#highlighter.active && shouldHandleAsThemeFailure(this.#color, guard)) {
+        handleStructuralThemeFailure(
+          this.#color,
+          guard,
+          new Error('Syntax theme range request cancelled'),
+        )
+        return true
+      }
       if (loadResult.range) {
         this.#handleRequiredRangeFailure(loadResult.range, guard, {
           preserveProvisionalPaint: true,
@@ -1034,6 +1072,10 @@ export class EditorSyntaxController {
 
     // Handle required `range-unavailable` outcome on a visible range query.
     if (result.degraded?.kind === 'range-unavailable') {
+      if (!this.#highlighter.active && shouldHandleAsThemeFailure(this.#color, guard)) {
+        handleStructuralThemeFailure(this.#color, guard, new Error(result.degraded.message))
+        return true
+      }
       if (loadResult.range) {
         this.#handleRequiredRangeFailure(loadResult.range, guard, {
           preserveProvisionalPaint: false,
@@ -1256,10 +1298,13 @@ export class EditorSyntaxController {
       )
       return true
     }
-    if (
-      reconciled.kind === 'needs-authoritative-records-query' ||
-      (!optional && reconciled.kind === 'incomplete')
-    ) {
+    if (reconciled.kind === 'needs-authoritative-records-query') {
+      if (!this.requests.refreshStructuralRecords(guard.documentVersion, range)) {
+        this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range })
+      }
+      return false
+    }
+    if (!optional && reconciled.kind === 'incomplete') {
       this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range })
     }
     return false
@@ -1362,10 +1407,11 @@ export class EditorSyntaxController {
       if (!this.#highlighter.active && !this.requests.hasPendingWarm) {
         this.warmSyntaxAroundRange(guard.documentVersion, visibleRange)
       }
-    } else if (
-      reconciled.kind === 'incomplete' ||
-      reconciled.kind === 'needs-authoritative-records-query'
-    ) {
+    } else if (reconciled.kind === 'needs-authoritative-records-query') {
+      if (!this.requests.refreshStructuralRecords(guard.documentVersion, visibleRange)) {
+        this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: visibleRange })
+      }
+    } else if (reconciled.kind === 'incomplete') {
       this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: visibleRange })
     }
     this.options.notifyChange(null)

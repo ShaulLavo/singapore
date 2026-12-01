@@ -25,7 +25,6 @@ import { syntaxLogError } from './syntaxDiagnostics'
 
 export type PendingColorReplacement = {
   readonly epoch: number
-  readonly targetColorKey: string | null
 }
 
 export type StructuralColorState = {
@@ -66,6 +65,7 @@ export type StructuralColorContext = {
     documentVersion: number,
     options?: { readonly delayMs?: number; readonly range?: EditorSyntaxRange },
   ): void
+  refreshStructuralRecords(documentVersion: number, range: EditorSyntaxRange): boolean
   warmSyntaxAroundRange(documentVersion: number, range: EditorSyntaxRange): void
   logThemeFailure(
     guard: RequestGuard,
@@ -131,6 +131,12 @@ export function needsColorReplacement(
   )
 }
 
+export function isFirstRowsColorEligible(ctx: StructuralColorContext): boolean {
+  if (ctx.isHighlighterActive()) return false
+  if (ctx.state.pendingColorReplacement !== null) return false
+  return currentTargetColorKey(ctx) === ctx.state.committedColorKey
+}
+
 export function shouldHandleAsThemeFailure(
   ctx: StructuralColorContext,
   guard: RequestGuard,
@@ -159,10 +165,7 @@ export function shouldHandleDocumentErrorAsThemeFailure(
 export function beginStructuralColorReplacement(ctx: StructuralColorContext): number {
   const epoch = ctx.publication.advanceColorReplacementEpoch()
   ctx.beginInitialHighlightReplacement('theme')
-  ctx.state.pendingColorReplacement = {
-    epoch,
-    targetColorKey: currentTargetColorKey(ctx),
-  }
+  ctx.state.pendingColorReplacement = { epoch }
   return epoch
 }
 
@@ -296,7 +299,7 @@ export function refreshStructuralProviderTheme(
     (advanceEpoch ? beginStructuralColorReplacement(ctx) : ctx.publication.colorReplacementEpoch)
   const targetColorKey = provider.colorKey?.() ?? null
   const targetThemeId = provider.themeId?.() ?? null
-  ctx.state.pendingColorReplacement = { epoch, targetColorKey }
+  ctx.state.pendingColorReplacement = { epoch }
   const documentVersion = ctx.options.getDocumentVersion()
   const configurationGeneration = ctx.publication.configurationGeneration
   const guard: RequestGuard = {
@@ -380,7 +383,8 @@ export function tryCommitRangeColorReplacement(
       !isOptional &&
       !isFirstRows &&
       displayedVisible &&
-      ctx.state.pendingColorReplacement?.epoch === guard.replacementEpoch
+      (ctx.state.pendingColorReplacement?.epoch === guard.replacementEpoch ||
+        !ctx.state.hasCommittedStructuralPaint)
     ) {
       ctx.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: displayedVisible })
     }
@@ -409,48 +413,45 @@ function commitRangeColorReplacement(
   ctx.state.pendingColorReplacement = null
   if (result.theme !== undefined) applyCommittedStructuralTheme(ctx, result.theme)
 
+  const reconciled =
+    !terminalPartial && !partial
+      ? ctx.viewport.reconcileViewportScope(displayedVisible, {
+          configurationGeneration: guard.configurationGeneration,
+        })
+      : null
+  const status = resolveReplacementStatus(terminalPartial, partial, result, reconciled)
+  ctx.viewport.paint.commitColorReplacementTokens(entry, status, guard.configurationGeneration)
+  emitThemeCommitted(ctx, incomingColorKey, result.themeId ?? null)
+
   if (terminalPartial) {
-    ctx.viewport.paint.commitColorReplacementTokens(
-      entry,
-      'degraded',
-      guard.configurationGeneration,
-    )
-    emitThemeCommitted(ctx, incomingColorKey, result.themeId ?? null)
     ctx.handleRequiredRangeFailure(loadResult.range!, guard, {
       preserveProvisionalPaint: true,
     })
     return true
   }
-
-  if (partial) {
-    ctx.viewport.paint.commitColorReplacementTokens(
-      entry,
-      result.degraded ? 'degraded' : 'painted',
-      guard.configurationGeneration,
-    )
-    emitThemeCommitted(ctx, incomingColorKey, result.themeId ?? null)
-  } else {
-    const reconciled = ctx.viewport.reconcileViewportScope(displayedVisible, {
-      configurationGeneration: guard.configurationGeneration,
-    })
-    const degraded =
-      (reconciled.kind === 'settled' && reconciled.degraded) || result.degraded !== null
-    ctx.viewport.paint.commitColorReplacementTokens(
-      entry,
-      degraded ? 'degraded' : 'painted',
-      guard.configurationGeneration,
-    )
-    emitThemeCommitted(ctx, incomingColorKey, result.themeId ?? null)
-    if (reconciled.kind === 'needs-authoritative-records-query') {
+  if (reconciled?.kind === 'needs-authoritative-records-query') {
+    if (!ctx.refreshStructuralRecords(guard.documentVersion, displayedVisible)) {
       ctx.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: displayedVisible })
     }
   }
-
   if (!loadResult.suppressWarm && !ctx.requests.hasPendingWarm) {
     ctx.warmSyntaxAroundRange(guard.documentVersion, admitRange)
   }
   ctx.options.notifyChange(null)
   return true
+}
+
+function resolveReplacementStatus(
+  terminalPartial: boolean,
+  partial: boolean,
+  result: EditorSyntaxResult,
+  reconciled: ReturnType<SyntaxViewport['reconcileViewportScope']> | null,
+): 'painted' | 'degraded' {
+  if (terminalPartial) return 'degraded'
+  if (partial) return result.degraded ? 'degraded' : 'painted'
+  const degraded =
+    (reconciled?.kind === 'settled' && reconciled.degraded) || result.degraded !== null
+  return degraded ? 'degraded' : 'painted'
 }
 
 export function tryCommitFullColorReplacement(
@@ -459,6 +460,16 @@ export function tryCommitFullColorReplacement(
   guard: RequestGuard,
 ): boolean {
   if (guard.replacementEpoch !== ctx.publication.colorReplacementEpoch) return false
+  const analysis = result.projection.analysis
+  if (analysis?.kind === 'cancelled') {
+    if (analysis.reason === 'superseded') return false
+    handleStructuralThemeFailure(ctx, guard, new Error('Syntax theme request cancelled'))
+    return true
+  }
+  if (result.degraded?.kind === 'range-unavailable') {
+    handleStructuralThemeFailure(ctx, guard, new Error(result.degraded.message))
+    return true
+  }
   const incomingColorKey = result.colorKey ?? null
   if (incomingColorKey !== currentTargetColorKey(ctx)) {
     handleStructuralThemeFailure(ctx, guard, new Error('Syntax result colorKey mismatch'))
@@ -466,7 +477,24 @@ export function tryCommitFullColorReplacement(
   }
   if (guard.contentVersion !== ctx.publication.contentVersion) return false
 
-  const partial = result.projection.analysis?.kind === 'partial'
+  const partial = analysis?.kind === 'partial'
+  if (partial) {
+    const displayedVisible = ctx.options.getVisibleSyntaxRange()
+    if (
+      displayedVisible &&
+      !rangeCoversDisplayedViewport(analysis.coveredRange, displayedVisible)
+    ) {
+      if (
+        (ctx.state.pendingColorReplacement?.epoch === guard.replacementEpoch ||
+          !ctx.state.hasCommittedStructuralPaint) &&
+        ctx.revision.session?.queryRange &&
+        ctx.revision.canQueryCurrentSyntaxRange()
+      ) {
+        ctx.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: displayedVisible })
+      }
+      return false
+    }
+  }
   const degraded = result.degraded !== null
   ctx.requests.cancelRanges()
   ctx.viewport.publishFullScope(result, partial, degraded)

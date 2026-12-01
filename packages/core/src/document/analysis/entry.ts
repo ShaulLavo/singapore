@@ -818,6 +818,7 @@ export function backingBytes(buffers: ReadonlySet<ArrayBufferLike>): number {
 export function structuralLease(
   entry: StructuralEntry,
   signal?: PortableAbortSignal,
+  explicitFullMode = false,
 ): EditorRetainedSyntaxSession {
   const lease = entry.lease(signal)
   entry.registerDisplayDemand(lease.signal)
@@ -829,7 +830,7 @@ export function structuralLease(
   // shown rows. Asking for it again after an edit would hold the worker ahead of the visible range
   // the caller asks for next, so only a range within the last shown frame is asked for again.
   const refresh = refreshRetainedAnalysis(entry, () => {
-    if (entry.explicitSyntaxMode === 'full') return entry.recolorFull()
+    if (explicitFullMode) return entry.recolorFull()
     if (demand && withinFrame(demand, frame)) return entry.range(demand)
     if (entry.syntaxMode === 'full') return entry.recolorFull()
     return entry.current()
@@ -837,6 +838,11 @@ export function structuralLease(
   let failedBaseGeneration: number | null =
     entry.read().kind === 'failed' ? entry.analysisGeneration : null
   let awaitingBase = false
+  const recordFailedGeneration = (generation: number, onlyIfFailed: boolean) => {
+    if (entry.analysisGeneration !== generation) return
+    if (onlyIfFailed && entry.read().kind !== 'failed') return
+    failedBaseGeneration = generation
+  }
   const refreshBase = async (options?: {
     readonly forceRetry?: boolean
     readonly replacePending?: boolean
@@ -857,12 +863,10 @@ export function structuralLease(
     awaitingBase = true
     try {
       const base = await entry.currentBase()
-      if (entry.analysisGeneration === generation && entry.read().kind === 'failed') {
-        failedBaseGeneration = generation
-      }
+      recordFailedGeneration(generation, true)
       return base
     } catch (error) {
-      if (entry.analysisGeneration === generation) failedBaseGeneration = generation
+      recordFailedGeneration(generation, false)
       throw error
     } finally {
       awaitingBase = false
@@ -928,18 +932,18 @@ export function structuralLease(
         }
       : undefined,
     getResult: () => {
-      const state = entry.readRange(demand)
+      const state = entry.readRange(demand, explicitFullMode)
       return state.kind === 'ready' ? state.result : createEmptySyntaxResult()
     },
     getTokens: () => {
-      const state = entry.readRange(demand)
+      const state = entry.readRange(demand, explicitFullMode)
       return state.kind === 'ready' ? state.result.tokens : []
     },
     getSnapshotVersion: () => entry.structuralSession.getSnapshotVersion(),
     read: (range) =>
       lease.signal.aborted
         ? { kind: 'failed', revision: entry.buffer.getRevision(), error: cancelled() }
-        : entry.readRange(range ?? demand),
+        : entry.readRange(range ?? demand, explicitFullMode),
     dispose: lease.dispose,
   }
   if (!lease.signal.aborted) {
