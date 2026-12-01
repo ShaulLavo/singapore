@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBrowserDispatcher } from '@shaulavo/hotkeys'
-import type { Editor } from '@singapore-editor/dom'
+import { createBrowserDispatcher, type BrowserDispatcher } from '@shaulavo/hotkeys'
+import { defaultEditorPacks, type Editor } from '@singapore-editor/dom'
 import { createVisibleEditor } from './support/visibleEditor'
 import { createDiffEditorOptions, createDiffPlugin, type DiffPlugin } from '../src/editor'
 import { createDiffRegionStore } from '../src'
@@ -319,17 +319,15 @@ it('treats explicit undefined keymap and keymapContext identically to omitted on
     const freshOriginal = freshPlugin.originalEditor
     expect(freshOriginal).not.toBeNull()
     freshOriginal!.getInputElement().focus()
-    freshOriginal!
-      .getInputElement()
-      .dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'k',
-          code: 'KeyK',
-          ctrlKey: true,
-          bubbles: true,
-          cancelable: true,
-        }),
-      )
+    freshOriginal!.getInputElement().dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        code: 'KeyK',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
     expect(triggered).toHaveBeenCalledTimes(1)
 
     freshPlugin.configure({
@@ -349,7 +347,8 @@ it('treats explicit undefined keymap and keymapContext identically to omitted on
     dispatcher.dispose()
   }
 
-  // Standalone (unhosted) original pane with explicit `keymap: undefined` still gets readonlyDiffPack.
+  // Standalone (unhosted) original pane with explicit `keymap: undefined` still gets readonlyDiffPack
+  // (where Alt+Z has no toggleWordWrap binding, unlike defaultEditorPacks) on mount and reconfigure.
   const standalonePlugin = createDiffPlugin({
     source,
     mode: 'split',
@@ -361,17 +360,37 @@ it('treats explicit undefined keymap and keymapContext identically to omitted on
     },
   })
   mount(standalonePlugin)
-  const standaloneOriginal = standalonePlugin.originalEditor!
-  standaloneOriginal.setSelection(0, 0)
-  standaloneOriginal.focus()
-  const selectAll = new KeyboardEvent('keydown', {
-    key: 'a',
-    code: 'KeyA',
-    ctrlKey: true,
-    metaKey: false,
-    bubbles: true,
-    cancelable: true,
+  const hasToggleWordWrap = (target: Editor) => {
+    target.focus()
+    const dispatcher = target.getHotkeysHost().dispatcher as BrowserDispatcher
+    return dispatcher
+      .explain('Alt+Z')
+      .candidates.some((candidate) => candidate.binding.command === 'editor.action.toggleWordWrap')
+  }
+  expect(hasToggleWordWrap(standalonePlugin.originalEditor!)).toBe(false)
+
+  // Reconfiguring to defaultEditorPacks binds Alt+Z, and reconfiguring back to `keymap: undefined` restores readonlyDiffPack.
+  standalonePlugin.configure({
+    source,
+    mode: 'split',
+    syntaxHighlight: false,
+    splitLayout: {
+      paneOptions: {
+        original: { keymap: { packs: defaultEditorPacks, bindings: [] } },
+      },
+    },
   })
-  standaloneOriginal.getInputElement().dispatchEvent(selectAll)
-  expect(selectAll.defaultPrevented).toBe(true)
+  expect(hasToggleWordWrap(standalonePlugin.originalEditor!)).toBe(true)
+
+  standalonePlugin.configure({
+    source,
+    mode: 'split',
+    syntaxHighlight: false,
+    splitLayout: {
+      paneOptions: {
+        original: { keymap: undefined, keymapContext: undefined },
+      },
+    },
+  })
+  expect(hasToggleWordWrap(standalonePlugin.originalEditor!)).toBe(false)
 })
