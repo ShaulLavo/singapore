@@ -25,7 +25,7 @@ import type {
   VirtualizedTextChunk,
   VirtualizedTextChunkPart,
 } from './virtualizedTextViewTypes'
-import type { VirtualizedTextViewInternal } from './virtualizedTextViewInternals'
+import type { OverlaysDomainView, ReadonlyVirtualizedView } from './virtualizedTextViewInternals'
 
 export type RowTokenPaintResult = {
   readonly addedRangeCount: number
@@ -87,7 +87,7 @@ export function supportsCssHighlights(registry: HighlightRegistry | null): boole
 export function resolveTokenPainterKindByRowCount(
   mode: EditorTokenPainting,
   registry: HighlightRegistry | null,
-  scrollMode: VirtualizedTextViewInternal['viewport']['scrollMode'],
+  scrollMode: ReadonlyVirtualizedView['viewport']['scrollMode'],
   currentKind: RowTokenPainterKind | null,
   mountedRowCount: number,
 ): RowTokenPainterKind | null {
@@ -104,7 +104,7 @@ export function resolveTokenPainterKindByRowCount(
 export function resolveTokenPainterKind(
   mode: EditorTokenPainting,
   registry: HighlightRegistry | null,
-  scrollMode: VirtualizedTextViewInternal['viewport']['scrollMode'],
+  scrollMode: ReadonlyVirtualizedView['viewport']['scrollMode'],
   currentKind: RowTokenPainterKind | null,
   mountedRowCount: number,
   segmentCount: number,
@@ -133,7 +133,7 @@ export function isTokenSpanElement(node: Node | null): node is HTMLSpanElement {
 }
 
 export function createRowTokenPainter(
-  view: VirtualizedTextViewInternal,
+  view: OverlaysDomainView,
   kind: RowTokenPainterKind,
 ): RowTokenPainter {
   return kind === 'spans' ? new SpanRowTokenPainter(view) : new CssHighlightRowTokenPainter(view)
@@ -142,11 +142,11 @@ export function createRowTokenPainter(
 class CssHighlightRowTokenPainter implements RowTokenPainter {
   public readonly kind = 'css-highlight' as const
   public readonly paintsOverlayBase = false
-  readonly #view: VirtualizedTextViewInternal
+  readonly #view: OverlaysDomainView
   readonly #tokenGroups = new Map<string, TokenGroup>()
   readonly #rowTokenRanges = new Map<number, Map<string, readonly AbstractRange[]>>()
 
-  public constructor(view: VirtualizedTextViewInternal) {
+  public constructor(view: OverlaysDomainView) {
     this.#view = view
   }
 
@@ -463,11 +463,11 @@ function resolvePaintStyle(style: EditorTokenStyle): PaintStyle | null {
 class SpanRowTokenPainter implements RowTokenPainter {
   public readonly kind = 'spans' as const
   public readonly paintsOverlayBase = true
-  readonly #view: VirtualizedTextViewInternal
+  readonly #view: OverlaysDomainView
   readonly #acquiredStyles = new Map<string, SharedSpanStyleHandle>()
   readonly #paintedRows = new Map<number, PaintedSpanRowState>()
 
-  public constructor(view: VirtualizedTextViewInternal) {
+  public constructor(view: OverlaysDomainView) {
     this.#view = view
   }
 
@@ -823,10 +823,7 @@ function firstTextNode(parts: readonly VirtualizedTextChunkPart[]): Text | null 
   return null
 }
 
-function spanTextNodeLimit(
-  view: VirtualizedTextViewInternal,
-  row: MountedVirtualizedTextRow,
-): number {
+function spanTextNodeLimit(view: ReadonlyVirtualizedView, row: MountedVirtualizedTextRow): number {
   if (memoizedContainsRTL(view, row)) return MAX_SPLIT_TEXT_NODE_LENGTH
   if (row.textRenderMode === 'rendered' && view.viewport.monospace && row.text.length > 512) {
     return MAX_SPLIT_TEXT_NODE_LENGTH

@@ -113,6 +113,9 @@ function captureDocumentRowBatches(
       rowElements: new Map(),
       rowPool: [],
     },
+    selection: {
+      ...view.selection,
+    },
     overlays: {
       ...view.overlays,
       rowTokenSignatures: new Map(),

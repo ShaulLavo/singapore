@@ -6,7 +6,10 @@ import type {
 import type { FixedRowVirtualItem } from '../../viewport/fixedRowVirtualizer'
 import { setStyleValue } from '../../virtualizedTextViewHelpers'
 import type { MountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
-import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
+import type {
+  ReadonlyVirtualizedView,
+  VirtualizedTextViewInternal,
+} from '../../virtualizedTextViewInternals'
 import { disposeResourceSnapshot } from './rowPool'
 import { applySpacerWidth, positionRowElement } from './viewportRows'
 
@@ -241,7 +244,7 @@ export function updateGutterRowElement(
 }
 
 export function updateMountedGutterFacts(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   state: EditorGutterRowContext,
 ): void {
@@ -268,7 +271,7 @@ export function updateMountedGutterFacts(
 }
 
 export function updateGutterContributionCells(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   state: EditorGutterRowContext,
 ): void {
@@ -287,7 +290,7 @@ export function updateGutterContributionCells(
 }
 
 function setCachedGutterCellWidth(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   cell: HTMLElement,
   contributionId: string,
 ): void {
@@ -298,7 +301,7 @@ function setCachedGutterCellWidth(
 }
 
 function updateCursorLineGutterCellClass(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   element: HTMLElement,
   contributionId: string,
   active: boolean,
@@ -322,7 +325,7 @@ export function forgetCursorLineGutterBand(element: HTMLElement): void {
 }
 
 function cursorLineGutterBackgroundEnabled(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   contributionId: string,
 ): boolean {
   const setting = view.rows.cursorLineHighlight.gutterBackground

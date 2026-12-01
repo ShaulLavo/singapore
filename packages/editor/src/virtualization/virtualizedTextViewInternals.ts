@@ -173,9 +173,8 @@ export interface VirtualizedViewSelectionState {
   readonly caretBlink: CaretBlink
   /** A caret render waiting for the next frame because the editor does not hold focus. */
   deferredCaret: ScheduledFrame | null
+  readonly secondaryCaretElements: HTMLDivElement[]
   readonly selectionHighlightName: string
-  readonly selectionHighlight: Highlight | null
-  selectionHighlightRegistered: boolean
   selectionStart: number | null
   selectionEnd: number | null
   selectionHead: number | null
@@ -228,9 +227,71 @@ export interface VirtualizedViewShell {
   readonly gutterElement: HTMLDivElement
   readonly caretLayerElement: HTMLDivElement
   readonly caretElement: HTMLDivElement
-  readonly secondaryCaretElements: HTMLDivElement[]
   readonly styleEl: HTMLStyleElement
   readonly highlightScope: string
+}
+
+export type ReadonlyHighlightRegistry = Pick<HighlightRegistry, 'entries'>
+
+export type ReadonlyScrollViewport = Pick<
+  ScrollViewport,
+  | 'textContent'
+  | 'textSpacer'
+  | 'gutterSpacer'
+  | 'overlay'
+  | 'reservedOverlayWidth'
+  | 'visibleGutterWidth'
+  | 'gutterScroll'
+  | 'maxScrollHeight'
+  | 'paintOffsetY'
+>
+
+export type ReadonlyRowVirtualizer = Pick<
+  FixedRowVirtualizer,
+  'getSnapshot' | 'getViewportSnapshot' | 'logicalScrollTop' | 'scrollOriginForDelta'
+>
+
+export type ReadonlyRowTokenPainter = Pick<
+  RowTokenPainter,
+  'kind' | 'paintsOverlayBase' | 'tokenGroups' | 'rowTokenRanges' | 'hasPaintedState'
+>
+
+export type ReadonlyVirtualizedViewViewportState = Readonly<
+  Omit<VirtualizedViewViewportState, 'scroll' | 'virtualizer' | 'styledRowFaces'>
+> & {
+  readonly scroll: ReadonlyScrollViewport
+  readonly virtualizer: ReadonlyRowVirtualizer
+  readonly styledRowFaces: ReadonlyMap<string, Readonly<StyledRowFace>>
+}
+
+export type ReadonlyVirtualizedViewRowsState = Readonly<
+  Omit<VirtualizedViewRowsState, 'rowElements' | 'rowPool'>
+> & {
+  readonly rowElements: ReadonlyMap<number, MountedVirtualizedTextRow>
+  readonly rowPool: readonly MountedVirtualizedTextRow[]
+}
+
+export type ReadonlyVirtualizedViewSelectionState = Readonly<
+  Omit<VirtualizedViewSelectionState, 'caretBlink' | 'secondaryCaretElements'>
+> & {
+  readonly secondaryCaretElements: readonly HTMLDivElement[]
+}
+
+export type ReadonlyVirtualizedViewOverlaysState = Readonly<
+  Omit<
+    VirtualizedViewOverlaysState,
+    | 'highlightRegistry'
+    | 'rangeHighlightGroups'
+    | 'overlayBaseGroups'
+    | 'rowTokenSignatures'
+    | 'tokenPainter'
+  >
+> & {
+  readonly highlightRegistry: ReadonlyHighlightRegistry | null
+  readonly rangeHighlightGroups: ReadonlyMap<string, Readonly<VirtualizedTextHighlightGroup>>
+  readonly overlayBaseGroups: ReadonlyMap<string, Readonly<VirtualizedTextHighlightGroup>>
+  readonly rowTokenSignatures: ReadonlyMap<number, string>
+  readonly tokenPainter: ReadonlyRowTokenPainter
 }
 
 export interface VirtualizedTextViewInternal extends VirtualizedViewShell {
@@ -242,41 +303,41 @@ export interface VirtualizedTextViewInternal extends VirtualizedViewShell {
 
 /** Read-only access across all four virtualization domains (e.g. pure geometry queries). */
 export interface ReadonlyVirtualizedView extends Readonly<VirtualizedViewShell> {
-  readonly viewport: Readonly<VirtualizedViewViewportState>
-  readonly rows: Readonly<VirtualizedViewRowsState>
-  readonly selection: Readonly<VirtualizedViewSelectionState>
-  readonly overlays: Readonly<VirtualizedViewOverlaysState>
+  readonly viewport: ReadonlyVirtualizedViewViewportState
+  readonly rows: ReadonlyVirtualizedViewRowsState
+  readonly selection: ReadonlyVirtualizedViewSelectionState
+  readonly overlays: ReadonlyVirtualizedViewOverlaysState
 }
 
 /** Narrow view granting mutation rights only to `viewport` state. */
 export interface ViewportDomainView extends Readonly<VirtualizedViewShell> {
   readonly viewport: VirtualizedViewViewportState
-  readonly rows: Readonly<VirtualizedViewRowsState>
-  readonly selection: Readonly<VirtualizedViewSelectionState>
-  readonly overlays: Readonly<VirtualizedViewOverlaysState>
+  readonly rows: ReadonlyVirtualizedViewRowsState
+  readonly selection: ReadonlyVirtualizedViewSelectionState
+  readonly overlays: ReadonlyVirtualizedViewOverlaysState
 }
 
 /** Narrow view granting mutation rights only to `rows` state. */
 export interface RowsDomainView extends Readonly<VirtualizedViewShell> {
-  readonly viewport: Readonly<VirtualizedViewViewportState>
+  readonly viewport: ReadonlyVirtualizedViewViewportState
   readonly rows: VirtualizedViewRowsState
-  readonly selection: Readonly<VirtualizedViewSelectionState>
-  readonly overlays: Readonly<VirtualizedViewOverlaysState>
+  readonly selection: ReadonlyVirtualizedViewSelectionState
+  readonly overlays: ReadonlyVirtualizedViewOverlaysState
 }
 
 /** Narrow view granting mutation rights only to `selection` state. */
 export interface SelectionDomainView extends Readonly<VirtualizedViewShell> {
-  readonly viewport: Readonly<VirtualizedViewViewportState>
-  readonly rows: Readonly<VirtualizedViewRowsState>
+  readonly viewport: ReadonlyVirtualizedViewViewportState
+  readonly rows: ReadonlyVirtualizedViewRowsState
   readonly selection: VirtualizedViewSelectionState
-  readonly overlays: Readonly<VirtualizedViewOverlaysState>
+  readonly overlays: ReadonlyVirtualizedViewOverlaysState
 }
 
 /** Narrow view granting mutation rights only to `overlays` state. */
 export interface OverlaysDomainView extends Readonly<VirtualizedViewShell> {
-  readonly viewport: Readonly<VirtualizedViewViewportState>
-  readonly rows: Readonly<VirtualizedViewRowsState>
-  readonly selection: Readonly<VirtualizedViewSelectionState>
+  readonly viewport: ReadonlyVirtualizedViewViewportState
+  readonly rows: ReadonlyVirtualizedViewRowsState
+  readonly selection: ReadonlyVirtualizedViewSelectionState
   readonly overlays: VirtualizedViewOverlaysState
 }
 

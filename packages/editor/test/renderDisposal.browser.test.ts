@@ -154,3 +154,58 @@ it.each(['throw', 'dispose'] as const)(
     )
   },
 )
+
+it('isolates captured selection state when a gutter callback moves the live caret during document paint', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:400px;height:100px;overflow:clip'
+  document.body.append(host)
+  const text = 'row\n'.repeat(149) + 'tail'
+  const row100Offset = 100 * 4
+  let capturing = false
+  let moved = false
+  const capturedActiveRows: number[] = []
+  let editor: Editor
+  editor = new Editor(host, {
+    height: 'content',
+    lineHeight: 20,
+    plugins: [
+      createPaintSnapshotPlugin(),
+      {
+        activate: (context) =>
+          context.registerGutterContribution({
+            id: 'line-gutter',
+            width: () => 25,
+            snapshotRenderer: { key: 'test', capture: () => '', restore: () => true },
+            createCell: (doc) => doc.createElement('div'),
+            updateCell: (cell, state) => {
+              cell.style.counterSet = `editor-line ${state.bufferRow + 1}`
+              if (!capturing) return
+              if (state.cursorLine) capturedActiveRows.push(state.bufferRow)
+              if (!moved && state.bufferRow === 0) {
+                moved = true
+                editor.setSelection(row100Offset)
+              }
+            },
+          }),
+      },
+    ],
+  })
+  releases.push(() => {
+    editor.dispose()
+    host.remove()
+  })
+  editor.setText(text)
+  editor.setSelection(0)
+  await expect
+    .poll(() => host.querySelectorAll('[data-editor-virtual-row]').length)
+    .toBeGreaterThan(0)
+  await frames()
+  capturing = true
+  const saved = editor.captureSnapshot({ scope: 'document' })
+  capturing = false
+
+  expect(saved.status, JSON.stringify(saved)).toBe('ready')
+  expect(moved).toBe(true)
+  expect(capturedActiveRows).toEqual([0])
+  expect(editor.getSelections()[0]?.headOffset).toBe(row100Offset)
+})

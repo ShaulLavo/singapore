@@ -6,7 +6,10 @@ import {
 } from '../../../text/inlineMap'
 import { createRowResizeObserver, elementMeasuredSize } from '../../virtualizedTextViewHelpers'
 import { resetContentWidthScan, updateVirtualizerRows } from '../../virtualizedTextViewLayout'
-import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
+import type {
+  ReadonlyVirtualizedView,
+  VirtualizedTextViewInternal,
+} from '../../virtualizedTextViewInternals'
 import {
   type InlineWidgetPlacement,
   clearRowGeometryCaches,
@@ -16,7 +19,7 @@ import { disposeResourceSnapshot } from './rowPool'
 
 const INLINE_WIDGET_CLASS = 'editor-inline-widget'
 
-const inlineWidgetsByView = new WeakMap<VirtualizedTextViewInternal, InlineWidgets>()
+const inlineWidgetsByView = new WeakMap<ReadonlyVirtualizedView, InlineWidgets>()
 
 const pendingInlineWidgetRepaints = new WeakMap<VirtualizedTextViewInternal, () => void>()
 
@@ -57,13 +60,13 @@ export type InlineWidgetRun = {
 }
 
 export function inlineWidgetMeasuredWidth(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   id: string,
 ): number | null {
   return inlineWidgetsByView.get(view)?.hosts.get(id)?.measuredWidth ?? null
 }
 
-export function inlineWidgetWidthVersion(view: VirtualizedTextViewInternal): number {
+export function inlineWidgetWidthVersion(view: ReadonlyVirtualizedView): number {
   return inlineWidgetsByView.get(view)?.widthVersion ?? 0
 }
 

@@ -941,6 +941,7 @@ export function deleteTokenRangesForRow(
   view: OverlaysDomainView,
   row: MountedVirtualizedTextRow,
 ): number {
+  view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
   return view.overlays.tokenPainter.clearRow(row.tokenHighlightSlotId, row)
 }
 

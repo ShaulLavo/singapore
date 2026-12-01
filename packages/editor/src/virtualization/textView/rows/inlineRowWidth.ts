@@ -12,6 +12,7 @@ import { estimatedDisplayCellForColumn } from '../../virtualizedTextViewGeometry
 import type { RowInlineMapping } from '../../virtualizedTextViewInlineMapping'
 import type {
   ReadonlyVirtualizedView,
+  ViewportDomainView,
   VirtualizedTextViewInternal,
 } from '../../virtualizedTextViewInternals'
 import {
@@ -38,12 +39,12 @@ type CachedLayout = {
 }
 
 const viewLayouts = new WeakMap<
-  VirtualizedTextViewInternal,
+  ReadonlyVirtualizedView,
   WeakMap<RowInlineMapping['line'], CachedLayout>
 >()
 
 export function inlineRowPixelLayout(
-  view: ReadonlyVirtualizedView,
+  view: ViewportDomainView,
   content: MeasuredText,
   mapping: RowInlineMapping | null,
 ): InlineRowPixelLayout | null {
@@ -159,7 +160,7 @@ function finishInlineWidthBlock(
 }
 
 export function inlineRowContentWidth(
-  view: ReadonlyVirtualizedView,
+  view: ViewportDomainView,
   content: MeasuredText,
   mapping: RowInlineMapping,
   end: number,

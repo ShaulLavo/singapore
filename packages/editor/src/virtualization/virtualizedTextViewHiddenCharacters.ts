@@ -17,9 +17,9 @@ import { setStyleValue } from './virtualizedTextViewHelpers'
 import { rangeSegments, unitRectForOffset } from './virtualizedTextViewGeometry'
 
 import type {
-  VirtualizedStoredSelection,
+  ReadonlyVirtualizedView,
   RowsDomainView,
-  VirtualizedTextViewInternal,
+  VirtualizedStoredSelection,
 } from './virtualizedTextViewInternals'
 import type {
   HiddenCharactersMode,
@@ -160,7 +160,7 @@ export function setSuspiciousCharacters(
   return true
 }
 
-const viewsAwaitingSuspiciousCharacterData = new WeakSet<VirtualizedTextViewInternal>()
+const viewsAwaitingSuspiciousCharacterData = new WeakSet<ReadonlyVirtualizedView>()
 
 /**
  * The code point tables load on the first row that is not plain ASCII, so that row draws without

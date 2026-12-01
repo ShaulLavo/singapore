@@ -1,8 +1,5 @@
 import { setElementHidden, setStyleValue } from './virtualizedTextViewHelpers'
-import type {
-  ReadonlyVirtualizedView,
-  VirtualizedTextViewInternal,
-} from './virtualizedTextViewInternals'
+import type { ReadonlyVirtualizedView } from './virtualizedTextViewInternals'
 import { caretPosition } from './virtualizedTextViewRows'
 
 /**
@@ -16,7 +13,7 @@ import { caretPosition } from './virtualizedTextViewRows'
  * Held beside the view instead of built with it because a keyboard that never composes never pays
  * for the element, and because nothing else in a view's lifetime has to know it exists.
  */
-const compositionPreedits = new WeakMap<VirtualizedTextViewInternal, HTMLElement>()
+const compositionPreedits = new WeakMap<ReadonlyVirtualizedView, HTMLElement>()
 
 /**
  * Draws what the reader is composing over the row it will land in.

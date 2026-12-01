@@ -36,7 +36,11 @@ import type {
   VirtualizedCaretPositions,
 } from '../../virtualizedTextViewTypes'
 import type { RevealBlock } from '../../revealBlock'
-import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
+import type {
+  ReadonlyVirtualizedView,
+  ViewportDomainView,
+  VirtualizedTextViewInternal,
+} from '../../virtualizedTextViewInternals'
 import {
   localIndexForOffset,
   rowInlineMappingForDisplayRow,
@@ -88,7 +92,7 @@ export function positionRowElement(
 }
 
 export function updateContentWidth(
-  view: VirtualizedTextViewInternal,
+  view: ViewportDomainView,
   items: readonly FixedRowVirtualItem[],
 ): void {
   const first = items[0]
@@ -106,7 +110,7 @@ export function updateContentWidth(
 }
 
 function scanVisualWidthRange(
-  view: VirtualizedTextViewInternal,
+  view: ViewportDomainView,
   startIndex: number,
   endIndex: number,
 ): void {
@@ -134,11 +138,7 @@ function scanVisualWidthRange(
   view.viewport.lastWidthScanEnd = endIndex
 }
 
-function scanVisualColumns(
-  view: VirtualizedTextViewInternal,
-  startIndex: number,
-  endIndex: number,
-): void {
+function scanVisualColumns(view: ViewportDomainView, startIndex: number, endIndex: number): void {
   for (let row = startIndex; row <= endIndex; row += 1) {
     view.viewport.maxVisualColumnsSeen = Math.max(
       view.viewport.maxVisualColumnsSeen,
@@ -149,7 +149,7 @@ function scanVisualColumns(
 
 // Only document text contributes to the horizontal extent; injected rows are measured for real
 // once they mount. A proportional row counts in average-width columns of its measured advances.
-function estimatedDisplayRowColumns(view: VirtualizedTextViewInternal, rowIndex: number): number {
+function estimatedDisplayRowColumns(view: ViewportDomainView, rowIndex: number): number {
   const mounted = view.rows.rowElements.get(rowIndex)
   const displayRow = view.rows.model.projection.getRow(rowIndex)
   if (!isDocumentTextDisplayRow(displayRow)) return 0
@@ -185,7 +185,7 @@ function estimatedDisplayRowColumns(view: VirtualizedTextViewInternal, rowIndex:
   return pixelsBeforeColumn(text, end, glyphs, view.viewport.tabSize) / characterWidth(view)
 }
 
-function applyContentWidth(view: VirtualizedTextViewInternal, visualColumns: number): void {
+function applyContentWidth(view: ViewportDomainView, visualColumns: number): void {
   const charWidth = characterWidth(view)
   const width = Math.ceil(Math.max(charWidth, visualColumns * charWidth))
   if (width !== view.viewport.contentWidth) view.viewport.contentWidth = width
@@ -194,13 +194,13 @@ function applyContentWidth(view: VirtualizedTextViewInternal, visualColumns: num
 }
 
 export function applySpacerWidth(
-  view: VirtualizedTextViewInternal,
+  view: ViewportDomainView,
   viewportWidth = view.viewport.virtualizer.getSnapshot().viewportWidth,
 ): void {
   view.viewport.scroll.setDocumentWidth(spacerWidth(view, viewportWidth))
 }
 
-export function updateSpacerWidth(view: VirtualizedTextViewInternal, viewportWidth?: number): void {
+export function updateSpacerWidth(view: ViewportDomainView, viewportWidth?: number): void {
   if (view.provisional) return
   applySpacerWidth(view, viewportWidth)
 }
@@ -214,13 +214,13 @@ export function updateSpacerHeight(
 }
 
 export function visibleGutterWidth(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   scrollLeft = view.viewport.virtualizer.getSnapshot().scrollLeft,
 ): number {
   return view.viewport.scroll.visibleGutterWidth(gutterWidth(view), scrollLeft)
 }
 
-export function spacerWidth(view: VirtualizedTextViewInternal, viewportWidth: number): number {
+export function spacerWidth(view: ReadonlyVirtualizedView, viewportWidth: number): number {
   if (view.viewport.scrollMode === 'content') return viewportWidth
   const width = view.viewport.contentWidth + gutterWidth(view) + characterWidth(view)
   return Math.max(viewportWidth, view.viewport.monospace ? width : Math.ceil(width))
@@ -275,13 +275,13 @@ export function applyTotalHeight(
 }
 
 export function getMountedRows(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
 ): readonly MountedVirtualizedTextRow[] {
   return Array.from(view.rows.rowElements.values()).sort((a, b) => a.index - b.index)
 }
 
 export function textOffsetFromDomBoundary(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   node: Node,
   offset: number,
 ): number | null {
@@ -295,7 +295,7 @@ export function textOffsetFromDomBoundary(
 }
 
 function rowFromDomBoundary(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   node: Node,
 ): MountedVirtualizedTextRow | null {
   const element = rowElementFromNode(node, view.scrollElement)
@@ -369,7 +369,7 @@ function scrollHorizontallyToOffset(
  * outside the viewport invites the browser to scroll it back into view, so the corner stands in.
  */
 export function positionInputAtCaret(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   knownPosition?: VirtualizedCaretPosition | null,
 ): void {
   if (view.provisional) return
@@ -389,7 +389,7 @@ export function positionInputAtCaret(
 
 /** Null for a caret outside the rows that are mounted, or behind the gutter or the right edge. */
 function visibleCaretPosition(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   snapshot: FixedRowVirtualizerSnapshot,
   knownPosition?: VirtualizedCaretPosition | null,
 ): { readonly left: number; readonly top: number } | null {
@@ -402,7 +402,7 @@ function visibleCaretPosition(
   return position
 }
 
-function primaryCaretPosition(view: VirtualizedTextViewInternal): VirtualizedCaretPosition | null {
+function primaryCaretPosition(view: ReadonlyVirtualizedView): VirtualizedCaretPosition | null {
   const selection = view.selection.selections[0]
   if (!selection) return null
   return caretPosition(view, selection.head, selection.affinity)?.[0] ?? null
@@ -530,7 +530,7 @@ function rowTextLeftForOffset(
 }
 
 export function resolveMountedOffset(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   offset: number,
   affinity?: SelectionAffinity,
 ): { readonly node: Node; readonly offset: number } | null {
@@ -546,7 +546,7 @@ export function resolveMountedOffset(
 }
 
 function rowForOptionalAffinity(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   offset: number,
   affinity: SelectionAffinity | undefined,
 ): number {
@@ -608,16 +608,16 @@ export function scrollToRow(view: VirtualizedTextViewInternal, row: number): voi
   setViewportScrollPosition(view, { top: rowTop(view, target) })
 }
 
-export function characterWidth(view: VirtualizedTextViewInternal): number {
+export function characterWidth(view: ReadonlyVirtualizedView): number {
   return Math.max(1, view.viewport.metrics.characterWidth)
 }
 
-export function gutterWidth(view: VirtualizedTextViewInternal): number {
+export function gutterWidth(view: ReadonlyVirtualizedView): number {
   return view.viewport.currentGutterWidth
 }
 
 export function caretPosition(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   offset: number,
   affinity: SelectionAffinity,
 ): VirtualizedCaretPositions | null {
@@ -633,7 +633,7 @@ export function caretPosition(
 }
 
 function caretPositionAtX(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   x: number,
 ): VirtualizedCaretPosition {

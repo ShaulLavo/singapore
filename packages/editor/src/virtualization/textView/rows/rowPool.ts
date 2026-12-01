@@ -2,7 +2,7 @@ import { invalidateRowPresentations } from '../../../rowPresentation'
 import type { FixedRowVirtualItem } from '../../viewport/fixedRowVirtualizer'
 import { markRowRetired, retireRowElements } from '../../virtualizedTextViewHelpers'
 import type { MountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
-import type { ReadonlyVirtualizedView } from '../../virtualizedTextViewInternals'
+import type { RowsDomainView } from '../../virtualizedTextViewInternals'
 import { releaseNativeRowGeometry } from '../../virtualizedTextViewGeometry'
 import { clearHiddenCharactersForRow } from '../../virtualizedTextViewHiddenCharacters'
 
@@ -22,7 +22,7 @@ export function disposeResourceSnapshot<T>(
 }
 
 export function releaseRowsOutside(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   items: readonly FixedRowVirtualItem[],
 ): MountedVirtualizedTextRow[] {
   const start = items[0]?.index ?? 0
@@ -41,7 +41,7 @@ export function releaseRowsOutside(
 }
 
 export function removeReusableRows(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   rows: readonly MountedVirtualizedTextRow[],
   onRemoveSlot: (row: MountedVirtualizedTextRow) => void,
 ): void {
@@ -49,7 +49,6 @@ export function removeReusableRows(
 
   for (const row of rows) {
     onRemoveSlot(row)
-    view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
     clearHiddenCharactersForRow(row)
   }
 

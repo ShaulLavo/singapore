@@ -11,7 +11,6 @@ import {
   resolveMountedOffset,
   textOffsetFromDomBoundary,
 } from '../../virtualizedTextViewRows'
-import { renderHiddenCharacters } from '../../virtualizedTextViewHiddenCharacters'
 import { clearSelectionLayer, renderSelectionLayer } from '../../virtualizedTextViewSelectionLayer'
 import {
   domBoundaryForRowLocalOffset,
@@ -22,6 +21,7 @@ import type {
   VirtualizedCaretPosition,
 } from '../../virtualizedTextViewTypes'
 import type {
+  ReadonlyVirtualizedView,
   VirtualizedStoredSelection,
   VirtualizedTextSelection,
   SelectionDomainView,
@@ -31,16 +31,21 @@ export function setSelections(
   view: SelectionDomainView,
   selections: readonly VirtualizedTextSelection[],
   reconcileReveal: () => boolean,
+  refreshHiddenCharacters: () => void,
 ): void {
   const previousCursorLine = setStoredSelections(view, selections)
   if (reconcileReveal()) return
-  paintSelectionState(view, previousCursorLine)
+  paintSelectionState(view, previousCursorLine, refreshHiddenCharacters)
 }
 
-export function clearSelection(view: SelectionDomainView, reconcileReveal: () => boolean): void {
+export function clearSelection(
+  view: SelectionDomainView,
+  reconcileReveal: () => boolean,
+  refreshHiddenCharacters: () => void,
+): void {
   const previousCursorLine = clearStoredSelection(view)
   if (reconcileReveal()) return
-  paintClearedSelectionState(view, previousCursorLine)
+  paintClearedSelectionState(view, previousCursorLine, refreshHiddenCharacters)
 }
 
 function setStoredSelections(
@@ -63,18 +68,23 @@ function clearStoredSelection(view: SelectionDomainView): number | null {
   return previousCursorLine
 }
 
-function paintSelectionState(view: SelectionDomainView, previousCursorLine: number | null): void {
+function paintSelectionState(
+  view: SelectionDomainView,
+  previousCursorLine: number | null,
+  refreshHiddenCharacters: () => void,
+): void {
   renderSelectionHighlight(view)
-  renderHiddenCharacters(view)
+  refreshHiddenCharacters()
   refreshCursorLineRows(view, previousCursorLine)
 }
 
 function paintClearedSelectionState(
   view: SelectionDomainView,
   previousCursorLine: number | null,
+  refreshHiddenCharacters: () => void,
 ): void {
   clearSelectionHighlight(view)
-  renderHiddenCharacters(view)
+  refreshHiddenCharacters()
   renderCaret(view)
   refreshCursorLineRows(view, previousCursorLine)
 }
@@ -93,10 +103,6 @@ export function renderSelectionHighlight(view: SelectionDomainView): void {
 export function clearSelectionHighlight(view: SelectionDomainView): void {
   clearSelectionLayer(view)
   view.selection.lastSelectionHighlightSignature = ''
-  if (!view.selection.selectionHighlightRegistered || !view.overlays.highlightRegistry) return
-
-  view.overlays.highlightRegistry.delete(view.selection.selectionHighlightName)
-  view.selection.selectionHighlightRegistered = false
 }
 
 function renderCaret(view: SelectionDomainView): void {
@@ -207,7 +213,7 @@ function caretKey(position: VirtualizedCaretPosition): string {
 
 export function rebaseCaretPaint(view: SelectionDomainView): void {
   positionCaretPaint(view, view.caretElement)
-  for (const element of view.secondaryCaretElements) positionCaretPaint(view, element)
+  for (const element of view.selection.secondaryCaretElements) positionCaretPaint(view, element)
 }
 
 function positionCaretPaint(view: SelectionDomainView, element: HTMLElement): void {
@@ -267,7 +273,7 @@ function isPreservedInlineSubtreeNode(node: Node, boundary: HTMLElement): boolea
 }
 
 function mountedRowContainingNode(
-  view: SelectionDomainView,
+  view: ReadonlyVirtualizedView,
   node: Node,
 ): MountedVirtualizedTextRow | null {
   for (const row of view.rows.rowElements.values()) {
@@ -277,7 +283,7 @@ function mountedRowContainingNode(
 }
 
 function captureSelectionEndpoint(
-  view: SelectionDomainView,
+  view: ReadonlyVirtualizedView,
   node: Node | null,
   offset: number,
 ): CapturedSelectionEndpoint {
@@ -296,7 +302,7 @@ function captureSelectionEndpoint(
 }
 
 function resolveSelectionEndpoint(
-  view: SelectionDomainView,
+  view: ReadonlyVirtualizedView,
   endpoint: CapturedSelectionEndpoint,
 ): { readonly node: Node; readonly offset: number } | null {
   if (endpoint.kind === 'dom') {
@@ -311,7 +317,7 @@ function resolveSelectionEndpoint(
 }
 
 export function preserveNativeSelectionAroundDomMutation<T>(
-  view: SelectionDomainView,
+  view: ReadonlyVirtualizedView,
   mutate: () => T,
 ): T {
   const selection = view.scrollElement.ownerDocument.defaultView?.getSelection()
@@ -381,11 +387,11 @@ function hasSelectionRanges(selections: readonly VirtualizedStoredSelection[]): 
 }
 
 function secondaryCaretElementAt(view: SelectionDomainView, index: number): HTMLDivElement {
-  const existing = view.secondaryCaretElements[index]
+  const existing = view.selection.secondaryCaretElements[index]
   if (existing) return existing
 
   const created = createSecondaryCaretElement(view)
-  view.secondaryCaretElements.push(created)
+  view.selection.secondaryCaretElements.push(created)
   return created
 }
 
@@ -402,7 +408,7 @@ function hideCaretElement(element: HTMLElement): void {
 }
 
 function hideSecondaryCaretElements(view: SelectionDomainView, startIndex: number): void {
-  for (let index = startIndex; index < view.secondaryCaretElements.length; index += 1) {
-    hideCaretElement(view.secondaryCaretElements[index]!)
+  for (let index = startIndex; index < view.selection.secondaryCaretElements.length; index += 1) {
+    hideCaretElement(view.selection.secondaryCaretElements[index]!)
   }
 }

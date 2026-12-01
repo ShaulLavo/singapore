@@ -188,7 +188,6 @@ export function createViewState(
     gutterElement,
     caretLayerElement,
     caretElement,
-    secondaryCaretElements: [],
     styleEl,
     highlightScope,
     viewport: {
@@ -245,9 +244,8 @@ export function createViewState(
     selection: {
       caretBlink: new CaretBlink(caretLayerElement),
       deferredCaret: null,
+      secondaryCaretElements: [],
       selectionHighlightName: options.selectionHighlightName ?? DEFAULT_SELECTION_HIGHLIGHT,
-      selectionHighlight: null,
-      selectionHighlightRegistered: false,
       selectionStart: null,
       selectionEnd: null,
       selectionHead: null,

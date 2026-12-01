@@ -40,7 +40,12 @@ import type {
   VirtualizedFoldMarker,
   VirtualizedTextViewScrollMode,
 } from './virtualizedTextViewTypes'
-import type { StyledRowFace, VirtualizedTextViewInternal } from './virtualizedTextViewInternals'
+import type {
+  ReadonlyVirtualizedView,
+  StyledRowFace,
+  ViewportDomainView,
+  VirtualizedTextViewInternal,
+} from './virtualizedTextViewInternals'
 import {
   localIndexForOffset,
   offsetForLocalIndex,
@@ -308,7 +313,7 @@ function updateStyledRowWrapAdvances(
   return new Set(Array.from(byClass.keys(), (key) => key.slice(0, key.lastIndexOf(':'))))
 }
 
-export function inlineRowMetricClasses(view: VirtualizedTextViewInternal, row: number): string {
+export function inlineRowMetricClasses(view: ReadonlyVirtualizedView, row: number): string {
   const map = view.rows.model.inlineMap
   const replacements = map ? inlineReplacementsForBufferRow(map, row) : []
   const kinds = new Set(
@@ -352,7 +357,7 @@ function styledRowWrapAdvance(
 }
 
 export function inlineBoxMetricsResolver(
-  view: VirtualizedTextViewInternal,
+  view: ViewportDomainView,
   rowClasses: string,
   base: GlyphAdvances,
 ): InlineBoxMetricsResolver {
@@ -366,7 +371,7 @@ export function inlineBoxMetricsResolver(
 }
 
 function inlineBoxMetrics(
-  view: VirtualizedTextViewInternal,
+  view: ViewportDomainView,
   face: StyledRowFace,
   className: string,
   widget: boolean,
@@ -399,7 +404,7 @@ function inlineBoxMetrics(
 
 const cssPixels = (value: string | undefined): number => Number.parseFloat(value ?? '') || 0
 
-export function styledRowFace(view: VirtualizedTextViewInternal, classes: string): StyledRowFace {
+export function styledRowFace(view: ViewportDomainView, classes: string): StyledRowFace {
   const existing = view.viewport.styledRowFaces.get(classes)
   if (existing) return existing
   const element = view.scrollElement.ownerDocument.createElement('div')
@@ -639,19 +644,19 @@ export function sourceEditPatch(
   }
 }
 
-export function rowForOffset(view: VirtualizedTextViewInternal, offset: number): number {
+export function rowForOffset(view: ReadonlyVirtualizedView, offset: number): number {
   return view.rows.model.projection.rowForOffset(offset, 'before')
 }
 
 export function rowForCaretPosition(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   offset: number,
   affinity: SelectionAffinity,
 ): number {
   return view.rows.model.projection.rowForOffset(offset, affinity)
 }
 
-export function bufferRowForOffset(view: VirtualizedTextViewInternal, offset: number): number {
+export function bufferRowForOffset(view: ReadonlyVirtualizedView, offset: number): number {
   return view.rows.model.textSnapshot.lineAt(offset)
 }
 

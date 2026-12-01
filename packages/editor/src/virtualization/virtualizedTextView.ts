@@ -1392,14 +1392,19 @@ export class VirtualizedTextView {
   }
 
   public setSelections(selections: readonly VirtualizedTextSelection[]): void {
-    setSelections(this.view, selections, () =>
-      reconcileInlineReveal(this.view, () => this.atomicRenderPending),
+    setSelections(
+      this.view,
+      selections,
+      () => reconcileInlineReveal(this.view, () => this.atomicRenderPending),
+      () => renderHiddenCharacters(this.view),
     )
   }
 
   public clearSelection(): void {
-    clearSelection(this.view, () =>
-      reconcileInlineReveal(this.view, () => this.atomicRenderPending),
+    clearSelection(
+      this.view,
+      () => reconcileInlineReveal(this.view, () => this.atomicRenderPending),
+      () => renderHiddenCharacters(this.view),
     )
   }
 

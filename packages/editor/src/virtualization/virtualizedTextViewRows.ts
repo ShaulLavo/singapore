@@ -34,7 +34,10 @@ import type {
   VirtualizedFoldMarker,
   VirtualizedTextRowDecoration,
 } from './virtualizedTextViewTypes'
-import type { VirtualizedTextViewInternal } from './virtualizedTextViewInternals'
+import type {
+  ReadonlyVirtualizedView,
+  VirtualizedTextViewInternal,
+} from './virtualizedTextViewInternals'
 import {
   type RowInlineMapping,
   rowInlineMappingForDisplayRow,
@@ -303,7 +306,7 @@ export function createRow(view: VirtualizedTextViewInternal): MountedVirtualized
 const noopToggleFold: EditorGutterRowContext['toggleFold'] = () => {}
 
 function createRowUpdatePass(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   rows: Iterable<{ readonly index: number }>,
 ): RowUpdatePass {
   return {
@@ -316,7 +319,7 @@ function createRowUpdatePass(
 }
 
 function foldMarkersForPass(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   rows: Iterable<{ readonly index: number }>,
 ): ReadonlyMap<number, VirtualizedFoldMarker> {
   const source = view.rows.foldMarkerSource
@@ -378,7 +381,7 @@ function rowUpdateState(
 }
 
 function mountedRowUpdateState(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   updatePass: RowUpdatePass,
 ): RowUpdateState {
@@ -722,13 +725,13 @@ function updateFoldPlaceholder(
   row.element.appendChild(row.foldPlaceholderElement)
 }
 
-export function cursorLineBufferRow(view: VirtualizedTextViewInternal): number | null {
+export function cursorLineBufferRow(view: ReadonlyVirtualizedView): number | null {
   if (!hasCollapsedSelection(view)) return null
 
   return bufferRowForOffset(view, view.selection.selectionHead!)
 }
 
-function hasCollapsedSelection(view: VirtualizedTextViewInternal): boolean {
+function hasCollapsedSelection(view: ReadonlyVirtualizedView): boolean {
   if (view.selection.selectionHead === null) return false
   if (view.selection.selectionStart === null || view.selection.selectionEnd === null) return false
 
@@ -736,7 +739,7 @@ function hasCollapsedSelection(view: VirtualizedTextViewInternal): boolean {
 }
 
 export function refreshCursorLineRows(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   previousBufferRow: number | null,
 ): void {
   const nextBufferRow = cursorLineBufferRow(view)
@@ -756,7 +759,7 @@ export function refreshCursorLineRows(
 }
 
 function updateCursorLineContentClass(
-  view: VirtualizedTextViewInternal,
+  view: ReadonlyVirtualizedView,
   row: MountedVirtualizedTextRow,
   active: boolean,
 ): void {
@@ -767,7 +770,7 @@ function updateCursorLineContentClass(
   row.element.classList.toggle(CURSOR_LINE_ROW_CLASS, enabled)
 }
 
-function isPrimaryTextRow(view: VirtualizedTextViewInternal, row: number): boolean {
+function isPrimaryTextRow(view: ReadonlyVirtualizedView, row: number): boolean {
   const displayRow = view.rows.model.projection.getRow(row)
   if (!isDocumentTextDisplayRow(displayRow)) return false
   return displayRow.sourceStartColumn === 0
@@ -1084,7 +1087,9 @@ export function renderCaptureBatch(
   snapshot: FixedRowVirtualizerSnapshot,
 ): readonly MountedVirtualizedTextRow[] {
   const items = snapshot.virtualItems
-  reconcileRows(view, items, snapshot, createRowUpdatePass(view, items), () => {})
+  reconcileRows(view, items, snapshot, createRowUpdatePass(view, items), (row) => {
+    view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
+  })
   if (view.disposed) return []
   renderHiddenCharacters(view)
   return getMountedRows(view)

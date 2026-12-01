@@ -1,0 +1,84 @@
+import type {
+  OverlaysDomainView,
+  ReadonlyVirtualizedView,
+  RowsDomainView,
+  SelectionDomainView,
+  ViewportDomainView,
+  VirtualizedTextViewInternal,
+} from '../../src/virtualization/virtualizedTextViewInternals'
+
+declare const full: VirtualizedTextViewInternal
+declare const readonlyView: ReadonlyVirtualizedView
+declare const viewportView: ViewportDomainView
+declare const rowsView: RowsDomainView
+declare const selectionView: SelectionDomainView
+declare const overlaysView: OverlaysDomainView
+declare const caretDiv: HTMLDivElement
+
+// Positive: full internal view widens cleanly to readonly and each narrow domain view.
+const asReadonlyFromFull: ReadonlyVirtualizedView = full
+const asViewport: ViewportDomainView = full
+const asRows: RowsDomainView = full
+const asSelection: SelectionDomainView = full
+const asOverlays: OverlaysDomainView = full
+const asReadonlyFromDomains: readonly ReadonlyVirtualizedView[] = [
+  asReadonlyFromFull,
+  asViewport,
+  asRows,
+  asSelection,
+  asOverlays,
+]
+void asReadonlyFromDomains
+
+// Negative: ReadonlyVirtualizedView cannot widen back to mutable views.
+// @ts-expect-error ReadonlyVirtualizedView must not be assignable to VirtualizedTextViewInternal.
+const illegalFullFromReadonly: VirtualizedTextViewInternal = readonlyView
+// @ts-expect-error ReadonlyVirtualizedView must not be assignable to ViewportDomainView.
+const illegalViewportFromReadonly: ViewportDomainView = readonlyView
+// @ts-expect-error ReadonlyVirtualizedView must not be assignable to RowsDomainView.
+const illegalRowsFromReadonly: RowsDomainView = readonlyView
+// @ts-expect-error ReadonlyVirtualizedView must not be assignable to SelectionDomainView.
+const illegalSelectionFromReadonly: SelectionDomainView = readonlyView
+// @ts-expect-error ReadonlyVirtualizedView must not be assignable to OverlaysDomainView.
+const illegalOverlaysFromReadonly: OverlaysDomainView = readonlyView
+void [
+  illegalFullFromReadonly,
+  illegalViewportFromReadonly,
+  illegalRowsFromReadonly,
+  illegalSelectionFromReadonly,
+  illegalOverlaysFromReadonly,
+]
+
+// Negative: domain views cannot cross-assign to each other or to VirtualizedTextViewInternal.
+// @ts-expect-error ViewportDomainView must not be assignable to VirtualizedTextViewInternal.
+const illegalFullFromViewport: VirtualizedTextViewInternal = viewportView
+// @ts-expect-error RowsDomainView must not be assignable to OverlaysDomainView.
+const illegalOverlaysFromRows: OverlaysDomainView = rowsView
+// @ts-expect-error SelectionDomainView must not be assignable to RowsDomainView.
+const illegalRowsFromSelection: RowsDomainView = selectionView
+// @ts-expect-error OverlaysDomainView must not be assignable to SelectionDomainView.
+const illegalSelectionFromOverlays: SelectionDomainView = overlaysView
+void [
+  illegalFullFromViewport,
+  illegalOverlaysFromRows,
+  illegalRowsFromSelection,
+  illegalSelectionFromOverlays,
+]
+
+// Negative: cross-domain writes on borrowed fields and collections are rejected at compile time.
+// @ts-expect-error RowsDomainView cannot mutate viewport.wrapEnabled.
+rowsView.viewport.wrapEnabled = true
+// @ts-expect-error RowsDomainView cannot mutate overlays.rowTokenSignatures.
+rowsView.overlays.rowTokenSignatures.delete(0)
+// @ts-expect-error SelectionDomainView cannot delete from overlays.highlightRegistry.
+selectionView.overlays.highlightRegistry?.delete('selection')
+// @ts-expect-error SelectionDomainView cannot mutate viewport.scroll.
+selectionView.viewport.scroll.setDocumentWidth(100)
+// @ts-expect-error ViewportDomainView cannot mutate rows.rowElements.
+viewportView.rows.rowElements.delete(0)
+// @ts-expect-error OverlaysDomainView cannot mutate selection.secondaryCaretElements.
+overlaysView.selection.secondaryCaretElements.push(caretDiv)
+// @ts-expect-error RowsDomainView cannot call overlays.tokenPainter mutators.
+rowsView.overlays.tokenPainter.clearRow(0)
+// @ts-expect-error ReadonlyVirtualizedView cannot mutate rows.rowPool.
+readonlyView.rows.rowPool.pop()
