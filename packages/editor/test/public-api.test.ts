@@ -100,7 +100,12 @@ describe('public API facade', () => {
   it('exports the locked portable and browser entries', () => {
     expect(Object.keys(coreManifest.exports).sort()).toEqual(['.', './internals'])
     expect(Object.keys(domManifest.exports).sort()).toEqual(['.', './logging/evlog'])
-    expect(domManifest.private).toBe(true)
+    expect('private' in domManifest).toBe(false)
+    expect(domManifest.publishConfig).toEqual({
+      access: 'public',
+      provenance: true,
+      registry: 'https://registry.npmjs.org/',
+    })
     expect(core).not.toHaveProperty('Editor')
     expect(core).not.toHaveProperty('prepareDocumentTransaction')
     expect(dom).not.toHaveProperty('createEditorTextBuffer')

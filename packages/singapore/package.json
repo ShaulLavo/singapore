@@ -1,7 +1,6 @@
 {
   "name": "@singapore-editor/singapore",
-  "version": "0.0.1",
-  "private": true,
+  "version": "0.0.2",
   "description": "Singapore editor with code, Markdown, composer and diff kits.",
   "homepage": "https://singapore.shaulavo.dev/",
   "license": "MIT",
@@ -54,6 +53,11 @@
       "import": "./dist/solid.js",
       "default": "./dist/solid.js"
     }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "build": "bun ../../scripts/build-package.ts",

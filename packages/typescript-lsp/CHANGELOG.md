@@ -1,5 +1,16 @@
 # @singapore-editor/typescript-lsp
 
+## 0.2.20
+
+### Patch Changes
+
+- 480088f: Update Singapore dependencies for the inline Markdown projection and shared Tree-sitter worker.
+- Updated dependencies [480088f]
+- Updated dependencies [480088f]
+  - @singapore-editor/lsp@0.2.15
+  - @singapore-editor/core@0.2.17
+  - @singapore-editor/dom@0.2.17
+
 ## 0.2.19
 
 ### Patch Changes
