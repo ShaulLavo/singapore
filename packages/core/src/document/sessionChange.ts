@@ -20,12 +20,10 @@ export function createDocumentSessionChange(
 export function ordinaryTransactionMetadata(
   source: DocumentTransactionMetadata['source'],
   intent: DocumentTransactionMetadata['intent'],
-  undoGroup?: string,
 ): DocumentTransactionMetadata {
   return {
     source,
     intent,
-    undoGroup,
     logicalRevisionCount: 1,
     logicalRevisionScope: null,
   }

@@ -1,11 +1,13 @@
 import { Editor } from '@singapore-editor/dom'
-import { rotateDocumentSyncSegment } from '@singapore-editor/core/internals'
+import {
+  measureTextSnapshotRange,
+  rotateDocumentSyncSegment,
+} from '@singapore-editor/core/internals'
 import {
   createEditorTextBuffer,
   createEditorBufferSession,
   readPieceTableTextRange,
 } from '@singapore-editor/core'
-import { measureTextSnapshotRange } from '../../packages/editor/dist/document/model/documentTextSnapshot.js'
 import { bufferStoreExtent } from '../../packages/textbuffer/dist/buffers.js'
 
 const workload = new URLSearchParams(location.search).get('workload') ?? 'aligned'

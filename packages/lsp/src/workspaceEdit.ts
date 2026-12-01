@@ -72,15 +72,10 @@ export type WorkspaceEditFailure = {
 }
 
 export type WorkspaceEditFailureCode =
-  | 'ambiguous-inserts'
   | 'invalid-annotation'
   | 'invalid-position'
   | 'invalid-workspace-edit'
-  | 'overlapping-edits'
-  | 'reversed-range'
-  | 'snapshot-drift'
   | 'unsupported-snippet'
-  | 'version-mismatch'
 
 export type ParseWorkspaceEditResult = ParseResult<ParsedWorkspaceEdit>
 

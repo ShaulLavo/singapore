@@ -266,7 +266,6 @@ export { INVISIBLE_CODE_POINT_DATA } from './text/unicodeHighlightData'
 export {
   amendEditorHistory,
   checkoutEditorHistory,
-  clearEditorHistoryRedo,
   commitEditorHistory,
   createEditorHistory,
   editorHistoryNodes,

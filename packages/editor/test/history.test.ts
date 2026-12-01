@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   amendEditorHistory,
   checkoutEditorHistory,
-  clearEditorHistoryRedo,
   commitEditorHistory,
   createEditorHistory,
   editorHistoryNodes,
@@ -200,17 +199,6 @@ describe('editor history branches', () => {
     expect(listed).toHaveLength(CAP + 1)
     expect(listed.at(-1)?.id).toBe(cursor.currentId)
     expect(listed.at(-1)?.snapshot).toEqual({ id: 1025 })
-  })
-
-  it('clears redo without dropping the branch from the graph', () => {
-    const { c, bId, cId } = branched()
-    const atA = clearEditorHistoryRedo(undoEditorHistory(c))
-
-    expect(atA.redo).toBeNull()
-    expect(redoEditorHistory(atA)).toBe(atA)
-    expect(atA.nodes.has(bId)).toBe(true)
-    expect(atA.nodes.has(cId)).toBe(true)
-    expect(checkoutEditorHistory(atA, cId).current).toEqual({ id: 3 })
   })
 
   it('lists nodes in creation order with wall-clock times', () => {

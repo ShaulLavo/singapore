@@ -381,7 +381,6 @@ export type DocumentTransactionMetadata = {
     | 'undo'
     | 'redo'
     | 'checkout'
-  readonly undoGroup?: string
   readonly logicalRevisionCount: number
   readonly logicalRevisionScope: DocumentLogicalRevisionScope | null
 }

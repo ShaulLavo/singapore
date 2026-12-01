@@ -1768,12 +1768,6 @@
         },
         {
           "kind": "unknown",
-          "name": "clearEditorHistoryRedo",
-          "source": "packages/core/src/document/model/history.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "codePointLength",
           "source": "packages/core/src/text/graphemes.ts",
           "via": "packages/core/src/internals.ts"
