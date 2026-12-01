@@ -441,9 +441,11 @@ test('selects publication and versioning for a version commit with newer changes
   })
 }, 30_000)
 
-test('keeps a package set with a private workspace out of npm publication', async () => {
+test('skips automated versioning and publication while a workspace is staged', async () => {
   await withFixture(async ({ checkout, out, packages }, registry, directory) => {
     await mkdir(path.join(checkout, '.changeset'))
+    const pending = path.join(checkout, '.changeset', 'release.md')
+    await writeFile(pending, '---\n"@singapore-editor/core": patch\n---\n\nRelease pending work.\n')
     const staged = packages.find(({ name }) => name === firstName)!
     const candidate = path.join(checkout, staged.directory, 'package.json')
     await writeFile(
@@ -469,6 +471,7 @@ test('keeps a package set with a private workspace out of npm publication', asyn
     expect(registry.reads).toEqual([])
     expect(registry.writes).toEqual([])
 
+    await rm(pending)
     await writeFile(candidate, JSON.stringify({ name: staged.name, version: staged.version }))
     fixtureGit(checkout, ['commit', '-am', 'Approve staged package'])
     const approved = selectReleaseMode(checkout)
