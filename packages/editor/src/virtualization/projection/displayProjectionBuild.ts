@@ -1,3 +1,4 @@
+import { inlineCandidateRows, inlineReplacementsForBufferRow } from '../../text/inlineMap'
 import { buildWrappedSpan } from './displayProjectionWrap'
 import type { InjectedTextRow } from '../../text/displayTransforms'
 import type { TextSnapshot } from '@singapore-editor/core'
@@ -22,7 +23,7 @@ export function buildContext(
       .map((range) => ({ start: range.startPoint.row + 1, end: range.endPoint.row + 1 }))
       .filter((range) => range.end > range.start) ?? []
   const rows = new Set(
-    Array.from(config.inlineMap?.rowReplacements.keys() ?? []).concat(
+    Array.from(config.inlineMap ? inlineCandidateRows(config.inlineMap) : []).concat(
       Array.from(injected.keys()),
       Array.from(config.rowWrapAdvances?.keys() ?? []),
     ),
@@ -128,7 +129,10 @@ function firstAtOrAfter(rows: readonly number[], row: number): number | undefine
 function buildLine(context: BuildContext, row: number): ProjectionNode {
   const { snapshot, config, counters } = context
   const { start, end } = snapshot.lineRange(row)
-  const inline = inlineSummary(end - start, config.inlineMap?.rowReplacements.get(row) ?? [])
+  const inline = inlineSummary(
+    end - start,
+    config.inlineMap ? inlineReplacementsForBufferRow(config.inlineMap, row) : [],
+  )
   const rowAdvance = config.rowWrapAdvances?.get(row)
   const wrapConfig = rowAdvance ? { ...config, wrapAdvance: rowAdvance } : config
   const wrap = summarizeDocumentWrap(snapshot, start, end, inline, wrapConfig, counters)

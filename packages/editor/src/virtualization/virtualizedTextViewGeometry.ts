@@ -188,6 +188,7 @@ let rtlTextClassificationScanCount = 0
 
 /** Why a row's geometry is built the way it is; every value but `calculated` measures the DOM. */
 type RowGeometryPath =
+  | 'row-decoration'
   | 'calculated'
   | 'inline-mapping'
   | 'non-simple-text'
@@ -265,11 +266,20 @@ export function knownRowScrollWidth(
   view: VirtualizedTextViewInternal,
   row: MountedVirtualizedTextRow,
 ): number | null {
+  if (!rowHasFullWidthDom(row)) return null
   if (!view.wrapEnabled || !/[ \t]$/.test(row.text.slice(-1))) {
     return knownRowContentWidth(view, row)
   }
   const cached = measuredScrollWidths.get(row.element)
   return cached?.key === rowGeometryCacheKey(view, row) ? cached.width : null
+}
+
+export function rowHasFullWidthDom(row: MountedVirtualizedTextRow): boolean {
+  if (row.textRenderMode === 'chunked') return false
+  const first = row.chunks[0]
+  return (
+    first !== undefined && first.localStart === 0 && row.chunks.at(-1)?.localEnd === row.text.length
+  )
 }
 
 export function measureRowScrollWidth(
@@ -1110,6 +1120,7 @@ function rowGeometryPath(
   row: MountedVirtualizedTextRow,
 ): RowGeometryPath {
   if (row.inlineMapping) return 'inline-mapping'
+  if (row.rowDecorationAffectsMetrics) return 'row-decoration'
   if (!isSimpleRowText(row)) return 'non-simple-text'
   if (!view.monospace) return 'proportional-font'
   // CSS tab stops can disagree with the estimated cell grid after a horizontal spacer.

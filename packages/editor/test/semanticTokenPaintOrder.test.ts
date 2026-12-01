@@ -133,6 +133,7 @@ function snapshot(): EditorViewSnapshot {
     languageId: 'typescript',
     ...snapshotText(TEXT),
     textVersion: 1,
+    baseInlineMapVersion: 0,
     initialHighlightStatus: 'painted',
     syntaxStatus: 'ready',
     paintLayers: [],

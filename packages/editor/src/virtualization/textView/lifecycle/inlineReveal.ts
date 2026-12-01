@@ -1,7 +1,16 @@
-import { type InlineMap, revealInlineMap } from '../../../text/inlineMap'
+import {
+  type InlineMap,
+  inlineReplacementsForBufferRow,
+  inlineRowsAffectedByReveal,
+  revealInlineMap,
+} from '../../../text/inlineMap'
 import type { InlineReplacement } from '../../../text/displayTransforms'
 import { clearRowTokenStateForRows } from '../../virtualizedTextViewHighlights'
-import { refreshDisplayProjection, updateVirtualizerRows } from '../../virtualizedTextViewLayout'
+import {
+  refreshDisplayProjection,
+  resetContentWidthScan,
+  updateVirtualizerRows,
+} from '../../virtualizedTextViewLayout'
 import { horizontalViewportColumns } from '../../virtualizedTextViewRows'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 import type { MountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
@@ -14,15 +23,23 @@ export function refreshInlineReveal(view: VirtualizedTextViewInternal): void {
     ? revealInlineMap(
         base,
         view.selections.map(({ start, end }) => ({ start, end })),
+        previous,
       )
     : null
   if (previous === next) return
 
-  const changedBufferRows = changedInlineBufferRows(previous, next)
+  const affected = inlineRowsAffectedByReveal(previous, next)
+  const changedBufferRows = changedInlineBufferRows(previous, next, affected)
   view.model.inlineMap = next
+  refreshDisplayProjection(
+    view,
+    horizontalViewportColumns(view),
+    undefined,
+    affected ? changedBufferRows : undefined,
+  )
   if (changedBufferRows.size === 0) return
-
-  refreshDisplayProjection(view, horizontalViewportColumns(view))
+  if (!view.wrapEnabled && !affected) resetContentWidthScan(view)
+  else view.lastWidthScanEnd = -1
   const invalidated = mountedRowsInvalidatedByInlineReveal(
     view.rowElements.values(),
     view.model.projection,
@@ -36,8 +53,22 @@ export function refreshInlineReveal(view: VirtualizedTextViewInternal): void {
 function changedInlineBufferRows(
   previous: InlineMap | null,
   next: InlineMap | null,
+  affected: ReadonlySet<number> | undefined,
 ): ReadonlySet<number> {
   const changed = new Set<number>()
+  if (affected && previous && next) {
+    for (const row of affected) {
+      if (
+        sameInlineReplacements(
+          inlineReplacementsForBufferRow(previous, row),
+          inlineReplacementsForBufferRow(next, row),
+        )
+      )
+        continue
+      changed.add(row)
+    }
+    return changed
+  }
   const previousRows = previous?.rowReplacements
   const nextRows = next?.rowReplacements
   if (previousRows === nextRows) return changed
@@ -72,10 +103,13 @@ function sameInlineReplacements(
       a.endColumn !== b.endColumn ||
       a.text !== b.text ||
       a.insertion !== b.insertion ||
+      a.passthrough !== b.passthrough ||
+      a.hiddenForNavigation !== b.hiddenForNavigation ||
       a.kind !== b.kind ||
       a.className !== b.className ||
       a.cursorStops !== b.cursorStops ||
       a.wrap !== b.wrap ||
+      a.wrapStyleRuns !== b.wrapStyleRuns ||
       a.render !== b.render ||
       a.key !== b.key ||
       a.metadata !== b.metadata

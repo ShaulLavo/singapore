@@ -251,6 +251,7 @@ function releaseProvisionalSlot(
     rowDecorationClassName: '',
     rowDecorationGutterClassName: '',
     rowDecorationKey: '',
+    rowDecorationAffectsMetrics: false,
     rowDecorationSnapshotStyle: false,
     inlineKindsClassName: '',
     hasTokenSpans: false,

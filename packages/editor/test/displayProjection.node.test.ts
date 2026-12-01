@@ -13,6 +13,142 @@ import {
   DisplayProjection,
   type DisplayProjectionInput,
 } from '../src/virtualization/projection/displayProjection'
+import {
+  inlineLayoutWidth,
+  type InlineLayoutBox,
+} from '../src/virtualization/projection/inlineLayout'
+import type { GlyphAdvances } from '../src/virtualization/projection/glyphAdvances'
+import { styledWrapEnds } from '../src/virtualization/projection/wordWrap'
+import { RowPixelPrefixes } from '../src/virtualization/proportionalRows'
+
+const fixedFace = (width: number, minimumTabAdvance = 0): GlyphAdvances => ({
+  advance: () => width,
+  measure: (text) => width * text.length,
+  minimumTabAdvance,
+})
+
+const inlineBox = (
+  start: number,
+  end: number,
+  glyphs: GlyphAdvances,
+  extra = 0,
+  widget = false,
+): InlineLayoutBox => ({
+  start,
+  end,
+  widget,
+  styles: [],
+  metrics: { glyphs, leftExtraPx: extra, rightExtraPx: extra },
+})
+
+test('wraps by the styled face, including a final box edge that overflows', () => {
+  const base = fixedFace(5)
+  const rules = { width: 18, words: false, tabSize: 4, advance: base.advance }
+  expect(styledWrapEnds('AAB', rules, base, [inlineBox(2, 3, fixedFace(10))], [])).toEqual([2])
+  expect(styledWrapEnds('AAB', rules, base, [inlineBox(1, 3, base, 2)], [])).toEqual([2])
+  expect(
+    inlineLayoutWidth('AB', 0, 2, base, 4, [inlineBox(0, 1, base, 2), inlineBox(1, 2, base, 2)]),
+  ).toBe(18)
+})
+
+test('keeps shaping inside a run and uses independent widget and row tab origins', () => {
+  const base = fixedFace(5, 3)
+  const kerned: GlyphAdvances = {
+    ...base,
+    measure: (text) => 5 * text.length - (text.includes('AV') ? 2 : 0),
+  }
+  expect(inlineLayoutWidth('AVZ', 0, 3, base, 4, [inlineBox(0, 2, kerned)])).toBe(13)
+  expect(inlineLayoutWidth('abcA\t', 0, 5, base, 4, [inlineBox(3, 4, fixedFace(3))])).toBe(40)
+  expect(inlineLayoutWidth('XA\t\t', 0, 4, base, 4, [inlineBox(1, 3, fixedFace(3), 0, true)])).toBe(
+    20,
+  )
+})
+
+test('replays a shaped suffix after wrapping and protects widgets across a combining edge', () => {
+  const base = fixedFace(5, 3)
+  const kerned: GlyphAdvances = {
+    ...base,
+    measure: (text) => 5 * text.length - (text.includes('AV') ? 2 : 0),
+  }
+  const rules = { width: 25, words: true, tabSize: 4, advance: base.advance, measure: base.measure }
+  const widget = { ...inlineBox(7, 9, fixedFace(7), 0, true), styles: [inlineBox(7, 9, kerned)] }
+  expect(styledWrapEnds('AA AVx yz', rules, base, [inlineBox(3, 5, kerned), widget], [])).toEqual([
+    3, 7,
+  ])
+  expect(styledWrapEnds('AA AVx\tY', rules, base, [inlineBox(3, 5, kerned)], [])).toEqual([3])
+  const widths = { ...rules, width: 12, words: false }
+  const runs = [
+    [1, 3],
+    [3, 6],
+  ] as const
+  expect(styledWrapEnds('a\u0301BCDEx', widths, base, [], runs)).toEqual([3, 6])
+})
+
+test('a grapheme crossing two adjacent boxes cannot split either one', () => {
+  const face = fixedFace(8)
+  const rules = {
+    width: 10,
+    words: false,
+    tabSize: 4,
+    advance: face.advance,
+    measure: face.measure,
+  }
+  expect(
+    styledWrapEnds(
+      'a\u0301\u0302Z',
+      rules,
+      face,
+      [],
+      [
+        [1, 2],
+        [2, 4],
+      ],
+    ),
+  ).toEqual([])
+})
+
+test('reuses settled pixel checkpoints for previously measured portions of a long row', () => {
+  const read = vi.fn((start: number, end: number, origin: number) => origin + 4 * (end - start))
+  const index = new RowPixelPrefixes(100_000, read)
+  expect(index.before(100_000)).toBe(400_000)
+  read.mockClear()
+  for (const pixel of [12_000, 200_003, 399_997, 9_002, 30_599]) {
+    expect(index.columnAt(pixel, 'before')).toBe(Math.floor(pixel / 4))
+    expect(index.columnAt(pixel, 'after')).toBe(Math.ceil(pixel / 4))
+  }
+  expect(read.mock.calls.length).toBeLessThan(120)
+  expect(Math.max(...read.mock.calls.map(([start, end]) => end - start))).toBeLessThanOrEqual(512)
+})
+
+test('finds text after a measured widget that is narrower than its label', () => {
+  const face = fixedFace(8)
+  const text = 'x'.repeat(1_200)
+  const boxes = [
+    { ...inlineBox(500, 520, face, 0, true), measuredWidth: 100 },
+    { ...inlineBox(530, 950, face, 0, true), measuredWidth: 20 },
+  ]
+  const index = new RowPixelPrefixes(
+    text.length,
+    (from, to, origin) => inlineLayoutWidth(text, from, to, face, 4, boxes, undefined, origin),
+    512,
+    (end) => (end === 512 ? 520 : end),
+  )
+  expect(index.before(1_030)).toBe(4_840)
+  expect(index.columnAt(4_839, 'before')).toBe(1_029)
+  expect(index.columnAt(4_839, 'after')).toBe(1_030)
+})
+
+test('measures the displayed fragment of a widget clipped by a wrap edge', () => {
+  const face = fixedFace(8)
+  const row = 'x'.repeat(30)
+  const opening = { ...inlineBox(10, 60, face, 0, true), measuredWidth: 180 }
+  const continuation = { ...inlineBox(-20, 20, face, 0, true), measuredWidth: 180 }
+
+  expect(inlineLayoutWidth(row, 0, 20, face, 4, [opening])).toBe(170)
+  expect(inlineLayoutWidth(row, 0, row.length, face, 4, [opening])).toBe(260)
+  expect(inlineLayoutWidth(row, 0, 10, face, 4, [continuation])).toBe(90)
+  expect(inlineLayoutWidth(row, 0, row.length, face, 4, [continuation])).toBe(260)
+})
 
 function input(text: string): DisplayProjectionInput {
   return {
@@ -416,7 +552,7 @@ describe('indexed display projection', () => {
 
 test('rewraps only a styled source row when its measured font changes', () => {
   const base = { ...input('abcdefgh\nabcdefgh'), wrapColumn: 8 }
-  const glyphs = {}
+  const glyphs = { advance: () => 2 }
   const styled = { width: 8, advance: () => 2, glyphs }
   const options = { ...base, rowWrapAdvances: new Map([[0, styled]]) }
   const projection = new DisplayProjection(options)
@@ -425,7 +561,7 @@ test('rewraps only a styled source row when its measured font changes', () => {
   expect(rows()).toEqual(['abcd', 'efgh', 'abcdefgh'])
   projection.reconfigure({
     ...options,
-    rowWrapAdvances: new Map([[0, { width: 8, advance: () => 4, glyphs: {} }]]),
+    rowWrapAdvances: new Map([[0, { width: 8, advance: () => 4, glyphs: { advance: () => 4 } }]]),
   })
   expect(rows()).toEqual(['ab', 'cd', 'ef', 'gh', 'abcdefgh'])
   projection.reconfigure({ ...base, rowWrapAdvances: undefined })

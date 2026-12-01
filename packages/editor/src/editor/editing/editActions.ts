@@ -297,20 +297,24 @@ export function atomicDeleteAction(
   selections: readonly ResolvedSelection[],
   direction: 'backward' | 'forward',
   atomic: AtomicRanges,
+  skipHidden?: (offset: number, direction: 'backward' | 'forward') => number,
 ): EditorEditActionResult | null {
-  if (atomic.length === 0) return null
   const spans = selections.map((selection) =>
-    atomicSelectionDeleteSpan(atomic, selection, direction),
+    atomicSelectionDeleteSpan(source, atomic, selection, direction, skipHidden),
   )
   if (spans.every((span) => span === null)) return null
 
-  const ranges = selections
-    .map((selection, index) => spans[index] ?? plainDeleteSpan(source, selection, direction))
-    .filter((range) => range.start !== range.end)
-  const merged = mergeOffsetRanges(ranges)
-  const collapsedSelections = collapseSelectionsAfterRanges(merged)
+  const targets = selections.map(
+    (selection, index) => spans[index] ?? plainDeleteSpan(source, selection, direction),
+  )
+  const merged = mergeOffsetRanges(targets.filter((range) => range.start !== range.end))
+  const edits = merged.map((range) => rangeToEdit(range, ''))
+  const collapsedSelections = selections.map((selection, index) => {
+    const offset = offsetAfterEdits(targets[index]!.start, edits)
+    return selectionOffsetsWithAffinity(selection, offset, offset)
+  })
   return {
-    edits: merged.map((range) => rangeToEdit(range, '')),
+    edits,
     selections: collapsedSelections,
     revealOffset: collapsedSelections[0]?.head,
     timingName: direction === 'backward' ? 'input.backspace' : 'input.delete',
@@ -318,11 +322,24 @@ export function atomicDeleteAction(
 }
 
 function atomicSelectionDeleteSpan(
+  source: TextReadSnapshot,
   atomic: AtomicRanges,
   selection: ResolvedSelection,
   direction: 'backward' | 'forward',
+  skipHidden: ((offset: number, direction: 'backward' | 'forward') => number) | undefined,
 ): OffsetRange | null {
-  if (selection.collapsed) return atomicDeleteRange(atomic, selection.headOffset, direction)
+  if (selection.collapsed) {
+    const head = selection.headOffset
+    const effective = skipHidden?.(head, direction) ?? head
+    const atomicSpan = atomicDeleteRange(atomic, effective, direction)
+    if (atomicSpan || !skipHidden) return atomicSpan
+    const span = plainDeleteSpan(source, selection, direction, effective)
+    // A leading combining mark can form one source grapheme with a hidden opener.
+    const start = Math.min(span.end, skipHidden(span.start, 'forward'))
+    if (effective === head && start === span.start) return null
+    if (start === span.end) return { start: head, end: head }
+    return { start, end: span.end }
+  }
 
   const span = { start: selection.startOffset, end: selection.endOffset }
   const widened = widenOverAtomicRanges(atomic, span)
@@ -333,10 +350,11 @@ function plainDeleteSpan(
   source: TextReadSnapshot,
   selection: ResolvedSelection,
   direction: 'backward' | 'forward',
+  headOffset = selection.headOffset,
 ): OffsetRange {
   if (!selection.collapsed) return { start: selection.startOffset, end: selection.endOffset }
 
-  return rangeInRowWindow(source, selection.headOffset, (text, head) =>
+  return rangeInRowWindow(source, headOffset, (text, head) =>
     direction === 'backward'
       ? { start: previousCodePointOffset(text, head), end: head }
       : { start: head, end: nextCodePointOffset(text, head) },

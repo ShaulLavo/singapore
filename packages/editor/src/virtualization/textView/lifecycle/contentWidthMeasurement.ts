@@ -1,5 +1,9 @@
 import { type FixedRowVirtualizerSnapshot } from '../../viewport/fixedRowVirtualizer'
-import { knownRowScrollWidth, measureRowScrollWidth } from '../../virtualizedTextViewGeometry'
+import {
+  knownRowScrollWidth,
+  measureRowScrollWidth,
+  rowHasFullWidthDom,
+} from '../../virtualizedTextViewGeometry'
 import { updateContentWidth } from '../../virtualizedTextViewRows'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 
@@ -20,7 +24,7 @@ export class ContentWidthMeasurement {
     const view = this.view
     let unmeasured = false
     for (const row of view.rowElements.values()) {
-      if (row.kind !== 'text') continue
+      if (row.kind !== 'text' || !rowHasFullWidthDom(row)) continue
 
       const width = knownRowScrollWidth(view, row)
       if (width === null) {
@@ -70,7 +74,7 @@ export class ContentWidthMeasurement {
     const view = this.view
     let raised = false
     for (const row of view.rowElements.values()) {
-      if (row.kind !== 'text') continue
+      if (row.kind !== 'text' || !rowHasFullWidthDom(row)) continue
 
       raised = raiseVisualColumnsSeen(view, measureRowScrollWidth(view, row)) || raised
     }

@@ -355,7 +355,7 @@ function activateProvider(
   }).activate(
     createTestPluginContext({
       registerHighlighter: () => disposable,
-      registerSyntaxProvider: () => disposable,
+      registerSyntaxProvider: () => ({ ...disposable, registrationId: Symbol() }),
       registerViewContribution: (value) => {
         provider = value
         return disposable
@@ -399,6 +399,7 @@ function editorSnapshot(
   textVersion: number,
 ): EditorViewSnapshot {
   return {
+    baseInlineMapVersion: 0,
     ...documentSyncSnapshotFields(textVersion),
     ...viewSnapshotStructuralFields(),
     documentId: 'src/index.ts',

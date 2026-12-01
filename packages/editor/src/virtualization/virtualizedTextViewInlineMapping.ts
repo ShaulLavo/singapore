@@ -14,6 +14,7 @@ import { type TransformBias } from '@singapore-editor/core/internals'
  * plain `offset - row.startOffset` arithmetic they replaced.
  */
 export type RowInlineMapping = {
+  readonly bufferRow: number
   /** The whole buffer line in display space; its segments are line-absolute. */
   readonly line: InlineRow
   /** Buffer offset of source column 0 on this line. */
@@ -35,6 +36,7 @@ export function rowInlineMappingForDisplayRow(
   if (!displayRow.inlineRow) return null
 
   return {
+    bufferRow: displayRow.bufferRow,
     line: displayRow.inlineRow,
     lineStartOffset: displayRow.startOffset - displayRow.sourceStartColumn,
     displayStartColumn: displayRow.displayStartColumn,

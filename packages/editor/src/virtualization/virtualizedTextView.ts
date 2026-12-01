@@ -16,7 +16,6 @@ import {
 } from '../rowPresentation'
 import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
 import { pointViewport } from './viewport/pointViewport'
-import { markerAtRowX } from './virtualizedTextViewHiddenCharacters'
 import type { FoldMarkerSource } from './foldMarkerSource'
 import type { DocumentPaintCapture, DocumentPaintRow, PaintSnapshot } from '../paint/documentPaint'
 import type { EditorPaintSnapshotSupport } from './virtualizedTextViewInternals'
@@ -28,7 +27,13 @@ import {
 } from '@singapore-editor/core/internals'
 import { type AtomicRanges, atomicRangesForInlineMap } from '../text/atomicRanges'
 import { glyphAdvancesFor, type GlyphAdvances } from './projection/glyphAdvances'
-import { type InlineMap } from '../text/inlineMap'
+import {
+  type InlineMap,
+  inlineMapHasHiddenMarkers,
+  inlineReplacementsForBufferRow,
+  inlineRowForBufferRow,
+  skipHiddenInlineMarkers,
+} from '../text/inlineMap'
 import {
   type TextOffsetRange,
   createStringTextSnapshot,
@@ -106,6 +111,7 @@ import {
 import { attachEditContext, type EditorEditContext } from './editContext'
 import {
   applyTextLayoutTransition,
+  invalidateInlineBoxMetrics,
   lineEndOffset,
   lineStartOffset,
   offsetForViewportColumn,
@@ -131,7 +137,6 @@ import { projectRowDecorationMapThroughEdits } from './rowDecorationProjection'
 import {
   clearRowGeometryCaches,
   releaseNativeRowGeometry,
-  rowTextExtent,
   type VisualCaretTarget,
 } from './virtualizedTextViewGeometry'
 import {
@@ -204,6 +209,8 @@ import {
   createBidiSelectionAnchor,
   documentTextRowByDisplayDelta,
   locatePoint,
+  markerAtPoint,
+  rowAtPoint,
   resolveBidiSelectionAnchor,
   textPositionAt,
   verticalCaretTarget,
@@ -223,6 +230,8 @@ export type {
 } from './virtualizedTextViewTypes'
 
 export class VirtualizedTextView {
+  private lastBaseInlineMap: InlineMap | null = null
+  private baseInlineRevision = 0
   public readonly scrollElement: HTMLDivElement
   public readonly contentElement: HTMLDivElement
   public readonly inputElement: HTMLElement
@@ -527,7 +536,7 @@ export class VirtualizedTextView {
   public inlineReplacementRanges(): readonly TextOffsetRange[] {
     const ranges = this.view.model.inlineMap?.ranges ?? []
     return ranges
-      .filter((range) => range.insertion !== true)
+      .filter((range) => range.insertion !== true && range.passthrough !== true)
       .map((range) => ({ start: range.startOffset, end: range.endOffset }))
   }
 
@@ -535,6 +544,23 @@ export class VirtualizedTextView {
     const view = this.view
     view.inlineMapBase = inlineMapMatchesText(inlineMap, view.model.textLength) ? inlineMap : null
     refreshInlineReveal(view)
+  }
+
+  public get baseInlineMapVersion(): number {
+    if (this.lastBaseInlineMap !== this.view.inlineMapBase) {
+      this.lastBaseInlineMap = this.view.inlineMapBase
+      this.baseInlineRevision += 1
+    }
+    return this.baseInlineRevision
+  }
+
+  public getBaseInlineRowText(row: number): string | null {
+    const { inlineMapBase, model } = this.view
+    if (row < 0 || row >= model.textSnapshot.lineCount) return null
+    if (!inlineMapBase || inlineReplacementsForBufferRow(inlineMapBase, row).length === 0)
+      return null
+    const { start, end } = model.textSnapshot.lineRange(row)
+    return inlineRowForBufferRow(inlineMapBase, row, model.textSnapshot.readRange(start, end)).text
   }
 
   public setFoldMarkers(markers: readonly VirtualizedFoldMarker[]): void {
@@ -761,6 +787,7 @@ export class VirtualizedTextView {
   private applyGlyphs(glyphs: GlyphAdvances | null): void {
     const view = this.view
     view.glyphs = glyphs
+    invalidateInlineBoxMetrics(view)
     clearRowGeometryCaches(view)
     resetContentWidthScan(view)
     view.lastRenderedRowsKey = ''
@@ -773,6 +800,7 @@ export class VirtualizedTextView {
   private applyMetrics(metrics: BrowserTextMetrics): void {
     const view = this.view
     view.metrics = metrics
+    invalidateInlineBoxMetrics(view)
     resetContentWidthScan(view)
     clearRowGeometryCaches(view)
     const rowHeightValue = metrics.rowHeight
@@ -1117,6 +1145,14 @@ export class VirtualizedTextView {
     return atomicRangesForInlineMap(this.view.model.inlineMap)
   }
 
+  public hasHiddenInlineMarkers(): boolean {
+    return inlineMapHasHiddenMarkers(this.view.model.inlineMap)
+  }
+
+  public skipHiddenInlineMarkers(offset: number, direction: 'backward' | 'forward'): number {
+    return skipHiddenInlineMarkers(this.view.model.inlineMap, offset, direction)
+  }
+
   public visualHorizontalTarget(
     offset: number,
     affinity: SelectionAffinity,
@@ -1299,43 +1335,11 @@ export class VirtualizedTextView {
   }
 
   public rowAtPoint(clientX: number, clientY: number): EditorPointHit | null {
-    const point = locatePoint(this.view, clientX, clientY)
-    if (!point) return null
-    const { bounds, metrics, row } = point
-    const displayRow = row.index
-    const view = this.view
-    const base = {
-      bufferRow: row.bufferRow,
-      displayRow,
-      source: row.source,
-      ...(row.source === 'injected' ? { injectedTextRowId: row.id } : {}),
-    }
-    if (
-      (clientX - bounds.left) / bounds.scale <
-      visibleGutterWidth(view, view.scrollElement.scrollLeft)
-    )
-      return { ...base, region: 'gutter', offset: null }
-    const mounted = view.rowElements.get(displayRow)
-    const extent =
-      mounted?.kind === 'text'
-        ? rowTextExtent(view, mounted).right
-        : ((row.displayEndColumn - row.displayStartColumn) * view.metrics.characterWidth) /
-          metrics.scale
-    if (metrics.x > extent) return { ...base, region: 'trailing', offset: null }
-    const offset = textPositionAt(this.view, point, false)?.offset ?? null
-    return { ...base, region: 'text', offset }
+    return rowAtPoint(this.view, clientX, clientY)
   }
 
   public markerAtPoint(clientX: number, clientY: number): EditorMarkerHit | null {
-    const point = locatePoint(this.view, clientX, clientY)
-    if (!point) return null
-    if (
-      (clientX - point.bounds.left) / point.bounds.scale <
-      visibleGutterWidth(this.view, this.scrollElement.scrollLeft)
-    )
-      return null
-    const row = this.view.rowElements.get(point.row.index)
-    return row?.kind === 'text' ? markerAtRowX(row, point.metrics.x) : null
+    return markerAtPoint(this.view, clientX, clientY)
   }
 
   public textOffsetFromPoint(clientX: number, clientY: number): number | null {

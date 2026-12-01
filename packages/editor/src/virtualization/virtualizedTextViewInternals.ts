@@ -163,10 +163,7 @@ export interface VirtualizedTextViewInternal {
   wrapBreak: WrapBreak
   /** The measured-width wrap in the projection's config, when the face is proportional. */
   wrapAdvance: WrapAdvance | null
-  readonly styledRowFaces: Map<
-    string,
-    { readonly element: HTMLDivElement; readonly observer: EditorDisposable }
-  >
+  readonly styledRowFaces: Map<string, StyledRowFace>
   readonly onStyledFaceChange: () => void
   /** The face's glyph advances while it is proportional; null keeps every estimate on columns. */
   glyphs: GlyphAdvances | null
@@ -202,4 +199,21 @@ export interface VirtualizedTextViewInternal {
   textMetrics: BrowserTextMetrics | null
   hiddenCharacters: HiddenCharactersMode
   suspiciousCharacters: SuspiciousCharacterSettings
+}
+
+export type StyledRowFace = {
+  readonly element: HTMLDivElement
+  readonly observer: EditorDisposable
+  readonly inlineBoxes: Map<
+    string,
+    {
+      readonly element: HTMLSpanElement
+      readonly observer: EditorDisposable
+      metrics: import('./projection/inlineLayout').InlineBoxMetrics | undefined
+    }
+  >
+  inlineResolver?: {
+    readonly base: GlyphAdvances
+    readonly resolve: import('./projection/inlineLayout').InlineBoxMetricsResolver
+  }
 }

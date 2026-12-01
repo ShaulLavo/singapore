@@ -277,7 +277,7 @@ describe('Tree-sitter syntax capture conversion', () => {
         const lease = borrowWorker(provider)
         lifecycle = () => lease.workerOwner.inspect().lifecycle
         lease.dispose()
-        return { dispose: unregister }
+        return { registrationId: Symbol(), dispose: unregister }
       },
       registerSelectionRangeProvider: () => {
         throw new Error('selection registration failed')
@@ -298,6 +298,7 @@ describe('Tree-sitter syntax capture conversion', () => {
     const unregisterSelection = vi.fn()
     const context = createTestPluginContext({
       registerSyntaxProvider: () => ({
+        registrationId: Symbol(),
         dispose: () => {
           throw new Error('syntax unregister failed')
         },

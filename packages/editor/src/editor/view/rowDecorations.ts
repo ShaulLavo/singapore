@@ -199,6 +199,7 @@ function mergeRowDecoration(
   if (!base) return next
 
   return {
+    affectsMetrics: Boolean(base.affectsMetrics || next.affectsMetrics),
     snapshotStyle:
       base.snapshotStyle === 'colors' && next.snapshotStyle === 'colors' ? 'colors' : undefined,
     className: joinClassNames(base.className, next.className),

@@ -9,7 +9,11 @@ import { expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
 
 import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
-import { createEditorTextBuffer, createEditorBufferSession } from '@singapore-editor/core'
+import {
+  createEditorTextBuffer,
+  createEditorBufferSession,
+  type EditorDisposable,
+} from '@singapore-editor/core'
 import { createShikiHighlighterProvider, createShikiWorkerOwner } from '../src/index'
 import {
   createTreeSitterSyntaxProvider,
@@ -118,11 +122,17 @@ test.for([false, true])(
         plugins: [
           createPaintSnapshotPlugin(),
           {
-            activate: (context) =>
-              (!overlap
-                ? [context.registerSyntaxProvider(structural, createEditorSyntaxController)]
-                : []
-              ).concat([context.registerHighlighter(provider, createEditorSyntaxController)]),
+            activate: (context) => {
+              const registrations: EditorDisposable[] = []
+              if (!overlap)
+                registrations.push(
+                  context.registerSyntaxProvider(structural, createEditorSyntaxController),
+                )
+              registrations.push(
+                context.registerHighlighter(provider, createEditorSyntaxController),
+              )
+              return registrations
+            },
           },
         ],
       })

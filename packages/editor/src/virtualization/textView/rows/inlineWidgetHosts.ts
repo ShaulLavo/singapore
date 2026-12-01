@@ -1,14 +1,17 @@
 import { type InlineReplacementRender } from '../../../text/displayTransforms'
-import type { InlineMap } from '../../../text/inlineMap'
+import {
+  type InlineMap,
+  inlineReplacementsForBufferRow,
+  inlineRowsAffectedByReveal,
+} from '../../../text/inlineMap'
 import { createRowResizeObserver, elementMeasuredSize } from '../../virtualizedTextViewHelpers'
-import { updateVirtualizerRows } from '../../virtualizedTextViewLayout'
+import { resetContentWidthScan, updateVirtualizerRows } from '../../virtualizedTextViewLayout'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 import {
   type InlineWidgetPlacement,
   clearRowGeometryCaches,
   setInlineWidgetMeasuredWidth,
 } from '../../virtualizedTextViewGeometry'
-import { resetContentWidthScan } from './viewportRows'
 import { disposeResourceSnapshot } from './rowPool'
 
 const INLINE_WIDGET_CLASS = 'editor-inline-widget'
@@ -24,6 +27,7 @@ type InlineWidgets = {
   inlineMap: InlineMap | null
   wrapAdvance: VirtualizedTextViewInternal['wrapAdvance']
   wrapColumn: number | null
+  widthVersion: number
 }
 
 type InlineWidgetHost = {
@@ -59,6 +63,10 @@ export function inlineWidgetMeasuredWidth(
   return inlineWidgetsByView.get(view)?.hosts.get(id)?.measuredWidth ?? null
 }
 
+export function inlineWidgetWidthVersion(view: VirtualizedTextViewInternal): number {
+  return inlineWidgetsByView.get(view)?.widthVersion ?? 0
+}
+
 export function measureUnobservedInlineWidgets(
   view: VirtualizedTextViewInternal,
   widgets: readonly InlineWidgetRun[],
@@ -66,10 +74,25 @@ export function measureUnobservedInlineWidgets(
   const hosts = inlineWidgetsByView.get(view)?.hosts
   if (!hosts) return
   for (const widget of widgets) {
-    const host = hosts.get(widget.id)
-    if (!host || host.measuredWidth !== null || !host.element.isConnected) continue
-    measureInlineWidget(view, host.element)
+    measureUnobservedWidget(view, hosts.get(widget.id))
   }
+}
+
+export function measureUnobservedWidgetsInRow(
+  view: VirtualizedTextViewInternal,
+  row: HTMLElement,
+): void {
+  const hosts = inlineWidgetsByView.get(view)?.hosts
+  if (!hosts?.size) return
+  for (const widget of row.querySelectorAll<HTMLElement>('[data-editor-inline-widget]')) {
+    const id = widget.dataset.editorInlineWidget
+    if (id !== undefined) measureUnobservedWidget(view, hosts.get(id))
+  }
+}
+
+function measureUnobservedWidget(view: VirtualizedTextViewInternal, host?: InlineWidgetHost): void {
+  if (!host || host.measuredWidth !== null || !host.element.isConnected) return
+  measureInlineWidget(view, host.element)
 }
 
 /**
@@ -105,6 +128,7 @@ function inlineWidgets(view: VirtualizedTextViewInternal): InlineWidgets {
     inlineMap: view.model.inlineMap,
     wrapAdvance: view.wrapAdvance,
     wrapColumn: view.model.wrapColumn,
+    widthVersion: 0,
   }
   inlineWidgetsByView.set(view, widgets)
   return widgets
@@ -163,8 +187,12 @@ function applyInlineWidgetWidth(
   // rects at all. The columns it stands on are a better guess than collapsing it to nothing.
   if (!Number.isFinite(width) || width <= 0) return
   const id = element.dataset.editorInlineWidget
-  const host = id === undefined ? undefined : inlineWidgetsByView.get(view)?.hosts.get(id)
-  if (host) host.measuredWidth = width
+  const widgets = inlineWidgetsByView.get(view)
+  const host = id === undefined ? undefined : widgets?.hosts.get(id)
+  if (widgets && host && host.measuredWidth !== width) {
+    host.measuredWidth = width
+    widgets.widthVersion += 1
+  }
   if (!setInlineWidgetMeasuredWidth(element, width)) return
 
   // Row geometry is cached against the row's text and classes, none of which move when the node a
@@ -217,23 +245,21 @@ function cancelInlineWidgetRepaint(view: VirtualizedTextViewInternal): void {
 export function retireInlineWidgets(view: VirtualizedTextViewInternal): void {
   const widgets = inlineWidgetsByView.get(view)
   if (!widgets) return
-  const changed =
-    widgets.inlineMap !== view.model.inlineMap ||
-    widgets.wrapAdvance !== view.wrapAdvance ||
-    widgets.wrapColumn !== view.model.wrapColumn
-  if (!changed) return
+  const before = widgets.inlineMap
+  const after = view.model.inlineMap
+  const wrapChanged =
+    widgets.wrapAdvance !== view.wrapAdvance || widgets.wrapColumn !== view.model.wrapColumn
+  if (before === after && !wrapChanged) return
 
   widgets.inlineMap = view.model.inlineMap
   widgets.wrapAdvance = view.wrapAdvance
   widgets.wrapColumn = view.model.wrapColumn
-  const live = new Set<string>()
-  for (const replacements of view.model.inlineMap?.rowReplacements.values() ?? []) {
-    for (const replacement of replacements) live.add(replacement.key ?? replacement.id)
-  }
-
-  const pending = Array.from(widgets.hosts).filter(
-    ([, host]) => host.fragment || !live.has(host.replacementId),
-  )
+  const affected = !wrapChanged ? inlineRowsAffectedByReveal(before, after) : undefined
+  const pending =
+    affected && before && after
+      ? widgetsChangedByReveal(widgets.hosts, before, after, affected)
+      : widgetsChangedByLayout(widgets.hosts, after)
+  if (pending.length > 0) widgets.widthVersion += 1
   for (const [id] of pending) widgets.hosts.delete(id)
   if (pending.some(([, host]) => host.fragment)) {
     for (const row of view.rowElements.values()) Object.assign(row, { chunkKey: '' })
@@ -241,6 +267,38 @@ export function retireInlineWidgets(view: VirtualizedTextViewInternal): void {
   }
   const cleanup = pending.map(([, host]) => captureInlineWidgetCleanup(host))
   disposeResourceSnapshot(cleanup, disposeInlineWidget)
+}
+
+function widgetsChangedByReveal(
+  hosts: ReadonlyMap<string, InlineWidgetHost>,
+  before: InlineMap,
+  after: InlineMap,
+  rows: ReadonlySet<number>,
+): readonly [string, InlineWidgetHost][] {
+  const affected = new Set<string>()
+  const live = new Set<string>()
+  for (const row of rows) {
+    for (const run of inlineReplacementsForBufferRow(before, row))
+      if (run.render) affected.add(run.key ?? run.id)
+    for (const run of inlineReplacementsForBufferRow(after, row))
+      if (run.render) live.add(run.key ?? run.id)
+  }
+  return Array.from(hosts).filter(
+    ([, host]) =>
+      affected.has(host.replacementId) && (host.fragment || !live.has(host.replacementId)),
+  )
+}
+
+function widgetsChangedByLayout(
+  hosts: ReadonlyMap<string, InlineWidgetHost>,
+  map: InlineMap | null,
+): readonly [string, InlineWidgetHost][] {
+  const live = new Set<string>()
+  for (const replacements of map?.rowReplacements.values() ?? []) {
+    for (const replacement of replacements)
+      if (replacement.render) live.add(replacement.key ?? replacement.id)
+  }
+  return Array.from(hosts).filter(([, host]) => host.fragment || !live.has(host.replacementId))
 }
 
 export function takeInlineWidgets(view: VirtualizedTextViewInternal): () => void {

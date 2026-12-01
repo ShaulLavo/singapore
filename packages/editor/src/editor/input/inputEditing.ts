@@ -94,7 +94,12 @@ type InputEditingOptions = Pick<
   | 'tabMovesFocus'
   | 'autoClosingPairs'
   | 'surroundingPairs'
-> & { readonly view: Pick<VirtualizedTextView, 'atomicRanges'> }
+> & {
+  readonly view: Pick<
+    VirtualizedTextView,
+    'atomicRanges' | 'skipHiddenInlineMarkers' | 'hasHiddenInlineMarkers'
+  >
+}
 
 /** Any column past a row's end; `pointToOffset` clamps it back to that row's last character. */
 const LINE_END_COLUMN = Number.MAX_SAFE_INTEGER
@@ -892,13 +897,22 @@ export class InputEditing {
     direction: 'backward' | 'forward',
   ): DocumentSessionChange | null {
     const atomic = this.options.view.atomicRanges()
-    if (atomic.length === 0) return null
+    const hasHidden = this.options.view.hasHiddenInlineMarkers()
+    if (atomic.length === 0 && !hasHidden) return null
 
     const snapshot = session.getSnapshot()
     const selections = session
       .getSelections()
       .selections.map((selection) => resolveSelection(snapshot, selection))
-    const action = atomicDeleteAction(session.getTextSnapshot(), selections, direction, atomic)
+    const action = atomicDeleteAction(
+      session.getTextSnapshot(),
+      selections,
+      direction,
+      atomic,
+      hasHidden
+        ? (offset, motion) => this.options.view.skipHiddenInlineMarkers(offset, motion)
+        : undefined,
+    )
     if (!action) return null
     return session.applyEdits(action.edits, { selections: action.selections })
   }

@@ -236,6 +236,7 @@ function pluginContext(): EditorPluginContext {
   return createTestPluginContext({
     registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
     registerSyntaxProvider: vi.fn<EditorPluginContext['registerSyntaxProvider']>(() => ({
+      registrationId: Symbol(),
       dispose: vi.fn(),
     })),
     registerViewContribution: vi.fn(() => ({ dispose: vi.fn() })),

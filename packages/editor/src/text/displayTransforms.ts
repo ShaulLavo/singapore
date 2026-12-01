@@ -140,16 +140,25 @@ export type InlineReplacement = {
   readonly endColumn: number
   readonly text: string
   readonly insertion?: boolean
+  readonly passthrough?: boolean
+  readonly hiddenForNavigation?: boolean
   readonly kind?: string
   /** Styles the run alone, where `kind` restyles the whole row the run sits on. */
   readonly className?: string
   readonly cursorStops?: InlineCursorStops
   /** Wraps textual paint into independently rendered display-row fragments. */
   readonly wrap?: 'text'
+  readonly wrapStyleRuns?: readonly InlineWrapStyleRun[]
   readonly render?: InlineReplacementRender
   /** Which mount a rendered node belongs to; the id when unset. */
   readonly key?: string
   readonly metadata?: unknown
+}
+
+export type InlineWrapStyleRun = {
+  readonly start: number
+  readonly end: number
+  readonly className: string
 }
 
 type InlineRowSegmentKind = 'source' | 'replacement'
@@ -163,9 +172,11 @@ export type InlineRowSegment = {
   readonly id?: string
   readonly replacementKind?: string
   readonly className?: string
+  readonly passthrough?: boolean
   readonly cursorStops?: InlineCursorStops
   /** Wraps textual paint into independently rendered display-row fragments. */
   readonly wrap?: 'text'
+  readonly wrapStyleRuns?: readonly InlineWrapStyleRun[]
   readonly render?: InlineReplacementRender
   readonly key?: string
   readonly metadata?: unknown
@@ -271,8 +282,10 @@ export function createInlineRow(
     }
 
     segments.push(inlineReplacementSegment(replacement, displayColumn))
-    text += replacement.text
-    displayColumn += replacement.text.length
+    text += replacement.passthrough
+      ? sourceText.slice(replacement.startColumn, replacement.endColumn)
+      : replacement.text
+    displayColumn += inlineReplacementLength(replacement)
     sourceColumn = replacement.endColumn
   }
 
@@ -295,7 +308,7 @@ export function sourceColumnToInlineColumn(
     if (target > segment.sourceEndColumn) continue
 
     const displayColumn =
-      segment.kind === 'source'
+      segment.kind === 'source' || isPassthroughSegment(segment)
         ? segment.displayStartColumn + (target - segment.sourceStartColumn)
         : inlineReplacementDisplayColumn(segment, target, bias)
 
@@ -321,7 +334,7 @@ export function inlineColumnToSourceColumn(
   const segment = row.segments[inlineSegmentIndexForDisplayColumn(row, target, bias)]
   if (!segment) return row.sourceLength
 
-  if (segment.kind === 'source') {
+  if (segment.kind === 'source' || isPassthroughSegment(segment)) {
     return segment.sourceStartColumn + (target - segment.displayStartColumn)
   }
 
@@ -390,6 +403,14 @@ export const inlineSourceSegment = (
   displayEndColumn: displayStartColumn + (endColumn - startColumn),
 })
 
+export const inlineReplacementLength = (replacement: InlineReplacement): number =>
+  replacement.passthrough
+    ? replacement.endColumn - replacement.startColumn
+    : replacement.text.length
+
+export const isPassthroughSegment = (segment: InlineRowSegment): boolean =>
+  segment.kind === 'replacement' && segment.passthrough === true
+
 export const inlineReplacementSegment = (
   replacement: InlineReplacement,
   displayStartColumn: number,
@@ -399,11 +420,13 @@ export const inlineReplacementSegment = (
   sourceStartColumn: replacement.startColumn,
   sourceEndColumn: replacement.endColumn,
   displayStartColumn,
-  displayEndColumn: displayStartColumn + replacement.text.length,
+  displayEndColumn: displayStartColumn + inlineReplacementLength(replacement),
+  ...(replacement.passthrough ? { passthrough: true } : {}),
   ...(replacement.kind === undefined ? {} : { replacementKind: replacement.kind }),
   ...(replacement.className === undefined ? {} : { className: replacement.className }),
   ...(replacement.cursorStops === undefined ? {} : { cursorStops: replacement.cursorStops }),
   ...(replacement.wrap === undefined ? {} : { wrap: replacement.wrap }),
+  ...(replacement.wrapStyleRuns === undefined ? {} : { wrapStyleRuns: replacement.wrapStyleRuns }),
   ...(replacement.render === undefined ? {} : { render: replacement.render }),
   ...(replacement.key === undefined ? {} : { key: replacement.key }),
   ...(replacement.metadata === undefined ? {} : { metadata: replacement.metadata }),
@@ -569,7 +592,7 @@ const inlineSegmentDisplayOverlap = (
   const end = Math.min(high, segment.sourceEndColumn)
   if (end <= start) return null
 
-  if (segment.kind === 'replacement') {
+  if (segment.kind === 'replacement' && !isPassthroughSegment(segment)) {
     // A hidden span paints nothing, so it contributes no display range rather than a zero-width one.
     if (segment.displayEndColumn === segment.displayStartColumn) return null
     return { startColumn: segment.displayStartColumn, endColumn: segment.displayEndColumn }

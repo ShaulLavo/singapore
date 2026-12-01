@@ -55,7 +55,7 @@ describe('createMinimapPlugin', () => {
     const disposable = plugin.activate(
       createTestPluginContext({
         registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-        registerSyntaxProvider: vi.fn(() => ({ dispose: vi.fn() })),
+        registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
         registerViewContribution,
         registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
         registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
@@ -85,7 +85,7 @@ describe('createMinimapPlugin', () => {
     plugin.activate(
       createTestPluginContext({
         registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-        registerSyntaxProvider: vi.fn(() => ({ dispose: vi.fn() })),
+        registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
         registerViewContribution: vi.fn(() => ({ dispose: vi.fn() })),
         registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
         registerCapabilityContribution,
@@ -118,7 +118,7 @@ describe('createMinimapPlugin', () => {
     plugin.activate(
       createTestPluginContext({
         registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-        registerSyntaxProvider: vi.fn(() => ({ dispose: vi.fn() })),
+        registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
         registerViewContribution,
         registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
         registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
@@ -426,7 +426,7 @@ describe('createMinimapPlugin', () => {
       plugin.activate(
         createTestPluginContext({
           registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-          registerSyntaxProvider: vi.fn(() => ({ dispose: vi.fn() })),
+          registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
           registerViewContribution,
           registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
           registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
@@ -645,7 +645,7 @@ function activateMinimap(options: EditorMinimapOptions = {}): {
   createMinimapPlugin({ enabled: true, ...options }).activate(
     createTestPluginContext({
       registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-      registerSyntaxProvider: vi.fn(() => ({ dispose: vi.fn() })),
+      registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
       registerViewContribution: (provider) => {
         view = provider
         return { dispose: vi.fn() }
@@ -750,6 +750,7 @@ function context(viewSnapshot = snapshot()): EditorViewContributionContext {
 
 function snapshot(viewport: Partial<EditorViewSnapshot['viewport']> = {}): EditorViewSnapshot {
   return {
+    baseInlineMapVersion: 0,
     documentId: 'minimap-test',
     languageId: 'typescript',
     ...createTestViewSnapshotSource(''),

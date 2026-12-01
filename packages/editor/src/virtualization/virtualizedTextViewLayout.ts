@@ -10,16 +10,24 @@ import {
 import type { FoldMap } from '../foldMap'
 import { isDocumentTextDisplayRow, type InjectedTextRow } from '../text/displayTransforms'
 
-import { updateInlineMapForEdit } from '../text/inlineMap'
+import {
+  inlineCandidateRows,
+  inlineReplacementsForBufferRow,
+  inlineMapFromRanges,
+} from '../text/inlineMap'
 
 import type { DisplayProjectionTransition, WrapAdvance } from './projection/displayProjectionTypes'
-import { glyphAdvancesFor, PROPORTIONAL_WRAP_MARGIN_PX } from './projection/glyphAdvances'
+import {
+  glyphAdvancesFor,
+  PROPORTIONAL_WRAP_MARGIN_PX,
+  type GlyphAdvances,
+} from './projection/glyphAdvances'
+import type { InlineBoxMetrics, InlineBoxMetricsResolver } from './projection/inlineLayout'
 import { observeBrowserTextMetricsInvalidation } from './browserMetrics'
 import { clamp } from '../style-utils'
 import {
   foldMapMatchesText,
   foldMarkersEqual,
-  inlineMapMatchesText,
   indexFoldMarkersByKey,
   indexFoldMarkersByStartRow,
   normalizeFoldMarkers,
@@ -32,7 +40,7 @@ import type {
   VirtualizedFoldMarker,
   VirtualizedTextViewScrollMode,
 } from './virtualizedTextViewTypes'
-import type { VirtualizedTextViewInternal } from './virtualizedTextViewInternals'
+import type { StyledRowFace, VirtualizedTextViewInternal } from './virtualizedTextViewInternals'
 import {
   localIndexForOffset,
   offsetForLocalIndex,
@@ -84,6 +92,7 @@ function setTextSnapshotLayoutState(
   textSnapshot: TextSnapshot,
 ): { readonly lineCountChanged: boolean } {
   const previousLineCount = view.model.lineCount
+  const inlineSnapshot = getPieceTreeSnapshot(textSnapshot)
   view.model.textSnapshot = textSnapshot
   view.model.textLength = textSnapshot.length
   view.textRevision += 1
@@ -91,9 +100,8 @@ function setTextSnapshotLayoutState(
   view.model.foldMap = foldMapMatchesText(view.model.foldMap, textSnapshot.length)
     ? view.model.foldMap
     : null
-  view.model.inlineMap = inlineMapMatchesText(view.model.inlineMap, textSnapshot.length)
-    ? view.model.inlineMap
-    : null
+  if (view.inlineMapBase?.snapshot !== inlineSnapshot) view.inlineMapBase = null
+  if (view.model.inlineMap?.snapshot !== inlineSnapshot) view.model.inlineMap = null
   return { lineCountChanged: previousLineCount !== textSnapshot.lineCount }
 }
 
@@ -101,7 +109,7 @@ export function applyTextLayoutTransition(
   view: VirtualizedTextViewInternal,
   transition: DisplayProjectionTransition | TextEditBatch,
 ): void {
-  const { after: textSnapshot, edits } = transition
+  const { after: textSnapshot } = transition
   const base = view.inlineMapBase
   const renderedInlineMap = view.model.inlineMap
   view.model.projection.update(transition)
@@ -112,10 +120,11 @@ export function applyTextLayoutTransition(
   view.model.foldMap = view.model.projection.config.foldMap
   view.model.inlineMap = view.model.projection.config.inlineMap
   const snapshot = getPieceTreeSnapshot(textSnapshot)
-  const edit = edits[0]
   if (base === renderedInlineMap) view.inlineMapBase = view.model.inlineMap
   if (base !== renderedInlineMap && base) {
-    view.inlineMapBase = snapshot && edit ? updateInlineMapForEdit(base, edit, snapshot).map : null
+    view.inlineMapBase = snapshot
+      ? inlineMapFromRanges(snapshot, base.candidates, base.snapshot)
+      : null
   }
   view.model.injectedTextRows = view.model.projection.config.injectedTextRows
   view.textRevision += 1
@@ -156,12 +165,39 @@ export function setFoldStateLayout(
   return { foldMapChanged, foldMarkersChanged, changed: true }
 }
 
+export function resetContentWidthScan(view: VirtualizedTextViewInternal): void {
+  view.contentWidth = 0
+  view.maxVisualColumnsSeen = 0
+  view.lastWidthScanStart = 0
+  view.lastWidthScanEnd = -1
+}
+
 export function refreshDisplayProjection(
   view: VirtualizedTextViewInternal,
   viewportColumns: number | null,
   viewportWidth = view.virtualizer.getSnapshot().viewportWidth,
+  inlineRows?: ReadonlySet<number>,
 ): void {
-  view.wrapAdvance = proportionalWrapAdvance(view, viewportWidth)
+  const wrapAdvance = proportionalWrapAdvance(view, viewportWidth)
+  if (
+    inlineRows &&
+    wrapAdvance === view.wrapAdvance &&
+    (!view.wrapEnabled || viewportColumns === view.model.wrapColumn)
+  ) {
+    const rowWrapAdvances = view.model.projection.config.rowWrapAdvances as
+      | Map<number, WrapAdvance>
+      | undefined
+    if (rowWrapAdvances)
+      updateStyledRowWrapAdvances(view, viewportWidth, inlineRows, rowWrapAdvances)
+    view.model.projection.reconfigureInlineRows(
+      { inlineMap: view.model.inlineMap, rowWrapAdvances },
+      inlineRows,
+    )
+    view.model.visibleLineCount = view.model.projection.rowCount
+    view.displayProjectionRevision += 1
+    return
+  }
+  view.wrapAdvance = wrapAdvance
   view.model.projection.reconfigure({
     textSnapshot: view.model.textSnapshot,
     foldMap: view.model.foldMap,
@@ -230,68 +266,161 @@ function styledRowWrapAdvances(
 ): ReadonlyMap<number, WrapAdvance> | undefined {
   const base = view.wrapAdvance
   if (!base) {
-    releaseStyledRowFaces(view, new Set())
+    if (!view.model.inlineMap) releaseStyledRowFaces(view, new Set())
     return undefined
   }
-  const replacements = view.model.inlineMap?.rowReplacements
+  const { inlineMap } = view.model
   const rows = new Set(
-    Array.from(replacements?.keys() ?? []).concat(Array.from(view.rowDecorations.keys())),
+    Array.from(inlineMap ? inlineCandidateRows(inlineMap) : []).concat(
+      Array.from(view.rowDecorations.keys()),
+    ),
   )
   if (!rows.size) {
     releaseStyledRowFaces(view, new Set())
     return undefined
   }
-  const byClass = new Map<string, WrapAdvance | null>()
   const advances = new Map<number, WrapAdvance>()
-  for (const row of rows) {
-    const kinds = new Set(
-      (replacements?.get(row) ?? [])
-        .map((replacement) => replacement.kind)
-        .filter((kind): kind is string => Boolean(kind && /^[a-z0-9-]+$/.test(kind))),
-    )
-    const classes = [...kinds]
-      .map((kind) => `editor-inline-${kind}`)
-      .concat(view.rowDecorations.get(row)?.className ?? '')
-      .join(' ')
-    let advance = byClass.get(classes)
-    if (advance === undefined) {
-      const glyphs = glyphAdvancesFor(styledRowFace(view, classes))
-      advance =
-        glyphs && glyphs !== base.glyphs
-          ? {
-              width: Math.max(
-                1,
-                viewportWidth -
-                  view.currentGutterWidth -
-                  glyphs.advance(48) -
-                  PROPORTIONAL_WRAP_MARGIN_PX,
-              ),
-              glyphs,
-              advance: (codePoint: number) => glyphs.advance(codePoint),
-              measure: glyphs.measure,
-              minimumTabAdvance: glyphs.minimumTabAdvance,
-            }
-          : null
-      byClass.set(classes, advance)
-    }
-    if (advance) advances.set(row, advance)
-  }
-  releaseStyledRowFaces(view, new Set(byClass.keys()))
+  const retained = updateStyledRowWrapAdvances(view, viewportWidth, rows, advances)
+  releaseStyledRowFaces(view, retained)
   return advances
 }
 
-function styledRowFace(view: VirtualizedTextViewInternal, classes: string): HTMLDivElement {
+function updateStyledRowWrapAdvances(
+  view: VirtualizedTextViewInternal,
+  viewportWidth: number,
+  rows: ReadonlySet<number>,
+  advances: Map<number, WrapAdvance>,
+): ReadonlySet<string> {
+  const byClass = new Map<string, WrapAdvance | null>()
+  const { inlineMap } = view.model
+  for (const row of rows) {
+    const replacements = inlineMap ? inlineReplacementsForBufferRow(inlineMap, row) : []
+    const classes = inlineRowMetricClasses(view, row)
+    const boxes = replacements.some((run) => run.className || run.render)
+    const key = `${classes}:${boxes}`
+    if (!byClass.has(key))
+      byClass.set(key, styledRowWrapAdvance(view, classes, viewportWidth, boxes))
+    const advance = byClass.get(key)
+    if (advance) advances.set(row, advance)
+    else advances.delete(row)
+  }
+  return new Set(Array.from(byClass.keys(), (key) => key.slice(0, key.lastIndexOf(':'))))
+}
+
+export function inlineRowMetricClasses(view: VirtualizedTextViewInternal, row: number): string {
+  const map = view.model.inlineMap
+  const replacements = map ? inlineReplacementsForBufferRow(map, row) : []
+  const kinds = new Set(
+    replacements
+      .map((run) => run.kind)
+      .filter((kind): kind is string => Boolean(kind && /^[a-z0-9-]+$/.test(kind))),
+  )
+  return Array.from(kinds, (kind) => `editor-inline-${kind}`)
+    .concat(view.rowDecorations.get(row)?.className ?? '')
+    .join(' ')
+    .trim()
+}
+
+function styledRowWrapAdvance(
+  view: VirtualizedTextViewInternal,
+  classes: string,
+  viewportWidth: number,
+  boxes: boolean,
+): WrapAdvance | null {
+  const base = view.wrapAdvance
+  if (!base || (!classes && !boxes)) return null
+  const face = styledRowFace(view, classes)
+  const glyphs = classes ? (glyphAdvancesFor(face.element) ?? base.glyphs) : base.glyphs
+  if (!glyphs || (glyphs === base.glyphs && !boxes)) return null
+  const inlineBoxMetrics = boxes ? inlineBoxMetricsResolver(view, classes, glyphs) : undefined
+  if (glyphs === base.glyphs) return { ...base, inlineBoxMetrics }
+  return {
+    width: Math.max(
+      1,
+      viewportWidth - view.currentGutterWidth - glyphs.advance(48) - PROPORTIONAL_WRAP_MARGIN_PX,
+    ),
+    glyphs,
+    advance: (codePoint) => glyphs.advance(codePoint),
+    measure: glyphs.measure,
+    minimumTabAdvance: glyphs.minimumTabAdvance,
+    inlineBoxMetrics,
+  }
+}
+
+export function inlineBoxMetricsResolver(
+  view: VirtualizedTextViewInternal,
+  rowClasses: string,
+  base: GlyphAdvances,
+): InlineBoxMetricsResolver {
+  const face = styledRowFace(view, rowClasses)
+  const cached = face.inlineResolver
+  if (cached?.base === base) return cached.resolve
+  const resolve: InlineBoxMetricsResolver = (className, widget) =>
+    inlineBoxMetrics(view, face, className, widget, base)
+  face.inlineResolver = { base, resolve }
+  return resolve
+}
+
+function inlineBoxMetrics(
+  view: VirtualizedTextViewInternal,
+  face: StyledRowFace,
+  className: string,
+  widget: boolean,
+  base: GlyphAdvances,
+): InlineBoxMetrics {
+  const classes = widget ? `editor-inline-widget ${className}` : className
+  let box = face.inlineBoxes.get(classes)
+  if (box?.metrics) return box.metrics
+  if (!box) {
+    const element = face.element.ownerDocument.createElement('span')
+    element.className = classes
+    face.element.append(element)
+    const observer = observeBrowserTextMetricsInvalidation(element, () => {
+      const current = face.inlineBoxes.get(classes)
+      if (current) current.metrics = undefined
+      face.inlineResolver = undefined
+      view.onStyledFaceChange()
+    })
+    box = { element, observer, metrics: undefined }
+    face.inlineBoxes.set(classes, box)
+  }
+  const { element } = box
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element)
+  return (box.metrics = {
+    glyphs: glyphAdvancesFor(element) ?? base,
+    leftExtraPx: cssPixels(style?.paddingLeft) + cssPixels(style?.borderLeftWidth),
+    rightExtraPx: cssPixels(style?.paddingRight) + cssPixels(style?.borderRightWidth),
+  })
+}
+
+const cssPixels = (value: string | undefined): number => Number.parseFloat(value ?? '') || 0
+
+export function styledRowFace(view: VirtualizedTextViewInternal, classes: string): StyledRowFace {
   const existing = view.styledRowFaces.get(classes)
-  if (existing) return existing.element
+  if (existing) return existing
   const element = view.scrollElement.ownerDocument.createElement('div')
   element.style.cssText =
     'position:absolute;visibility:hidden;pointer-events:none;left:-10000px;right:auto;width:0'
   element.ariaHidden = 'true'
   element.className = `editor-virtualized-row ${classes}`
   view.spacer.append(element)
-  const observer = observeBrowserTextMetricsInvalidation(element, () => view.onStyledFaceChange())
-  view.styledRowFaces.set(classes, { element, observer })
-  return element
+  const observer = observeBrowserTextMetricsInvalidation(element, () => {
+    const current = view.styledRowFaces.get(classes)
+    if (current) clearInlineFaceMetrics(current)
+    view.onStyledFaceChange()
+  })
+  const face = { element, observer, inlineBoxes: new Map() }
+  view.styledRowFaces.set(classes, face)
+  return face
+}
+
+export function invalidateInlineBoxMetrics(view: VirtualizedTextViewInternal): void {
+  for (const face of view.styledRowFaces.values()) clearInlineFaceMetrics(face)
+}
+
+function clearInlineFaceMetrics(face: StyledRowFace): void {
+  face.inlineResolver = undefined
+  for (const box of face.inlineBoxes.values()) box.metrics = undefined
 }
 
 export function releaseStyledRowFaces(
@@ -301,6 +430,7 @@ export function releaseStyledRowFaces(
   for (const [classes, face] of view.styledRowFaces) {
     if (retained.has(classes)) continue
     face.observer.dispose()
+    for (const box of face.inlineBoxes.values()) box.observer.dispose()
     face.element.remove()
     view.styledRowFaces.delete(classes)
   }

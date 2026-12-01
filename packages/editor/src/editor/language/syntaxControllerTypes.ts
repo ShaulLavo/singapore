@@ -12,6 +12,7 @@ import type {
   EditorSyntaxProvider,
   EditorTheme,
   PortableAbortSignal,
+  TextOffsetRange,
 } from '@singapore-editor/core'
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import type {
@@ -60,6 +61,13 @@ export type EditorPreparedHighlighterBorrow = {
 }
 
 export type EditorSyntaxStatus = 'plain' | 'loading' | 'ready' | 'degraded' | 'error'
+
+export type EditorSyntaxCapturePublication = {
+  readonly reason: 'structural' | 'theme-recolor' | 'structural-rebind'
+  readonly structuralBindingId: number
+  readonly retainedRange?: TextOffsetRange
+  readonly colorReceiptStatus?: 'colored' | 'empty' | 'failed'
+}
 
 export type EditorSyntaxDocumentStartOptions = SyntaxDocumentContext & {
   readonly documentId: string
@@ -114,6 +122,7 @@ export type SyntaxHostOptions = SyntaxPublicationOptions & {
   setSyntaxCaptures?(
     captures: readonly EditorSyntaxCapture[],
     records?: EditorSyntaxResult['records'],
+    publication?: Omit<EditorSyntaxCapturePublication, 'structuralBindingId'>,
   ): void
   /**
    * Whether anything downstream reads raw captures. Captures cost payload on every parse, so a

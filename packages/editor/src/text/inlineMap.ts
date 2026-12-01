@@ -1,6 +1,7 @@
 import {
   anchorAfter,
   anchorBefore,
+  lineRange,
   offsetToPoint,
   type PieceTableAnchor,
   type PieceTableEdit,
@@ -13,6 +14,7 @@ import {
   type InlineCursorStops,
   type InlineReplacementRender,
   type InlineReplacement,
+  type InlineWrapStyleRun,
   type InlineRow,
   type MaterializedInlineRow,
   type InvalidatedRange,
@@ -42,11 +44,15 @@ export type InlineReplacementSpec = {
   readonly text: string
   /** Phantom text hung off the point `startIndex === endIndex`, standing in for nothing. */
   readonly insertion?: boolean
+  /** Styles live source text with one-to-one caret and selection mapping. */
+  readonly passthrough?: boolean
+  readonly priority?: number
   readonly kind?: string
   readonly className?: string
   readonly cursorStops?: InlineCursorStops
   /** Wraps textual paint into independently rendered display-row fragments. */
   readonly wrap?: 'text'
+  readonly wrapStyleRuns?: readonly InlineWrapStyleRun[]
   /** Paints the supplied display text as a node and returns its mount's cleanup. */
   readonly render?: InlineReplacementRender
   /** Replacements sharing a group reveal together, so both `**` fences of one construct unhide. */
@@ -74,11 +80,15 @@ export type InlineReplacementRange = {
   readonly endPoint: Point
   readonly text: string
   readonly insertion?: boolean
+  readonly passthrough?: boolean
+  readonly priority?: number
+  readonly sourceOrder?: number
   readonly kind?: string
   readonly className?: string
   readonly cursorStops?: InlineCursorStops
   /** Wraps textual paint into independently rendered display-row fragments. */
   readonly wrap?: 'text'
+  readonly wrapStyleRuns?: readonly InlineWrapStyleRun[]
   readonly render?: InlineReplacementRender
   readonly groupId?: string
   readonly reveal?: InlineReplacementReveal
@@ -94,6 +104,7 @@ export type InlineReplacementRange = {
 
 export type InlineMap = {
   readonly snapshot: PieceTableSnapshot
+  readonly candidates: readonly InlineReplacementRange[]
   readonly ranges: readonly InlineReplacementRange[]
   readonly rowReplacements: ReadonlyMap<number, readonly InlineReplacement[]>
 }
@@ -110,16 +121,39 @@ export type InlineMapUpdate = {
 }
 
 const EMPTY_REPLACEMENTS: readonly InlineReplacement[] = []
+const revealIndexes = new WeakMap<InlineMap, InlineRevealIndex>()
+const revealProjections = new WeakMap<InlineMap, InlineRevealProjection>()
+const hiddenMarkerMaps = new WeakMap<InlineMap, boolean>()
 
 export const createInlineMap = (
   snapshot: PieceTableSnapshot,
   specs: readonly InlineReplacementSpec[],
 ): InlineMap => {
-  const ranges = specs
-    .map((spec) => inlineRangeFromSpec(snapshot, spec))
-    .filter((range) => range !== null)
+  return inlineMapFromRanges(snapshot, anchorInlineCandidates(snapshot, specs))
+}
 
-  return inlineMapFromRanges(snapshot, ranges)
+export function anchorInlineCandidates(
+  snapshot: PieceTableSnapshot,
+  specs: readonly InlineReplacementSpec[],
+  source?: { readonly order: number; readonly priority: number },
+  scoped = false,
+): readonly InlineReplacementRange[] {
+  const ranges: InlineReplacementRange[] = []
+  const brokenGroups = new Set<string>()
+  for (const spec of specs) {
+    const range = inlineRangeFromSpec(snapshot, spec, source, scoped)
+    if (range) ranges.push(range)
+    else if (spec.groupId !== undefined && spec.insertion !== true) {
+      brokenGroups.add(
+        source && !scoped ? scopedInlineId(source.order, spec.groupId) : spec.groupId,
+      )
+    }
+  }
+  if (brokenGroups.size === 0) return ranges
+  return ranges.filter((range) => {
+    if (range.insertion || range.groupId === undefined) return true
+    return !brokenGroups.has(range.groupId)
+  })
 }
 
 export const updateInlineMapForEdit = (
@@ -127,7 +161,7 @@ export const updateInlineMapForEdit = (
   edit: PieceTableEdit,
   nextSnapshot: PieceTableSnapshot,
 ): InlineMapUpdate => {
-  const nextMap = inlineMapFromRanges(nextSnapshot, map.ranges)
+  const nextMap = inlineMapFromRanges(nextSnapshot, map.candidates, map.snapshot)
 
   return { map: nextMap, invalidations: invalidateInlineMapEdit(map, edit, nextMap) }
 }
@@ -137,10 +171,10 @@ export const updateInlineMapForEdit = (
  * that only reruns when its input changes keeps contributing while the text moves under it.
  */
 export const inlineSpecsAtSnapshot = (
-  map: InlineMap,
+  map: Pick<InlineMap, 'snapshot' | 'candidates'>,
   snapshot: PieceTableSnapshot,
 ): readonly InlineReplacementSpec[] =>
-  inlineMapFromRanges(snapshot, map.ranges).ranges.map(inlineSpecFromRange)
+  resolveInlineCandidates(snapshot, map.candidates, map.snapshot).map(inlineSpecFromRange)
 
 // How far from its old line a rewritten line is looked for, in characters either way.
 const REWRITE_SEARCH_CHARS = 16_384
@@ -153,14 +187,14 @@ const REWRITE_SEARCH_CHARS = 16_384
  * `text` the text at `snapshot`.
  */
 export const inlineSpecsAfterRewrite = (
-  map: InlineMap,
+  map: Pick<InlineMap, 'snapshot' | 'candidates'>,
   source: TextReadSnapshot,
   snapshot: PieceTableSnapshot,
   text: TextReadSnapshot,
 ): readonly InlineReplacementSpec[] => {
   const carried = unchangedSpecs(map, source, inlineSpecsAtSnapshot(map, snapshot), text)
   const kept = new Set(carried.map((spec) => spec.id))
-  const lost = map.ranges.filter((range) => !kept.has(range.id) && range.insertion !== true)
+  const lost = map.candidates.filter((range) => !kept.has(range.id) && range.insertion !== true)
   if (lost.length === 0) return wholeGroups(map, carried)
 
   const taken = new Set(carried.map((spec) => text.lineAt(spec.startIndex)))
@@ -187,13 +221,14 @@ export const inlineSpecsAfterRewrite = (
 
 /** The carried specs whose source still reads as it did. */
 function unchangedSpecs(
-  map: InlineMap,
+  map: Pick<InlineMap, 'candidates'>,
   source: TextReadSnapshot,
   carried: readonly InlineReplacementSpec[],
   text: TextReadSnapshot,
 ): readonly InlineReplacementSpec[] {
-  const before = new Map(map.ranges.map((range) => [range.id, range]))
+  const before = new Map(map.candidates.map((range) => [range.id, range]))
   return carried.filter((spec) => {
+    if (spec.passthrough) return true
     const old = before.get(spec.id)
     const was = old ? source.readRange(old.startOffset, old.endOffset) : null
     return was === text.readRange(spec.startIndex, spec.endIndex)
@@ -202,12 +237,12 @@ function unchangedSpecs(
 
 /** `specs` without any group that lost a member the map had, which would paint half a pair. */
 function wholeGroups(
-  map: InlineMap,
+  map: Pick<InlineMap, 'candidates'>,
   specs: readonly InlineReplacementSpec[],
 ): readonly InlineReplacementSpec[] {
   const present = new Set(specs.map((spec) => spec.id))
   const broken = new Set<string>()
-  for (const range of map.ranges) {
+  for (const range of map.candidates) {
     if (range.groupId !== undefined && !present.has(range.id)) broken.add(range.groupId)
   }
   return specs.filter((spec) => spec.groupId === undefined || !broken.has(spec.groupId))
@@ -261,10 +296,13 @@ const inlineSpecFromRange = (range: InlineReplacementRange): InlineReplacementSp
   endIndex: range.endOffset,
   text: range.text,
   ...(range.insertion === undefined ? {} : { insertion: range.insertion }),
+  ...(range.passthrough ? { passthrough: true } : {}),
+  ...(range.priority === undefined ? {} : { priority: range.priority }),
   ...(range.kind === undefined ? {} : { kind: range.kind }),
   ...(range.className === undefined ? {} : { className: range.className }),
   ...(range.cursorStops === undefined ? {} : { cursorStops: range.cursorStops }),
   ...(range.wrap === undefined ? {} : { wrap: range.wrap }),
+  ...(range.wrapStyleRuns === undefined ? {} : { wrapStyleRuns: range.wrapStyleRuns }),
   ...(range.render === undefined ? {} : { render: range.render }),
   ...(range.groupId === undefined ? {} : { groupId: range.groupId }),
   ...(range.reveal === undefined ? {} : { reveal: range.reveal }),
@@ -279,39 +317,326 @@ const inlineSpecFromRange = (range: InlineReplacementRange): InlineReplacementSp
  * the caret and selections through this is what makes markdown source reappear under the cursor:
  * mapping and painting both read the revealed map, so they can never disagree about what is hidden.
  */
-export const revealInlineMap = (map: InlineMap, ranges: readonly TextOffsetRange[]): InlineMap => {
+export function revealInlineMap(
+  map: InlineMap,
+  ranges: readonly TextOffsetRange[],
+  previous?: InlineMap | null,
+): InlineMap {
   if (ranges.length === 0) return map
 
-  const revealedIds = new Set<string>()
-  const revealedGroups = new Set<string>()
-  const groupSpans = inlineGroupSpans(map.ranges)
+  const index = inlineRevealIndex(map)
+  const revealed = new Set<InlineRevealTarget>()
+  for (const selection of ranges) collectTouchedTargets(map, index, selection, revealed)
+  if (revealed.size === 0) return map
+  const prior = previous && revealProjections.get(previous)
+  if (
+    prior?.base === map &&
+    revealed.size === prior.revealed.size &&
+    Array.from(revealed).every((target) => prior.revealed.has(target))
+  )
+    return previous!
 
-  for (const range of map.ranges) {
-    if (isPhantomInlineRange(range)) continue
-    const reveal = range.reveal ?? 'touch'
-    if (reveal === 'never') continue
-    const span = revealSpanForRange(range, groupSpans)
-    if (!ranges.some((target) => spanRevealedBy(span, target, reveal))) continue
-    revealedIds.add(range.id)
-    if (range.groupId !== undefined) revealedGroups.add(range.groupId)
-  }
-
-  if (revealedIds.size === 0) return map
-
-  const remaining = map.ranges.filter((range) => {
-    if (isPhantomInlineRange(range)) return true
-    if (range.reveal === 'never') return true
-    if (revealedIds.has(range.id)) return false
-    return range.groupId === undefined || !revealedGroups.has(range.groupId)
-  })
-
-  return inlineMapFromRanges(map.snapshot, remaining)
+  const dropped = new Set<InlineReplacementRange>()
+  for (const target of revealed) for (const range of target.members) dropped.add(range)
+  const affected = affectedRevealRows(index, dropped)
+  const survivors = Array.from(affected.rows)
+    .flatMap(
+      (row) =>
+        index.candidates
+          .get(row)
+          ?.filter((range) => survivesReveal(index, dropped, affected.primary, range)) ?? [],
+    )
+    .sort(inlineRangeOrder)
+  const winners = arbitrateInlineRanges(map.snapshot, survivors)
+  return projectInlineReveal(map, affected.rows, dropped, winners, revealed)
 }
 
-export const inlineReplacementsForBufferRow = (
+type InlineRevealTarget = {
+  readonly span: TextOffsetRange
+  readonly reveal: 'touch' | 'inside'
+  readonly members: readonly InlineReplacementRange[]
+}
+
+type InlineRevealIndex = {
+  readonly candidates: InlineRows
+  readonly groups: ReadonlyMap<string, readonly InlineReplacementRange[]>
+  readonly targetsByRow: ReadonlyMap<number, readonly InlineRevealTarget[]>
+  readonly multiline: readonly InlineRevealTarget[]
+  readonly multilineMaxEnds: readonly number[]
+  readonly accepted: ReadonlySet<InlineReplacementRange> | null
+}
+
+type InlineRevealProjection = {
+  readonly base: InlineMap
+  readonly affected: ReadonlySet<number>
+  readonly replacements: ReadonlyMap<number, readonly InlineReplacement[]>
+  readonly revealed: ReadonlySet<InlineRevealTarget>
+}
+
+function inlineRevealIndex(map: InlineMap): InlineRevealIndex {
+  const cached = revealIndexes.get(map)
+  if (cached) return cached
+
+  const candidates = rangesByRow(map.candidates)
+  const groups = new Map<string, InlineReplacementRange[]>()
+  for (const range of map.candidates) addRevealMember(groups, range)
+  const targetsByRow = new Map<number, InlineRevealTarget[]>()
+  const multiline: InlineRevealTarget[] = []
+  const targetsByGroup = new Map<string, Set<string>>()
+  for (const range of map.candidates) {
+    const reveal = range.reveal ?? 'touch'
+    if (range.insertion || reveal === 'never') continue
+    const members = range.groupId === undefined ? [range] : (groups.get(range.groupId) ?? [range])
+    const first = members[0]!
+    const last = members.at(-1)!
+    const span = range.revealRange?.offsets ?? { start: first.startOffset, end: last.endOffset }
+    if (range.groupId !== undefined && !newGroupTarget(targetsByGroup, range.groupId, span, reveal))
+      continue
+    const startRow = range.revealRange
+      ? offsetToPoint(map.snapshot, span.start).row
+      : first.startPoint.row
+    const endRow = range.revealRange ? offsetToPoint(map.snapshot, span.end).row : last.endPoint.row
+    addRevealTarget(targetsByRow, multiline, { span, reveal, members }, startRow, endRow)
+  }
+  multiline.sort((left, right) => left.span.start - right.span.start)
+  let maxEnd = -1
+  const multilineMaxEnds = multiline.map((target) => (maxEnd = Math.max(maxEnd, target.span.end)))
+  const accepted = map.ranges === map.candidates ? null : new Set(map.ranges)
+  const index = { candidates, groups, targetsByRow, multiline, multilineMaxEnds, accepted }
+  revealIndexes.set(map, index)
+  return index
+}
+
+function newGroupTarget(
+  byGroup: Map<string, Set<string>>,
+  group: string,
+  span: TextOffsetRange,
+  reveal: 'touch' | 'inside',
+): boolean {
+  const key = `${span.start}:${span.end}:${reveal}`
+  const existing = byGroup.get(group)
+  if (!existing) {
+    byGroup.set(group, new Set([key]))
+    return true
+  }
+  if (existing.has(key)) return false
+  existing.add(key)
+  return true
+}
+
+function addRevealMember(
+  groups: Map<string, InlineReplacementRange[]>,
+  range: InlineReplacementRange,
+): void {
+  if (range.groupId === undefined || range.insertion) return
+  const members = groups.get(range.groupId)
+  if (members) members.push(range)
+  else groups.set(range.groupId, [range])
+}
+
+function addRevealTarget(
+  byRow: Map<number, InlineRevealTarget[]>,
+  multiline: InlineRevealTarget[],
+  target: InlineRevealTarget,
+  startRow: number,
+  endRow: number,
+): void {
+  if (startRow !== endRow) {
+    multiline.push(target)
+    return
+  }
+  const targets = byRow.get(startRow)
+  if (targets) targets.push(target)
+  else byRow.set(startRow, [target])
+}
+
+function collectTouchedTargets(
+  map: InlineMap,
+  index: InlineRevealIndex,
+  selection: TextOffsetRange,
+  revealed: Set<InlineRevealTarget>,
+): void {
+  const start = clampOffset(map.snapshot, Math.min(selection.start, selection.end))
+  const end = clampOffset(map.snapshot, Math.max(selection.start, selection.end))
+  const first = offsetToPoint(map.snapshot, start).row
+  const last = offsetToPoint(map.snapshot, end).row
+  const collect = (target: InlineRevealTarget) => {
+    if (spanRevealedBy(target.span, selection, target.reveal)) revealed.add(target)
+  }
+  if (last - first > index.targetsByRow.size) {
+    for (const [row, targets] of index.targetsByRow) {
+      if (row >= first && row <= last) targets.forEach(collect)
+    }
+  } else {
+    for (let row = first; row <= last; row += 1) index.targetsByRow.get(row)?.forEach(collect)
+  }
+  for (
+    let at = firstMultilineEndAtOrAfter(index.multilineMaxEnds, start);
+    at < index.multiline.length;
+    at += 1
+  ) {
+    const target = index.multiline[at]!
+    if (target.span.start > end) break
+    collect(target)
+  }
+}
+
+function firstMultilineEndAtOrAfter(ends: readonly number[], offset: number): number {
+  let low = 0
+  let high = ends.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (ends[middle]! < offset) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+function affectedRevealRows(
+  index: InlineRevealIndex,
+  dropped: ReadonlySet<InlineReplacementRange>,
+) {
+  const rows = new Set(Array.from(dropped, (range) => range.startPoint.row))
+  const primary = new Set(Array.from(dropped).filter(isPrimaryRange))
+  const visitedGroups = new Set<string>()
+  for (const range of primary) {
+    const row = range.startPoint.row
+    rows.add(row)
+    includeGroup(index, range, visitedGroups, primary)
+    for (const candidate of index.candidates.get(row) ?? []) {
+      if (candidate.startOffset >= range.endOffset) break
+      if (!isPrimaryRange(candidate) || candidate.endOffset <= range.startOffset) continue
+      primary.add(candidate)
+    }
+  }
+  return { rows, primary }
+}
+
+function includeGroup(
+  index: InlineRevealIndex,
+  range: InlineReplacementRange,
+  visited: Set<string>,
+  candidates: Set<InlineReplacementRange>,
+): void {
+  if (range.groupId === undefined || visited.has(range.groupId)) return
+  visited.add(range.groupId)
+  for (const member of index.groups.get(range.groupId) ?? []) {
+    if (isPrimaryRange(member)) candidates.add(member)
+  }
+}
+
+function survivesReveal(
+  index: InlineRevealIndex,
+  dropped: ReadonlySet<InlineReplacementRange>,
+  conflicts: ReadonlySet<InlineReplacementRange>,
+  range: InlineReplacementRange,
+): boolean {
+  if (dropped.has(range)) return false
+  return !isPrimaryRange(range) || conflicts.has(range) || (index.accepted?.has(range) ?? true)
+}
+
+const isPrimaryRange = (range: InlineReplacementRange): boolean =>
+  !range.insertion && !range.passthrough
+
+function projectInlineReveal(
+  base: InlineMap,
+  affected: ReadonlySet<number>,
+  dropped: ReadonlySet<InlineReplacementRange>,
+  winners: readonly InlineReplacementRange[],
+  revealed: ReadonlySet<InlineRevealTarget>,
+): InlineMap {
+  const replacements = rowReplacementIndex(winners)
+  let rows: InlineMap['rowReplacements'] | undefined
+  let ranges: InlineMap['ranges'] | undefined
+  let candidates: InlineMap['candidates'] | undefined
+  const map: InlineMap = {
+    snapshot: base.snapshot,
+    get candidates() {
+      return (candidates ??= base.candidates.filter((range) => !dropped.has(range)))
+    },
+    get ranges() {
+      return (ranges ??= base.ranges
+        .filter((range) => !affected.has(range.startPoint.row))
+        .concat(winners)
+        .sort(inlineRangeOrder))
+    },
+    get rowReplacements() {
+      if (rows) return rows
+      const combined = new Map(base.rowReplacements)
+      for (const row of affected) {
+        const replacement = replacements.get(row)
+        if (replacement) combined.set(row, replacement)
+        else combined.delete(row)
+      }
+      return (rows = combined)
+    },
+  }
+  revealProjections.set(map, { base, affected, replacements, revealed })
+  return map
+}
+
+export function inlineRowsAffectedByReveal(
+  before: InlineMap | null,
+  after: InlineMap | null,
+): ReadonlySet<number> | undefined {
+  if (!before || !after) return undefined
+  const first = revealProjections.get(before)
+  const second = revealProjections.get(after)
+  if ((first?.base ?? before) !== (second?.base ?? after)) return undefined
+  const rows = new Set(first?.affected)
+  for (const row of second?.affected ?? []) rows.add(row)
+  return rows
+}
+
+export function inlineCandidateRows(map: InlineMap): Iterable<number> {
+  const base = revealProjections.get(map)?.base ?? map
+  if (base.ranges === base.candidates) return base.rowReplacements.keys()
+  return inlineRevealIndex(base).candidates.keys()
+}
+
+export function inlineReplacementsForBufferRow(
   map: InlineMap,
   bufferRow: number,
-): readonly InlineReplacement[] => map.rowReplacements.get(bufferRow) ?? EMPTY_REPLACEMENTS
+): readonly InlineReplacement[] {
+  const reveal = revealProjections.get(map)
+  if (!reveal) return map.rowReplacements.get(bufferRow) ?? EMPTY_REPLACEMENTS
+  const rows = reveal.affected.has(bufferRow) ? reveal.replacements : reveal.base.rowReplacements
+  return rows.get(bufferRow) ?? EMPTY_REPLACEMENTS
+}
+
+export function inlineMapHasHiddenMarkers(map: InlineMap | null): boolean {
+  if (!map) return false
+  const base = revealProjections.get(map)?.base ?? map
+  const cached = hiddenMarkerMaps.get(base)
+  if (cached !== undefined) return cached
+  const hasMarkers = base.candidates.some(hiddenForNavigation)
+  hiddenMarkerMaps.set(base, hasMarkers)
+  return hasMarkers
+}
+
+export function skipHiddenInlineMarkers(
+  map: InlineMap | null,
+  offset: number,
+  direction: 'backward' | 'forward',
+): number {
+  if (!map || !inlineMapHasHiddenMarkers(map)) return offset
+  const { row, column } = offsetToPoint(map.snapshot, clampOffset(map.snapshot, offset))
+  const replacements = inlineReplacementsForBufferRow(map, row)
+  let target = column
+  if (direction === 'forward') {
+    for (const span of replacements) {
+      if (span.startColumn > target) break
+      if (span.hiddenForNavigation && span.endColumn > target) target = span.endColumn
+    }
+  } else {
+    for (let index = replacements.length - 1; index >= 0; index -= 1) {
+      const span = replacements[index]!
+      if (span.endColumn < target) break
+      if (span.hiddenForNavigation && span.startColumn < target) target = span.startColumn
+    }
+  }
+  return offset + target - column
+}
 
 export const inlineRowForBufferRow = (
   map: InlineMap,
@@ -333,13 +658,15 @@ export const inlinePointToBufferPoint = (
   bias: TransformBias = 'nearest',
 ): Point => ({ row: point.row, column: inlineColumnToSourceColumn(row, point.column, bias) })
 
-const inlineMapFromRanges = (
+export const inlineMapFromRanges = (
   snapshot: PieceTableSnapshot,
   ranges: readonly InlineReplacementRange[],
+  source = snapshot,
 ): InlineMap => {
-  const normalized = normalizeInlineRanges(snapshot, ranges)
+  const candidates = resolveInlineCandidates(snapshot, ranges, source)
+  const accepted = arbitrateInlineRanges(snapshot, candidates)
 
-  return { snapshot, ranges: normalized, rowReplacements: rowReplacementIndex(normalized) }
+  return { snapshot, candidates, ranges: accepted, rowReplacements: rowReplacementIndex(accepted) }
 }
 
 /**
@@ -350,6 +677,8 @@ const inlineMapFromRanges = (
 const inlineRangeFromSpec = (
   snapshot: PieceTableSnapshot,
   spec: InlineReplacementSpec,
+  source?: { readonly order: number; readonly priority: number },
+  scoped = false,
 ): InlineReplacementRange | null => {
   const startOffset = clampOffset(snapshot, Math.min(spec.startIndex, spec.endIndex))
   const endOffset = clampOffset(snapshot, Math.max(spec.startIndex, spec.endIndex))
@@ -359,7 +688,9 @@ const inlineRangeFromSpec = (
   if (insertion !== (endOffset === startOffset)) return null
   if (spec.id.length === 0) return null
 
-  const anchors = inlineAnchorPair(snapshot, startOffset, endOffset)
+  const passthrough = spec.passthrough === true && !insertion && !spec.render && !spec.atomic
+  const scope = source && !scoped ? (id: string) => scopedInlineId(source.order, id) : null
+  const anchors = inlineAnchorPair(snapshot, startOffset, endOffset, passthrough)
   if (!anchors) return null
   const revealAnchors = spec.revealRange
     ? inlineAnchorPair(snapshot, spec.revealRange.start, spec.revealRange.end)
@@ -367,38 +698,50 @@ const inlineRangeFromSpec = (
   if (spec.revealRange && !revealAnchors) return null
 
   return {
-    id: spec.id,
+    id: scope?.(spec.id) ?? spec.id,
     start: anchors.start,
     end: anchors.end,
     startOffset,
     endOffset,
     startPoint: offsetToPoint(snapshot, startOffset),
     endPoint: offsetToPoint(snapshot, endOffset),
-    text: spec.text,
+    text: passthrough ? '' : spec.text,
+    ...(passthrough ? { passthrough: true } : {}),
+    ...((spec.priority ?? source?.priority) === undefined
+      ? {}
+      : { priority: spec.priority ?? source?.priority }),
+    ...(source ? { sourceOrder: source.order } : {}),
     ...(insertion ? { insertion: true } : {}),
     ...(spec.className === undefined ? {} : { className: spec.className }),
     ...(spec.cursorStops === undefined ? {} : { cursorStops: spec.cursorStops }),
     ...(spec.kind === undefined ? {} : { kind: spec.kind }),
-    ...(spec.groupId === undefined ? {} : { groupId: spec.groupId }),
+    ...(spec.groupId === undefined ? {} : { groupId: scope?.(spec.groupId) ?? spec.groupId }),
     ...(spec.wrap === undefined ? {} : { wrap: spec.wrap }),
+    ...(spec.wrapStyleRuns === undefined ? {} : { wrapStyleRuns: spec.wrapStyleRuns }),
     ...(spec.render === undefined ? {} : { render: spec.render }),
     ...(spec.reveal === undefined ? {} : { reveal: spec.reveal }),
     ...(revealAnchors && spec.revealRange
       ? { revealRange: { ...revealAnchors, offsets: spec.revealRange } }
       : {}),
     ...(spec.atomic === true ? { atomic: true } : {}),
-    ...(spec.key === undefined ? {} : { key: spec.key }),
+    ...(spec.key === undefined ? {} : { key: scope?.(spec.key) ?? spec.key }),
     ...(spec.metadata === undefined ? {} : { metadata: spec.metadata }),
   }
 }
+
+const scopedInlineId = (order: number, id: string): string => `${order}:${id}`
 
 const inlineAnchorPair = (
   snapshot: PieceTableSnapshot,
   startOffset: number,
   endOffset: number,
+  growEnd = false,
 ): { readonly start: PieceTableAnchor; readonly end: PieceTableAnchor } | null => {
   try {
-    return { start: anchorAfter(snapshot, startOffset), end: anchorBefore(snapshot, endOffset) }
+    return {
+      start: anchorAfter(snapshot, startOffset),
+      end: growEnd ? anchorAfter(snapshot, endOffset) : anchorBefore(snapshot, endOffset),
+    }
   } catch {
     // anchorAt rejects offsets that split a surrogate pair. A replacement that cannot be anchored is
     // dropped so one bad range from a grammar cannot throw through the transform layer.
@@ -406,36 +749,244 @@ const inlineAnchorPair = (
   }
 }
 
-const normalizeInlineRanges = (
+function resolveInlineCandidates(
   snapshot: PieceTableSnapshot,
   ranges: readonly InlineReplacementRange[],
-): readonly InlineReplacementRange[] => {
-  const resolved = ranges
-    .map((range) => resolveInlineRange(snapshot, range))
-    .filter((range) => range !== null)
-    .filter((range) => range.startPoint.row === range.endPoint.row)
-    .filter((range) => !range.text.includes('\n'))
-    .sort((left, right) => {
-      return (
-        left.startOffset - right.startOffset ||
-        insertionOrder(left) - insertionOrder(right) ||
-        right.endOffset - left.endOffset ||
-        left.id.localeCompare(right.id)
-      )
-    })
-
-  const kept: InlineReplacementRange[] = []
-  for (const range of resolved) {
-    const previous = kept.at(-1)
-    if (previous && range.startOffset < previous.endOffset) continue
-    kept.push(range)
+  source: PieceTableSnapshot,
+): readonly InlineReplacementRange[] {
+  const candidates: InlineReplacementRange[] = []
+  const brokenGroups = new Set<string>()
+  for (const prior of ranges) {
+    const range = snapshot === source ? prior : resolveInlineRange(snapshot, prior)
+    if (range && !range.text.includes('\n')) {
+      if (range.startPoint.row === range.endPoint.row) candidates.push(range)
+      else if (range.passthrough) candidates.push(...splitInlineRange(snapshot, range))
+      else if (range.groupId !== undefined) brokenGroups.add(range.groupId)
+    } else if (prior.groupId !== undefined && !prior.insertion) {
+      brokenGroups.add(prior.groupId)
+    }
   }
+  if (brokenGroups.size === 0) return candidates.sort(inlineRangeOrder)
+  return candidates
+    .filter((range) => range.insertion || !brokenGroups.has(range.groupId ?? ''))
+    .sort(inlineRangeOrder)
+}
 
-  return kept
+function splitInlineRange(
+  snapshot: PieceTableSnapshot,
+  range: InlineReplacementRange,
+): readonly InlineReplacementRange[] {
+  const parts: InlineReplacementRange[] = []
+  for (let row = range.startPoint.row; row <= range.endPoint.row; row += 1) {
+    const line = lineRange(snapshot, row)
+    const start = Math.max(line.start, range.startOffset)
+    const end = Math.min(line.end, range.endOffset)
+    if (start >= end) continue
+    const part = slicedInlineRange(snapshot, range, start, end, row, line.start)
+    parts.push(parts.length === 0 ? { ...part, id: range.id } : part)
+  }
+  return parts
 }
 
 const insertionOrder = (range: InlineReplacementRange): number =>
   isPhantomInlineRange(range) ? 0 : 1
+
+const inlineRangeOrder = (left: InlineReplacementRange, right: InlineReplacementRange): number =>
+  left.startOffset - right.startOffset ||
+  insertionOrder(left) - insertionOrder(right) ||
+  right.endOffset - left.endOffset ||
+  left.id.localeCompare(right.id)
+
+const inlinePriorityOrder = (left: InlineReplacementRange, right: InlineReplacementRange): number =>
+  (right.priority ?? 0) - (left.priority ?? 0) || (left.sourceOrder ?? 0) - (right.sourceOrder ?? 0)
+
+function arbitrateInlineRanges(
+  snapshot: PieceTableSnapshot,
+  candidates: readonly InlineReplacementRange[],
+): readonly InlineReplacementRange[] {
+  if (inlineRangesDisjoint(candidates)) return candidates
+
+  const byRow = acceptInlineGroups(candidates)
+  const insertions = candidates.filter(
+    (range) => range.insertion && !insertionCovered(byRow, range),
+  )
+  const insertionRows = rangesByRow(insertions)
+  const styles = candidates
+    .filter((range) => range.passthrough)
+    .sort((left, right) => inlinePriorityOrder(left, right) || inlineRangeOrder(left, right))
+  for (const style of styles) {
+    const row = style.startPoint.row
+    const occupied = inlineRangesForRow(byRow, row)
+    const fragments = carveInlineRange(snapshot, style, occupied, insertionRows.get(row) ?? [])
+    for (const fragment of fragments) insertInlineRange(occupied, fragment)
+  }
+
+  return Array.from(byRow.values()).flat().concat(insertions).sort(inlineRangeOrder)
+}
+
+function inlineRangesDisjoint(ranges: readonly InlineReplacementRange[]): boolean {
+  let end = -1
+  for (const range of ranges) {
+    if (range.startOffset < end) return false
+    end = range.endOffset
+  }
+  return true
+}
+
+type InlineRows = Map<number, InlineReplacementRange[]>
+
+function rangesByRow(ranges: readonly InlineReplacementRange[]): InlineRows {
+  const byRow: InlineRows = new Map()
+  for (const range of ranges) inlineRangesForRow(byRow, range.startPoint.row).push(range)
+  return byRow
+}
+
+function inlineRangesForRow(byRow: InlineRows, row: number): InlineReplacementRange[] {
+  const existing = byRow.get(row)
+  if (existing) return existing
+  const ranges: InlineReplacementRange[] = []
+  byRow.set(row, ranges)
+  return ranges
+}
+
+function acceptInlineGroups(candidates: readonly InlineReplacementRange[]): InlineRows {
+  const groups = inlinePrimaryGroups(candidates)
+  const accepted: InlineRows = new Map()
+  for (const group of groups) {
+    if (
+      !inlineRangesDisjoint(group.members) ||
+      group.members.some((range) => rangeOverlaps(accepted, range))
+    )
+      continue
+    for (const range of group.members) {
+      insertInlineRange(inlineRangesForRow(accepted, range.startPoint.row), range)
+    }
+  }
+  return accepted
+}
+
+function inlinePrimaryGroups(candidates: readonly InlineReplacementRange[]) {
+  const membersById = new Map<string, InlineReplacementRange[]>()
+  const groups: InlineReplacementRange[][] = []
+  for (const range of candidates) {
+    if (range.insertion || range.passthrough) continue
+    const members = range.groupId === undefined ? undefined : membersById.get(range.groupId)
+    if (members) {
+      members.push(range)
+      continue
+    }
+    const group = [range]
+    groups.push(group)
+    if (range.groupId !== undefined) membersById.set(range.groupId, group)
+  }
+  return groups
+    .map((members) => ({
+      members,
+      priority: members.reduce((max, range) => Math.max(max, range.priority ?? 0), -Infinity),
+      length: members.reduce((sum, range) => sum + range.endOffset - range.startOffset, 0),
+      first: members[0]!,
+    }))
+    .sort(
+      (left, right) =>
+        right.priority - left.priority ||
+        (left.first.sourceOrder ?? 0) - (right.first.sourceOrder ?? 0) ||
+        left.first.startOffset - right.first.startOffset ||
+        right.length - left.length ||
+        left.first.id.localeCompare(right.first.id),
+    )
+}
+
+function rangeOverlaps(byRow: InlineRows, range: InlineReplacementRange): boolean {
+  const row = byRow.get(range.startPoint.row)
+  if (!row) return false
+  const next = row[firstInlineEndAfter(row, range.startOffset)]
+  return next !== undefined && next.startOffset < range.endOffset
+}
+
+function insertionCovered(byRow: InlineRows, range: InlineReplacementRange): boolean {
+  const row = byRow.get(range.startPoint.row)
+  if (!row) return false
+  const next = row[firstInlineEndAfter(row, range.startOffset)]
+  return next !== undefined && next.startOffset < range.startOffset
+}
+
+function insertInlineRange(row: InlineReplacementRange[], range: InlineReplacementRange): void {
+  row.splice(firstInlineEndAfter(row, range.startOffset), 0, range)
+}
+
+function firstInlineEndAfter(ranges: readonly InlineReplacementRange[], offset: number): number {
+  let low = 0
+  let high = ranges.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (ranges[middle]!.endOffset <= offset) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+function carveInlineRange(
+  snapshot: PieceTableSnapshot,
+  range: InlineReplacementRange,
+  occupied: readonly InlineReplacementRange[],
+  insertions: readonly InlineReplacementRange[],
+): readonly InlineReplacementRange[] {
+  const { endOffset, startOffset, startPoint } = range
+  const parts: InlineReplacementRange[] = []
+  let start = startOffset
+  let point = firstInlineEndAfter(insertions, start)
+  const appendGap = (end: number) => {
+    while (point < insertions.length && insertions[point]!.startOffset < end) {
+      const offset = insertions[point++]!.startOffset
+      appendPart(offset)
+    }
+    appendPart(end)
+  }
+  const appendPart = (end: number) => {
+    if (start >= end) return
+    parts.push(
+      start === startOffset && end === endOffset
+        ? range
+        : slicedInlineRange(
+            snapshot,
+            range,
+            start,
+            end,
+            startPoint.row,
+            startOffset - startPoint.column,
+          ),
+    )
+    start = end
+  }
+  for (let index = firstInlineEndAfter(occupied, start); index < occupied.length; index += 1) {
+    const block = occupied[index]!
+    if (block.startOffset >= endOffset) break
+    appendGap(block.startOffset)
+    start = block.endOffset
+  }
+  if (start < endOffset) appendGap(endOffset)
+  return parts
+}
+
+function slicedInlineRange(
+  snapshot: PieceTableSnapshot,
+  range: InlineReplacementRange,
+  startOffset: number,
+  endOffset: number,
+  row: number,
+  lineStart: number,
+): InlineReplacementRange {
+  return {
+    ...range,
+    id: `${range.id}@${startOffset}:${endOffset}`,
+    start: anchorAfter(snapshot, startOffset),
+    end: anchorAfter(snapshot, endOffset),
+    startOffset,
+    endOffset,
+    startPoint: { row, column: startOffset - lineStart },
+    endPoint: { row, column: endOffset - lineStart },
+  }
+}
 
 const resolveInlineRange = (
   snapshot: PieceTableSnapshot,
@@ -527,15 +1078,28 @@ const inlineReplacementFromRange = (
   startColumn: range.startPoint.column,
   endColumn: range.endPoint.column,
   text: range.text,
+  ...(hiddenForNavigation(range) ? { hiddenForNavigation: true } : {}),
   ...(range.insertion === undefined ? {} : { insertion: range.insertion }),
+  ...(range.passthrough ? { passthrough: true } : {}),
   ...(range.className === undefined ? {} : { className: range.className }),
   ...(range.cursorStops === undefined ? {} : { cursorStops: range.cursorStops }),
   ...(range.kind === undefined ? {} : { kind: range.kind }),
   ...(range.wrap === undefined ? {} : { wrap: range.wrap }),
+  ...(range.wrapStyleRuns === undefined ? {} : { wrapStyleRuns: range.wrapStyleRuns }),
   ...(range.render === undefined ? {} : { render: range.render }),
   ...(key === undefined ? {} : { key }),
   ...(range.metadata === undefined ? {} : { metadata: range.metadata }),
 })
+
+function hiddenForNavigation(range: InlineReplacementRange): boolean {
+  return (
+    range.reveal === 'never' &&
+    !range.text &&
+    !range.render &&
+    !range.passthrough &&
+    !range.insertion
+  )
+}
 
 const invalidateInlineMapEdit = (
   map: InlineMap,
@@ -563,7 +1127,7 @@ const isEditAbsorbedByHiddenRange = (
   if (countLineBreaks(edit.text) !== 0) return false
 
   return map.ranges.some((range) => {
-    if (range.text.length !== 0) return false
+    if (range.passthrough || range.text.length !== 0) return false
     if (edit.from <= range.startOffset) return false
     if (edit.to >= range.endOffset) return false
     return inlineRangeSurvives(nextMap, range)
@@ -605,43 +1169,12 @@ const inlineRangeSurvives = (map: InlineMap, range: InlineReplacementRange): boo
   map.ranges.some((candidate) => candidate.id === range.id)
 
 /**
- * Reveal is construct-scoped, not marker-scoped: a caret anywhere between the first and last
- * replacement of a group counts as touching all of them, so putting the cursor inside `bold` unhides
- * the `**` fences on both sides rather than only the one it happens to sit next to.
- */
-const inlineGroupSpans = (
-  ranges: readonly InlineReplacementRange[],
-): ReadonlyMap<string, TextOffsetRange> => {
-  const spans = new Map<string, TextOffsetRange>()
-
-  for (const range of ranges) {
-    if (range.groupId === undefined || isPhantomInlineRange(range)) continue
-    const existing = spans.get(range.groupId)
-    spans.set(range.groupId, {
-      start: existing ? Math.min(existing.start, range.startOffset) : range.startOffset,
-      end: existing ? Math.max(existing.end, range.endOffset) : range.endOffset,
-    })
-  }
-
-  return spans
-}
-
-/**
  * An insertion stands in for no source text, so there is nothing under it a caret could ask to see.
  * It takes no part in reveal at all: it neither unhides on contact, nor widens the span of a group it
  * decorates, nor goes away with that group — a hint that blinked out as the caret passed would read
  * as a rendering fault.
  */
 const isPhantomInlineRange = (range: InlineReplacementRange): boolean => range.insertion === true
-
-const revealSpanForRange = (
-  range: InlineReplacementRange,
-  groupSpans: ReadonlyMap<string, TextOffsetRange>,
-): TextOffsetRange => {
-  if (range.revealRange) return range.revealRange.offsets
-  const span = range.groupId === undefined ? undefined : groupSpans.get(range.groupId)
-  return span ?? { start: range.startOffset, end: range.endOffset }
-}
 
 const spanRevealedBy = (
   span: TextOffsetRange,

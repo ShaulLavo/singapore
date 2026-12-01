@@ -3,8 +3,14 @@ import type { EditorStructuralOperationContext } from '@singapore-editor/core/in
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { Editor } from '../src/editor/Editor'
+import type { EditorInlinePresentation } from '../src/editor/view/inlinePresentation'
 import { resetEditorInstanceCount } from '../src/public/testing'
-import type { EditorPlugin } from '../src/plugins'
+import type {
+  EditorInlineReplacementRegistration,
+  EditorPlugin,
+  EditorViewContributionContext,
+} from '../src/plugins'
+import type { VirtualizedTextView } from '../src/virtualization/virtualizedTextView'
 import {
   createEmptySyntaxResult,
   type EditorSyntaxCapture,
@@ -106,6 +112,84 @@ describe('syntax captures for inline replacement providers', () => {
     expect(readCaptures()).toBeNull()
     await flushSyntaxDebounce()
     expect(readCaptures()).toEqual(CAPTURES)
+  })
+
+  it('carries structural candidates across another provider invalidation and clears them on rebind', () => {
+    let contribute: EditorViewContributionContext | undefined
+    let mention: EditorInlineReplacementRegistration | undefined
+    let chip = false
+    editor = new Editor(container, {
+      plugins: [
+        {
+          activate: (context) => {
+            const view = context.registerViewContribution({
+              createContribution: (scope) => {
+                contribute = scope
+                return { update: () => undefined, dispose: () => undefined }
+              },
+            })
+            const structure = context.registerInlineReplacementProvider(
+              ({ records }) =>
+                records
+                  ? [
+                      { id: 'open', groupId: 'bold', startIndex: 0, endIndex: 2, text: '' },
+                      { id: 'close', groupId: 'bold', startIndex: 6, endIndex: 8, text: '' },
+                      {
+                        id: 'style',
+                        startIndex: 2,
+                        endIndex: 6,
+                        text: '',
+                        passthrough: true,
+                        reveal: 'never',
+                        className: 'bold',
+                      },
+                    ]
+                  : [],
+              { trigger: 'edit', requiresSyntax: true, priority: -10 },
+            )
+            mention = context.registerInlineReplacementProvider(
+              () =>
+                chip
+                  ? [{ id: 'open', startIndex: 2, endIndex: 5, text: '@a', reveal: 'never' }]
+                  : [],
+              { trigger: 'edit', priority: 10 },
+            )
+            return [view, structure, mention]
+          },
+        },
+      ],
+    })
+    editor.setText('**bold**\nlast', { languageId: 'markdown' })
+    const view = Reflect.get(editor, 'view') as VirtualizedTextView
+    view.setScrollMetrics(0, 180, 400)
+    editor.setSelection(editor.getTextSnapshot().length)
+    const inline = Reflect.get(editor, 'inline') as EditorInlinePresentation
+    const records = { languageId: 'markdown', data: new Uint32Array([0, 8]) }
+    inline.setSyntaxCaptures([], records)
+    const scope = contribute!
+    expect(scope.getBaseInlineRowText(0)).toBe('bold')
+    expect(scope.getInlineReplacementRanges()).toEqual([
+      { start: 0, end: 2 },
+      { start: 6, end: 8 },
+    ])
+    const version = scope.getSnapshot().baseInlineMapVersion
+    editor.setSelection(3)
+    expect(scope.getSnapshot().baseInlineMapVersion).toBe(version)
+    expect(scope.getBaseInlineRowText(0)).toBe('bold')
+
+    inline.setSyntaxCaptures([], undefined, {
+      reason: 'theme-recolor',
+      colorReceiptStatus: 'failed',
+    })
+    expect(editor.getSyntaxRecords()).toBe(records)
+    editor.edit({ from: 5, to: 5, text: 'e' })
+    expect(editor.getSyntaxRecords()).toBeNull()
+    chip = true
+    mention?.invalidate()
+    expect(scope.getBaseInlineRowText(0)).toBe('@aed')
+
+    inline.setSyntaxCaptures([], undefined, { reason: 'structural-rebind' })
+    expect(scope.getBaseInlineRowText(0)).toBe('**@aed**')
   })
 
   async function openDocument(): Promise<void> {

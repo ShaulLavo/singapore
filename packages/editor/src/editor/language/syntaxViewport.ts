@@ -873,7 +873,10 @@ export class SyntaxViewport {
       this.#currentBrackets = composed.brackets
       this.#currentInjections = composed.injections
       this.options.setSyntaxFolds(composed.folds)
-      this.options.setSyntaxCaptures?.(composed.captures, composed.records)
+      this.options.setSyntaxCaptures?.(composed.captures, composed.records, {
+        reason: 'structural',
+        retainedRange: { start: visibleRange.startIndex, end: visibleRange.endIndex },
+      })
     }
     return {
       kind: 'settled',

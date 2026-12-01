@@ -393,7 +393,8 @@ export class Editor {
       },
       clearSyntaxFolds: () => this.folds.clearSyntaxFolds(),
       setSyntaxFolds: (folds) => this.folds.setSyntaxFolds(folds),
-      setSyntaxCaptures: (captures, records) => this.inline.setSyntaxCaptures(captures, records),
+      setSyntaxCaptures: (captures, records, publication) =>
+        this.inline.setSyntaxCaptures(captures, records, publication),
       needsSyntaxCaptures: () => this.inline.needsCaptures(),
       notifyChange: (change) => this.operations.notifySyntaxChange(change),
       notifyViewUpdate: () => this.notifyViewContributions('tokens', null),
@@ -641,6 +642,7 @@ export class Editor {
     this.pluginHost.setEvents({
       ...this.telemetry.pluginEvents(),
       onHighlighterProvidersChanged: () => this.syntax.reloadHighlighterAndSyntax(),
+      onSyntaxBindingChanged: () => this.inline.rebindSyntax(),
       onSyntaxProvidersChanged: () => this.syntax.reloadSyntaxSession(),
       onViewContributionProviderAdded: (provider) =>
         this.contributions.addViewContributionProvider(provider),
@@ -669,8 +671,8 @@ export class Editor {
       onGutterContributionsChanged: () => this.projections.syncGutterContributions(),
       onInjectedTextRowProvidersChanged: () =>
         this.projections.handleInjectedTextRowProvidersChanged(),
-      onInlineReplacementProvidersChanged: () =>
-        this.inline.handleInlineReplacementProvidersChanged(),
+      onInlineReplacementProvidersChanged: (source) =>
+        this.inline.handleInlineReplacementProvidersChanged(source),
     })
     this.inputSelection.install()
     // Authors bind initialized text; saved paint must see every installed layer's identity.
@@ -1467,6 +1469,7 @@ export class Editor {
       workScheduler: this.workScheduler,
       hasDocument: () => this.session !== null,
       getSnapshot: () => this.snapshots.captureView(),
+      getBaseInlineRowText: (row) => this.view.getBaseInlineRowText(row),
       getDocumentContributions: () => this.bufferBinding.analysis?.contributions ?? null,
       requestViewUpdate: () => this.requestViewUpdate(owner()),
       authorEdits: (author) =>

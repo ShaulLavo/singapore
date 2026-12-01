@@ -36,6 +36,33 @@ let registryDeletes = 0
 let highlightClears = 0
 let highlightAdds = 0
 let highlightDeletes = 0
+
+it('clears the base inline map when equal-length text comes from a different buffer', () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const view = new VirtualizedTextView(host)
+  try {
+    const first = createPieceTableSnapshot('**one**')
+    view.setText(createDocumentTextSnapshot(first))
+    view.setScrollMetrics(0, 100, 400)
+    view.setInlineMap(
+      createInlineMap(first, [
+        { id: 'open', startIndex: 0, endIndex: 2, text: '', reveal: 'never' },
+        { id: 'close', startIndex: 5, endIndex: 7, text: '', reveal: 'never' },
+      ]),
+    )
+    const version = view.baseInlineMapVersion
+    expect(view.getBaseInlineRowText(0)).toBe('one')
+    view.setText(createDocumentTextSnapshot(createPieceTableSnapshot('abcdefg')))
+    view.setSelection(5, 5)
+    expect(view.getState().mountedRows[0]?.text).toBe('abcdefg')
+    expect(view.getBaseInlineRowText(0)).toBeNull()
+    expect(view.baseInlineMapVersion).toBeGreaterThan(version)
+  } finally {
+    view.dispose()
+    host.remove()
+  }
+})
 const mockRegistry: VirtualizedTextHighlightRegistry = {
   set: (name, highlight) => {
     registrySets += 1

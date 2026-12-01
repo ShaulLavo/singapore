@@ -118,6 +118,7 @@ export function viewSnapshot(
   const point = analysis.buffer.getDocumentSyncPoint()
   const lineStartsView = createTestLineStartsView(textSnapshot)
   return {
+    baseInlineMapVersion: 0,
     documentId: analysis.documentId,
     languageId: 'typescript',
     textSnapshot,

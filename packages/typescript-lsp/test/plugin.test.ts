@@ -1941,6 +1941,7 @@ function editorSnapshot(options: SnapshotOptions = {}): EditorViewSnapshot {
   const textVersion = options.textVersion ?? 1
   const documentSyncPoint = options.documentSyncPoint ?? fixtureSyncPoint(textVersion)
   return {
+    baseInlineMapVersion: 0,
     syntaxStatus: 'ready',
     paintLayers: [],
     documentId: 'src/index.ts',

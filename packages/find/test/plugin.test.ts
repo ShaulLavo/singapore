@@ -215,7 +215,7 @@ function findWidgetElement(context: EditorViewContributionContext): HTMLElement 
 function pluginContext(): EditorPluginContext {
   return createTestPluginContext({
     registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ dispose: vi.fn() })),
+    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
     registerViewContribution: vi.fn<EditorPluginContext['registerViewContribution']>(
       (_provider: EditorViewContributionProvider) => ({ dispose: vi.fn() }),
     ),
@@ -265,6 +265,7 @@ function viewContext(viewSnapshot = snapshot()): EditorViewContributionContext &
 
 function snapshot(): EditorViewSnapshot {
   return {
+    baseInlineMapVersion: 0,
     documentId: 'find-test',
     languageId: null,
     ...createTestViewSnapshotSource('foo bar foo'),

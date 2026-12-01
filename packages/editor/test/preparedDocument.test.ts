@@ -15,6 +15,7 @@ import {
   createEditorTextBuffer,
   createEditorViewSession,
   type EditorHighlightResult,
+  type EditorDisposable,
   type EditorHighlighterProvider,
   createEmptySyntaxResult,
   type EditorSyntaxProvider,
@@ -382,7 +383,9 @@ describe('prepared editor documents', () => {
         plugins: [
           {
             activate: (context) =>
-              [context.registerSyntaxProvider(structural, createEditorSyntaxController)].concat(
+              Array.of<EditorDisposable>(
+                context.registerSyntaxProvider(structural, createEditorSyntaxController),
+              ).concat(
                 providers.map((provider) =>
                   context.registerHighlighter(provider, createEditorSyntaxController),
                 ),
