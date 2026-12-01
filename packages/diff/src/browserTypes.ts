@@ -118,4 +118,6 @@ export type DiffPlugin = EditorPlugin & {
   getPaneProjection(side: DiffPaneSide): DiffPaneProjection | null
   getProjection(): DiffProjection | null
   toggleRegion(key: string): void
+  /** Resolves once any pending asynchronous live diff work has settled. */
+  whenSettled(): Promise<void>
 }

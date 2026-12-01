@@ -464,6 +464,11 @@ type EditorDocumentContributionContext = {
     point: DocumentSyncPoint,
     scope: DocumentLogicalRevisionScope | null,
   ): DocumentChangesSinceSyncPoint | null
+  changesBetweenDocumentSyncPoints(
+    base: DocumentSyncPoint,
+    target: DocumentSyncPoint,
+    scope: DocumentLogicalRevisionScope | null,
+  ): DocumentChangesSinceSyncPoint | null
 }
 
 type EditorRangeHighlightContributionContext = {

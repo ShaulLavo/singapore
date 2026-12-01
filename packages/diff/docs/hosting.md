@@ -69,7 +69,13 @@ The main editor keeps its buffer, selection, and undo history. The split
 original pane is read-only. Unified mode displays deleted lines as injected
 rows. These lines have no selection or copy offsets and receive no syntax
 colors. The editable text uses the main editor's syntax and input handlers.
-A live diff compares full text after each text change.
+Small live diffs compute synchronously, while larger files compute zero-context
+hunks in a dedicated Web Worker from incremental document edits so keystrokes
+stay responsive on the main thread. Wait on `await diff.whenSettled()` when a
+host or test needs the latest live diff projection to finish settling.
+`onProjectionChange` and `getProjection()` expose `rows`, `mappings`, `text`,
+`file.oldLines`, and `file.newLines` lazily so observers that only inspect
+hunks or offsets avoid full-file materialization on each edit.
 
 ## Render the split layout
 

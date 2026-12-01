@@ -1,6 +1,7 @@
 import {
   createPlugin,
   EDITOR_SNIPPET_TOKENS_FEATURE,
+  type EditorDecorationContributionContext,
   type EditorGutterRowContext,
   type EditorPlugin,
   type EditorPluginContext,
@@ -47,6 +48,7 @@ export function diffRowAtEvent(event: MouseEvent): DiffRowHit | null {
 export class DiffPane {
   private scope: EditorViewScope | null = null
   private context: EditorPluginContext | null = null
+  private decorationContext: EditorDecorationContributionContext | null = null
   private injectedChanged: (() => void) | null = null
   private setDecorations: ((rows: DiffPaneRows) => void) | null = null
   private gutter: EditorDisposable | null = null
@@ -114,9 +116,11 @@ export class DiffPane {
     })
     context.registerDecorationContribution({
       createContribution: (decoration) => {
+        this.decorationContext = decoration
         this.setDecorations = (rows) => decoration.setRowDecorations(ROW_SOURCE, rows.decorations)
         return {
           dispose: () => {
+            if (this.decorationContext === decoration) this.decorationContext = null
             this.setDecorations = null
             decoration.clearRowDecorations(ROW_SOURCE)
           },
@@ -132,6 +136,10 @@ export class DiffPane {
         dispose() {},
       }),
     })
+  }
+
+  getDecorationContext(): EditorDecorationContributionContext | null {
+    return this.decorationContext
   }
 
   hasRenderedText(snapshot: TextReadSnapshot): boolean {
@@ -160,26 +168,29 @@ export class DiffPane {
     this.rows = rows
     this.side = side
     this.live = live
-    this.expandable = rows.rows.some((row) => row.expandable === true)
+    this.expandable = rows.expandable
     if (!this.expandable) this.clearPointerCursor()
     this.syntaxOptions = options
     this.ensureSyntax(refreshSyntax)
-    this.applySyntax(file)
+    const staticTextUnchanged =
+      !live &&
+      this.applied !== null &&
+      this.applied.text === rows.text &&
+      this.hasRenderedText(scope.editor.getTextSnapshot())
+    this.applySyntax(file, staticTextUnchanged)
 
     scope.editor.runInPresentationUpdate(() => {
       this.ensureGutter(changedSide)
       if (!this.snippet || backendChanged) this.registerSnippet(scope)
-      if (
-        !live &&
-        (this.applied?.text !== rows.text || !this.hasRenderedText(scope.editor.getTextSnapshot()))
-      ) {
-        scope.editor.setText(joinRenderLines(rows.contentRows), {
+      if (!live && !staticTextUnchanged) {
+        const nextText = rows.text
+        scope.editor.setText(joinRenderLines([{ text: nextText }]), {
           documentMode: 'static',
           tokens: this.syntax?.getTokens() ?? [],
         })
-        this.applied = { text: rows.text, snapshot: scope.editor.getTextSnapshot() }
-      } else if (!live) {
-        scope.editor.setTokens(this.syntax?.getTokens() ?? [])
+        this.applied = { text: nextText, snapshot: scope.editor.getTextSnapshot() }
+      } else if (!live && this.syntax) {
+        scope.editor.setTokens(this.syntax.getTokens())
       }
       this.setDecorations?.(rows)
       this.injectedChanged?.()
@@ -347,10 +358,10 @@ export class DiffPane {
     })
   }
 
-  private applySyntax(file: DiffFile): void {
+  private applySyntax(file: DiffFile, staticTextUnchanged = false): void {
     if (!this.syntax || !this.rows) return
     if (file === this.syntaxFile) {
-      this.syntax.setRows(this.rows.contentRows)
+      if (!staticTextUnchanged) this.syntax.setRows(this.rows.contentRows)
       return
     }
 
