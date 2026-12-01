@@ -34,12 +34,21 @@ function adaptQuery(query) {
   )
 }
 
+const hydrateIndex = process.argv.indexOf('--hydrate')
+const hydrateDir = hydrateIndex >= 0 ? process.argv[hydrateIndex + 1] : null
+assert(!hydrateDir || !hydrateDir.startsWith('-'), 'Missing --hydrate output directory')
+const checkOnly = process.argv.includes('--check') || hydrateDir !== null
+
 try {
   const cliVersion = runTreeSitter(['--version'], scratch)
   assert(/^tree-sitter 0[.]27[.]0(?: |$)/.test(cliVersion), `Unexpected compiler: ${cliVersion}`)
   const response = await fetch(`${source.repository}/archive/${source.revision}.tar.gz`)
   assert(response.ok, `SQL source download: ${response.status}`)
   const archive = Buffer.from(await response.arrayBuffer())
+  if (checkOnly) {
+    const recorded = JSON.parse(await readFile(resolve(root, 'sql-build.lock.json'), 'utf8'))
+    assert.equal(hash(archive), recorded.archiveSha256, 'SQL source archive differs from lock')
+  }
   await writeFile(resolve(scratch, 'source.tar.gz'), archive)
   run('tar', ['xf', 'source.tar.gz', '--strip-components=1'])
   runTreeSitter(['generate'], scratch)
@@ -68,9 +77,6 @@ try {
     adaptedQuerySha256: hash(query),
     licenseSha256: hash(license),
   }
-  const hydrateIndex = process.argv.indexOf('--hydrate')
-  const hydrateDir = hydrateIndex >= 0 ? process.argv[hydrateIndex + 1] : null
-  assert(!hydrateDir || !hydrateDir.startsWith('-'), 'Missing --hydrate output directory')
   const outputs = new Map([
     ['src/grammars/tree-sitter-sql.wasm', wasm],
     ['src/queries/sql-highlights.scm', Buffer.from(query)],
@@ -84,10 +90,11 @@ try {
       await writeFile(resolve(hydrateDir, 'tree-sitter-sql.wasm'), bytes)
       continue
     }
-    if (hydrateDir || process.argv.includes('--check')) {
+    if (checkOnly) {
       assert.deepEqual(await readFile(path), bytes, `SQL build differs: ${file}`)
       continue
     }
+    await mkdir(dirname(path), { recursive: true })
     await writeFile(path, bytes)
   }
 } finally {

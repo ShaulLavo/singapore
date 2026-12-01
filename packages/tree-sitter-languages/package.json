@@ -86,7 +86,7 @@
   },
   "scripts": {
     "build": "bun run languages:hydrate && bun ../../scripts/build-package.ts",
-    "test": "vitest run",
+    "test": "bun run languages:hydrate && vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint .",
     "format": "oxfmt --write .",

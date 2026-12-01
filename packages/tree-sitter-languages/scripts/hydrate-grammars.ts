@@ -23,15 +23,22 @@ type LockedGrammar = {
   readonly sha256: string
 }
 
+type LockedFileEntry = {
+  readonly file: string
+  readonly sha256: string
+}
+
 type LanguagesLock = {
   readonly languages: readonly {
     readonly id: string
-    readonly files: readonly { readonly file: string; readonly sha256: string }[]
+    readonly files: readonly LockedFileEntry[]
   }[]
 }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const grammarsDir = path.join(root, 'src/grammars')
+const MAX_BUNDLE_BYTES = 64 * 1024 * 1024
+const MAX_EXTRACTED_WASM_BYTES = 128 * 1024 * 1024
 const LOCK_FILES = [
   'languages.lock.json',
   'astro-build.lock.json',
@@ -40,11 +47,34 @@ const LOCK_FILES = [
   'native-grammars-build.lock.json',
 ] as const
 
+const TAR_VERBOSE_REGULAR_ENTRY =
+  /^(-[^\s]+)\s+.*?\s(\d+)\s+(?:\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}|[A-Z][a-z]{2}\s+\d{1,2}\s+(?:\d{2}:\d{2}|\d{4}))\s/
+
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
 async function fileMatchesSha256(filepath: string, expectedSha256: string): Promise<boolean> {
   if (!existsSync(filepath)) return false
   return sha256(await readFile(filepath)) === expectedSha256
+}
+
+function recordLockedFile(
+  entries: Map<string, LockedGrammar>,
+  languageId: string,
+  file: LockedFileEntry,
+): void {
+  if (!file.file.startsWith('./grammars/') || !file.file.endsWith('.wasm')) return
+  const filename = path.basename(file.file)
+  const existing = entries.get(filename)
+  if (existing) {
+    assert.equal(existing.sha256, file.sha256, `Conflicting SHA-256 for ${filename}`)
+    return
+  }
+  entries.set(filename, {
+    id: languageId,
+    file: file.file,
+    filename,
+    sha256: file.sha256,
+  })
 }
 
 async function readExpectedGrammars(): Promise<readonly LockedGrammar[]> {
@@ -53,21 +83,7 @@ async function readExpectedGrammars(): Promise<readonly LockedGrammar[]> {
   ) as LanguagesLock
   const entries = new Map<string, LockedGrammar>()
   for (const language of lock.languages) {
-    for (const file of language.files) {
-      if (!file.file.startsWith('./grammars/') || !file.file.endsWith('.wasm')) continue
-      const filename = path.basename(file.file)
-      const existing = entries.get(filename)
-      if (existing) {
-        assert.equal(existing.sha256, file.sha256, `Conflicting SHA-256 for ${filename}`)
-        continue
-      }
-      entries.set(filename, {
-        id: language.id,
-        file: file.file,
-        filename,
-        sha256: file.sha256,
-      })
-    }
+    for (const file of language.files) recordLockedFile(entries, language.id, file)
   }
   const list = Array.from(entries.values())
   list.sort((a, b) => a.filename.localeCompare(b.filename, 'en'))
@@ -153,6 +169,77 @@ async function defaultBundleUrl(): Promise<string> {
   return `https://registry.npmjs.org/@singapore-editor/tree-sitter-languages/-/tree-sitter-languages-${manifest.version}.tgz`
 }
 
+async function downloadBoundedBundle(url: string): Promise<Buffer | null> {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(60_000) })
+    if (!response.ok || !response.body) return null
+    const declaredLength = Number(response.headers.get('content-length'))
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_BUNDLE_BYTES) return null
+
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let received = 0
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      received += value.byteLength
+      if (received > MAX_BUNDLE_BYTES) {
+        await reader.cancel()
+        return null
+      }
+      chunks.push(value)
+    }
+    if (
+      !response.headers.get('content-encoding') &&
+      Number.isFinite(declaredLength) &&
+      declaredLength > 0 &&
+      received !== declaredLength
+    ) {
+      return null
+    }
+    return Buffer.concat(chunks, received)
+  } catch {
+    return null
+  }
+}
+
+function isSafeRelativeWasmPath(entry: string): boolean {
+  if (!entry.endsWith('.wasm')) return false
+  if (entry.startsWith('/') || entry.includes('\0') || entry.includes('\\')) return false
+  return !entry.split('/').includes('..')
+}
+
+function listSafeWasmTarEntries(archivePath: string): readonly string[] | null {
+  const namesResult = spawnSync('tar', ['-tzf', archivePath], {
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  })
+  const detailsResult = spawnSync('tar', ['-tvzf', archivePath], {
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  })
+  if (namesResult.status !== 0 || detailsResult.status !== 0) return null
+
+  const names = namesResult.stdout.split(/\r?\n/).filter(Boolean)
+  const details = detailsResult.stdout.split(/\r?\n/).filter(Boolean)
+  if (names.length !== details.length) return null
+
+  const selected: string[] = []
+  let totalBytes = 0
+  for (let index = 0; index < names.length; index++) {
+    const name = names[index]!
+    if (!isSafeRelativeWasmPath(name)) continue
+    const match = TAR_VERBOSE_REGULAR_ENTRY.exec(details[index]!)
+    if (!match) continue
+    const size = Number(match[2])
+    if (!Number.isFinite(size) || size < 0) return null
+    totalBytes += size
+    if (totalBytes > MAX_EXTRACTED_WASM_BYTES) return null
+    selected.push(name)
+  }
+  return selected
+}
+
 async function stageFromRemoteBundle(
   missing: readonly LockedGrammar[],
   stagingDir: string,
@@ -160,19 +247,19 @@ async function stageFromRemoteBundle(
 ): Promise<readonly LockedGrammar[]> {
   if (process.env.SINGAPORE_GRAMMAR_HYDRATE_MODE === 'rebuild') return missing
   const url = process.env.SINGAPORE_GRAMMAR_BUNDLE_URL || (await defaultBundleUrl())
-  let response: Response
-  try {
-    response = await fetch(url, { signal: AbortSignal.timeout(60_000) })
-  } catch {
-    return missing
-  }
-  if (!response.ok) return missing
+  const bytes = await downloadBoundedBundle(url)
+  if (!bytes) return missing
 
   const archivePath = path.join(scratchDir, 'bundle.tgz')
   const extractDir = path.join(scratchDir, 'extracted')
   await mkdir(extractDir, { recursive: true })
-  await writeFile(archivePath, Buffer.from(await response.arrayBuffer()))
-  const tar = spawnSync('tar', ['-xzf', archivePath, '-C', extractDir], { encoding: 'utf8' })
+  await writeFile(archivePath, bytes)
+
+  const wasmEntries = listSafeWasmTarEntries(archivePath)
+  if (!wasmEntries || wasmEntries.length === 0) return missing
+  const tar = spawnSync('tar', ['-xzf', archivePath, '-C', extractDir, '--'].concat(wasmEntries), {
+    encoding: 'utf8',
+  })
   if (tar.status !== 0) return missing
 
   const bySha = new Map<string, LockedGrammar[]>()
@@ -246,12 +333,16 @@ async function main(): Promise<void> {
       rebuildMissingGrammars(remaining, stagingDir)
     }
 
+    // Verify the complete staged set before installing any binary into cache or src/grammars/.
     for (const entry of missing) {
       const staged = path.join(stagingDir, entry.filename)
       assert.ok(
         await fileMatchesSha256(staged, entry.sha256),
         `Hydrated grammar failed SHA-256 verification: ${entry.filename}`,
       )
+    }
+    for (const entry of missing) {
+      const staged = path.join(stagingDir, entry.filename)
       await atomicInstall(staged, cacheDir, entry.filename)
       await atomicInstall(staged, grammarsDir, entry.filename)
     }

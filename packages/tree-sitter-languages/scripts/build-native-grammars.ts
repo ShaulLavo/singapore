@@ -145,6 +145,8 @@ const writeOrCheckArtifact = async (
     assert.deepEqual(await readFile(noticeDest), license, `Notice differs: ${spec.id}`)
     return
   }
+  await mkdir(dirname(wasmDest), { recursive: true })
+  await mkdir(dirname(noticeDest), { recursive: true })
   await writeFile(wasmDest, wasm)
   await writeFile(noticeDest, license)
   console.log(`Built ${spec.id} (ABI ${abi}, ${(wasm.length / 1024).toFixed(0)} KB)`)
@@ -153,6 +155,12 @@ const writeOrCheckArtifact = async (
 type NativeBuildLockFile = {
   readonly schemaVersion: 1
   readonly grammars: readonly LockEntry[]
+}
+
+const readRecordedLocks = async (): Promise<ReadonlyMap<string, LockEntry>> => {
+  const lockPath = resolve(root, 'native-grammars-build.lock.json')
+  const existing = JSON.parse(await readFile(lockPath, 'utf8')) as NativeBuildLockFile
+  return new Map(existing.grammars.map((entry) => [entry.id, entry]))
 }
 
 const mergeLockEntries = (
@@ -166,18 +174,27 @@ const mergeLockEntries = (
   )
 }
 
-const writeOrCheckLock = async (locks: readonly LockEntry[]): Promise<void> => {
+const assertLockedEntriesMatch = (
+  recordedById: ReadonlyMap<string, LockEntry>,
+  locks: readonly LockEntry[],
+): void => {
+  for (const entry of locks) {
+    assert.deepEqual(recordedById.get(entry.id), entry, `Native build lock differs: ${entry.id}`)
+  }
+}
+
+const writeOrCheckLock = async (
+  locks: readonly LockEntry[],
+  recordedById: ReadonlyMap<string, LockEntry> | null,
+): Promise<void> => {
   const lockPath = resolve(root, 'native-grammars-build.lock.json')
   const checkOnly = isCheck || hydrateDir !== null
+  if (onlyIds && checkOnly) {
+    assertLockedEntriesMatch(recordedById ?? (await readRecordedLocks()), locks)
+    return
+  }
   if (onlyIds) {
     const existing = JSON.parse(await readFile(lockPath, 'utf8')) as NativeBuildLockFile
-    if (checkOnly) {
-      for (const entry of locks) {
-        const recorded = existing.grammars.find((candidate) => candidate.id === entry.id)
-        assert.deepEqual(recorded, entry, `Native build lock differs: ${entry.id}`)
-      }
-      return
-    }
     const merged = mergeLockEntries(existing.grammars, locks)
     const lockText = JSON.stringify({ schemaVersion: 1, grammars: merged }, null, 2) + '\n'
     await writeFile(lockPath, lockText)
@@ -195,6 +212,7 @@ const buildOne = async (
   spec: NativeGrammarSpec,
   scratchRoot: string,
   cliVersion: string,
+  expectedArchiveSha256: string | null,
 ): Promise<{ readonly lock: LockEntry; readonly wasm: Buffer; readonly license: Buffer }> => {
   const source = manifest.sources[spec.id]
   assert(source, `Missing source entry in languages.json: ${spec.id}`)
@@ -203,6 +221,13 @@ const buildOne = async (
   const response = await fetch(`${source.repository}/archive/${source.revision}.tar.gz`)
   assert(response.ok, `${spec.id} source download: ${response.status}`)
   const archive = Buffer.from(await response.arrayBuffer())
+  if (expectedArchiveSha256 !== null) {
+    assert.equal(
+      hash(archive),
+      expectedArchiveSha256,
+      `${spec.id} source archive differs from lock`,
+    )
+  }
   await writeFile(resolve(workDir, 'source.tar.gz'), archive)
   run('tar', ['xf', 'source.tar.gz', '--strip-components=1'], workDir)
 
@@ -245,20 +270,39 @@ const buildSelected = async (
   selected: readonly NativeGrammarSpec[],
   scratch: string,
   cliVersion: string,
+  recordedById: ReadonlyMap<string, LockEntry> | null,
 ): Promise<readonly LockEntry[]> => {
   const results = Array.from<LockEntry | undefined>({ length: selected.length })
   let nextIndex = 0
+  let failed = false
   const workers = Array.from({ length: Math.min(4, selected.length) }, async () => {
-    while (nextIndex < selected.length) {
+    while (!failed && nextIndex < selected.length) {
       const index = nextIndex
       nextIndex += 1
       const spec = selected[index]!
-      const { lock, wasm, license } = await buildOne(spec, scratch, cliVersion)
-      results[index] = lock
-      await writeOrCheckArtifact(spec, wasm, license, lock.parserABI)
+      const expectedArchiveSha256 = recordedById
+        ? (recordedById.get(spec.id)?.archiveSha256 ?? '')
+        : null
+      try {
+        const { lock, wasm, license } = await buildOne(
+          spec,
+          scratch,
+          cliVersion,
+          expectedArchiveSha256,
+        )
+        results[index] = lock
+        await writeOrCheckArtifact(spec, wasm, license, lock.parserABI)
+      } catch (error) {
+        failed = true
+        throw error
+      }
     }
   })
-  await Promise.all(workers)
+  const settled = await Promise.allSettled(workers)
+  const rejection = settled.find(
+    (outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected',
+  )
+  if (rejection) throw rejection.reason
   return results.filter((entry): entry is LockEntry => entry !== undefined)
 }
 
@@ -276,8 +320,9 @@ const main = async (): Promise<void> => {
     assert(selected.length > 0, `Unknown grammar id: ${onlyArg}`)
     if (onlyIds) assert.equal(selected.length, onlyIds.size, `Unknown grammar id in: ${onlyArg}`)
 
-    const locks = await buildSelected(selected, scratch, cliVersion)
-    await writeOrCheckLock(locks)
+    const recordedById = isCheck || hydrateDir !== null ? await readRecordedLocks() : null
+    const locks = await buildSelected(selected, scratch, cliVersion, recordedById)
+    await writeOrCheckLock(locks, recordedById)
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }

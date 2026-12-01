@@ -28,6 +28,10 @@ try {
   const archive = await fetch(`${source.repository}/archive/${source.revision}.tar.gz`)
   assert(archive.ok, `Source download: ${archive.status}`)
   const bytes = Buffer.from(await archive.arrayBuffer())
+  if (checkOnly) {
+    const recorded = JSON.parse(await readFile(resolve(root, 'astro-build.lock.json'), 'utf8'))
+    assert.equal(hash(bytes), recorded.archiveSha256, 'Astro source archive differs from lock')
+  }
   await writeFile(resolve(scratch, 'source.tar.gz'), bytes)
   run('tar', ['xf', resolve(scratch, 'source.tar.gz'), '--strip-components=1', '-C', scratch])
   const wasm = resolve(scratch, 'tree-sitter-astro.wasm')
@@ -62,6 +66,7 @@ try {
       await copyFile(wasm, resolve(hydrateDir, 'tree-sitter-astro.wasm'))
     }
   } else {
+    await mkdir(resolve(root, 'src/grammars'), { recursive: true })
     await copyFile(wasm, resolve(root, 'src/grammars/tree-sitter-astro.wasm'))
     await writeFile(resolve(root, 'astro-build.lock.json'), output)
   }
