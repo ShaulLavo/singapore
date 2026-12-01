@@ -82,12 +82,9 @@ function checkExportDeclaration(
   }
 
   if (!stmt.exportClause || !ts.isNamedExports(stmt.exportClause)) return
-  const targetExports = new Set(
-    checker.getExportsOfModule(targetSymbol).map((symbol) => symbol.getName()),
-  )
   for (const element of stmt.exportClause.elements) {
+    if (checker.getExportSpecifierLocalTargetSymbol(element)) continue
     const importedName = (element.propertyName ?? element.name).text
-    if (targetExports.has(importedName)) continue
     recordError(`${rel}: Module "${specifier}" has no exported member "${importedName}".`)
   }
 }

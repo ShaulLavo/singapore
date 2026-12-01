@@ -245,6 +245,22 @@ describe('core/internals export-count ratchet', () => {
     expect(result.internalsCount).toBe(1)
   })
 
+  it('accepts valid synthetic default re-exports from CommonJS export = declarations', () => {
+    const rootDir = createFixture({
+      'scripts/ci/core-internals-baseline.json': JSON.stringify({ maxExports: 2 }),
+      'node_modules/cjs-fixture/package.json': JSON.stringify({
+        name: 'cjs-fixture',
+        types: './index.d.cts',
+      }),
+      'node_modules/cjs-fixture/index.d.cts': 'declare function fn(): number\nexport = fn\n',
+      'packages/core/src/index.ts': 'export const pub = 1\n',
+      'packages/core/src/internals.ts': "export { default as Fixture } from 'cjs-fixture'\n",
+    })
+    const result = checkCoreInternalsRatchet({ rootDir })
+    expect(result.errors).toEqual([])
+    expect(result.internalsCount).toBe(1)
+  })
+
   it('rejects malformed baselines', () => {
     expect(() => readCoreInternalsBaseline('{"maxExports": -1}')).toThrow()
     expect(() => readCoreInternalsBaseline('[]')).toThrow()
