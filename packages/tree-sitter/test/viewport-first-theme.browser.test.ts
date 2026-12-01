@@ -976,4 +976,214 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     expect(hugeResult.degraded?.kind).toBe('optional-phase-failed')
     expect(toEditorTokenStore(hugeResult.tokens).toTokens().length).toBeGreaterThan(0)
   }, 30_000)
+
+  it('preserves raw captures across fully masked slices while keeping long-line masking confined to paint', async () => {
+    const owner = createTreeSitterWorkerOwner({ maxTokenizationLineLength: () => 512 })
+    owners.push(owner)
+    const jsonLang = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'json')!
+    const loadedJson = await jsonLang.load!()
+    // Custom fallback language (no builtin ScopeCompat pack) using JSON grammar with no predicates.
+    const fallbackJson = {
+      id: 'fallback-masked-json',
+      aliases: [],
+      extensions: [],
+      filenames: [],
+      wasmUrl: loadedJson.wasmUrl,
+      highlightQuerySource: '(string) @string\n(number) @number\n',
+    }
+    const provider = makeProvider(
+      owner,
+      {
+        current: () => ({ format: 'vscode', theme: 'mask-dark' }),
+        resolveTheme: async () => makeTheme('mask-dark', '#ff4444'),
+        maxTokenizationLineLength: () => 512,
+      },
+      [],
+    )
+    provider.registerLanguage(fallbackJson, { replace: true })
+
+    // Line 1 is a 10,000-char JSON string spanning Slice 0 [0, 8192) completely (masked);
+    // Line 2 is a short number in Slice 1 [8192, ...) (unmasked, populates fallback reuse).
+    const text = `["${'a'.repeat(10_000)}",\n42]\n`
+    const buffer = createEditorTextBuffer(text)
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'masked-captures.json' })
+    cleanups.push(() => analysis.dispose())
+    const session = analysis.borrowStructural({
+      provider,
+      languageId: 'fallback-masked-json',
+      includeHighlights: true,
+      includeCaptures: true,
+      syntaxMode: 'full',
+    })!
+    cleanups.push(() => session.dispose())
+
+    const result = await session.refresh(buffer.getTextSnapshot())
+    expect(result.degraded).toBeNull()
+
+    // Raw captures MUST include BOTH @string from masked Slice 0 AND @number from Slice 1.
+    const captureNames = result.captures.map((capture) => capture.captureName)
+    expect(captureNames).toContain('string')
+    expect(captureNames).toContain('number')
+
+    // Paint tokens keep long-line masking confined to paint (line 1 plain, line 2 colored).
+    const tokens = toEditorTokenStore(result.tokens).toTokens()
+    const numOffset = text.indexOf('42')
+    const line1Token = tokens.find((token) => token.start <= 5 && token.end >= 6)
+    const line2Token = tokens.find(
+      (token) => token.start <= numOffset && token.end >= numOffset + 2,
+    )
+    expect(line1Token?.style.color?.toLowerCase()).toBe('#e2e6ec')
+    expect(line2Token?.style.color?.toLowerCase()).toBe('#f0b860')
+  }, 30_000)
+
+  it('admits full-mode structure when warm peekTheme lacks a name and recovers cleanly on valid theme switch', async () => {
+    let parseCount = 0
+    const owner = createTreeSitterWorkerOwner({
+      workerFactory: () => {
+        const worker = new Worker(
+          new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url),
+          { type: 'module' },
+        )
+        const originalPost = worker.postMessage.bind(worker)
+        vi.spyOn(worker, 'postMessage').mockImplementation((message: TreeSitterWorkerRequest) => {
+          if (message.payload.type === 'parse') parseCount += 1
+          originalPost(message)
+        })
+        return worker
+      },
+    })
+    owners.push(owner)
+
+    let activeTheme: 'nameless' | 'valid' = 'nameless'
+    const listeners = new Set<() => void>()
+    const nameless: VscodeTheme = {
+      type: 'dark',
+      colors: { 'editor.background': '#101010', 'editor.foreground': '#eeeeee' },
+      tokenColors: [{ scope: 'keyword', settings: { foreground: '#ff0000' } }],
+    }
+    const valid = makeTheme('valid-dark', '#22cc88')
+    const tsLang = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'typescript')!
+    const provider = makeProvider(
+      owner,
+      {
+        current: () => ({ format: 'vscode', theme: activeTheme }),
+        peekTheme: (id) => (id === 'nameless' ? nameless : valid),
+        resolveTheme: async (id) => (id === 'nameless' ? nameless : valid),
+        onThemeChanged: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+      },
+      ['typescript'],
+    )
+
+    const host = mountHost()
+    const editor = new Editor(host, {
+      plugins: [createTreeSitterLanguagePlugin([tsLang], { provider })],
+    })
+    cleanups.push(() => editor.dispose())
+    editor.setText('export const answer = 42\n', { languageId: 'typescript' })
+
+    // Structure MUST be admitted (parseCount > 0) and initial highlight settles plain without hanging!
+    await vi.waitFor(
+      () => {
+        expect(parseCount).toBeGreaterThan(0)
+        expect(editor.getState().initialHighlightStatus).toBe('plain')
+      },
+      { timeout: 15_000 },
+    )
+    const parsesAfterOpen = parseCount
+
+    // Switching to a valid theme recolors the resident snapshot with zero extra parses.
+    activeTheme = 'valid'
+    for (const listener of listeners) listener()
+    await vi.waitFor(
+      () => {
+        const painted = displayedHighlightColors(host)
+        expect(painted.colors.some((color) => color.includes('34, 204, 136'))).toBe(true)
+      },
+      { timeout: 15_000 },
+    )
+    expect(parseCount).toBe(parsesAfterOpen)
+  }, 30_000)
+
+  it('releases prepared Markdown fence trees and injected MDX handles when cancelled at commit', async () => {
+    let cancelTargetBuffer: SharedArrayBuffer | null = null
+    const owner = createTreeSitterWorkerOwner({
+      workerFactory: () => {
+        const worker = new Worker(
+          new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url),
+          { type: 'module' },
+        )
+        const originalPost = worker.postMessage.bind(worker)
+        vi.spyOn(worker, 'postMessage').mockImplementation((message: TreeSitterWorkerRequest) => {
+          if (
+            message.payload.type === 'parse' &&
+            message.payload.languageId === 'markdown' &&
+            message.payload.cancellationBuffer
+          ) {
+            cancelTargetBuffer = message.payload.cancellationBuffer
+          }
+          originalPost(message)
+        })
+        return worker
+      },
+    })
+    owners.push(owner)
+
+    const provider = makeProvider(
+      owner,
+      {
+        current: () => ({ format: 'vscode', theme: 'md-cancel' }),
+        resolveTheme: async () => makeTheme('md-cancel', '#ff4444'),
+      },
+      ['markdown', 'typescript', 'mdx'],
+    )
+
+    const markdown = [
+      '# Title',
+      '',
+      '```ts',
+      'export const a = 1',
+      '```',
+      '',
+      '```mdx',
+      '# Nested MDX',
+      '',
+      '<Card title="hi" />',
+      '```',
+    ].join('\n')
+
+    for (const delayMs of [0, 2, 10]) {
+      cancelTargetBuffer = null
+      const buffer = createEditorTextBuffer(markdown)
+      const analysis = createEditorDocumentAnalysis({
+        buffer,
+        documentId: `cancel-md-${delayMs}.md`,
+      })
+      const session = analysis.borrowStructural({
+        provider,
+        languageId: 'markdown',
+        includeHighlights: true,
+        syntaxMode: 'full',
+      })!
+      const refreshPromise = session.refresh(buffer.getTextSnapshot()).catch(() => undefined)
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+      if (cancelTargetBuffer) {
+        Atomics.store(new Int32Array(cancelTargetBuffer), 0, 1)
+      }
+      session.dispose()
+      analysis.dispose()
+      await refreshPromise
+    }
+
+    await owner.awaitIdleFence()
+    const retention = await owner.inspectRetention()
+    expect(retention).toMatchObject({
+      documentCount: 0,
+      snapshotCount: 0,
+      treeCount: 0,
+      source: { documentCount: 0, readCount: 0, pinCount: 0, sourceUnits: 0 },
+    })
+  }, 30_000)
 })

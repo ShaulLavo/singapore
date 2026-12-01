@@ -6,6 +6,7 @@ import {
 } from './parsedDocument'
 import type { TreeSitterLanguageId } from './types'
 import { getMarkdownSnapshot, disposeLayer } from './workerMarkdown'
+import { ensureLayerRangeIndex } from './scopeCompatSweep'
 
 const projectedDocuments = new Map<string, Map<number, ProjectedDocument>>()
 
@@ -45,6 +46,7 @@ export const disposeProjectedSnapshot = (snapshot: ParsedDocument): void => {
 }
 
 export const retainProjectedDocument = (entry: ProjectedDocument): void => {
+  ensureLayerRangeIndex(entry.document)
   const existing = entry.entries.get(entry.document.snapshotVersion)
   if (existing) releaseProjectedDocument(existing)
   entry.entries.set(entry.document.snapshotVersion, entry)
@@ -84,6 +86,7 @@ export const dropSnapshotProjections = (snapshot: ParsedDocument): void => {
 }
 
 export const replaceCachedDocument = (documentId: string, snapshot: ParsedDocument): void => {
+  ensureLayerRangeIndex(snapshot)
   const cache = ensureDocumentCache(documentId)
   if (snapshot.markdown) {
     for (const old of cache.snapshots) disposeCachedSnapshot(old)

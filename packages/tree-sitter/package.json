@@ -51,6 +51,7 @@
     "test:memory:browser": "vitest run --config vitest.memory.config.ts"
   },
   "dependencies": {
+    "@noble/hashes": "2.4.0",
     "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#70ad700aef972ef7b397ad1e280c6e55c5635af1",
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/dom": "workspace:*",

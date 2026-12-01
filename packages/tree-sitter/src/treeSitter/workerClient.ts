@@ -88,16 +88,11 @@ export type TreeSitterParsePayload = {
   readonly includeCaptures?: boolean
   readonly resultMode?: 'full'
   readonly theme?: TreeSitterRequestTheme
-  /** Internal retry flag forcing inline themeRegistration even if cached for this worker generation. */
-  readonly forceThemeRegistration?: boolean
   /** Immutable snapshots need no background warm-up for a later edit. */
   readonly readOnly?: boolean
   readonly source: DocumentWorkerReadReference
 }
-export type TreeSitterParseOnlyPayload = Omit<
-  TreeSitterParsePayload,
-  'resultMode' | 'theme' | 'forceThemeRegistration'
-> & {
+export type TreeSitterParseOnlyPayload = Omit<TreeSitterParsePayload, 'resultMode' | 'theme'> & {
   readonly resultMode: 'parseOnly' | 'bootstrap'
 }
 export type TreeSitterBackendParsePayload = TreeSitterParsePayload | TreeSitterParseOnlyPayload
@@ -113,15 +108,11 @@ export type TreeSitterEditPayload = {
   readonly resultMode?: 'full'
   readonly invalidationPolicy?: 'narrow' | 'all'
   readonly theme?: TreeSitterRequestTheme
-  readonly forceThemeRegistration?: boolean
   readonly source: DocumentWorkerReadReference
   readonly edits: readonly TreeSitterEditRequest['edits'][number][]
   readonly inputEdits: readonly TreeSitterEditRequest['inputEdits'][number][]
 }
-export type TreeSitterEditOnlyPayload = Omit<
-  TreeSitterEditPayload,
-  'resultMode' | 'theme' | 'forceThemeRegistration'
-> & {
+export type TreeSitterEditOnlyPayload = Omit<TreeSitterEditPayload, 'resultMode' | 'theme'> & {
   readonly resultMode: 'parseOnly'
 }
 export type TreeSitterBackendEditPayload = TreeSitterEditPayload | TreeSitterEditOnlyPayload
@@ -133,7 +124,6 @@ export type TreeSitterRangePayload = {
   readonly includeHighlights?: boolean
   readonly includeCaptures?: boolean
   readonly theme?: TreeSitterRequestTheme
-  readonly forceThemeRegistration?: boolean
   readonly range: TreeSitterSyntaxRange
 }
 export type TreeSitterMergeUnitPayload = Omit<TreeSitterMergeUnitRequest, 'type'>
@@ -187,19 +177,15 @@ export type TreeSitterBackend = {
   parse(
     payload: TreeSitterBackendParsePayload,
     signal?: PortableAbortSignal,
-  ): Promise<
-    TreeSitterParseResult | TreeSitterParseAckResult | TreeSitterMissingThemeResult | undefined
-  >
+  ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined>
   edit(
     payload: TreeSitterBackendEditPayload,
     signal?: PortableAbortSignal,
-  ): Promise<
-    TreeSitterParseResult | TreeSitterParseAckResult | TreeSitterMissingThemeResult | undefined
-  >
+  ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined>
   queryRange?(
     payload: TreeSitterRangePayload,
     signal?: PortableAbortSignal,
-  ): Promise<TreeSitterRangeResult | TreeSitterMissingThemeResult | undefined>
+  ): Promise<TreeSitterRangeResult | undefined>
   reviewBatch?(
     payload: Omit<TreeSitterReviewBatchRequest, 'type'>,
   ): Promise<TreeSitterReviewBatchResult | undefined>
@@ -508,8 +494,6 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
     const rawTheme = 'theme' in payload ? payload.theme : undefined
-    const initialForce =
-      'forceThemeRegistration' in payload ? Boolean(payload.forceThemeRegistration) : false
     const send = async (forceTheme: boolean) => {
       const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
       if (!handle || this.worker !== handle) return undefined
@@ -534,8 +518,8 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       this.recordThemeOutcome(handle, rawTheme, response)
       return response
     }
-    let result = await send(initialForce)
-    if (isTreeSitterMissingThemeResult(result) && rawTheme?.themeRegistration && !initialForce) {
+    let result = await send(false)
+    if (isTreeSitterMissingThemeResult(result) && rawTheme?.themeRegistration) {
       signal?.throwIfAborted()
       result = await send(true)
     }
@@ -568,8 +552,6 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
     const rawTheme = 'theme' in payload ? payload.theme : undefined
-    const initialForce =
-      'forceThemeRegistration' in payload ? Boolean(payload.forceThemeRegistration) : false
     const send = async (forceTheme: boolean) => {
       const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
       if (!handle || this.worker !== handle) return undefined
@@ -596,8 +578,8 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       this.recordThemeOutcome(handle, rawTheme, response)
       return response
     }
-    let result = await send(initialForce)
-    if (isTreeSitterMissingThemeResult(result) && rawTheme?.themeRegistration && !initialForce) {
+    let result = await send(false)
+    if (isTreeSitterMissingThemeResult(result) && rawTheme?.themeRegistration) {
       signal?.throwIfAborted()
       result = await send(true)
     }
@@ -617,7 +599,6 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     payload: TreeSitterRangePayload,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterRangeResult | undefined> {
-    const initialForce = Boolean(payload.forceThemeRegistration)
     const send = async (forceTheme: boolean) => {
       const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
       if (!handle) return undefined
@@ -639,12 +620,8 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       this.recordThemeOutcome(handle, payload.theme, response)
       return response
     }
-    let result = await send(initialForce)
-    if (
-      isTreeSitterMissingThemeResult(result) &&
-      payload.theme?.themeRegistration &&
-      !initialForce
-    ) {
+    let result = await send(false)
+    if (isTreeSitterMissingThemeResult(result) && payload.theme?.themeRegistration) {
       signal?.throwIfAborted()
       result = await send(true)
     }

@@ -21,7 +21,6 @@ import type {
 import type {
   TreeSitterDegradedState,
   TreeSitterLanguageId,
-  TreeSitterMissingThemeResult,
   TreeSitterParseAckResult,
   TreeSitterParseResult,
   TreeSitterRequestTheme,
@@ -230,14 +229,6 @@ export const isTreeSitterParseAckResult = (
   result: TreeSitterParseResult | TreeSitterParseAckResult,
 ): result is TreeSitterParseAckResult =>
   'status' in result && (result.status === 'parsed' || result.status === 'cancelled')
-
-export const isTreeSitterMissingThemeResult = (
-  result: unknown,
-): result is TreeSitterMissingThemeResult =>
-  typeof result === 'object' &&
-  result !== null &&
-  'status' in result &&
-  (result as { readonly status?: unknown }).status === 'missing-theme'
 
 export const isCancelledWorkerReply = (
   result: TreeSitterParseResult | TreeSitterParseAckResult,

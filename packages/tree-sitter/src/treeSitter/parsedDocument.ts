@@ -8,6 +8,7 @@ import type { Tree, Range as TreeSitterRange, Query } from 'web-tree-sitter'
 import type { MarkdownDocument } from 'tree-sitter-md'
 import type { TreeSitterPieceTableInput } from './source'
 import type { TreeSitterLanguageScope } from './registry'
+import type { LayerRangeIndex } from './scopeCompatSweep'
 
 export type LayerKind = 'root' | 'injection' | 'combined-injection'
 
@@ -44,6 +45,7 @@ export type ParsedDocument = {
   readonly languageRegistryVersion?: number
   readonly source: TreeSitterPieceTableInput
   readonly layers: readonly ParsedLayer[]
+  layerRangeIndex?: LayerRangeIndex
   readonly degraded: readonly TreeSitterDegradedState[]
   readonly missingLanguages: readonly string[]
   readonly size: number

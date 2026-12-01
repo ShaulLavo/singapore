@@ -23,7 +23,6 @@ import {
 } from './treeSitter/themeController'
 import type {
   TreeSitterLanguageId,
-  TreeSitterMissingThemeResult,
   TreeSitterParseAckResult,
   TreeSitterParseResult,
   TreeSitterRangeResult,
@@ -44,7 +43,6 @@ import {
   createTreeSitterEditPayload,
   isCancelledWorkerReply,
   isTerminalIncompleteSyntaxResult,
-  isTreeSitterMissingThemeResult,
   isTreeSitterParseAckResult,
   resolveThemeMetadataForResult,
   sameSyntaxRange,
@@ -311,9 +309,15 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         invalidationPolicy: undefined,
       }
     }
-    // Full-mode analyze() NEVER awaits async resolveTheme(): attach theme on sync hit, or admit
-    // the structural parse immediately via parseOnly so recolorFull() handles cold themes cleanly.
-    const peeked = this.themeController!.peekResolvedTheme(colorSnapshot)
+    // Full-mode analyze() NEVER awaits async resolveTheme() and never lets a warm lookup or
+    // normalization error block structural admission: attach theme on sync hit, or admit the
+    // structural parse via parseOnly so recolorFull() handles cold or invalid themes cleanly.
+    let peeked: ReturnType<TreeSitterSessionThemeController['peekResolvedTheme']> = null
+    try {
+      peeked = this.themeController!.peekResolvedTheme(colorSnapshot)
+    } catch {
+      peeked = null
+    }
     if (!peeked) {
       return {
         colorSnapshot,
@@ -358,15 +362,11 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       source,
     }
 
-    const runParse = (forceThemeRegistration: boolean) =>
-      this.backend.parse(
-        resultMode === 'full'
-          ? { ...basePayload, resultMode: 'full', forceThemeRegistration }
-          : { ...basePayload, resultMode },
-        signal,
-      )
-
-    let result = await this.runWithMissingThemeRetry(runParse, signal)
+    const payload =
+      resultMode === 'full'
+        ? { ...basePayload, resultMode: 'full' as const }
+        : { ...basePayload, resultMode }
+    let result = await this.backend.parse(payload, signal)
     for (let depth = 0; depth < 8 && result?.missingLanguages?.length; depth += 1) {
       if (
         !(await waitForDocumentWork(
@@ -376,7 +376,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       )
         break
       if (this.disposed || this.analysisVersion !== targetAnalysisVersion) return this.result
-      result = await this.runWithMissingThemeRetry(runParse, signal)
+      result = await this.backend.parse(payload, signal)
     }
     signal?.throwIfAborted()
     const next = this.updateFromTreeSitterResult(
@@ -565,20 +565,13 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     signal: PortableAbortSignal,
   ): Promise<TreeSitterParseAckResult | TreeSitterParseResult | undefined> {
     let result = await this.backend.parse(payload, signal)
-    for (
-      let depth = 0;
-      depth < 8 &&
-      result &&
-      !isTreeSitterMissingThemeResult(result) &&
-      result.missingLanguages?.length;
-      depth++
-    ) {
+    for (let depth = 0; depth < 8 && result?.missingLanguages?.length; depth++) {
       if (!(await this.registerMissingLanguages(result.missingLanguages, targetAnalysisVersion)))
         break
       signal.throwIfAborted()
       result = await this.backend.parse(payload, signal)
     }
-    return isTreeSitterMissingThemeResult(result) ? undefined : result
+    return result
   }
 
   private notifyResults(read: DocumentRead, result: EditorSyntaxResult): void {
@@ -890,7 +883,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterRangeResult | undefined> {
     if (!this.backend.queryRange) return undefined
-    const callRange = (forceThemeRegistration: boolean) =>
+    const callRange = () =>
       this.backend.queryRange!(
         {
           documentId: this.documentId,
@@ -900,13 +893,12 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
           includeHighlights,
           includeCaptures: this.includeCaptures,
           theme: includeHighlights ? requestTheme : undefined,
-          forceThemeRegistration,
           range,
         },
         signal,
       )
 
-    let result = await this.runWithMissingThemeRetry(callRange, signal)
+    let result = await callRange()
     signal?.throwIfAborted()
     for (let depth = 0; depth < 8 && result?.missingLanguages?.length; depth++) {
       if (!(await this.registerMissingLanguages(result.missingLanguages, targetAnalysisVersion)))
@@ -919,7 +911,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       ) {
         return undefined
       }
-      result = await this.runWithMissingThemeRetry(callRange, signal)
+      result = await callRange()
       signal?.throwIfAborted()
     }
     return result
@@ -1116,15 +1108,11 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         theme: requestTheme,
         source: prepared.reference,
       }
-      const runParse = (forceThemeRegistration: boolean) =>
-        this.backend.parse(
-          resultMode === 'full'
-            ? { ...basePayload, resultMode: 'full', forceThemeRegistration }
-            : { ...basePayload, resultMode },
-          recoverySignal,
-        )
-
-      let result = await this.runWithMissingThemeRetry(runParse, recoverySignal)
+      const payload =
+        resultMode === 'full'
+          ? { ...basePayload, resultMode: 'full' as const }
+          : { ...basePayload, resultMode }
+      let result = await this.backend.parse(payload, recoverySignal)
       for (let depth = 0; depth < 8 && result?.missingLanguages?.length; depth += 1) {
         if (
           !(await waitForDocumentWork(
@@ -1141,7 +1129,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         ) {
           return null
         }
-        result = await this.runWithMissingThemeRetry(runParse, recoverySignal)
+        result = await this.backend.parse(payload, recoverySignal)
       }
 
       // Single atomic publication boundary: reject aborts, edit races, or cancelled worker replies
@@ -1223,19 +1211,6 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     this.pendingRecovery = null
   }
 
-  private async runWithMissingThemeRetry<T>(
-    run: (forceThemeRegistration: boolean) => Promise<T | TreeSitterMissingThemeResult | undefined>,
-    signal?: PortableAbortSignal,
-  ): Promise<T | undefined> {
-    const first = await run(false)
-    if (!isTreeSitterMissingThemeResult(first)) return first
-    signal?.throwIfAborted()
-    if (this.disposed) return undefined
-    const retry = await run(true)
-    if (isTreeSitterMissingThemeResult(retry)) return undefined
-    return retry
-  }
-
   private async applyIncrementalEdit(
     payload: TreeSitterBackendEditPayload,
     read: DocumentRead,
@@ -1246,14 +1221,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   ): Promise<EditorSyntaxResult> {
     try {
       const hasTheme = payload.resultMode !== 'parseOnly' && payload.theme !== undefined
-      const result = await this.runWithMissingThemeRetry(
-        (forceThemeRegistration) =>
-          this.backend.edit(
-            payload.resultMode === 'parseOnly' ? payload : { ...payload, forceThemeRegistration },
-            signal,
-          ),
-        signal,
-      )
+      const result = await this.backend.edit(payload, signal)
       signal?.throwIfAborted()
       if (this.disposed || this.analysisVersion !== targetAnalysisVersion) return this.result
 

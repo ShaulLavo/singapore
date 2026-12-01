@@ -11,18 +11,23 @@ import {
   createTreeSitterSyntaxProvider,
   type TreeSitterThemeOptions,
 } from '../src/index'
+import type { ParsedLayer } from '../src/treeSitter/parsedDocument'
+import { buildLayerRangeIndex, queryLayerRangeIndex } from '../src/treeSitter/scopeCompatSweep'
 import { createTreeSitterThemeController } from '../src/treeSitter/themeController'
 import type {
-  TreeSitterMissingThemeResult,
   TreeSitterParseAckResult,
   TreeSitterParseResult,
   TreeSitterRangeResult,
+  TreeSitterWorkerRequest,
+  TreeSitterWorkerResponse,
+  TreeSitterWorkerResult,
 } from '../src/treeSitter/types'
-import type {
-  TreeSitterBackend,
-  TreeSitterBackendEditPayload,
-  TreeSitterBackendParsePayload,
-  TreeSitterRangePayload,
+import {
+  TreeSitterWorkerClient,
+  type TreeSitterBackend,
+  type TreeSitterBackendEditPayload,
+  type TreeSitterBackendParsePayload,
+  type TreeSitterRangePayload,
 } from '../src/treeSitter/workerClient'
 import { createTreeDocument, disposeTreeDocuments } from './factories/document'
 
@@ -253,53 +258,231 @@ describe('TreeSitterSyntaxSession unified theme, recovery, and PR #227 seam inva
     expect(colored.themeId).toBe('stalled')
   })
 
-  it('retries once with forceThemeRegistration on missing-theme replies across range queries', async () => {
+  it('retries once inline with themeRegistration at the TreeSitterWorkerClient boundary on missing-theme replies', async () => {
+    const red = makeTheme('red', '#ff0000')
+    const revision = computeVscodeThemeRevision(red)
+    const rangeSentRegistration: boolean[] = []
+    let evictNextRange = false
+
+    class MissingThemeWorker extends EventTarget implements Worker {
+      onmessage: Worker['onmessage'] = null
+      onerror: Worker['onerror'] = null
+      onmessageerror: Worker['onmessageerror'] = null
+      postMessage(request: TreeSitterWorkerRequest): void {
+        let result: TreeSitterWorkerResult = undefined
+        if (request.payload.type === 'queryRange') {
+          const hasReg = Boolean(request.payload.theme?.themeRegistration)
+          rangeSentRegistration.push(hasReg)
+          if (evictNextRange && !hasReg && request.payload.theme) {
+            evictNextRange = false
+            result = { status: 'missing-theme', missingTheme: request.payload.theme.themeRevision }
+          } else {
+            result = {
+              documentId: request.payload.documentId,
+              languageId: request.payload.languageId,
+              snapshotVersion: request.payload.snapshotVersion,
+              range: request.payload.range,
+              captures: [],
+              folds: [],
+              brackets: [],
+              errors: [],
+              injections: [],
+              tokens: [],
+              theme: importVscodeTheme(red),
+              colorReceipt: { themeRevision: revision, status: 'colored' },
+              timings: [],
+            }
+          }
+        }
+        const response: TreeSitterWorkerResponse = { id: request.id, ok: true, result }
+        queueMicrotask(() => {
+          this.onmessage?.call(this, new MessageEvent('message', { data: response }))
+        })
+      }
+      terminate(): void {}
+    }
+
+    const client = new TreeSitterWorkerClient({ workerFactory: () => new MissingThemeWorker() })
+    try {
+      const payload: TreeSitterRangePayload = {
+        documentId: 'retry.ts',
+        runtimeSessionId: 'rt-retry',
+        snapshotVersion: 1,
+        languageId: 'typescript',
+        includeHighlights: true,
+        theme: {
+          themeRevision: revision,
+          themeName: 'red',
+          themeRegistration: red,
+          maxLineLength: 20_000,
+        },
+        range: { startIndex: 0, endIndex: 18 },
+      }
+      // First query sends registration and caches the revision in workerClient.
+      const first = await client.queryRange(payload)
+      expect(first?.colorReceipt).toEqual({ themeRevision: revision, status: 'colored' })
+
+      // Second query starts ID-only; worker replies missing-theme -> client retries once inline with registration!
+      evictNextRange = true
+      const second = await client.queryRange(payload)
+      expect(second?.colorReceipt).toEqual({ themeRevision: revision, status: 'colored' })
+      expect(rangeSentRegistration).toEqual([true, false, true])
+    } finally {
+      await client.dispose()
+    }
+  })
+
+  it('admits full-mode structural parse via parseOnly when warm peekTheme returns a nameless theme or throws', async () => {
+    const parseModes: (string | undefined)[] = []
+    let activeTheme: 'nameless' | 'throwing' | 'valid' = 'nameless'
+    const listeners = new Set<() => void>()
     const generation = 1
-    const rangeForces: boolean[] = []
-    let failFirstRange = true
     const backend: TreeSitterBackend = {
       get generation() {
         return generation
       },
       sourceEndpoint: createGenerationSourceEndpoint(() => generation),
       registerLanguages: async () => undefined,
-      parse: async (payload): Promise<TreeSitterParseAckResult> => makeAck(payload),
-      edit: async () => undefined,
-      queryRange: async (
-        payload,
-      ): Promise<TreeSitterRangeResult | TreeSitterMissingThemeResult> => {
-        rangeForces.push(Boolean(payload.forceThemeRegistration))
-        if (failFirstRange && payload.theme && !payload.forceThemeRegistration) {
-          failFirstRange = false
-          return { status: 'missing-theme', missingTheme: payload.theme.themeRevision }
-        }
-        return makeRangeResult(payload)
+      parse: async (payload): Promise<TreeSitterParseResult | TreeSitterParseAckResult> => {
+        parseModes.push(payload.resultMode)
+        if (payload.resultMode === 'parseOnly') return makeAck(payload)
+        return makeParseResult(payload)
       },
+      edit: async () => undefined,
+      queryRange: async (payload) => makeRangeResult(payload),
       select: async () => undefined,
       disposeDocument: () => undefined,
     }
-    const red = makeTheme('red', '#ff0000')
+    const namelessTheme: VscodeTheme = {
+      type: 'dark',
+      colors: { 'editor.background': '#101010', 'editor.foreground': '#eeeeee' },
+      tokenColors: [{ scope: 'keyword', settings: { foreground: '#ff0000' } }],
+    }
+    const validTheme = makeTheme('valid', '#00aa55')
     const themeController = createTreeSitterThemeController(
       {
-        current: () => ({ format: 'vscode', theme: 'red' }),
-        peekTheme: () => red,
-        resolveTheme: async () => red,
+        current: () => ({ format: 'vscode', theme: activeTheme }),
+        peekTheme: (id) => {
+          if (id === 'throwing') throw new Error('peek boom')
+          if (id === 'nameless') return namelessTheme
+          return validTheme
+        },
+        resolveTheme: async (id) => {
+          if (id === 'throwing') throw new Error('resolve boom')
+          if (id === 'nameless') return namelessTheme
+          return validTheme
+        },
+        onThemeChanged: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
       },
       () => 20_000,
     )
+
     const doc = createTreeDocument({
       backend,
-      documentId: 'retry.ts',
+      documentId: 'nameless-peek.ts',
       languageId: 'typescript',
-      syntaxMode: 'range',
+      syntaxMode: 'full',
       themeController,
-      text: 'const answer = 42\n',
+      text: 'const x = 1\n',
     })
-    await doc.run()
-    const range = await doc.runtime.queryRange({ startIndex: 0, endIndex: 18 })
-    expect(rangeForces).toEqual([false, true])
-    expect(range.colorKey).toBe(doc.runtime.colorKey())
-    expect(range.themeId).toBe('red')
+    // Full-mode analyze() MUST NOT throw on nameless peekTheme; it admits structure via parseOnly!
+    const structural = await doc.run()
+    expect(parseModes).toEqual(['parseOnly'])
+    expect(structural.degraded).toBeNull()
+    expect(doc.runtime.canQueryRange()).toBe(true)
+
+    // Recoloring surfaces the normalization error cleanly without corrupting the resident snapshot.
+    await expect(doc.runtime.recolorFull()).rejects.toThrow(/non-empty name/)
+
+    // A throwing peekTheme during a fresh edit/analyze also stays non-fatal on structural admission.
+    activeTheme = 'throwing'
+    for (const listener of listeners) listener()
+    await expect(doc.runtime.recolorFull()).rejects.toThrow(/resolve boom/)
+
+    // Switching to a valid theme recolors the resident snapshot with zero extra parse RPCs.
+    activeTheme = 'valid'
+    for (const listener of listeners) listener()
+    const recovered = await doc.runtime.recolorFull()
+    expect(parseModes).toEqual(['parseOnly'])
+    expect(recovered.themeId).toBe('valid')
+    expect(recovered.colorKey).toBe(doc.runtime.colorKey())
+  })
+
+  it('indexes layer ranges so per-slice queries stay logarithmic as offscreen injections grow and preserve layer order', () => {
+    const point = { row: 0, column: 0 }
+    const makeLayer = (
+      id: string,
+      kind: ParsedLayer['kind'],
+      ranges: readonly { readonly startIndex: number; readonly endIndex: number }[],
+    ): ParsedLayer => ({
+      id,
+      key: id,
+      kind,
+      parentId: kind === 'root' ? null : 'root',
+      parentLanguageId: kind === 'root' ? null : 'markdown',
+      languageId: kind === 'root' ? 'markdown' : 'typescript',
+      depth: kind === 'root' ? 0 : 1,
+      tree: {} as ParsedLayer['tree'],
+      ranges: ranges.map((r) => ({
+        startIndex: r.startIndex,
+        endIndex: r.endIndex,
+        startPosition: point,
+        endPosition: point,
+      })),
+    })
+
+    const measure = (offscreenCount: number) => {
+      const viewport = { startIndex: 500_000, endIndex: 504_096 }
+      const layers: ParsedLayer[] = [
+        makeLayer('root', 'root', [{ startIndex: 0, endIndex: 2_000_000 }]),
+      ]
+      // Giant enclosing layer spanning the whole file (must not degenerate query to O(N)!).
+      layers.push(makeLayer('enclosing', 'injection', [{ startIndex: 0, endIndex: 2_000_000 }]))
+      // Combined injection layer with many offscreen ranges and 2 visible ranges.
+      const combinedRanges: { startIndex: number; endIndex: number }[] = []
+      for (let i = 0; i < offscreenCount; i += 1) {
+        const base = i < offscreenCount / 2 ? i * 100 : 700_000 + i * 100
+        combinedRanges.push({ startIndex: base, endIndex: base + 40 })
+        layers.push(
+          makeLayer(`fence-${i}`, 'injection', [{ startIndex: base + 50, endIndex: base + 90 }]),
+        )
+      }
+      combinedRanges.push({ startIndex: 500_200, endIndex: 500_500 })
+      combinedRanges.push({ startIndex: 503_800, endIndex: 504_500 })
+      layers.push(makeLayer('combined', 'combined-injection', combinedRanges))
+      layers.push(
+        makeLayer('visible-tail', 'injection', [{ startIndex: 501_000, endIndex: 502_000 }]),
+      )
+
+      const index = buildLayerRangeIndex(layers)
+      const stats = { visited: 0 }
+      const matched = queryLayerRangeIndex(index, viewport, stats)
+      return { matched, visited: stats.visited }
+    }
+
+    const small = measure(16)
+    const medium = measure(512)
+    const large = measure(2_048)
+
+    for (const run of [small, medium, large]) {
+      expect(run.matched.map((m) => m.layer.id)).toEqual([
+        'root',
+        'enclosing',
+        'combined',
+        'visible-tail',
+      ])
+      expect(run.matched[2]!.activeRanges).toEqual([
+        { startIndex: 500_200, endIndex: 500_500 },
+        { startIndex: 503_800, endIndex: 504_096 },
+      ])
+      expect(run.matched[3]!.activeRanges).toEqual([{ startIndex: 501_000, endIndex: 502_000 }])
+    }
+    // Total entries at 2,048 offscreen fences = 4,100+; logarithmic traversal visits < 80 nodes!
+    expect(large.visited).toBeLessThan(80)
+    expect(large.visited - small.visited).toBeLessThan(60)
   })
 
   it('sets invalidationPolicy to all on range-mode parseOnly edits under VS Code themes and narrow under editor palette', async () => {

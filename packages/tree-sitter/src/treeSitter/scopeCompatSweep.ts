@@ -1,5 +1,5 @@
 import type { ScopeResult } from '@shaulavo/tree-sitter-scope-compat'
-import type { ParsedLayer } from './parsedDocument'
+import type { ParsedDocument, ParsedLayer } from './parsedDocument'
 import type { TreeSitterSyntaxRange } from './types'
 
 export const FALLBACK_SCOPE_INFO: Readonly<
@@ -67,18 +67,164 @@ export type MultiLayerSpan = {
   readonly scopeIds: readonly number[]
 }
 
-export const intersectLayerRanges = (
-  layer: ParsedLayer,
-  slice: TreeSitterSyntaxRange,
-): TreeSitterSyntaxRange[] => {
-  if (layer.kind === 'root') return [slice]
-  const active: TreeSitterSyntaxRange[] = []
-  for (const range of layer.ranges) {
-    const startIndex = Math.max(slice.startIndex, range.startIndex)
-    const endIndex = Math.min(slice.endIndex, range.endIndex)
-    if (endIndex > startIndex) active.push({ startIndex, endIndex })
+type LayerRangeEntry = {
+  readonly layerIndex: number
+  readonly layer: ParsedLayer
+  readonly rangeIndex: number
+  readonly startIndex: number
+  readonly endIndex: number
+}
+
+type LayerRangeIntervalNode = {
+  readonly entry: LayerRangeEntry
+  readonly maxEnd: number
+  readonly left: LayerRangeIntervalNode | null
+  readonly right: LayerRangeIntervalNode | null
+}
+
+export type LayerRangeIndex = {
+  readonly root: { readonly layerIndex: number; readonly layer: ParsedLayer } | null
+  readonly nonRootTree: LayerRangeIntervalNode | null
+}
+
+export type IndexedLayerMatch = {
+  readonly layerIndex: number
+  readonly layer: ParsedLayer
+  readonly activeRanges: readonly TreeSitterSyntaxRange[]
+}
+
+export type LayerRangeQueryStats = {
+  visited: number
+}
+
+export const buildLayerRangeIndex = (layers: readonly ParsedLayer[]): LayerRangeIndex => {
+  let root: LayerRangeIndex['root'] = null
+  const entries: LayerRangeEntry[] = []
+  for (let layerIndex = 0; layerIndex < layers.length; layerIndex += 1) {
+    const layer = layers[layerIndex]!
+    if (layer.kind === 'root') {
+      root = { layerIndex, layer }
+      continue
+    }
+    appendNonRootEntries(entries, layer, layerIndex)
   }
-  return active
+  entries.sort(compareLayerRangeEntries)
+  return { root, nonRootTree: buildIntervalNode(entries, 0, entries.length - 1) }
+}
+
+export const ensureLayerRangeIndex = (document: ParsedDocument): LayerRangeIndex => {
+  if (document.layerRangeIndex) return document.layerRangeIndex
+  const index = buildLayerRangeIndex(document.layers)
+  document.layerRangeIndex = index
+  return index
+}
+
+export const queryLayerRangeIndex = (
+  index: LayerRangeIndex,
+  slice: TreeSitterSyntaxRange,
+  stats?: LayerRangeQueryStats,
+): IndexedLayerMatch[] => {
+  if (slice.endIndex <= slice.startIndex) return []
+  const matches: LayerRangeEntry[] = []
+  collectIntersectingNodes(index.nonRootTree, slice, matches, stats)
+  if (matches.length === 0) {
+    return index.root
+      ? [{ layerIndex: index.root.layerIndex, layer: index.root.layer, activeRanges: [slice] }]
+      : []
+  }
+  matches.sort(compareLayerRangeOrder)
+  return groupLayerMatches(index.root, matches, slice)
+}
+
+const appendNonRootEntries = (
+  entries: LayerRangeEntry[],
+  layer: ParsedLayer,
+  layerIndex: number,
+): void => {
+  for (let rangeIndex = 0; rangeIndex < layer.ranges.length; rangeIndex += 1) {
+    const range = layer.ranges[rangeIndex]!
+    if (range.endIndex <= range.startIndex) continue
+    entries.push({
+      layerIndex,
+      layer,
+      rangeIndex,
+      startIndex: range.startIndex,
+      endIndex: range.endIndex,
+    })
+  }
+}
+
+const compareLayerRangeEntries = (left: LayerRangeEntry, right: LayerRangeEntry): number =>
+  left.startIndex - right.startIndex ||
+  left.layerIndex - right.layerIndex ||
+  left.rangeIndex - right.rangeIndex
+
+const compareLayerRangeOrder = (left: LayerRangeEntry, right: LayerRangeEntry): number =>
+  left.layerIndex - right.layerIndex || left.rangeIndex - right.rangeIndex
+
+const buildIntervalNode = (
+  entries: readonly LayerRangeEntry[],
+  lo: number,
+  hi: number,
+): LayerRangeIntervalNode | null => {
+  if (lo > hi) return null
+  const mid = (lo + hi) >>> 1
+  const entry = entries[mid]!
+  const left = buildIntervalNode(entries, lo, mid - 1)
+  const right = buildIntervalNode(entries, mid + 1, hi)
+  const maxEnd = Math.max(entry.endIndex, left?.maxEnd ?? -1, right?.maxEnd ?? -1)
+  return { entry, maxEnd, left, right }
+}
+
+const collectIntersectingNodes = (
+  node: LayerRangeIntervalNode | null,
+  slice: TreeSitterSyntaxRange,
+  matches: LayerRangeEntry[],
+  stats?: LayerRangeQueryStats,
+): void => {
+  if (!node || node.maxEnd <= slice.startIndex) return
+  if (stats) stats.visited += 1
+  if (node.left && node.left.maxEnd > slice.startIndex) {
+    collectIntersectingNodes(node.left, slice, matches, stats)
+  }
+  if (node.entry.startIndex >= slice.endIndex) return
+  if (node.entry.endIndex > slice.startIndex) matches.push(node.entry)
+  if (node.right && node.right.maxEnd > slice.startIndex) {
+    collectIntersectingNodes(node.right, slice, matches, stats)
+  }
+}
+
+const groupLayerMatches = (
+  root: LayerRangeIndex['root'],
+  matches: readonly LayerRangeEntry[],
+  slice: TreeSitterSyntaxRange,
+): IndexedLayerMatch[] => {
+  const result: IndexedLayerMatch[] = []
+  let rootInserted = root === null
+  let currentLayerIndex = -1
+  let currentRanges: TreeSitterSyntaxRange[] = []
+
+  for (const entry of matches) {
+    if (!rootInserted && root && root.layerIndex < entry.layerIndex) {
+      result.push({ layerIndex: root.layerIndex, layer: root.layer, activeRanges: [slice] })
+      rootInserted = true
+    }
+    const clipped = {
+      startIndex: Math.max(slice.startIndex, entry.startIndex),
+      endIndex: Math.min(slice.endIndex, entry.endIndex),
+    }
+    if (entry.layerIndex !== currentLayerIndex) {
+      currentLayerIndex = entry.layerIndex
+      currentRanges = [clipped]
+      result.push({ layerIndex: entry.layerIndex, layer: entry.layer, activeRanges: currentRanges })
+      continue
+    }
+    currentRanges.push(clipped)
+  }
+  if (!rootInserted && root) {
+    result.push({ layerIndex: root.layerIndex, layer: root.layer, activeRanges: [slice] })
+  }
+  return result
 }
 
 export const buildComposedScopeResult = (

@@ -51,8 +51,6 @@ export type HighlightingThemeSource = {
   readonly current: () => HighlightingThemeSelection
   /** Called when `current` may answer differently; returns an unsubscribe. */
   readonly subscribe?: (listener: () => void) => () => void
-  /** The imported theme a document keeps if it asks for colors while a built-in palette is on. */
-  readonly importedFallback?: () => string
 }
 
 export type HighlightingServiceOptions = {

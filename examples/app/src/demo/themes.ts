@@ -707,9 +707,6 @@ export function createDemoHighlightingThemeSource(
         listeners.delete(listener)
       }
     },
-    importedFallback(): string {
-      return currentId
-    },
     setThemeId(nextId: DemoThemeId): void {
       if (nextId === currentId) return
       currentId = nextId

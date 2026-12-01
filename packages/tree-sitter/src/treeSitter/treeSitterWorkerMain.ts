@@ -335,7 +335,7 @@ const parseMarkdownDocument = async (
 
   const retainedSource = source.retain()
   let committed = false
-  let prepared: ParsedDocument
+  let prepared: ParsedDocument | null = null
   try {
     const parsed: ParsedDocument = {
       readOnly: request.type === 'parse' && request.readOnly === true,
@@ -370,7 +370,8 @@ const parseMarkdownDocument = async (
     committed = true
   } catch (error) {
     if (!committed) {
-      retainedSource.dispose()
+      if (prepared) disposeCachedSnapshot(prepared)
+      else retainedSource.dispose()
       ownedNewMarkdown?.dispose()
     }
     throw error

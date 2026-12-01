@@ -130,9 +130,14 @@ export function createTreeSitterThemeController(
     const cached = resolvedCache.get(key)
     if (cached) return cached
 
-    const peeked = options.peekTheme?.(snapshot.themeId)
-    if (!peeked) return null
-    const entry = buildResolvedTheme(snapshot.themeId, peeked)
+    let entry: ResolvedVscodeTheme | null = null
+    try {
+      const peeked = options.peekTheme?.(snapshot.themeId)
+      if (!peeked) return null
+      entry = buildResolvedTheme(snapshot.themeId, peeked)
+    } catch {
+      return null
+    }
     if (canCacheResolved() && snapshot.epoch === selectionEpoch) {
       resolvedCache.set(key, entry)
     }
