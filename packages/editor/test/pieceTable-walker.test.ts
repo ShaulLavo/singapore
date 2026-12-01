@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { BUFFER_CHUNK_SIZE } from '@singapore-editor/textbuffer/internal/buffers'
+import {
+  BUFFER_CHUNK_SIZE,
+  type PieceTableTreeSnapshot,
+} from '@singapore-editor/textbuffer/internals'
 import {
   createPieceTableSnapshot,
   createPieceTableWalker,
@@ -8,7 +11,6 @@ import {
   insertIntoPieceTable,
   materializePieceTableFullText,
 } from '@singapore-editor/textbuffer'
-import type { PieceTableTreeSnapshot } from '@singapore-editor/textbuffer/internal/pieceTableTypes'
 
 const createFragmentedSnapshot = (): { snapshot: PieceTableTreeSnapshot; text: string } => {
   let snapshot = createPieceTableSnapshot('the quick brown fox jumps over the lazy dog')

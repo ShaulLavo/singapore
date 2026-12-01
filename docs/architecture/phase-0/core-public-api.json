@@ -95,13 +95,13 @@
         {
           "kind": "type",
           "name": "DocumentTextRoundTripIssue",
-          "source": "@singapore-editor/textbuffer/internal/lineEndings",
+          "source": "@singapore-editor/textbuffer/internals",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {
           "kind": "type",
           "name": "DocumentTextRoundTripStatus",
-          "source": "@singapore-editor/textbuffer/internal/lineEndings",
+          "source": "@singapore-editor/textbuffer/internals",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {
@@ -875,7 +875,7 @@
         {
           "kind": "unknown",
           "name": "documentTextRoundTripStatus",
-          "source": "@singapore-editor/textbuffer/internal/lineEndings",
+          "source": "@singapore-editor/textbuffer/internals",
           "via": "packages/core/src/index.ts -> packages/core/src/public/document.ts"
         },
         {

@@ -4,7 +4,7 @@ import {
   previousDeleteBoundary,
   type GraphemeText,
 } from '../../text/graphemes'
-import { codeUnitAt } from '@singapore-editor/textbuffer/internal/reads'
+import { codeUnitAt } from '@singapore-editor/textbuffer/internals'
 import {
   applyBatchToPieceTable,
   lineRange,

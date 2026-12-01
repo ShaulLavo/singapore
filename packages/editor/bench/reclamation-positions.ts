@@ -7,7 +7,7 @@ import {
   type RealAnchor,
   type ResolvedAnchor,
 } from '@singapore-editor/textbuffer'
-import { reverseIndexEntries } from '@singapore-editor/textbuffer/internal/reverseIndex'
+import { reverseIndexEntries } from '@singapore-editor/textbuffer/internals'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import { generateFixture } from '../../../examples/stress/src/fixtures'
 import { storageExtent } from './reclamation'

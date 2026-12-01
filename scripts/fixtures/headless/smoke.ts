@@ -17,7 +17,7 @@ import {
 } from '@singapore-editor/textbuffer'
 import { validatePieceTreeInvariants } from '@singapore-editor/textbuffer/debug'
 import { setTextBufferDiagnosticSink } from '@singapore-editor/textbuffer/diagnostics'
-import { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internal/lineEndings'
+import { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internals'
 import { Host, Participant, TextbufferEngine } from '@singapore-editor/collab'
 import './collaboration.ts'
 import './diff.ts'

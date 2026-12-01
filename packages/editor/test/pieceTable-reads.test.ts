@@ -9,7 +9,7 @@ import {
   readPieceTableTextRange,
   streamPieceTablePieces,
 } from '@singapore-editor/textbuffer'
-import { ensureValidRange } from '@singapore-editor/textbuffer/internal/reads'
+import { ensureValidRange } from '@singapore-editor/textbuffer/internals'
 
 describe('piece table reads', () => {
   it('reads snapshot length, full text, and ranges', () => {

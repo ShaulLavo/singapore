@@ -41,10 +41,10 @@
       "import": "./dist/diagnostics.js",
       "default": "./dist/diagnostics.js"
     },
-    "./internal/*": {
-      "types": "./dist/*.d.ts",
-      "import": "./dist/*.js",
-      "default": "./dist/*.js"
+    "./internals": {
+      "types": "./dist/internals.d.ts",
+      "import": "./dist/internals.js",
+      "default": "./dist/internals.js"
     }
   },
   "publishConfig": {

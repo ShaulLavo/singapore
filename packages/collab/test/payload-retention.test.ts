@@ -3,8 +3,8 @@ import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 import {
   reclaimPieceTableText,
   reclaimSnapshotStorage,
-} from '@singapore-editor/textbuffer/internal/reclamation'
-import { createSnapshot } from '@singapore-editor/textbuffer/internal/snapshot'
+  createSnapshot,
+} from '@singapore-editor/textbuffer/internals'
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import { Host, Participant, TextbufferEngine } from '../src/index'
 import type { Envelope } from '../src/index'

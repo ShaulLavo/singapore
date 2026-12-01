@@ -9,12 +9,15 @@ import {
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
 import { validatePieceTreeInvariants } from '@singapore-editor/textbuffer/debug'
-import { bufferStoreExtent } from '@singapore-editor/textbuffer/internal/buffers'
-import { createNode } from '@singapore-editor/textbuffer/internal/node'
-import type { Piece, PieceTreeNode } from '@singapore-editor/textbuffer/internal/pieceTableTypes'
-import { buildReverseIndex } from '@singapore-editor/textbuffer/internal/reverseIndex'
-import { createSnapshot } from '@singapore-editor/textbuffer/internal/snapshot'
-import { flattenPieces } from '@singapore-editor/textbuffer/internal/tree'
+import {
+  bufferStoreExtent,
+  createNode,
+  type Piece,
+  type PieceTreeNode,
+  buildReverseIndex,
+  createSnapshot,
+  flattenPieces,
+} from '@singapore-editor/textbuffer/internals'
 
 // This counts the snapshot's readable extent, not the backing log's heap retention.
 export function storageExtent(snapshot: PieceTableSnapshot) {

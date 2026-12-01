@@ -3,7 +3,7 @@ import {
   readPieceTableTextRange,
   type PieceTableSnapshot,
 } from '@singapore-editor/textbuffer'
-import { copyTextRange } from '@singapore-editor/textbuffer/internal/buffers'
+import { copyTextRange } from '@singapore-editor/textbuffer/internals'
 import type { TextEdit } from '../tokens'
 
 // Line endings are flattened here rather than inside insertIntoPieceTable so

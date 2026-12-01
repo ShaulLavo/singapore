@@ -27,9 +27,8 @@ import {
 
 const backspaceEditReads = vi.hoisted(() => ({ coordinates: 0, enabled: false }))
 
-vi.mock('@singapore-editor/textbuffer/internal/edits', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@singapore-editor/textbuffer/internal/edits')>()
+vi.mock('@singapore-editor/textbuffer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@singapore-editor/textbuffer')>()
   return {
     ...actual,
     applyBatchToPieceTable: (

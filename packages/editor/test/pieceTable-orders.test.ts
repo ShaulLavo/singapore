@@ -5,8 +5,8 @@ import {
   assignPieceOrders,
   PIECE_ORDER_MIN_GAP,
   PIECE_ORDER_STEP,
-} from '@singapore-editor/textbuffer/internal/orders'
-import type { Piece } from '@singapore-editor/textbuffer/internal/pieceTableTypes'
+  type Piece,
+} from '@singapore-editor/textbuffer/internals'
 
 describe('piece table order allocation', () => {
   it('allocates stable order steps when either side is open', () => {

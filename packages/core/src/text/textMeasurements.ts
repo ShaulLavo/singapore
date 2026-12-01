@@ -1,4 +1,4 @@
-import { TextPage } from '@singapore-editor/textbuffer/internal/textPages'
+import { TextPage } from '@singapore-editor/textbuffer/internals'
 import type { TransformBias } from './tabColumns'
 import type { TextContent } from './textContent'
 import { containsRTL, estimatedCodePointWidth, isSimpleRowText } from './textCharacters'

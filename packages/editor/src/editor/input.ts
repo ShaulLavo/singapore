@@ -9,7 +9,7 @@ import {
   isHighSurrogate,
   isLowSurrogate,
   splitsSurrogatePair,
-} from '@singapore-editor/textbuffer/internal/reads'
+} from '@singapore-editor/textbuffer/internals'
 
 import { clamp } from '../style-utils'
 

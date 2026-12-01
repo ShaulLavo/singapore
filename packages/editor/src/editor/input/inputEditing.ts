@@ -23,7 +23,7 @@ import {
   pointToOffset,
   readPieceTableTextRange,
 } from '@singapore-editor/textbuffer'
-import { splitsSurrogatePair } from '@singapore-editor/textbuffer/internal/reads'
+import { splitsSurrogatePair } from '@singapore-editor/textbuffer/internals'
 import { clamp } from '../../style-utils'
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorSelectionRange } from '../../plugins'

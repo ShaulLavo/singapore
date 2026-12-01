@@ -3,19 +3,15 @@ import { describe, expect, it } from 'vitest'
 import {
   createInitialBuffers,
   createOriginalPiece,
-} from '@singapore-editor/textbuffer/internal/buffers'
-import { PIECE_ORDER_STEP } from '@singapore-editor/textbuffer/internal/orders'
-import {
+  PIECE_ORDER_STEP,
   buildReverseIndex,
   reverseIndexEntries,
-} from '@singapore-editor/textbuffer/internal/reverseIndex'
-import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-editor/textbuffer'
-import {
   createNormalizedSnapshot,
   createSnapshot,
-} from '@singapore-editor/textbuffer/internal/snapshot'
-import { createNode } from '@singapore-editor/textbuffer/internal/node'
-import { flattenNodes } from '@singapore-editor/textbuffer/internal/tree'
+  createNode,
+  flattenNodes,
+} from '@singapore-editor/textbuffer/internals'
+import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-editor/textbuffer'
 
 describe('piece table snapshots', () => {
   it('creates empty and non-empty initial snapshots', () => {

@@ -8,7 +8,7 @@ import {
   insertIntoPieceTable,
   materializePieceTableFullText,
 } from '@singapore-editor/textbuffer'
-import type { PieceTableTreeSnapshot } from '@singapore-editor/textbuffer/internal/pieceTableTypes'
+import type { PieceTableTreeSnapshot } from '@singapore-editor/textbuffer/internals'
 
 // Reference implementation mirroring tree-sitter's createTextDiffEdit; the
 // snapshot diff must produce the identical edit shape.

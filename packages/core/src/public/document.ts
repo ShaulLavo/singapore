@@ -55,7 +55,7 @@ export type {
   HistoryViewerOptions,
   HistoryViewerState,
 } from '../document/model/historyViewer'
-export { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internal/lineEndings'
+export { documentTextRoundTripStatus } from '@singapore-editor/textbuffer/internals'
 export {
   createDocumentTextSnapshot,
   createStringTextSnapshot,
@@ -121,7 +121,7 @@ export type { DocumentChangesSinceSyncPoint, DocumentSyncPoint } from '../docume
 export type {
   DocumentTextRoundTripIssue,
   DocumentTextRoundTripStatus,
-} from '@singapore-editor/textbuffer/internal/lineEndings'
+} from '@singapore-editor/textbuffer/internals'
 export type {
   DocumentTextSnapshot,
   TextLineRange,

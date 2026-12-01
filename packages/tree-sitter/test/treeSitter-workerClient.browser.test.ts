@@ -25,7 +25,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import documentSessionSource from '../../core/src/document/model/documentSession.ts?raw'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 
-import { reclaimPieceTableText } from '@singapore-editor/textbuffer/internal/reclamation'
+import { reclaimPieceTableText } from '@singapore-editor/textbuffer/internals'
 
 import {
   expandTreeSitterSelection,

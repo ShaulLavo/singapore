@@ -54,4 +54,27 @@ describe('direct textbuffer imports', () => {
     }
     expect(violations).toEqual([])
   })
+
+  test('does not export a textbuffer ./internal/* wildcard or import subpaths through it', () => {
+    const manifest = JSON.parse(
+      readFileSync(path.join(root, 'packages/textbuffer/package.json'), 'utf8'),
+    ) as { readonly exports: Record<string, unknown> }
+    const wildcardExports = Object.keys(manifest.exports).filter((key) =>
+      key.startsWith('./internal/'),
+    )
+    expect(wildcardExports).toEqual([])
+
+    const wildcardPrefix = '@singapore-editor/textbuffer/' + 'internal/'
+    const allowedSmokeFile = path.join(root, 'packages/textbuffer/test/package-smoke.mjs')
+    const violations: string[] = []
+    for (const directory of ['packages', 'examples', 'scripts']) {
+      for (const filename of sourceFiles(path.join(root, directory))) {
+        if (filename === allowedSmokeFile) continue
+        const source = readFileSync(filename, 'utf8')
+        if (!source.includes(wildcardPrefix)) continue
+        violations.push(path.relative(root, filename))
+      }
+    }
+    expect(violations).toEqual([])
+  })
 })
