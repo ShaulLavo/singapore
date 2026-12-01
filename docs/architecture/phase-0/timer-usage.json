@@ -7,7 +7,7 @@
       "file": "examples/app/src/collaboration.ts",
       "id": "examples/app/src/collaboration.ts:setInterval:f2c35bb1c2",
       "justification": "Session roles change outside editor events; this small status clock is cleared on departure and page teardown.",
-      "line": 217,
+      "line": 215,
       "snippet": "const timer = setInterval(() => {"
     },
     {
@@ -103,7 +103,7 @@
       "file": "examples/stress/src/geometry.ts",
       "id": "examples/stress/src/geometry.ts:setTimeout:213bc5132e",
       "justification": "Benchmark settle between phases: it only resolves the awaited promise, so deferred editor work finishes before counts are taken.",
-      "line": 376,
+      "line": 379,
       "snippet": "return new Promise<void>((resolve) => setTimeout(resolve, 200))"
     },
     {
@@ -215,7 +215,7 @@
       "file": "packages/collaboration/src/signaling.ts",
       "id": "packages/collaboration/src/signaling.ts:setTimeout:de990fade1",
       "justification": "Remote broker readiness has no notification; one retry per URL spaces reconnect attempts, connect checks closed, and close clears every pending retry.",
-      "line": 149,
+      "line": 148,
       "snippet": "setTimeout(() => void this.connect(url), this.options.reconnectInterval),"
     },
     {
@@ -279,7 +279,7 @@
       "file": "packages/editor/src/editor/input/browserInput.ts",
       "id": "packages/editor/src/editor/input/browserInput.ts:queueMicrotask:0d73464438",
       "justification": "The current input operation publishes the IME edit. The next microtask applies the parent value after that publication.",
-      "line": 450,
+      "line": 438,
       "snippet": "queueMicrotask(this.#flushDocumentSync)"
     },
     {
@@ -327,7 +327,7 @@
       "file": "packages/editor/src/virtualization/textView/lifecycle/contentWidthMeasurement.ts",
       "id": "packages/editor/src/virtualization/textView/lifecycle/contentWidthMeasurement.ts:requestIdleCallback:f793a5e63f",
       "justification": "Measuring every row's width is the work the horizontal scroll extent needs and nothing on screen is waiting for, so it is deliberately given whatever the frame has left rather than a place in the queue. `cancelContentWidthMeasurement` withdraws it when the content it would measure has already changed.",
-      "line": 56,
+      "line": 60,
       "snippet": "const handle = win.requestIdleCallback(run)"
     },
     {
@@ -335,7 +335,7 @@
       "file": "packages/editor/src/virtualization/textView/lifecycle/contentWidthMeasurement.ts",
       "id": "packages/editor/src/virtualization/textView/lifecycle/contentWidthMeasurement.ts:setTimeout:74d0c16a45",
       "justification": "The same deferral for an engine with no idle callback. Zero rather than a delay, because the point is only to leave the current frame, and the same cancel withdraws it.",
-      "line": 65,
+      "line": 69,
       "snippet": "const handle = win.setTimeout(run, 0)"
     },
     {
@@ -343,7 +343,7 @@
       "file": "packages/editor/src/virtualization/textView/rows/inlineWidgetHosts.ts",
       "id": "packages/editor/src/virtualization/textView/rows/inlineWidgetHosts.ts:setTimeout:27149a4d1f",
       "justification": "Leaving the current frame is the entire content of this delay: it is what keeps the repaint out of the resize delivery and out of the row paint that ask for it. The one outstanding handle per view makes a second request in the same frame a no-op, and `cancelInlineWidgetRepaint` withdraws it when the view goes away.",
-      "line": 199,
+      "line": 230,
       "snippet": "const handle = win.setTimeout(() => {"
     },
     {
@@ -383,7 +383,7 @@
       "file": "packages/lsp/src/client.ts",
       "id": "packages/lsp/src/client.ts:setTimeout:373e9c94c5",
       "justification": "Bounds unanswered server requests. Completing or dropping a request clears its deadline.",
-      "line": 476,
+      "line": 472,
       "snippet": "const timeout = setTimeout(() => this.timeoutRequest(id), options.timeoutMs ?? this.timeoutMs)"
     },
     {
@@ -407,7 +407,7 @@
       "file": "packages/lsp/src/editor/connection/lspConnection.ts",
       "id": "packages/lsp/src/editor/connection/lspConnection.ts:setTimeout:468a7448f4",
       "justification": "A reconnect backoff, not rendering work: the handle is kept, cleared on dispose, and a disposed connection ignores it.",
-      "line": 375,
+      "line": 372,
       "snippet": "this.reconnectTimer = setTimeout(() => {"
     },
     {
@@ -447,7 +447,7 @@
       "file": "packages/markdown/src/authoringPlugin.ts",
       "id": "packages/markdown/src/authoringPlugin.ts:queueMicrotask:2fd8ec60a7",
       "justification": "Applies after the contribution pass so the edit never runs inside a view update; the pending request, disposal and document are rechecked when it runs.",
-      "line": 109,
+      "line": 105,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -559,7 +559,7 @@
       "file": "packages/tree-sitter/src/syntaxProvider.ts",
       "id": "packages/tree-sitter/src/syntaxProvider.ts:queueMicrotask:c46b15fd8d",
       "justification": "Notify each attached view once after a plugin installs or removes its grammar batch.",
-      "line": 143,
+      "line": 136,
       "snippet": "queueMicrotask(() => {"
     },
     {
@@ -567,7 +567,7 @@
       "file": "packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts",
       "id": "packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts:setTimeout:b5a4c48052",
       "justification": "One quiet round before a closed document is freed. A timer, not a posted message: it has to outlast the round trips between the requests of a document opened in its place. `waitForQuiet` bounds the rounds.",
-      "line": 1278,
+      "line": 1284,
       "snippet": "setTimeout(resolve, DOCUMENT_RELEASE_QUIET_MS)"
     },
     {

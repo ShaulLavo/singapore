@@ -1,8 +1,5 @@
 import { clamp } from '../../../style-utils'
-import {
-  firstBatchChangeEndingAtOrAfter,
-  type TextEditBatch,
-} from '@singapore-editor/core/internals'
+import { firstBatchChangeEndingAtOrAfter, type TextEditBatch } from '../../../syntax/textEditBatch'
 import type { TextEdit } from '@singapore-editor/core'
 import { indexFoldMarkersByKey, indexFoldMarkersByStartRow } from '../../virtualizedTextViewHelpers'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'

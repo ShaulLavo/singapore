@@ -1,7 +1,5 @@
-import type {
-  EditorDocumentAnalysis,
-  EditorSuspiciousCharactersOptions,
-} from '@singapore-editor/core/internals'
+import type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import type { EditorSuspiciousCharactersOptions } from '../unicode/unicodeHighlight'
 import type {
   DocumentSessionApplyEditsOptions,
   DocumentSessionChange,

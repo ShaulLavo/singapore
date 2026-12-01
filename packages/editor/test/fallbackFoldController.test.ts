@@ -3,7 +3,7 @@ import { createDocumentSession } from '@singapore-editor/core'
 import { EditorFallbackFoldController } from '../src/editor/folding/fallbackFoldController'
 import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex'
 import { EditorSecondaryWorkScheduler } from '../src/editor/secondaryWorkScheduler'
-import { createTextEditBatch } from '@singapore-editor/core/internals'
+import { createTextEditBatch } from '../src/syntax/textEditBatch'
 
 type Context = ReturnType<ConstructorParameters<typeof EditorFallbackFoldController>[0]['context']>
 

@@ -2,16 +2,14 @@ import type { EditorFolds } from './editorFolds'
 import { editorSizing, type EditorHeight } from '../virtualization/viewport/editorHeight'
 import {
   normalizeTabSize,
-  normalizeSuspiciousCharactersOptions,
-} from '@singapore-editor/core/internals'
-import { normalizeGutterLeadingInset } from '../virtualization/virtualizedTextViewHelpers'
-import {
   type EditorDisposable,
   type EditorTheme,
   editorThemesEqual,
   mergeEditorThemes,
   type TextSnapshot,
 } from '@singapore-editor/core'
+import { normalizeSuspiciousCharactersOptions } from '../unicode/unicodeHighlight'
+import { normalizeGutterLeadingInset } from '../virtualization/virtualizedTextViewHelpers'
 import { guessedTabSize } from './editing/indentationGuess'
 import type { EditorSyntaxPipeline } from './language/syntaxPipeline'
 import { scheduleFrame, type ScheduledFrame } from '../runtime/scheduleFrame'

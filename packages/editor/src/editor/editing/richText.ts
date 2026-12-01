@@ -1,6 +1,9 @@
-import type { EditorTheme, EditorTokenStore } from '@singapore-editor/core'
-
-import type { EditorToken, EditorTokenStyle } from '@singapore-editor/core/internals'
+import type {
+  EditorTheme,
+  EditorTokenStore,
+  EditorToken,
+  EditorTokenStyle,
+} from '@singapore-editor/core'
 
 /**
  * Past this the markup stops being worth writing: it runs several times the length of the text it

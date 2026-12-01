@@ -10,11 +10,11 @@ import {
   resolveSelection,
 } from '@singapore-editor/core'
 
+import { suspiciousCharacterRanges } from '../src/unicode/suspiciousCharacterRanges'
 import {
-  suspiciousCharacterRanges,
   loadSuspiciousCharacterData,
   normalizeSuspiciousCharactersOptions,
-} from '@singapore-editor/core/internals'
+} from '../src/unicode/unicodeHighlight'
 
 import { VirtualizedTextView } from '../src/virtualization'
 import {

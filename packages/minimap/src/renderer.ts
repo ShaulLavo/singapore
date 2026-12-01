@@ -1,5 +1,4 @@
-import type { TextEdit } from '@singapore-editor/core'
-import { createError } from '@singapore-editor/core/internals'
+import { type TextEdit, createError } from '@singapore-editor/core'
 import { parseCssColor, relativeLuminance, rgbaToCss, transparent } from './color'
 import {
   computeFrameLayout,

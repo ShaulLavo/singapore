@@ -4,11 +4,10 @@ import {
   readRetainedHighlighterResult,
   captureThemeCohort,
   sameThemeCohort,
-  recordEditorPerformanceDiagnostic,
   nextWorkSchedulerScopeId,
 } from '@singapore-editor/core/internals'
-
 import {
+  recordEditorPerformanceDiagnostic,
   type EditorTextBuffer,
   type EditorHighlighterProvider,
   type EditorHighlightResult,
@@ -18,6 +17,7 @@ import {
   type EditorSyntaxResult,
   EditorWorkScheduler,
 } from '@singapore-editor/core'
+
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 
 import { IndentationFoldIndex } from './folding/indentationFoldIndex'

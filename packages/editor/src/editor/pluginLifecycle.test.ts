@@ -1,9 +1,10 @@
 import { createEditorSyntaxController } from './language/syntaxController'
+import { defineStructuralOperation } from '@singapore-editor/core/internals'
 import {
-  defineStructuralOperation,
   EditorDisposableStore,
   MutableEditorDisposable,
-} from '@singapore-editor/core/internals'
+  type EditorDisposable,
+} from '@singapore-editor/core'
 import { Window } from 'happy-dom'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { createEditorLoggingPlugin } from '../logging'
@@ -15,7 +16,6 @@ import type {
   EditorPlugin,
   EditorPluginContext,
 } from '../plugins'
-import type { EditorDisposable } from '@singapore-editor/core'
 import { createEditorCapabilityToken, EditorPluginHost } from '../plugins'
 import type { EditorOptions } from './types'
 

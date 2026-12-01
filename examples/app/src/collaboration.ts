@@ -13,11 +13,9 @@ import {
   WebSocketSignaling,
   createRoomInvitation,
 } from '@singapore-editor/collaboration/transports'
+import { createTreeSitterReviewSyntax } from '@singapore-editor/collaboration/tree-sitter'
 import type { Envelope } from '@singapore-editor/collab'
-import {
-  createTreeSitterReviewSyntax,
-  resolveTreeSitterLanguageContribution,
-} from '@singapore-editor/tree-sitter'
+import { resolveTreeSitterLanguageContribution } from '@singapore-editor/tree-sitter'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 
 const form = document.querySelector<HTMLFormElement>('#configuration')!

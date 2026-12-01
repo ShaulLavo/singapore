@@ -28,6 +28,7 @@ import {
   createStringTextSnapshot,
   type TextSnapshot,
   type FoldRange,
+  type EditorToken,
 } from '@singapore-editor/core'
 import { lineRangeAtOffset, wordRangeAtOffset } from '../src/editor/editing/textRanges'
 import { appendTiming, eventStartMs, mergeChangeTimings } from '../src/editor/timing'
@@ -35,8 +36,7 @@ import { appendTiming, eventStartMs, mergeChangeTimings } from '../src/editor/ti
 import {
   projectTokensThroughEdit,
   tokenProjectionLiveRangeStatus,
-  type EditorToken,
-} from '@singapore-editor/core/internals'
+} from '../src/syntax/tokenProjection'
 
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 

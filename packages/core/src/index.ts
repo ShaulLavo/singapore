@@ -66,9 +66,94 @@ export type {
 export { importVscodeTheme } from './vscodeThemes'
 export type { VscodeTheme, VscodeThemeTokenSetting } from './vscodeThemes'
 export { RangeText, type TextContent } from './text/textContent'
-export type { EditorDisposable } from './runtime/disposables'
-export type { PortableAbortSignal } from './runtime/cancellation'
-export { EditorWorkScheduler, type EditorWorkSchedulerOptions } from './runtime/workScheduler'
+export {
+  EditorDisposableStore,
+  MutableEditorDisposable,
+  type EditorDisposable,
+} from './runtime/disposables'
+export {
+  createAbortError,
+  createPortableAbortController,
+  isAbortError,
+  withAbortSignals,
+  type PortableAbortController,
+  type PortableAbortSignal,
+} from './runtime/cancellation'
+export { EditorEventSource, type EditorEventSubscription } from './runtime/emitter'
+export {
+  EditorWorkScheduler,
+  type EditorScheduleWorkOptions,
+  type EditorScheduledWorkHandle,
+  type EditorWorkContext,
+  type EditorWorkEvent,
+  type EditorWorkEventType,
+  type EditorWorkPriority,
+  type EditorWorkSchedulerOptions,
+  type EditorWorkTags,
+  type EditorWorkTaskClass,
+} from './runtime/workScheduler'
+export {
+  beginEditorPerformanceBatch,
+  beginEditorPerformanceCommand,
+  beginEditorPerformancePass,
+  beginEditorPerformanceView,
+  editorPerformanceDiagnosticsEnabled,
+  endEditorPerformanceInput,
+  endEditorPerformancePass,
+  endEditorPerformanceScope,
+  markEditorPerformanceFlush,
+  measureEditorPerformance,
+  recordEditorPerformanceDiagnostic,
+  traceEditorInput,
+  traceEditorPerformanceTask,
+  type EditorPerformanceContext,
+  type EditorPerformanceDiagnostic,
+  type EditorPerformanceOperation,
+  type EditorPerformancePass,
+  type EditorPerformanceScope,
+  type EditorPerformanceView,
+} from './runtime/performanceDiagnostics'
+export {
+  createError,
+  createEvlogError,
+  EditorEvlogError,
+  type EditorEvlogErrorOptions,
+} from './logging/errors'
+export {
+  MAX_BOUNDARY_WINDOW,
+  codePointLength,
+  isCombiningMark,
+  isSoloBefore,
+  isVariationSelector,
+  nextGraphemeBoundary,
+  previousGraphemeBoundary,
+  previousGraphemeStepper,
+  segmentGraphemes,
+  type GraphemeText,
+  type TextSegment,
+} from './text/graphemes'
+export {
+  forEachTextWindow,
+  forEachTextWindowBackward,
+  readLeadingWhitespace,
+} from './text/textWindows'
+export {
+  nextWordPartOffset,
+  nextWordStartOffset,
+  previousWordEndOffset,
+  previousWordPartOffset,
+  wordSeparatorsForLanguage,
+} from './text/textRanges'
+export {
+  DEFAULT_TAB_SIZE,
+  normalizeTabSize,
+  bufferColumnToVisualColumn,
+  visualColumnToBufferColumn,
+  visualColumnLength,
+  clampColumn,
+  visualWidthForChar,
+  type TransformBias,
+} from './text/tabColumns'
 export {
   createMergeConflictDocumentText,
   type CreateMergeConflictDocumentTextOptions,

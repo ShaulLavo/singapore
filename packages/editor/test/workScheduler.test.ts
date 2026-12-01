@@ -1,7 +1,9 @@
-import { type PortableAbortSignal, EditorWorkScheduler } from '@singapore-editor/core'
+import {
+  type PortableAbortSignal,
+  EditorWorkScheduler,
+  type EditorWorkEvent,
+} from '@singapore-editor/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-import type { EditorWorkEvent } from '@singapore-editor/core/internals'
 
 type Deferred<T> = {
   readonly promise: Promise<T>

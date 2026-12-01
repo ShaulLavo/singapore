@@ -6,13 +6,15 @@ import {
   overlayColorStyle,
   validateHighlightOverlay,
 } from './highlightOverlay'
-import { EditorTokenStore, toEditorTokenStore, type EditorTokenInput } from '@singapore-editor/core'
 import {
+  EditorTokenStore,
+  toEditorTokenStore,
+  type EditorTokenInput,
   type EditorTokenStyle,
   editorPerformanceDiagnosticsEnabled,
   recordEditorPerformanceDiagnostic,
-  tokenProjectionLiveRangeStatus,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import { tokenProjectionLiveRangeStatus } from '../syntax/tokenProjection'
 
 import { clamp } from '../style-utils'
 import { lowerBound, upperBound } from './viewport/rowHeightIndex'

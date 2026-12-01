@@ -1,12 +1,14 @@
 import type { ReadonlyMountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
-import type { TextContent } from '@singapore-editor/core'
+import {
+  type TextContent,
+  visualColumnToBufferColumn,
+  type TransformBias,
+  codePointLength,
+} from '@singapore-editor/core'
 import {
   type MeasuredText,
   isSimpleRowText,
   estimatedCodePointWidth,
-  visualColumnToBufferColumn,
-  type TransformBias,
-  codePointLength,
 } from '@singapore-editor/core/internals'
 
 import { clamp } from '../../../style-utils'

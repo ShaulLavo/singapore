@@ -3,11 +3,11 @@ import {
   type EditorSyntaxInjection,
   type BracketInfo,
   type EditorTokenStore,
+  recordEditorPerformanceDiagnostic,
 } from '@singapore-editor/core'
 
 import { type EditorInitialHighlightStatus } from '../../plugins'
 
-import { recordEditorPerformanceDiagnostic } from '@singapore-editor/core/internals'
 import type {
   EditorPreparedDocumentMatch,
   EditorPreparedDocumentPayload,

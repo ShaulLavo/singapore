@@ -1,8 +1,5 @@
-import type { EditorDisposable } from '@singapore-editor/core'
-import {
-  completeDocumentCleanup,
-  type EditorDisposableStore,
-} from '@singapore-editor/core/internals'
+import type { EditorDisposable, EditorDisposableStore } from '@singapore-editor/core'
+import { completeDocumentCleanup } from '@singapore-editor/core/internals'
 
 export function lifecycleDisposableFromResult(
   result: void | EditorDisposable | readonly EditorDisposable[],

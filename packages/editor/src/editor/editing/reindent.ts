@@ -1,10 +1,6 @@
 import {
   normalizeTabSize,
   visualColumnLength,
-  type ResolvedSelection,
-  matches,
-} from '@singapore-editor/core/internals'
-import {
   createStringTextSnapshot,
   type TextReadSnapshot,
   type TextOffsetRange,
@@ -13,6 +9,7 @@ import {
   type EditorIndentationRules,
   type EditorLanguageConfiguration,
 } from '@singapore-editor/core'
+import { type ResolvedSelection, matches } from '@singapore-editor/core/internals'
 
 import type { EditorCommandId } from '../commands'
 import type { EditorEditActionOptions, EditorEditActionResult } from './editActions'

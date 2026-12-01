@@ -4,19 +4,17 @@ import {
   nextGraphemeBoundary,
   previousGraphemeBoundary,
   previousGraphemeStepper,
-  type ResolvedSelection,
-} from '@singapore-editor/core/internals'
-import type { EditorCommandId } from '../src/editor/commands'
-import {
-  createNavigationLineReader,
-  navigationTargetForCommand,
-} from '../src/editor/navigationTargets'
-import {
   createDocumentTextSnapshot,
   materializePieceTableFullText,
   createAnchorSelection,
   createSelectionSet,
 } from '@singapore-editor/core'
+import type { ResolvedSelection } from '@singapore-editor/core/internals'
+import type { EditorCommandId } from '../src/editor/commands'
+import {
+  createNavigationLineReader,
+  navigationTargetForCommand,
+} from '../src/editor/navigationTargets'
 import { createPieceTableSnapshot, insertIntoPieceTable } from '@singapore-editor/textbuffer'
 
 const readCounter = vi.hoisted(() => ({ characters: 0 }))

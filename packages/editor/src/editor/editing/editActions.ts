@@ -16,18 +16,18 @@ import {
   editorLanguageConfiguration,
   type EditorBlockCommentTokens,
   type EditorCommentTokens,
-} from '@singapore-editor/core'
-
-import {
   normalizeTabSize,
-  selectionOffsetsWithAffinity,
-  selectionRangeWithAffinity,
-  type ResolvedSelection,
   nextWordPartOffset,
   nextWordStartOffset,
   previousWordEndOffset,
   previousWordPartOffset,
   wordSeparatorsForLanguage,
+} from '@singapore-editor/core'
+
+import {
+  selectionOffsetsWithAffinity,
+  selectionRangeWithAffinity,
+  type ResolvedSelection,
   injectedLanguageIdsAtOffset,
 } from '@singapore-editor/core/internals'
 

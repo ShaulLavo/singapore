@@ -5,7 +5,7 @@ import type {
   VirtualizedTextRowDecoration,
   InlineReplacementReveal,
 } from '@singapore-editor/dom'
-import { EditorDisposableStore } from '@singapore-editor/core/internals'
+import { EditorDisposableStore } from '@singapore-editor/core'
 import {
   hasCompleteMarkdownRecordsRange,
   headingContribution,

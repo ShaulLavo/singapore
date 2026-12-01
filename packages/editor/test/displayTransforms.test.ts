@@ -14,10 +14,7 @@ import {
   tabPointToWrapPoint,
   wrapPointToTabPoint,
 } from '../src/text/displayTransforms'
-import {
-  bufferColumnToVisualColumn,
-  visualColumnToBufferColumn,
-} from '@singapore-editor/core/internals'
+import { bufferColumnToVisualColumn, visualColumnToBufferColumn } from '@singapore-editor/core'
 import { createDisplayRows, isDocumentTextDisplayRow } from './oracles/displayTransforms'
 import { computeLineStarts } from '../src/virtualization/virtualizedTextViewHelpers'
 

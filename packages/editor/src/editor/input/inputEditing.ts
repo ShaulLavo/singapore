@@ -7,13 +7,13 @@ import {
   type EditorAutoClosingPair,
   type SelectionAffinity,
   type TextEdit,
+  wordSeparatorsForLanguage,
 } from '@singapore-editor/core'
 import {
   characterDeleteStart,
   forwardDeleteRange,
   selectionOffsetsWithAffinity,
   selectionRangeWithAffinity,
-  wordSeparatorsForLanguage,
   nowMs,
   type ResolvedSelection,
 } from '@singapore-editor/core/internals'

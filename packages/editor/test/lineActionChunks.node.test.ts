@@ -8,20 +8,17 @@ import {
   nextWordOffset,
   previousCodePointOffset,
   previousWordOffset,
+  nextWordPartOffset,
+  nextWordStartOffset,
+  previousWordEndOffset,
+  previousWordPartOffset,
 } from '@singapore-editor/core'
 import {
   editActionForCommand,
   type EditorBoundedEditActionCommandId,
 } from '../src/editor/editing/editActions'
 
-import {
-  SelectionGoal,
-  type ResolvedSelection,
-  nextWordPartOffset,
-  nextWordStartOffset,
-  previousWordEndOffset,
-  previousWordPartOffset,
-} from '@singapore-editor/core/internals'
+import { SelectionGoal, type ResolvedSelection } from '@singapore-editor/core/internals'
 
 import { readAll } from './factories/snapshotText'
 

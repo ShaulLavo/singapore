@@ -8,13 +8,9 @@ import {
   type InlineReplacement,
   type InlineRowSegment,
 } from '../../text/displayTransforms'
-import {
-  type TransformBias,
-  measureTextSnapshotRange,
-  type TextMeasurements,
-} from '@singapore-editor/core/internals'
+import type { TransformBias, TextSnapshot } from '@singapore-editor/core'
+import { measureTextSnapshotRange, type TextMeasurements } from '@singapore-editor/core/internals'
 
-import type { TextSnapshot } from '@singapore-editor/core'
 import { hasInlineBoxMetrics, inlineLayoutBoxes } from './inlineLayout'
 
 import type {

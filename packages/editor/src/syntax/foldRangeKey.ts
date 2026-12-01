@@ -1,4 +1,4 @@
-import type { FoldRange } from './session'
+import type { FoldRange } from '@singapore-editor/core'
 
 /**
  * Distinguishes one fold from its siblings within a single set of ranges. Every reparse renumbers

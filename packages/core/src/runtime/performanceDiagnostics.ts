@@ -1,30 +1,30 @@
 import { nowMs } from './clock'
 import { setTextBufferDiagnosticSink } from '@singapore-editor/textbuffer/diagnostics'
 
-type EditorPerformanceOperation = {
+export type EditorPerformanceOperation = {
   readonly id: number
   readonly input: string
   readonly startedAtMs: number
 }
 
-type EditorPerformanceView = {
+export type EditorPerformanceView = {
   readonly id: string
   readonly documentId: string | null
   readonly documentVersion: number
   readonly revision: number
 }
 
-type EditorPerformanceContext = {
+export type EditorPerformanceContext = {
   readonly operation?: EditorPerformanceOperation
   readonly view?: EditorPerformanceView
 }
 
-type EditorPerformanceScope = {
+export type EditorPerformanceScope = {
   readonly previous: EditorPerformanceContext | undefined
   readonly current: EditorPerformanceContext
 }
 
-type EditorPerformancePass = {
+export type EditorPerformancePass = {
   readonly previous: EditorPerformancePass | null
   readonly operation: EditorPerformanceOperation | undefined
   phase: 'collecting' | 'flushing'

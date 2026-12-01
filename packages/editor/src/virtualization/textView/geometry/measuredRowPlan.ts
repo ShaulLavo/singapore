@@ -1,9 +1,5 @@
-import {
-  BIDI_CONTROL_CODE_POINTS,
-  segmentGraphemes,
-  type TextSegment,
-  RTL_BIDI_CHARACTER,
-} from '@singapore-editor/core/internals'
+import { BIDI_CONTROL_CODE_POINTS, RTL_BIDI_CHARACTER } from '@singapore-editor/core/internals'
+import { segmentGraphemes, type TextSegment } from '@singapore-editor/core'
 
 import { clamp } from '../../../style-utils'
 

@@ -5,6 +5,7 @@ import {
   type TextSnapshot,
   type SelectionAffinity,
   lineRangeAtOffset,
+  wordSeparatorsForLanguage,
 } from '@singapore-editor/core'
 import type { EditorCommandId } from '../src/editor/commands'
 import {
@@ -15,11 +16,7 @@ import {
   type NavigationTarget,
 } from '../src/editor/navigationTargets'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
-import {
-  SelectionGoal,
-  type ResolvedSelection,
-  wordSeparatorsForLanguage,
-} from '@singapore-editor/core/internals'
+import { SelectionGoal, type ResolvedSelection } from '@singapore-editor/core/internals'
 
 /** A resolved selection over [anchor, head]; collapsed when they match. */
 function selection(

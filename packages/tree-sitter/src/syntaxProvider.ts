@@ -1,5 +1,9 @@
-import type { EditorSyntaxProvider, EditorDisposable } from '@singapore-editor/core'
-import { EditorDisposableStore, defineStructuralOperation } from '@singapore-editor/core/internals'
+import {
+  type EditorSyntaxProvider,
+  type EditorDisposable,
+  EditorDisposableStore,
+} from '@singapore-editor/core'
+import { defineStructuralOperation } from '@singapore-editor/core/internals'
 import type { EditorPluginContext } from '@singapore-editor/dom'
 import { editorSyntaxBinding } from './editorSyntaxBinding'
 

@@ -7,12 +7,12 @@ import {
   type DocumentSessionSelectionRange,
   type SelectionAffinity,
   type TextEdit,
+  wordSeparatorsForLanguage,
 } from '@singapore-editor/core'
 import {
   SelectionGoal,
   lastAddedSelectionIndex,
   selectionOffsetsWithAffinity,
-  wordSeparatorsForLanguage,
   nowMs,
   type ResolvedSelection,
   type SelectionGoal as SelectionGoalValue,

@@ -1,4 +1,4 @@
-import type { EditorTokenStyle } from '@singapore-editor/core/internals'
+import type { EditorTokenStyle } from '@singapore-editor/core'
 import { buildHighlightRule, SharedStyleRules } from '../style-utils'
 import type { HighlightRegistry } from './virtualizedTextViewTypes'
 

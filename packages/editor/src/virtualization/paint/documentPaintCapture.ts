@@ -7,7 +7,7 @@ import {
   type DocumentPaintRun,
   type DocumentPaintStyle,
 } from '../../paint/documentPaint'
-import type { EditorTokenStyle } from '@singapore-editor/core/internals'
+import type { EditorTokenStyle } from '@singapore-editor/core'
 import type { VirtualizedTextViewInternal } from '../virtualizedTextViewInternals'
 import type { MountedVirtualizedTextRow } from '../virtualizedTextViewTypes'
 import {

@@ -1,10 +1,9 @@
 import type { ReadonlyMountedVirtualizedTextRow } from './virtualizedTextViewInternals'
 import { isElementNode } from '../dom'
-import type { TextContent } from '@singapore-editor/core'
+import type { TextContent, EditorTokenStyle } from '@singapore-editor/core'
 import type { FoldMap } from '../foldMap'
 import type { InlineMap } from '../text/inlineMap'
 import type { RowInlineMapping } from './virtualizedTextViewInlineMapping'
-import type { EditorTokenStyle } from '@singapore-editor/core/internals'
 import { clamp } from '../style-utils'
 import type {
   FixedRowVirtualizerOptions,

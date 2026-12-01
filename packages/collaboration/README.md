@@ -61,7 +61,8 @@ Import `createCollaborationPlugin` or `createPresencePlugin` from `@singapore-ed
 ## Confirmed merge review
 
 Import `MergeReviewDetector` from `@singapore-editor/collaboration` and supply a
-`MergeReviewSyntax` reader. `detect(window, confirmedSnapshot, batch?)` returns `overlap`,
+`MergeReviewSyntax` reader (for example `createTreeSitterReviewSyntax` from
+`@singapore-editor/collaboration/tree-sitter` when using `@singapore-editor/tree-sitter`). `detect(window, confirmedSnapshot, batch?)` returns `overlap`,
 `parse`, `signature` and `orphan` marks. Pass the snapshot produced by the accepted history;
 local pending typing stays outside that input. Each mark contains a unit ID built from the
 unit kind and its first character's identity, sorted authors/edit IDs, and exact concurrent

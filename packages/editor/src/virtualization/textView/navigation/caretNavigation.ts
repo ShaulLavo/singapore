@@ -4,10 +4,13 @@ import { clamp } from '../../../style-utils'
 import { contentReadingBounds } from '../../viewport/contentLayout'
 import { isElementNode } from '../../../dom'
 import { pointViewport } from '../../viewport/pointViewport'
-import type { TextContent, SelectionAffinity } from '@singapore-editor/core'
 import {
+  type TextContent,
+  type SelectionAffinity,
   nextGraphemeBoundary,
   previousGraphemeBoundary,
+} from '@singapore-editor/core'
+import {
   type SelectionGoal,
   BIDI_CONTROL_CODE_POINTS,
   isSimpleRowText,

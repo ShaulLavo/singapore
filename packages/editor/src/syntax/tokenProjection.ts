@@ -1,8 +1,11 @@
-import type { TextSnapshot } from '../document/model/documentTextSnapshot'
-import type { TextEdit } from '../tokens'
-import { EditorTokenStore, type EditorTokenRun } from './tokenStore'
-import type { TextEditBatch, TextEditBatchChange } from '../document/model/textEditBatch'
-import { recordEditorPerformanceDiagnostic } from '../runtime/performanceDiagnostics'
+import {
+  EditorTokenStore,
+  recordEditorPerformanceDiagnostic,
+  type EditorTokenRun,
+  type TextEdit,
+  type TextSnapshot,
+} from '@singapore-editor/core'
+import type { TextEditBatch, TextEditBatchChange } from './textEditBatch'
 
 type TokenProjectionText = string | TextSnapshot
 

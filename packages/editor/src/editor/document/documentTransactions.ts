@@ -1,10 +1,11 @@
-import { subscribeDocumentTransactions, EditorEventSource } from '@singapore-editor/core/internals'
-import type {
-  DocumentSession,
-  EditorTextTransaction,
-  EditorBufferSession,
-  EditorTextBufferChange,
-  EditorDisposable,
+import { subscribeDocumentTransactions } from '@singapore-editor/core/internals'
+import {
+  EditorEventSource,
+  type DocumentSession,
+  type EditorTextTransaction,
+  type EditorBufferSession,
+  type EditorTextBufferChange,
+  type EditorDisposable,
 } from '@singapore-editor/core'
 import { editorBufferSession, type EditorDocumentController } from '../documentController'
 import { pieceTableSnapshotsHaveSameText } from '@singapore-editor/textbuffer'

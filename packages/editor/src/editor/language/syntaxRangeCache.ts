@@ -9,8 +9,8 @@ import type {
   EditorTokenStore,
 } from '@singapore-editor/core'
 
+import { foldRangeKey } from '../../syntax/foldRangeKey'
 import {
-  foldRangeKey,
   compareFoldRanges,
   foldIntersectsSyntaxRange,
   intersectSyntaxRanges,

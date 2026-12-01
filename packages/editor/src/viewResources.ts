@@ -1,5 +1,5 @@
-import type { EditorDisposable } from '@singapore-editor/core'
-import { completeDocumentCleanup, EditorDisposableStore } from '@singapore-editor/core/internals'
+import { type EditorDisposable, EditorDisposableStore } from '@singapore-editor/core'
+import { completeDocumentCleanup } from '@singapore-editor/core/internals'
 
 type ViewResourceFactory<TContext, T extends EditorDisposable> = (context: TContext) => T
 

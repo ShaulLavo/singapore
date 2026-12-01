@@ -2,12 +2,10 @@ import { createEditorSyntaxController } from '../src/editor/language/syntaxContr
 import {
   waitForDocumentWork,
   createEditorHighlighterOperation,
+} from '@singapore-editor/core/internals'
+import {
   recordEditorPerformanceDiagnostic,
   type EditorPerformanceDiagnostic,
-} from '@singapore-editor/core/internals'
-
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
@@ -15,6 +13,8 @@ import {
   type EditorHighlightResult,
   EditorTokenStore,
 } from '@singapore-editor/core'
+
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Editor, EditorOptions } from '../src/editor'
 
 import { setHighlightRegistry } from '../src/public/testing'

@@ -5,7 +5,7 @@ import { generateFallbackFixture } from '../../../examples/stress/src/fallbackFi
 import { fallbackFoldRanges } from '../test/oracles/foldRanges.ts'
 import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex.ts'
 import { createDocumentSession } from '@singapore-editor/core'
-import { createTextEditBatch } from '@singapore-editor/core/internals'
+import { createTextEditBatch } from '../src/syntax/textEditBatch'
 
 const outputPath = benchmarkOutputPath(process.argv)
 const text = generateFallbackFixture('short-lines', 60061)

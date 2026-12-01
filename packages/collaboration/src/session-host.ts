@@ -1,5 +1,5 @@
 import type { Envelope } from '@singapore-editor/collab'
-import { EditorDisposableStore } from '@singapore-editor/core/internals'
+import { EditorDisposableStore } from '@singapore-editor/core'
 import { CollaborationDocument, type CollaborationDocumentOptions } from './document'
 import { Presence } from './presence'
 import { Session, type SessionOptions } from './session'

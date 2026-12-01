@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { projectTokensThroughEdit, type EditorToken } from '@singapore-editor/core/internals'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
 import {
+  type EditorToken,
   packEditorTokens,
   EditorTokenStore,
   toEditorTokenStore,

@@ -1,6 +1,10 @@
 import { normalizeDocumentText } from '@singapore-editor/textbuffer'
-import type { TextReadSnapshot, TextEdit } from '@singapore-editor/core'
-import { forEachTextWindow, forEachTextWindowBackward } from '@singapore-editor/core/internals'
+import {
+  type TextReadSnapshot,
+  type TextEdit,
+  forEachTextWindow,
+  forEachTextWindowBackward,
+} from '@singapore-editor/core'
 
 /** The one replacement turning `current` into `next`; empty (`from === to`, no text) when equal. */
 export function syncTextEdit(current: TextReadSnapshot, rawNext: string): TextEdit {

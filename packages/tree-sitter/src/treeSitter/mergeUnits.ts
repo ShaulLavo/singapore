@@ -179,7 +179,7 @@ function cursorContentKey(cursor: TreeCursor, cancelled?: () => boolean): string
 }
 
 /** Whether an ERROR or MISSING node intersects the range. */
-export function mergeRangeHasErrors(
+export function treeRangeHasErrors(
   root: Node,
   range: TreeSitterSyntaxRange,
   cancelled?: () => boolean,
@@ -249,7 +249,7 @@ export function analyzeLineMergeUnit(
   return {
     ...unit,
     ...(context.analysis
-      ? { hasErrors: mergeRangeHasErrors(root, unit, context.progressCallback) }
+      ? { hasErrors: treeRangeHasErrors(root, unit, context.progressCallback) }
       : {}),
     ...(context.contentKey
       ? { contentKey: rangeContentKey(root, unit, context.progressCallback) }

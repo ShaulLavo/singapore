@@ -1,5 +1,4 @@
-import type { TextSnapshot } from './documentTextSnapshot'
-import type { TextEdit } from '../../tokens'
+import type { TextEdit, TextSnapshot } from '@singapore-editor/core'
 
 export type TextEditBatchChange = {
   readonly from: number

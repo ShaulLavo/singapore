@@ -7,14 +7,14 @@ import {
   editorThemesEqual,
   EditorTokenStore,
   type EditorWorkScheduler,
+  editorPerformanceDiagnosticsEnabled,
+  recordEditorPerformanceDiagnostic,
+  traceEditorPerformanceTask,
 } from '@singapore-editor/core'
 import {
   readRetainedHighlighterResult,
   type EditorRetainedHighlighterSession,
   nowMs,
-  editorPerformanceDiagnosticsEnabled,
-  recordEditorPerformanceDiagnostic,
-  traceEditorPerformanceTask,
 } from '@singapore-editor/core/internals'
 import type { SettledHighlightStatus, SyntaxPublication } from './syntaxPublication'
 import { LatestAsyncRequest, SingleFlightAsyncRequest } from '../latestAsyncRequest'

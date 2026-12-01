@@ -7,11 +7,11 @@ import {
   type SelectionSet,
   isWholeWordRange,
   wordRangeAtOffset,
+  isSoloBefore,
+  MAX_BOUNDARY_WINDOW,
 } from '@singapore-editor/core'
 
 import {
-  isSoloBefore,
-  MAX_BOUNDARY_WINDOW,
   lastAddedSelectionIndex,
   selectionOffsetsWithAffinity,
   selectionRangeWithAffinity,

@@ -4,7 +4,7 @@ import {
   createFoldGutterContribution,
   createLineGutterContribution,
 } from '../../gutters/src/index.ts'
-import { projectTokensThroughEdit } from '@singapore-editor/core/internals'
+import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
 import { EditorFoldState } from '../src/editor/folding/foldState'
 import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex'
 import {

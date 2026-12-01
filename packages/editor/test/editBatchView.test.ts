@@ -3,7 +3,7 @@ import { createDocumentTextSnapshot, type TextEdit } from '@singapore-editor/cor
 import { createFoldMap } from '../src/foldMap'
 import { createInlineMap } from '../src/text/inlineMap'
 import { applyBatchToPieceTable, createPieceTableSnapshot } from '@singapore-editor/textbuffer'
-import { createTextEditBatch } from '@singapore-editor/core/internals'
+import { createTextEditBatch } from '../src/syntax/textEditBatch'
 
 import { VirtualizedTextView } from '../src/virtualization/virtualizedTextView'
 

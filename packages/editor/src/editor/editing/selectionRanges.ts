@@ -6,15 +6,12 @@ import {
   type FoldRange,
   wordRangeAtOffset,
   type TextOffsetRange,
-} from '@singapore-editor/core'
-import {
-  textSnapshotRangeContent,
-  type ResolvedSelection,
   forEachTextWindow,
   forEachTextWindowBackward,
   nextWordPartOffset,
   previousWordPartOffset,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
+import { textSnapshotRangeContent, type ResolvedSelection } from '@singapore-editor/core/internals'
 
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import type {

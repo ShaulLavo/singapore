@@ -1,8 +1,5 @@
-import {
-  getPieceTreeSnapshot,
-  type TextEditBatch,
-  indentationFoldingRules,
-} from '@singapore-editor/core/internals'
+import { getPieceTreeSnapshot, indentationFoldingRules } from '@singapore-editor/core/internals'
+import type { TextEditBatch } from '../../syntax/textEditBatch'
 import type { TextSnapshot, FoldRange, EditorFoldingRules } from '@singapore-editor/core'
 
 import {

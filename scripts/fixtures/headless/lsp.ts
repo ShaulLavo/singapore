@@ -1,5 +1,8 @@
-import { createStringTextSnapshot, type PortableAbortSignal } from '@singapore-editor/core'
-import { createPortableAbortController } from '@singapore-editor/core/internals'
+import {
+  createStringTextSnapshot,
+  type PortableAbortSignal,
+  createPortableAbortController,
+} from '@singapore-editor/core'
 import {
   arrayLspLineStarts,
   LspClient,

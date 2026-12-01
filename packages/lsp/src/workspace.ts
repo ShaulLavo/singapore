@@ -1,5 +1,4 @@
-import type { PortableAbortSignal } from '@singapore-editor/core'
-import { createAbortError } from '@singapore-editor/core/internals'
+import { type PortableAbortSignal, createAbortError } from '@singapore-editor/core'
 import type * as lsp from 'vscode-languageserver-protocol'
 import type {
   LspDocument,

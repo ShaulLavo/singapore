@@ -7,11 +7,9 @@ import {
 } from '@singapore-editor/dom'
 import { expect, test } from 'vitest'
 
+import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import {
-  createEditorDocumentAnalysis,
   type EditorPerformanceDiagnostic,
-} from '@singapore-editor/core/internals'
-import {
   createEditorTextBuffer,
   createEditorBufferSession,
   type EditorHighlighterProvider,

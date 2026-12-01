@@ -230,14 +230,7 @@
     },
     "@singapore-editor/collaboration#bench:merge-review": {
       "dependsOn": ["^build", "build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/mergeUnits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/edits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/projection.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/reuse.ts",
-        "$TURBO_ROOT$/packages/tree-sitter-languages/languages.json"
-      ],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/tree-sitter-languages/languages.json"],
       "outputs": [],
       "cache": false
     },
@@ -266,10 +259,6 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/examples/app/src/**",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/mergeUnits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/edits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/projection.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/reuse.ts",
         "$TURBO_ROOT$/packages/tree-sitter-languages/languages.json"
       ]
     },
@@ -278,10 +267,6 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/examples/app/src/**",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/mergeUnits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/edits.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/projection.ts",
-        "$TURBO_ROOT$/packages/tree-sitter/src/treeSitter/reuse.ts",
         "$TURBO_ROOT$/packages/tree-sitter-languages/languages.json"
       ]
     },

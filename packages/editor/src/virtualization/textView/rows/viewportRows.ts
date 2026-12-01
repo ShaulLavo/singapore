@@ -1,16 +1,15 @@
 import { pointViewport } from '../../viewport/pointViewport'
+import { type MeasuredText, isSimpleRowText } from '@singapore-editor/core/internals'
 import {
-  type MeasuredText,
-  isSimpleRowText,
   bufferColumnToVisualColumn,
   visualColumnLength,
-} from '@singapore-editor/core/internals'
+  type SelectionAffinity,
+} from '@singapore-editor/core'
 
 import { isDocumentTextDisplayRow } from '../../../text/displayTransforms'
 
 import { clamp } from '../../../style-utils'
 import type { EditorScrollIntent, EditorScrollPosition } from '../../../scroll'
-import type { SelectionAffinity } from '@singapore-editor/core'
 import type {
   FixedRowVirtualItem,
   FixedRowVirtualizerSnapshot,

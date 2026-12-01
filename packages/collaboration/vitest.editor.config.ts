@@ -15,7 +15,13 @@ export default defineConfig({
     ],
   },
   define: { __COLLABORATION_MEASURE__: JSON.stringify(Boolean(process.env.COLLABORATION_MEASURE)) },
-  server: { fs: { allow: [workspaceRoot] } },
+  server: {
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'require-corp',
+    },
+    fs: { allow: [workspaceRoot] },
+  },
   test: {
     include: ['test/editor*.browser.test.ts'],
     fileParallelism: false,

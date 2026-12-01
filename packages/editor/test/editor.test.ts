@@ -15,6 +15,7 @@ import {
   EditorTokenStore,
   resolveSelection,
   createStringTextSnapshot,
+  type EditorToken,
 } from '@singapore-editor/core'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 
@@ -27,7 +28,6 @@ import {
   type EditorHighlighterOperationContext,
   createEditorDocumentAnalysis,
   type EditorDocumentAnalysis,
-  type EditorToken,
   SelectionGoal,
 } from '@singapore-editor/core/internals'
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 
 import type { Editor } from '../src/editor/Editor'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
-import { suspiciousCharacterDataLoaded } from '@singapore-editor/core/internals'
+import { suspiciousCharacterDataLoaded } from '../src/unicode/unicodeHighlight'
 import { createVisibleEditor } from './factories/visibleEditor'
 
 const CYRILLIC_A = 'а'

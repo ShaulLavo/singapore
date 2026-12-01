@@ -6,12 +6,10 @@ import {
   normalizeTextOffsetRanges,
   previousWordOffset,
   wordRangeAtOffset,
-} from '@singapore-editor/core'
-import {
   nextWordStartOffset,
   previousWordEndOffset,
   wordSeparatorsForLanguage,
-} from '@singapore-editor/core/internals'
+} from '@singapore-editor/core'
 
 describe('text range helpers', () => {
   it('finds line ranges at clamped offsets', () => {
