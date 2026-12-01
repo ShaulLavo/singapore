@@ -18,6 +18,10 @@ function run(command, args, options = {}) {
   const result = spawnSync(command, args, { stdio: 'inherit', ...options })
   assert.equal(result.status, 0, `${command} failed`)
 }
+const hydrateIndex = process.argv.indexOf('--hydrate')
+const hydrateDir = hydrateIndex >= 0 ? process.argv[hydrateIndex + 1] : null
+assert(!hydrateDir || !hydrateDir.startsWith('-'), 'Missing --hydrate output directory')
+const checkOnly = process.argv.includes('--check') || hydrateDir !== null
 try {
   const cliVersion = runTreeSitter(['--version'], scratch)
   assert(/^tree-sitter 0[.]27[.]0(?: |$)/.test(cliVersion), `Unexpected compiler: ${cliVersion}`)
@@ -47,12 +51,16 @@ try {
     ),
   }
   const output = JSON.stringify(lock, null, 2) + '\n'
-  if (process.argv.includes('--check')) {
+  if (checkOnly) {
     assert.equal(
       await readFile(resolve(root, 'astro-build.lock.json'), 'utf8'),
       output,
       'Astro build differs from lock',
     )
+    if (hydrateDir) {
+      await mkdir(hydrateDir, { recursive: true })
+      await copyFile(wasm, resolve(hydrateDir, 'tree-sitter-astro.wasm'))
+    }
   } else {
     await copyFile(wasm, resolve(root, 'src/grammars/tree-sitter-astro.wasm'))
     await writeFile(resolve(root, 'astro-build.lock.json'), output)

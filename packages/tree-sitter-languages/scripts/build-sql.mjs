@@ -68,6 +68,9 @@ try {
     adaptedQuerySha256: hash(query),
     licenseSha256: hash(license),
   }
+  const hydrateIndex = process.argv.indexOf('--hydrate')
+  const hydrateDir = hydrateIndex >= 0 ? process.argv[hydrateIndex + 1] : null
+  assert(!hydrateDir || !hydrateDir.startsWith('-'), 'Missing --hydrate output directory')
   const outputs = new Map([
     ['src/grammars/tree-sitter-sql.wasm', wasm],
     ['src/queries/sql-highlights.scm', Buffer.from(query)],
@@ -76,7 +79,12 @@ try {
   ])
   for (const [file, bytes] of outputs) {
     const path = resolve(root, file)
-    if (process.argv.includes('--check')) {
+    if (hydrateDir && file === 'src/grammars/tree-sitter-sql.wasm') {
+      await mkdir(hydrateDir, { recursive: true })
+      await writeFile(resolve(hydrateDir, 'tree-sitter-sql.wasm'), bytes)
+      continue
+    }
+    if (hydrateDir || process.argv.includes('--check')) {
       assert.deepEqual(await readFile(path), bytes, `SQL build differs: ${file}`)
       continue
     }

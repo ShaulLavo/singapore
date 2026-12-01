@@ -18,6 +18,24 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "@singapore-editor/tree-sitter-languages#languages:hydrate": {
+      "cache": false
+    },
+    "@singapore-editor/tree-sitter-languages#build": {
+      "dependsOn": ["^build", "languages:hydrate"],
+      "outputs": ["dist/**"]
+    },
+    "@singapore-editor/tree-sitter-languages#test": {
+      "dependsOn": ["^build", "languages:hydrate", "build"]
+    },
+    "@singapore-editor/tree-sitter-languages#languages:generate": {
+      "dependsOn": ["languages:hydrate"],
+      "cache": false
+    },
+    "@singapore-editor/tree-sitter-languages#languages:verify": {
+      "dependsOn": ["languages:hydrate", "build"],
+      "cache": false
+    },
     "typecheck": {
       "dependsOn": ["^build", "build"]
     },
