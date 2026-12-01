@@ -913,7 +913,6 @@ const colorizeRangeSlices = async (
     }
     await colorizeSingleSlice(options, rootInfo, accumulator, {
       slice,
-      rangeStart,
       sliceText,
       sliceMasked,
       readSlice,
@@ -923,7 +922,6 @@ const colorizeRangeSlices = async (
 
 type SliceContext = {
   readonly slice: TreeSitterSyntaxRange
-  readonly rangeStart: number
   readonly sliceText: string
   readonly sliceMasked: readonly MaskedLine[]
   readonly readSlice: (start: number, end: number) => string
@@ -936,7 +934,7 @@ const colorizeSingleSlice = async (
   sliceContext: SliceContext,
 ): Promise<void> => {
   const { document, pinnedTheme, compat, degraded } = options
-  const { slice, rangeStart, sliceText, sliceMasked, readSlice } = sliceContext
+  const { slice, sliceText, sliceMasked, readSlice } = sliceContext
   const activeLayers = queryLayerRangeIndex(ensureLayerRangeIndex(document), slice)
   const canUseFastPath =
     !document.markdown &&
@@ -953,7 +951,6 @@ const colorizeSingleSlice = async (
       rootInfo.rootRuntime!,
       document.size,
       slice,
-      rangeStart,
       readSlice,
       options.context,
       degraded,
@@ -973,7 +970,6 @@ const colorizeSingleSlice = async (
     rootInfo,
     activeLayers,
     slice,
-    rangeStart,
     readSlice,
   )
   if (!scopeResult) {
@@ -991,7 +987,6 @@ const runFastPathPackSlice = (
   runtime: Runtime,
   documentSize: number,
   slice: TreeSitterSyntaxRange,
-  rangeStart: number,
   readSlice: (start: number, end: number) => string,
   context: CancellationContext,
   degraded: TreeSitterDegradedState[],
@@ -1017,7 +1012,6 @@ const runFastPathPackSlice = (
       pack.rootScope,
       documentSize,
       slice,
-      rangeStart,
       readSlice,
       context,
       degraded,
@@ -1032,7 +1026,6 @@ const runBudgetedSingleLayerFallback = (
   docRootScope: string,
   documentSize: number,
   slice: TreeSitterSyntaxRange,
-  rangeStart: number,
   readSlice: (start: number, end: number) => string,
   context: CancellationContext,
   degraded: TreeSitterDegradedState[],
@@ -1048,7 +1041,6 @@ const runBudgetedSingleLayerFallback = (
     layer,
     query,
     slice,
-    rangeStart,
     activeRanges: [slice],
     streamIndex: 0,
     context,
@@ -1068,7 +1060,6 @@ const composeMultiLayerSlice = async (
   rootInfo: RootPackResolution,
   activeLayers: readonly IndexedLayerMatch[],
   slice: TreeSitterSyntaxRange,
-  rangeStart: number,
   readSlice: (start: number, end: number) => string,
 ): Promise<ScopeResult | null> => {
   const { document } = options
@@ -1103,7 +1094,6 @@ const composeMultiLayerSlice = async (
       layerIndex,
       activeRanges,
       slice,
-      rangeStart,
       readSlice,
       scopes,
       scopeIds,
@@ -1137,14 +1127,13 @@ const appendComposedLayerSpans = async (input: {
   readonly layerIndex: number
   readonly activeRanges: readonly TreeSitterSyntaxRange[]
   readonly slice: TreeSitterSyntaxRange
-  readonly rangeStart: number
   readonly readSlice: (start: number, end: number) => string
   readonly scopes: string[]
   readonly scopeIds: Map<string, number>
   readonly boundaries: Set<number>
   readonly spans: MultiLayerSpan[]
 }): Promise<void> => {
-  const { options, rootInfo, layer, layerIndex, activeRanges, slice, rangeStart, readSlice } = input
+  const { options, rootInfo, layer, layerIndex, activeRanges, slice, readSlice } = input
   const { document, compat, themeRequest, context, assertSnapshotLive, degraded } = options
   const runtime =
     layer === rootInfo.rootLayer && rootInfo.rootRuntime
@@ -1172,7 +1161,6 @@ const appendComposedLayerSpans = async (input: {
         runtime,
         documentSize: document.size,
         activeRanges,
-        rangeStart,
         streamIndex: layerIndex,
         readSlice,
         context,
@@ -1190,7 +1178,6 @@ const appendComposedLayerSpans = async (input: {
           layer,
           query,
           slice,
-          rangeStart,
           activeRanges,
           streamIndex: layerIndex,
           context,
@@ -1235,7 +1222,6 @@ type MultiLayerPackInput = {
   readonly runtime: Runtime
   readonly documentSize: number
   readonly activeRanges: readonly TreeSitterSyntaxRange[]
-  readonly rangeStart: number
   readonly streamIndex: number
   readonly readSlice: (start: number, end: number) => string
   readonly context: CancellationContext
@@ -1296,7 +1282,6 @@ const runMultiLayerPackSubRange = (
       layer,
       query,
       slice: sub,
-      rangeStart: input.rangeStart,
       activeRanges: [sub],
       streamIndex: input.streamIndex,
       context: input.context,
@@ -1356,7 +1341,6 @@ type FallbackLayerInput = {
   readonly layer: ParsedLayer
   readonly query: Query
   readonly slice: TreeSitterSyntaxRange
-  readonly rangeStart: number
   readonly activeRanges: readonly TreeSitterSyntaxRange[]
   readonly streamIndex: number
   readonly context: CancellationContext
@@ -1427,7 +1411,7 @@ const appendFallbackLayerSpans = (input: FallbackLayerInput): boolean => {
   }
 
   if (input.reusedCapturesByLayer) {
-    recordReusedCaptures(input.reusedCapturesByLayer, layer, rawCaptures, slice, input.rangeStart)
+    recordReusedCaptures(input.reusedCapturesByLayer, layer, rawCaptures, slice)
   }
 
   const suffix = fallbackScopeInfo(layer.languageId).scopeSuffix
@@ -1489,18 +1473,11 @@ const recordReusedCaptures = (
   layer: ParsedLayer,
   rawCaptures: ReturnType<Query['captureRanges']>,
   slice: TreeSitterSyntaxRange,
-  rangeStart: number,
 ): void => {
-  const isRangeStart = slice.startIndex === rangeStart
   const captures: TreeSitterCapture[] = []
   for (const capture of rawCaptures) {
     if (capture.startIndex >= capture.endIndex) continue
-    if (capture.startIndex >= slice.endIndex) continue
-    if (
-      isRangeStart ? capture.endIndex <= slice.startIndex : capture.startIndex < slice.startIndex
-    ) {
-      continue
-    }
+    if (capture.startIndex >= slice.endIndex || capture.endIndex <= slice.startIndex) continue
     captures.push({
       startIndex: capture.startIndex,
       endIndex: capture.endIndex,

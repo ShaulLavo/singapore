@@ -1403,7 +1403,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     expect(rangeResult.captures).toEqual([])
   }, 20_000)
 
-  it('preserves captures crossing viewport start when a combined injection begins after the viewport start in a masked themed query', async () => {
+  it('preserves captures crossing viewport start when a combined injection begins after the viewport start in both masked and unmasked themed queries', async () => {
     const jsonContribution = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
       (entry) => entry.id === 'json',
     )!
@@ -1420,9 +1420,13 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     ])
     const runtime = await ensureRuntime('json-split-container')
 
-    // Split JSON array `[1, 2]` across two ranges `[8, 11)` (`[1,`) and `[15, 18)` (` 2]`)
-    // on a single long line (masked at maxLineLength: 8).
-    const sourceText = 'xxxxxxxx[1,xxxx 2]yyyyyyyy\n'
+    // Split JSON array `[1, 2]` across `[8, 11)` (`[1,`) and `[8215, 8218)` (` 2]`) so the
+    // second block lands past the first 8,192-unit color slice, with short lines for the
+    // unmasked pass and >8-char lines for the masked pass.
+    const gapFiller = 'xxxxxxxxx\n'.repeat(820) + 'xxxx'
+    const sourceText = `xxxxxxxx[1,${gapFiller} 2]yyyyyyyy\n`
+    expect(sourceText.slice(8, 11)).toBe('[1,')
+    expect(sourceText.slice(8215, 8218)).toBe(' 2]')
     const firstRange = {
       startIndex: 8,
       endIndex: 11,
@@ -1430,10 +1434,10 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       endPosition: { row: 0, column: 11 },
     }
     const secondRange = {
-      startIndex: 15,
-      endIndex: 18,
-      startPosition: { row: 0, column: 15 },
-      endPosition: { row: 0, column: 18 },
+      startIndex: 8215,
+      endIndex: 8218,
+      startPosition: { row: 820, column: 4 },
+      endPosition: { row: 820, column: 7 },
     }
     const tree = runtime.parser.parse(sourceText, null, {
       includedRanges: [firstRange, secondRange],
@@ -1488,49 +1492,51 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
 
     const theme = makeTheme('split-gap-dark', '#ff4444')
     const context = { flag: null, startedAt: performance.now(), budgetMs: 60_000 }
-    const resolvedTheme = await __treeSitterWorkerInternalsForTests.prepareRequestTheme(
-      {
-        themeRevision: computeVscodeThemeRevision(theme),
-        themeName: 'split-gap-dark',
-        themeRegistration: theme,
-        maxLineLength: 8,
-      },
-      true,
-      'full',
-      false,
-      context,
-    )
-    expect(resolvedTheme.kind).toBe('ready')
-    try {
-      // Viewport begins at 11 (in the gap between `[8, 11)` and `[15, 18)`), while `@container`
-      // starts at 8 and spans to 18.
-      const flattened = await __treeSitterWorkerInternalsForTests.flattenDocumentRange(
-        doc,
-        context,
+    for (const maxLineLength of [8, 20_000]) {
+      const resolvedTheme = await __treeSitterWorkerInternalsForTests.prepareRequestTheme(
         {
-          range: { startIndex: 11, endIndex: sourceText.length },
-          includeHighlights: true,
-          includeCaptures: true,
-          pacing: { isCurrent: () => true, resumedAt: performance.now() },
-          theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
+          themeRevision: computeVscodeThemeRevision(theme),
+          themeName: 'split-gap-dark',
+          themeRegistration: theme,
+          maxLineLength,
         },
+        true,
+        'full',
+        false,
+        context,
       )
-      expect(flattened.captures).toContainEqual(
-        expect.objectContaining({
-          captureName: 'container',
-          startIndex: 8,
-          endIndex: 18,
-        }),
-      )
-      expect(flattened.captures).toContainEqual(
-        expect.objectContaining({
-          captureName: 'number',
-          startIndex: 16,
-          endIndex: 17,
-        }),
-      )
-    } finally {
-      resolvedTheme.release()
+      expect(resolvedTheme.kind).toBe('ready')
+      try {
+        // Viewport begins at 11 (in the gap between `[8, 11)` and `[8215, 8218)`), while
+        // `@container` starts at 8 and spans to 8218 across both masked and unmasked paths.
+        const flattened = await __treeSitterWorkerInternalsForTests.flattenDocumentRange(
+          doc,
+          context,
+          {
+            range: { startIndex: 11, endIndex: sourceText.length },
+            includeHighlights: true,
+            includeCaptures: true,
+            pacing: { isCurrent: () => true, resumedAt: performance.now() },
+            theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
+          },
+        )
+        expect(flattened.captures).toContainEqual(
+          expect.objectContaining({
+            captureName: 'container',
+            startIndex: 8,
+            endIndex: 8218,
+          }),
+        )
+        expect(flattened.captures).toContainEqual(
+          expect.objectContaining({
+            captureName: 'number',
+            startIndex: 8216,
+            endIndex: 8217,
+          }),
+        )
+      } finally {
+        resolvedTheme.release()
+      }
     }
   }, 20_000)
 })

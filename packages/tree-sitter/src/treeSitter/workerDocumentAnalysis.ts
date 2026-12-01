@@ -600,11 +600,15 @@ export const appendLayerCapturesWithReuse = async (input: {
         assertSnapshotLive: input.assertSnapshotLive,
       })
     }
-    if (sliceEnd > sliceStart) {
-      appendItems(result.captures, entry.captures)
-      chunkOwnership.claimedStart = true
-      cursor = sliceEnd
-    }
+    if (sliceEnd <= sliceStart) continue
+    const sliceIndex = chunkOwnership.claimedStart ? 1 : 0
+    chunkOwnership.claimedStart = true
+    const clippedSlice = { startIndex: sliceStart, endIndex: sliceEnd }
+    appendItems(
+      result.captures,
+      entry.captures.filter((capture) => belongsToSlice(capture, clippedSlice, sliceIndex)),
+    )
+    cursor = sliceEnd
   }
   if (cursor < targetRange.endIndex && (!theme || query !== null)) {
     const tail = { startIndex: cursor, endIndex: targetRange.endIndex }

@@ -222,6 +222,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   private initPromise: Promise<void> | null = null
   private bootstrapRetry: {
     readonly failedGeneration: number
+    readonly targetGeneration: number
     readonly promise: Promise<Worker | null>
   } | null = null
   private readonly pendingRequests = new Map<number, PendingRequest>()
@@ -886,9 +887,10 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       const retried = await this.bootstrapRetry.promise
       return this.worker === retried ? retried : null
     }
+    if (this.bootstrapRetry?.targetGeneration === failedGeneration) throw originalError
     if (this.worker !== null || this.lifecycle !== 'crashed') throw originalError
     const promise = this.ensureWorkerReady(false)
-    this.bootstrapRetry = { failedGeneration, promise }
+    this.bootstrapRetry = { failedGeneration, targetGeneration: this.workerGeneration, promise }
     const retried = await promise
     return this.worker === retried ? retried : null
   }

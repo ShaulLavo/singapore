@@ -703,6 +703,69 @@ describe('TreeSitterSyntaxSession unified theme, recovery, and PR #227 seam inva
     expect(doubleCrashClient.inspect().lifecycle).toBe('crashed')
     await doubleCrashClient.dispose()
 
+    // Case 2b: A late session joining while the replacement worker (gen 2) is still initializing
+    // shares its exhausted retry budget when gen 2 crashes (never spawns worker #3), while a later
+    // independent session after settlement can start a fresh bootstrap (worker #3).
+    let heldWorkers = 0
+    let crashReplacement: (() => void) | null = null
+    const replacementInitStarted = createDeferred<void>()
+    const heldClient = new TreeSitterWorkerClient({
+      workerFactory: () => {
+        heldWorkers += 1
+        if (heldWorkers === 1) return createMockWorker('crash-init', new DocumentWorkerReader())
+        if (heldWorkers === 2) {
+          const w = createMockWorker('hold-init', new DocumentWorkerReader(), () =>
+            replacementInitStarted.resolve(),
+          )
+          crashReplacement = () => {
+            w.onerror?.call(w, { message: 'replacement crash' } as ErrorEvent)
+          }
+          return w
+        }
+        return createMockWorker('ready', new DocumentWorkerReader())
+      },
+    })
+    const firstSession = createTreeDocument({
+      backend: heldClient,
+      documentId: 'late-first.ts',
+      languageId: 'typescript',
+      languageResolver,
+      syntaxMode: 'full',
+      text: 'const first = 1\n',
+    })
+    const lateJoiner = createTreeDocument({
+      backend: heldClient,
+      documentId: 'late-second.ts',
+      languageId: 'typescript',
+      languageResolver,
+      syntaxMode: 'full',
+      text: 'const second = 2\n',
+    })
+    const firstRun = firstSession.run()
+    await replacementInitStarted.promise
+    const lateRun = lateJoiner.run()
+    // Let lateJoiner finish languageResolver and park on Worker #2's held initPromise.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    crashReplacement!()
+    const lateSettled = await Promise.allSettled([firstRun, lateRun])
+    expect(heldWorkers).toBe(2)
+    expect(lateSettled.map((entry) => entry.status)).toEqual(['rejected', 'rejected'])
+    for (const entry of lateSettled) {
+      if (entry.status === 'rejected') expect(String(entry.reason)).toContain('replacement crash')
+    }
+    const independent = createTreeDocument({
+      backend: heldClient,
+      documentId: 'late-independent.ts',
+      languageId: 'typescript',
+      languageResolver,
+      syntaxMode: 'full',
+      text: 'const third = 3\n',
+    })
+    const independentResult = await independent.run()
+    expect(heldWorkers).toBe(3)
+    expect(independentResult.degraded).toBeNull()
+    await heldClient.dispose()
+
     // Case 3: Owner disposed while bootstrap init is in flight -> rejects with zero retries (1 worker).
     let disposedWorkers = 0
     const initStarted = createDeferred<void>()
