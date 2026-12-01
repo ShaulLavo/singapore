@@ -86,7 +86,7 @@ function specifierFromEstreeNode(record: Record<string, unknown>): string | null
   if (type === 'TSExternalModuleReference') return staticStringValue(record.expression)
   if (type === 'TSImportType') {
     const arg = record.argument as { readonly literal?: unknown } | undefined
-    return staticStringValue(arg?.literal)
+    return staticStringValue(record.source) ?? staticStringValue(arg?.literal)
   }
   if (type !== 'CallExpression') return null
   const callee = record.callee as { readonly type?: string; readonly name?: string } | undefined
@@ -127,6 +127,7 @@ const MDX_SCRIPT_NODE_TYPES = new Set([
   'mdxFlowExpression',
   'mdxTextExpression',
   'mdxJsxAttributeValueExpression',
+  'mdxJsxExpressionAttribute',
 ])
 
 function collectMdxScriptSnippets(rootNode: MdxNode): string[] {
@@ -196,6 +197,7 @@ describe('direct textbuffer imports', () => {
     const astroSource = [
       '---',
       String.raw`import '@singapore-editor/textbuffer/\u0069nternal/buffers'`,
+      `type Piece = import('${wildcardPrefix}piece-type').Piece`,
       '---',
       `<!-- <script>import '${wildcardPrefix}commented'</script> -->`,
       `<div>{await import('${wildcardPrefix}expr')}</div>`,
@@ -205,7 +207,12 @@ describe('direct textbuffer imports', () => {
       '</script >',
     ].join('\n')
     expect(retiredTextbufferImports(astroSource, 'Page.astro').sort()).toEqual(
-      [`${wildcardPrefix}buffers`, `${wildcardPrefix}expr`, `${wildcardPrefix}pieceTable`].sort(),
+      [
+        `${wildcardPrefix}buffers`,
+        `${wildcardPrefix}expr`,
+        `${wildcardPrefix}piece-type`,
+        `${wildcardPrefix}pieceTable`,
+      ].sort(),
     )
   })
 
@@ -238,6 +245,7 @@ describe('direct textbuffer imports', () => {
       fence,
       '',
       `<Demo loader={() => import('${wildcardPrefix}jsx-attr')} />`,
+      `<div {...{ loader: () => import('${wildcardPrefix}jsx-spread') }} />`,
       '',
       String.raw`import '@singapore-editor/textbuffer/\u0069nternal/escaped'`,
     ].join('\n')
@@ -246,6 +254,7 @@ describe('direct textbuffer imports', () => {
         `${wildcardPrefix}buffers`,
         `${wildcardPrefix}escaped`,
         `${wildcardPrefix}jsx-attr`,
+        `${wildcardPrefix}jsx-spread`,
         `${wildcardPrefix}pieceTable`,
       ].sort(),
     )
