@@ -1,11 +1,49 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 import { describe, expect, test } from 'vitest'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const removedDirectory = path.join(root, 'packages/editor/src', 'pieceTable')
+const wildcardPrefix = '@singapore-editor/textbuffer/' + 'internal/'
+
+const siteRequire = createRequire(path.join(root, 'site', 'package.json'))
+const astroRequire = createRequire(siteRequire.resolve('astro'))
+
+type AstroCompiler = {
+  readonly parse: (source: string) => { readonly ast: unknown }
+}
+
+type MdxNode = {
+  readonly type?: string
+  readonly value?: unknown
+  readonly children?: readonly MdxNode[]
+  readonly attributes?: readonly MdxNode[]
+}
+
+type MdxParser = {
+  readonly parse: (source: string) => MdxNode
+}
+
+const astroCompiler = (await import(
+  pathToFileURL(astroRequire.resolve('@astrojs/compiler-rs')).href
+)) as AstroCompiler
+
+const [{ unified }, { default: remarkParse }, { default: remarkMdx }] = (await Promise.all([
+  import(pathToFileURL(siteRequire.resolve('unified')).href),
+  import(pathToFileURL(siteRequire.resolve('remark-parse')).href),
+  import(pathToFileURL(siteRequire.resolve('remark-mdx')).href),
+])) as [
+  { readonly unified: () => { use: (plugin: unknown) => unknown } },
+  { readonly default: unknown },
+  { readonly default: unknown },
+]
+
+const mdxParser = (unified().use(remarkParse) as { use: (plugin: unknown) => MdxParser }).use(
+  remarkMdx,
+)
 
 function sourceFiles(directory: string, includeMarkup = false): string[] {
   const pattern = includeMarkup ? /\.(?:ts|tsx|js|mjs|cjs|astro|mdx)$/ : /\.(?:ts|tsx|js|mjs|cjs)$/
@@ -17,67 +55,97 @@ function sourceFiles(directory: string, includeMarkup = false): string[] {
   })
 }
 
-const wildcardPrefix = '@singapore-editor/textbuffer/' + 'internal/'
-
 function candidateImports(source: string): ts.FileReference[] {
   // Escaped paths still need parsing; ordinary paths to this directory contain its name.
   if (!source.includes(path.basename(removedDirectory)) && !source.includes('\\')) return []
   return ts.preProcessFile(source, true, true).importedFiles
 }
 
-function astroCodeBlocks(source: string): string[] {
-  const blocks: string[] = []
-  const frontmatter = source.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)
-  if (frontmatter?.[1]) blocks.push(frontmatter[1])
-  for (const match of source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
-    if (match[1]) blocks.push(match[1])
-  }
-  return blocks
+function staticStringValue(node: unknown): string | null {
+  if (!node || typeof node !== 'object') return null
+  const record = node as Record<string, unknown>
+  if (record.type === 'Literal' && typeof record.value === 'string') return record.value
+  if (record.type !== 'TemplateLiteral') return null
+  const expressions = record.expressions
+  const quasis = record.quasis
+  if (!Array.isArray(expressions) || expressions.length !== 0 || !Array.isArray(quasis)) return null
+  const first = quasis[0] as { readonly value?: { readonly cooked?: unknown } } | undefined
+  return typeof first?.value?.cooked === 'string' ? first.value.cooked : null
 }
 
-function stripMdxFrontmatter(lines: readonly string[]): readonly string[] {
-  if (lines[0]?.replace(/^\uFEFF/, '').trim() !== '---') return lines
-  const closing = lines.findIndex((line, index) => index > 0 && line.trim() === '---')
-  return closing === -1 ? lines : lines.slice(closing + 1)
+function specifierFromEstreeNode(record: Record<string, unknown>): string | null {
+  const type = record.type
+  if (
+    type === 'ImportDeclaration' ||
+    type === 'ExportNamedDeclaration' ||
+    type === 'ExportAllDeclaration' ||
+    type === 'ImportExpression'
+  ) {
+    return staticStringValue(record.source)
+  }
+  if (type === 'TSExternalModuleReference') return staticStringValue(record.expression)
+  if (type === 'TSImportType') {
+    const arg = record.argument as { readonly literal?: unknown } | undefined
+    return staticStringValue(arg?.literal)
+  }
+  if (type !== 'CallExpression') return null
+  const callee = record.callee as { readonly type?: string; readonly name?: string } | undefined
+  if (callee?.type !== 'Identifier' || callee.name !== 'require') return null
+  const args = record.arguments
+  return Array.isArray(args) && args.length > 0 ? staticStringValue(args[0]) : null
 }
 
-function mdxCodeBlocks(source: string): string[] {
-  const lines = stripMdxFrontmatter(source.split(/\r?\n/))
-  const blocks: string[] = []
-  let fence: { char: string; length: number } | null = null
-  let current: string[] = []
-
-  const flush = () => {
-    if (current.length === 0) return
-    blocks.push(current.join('\n'))
-    current = []
+function collectAstroSpecifiers(rootNode: unknown): string[] {
+  const specifiers: string[] = []
+  const stack: unknown[] = [rootNode]
+  while (stack.length > 0) {
+    const current = stack.pop()
+    if (!current || typeof current !== 'object') continue
+    if (Array.isArray(current)) {
+      for (const item of current) stack.push(item)
+      continue
+    }
+    const record = current as Record<string, unknown>
+    if (record.type === 'AstroComment') continue
+    const specifier = specifierFromEstreeNode(record)
+    if (specifier) specifiers.push(specifier)
+    for (const value of Object.values(record)) {
+      if (value && typeof value === 'object') stack.push(value)
+    }
   }
+  return specifiers
+}
 
-  for (const line of lines) {
-    if (fence) {
-      const close = line.match(/^[ \t]{0,3}(\x60{3,}|~{3,})[ \t]*$/)?.[1]
-      if (close && close[0] === fence.char && close.length >= fence.length) fence = null
-      continue
+function stripMdxFrontmatter(source: string): string {
+  const normalized = source.replace(/^\uFEFF/, '')
+  const match = normalized.match(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/)
+  return match ? normalized.slice(match[0].length) : normalized
+}
+
+const MDX_SCRIPT_NODE_TYPES = new Set([
+  'mdxjsEsm',
+  'mdxFlowExpression',
+  'mdxTextExpression',
+  'mdxJsxAttributeValueExpression',
+])
+
+function collectMdxScriptSnippets(rootNode: MdxNode): string[] {
+  const snippets: string[] = []
+  const stack: MdxNode[] = [rootNode]
+  while (stack.length > 0) {
+    const node = stack.pop()!
+    if (node.type && MDX_SCRIPT_NODE_TYPES.has(node.type) && typeof node.value === 'string') {
+      snippets.push(node.value)
     }
-    const open = line.match(/^[ \t]{0,3}(\x60{3,}(?=[^\x60]*$)|~{3,})/)?.[1]
-    if (open) {
-      flush()
-      fence = { char: open[0]!, length: open.length }
-      continue
+    if (node.value && typeof node.value === 'object') stack.push(node.value as MdxNode)
+    if (node.attributes) {
+      for (const attribute of node.attributes) stack.push(attribute)
     }
-    if (/^\s*(?:import|export)\b/.test(line) || line.includes('import(')) {
-      flush()
-      current.push(line)
-      continue
+    if (node.children) {
+      for (const child of node.children) stack.push(child)
     }
-    if (line.trim() === '') {
-      flush()
-      continue
-    }
-    if (current.length > 0) current.push(line)
   }
-  flush()
-  return blocks
+  return snippets
 }
 
 function retiredImportsInScript(source: string): string[] {
@@ -91,9 +159,22 @@ function retiredImportsInScript(source: string): string[] {
 function retiredTextbufferImports(source: string, filename = 'module.ts'): string[] {
   if (!source.includes('textbuffer') && !source.includes('\\')) return []
   const extension = path.extname(filename).toLowerCase()
-  if (extension === '.astro') return astroCodeBlocks(source).flatMap(retiredImportsInScript)
-  if (extension === '.mdx') return mdxCodeBlocks(source).flatMap(retiredImportsInScript)
+  if (extension === '.astro') {
+    const { ast } = astroCompiler.parse(source)
+    return collectAstroSpecifiers(ast).filter((specifier) => specifier.startsWith(wildcardPrefix))
+  }
+  if (extension === '.mdx') {
+    const tree = mdxParser.parse(stripMdxFrontmatter(source))
+    return collectMdxScriptSnippets(tree).flatMap(retiredImportsInScript)
+  }
   return retiredImportsInScript(source)
+}
+
+function appendRetiredImports(violations: string[], filename: string): void {
+  const source = readFileSync(filename, 'utf8')
+  for (const specifier of retiredTextbufferImports(source, filename)) {
+    violations.push(`${path.relative(root, filename)}: ${specifier}`)
+  }
 }
 
 describe('direct textbuffer imports', () => {
@@ -111,44 +192,63 @@ describe('direct textbuffer imports', () => {
     expect(retiredTextbufferImports(commentOnly)).toEqual([])
   })
 
-  test('detects retired textbuffer imports in Astro frontmatter, scripts, and MDX modules', () => {
+  test('detects retired textbuffer imports in Astro frontmatter, scripts, and expressions while ignoring HTML comments', () => {
     const astroSource = [
       '---',
-      `import '${wildcardPrefix}buffers'`,
+      String.raw`import '@singapore-editor/textbuffer/\u0069nternal/buffers'`,
       '---',
-      '<div />',
+      `<!-- <script>import '${wildcardPrefix}commented'</script> -->`,
+      `<div>{await import('${wildcardPrefix}expr')}</div>`,
       '<script>',
       `  const mod = await import('${wildcardPrefix}pieceTable')`,
       '  void mod',
-      '</script>',
+      '</script >',
     ].join('\n')
-    expect(retiredTextbufferImports(astroSource, 'Page.astro')).toEqual([
-      `${wildcardPrefix}buffers`,
-      `${wildcardPrefix}pieceTable`,
-    ])
+    expect(retiredTextbufferImports(astroSource, 'Page.astro').sort()).toEqual(
+      [`${wildcardPrefix}buffers`, `${wildcardPrefix}expr`, `${wildcardPrefix}pieceTable`].sort(),
+    )
+  })
 
+  test('detects retired textbuffer imports in MDX modules while ignoring comments and nested fenced blocks', () => {
+    const fence = '\x60\x60\x60'
     const mdxSource = [
       '---',
       'title: Example',
       '---',
       `import '${wildcardPrefix}buffers'`,
       'import {',
-      '  x,',
+      '  a,',
+      '',
+      '  b,',
       `} from '${wildcardPrefix}pieceTable'`,
       '',
       "It's prose with an apostrophe.",
       '',
-      '```ts',
+      '{/*',
+      `import '${wildcardPrefix}mdx-comment'`,
+      '*/}',
+      '',
+      '- list item',
+      `  ${fence}ts`,
+      `  import '${wildcardPrefix}list-fence'`,
+      `  ${fence}`,
+      '',
+      `${fence}ts`,
       `import '${wildcardPrefix}fenced-example'`,
-      '```',
+      fence,
+      '',
+      `<Demo loader={() => import('${wildcardPrefix}jsx-attr')} />`,
       '',
       String.raw`import '@singapore-editor/textbuffer/\u0069nternal/escaped'`,
     ].join('\n')
-    expect(retiredTextbufferImports(mdxSource, 'page.mdx')).toEqual([
-      `${wildcardPrefix}buffers`,
-      `${wildcardPrefix}pieceTable`,
-      `${wildcardPrefix}escaped`,
-    ])
+    expect(retiredTextbufferImports(mdxSource, 'page.mdx').sort()).toEqual(
+      [
+        `${wildcardPrefix}buffers`,
+        `${wildcardPrefix}escaped`,
+        `${wildcardPrefix}jsx-attr`,
+        `${wildcardPrefix}pieceTable`,
+      ].sort(),
+    )
   })
 
   test('does not restore an editor-local piece-table facade', () => {
@@ -186,15 +286,13 @@ describe('direct textbuffer imports', () => {
     expect(wildcardExports).toEqual([])
 
     const allowedSmokeFile = path.join(root, 'packages/textbuffer/test/package-smoke.mjs')
+    const files = ['packages', 'examples', 'scripts', 'site'].flatMap((directory) =>
+      sourceFiles(path.join(root, directory), true),
+    )
     const violations: string[] = []
-    for (const directory of ['packages', 'examples', 'scripts', 'site']) {
-      for (const filename of sourceFiles(path.join(root, directory), true)) {
-        if (filename === allowedSmokeFile) continue
-        const source = readFileSync(filename, 'utf8')
-        for (const specifier of retiredTextbufferImports(source, filename)) {
-          violations.push(`${path.relative(root, filename)}: ${specifier}`)
-        }
-      }
+    for (const filename of files) {
+      if (filename === allowedSmokeFile) continue
+      appendRetiredImports(violations, filename)
     }
     expect(violations).toEqual([])
   })
