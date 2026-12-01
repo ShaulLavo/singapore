@@ -157,8 +157,7 @@
       "aliases": ["md", "gfm"],
       "wasm": "tree-sitter-md/tree-sitter-markdown.wasm",
       "extraWasm": {
-        "resolver": "tree-sitter-md/tree-sitter-md.wasm",
-        "math": "tree-sitter-md/tree-sitter-markdown-math.wasm"
+        "resolver": "tree-sitter-md/tree-sitter-md.wasm"
       },
       "queries": {
         "highlights": [],
@@ -489,8 +488,7 @@
       "wasm": "./grammars/tree-sitter-mdx.wasm",
       "extraWasm": {
         "markdown": "tree-sitter-md/tree-sitter-markdown.wasm",
-        "resolver": "tree-sitter-md/tree-sitter-md.wasm",
-        "math": "tree-sitter-md/tree-sitter-markdown-math.wasm"
+        "resolver": "tree-sitter-md/tree-sitter-md.wasm"
       },
       "queries": {
         "highlights": ["./queries/mdx-highlights.scm"],
@@ -1460,7 +1458,7 @@
       "package": "tree-sitter-md",
       "version": "0.1.32",
       "repository": "https://github.com/ShaulLavo/tree-sitter-md",
-      "revision": "f02e277a34375f326572b4ade2602f44ac769005",
+      "revision": "43771275d3b3fe49bf1b8927d56b56565743541c",
       "license": "MIT",
       "compiler": "wasi-sdk 34"
     },

@@ -50,7 +50,13 @@ for (const size of sizes.length ? sizes : [524288, 1048576]) {
       const parsed = performance.now()
       const buffer = createPieceTableSnapshot(text)
       const snapshot = createDocumentTextSnapshot(buffer)
-      const replacements = markdownInlineReplacements(snapshot, parser.decorations(0, text.length))
+      const replacements = markdownInlineReplacements(
+        snapshot,
+        parser.decorations(0, text.length),
+        {
+          linkTargets: parser.linkTargets(0, text.length),
+        },
+      )
       const decorated = performance.now()
       const inlineMap = createInlineMap(buffer, replacements)
       const mapped = performance.now()

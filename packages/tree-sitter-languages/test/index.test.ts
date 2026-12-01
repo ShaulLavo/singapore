@@ -198,7 +198,7 @@ describe('Tree-sitter language contributions', () => {
   it('gives Markdown and MDX the tree-sitter-md grammars the worker support loads', async () => {
     const markdown = await loadAssets(requiredContribution('markdown'))
     const mdx = await loadAssets(requiredContribution('mdx'))
-    expect(Object.keys(markdown.extraWasmUrls ?? {}).toSorted()).toEqual(['math', 'resolver'])
+    expect(Object.keys(markdown.extraWasmUrls ?? {}).toSorted()).toEqual(['resolver'])
     expect(mdx.extraWasmUrls).toEqual({ markdown: markdown.wasmUrl, ...markdown.extraWasmUrls })
   })
 })

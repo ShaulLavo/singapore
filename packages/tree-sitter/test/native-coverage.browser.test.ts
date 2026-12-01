@@ -502,7 +502,9 @@ browserTest.each([
       assertPaint(result, text, MDX_CATEGORIES)
       if (languageId === 'markdown') {
         expect(
-          markdownInlineReplacements(createStringTextSnapshot(text), result.records!.data).every(
+          markdownInlineReplacements(createStringTextSnapshot(text), result.records!.data, {
+            linkTargets: result.records!.linkTargets,
+          }).every(
             (spec) =>
               spec.endIndex <= text.indexOf('\n') || spec.startIndex >= text.lastIndexOf('~~~'),
           ),

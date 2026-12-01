@@ -145,9 +145,18 @@ export type EditorSyntaxDegradedState =
       readonly message: string
     }
 
+export type EditorSyntaxLinkTarget = {
+  readonly start: number
+  readonly end: number
+  readonly labelStart: number
+  readonly labelEnd: number
+  readonly url: string
+}
+
 export type EditorSyntaxRecords = {
   readonly languageId: EditorSyntaxLanguageId
   readonly data: Uint32Array
+  readonly linkTargets?: readonly EditorSyntaxLinkTarget[]
 }
 
 export type EditorSyntaxResult = {

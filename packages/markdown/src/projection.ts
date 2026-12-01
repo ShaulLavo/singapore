@@ -103,6 +103,7 @@ export class MarkdownProjection {
     }
     const replacements = markdownInlineReplacements(textSnapshot, records.data, {
       ...this.options,
+      linkTargets: records.linkTargets,
       registerKeymapNode: context.registerKeymapNode,
     })
     const complete = hasCompleteMarkdownRecordsRange(textSnapshot, context.recordsRange)

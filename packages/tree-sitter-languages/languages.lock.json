@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "f9dfeb6d6367dcd7a9321959388ff42aad645e5940b8d9415aac298ced0b93b8",
+  "manifestHash": "276d51a91a481cbfbf38302d1eaa6aa07363f2e670b619cf8ea337b24167d718",
   "languages": [
     {
       "id": "javascript",
@@ -722,7 +722,7 @@
         "package": "tree-sitter-md",
         "version": "0.1.32",
         "repository": "https://github.com/ShaulLavo/tree-sitter-md",
-        "revision": "f02e277a34375f326572b4ade2602f44ac769005",
+        "revision": "43771275d3b3fe49bf1b8927d56b56565743541c",
         "license": "MIT",
         "compiler": "wasi-sdk 34"
       },
@@ -733,27 +733,35 @@
         },
         {
           "file": "src/autolink.c",
-          "sha256": "7c17d2c13528c6add779f3560be8ce07058ae5d27b9039dd84b2875b2d527f29"
+          "sha256": "fc8e8c647f5ea12acee93e94406329c39b21a2b2a5ee1f08d5c61d0d7b5ee509"
         },
         {
           "file": "src/autolink.h",
-          "sha256": "4a94e1ebd71486a46994be7794d26ccd6d9c764313515a6505e19648b21d8fd3"
+          "sha256": "797b00fd2256af30b9da01f7b015c68d5a4721d5978c72068f867e9705ec5330"
         },
         {
           "file": "src/document.c",
-          "sha256": "716067257d26341a40a29c3057c98a83f0b417b2885a393e1c912b2b92c68bda"
+          "sha256": "944243b14b12ed425577ae3481f9cb79fe9aef4573d303333ec45ada19665352"
         },
         {
           "file": "src/footnote.c",
-          "sha256": "230ee51d5276360f9fc1336ee73d50b6220b04e7c04b28e81bd74a48b684e288"
+          "sha256": "4d7990dce6db5c607b26af62bbd659ff572cd32ced1ef2691da272099683b6c9"
         },
         {
           "file": "src/footnote.h",
           "sha256": "9be0146bf2c7c9fc3ba905a44f9fb58c05a144483e69204694062a65cca7390f"
         },
         {
+          "file": "src/gfm.c",
+          "sha256": "45e72c73912c8e129930f554dc1a0008ad8ca2f72c78b513e3a095f64b6ae12c"
+        },
+        {
+          "file": "src/gfm.h",
+          "sha256": "5212163d13b48e61fc6fde232ba1485484fea008a3c8b9e10f4898ef98ac45d1"
+        },
+        {
           "file": "src/highlight.c",
-          "sha256": "de7efa5a946fcf03904f91b5bf9684aafc2e6087f56f176345bb56632fa91857"
+          "sha256": "b23825323bbe774652b04a01dc50bf4c289b844ab93f76ebfa4614318649c8ed"
         },
         {
           "file": "src/ids.h",
@@ -761,29 +769,33 @@
         },
         {
           "file": "src/leaf.c",
-          "sha256": "e689509711b1e5ca5ad48fcf3da56afe974e96b31b2965bcf08aceb7d69a8b90"
+          "sha256": "a86d7c54708c69390523770a2655107fc70afcb5bc8c44454e22d08afebcb4e5"
         },
         {
           "file": "src/resolver.h",
-          "sha256": "4486b61dfbf0ce7d3bd661045fc51c3f588f815bda8f8222f8144dfad8302cb5"
+          "sha256": "1e7eadec66f4759dec4735efbf77bd7f603edf1f801b77d3ab5dd3dd9fd1f72b"
         },
         {
           "file": "src/semantic.c",
-          "sha256": "16af8b36a3c19ead0c5b7fb1f116e030eb7ffa13287fb0db4a59a984ec1ca836"
+          "sha256": "e761e643b7ff6372c0607b934bc1964c6afde91a4eb4fa71cb252613bfa24223"
+        },
+        {
+          "file": "src/text.c",
+          "sha256": "632bd9bac2fed3f35ae15a901a6c71888b8156d03e72747f753c83713c6ade24"
+        },
+        {
+          "file": "src/text.h",
+          "sha256": "68dba9ed3007ee7141e099c07d60aaf0ad573602ba698332bbea5eb1bac54a10"
         }
       ],
       "files": [
         {
           "file": "tree-sitter-md/tree-sitter-markdown.wasm",
-          "sha256": "27d067c772acc4adce2c79217aaec5168914338246ad5d8ecaf4bd9d0d0548d5"
+          "sha256": "d835ffeaf190744cd0bab0f9dc959c9f9752ed6274c59b0b7d282c5860de5f77"
         },
         {
           "file": "tree-sitter-md/tree-sitter-md.wasm",
-          "sha256": "a62768930dddde0a5d9cf49cd35f583d83e9b4aedb34de0f047fcd7879df5159"
-        },
-        {
-          "file": "tree-sitter-md/tree-sitter-markdown-math.wasm",
-          "sha256": "78e85f91c988ab9937efbeb2c1bbeaf131cca2fc5e660430d0dc9ba079520b11"
+          "sha256": "1e3486c9af11d9d2f0fb882d5364472ca7fefc6eba8ec651aae25d12ce3e2a30"
         },
         {
           "file": "./queries/markdown-merge-units.scm",
@@ -2068,15 +2080,11 @@
         },
         {
           "file": "tree-sitter-md/tree-sitter-markdown.wasm",
-          "sha256": "27d067c772acc4adce2c79217aaec5168914338246ad5d8ecaf4bd9d0d0548d5"
+          "sha256": "d835ffeaf190744cd0bab0f9dc959c9f9752ed6274c59b0b7d282c5860de5f77"
         },
         {
           "file": "tree-sitter-md/tree-sitter-md.wasm",
-          "sha256": "a62768930dddde0a5d9cf49cd35f583d83e9b4aedb34de0f047fcd7879df5159"
-        },
-        {
-          "file": "tree-sitter-md/tree-sitter-markdown-math.wasm",
-          "sha256": "78e85f91c988ab9937efbeb2c1bbeaf131cca2fc5e660430d0dc9ba079520b11"
+          "sha256": "1e3486c9af11d9d2f0fb882d5364472ca7fefc6eba8ec651aae25d12ce3e2a30"
         },
         {
           "file": "./queries/mdx-highlights.scm",

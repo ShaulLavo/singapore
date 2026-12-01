@@ -201,7 +201,9 @@ it('renders Markdown links without double-painting translucent backgrounds or do
   editor.setText(source)
   editor.setSelection(source.length)
   editor.setInlineReplacementProvider((context) =>
-    markdownInlineReplacements(context.textSnapshot, parser.decorations(0, source.length)),
+    markdownInlineReplacements(context.textSnapshot, parser.decorations(0, source.length), {
+      linkTargets: parser.linkTargets(0, source.length),
+    }),
   )
   const linkEnd = source.indexOf(')') + 1
   editor.setTokens([

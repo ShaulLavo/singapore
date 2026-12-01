@@ -228,7 +228,11 @@ function markdownSyntaxSession(): EditorSyntaxRuntime {
     doc.setText(text)
     result = {
       ...createEmptySyntaxResult(),
-      records: { languageId: 'markdown', data: doc.decorations(0, text.length) },
+      records: {
+        languageId: 'markdown',
+        data: doc.decorations(0, text.length),
+        linkTargets: doc.linkTargets(0, text.length),
+      },
     }
     return result
   }

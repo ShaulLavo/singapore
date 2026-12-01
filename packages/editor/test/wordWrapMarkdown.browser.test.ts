@@ -81,6 +81,7 @@ test.each([160, 320, 390])(
         createStringTextSnapshot(TEXT),
         parser.decorations(0, TEXT.length),
         {
+          linkTargets: parser.linkTargets(0, TEXT.length),
           openLink: (href) => opened.push(href),
           registerKeymapNode: () => {
             mounted += 1
@@ -196,6 +197,7 @@ test('wraps padded Markdown table links without repeating the label', async () =
     const specs = markdownInlineReplacements(
       createStringTextSnapshot(text),
       parser.decorations(0, text.length),
+      { linkTargets: parser.linkTargets(0, text.length) },
     )
     editor.setText(text)
     editor.setSelection(text.length)

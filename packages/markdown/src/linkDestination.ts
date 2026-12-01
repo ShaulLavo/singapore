@@ -1,91 +1,11 @@
-import type { TextBlockReader, TextReadSnapshot } from '@singapore-editor/core'
-import { decodeString } from 'micromark-util-decode-string'
-import { normalizeIdentifier } from 'micromark-util-normalize-identifier'
-import { Kind } from 'tree-sitter-md'
-
 export type MarkdownSpan = { readonly start: number; readonly end: number }
 
-export function indexMarkdownDefinitions(
-  source: TextReadSnapshot,
-  records: Uint32Array,
-  reader?: TextBlockReader,
-): ReadonlyMap<string, string | null> {
-  const definitions = new Map<string, string | null>()
-  for (let index = 0; index < records.length; index += 4) {
-    if (records[index + 2] !== Kind.Definition) continue
-    const definition = readSlice(source, reader, records[index]!, records[index + 1]!).trimStart()
-    const end = closingBracket(definition)
-    if (end < 0) continue
-    const identifier = normalizeIdentifier(definition.slice(1, end))
-    if (!definitions.has(identifier)) {
-      definitions.set(identifier, safeDestination(readDestination(definition, end + 2)))
-    }
-  }
-  return definitions
-}
-
-export function markdownLinkDestination(
-  source: TextReadSnapshot,
-  link: MarkdownSpan,
-  label: MarkdownSpan,
-  records: Uint32Array,
-  options?: {
-    readonly reader?: TextBlockReader
-    readonly definitions?: () => ReadonlyMap<string, string | null>
-  },
-): string | null {
-  const reader = options?.reader
-  const suffix = readSlice(source, reader, label.end, link.end)
-  if (suffix.startsWith('](')) return safeDestination(readDestination(suffix, 2))
-  const firstChar = reader
-    ? reader.charCodeAt(link.start)
-    : source.readRange(link.start, link.start + 1).charCodeAt(0)
-  if (firstChar === 0x3c /* '<' */ || link.start === label.start) {
-    const target = readSlice(source, reader, label.start, label.end)
-    if (target.startsWith('www.')) return safeDestination(`https://${target}`)
-    return safeDestination(
-      target.includes('@') && !target.includes(':') ? `mailto:${target}` : target,
-    )
-  }
-  const reference = suffix.startsWith('][') ? suffix.slice(2, -1) : ''
-  const identifier = normalizeIdentifier(
-    reference || readSlice(source, reader, label.start, label.end),
-  )
-  if (options?.definitions) {
-    return options.definitions().get(identifier) ?? null
-  }
-  for (let index = 0; index < records.length; index += 4) {
-    if (records[index + 2] !== Kind.Definition) continue
-    const definition = readSlice(source, reader, records[index]!, records[index + 1]!).trimStart()
-    const end = closingBracket(definition)
-    if (end < 0 || normalizeIdentifier(definition.slice(1, end)) !== identifier) continue
-    return safeDestination(readDestination(definition, end + 2))
-  }
-  return null
-}
-
-function readSlice(
-  source: TextReadSnapshot,
-  reader: TextBlockReader | undefined,
-  start: number,
-  end: number,
-): string {
-  return reader ? reader.slice(start, end) : source.readRange(start, end)
-}
-
-function closingBracket(source: string): number {
-  for (let index = 1; index < source.length; index++) {
-    if (source[index] === '\\') index++
-    else if (source[index] === ']' && source[index + 1] === ':') return index
-  }
-  return -1
-}
-
-function readDestination(source: string, from: number): string {
-  while (/\s/.test(source[from] ?? '') && from < source.length) from++
-  const angle = source[from] === '<'
-  const start = from + (angle ? 1 : 0)
-  return decodeString(source.slice(start, destinationEnd(source, start, angle)))
+export type MarkdownLinkTarget = {
+  readonly start: number
+  readonly end: number
+  readonly labelStart: number
+  readonly labelEnd: number
+  readonly url: string
 }
 
 export function destinationEnd(text: string, start: number, angle: boolean): number {
@@ -105,7 +25,7 @@ export function destinationEnd(text: string, start: number, angle: boolean): num
   return text.length
 }
 
-function safeDestination(href: string): string | null {
+export function safeDestination(href: string): string | null {
   href = href.trim()
   const scheme = href.match(/^([a-z][a-z\d+.-]*):/iu)?.[1]?.toLowerCase()
   if (scheme && !['http', 'https', 'mailto', 'tel'].includes(scheme)) return null

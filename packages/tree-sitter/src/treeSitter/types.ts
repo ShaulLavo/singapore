@@ -17,6 +17,7 @@ import type {
   DocumentWorkerReadReference,
   DocumentWorkerSourceCommand,
   DocumentWorkerSourceResult,
+  EditorSyntaxRecords,
 } from '@singapore-editor/core/internals'
 
 export type { TreeSitterLanguageId } from './registry'
@@ -90,7 +91,7 @@ export type TreeSitterParseResult = {
   readonly snapshotVersion: number
   readonly languageId: TreeSitterLanguageId
   readonly captures: readonly TreeSitterCapture[]
-  readonly records?: { readonly languageId: string; readonly data: Uint32Array }
+  readonly records?: EditorSyntaxRecords
   readonly folds: readonly FoldRange[]
   readonly brackets: readonly BracketInfo[]
   readonly errors: readonly TreeSitterError[]
