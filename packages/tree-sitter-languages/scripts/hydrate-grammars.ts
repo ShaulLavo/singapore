@@ -169,43 +169,58 @@ async function defaultBundleUrl(): Promise<string> {
   return `https://registry.npmjs.org/@singapore-editor/tree-sitter-languages/-/tree-sitter-languages-${manifest.version}.tgz`
 }
 
+async function readBoundedStream(
+  body: ReadableStream<Uint8Array>,
+  declaredLength: number,
+  hasContentEncoding: boolean,
+): Promise<Buffer | null> {
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let received = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    received += value.byteLength
+    if (received > MAX_BUNDLE_BYTES) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  if (
+    !hasContentEncoding &&
+    Number.isFinite(declaredLength) &&
+    declaredLength > 0 &&
+    received !== declaredLength
+  ) {
+    return null
+  }
+  return Buffer.concat(chunks, received)
+}
+
 async function downloadBoundedBundle(url: string): Promise<Buffer | null> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(60_000) })
     if (!response.ok || !response.body) return null
     const declaredLength = Number(response.headers.get('content-length'))
     if (Number.isFinite(declaredLength) && declaredLength > MAX_BUNDLE_BYTES) return null
-
-    const reader = response.body.getReader()
-    const chunks: Uint8Array[] = []
-    let received = 0
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      received += value.byteLength
-      if (received > MAX_BUNDLE_BYTES) {
-        await reader.cancel()
-        return null
-      }
-      chunks.push(value)
-    }
-    if (
-      !response.headers.get('content-encoding') &&
-      Number.isFinite(declaredLength) &&
-      declaredLength > 0 &&
-      received !== declaredLength
-    ) {
-      return null
-    }
-    return Buffer.concat(chunks, received)
+    return await readBoundedStream(
+      response.body,
+      declaredLength,
+      Boolean(response.headers.get('content-encoding')),
+    )
   } catch {
     return null
   }
 }
 
+function normalizeTarPath(entry: string): string {
+  return path.posix.normalize(entry).replace(/^\/+|\/+$/g, '')
+}
+
 function isSafeRelativeWasmPath(entry: string): boolean {
-  if (!entry.endsWith('.wasm')) return false
-  if (entry.startsWith('/') || entry.includes('\0') || entry.includes('\\')) return false
+  if (!/^[a-zA-Z0-9._/@+-]+\.wasm$/.test(entry)) return false
+  if (entry.startsWith('/')) return false
   return !entry.split('/').includes('..')
 }
 
@@ -224,13 +239,19 @@ function listSafeWasmTarEntries(archivePath: string): readonly string[] | null {
   const details = detailsResult.stdout.split(/\r?\n/).filter(Boolean)
   if (names.length !== details.length) return null
 
+  const seenPaths = new Set<string>()
   const selected: string[] = []
   let totalBytes = 0
   for (let index = 0; index < names.length; index++) {
     const name = names[index]!
+    const detail = details[index]!
+    if (detail.startsWith('l') || detail.startsWith('h')) return null
+    const normalized = normalizeTarPath(name)
+    if (seenPaths.has(normalized)) return null
+    seenPaths.add(normalized)
     if (!isSafeRelativeWasmPath(name)) continue
-    const match = TAR_VERBOSE_REGULAR_ENTRY.exec(details[index]!)
-    if (!match) continue
+    const match = TAR_VERBOSE_REGULAR_ENTRY.exec(detail)
+    if (!match) return null
     const size = Number(match[2])
     if (!Number.isFinite(size) || size < 0) return null
     totalBytes += size

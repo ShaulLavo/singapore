@@ -266,44 +266,70 @@ const buildOne = async (
   }
 }
 
+const buildAndRecordOne = async (
+  spec: NativeGrammarSpec,
+  scratch: string,
+  cliVersion: string,
+  recordedById: ReadonlyMap<string, LockEntry> | null,
+): Promise<LockEntry> => {
+  const expectedArchiveSha256 = recordedById
+    ? (recordedById.get(spec.id)?.archiveSha256 ?? '')
+    : null
+  const { lock, wasm, license } = await buildOne(spec, scratch, cliVersion, expectedArchiveSha256)
+  await writeOrCheckArtifact(spec, wasm, license, lock.parserABI)
+  return lock
+}
+
+type WorkerState = {
+  readonly selected: readonly NativeGrammarSpec[]
+  readonly scratch: string
+  readonly cliVersion: string
+  readonly recordedById: ReadonlyMap<string, LockEntry> | null
+  readonly results: (LockEntry | undefined)[]
+  nextIndex: number
+  failed: boolean
+}
+
+const runWorker = async (state: WorkerState): Promise<void> => {
+  while (!state.failed && state.nextIndex < state.selected.length) {
+    const index = state.nextIndex
+    state.nextIndex += 1
+    try {
+      state.results[index] = await buildAndRecordOne(
+        state.selected[index]!,
+        state.scratch,
+        state.cliVersion,
+        state.recordedById,
+      )
+    } catch (error) {
+      state.failed = true
+      throw error
+    }
+  }
+}
+
 const buildSelected = async (
   selected: readonly NativeGrammarSpec[],
   scratch: string,
   cliVersion: string,
   recordedById: ReadonlyMap<string, LockEntry> | null,
 ): Promise<readonly LockEntry[]> => {
-  const results = Array.from<LockEntry | undefined>({ length: selected.length })
-  let nextIndex = 0
-  let failed = false
-  const workers = Array.from({ length: Math.min(4, selected.length) }, async () => {
-    while (!failed && nextIndex < selected.length) {
-      const index = nextIndex
-      nextIndex += 1
-      const spec = selected[index]!
-      const expectedArchiveSha256 = recordedById
-        ? (recordedById.get(spec.id)?.archiveSha256 ?? '')
-        : null
-      try {
-        const { lock, wasm, license } = await buildOne(
-          spec,
-          scratch,
-          cliVersion,
-          expectedArchiveSha256,
-        )
-        results[index] = lock
-        await writeOrCheckArtifact(spec, wasm, license, lock.parserABI)
-      } catch (error) {
-        failed = true
-        throw error
-      }
-    }
-  })
+  const state: WorkerState = {
+    selected,
+    scratch,
+    cliVersion,
+    recordedById,
+    results: Array.from<LockEntry | undefined>({ length: selected.length }),
+    nextIndex: 0,
+    failed: false,
+  }
+  const workers = Array.from({ length: Math.min(4, selected.length) }, () => runWorker(state))
   const settled = await Promise.allSettled(workers)
   const rejection = settled.find(
     (outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected',
   )
   if (rejection) throw rejection.reason
-  return results.filter((entry): entry is LockEntry => entry !== undefined)
+  return state.results.filter((entry): entry is LockEntry => entry !== undefined)
 }
 
 const main = async (): Promise<void> => {
