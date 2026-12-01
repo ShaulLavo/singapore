@@ -244,7 +244,9 @@ inside a comment. It measures syntax work, not TypeScript type checking.
 
 ### Qualification controls
 
-`--editors singapore` runs only Singapore. `--corpus` selects `repeated`,
+`--editors singapore` runs only Singapore. `--theme` selects `palette` (default
+built-in palette) or `vscode` (imported VS Code theme on Singapore's unified
+Tree-sitter path; requires `--editors singapore`). `--corpus` selects `repeated`,
 `realistic`, `long-line`, `unicode`, `malformed`, `injected`, `dense-injected`,
 `dense-recovery`, `html` or `markdown`.
 Each corpus has exactly the requested number of UTF-16 code units. Unicode can

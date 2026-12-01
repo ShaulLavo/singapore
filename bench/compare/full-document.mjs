@@ -18,11 +18,13 @@ export function fullDocumentTransform(code, id) {
       "syntaxMode: 'full'",
     )
   if (id.endsWith('/tree-sitter/src/session.ts')) {
-    code = replaceRequired(
+    return replaceRequired(
       code,
       "this.baseResult.projection.analysis?.kind !== 'cancelled' &&",
       "this.syntaxMode === 'range' && this.baseResult.projection.analysis?.kind !== 'cancelled' &&",
     )
+  }
+  if (id.endsWith('/tree-sitter/src/sessionHelpers.ts')) {
     return replaceRequired(
       code,
       'if (result.tokensPacked) return EditorTokenStore.fromPacked(result.tokensPacked)',
@@ -66,7 +68,7 @@ export function fullDocumentTransform(code, id) {
       `const request = event.data
       ;(request as any).__compareReceivedAt = performance.timeOrigin + performance.now()`,
     )
-    code = replaceRequired(
+    return replaceRequired(
       code,
       '.then((result) => postResponse({ id: request.id, ok: true, result }))',
       `.then((result) => postResponse({ id: request.id, ok: true, result,
@@ -74,6 +76,8 @@ export function fullDocumentTransform(code, id) {
         __comparePostedAt: performance.timeOrigin + performance.now(),
       } as any))`,
     )
+  }
+  if (id.endsWith('/tree-sitter/src/treeSitter/workerBootstrap.ts')) {
     code = replaceRequired(
       code,
       'layers: document.layers.length,',

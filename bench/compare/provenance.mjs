@@ -28,6 +28,7 @@ export async function sourceIdentity(root) {
     'page.js',
     'page.html',
     'fixture.mjs',
+    '../vscode-theme-fixture.mjs',
     'singapore.js',
     'monaco.js',
     'codemirror.js',

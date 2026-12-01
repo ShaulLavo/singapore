@@ -320,6 +320,18 @@ async function settleStyledRows(): Promise<void> {
   for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame)
 }
 
+async function waitForSyntaxSettled(editor: Editor): Promise<void> {
+  await expect
+    .poll(
+      () => {
+        const state = editor.getState()
+        return state.syntaxStatus === 'ready' && state.initialHighlightStatus !== 'loading'
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true)
+}
+
 function previewRows(container: HTMLElement): (string | null)[] {
   return [...container.querySelectorAll('[data-editor-virtual-row]')].map((row) => row.textContent)
 }
@@ -708,7 +720,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
   try {
     editor.setText(largeDoc, { languageId: 'markdown' })
     editor.setSelection(0, 0, { reveal: false })
-    await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+    await waitForSyntaxSettled(editor)
     await expect
       .poll(
         () =>
@@ -718,6 +730,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
       )
       .toBe('Top heading')
     await settleStyledRows()
+    await waitForSyntaxSettled(editor)
 
     expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
       status: 'unsupported',
@@ -726,6 +739,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
 
     expect(reconfigureMarkdownPlugin(markdown, { mode: 'reveal' })).toBe(true)
     await settleStyledRows()
+    await waitForSyntaxSettled(editor)
     expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
       status: 'unsupported',
       reason: 'incomplete-document-projection',
@@ -739,6 +753,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
       )
       .toBe(0)
     await settleStyledRows()
+    await waitForSyntaxSettled(editor)
     const sourceSaved = editor.captureSnapshot({ scope: 'document' })
     expect(sourceSaved.status, JSON.stringify(sourceSaved)).toBe('ready')
     if (sourceSaved.status === 'ready') {
@@ -762,7 +777,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
     expect(reconfigureMarkdownPlugin(markdown, { mode: 'visual' })).toBe(true)
     editor.setText(smallSupported, { languageId: 'markdown' })
     editor.setSelection(0, 0, { reveal: false })
-    await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+    await waitForSyntaxSettled(editor)
     await expect
       .poll(
         () =>
@@ -772,6 +787,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
       )
       .toBe('Visual title')
     await settleStyledRows()
+    await waitForSyntaxSettled(editor)
 
     const saved = editor.captureSnapshot({ scope: 'document' })
     expect(saved.status, JSON.stringify(saved)).toBe('ready')
@@ -808,6 +824,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
       })
       .toBe('bold text')
     await settleStyledRows()
+    await waitForSyntaxSettled(editor)
     expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
       status: 'unsupported',
       reason: 'unsafe-or-unsupported-fragment',
