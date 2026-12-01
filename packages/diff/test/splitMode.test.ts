@@ -197,3 +197,86 @@ it('forwards hosted hotkeys, parent, and keymapContext to the split original edi
     dispatcher.dispose()
   }
 })
+
+it('remounts the split original pane when keymapContext changes between omitted and empty object', () => {
+  const dispatcher = createBrowserDispatcher({
+    root: document,
+    platform: 'linux',
+    keymap: [
+      { keys: 'Control+K', command: 'workspace.fullModeChord', context: 'Editor && mode == full' },
+    ],
+  })
+  const parent = dispatcher.createNode({ context: 'Workspace' })
+  const detachRoot = dispatcher.attachElement(parent, document.documentElement)
+  const triggered = vi.fn(() => true)
+  const removeHandler = parent.handle('workspace.fullModeChord', triggered)
+
+  try {
+    const plugin = createDiffPlugin({
+      source,
+      mode: 'split',
+      syntaxHighlight: false,
+      splitLayout: {
+        paneOptions: {
+          original: { hotkeys: dispatcher, hotkeysParent: parent },
+        },
+      },
+    })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const editor = createVisibleEditor(host, {
+      ...createDiffEditorOptions(),
+      hotkeys: dispatcher,
+      hotkeysParent: parent,
+      plugins: [plugin],
+    })
+    mounted.push({ editor, host })
+
+    const initialOriginal = plugin.originalEditor
+    expect(initialOriginal).not.toBeNull()
+    initialOriginal!.getInputElement().focus()
+    initialOriginal!
+      .getInputElement()
+      .dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'k',
+          code: 'KeyK',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    expect(triggered).not.toHaveBeenCalled()
+
+    plugin.configure({
+      source,
+      mode: 'split',
+      syntaxHighlight: false,
+      splitLayout: {
+        paneOptions: {
+          original: { hotkeys: dispatcher, hotkeysParent: parent, keymapContext: {} },
+        },
+      },
+    })
+    const updatedOriginal = plugin.originalEditor
+    expect(updatedOriginal).not.toBeNull()
+    expect(updatedOriginal).not.toBe(initialOriginal)
+    updatedOriginal!.getInputElement().focus()
+    updatedOriginal!
+      .getInputElement()
+      .dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'k',
+          code: 'KeyK',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    expect(triggered).toHaveBeenCalledTimes(1)
+  } finally {
+    removeHandler()
+    detachRoot()
+    dispatcher.dispose()
+  }
+})

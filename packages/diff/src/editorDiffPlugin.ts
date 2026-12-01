@@ -805,7 +805,9 @@ function sameKeymapContext(
   left: DiffPaneOptions['keymapContext'],
   right: DiffPaneOptions['keymapContext'],
 ): boolean {
-  return left?.mode === right?.mode && left?.extension === right?.extension
+  if (left === right) return true
+  if (!left || !right) return false
+  return left.mode === right.mode && left.extension === right.extension
 }
 
 function sameAppearance(
