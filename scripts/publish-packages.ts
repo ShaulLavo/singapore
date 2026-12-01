@@ -238,6 +238,28 @@ async function publishVersion(
 }
 
 async function readDistTags(name: string): Promise<ReadonlyMap<string, string>> {
+  const result = await runCaptured([
+    'npm',
+    'view',
+    name,
+    'dist-tags',
+    '--json',
+    '--registry',
+    registry,
+  ])
+  if (result.exitCode !== 0) {
+    if (isRegistryMissing(result.stderr)) return new Map()
+    throw new Error(
+      `Could not read npm dist-tags for ${name}: ${result.stderr.trim() || result.stdout.trim()}`,
+    )
+  }
+  const trimmed = result.stdout.trim()
+  if (trimmed) return parseDistTagsJson(name, trimmed)
+  // Package exists without a `latest` tag (e.g. only `next` or empty tags); query dist-tags directly.
+  return readExistingDistTagsList(name)
+}
+
+async function readExistingDistTagsList(name: string): Promise<ReadonlyMap<string, string>> {
   const result = await runCaptured(['npm', 'dist-tag', 'ls', name, '--registry', registry])
   if (result.exitCode !== 0) {
     const empty = result.stderr.split('\n').includes(`npm error No dist-tags found for ${name}`)
@@ -250,6 +272,26 @@ async function readDistTags(name: string): Promise<ReadonlyMap<string, string>> 
     const match = /^(\S+): (\S+)$/u.exec(line)
     if (!match) throw new Error(`Invalid npm dist-tag line for ${name}: ${line}`)
     tags.set(match[1], match[2])
+  }
+  return tags
+}
+
+function parseDistTagsJson(name: string, raw: string): ReadonlyMap<string, string> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error(`Invalid npm dist-tags JSON for ${name}: ${raw}`)
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`Invalid npm dist-tags payload for ${name}: ${raw}`)
+  }
+  const tags = new Map<string, string>()
+  for (const [key, value] of Object.entries(parsed)) {
+    if (typeof value !== 'string') {
+      throw new Error(`Invalid npm dist-tag value for ${name} (${key}): ${String(value)}`)
+    }
+    tags.set(key, value)
   }
   return tags
 }
