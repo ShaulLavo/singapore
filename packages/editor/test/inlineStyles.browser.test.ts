@@ -277,3 +277,194 @@ test.each(['compositionend', 'beforeinput'] as const)(
     }
   },
 )
+
+function isOverlayTextNode(node: Node): boolean {
+  const parent = node.parentElement
+  return Boolean(parent?.closest('.editor-virtualized-hidden-character-layer'))
+}
+
+function rowTextContent(row: HTMLElement | null): string {
+  if (!row) return ''
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+  let out = ''
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (isOverlayTextNode(node)) continue
+    out += node.textContent ?? ''
+  }
+  return out
+}
+
+function domTextRect(row: HTMLElement, startOffset: number, endOffset: number): DOMRect {
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+  let seen = 0
+  let startNode: Node | null = null
+  let startLocal = 0
+  let endNode: Node | null = null
+  let endLocal = 0
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (isOverlayTextNode(node)) continue
+    const length = node.textContent?.length ?? 0
+    if (!startNode && startOffset <= seen + length) {
+      startNode = node
+      startLocal = startOffset - seen
+    }
+    if (!endNode && endOffset <= seen + length) {
+      endNode = node
+      endLocal = endOffset - seen
+      break
+    }
+    seen += length
+  }
+  const range = document.createRange()
+  range.setStart(startNode!, startLocal)
+  range.setEnd(endNode!, endLocal)
+  return range.getBoundingClientRect()
+}
+
+test('paints backwards range, multi-caret, hidden chars, cursor-line, BiDi, and clear on revealed DOM', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'display:flex;width:480px;height:220px'
+  const style = document.createElement('style')
+  style.textContent = '.test-bold-reveal { font-weight: 700; }'
+  document.body.append(style, host)
+  const editor = new Editor(host, {
+    hiddenCharacters: 'show-on-selection',
+    wordWrap: true,
+    wordWrapBreak: 'word',
+  })
+  const lines = [
+    'plain header',
+    'a **bold text** tail',
+    'b **second span** end',
+    'x **שלום** y',
+  ].concat(
+    Array.from({ length: 30 }, (_, index) => `filler line ${index}`),
+    ['z **offscreen bold** end'],
+  )
+  const text = lines.join('\n')
+  const lineStart = (rowIndex: number) =>
+    lines.slice(0, rowIndex).reduce((sum, line) => sum + line.length + 1, 0)
+  const row1 = lineStart(1)
+  const row2 = lineStart(2)
+  const row3 = lineStart(3)
+  const rowLast = lineStart(lines.length - 1)
+  const boldSpecs = (start: number, id: string, innerLen: number): InlineReplacementSpec[] => [
+    { id: `${id}-open`, startIndex: start, endIndex: start + 2, text: '', groupId: id },
+    {
+      id: `${id}-close`,
+      startIndex: start + 2 + innerLen,
+      endIndex: start + 4 + innerLen,
+      text: '',
+      groupId: id,
+    },
+    {
+      id: `${id}-style`,
+      startIndex: start + 2,
+      endIndex: start + 2 + innerLen,
+      text: '',
+      passthrough: true,
+      className: 'test-bold-reveal',
+      wrap: 'text',
+      reveal: 'never',
+    },
+  ]
+  const rowEl = (index: number) =>
+    host.querySelector<HTMLElement>(`[data-editor-virtual-row="${index}"]`)!
+  const caretEl = () => host.querySelector<HTMLElement>('.editor-virtualized-caret')!
+  const view = Reflect.get(editor, 'view') as {
+    setSelections(
+      selections: readonly { readonly anchorOffset: number; readonly headOffset: number }[],
+    ): void
+    clearSelection(): void
+  }
+  try {
+    editor.setText(text)
+    editor.setInlineReplacementProvider(
+      () =>
+        boldSpecs(row1 + 2, 'b1', 'bold text'.length).concat(
+          boldSpecs(row2 + 2, 'b2', 'second span'.length),
+          boldSpecs(row3 + 2, 'b3', 'שלום'.length),
+          boldSpecs(rowLast + 2, 'b4', 'offscreen bold'.length),
+        ),
+      { trigger: 'edit' },
+    )
+    editor.setSelection(0, 0, { reveal: false })
+    editor.focus()
+    await expect.poll(() => rowTextContent(rowEl(1))).toBe('a bold text tail')
+    expect(rowEl(0).classList.contains('editor-virtualized-cursor-line-row')).toBe(true)
+
+    // Backwards selection into row 1 reveals markers and aligns caret, selection rect, and space dot.
+    editor.setSelection(row1 + 13, row1 + 4, { reveal: false })
+    await expect.poll(() => rowTextContent(rowEl(1))).toBe('a **bold text** tail')
+    const revealedRow1 = rowEl(1)
+    expect(rowEl(0).classList.contains('editor-virtualized-cursor-line-row')).toBe(false)
+    expect(revealedRow1.classList.contains('editor-virtualized-cursor-line-row')).toBe(false)
+    const headRect = domTextRect(revealedRow1, 4, 4)
+    expect(Math.abs(caretEl().getBoundingClientRect().left - headRect.left)).toBeLessThanOrEqual(2)
+    const selectionRect = revealedRow1
+      .querySelector<HTMLElement>('.editor-virtualized-selection-range')!
+      .getBoundingClientRect()
+    const expectedRangeRect = domTextRect(revealedRow1, 4, 13)
+    expect(Math.abs(selectionRect.left - expectedRangeRect.left)).toBeLessThanOrEqual(2)
+    expect(Math.abs(selectionRect.right - expectedRangeRect.right)).toBeLessThanOrEqual(2)
+    const spaceMarker = revealedRow1.querySelector<HTMLElement>(
+      '.editor-virtualized-hidden-character-marker[data-editor-hidden-character="space"]',
+    )!
+    expect(spaceMarker).not.toBeNull()
+    const spaceRect = domTextRect(revealedRow1, 8, 9)
+    expect(Math.abs(spaceMarker.getBoundingClientRect().left - spaceRect.left)).toBeLessThanOrEqual(
+      2,
+    )
+
+    // Multi-caret across two revealed rows paints both carets on post-reveal DOM.
+    view.setSelections([
+      { anchorOffset: row1 + 6, headOffset: row1 + 6 },
+      { anchorOffset: row2 + 4, headOffset: row2 + 10 },
+    ])
+    await expect.poll(() => rowTextContent(rowEl(2))).toBe('b **second span** end')
+    const secondaryCaret = host.querySelector<HTMLElement>('.editor-virtualized-caret-secondary')!
+    expect(secondaryCaret.hidden).toBe(false)
+    const primaryExpected = domTextRect(rowEl(1), 6, 6)
+    const secondaryExpected = domTextRect(rowEl(2), 10, 10)
+    expect(
+      Math.abs(caretEl().getBoundingClientRect().left - primaryExpected.left),
+    ).toBeLessThanOrEqual(2)
+    expect(
+      Math.abs(secondaryCaret.getBoundingClientRect().left - secondaryExpected.left),
+    ).toBeLessThanOrEqual(2)
+
+    // BiDi row reveal keeps caret aligned on revealed Hebrew span and updates cursor-line class.
+    editor.setSelection(row3 + 6, row3 + 6, { reveal: false })
+    await expect.poll(() => rowTextContent(rowEl(3))).toBe('x **שלום** y')
+    expect(rowEl(3).classList.contains('editor-virtualized-cursor-line-row')).toBe(true)
+    expect(rowTextContent(rowEl(1))).toBe('a bold text tail')
+    expect(caretEl().hidden).toBe(false)
+    const bidiRowBounds = rowEl(3).getBoundingClientRect()
+    const bidiCaretBounds = caretEl().getBoundingClientRect()
+    expect(bidiCaretBounds.top).toBeGreaterThanOrEqual(bidiRowBounds.top - 2)
+    expect(bidiCaretBounds.bottom).toBeLessThanOrEqual(bidiRowBounds.bottom + 2)
+
+    // Clearing selection collapses reveal back, hides carets, and clears cursor-line + selection rects.
+    view.clearSelection()
+    await expect.poll(() => rowTextContent(rowEl(3))).toBe('x שלום y')
+    expect(caretEl().hidden).toBe(true)
+    expect(secondaryCaret.hidden).toBe(true)
+    expect(rowEl(3).classList.contains('editor-virtualized-cursor-line-row')).toBe(false)
+    expect(host.querySelector('.editor-virtualized-selection-range')).toBeNull()
+
+    // Scroll + reveal ordering: moving to an offscreen styled row scrolls it in and paints revealed caret.
+    editor.setSelection(rowLast + 6, rowLast + 6, { reveal: true })
+    await expect
+      .poll(() => rowTextContent(rowEl(lines.length - 1)))
+      .toBe('z **offscreen bold** end')
+    expect(editor.getScrollPosition().top).toBeGreaterThan(0)
+    const offscreenExpected = domTextRect(rowEl(lines.length - 1), 6, 6)
+    expect(
+      Math.abs(caretEl().getBoundingClientRect().left - offscreenExpected.left),
+    ).toBeLessThanOrEqual(2)
+  } finally {
+    editor.dispose()
+    host.remove()
+    style.remove()
+  }
+})
