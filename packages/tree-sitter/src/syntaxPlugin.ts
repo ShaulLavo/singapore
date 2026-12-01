@@ -5,6 +5,7 @@ import {
   createViewTreeSitterProvider,
   retainPluginLanguage,
   type TreeSitterSyntaxProvider,
+  type TreeSitterThemeOptions,
 } from './syntaxProvider'
 import type {
   TreeSitterLanguageContribution,
@@ -15,6 +16,8 @@ export type TreeSitterLanguagePluginOptions = TreeSitterLanguageRegistrationOpti
   readonly name?: string
   /** Share this provider with other language plugins or views. */
   readonly provider?: TreeSitterSyntaxProvider
+  /** Optional theme source for unified VS Code / editor-palette token coloring. */
+  readonly theme?: TreeSitterThemeOptions
 }
 
 export type TreeSitterSyntaxPluginOptions = {
@@ -29,13 +32,23 @@ export const createTreeSitterLanguagePlugin = (
   activate(context) {
     const registrations = new EditorDisposableStore()
     try {
-      const provider =
+      const baseProvider =
         options.provider ??
         registrations.add(context.acquireViewResource(createViewTreeSitterProvider)).value.provider
       for (const contribution of contributions) {
-        registrations.add(provider[retainPluginLanguage](contribution))
+        registrations.add(baseProvider[retainPluginLanguage](contribution))
       }
-      registrations.add(provider[attachSyntaxProvider](context))
+      if (options.theme) {
+        const themed = baseProvider.withTheme(options.theme)
+        registrations.add({
+          dispose: () => {
+            void themed.dispose().catch(() => undefined)
+          },
+        })
+        registrations.add(themed[attachSyntaxProvider](context))
+      } else {
+        registrations.add(baseProvider[attachSyntaxProvider](context))
+      }
       return registrations
     } catch (error) {
       registrations.dispose()

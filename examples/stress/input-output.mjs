@@ -180,9 +180,12 @@ function viewOutput(view, readiness, { syntax, plain }, check) {
 // request was answered; unconfigured consumers have no sessions. Shiki opens one session per view.
 function consumerReceipts(readiness, expected, check) {
   const sessions = readiness.sessions ?? []
+  check(
+    sessions.every((session) => session.kind !== 'treeSitterHighlight'),
+    'unexpected legacy treeSitterHighlight session',
+  )
   for (const [kind, active] of [
     ['treeSitter', expected.treeSitter],
-    ['treeSitterHighlight', expected.platform && expected.treeSitter],
     ['shiki', expected.shiki],
   ]) {
     const own = sessions.filter((session) => session.kind === kind)
@@ -196,20 +199,22 @@ function consumerReceipts(readiness, expected, check) {
         own.length === readiness.views.length,
         `${kind} has ${own.length} sessions for ${readiness.views.length} views`,
       )
-    if (kind === 'treeSitterHighlight')
-      check(own.length === 1, `expected one shared theme session, got ${own.length}`)
+    if (kind === 'treeSitter' && expected.platform)
+      check(own.length === 1, `expected one shared treeSitter session, got ${own.length}`)
     for (const [index, session] of own.entries()) {
       const label = `${kind} session ${index}`
       check(!session.failed, `${label} last source request failed`)
       check(session.answered, `${label} last source request is unanswered`)
       check(session.current, `${label} received text that differs from the document`)
-      if (kind === 'treeSitterHighlight')
-        check(session.theme === expected.theme, `${label} used palette ${session.theme}`)
-      if (kind === 'treeSitter')
-        check(
-          session.answeredVersion === session.requestedVersion,
-          `${label} answered version ${session.answeredVersion} of ${session.requestedVersion}`,
-        )
+      if (kind !== 'treeSitter') continue
+      check(
+        session.answeredVersion === session.requestedVersion,
+        `${label} answered version ${session.answeredVersion} of ${session.requestedVersion}`,
+      )
+      if (!expected.platform) continue
+      check(session.theme === expected.theme, `${label} used palette ${session.theme}`)
+      check(!session.colorFailed, `${label} last color request failed`)
+      check(session.colorCurrent === true, `${label} color receipt is not current`)
     }
   }
 }

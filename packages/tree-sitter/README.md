@@ -33,9 +33,8 @@ Tree-sitter and native Markdown parsing need Chromium 144, Firefox 145, Safari 2
 
 ## API highlights
 
-- `createTreeSitterLanguagePlugin()` installs language contributions for structural parsing and editor palette colors.
-- `createTreeSitterHighlighterPlugin()` and `createTreeSitterHighlighterProvider()` paint VS Code themes through `@shaulavo/tree-sitter-scope-compat` on the same worker.
-- `createTreeSitterSyntaxProvider()` lets an app share grammars and a worker across views. The app disposes the provider when it shuts down.
+- `createTreeSitterLanguagePlugin()` installs language contributions for structural parsing and editor palette colors, with optional `theme` (`TreeSitterThemeOptions`) for viewport-first VS Code themes through `@shaulavo/tree-sitter-scope-compat` on the same worker.
+- `createTreeSitterSyntaxProvider()` lets an app share grammars, optional VS Code theming (`theme` / `withTheme()`), and a worker across views. The app disposes the provider when it shuts down.
 - `expandTreeSitterSelection()` selects a larger syntax node.
 
 [Generated API reference](https://singapore.shaulavo.dev/docs/reference/api/tree-sitter/overview/)

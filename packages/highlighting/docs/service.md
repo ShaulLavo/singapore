@@ -30,7 +30,9 @@ const syntax = createHighlightingPlugin({
 
 A plugin given a `service` borrows it and never disposes it. Without one, each activation owns a service of its own.
 
-Under an imported VS Code theme, `@shaulavo/tree-sitter-scope-compat` resolves TextMate scopes directly from Tree-sitter parses on the same worker and caches resolved scopes so theme switches recolor without reparsing. Switching back to the editor palette removes only the colors.
+Under an imported VS Code theme, `@shaulavo/tree-sitter-scope-compat` colors visible ranges directly from the retained Tree-sitter parse on the same worker, so theme switches recolor without reparsing and large files paint viewport-first. Switching back to the editor palette swaps only the colors and clears the imported theme chrome.
+
+Use `service.syntaxProvider(theme)` to share the unified Tree-sitter syntax provider directly (or omit `theme` for built-in palette colors only).
 
 If you specifically need Shiki or TextMate grammars instead of Tree-sitter, use the separate optional `@singapore-editor/shiki` package directly.
 

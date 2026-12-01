@@ -30,6 +30,7 @@ import {
   loadedMarkdown,
   isLanguageRegistered,
   ensureRuntime,
+  retainRuntime,
   type Runtime,
   ensureQuery,
 } from './workerLanguageRuntime'
@@ -45,7 +46,12 @@ import {
   rangeForNode,
 } from './workerSyntaxRanges'
 import { readTreeSitterInputRange, type TreeSitterPieceTableInput } from './source'
-import { disposeLayer } from './workerMarkdown'
+import {
+  disposeLayer,
+  prebuildInjectedMarkdown,
+  releaseInjectedMarkdown,
+  retainInjectedMarkdown,
+} from './workerMarkdown'
 import { readInjectedInput, parseInjectedSource, parseTreeSlices } from './workerTreeParsing'
 import type { MarkdownDocument } from 'tree-sitter-md'
 import { editReusableTree } from './reuse'
@@ -117,6 +123,7 @@ export const parseMarkdownFences = async (
         canSkipUntouched &&
         currentLanguageRegistryVersion() === registryVersion &&
         reusable &&
+        reusable.keepsShape &&
         canReuseMarkdownFence(reusable.layer, plan.ranges, reusableLayers, editRanges)
       ) {
         rebindReusedTreeSource(reusable.layer.tree, document.source, plan.ranges)
@@ -150,6 +157,7 @@ export const parseMarkdownFences = async (
         reservedLayerIds,
       })
     }
+    await prebuildInjectedMarkdown(layers, context)
     return {
       ...document,
       languageRegistryVersion: registryVersion,
@@ -263,10 +271,18 @@ const parseMarkdownFence = async (
   const oldTree = reusable?.layer.tree ?? null
   try {
     const runtime = await ensureRuntime(plan.languageId)
-    const identity = reusable?.layer ?? reserveInjectionPlanIdentity(plan, reservedIds)
-    const tree = parseInjectedSource(runtime.parser, source, plan.ranges, oldTree, context)
-    return { ...plan, id: identity.id, key: identity.key, tree }
+    assertNotCancelled(context)
+    const releaseRuntime = retainRuntime(runtime)
+    try {
+      const identity = reusable?.layer ?? reserveInjectionPlanIdentity(plan, reservedIds)
+      const tree = parseInjectedSource(runtime.parser, source, plan.ranges, oldTree, context)
+      return { ...plan, id: identity.id, key: identity.key, tree }
+    } finally {
+      releaseRuntime()
+    }
   } finally {
+    releaseInjectedMarkdown(reusable?.layer.injectedMarkdown)
+    if (reusable) reusable.layer.injectedMarkdown = undefined
     oldTree?.delete()
   }
 }
@@ -341,6 +357,7 @@ export const parseParsedDocument = async (
       recordAvailableReusableLayerRanges(reusableLayers, options.layerInvalidationRanges)
     }
     const layers = orderParsedLayers(options.rootLayer, parsedLayers)
+    await prebuildInjectedMarkdown(layers, options.context)
 
     return {
       readOnly: options.readOnly,
@@ -377,7 +394,7 @@ const prepareReusableLayers = (
 
     return reusableLayers
   } catch (error) {
-    for (const reusable of reusableLayers) reusable.layer.tree.delete()
+    for (const reusable of reusableLayers) disposeLayer(reusable.layer)
     throw error
   }
 }
@@ -390,18 +407,26 @@ const appendReusableLayer = (
   if (layer.kind === 'root') return
 
   if (isStrictlyBeforeEdits(layer.ranges, inputEdits)) {
+    const injectedMarkdown = layer.injectedMarkdown
+      ? retainInjectedMarkdown(layer.injectedMarkdown)
+      : undefined
     reusableLayers.push({
-      layer: { ...layer, tree: layer.tree.copy() },
+      layer: { ...layer, tree: layer.tree.copy(), injectedMarkdown },
       keepsShape: true,
       state: 'available',
     })
     return
   }
 
+  const keepsShape = keepsLayerShape(layer.ranges, inputEdits)
   const tree = editReusableTree(layer.tree, inputEdits)
+  const injectedMarkdown =
+    keepsShape && layer.injectedMarkdown
+      ? retainInjectedMarkdown(layer.injectedMarkdown)
+      : undefined
   reusableLayers.push({
-    layer: { ...layer, tree, ranges: tree.getIncludedRanges() },
-    keepsShape: keepsLayerShape(layer.ranges, inputEdits),
+    layer: { ...layer, tree, ranges: tree.getIncludedRanges(), injectedMarkdown },
+    keepsShape,
     state: 'available',
   })
 }
@@ -457,16 +482,23 @@ const appendInjectionLayers = async (
   options: ParseInjectionContext,
 ): Promise<void> => {
   const runtime = await ensureRuntime(parent.languageId)
-  const plans = await runOptionalAsyncWorkerPhase('find injections', [], options.degraded, () =>
-    findInjections(
-      parent,
-      runtime,
-      options.source,
-      options.context,
-      options.injectionRanges,
-      options.languageScope,
-    ),
-  )
+  assertNotCancelled(options.context)
+  const releaseRuntime = retainRuntime(runtime)
+  let plans: InjectionPlan[]
+  try {
+    plans = await runOptionalAsyncWorkerPhase('find injections', [], options.degraded, () =>
+      findInjections(
+        parent,
+        runtime,
+        options.source,
+        options.context,
+        options.injectionRanges,
+        options.languageScope,
+      ),
+    )
+  } finally {
+    releaseRuntime()
+  }
 
   for (const plan of plans) {
     if (isNonProgressingInjection(plan, parent, layers, options.rootLayer)) continue
@@ -537,12 +569,14 @@ const parseInjectionLayer = async (
   options: ParseInjectionContext,
 ): Promise<ParsedLayer> => {
   const runtime = await ensureRuntime(plan.languageId)
+  assertNotCancelled(options.context)
   const reusable = takeReusableLayer(options.reusableLayers, plan)
   if (reusable && options.layerInvalidationRanges) {
     recordLayerRanges(options.layerInvalidationRanges, reusable.layer.ranges)
   }
   const resolvedPlan = resolveInjectionPlan(plan, reusable, options)
   const oldTree = reusable?.layer.tree ?? null
+  const releaseRuntime = retainRuntime(runtime)
 
   try {
     const tree = options.context.yieldParsing
@@ -566,6 +600,9 @@ const parseInjectionLayer = async (
     }
     return { ...resolvedPlan, tree }
   } finally {
+    releaseRuntime()
+    releaseInjectedMarkdown(reusable?.layer.injectedMarkdown)
+    if (reusable) reusable.layer.injectedMarkdown = undefined
     oldTree?.delete()
   }
 }
@@ -900,7 +937,7 @@ const compareParsedLayers = (left: ParsedLayer, right: ParsedLayer): number => {
 const disposeAvailableReusableLayers = (reusableLayers: readonly ReusableLayer[]): void => {
   for (const reusable of reusableLayers) {
     if (reusable.state !== 'available') continue
-    reusable.layer.tree.delete()
+    disposeLayer(reusable.layer)
   }
 }
 

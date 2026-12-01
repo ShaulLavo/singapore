@@ -53,7 +53,7 @@ describe('createHighlightingPlugin', () => {
     expect(registrations.live.size).toBe(0)
   })
 
-  test('an imported theme adds its colors over Tree-sitter structure and drops them on switch back', () => {
+  test('an imported theme binds onto the unified syntax provider without registering a separate highlighter', () => {
     let selection: HighlightingThemeSelection = { format: 'vscode', id: 'nord' }
     const listeners = new Set<() => void>()
     const service = createHighlightingService({ resolveTheme: async () => ({ name: 'nord' }) })
@@ -71,11 +71,23 @@ describe('createHighlightingPlugin', () => {
     const binding = activate(plugin, context)
 
     expect(registrations.syntaxProviders).toHaveLength(1)
-    expect(registrations.highlighters).toHaveLength(1)
+    expect(registrations.highlighters).toHaveLength(0)
+    const provider = registrations.syntaxProviders[0] as {
+      readonly themeId?: () => string | null
+      readonly onDidChangeTheme?: (listener: () => void) => EditorDisposable
+    }
+    expect(provider.themeId?.()).toBe('nord')
+    let changes = 0
+    const sub = provider.onDidChangeTheme?.(() => {
+      changes += 1
+    })
     selection = { format: 'editor' }
     for (const listener of listeners) listener()
-    expect([...registrations.live].filter((key) => key.startsWith('highlighter'))).toEqual([])
+    expect(changes).toBe(1)
+    expect(provider.themeId?.()).toBeNull()
+    expect(registrations.highlighters).toHaveLength(0)
 
+    sub?.dispose()
     binding.dispose()
     expect(listeners.size).toBe(0)
     expect(registrations.live.size).toBe(0)
@@ -103,18 +115,17 @@ describe('createHighlightingPlugin', () => {
     await service.dispose()
   })
 
-  test('diffs and prepared documents borrow the same providers the plugin registers', () => {
+  test('diffs and prepared documents borrow the same unified syntax provider the plugin registers', () => {
     const service = createHighlightingService({ resolveTheme: async () => ({ name: 'nord' }) })
     const theme = { current: (): HighlightingThemeSelection => ({ format: 'vscode', id: 'nord' }) }
     const { context, registrations } = fakeContext()
     activate(createHighlightingPlugin({ service, theme }), context)
 
     const backend = service.documentBackend(theme)
-    expect(backend.kind).toBe('highlighter')
-    expect(backend.provider).toBe(registrations.highlighters[0])
-    expect(service.documentBackend({ current: () => ({ format: 'editor' }) })).toEqual({
-      kind: 'tree-sitter',
-      provider: registrations.syntaxProviders[0],
-    })
+    expect(backend.kind).toBe('tree-sitter')
+    expect(backend.provider).toBe(registrations.syntaxProviders[0])
+    const editorTheme = { current: (): HighlightingThemeSelection => ({ format: 'editor' }) }
+    expect(service.documentBackend(editorTheme).kind).toBe('tree-sitter')
+    expect(service.documentBackend(editorTheme).provider).toBe(service.syntaxProvider(editorTheme))
   })
 })

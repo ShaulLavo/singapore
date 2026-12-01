@@ -26,6 +26,7 @@ import { createEditorFindPlugin, type EditorFindOptions } from '@singapore-edito
 import {
   createTreeSitterLanguagePlugin,
   type TreeSitterLanguageContribution,
+  type TreeSitterThemeOptions,
 } from '@singapore-editor/tree-sitter'
 import { diffFeature, type DiffOptions } from './diff'
 
@@ -43,6 +44,7 @@ export interface CodeEditorOptions {
   readonly scopeLines?: EditorFeature | false
   readonly lsp?: EditorFeature | false
   readonly languages?: readonly TreeSitterLanguageContribution[]
+  readonly languageTheme?: TreeSitterThemeOptions
   readonly highlighter?: EditorFeature | false
   readonly diff?: DiffOptions | false
   readonly touchSelection?: boolean
@@ -83,7 +85,8 @@ export function codeEditor(options: CodeEditorOptions = {}): EditorKit {
   if (options.minimap) features.push(options.minimap)
   if (options.scopeLines) features.push(options.scopeLines)
   if (options.lsp) features.push(options.lsp)
-  if (options.languages?.length) features.push(codeLanguages(options.languages))
+  if (options.languages?.length || options.languageTheme)
+    features.push(codeLanguages(options.languages ?? [], options.languageTheme))
   if (options.highlighter) features.push(options.highlighter)
   if (options.diff) features.push(diffFeature(options.diff))
   return {
@@ -113,18 +116,28 @@ function addBuiltIn<T extends object>(
   )
 }
 
-function codeLanguages(languages: readonly TreeSitterLanguageContribution[]): EditorFeature {
+type CodeLanguagesOptions = {
+  readonly languages: readonly TreeSitterLanguageContribution[]
+  readonly theme?: TreeSitterThemeOptions
+}
+
+function codeLanguages(
+  languages: readonly TreeSitterLanguageContribution[],
+  theme?: TreeSitterThemeOptions,
+): EditorFeature {
   return defineEditorFeature({
     name: CODE_LANGUAGES_NAME,
-    options: languages,
+    options: { languages, theme },
     equals: (left, right) =>
-      left.length === right.length && left.every((item, index) => item === right[index]),
+      left.theme === right.theme &&
+      left.languages.length === right.languages.length &&
+      left.languages.every((item, index) => item === right.languages[index]),
     create: createCodeLanguages,
   })
 }
 
-function createCodeLanguages(languages: readonly TreeSitterLanguageContribution[]): EditorPlugin {
-  return createTreeSitterLanguagePlugin(languages, { name: CODE_LANGUAGES_NAME })
+function createCodeLanguages({ languages, theme }: CodeLanguagesOptions): EditorPlugin {
+  return createTreeSitterLanguagePlugin(languages, { name: CODE_LANGUAGES_NAME, theme })
 }
 
 function sameOptions<T extends object>(left: T | undefined, right: T | undefined): boolean {

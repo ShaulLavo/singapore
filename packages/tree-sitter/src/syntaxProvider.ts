@@ -16,13 +16,25 @@ import { TreeSitterLanguageRegistry, resolveTreeSitterLanguageClosure } from './
 import { resolveTreeSitterSourceLanguage } from './treeSitter/sourceLanguage'
 import { TreeSitterSyntaxSession } from './session'
 import { treeSitterSelectionRanges } from './structuralSelection'
-import { treeSitterBackendForOwner, type TreeSitterBackend } from './treeSitter/workerClient'
+import {
+  createTreeSitterThemeController,
+  type TreeSitterSessionThemeController,
+  type TreeSitterThemeOptions,
+  type TreeSitterThemeSelection,
+} from './treeSitter/themeController'
+import {
+  DEFAULT_TREE_SITTER_MAX_TOKENIZATION_LINE_LENGTH,
+  treeSitterBackendForOwner,
+  type TreeSitterBackend,
+} from './treeSitter/workerClient'
 
 import {
   TreeSitterWorkerResource,
   type TreeSitterWorkerLease,
   type TreeSitterWorkerResourceOptions,
 } from './workerResource'
+
+export type { TreeSitterThemeOptions, TreeSitterThemeSelection }
 
 export type TreeSitterSyntaxProviderOptions = TreeSitterWorkerResourceOptions & {
   /**
@@ -31,6 +43,8 @@ export type TreeSitterSyntaxProviderOptions = TreeSitterWorkerResourceOptions & 
    * compiled once with its injection closure; unknown ids and load failures are skipped.
    */
   readonly warmLanguages?: () => readonly TreeSitterLanguageId[]
+  /** Optional theme source for unified VS Code / editor-palette token coloring. */
+  readonly theme?: TreeSitterThemeOptions
 }
 
 export const attachSyntaxProvider = Symbol('tree-sitter.attach')
@@ -43,14 +57,29 @@ export type TreeSitterSyntaxProvider = EditorSyntaxProvider &
       contribution: TreeSitterLanguageContribution,
       options?: TreeSitterLanguageRegistrationOptions,
     ): TreeSitterLanguageDisposable
+    /** Returns a lightweight view sharing this provider's worker and language registry under a theme. */
+    withTheme(theme: TreeSitterThemeOptions): TreeSitterSyntaxProvider
     /** Retains the current worker owner, creating it if needed. Release the lease after use. */
     acquireWorker(): TreeSitterWorkerLease | null
-    /** Closes the provider and terminates its owned worker. */
+    /** Closes the provider and terminates its owned worker (or detaches a themed view). */
     dispose(): Promise<void>
     readonly [providerRegistry]: TreeSitterLanguageRegistry
     [attachSyntaxProvider](context: EditorPluginContext): EditorDisposable
     [retainPluginLanguage](contribution: TreeSitterLanguageContribution): EditorDisposable
   }
+
+type SharedProviderState = {
+  readonly registry: TreeSitterLanguageRegistry
+  readonly worker: TreeSitterWorkerResource
+  readonly pluginLanguages: Map<string, { disposable: EditorDisposable; references: number }>
+  readonly languageKey: (contribution: TreeSitterLanguageContribution) => string
+  readonly defaultMaxLineLength: () => number
+  readonly warm: (backend: TreeSitterBackend) => void
+  readonly activeViewNotifiers: Set<() => void>
+  registryVersion: number
+  registerLanguage: TreeSitterSyntaxProvider['registerLanguage']
+  retainPluginLanguage: TreeSitterSyntaxProvider[typeof retainPluginLanguage]
+}
 
 export const createTreeSitterSyntaxProvider = (
   options: TreeSitterSyntaxProviderOptions = {},
@@ -60,15 +89,16 @@ export const createTreeSitterSyntaxProvider = (
   const pluginLanguages = new Map<string, { disposable: EditorDisposable; references: number }>()
   const languageKey = createLanguageRegistrationKey()
   let warmed = new WeakMap<TreeSitterBackend, string>()
-  const operationListeners = new Set<() => void>()
+  const activeViewNotifiers = new Set<() => void>()
   let operationChangePending = false
 
-  const registerLanguage: TreeSitterSyntaxProvider['registerLanguage'] = (
-    contribution,
-    registrationOptions,
-  ) => {
-    if (worker.disposed) throw new Error('Tree-sitter syntax provider is disposed')
-    return registry.registerLanguage(contribution, registrationOptions)
+  const defaultMaxLineLength = (): number => {
+    if (options.workerOwner) return options.workerOwner.maxTokenizationLineLength()
+    const configured = options.workerOptions?.maxTokenizationLineLength?.()
+    if (configured !== undefined && Number.isInteger(configured) && configured >= 1) {
+      return configured
+    }
+    return DEFAULT_TREE_SITTER_MAX_TOKENIZATION_LINE_LENGTH
   }
 
   const warm = (backend: TreeSitterBackend) => {
@@ -79,8 +109,125 @@ export const createTreeSitterSyntaxProvider = (
     void warmTreeSitterLanguages(registry, backend, languageIds)
   }
 
+  const shared: SharedProviderState = {
+    registry,
+    worker,
+    pluginLanguages,
+    languageKey,
+    defaultMaxLineLength,
+    warm,
+    activeViewNotifiers,
+    registryVersion: 0,
+    registerLanguage: () => {
+      throw new Error('Not initialized')
+    },
+    retainPluginLanguage: () => {
+      throw new Error('Not initialized')
+    },
+  }
+
+  const registryChanged = () => {
+    warmed = new WeakMap()
+    shared.registryVersion += 1
+    if (operationChangePending || activeViewNotifiers.size === 0) return
+
+    operationChangePending = true
+    // @justification Notify each attached view once after a plugin installs or removes its grammar batch.
+    queueMicrotask(() => {
+      operationChangePending = false
+      for (const notify of Array.from(activeViewNotifiers)) {
+        if (activeViewNotifiers.has(notify)) notify()
+      }
+    })
+  }
+
+  const registerLanguage: TreeSitterSyntaxProvider['registerLanguage'] = (
+    contribution,
+    registrationOptions,
+  ) => {
+    if (worker.disposed) throw new Error('Tree-sitter syntax provider is disposed')
+    return registry.registerLanguage(contribution, registrationOptions)
+  }
+
+  const retainLanguage: TreeSitterSyntaxProvider[typeof retainPluginLanguage] = (contribution) => {
+    const key = languageKey(contribution)
+    const existing = pluginLanguages.get(key)
+    const registration = existing ?? {
+      disposable: registerLanguage(contribution, { replace: true }),
+      references: 0,
+    }
+    if (!existing) pluginLanguages.set(key, registration)
+    registration.references++
+    let released = false
+    return {
+      dispose: () => {
+        if (released) return
+        released = true
+        if (--registration.references > 0) return
+        pluginLanguages.delete(key)
+        registration.disposable.dispose()
+      },
+    }
+  }
+
+  shared.registerLanguage = registerLanguage
+  shared.retainPluginLanguage = retainLanguage
+
+  return createProviderView(shared, options.theme, true)
+}
+
+function createProviderView(
+  shared: SharedProviderState,
+  themeOptions: TreeSitterThemeOptions | undefined,
+  ownsParentResources: boolean,
+): TreeSitterSyntaxProvider {
+  const themeController: TreeSitterSessionThemeController | undefined = themeOptions
+    ? createTreeSitterThemeController(themeOptions, shared.defaultMaxLineLength)
+    : undefined
+  const operationListeners = new Set<() => void>()
+  let viewDisposed = false
+
+  const notifyOperationListeners = () => {
+    if (viewDisposed) return
+    for (const listener of Array.from(operationListeners)) {
+      if (operationListeners.has(listener)) listener()
+    }
+  }
+
+  const createOperation = () =>
+    defineStructuralOperation((sessionOptions) => {
+      if (viewDisposed) return null
+      const resolved = resolveTreeSitterSourceLanguage(sessionOptions, undefined, shared.registry)
+      if (!resolved) return null
+      const lease = shared.worker.acquire()
+      if (!lease) return null
+      const primary = shared.registry.resolveLanguageAlias(resolved.languageId)
+      const languageId = primary ?? resolved.fallbackLanguageId ?? resolved.languageId
+      const packLanguageId =
+        languageId === resolved.languageId ? resolved.packLanguageId : undefined
+      try {
+        const backend = treeSitterBackendForOwner(lease.workerOwner)
+        return new TreeSitterSyntaxSession({
+          ...sessionOptions,
+          languageId,
+          packLanguageId,
+          languageResolver: shared.registry,
+          backend,
+          themeController,
+          onFirstParse: () => shared.warm(backend),
+          onDispose: lease.dispose,
+        })
+      } catch (error) {
+        lease.dispose()
+        throw error
+      }
+    })
+
+  let cachedOperationVersion = shared.registryVersion
+  let cachedOperation = createOperation()
+
   const attach = (context: EditorPluginContext): EditorDisposable => {
-    const lease = worker.acquire()
+    const lease = shared.worker.acquire()
     if (!lease) throw new Error('Tree-sitter syntax provider is disposed')
     const registrations = new EditorDisposableStore()
     registrations.add(lease)
@@ -98,92 +245,62 @@ export const createTreeSitterSyntaxProvider = (
     }
   }
 
-  const createOperation = () =>
-    defineStructuralOperation((sessionOptions) => {
-      const resolved = resolveTreeSitterSourceLanguage(sessionOptions, undefined, registry)
-      if (!resolved) return null
-      const lease = worker.acquire()
-      if (!lease) return null
-      const languageId =
-        registry.resolveLanguageAlias(resolved.languageId) ??
-        resolved.fallbackLanguageId ??
-        resolved.languageId
-      try {
-        const backend = treeSitterBackendForOwner(lease.workerOwner)
-        return new TreeSitterSyntaxSession({
-          ...sessionOptions,
-          languageId,
-          languageResolver: registry,
-          backend,
-          onFirstParse: () => warm(backend),
-          onDispose: lease.dispose,
-        })
-      } catch (error) {
-        lease.dispose()
-        throw error
+  const themedMembers: Pick<
+    EditorSyntaxProvider,
+    'colorKey' | 'themeId' | 'loadTheme' | 'onDidChangeTheme'
+  > = themeController
+    ? {
+        colorKey: () => themeController.colorKey(),
+        themeId: () => themeController.themeId(),
+        loadTheme: (signal) => themeController.loadTheme(signal),
+        onDidChangeTheme: (listener) => themeController.subscribe(listener),
       }
-    })
-
-  let operation = createOperation()
-  const registryChanged = () => {
-    warmed = new WeakMap()
-    operation = createOperation()
-    if (operationChangePending || operationListeners.size === 0) return
-
-    operationChangePending = true
-    // @justification Notify each attached view once after a plugin installs or removes its grammar batch.
-    queueMicrotask(() => {
-      operationChangePending = false
-      for (const listener of Array.from(operationListeners)) {
-        if (operationListeners.has(listener)) listener()
-      }
-    })
-  }
+    : {}
 
   const provider: TreeSitterSyntaxProvider = {
-    [providerRegistry]: registry,
+    [providerRegistry]: shared.registry,
     get operation() {
-      return operation
+      if (cachedOperationVersion !== shared.registryVersion) {
+        cachedOperationVersion = shared.registryVersion
+        cachedOperation = createOperation()
+      }
+      return cachedOperation
     },
     onDidChangeOperation(listener) {
+      if (viewDisposed) return { dispose: () => undefined }
       operationListeners.add(listener)
+      if (operationListeners.size === 1) {
+        shared.activeViewNotifiers.add(notifyOperationListeners)
+      }
       return {
         dispose: () => {
           operationListeners.delete(listener)
+          if (operationListeners.size === 0) {
+            shared.activeViewNotifiers.delete(notifyOperationListeners)
+          }
         },
       }
     },
-    registerLanguage,
-    resolveLanguageAlias: (alias) => registry.resolveLanguageAlias(alias),
-    resolveTreeSitterLanguage: (languageId) => registry.resolveTreeSitterLanguage(languageId),
-    acquireWorker: () => worker.acquire(),
+    ...themedMembers,
+    registerLanguage: shared.registerLanguage,
+    resolveLanguageAlias: (alias) => shared.registry.resolveLanguageAlias(alias),
+    resolveTreeSitterLanguage: (languageId) =>
+      shared.registry.resolveTreeSitterLanguage(languageId),
+    withTheme: (theme) => createProviderView(shared, theme, false),
+    acquireWorker: () => shared.worker.acquire(),
     dispose: () => {
-      registry.clear()
-      pluginLanguages.clear()
+      viewDisposed = true
       operationListeners.clear()
-      return worker.dispose()
+      shared.activeViewNotifiers.delete(notifyOperationListeners)
+      themeController?.dispose()
+      if (!ownsParentResources) return Promise.resolve()
+      shared.registry.clear()
+      shared.pluginLanguages.clear()
+      shared.activeViewNotifiers.clear()
+      return shared.worker.dispose()
     },
     [attachSyntaxProvider]: (context) => context.acquireViewResource(attach),
-    [retainPluginLanguage]: (contribution) => {
-      const key = languageKey(contribution)
-      const existing = pluginLanguages.get(key)
-      const registration = existing ?? {
-        disposable: registerLanguage(contribution, { replace: true }),
-        references: 0,
-      }
-      if (!existing) pluginLanguages.set(key, registration)
-      registration.references++
-      let released = false
-      return {
-        dispose: () => {
-          if (released) return
-          released = true
-          if (--registration.references > 0) return
-          pluginLanguages.delete(key)
-          registration.disposable.dispose()
-        },
-      }
-    },
+    [retainPluginLanguage]: shared.retainPluginLanguage,
   }
   return provider
 }

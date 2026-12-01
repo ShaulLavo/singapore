@@ -13,6 +13,11 @@ export type LayerKind = 'root' | 'injection' | 'combined-injection'
 
 export type LayerKey = string
 
+export type SharedInjectedMarkdown = {
+  readonly document: MarkdownDocument
+  refCount: number
+}
+
 export type ParsedLayer = {
   readonly id: string
   readonly key: LayerKey
@@ -23,6 +28,7 @@ export type ParsedLayer = {
   readonly depth: number
   readonly tree: Tree
   readonly ranges: readonly TreeSitterRange[]
+  injectedMarkdown?: SharedInjectedMarkdown
 }
 
 export type ParsedDocument = {
@@ -62,6 +68,10 @@ export type FlattenedDocument = Pick<
   | 'tokens'
   | 'tokensPacked'
   | 'records'
+  | 'theme'
+  | 'untokenizedLines'
+  | 'grammarId'
+  | 'colorReceipt'
 > & {
   readonly degraded: readonly TreeSitterDegradedState[]
 }

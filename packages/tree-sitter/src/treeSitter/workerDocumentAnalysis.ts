@@ -1,3 +1,4 @@
+import type * as ScopeCompatSupportModule from './scopeCompat'
 import type {
   TreeSitterSyntaxRange,
   TreeSitterCapture,
@@ -6,6 +7,8 @@ import type {
   BracketInfo,
   TreeSitterError,
   TreeSitterInjectionInfo,
+  TreeSitterRequestTheme,
+  TreeSitterDegradedState,
 } from './types'
 import {
   type ParsedDocument,
@@ -17,6 +20,8 @@ import {
 import {
   type CancellationContext,
   QUERY_BUDGET_MS,
+  SyntaxRequestCancelled,
+  createErrorMessage,
   measurePhase,
   runOptionalWorkerPhase,
   RangeSnapshotReleased,
@@ -33,7 +38,7 @@ import {
   maxRangeEndIndex,
   rangeSpan,
 } from './workerSyntaxRanges'
-import { ensureRuntime, type Runtime } from './workerLanguageRuntime'
+import { ensureRuntime, retainRuntime, type Runtime } from './workerLanguageRuntime'
 import {
   emptyTreeData,
   collectTreeData,
@@ -42,12 +47,28 @@ import {
 } from './workerTreeDiagnostics'
 import type { Tree } from 'web-tree-sitter'
 
+export type ThemeFlattenContext = {
+  readonly support: typeof ScopeCompatSupportModule
+  readonly themeRequest: TreeSitterRequestTheme
+  readonly pinnedTheme: ScopeCompatSupportModule.CompiledThemeEntry
+  readonly compat: Awaited<ReturnType<typeof ScopeCompatSupportModule.ensureScopeCompat>>
+}
+
+type FullFlattenOptions = {
+  readonly theme?: ThemeFlattenContext
+  readonly allowColorFailureFallback?: boolean
+  readonly assertSnapshotLive?: () => void
+  readonly pacing?: RangePacing
+}
+
 type RangeFlattenOptions = {
   readonly range: TreeSitterSyntaxRange
   readonly includeHighlights: boolean
   readonly includeCaptures: boolean
   /** Runs a long range in slices that return to the message loop between them. */
   readonly pacing?: RangePacing
+  readonly theme?: ThemeFlattenContext
+  readonly assertSnapshotLive?: () => void
 }
 
 type RangePacing = {
@@ -61,17 +82,98 @@ export const flattenDocument = async (
   context: CancellationContext,
   includeHighlights: boolean,
   includeCaptures: boolean,
+  options: FullFlattenOptions = {},
 ): Promise<FlattenedDocument> => {
   const result = createEmptyFlattenedDocument()
-  appendMarkdownResult(document, result, { startIndex: 0, endIndex: document.size })
-  appendItems(result.degraded, document.degraded)
+  const assertSnapshotLive = options.assertSnapshotLive ?? (() => undefined)
   const queryContext = { ...context, budgetMs: QUERY_BUDGET_MS }
+  const themed = options.theme && includeHighlights ? options.theme : undefined
+  const reusedCapturesByLayer =
+    themed && includeCaptures ? new Map<string, TreeSitterCapture[]>() : undefined
+
+  let coloredResult: ScopeCompatSupportModule.ColorizeDocumentRangeResult | null = null
+  let colorFailure: { readonly themeRevision: string; readonly error: string } | null = null
+  if (themed) {
+    try {
+      coloredResult = await themed.support.colorizeDocumentRange({
+        document,
+        range: { startIndex: 0, endIndex: document.size },
+        themeRequest: themed.themeRequest,
+        pinnedTheme: themed.pinnedTheme,
+        compat: themed.compat,
+        context: queryContext,
+        includeCaptures,
+        pacing: options.pacing ?? { isCurrent: () => true, resumedAt: nowMs() },
+        assertSnapshotLive,
+        degraded: result.degraded,
+        reusedCapturesByLayer,
+      })
+    } catch (error) {
+      if (error instanceof SyntaxRequestCancelled || !options.allowColorFailureFallback) throw error
+      colorFailure = {
+        themeRevision: themed.themeRequest.themeRevision,
+        error: createErrorMessage(error),
+      }
+    }
+  }
+
+  const collectStructuralCaptures = coloredResult
+    ? includeCaptures
+    : includeHighlights || includeCaptures
+  appendMarkdownResult(
+    document,
+    result,
+    { startIndex: 0, endIndex: document.size },
+    collectStructuralCaptures,
+  )
+  appendItems(result.degraded, document.degraded)
 
   for (const layer of document.layers) {
-    await flattenLayer(layer, result, queryContext, includeHighlights || includeCaptures)
+    assertNotCancelled(queryContext)
+    assertSnapshotLive()
+    await flattenLayer(layer, result, queryContext, {
+      withCaptures: collectStructuralCaptures,
+      theme: themed,
+      reusedCapturesByLayer,
+      assertSnapshotLive,
+    })
   }
 
   const captures = measurePhase(context, 'captureSorting', () => sortCaptures(result.captures))
+  if (coloredResult) {
+    return {
+      records: result.records,
+      captures: includeCaptures ? captures : [],
+      folds: sortFolds(result.folds),
+      brackets: sortBrackets(result.brackets),
+      errors: sortErrors(result.errors),
+      injections: sortInjections(result.injections),
+      degraded: result.degraded,
+      tokensPacked: coloredResult.tokensPacked,
+      theme: coloredResult.theme,
+      untokenizedLines: coloredResult.untokenizedLines,
+      grammarId: coloredResult.grammarId,
+      colorReceipt: coloredResult.colorReceipt,
+    }
+  }
+  if (colorFailure) {
+    return {
+      records: result.records,
+      captures: includeCaptures ? captures : [],
+      folds: sortFolds(result.folds),
+      brackets: sortBrackets(result.brackets),
+      errors: sortErrors(result.errors),
+      injections: sortInjections(result.injections),
+      degraded: result.degraded,
+      tokensPacked: packHighlights([], false, context),
+      theme: null,
+      colorReceipt: {
+        themeRevision: colorFailure.themeRevision,
+        status: 'failed',
+        error: colorFailure.error,
+      },
+    }
+  }
   return {
     records: result.records,
     captures: includeCaptures ? captures : [],
@@ -90,17 +192,73 @@ export const flattenDocumentRange = async (
   options: RangeFlattenOptions,
 ): Promise<FlattenedDocument> => {
   const result = createEmptyFlattenedDocument()
-  appendMarkdownResult(document, result, options.range)
+  const assertSnapshotLive = options.assertSnapshotLive ?? (() => undefined)
+  const themed = options.theme && options.includeHighlights ? options.theme : undefined
+  const collectStructuralCaptures = themed
+    ? options.includeCaptures
+    : options.includeHighlights || options.includeCaptures
+  const reusedCapturesByLayer =
+    themed && options.includeCaptures ? new Map<string, TreeSitterCapture[]>() : undefined
+
+  let coloredResult: ScopeCompatSupportModule.ColorizeDocumentRangeResult | null = null
+  if (themed) {
+    coloredResult = await themed.support.colorizeDocumentRange({
+      document,
+      range: options.range,
+      themeRequest: themed.themeRequest,
+      pinnedTheme: themed.pinnedTheme,
+      compat: themed.compat,
+      context,
+      includeCaptures: options.includeCaptures,
+      pacing: options.pacing,
+      assertSnapshotLive,
+      degraded: result.degraded,
+      reusedCapturesByLayer,
+    })
+  }
+
+  appendMarkdownResult(document, result, options.range, collectStructuralCaptures)
   appendItems(result.degraded, document.degraded)
-  if (options.range.endIndex <= options.range.startIndex) return result
+  if (options.range.endIndex <= options.range.startIndex) {
+    if (!coloredResult) return result
+    return {
+      ...result,
+      tokensPacked: coloredResult.tokensPacked,
+      theme: coloredResult.theme,
+      untokenizedLines: coloredResult.untokenizedLines,
+      grammarId: coloredResult.grammarId,
+      colorReceipt: coloredResult.colorReceipt,
+    }
+  }
 
   for (const layer of document.layers) {
     if (!layerIntersectsSyntaxRange(layer, options.range)) continue
-    if (options.pacing) await pauseRangeQuery(context, options.pacing)
-    await flattenLayerRange(layer, result, context, options)
+    if (options.pacing) await pauseRangeQuery(context, options.pacing, assertSnapshotLive)
+    await flattenLayerRange(layer, result, context, {
+      ...options,
+      withCaptures: collectStructuralCaptures,
+      reusedCapturesByLayer,
+      assertSnapshotLive,
+    })
   }
 
   const captures = measurePhase(context, 'captureSorting', () => sortCaptures(result.captures))
+  if (coloredResult) {
+    return {
+      records: result.records,
+      captures: options.includeCaptures ? captures : [],
+      folds: sortFolds(result.folds),
+      brackets: sortBrackets(result.brackets),
+      errors: sortErrors(result.errors),
+      injections: sortInjections(result.injections),
+      degraded: result.degraded,
+      tokensPacked: coloredResult.tokensPacked,
+      theme: coloredResult.theme,
+      untokenizedLines: coloredResult.untokenizedLines,
+      grammarId: coloredResult.grammarId,
+      colorReceipt: coloredResult.colorReceipt,
+    }
+  }
   return {
     records: result.records,
     captures: options.includeCaptures ? captures : [],
@@ -113,6 +271,29 @@ export const flattenDocumentRange = async (
   }
 }
 
+type LayerFlattenContext = {
+  readonly withCaptures: boolean
+  readonly theme?: ThemeFlattenContext
+  readonly reusedCapturesByLayer?: Map<string, TreeSitterCapture[]>
+  readonly assertSnapshotLive: () => void
+}
+
+const collectBoundedLayerCaptures = (
+  layer: ParsedLayer,
+  runtime: Runtime,
+  context: CancellationContext,
+  degraded: TreeSitterDegradedState[],
+  theme: ThemeFlattenContext | undefined,
+  range?: TreeSitterSyntaxRange,
+): readonly TreeSitterCapture[] => {
+  const phase = range ? 'collect range highlights' : 'collect highlights'
+  return runOptionalWorkerPhase(phase, [] as readonly TreeSitterCapture[], degraded, () => {
+    const run = () =>
+      withInjectionDepth(collectCaptures(layer.tree, runtime, context, range), layer.depth)
+    return theme ? theme.support.withBoundedPredicateReads(layer.tree, run) : run()
+  })
+}
+
 /**
  * `withCaptures` covers both consumers of the highlight query: the tokens to paint, and the raw
  * captures an inline replacement provider derives markdown preview from. A caller that wants only
@@ -122,85 +303,121 @@ const flattenLayer = async (
   layer: ParsedLayer,
   result: Writable<FlattenedDocument>,
   context: CancellationContext,
-  withCaptures: boolean,
+  layerContext: LayerFlattenContext,
 ): Promise<void> => {
   const runtime = await ensureRuntime(layer.languageId)
-  await appendInjectedMarkdown(layer, result)
-  const treeData = runOptionalWorkerPhase(
-    'collect diagnostics',
-    emptyTreeData(),
-    result.degraded,
-    () => measurePhase(context, 'structuralWalk', () => collectTreeData(layer.tree)),
-  )
-  if (withCaptures) {
+  assertNotCancelled(context)
+  layerContext.assertSnapshotLive()
+  const releaseRuntime = retainRuntime(runtime)
+  try {
+    await appendInjectedMarkdown(
+      layer,
+      result,
+      undefined,
+      layerContext.assertSnapshotLive,
+      layerContext.withCaptures,
+    )
+    const treeData = runOptionalWorkerPhase(
+      'collect diagnostics',
+      emptyTreeData(),
+      result.degraded,
+      () => measurePhase(context, 'structuralWalk', () => collectTreeData(layer.tree)),
+    )
+    if (layerContext.withCaptures) {
+      const reused = layerContext.reusedCapturesByLayer?.get(layer.id)
+      if (reused) {
+        appendItems(result.captures, reused)
+      } else {
+        appendItems(
+          result.captures,
+          collectBoundedLayerCaptures(layer, runtime, context, result.degraded, layerContext.theme),
+        )
+      }
+    }
     appendItems(
-      result.captures,
-      runOptionalWorkerPhase(
-        'collect highlights',
-        [] as readonly TreeSitterCapture[],
-        result.degraded,
-        () => withInjectionDepth(collectCaptures(layer.tree, runtime, context), layer.depth),
+      result.folds,
+      runOptionalWorkerPhase('collect folds', [] as FoldRange[], result.degraded, () =>
+        collectFolds(layer.tree, runtime, context),
       ),
     )
+    appendItems(result.brackets, treeData.brackets)
+    appendItems(result.errors, treeData.errors)
+    if (layer.kind !== 'root') result.injections.push(injectionInfoForLayer(layer))
+  } finally {
+    releaseRuntime()
   }
-  appendItems(
-    result.folds,
-    runOptionalWorkerPhase('collect folds', [] as FoldRange[], result.degraded, () =>
-      collectFolds(layer.tree, runtime, context),
-    ),
-  )
-  appendItems(result.brackets, treeData.brackets)
-  appendItems(result.errors, treeData.errors)
-  if (layer.kind !== 'root') result.injections.push(injectionInfoForLayer(layer))
+}
+
+type LayerRangeFlattenOptions = RangeFlattenOptions & {
+  readonly withCaptures: boolean
+  readonly reusedCapturesByLayer?: Map<string, TreeSitterCapture[]>
+  readonly assertSnapshotLive: () => void
 }
 
 const flattenLayerRange = async (
   layer: ParsedLayer,
   result: Writable<FlattenedDocument>,
   context: CancellationContext,
-  options: RangeFlattenOptions,
+  options: LayerRangeFlattenOptions,
 ): Promise<void> => {
   const runtime = await ensureRuntime(layer.languageId)
-  await appendInjectedMarkdown(layer, result, options.range)
-  const pacing = options.pacing
-  // A grammar that was still loading let other requests run, and one of them may have replaced
-  // the snapshot this layer belongs to.
-  if (pacing && !pacing.isCurrent()) throw new RangeSnapshotReleased()
-  const slices = pacing ? rangeSlices(layer, options.range) : []
-  if (pacing && slices.length > 1) {
-    await flattenLayerSlices(layer, runtime, result, context, { options, pacing, slices })
-    return
-  }
-  const treeData = runOptionalWorkerPhase(
-    'collect range diagnostics',
-    emptyTreeData(),
-    result.degraded,
-    () => measurePhase(context, 'structuralWalk', () => collectTreeData(layer.tree, options.range)),
-  )
-  if (options.includeHighlights || options.includeCaptures) {
-    appendItems(
-      result.captures,
-      runOptionalWorkerPhase(
-        'collect range highlights',
-        [] as readonly TreeSitterCapture[],
-        result.degraded,
-        () =>
-          withInjectionDepth(
-            collectCaptures(layer.tree, runtime, context, options.range),
-            layer.depth,
+  assertNotCancelled(context)
+  options.assertSnapshotLive()
+  const releaseRuntime = retainRuntime(runtime)
+  try {
+    await appendInjectedMarkdown(
+      layer,
+      result,
+      options.range,
+      options.assertSnapshotLive,
+      options.withCaptures,
+    )
+    const pacing = options.pacing
+    // A grammar that was still loading let other requests run, and one of them may have replaced
+    // the snapshot this layer belongs to.
+    if (pacing && !pacing.isCurrent()) throw new RangeSnapshotReleased()
+    const slices = pacing ? rangeSlices(layer, options.range) : []
+    if (pacing && slices.length > 1) {
+      await flattenLayerSlices(layer, runtime, result, context, { options, pacing, slices })
+      return
+    }
+    const treeData = runOptionalWorkerPhase(
+      'collect range diagnostics',
+      emptyTreeData(),
+      result.degraded,
+      () =>
+        measurePhase(context, 'structuralWalk', () => collectTreeData(layer.tree, options.range)),
+    )
+    if (options.withCaptures) {
+      const reused = options.reusedCapturesByLayer?.get(layer.id)
+      if (reused) {
+        appendItems(result.captures, reused)
+      } else {
+        appendItems(
+          result.captures,
+          collectBoundedLayerCaptures(
+            layer,
+            runtime,
+            context,
+            result.degraded,
+            options.theme,
+            options.range,
           ),
+        )
+      }
+    }
+    appendItems(
+      result.folds,
+      runOptionalWorkerPhase('collect range folds', [] as FoldRange[], result.degraded, () =>
+        collectFolds(layer.tree, runtime, context, options.range),
       ),
     )
+    appendItems(result.brackets, treeData.brackets)
+    appendItems(result.errors, treeData.errors)
+    if (layer.kind !== 'root') result.injections.push(injectionInfoForLayer(layer))
+  } finally {
+    releaseRuntime()
   }
-  appendItems(
-    result.folds,
-    runOptionalWorkerPhase('collect range folds', [] as FoldRange[], result.degraded, () =>
-      collectFolds(layer.tree, runtime, context, options.range),
-    ),
-  )
-  appendItems(result.brackets, treeData.brackets)
-  appendItems(result.errors, treeData.errors)
-  if (layer.kind !== 'root') result.injections.push(injectionInfoForLayer(layer))
 }
 
 // A page cannot interrupt a running worker without shared memory, which only cross-origin-isolated
@@ -222,6 +439,7 @@ const rangeSliceDue = (pacing: RangePacing): boolean =>
 const pauseRangeQuery = async (
   context: CancellationContext,
   pacing: RangePacing,
+  assertSnapshotLive?: () => void,
 ): Promise<void> => {
   if (!rangeSliceDue(pacing)) return
   await yieldWorker()
@@ -229,6 +447,7 @@ const pauseRangeQuery = async (
   assertNotCancelled(context)
   // Its trees are freed with the snapshot; nothing below may touch them again.
   if (!pacing.isCurrent()) throw new RangeSnapshotReleased()
+  assertSnapshotLive?.()
 }
 
 /** The part of `range` a layer covers, cut into slices short enough to run between messages. */
@@ -285,7 +504,11 @@ const belongsToSlice = (
 }
 
 type LayerSlices = {
-  readonly options: RangeFlattenOptions
+  readonly options: RangeFlattenOptions & {
+    readonly withCaptures?: boolean
+    readonly reusedCapturesByLayer?: Map<string, TreeSitterCapture[]>
+    readonly assertSnapshotLive?: () => void
+  }
   readonly pacing: RangePacing
   readonly slices: readonly TreeSitterSyntaxRange[]
 }
@@ -302,12 +525,24 @@ export const flattenLayerSlices = async (
     'collect range diagnostics',
     emptyTreeData(),
     result.degraded,
-    () => collectPacedTreeData(layer.tree, options.range, context, pacing),
+    () =>
+      collectPacedTreeData(layer.tree, options.range, context, pacing, options.assertSnapshotLive),
   )
-  const withCaptures = options.includeHighlights || options.includeCaptures
+  const withCaptures =
+    options.withCaptures ?? (options.includeHighlights || options.includeCaptures)
+  const reused = withCaptures ? options.reusedCapturesByLayer?.get(layer.id) : undefined
+  if (reused) appendItems(result.captures, reused)
+  const needsSliceCaptures = withCaptures && !reused
+
   for (const [sliceIndex, slice] of slices.entries()) {
-    await pauseRangeQuery(context, pacing)
-    if (withCaptures) appendSliceCaptures(layer, runtime, result, context, { slice, sliceIndex })
+    await pauseRangeQuery(context, pacing, options.assertSnapshotLive)
+    if (needsSliceCaptures) {
+      appendSliceCaptures(layer, runtime, result, context, {
+        slice,
+        sliceIndex,
+        theme: options.theme,
+      })
+    }
     const folds = runOptionalWorkerPhase(
       'collect range folds',
       [] as FoldRange[],
@@ -329,13 +564,24 @@ const appendSliceCaptures = (
   runtime: Runtime,
   result: Writable<FlattenedDocument>,
   context: CancellationContext,
-  { slice, sliceIndex }: { readonly slice: TreeSitterSyntaxRange; readonly sliceIndex: number },
+  {
+    slice,
+    sliceIndex,
+    theme,
+  }: {
+    readonly slice: TreeSitterSyntaxRange
+    readonly sliceIndex: number
+    readonly theme?: ThemeFlattenContext
+  },
 ): void => {
   const captures = runOptionalWorkerPhase(
     'collect range highlights',
     [] as readonly TreeSitterCapture[],
     result.degraded,
-    () => collectCaptures(layer.tree, runtime, context, slice),
+    () => {
+      const run = () => collectCaptures(layer.tree, runtime, context, slice)
+      return theme ? theme.support.withBoundedPredicateReads(layer.tree, run) : run()
+    },
   )
   appendItems(
     result.captures,
@@ -351,6 +597,7 @@ const collectPacedTreeData = async (
   range: TreeSitterSyntaxRange,
   context: CancellationContext,
   pacing: RangePacing,
+  assertSnapshotLive?: () => void,
 ): Promise<Pick<TreeSitterParseResult, 'brackets' | 'errors'>> => {
   const brackets: BracketInfo[] = []
   const errors: TreeSitterError[] = []
@@ -369,7 +616,7 @@ const collectPacedTreeData = async (
         ),
       )
       if (finished) return { brackets, errors }
-      await pauseRangeQuery(context, pacing)
+      await pauseRangeQuery(context, pacing, assertSnapshotLive)
     }
   } finally {
     cursor.delete()

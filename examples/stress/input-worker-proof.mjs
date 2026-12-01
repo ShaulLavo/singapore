@@ -65,6 +65,11 @@ export function installInputWorkerProof(negative = null) {
         failed: 0,
         requestedVersion: null,
         answeredVersion: null,
+        latestColorRequestId: 0,
+        colorRequestedTheme: null,
+        colorRequestedRevision: null,
+        colorFailed: 0,
+        colorAccepted: null,
         disposed: false,
         canonical: null,
       })
@@ -76,6 +81,8 @@ export function installInputWorkerProof(negative = null) {
     session.canonical = null
     for (const [request, owner] of proof.requests)
       if (owner === session) proof.requests.delete(request)
+    for (const [request, pending] of proof.colorRequests)
+      if (pending.session === session) proof.colorRequests.delete(request)
     proof.pendingWorkerRequests = proof.requests.size
     globalThis.__inputWorkerSources.delete(key)
     proof.disposedSessions++
@@ -138,9 +145,30 @@ export function installInputWorkerProof(negative = null) {
       return
     }
     const kind = sourceWorkKind(proof.kind, payload.type)
+    const isThemedColorRequest =
+      proof.kind === 'treeSitter' &&
+      ['parse', 'edit', 'queryRange'].includes(payload.type) &&
+      payload.theme &&
+      typeof payload.theme === 'object'
+    if (isThemedColorRequest) {
+      const session = sessionOf(proof, id, 'treeSitter')
+      const requestedThemeName =
+        payload.theme.themeName ?? payload.theme.themeRegistration?.name ?? null
+      const requestedThemeRevision = payload.theme.themeRevision ?? null
+      const requestedRange = payload.type === 'queryRange' ? (payload.range ?? null) : null
+      session.latestColorRequestId = message.id
+      session.colorRequestedTheme = requestedThemeName
+      session.colorRequestedRevision = requestedThemeRevision
+      proof.colorRequests.set(message.id, {
+        session,
+        snapshotVersion: payload.snapshotVersion ?? null,
+        themeRevision: requestedThemeRevision,
+        themeName: requestedThemeName,
+        range: requestedRange,
+      })
+    }
     if (!kind) return
     const session = sessionOf(proof, id, kind)
-    if (kind === 'treeSitterHighlight') session.theme = payload.themeRegistration.name
     if (payload.source?.identity) {
       session.log = [payload]
       session.canonical = {
@@ -159,7 +187,6 @@ export function installInputWorkerProof(negative = null) {
   const sourceWorkKind = (worker, type) => {
     if (worker === 'shiki') return ['open', 'edit'].includes(type) ? worker : null
     if (worker !== 'treeSitter') return null
-    if (type === 'highlightOpen' || type === 'highlightEdit') return 'treeSitterHighlight'
     return ['parse', 'edit'].includes(type) ? worker : null
   }
   const observeMinimap = (proof, message) => {
@@ -242,8 +269,35 @@ export function installInputWorkerProof(negative = null) {
       source: entry.imported ?? source,
     })
   }
+  const observeColorResponse = (proof, data) => {
+    const pending = proof.colorRequests.get(data?.id)
+    if (!pending) return
+    proof.colorRequests.delete(data.id)
+    const { session } = pending
+    if (data.id !== session.latestColorRequestId) return
+    if (!data.ok || data.result?.colorReceipt?.status === 'failed') {
+      session.colorFailed = data.id
+      return
+    }
+    if (data.result?.status === 'missing-theme' || !data.result?.colorReceipt) return
+    if (
+      data.result.snapshotVersion === pending.snapshotVersion &&
+      data.result.colorReceipt.themeRevision === pending.themeRevision
+    ) {
+      session.colorAccepted = {
+        requestId: data.id,
+        range: pending.range,
+        snapshotVersion: data.result.snapshotVersion,
+        themeRevision: data.result.colorReceipt.themeRevision,
+        theme: pending.themeName,
+        status: data.result.colorReceipt.status,
+      }
+      session.colorFailed = 0
+    }
+  }
   const observeResponse = (proof, data) => {
     sourceResponse(proof, data)
+    observeColorResponse(proof, data)
     const session = proof.requests.get(data?.id)
     if (!session) return
     proof.requests.delete(data.id)
@@ -403,6 +457,7 @@ export function installInputWorkerProof(negative = null) {
       }
       for (const name of [
         'requests',
+        'colorRequests',
         'sourceRequests',
         'documents',
         'reads',
@@ -441,6 +496,7 @@ export function installInputWorkerProof(negative = null) {
       for (const source of this.proof.documents.values()) source.log.length = 0
       for (const name of [
         'requests',
+        'colorRequests',
         'sourceRequests',
         'documents',
         'reads',

@@ -4,7 +4,7 @@ import type * as ScopeCompatSupportModule from './scopeCompat'
 import type { TreeSitterLanguageDescriptor, TreeSitterLanguageScope } from './registry'
 import { Language, Query, Parser, heap } from 'web-tree-sitter'
 import type { TreeSitterLanguageId, TreeSitterWorkerRetentionSnapshot } from './types'
-import { yieldWorker } from './workerCancellation'
+import { bumpGrammarReplacementVersion, yieldWorker } from './workerCancellation'
 
 export type HighlightRuntime = {
   readonly descriptor: TreeSitterLanguageDescriptor
@@ -17,6 +17,8 @@ export type Runtime = HighlightRuntime & {
   foldQuery: Query | null
   injectionQuery: Query | null
   mergeUnitQuery: Query | null
+  refCount: number
+  retired: boolean
 }
 
 let parserInitPromise: Promise<void> | null = null
@@ -88,6 +90,7 @@ const registerLanguage = (
   if (!unchanged || !wasLast) languageRegistryVersion += 1
   if (unchanged) return
 
+  bumpGrammarReplacementVersion()
   disposeRuntimeForLanguage(normalized.id)
   invalidateSnapshots(normalized.id)
 }
@@ -120,6 +123,8 @@ export const loadScopeCompat = async (): Promise<ScopeCompatSupport> => {
   scopeCompatSupport ??= await import('./scopeCompat')
   return scopeCompatSupport
 }
+
+export const loadedScopeCompat = (): ScopeCompatSupport | undefined => scopeCompatSupport
 
 // Only Markdown and MDX use tree-sitter-md, so the worker loads it with the first of them.
 export const loadMarkdown = async (): Promise<MarkdownSupport> => {
@@ -189,6 +194,19 @@ const createRuntime = async (languageId: TreeSitterLanguageId): Promise<Runtime>
     foldQuery: null,
     injectionQuery: null,
     mergeUnitQuery: null,
+    refCount: 0,
+    retired: false,
+  }
+}
+
+export const retainRuntime = (runtime: Runtime): (() => void) => {
+  runtime.refCount += 1
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    runtime.refCount = Math.max(0, runtime.refCount - 1)
+    disposeRuntimeIfUnused(runtime)
   }
 }
 
@@ -261,10 +279,25 @@ export const resolveInjectionLanguageId = (
 
 const disposeRuntime = (runtime: Runtime): void => {
   runtime.highlightQuery?.delete()
+  runtime.highlightQuery = null
   runtime.foldQuery?.delete()
+  runtime.foldQuery = null
   runtime.injectionQuery?.delete()
+  runtime.injectionQuery = null
   runtime.mergeUnitQuery?.delete()
+  runtime.mergeUnitQuery = null
   runtime.parser.delete()
+}
+
+const disposeRuntimeIfUnused = (runtime: Runtime): void => {
+  if (!runtime.retired || runtime.refCount > 0) return
+  disposeRuntime(runtime)
+}
+
+const retireRuntime = (runtime: Runtime): void => {
+  if (runtime.retired) return
+  runtime.retired = true
+  disposeRuntimeIfUnused(runtime)
 }
 
 const disposeRuntimeForLanguage = (languageId: TreeSitterLanguageId): void => {
@@ -273,20 +306,15 @@ const disposeRuntimeForLanguage = (languageId: TreeSitterLanguageId): void => {
   if (!runtime) return
 
   runtimePromises.delete(languageId)
-  void runtime.then(disposeRuntime).catch(() => undefined)
+  void runtime.then(retireRuntime).catch(() => undefined)
 }
 
-export const disposeScopeDocument = (runtimeSessionId: string): void => {
-  scopeCompatSupport?.disposeScopeDocument(runtimeSessionId)
-}
-
-export const disposeAllScopeDocuments = (): void => {
+export const disposeAllScopeCompat = (): void => {
   scopeCompatSupport?.disposeAllScopeCompat()
 }
 
 export const scopeCompatRetentionCounts = (): TreeSitterWorkerRetentionSnapshot['highlight'] =>
   scopeCompatSupport?.inspectScopeCompatRetention() ?? {
-    documentCount: 0,
     packCount: 0,
     themeCount: 0,
   }
@@ -295,8 +323,9 @@ export const disposeLanguageRuntimes = (): void => {
   languageDescriptors.clear()
   languageDescriptorOrder.length = 0
   languageRegistryVersion += 1
+  bumpGrammarReplacementVersion()
   for (const promise of runtimePromises.values()) {
-    void promise.then(disposeRuntime).catch(() => undefined)
+    void promise.then(retireRuntime).catch(() => undefined)
   }
   runtimePromises.clear()
   parserInitPromise = null

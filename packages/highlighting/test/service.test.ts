@@ -66,7 +66,7 @@ describe('highlighting service without a worker', () => {
         return () => listeners.delete(listener)
       },
     }
-    const initialProvider = service.highlighterProvider(initialSource)
+    const initialProvider = service.syntaxProvider(initialSource)
     await initialProvider.loadTheme?.().catch(() => undefined)
 
     const documentThemes = Reflect.get(service, 'documentThemes') as Map<string, unknown>
@@ -83,7 +83,7 @@ describe('highlighting service without a worker', () => {
     expect(documentThemeContent.size).toBe(1)
 
     // Start a pending theme load that will settle only after disposal.
-    const lateProvider = service.highlighterProvider({
+    const lateProvider = service.syntaxProvider({
       current: () => ({ format: 'vscode', id: 'late-theme' }),
     })
     const pendingLateLoad = lateProvider.loadTheme?.().catch(() => undefined)

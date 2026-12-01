@@ -1,6 +1,5 @@
-import { importVscodeTheme, type EditorTheme, type VscodeTheme } from '@singapore-editor/core'
+import type { EditorTheme, VscodeTheme } from '@singapore-editor/core'
 import {
-  defineEditorFeature,
   Editor,
   type EditorInlineReplacementContext,
   type InlineReplacementSpec,
@@ -10,8 +9,8 @@ import { codeEditor } from '@singapore-editor/singapore/code'
 import { composer } from '@singapore-editor/singapore/composer'
 import { markdownEditor, type MarkdownMode } from '@singapore-editor/singapore/markdown'
 import {
-  createTreeSitterHighlighterPlugin,
   createTreeSitterLanguagePlugin,
+  type TreeSitterThemeOptions,
 } from '@singapore-editor/tree-sitter'
 import { TSX_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/tsx'
 import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '@singapore-editor/tree-sitter-languages/typescript'
@@ -33,7 +32,6 @@ import { buildPaperVscodeTheme, findWorkbenchTheme, type WorkbenchThemeId } from
 const MENTION_PATTERN = /@[\w./-]+/g
 const MONO_FONT = '"JetBrains Mono", "Singapore Mono Fallback", ui-monospace, monospace'
 const PROSE_FONT = '"Source Serif 4", "Singapore Serif Fallback", Georgia, serif'
-const CODE_HIGHLIGHTER_NAME = 'landing.code.vscode-highlighter'
 const COMPOSER_HINT =
   'Desktop Enter submits, Shift+Enter adds a newline, and touch keyboards insert a newline so you can tap Send.'
 
@@ -88,12 +86,6 @@ function resolveCodeVscodeTheme(host: HTMLElement, themeKey: string): VscodeThem
   return preset.vscode ?? buildPaperVscodeTheme(host)
 }
 
-function resolveEditorTheme(host: HTMLElement, themeId: WorkbenchThemeId): EditorTheme {
-  const preset = findWorkbenchTheme(themeId)
-  if (!preset.vscode) return paletteTheme(host, 'code-bg')
-  return importVscodeTheme(preset.vscode)
-}
-
 function isEditorDisabled(): boolean {
   return new URLSearchParams(location.search).get('editor') === 'off'
 }
@@ -129,7 +121,7 @@ function initWorkbench(): void {
   }
 
   bindModeTabs(root, state, switchMode)
-  bindCodeControls(root, stage, state)
+  bindCodeControls(root, state)
   bindMarkdownControls(root, state)
   bindComposerControls(root, state)
   bindDiffControls(root, stage, state)
@@ -199,38 +191,32 @@ function activateModePane(
 
 function applyCodePaneSurface(
   pane: HTMLElement,
-  host: HTMLElement,
-  themeId: WorkbenchThemeId,
+  committedThemeId: string | null,
+  committedTheme: EditorTheme | null,
 ): void {
-  const preset = findWorkbenchTheme(themeId)
+  const presetId = committedThemeId?.startsWith('paper') ? 'paper' : (committedThemeId ?? 'paper')
+  const preset = findWorkbenchTheme(presetId)
   pane.dataset.workbenchSurface = preset.mode
   if (!preset.vscode) {
     pane.style.removeProperty('--wb-code-bg')
     return
   }
-  const theme = resolveEditorTheme(host, themeId)
-  pane.style.setProperty('--wb-code-bg', theme.backgroundColor ?? '')
+  pane.style.setProperty('--wb-code-bg', committedTheme?.backgroundColor ?? '')
 }
 
-function createCodeHighlighterFeature(host: HTMLElement, state: WorkbenchState) {
-  return defineEditorFeature({
-    name: CODE_HIGHLIGHTER_NAME,
-    options: undefined,
-    create: () =>
-      createTreeSitterHighlighterPlugin({
-        name: CODE_HIGHLIGHTER_NAME,
-        theme: () => currentCodeThemeKey(host, state.themeId),
-        resolveTheme: async (themeKey) => resolveCodeVscodeTheme(host, themeKey),
-        onThemeChanged: (listener) => {
-          state.codeThemeListeners.add(listener)
-          return () => state.codeThemeListeners.delete(listener)
-        },
-      }),
-  })
+function createCodeThemeOptions(host: HTMLElement, state: WorkbenchState): TreeSitterThemeOptions {
+  return {
+    current: () => ({ format: 'vscode', theme: currentCodeThemeKey(host, state.themeId) }),
+    resolveTheme: async (themeKey) => resolveCodeVscodeTheme(host, themeKey),
+    onThemeChanged: (listener) => {
+      state.codeThemeListeners.add(listener)
+      return () => state.codeThemeListeners.delete(listener)
+    },
+  }
 }
 
 function mountCodePane(pane: HTMLElement, host: HTMLElement, state: WorkbenchState): MountedPane {
-  applyCodePaneSurface(pane, host, state.themeId)
+  applyCodePaneSurface(pane, state.themeId, null)
   let revealed = false
   let pendingFocus = false
 
@@ -260,11 +246,14 @@ function mountCodePane(pane: HTMLElement, host: HTMLElement, state: WorkbenchSta
     onInitialPaint: (event) => {
       if (event.phase === 'highlight-settled') revealLive()
     },
+    onDidCommitTheme: ({ theme, themeId }) => {
+      applyCodePaneSurface(pane, themeId, theme)
+    },
     kit: codeEditor({
       lineNumbers: { minWidth: 40 },
       foldGutter: false,
       languages: [TSX_TREE_SITTER_LANGUAGE],
-      highlighter: createCodeHighlighterFeature(host, state),
+      languageTheme: createCodeThemeOptions(host, state),
       wordWrap: true,
     }),
     wordWrapBreak: 'word',
@@ -273,7 +262,6 @@ function mountCodePane(pane: HTMLElement, host: HTMLElement, state: WorkbenchSta
     lineHeight: 22,
     tabSize: 2,
     gutterScroll: 'content',
-    theme: resolveEditorTheme(host, state.themeId),
     cursorLineHighlight: { gutterNumber: true },
     inputLabel: 'Interactive Singapore React code editor',
   })
@@ -392,18 +380,15 @@ function notifyCodeThemeChanged(state: WorkbenchState): void {
   for (const listener of state.codeThemeListeners) listener()
 }
 
-function applyCodeTheme(stage: HTMLElement, state: WorkbenchState): void {
-  const codePane = state.panes.code
-  if (!codePane) return
-  applyCodePaneSurface(codePane.element, stage, state.themeId)
-  codePane.editor.setTheme(resolveEditorTheme(stage, state.themeId))
+function applyCodeTheme(state: WorkbenchState): void {
+  if (!state.panes.code) return
   notifyCodeThemeChanged(state)
 }
 
 function refreshAllThemes(stage: HTMLElement, state: WorkbenchState): void {
   const paperTheme = paletteTheme(stage, 'code-bg')
   if (state.panes.code && state.themeId === 'paper') {
-    applyCodeTheme(stage, state)
+    applyCodeTheme(state)
   }
   state.panes.markdown?.editor.setTheme(paperTheme)
   state.panes.composer?.editor.setTheme(paperTheme)
@@ -482,11 +467,11 @@ function bindModeTabs(
   bindTablistKeyboard(buttons, activate)
 }
 
-function bindCodeControls(root: HTMLElement, stage: HTMLElement, state: WorkbenchState): void {
+function bindCodeControls(root: HTMLElement, state: WorkbenchState): void {
   const themeSelect = root.querySelector<HTMLSelectElement>('[data-theme-select]')
   themeSelect?.addEventListener('change', () => {
     state.themeId = themeSelect.value as WorkbenchThemeId
-    applyCodeTheme(stage, state)
+    applyCodeTheme(state)
   })
   const findButton = root.querySelector<HTMLButtonElement>('[data-wb-find]')
   findButton?.addEventListener('click', () => {
