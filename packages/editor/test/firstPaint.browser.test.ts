@@ -10,7 +10,7 @@ import {
 } from '../../tree-sitter/src/treeSitter/workerClient'
 
 import { afterEach, expect, test, vi } from 'vitest'
-import { commands, page } from 'vitest/browser'
+import { commands, page, userEvent } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
 
 import {
@@ -244,9 +244,12 @@ test('paints usable text and accepts trusted typing while the real grammar is de
   view.editor
     .getInputElement()
     .addEventListener('keydown', (event) => trustedKeys.push(event.isTrusted))
+  await userEvent.click(view.host)
   const offset = view.buffer.materializeFullText().indexOf('4') + 1
   view.editor.setSelection(offset, offset)
   view.editor.focus()
+  await expect.poll(() => document.activeElement).toBe(view.editor.getInputElement())
+  await expect.poll(() => document.hasFocus()).toBe(true)
   await commands.proofKeyPress('2')
   expect(trustedKeys).toEqual([true])
   expect(view.buffer.materializeFullText()).toBe('const answer = 42;')
