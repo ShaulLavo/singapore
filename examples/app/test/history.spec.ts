@@ -25,7 +25,7 @@ async function openNote(page: Page): Promise<void> {
     localStorage.clear()
     localStorage.setItem('editor-selected-file', path)
   }, file.path)
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await expect(page.locator('.editor-virtualized')).toContainText('abc')
 }
 

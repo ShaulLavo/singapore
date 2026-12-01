@@ -16,7 +16,7 @@ const editorSelector = '#editor-host > .editor-virtualized'
 
 test('opens a source file through nested folders with touch input', async ({ page }, testInfo) => {
   await mockGitHubSourceFiles(page, files)
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await tapSourceFile(page)
   await expect(page.locator('#status-file')).toHaveText(selectedPath)
   await expect(page.locator(editorSelector)).toContainText('mobileSource')
@@ -39,7 +39,7 @@ test('keeps the page fixed while the editor and file tree scroll', async ({
       Array.from({ length: 80 }, (_, index) => ({ path: `file-${index}.md`, text: '# File' })),
     ),
   )
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await expect(page.locator('#status-file')).toHaveText('README.md')
   const initialGeometry = await page.locator(editorSelector).evaluate((element) => ({
     top: element.scrollTop,
@@ -75,7 +75,7 @@ test('keeps the page fixed while the editor and file tree scroll', async ({
 
 test('keeps the mobile page inside the viewport after opening a file', async ({ page }) => {
   await mockGitHubSourceFiles(page, files)
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await tapSourceFile(page)
   await expect(page.locator('#status-file')).toHaveText(selectedPath)
   await page.evaluate(() => window.scrollTo(0, 1000))
@@ -106,7 +106,7 @@ test('resumes failed file reads when returning to the mobile page', async ({ pag
     await route.fulfill({ status: 503 })
   })
 
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await tapSourceFile(page)
   const selectedUrl = `https://raw.githubusercontent.com/ShaulLavo/singapore/mock-commit-sha/${selectedPath}`
   await expect.poll(() => requests.get(selectedUrl)).toBe(1)

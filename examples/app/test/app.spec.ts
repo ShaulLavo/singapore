@@ -24,7 +24,7 @@ test('shows the tree before source text and reserves downloads for the selected 
   await page.addInitScript(() => localStorage.clear())
 
   try {
-    await page.goto('/')
+    await page.goto('/test/fixtures/source-browser.html')
     await expect(page.locator('#tree .entry')).toHaveCount(2)
     await expect(page.locator('[data-source-path="README.md"]')).toHaveAttribute(
       'aria-busy',
@@ -75,7 +75,7 @@ test('deduplicates hover and click, holds the open file, and ignores late select
   await page.addInitScript(() => localStorage.clear())
 
   try {
-    await page.goto('/')
+    await page.goto('/test/fixtures/source-browser.html')
     await expect(page.locator('.editor-virtualized')).toContainText('# Original')
     await expect.poll(() => requests.get('b.md')).toBe(1)
     expect(requests.has('y.md')).toBe(false)
@@ -117,7 +117,7 @@ test('opens cached source while other cached objects are still missing', async (
     await route.fallback()
   })
   await page.addInitScript(() => localStorage.clear())
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await expect(page.locator('.editor-virtualized')).toContainText('# Cached source')
   await expect
     .poll(() =>
@@ -147,7 +147,7 @@ test('opens cached source while other cached objects are still missing', async (
 })
 
 test('mounts the editor pane in the real app shell', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
 
   const editorPane = page.locator('#editor-container')
   await expect(editorPane).toBeVisible()
@@ -169,7 +169,7 @@ for (const extension of ['ts', 'tsx']) {
       localStorage.setItem('editor-selected-file', path)
     }, file.path)
 
-    await page.goto('/')
+    await page.goto('/test/fixtures/source-browser.html')
 
     await expect(page.locator('.editor-virtualized')).toContainText('const answer')
     const language = extension === 'tsx' ? 'tsx' : 'typescript'
@@ -198,7 +198,7 @@ test('loads Tree-sitter Markdown highlights for a Markdown file', async ({ page 
     localStorage.setItem('editor-selected-file', path)
   }, file.path)
 
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
 
   await expect(page.locator('.editor-virtualized')).toContainText('const answer')
   await expect(page.locator('#status-syntax')).toContainText('markdown ready', {
@@ -218,7 +218,7 @@ test('shows TypeScript LSP diagnostics for a source file', async ({ page }) => {
     localStorage.setItem('editor-selected-file', path)
   }, file.path)
 
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
 
   await expect(page.locator('.editor-virtualized')).toContainText('const value')
   await expect
@@ -270,7 +270,7 @@ test('shows TypeScript hover hints and jumps to definitions', async ({ page }) =
     localStorage.setItem('editor-selected-file', path)
   }, 'src/index.ts')
 
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await expect(page.locator('.editor-virtualized')).toContainText('const value')
   await expect
     .poll(() => diagnosticHighlightRangeCount(page), { timeout: 15000 })
@@ -348,7 +348,7 @@ test('fixes, formats, renames across files and outlines with no language server'
   }, 'src/index.ts')
   const editor = page.locator('.editor-virtualized')
 
-  await page.goto('/')
+  await page.goto('/test/fixtures/source-browser.html')
   await expect(editor).toContainText('area(circl)')
   await expect
     .poll(() => diagnosticHighlightRangeCount(page), { timeout: 20000 })
