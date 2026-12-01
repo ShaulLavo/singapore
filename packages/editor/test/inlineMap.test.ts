@@ -10,7 +10,9 @@ import {
 import {
   bufferPointToInlinePoint,
   createInlineMap,
+  type InlineMap,
   type InlineReplacementSpec,
+  inlineCandidateRows,
   inlinePointToBufferPoint,
   inlineReplacementsForBufferRow,
   inlineRowForBufferRow,
@@ -141,6 +143,104 @@ describe('inline candidate arbitration', () => {
     expect(revealed.ranges.map((range) => range.id)).toEqual(['a1', 'a2', 'elsewhere'])
     expect(Array.from(inlineRowsAffectedByReveal(map, revealed) ?? [])).toEqual([0, 1, 2])
     expect(inlineReplacementsForBufferRow(revealed, 3)).toBe(inlineReplacementsForBufferRow(map, 3))
+  })
+
+  it('indexes candidate rows without building reveal targets eagerly and reuses them on reveal', () => {
+    const snapshot = createPieceTableSnapshot('abcdef\nghijkl\nmnopqr\nstuvwx\n')
+    const built = createInlineMap(snapshot, [
+      {
+        id: 'winner',
+        startIndex: 0,
+        endIndex: 2,
+        text: 'X',
+        priority: 10,
+        revealRange: { start: 0, end: 6 },
+      },
+      {
+        id: 'a1',
+        groupId: 'a',
+        startIndex: 1,
+        endIndex: 3,
+        text: '',
+        priority: 5,
+        reveal: 'never',
+      },
+      {
+        id: 'a2',
+        groupId: 'a',
+        startIndex: 7,
+        endIndex: 9,
+        text: '',
+        priority: 5,
+        reveal: 'never',
+      },
+      {
+        id: 'style',
+        startIndex: 14,
+        endIndex: 18,
+        text: '',
+        passthrough: true,
+        className: 'bold',
+        reveal: 'never',
+      },
+      { id: 'elsewhere', startIndex: 21, endIndex: 23, text: '', reveal: 'never' },
+    ])
+    let revealReads = 0
+    let styleStartPointReads = 0
+    const observedCandidates = built.candidates.map((range) => {
+      const { startPoint, groupId, reveal, revealRange, ...rest } = range
+      return {
+        ...rest,
+        get startPoint() {
+          if (range.id === 'style') styleStartPointReads += 1
+          return startPoint
+        },
+        get groupId() {
+          revealReads += 1
+          return groupId
+        },
+        get reveal() {
+          revealReads += 1
+          return reveal
+        },
+        get revealRange() {
+          revealReads += 1
+          return revealRange
+        },
+      }
+    })
+    const mapped = new Map(
+      built.candidates.map((range, index) => [range, observedCandidates[index]!]),
+    )
+    const observed: InlineMap = {
+      snapshot: built.snapshot,
+      candidates: observedCandidates,
+      ranges: built.ranges.map((range) => mapped.get(range) ?? range),
+      rowReplacements: built.rowReplacements,
+    }
+
+    expect(observed.rowReplacements.has(1)).toBe(false)
+    expect(Array.from(inlineCandidateRows(observed))).toEqual([0, 1, 2, 3])
+    expect(revealReads).toBe(0)
+    expect(styleStartPointReads).toBe(1)
+
+    expect(Array.from(inlineCandidateRows(observed))).toEqual([0, 1, 2, 3])
+    expect(revealReads).toBe(0)
+    expect(styleStartPointReads).toBe(1)
+
+    const revealed = revealInlineMap(observed, [{ start: 0, end: 0 }])
+    expect(revealReads).toBeGreaterThan(0)
+    expect(styleStartPointReads).toBe(1)
+    expect(Array.from(inlineRowsAffectedByReveal(observed, revealed) ?? [])).toEqual([0, 1])
+    expect(Array.from(inlineCandidateRows(revealed))).toEqual([0, 1, 2, 3])
+    expect(inlineReplacementsForBufferRow(revealed, 2)).toBe(
+      inlineReplacementsForBufferRow(observed, 2),
+    )
+    expect(inlineReplacementsForBufferRow(revealed, 3)).toBe(
+      inlineReplacementsForBufferRow(observed, 3),
+    )
+    expect(revealed.ranges.map((range) => range.id)).toEqual(['a1', 'a2', 'style', 'elsewhere'])
+    expect(revealInlineMap(observed, [{ start: 21, end: 21 }])).toBe(observed)
   })
 })
 

@@ -121,6 +121,7 @@ export type InlineMapUpdate = {
 }
 
 const EMPTY_REPLACEMENTS: readonly InlineReplacement[] = []
+const candidateRowIndexes = new WeakMap<InlineMap, ReadonlyInlineRows>()
 const revealIndexes = new WeakMap<InlineMap, InlineRevealIndex>()
 const revealProjections = new WeakMap<InlineMap, InlineRevealProjection>()
 const hiddenMarkerMaps = new WeakMap<InlineMap, boolean>()
@@ -357,8 +358,10 @@ type InlineRevealTarget = {
   readonly members: readonly InlineReplacementRange[]
 }
 
+type ReadonlyInlineRows = ReadonlyMap<number, readonly InlineReplacementRange[]>
+
 type InlineRevealIndex = {
-  readonly candidates: InlineRows
+  readonly candidates: ReadonlyInlineRows
   readonly groups: ReadonlyMap<string, readonly InlineReplacementRange[]>
   readonly targetsByRow: ReadonlyMap<number, readonly InlineRevealTarget[]>
   readonly multiline: readonly InlineRevealTarget[]
@@ -373,11 +376,19 @@ type InlineRevealProjection = {
   readonly revealed: ReadonlySet<InlineRevealTarget>
 }
 
+function inlineCandidateRowIndex(map: InlineMap): ReadonlyInlineRows {
+  const cached = candidateRowIndexes.get(map)
+  if (cached) return cached
+  const rows = rangesByRow(map.candidates)
+  candidateRowIndexes.set(map, rows)
+  return rows
+}
+
 function inlineRevealIndex(map: InlineMap): InlineRevealIndex {
   const cached = revealIndexes.get(map)
   if (cached) return cached
 
-  const candidates = rangesByRow(map.candidates)
+  const candidates = inlineCandidateRowIndex(map)
   const groups = new Map<string, InlineReplacementRange[]>()
   for (const range of map.candidates) addRevealMember(groups, range)
   const targetsByRow = new Map<number, InlineRevealTarget[]>()
@@ -591,7 +602,7 @@ export function inlineRowsAffectedByReveal(
 export function inlineCandidateRows(map: InlineMap): Iterable<number> {
   const base = revealProjections.get(map)?.base ?? map
   if (base.ranges === base.candidates) return base.rowReplacements.keys()
-  return inlineRevealIndex(base).candidates.keys()
+  return inlineCandidateRowIndex(base).keys()
 }
 
 export function inlineReplacementsForBufferRow(
@@ -837,7 +848,16 @@ type InlineRows = Map<number, InlineReplacementRange[]>
 
 function rangesByRow(ranges: readonly InlineReplacementRange[]): InlineRows {
   const byRow: InlineRows = new Map()
-  for (const range of ranges) inlineRangesForRow(byRow, range.startPoint.row).push(range)
+  let lastRow = -1
+  let bucket: InlineReplacementRange[] | undefined
+  for (const range of ranges) {
+    const row = range.startPoint.row
+    if (row !== lastRow || !bucket) {
+      lastRow = row
+      bucket = inlineRangesForRow(byRow, row)
+    }
+    bucket.push(range)
+  }
   return byRow
 }
 
