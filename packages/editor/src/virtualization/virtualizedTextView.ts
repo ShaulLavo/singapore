@@ -28,7 +28,13 @@ import {
 } from '@singapore-editor/core/internals'
 import { type AtomicRanges, atomicRangesForInlineMap } from '../text/atomicRanges'
 import { glyphAdvancesFor, type GlyphAdvances } from './projection/glyphAdvances'
-import { type InlineMap } from '../text/inlineMap'
+import {
+  type InlineMap,
+  inlineMapHasHiddenMarkers,
+  inlineReplacementsForBufferRow,
+  inlineRowForBufferRow,
+  skipHiddenInlineMarkers,
+} from '../text/inlineMap'
 import {
   type TextOffsetRange,
   createStringTextSnapshot,
@@ -223,6 +229,8 @@ export type {
 } from './virtualizedTextViewTypes'
 
 export class VirtualizedTextView {
+  private lastBaseInlineMap: InlineMap | null = null
+  private baseInlineRevision = 0
   public readonly scrollElement: HTMLDivElement
   public readonly contentElement: HTMLDivElement
   public readonly inputElement: HTMLElement
@@ -527,7 +535,7 @@ export class VirtualizedTextView {
   public inlineReplacementRanges(): readonly TextOffsetRange[] {
     const ranges = this.view.model.inlineMap?.ranges ?? []
     return ranges
-      .filter((range) => range.insertion !== true)
+      .filter((range) => range.insertion !== true && range.passthrough !== true)
       .map((range) => ({ start: range.startOffset, end: range.endOffset }))
   }
 
@@ -535,6 +543,22 @@ export class VirtualizedTextView {
     const view = this.view
     view.inlineMapBase = inlineMapMatchesText(inlineMap, view.model.textLength) ? inlineMap : null
     refreshInlineReveal(view)
+  }
+
+  public get baseInlineMapVersion(): number {
+    if (this.lastBaseInlineMap !== this.view.inlineMapBase) {
+      this.lastBaseInlineMap = this.view.inlineMapBase
+      this.baseInlineRevision += 1
+    }
+    return this.baseInlineRevision
+  }
+
+  public getBaseInlineRowText(row: number): string | null {
+    const { inlineMapBase, model } = this.view
+    if (!inlineMapBase || inlineReplacementsForBufferRow(inlineMapBase, row).length === 0)
+      return null
+    const { start, end } = model.textSnapshot.lineRange(row)
+    return inlineRowForBufferRow(inlineMapBase, row, model.textSnapshot.readRange(start, end)).text
   }
 
   public setFoldMarkers(markers: readonly VirtualizedFoldMarker[]): void {
@@ -1115,6 +1139,14 @@ export class VirtualizedTextView {
   /** The rendered replacements a caret steps over whole and a delete takes whole. */
   public atomicRanges(): AtomicRanges {
     return atomicRangesForInlineMap(this.view.model.inlineMap)
+  }
+
+  public hasHiddenInlineMarkers(): boolean {
+    return inlineMapHasHiddenMarkers(this.view.model.inlineMap)
+  }
+
+  public skipHiddenInlineMarkers(offset: number, direction: 'backward' | 'forward'): number {
+    return skipHiddenInlineMarkers(this.view.model.inlineMap, offset, direction)
   }
 
   public visualHorizontalTarget(

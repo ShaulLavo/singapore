@@ -3,6 +3,8 @@ import type { TextSnapshot } from '@singapore-editor/core'
 import type { FoldMap } from '../../foldMap'
 import type { InlineMap } from '../../text/inlineMap'
 import type { PieceTableEdit } from '@singapore-editor/textbuffer'
+import type { GlyphAdvances } from './glyphAdvances'
+import type { InlineBoxMetricsResolver } from './inlineLayout'
 
 export type SourceLineRange = { readonly start: number; readonly end: number }
 
@@ -39,7 +41,8 @@ export type WrapAdvance = {
   readonly measure?: (text: string) => number
   readonly minimumTabAdvance?: number
   /** The table `advance` reads, so a face change is visible by identity. */
-  readonly glyphs?: object
+  readonly glyphs?: GlyphAdvances
+  readonly inlineBoxMetrics?: InlineBoxMetricsResolver
 }
 
 /** `'character'` ends a row at the column that fills it; `'word'` at the last word boundary. */

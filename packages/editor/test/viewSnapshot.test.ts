@@ -1141,6 +1141,7 @@ function snapshotHarness(
     theme: options.theme ?? { foregroundColor: '#ffffff', syntax: { keyword: '#ff0000' } },
     textSnapshot,
     textVersion: 4,
+    baseInlineMapVersion: 0,
     initialHighlightStatus: 'painted' as const,
     syntaxStatus: options.syntaxStatus ?? 'ready',
     documentSyncPoint: {

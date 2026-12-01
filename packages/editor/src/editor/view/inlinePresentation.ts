@@ -9,11 +9,11 @@ import type { EditorKeymapNodeOptions } from '../hotkeys'
 import type { InputSelectionController } from '../input/inputSelectionController'
 import type { EditorDocumentController } from '../documentController'
 import {
-  createInlineMap,
+  anchorInlineCandidates,
+  inlineMapFromRanges,
   inlineSpecsAfterRewrite,
   inlineSpecsAtSnapshot,
-  type InlineMap,
-  type InlineReplacementSpec,
+  type InlineReplacementRange,
 } from '../../text/inlineMap'
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
 import type {
@@ -24,6 +24,15 @@ import type {
   EditorPluginHost,
 } from '../../plugins'
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
+import type { EditorSyntaxCapturePublication } from '../language/syntaxControllerTypes'
+
+type InlineCandidateCache = {
+  readonly candidates: readonly InlineReplacementRange[]
+  readonly snapshot: PieceTableSnapshot
+  readonly text: TextReadSnapshot
+}
+
+type InlineRefresh = 'syntax' | 'carry' | 'drop' | 'providers'
 
 export class EditorInlinePresentation {
   constructor(
@@ -38,16 +47,13 @@ export class EditorInlinePresentation {
 
   private inlineReplacementProvider: EditorInlineReplacementSource | null = null
 
-  private syntaxInlineMap: InlineMap | null = null
-
-  /** What edit-triggered providers that need syntax derived from the last current records. */
-  private recordsInlineMap: InlineMap | null = null
-
-  private recordsSource: TextReadSnapshot | null = null
+  private readonly candidateCache = new Map<EditorInlineReplacementSource, InlineCandidateCache>()
 
   private syntaxCaptures: readonly EditorSyntaxCapture[] = []
 
   private syntaxRecords: EditorSyntaxRecords | undefined
+  private capturePublication: EditorSyntaxCapturePublication | null = null
+  private structuralBindingId = 0
 
   private syntaxCaptureDemand = 0
 
@@ -66,6 +72,8 @@ export class EditorInlinePresentation {
     this.inlineReplacementProvider = provider
       ? {
           provide: provider,
+          order: 0,
+          priority: options.priority ?? 0,
           trigger: options.trigger ?? 'syntax',
           requiresSyntax: options.requiresSyntax,
         }
@@ -77,9 +85,11 @@ export class EditorInlinePresentation {
    * The first provider turns raw captures on, and the last one to go turns them off again. The
    * reparse is what hands a provider the captures its map is derived from, so it has to come first.
    */
-  handleInlineReplacementProvidersChanged(): void {
+  handleInlineReplacementProvidersChanged(source?: EditorInlineReplacementSource): void {
+    if (source) this.candidateCache.delete(source)
     this.syncCaptureRequirement()
-    this.refreshInlineMap('rerun')
+    this.refreshInlineMap('providers')
+    this.tokensChanged()
   }
 
   /** Parsed records for this exact text revision; absent while analysis catches up. */
@@ -89,11 +99,29 @@ export class EditorInlinePresentation {
       : null
   }
 
-  setSyntaxCaptures(captures: readonly EditorSyntaxCapture[], records?: EditorSyntaxRecords): void {
+  setSyntaxCaptures(
+    captures: readonly EditorSyntaxCapture[],
+    records?: EditorSyntaxRecords,
+    publication: Omit<EditorSyntaxCapturePublication, 'structuralBindingId'> = {
+      reason: 'structural',
+    },
+  ): void {
+    if (publication.reason === 'structural-rebind') {
+      this.invalidateCaptures()
+      return
+    }
+    if (
+      publication.reason === 'theme-recolor' &&
+      publication.colorReceiptStatus === 'failed' &&
+      this.capturePublication?.structuralBindingId === this.structuralBindingId &&
+      this.syntaxCapturesVersion === this.document.textVersion
+    )
+      return
     this.syntaxCaptures = captures
     this.syntaxRecords = records
+    this.capturePublication = { ...publication, structuralBindingId: this.structuralBindingId }
     this.syntaxCapturesVersion = this.document.textVersion
-    this.refreshInlineMap('rerun')
+    this.refreshInlineMap('syntax')
     if (this.syntaxCaptureDemand === 0) return
     // With a highlighter attached, no token adoption follows a structural parse to say it landed.
     this.tokensChanged()
@@ -125,81 +153,74 @@ export class EditorInlinePresentation {
     return shown
   }
 
-  /**
-   * Syntax-triggered providers read captures, which describe the text of the last parse: they run
-   * only when captures land or providers change (`'rerun'`), and between parses their map is carried
-   * to the current text by its anchors (`'carry'`). A new document drops it (`'drop'`). Edit-triggered
-   * providers run every time, except that one needing syntax is carried the same way while the
-   * records trail the text: rerun without them, it would show the document unrendered until the
-   * parse lands.
-   */
-  refreshInlineMap(syntax: 'rerun' | 'carry' | 'drop' = 'carry'): void {
+  refreshInlineMap(reason: InlineRefresh = 'carry'): void {
     const snapshot = this.document.session?.getSnapshot()
+    if (!snapshot || reason === 'drop') this.candidateCache.clear()
     if (!snapshot) {
-      this.syntaxInlineMap = null
-      this.recordsInlineMap = null
+      this.view.setInlineMap(null)
+      return
+    }
+    const providers = this.inlineReplacementProviders()
+    if (reason === 'providers') {
+      for (const source of this.candidateCache.keys()) {
+        if (!providers.includes(source)) this.candidateCache.delete(source)
+      }
+    }
+    const suggestion = this.getInput().inlineSuggestionSpecs()
+    if (providers.length === 0 && suggestion.length === 0) {
       this.view.setInlineMap(null)
       return
     }
 
-    const providers = this.inlineReplacementProviders()
     const context = this.inlineReplacementContext()
-    if (syntax === 'drop') {
-      this.syntaxInlineMap = null
-      this.recordsInlineMap = null
-    }
-    if (syntax === 'rerun') this.syntaxInlineMap = this.syntaxDerivedInlineMap(providers, context)
-    const carried = this.syntaxInlineMap
-      ? inlineSpecsAtSnapshot(this.syntaxInlineMap, snapshot)
-      : []
-    const editSources = providers.filter((source) => source.trigger === 'edit')
-    const derived = editSources
-      .filter((source) => !source.requiresSyntax)
-      .flatMap((source) => source.provide(context))
-      .concat(
-        this.recordsDerivedSpecs(
-          editSources.filter((source) => source.requiresSyntax),
-          context,
-          snapshot,
-        ),
-      )
-    // The suggestion joins the same map rather than one of its own: a document rendering itself
-    // through replacements is still that document, and ghost text has to take its columns from what
-    // is on screen rather than from text the reader cannot see.
-    const specs = carried.concat(derived, this.getInput().inlineSuggestionSpecs())
-    this.view.setInlineMap(specs.length === 0 ? null : createInlineMap(snapshot, specs))
+    const candidates = providers
+      .flatMap((source) => this.candidatesForSource(source, context, snapshot, reason))
+      .concat(anchorInlineCandidates(snapshot, suggestion))
+    this.view.setInlineMap(candidates.length > 0 ? inlineMapFromRanges(snapshot, candidates) : null)
   }
 
-  private recordsDerivedSpecs(
-    sources: readonly EditorInlineReplacementSource[],
+  private candidatesForSource(
+    source: EditorInlineReplacementSource,
     context: EditorInlineReplacementContext,
     snapshot: PieceTableSnapshot,
-  ): readonly InlineReplacementSpec[] {
-    if (sources.length === 0) {
-      this.recordsInlineMap = null
-      return []
+    reason: InlineRefresh,
+  ): readonly InlineReplacementRange[] {
+    const cached = this.candidateCache.get(source)
+    const candidates = this.providerCandidates(source, cached, context, snapshot, reason)
+    if (candidates !== cached?.candidates) {
+      this.candidateCache.set(source, { candidates, snapshot, text: context.textSnapshot })
     }
-    if (!context.records) {
-      const map = this.recordsInlineMap
-      const source = this.recordsSource
-      if (!map || !source) return []
-      return inlineSpecsAfterRewrite(map, source, snapshot, context.textSnapshot)
-    }
-    const specs = sources.flatMap((source) => source.provide(context))
-    this.recordsInlineMap = specs.length > 0 ? createInlineMap(snapshot, specs) : null
-    this.recordsSource = context.textSnapshot
-    return specs
+    return candidates
   }
 
-  private syntaxDerivedInlineMap(
-    providers: readonly EditorInlineReplacementSource[],
+  private providerCandidates(
+    source: EditorInlineReplacementSource,
+    cached: InlineCandidateCache | undefined,
     context: EditorInlineReplacementContext,
-  ): InlineMap | null {
-    const snapshot = this.document.session?.getSnapshot()
-    const specs = providers
-      .filter((source) => source.trigger === 'syntax')
-      .flatMap((source) => source.provide(context))
-    return snapshot && specs.length > 0 ? createInlineMap(snapshot, specs) : null
+    snapshot: PieceTableSnapshot,
+    reason: InlineRefresh,
+  ): readonly InlineReplacementRange[] {
+    if (source.requiresSyntax && !context.records) {
+      return cached ? this.carryCandidates(source, cached, context, snapshot) : []
+    }
+    if (!cached || reason === 'syntax' || (source.trigger === 'edit' && reason !== 'providers')) {
+      return anchorInlineCandidates(snapshot, source.provide(context), source)
+    }
+    return this.carryCandidates(source, cached, context, snapshot)
+  }
+
+  private carryCandidates(
+    source: EditorInlineReplacementSource,
+    cached: InlineCandidateCache,
+    context: EditorInlineReplacementContext,
+    snapshot: PieceTableSnapshot,
+  ): readonly InlineReplacementRange[] {
+    if (cached.snapshot === snapshot) return cached.candidates
+    const specs =
+      source.trigger === 'edit' && source.requiresSyntax
+        ? inlineSpecsAfterRewrite(cached, cached.text, snapshot, context.textSnapshot)
+        : inlineSpecsAtSnapshot(cached, snapshot)
+    return anchorInlineCandidates(snapshot, specs, source, true)
   }
 
   private inlineReplacementContext(): EditorInlineReplacementContext {
@@ -246,5 +267,18 @@ export class EditorInlinePresentation {
 
   invalidateCaptures(): void {
     this.syntaxCapturesVersion = null
+    this.syntaxCaptures = []
+    this.syntaxRecords = undefined
+    this.capturePublication = null
+    this.structuralBindingId += 1
+    for (const source of this.candidateCache.keys()) {
+      if (source.requiresSyntax || source.trigger === 'syntax') this.candidateCache.delete(source)
+    }
+  }
+
+  rebindSyntax(): void {
+    this.setSyntaxCaptures([], undefined, { reason: 'structural-rebind' })
+    this.refreshInlineMap('providers')
+    this.tokensChanged()
   }
 }

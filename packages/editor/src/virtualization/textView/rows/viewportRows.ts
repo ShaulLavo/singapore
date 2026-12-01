@@ -37,7 +37,10 @@ import type {
 } from '../../virtualizedTextViewTypes'
 import type { RevealBlock } from '../../revealBlock'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
-import { rowLocalIndexForOffset } from '../../virtualizedTextViewInlineMapping'
+import {
+  rowInlineMappingForDisplayRow,
+  rowLocalIndexForOffset,
+} from '../../virtualizedTextViewInlineMapping'
 import {
   boundaryPositionXsForAffinity,
   domBoundaryForOffset,
@@ -49,6 +52,7 @@ import {
 import { memoizedContainsRTL } from '../../virtualizedTextViewBidi'
 import { pixelsBeforeColumn } from '../../proportionalRows'
 import { PROPORTIONAL_INTACT_NODE_CEILING } from '../../nativeCarets'
+import { inlineRowContentWidth, textPixelsBeforeColumn } from './inlineRowWidth'
 
 export function shouldChunkLine(
   view: VirtualizedTextViewInternal,
@@ -80,13 +84,6 @@ export function positionRowElement(
 
   element.style.top = '0px'
   element.style.transform = `translateY(${paintTop}px)`
-}
-
-export function resetContentWidthScan(view: VirtualizedTextViewInternal): void {
-  view.contentWidth = 0
-  view.maxVisualColumnsSeen = 0
-  view.lastWidthScanStart = 0
-  view.lastWidthScanEnd = -1
 }
 
 export function updateContentWidth(
@@ -152,12 +149,17 @@ function scanVisualColumns(
 // once they mount. A proportional row counts in average-width columns of its measured advances.
 function estimatedDisplayRowColumns(view: VirtualizedTextViewInternal, rowIndex: number): number {
   const mounted = view.rowElements.get(rowIndex)
-  if (mounted?.kind === 'text' && (view.wrapEnabled || !view.monospace)) {
+  const displayRow = view.model.projection.getRow(rowIndex)
+  if (!isDocumentTextDisplayRow(displayRow)) return 0
+  const mapping = rowInlineMappingForDisplayRow(displayRow)
+  if (
+    mounted?.kind === 'text' &&
+    (view.wrapEnabled || !view.monospace || mapping) &&
+    mounted.inlineMapping?.line === mapping?.line
+  ) {
     const width = knownRowScrollWidth(view, mounted)
     if (width !== null) return width / characterWidth(view)
   }
-  const displayRow = view.model.projection.getRow(rowIndex)
-  if (!isDocumentTextDisplayRow(displayRow)) return 0
   const glyphs = view.wrapEnabled ? (view.wrapAdvance ?? view.glyphs) : view.glyphs
   const { text } = displayRow
   let end = text.length
@@ -168,6 +170,7 @@ function estimatedDisplayRowColumns(view: VirtualizedTextViewInternal, rowIndex:
       end -= 1
     }
   }
+  if (mapping) return inlineRowContentWidth(view, displayRow, mapping, end) / characterWidth(view)
   if (!glyphs) {
     if (end === text.length) return visualColumnLength(displayRow, view.tabSize)
     return bufferColumnToVisualColumn(displayRow, end, view.tabSize)
@@ -581,16 +584,6 @@ export function scrollToRow(view: VirtualizedTextViewInternal, row: number): voi
 
 export function characterWidth(view: VirtualizedTextViewInternal): number {
   return Math.max(1, view.metrics.characterWidth)
-}
-
-/** Advances used to position text outside the mounted horizontal window. */
-export function textPixelsBeforeColumn(
-  view: VirtualizedTextViewInternal,
-  content: MeasuredText,
-  column: number,
-): number {
-  if (view.glyphs) return pixelsBeforeColumn(content.text, column, view.glyphs, view.tabSize)
-  return estimatedDisplayCellForColumn(content, column, view.tabSize) * characterWidth(view)
 }
 
 export function gutterWidth(view: VirtualizedTextViewInternal): number {

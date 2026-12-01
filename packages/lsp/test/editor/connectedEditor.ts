@@ -632,6 +632,7 @@ function displaySnapshot(
   anchorOffset = caretOffset,
 ): EditorViewSnapshot {
   return {
+    baseInlineMapVersion: 0,
     ...documentSyncSnapshotFields(textVersion),
     ...viewSnapshotStructuralFields(),
     documentId: 'src/index.ts',

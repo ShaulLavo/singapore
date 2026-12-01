@@ -315,6 +315,7 @@ export type EditorViewContributionContext = {
   readonly workScheduler?: EditorWorkScheduler
   hasDocument(): boolean
   getSnapshot(): EditorViewSnapshot
+  getBaseInlineRowText(bufferRow: number): string | null
   getDocumentContributions(): EditorDocumentContributions | null
   requestViewUpdate(): void
   /** Each authored text transaction, with its exact pre-edit snapshot and batch. */
@@ -751,9 +752,14 @@ export type EditorInlineReplacementProviderOptions = {
   /** Request current syntax when an edit-triggered provider consumes parsed records. */
   readonly requiresSyntax?: boolean
   readonly trigger?: EditorInlineReplacementTrigger
+  readonly priority?: number
 }
 
+export type EditorInlineReplacementRegistration = EditorDisposable & { invalidate(): void }
+
 export type EditorInlineReplacementSource = {
+  readonly order: number
+  readonly priority: number
   readonly requiresSyntax?: boolean
   readonly provide: EditorInlineReplacementProvider
   readonly trigger: EditorInlineReplacementTrigger
@@ -789,6 +795,17 @@ type EditorSyntaxControllerLoader = {
 }
 type EditorSyntaxControllerBinding = EditorSyntaxControllerFactory | EditorSyntaxControllerLoader
 
+export type EditorSyntaxProviderRole = 'primary' | 'fallback'
+
+export type EditorSyntaxRegistration = {
+  readonly registrationId: symbol
+  readonly role: EditorSyntaxProviderRole
+  readonly provider: EditorSyntaxProvider
+}
+
+export type EditorSyntaxProviderRegistration = EditorDisposable &
+  Pick<EditorSyntaxRegistration, 'registrationId'>
+
 export type EditorPluginContext = {
   /** One resource per view and factory. Its registrations last until the final lease is released. */
   acquireViewResource<T extends EditorDisposable>(
@@ -803,7 +820,10 @@ export type EditorPluginContext = {
   registerSyntaxProvider(
     provider: EditorSyntaxProvider,
     binding: EditorSyntaxControllerBinding,
-  ): EditorDisposable
+    options?: { readonly role?: EditorSyntaxProviderRole },
+  ): EditorSyntaxProviderRegistration
+  getEffectiveSyntaxRegistration(): EditorSyntaxRegistration | null
+  onDidChangeSyntaxProviders(listener: () => void): EditorDisposable
   registerViewContribution(provider: EditorViewContributionProvider): EditorDisposable
   registerCommandContribution(provider: EditorCommandContributionProvider): EditorDisposable
   registerCapabilityContribution(provider: EditorCapabilityContributionProvider): EditorDisposable
@@ -814,7 +834,7 @@ export type EditorPluginContext = {
   registerInlineReplacementProvider(
     provider: EditorInlineReplacementProvider,
     options?: EditorInlineReplacementProviderOptions,
-  ): EditorDisposable
+  ): EditorInlineReplacementRegistration
   registerSelectionRangeProvider(provider: EditorSelectionRangeProvider): EditorDisposable
 }
 
@@ -872,7 +892,7 @@ export type EditorPluginHostEvents = {
   onPluginInstallFailed?(name: string, error: unknown, durationMs: number): void
   onHighlighterProvidersChanged?(): void
   onSyntaxProvidersChanged?(): void
-  onInlineReplacementProvidersChanged?(): void
+  onInlineReplacementProvidersChanged?(source?: EditorInlineReplacementSource): void
   onPluginActivated?(name: string, durationMs: number): void
   onPluginActivationFailed?(name: string, error: unknown, durationMs: number): void
   onPluginUpdated?(name: string, durationMs: number): void
@@ -1058,7 +1078,13 @@ type EditorPluginInstallation = {
 export class EditorPluginHost implements EditorDisposable {
   private readonly loggers: EditorLogger[] = []
   private readonly highlighters: EditorHighlighterProvider[] = []
-  private readonly syntaxProviders: EditorSyntaxProvider[] = []
+  private readonly syntaxProviders: EditorSyntaxRegistration[] = []
+  private readonly syntaxProvidersListeners = new Set<() => void>()
+  private syntaxObserversDepth = 0
+  private lastDeliveredSyntax: {
+    readonly provider: EditorSyntaxProvider
+    readonly operation: EditorSyntaxProvider['operation']
+  } | null = null
   private readonly highlightProviderListeners = new Set<() => void>()
   private readonly viewContributions: EditorViewContributionProvider[] = []
   private readonly commandContributions: EditorCommandContributionProvider[] = []
@@ -1068,6 +1094,7 @@ export class EditorPluginHost implements EditorDisposable {
   private readonly gutterContributions: EditorGutterContribution[] = []
   private readonly injectedTextRowProviders: EditorInjectedTextRowProvider[] = []
   private readonly inlineReplacementProviders: EditorInlineReplacementSource[] = []
+  private nextInlineReplacementOrder = 1
   private readonly selectionRangeProviders: EditorSelectionRangeProvider[] = []
   private readonly injectedTextRowProviderInvalidationDisposables = new Map<
     EditorInjectedTextRowProvider,
@@ -1164,10 +1191,21 @@ export class EditorPluginHost implements EditorDisposable {
 
   public getSyntaxProviders(): readonly EditorSyntaxProvider[] {
     return this.syntaxProviders
+      .filter((entry) => entry.role === 'primary')
+      .concat(this.syntaxProviders.filter((entry) => entry.role === 'fallback'))
+      .map((entry) => entry.provider)
   }
 
   public getSyntaxProvider(): EditorSyntaxProvider | null {
-    return this.syntaxProviders[0] ?? null
+    return this.getEffectiveSyntaxRegistration()?.provider ?? null
+  }
+
+  public getEffectiveSyntaxRegistration(): EditorSyntaxRegistration | null {
+    return (
+      this.syntaxProviders.find((entry) => entry.role === 'primary') ??
+      this.syntaxProviders[0] ??
+      null
+    )
   }
 
   public createViewContributions(context: EditorViewContributionContext): EditorViewContribution[] {
@@ -1306,6 +1344,8 @@ export class EditorPluginHost implements EditorDisposable {
     this.loggers.length = 0
     this.highlighters.length = 0
     this.syntaxProviders.length = 0
+    this.syntaxProvidersListeners.clear()
+    this.lastDeliveredSyntax = null
     this.highlightProviderListeners.clear()
     this.viewContributions.length = 0
     this.commandContributions.length = 0
@@ -1566,8 +1606,20 @@ export class EditorPluginHost implements EditorDisposable {
       registerLogger: (logger) => this.ownRegistration(owner, () => this.registerLogger(logger)),
       registerHighlighter: (provider, create) =>
         this.ownRegistration(owner, () => this.registerHighlighter(provider, create)),
-      registerSyntaxProvider: (provider, create) =>
-        this.ownRegistration(owner, () => this.registerSyntaxProvider(provider, create)),
+      registerSyntaxProvider: (provider, binding, options) => {
+        const registrationId = Symbol('editor syntax provider')
+        const registration = { registrationId, provider, role: options?.role ?? 'primary' } as const
+        const owned = this.ownRegistration(owner, () =>
+          this.registerSyntaxProvider(registration, binding),
+        )
+        return { registrationId, dispose: owned.dispose }
+      },
+      getEffectiveSyntaxRegistration: () => this.getEffectiveSyntaxRegistration(),
+      onDidChangeSyntaxProviders: (listener) =>
+        this.ownRegistration(owner, () => {
+          this.syntaxProvidersListeners.add(listener)
+          return disposableOnce(() => this.syntaxProvidersListeners.delete(listener))
+        }),
       registerViewContribution: (provider) =>
         this.ownRegistration(owner, () => this.registerViewContribution(provider)),
       registerCommandContribution: (provider) =>
@@ -1582,10 +1634,25 @@ export class EditorPluginHost implements EditorDisposable {
         this.ownRegistration(owner, () => this.registerGutterContribution(contribution)),
       registerInjectedTextRowProvider: (provider) =>
         this.ownRegistration(owner, () => this.registerInjectedTextRowProvider(provider)),
-      registerInlineReplacementProvider: (provider, options) =>
-        this.ownRegistration(owner, () =>
-          this.registerInlineReplacementProvider(provider, options),
-        ),
+      registerInlineReplacementProvider: (provide, options) => {
+        const source: EditorInlineReplacementSource = {
+          provide,
+          order: this.nextInlineReplacementOrder++,
+          priority: options?.priority ?? 0,
+          trigger: options?.trigger ?? 'syntax',
+          requiresSyntax: options?.requiresSyntax,
+        }
+        const registration = this.ownRegistration(owner, () =>
+          this.registerInlineReplacementProvider(source),
+        )
+        return {
+          dispose: registration.dispose,
+          invalidate: () => {
+            if (this.disposed || !this.inlineReplacementProviders.includes(source)) return
+            this.events.onInlineReplacementProvidersChanged?.(source)
+          },
+        }
+      },
       registerSelectionRangeProvider: (provider) =>
         this.ownRegistration(owner, () => this.registerSelectionRangeProvider(provider)),
       usePlugin: (plugin) => this.ownRegistration(owner, () => this.usePlugin(plugin)),
@@ -1613,26 +1680,57 @@ export class EditorPluginHost implements EditorDisposable {
     provider: EditorHighlighterProvider,
     binding: EditorSyntaxControllerBinding,
   ): EditorDisposable {
-    return this.registerAnalysisProvider(this.highlighters, provider, 'highlighter', binding)
+    return this.registerAnalysisProvider(this.highlighters, provider, binding, () =>
+      this.notifyHighlightProvidersChanged('highlighter'),
+    )
   }
 
   private registerSyntaxProvider(
-    provider: EditorSyntaxProvider,
+    registration: EditorSyntaxRegistration,
     binding: EditorSyntaxControllerBinding,
   ): EditorDisposable {
-    return this.registerAnalysisProvider(this.syntaxProviders, provider, 'syntax', binding, () =>
-      provider.onDidChangeOperation?.(() => {
-        if (!this.disposed && this.getSyntaxProvider() === provider)
-          this.notifyHighlightProvidersChanged('syntax')
-      }),
+    const { provider } = registration
+    return this.registerAnalysisProvider(
+      this.syntaxProviders,
+      registration,
+      binding,
+      (installed) => this.notifySyntaxProvidersChanged(installed),
+      () =>
+        provider.onDidChangeOperation?.(() => {
+          if (this.getSyntaxProvider() === provider) this.deliverSyntaxProviderChange()
+        }),
     )
+  }
+
+  private notifySyntaxProvidersChanged(installed = false): void {
+    if (this.disposed) return
+    this.syntaxObserversDepth += 1
+    try {
+      for (const listener of this.syntaxProvidersListeners) listener()
+    } finally {
+      this.syntaxObserversDepth -= 1
+      this.deliverSyntaxProviderChange(installed)
+    }
+  }
+
+  private deliverSyntaxProviderChange(installed = false): void {
+    if (this.disposed || this.syntaxObserversDepth > 0) return
+    const provider = this.getSyntaxProvider()
+    const operation = provider?.operation
+    if (
+      this.lastDeliveredSyntax?.provider === (provider ?? undefined) &&
+      this.lastDeliveredSyntax?.operation === operation
+    )
+      return
+    this.lastDeliveredSyntax = provider && operation ? { provider, operation } : null
+    this.notifyHighlightProvidersChanged(this.syntaxReloadKind('syntax', installed))
   }
 
   private registerAnalysisProvider<Provider>(
     providers: Provider[],
     provider: Provider,
-    kind: 'highlighter' | 'syntax',
     binding: EditorSyntaxControllerBinding,
+    changed: (installed?: boolean) => void,
     subscribe?: () => EditorDisposable | undefined,
   ): EditorDisposable {
     checkSyntaxControllerBinding(binding)
@@ -1646,7 +1744,7 @@ export class EditorPluginHost implements EditorDisposable {
         const index = providers.indexOf(provider)
         if (index === -1) return
         providers.splice(index, 1)
-        this.notifyHighlightProvidersChanged(kind)
+        changed()
       }),
     )
     if (subscribe) {
@@ -1659,12 +1757,12 @@ export class EditorPluginHost implements EditorDisposable {
     if (typeof binding === 'function') {
       notifyRegistrationAdded(disposable, () => {
         const installed = this.syntaxController?.install(binding, isActive) ?? false
-        if (isActive()) this.notifyHighlightProvidersChanged(this.syntaxReloadKind(kind, installed))
+        if (isActive()) changed(installed)
       })
       return disposable
     }
 
-    notifyRegistrationAdded(disposable, () => this.notifyHighlightProvidersChanged(kind))
+    notifyRegistrationAdded(disposable, changed)
     void this.loadSyntaxController(binding, isActive, disposable).catch((error) =>
       this.logInput({
         action: 'editor.syntax.controller_load_failed',
@@ -1712,6 +1810,7 @@ export class EditorPluginHost implements EditorDisposable {
   }
 
   private notifyHighlightProvidersChanged(kind: 'highlighter' | 'syntax'): void {
+    if (this.disposed) return
     this.notifySyntaxReload(kind)
     for (const listener of this.highlightProviderListeners) listener()
   }
@@ -1853,17 +1952,13 @@ export class EditorPluginHost implements EditorDisposable {
   }
 
   private registerInlineReplacementProvider(
-    provider: EditorInlineReplacementProvider,
-    options: EditorInlineReplacementProviderOptions = {},
+    source: EditorInlineReplacementSource,
   ): EditorDisposable {
-    const source = {
-      provide: provider,
-      trigger: options.trigger ?? 'syntax',
-      requiresSyntax: options.requiresSyntax,
-    }
     this.inlineReplacementProviders.push(source)
     const disposable = disposableOnce(() => this.unregisterInlineReplacementProvider(source))
-    notifyRegistrationAdded(disposable, () => this.events.onInlineReplacementProvidersChanged?.())
+    notifyRegistrationAdded(disposable, () =>
+      this.events.onInlineReplacementProvidersChanged?.(source),
+    )
 
     return disposable
   }
@@ -1873,7 +1968,7 @@ export class EditorPluginHost implements EditorDisposable {
     if (index === -1) return
 
     this.inlineReplacementProviders.splice(index, 1)
-    this.events.onInlineReplacementProvidersChanged?.()
+    if (!this.disposed) this.events.onInlineReplacementProvidersChanged?.(source)
   }
 
   // Read fresh on every expand, so a registration needs no invalidation event to take effect.

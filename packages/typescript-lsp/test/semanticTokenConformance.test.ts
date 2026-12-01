@@ -332,6 +332,7 @@ class EditorFixture {
     }))
 
     return {
+      baseInlineMapVersion: 0,
       documentId: DOCUMENT_ID,
       documentUri: DOCUMENT_URI,
       languageId: 'typescript' as EditorViewSnapshot['languageId'],

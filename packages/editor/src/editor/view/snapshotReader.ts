@@ -128,6 +128,7 @@ export class EditorSnapshotReader {
         theme: this.getTheme(),
         textSnapshot,
         textVersion: this.document.textVersion,
+        baseInlineMapVersion: this.view.baseInlineMapVersion,
         initialHighlightStatus: this.syntaxInstallation.pipeline.initialHighlightStatus,
         syntaxStatus: this.syntaxInstallation.pipeline.status,
         geometryCommitted: !this.view.isProvisional,

@@ -11,6 +11,7 @@ import { proofCompositorLayerCount, proofRenderTrace } from './test/renderPerfor
 const basicEditingTests = ['test/basicEditing.browser.test.ts']
 
 const crossEngineScrollTests = [
+  'test/inlineStyles.browser.test.ts',
   'test/hiddenInputSelection.browser.test.ts',
   'test/{virtualizedTextView,virtualizedTextViewGeometry,wheelScrollTarget,gutterScroll,gutterLeadingInset,gutterPointerEvents,wrappedLineGutter,wrappedLineHighlight,mouseSelectionAutoScroll,navigationReveal,initialViewport,firstPaint,longLineMeasurements,millionLinePaint,codeViewport,renderDisposal,rowPresentation,proportionalRows,proportionalWrap,freeSansShaping,freeSansNativeCarets,wordWrap,defaultLargeDocument,metricProbeScrollExtent,tailGeometry,typography,selectionCopy,typingDocumentWidth,rowUpdates}.browser.test.ts',
 ]

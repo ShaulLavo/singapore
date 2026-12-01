@@ -1792,6 +1792,7 @@ function editorSnapshot(fullText = '# Notes', documentId = 'README.md'): EditorV
     if (fullText.charCodeAt(index) === 10) lineStarts.push(index + 1)
   }
   return {
+    baseInlineMapVersion: 0,
     ...documentSyncSnapshotFields(1),
     ...viewSnapshotStructuralFields(),
     documentId,

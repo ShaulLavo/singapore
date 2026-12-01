@@ -464,7 +464,7 @@ function createPluginContext(
 ): EditorPluginContext {
   return createTestPluginContext({
     registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ dispose: vi.fn() })),
+    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
     registerViewContribution,
     registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
     registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
@@ -520,6 +520,7 @@ function scrolledSnapshot(scrollTop: number): EditorViewSnapshot {
 
 function snapshot(): EditorViewSnapshot {
   return {
+    baseInlineMapVersion: 0,
     documentId: 'sticky-test',
     languageId: 'typescript',
     syntaxStatus: 'ready',

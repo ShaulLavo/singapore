@@ -14,8 +14,10 @@ import {
   inlinePointToBufferPoint,
   inlineReplacementsForBufferRow,
   inlineRowForBufferRow,
+  inlineRowsAffectedByReveal,
   inlineSpecsAfterRewrite,
   revealInlineMap,
+  skipHiddenInlineMarkers,
   updateInlineMapForEdit,
 } from '../src/text/inlineMap'
 
@@ -25,6 +27,110 @@ const boldSpecs = (): InlineReplacementSpec[] => [
   { id: 'open', startIndex: 2, endIndex: 4, text: '', kind: 'marker', groupId: 'bold' },
   { id: 'close', startIndex: 8, endIndex: 10, text: '', kind: 'marker', groupId: 'bold' },
 ]
+
+describe('source-backed inline style', () => {
+  const style: InlineReplacementSpec = {
+    id: 'style',
+    startIndex: 4,
+    endIndex: 8,
+    text: 'ignored',
+    passthrough: true,
+    className: 'bold',
+    wrap: 'text',
+    reveal: 'never',
+  }
+
+  it('carries an interior edit, right edge insert, and split line with no copied source', () => {
+    const BEFORE = createPieceTableSnapshot(BOLD_LINE)
+    const map = createInlineMap(BEFORE, boldSpecs().concat(style))
+    const project = (edits: Parameters<typeof applyBatchToPieceTable>[1]) => {
+      const after = applyBatchToPieceTable(BEFORE, edits)
+      const text = createDocumentTextSnapshot(after)
+      const specs = inlineSpecsAfterRewrite(map, createDocumentTextSnapshot(BEFORE), after, text)
+      const carried = createInlineMap(after, specs)
+      const styled = carried.ranges.filter((range) => range.passthrough)
+      expect(styled.every((range) => range.text === '')).toBe(true)
+      return styled.map((range) => text.readRange(range.startOffset, range.endOffset))
+    }
+    expect(project([{ from: 5, to: 6, text: 'E' }])).toEqual(['bEld'])
+    expect(project([{ from: 8, to: 8, text: 'er' }])).toEqual(['bolder'])
+    expect(project([{ from: 6, to: 6, text: '\n' }])).toEqual(['bo', 'ld'])
+    expect(project([{ from: 4, to: 8, text: '' }])).toEqual([])
+  })
+
+  it('splits a style around insertions and maps the styled characters one to one', () => {
+    const snapshot = createPieceTableSnapshot(BOLD_LINE)
+    const map = createInlineMap(
+      snapshot,
+      boldSpecs().concat(style, {
+        id: 'hint',
+        startIndex: 6,
+        endIndex: 6,
+        text: '!',
+        insertion: true,
+      }),
+    )
+    const row = inlineRowForBufferRow(map, 0, BOLD_LINE.trimEnd())
+    expect(row.text).toBe('a bo!ld b')
+    expect(
+      row.segments
+        .filter((s) => s.passthrough)
+        .map((s) => [s.sourceStartColumn, s.sourceEndColumn]),
+    ).toEqual([
+      [4, 6],
+      [6, 8],
+    ])
+    expect(bufferPointToInlinePoint(row, { row: 0, column: 7 }).column).toBe(6)
+  })
+
+  it('skips adjacent hidden delimiters and keeps ordinary reveal markers reachable', () => {
+    const snapshot = createPieceTableSnapshot('a***b***')
+    const map = createInlineMap(snapshot, [
+      { id: 'first', startIndex: 1, endIndex: 2, text: '', reveal: 'never' },
+      { id: 'second', startIndex: 2, endIndex: 4, text: '', reveal: 'never' },
+      { id: 'closing', startIndex: 5, endIndex: 8, text: '' },
+    ])
+    expect(skipHiddenInlineMarkers(map, 1, 'forward')).toBe(4)
+    expect(skipHiddenInlineMarkers(map, 4, 'backward')).toBe(1)
+    expect(skipHiddenInlineMarkers(map, 5, 'forward')).toBe(5)
+  })
+})
+
+describe('inline candidate arbitration', () => {
+  it('settles multiline groups atomically and propagates a reveal across conflicting groups', () => {
+    const snapshot = createPieceTableSnapshot('abcdef\nghijkl\nmnopqr\nstuvwx\n')
+    const map = createInlineMap(snapshot, [
+      { id: 'winner', startIndex: 0, endIndex: 2, text: 'X', priority: 10 },
+      {
+        id: 'a1',
+        groupId: 'a',
+        startIndex: 1,
+        endIndex: 3,
+        text: '',
+        priority: 5,
+        reveal: 'never',
+      },
+      {
+        id: 'a2',
+        groupId: 'a',
+        startIndex: 7,
+        endIndex: 9,
+        text: '',
+        priority: 5,
+        reveal: 'never',
+      },
+      { id: 'b1', groupId: 'b', startIndex: 8, endIndex: 10, text: '', reveal: 'never' },
+      { id: 'b2', groupId: 'b', startIndex: 14, endIndex: 16, text: '', reveal: 'never' },
+      { id: 'elsewhere', startIndex: 21, endIndex: 23, text: '', reveal: 'never' },
+    ])
+    expect(map.ranges.map((range) => range.id)).toEqual(['winner', 'b1', 'b2', 'elsewhere'])
+    expect(revealInlineMap(map, [{ start: 19, end: 19 }])).toBe(map)
+    const revealed = revealInlineMap(map, [{ start: 0, end: 0 }])
+    expect(revealed.ranges.map((range) => range.id)).toEqual(['a1', 'a2', 'elsewhere'])
+    expect(Array.from(inlineRowsAffectedByReveal(map, revealed) ?? [])).toEqual([0, 1, 2])
+    expect(inlineReplacementsForBufferRow(revealed, 3)).toBe(inlineReplacementsForBufferRow(map, 3))
+  })
+})
 
 describe('inlineSpecsAfterRewrite', () => {
   it('moves the replacements of a line that a rewrite put back elsewhere', () => {
@@ -236,13 +342,13 @@ describe('InlineMap anchoring', () => {
     expect(afterCloseEdit.map.ranges[1]!.endOffset).toBe(10)
   })
 
-  it('drops a replacement whose source span is deleted', () => {
+  it('drops the whole group when a member is deleted', () => {
     const snapshot = createPieceTableSnapshot(BOLD_LINE)
     const map = createInlineMap(snapshot, boldSpecs())
     const next = deleteFromPieceTable(snapshot, 2, 2)
     const updated = updateInlineMapForEdit(map, { from: 2, to: 4, text: '' }, next)
 
-    expect(updated.map.ranges.map((range) => range.id)).toEqual(['close'])
+    expect(updated.map.ranges).toEqual([])
     expect(updated.invalidations.map((item) => item.reason)).toContain('replacement-dropped')
   })
 })

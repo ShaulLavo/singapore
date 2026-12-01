@@ -1073,7 +1073,7 @@ function pluginContext(
 ): EditorPluginContext {
   return createTestPluginContext({
     registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ dispose: vi.fn() })),
+    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
     registerViewContribution,
     registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
     registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
@@ -1114,6 +1114,7 @@ function snapshot({
   ...overrides
 }: Partial<EditorViewSnapshot> & { readonly text?: string } = {}): EditorViewSnapshot {
   return {
+    baseInlineMapVersion: 0,
     documentId: 'transition-test',
     languageId: 'typescript',
     syntaxStatus: 'ready',

@@ -94,6 +94,7 @@ function baseSnapshot(): EditorViewSnapshot {
     languageId: 'typescript',
     ...snapshotText(TEXT),
     textVersion: 7,
+    baseInlineMapVersion: 0,
     initialHighlightStatus: 'painted',
     syntaxStatus: 'ready',
     paintLayers: [],

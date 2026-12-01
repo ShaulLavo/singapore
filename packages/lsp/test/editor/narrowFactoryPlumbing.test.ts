@@ -535,6 +535,7 @@ function viewContributionContext(): EditorViewContributionContext {
 function snapshot(): EditorViewSnapshot {
   const fullText = 'const value = 1\n'
   return {
+    baseInlineMapVersion: 0,
     ...documentSyncSnapshotFields(1),
     ...viewSnapshotStructuralFields(),
     documentId: 'src/index.ts',
@@ -737,6 +738,7 @@ function layerSnapshot(
   }))
 
   return {
+    baseInlineMapVersion: 0,
     ...documentSyncSnapshotFields(textVersion, documentId ?? 'no-document'),
     ...viewSnapshotStructuralFields(),
     documentId,

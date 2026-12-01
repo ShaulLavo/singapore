@@ -169,6 +169,7 @@ function snapshot(options: SnapshotOptions = {}): EditorViewSnapshot {
     ],
     tabSize: 2,
     textVersion: 1,
+    baseInlineMapVersion: 0,
     tokens: EditorTokenStore.empty(),
     totalHeight: 20,
     viewport: {
@@ -213,7 +214,7 @@ function activate(snapshotOptions: SnapshotOptions = {}, plugin = createBracketM
     registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
     registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
     registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ dispose: vi.fn() })),
+    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
     registerViewContribution: vi.fn((provider) => {
       contribution = provider.createContribution(view)
       return { dispose: vi.fn() }

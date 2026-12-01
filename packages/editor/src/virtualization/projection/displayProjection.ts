@@ -17,7 +17,7 @@ import {
 } from '@singapore-editor/core'
 
 import { updateFoldMapForEdit } from '../../foldMap'
-import { updateInlineMapForEdit } from '../../text/inlineMap'
+import { inlineReplacementsForBufferRow, updateInlineMapForEdit } from '../../text/inlineMap'
 
 import {
   buildContext,
@@ -300,6 +300,16 @@ export class DisplayProjection {
     this.#replaceRanges(context, ranges)
   }
 
+  reconfigureInlineRows(
+    input: Pick<DisplayProjectionConfig, 'inlineMap' | 'rowWrapAdvances'>,
+    rows: ReadonlySet<number>,
+  ): void {
+    const config = { ...this.config, ...input }
+    const context = { ...this.context, config }
+    const ranges = Array.from(rows, (row) => ({ start: row, end: row + 1 }))
+    this.#replaceRanges(context, mergeLineRanges(ranges))
+  }
+
   update(transition: ProjectionTransition, input: Partial<DisplayProjectionConfig> = {}): void {
     if (!('changes' in transition) && transition.edits.length > 1)
       transition = createTextEditBatch(transition.before, transition.after, transition.edits)
@@ -541,15 +551,21 @@ function sameLineTransforms(
   after: BuildContext,
   afterRow: number,
 ): boolean {
-  const beforeInline = before.config.inlineMap?.rowReplacements.get(beforeRow) ?? []
-  const afterInline = after.config.inlineMap?.rowReplacements.get(afterRow) ?? []
+  const beforeInline = before.config.inlineMap
+    ? inlineReplacementsForBufferRow(before.config.inlineMap, beforeRow)
+    : []
+  const afterInline = after.config.inlineMap
+    ? inlineReplacementsForBufferRow(after.config.inlineMap, afterRow)
+    : []
   const beforeInjected = before.injected.get(beforeRow) ?? []
   const afterInjected = after.injected.get(afterRow) ?? []
   const beforeAdvance = before.config.rowWrapAdvances?.get(beforeRow)
   const afterAdvance = after.config.rowWrapAdvances?.get(afterRow)
   const sameAdvance =
     beforeAdvance?.glyphs && afterAdvance?.glyphs
-      ? beforeAdvance.glyphs === afterAdvance.glyphs && beforeAdvance.width === afterAdvance.width
+      ? beforeAdvance.glyphs === afterAdvance.glyphs &&
+        beforeAdvance.width === afterAdvance.width &&
+        beforeAdvance.inlineBoxMetrics === afterAdvance.inlineBoxMetrics
       : beforeAdvance === afterAdvance
   return (
     sameAdvance &&

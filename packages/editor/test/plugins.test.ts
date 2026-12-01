@@ -5,13 +5,69 @@ import type {
   EditorPluginContext,
   EditorPluginHostEvents,
 } from '../src/plugins'
-import type { EditorDisposable } from '@singapore-editor/core'
+import type { EditorDisposable, EditorSyntaxProvider } from '@singapore-editor/core'
+import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
 import { EditorPluginHost } from '../src/plugins'
 
 const hosts: EditorPluginHost[] = []
 
 afterEach(() => {
   for (const host of hosts.splice(0)) captureCleanupErrors(() => host.dispose())
+})
+
+test('selects the primary registration and delivers its observer-driven operation once', async () => {
+  const host = ownedHost()
+  const fallback: EditorSyntaxProvider = { operation: createEditorStructuralOperation(() => null) }
+  let operation = createEditorStructuralOperation(() => null)
+  let operationChanged: (() => void) | undefined
+  const primary: EditorSyntaxProvider = {
+    get operation() {
+      return operation
+    },
+    onDidChangeOperation(listener) {
+      operationChanged = listener
+      return {
+        dispose: () => {
+          operationChanged = undefined
+        },
+      }
+    },
+  }
+  const delivered: (EditorSyntaxProvider | null)[] = []
+  host.setEvents({ onSyntaxProvidersChanged: () => delivered.push(host.getSyntaxProvider()) })
+  let context: EditorPluginContext | undefined
+  host.addPlugin({
+    activate: (value) => {
+      context = value
+    },
+  })
+  const plugin = context!
+  const binding = {
+    load: async () => {
+      throw new Error('No controller host')
+    },
+  }
+  const fallbackRegistration = plugin.registerSyntaxProvider(fallback, binding, {
+    role: 'fallback',
+  })
+  const subscription = plugin.onDidChangeSyntaxProviders(() => {
+    if (plugin.getEffectiveSyntaxRegistration()?.provider !== primary) return
+    operation = createEditorStructuralOperation(() => null)
+    queueMicrotask(() => operationChanged?.())
+  })
+  const winner = plugin.registerSyntaxProvider(primary, binding)
+  await Promise.resolve()
+  expect(delivered).toEqual([fallback, primary])
+  expect(plugin.getEffectiveSyntaxRegistration()?.registrationId).toBe(winner.registrationId)
+
+  winner.dispose()
+  expect(delivered).toEqual([fallback, primary, fallback])
+  expect(plugin.getEffectiveSyntaxRegistration()?.registrationId).toBe(
+    fallbackRegistration.registrationId,
+  )
+  host.dispose()
+  expect(delivered).toEqual([fallback, primary, fallback])
+  subscription.dispose()
 })
 
 describe('editor plugin host teardown', () => {

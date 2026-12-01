@@ -13,6 +13,55 @@ import {
   DisplayProjection,
   type DisplayProjectionInput,
 } from '../src/virtualization/projection/displayProjection'
+import {
+  inlineLayoutWidth,
+  type InlineLayoutBox,
+} from '../src/virtualization/projection/inlineLayout'
+import type { GlyphAdvances } from '../src/virtualization/projection/glyphAdvances'
+import { styledWrapEnds } from '../src/virtualization/projection/wordWrap'
+
+const fixedFace = (width: number, minimumTabAdvance = 0): GlyphAdvances => ({
+  advance: () => width,
+  measure: (text) => width * text.length,
+  minimumTabAdvance,
+})
+
+const inlineBox = (
+  start: number,
+  end: number,
+  glyphs: GlyphAdvances,
+  extra = 0,
+  widget = false,
+): InlineLayoutBox => ({
+  start,
+  end,
+  widget,
+  styles: [],
+  metrics: { glyphs, leftExtraPx: extra, rightExtraPx: extra },
+})
+
+test('wraps by the styled face, including a final box edge that overflows', () => {
+  const base = fixedFace(5)
+  const rules = { width: 18, words: false, tabSize: 4, advance: base.advance }
+  expect(styledWrapEnds('AAB', rules, base, [inlineBox(2, 3, fixedFace(10))], [])).toEqual([2])
+  expect(styledWrapEnds('AAB', rules, base, [inlineBox(1, 3, base, 2)], [])).toEqual([2])
+  expect(
+    inlineLayoutWidth('AB', 0, 2, base, 4, [inlineBox(0, 1, base, 2), inlineBox(1, 2, base, 2)]),
+  ).toBe(18)
+})
+
+test('keeps shaping inside a run and uses independent widget and row tab origins', () => {
+  const base = fixedFace(5, 3)
+  const kerned: GlyphAdvances = {
+    ...base,
+    measure: (text) => 5 * text.length - (text.includes('AV') ? 2 : 0),
+  }
+  expect(inlineLayoutWidth('AVZ', 0, 3, base, 4, [inlineBox(0, 2, kerned)])).toBe(13)
+  expect(inlineLayoutWidth('abcA\t', 0, 5, base, 4, [inlineBox(3, 4, fixedFace(3))])).toBe(40)
+  expect(inlineLayoutWidth('XA\t\t', 0, 4, base, 4, [inlineBox(1, 3, fixedFace(3), 0, true)])).toBe(
+    20,
+  )
+})
 
 function input(text: string): DisplayProjectionInput {
   return {
@@ -416,7 +465,7 @@ describe('indexed display projection', () => {
 
 test('rewraps only a styled source row when its measured font changes', () => {
   const base = { ...input('abcdefgh\nabcdefgh'), wrapColumn: 8 }
-  const glyphs = {}
+  const glyphs = { advance: () => 2 }
   const styled = { width: 8, advance: () => 2, glyphs }
   const options = { ...base, rowWrapAdvances: new Map([[0, styled]]) }
   const projection = new DisplayProjection(options)
@@ -425,7 +474,7 @@ test('rewraps only a styled source row when its measured font changes', () => {
   expect(rows()).toEqual(['abcd', 'efgh', 'abcdefgh'])
   projection.reconfigure({
     ...options,
-    rowWrapAdvances: new Map([[0, { width: 8, advance: () => 4, glyphs: {} }]]),
+    rowWrapAdvances: new Map([[0, { width: 8, advance: () => 4, glyphs: { advance: () => 4 } }]]),
   })
   expect(rows()).toEqual(['ab', 'cd', 'ef', 'gh', 'abcdefgh'])
   projection.reconfigure({ ...base, rowWrapAdvances: undefined })

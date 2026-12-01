@@ -59,7 +59,9 @@ export function atomicDeleteRange(
   caret: number,
   direction: 'backward' | 'forward',
 ): TextOffsetRange | null {
-  const range = ranges[firstEndingAtOrAfter(ranges, caret)]
+  const index = firstEndingAtOrAfter(ranges, caret)
+  const first = ranges[index]
+  const range = direction === 'forward' && first?.end === caret ? ranges[index + 1] : first
   if (!range) return null
   if (direction === 'backward') return range.start < caret && caret <= range.end ? range : null
   return range.start <= caret && caret < range.end ? range : null

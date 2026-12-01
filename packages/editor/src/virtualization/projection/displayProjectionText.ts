@@ -1,6 +1,7 @@
 import {
   inlineColumnToSourceColumn,
   type InlineRow,
+  inlineReplacementLength,
   inlineReplacementSegment,
   inlineSourceSegment,
   normalizeInlineReplacements,
@@ -14,6 +15,7 @@ import {
 } from '@singapore-editor/core/internals'
 
 import type { TextSnapshot } from '@singapore-editor/core'
+import { hasInlineBoxMetrics, inlineLayoutBoxes } from './inlineLayout'
 
 import type {
   InlineSummary,
@@ -27,6 +29,7 @@ import {
   finishWordWrapLine,
   lineBreakRules,
   needsLineBreakRules,
+  styledWrapEnds,
   type UnbreakableRuns,
   type WrapConfig,
 } from './wordWrap'
@@ -48,14 +51,15 @@ export function inlineSummary(
       parts.push({ start: display, end: display + count, sourceStart: source, replacement: null })
       display += count
     }
+    const count = inlineReplacementLength(replacement)
     segments.push(inlineReplacementSegment(replacement, display))
     parts.push({
       start: display,
-      end: display + replacement.text.length,
+      end: display + count,
       sourceStart: replacement.startColumn,
-      replacement: replacement.text,
+      replacement: replacement.passthrough ? null : replacement.text,
     })
-    display += replacement.text.length
+    display += count
     source = replacement.endColumn
   }
   if (source < length) {
@@ -146,7 +150,10 @@ export function summarizeDocumentWrap(
     const readRange = inline
       ? (from: number, to: number) => readProjectedText(snapshot, start, inline, from, to, counters)
       : (from: number, to: number) => read(snapshot, start + from, start + to, counters)
-    return summarizeRuleWrap(length, readRange, config, unbreakableRuns(inline))
+    return (
+      (inline && summarizeStyledRuleWrap(inline, readRange, config)) ||
+      summarizeRuleWrap(length, readRange, config, unbreakableRuns(inline))
+    )
   }
   if (inline)
     return summarizeReadWrap(
@@ -159,6 +166,29 @@ export function summarizeDocumentWrap(
     width,
     config.tabSize,
   )
+}
+
+function summarizeStyledRuleWrap(
+  inline: InlineSummary,
+  readRange: (start: number, end: number) => string,
+  config: WrapConfig,
+): WrapSummary | null {
+  const glyphs = config.wrapAdvance?.glyphs
+  const resolve = config.wrapAdvance?.inlineBoxMetrics
+  if (!glyphs || !resolve) return null
+  const length = inline.mapping.displayLength
+  const boxes = inlineLayoutBoxes(inline.mapping.segments, 0, length, resolve)
+  if (!hasInlineBoxMetrics(boxes, glyphs, (box) => readRange(box.start, box.end).includes('\t')))
+    return null
+  const text = readRange(0, length)
+  const ends = styledWrapEnds(text, lineBreakRules(config), glyphs, boxes, unbreakableRuns(inline))
+  if (ends.length === 0) return uniformWrap(length, null)
+  return {
+    kind: 'indexed',
+    length,
+    ends: Uint32Array.from(ends.concat(length)),
+    rows: ends.length + 1,
+  }
 }
 
 export function summarizeMeasuredWrap(

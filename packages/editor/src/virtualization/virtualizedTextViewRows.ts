@@ -76,8 +76,8 @@ export {
 } from './textView/rows/gutterRows'
 export { BIDI_LINE_MEASUREMENT_CEILING, horizontalViewportColumns } from './textView/rows/rowText'
 export { takeInlineWidgets } from './textView/rows/inlineWidgetHosts'
+export { resetContentWidthScan } from './virtualizedTextViewLayout'
 export {
-  resetContentWidthScan,
   updateContentWidth,
   updateSpacerWidth,
   updateSpacerHeight,
@@ -291,6 +291,7 @@ export function createRow(view: VirtualizedTextViewInternal): MountedVirtualized
     rowDecorationClassName: '',
     rowDecorationGutterClassName: '',
     rowDecorationKey: '',
+    rowDecorationAffectsMetrics: false,
     rowDecorationSnapshotStyle: false,
     inlineKindsClassName: '',
     cursorLineContentActive: false,
@@ -425,9 +426,11 @@ function sameInlineRow(left: InlineRow | undefined, right: InlineRow | undefined
       a.displayEndColumn !== b.displayEndColumn ||
       a.id !== b.id ||
       a.replacementKind !== b.replacementKind ||
+      a.passthrough !== b.passthrough ||
       a.className !== b.className ||
       a.cursorStops !== b.cursorStops ||
       a.wrap !== b.wrap ||
+      a.wrapStyleRuns !== b.wrapStyleRuns ||
       a.render !== b.render ||
       a.key !== b.key ||
       a.metadata !== b.metadata
@@ -896,6 +899,8 @@ function applyRowDecoration(
   const decoration = rowDecorationForVirtualRow(view, virtualRow)
   ;(row as { rowDecorationSnapshotStyle: boolean }).rowDecorationSnapshotStyle =
     decoration?.snapshotStyle === 'colors'
+  ;(row as { rowDecorationAffectsMetrics: boolean }).rowDecorationAffectsMetrics =
+    decoration?.affectsMetrics === true
   if (!decoration) {
     clearRowDecoration(row)
     return
@@ -938,7 +943,7 @@ function rowDecorationKeyForDecoration(
 ): string {
   if (!decoration) return ''
 
-  return `${decoration.className ?? ''}|${decoration.gutterClassName ?? ''}|${decoration.snapshotStyle ?? ''}`
+  return `${decoration.className ?? ''}|${decoration.gutterClassName ?? ''}|${decoration.snapshotStyle ?? ''}|${decoration.affectsMetrics ? 'metrics' : ''}`
 }
 
 function clearRowDecoration(row: MountedVirtualizedTextRow): void {

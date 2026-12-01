@@ -49,6 +49,13 @@ import {
 } from '../../virtualizedTextViewGeometry'
 import { memoizedContainsRTL } from '../../virtualizedTextViewBidi'
 import type { GlyphAdvances } from '../../projection/glyphAdvances'
+import {
+  inlineRowColumnAtPixels,
+  inlineRowPixelLayout,
+  inlineRowPixelsBefore,
+  textPixelsBeforeColumn,
+  type InlineRowPixelLayout,
+} from './inlineRowWidth'
 import { columnAtPixels } from '../../proportionalRows'
 import { PROPORTIONAL_INTACT_NODE_CEILING } from '../../nativeCarets'
 import {
@@ -57,13 +64,7 @@ import {
   inlineWidgetMeasuredWidth,
   measureUnobservedInlineWidgets,
 } from './inlineWidgetHosts'
-import {
-  characterWidth,
-  gutterWidth,
-  shouldChunkLine,
-  textPixelsBeforeColumn,
-  visibleGutterWidth,
-} from './viewportRows'
+import { characterWidth, gutterWidth, shouldChunkLine, visibleGutterWidth } from './viewportRows'
 
 const MAX_ROW_TEXT_NODE_LENGTH = 50
 
@@ -80,6 +81,8 @@ type InlineClassRun = {
   readonly localStart: number
   readonly localEnd: number
   readonly className: string
+  readonly clippedStart: boolean
+  readonly clippedEnd: boolean
 }
 
 type InlineRowRuns = {
@@ -476,7 +479,15 @@ function inlineRowRuns(mapping: RowInlineMapping | null, text: TextContent): Inl
         render,
         ...styling,
       })
-    else if (className !== undefined) classes.push({ id, localStart, localEnd, className })
+    else if (className !== undefined)
+      classes.push({
+        id,
+        localStart,
+        localEnd,
+        className,
+        clippedStart: localStart > start,
+        clippedEnd: localEnd < end,
+      })
   }
 
   return { widgets, classes }
@@ -492,16 +503,21 @@ function setInlineRunRowText(
   runs: InlineRowRuns,
 ): void {
   const { text } = content
-  const window = inlineRowWindow(view, content, runs.widgets)
+  const layout = inlineRowPixelLayout(view, content, mapping)
+  const window = inlineRowWindow(
+    view,
+    content,
+    runs.widgets,
+    view.virtualizer.getSnapshot(),
+    layout,
+  )
   const placements = runs.widgets
     .filter((run) => run.localStart < window.end && run.localEnd > window.start)
     .map((run) => inlineWidgetPlacement(view, run))
     .filter((placement) => placement !== null)
   if (view.disposed) return
   const classes = inlineClassesInWindow(runs.classes, window)
-  const leftWidth =
-    textPixelsBeforeColumn(view, content, window.start) +
-    inlineWidgetAdvanceDelta(view, content, runs.widgets, window.start)
+  const leftWidth = inlineRowPixelsBefore(view, content, layout, window.start)
   setLeftSpacerWidth(row, Math.round(leftWidth))
   const chunk = row.chunks[0]
   if (chunk && reusesInlineRunRowText(row, chunk, text, placements, classes, window)) {
@@ -546,10 +562,11 @@ function inlineRowWindow(
   content: MeasuredText,
   widgets: readonly InlineWidgetRun[],
   snapshot = view.virtualizer.getSnapshot(),
+  layout: InlineRowPixelLayout | null = null,
 ): HorizontalChunkWindow {
   if (!shouldChunkLine(view, content, true)) return { start: 0, end: content.text.length }
   measureUnobservedInlineWidgets(view, widgets)
-  const window = horizontalChunkWindow(view, content, snapshot, widgets)
+  const window = horizontalChunkWindow(view, content, snapshot, widgets, layout)
   let start = window.start
   let end = window.end
   for (const run of widgets) {
@@ -558,44 +575,6 @@ function inlineRowWindow(
     end = Math.max(end, run.localEnd)
   }
   return { start, end }
-}
-
-function inlineWidgetAdvanceDelta(
-  view: VirtualizedTextViewInternal,
-  content: MeasuredText,
-  widgets: readonly InlineWidgetRun[],
-  localOffset: number,
-): number {
-  let delta = 0
-  for (const widget of widgets) {
-    if (widget.localEnd > localOffset) break
-    const width = inlineWidgetMeasuredWidth(view, widget.id)
-    if (width === null) continue
-    const start = textPixelsBeforeColumn(view, content, widget.localStart)
-    const end = textPixelsBeforeColumn(view, content, widget.localEnd)
-    delta += width - (end - start)
-  }
-  return delta
-}
-
-function pixelsBeforeWidgetAdvances(
-  view: VirtualizedTextViewInternal,
-  content: MeasuredText,
-  widgets: readonly InlineWidgetRun[],
-  pixels: number,
-  bias: 'before' | 'after',
-): number {
-  let delta = 0
-  for (const widget of widgets) {
-    const width = inlineWidgetMeasuredWidth(view, widget.id)
-    if (width === null) continue
-    const start = textPixelsBeforeColumn(view, content, widget.localStart)
-    if (pixels < start + delta) break
-    const end = textPixelsBeforeColumn(view, content, widget.localEnd)
-    if (pixels <= start + delta + width) return bias === 'before' ? start : end
-    delta += width - (end - start)
-  }
-  return pixels - delta
 }
 
 function columnBeforeWidgetAdvances(
@@ -629,6 +608,8 @@ function inlineClassesInWindow(
       ...run,
       localStart: Math.max(window.start, run.localStart),
       localEnd: Math.min(window.end, run.localEnd),
+      clippedStart: run.clippedStart || run.localStart < window.start,
+      clippedEnd: run.clippedEnd || run.localEnd > window.end,
     }))
 }
 
@@ -744,6 +725,8 @@ function appendInlineClassRun(
   const element = document.createElement('span')
   element.className = run.className
   element.dataset.editorInlineRun = run.id
+  const clip = inlineClassClip(run)
+  if (clip) element.dataset.editorInlineClip = clip
   element.append(...boxed.nodes)
 
   nodes.push(element)
@@ -801,26 +784,33 @@ function reusesInlineClassRuns(
   if (boxes.length !== classes.length) return false
 
   return classes.every((run, index) => {
-    const box = boxes[index]
-    if (!box) return false
-    return box.dataset.editorInlineRun === run.id && box.className === run.className
+    const box = boxes[index]!
+    return (
+      box.element.dataset.editorInlineRun === run.id &&
+      box.element.className === run.className &&
+      box.start === run.localStart &&
+      box.end === run.localEnd &&
+      (box.element.dataset.editorInlineClip ?? '') === inlineClassClip(run)
+    )
   })
 }
 
-/** The boxes the row's text parts sit in, in the order the row paints them. */
-function inlineClassRunElements(
-  row: MountedVirtualizedTextRow,
-  chunk: VirtualizedTextChunk,
-): readonly HTMLElement[] {
-  const boxes: HTMLElement[] = []
+function inlineClassClip(run: InlineClassRun): string {
+  if (run.clippedStart) return run.clippedEnd ? 'start end' : 'start'
+  return run.clippedEnd ? 'end' : ''
+}
 
+function inlineClassRunElements(row: MountedVirtualizedTextRow, chunk: VirtualizedTextChunk) {
+  const boxes: { element: HTMLElement; start: number; end: number }[] = []
   for (const part of chunk.parts) {
-    if (part.kind !== 'text') continue
-    const parent = part.node.parentElement?.closest<HTMLElement>('[data-editor-inline-run]')
+    if (part.kind === 'widget') continue
+    const node = part.kind === 'text' ? part.node.parentElement : part.element
+    const parent = node?.closest<HTMLElement>('[data-editor-inline-run]')
     if (!parent || !row.element.contains(parent)) continue
-    if (boxes.at(-1) !== parent) boxes.push(parent)
+    const previous = boxes.at(-1)
+    if (previous?.element === parent) previous.end = part.localEnd
+    else boxes.push({ element: parent, start: part.localStart, end: part.localEnd })
   }
-
   return boxes
 }
 
@@ -1150,7 +1140,13 @@ export function rowChunkKey(
   // or viewport width in would invalidate the row — and the geometry measured for it — on every
   // pixel of horizontal scroll, even though the mounted chunks are identical.
   const widgets = inlineRowRuns(mapping, content.text).widgets
-  const window = inlineRowWindow(view, content, widgets, snapshot)
+  const window = inlineRowWindow(
+    view,
+    content,
+    widgets,
+    snapshot,
+    inlineRowPixelLayout(view, content, mapping),
+  )
   return `${window.start}:${window.end}`
 }
 
@@ -1159,11 +1155,11 @@ function horizontalChunkWindow(
   content: MeasuredText,
   snapshot = view.virtualizer.getSnapshot(),
   widgets: readonly InlineWidgetRun[] = [],
+  layout: InlineRowPixelLayout | null = null,
 ): HorizontalChunkWindow {
   if (view.scrollMode === 'content') return { start: 0, end: content.text.length }
-  if (view.glyphs) {
-    return proportionalChunkWindow(view, content, snapshot, view.glyphs, widgets)
-  }
+  const glyphs = layout?.glyphs ?? view.glyphs
+  if (glyphs) return proportionalChunkWindow(view, content, snapshot, glyphs, layout)
   const { text } = content
   const viewportColumns = horizontalViewportColumns(view, snapshot.viewportWidth)
   const leftColumn = Math.max(
@@ -1204,7 +1200,7 @@ function proportionalChunkWindow(
   content: MeasuredText,
   snapshot: FixedRowVirtualizerSnapshot,
   glyphs: GlyphAdvances,
-  widgets: readonly InlineWidgetRun[],
+  layout: InlineRowPixelLayout | null,
 ): HorizontalChunkWindow {
   const { text } = content
   const left = horizontalTextScrollLeft(view, snapshot.scrollLeft)
@@ -1213,10 +1209,12 @@ function proportionalChunkWindow(
     left +
     Math.max(0, snapshot.viewportWidth - visibleGutterWidth(view, snapshot.scrollLeft)) +
     overscan
-  const startPixels = pixelsBeforeWidgetAdvances(view, content, widgets, left - overscan, 'before')
-  const endPixels = pixelsBeforeWidgetAdvances(view, content, widgets, right, 'after')
-  const startColumn = columnAtPixels(text, startPixels, glyphs, view.tabSize, 'before')
-  const endColumn = columnAtPixels(text, endPixels, glyphs, view.tabSize, 'after')
+  const columnAt = (pixels: number, bias: 'before' | 'after') =>
+    layout
+      ? inlineRowColumnAtPixels(view, content, layout, pixels, bias)
+      : columnAtPixels(text, pixels, glyphs, view.tabSize, bias)
+  const startColumn = columnAt(left - overscan, 'before')
+  const endColumn = columnAt(right, 'after')
   const start = alignChunkStart(startColumn, view.longLineChunkSize)
   const end = clamp(alignChunkEnd(endColumn, view.longLineChunkSize), start, text.length)
   if (isSimpleRowText(content)) return { start, end }
@@ -1272,7 +1270,13 @@ export function horizontalWindowKey(
     const mapping = rowInlineMappingForDisplayRow(view.model.projection.getRow(item.index))
     if (!shouldChunkLine(view, content, mapping !== null)) continue
     const widgets = inlineRowRuns(mapping, content.text).widgets
-    const window = inlineRowWindow(view, content, widgets, snapshot)
+    const window = inlineRowWindow(
+      view,
+      content,
+      widgets,
+      snapshot,
+      inlineRowPixelLayout(view, content, mapping),
+    )
     key += `${item.index}:${window.start}:${window.end}|`
   }
 

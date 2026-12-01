@@ -37,7 +37,9 @@ export function createTestPluginContext(
     log: () => undefined,
     registerLogger: () => noDisposal,
     registerHighlighter: () => noDisposal,
-    registerSyntaxProvider: () => noDisposal,
+    registerSyntaxProvider: () => ({ ...noDisposal, registrationId: Symbol() }),
+    getEffectiveSyntaxRegistration: () => null,
+    onDidChangeSyntaxProviders: () => noDisposal,
     registerViewContribution: () => noDisposal,
     registerCommandContribution: () => noDisposal,
     registerCapabilityContribution: () => noDisposal,
@@ -45,7 +47,7 @@ export function createTestPluginContext(
     registerDecorationContribution: () => noDisposal,
     registerGutterContribution: () => noDisposal,
     registerInjectedTextRowProvider: () => noDisposal,
-    registerInlineReplacementProvider: () => noDisposal,
+    registerInlineReplacementProvider: () => ({ ...noDisposal, invalidate: () => undefined }),
     registerSelectionRangeProvider: () => noDisposal,
   }
   const context = { ...defaults, ...overrides }
@@ -107,6 +109,7 @@ export function createTestViewContributionContext(
     highlightPrefix: 'editor-test',
     hasDocument: () => true,
     getSnapshot: () => missing('getSnapshot'),
+    getBaseInlineRowText: () => null,
     getDocumentContributions: () => null,
     requestViewUpdate: () => undefined,
     authorEdits: () => noDisposal,

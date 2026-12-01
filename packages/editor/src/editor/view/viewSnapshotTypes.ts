@@ -282,6 +282,7 @@ export type EditorLineStartsView = {
 }
 
 export type EditorViewSnapshot = {
+  readonly baseInlineMapVersion: number
   readonly documentId: string | null
   readonly documentUri?: string
   readonly languageId: EditorSyntaxLanguageId | null

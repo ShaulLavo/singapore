@@ -1,4 +1,6 @@
 import { tabAdvance } from './tabAdvance'
+import type { GlyphAdvances } from './glyphAdvances'
+import { inlineLayoutWidth, type InlineLayoutBox } from './inlineLayout'
 import {
   isCombiningMark,
   isVariationSelector,
@@ -50,8 +52,79 @@ export type WrapConfig = {
     readonly advance: (codePoint: number) => number
     readonly measure?: (text: string) => number
     readonly minimumTabAdvance?: number
+    readonly glyphs?: GlyphAdvances
+    readonly inlineBoxMetrics?: import('./inlineLayout').InlineBoxMetricsResolver
   } | null
   readonly tabSize: number
+}
+
+export function styledWrapEnds(
+  text: string,
+  rules: LineBreakRules,
+  glyphs: GlyphAdvances,
+  boxes: readonly InlineLayoutBox[],
+  atomic: UnbreakableRuns,
+): readonly number[] {
+  const ends: number[] = []
+  const clusters = wrapSegments(text)
+  const paddedEnds = new Set(
+    boxes.flatMap((box) =>
+      [box]
+        .concat(box.styles)
+        .filter((part) => part.metrics.rightExtraPx > 0)
+        .map((part) => part.end),
+    ),
+  )
+  let rowStart = 0
+  let breakAt = 0
+  let previousSpace = false
+  let previousCjk = false
+  let previousAtomicEnd = -1
+  let cluster = 0
+  let runIndex = 0
+  const width = (from: number, to: number) =>
+    inlineLayoutWidth(text, from, to, glyphs, rules.tabSize, boxes)
+  for (let from = 0; from < text.length;) {
+    const run = atomic[runIndex]
+    const startsAtomic = run?.[0] === from
+    const to = startsAtomic ? run[1] : nextStyledWrapCluster(clusters, cluster, from, text.length)
+    const code = text.charCodeAt(from)
+    const space = !startsAtomic && spaceCode(code)
+    const cjk = !startsAtomic && code >= 0x2e80 && isCjkCodeUnit(code)
+    if (
+      !space &&
+      (previousSpace || cjk || previousCjk || startsAtomic || previousAtomicEnd === from)
+    ) {
+      breakAt = from
+    }
+    const hangs = rules.words && space && !paddedEnds.has(to)
+    if (!hangs && from > rowStart && width(rowStart, to) > rules.width) {
+      rowStart = rules.words && breakAt > rowStart ? breakAt : from
+      ends.push(rowStart)
+      if (rowStart < from && width(rowStart, to) > rules.width) {
+        ends.push(from)
+        rowStart = from
+      }
+    }
+    if (startsAtomic) {
+      previousAtomicEnd = to
+      runIndex += 1
+    }
+    previousSpace = space
+    previousCjk = cjk
+    while (clusters?.[cluster] && clusters[cluster]!.index < to) cluster += 1
+    from = to
+  }
+  return ends
+}
+
+function nextStyledWrapCluster(
+  clusters: readonly TextSegment[] | null,
+  cluster: number,
+  offset: number,
+  length: number,
+): number {
+  return clusters ? (clusters[cluster + 1]?.index ?? length) : offset + 1
 }
 
 /** Whether a wrap needs these rules; plain column wrap keeps its own leaner scan. */

@@ -54,6 +54,7 @@ type LineBoundaryView = {
 
 type NavigationTargetView = VerticalCaretView &
   LineBoundaryView & {
+    readonly skipHiddenInlineMarkers?: (offset: number, direction: 'backward' | 'forward') => number
     readonly offsetByDisplayRows: (offset: number, rowDelta: number, goalColumn: number) => number
     readonly pageRowDelta: () => number
     readonly visualHorizontalTarget: (
@@ -272,7 +273,12 @@ function horizontalTarget(
     if (target) return { ...target, extend, timingName }
   }
 
-  const offset = codePointOffset(context, resolved.headOffset, direction)
+  const skipped =
+    context.view.skipHiddenInlineMarkers?.(
+      resolved.headOffset,
+      direction === 'left' ? 'backward' : 'forward',
+    ) ?? resolved.headOffset
+  const offset = codePointOffset(context, skipped, direction)
   return {
     offset,
     affinity: logicalHorizontalAffinity(context, offset, direction),

@@ -89,6 +89,7 @@ describe('secondary view projections', () => {
 
 function editorViewSnapshot(text: string): EditorViewSnapshot {
   return {
+    baseInlineMapVersion: 0,
     changesSinceDocumentSyncPoint: unchangedChangesSinceDocumentSyncPoint,
     documentId: 'secondary-test',
     documentSyncPoint: TEST_DOCUMENT_SYNC_POINT,

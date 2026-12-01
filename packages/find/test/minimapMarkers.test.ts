@@ -217,6 +217,7 @@ function snapshot(text: string, selection: readonly [number, number]): EditorVie
   }
 
   return {
+    baseInlineMapVersion: 0,
     documentId: 'find-minimap-test',
     languageId: null,
     ...createTestViewSnapshotSource(text),

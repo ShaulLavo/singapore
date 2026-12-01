@@ -26,8 +26,10 @@ function fakeContext(): { context: EditorPluginContext; registrations: Registrat
   const context = createTestPluginContext({
     registerHighlighter: (provider: EditorHighlighterProvider) =>
       register('highlighter', registrations.highlighters, provider),
-    registerSyntaxProvider: (provider: unknown) =>
-      register('syntax', registrations.syntaxProviders, provider),
+    registerSyntaxProvider: (provider: unknown) => ({
+      registrationId: Symbol(),
+      ...register('syntax', registrations.syntaxProviders, provider),
+    }),
     registerSelectionRangeProvider: (provider: unknown) => register('selection', [], provider),
   })
   return { context, registrations }
