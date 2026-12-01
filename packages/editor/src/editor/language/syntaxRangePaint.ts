@@ -678,6 +678,41 @@ export class SyntaxRangePaint {
     }
   }
 
+  commitColorReplacementTokens(
+    entry: CachedSyntaxRangeEntry,
+    status: SettledHighlightStatus,
+    configurationGeneration: number,
+  ): void {
+    const freshTokens =
+      entry.range.endIndex > entry.range.startIndex
+        ? mergeTokensOnStrips(EditorTokenStore.empty(), entry.tokens, entry.tokenOwnedRanges)
+        : EditorTokenStore.empty()
+    this.#rangeTokenOwner = { store: freshTokens, snapshot: entry.snapshot }
+    this.#projectedRangeTokens = null
+    this.#awaitingProjectedEditTokens = false
+    this.#pendingUnownedStrips = []
+    if (this.publication.copyOwner === 'external') {
+      this.rangeCopyOwner = null
+      this.highlighter.commit(
+        status,
+        () => {
+          this.publication.stageTokens(freshTokens)
+          this.publication.publishTokens()
+        },
+        configurationGeneration,
+      )
+      return
+    }
+    this.#rangeCopyTokens = freshTokens
+    this.publication.setCopyOwner('range')
+    this.rangeCopyOwner = { store: freshTokens, contributor: entry }
+    this.highlighter.commit(
+      status,
+      () => this.applyTokens(freshTokens, true, freshTokens, 'range'),
+      configurationGeneration,
+    )
+  }
+
   settlePartialTokens(status: SettledHighlightStatus, configurationGeneration: number): void {
     const publish =
       this.publication.copyOwner === 'external'

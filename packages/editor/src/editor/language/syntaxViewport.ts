@@ -365,7 +365,12 @@ export class SyntaxViewport {
       readyStructural && !canRange
         ? (this.revision.retained?.readBaseResult() ?? readyStructural)
         : readyStructural
-    const structuralTokens = prepared?.highlighter ? undefined : structuralResult?.tokens
+    const currentColorKey =
+      this.revision.retained?.colorKey() ?? this.revision.session?.colorKey?.() ?? null
+    const structuralColorMatches =
+      !structuralResult || (structuralResult.colorKey ?? null) === currentColorKey
+    const structuralTokens =
+      prepared?.highlighter || !structuralColorMatches ? undefined : structuralResult?.tokens
     const tokens = highlighterResult?.tokens ?? toEditorTokenStore(structuralTokens ?? [])
 
     this.publication.stageTokens(tokens)
@@ -373,6 +378,7 @@ export class SyntaxViewport {
     const read = canRange ? structural?.session.read(structural.range) : undefined
     const rangeSnapshot =
       !prepared?.highlighter &&
+      structuralColorMatches &&
       canRange &&
       read?.kind === 'ready' &&
       read.result === structuralResult
@@ -518,6 +524,65 @@ export class SyntaxViewport {
     if (!this.#unavailableEmptyRange || !sameSyntaxRange(this.#unavailableEmptyRange, range)) return
     this.#unavailableEmptyRange = null
     this.#unavailableEmptyClearsScope = false
+  }
+
+  commitColorReplacementRangeEntry(
+    range: EditorSyntaxRange,
+    result: EditorSyntaxResult,
+    snapshot: DocumentTextSnapshot,
+  ): CachedSyntaxRangeEntry {
+    const partial = result.projection.analysis?.kind === 'partial'
+    const isEmptyRange = range.endIndex <= range.startIndex
+    const owned = isEmptyRange ? [] : [range]
+    const entry: CachedSyntaxRangeEntry = {
+      range,
+      result,
+      snapshot,
+      tokensOnly: partial,
+      firstRows: false,
+      source: 'visible',
+      copyEligible: true,
+      tokenOwnedRanges: owned,
+      scopeOwnedRanges: partial ? [] : owned,
+      folds: result.folds,
+      brackets: result.brackets,
+      injections: result.injections,
+      captures: result.captures,
+      tokens: toEditorTokenStore(result.tokens),
+    }
+    this.#rangeEntries = [entry]
+    this.#carriedEntries = null
+    this.#lastRangeTrim = null
+    if (!partial) {
+      this.#clearUnavailableForCompleteRange(range, isEmptyRange, result)
+    }
+    return entry
+  }
+
+  #clearUnavailableForCompleteRange(
+    range: EditorSyntaxRange,
+    isEmptyRange: boolean,
+    result: EditorSyntaxResult,
+  ): void {
+    if (isEmptyRange) {
+      this.#clearUnavailableEmptyRange(range)
+    } else {
+      this.#unavailableRanges = subtractSyntaxRange(this.#unavailableRanges, range)
+      this.#unavailableClearsScopeRanges = subtractSyntaxRange(
+        this.#unavailableClearsScopeRanges,
+        range,
+      )
+    }
+    if (
+      this.#unavailableRecordsRange &&
+      result.records !== undefined &&
+      (isEmptyRange
+        ? sameSyntaxRange(range, this.#unavailableRecordsRange)
+        : syntaxRangeCoverage(this.#unavailableRecordsRange, [range]) === 'full')
+    ) {
+      this.#unavailableRecordsRange = null
+      this.#unavailableRecordsClearsScope = false
+    }
   }
 
   admitRangeEntry(
@@ -1067,6 +1132,14 @@ export class SyntaxViewport {
     if (this.paint.evict(kept, previousEntries, keptSet, snapshot)) {
       this.publication.publishTokens()
     }
+  }
+
+  clearRangeCacheForThemeReplacement(): void {
+    this.#lastRangeTrim = null
+    this.#rangeScopeOwners = []
+    this.#rangeEntries = []
+    this.#carriedEntries = null
+    this.clearUnavailable()
   }
 
   clearSyntaxRangeCache(): void {

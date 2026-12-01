@@ -9,6 +9,7 @@ import type { DocumentRead } from '../document/analysis/documentDelivery'
 import type { DocumentWorkerReadReference } from '../document/analysis/workerReader'
 import type { EditorStructuralOperation } from '../document/analysis/operations'
 import type { EditorDisposable } from '../runtime/disposables'
+import type { EditorTheme } from '../theme'
 
 export type EditorSyntaxLanguageId = string
 
@@ -161,6 +162,12 @@ export type EditorSyntaxResult = {
   readonly projection: EditorSyntaxProjectionTag
   /** A provider that builds tokens by hand may return them as objects. */
   readonly tokens: EditorTokenInput
+  /** Synchronous color selection key under which tokens were produced; undefined normalizes to null. */
+  readonly colorKey?: string | null
+  /** Provider chrome paired with these tokens: null clears back to editor palette, undefined leaves chrome unmanaged. */
+  readonly theme?: EditorTheme | null
+  /** Optional provider-defined theme identifier paired with these tokens and chrome. */
+  readonly themeId?: string | null
 }
 
 export type EditorSyntaxResultOptions = {
@@ -198,6 +205,9 @@ export type EditorSyntaxSession = {
   applyChange(change: DocumentSessionChange): Promise<EditorSyntaxResult>
   canQueryRange?(): boolean
   queryRange?(range: EditorSyntaxRange): Promise<EditorSyntaxResult>
+  colorKey?(): string | null
+  recolorFull?(signal?: PortableAbortSignal): Promise<EditorSyntaxResult>
+  onDidChangeTheme?(listener: () => void): (() => void) | void
   getResult(): EditorSyntaxResult
   getTokens(): EditorTokenInput
   getSnapshotVersion(): number
@@ -217,6 +227,10 @@ export type EditorSyntaxProvider = {
   readonly operation: EditorStructuralOperation
   /** Signals that borrowers should acquire the provider's current operation. */
   onDidChangeOperation?(listener: () => void): EditorDisposable
+  colorKey?(): string | null
+  themeId?(): string | null
+  loadTheme?(signal?: PortableAbortSignal): Promise<EditorTheme | null | undefined>
+  onDidChangeTheme?(listener: () => void): EditorDisposable
 }
 
 export const createEditorSyntaxSession = (): EditorSyntaxSession => createEmptySyntaxSession()

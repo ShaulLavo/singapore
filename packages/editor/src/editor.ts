@@ -78,6 +78,7 @@ export type {
   EditorSetTextOptions,
   EditorState,
   EditorSyntaxStatus,
+  EditorThemeCommitEvent,
   EditorTokenPainting,
   HighlightRegistry,
 } from './editor/types'

@@ -78,6 +78,7 @@ export class EditorSyntaxPublication {
   } | null = null
   contentVersion = 0
   configurationGeneration = 0
+  colorReplacementEpoch = 0
   #initialHighlightStatus: EditorInitialHighlightStatus = 'idle'
   lastTerminalStatus: SettledHighlightStatus | null = 'plain'
   pendingReplacement: {
@@ -197,6 +198,7 @@ export class EditorSyntaxPublication {
     }
     this.#externalBaseTokens = null
     this.#copyOwner = 'none'
+    this.advanceColorReplacementEpoch()
     this.advanceContentVersion()
   }
 
@@ -208,7 +210,13 @@ export class EditorSyntaxPublication {
 
   advanceConfiguration(): void {
     this.configurationGeneration += 1
+    this.advanceColorReplacementEpoch()
     this.#pendingThemeTerminal = null
+  }
+
+  advanceColorReplacementEpoch(): number {
+    this.colorReplacementEpoch += 1
+    return this.colorReplacementEpoch
   }
 
   resetPaint(status: 'idle' | 'loading' | 'plain'): void {

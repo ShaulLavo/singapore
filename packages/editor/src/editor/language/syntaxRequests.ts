@@ -43,6 +43,7 @@ type PendingSyntaxPrefetch = {
   readonly contentVersion: number
   readonly documentVersion: number
   readonly parseGeneration: number
+  readonly replacementEpoch: number
   readonly options: EditorSyntaxRefreshOptions
   readonly range: EditorSyntaxRange
 }
@@ -51,6 +52,7 @@ type PendingSyntaxWarm = {
   readonly configurationGeneration: number
   readonly contentVersion: number
   readonly parseGeneration: number
+  readonly replacementEpoch: number
   readonly delayMs: number
   readonly documentVersion: number
   readonly generation: number
@@ -361,6 +363,7 @@ export class SyntaxRequests {
         contentVersion: this.publication.contentVersion,
         documentVersion,
         parseGeneration: this.revision.generation,
+        replacementEpoch: this.publication.colorReplacementEpoch,
         options,
         range,
       }
@@ -399,6 +402,7 @@ export class SyntaxRequests {
       configurationGeneration: this.publication.configurationGeneration,
       contentVersion: this.publication.contentVersion,
       parseGeneration: this.revision.generation,
+      replacementEpoch: this.publication.colorReplacementEpoch,
       delayMs: options.delayMs ?? 120,
       documentVersion,
       generation: this.#nextWarmGeneration(),
@@ -862,6 +866,27 @@ export class SyntaxRequests {
       )
     }
 
+    if (
+      !this.hasHighlighter() &&
+      this.revision.retained &&
+      (base.result.colorKey ?? null) !== this.revision.retained.colorKey()
+    ) {
+      const recolored = await this.revision.retained.recolor(signal)
+      if (signal.aborted || !this.revision.isRequestCurrent(guard)) {
+        throw new DOMException('Syntax request was superseded', 'AbortError')
+      }
+      return {
+        contentVersion: guard.contentVersion,
+        parseGeneration: guard.parseGeneration,
+        parseId: base.parseId,
+        baseResult: recolored,
+        range: null,
+        result: recolored,
+        source: 'full',
+        updatesDocument: true,
+      }
+    }
+
     return {
       contentVersion: guard.contentVersion,
       parseGeneration: guard.parseGeneration,
@@ -1074,6 +1099,7 @@ export class SyntaxRequests {
     if (pending.documentVersion !== this.options.getDocumentVersion()) return false
     if (pending.contentVersion !== this.publication.contentVersion) return false
     if (pending.parseGeneration !== this.revision.generation) return false
+    if (pending.replacementEpoch !== this.publication.colorReplacementEpoch) return false
 
     const scheduled = this.prefetchVisibleRange(
       pending.documentVersion,
@@ -1091,6 +1117,7 @@ export class SyntaxRequests {
     if (pending.contentVersion !== this.publication.contentVersion) return
     if (pending.parseGeneration !== this.revision.generation) return
     if (pending.configurationGeneration !== this.publication.configurationGeneration) return
+    if (pending.replacementEpoch !== this.publication.colorReplacementEpoch) return
 
     this.#scheduleNextWarmRange(pending)
   }
@@ -1110,6 +1137,7 @@ export class SyntaxRequests {
       contentVersion: pending.contentVersion,
       configurationGeneration: pending.configurationGeneration,
       parseGeneration: pending.parseGeneration,
+      replacementEpoch: pending.replacementEpoch,
     }
     this.#warmRangeRequests.schedule({
       delayMs: pending.delayMs,

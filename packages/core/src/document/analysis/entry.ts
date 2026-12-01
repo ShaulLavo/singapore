@@ -106,7 +106,7 @@ export class AnalysisEntry<T> {
   private active = false
   private lastRelease: number | null = null
   protected queuedPoint: DocumentSyncPoint | null = null
-  private queuedRead: DocumentRead | null = null
+  protected queuedRead: DocumentRead | null = null
   private queuedConfiguration: unknown
   private requests = 0
   protected generation = 0

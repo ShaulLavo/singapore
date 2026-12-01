@@ -256,6 +256,7 @@ export class SyntaxRevision {
       contentVersion: this.publication.contentVersion,
       configurationGeneration: this.publication.configurationGeneration,
       parseGeneration: this.#parseGeneration,
+      replacementEpoch: this.publication.colorReplacementEpoch,
     }
   }
 
