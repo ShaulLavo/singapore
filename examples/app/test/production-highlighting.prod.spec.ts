@@ -130,7 +130,10 @@ async function readOrderedEditorText(page: Page, testId: string): Promise<string
     const rows = Array.from(
       host.querySelectorAll<HTMLElement>('.editor-virtualized-content .editor-virtualized-row'),
     )
-      .filter((row) => !row.hasAttribute('aria-hidden') && row.getBoundingClientRect().height > 0)
+      .filter(
+        (row) =>
+          !row.hidden && !row.hasAttribute('aria-hidden') && row.getBoundingClientRect().height > 0,
+      )
       .toSorted((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
     return rows.map((row) => row.textContent ?? '').join('')
   }, testId)
@@ -177,7 +180,9 @@ test('streams Composer Markdown replies to completion and preserves archived rep
   await expect
     .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
     .toContain('bufferSession.applyEdits([{ from: end, to: end, text: chunk }])')
-  await expect(streamEditor).not.toContainText('```')
+  await expect
+    .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
+    .not.toContain('```')
   await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
 
   const snapshots = await page.evaluate(() => {

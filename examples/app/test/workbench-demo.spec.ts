@@ -45,6 +45,22 @@ async function tokenHighlightCount(page: Page): Promise<number> {
   })
 }
 
+async function readOrderedEditorText(page: Page, testId: string): Promise<string> {
+  return page.evaluate((id) => {
+    const host = document.querySelector(`[data-testid="${id}"]`)
+    if (!host) return ''
+    const rows = Array.from(
+      host.querySelectorAll<HTMLElement>('.editor-virtualized-content .editor-virtualized-row'),
+    )
+      .filter(
+        (row) =>
+          !row.hidden && !row.hasAttribute('aria-hidden') && row.getBoundingClientRect().height > 0,
+      )
+      .toSorted((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+    return rows.map((row) => row.textContent ?? '').join('')
+  }, testId)
+}
+
 test.describe('Singapore Workbench live showcase (desktop)', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -404,10 +420,12 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     ).toContainText('static HTML')
     await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
     await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true', { timeout: 15_000 })
-    await expect(streamEditor).toContainText(
-      'bufferSession.applyEdits([{ from: end, to: end, text: chunk }])',
-    )
-    await expect(streamEditor).not.toContainText('```')
+    await expect
+      .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
+      .toContain('bufferSession.applyEdits([{ from: end, to: end, text: chunk }])')
+    await expect
+      .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
+      .not.toContain('```')
 
     const observedStreamSnapshots = await page.evaluate(() => {
       const probe = (
