@@ -63,6 +63,7 @@ import {
   currentTargetColorKey,
   disposeStructuralColorState,
   handleStructuralThemeFailure,
+  handleUnderCoveredRangeColorReplacement,
   isFirstRowsColorEligible,
   needsColorReplacement,
   needsFullViewportColorReplacement,
@@ -190,7 +191,6 @@ export class EditorSyntaxController {
         resetForProducedStructuralSyntax: (...args) =>
           this.#resetForProducedStructuralSyntax(...args),
         isFirstRowsEligible: () => isFirstRowsColorEligible(this.#color),
-        hasPendingColorReplacement: () => this.#color.state.pendingColorReplacement !== null,
         needsFullViewportColorReplacement: () => needsFullViewportColorReplacement(this.#color),
         debugContext: (...args) => this.#debugContext(...args),
       },
@@ -1127,6 +1127,9 @@ export class EditorSyntaxController {
     if (!loadResult.promotedOnly && !syntaxResultCoversRange(result, loadResult.range)) {
       const requiredRange = !isOptional && !isFirstRows ? loadResult.range : null
       if (!requiredRange) return false
+      if (!this.#highlighter.active && needsColorReplacement(this.#color, result)) {
+        return handleUnderCoveredRangeColorReplacement(this.#color, loadResult, guard)
+      }
       const preserveProvisionalPaint = terminalPartial && partial
       if (!preserveProvisionalPaint || !coveredPartialRange) {
         this.#handleRequiredRangeFailure(requiredRange, guard, { preserveProvisionalPaint })

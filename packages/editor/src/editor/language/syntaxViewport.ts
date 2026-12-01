@@ -72,6 +72,14 @@ type RangeGaps = {
   readonly recordsGap: boolean
 }
 
+type AuthoritativeRecordsEntry = {
+  readonly contentVersion: number
+  readonly parseGeneration: number
+  readonly range: EditorSyntaxRange
+  readonly result: EditorSyntaxResult
+  active: boolean
+}
+
 type SyntaxViewportHost = Pick<
   SyntaxHostOptions,
   | 'getSession'
@@ -113,12 +121,7 @@ export class SyntaxViewport {
 
   #unavailableRecordsClearsScope = false
 
-  #authoritativeRecords: {
-    readonly contentVersion: number
-    readonly parseGeneration: number
-    readonly range: EditorSyntaxRange
-    readonly result: EditorSyntaxResult
-  } | null = null
+  #authoritativeRecords: AuthoritativeRecordsEntry | null = null
 
   #rangeScopeOwners: readonly CachedSyntaxRangeEntry[] = []
 
@@ -847,6 +850,7 @@ export class SyntaxViewport {
     this.#currentInjections = []
     this.#publishedScope = { kind: 'range', range, degraded: true, unavailable: true }
     if (this.#unavailableRecordsClearsScope) {
+      this.#deactivateAuthoritativeRecords()
       this.#rangeScopeOwners = []
       this.options.clearSyntaxFolds()
       this.options.setSyntaxCaptures?.([], undefined, { reason: 'structural', degraded: true })
@@ -885,6 +889,7 @@ export class SyntaxViewport {
         unavailable: true,
       }
       if (clearsScope) {
+        this.#deactivateAuthoritativeRecords()
         this.#rangeScopeOwners = []
         this.options.clearSyntaxFolds()
         this.options.setSyntaxCaptures?.([], undefined, { reason: 'structural', degraded: true })
@@ -906,8 +911,10 @@ export class SyntaxViewport {
     })
     if (composed.kind === 'needs-authoritative-records-query') {
       if (this.hasAuthoritativeRecordsFor(visibleRange)) {
-        const recordResult = this.#authoritativeRecords!.result
-        const degraded = recordResult.degraded !== null
+        const authoritative = this.#authoritativeRecords!
+        const republished = !authoritative.active
+        if (republished) this.#applyAuthoritativeRecords(authoritative)
+        const degraded = authoritative.result.degraded !== null
         this.#publishedScope = {
           kind: 'range',
           range: visibleRange,
@@ -919,7 +926,7 @@ export class SyntaxViewport {
           degraded,
           contributors: this.#rangeEntries.filter((entry) => !entry.tokensOnly),
           promoted: false,
-          scopeChanged: false,
+          scopeChanged: republished,
         }
       }
       if (!this.#isRecordsUnavailableFor(visibleRange)) return composed
@@ -964,7 +971,8 @@ export class SyntaxViewport {
       this.#rangeScopeOwners[0] === sole &&
       this.#publishedScope?.kind === 'range' &&
       !this.#publishedScope.unavailable &&
-      this.#publishedScope.degraded === degraded
+      this.#publishedScope.degraded === degraded &&
+      (!hasAuthoritativeRecords || this.#authoritativeRecords!.active)
 
     this.#publishedScope = {
       kind: 'range',
@@ -972,9 +980,17 @@ export class SyntaxViewport {
       degraded,
       unavailable: false,
     }
+    let scopeChanged = false
     if (!sameSingleOwner) {
       this.#rangeScopeOwners = finalContributors
-      if (!hasAuthoritativeRecords) {
+      if (hasAuthoritativeRecords) {
+        const authoritative = this.#authoritativeRecords!
+        if (!authoritative.active) {
+          this.#applyAuthoritativeRecords(authoritative)
+          scopeChanged = true
+        }
+      } else {
+        this.#deactivateAuthoritativeRecords()
         const retainedRange =
           unsupersededSole && sole
             ? { start: sole.range.startIndex, end: sole.range.endIndex }
@@ -987,6 +1003,7 @@ export class SyntaxViewport {
           retainedRange,
           degraded: composed.degraded,
         })
+        scopeChanged = true
       }
     }
     return {
@@ -994,7 +1011,7 @@ export class SyntaxViewport {
       degraded,
       contributors: finalContributors,
       promoted: entriesChanged,
-      scopeChanged: !sameSingleOwner && !hasAuthoritativeRecords,
+      scopeChanged,
     }
   }
 
@@ -1036,23 +1053,34 @@ export class SyntaxViewport {
     return syntaxRangeCoverage(range, [published.range]) === 'full'
   }
 
+  #deactivateAuthoritativeRecords(): void {
+    if (this.#authoritativeRecords) this.#authoritativeRecords.active = false
+  }
+
+  #applyAuthoritativeRecords(record: AuthoritativeRecordsEntry): void {
+    record.active = true
+    this.#currentBrackets = record.result.brackets
+    this.#currentInjections = record.result.injections
+    this.options.setSyntaxFolds(record.result.folds)
+    this.options.setSyntaxCaptures?.(record.result.captures, record.result.records, {
+      reason: 'structural',
+      retainedRange: { start: record.range.startIndex, end: record.range.endIndex },
+      degraded: record.result.degraded !== null,
+    })
+  }
+
   publishStructuralRecords(range: EditorSyntaxRange, result: EditorSyntaxResult): void {
-    this.#authoritativeRecords = {
+    const record = {
       contentVersion: this.publication.contentVersion,
       parseGeneration: this.revision.generation,
       range,
       result,
+      active: true,
     }
+    this.#authoritativeRecords = record
     this.#unavailableRecordsRange = null
     this.#unavailableRecordsClearsScope = false
-    this.#currentBrackets = result.brackets
-    this.#currentInjections = result.injections
-    this.options.setSyntaxFolds(result.folds)
-    this.options.setSyntaxCaptures?.(result.captures, result.records, {
-      reason: 'structural',
-      retainedRange: { start: range.startIndex, end: range.endIndex },
-      degraded: result.degraded !== null,
-    })
+    this.#applyAuthoritativeRecords(record)
   }
 
   needsAuthoritativeRecordsQuery(visibleRange: EditorSyntaxRange): boolean {
@@ -1380,6 +1408,7 @@ export class SyntaxViewport {
 
   publishFullScope(result: EditorSyntaxResult, partial: boolean, degraded: boolean): void {
     if (!partial) {
+      this.#deactivateAuthoritativeRecords()
       this.#rangeEntries = []
       this.#rangeScopeOwners = []
       this.#currentBrackets = result.brackets
@@ -1403,6 +1432,7 @@ export class SyntaxViewport {
   }
 
   clearScope(): void {
+    this.#deactivateAuthoritativeRecords()
     this.#publishedScope = null
     this.#rangeScopeOwners = []
     this.clearBracketAndInjectionFacts()

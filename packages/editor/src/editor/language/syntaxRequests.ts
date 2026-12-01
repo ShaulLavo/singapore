@@ -109,7 +109,6 @@ type SyntaxRequestOutcomes = {
   settleCancelledOrTerminalPartialBase(guard: RequestGuard, parseId: number | null): void
   resetForProducedStructuralSyntax(version: number): void
   isFirstRowsEligible(): boolean
-  hasPendingColorReplacement(): boolean
   needsFullViewportColorReplacement(): boolean
   debugContext(documentVersion: number): EditorSyntaxDebugPayload
 }
@@ -373,11 +372,12 @@ export class SyntaxRequests {
 
     if (!this.#ensureRangeMode(documentVersion, options.delayMs ?? 0)) return
     const configurationGeneration = this.publication.configurationGeneration
+    const needsFullReplacement = this.outcomes.needsFullViewportColorReplacement()
 
     // Cache hit check (promotes copy eligibility for warmed/prefetched ranges when scrolled onto,
     // and honors terminal authoritative records failure when multi-strip coverage is unavailable).
     if (
-      !this.outcomes.hasPendingColorReplacement() &&
+      !needsFullReplacement &&
       this.viewport.repaintCachedVisibleSyntaxRange(range, configurationGeneration, () =>
         this.cancelVisibleRange(),
       )
@@ -389,7 +389,7 @@ export class SyntaxRequests {
     // When tokens are already completely covered and records are handled via queryStructuralRange,
     // avoid issuing a redundant color-bearing range query.
     if (
-      !this.outcomes.hasPendingColorReplacement() &&
+      !needsFullReplacement &&
       hasStructuralHook &&
       this.viewport.rangeCoveredByTokens(range) &&
       wantsStructuralRecords
@@ -399,7 +399,7 @@ export class SyntaxRequests {
 
     // If all missing parts of `range` are already terminally unavailable, reconcile & settle.
     if (
-      !this.outcomes.hasPendingColorReplacement() &&
+      !needsFullReplacement &&
       !this.viewport.needsAuthoritativeRecordsQuery(range) &&
       this.viewport.rangeCoveredBySettled(range)
     ) {
@@ -408,7 +408,6 @@ export class SyntaxRequests {
     }
 
     const bypassCache = !hasStructuralHook && this.viewport.needsAuthoritativeRecordsQuery(range)
-    const needsFullReplacement = this.outcomes.needsFullViewportColorReplacement()
     const queryRange = needsFullReplacement ? range : this.viewport.nextRequiredVisibleRange(range)
     if (!queryRange) return
 

@@ -351,6 +351,37 @@ export function refreshStructuralProviderTheme(
   })
 }
 
+export function handleUnderCoveredRangeColorReplacement(
+  ctx: StructuralColorContext,
+  loadResult: EditorSyntaxLoadResult,
+  guard: RequestGuard,
+): boolean {
+  if (guard.replacementEpoch !== ctx.publication.colorReplacementEpoch) return false
+  const isOptional = loadResult.source === 'prefetch' || loadResult.source === 'warm'
+  const isFirstRows = loadResult.firstRows === true
+  if (isOptional || isFirstRows) return false
+
+  const displayedVisible = ctx.options.getVisibleSyntaxRange()
+  if (!displayedVisible) return false
+  if (
+    ctx.state.pendingColorReplacement?.epoch !== guard.replacementEpoch &&
+    currentTargetColorKey(ctx) === ctx.state.committedColorKey &&
+    ctx.state.hasCommittedStructuralPaint
+  ) {
+    return false
+  }
+  if (!loadResult.range || !rangeCoversDisplayedViewport(loadResult.range, displayedVisible)) {
+    ctx.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: displayedVisible })
+    return false
+  }
+  handleStructuralThemeFailure(
+    ctx,
+    guard,
+    new Error('Syntax theme range result did not cover displayed viewport'),
+  )
+  return true
+}
+
 export function tryCommitRangeColorReplacement(
   ctx: StructuralColorContext,
   admitRange: EditorSyntaxRange,
@@ -369,6 +400,7 @@ export function tryCommitRangeColorReplacement(
       !isOptional &&
       !isFirstRows &&
       (ctx.state.pendingColorReplacement?.epoch === guard.replacementEpoch ||
+        currentTargetColorKey(ctx) !== ctx.state.committedColorKey ||
         !ctx.state.hasCommittedStructuralPaint)
     ) {
       handleStructuralThemeFailure(ctx, guard, new Error('Syntax result colorKey mismatch'))
@@ -384,17 +416,7 @@ export function tryCommitRangeColorReplacement(
     !displayedVisible ||
     !rangeCoversDisplayedViewport(admitRange, displayedVisible)
   ) {
-    if (
-      !isOptional &&
-      !isFirstRows &&
-      displayedVisible &&
-      (ctx.state.pendingColorReplacement?.epoch === guard.replacementEpoch ||
-        currentTargetColorKey(ctx) !== ctx.state.committedColorKey ||
-        !ctx.state.hasCommittedStructuralPaint)
-    ) {
-      ctx.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: displayedVisible })
-    }
-    return false
+    return handleUnderCoveredRangeColorReplacement(ctx, loadResult, guard)
   }
 
   return commitRangeColorReplacement(ctx, admitRange, loadResult, displayedVisible, guard, snapshot)

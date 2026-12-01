@@ -53,6 +53,64 @@ function makeTokens(range: EditorSyntaxRange, color: string): EditorTokenStore {
   ])
 }
 
+function makeBudgetCancelledResult(colorKey?: string | null): EditorSyntaxResult {
+  const base = createEmptySyntaxResult()
+  return {
+    ...base,
+    colorKey,
+    projection: {
+      ...base.projection,
+      analysis: {
+        kind: 'cancelled',
+        coveredRange: { startIndex: 0, endIndex: 0 },
+        reason: 'budget',
+        elapsedMs: 100,
+        budgetMs: 50,
+      },
+    },
+  }
+}
+
+function makeRangeUnavailableResult(range: EditorSyntaxRange, message: string): EditorSyntaxResult {
+  return {
+    ...createEmptySyntaxResult({
+      degraded: { kind: 'range-unavailable', message },
+      requestedRanges: [range],
+    }),
+    colorKey: null,
+  }
+}
+
+function makeTerminalPartialResult(
+  range: EditorSyntaxRange,
+  coveredRange: EditorSyntaxRange,
+  color: string,
+  colorKey: string,
+  theme: EditorTheme,
+): EditorSyntaxResult {
+  const base = createEmptySyntaxResult({ requestedRanges: [range] })
+  return {
+    ...base,
+    colorKey,
+    theme,
+    tokens: makeTokens(coveredRange, color),
+    projection: {
+      ...base.projection,
+      analysis: {
+        kind: 'partial',
+        coveredRange,
+        background: {
+          kind: 'cancelled',
+          coveredRange,
+          reason: 'budget',
+          elapsedMs: 100,
+          budgetMs: 50,
+        },
+      },
+    },
+  }
+}
+
 function makeRangeResult(
   range: EditorSyntaxRange,
   color: string,
@@ -295,6 +353,17 @@ describe('syntax color revision edge-case regressions', () => {
     const themeC: EditorTheme = { backgroundColor: '#303030' }
     let themeBFailures = 0
 
+    const answerRange = async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
+      if (activeColorKey === 'theme-a') {
+        return makeRangeResult(range, '#11aa11', { colorKey: 'theme-a', theme: themeA })
+      }
+      if (activeColorKey === 'theme-c') {
+        return makeRangeResult(range, '#3366ff', { colorKey: 'theme-c', theme: themeC })
+      }
+      themeBFailures += 1
+      return makeRangeUnavailableResult(range, 'theme B unavailable')
+    }
+
     const rangeProvider: EditorSyntaxProvider = {
       operation: createEditorStructuralOperation(() => ({
         ...createEmptySyntaxRuntime(),
@@ -305,22 +374,7 @@ describe('syntax color revision edge-case regressions', () => {
         },
         canQueryRange: () => true,
         analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
-        queryRange: async (range) => {
-          if (activeColorKey === 'theme-a') {
-            return makeRangeResult(range, '#11aa11', { colorKey: 'theme-a', theme: themeA })
-          }
-          if (activeColorKey === 'theme-c') {
-            return makeRangeResult(range, '#3366ff', { colorKey: 'theme-c', theme: themeC })
-          }
-          themeBFailures += 1
-          return {
-            ...createEmptySyntaxResult({
-              degraded: { kind: 'range-unavailable', message: 'theme B unavailable' },
-              requestedRanges: [range],
-            }),
-            colorKey: null,
-          }
-        },
+        queryRange: answerRange,
       })),
     }
 
@@ -401,6 +455,14 @@ describe('syntax color revision edge-case regressions', () => {
     const themeB: EditorTheme = { backgroundColor: '#242424' }
     let analyzeCalls = 0
 
+    const runRecolor = async (): Promise<EditorSyntaxResult> =>
+      activeColorKey === 'theme-a'
+        ? makeBudgetCancelledResult('theme-a')
+        : makeRangeResult({ startIndex: 0, endIndex: 12 }, '#22cc88', {
+            colorKey: 'theme-b',
+            theme: themeB,
+          })
+
     const recolorCancelledProvider: EditorSyntaxProvider = {
       operation: createEditorStructuralOperation(() => ({
         ...createEmptySyntaxRuntime(),
@@ -414,29 +476,7 @@ describe('syntax color revision edge-case regressions', () => {
           analyzeCalls += 1
           return { ...createEmptySyntaxResult(), colorKey: null }
         },
-        recolorFull: async () => {
-          if (activeColorKey === 'theme-a') {
-            const base = createEmptySyntaxResult()
-            return {
-              ...base,
-              colorKey: 'theme-a',
-              projection: {
-                ...base.projection,
-                analysis: {
-                  kind: 'cancelled',
-                  coveredRange: { startIndex: 0, endIndex: 0 },
-                  reason: 'budget',
-                  elapsedMs: 100,
-                  budgetMs: 50,
-                },
-              },
-            }
-          }
-          return makeRangeResult({ startIndex: 0, endIndex: 12 }, '#22cc88', {
-            colorKey: 'theme-b',
-            theme: themeB,
-          })
-        },
+        recolorFull: runRecolor,
       })),
     }
 
@@ -1035,6 +1075,180 @@ describe('syntax color revision edge-case regressions', () => {
       )
     } finally {
       reverseHarness.dispose()
+    }
+  })
+
+  it('republishes cached authoritative records when returning from another viewport whose records query is held', async () => {
+    const themeA: EditorTheme = { backgroundColor: '#121212' }
+    const firstRange: EditorSyntaxRange = { startIndex: 0, endIndex: 8 }
+    const secondRange: EditorSyntaxRange = { startIndex: 9, endIndex: 18 }
+    const firstRecordsGate = deferred<EditorSyntaxResult>()
+    const secondRecordsGate = deferred<EditorSyntaxResult>()
+    const firstColorGate = deferred<EditorSyntaxResult>()
+
+    const answerColor = (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
+      if (range.startIndex === 0) return firstColorGate.promise
+      return Promise.resolve(
+        makeRangeResult(range, '#66ccff', {
+          colorKey: 'theme-a',
+          theme: themeA,
+          captures: [{ captureName: 'markup.heading', startIndex: 9, endIndex: 17 }],
+        }),
+      )
+    }
+
+    const provider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => 'theme-a',
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: answerColor,
+        queryStructuralRange: (range) =>
+          range.startIndex === 0 ? firstRecordsGate.promise : secondRecordsGate.promise,
+      })),
+    }
+
+    const harness = createHarness({
+      text: '# First\n\n# Second\n',
+      languageId: 'markdown',
+      provider,
+      visibleRange: firstRange,
+      needsCaptures: true,
+      documentId: 'return-cached-records.md',
+    })
+
+    try {
+      harness.start()
+      harness.syntax.refresh(1, null)
+
+      // 1. Records-only query publishes heading 1 for [0, 8), then color reply arrives.
+      firstRecordsGate.resolve(
+        makeRangeResult(firstRange, '#ffffff', {
+          captures: [{ captureName: 'markup.heading', startIndex: 0, endIndex: 7 }],
+        }),
+      )
+      await vi.waitFor(() =>
+        expect(harness.capturePublications.at(-1)?.captures).toEqual([
+          { captureName: 'markup.heading', startIndex: 0, endIndex: 7 },
+        ]),
+      )
+      firstColorGate.resolve(
+        makeRangeResult(firstRange, '#66ccff', {
+          colorKey: 'theme-a',
+          theme: themeA,
+          captures: [],
+        }),
+      )
+      await vi.waitFor(() => expect(harness.syntax.theme).toEqual(themeA))
+
+      // 2. Scroll to [9, 18): its color reply publishes heading 2 while its records query is held.
+      harness.setVisibleRange(secondRange)
+      harness.syntax.refreshVisibleRange(1, { delayMs: 0, range: secondRange })
+      await vi.waitFor(() =>
+        expect(harness.capturePublications.at(-1)?.captures).toEqual([
+          { captureName: 'markup.heading', startIndex: 9, endIndex: 17 },
+        ]),
+      )
+
+      // 3. Scroll back to cached [0, 8) while [9, 18) records query is still held:
+      // must republish heading 1 instead of leaving heading 2 on screen.
+      harness.setVisibleRange(firstRange)
+      harness.syntax.refreshVisibleRange(1, { delayMs: 0, range: firstRange })
+      await vi.waitFor(() =>
+        expect(harness.capturePublications.at(-1)?.captures).toEqual([
+          { captureName: 'markup.heading', startIndex: 0, endIndex: 7 },
+        ]),
+      )
+    } finally {
+      harness.dispose()
+    }
+  })
+
+  it('preserves last good paint on under-covered range theme replies and does not loop on terminal budget results', async () => {
+    const themeA: EditorTheme = { backgroundColor: '#101010' }
+    const themeB: EditorTheme = { backgroundColor: '#202020' }
+    let activeColorKey = 'theme-a'
+    const themeListeners = new Set<() => void>()
+    let bMode: 'partial' | 'unavailable' | 'terminal-partial' = 'partial'
+    let bQueryCount = 0
+
+    const answerRange = async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
+      if (activeColorKey === 'theme-a') {
+        return makeRangeResult(range, '#11aa11', { colorKey: 'theme-a', theme: themeA })
+      }
+      bQueryCount += 1
+      if (bMode === 'unavailable') return makeRangeUnavailableResult(range, 'B unavailable')
+      const covered = { startIndex: range.startIndex, endIndex: range.startIndex + 2 }
+      if (bMode === 'terminal-partial') {
+        return makeTerminalPartialResult(range, covered, '#ff3333', 'theme-b', themeB)
+      }
+      return makeRangeResult(range, '#ff3333', {
+        colorKey: 'theme-b',
+        theme: themeB,
+        partial: true,
+        coveredRange: covered,
+      })
+    }
+
+    const provider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => activeColorKey,
+        onDidChangeTheme: (listener) => {
+          themeListeners.add(listener)
+          return () => themeListeners.delete(listener)
+        },
+        canQueryRange: () => true,
+        analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
+        queryRange: answerRange,
+      })),
+    }
+
+    // Probe 1: non-terminal under-covered partial [0, 2) for [0, 12) preserves A's tokens & chrome
+    // and settles 'painted' (not 'degraded', no retry loop).
+    const harness = createHarness({
+      text: 'const a = 1;\nconst b = 2;\n',
+      languageId: 'ts',
+      provider,
+      visibleRange: { startIndex: 0, endIndex: 12 },
+    })
+    try {
+      harness.start()
+      harness.syntax.refresh(1, null)
+      await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#11aa11')
+      expect(harness.syntax.theme).toEqual(themeA)
+
+      activeColorKey = 'theme-b'
+      bMode = 'partial'
+      for (const listener of themeListeners) listener()
+      await vi.waitFor(() => expect(bQueryCount).toBe(1))
+      await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      expect(bQueryCount).toBe(1)
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#11aa11')
+      expect(harness.syntax.theme).toEqual(themeA)
+
+      // Probe 2: B returns range-unavailable -> rollback, then scroll once and B returns
+      // terminal budget under-covered partial [4, 6) for [4, 16) -> settles once without looping.
+      bQueryCount = 0
+      bMode = 'unavailable'
+      for (const listener of themeListeners) listener()
+      await vi.waitFor(() => expect(bQueryCount).toBe(1))
+      await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
+
+      bMode = 'terminal-partial'
+      harness.setVisibleRange({ startIndex: 4, endIndex: 16 })
+      harness.syntax.refreshVisibleRange(1, { delayMs: 0, range: { startIndex: 4, endIndex: 16 } })
+      await vi.waitFor(() => expect(bQueryCount).toBe(2))
+      await vi.waitFor(() => expect(harness.syntax.initialHighlightStatus).toBe('painted'))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(bQueryCount).toBe(2)
+      expect(harness.syntax.tokens.styles[0]?.color).toBe('#11aa11')
+      expect(harness.syntax.theme).toEqual(themeA)
+    } finally {
+      harness.dispose()
     }
   })
 })
