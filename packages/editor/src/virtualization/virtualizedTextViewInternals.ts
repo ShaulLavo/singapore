@@ -21,6 +21,7 @@ import type { EditorGutterContribution, EditorGutterWidthContext } from '../plug
 import type { BrowserTextMetrics } from './browserMetrics'
 import type { FixedRowVirtualizer } from './viewport/fixedRowVirtualizer'
 import type { SuspiciousCharacterSettings } from './virtualizedTextViewHiddenCharacters'
+import type { DisplayProjection } from './projection/displayProjection'
 import type { VirtualizedTextViewModelState } from './virtualizedTextViewModel'
 import type { RowTokenPainter } from './rowTokenPainter'
 import type {
@@ -29,6 +30,7 @@ import type {
   HiddenCharactersMode,
   HighlightRegistry,
   MountedVirtualizedTextRow,
+  ReadonlyMountedVirtualizedTextRow,
   VirtualizedFoldMarker,
   VirtualizedTextViewRowPositioning,
   VirtualizedTextViewScrollMode,
@@ -256,23 +258,73 @@ export type ReadonlyRowTokenPainter = Pick<
   'kind' | 'paintsOverlayBase' | 'tokenGroups' | 'rowTokenRanges' | 'hasPaintedState'
 >
 
+export type ReadonlyDisplayProjection = Pick<
+  DisplayProjection,
+  | 'supportsIncrementalRowPatch'
+  | 'rowCount'
+  | 'revision'
+  | 'config'
+  | 'textSnapshot'
+  | 'diagnostics'
+  | 'getRowMetrics'
+  | 'getRow'
+  | 'getRowTextWindow'
+  | 'getRowMeasurements'
+  | 'getLineText'
+  | 'materializeWindow'
+  | 'rowForBufferRow'
+  | 'bufferRowForRow'
+  | 'rowForOffset'
+  | 'nextDocumentRow'
+>
+
+export type ReadonlyVirtualizedTextViewModelState = Readonly<
+  Omit<VirtualizedTextViewModelState, 'projection'>
+> & {
+  readonly projection: ReadonlyDisplayProjection
+}
+
+export type { ReadonlyMountedVirtualizedTextRow } from './virtualizedTextViewTypes'
+
+export type ReadonlyStyledRowFace = {
+  readonly element: HTMLDivElement
+  readonly inlineBoxes: ReadonlyMap<
+    string,
+    {
+      readonly element: HTMLSpanElement
+      readonly metrics: import('./projection/inlineLayout').InlineBoxMetrics | undefined
+    }
+  >
+  readonly inlineResolver?: StyledRowFace['inlineResolver']
+}
+
+export type ReadonlyVirtualizedTextHighlightGroup = Readonly<
+  Omit<VirtualizedTextHighlightGroup, 'twins'>
+> & {
+  readonly twins?: ReadonlyMap<string, ReadonlyVirtualizedTextHighlightGroup>
+}
+
 export type ReadonlyVirtualizedViewViewportState = Readonly<
-  Omit<VirtualizedViewViewportState, 'scroll' | 'virtualizer' | 'styledRowFaces'>
+  Omit<
+    VirtualizedViewViewportState,
+    'scroll' | 'virtualizer' | 'styledRowFaces' | 'onStyledFaceChange'
+  >
 > & {
   readonly scroll: ReadonlyScrollViewport
   readonly virtualizer: ReadonlyRowVirtualizer
-  readonly styledRowFaces: ReadonlyMap<string, Readonly<StyledRowFace>>
+  readonly styledRowFaces: ReadonlyMap<string, ReadonlyStyledRowFace>
 }
 
 export type ReadonlyVirtualizedViewRowsState = Readonly<
-  Omit<VirtualizedViewRowsState, 'rowElements' | 'rowPool'>
+  Omit<VirtualizedViewRowsState, 'rowElements' | 'rowPool' | 'model'>
 > & {
-  readonly rowElements: ReadonlyMap<number, MountedVirtualizedTextRow>
-  readonly rowPool: readonly MountedVirtualizedTextRow[]
+  readonly rowElements: ReadonlyMap<number, ReadonlyMountedVirtualizedTextRow>
+  readonly rowPool: readonly ReadonlyMountedVirtualizedTextRow[]
+  readonly model: ReadonlyVirtualizedTextViewModelState
 }
 
 export type ReadonlyVirtualizedViewSelectionState = Readonly<
-  Omit<VirtualizedViewSelectionState, 'caretBlink' | 'secondaryCaretElements'>
+  Omit<VirtualizedViewSelectionState, 'caretBlink' | 'deferredCaret' | 'secondaryCaretElements'>
 > & {
   readonly secondaryCaretElements: readonly HTMLDivElement[]
 }
@@ -288,8 +340,8 @@ export type ReadonlyVirtualizedViewOverlaysState = Readonly<
   >
 > & {
   readonly highlightRegistry: ReadonlyHighlightRegistry | null
-  readonly rangeHighlightGroups: ReadonlyMap<string, Readonly<VirtualizedTextHighlightGroup>>
-  readonly overlayBaseGroups: ReadonlyMap<string, Readonly<VirtualizedTextHighlightGroup>>
+  readonly rangeHighlightGroups: ReadonlyMap<string, ReadonlyVirtualizedTextHighlightGroup>
+  readonly overlayBaseGroups: ReadonlyMap<string, ReadonlyVirtualizedTextHighlightGroup>
   readonly rowTokenSignatures: ReadonlyMap<number, string>
   readonly tokenPainter: ReadonlyRowTokenPainter
 }

@@ -37,7 +37,9 @@ import type {
 } from '../../virtualizedTextViewTypes'
 import type { RevealBlock } from '../../revealBlock'
 import type {
+  ReadonlyMountedVirtualizedTextRow,
   ReadonlyVirtualizedView,
+  RowsDomainView,
   ViewportDomainView,
   VirtualizedTextViewInternal,
 } from '../../virtualizedTextViewInternals'
@@ -274,9 +276,13 @@ export function applyTotalHeight(
   view.rows.lastRenderedRowsKey = ''
 }
 
+export function getMountedRows(view: RowsDomainView): readonly MountedVirtualizedTextRow[]
 export function getMountedRows(
   view: ReadonlyVirtualizedView,
-): readonly MountedVirtualizedTextRow[] {
+): readonly ReadonlyMountedVirtualizedTextRow[]
+export function getMountedRows(
+  view: ReadonlyVirtualizedView,
+): readonly ReadonlyMountedVirtualizedTextRow[] {
   return Array.from(view.rows.rowElements.values()).sort((a, b) => a.index - b.index)
 }
 
@@ -297,7 +303,7 @@ export function textOffsetFromDomBoundary(
 function rowFromDomBoundary(
   view: ReadonlyVirtualizedView,
   node: Node,
-): MountedVirtualizedTextRow | null {
+): ReadonlyMountedVirtualizedTextRow | null {
   const element = rowElementFromNode(node, view.scrollElement)
   if (!element) return null
 
@@ -634,7 +640,7 @@ export function caretPosition(
 
 function caretPositionAtX(
   view: ReadonlyVirtualizedView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   x: number,
 ): VirtualizedCaretPosition {
   return {

@@ -36,6 +36,7 @@ import type {
 } from './virtualizedTextViewTypes'
 import type {
   ReadonlyVirtualizedView,
+  RowsDomainView,
   VirtualizedTextViewInternal,
 } from './virtualizedTextViewInternals'
 import {
@@ -306,7 +307,7 @@ export function createRow(view: VirtualizedTextViewInternal): MountedVirtualized
 const noopToggleFold: EditorGutterRowContext['toggleFold'] = () => {}
 
 function createRowUpdatePass(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   rows: Iterable<{ readonly index: number }>,
 ): RowUpdatePass {
   return {
@@ -319,7 +320,7 @@ function createRowUpdatePass(
 }
 
 function foldMarkersForPass(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   rows: Iterable<{ readonly index: number }>,
 ): ReadonlyMap<number, VirtualizedFoldMarker> {
   const source = view.rows.foldMarkerSource
@@ -381,7 +382,7 @@ function rowUpdateState(
 }
 
 function mountedRowUpdateState(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   updatePass: RowUpdatePass,
 ): RowUpdateState {
@@ -739,7 +740,7 @@ function hasCollapsedSelection(view: ReadonlyVirtualizedView): boolean {
 }
 
 export function refreshCursorLineRows(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   previousBufferRow: number | null,
 ): void {
   const nextBufferRow = cursorLineBufferRow(view)
@@ -759,7 +760,7 @@ export function refreshCursorLineRows(
 }
 
 function updateCursorLineContentClass(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   active: boolean,
 ): void {

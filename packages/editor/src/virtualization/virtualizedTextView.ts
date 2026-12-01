@@ -148,6 +148,7 @@ import {
   horizontalViewportColumns,
   pageRowDelta,
   positionInputAtCaret,
+  refreshCursorLineRows,
   renderRows,
   resetContentWidthScan,
   resolveMountedOffset,
@@ -1392,20 +1393,20 @@ export class VirtualizedTextView {
   }
 
   public setSelections(selections: readonly VirtualizedTextSelection[]): void {
-    setSelections(
-      this.view,
-      selections,
-      () => reconcileInlineReveal(this.view, () => this.atomicRenderPending),
-      () => renderHiddenCharacters(this.view),
-    )
+    setSelections(this.view, selections, this.selectionSyncHooks())
   }
 
   public clearSelection(): void {
-    clearSelection(
-      this.view,
-      () => reconcileInlineReveal(this.view, () => this.atomicRenderPending),
-      () => renderHiddenCharacters(this.view),
-    )
+    clearSelection(this.view, this.selectionSyncHooks())
+  }
+
+  private selectionSyncHooks() {
+    return {
+      reconcileReveal: () => reconcileInlineReveal(this.view, () => this.atomicRenderPending),
+      refreshHiddenCharacters: () => renderHiddenCharacters(this.view),
+      refreshCursorLineRows: (previousBufferRow: number | null) =>
+        refreshCursorLineRows(this.view, previousBufferRow),
+    }
   }
 
   public setRangeHighlight(

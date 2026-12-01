@@ -83,10 +83,20 @@ function captureDocumentRowBatches(
     rows: readonly MountedVirtualizedTextRow[],
   ) => string | null,
 ): string | null {
+  const startTextRevision = view.rows.textRevision
+  const startProjectionRevision = view.rows.displayProjectionRevision
+  const startSnapshot = view.rows.model.textSnapshot
+  const captureUnchanged = () =>
+    !view.disposed &&
+    view.rows.textRevision === startTextRevision &&
+    view.rows.displayProjectionRevision === startProjectionRevision &&
+    view.rows.model.textSnapshot === startSnapshot
   const count = view.rows.model.visibleLineCount
   const mounted = getMountedRows(view)
-  if (mounted.length === count && !mounted.some((row) => row.hasTokenSpans))
-    return capture(view, mounted)
+  if (mounted.length === count && !mounted.some((row) => row.hasTokenSpans)) {
+    const refusal = capture(view, mounted)
+    return refusal ?? (captureUnchanged() ? null : 'document-not-ready')
+  }
 
   const snapshot = view.viewport.virtualizer.getViewportSnapshot()
   if (snapshot.viewportWidth <= 0) return 'document-layout-not-ready'
@@ -128,7 +138,7 @@ function captureDocumentRowBatches(
   )
   viewport.setDocumentWidth(snapshot.viewportWidth)
   try {
-    return captureDocumentRows(source, count, snapshot, capture)
+    return captureDocumentRows(source, count, snapshot, captureUnchanged, capture)
   } finally {
     const releaseWidgets = takeInlineWidgets(source)
     const releaseCells = takeGutterCells(
@@ -148,6 +158,7 @@ function captureDocumentRows(
   source: VirtualizedTextViewInternal,
   count: number,
   snapshot: Omit<FixedRowVirtualizerSnapshot, 'virtualItems'>,
+  captureUnchanged: () => boolean,
   capture: (
     source: VirtualizedTextViewInternal,
     rows: readonly MountedVirtualizedTextRow[],
@@ -161,9 +172,10 @@ function captureDocumentRows(
     })
     const batch = { ...snapshot, scrollTop: 0, scrollLeft: 0, virtualItems: items }
     const mounted = renderCaptureBatch(source, batch)
-    if (source.disposed) return 'document-not-ready'
+    if (!captureUnchanged()) return 'document-not-ready'
     const refusal = capture(source, mounted)
     if (refusal) return refusal
+    if (!captureUnchanged()) return 'document-not-ready'
   }
   return null
 }

@@ -1,10 +1,10 @@
 import { setStyleValue } from './virtualizedTextViewHelpers'
 import { rangeSegments } from './virtualizedTextViewGeometry'
 import type {
-  VirtualizedStoredSelection,
+  ReadonlyMountedVirtualizedTextRow,
   ReadonlyVirtualizedView,
+  VirtualizedStoredSelection,
 } from './virtualizedTextViewInternals'
-import type { MountedVirtualizedTextRow } from './virtualizedTextViewTypes'
 
 type SelectionSegment = {
   readonly left: number
@@ -28,7 +28,7 @@ export function clearSelectionLayer(view: ReadonlyVirtualizedView): void {
 
 function renderSelectionLayerForRow(
   view: ReadonlyVirtualizedView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): void {
   const segments = selectionSegmentsForRow(view, row)
   if (segments.length === 0) {
@@ -51,7 +51,7 @@ function renderSelectionLayerForRow(
 
 function selectionSegmentsForRow(
   view: ReadonlyVirtualizedView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): readonly SelectionSegment[] {
   if (row.kind !== 'text') return []
 
@@ -65,7 +65,7 @@ function selectionSegmentsForRow(
 function appendSelectionSegmentForRange(
   segments: SelectionSegment[],
   view: ReadonlyVirtualizedView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   selection: VirtualizedStoredSelection,
 ): void {
   const emptyRowSegment = emptyRowSelectionSegment(view, row, selection)
@@ -79,7 +79,7 @@ function appendSelectionSegmentForRange(
 
 function emptyRowSelectionSegment(
   view: ReadonlyVirtualizedView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   selection: VirtualizedStoredSelection,
 ): SelectionSegment | null {
   const offset = emptyRowSelectionOffset(view, row)
@@ -94,7 +94,7 @@ function emptyRowSelectionSegment(
 
 function emptyRowSelectionOffset(
   view: ReadonlyVirtualizedView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): number | null {
   if (row.text.length !== 0) return null
   if (row.startOffset < view.rows.model.textLength) return row.startOffset
@@ -138,7 +138,7 @@ function selectionSegmentKeyPart(segment: SelectionSegment): string {
 }
 
 function createSelectionElement(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   segment: SelectionSegment,
 ): HTMLSpanElement {
   const element = row.element.ownerDocument.createElement('span')
@@ -149,20 +149,20 @@ function createSelectionElement(
   return element
 }
 
-function clearSelectionLayerForRow(row: MountedVirtualizedTextRow): void {
+function clearSelectionLayerForRow(row: ReadonlyMountedVirtualizedTextRow): void {
   setSelectionLayerKey(row, '')
   row.selectionLayerElement.replaceChildren()
   row.selectionLayerElement.remove()
 }
 
-function attachSelectionLayer(row: MountedVirtualizedTextRow): void {
+function attachSelectionLayer(row: ReadonlyMountedVirtualizedTextRow): void {
   const layer = row.selectionLayerElement
   if (layer.parentElement === row.element) return
 
   row.element.insertBefore(layer, row.element.firstChild)
 }
 
-function setSelectionLayerKey(row: MountedVirtualizedTextRow, key: string): void {
+function setSelectionLayerKey(row: ReadonlyMountedVirtualizedTextRow, key: string): void {
   const mutable = row as { selectionLayerKey: string }
   mutable.selectionLayerKey = key
 }

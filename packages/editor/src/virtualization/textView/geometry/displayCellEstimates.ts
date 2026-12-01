@@ -1,3 +1,4 @@
+import type { ReadonlyMountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
 import type { TextContent } from '@singapore-editor/core'
 import {
   type MeasuredText,
@@ -9,7 +10,6 @@ import {
 } from '@singapore-editor/core/internals'
 
 import { clamp } from '../../../style-utils'
-import type { MountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
 
 export type DisplayCellMetrics = {
   readonly metrics: { readonly characterWidth: number }
@@ -82,14 +82,14 @@ function estimatedRowWidth(
 
 export function estimatedRowContentWidth(
   view: DisplayCellMetrics,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): number {
   return estimatedRowWidth(row, view.tabSize, view.metrics.characterWidth)
 }
 
 export function estimatedPrefixWidth(
   view: DisplayCellMetrics,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   localOffset: number,
 ): number {
   const firstStart = row.chunks[0]?.localStart
@@ -101,7 +101,7 @@ export function estimatedPrefixWidth(
 
 export function estimatedLocalRangeWidth(
   view: DisplayCellMetrics,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   localStart: number,
   localEnd: number,
 ): number {

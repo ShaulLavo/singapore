@@ -7,7 +7,6 @@ import {
   caretPosition,
   cursorLineBufferRow,
   positionInputAtCaret,
-  refreshCursorLineRows,
   resolveMountedOffset,
   textOffsetFromDomBoundary,
 } from '../../virtualizedTextViewRows'
@@ -16,36 +15,35 @@ import {
   domBoundaryForRowLocalOffset,
   localOffsetFromDomBoundary,
 } from '../../virtualizedTextViewGeometry'
+import type { VirtualizedCaretPosition } from '../../virtualizedTextViewTypes'
 import type {
-  MountedVirtualizedTextRow,
-  VirtualizedCaretPosition,
-} from '../../virtualizedTextViewTypes'
-import type {
+  ReadonlyMountedVirtualizedTextRow,
   ReadonlyVirtualizedView,
   VirtualizedStoredSelection,
   VirtualizedTextSelection,
   SelectionDomainView,
 } from '../../virtualizedTextViewInternals'
 
+export type SelectionSyncHooks = {
+  readonly reconcileReveal: () => boolean
+  readonly refreshHiddenCharacters: () => void
+  readonly refreshCursorLineRows: (previousBufferRow: number | null) => void
+}
+
 export function setSelections(
   view: SelectionDomainView,
   selections: readonly VirtualizedTextSelection[],
-  reconcileReveal: () => boolean,
-  refreshHiddenCharacters: () => void,
+  hooks: SelectionSyncHooks,
 ): void {
   const previousCursorLine = setStoredSelections(view, selections)
-  if (reconcileReveal()) return
-  paintSelectionState(view, previousCursorLine, refreshHiddenCharacters)
+  if (hooks.reconcileReveal()) return
+  paintSelectionState(view, previousCursorLine, hooks)
 }
 
-export function clearSelection(
-  view: SelectionDomainView,
-  reconcileReveal: () => boolean,
-  refreshHiddenCharacters: () => void,
-): void {
+export function clearSelection(view: SelectionDomainView, hooks: SelectionSyncHooks): void {
   const previousCursorLine = clearStoredSelection(view)
-  if (reconcileReveal()) return
-  paintClearedSelectionState(view, previousCursorLine, refreshHiddenCharacters)
+  if (hooks.reconcileReveal()) return
+  paintClearedSelectionState(view, previousCursorLine, hooks)
 }
 
 function setStoredSelections(
@@ -71,22 +69,22 @@ function clearStoredSelection(view: SelectionDomainView): number | null {
 function paintSelectionState(
   view: SelectionDomainView,
   previousCursorLine: number | null,
-  refreshHiddenCharacters: () => void,
+  hooks: SelectionSyncHooks,
 ): void {
   renderSelectionHighlight(view)
-  refreshHiddenCharacters()
-  refreshCursorLineRows(view, previousCursorLine)
+  hooks.refreshHiddenCharacters()
+  hooks.refreshCursorLineRows(previousCursorLine)
 }
 
 function paintClearedSelectionState(
   view: SelectionDomainView,
   previousCursorLine: number | null,
-  refreshHiddenCharacters: () => void,
+  hooks: SelectionSyncHooks,
 ): void {
   clearSelectionHighlight(view)
-  refreshHiddenCharacters()
+  hooks.refreshHiddenCharacters()
   renderCaret(view)
-  refreshCursorLineRows(view, previousCursorLine)
+  hooks.refreshCursorLineRows(previousCursorLine)
 }
 
 export function renderSelectionHighlight(view: SelectionDomainView): void {
@@ -258,7 +256,7 @@ type CapturedSelectionEndpoint =
   | { readonly kind: 'dom'; readonly node: Node | null; readonly offset: number }
   | {
       readonly kind: 'row-local'
-      readonly row: MountedVirtualizedTextRow
+      readonly row: ReadonlyMountedVirtualizedTextRow
       readonly localOffset: number
     }
   | { readonly kind: 'editor'; readonly offset: number }
@@ -275,7 +273,7 @@ function isPreservedInlineSubtreeNode(node: Node, boundary: HTMLElement): boolea
 function mountedRowContainingNode(
   view: ReadonlyVirtualizedView,
   node: Node,
-): MountedVirtualizedTextRow | null {
+): ReadonlyMountedVirtualizedTextRow | null {
   for (const row of view.rows.rowElements.values()) {
     if (row.element === node || row.element.contains(node)) return row
   }

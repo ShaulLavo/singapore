@@ -11,12 +11,11 @@ import {
   getOrCreateTokenSegments,
   type TokenSegmentAppendResult,
 } from '../../virtualizedTextViewHelpers'
+import type { TokenRowSegment, VirtualizedTextChunk } from '../../virtualizedTextViewTypes'
 import type {
-  MountedVirtualizedTextRow,
-  TokenRowSegment,
-  VirtualizedTextChunk,
-} from '../../virtualizedTextViewTypes'
-import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
+  ReadonlyMountedVirtualizedTextRow,
+  VirtualizedTextViewInternal,
+} from '../../virtualizedTextViewInternals'
 
 type TokenRenderStyle = {
   readonly style: EditorTokenStyle
@@ -92,7 +91,7 @@ export function tokenRenderStyle(source: EditorTokenStyle): TokenRenderStyle | n
 export function appendTokenSegmentsForMountedRow(
   view: TokenSegmentSource,
   segmentsByRow: Map<number, TokenRowSegment[]>,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   stats: TokenSegmentBuildStats | null,
 ): void {
   if (row.source !== 'document') return
@@ -105,7 +104,7 @@ export function appendTokenSegmentsForMountedRow(
 function appendTokenSegmentsForChunk(
   view: TokenSegmentSource,
   segmentsByRow: Map<number, TokenRowSegment[]>,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   stats: TokenSegmentBuildStats | null,
 ): void {
@@ -183,7 +182,7 @@ function appendTokenSegmentsForChunk(
 function appendOverlayBaseTokenSegments(
   view: { readonly overlays: Pick<OverlayTokenSource['overlays'], 'highlightOverlayMask'> },
   segments: TokenRowSegment[],
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
   end: number,
@@ -202,7 +201,7 @@ function appendOverlayBaseTokenSegments(
 }
 
 export function createTokenSegmentBuildStats(
-  rows: readonly MountedVirtualizedTextRow[],
+  rows: readonly ReadonlyMountedVirtualizedTextRow[],
 ): TokenSegmentBuildStats | null {
   if (!editorPerformanceDiagnosticsEnabled()) return null
 
@@ -282,7 +281,7 @@ export function performanceNow(): number {
 function appendOverlayTokenSegments(
   view: { readonly overlays: Pick<OverlayTokenSource['overlays'], 'highlightOverlayMask'> },
   segments: TokenRowSegment[],
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
   end: number,

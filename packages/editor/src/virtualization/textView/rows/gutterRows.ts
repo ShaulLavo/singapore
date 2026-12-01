@@ -8,6 +8,7 @@ import { setStyleValue } from '../../virtualizedTextViewHelpers'
 import type { MountedVirtualizedTextRow } from '../../virtualizedTextViewTypes'
 import type {
   ReadonlyVirtualizedView,
+  RowsDomainView,
   VirtualizedTextViewInternal,
 } from '../../virtualizedTextViewInternals'
 import { disposeResourceSnapshot } from './rowPool'
@@ -244,7 +245,7 @@ export function updateGutterRowElement(
 }
 
 export function updateMountedGutterFacts(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   state: EditorGutterRowContext,
 ): void {
@@ -271,7 +272,7 @@ export function updateMountedGutterFacts(
 }
 
 export function updateGutterContributionCells(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   row: MountedVirtualizedTextRow,
   state: EditorGutterRowContext,
 ): void {
@@ -290,7 +291,7 @@ export function updateGutterContributionCells(
 }
 
 function setCachedGutterCellWidth(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   cell: HTMLElement,
   contributionId: string,
 ): void {
@@ -301,7 +302,7 @@ function setCachedGutterCellWidth(
 }
 
 function updateCursorLineGutterCellClass(
-  view: ReadonlyVirtualizedView,
+  view: RowsDomainView,
   element: HTMLElement,
   contributionId: string,
   active: boolean,

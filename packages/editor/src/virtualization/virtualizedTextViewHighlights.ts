@@ -39,13 +39,13 @@ import {
 } from './virtualizedTextViewGeometry'
 import type {
   EditorTokenPainting,
-  MountedVirtualizedTextRow,
   RowTokenPainterKind,
   TokenRowSegment,
   HighlightRegistry,
   VirtualizedTextChunk,
 } from './virtualizedTextViewTypes'
 import type {
+  ReadonlyMountedVirtualizedTextRow,
   SameLineTokenEdit,
   VirtualizedTextHighlightGroup,
   VirtualizedTextHighlightRange,
@@ -387,7 +387,7 @@ export function syncTokenPainterAfterProvisionalCommit(view: OverlaysDomainView)
 function switchTokenPainterIfNeeded(
   view: OverlaysDomainView,
   desired: RowTokenPainterKind,
-  mountedRows: readonly MountedVirtualizedTextRow[],
+  mountedRows: readonly ReadonlyMountedVirtualizedTextRow[],
 ): boolean {
   if (desired === view.overlays.tokenPainter.kind) return false
 
@@ -537,7 +537,7 @@ export function renderTokenHighlights(view: OverlaysDomainView): void {
 
 function reconcileTokenHighlightsForRow(
   view: OverlaysDomainView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   segments: readonly TokenRowSegment[],
   force = false,
   stats: TokenRangeReconcileStats | null = null,
@@ -655,9 +655,9 @@ function dirtyTokenProjectionStartRow(current: number | null, row: number): numb
 function rowsNeedingSameLineProjectionReconcile(
   view: OverlaysDomainView,
   edit: SameLineTokenEdit,
-): readonly MountedVirtualizedTextRow[] {
+): readonly ReadonlyMountedVirtualizedTextRow[] {
   const rows = getMountedRows(view)
-  const needed: MountedVirtualizedTextRow[] = []
+  const needed: ReadonlyMountedVirtualizedTextRow[] = []
   const seen = new Set<number>()
 
   const editedRow = rows.find((row) => row.index === edit.rowIndex)
@@ -678,7 +678,7 @@ function rowsNeedingSameLineProjectionReconcile(
 }
 
 function shouldForceTokenRowRebuild(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   edit: SameLineTokenEdit | null,
 ): boolean {
   if (!edit) return false
@@ -796,7 +796,7 @@ function firstEndingAfter(maxEnds: readonly number[], offset: number, endIndex: 
 
 function tokenSegmentsForRows(
   view: OverlaysDomainView,
-  rows: readonly MountedVirtualizedTextRow[],
+  rows: readonly ReadonlyMountedVirtualizedTextRow[],
 ): Map<number, TokenRowSegment[]> {
   const segmentsByRow = new Map<number, TokenRowSegment[]>()
   const stats = createTokenSegmentBuildStats(rows)
@@ -810,7 +810,7 @@ function tokenSegmentsForRows(
 
 export function documentPaintTokenRanges(
   view: OverlaysDomainView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): readonly { readonly style: EditorTokenStyle; readonly range: AbstractRange }[] {
   if (view.overlays.tokens.length === 0) return []
   if (
@@ -846,7 +846,7 @@ export function documentPaintTokenRanges(
 
 function createTokenRangeReconcileStats(
   view: OverlaysDomainView,
-  mountedRows: readonly MountedVirtualizedTextRow[],
+  mountedRows: readonly ReadonlyMountedVirtualizedTextRow[],
 ): TokenRangeReconcileStats | null {
   if (!editorPerformanceDiagnosticsEnabled()) return null
 
@@ -886,7 +886,7 @@ function recordTokenRangeReconcileStats(
 
 function addTokenSegmentsForRow(
   view: OverlaysDomainView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   segments: readonly TokenRowSegment[],
 ): TokenRangeAddResult {
   return view.overlays.tokenPainter.paintRow(row, segments)
@@ -939,7 +939,7 @@ function canKeepLiveTokenRanges(
 
 export function deleteTokenRangesForRow(
   view: OverlaysDomainView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): number {
   view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
   return view.overlays.tokenPainter.clearRow(row.tokenHighlightSlotId, row)
@@ -960,7 +960,7 @@ export function clearRowTokenState(view: OverlaysDomainView): void {
 
 export function clearRowTokenStateForRows(
   view: OverlaysDomainView,
-  rows: readonly MountedVirtualizedTextRow[],
+  rows: readonly ReadonlyMountedVirtualizedTextRow[],
 ): void {
   if (rows.length === 0) return
   const run = () => {
@@ -1110,7 +1110,7 @@ function addMountedRangeHighlightRanges(
 function addMountedRangeHighlightRangesForRow(
   view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   index: RangeHighlightIndex,
   ranges: readonly VirtualizedTextHighlightRange[],
 ): void {
@@ -1124,7 +1124,7 @@ function addMountedRangeHighlightRangesForRow(
 function addMountedRangeHighlightRange(
   view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   range: VirtualizedTextHighlightRange,
 ): void {
   if (range.start === range.end) return
@@ -1138,7 +1138,7 @@ function addMountedRangeHighlightRange(
 function addRangeHighlightToChunk(
   view: OverlaysDomainView,
   group: VirtualizedTextHighlightGroup,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   range: VirtualizedTextHighlightRange,
 ): void {
@@ -1201,7 +1201,7 @@ function rangeHighlightSignature(
 
 function mixRangeHighlightRowSignature(
   hash: number,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   group: VirtualizedTextHighlightGroup,
   index: RangeHighlightIndex,
 ): number {
@@ -1217,7 +1217,7 @@ function mixRangeHighlightRowSignature(
 
 function mixRangeHighlightRangeSignature(
   hash: number,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   range: VirtualizedTextHighlightRange,
 ): number {
   if (range.start === range.end) return hash
@@ -1310,7 +1310,7 @@ function rangeHighlightRule(
 
 function mixRangeHighlightChunkSignature(
   hash: number,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   start: number,
   end: number,
@@ -1596,7 +1596,7 @@ function appendPaintRule(
 }
 
 function documentPaintSpanRanges(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   rowSegments: readonly TokenRowSegment[],
 ): readonly { readonly style: EditorTokenStyle; readonly range: AbstractRange }[] {
   const byChunk = new Map<VirtualizedTextChunk, TokenRowSegment[]>()

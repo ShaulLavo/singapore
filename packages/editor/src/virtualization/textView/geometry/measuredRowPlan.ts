@@ -12,7 +12,7 @@ import {
   rowOffsetForLocalIndex,
 } from '../../virtualizedTextViewInlineMapping'
 import type {
-  MountedVirtualizedTextRow,
+  ReadonlyMountedVirtualizedTextRow,
   VirtualizedBidiRun,
   VirtualizedTextChunk,
   VirtualizedTextChunkPart,
@@ -114,7 +114,7 @@ type MeasuredUnit = {
 
 export type MeasuredRowPlan = {
   readonly view: MeasuredRowView
-  readonly row: MountedVirtualizedTextRow
+  readonly row: ReadonlyMountedVirtualizedTextRow
   readonly baseDirection: MeasuredUnitDirection
   readonly units: readonly MeasuredUnit[]
   readonly lefts: Float64Array
@@ -185,12 +185,15 @@ export function setInlineWidgetMeasuredWidth(element: HTMLElement, width: number
   return true
 }
 
-export function rowMightContainRTL(view: MeasuredRowView, row: MountedVirtualizedTextRow): boolean {
+export function rowMightContainRTL(
+  view: MeasuredRowView,
+  row: ReadonlyMountedVirtualizedTextRow,
+): boolean {
   return memoizedContainsRTL(view, row)
 }
 
 export function boundaryPositionXsAtIndex(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   geometry: RowGeometry,
   index: number,
 ): readonly number[] {
@@ -207,7 +210,10 @@ export function boundaryPositionXsAtIndex(
   return [boundaryX(geometry, index)]
 }
 
-export function isBidiControlAtLocalIndex(row: MountedVirtualizedTextRow, local: number): boolean {
+export function isBidiControlAtLocalIndex(
+  row: ReadonlyMountedVirtualizedTextRow,
+  local: number,
+): boolean {
   const codePoint = row.text.codePointAt(local)
   return isBidiControlCodePoint(codePoint)
 }
@@ -217,7 +223,7 @@ export function isBidiControlCodePoint(codePoint: number | undefined): boolean {
 }
 
 function domBoundariesForGeometryIndex(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   plan: MeasuredRowPlan,
   geometryIndex: number,
   offset: number,
@@ -268,7 +274,7 @@ function appendDomBoundary(boundaries: DomBoundary[], candidate: DomBoundary | n
  */
 export function buildMeasuredRowGeometry(
   view: MeasuredRowView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
 ): RowGeometry {
   const buffer = createPlanBuffer(row)
   const units: MeasuredUnit[] = []
@@ -310,7 +316,7 @@ function appendChunkPlan(
   buffer: PlanBuffer,
   units: MeasuredUnit[],
   view: MeasuredRowView,
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
 ): void {
   const chunkX = estimatedPrefixWidth(view.viewport, row, chunk.localStart)
@@ -341,7 +347,7 @@ function appendChunkPlan(
 function appendPartPlan(
   buffer: PlanBuffer,
   units: MeasuredUnit[],
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   part: VirtualizedTextChunkPart,
   previous: number,
   chunkX: number,
@@ -408,7 +414,7 @@ function textUnit(
 function appendUnitPlan(
   buffer: PlanBuffer,
   units: MeasuredUnit[],
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   unit: MeasuredUnit,
 ): number {
   const index = units.length
@@ -425,7 +431,7 @@ function appendUnitPlan(
 }
 
 /** Sized once against the same bound `createBoundaryBuffer` is, and appended to the same way. */
-function createPlanBuffer(row: MountedVirtualizedTextRow): PlanBuffer {
+function createPlanBuffer(row: ReadonlyMountedVirtualizedTextRow): PlanBuffer {
   const capacity = mountedBoundaryCapacity(row)
   return {
     offsets: new Float64Array(capacity),
@@ -610,7 +616,7 @@ export function engineSupportsDualCollapsedBidiPositions(document: Document): bo
   return supported
 }
 
-function measuredRowBaseDirection(row: MountedVirtualizedTextRow): MeasuredUnitDirection {
+function measuredRowBaseDirection(row: ReadonlyMountedVirtualizedTextRow): MeasuredUnitDirection {
   const window = row.element.ownerDocument.defaultView
   if (!window) return 'ltr'
   return window.getComputedStyle(row.element).direction === 'rtl' ? 'rtl' : 'ltr'
@@ -851,7 +857,7 @@ function directStrongDirection(codePoint: number | undefined): MeasuredUnitDirec
 }
 
 function measuredUnitCodePoint(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   unit: MeasuredUnit,
 ): number | undefined {
   if (unit.kind !== 'text') return undefined
@@ -868,7 +874,7 @@ function popBidiIsolate(stack: BidiFormattingState[], isolateIndexes: number[]):
 }
 
 function bidiDirectionalControlKind(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   unit: MeasuredUnit,
 ): BidiDirectionalControlKind {
   const codePoint = measuredUnitCodePoint(row, unit)
@@ -956,7 +962,7 @@ function directionalUnitRect(
 }
 
 function intrinsicMeasuredUnitDirection(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   unit: MeasuredUnit,
 ): MeasuredUnitDirection | null {
   if (unit.kind !== 'text') return null
@@ -1102,7 +1108,7 @@ function planMeasurement(plan: MeasuredRowPlan): RowMeasurementContext {
 
 // Text parts contribute at most one boundary per UTF-16 unit plus their end.
 // Widgets and gaps between chunks contribute endpoints without allocating for offscreen text.
-export function mountedBoundaryCapacity(row: MountedVirtualizedTextRow): number {
+export function mountedBoundaryCapacity(row: ReadonlyMountedVirtualizedTextRow): number {
   let capacity = 1
   for (const chunk of row.chunks) {
     capacity += 2

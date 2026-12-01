@@ -18,14 +18,17 @@ import { memoizedContainsRTL } from './virtualizedTextViewBidi'
 import type {
   EditorTokenPainting,
   HighlightRegistry,
-  MountedVirtualizedTextRow,
   RowTokenPainterKind,
   TokenGroup,
   TokenRowSegment,
   VirtualizedTextChunk,
   VirtualizedTextChunkPart,
 } from './virtualizedTextViewTypes'
-import type { OverlaysDomainView, ReadonlyVirtualizedView } from './virtualizedTextViewInternals'
+import type {
+  ReadonlyMountedVirtualizedTextRow,
+  OverlaysDomainView,
+  ReadonlyVirtualizedView,
+} from './virtualizedTextViewInternals'
 
 export type RowTokenPaintResult = {
   readonly addedRangeCount: number
@@ -48,12 +51,12 @@ export interface RowTokenPainter {
     onStyleRemoved: (rowSlotId: number) => void,
   ): boolean
   paintRow(
-    row: MountedVirtualizedTextRow,
+    row: ReadonlyMountedVirtualizedTextRow,
     segments: readonly TokenRowSegment[],
   ): RowTokenPaintResult
-  clearRow(rowSlotId: number, row?: MountedVirtualizedTextRow): number
-  clearRows(rows?: Iterable<MountedVirtualizedTextRow>): void
-  clearAll(rows?: Iterable<MountedVirtualizedTextRow>): void
+  clearRow(rowSlotId: number, row?: ReadonlyMountedVirtualizedTextRow): number
+  clearRows(rows?: Iterable<ReadonlyMountedVirtualizedTextRow>): void
+  clearAll(rows?: Iterable<ReadonlyMountedVirtualizedTextRow>): void
   flushStyles(): void
   restore(reason: 'presentation' | 'resume'): boolean
 }
@@ -192,7 +195,7 @@ class CssHighlightRowTokenPainter implements RowTokenPainter {
   }
 
   public paintRow(
-    row: MountedVirtualizedTextRow,
+    row: ReadonlyMountedVirtualizedTextRow,
     segments: readonly TokenRowSegment[],
   ): RowTokenPaintResult {
     if (!supportsCssHighlights(this.#view.overlays.highlightRegistry)) return NO_PAINT_RESULT
@@ -432,7 +435,7 @@ type LocalPaintInterval = {
 }
 
 type PaintedSpanRowState = {
-  readonly row: MountedVirtualizedTextRow
+  readonly row: ReadonlyMountedVirtualizedTextRow
   readonly taggedElements: HTMLElement[]
 }
 
@@ -506,7 +509,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
   }
 
   public paintRow(
-    row: MountedVirtualizedTextRow,
+    row: ReadonlyMountedVirtualizedTextRow,
     segments: readonly TokenRowSegment[],
   ): RowTokenPaintResult {
     const previous = this.#paintedRows.get(row.tokenHighlightSlotId)
@@ -562,7 +565,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
     }
   }
 
-  public clearRow(rowSlotId: number, row?: MountedVirtualizedTextRow): number {
+  public clearRow(rowSlotId: number, row?: ReadonlyMountedVirtualizedTextRow): number {
     const state = this.#paintedRows.get(rowSlotId)
     const targetRow = row ?? state?.row
     if (state) {
@@ -573,7 +576,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
     return this.#unwrapRow(targetRow) ? 1 : 0
   }
 
-  public clearRows(rows?: Iterable<MountedVirtualizedTextRow>): void {
+  public clearRows(rows?: Iterable<ReadonlyMountedVirtualizedTextRow>): void {
     const visited = new Set<number>()
     for (const [slotId, state] of this.#paintedRows) {
       visited.add(slotId)
@@ -588,7 +591,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
     this.#paintedRows.clear()
   }
 
-  public clearAll(rows?: Iterable<MountedVirtualizedTextRow>): void {
+  public clearAll(rows?: Iterable<ReadonlyMountedVirtualizedTextRow>): void {
     this.clearRows(rows)
     if (this.#acquiredStyles.size === 0) return
     const shared = getSharedTokenSpanStyles(this.#view.scrollElement.ownerDocument)
@@ -628,7 +631,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
     return { handle, created: true }
   }
 
-  #unwrapRow(row: MountedVirtualizedTextRow): boolean {
+  #unwrapRow(row: ReadonlyMountedVirtualizedTextRow): boolean {
     const maxNodeLength = spanTextNodeLimit(this.#view, row)
     let domMutated = false
     for (const chunk of row.chunks) {
@@ -640,7 +643,7 @@ class SpanRowTokenPainter implements RowTokenPainter {
   }
 
   #paintChunk(
-    row: MountedVirtualizedTextRow,
+    row: ReadonlyMountedVirtualizedTextRow,
     chunk: VirtualizedTextChunk,
     intervals: readonly LocalPaintInterval[],
     maxNodeLength: number,
@@ -823,7 +826,10 @@ function firstTextNode(parts: readonly VirtualizedTextChunkPart[]): Text | null 
   return null
 }
 
-function spanTextNodeLimit(view: ReadonlyVirtualizedView, row: MountedVirtualizedTextRow): number {
+function spanTextNodeLimit(
+  view: ReadonlyVirtualizedView,
+  row: ReadonlyMountedVirtualizedTextRow,
+): number {
   if (memoizedContainsRTL(view, row)) return MAX_SPLIT_TEXT_NODE_LENGTH
   if (row.textRenderMode === 'rendered' && view.viewport.monospace && row.text.length > 512) {
     return MAX_SPLIT_TEXT_NODE_LENGTH
@@ -930,7 +936,7 @@ function groupSegmentsByChunk(
 }
 
 export function resolveChunkLocalIntervals(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   chunk: VirtualizedTextChunk,
   segments: readonly TokenRowSegment[],
 ): readonly LocalPaintInterval[] {
@@ -1128,7 +1134,7 @@ function findIntersectingInterval(
 }
 
 function markRowTokenDomUpdated(
-  row: MountedVirtualizedTextRow,
+  row: ReadonlyMountedVirtualizedTextRow,
   hasTokenSpans: boolean,
   domMutated: boolean,
 ): void {

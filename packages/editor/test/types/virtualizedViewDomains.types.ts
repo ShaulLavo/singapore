@@ -82,3 +82,21 @@ overlaysView.selection.secondaryCaretElements.push(caretDiv)
 rowsView.overlays.tokenPainter.clearRow(0)
 // @ts-expect-error ReadonlyVirtualizedView cannot mutate rows.rowPool.
 readonlyView.rows.rowPool.pop()
+
+// Negative: nested borrowed state (projection, model fields, nested maps, timers/observers) cannot be mutated.
+// @ts-expect-error SelectionDomainView cannot mutate rows.model.projection.
+selectionView.rows.model.projection.reconfigure({ tabSize: 16 })
+// @ts-expect-error OverlaysDomainView cannot mutate rows.model.lineCount.
+overlaysView.rows.model.lineCount = 0
+// @ts-expect-error ViewportDomainView cannot mutate nested row.gutterCells map.
+viewportView.rows.rowElements.get(0)?.gutterCells.clear()
+// @ts-expect-error RowsDomainView cannot mutate nested styledRowFaces inlineBoxes map.
+rowsView.viewport.styledRowFaces.get('face')?.inlineBoxes.clear()
+// @ts-expect-error RowsDomainView cannot dispose borrowed styledRowFace observer.
+rowsView.viewport.styledRowFaces.get('face')?.observer.dispose()
+// @ts-expect-error SelectionDomainView cannot mutate nested highlight group twins map.
+selectionView.overlays.rangeHighlightGroups.get('group')?.twins?.clear()
+// @ts-expect-error OverlaysDomainView cannot cancel borrowed selection deferredCaret.
+overlaysView.selection.deferredCaret?.cancel()
+// @ts-expect-error RowsDomainView cannot invoke borrowed viewport onStyledFaceChange callback.
+rowsView.viewport.onStyledFaceChange()

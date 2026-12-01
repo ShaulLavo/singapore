@@ -209,3 +209,62 @@ it('isolates captured selection state when a gutter callback moves the live care
   expect(capturedActiveRows).toEqual([0])
   expect(editor.getSelections()[0]?.headOffset).toBe(row100Offset)
 })
+
+it('refuses document paint capture when a gutter callback replaces text mid-capture', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:400px;height:100px;overflow:clip'
+  document.body.append(host)
+  const initialText = Array.from({ length: 150 }, (_, index) => `old-${index}`).join('\n')
+  const replacementText = Array.from({ length: 150 }, (_, index) => `new-${index}`).join('\n')
+  const staged = new Set<HTMLElement>()
+  const released = vi.fn()
+  let capturing = false
+  let replaced = false
+  let editor: Editor
+  editor = new Editor(host, {
+    height: 'content',
+    lineHeight: 20,
+    plugins: [
+      createPaintSnapshotPlugin(),
+      {
+        activate: (context) =>
+          context.registerGutterContribution({
+            id: 'line-gutter',
+            width: () => 25,
+            snapshotRenderer: { key: 'test', capture: () => '', restore: () => true },
+            createCell(doc) {
+              const cell = doc.createElement('div')
+              if (capturing) staged.add(cell)
+              return cell
+            },
+            updateCell: (cell, state) => {
+              cell.style.counterSet = `editor-line ${state.bufferRow + 1}`
+              if (!capturing || replaced || state.bufferRow !== 0) return
+              replaced = true
+              editor.setText(replacementText)
+            },
+            disposeCell: (cell) => {
+              if (staged.has(cell)) released(cell)
+            },
+          }),
+      },
+    ],
+  })
+  releases.push(() => {
+    editor.dispose()
+    host.remove()
+  })
+  editor.setText(initialText)
+  await expect
+    .poll(() => host.querySelectorAll('[data-editor-virtual-row]').length)
+    .toBeGreaterThan(0)
+  await frames()
+  capturing = true
+  const saved = editor.captureSnapshot({ scope: 'document' })
+  capturing = false
+
+  expect(replaced).toBe(true)
+  expect(saved).toMatchObject({ status: 'unsupported', reason: 'document-not-ready' })
+  expect(staged.size).toBeGreaterThan(0)
+  expect(released.mock.calls.map(([cell]) => cell)).toEqual(Array.from(staged))
+})
