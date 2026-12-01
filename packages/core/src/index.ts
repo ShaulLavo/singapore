@@ -106,7 +106,6 @@ export {
   recordEditorPerformanceDiagnostic,
   traceEditorInput,
   traceEditorPerformanceTask,
-  type EditorPerformanceContext,
   type EditorPerformanceDiagnostic,
   type EditorPerformanceOperation,
   type EditorPerformancePass,

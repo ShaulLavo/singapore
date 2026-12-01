@@ -1,14 +1,21 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   afterEach,
   describe,
   expect,
   it,
 } from '../../packages/editor/node_modules/vitest/dist/index.js'
-import { checkCoreInternalsRatchet, readCoreInternalsBaseline } from './core-internals-ratchet'
+import {
+  checkCoreInternalsRatchet,
+  collectModuleExportNames,
+  readCoreInternalsBaseline,
+} from './core-internals-ratchet'
 
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 const scratchDirs: string[] = []
 
 afterEach(() => {
@@ -32,6 +39,46 @@ describe('core/internals export-count ratchet', () => {
     expect(result.errors).toEqual([])
     expect(result.duplicates).toEqual([])
     expect(result.internalsCount).toBeLessThanOrEqual(result.maxExports)
+  })
+
+  it('wires CORE_INTERNALS_BASE into the CI health step', () => {
+    const ciWorkflow = readFileSync(path.join(repoRoot, '.github/workflows/ci.yml'), 'utf8')
+    const healthBlock = ciWorkflow.match(
+      /- name: Check architecture health baselines[\s\S]*?run: bun run health/,
+    )?.[0]
+    expect(healthBlock).toBeDefined()
+    expect(healthBlock).toContain('CORE_INTERNALS_BASE:')
+    expect(healthBlock).toContain('HEAD^1')
+  })
+
+  it('counts all TypeScript export forms via resolved module exports', () => {
+    const rootDir = createFixture({
+      'node_modules/fake-pkg/package.json': JSON.stringify({
+        name: 'fake-pkg',
+        types: './index.d.ts',
+      }),
+      'node_modules/fake-pkg/index.d.ts': 'export declare const fromPkg: number\n',
+      'packages/core/src/fromJsExt.ts': 'export const fromJsSpec = 1\n',
+      'packages/core/src/internals.ts': [
+        'export namespace DeclaredNs { export const inner = 1 }',
+        'export const { destructuredA, nested: { destructuredB } } = { destructuredA: 1, nested: { destructuredB: 2 } }',
+        "export * from './fromJsExt.js'",
+        "export * from 'fake-pkg'",
+        'export type AliasType = string',
+      ].join('\n'),
+    })
+    const exports = collectModuleExportNames(
+      path.join(rootDir, 'packages/core/src/internals.ts'),
+      rootDir,
+    )
+    expect(Array.from(exports).sort()).toEqual([
+      'AliasType',
+      'DeclaredNs',
+      'destructuredA',
+      'destructuredB',
+      'fromJsSpec',
+      'fromPkg',
+    ])
   })
 
   it('rejects growth past maxExports including wildcard re-exports', () => {
@@ -62,17 +109,51 @@ describe('core/internals export-count ratchet', () => {
     )
   })
 
-  it('rejects baseline growth and malformed baselines', () => {
+  it('rejects raising maxExports in a PR against the git base ref via CLI', () => {
     const rootDir = createFixture({
-      'scripts/ci/core-internals-baseline.json': JSON.stringify({ maxExports: 10 }),
-      'packages/core/src/index.ts': 'export const a = 1\n',
-      'packages/core/src/internals.ts': 'export const b = 2\n',
+      'scripts/ci/core-internals-baseline.json': JSON.stringify({ maxExports: 1 }),
+      'packages/core/src/index.ts': 'export const pub = 1\n',
+      'packages/core/src/internals.ts': 'export const a = 1\n',
     })
-    const result = checkCoreInternalsRatchet({
-      rootDir,
-      previousBaseline: { maxExports: 8 },
+    const git = (args: string[]) =>
+      execFileSync('git', args, {
+        cwd: rootDir,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 'Test',
+          GIT_AUTHOR_EMAIL: 'test@example.com',
+          GIT_COMMITTER_NAME: 'Test',
+          GIT_COMMITTER_EMAIL: 'test@example.com',
+        },
+        stdio: 'pipe',
+      })
+    git(['init'])
+    git(['add', '.'])
+    git(['commit', '-m', 'base'])
+
+    writeFileSync(
+      path.join(rootDir, 'scripts/ci/core-internals-baseline.json'),
+      JSON.stringify({ maxExports: 2 }),
+    )
+    writeFileSync(
+      path.join(rootDir, 'packages/core/src/internals.ts'),
+      'export const a = 1\nexport const b = 2\n',
+    )
+
+    const cli = spawnSync('bun', [path.join(repoRoot, 'scripts/ci/core-internals-ratchet.ts')], {
+      cwd: rootDir,
+      env: {
+        ...process.env,
+        CORE_INTERNALS_ROOT: rootDir,
+        CORE_INTERNALS_BASE: 'HEAD',
+      },
+      encoding: 'utf8',
     })
-    expect(result.errors).toContain('Core internals baseline maxExports grew from 8 to 10.')
+    expect(cli.status).toBe(1)
+    expect(cli.stderr).toContain('Core internals baseline maxExports grew from 1 to 2.')
+  })
+
+  it('rejects malformed baselines', () => {
     expect(() => readCoreInternalsBaseline('{"maxExports": -1}')).toThrow()
     expect(() => readCoreInternalsBaseline('[]')).toThrow()
   })

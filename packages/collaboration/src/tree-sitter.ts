@@ -50,6 +50,13 @@ type SnapshotEntry = {
 type ReviewBatchQuery = TreeSitterReviewBatchRequest['queries'][number]
 type ReviewBatchResultRow = readonly (readonly TreeSitterReviewUnit[])[] | null
 
+type BatchExecutionState = {
+  queries: ReviewBatchQuery[]
+  cleanup: (() => Promise<void>)[]
+  readonly results: ReviewBatchResultRow[]
+  preparedBase: PieceTableSnapshot | undefined
+}
+
 function normalizeReviewUnits(
   units: readonly (readonly (TreeSitterMergeUnit & { readonly languageId: string })[])[],
 ): readonly (readonly TreeSitterReviewUnit[])[] {
@@ -91,6 +98,73 @@ async function prepareSnapshotRead(
   }
 }
 
+async function prepareProjectedQuery(
+  backend: TreeSitterBackend,
+  entry: SnapshotEntry,
+  read: TreeSitterReviewRead,
+  identity: {
+    readonly documentId: string
+    readonly runtimeSessionId: string
+    readonly languageId: string
+    readonly snapshotVersion: number
+    readonly ranges: readonly TreeSitterSyntaxRange[]
+    readonly selection: 'enclosing' | 'touching'
+    readonly analysis: true
+    readonly contentKey?: true
+  },
+  nextVersion: () => number,
+  cleanup: (() => Promise<void>)[],
+): Promise<ReviewBatchQuery | null> {
+  const delivery = new DocumentDelivery(createEditorSnapshotBuffer(read.snapshot), entry.id)
+  const scope = delivery.createScope()
+  let loan: Awaited<ReturnType<typeof scope.source.prepareReader>>
+  cleanup.push(async () => {
+    try {
+      await loan?.dispose()
+    } finally {
+      scope.dispose()
+      delivery.dispose()
+    }
+  })
+  loan = await scope.source.prepareReader(backend.sourceEndpoint, delivery.current()!)
+  if (!loan) return null
+  const baseSnapshot = read.baseSnapshot!
+  const edit = diffPieceTableSnapshots(baseSnapshot, read.snapshot)
+  return {
+    ...identity,
+    type: 'projectMergeUnits',
+    baseSnapshotVersion: entry.version,
+    snapshotVersion: nextVersion(),
+    source: loan.reference,
+    inputEdits: createTreeSitterInputEdits(
+      createEditorSnapshotBuffer(baseSnapshot).getTextSnapshot(),
+      edit ? [edit] : [],
+    ),
+  }
+}
+
+async function settleBatchQueries(
+  backend: TreeSitterBackend,
+  runtimeSessionId: string,
+  state: BatchExecutionState,
+  isDisposed: () => boolean,
+): Promise<void> {
+  if (!state.queries.length) return
+  try {
+    const result = await backend.reviewBatch!({ runtimeSessionId, queries: state.queries })
+    for (let index = 0; index < state.queries.length; index++) {
+      const entry = result?.results[index]
+      const ok = !isDisposed() && entry?.status === 'ok'
+      state.results.push(ok ? normalizeReviewUnits(entry.units) : null)
+    }
+  } finally {
+    const retiring = state.cleanup
+    state.cleanup = []
+    state.queries = []
+    await disposeReads(retiring)
+  }
+}
+
 /** A demand-only worker reader for confirmed and author-projected snapshots. */
 export function createTreeSitterReviewSyntax(options: {
   readonly languageId: string
@@ -106,13 +180,15 @@ export function createTreeSitterReviewSyntax(options: {
   let registration: Promise<void> | undefined
   let tail: Promise<unknown> = Promise.resolve()
 
+  const runtime = () => `merge-review-${lifetime}-${batch}`
+  const isDisposed = () => disposed
+  const nextVersion = () => ++version
+
   function serial<T>(run: () => Promise<T>): Promise<T> {
     const task = tail.then(run)
     tail = task.catch(() => {})
     return task
   }
-
-  const runtime = () => `merge-review-${lifetime}-${batch}`
 
   function pruneSnapshots(
     retained: TreeSitterWorkerRetentionSnapshot['documents'][number]['snapshots'],
@@ -130,7 +206,7 @@ export function createTreeSitterReviewSyntax(options: {
     if (cached) return cached
     const buffer = createEditorSnapshotBuffer(snapshot)
     const id = runtime()
-    const snapshotVersion = ++version
+    const snapshotVersion = nextVersion()
     const delivery = new DocumentDelivery(buffer, id)
     const scope = delivery.createScope()
     const ready = prepareSnapshotRead(
@@ -145,47 +221,43 @@ export function createTreeSitterReviewSyntax(options: {
     return entry
   }
 
-  async function prepareProjectedQuery(
-    entry: SnapshotEntry,
+  async function enqueueRead(
     read: TreeSitterReviewRead,
-    identity: {
-      readonly documentId: string
-      readonly runtimeSessionId: string
-      readonly languageId: string
-      readonly snapshotVersion: number
-      readonly ranges: readonly TreeSitterSyntaxRange[]
-      readonly selection: 'enclosing' | 'touching'
-      readonly analysis: true
-      readonly contentKey?: true
-    },
-    cleanup: (() => Promise<void>)[],
-  ): Promise<ReviewBatchQuery | null> {
-    const delivery = new DocumentDelivery(createEditorSnapshotBuffer(read.snapshot), entry.id)
-    const scope = delivery.createScope()
-    let loan: Awaited<ReturnType<typeof scope.source.prepareReader>>
-    cleanup.push(async () => {
-      try {
-        await loan?.dispose()
-      } finally {
-        scope.dispose()
-        delivery.dispose()
-      }
-    })
-    loan = await scope.source.prepareReader(backend.sourceEndpoint, delivery.current()!)
-    if (!loan) return null
-    const baseSnapshot = read.baseSnapshot!
-    const edit = diffPieceTableSnapshots(baseSnapshot, read.snapshot)
-    return {
-      ...identity,
-      type: 'projectMergeUnits',
-      baseSnapshotVersion: entry.version,
-      snapshotVersion: ++version,
-      source: loan.reference,
-      inputEdits: createTreeSitterInputEdits(
-        createEditorSnapshotBuffer(baseSnapshot).getTextSnapshot(),
-        edit ? [edit] : [],
-      ),
+    state: BatchExecutionState,
+  ): Promise<boolean> {
+    const base = read.baseSnapshot ?? read.snapshot
+    // A new admission may evict any previous base under either retention limit.
+    if (state.preparedBase && state.preparedBase !== base) {
+      await settleBatchQueries(backend, runtime(), state, isDisposed)
     }
+    state.preparedBase = base
+    const entry = await admit(base)
+    if (!(await entry.ready) || disposed) return false
+    const identity = {
+      documentId: entry.id,
+      runtimeSessionId: entry.id,
+      languageId: options.languageId,
+      snapshotVersion: entry.version,
+      ranges: read.ranges,
+      selection: read.selection ?? 'enclosing',
+      analysis: true as const,
+      ...(read.contentKey ? { contentKey: true as const } : {}),
+    }
+    if (!read.baseSnapshot) {
+      state.queries.push({ ...identity, type: 'mergeUnits' })
+      return true
+    }
+    const projected = await prepareProjectedQuery(
+      backend,
+      entry,
+      read,
+      identity,
+      nextVersion,
+      state.cleanup,
+    )
+    if (!projected) return false
+    state.queries.push(projected)
+    return true
   }
 
   async function executeBatch(
@@ -193,60 +265,21 @@ export function createTreeSitterReviewSyntax(options: {
   ): Promise<readonly ReviewBatchResultRow[]> {
     if (disposed || !backend.reviewBatch) return reads.map(() => null)
     await (registration ??= backend.registerLanguages(options.languages))
-    let queries: ReviewBatchQuery[] = []
-    let cleanup: (() => Promise<void>)[] = []
-    const results: ReviewBatchResultRow[] = []
-    let preparedBase: PieceTableSnapshot | undefined
-
-    const settle = async (): Promise<void> => {
-      if (!queries.length) return
-      try {
-        const result = await backend.reviewBatch!({ runtimeSessionId: runtime(), queries })
-        for (let index = 0; index < queries.length; index++) {
-          const entry = result?.results[index]
-          results.push(
-            !disposed && entry?.status === 'ok' ? normalizeReviewUnits(entry.units) : null,
-          )
-        }
-      } finally {
-        const retiring = cleanup
-        cleanup = []
-        queries = []
-        await disposeReads(retiring)
-      }
+    const state: BatchExecutionState = {
+      queries: [],
+      cleanup: [],
+      results: [],
+      preparedBase: undefined,
     }
-
     try {
       for (const read of reads) {
-        const base = read.baseSnapshot ?? read.snapshot
-        // A new admission may evict any previous base under either retention limit.
-        if (preparedBase && preparedBase !== base) await settle()
-        preparedBase = base
-        const entry = await admit(base)
-        if (!(await entry.ready) || disposed) return reads.map(() => null)
-        const identity = {
-          documentId: entry.id,
-          runtimeSessionId: entry.id,
-          languageId: options.languageId,
-          snapshotVersion: entry.version,
-          ranges: read.ranges,
-          selection: read.selection ?? 'enclosing',
-          analysis: true as const,
-          ...(read.contentKey ? { contentKey: true as const } : {}),
-        }
-        if (!read.baseSnapshot) {
-          queries.push({ ...identity, type: 'mergeUnits' })
-          continue
-        }
-        const projected = await prepareProjectedQuery(entry, read, identity, cleanup)
-        if (!projected) return reads.map(() => null)
-        queries.push(projected)
+        if (!(await enqueueRead(read, state))) return reads.map(() => null)
       }
       if (disposed) return reads.map(() => null)
-      await settle()
-      return results
+      await settleBatchQueries(backend, runtime(), state, isDisposed)
+      return state.results
     } finally {
-      await disposeReads(cleanup)
+      await disposeReads(state.cleanup)
     }
   }
 

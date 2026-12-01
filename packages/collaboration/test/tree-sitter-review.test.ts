@@ -34,7 +34,7 @@ const sampleUnit: TreeSitterMergeUnit & { readonly languageId: string } = {
 }
 
 function createFakeBackend(options?: {
-  readonly rejectUnpin?: boolean
+  readonly shouldRejectUnpin?: () => boolean
   readonly onReviewBatch?: (
     request: Omit<TreeSitterReviewBatchRequest, 'type'>,
   ) => TreeSitterReviewBatchResult
@@ -74,7 +74,7 @@ function createFakeBackend(options?: {
       if (command.kind === 'unpin') {
         unpinCount++
         pins.delete(command.readId)
-        if (options?.rejectUnpin) throw 'loan release refused'
+        if (options?.shouldRejectUnpin?.()) throw 'loan release refused'
         return { kind: 'released', identity: command.identity }
       }
       return { kind: 'released', identity: command.identity }
@@ -172,7 +172,15 @@ function createFakeBackend(options?: {
     dispose: vi.fn(async () => {}),
   }
 
-  return { backend, pins, getUnpinCount: () => unpinCount, retainedVersions }
+  return {
+    backend,
+    pins,
+    getUnpinCount: () => unpinCount,
+    resetUnpinCount: () => {
+      unpinCount = 0
+    },
+    retainedVersions,
+  }
 }
 
 describe('createTreeSitterReviewSyntax', () => {
@@ -270,7 +278,10 @@ describe('createTreeSitterReviewSyntax', () => {
   })
 
   it('retires every projected loan even when unpin rejects', async () => {
-    const { backend, getUnpinCount } = createFakeBackend({ rejectUnpin: true })
+    let failUnpin = false
+    const { backend, getUnpinCount, resetUnpinCount, pins } = createFakeBackend({
+      shouldRejectUnpin: () => failUnpin,
+    })
     const syntax = createTreeSitterReviewSyntax({
       languageId: 'typescript',
       languages: [sampleLanguage],
@@ -278,6 +289,11 @@ describe('createTreeSitterReviewSyntax', () => {
     })
     const base = createPieceTableSnapshot('const value = 0;\n')
     const ranges = [{ startIndex: 14, endIndex: 15 }]
+
+    await syntax(base, [])
+    expect(backend.reviewBatch).toHaveBeenCalledTimes(1)
+    resetUnpinCount()
+    failUnpin = true
 
     await expect(
       syntax.batch([
@@ -293,7 +309,9 @@ describe('createTreeSitterReviewSyntax', () => {
         },
       ]),
     ).rejects.toBe('loan release refused')
-    expect(getUnpinCount()).toBeGreaterThanOrEqual(1)
+    expect(backend.reviewBatch).toHaveBeenCalledTimes(2)
+    expect(getUnpinCount()).toBe(2)
+    expect(pins.size).toBe(0)
     await syntax.dispose()
   })
 })

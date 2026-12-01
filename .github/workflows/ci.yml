@@ -141,6 +141,8 @@ jobs:
       # Health reads the built package exports.
       - name: Check architecture health baselines
         if: *code
+        env:
+          CORE_INTERNALS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: bun run health
 
       - name: Check CI test ownership and mutation controls

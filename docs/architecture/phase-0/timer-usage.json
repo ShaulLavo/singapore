@@ -279,7 +279,7 @@
       "file": "packages/editor/src/editor/input/browserInput.ts",
       "id": "packages/editor/src/editor/input/browserInput.ts:queueMicrotask:0d73464438",
       "justification": "The current input operation publishes the IME edit. The next microtask applies the parent value after that publication.",
-      "line": 438,
+      "line": 447,
       "snippet": "queueMicrotask(this.#flushDocumentSync)"
     },
     {
@@ -383,7 +383,7 @@
       "file": "packages/lsp/src/client.ts",
       "id": "packages/lsp/src/client.ts:setTimeout:373e9c94c5",
       "justification": "Bounds unanswered server requests. Completing or dropping a request clears its deadline.",
-      "line": 472,
+      "line": 476,
       "snippet": "const timeout = setTimeout(() => this.timeoutRequest(id), options.timeoutMs ?? this.timeoutMs)"
     },
     {
@@ -559,7 +559,7 @@
       "file": "packages/tree-sitter/src/syntaxProvider.ts",
       "id": "packages/tree-sitter/src/syntaxProvider.ts:queueMicrotask:c46b15fd8d",
       "justification": "Notify each attached view once after a plugin installs or removes its grammar batch.",
-      "line": 136,
+      "line": 140,
       "snippet": "queueMicrotask(() => {"
     },
     {

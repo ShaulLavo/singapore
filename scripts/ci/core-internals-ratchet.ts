@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript-api'
@@ -20,87 +20,56 @@ export type CoreInternalsRatchetResult = {
   readonly errors: readonly string[]
 }
 
-function resolveLocalModule(fromFile: string, specifier: string): string | null {
-  if (!specifier.startsWith('.')) return null
-  const base = path.resolve(path.dirname(fromFile), specifier)
+function loadCompilerOptions(entryFile: string, rootDir: string): ts.CompilerOptions {
   const candidates = [
-    base,
-    `${base}.ts`,
-    `${base}.tsx`,
-    path.join(base, 'index.ts'),
-    path.join(base, 'index.tsx'),
+    path.resolve(path.dirname(entryFile), '..', 'tsconfig.json'),
+    path.resolve(path.dirname(entryFile), 'tsconfig.json'),
+    path.resolve(rootDir, 'tsconfig.json'),
   ]
-  for (const candidate of candidates) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate
+  for (const configPath of candidates) {
+    if (!existsSync(configPath)) continue
+    const read = ts.readConfigFile(configPath, ts.sys.readFile)
+    if (read.error) continue
+    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, path.dirname(configPath))
+    return {
+      ...parsed.options,
+      noEmit: true,
+      skipLibCheck: true,
+    }
   }
-  return null
+  return {
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    allowJs: true,
+    noEmit: true,
+    skipLibCheck: true,
+  }
 }
 
-function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
-  if (!ts.canHaveModifiers(node)) return false
-  return ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false
-}
+export function collectResolvedExportsForEntries(
+  entries: readonly string[],
+  rootDir: string = repoRoot,
+): readonly Set<string>[] {
+  const resolved = entries.map((entry) => path.resolve(entry))
+  const options = loadCompilerOptions(resolved[0]!, rootDir)
+  const program = ts.createProgram({ rootNames: resolved, options })
+  const checker = program.getTypeChecker()
 
-function collectDeclarationExports(stmt: ts.Statement, names: Set<string>): void {
-  if (!hasModifier(stmt, ts.SyntaxKind.ExportKeyword)) return
-  if (hasModifier(stmt, ts.SyntaxKind.DefaultKeyword)) {
-    names.add('default')
-    return
-  }
-  if (
-    ts.isFunctionDeclaration(stmt) ||
-    ts.isClassDeclaration(stmt) ||
-    ts.isInterfaceDeclaration(stmt) ||
-    ts.isTypeAliasDeclaration(stmt) ||
-    ts.isEnumDeclaration(stmt)
-  ) {
-    if (stmt.name) names.add(stmt.name.text)
-    return
-  }
-  if (!ts.isVariableStatement(stmt)) return
-  for (const decl of stmt.declarationList.declarations) {
-    if (ts.isIdentifier(decl.name)) names.add(decl.name.text)
-  }
+  return resolved.map((filePath) => {
+    const sourceFile = program.getSourceFile(filePath)
+    if (!sourceFile) throw new Error(`Unable to load TypeScript source file: ${filePath}`)
+    const moduleSymbol = checker.getSymbolAtLocation(sourceFile)
+    if (!moduleSymbol) return new Set<string>()
+    return new Set(checker.getExportsOfModule(moduleSymbol).map((symbol) => symbol.getName()))
+  })
 }
 
 export function collectModuleExportNames(
   entryFile: string,
-  visited: Set<string> = new Set(),
+  rootDir: string = repoRoot,
 ): Set<string> {
-  const absolute = path.resolve(entryFile)
-  const names = new Set<string>()
-  if (visited.has(absolute)) return names
-  visited.add(absolute)
-
-  const source = readFileSync(absolute, 'utf8')
-  const sf = ts.createSourceFile(absolute, source, ts.ScriptTarget.Latest, true)
-
-  for (const stmt of sf.statements) {
-    if (ts.isExportAssignment(stmt)) {
-      names.add('default')
-      continue
-    }
-    if (!ts.isExportDeclaration(stmt)) {
-      collectDeclarationExports(stmt, names)
-      continue
-    }
-    if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
-      for (const element of stmt.exportClause.elements) names.add(element.name.text)
-      continue
-    }
-    if (stmt.exportClause && ts.isNamespaceExport(stmt.exportClause)) {
-      names.add(stmt.exportClause.name.text)
-      continue
-    }
-    if (!stmt.moduleSpecifier || !ts.isStringLiteral(stmt.moduleSpecifier)) continue
-    const target = resolveLocalModule(absolute, stmt.moduleSpecifier.text)
-    if (!target) continue
-    for (const nested of collectModuleExportNames(target, visited)) {
-      if (nested !== 'default') names.add(nested)
-    }
-  }
-
-  return names
+  return collectResolvedExportsForEntries([entryFile], rootDir)[0]!
 }
 
 export function readCoreInternalsBaseline(contents: string): CoreInternalsBaseline {
@@ -171,16 +140,18 @@ export function checkCoreInternalsRatchet(options?: {
   const baselineAbsPath = path.resolve(rootDir, baselineRelPath)
 
   const baseline = readCoreInternalsBaseline(readFileSync(baselineAbsPath, 'utf8'))
-  const internalsExports = collectModuleExportNames(internalsEntry)
-  const publicExports = collectModuleExportNames(publicEntry)
-  const duplicates = Array.from(internalsExports)
-    .filter((name) => publicExports.has(name))
+  const [internalsExports, publicExports] = collectResolvedExportsForEntries(
+    [internalsEntry, publicEntry],
+    rootDir,
+  )
+  const duplicates = Array.from(internalsExports!)
+    .filter((name) => publicExports!.has(name))
     .sort()
 
   const errors: string[] = []
-  if (internalsExports.size > baseline.maxExports) {
+  if (internalsExports!.size > baseline.maxExports) {
     errors.push(
-      `@singapore-editor/core/internals exports ${internalsExports.size} symbols, exceeding ratchet ceiling ${baseline.maxExports}.`,
+      `@singapore-editor/core/internals exports ${internalsExports!.size} symbols, exceeding ratchet ceiling ${baseline.maxExports}.`,
     )
   }
   for (const name of duplicates) {
@@ -193,7 +164,7 @@ export function checkCoreInternalsRatchet(options?: {
   for (const growthError of checkBaselineGrowth(baseline, previous)) errors.push(growthError)
 
   return {
-    internalsCount: internalsExports.size,
+    internalsCount: internalsExports!.size,
     maxExports: baseline.maxExports,
     duplicates,
     errors,
@@ -202,6 +173,7 @@ export function checkCoreInternalsRatchet(options?: {
 
 if (import.meta.main) {
   const result = checkCoreInternalsRatchet({
+    rootDir: process.env.CORE_INTERNALS_ROOT || undefined,
     baseRef: process.env.CORE_INTERNALS_BASE || process.env.UNKNOT_BASE || undefined,
   })
   if (result.errors.length > 0) {

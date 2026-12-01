@@ -1084,12 +1084,6 @@
         },
         {
           "kind": "unknown",
-          "name": "EditorPerformanceContext",
-          "source": "packages/core/src/runtime/performanceDiagnostics.ts",
-          "via": "packages/core/src/index.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "EditorPerformanceDiagnostic",
           "source": "packages/core/src/runtime/performanceDiagnostics.ts",
           "via": "packages/core/src/index.ts"
