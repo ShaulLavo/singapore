@@ -5,28 +5,16 @@ import {
   type PortableAbortSignal,
 } from '../../runtime/cancellation'
 import { waitForDocumentWork as interruptible } from './documentWork'
-import {
-  DocumentContributionAudience,
-  DocumentContributionOwner,
-  requestDocumentContribution,
-  type DocumentContributionDemand,
-  type DocumentContributionTask,
-} from './contributionDemand'
 import type { EditorTextBuffer } from '../model/documentSession'
 import type { DocumentTextSnapshot } from '../model/documentTextSnapshot'
 import { EditorEventSource } from '../../runtime/emitter'
 import { completeDocumentCleanup } from './documentCleanup'
-import type { EditorHighlighterProvider } from '../../syntax/highlighter'
 import { captureThemeCohort } from '../../syntax/providerTheme'
-import { EditorTokenStore, type EditorTokenInput } from '../../syntax/tokenStore'
+import { EditorTokenStore } from '../../syntax/tokenStore'
 import {
-  createEmptySyntaxResult,
   isTerminalIncompleteSyntaxResult,
   syntaxResultCoversRange,
-  type EditorSyntaxProvider,
-  type EditorSyntaxSession,
   type EditorSyntaxRuntime,
-  type EditorSyntaxSessionOptions,
   type EditorSyntaxResult,
   type EditorSyntaxRange,
 } from '../../syntax/session'
@@ -41,247 +29,107 @@ import {
 } from './documentDelivery'
 import {
   EditorWorkScheduler,
-  type EditorScheduledWorkHandle,
   type EditorWorkSchedulerLike,
   type EditorWorkTaskClass,
 } from '../../runtime/workScheduler'
 import type { DocumentSyncPoint } from '../model/editChain'
 import {
   bindDocumentOperation,
-  retainDocumentOperation,
-  type DocumentOperation,
   type DocumentOperationHost,
-  type DocumentOperationOptions,
-  type DocumentContributionLease,
   type ContributionEntry,
 } from './contributionOperation'
-import type { EditorStructuralOperation, EditorHighlighterOperation } from './operations'
 
 import {
   AnalysisEntry,
   RetentionChanges,
+  ORPHANED_QUERY_HANDOFF_MS,
+  backingBytes,
+  boundedRange,
   cancelled,
-  leaseCancellation,
-  observeRetainedEvent,
-  refreshRetainedAnalysis,
+  contributions,
+  foldResultIntersects,
+  holdRangeQuery,
+  inspectEntry,
+  rangeContains,
+  rangeKey,
+  rangeQueryIsOrphaned,
+  rangesIntersect,
+  structuralLease,
   type AnalysisDisplayInspection,
+  type AnalysisReclamation,
+  type AnalysisReclamationOptions,
+  type EditorAnalysisDisplayDemand,
+  type EditorAnalysisHighlighterRequest,
   type EditorAnalysisRead,
+  type EditorAnalysisStructuralRequest,
+  type EditorDocumentAnalysis,
+  type EditorRetainedSyntaxBase,
+  type PendingRangeQuery,
+  type ReadyRange,
+  type RetainedRangeContributor,
 } from './entry'
-import {
-  HighlighterEntry,
-  highlighterLease,
-  type EditorRetainedHighlighterSession,
-} from './highlighter'
+import { HighlighterEntry, highlighterLease } from './highlighter'
 import { DelegatingDocumentWorkScheduler } from './delegatingScheduler'
 
-export { AnalysisEntry, RetentionChanges, type EditorAnalysisRead } from './entry'
+export {
+  AnalysisEntry,
+  RetentionChanges,
+  retainedSyntaxCanWarm,
+  setRetainedSyntaxDisplayDemand,
+  type EditorAnalysisDisplayDemand,
+  type EditorAnalysisHighlighterRequest,
+  type EditorAnalysisRangeInterest,
+  type EditorAnalysisRead,
+  type EditorAnalysisStructuralRequest,
+  type EditorDocumentAnalysis,
+  type EditorDocumentContributions,
+  type EditorHighlighterContributionRequest,
+  type EditorRetainedSyntaxBase,
+  type EditorRetainedSyntaxSession,
+  type EditorStructuralContributionRequest,
+} from './entry'
 export {
   HighlighterEntry,
   readRetainedHighlighterResult,
   type EditorRetainedHighlighterSession,
 } from './highlighter'
 
-type EditorAnalysisConfigurationTag = readonly (string | number | boolean | null)[]
-export type EditorAnalysisDisplayDemand =
-  | { readonly kind: 'unmanaged' }
-  | { readonly kind: 'unknown' }
-  | {
-      readonly kind: 'frame' | 'preparation'
-      readonly snapshot: DocumentTextSnapshot
-      readonly ranges: readonly EditorSyntaxRange[]
-    }
-export type EditorAnalysisRangeInterest = {
-  readonly signal?: PortableAbortSignal
-  readonly bypassCache?: boolean
-  readonly replaceQuery?: boolean
-}
-type AnalysisLeaseInspection = {
-  readonly runtimeSessionId: string
-  readonly leaseCount: number
-  readonly lastLeaseReleasedAt: number | null
-}
-type AnalysisRetentionEntry = AnalysisLeaseInspection & {
-  readonly family: 'structural' | 'highlighter'
-  readonly revision: number
-  readonly status: EditorAnalysisRead<unknown>['kind']
-  readonly resultCount: number
-  readonly tokenCount: number
-  readonly cachedRangeCount: number
-  readonly pendingRangeCount: number
-  readonly tokenStoreBackingBytes: number
-  readonly syntaxRecordBackingBytes: number
-  readonly displayDemand: AnalysisDisplayInspection
-}
-type AnalysisRetentionInspection = {
-  readonly entries: readonly AnalysisRetentionEntry[]
-  readonly tokenStoreBackingBytes: number
-  readonly syntaxRecordBackingBytes: number
-  readonly unmeasuredBytes: readonly (
-    | 'javascript-objects'
-    | 'provider-sessions'
-    | 'worker-heaps'
-    | 'wasm'
-  )[]
-}
-type AnalysisReclamationOptions = {
-  readonly reason: 'inactive-budget' | 'speculative-abandoned'
-  readonly runtimeSessionIds?: readonly string[]
-}
-type AnalysisReclamation = {
-  readonly reason: AnalysisReclamationOptions['reason']
-  readonly runtimeSessionIds: readonly string[]
-  readonly cachedRangeCount: number
-  readonly pendingRangeCount: number
-}
-type RetentionResult = {
-  readonly tokens: EditorTokenInput
-  readonly records?: EditorSyntaxResult['records']
-}
-export type EditorRetainedSyntaxBase = {
-  readonly parseId: number
-  readonly snapshot: DocumentTextSnapshot
-  readonly result: EditorSyntaxResult
-}
-
-export type EditorRetainedSyntaxSession = Omit<EditorSyntaxSession, 'queryRange'> & {
-  readonly runtimeSessionId: string
-  onDidProduceSyntax(listener: () => void): () => void
-  setDisplayDemand(demand: EditorAnalysisDisplayDemand): void
-  refreshBase(options?: {
-    readonly forceRetry?: boolean
-    readonly replacePending?: boolean
-  }): Promise<EditorRetainedSyntaxBase>
-  currentParseId(): number | null
-  readBaseResult(): EditorSyntaxResult | null
-  clearDegradedOrPartialRanges(): void
-  hasDegradedOrFailedBase(): boolean
-  invalidationStepsSince(
-    fromParseId: number,
-  ): readonly IncrementalInvalidationStep<EditorSyntaxResult>[] | null
-  queryRange(
-    range: EditorSyntaxRange,
-    interest?: EditorAnalysisRangeInterest,
-  ): Promise<EditorSyntaxResult>
-  read(range?: EditorSyntaxRange): EditorAnalysisRead<EditorSyntaxResult>
-}
-export type EditorAnalysisStructuralRequest = Omit<
-  EditorSyntaxSessionOptions,
-  'documentId' | 'runtimeSessionId' | 'source' | 'initialRead'
-> & {
-  readonly provider: EditorSyntaxProvider
-  readonly configurationTag?: EditorAnalysisConfigurationTag
-  readonly signal?: PortableAbortSignal
-}
-export type EditorAnalysisHighlighterRequest = {
-  readonly filename?: string
-  readonly provider: EditorHighlighterProvider
-  readonly themeProviders?: readonly EditorHighlighterProvider[]
-  readonly languageId: string | null
-  readonly configurationTag?: EditorAnalysisConfigurationTag
-  readonly signal?: PortableAbortSignal
-}
-
-export type EditorStructuralContributionRequest = Omit<
-  EditorAnalysisStructuralRequest,
-  'provider'
-> & {
-  readonly structural: EditorStructuralOperation
-  readonly range?: EditorSyntaxRange
-}
-export type EditorHighlighterContributionRequest = Omit<
-  EditorAnalysisHighlighterRequest,
-  'provider'
-> & {
-  readonly highlighter: EditorHighlighterOperation
-}
-export type EditorDocumentContributions = {
-  retain<Input, Result, Entry extends ContributionEntry<Result>>(
-    operation: DocumentOperation<Input, Result, Entry>,
-    input: Input,
-    options?: DocumentOperationOptions,
-  ): DocumentContributionLease<Result> | null
-  createAudience(options?: { readonly signal?: PortableAbortSignal }): DocumentContributionAudience
-  pin(options?: { readonly signal?: PortableAbortSignal }): DocumentContributionOwner | null
-  request<Input, Result, Entry extends ContributionEntry<Result>>(
-    operation: DocumentOperation<Input, Result, Entry>,
-    input: Input,
-    demand: DocumentContributionDemand<Result>,
-  ): DocumentContributionTask<Result>
-}
-
-export type EditorDocumentAnalysis = {
-  readonly buffer: EditorTextBuffer
-  readonly documentId: string
-  readonly contributions: EditorDocumentContributions
-  borrowStructural(request: EditorAnalysisStructuralRequest): EditorRetainedSyntaxSession | null
-  borrowHighlighter(
-    request: EditorAnalysisHighlighterRequest,
-  ): EditorRetainedHighlighterSession | null
-  subscribeRetention(listener: () => void): () => void
-  inspectLeases(): readonly AnalysisLeaseInspection[]
-  inspectRetention(): AnalysisRetentionInspection
-  reclaimInactive(options: AnalysisReclamationOptions): AnalysisReclamation
-  dispose(): void
-}
-
-type RetainedRangeContributor = {
-  readonly range: EditorSyntaxRange
-  readonly result: EditorSyntaxResult
-}
-type ReadyRange = RetainedRangeContributor & {
-  readonly point: DocumentSyncPoint
-  readonly generation: number
-}
-type PendingRangeQuery = {
-  readonly snapshot: DocumentTextSnapshot
-  readonly point: DocumentSyncPoint
-  readonly range: EditorSyntaxRange
-  readonly promise: Promise<EditorSyntaxResult>
-  /** Aborted when every caller has left and the query is superseded or its handoff time passes. */
-  readonly cancellation: PortableAbortController
-  /** Callers that can leave; a caller without a signal keeps the query for good. */
-  holders: number
-  pinned: boolean
-  /** The pending cancellation after the last caller left; cancelled when the query settles. */
-  release: EditorScheduledWorkHandle | null
-  /** Unique per query: two queries for the same offsets, such as across analysis generations, differ. */
-  readonly id: number
-  bypassCache: boolean
-  admission: 'cache' | 'return-only'
-  work:
-    | { readonly kind: 'queued'; readonly generation: number | null }
-    | { readonly kind: 'running'; readonly generation: number }
-}
-
-const structuralLeaseOwners = new WeakMap<
-  EditorRetainedSyntaxSession,
-  { readonly entry: StructuralEntry; readonly signal: PortableAbortSignal }
->()
-
-export function setRetainedSyntaxDisplayDemand(
-  session: EditorRetainedSyntaxSession,
-  demand: EditorAnalysisDisplayDemand,
-  contributors: readonly RetainedRangeContributor[] | null,
-  discarded: readonly RetainedRangeContributor[] | null = null,
-): void {
-  const owner = structuralLeaseOwners.get(session)
-  owner?.entry.setContributors(owner.signal, contributors)
-  session.setDisplayDemand(demand)
-  if (discarded) owner?.entry.retireOptionalContributors(owner.signal, discarded)
-}
-
-export function retainedSyntaxCanWarm(session: EditorRetainedSyntaxSession): boolean {
-  const owner = structuralLeaseOwners.get(session)
-  return owner !== undefined && owner.entry.canWarm(owner.signal)
-}
-
 export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
   private readonly produced = new EditorEventSource<'runtime' | 'base-published'>({
     action: 'document.syntax.produced',
   })
+  private readonly colorListeners = new EditorEventSource<void>({
+    action: 'document.syntax.theme',
+  })
+  readonly syntaxMode: 'full' | 'range'
+  private currentColorKey: string | null
+  private colorEpoch = 0
+  private readonly unsubscribeTheme: (() => void) | undefined
+  private fullColored: {
+    readonly point: DocumentSyncPoint
+    readonly snapshot: DocumentTextSnapshot
+    readonly generation: number
+    readonly colorKey: string | null
+    readonly colorEpoch: number
+    readonly result: EditorSyntaxResult
+  } | null = null
+  private pendingFullRecolor: {
+    readonly point: DocumentSyncPoint
+    readonly snapshot: DocumentTextSnapshot
+    readonly generation: number
+    readonly colorKey: string | null
+    readonly colorEpoch: number
+    readonly cancellation: PortableAbortController
+    readonly promise: Promise<EditorSyntaxResult>
+  } | null = null
 
   onDidProduceSyntax(listener: (source: 'runtime' | 'base-published') => void): () => void {
     const subscription = this.produced.subscribe(listener)
+    return () => subscription.dispose()
+  }
+
+  onDidChangeTheme(listener: () => void): () => void {
+    const subscription = this.colorListeners.subscribe(listener)
     return () => subscription.dispose()
   }
 
@@ -304,6 +152,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       readonly point: DocumentSyncPoint
       readonly generation: number
       readonly epoch: number
+      readonly colorKey: string | null
+      readonly colorEpoch: number
     }
   >()
   private ranges = new Map<string, ReadyRange>()
@@ -343,6 +193,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     runtimeSessionId: string,
     retention: RetentionChanges,
     scheduling: 'requested' | 'ordered' | 'pinned' = 'ordered',
+    explicitSyntaxMode?: 'full' | 'range',
   ) {
     super(
       buffer,
@@ -354,6 +205,39 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       retention,
       scheduling,
     )
+    this.syntaxMode = explicitSyntaxMode ?? 'full'
+    this.currentColorKey = structuralSession.colorKey?.() ?? null
+    const unsubscribeTheme = structuralSession.onDidChangeTheme?.(() => {
+      if (this.signal.aborted) return
+      this.invalidateColorCaches(this.structuralSession.colorKey?.() ?? null)
+    })
+    this.unsubscribeTheme = typeof unsubscribeTheme === 'function' ? unsubscribeTheme : undefined
+  }
+
+  syncColorKey(): string | null {
+    const nextColorKey = this.structuralSession.colorKey?.() ?? null
+    if (nextColorKey !== this.currentColorKey) {
+      this.invalidateColorCaches(nextColorKey)
+    }
+    return this.currentColorKey
+  }
+
+  private invalidateColorCaches(nextColorKey: string | null): void {
+    this.colorEpoch += 1
+    this.currentColorKey = nextColorKey
+    this.ranges.clear()
+    this.previousRanges = null
+    this.incrementalSteps = []
+    this.fullColored = null
+    this.pendingFullRecolor?.cancellation.abort(cancelled())
+    this.pendingFullRecolor = null
+    for (const query of this.queries.values()) {
+      if (query.colorEpoch === this.colorEpoch) continue
+      query.admission = 'return-only'
+      if (rangeQueryIsOrphaned(query)) query.cancellation.abort(cancelled())
+    }
+    if (!this.signal.aborted) this.colorListeners.fire()
+    this.retention.changed()
   }
 
   protected override workTaskClass(): EditorWorkTaskClass {
@@ -424,7 +308,9 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       if (
         origin?.snapshot !== snapshot ||
         origin.point !== point ||
-        origin.generation !== this.generation
+        origin.generation !== this.generation ||
+        origin.colorKey !== this.currentColorKey ||
+        origin.colorEpoch !== this.colorEpoch
       )
         return false
       if (protection.intervals.some((range) => rangesIntersect(range, contributor.range)))
@@ -470,7 +356,9 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     const { intervals, protectedSlots, fullyPinned } = this.rangeProtection()
     for (const query of this.queries.values()) {
       query.admission =
-        fullyPinned || intervals.some((range) => rangesIntersect(range, query.range))
+        query.colorKey === this.currentColorKey &&
+        query.colorEpoch === this.colorEpoch &&
+        (fullyPinned || intervals.some((range) => rangesIntersect(range, query.range)))
           ? 'cache'
           : 'return-only'
     }
@@ -495,10 +383,17 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     const origin = this.resultOrigins.get(contributor.result)
     const key = rangeKey(contributor.range)
     const existing = this.ranges.get(key)
-    let cached = existing?.result === contributor.result ? existing : undefined
+    let cached =
+      existing?.result === contributor.result &&
+      existing.colorKey === this.currentColorKey &&
+      existing.colorEpoch === this.colorEpoch
+        ? existing
+        : undefined
     cached ??= [...this.ranges.values()].find(
       (candidate) =>
         candidate.result === contributor.result &&
+        candidate.colorKey === this.currentColorKey &&
+        candidate.colorEpoch === this.colorEpoch &&
         rangeContains(candidate.range, contributor.range),
     )
     if (
@@ -507,17 +402,27 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       origin?.snapshot === snapshot &&
       origin.point === this.buffer.getDocumentSyncPoint() &&
       origin.generation === this.generation &&
-      origin.epoch === this.bypassEpoch
+      origin.epoch === this.bypassEpoch &&
+      origin.colorKey === this.currentColorKey &&
+      origin.colorEpoch === this.colorEpoch
     ) {
       if (
         existing &&
         existing.point === origin.point &&
-        existing.generation === origin.generation
+        existing.generation === origin.generation &&
+        existing.colorKey === this.currentColorKey &&
+        existing.colorEpoch === this.colorEpoch
       ) {
         protectedSlots.add(existing)
         return
       }
-      cached = { ...contributor, point: origin.point, generation: origin.generation }
+      cached = {
+        ...contributor,
+        point: origin.point,
+        generation: origin.generation,
+        colorKey: origin.colorKey,
+        colorEpoch: origin.colorEpoch,
+      }
       this.ranges.set(key, cached)
     }
     if (cached) protectedSlots.add(cached)
@@ -555,6 +460,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       exact &&
       exact.point === this.queuedPoint &&
       exact.generation === this.generation &&
+      exact.colorKey === this.currentColorKey &&
+      exact.colorEpoch === this.colorEpoch &&
       !isTerminalIncompleteSyntaxResult(exact.result) &&
       exact.result.projection.analysis?.kind !== 'partial'
     ) {
@@ -562,7 +469,13 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     }
     let best: ReadyRange | undefined
     for (const candidate of this.ranges.values()) {
-      if (candidate.point !== this.queuedPoint || candidate.generation !== this.generation) continue
+      if (
+        candidate.point !== this.queuedPoint ||
+        candidate.generation !== this.generation ||
+        candidate.colorKey !== this.currentColorKey ||
+        candidate.colorEpoch !== this.colorEpoch
+      )
+        continue
       if (isTerminalIncompleteSyntaxResult(candidate.result)) continue
       if (!rangeContains(candidate.range, range)) continue
       if (!best) {
@@ -635,6 +548,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     replaceQuery = false,
   ): Promise<EditorSyntaxResult> {
     if (signal.aborted) return Promise.reject(cancelled())
+    this.syncColorKey()
     this.queryWaiters.set(signal, {
       snapshot: this.buffer.getTextSnapshot(),
       range: boundedRange(range, this.buffer.getTextSnapshot().length),
@@ -665,9 +579,11 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     const previous = this.previousRanges
       ? Array.from(this.previousRanges.entries.values(), (cached) => cached.result)
       : []
+    const fullColored = this.fullColored ? [this.fullColored.result] : []
     return Array.from(
       new Set(
         super.retainedResults().concat(
+          fullColored,
           Array.from(this.ranges.values(), (cached) => cached.result),
           previous,
         ),
@@ -676,11 +592,15 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
   }
 
   override dispose(): void {
+    this.unsubscribeTheme?.()
     this.stoppedWarmGeneration = null
     this.lastBase = null
     this.lastPublished = null
     this.previousRanges = null
     this.incrementalSteps = []
+    this.fullColored = null
+    this.pendingFullRecolor?.cancellation.abort(cancelled())
+    this.pendingFullRecolor = null
     this.displayed.clear()
     this.contributors.clear()
     this.queryWaiters.clear()
@@ -752,13 +672,34 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     return expected === this.lastBase.parseId ? slice : null
   }
 
-  readRange(range?: EditorSyntaxRange): EditorAnalysisRead<EditorSyntaxResult> {
+  readCurrentFullState(): EditorAnalysisRead<EditorSyntaxResult> {
+    this.syncColorKey()
     const state = this.read()
-    if (!range || state.kind !== 'ready') return state
+    if (state.kind !== 'ready') return state
+    if (this.syntaxMode !== 'full') return state
+    if (
+      this.fullColored !== null &&
+      this.fullColored.point === this.queuedPoint &&
+      this.fullColored.snapshot === state.snapshot &&
+      this.fullColored.generation === this.generation &&
+      this.fullColored.colorKey === this.currentColorKey &&
+      this.fullColored.colorEpoch === this.colorEpoch
+    ) {
+      return { ...state, result: this.fullColored.result }
+    }
+    return { kind: 'pending', revision: state.revision }
+  }
+
+  readRange(range?: EditorSyntaxRange, preferFull = false): EditorAnalysisRead<EditorSyntaxResult> {
+    this.syncColorKey()
+    if (preferFull || !range || !this.canQueryRange()) {
+      return this.readCurrentFullState()
+    }
+    const state = this.read()
+    if (state.kind !== 'ready') return state
     range = boundedRange(range, state.snapshot.length)
     const best = this.findCachedRange(range)
     if (best) return { ...state, result: best.result, range: best.range }
-    if (!this.canQueryRange()) return state
     return { kind: 'pending', revision: state.revision }
   }
 
@@ -786,6 +727,161 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     })
   }
 
+  async recolorFull(signal?: PortableAbortSignal): Promise<EditorSyntaxResult> {
+    if (this.signal.aborted || signal?.aborted) throw cancelled()
+    this.syncColorKey()
+    await (signal ? interruptible(this.current(), signal) : this.current())
+    if (this.signal.aborted || signal?.aborted) throw cancelled()
+    this.syncColorKey()
+
+    const state = this.read()
+    if (state.kind === 'failed') throw state.error
+    if (state.kind !== 'ready' || !this.queuedPoint) throw cancelled()
+
+    const point = this.queuedPoint
+    const snapshot = state.snapshot
+    const generation = this.generation
+    const targetColorKey = this.currentColorKey
+    const targetColorEpoch = this.colorEpoch
+    if (
+      this.fullColored !== null &&
+      this.fullColored.point === point &&
+      this.fullColored.snapshot === snapshot &&
+      this.fullColored.generation === generation &&
+      this.fullColored.colorKey === targetColorKey &&
+      this.fullColored.colorEpoch === targetColorEpoch
+    ) {
+      return this.fullColored.result
+    }
+
+    const pending = this.joinOrStartFullRecolor(
+      point,
+      snapshot,
+      generation,
+      targetColorKey,
+      targetColorEpoch,
+    )
+    return signal ? interruptible(pending.promise, signal) : pending.promise
+  }
+
+  private joinOrStartFullRecolor(
+    point: DocumentSyncPoint,
+    snapshot: DocumentTextSnapshot,
+    generation: number,
+    targetColorKey: string | null,
+    targetColorEpoch: number,
+  ) {
+    const existing = this.pendingFullRecolor
+    if (
+      existing &&
+      !existing.cancellation.signal.aborted &&
+      existing.point === point &&
+      existing.snapshot === snapshot &&
+      existing.generation === generation &&
+      existing.colorKey === targetColorKey &&
+      existing.colorEpoch === targetColorEpoch
+    ) {
+      return existing
+    }
+    existing?.cancellation.abort(cancelled())
+    const cancellation = createPortableAbortController()
+    const promise = this.runFullRecolor(
+      point,
+      snapshot,
+      generation,
+      targetColorKey,
+      targetColorEpoch,
+      cancellation,
+    )
+    const pending = {
+      point,
+      snapshot,
+      generation,
+      colorKey: targetColorKey,
+      colorEpoch: targetColorEpoch,
+      cancellation,
+      promise,
+    }
+    this.pendingFullRecolor = pending
+    void promise
+      .finally(() => {
+        if (this.pendingFullRecolor === pending) this.pendingFullRecolor = null
+      })
+      .catch(() => undefined)
+    return pending
+  }
+
+  private async runFullRecolor(
+    point: DocumentSyncPoint,
+    snapshot: DocumentTextSnapshot,
+    generation: number,
+    targetColorKey: string | null,
+    targetColorEpoch: number,
+    cancellation: PortableAbortController,
+  ): Promise<EditorSyntaxResult> {
+    const result = await interruptible(
+      this.query((interest) =>
+        withAbortSignals([interest, cancellation.signal], (querySignal) =>
+          this.dispatchFullRecolor(point, snapshot, querySignal),
+        ),
+      ),
+      cancellation.signal,
+    )
+    this.syncColorKey()
+    const currentState = this.read()
+    const normalizedColorKey = result.colorKey ?? null
+    if (
+      this.signal.aborted ||
+      cancellation.signal.aborted ||
+      currentState.kind !== 'ready' ||
+      this.queuedPoint !== point ||
+      currentState.snapshot !== snapshot ||
+      this.generation !== generation ||
+      this.currentColorKey !== targetColorKey ||
+      this.colorEpoch !== targetColorEpoch
+    ) {
+      throw cancelled()
+    }
+    if (normalizedColorKey !== targetColorKey) {
+      throw new Error('Syntax recolor colorKey mismatch')
+    }
+    if (
+      result.projection.analysis?.kind !== 'cancelled' &&
+      result.degraded?.kind !== 'range-unavailable'
+    ) {
+      this.fullColored = {
+        point,
+        snapshot,
+        generation,
+        colorKey: targetColorKey,
+        colorEpoch: targetColorEpoch,
+        result,
+      }
+      this.retention.changed()
+    }
+    return result
+  }
+
+  private dispatchFullRecolor(
+    point: DocumentSyncPoint,
+    snapshot: DocumentTextSnapshot,
+    querySignal: PortableAbortSignal,
+  ): Promise<EditorSyntaxResult> {
+    if (this.structuralSession.recolorFull) {
+      return this.structuralSession.recolorFull(querySignal)
+    }
+    if (this.structuralSession.queryRange && this.canQueryRange()) {
+      return this.structuralSession.queryRange(
+        { startIndex: 0, endIndex: snapshot.length },
+        querySignal,
+      )
+    }
+    const read =
+      this.queuedRead?.revision.point === point ? this.queuedRead : this.delivery.current()
+    if (!read || read.revision.point !== point) return Promise.reject(cancelled())
+    return this.structuralSession.analyze(read, querySignal)
+  }
+
   /**
    * One shared query per range: a caller asking for a range already on its way joins it. A caller
    * that passes `signal` holds the query only until the signal aborts. A query every caller has
@@ -800,6 +896,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     bypassCache = false,
     replaceQuery = false,
   ): Promise<EditorSyntaxResult> {
+    const colorKey = this.syncColorKey()
+    const colorEpoch = this.colorEpoch
     range = boundedRange(range, this.buffer.getTextSnapshot().length)
     if (!this.structuralSession.queryRange) return this.current()
     const skipCache = bypassCache || replaceQuery
@@ -811,10 +909,10 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     const revision = point.revision
     const generation =
       this.queuedPoint === this.buffer.getDocumentSyncPoint() ? this.generation : null
-    const baseKey = `${revision}:${generation ?? 'publication'}:${rangeKey(range)}`
+    const baseKey = `${revision}:${generation ?? 'publication'}:${colorEpoch}:${colorKey ?? ''}:${rangeKey(range)}`
     if (!replaceQuery) {
       const existing = [...this.queries.values()].find((query) =>
-        this.compatibleQuery(query, point, range),
+        this.compatibleQuery(query, point, range, colorKey, colorEpoch),
       )
       if (existing) {
         if (bypassCache) existing.bypassCache = true
@@ -823,11 +921,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
         return existing.promise
       }
     } else {
-      for (const query of this.queries.values()) {
-        if (this.compatibleQuery(query, point, range) && rangeQueryIsOrphaned(query)) {
-          query.cancellation.abort(cancelled())
-        }
-      }
+      this.abortCompatibleOrphanedQueries(point, range, colorKey, colorEpoch)
     }
     this.cancelOrphanedQueries()
     let queried = false
@@ -839,6 +933,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       snapshot: this.buffer.getTextSnapshot(),
       point,
       range,
+      colorKey,
+      colorEpoch,
       cancellation,
       holders: 0,
       pinned: false,
@@ -849,7 +945,13 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       work: { kind: 'queued', generation },
       promise: interruptible(
         this.query((interest) => {
-          if (cancellation.signal.aborted || rangeQueryIsOrphaned(pending))
+          this.syncColorKey()
+          if (
+            cancellation.signal.aborted ||
+            rangeQueryIsOrphaned(pending) ||
+            pending.colorKey !== this.currentColorKey ||
+            pending.colorEpoch !== this.colorEpoch
+          )
             return Promise.reject(cancelled())
           pending.work = { kind: 'running', generation: this.generation }
           if (!pending.bypassCache) {
@@ -865,27 +967,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
         }),
         cancellation.signal,
       ).then((result) => {
-        if (
-          queried &&
-          syntaxResultCoversRange(result, range) &&
-          this.isCurrentPendingRange(key, pending)
-        ) {
-          if (pending.bypassCache) this.bypassEpoch += 1
-          const epoch = pending.bypassCache ? this.bypassEpoch : startEpoch
-          this.resultOrigins.set(result, {
-            snapshot: pending.snapshot,
-            point,
-            generation: this.generation,
-            epoch,
-          })
-          if (
-            pending.admission === 'cache' &&
-            !isTerminalIncompleteSyntaxResult(result) &&
-            epoch === this.bypassEpoch
-          ) {
-            this.cacheRangeResult(range, result, point)
-          }
-        }
+        this.admitPendingRangeResult(key, pending, range, point, result, queried, startEpoch)
         this.retention.changed()
         return result
       }),
@@ -903,6 +985,34 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       })
       .catch(() => undefined)
     return pending.promise
+  }
+
+  private admitPendingRangeResult(
+    key: string,
+    pending: PendingRangeQuery,
+    range: EditorSyntaxRange,
+    point: DocumentSyncPoint,
+    result: EditorSyntaxResult,
+    queried: boolean,
+    startEpoch: number,
+  ): void {
+    this.syncColorKey()
+    if (!queried || !syntaxResultCoversRange(result, range)) return
+    if (!this.isCurrentPendingRange(key, pending)) return
+    if ((result.colorKey ?? null) !== pending.colorKey) return
+    if (pending.admission !== 'cache' || isTerminalIncompleteSyntaxResult(result)) return
+    if (pending.bypassCache) this.bypassEpoch += 1
+    const epoch = pending.bypassCache ? this.bypassEpoch : startEpoch
+    if (epoch !== this.bypassEpoch) return
+    this.resultOrigins.set(result, {
+      snapshot: pending.snapshot,
+      point,
+      generation: this.generation,
+      epoch,
+      colorKey: pending.colorKey,
+      colorEpoch: pending.colorEpoch,
+    })
+    this.cacheRangeResult(range, result, point, pending.colorKey, pending.colorEpoch)
   }
 
   private cancelOrphanedQueries(): void {
@@ -929,14 +1039,30 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     query: PendingRangeQuery,
     point: DocumentSyncPoint,
     range: EditorSyntaxRange,
+    colorKey: string | null,
+    colorEpoch: number,
   ): boolean {
     return (
       !query.cancellation.signal.aborted &&
       query.point === point &&
       query.snapshot === this.buffer.getTextSnapshot() &&
+      query.colorKey === colorKey &&
+      query.colorEpoch === colorEpoch &&
       rangeKey(query.range) === rangeKey(range) &&
       (query.work.generation === null || query.work.generation === this.generation)
     )
+  }
+
+  private abortCompatibleOrphanedQueries(
+    point: DocumentSyncPoint,
+    range: EditorSyntaxRange,
+    colorKey: string | null,
+    colorEpoch: number,
+  ): void {
+    for (const query of this.queries.values()) {
+      if (!this.compatibleQuery(query, point, range, colorKey, colorEpoch)) continue
+      if (rangeQueryIsOrphaned(query)) query.cancellation.abort(cancelled())
+    }
   }
 
   private isCurrentPendingRange(key: string, query: PendingRangeQuery): boolean {
@@ -945,6 +1071,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       this.queries.get(key) === query &&
       query.work.kind === 'running' &&
       query.work.generation === this.generation &&
+      query.colorKey === this.currentColorKey &&
+      query.colorEpoch === this.colorEpoch &&
       query.point === this.buffer.getDocumentSyncPoint() &&
       query.snapshot === this.buffer.getTextSnapshot()
     )
@@ -954,6 +1082,9 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     this.ranges.clear()
     this.previousRanges = null
     this.incrementalSteps = []
+    this.fullColored = null
+    this.pendingFullRecolor?.cancellation.abort(cancelled())
+    this.pendingFullRecolor = null
     for (const query of this.queries.values()) query.admission = 'return-only'
     super.refresh()
   }
@@ -963,6 +1094,9 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     this.ranges.clear()
     this.previousRanges = null
     this.incrementalSteps = []
+    this.fullColored = null
+    this.pendingFullRecolor?.cancellation.abort(cancelled())
+    this.pendingFullRecolor = null
     for (const query of this.queries.values()) query.admission = 'return-only'
   }
 
@@ -981,6 +1115,9 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       this.previousRanges = null
       this.incrementalSteps = []
       this.lastBase = null
+      this.fullColored = null
+      this.pendingFullRecolor?.cancellation.abort(cancelled())
+      this.pendingFullRecolor = null
       this.lastPublished = { point: read.revision.point, generation }
       if (samePointReplacement) {
         this.produced.fire('base-published')
@@ -989,6 +1126,24 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     }
     if (state.kind !== 'ready') return
     this.lastPublished = { point: read.revision.point, generation }
+    if (
+      this.pendingFullRecolor &&
+      (this.pendingFullRecolor.point !== read.revision.point ||
+        this.pendingFullRecolor.generation !== generation)
+    ) {
+      this.pendingFullRecolor.cancellation.abort(cancelled())
+      this.pendingFullRecolor = null
+    }
+    if (this.syntaxMode === 'full') {
+      this.fullColored = {
+        point: read.revision.point,
+        snapshot: state.snapshot,
+        generation,
+        colorKey: state.result.colorKey ?? null,
+        colorEpoch: this.colorEpoch,
+        result: state.result,
+      }
+    }
 
     const invalidation = state.result.projection.invalidation
     const isComplete = (result: EditorSyntaxResult): boolean =>
@@ -1048,6 +1203,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     const steps = this.invalidationStepsSince(this.previousRanges.parseId)
     if (steps === null) return
     for (const cached of this.previousRanges.entries.values()) {
+      if (cached.colorKey !== this.currentColorKey || cached.colorEpoch !== this.colorEpoch)
+        continue
       const promoted = projectResultThroughSteps(cached.range, cached.result, steps)
       if (!promoted) continue
       this.resultOrigins.set(promoted.result, {
@@ -1055,10 +1212,14 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
         point,
         generation,
         epoch: this.bypassEpoch,
+        colorKey: cached.colorKey,
+        colorEpoch: cached.colorEpoch,
       })
       this.ranges.set(rangeKey(promoted.range), {
         point,
         generation,
+        colorKey: cached.colorKey,
+        colorEpoch: cached.colorEpoch,
         range: promoted.range,
         result: promoted.result,
       })
@@ -1070,6 +1231,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     range: EditorSyntaxRange,
     result: EditorSyntaxResult,
     point: DocumentSyncPoint,
+    colorKey: string | null,
+    colorEpoch: number,
   ): void {
     const cacheKey = rangeKey(range)
     const previous = this.ranges.get(cacheKey)
@@ -1079,7 +1242,14 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     for (const list of this.contributors.values()) {
       this.discardContributorOrigins(list, cacheKey, result)
     }
-    this.ranges.set(cacheKey, { point, generation: this.generation, range, result })
+    this.ranges.set(cacheKey, {
+      point,
+      generation: this.generation,
+      colorKey,
+      colorEpoch,
+      range,
+      result,
+    })
   }
 
   private discardContributorOrigins(
@@ -1096,6 +1266,9 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
   override changed(read: DocumentRead): void {
     if (read.revision.point === this.rangePoint) return
     this.rangePoint = read.revision.point
+    this.fullColored = null
+    this.pendingFullRecolor?.cancellation.abort(cancelled())
+    this.pendingFullRecolor = null
     if (this.previousRanges === null && this.lastBase !== null && this.ranges.size > 0) {
       this.previousRanges = {
         parseId: this.lastBase.parseId,
@@ -1233,7 +1406,7 @@ function createAnalysis(
       entry.dispose()
       entry = bindDocumentOperation(request.provider.operation, host, input, request)
     }
-    return entry ? structuralLease(entry, request.signal) : null
+    return entry ? structuralLease(entry, request.signal, request.syntaxMode === 'full') : null
   }
   function borrowHighlighter(request: EditorAnalysisHighlighterRequest) {
     if (lifecycle.signal.aborted || request.signal?.aborted) return null
@@ -1335,250 +1508,4 @@ function reclaimEntries(
   }
   completeDocumentCleanup(cleanups)
   return { reason: options.reason, runtimeSessionIds, cachedRangeCount, pendingRangeCount }
-}
-
-function contributions(host: DocumentOperationHost): EditorDocumentContributions {
-  function retain<Input, Result, Entry extends ContributionEntry<Result>>(
-    operation: DocumentOperation<Input, Result, Entry>,
-    input: Input,
-    options?: DocumentOperationOptions,
-  ): DocumentContributionLease<Result> | null {
-    return host.retention.mutate(() => retainDocumentOperation(operation, host, input, options))
-  }
-  return {
-    retain,
-    createAudience: (options) => DocumentContributionAudience.issue(host, options?.signal),
-    pin: (options) => DocumentContributionOwner.issue(host, options?.signal),
-    request: (operation, input, demand) =>
-      host.retention.mutate(() => requestDocumentContribution(host, operation, input, demand)),
-  }
-}
-
-function inspectEntry<T extends RetentionResult>(
-  family: AnalysisRetentionEntry['family'],
-  entry: AnalysisEntry<T>,
-  sharedRecords: Set<ArrayBufferLike>,
-  sharedTokenStores: Set<EditorTokenStore>,
-): AnalysisRetentionEntry {
-  const results = new Set(entry.retainedResults())
-  const tokens = new Set<EditorTokenInput>()
-  const records = new Set<ArrayBufferLike>()
-  const tokenStores = new Set<EditorTokenStore>()
-  for (const result of results) {
-    tokens.add(result.tokens)
-    if (!Array.isArray(result.tokens)) {
-      const store = result.tokens as EditorTokenStore
-      tokenStores.add(store)
-      sharedTokenStores.add(store)
-    }
-    const backing = result.records?.data.buffer
-    if (!backing) continue
-    records.add(backing)
-    sharedRecords.add(backing)
-  }
-  const state = entry.read()
-  return {
-    family,
-    runtimeSessionId: entry.runtimeSessionId,
-    leaseCount: entry.leaseCount,
-    lastLeaseReleasedAt: entry.lastLeaseReleasedAt,
-    revision: state.revision,
-    status: state.kind,
-    resultCount: results.size,
-    tokenCount: [...tokens].reduce((count, input) => count + input.length, 0),
-    cachedRangeCount: entry.cachedRangeCount,
-    pendingRangeCount: entry.pendingRangeCount,
-    syntaxRecordBackingBytes: backingBytes(records),
-    tokenStoreBackingBytes: EditorTokenStore.inspectRetention(tokenStores).backingBytes,
-    displayDemand: entry.inspectDisplayDemand(),
-  }
-}
-
-function backingBytes(buffers: ReadonlySet<ArrayBufferLike>): number {
-  let total = 0
-  for (const buffer of buffers) total += buffer.byteLength
-  return total
-}
-
-function structuralLease(
-  entry: StructuralEntry,
-  signal?: PortableAbortSignal,
-): EditorRetainedSyntaxSession {
-  const lease = entry.lease(signal)
-  entry.registerDisplayDemand(lease.signal)
-  let demand: EditorSyntaxRange | undefined
-  let frame: readonly EditorSyntaxRange[] | undefined
-  const result = () => (demand ? entry.range(demand) : entry.current())
-  const current = () => lease.wait(result)
-  // The last range asked for is often one warmed off screen, or a prefetch reaching far past the
-  // shown rows. Asking for it again after an edit would hold the worker ahead of the visible range
-  // the caller asks for next, so only a range within the last shown frame is asked for again.
-  const refresh = refreshRetainedAnalysis(entry, () =>
-    demand && withinFrame(demand, frame) ? entry.range(demand) : entry.current(),
-  )
-  let failedBaseGeneration: number | null =
-    entry.read().kind === 'failed' ? entry.analysisGeneration : null
-  let awaitingBase = false
-  const refreshBase = async (options?: {
-    readonly forceRetry?: boolean
-    readonly replacePending?: boolean
-  }) => {
-    entry.synchronize()
-    const currentRead = entry.read()
-    const shouldRetryFailed =
-      currentRead.kind === 'failed' &&
-      (options?.forceRetry === true || failedBaseGeneration === entry.analysisGeneration)
-    const shouldForceRetryDegraded =
-      options?.forceRetry === true &&
-      currentRead.kind === 'ready' &&
-      (isTerminalIncompleteSyntaxResult(currentRead.result) || currentRead.result.degraded !== null)
-    const shouldReplacePending = options?.replacePending === true && currentRead.kind === 'pending'
-    if (options?.forceRetry === true) entry.clearDegradedOrPartialRanges()
-    if (shouldRetryFailed || shouldForceRetryDegraded || shouldReplacePending) entry.refresh()
-    const generation = entry.analysisGeneration
-    awaitingBase = true
-    try {
-      const base = await entry.currentBase()
-      if (entry.analysisGeneration === generation && entry.read().kind === 'failed') {
-        failedBaseGeneration = generation
-      }
-      return base
-    } catch (error) {
-      if (entry.analysisGeneration === generation) failedBaseGeneration = generation
-      throw error
-    } finally {
-      awaitingBase = false
-    }
-  }
-  const retained: EditorRetainedSyntaxSession = {
-    runtimeSessionId: entry.runtimeSessionId,
-    onDidProduceSyntax: (listener) =>
-      observeRetainedEvent(
-        lease.signal,
-        (next) =>
-          entry.onDidProduceSyntax((source) => {
-            if (source === 'base-published' && awaitingBase) return
-            next()
-          }),
-        listener,
-      ),
-    setDisplayDemand: (next) => {
-      // An edit briefly makes the demand unknown; the frame shown before it still applies.
-      if (next.kind === 'frame') frame = next.ranges
-      entry.setDisplayDemand(lease.signal, next)
-    },
-    refreshBase: (options) => lease.wait(() => refreshBase(options)),
-    currentParseId: () => (lease.signal.aborted ? null : entry.currentParseId()),
-    readBaseResult: () => (lease.signal.aborted ? null : entry.readBaseResult()),
-    clearDegradedOrPartialRanges: () => {
-      if (!lease.signal.aborted) entry.clearDegradedOrPartialRanges()
-    },
-    hasDegradedOrFailedBase: () => (lease.signal.aborted ? false : entry.hasDegradedOrFailedBase()),
-    invalidationStepsSince: (fromParseId) =>
-      lease.signal.aborted ? null : entry.invalidationStepsSince(fromParseId),
-    get foldingSupport() {
-      return entry.structuralSession.foldingSupport
-    },
-    refresh: () => lease.wait(refresh),
-    applyChange: current,
-    canQueryRange: () => entry.read().kind === 'ready' && entry.canQueryRange(),
-    queryRange(range, interest = {}) {
-      demand = range
-      const waiter = leaseCancellation(lease.signal, entry.retention, interest.signal)
-      return entry
-        .waitForRange(
-          range,
-          waiter.signal,
-          interest.bypassCache === true,
-          interest.replaceQuery === true,
-        )
-        .finally(waiter.dispose)
-    },
-    queryStructuralRange: entry.structuralSession.queryStructuralRange
-      ? (range, signal) => {
-          const waiter = leaseCancellation(lease.signal, entry.retention, signal)
-          return waiter
-            .wait(() => entry.queryStructuralRange(range, waiter.signal))
-            .finally(waiter.dispose)
-        }
-      : undefined,
-    getResult: () => {
-      const state = entry.readRange(demand)
-      return state.kind === 'ready' ? state.result : createEmptySyntaxResult()
-    },
-    getTokens: () => {
-      const state = entry.readRange(demand)
-      return state.kind === 'ready' ? state.result.tokens : []
-    },
-    getSnapshotVersion: () => entry.structuralSession.getSnapshotVersion(),
-    read: (range) =>
-      lease.signal.aborted
-        ? { kind: 'failed', revision: entry.buffer.getRevision(), error: cancelled() }
-        : entry.readRange(range ?? demand),
-    dispose: lease.dispose,
-  }
-  if (!lease.signal.aborted) {
-    structuralLeaseOwners.set(retained, { entry, signal: lease.signal })
-    lease.signal.addEventListener('abort', () => structuralLeaseOwners.delete(retained), {
-      once: true,
-    })
-  }
-  return retained
-}
-
-/**
- * How long a running query every caller has left stays joinable for a caller asking for the same
- * range again, such as a request replaced by one for the same rows a frame later.
- */
-const ORPHANED_QUERY_HANDOFF_MS = 150
-
-function rangeQueryIsOrphaned(query: PendingRangeQuery): boolean {
-  return query.holders === 0 && !query.pinned
-}
-
-function holdRangeQuery(
-  query: PendingRangeQuery,
-  signal: PortableAbortSignal | undefined,
-  orphaned: (query: PendingRangeQuery) => void,
-): void {
-  if (!signal) {
-    query.pinned = true
-    return
-  }
-  if (signal.aborted) return
-  query.holders += 1
-  const release = () => {
-    query.holders -= 1
-    if (rangeQueryIsOrphaned(query)) orphaned(query)
-  }
-  signal.addEventListener('abort', release, { once: true })
-  const forget = () => signal.removeEventListener('abort', release)
-  void query.promise.then(forget, forget)
-}
-function rangeKey(range: EditorSyntaxRange): string {
-  return `${range.startIndex}:${range.endIndex}`
-}
-function boundedRange(range: EditorSyntaxRange, length: number): EditorSyntaxRange {
-  const startIndex = Math.max(0, Math.min(length, range.startIndex))
-  return { startIndex, endIndex: Math.max(startIndex, Math.min(length, range.endIndex)) }
-}
-
-/** Whether `range` lies within a shown frame, or no frame has been shown yet. */
-function withinFrame(
-  range: EditorSyntaxRange,
-  frame: readonly EditorSyntaxRange[] | undefined,
-): boolean {
-  if (!frame) return true
-  return frame.some((shown) => rangeContains(shown, range))
-}
-
-function rangesIntersect(left: EditorSyntaxRange, right: EditorSyntaxRange): boolean {
-  return left.startIndex < right.endIndex && left.endIndex > right.startIndex
-}
-function rangeContains(outer: EditorSyntaxRange, inner: EditorSyntaxRange): boolean {
-  return outer.startIndex <= inner.startIndex && outer.endIndex >= inner.endIndex
-}
-
-function foldResultIntersects(result: EditorSyntaxResult, range: EditorSyntaxRange): boolean {
-  return result.folds.some((fold) => rangesIntersect(range, fold))
 }

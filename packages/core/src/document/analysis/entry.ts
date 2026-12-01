@@ -1,6 +1,7 @@
 import {
   createAbortError,
   createPortableAbortController,
+  type PortableAbortController,
   type PortableAbortSignal,
 } from '../../runtime/cancellation'
 import type { EditorTextBuffer } from '../model/documentSession'
@@ -12,6 +13,37 @@ import type { DocumentContributionScope, DocumentDelivery, DocumentRead } from '
 import { waitForDocumentWork as interruptible } from './documentWork'
 import { EditorEventSource } from '../../runtime/emitter'
 import type { EditorWorkSchedulerLike, EditorWorkTaskClass } from '../../runtime/workScheduler'
+
+import { EditorTokenStore, type EditorTokenInput } from '../../syntax/tokenStore'
+import {
+  createEmptySyntaxResult,
+  isTerminalIncompleteSyntaxResult,
+  type EditorSyntaxProvider,
+  type EditorSyntaxSession,
+  type EditorSyntaxSessionOptions,
+  type EditorSyntaxResult,
+} from '../../syntax/session'
+import type { EditorHighlighterProvider } from '../../syntax/highlighter'
+import type { EditorRetainedHighlighterSession } from './highlighter'
+import type { IncrementalInvalidationStep } from '../../editor/language/syntaxRangeProjection'
+import type { EditorScheduledWorkHandle } from '../../runtime/workScheduler'
+import {
+  DocumentContributionAudience,
+  DocumentContributionOwner,
+  requestDocumentContribution,
+  type DocumentContributionDemand,
+  type DocumentContributionTask,
+} from './contributionDemand'
+import {
+  retainDocumentOperation,
+  type DocumentOperation,
+  type DocumentOperationHost,
+  type DocumentOperationOptions,
+  type DocumentContributionLease,
+  type ContributionEntry,
+} from './contributionOperation'
+import type { EditorStructuralOperation, EditorHighlighterOperation } from './operations'
+import type { StructuralEntry } from './documentAnalysis'
 
 export type AnalysisDisplayInspection = {
   readonly unmanagedLeases: number
@@ -106,7 +138,7 @@ export class AnalysisEntry<T> {
   private active = false
   private lastRelease: number | null = null
   protected queuedPoint: DocumentSyncPoint | null = null
-  private queuedRead: DocumentRead | null = null
+  protected queuedRead: DocumentRead | null = null
   private queuedConfiguration: unknown
   private requests = 0
   protected generation = 0
@@ -514,4 +546,471 @@ export function leaseCancellation(
 
 export function cancelled(): Error {
   return createAbortError('Document analysis was superseded or released')
+}
+
+export type EditorAnalysisConfigurationTag = readonly (string | number | boolean | null)[]
+export type EditorAnalysisDisplayDemand =
+  | { readonly kind: 'unmanaged' }
+  | { readonly kind: 'unknown' }
+  | {
+      readonly kind: 'frame' | 'preparation'
+      readonly snapshot: DocumentTextSnapshot
+      readonly ranges: readonly EditorSyntaxRange[]
+    }
+export type EditorAnalysisRangeInterest = {
+  readonly signal?: PortableAbortSignal
+  readonly bypassCache?: boolean
+  readonly replaceQuery?: boolean
+}
+export type AnalysisLeaseInspection = {
+  readonly runtimeSessionId: string
+  readonly leaseCount: number
+  readonly lastLeaseReleasedAt: number | null
+}
+export type AnalysisRetentionEntry = AnalysisLeaseInspection & {
+  readonly family: 'structural' | 'highlighter'
+  readonly revision: number
+  readonly status: EditorAnalysisRead<unknown>['kind']
+  readonly resultCount: number
+  readonly tokenCount: number
+  readonly cachedRangeCount: number
+  readonly pendingRangeCount: number
+  readonly tokenStoreBackingBytes: number
+  readonly syntaxRecordBackingBytes: number
+  readonly displayDemand: AnalysisDisplayInspection
+}
+export type AnalysisRetentionInspection = {
+  readonly entries: readonly AnalysisRetentionEntry[]
+  readonly tokenStoreBackingBytes: number
+  readonly syntaxRecordBackingBytes: number
+  readonly unmeasuredBytes: readonly (
+    | 'javascript-objects'
+    | 'provider-sessions'
+    | 'worker-heaps'
+    | 'wasm'
+  )[]
+}
+export type AnalysisReclamationOptions = {
+  readonly reason: 'inactive-budget' | 'speculative-abandoned'
+  readonly runtimeSessionIds?: readonly string[]
+}
+export type AnalysisReclamation = {
+  readonly reason: AnalysisReclamationOptions['reason']
+  readonly runtimeSessionIds: readonly string[]
+  readonly cachedRangeCount: number
+  readonly pendingRangeCount: number
+}
+export type RetentionResult = {
+  readonly tokens: EditorTokenInput
+  readonly records?: EditorSyntaxResult['records']
+}
+export type EditorRetainedSyntaxBase = {
+  readonly parseId: number
+  readonly snapshot: DocumentTextSnapshot
+  readonly result: EditorSyntaxResult
+}
+
+export type EditorRetainedSyntaxSession = Omit<
+  EditorSyntaxSession,
+  'queryRange' | 'onDidChangeTheme' | 'colorKey'
+> & {
+  readonly runtimeSessionId: string
+  onDidProduceSyntax(listener: () => void): () => void
+  onDidChangeTheme(listener: () => void): () => void
+  colorKey(): string | null
+  recolor(signal?: PortableAbortSignal): Promise<EditorSyntaxResult>
+  setDisplayDemand(demand: EditorAnalysisDisplayDemand): void
+  refreshBase(options?: {
+    readonly forceRetry?: boolean
+    readonly replacePending?: boolean
+  }): Promise<EditorRetainedSyntaxBase>
+  currentParseId(): number | null
+  readBaseResult(): EditorSyntaxResult | null
+  clearDegradedOrPartialRanges(): void
+  hasDegradedOrFailedBase(): boolean
+  invalidationStepsSince(
+    fromParseId: number,
+  ): readonly IncrementalInvalidationStep<EditorSyntaxResult>[] | null
+  queryRange(
+    range: EditorSyntaxRange,
+    interest?: EditorAnalysisRangeInterest,
+  ): Promise<EditorSyntaxResult>
+  read(range?: EditorSyntaxRange): EditorAnalysisRead<EditorSyntaxResult>
+}
+export type EditorAnalysisStructuralRequest = Omit<
+  EditorSyntaxSessionOptions,
+  'documentId' | 'runtimeSessionId' | 'source' | 'initialRead'
+> & {
+  readonly provider: EditorSyntaxProvider
+  readonly configurationTag?: EditorAnalysisConfigurationTag
+  readonly signal?: PortableAbortSignal
+}
+export type EditorAnalysisHighlighterRequest = {
+  readonly filename?: string
+  readonly provider: EditorHighlighterProvider
+  readonly themeProviders?: readonly EditorHighlighterProvider[]
+  readonly languageId: string | null
+  readonly configurationTag?: EditorAnalysisConfigurationTag
+  readonly signal?: PortableAbortSignal
+}
+
+export type EditorStructuralContributionRequest = Omit<
+  EditorAnalysisStructuralRequest,
+  'provider'
+> & {
+  readonly structural: EditorStructuralOperation
+  readonly range?: EditorSyntaxRange
+}
+export type EditorHighlighterContributionRequest = Omit<
+  EditorAnalysisHighlighterRequest,
+  'provider'
+> & {
+  readonly highlighter: EditorHighlighterOperation
+}
+export type EditorDocumentContributions = {
+  retain<Input, Result, Entry extends ContributionEntry<Result>>(
+    operation: DocumentOperation<Input, Result, Entry>,
+    input: Input,
+    options?: DocumentOperationOptions,
+  ): DocumentContributionLease<Result> | null
+  createAudience(options?: { readonly signal?: PortableAbortSignal }): DocumentContributionAudience
+  pin(options?: { readonly signal?: PortableAbortSignal }): DocumentContributionOwner | null
+  request<Input, Result, Entry extends ContributionEntry<Result>>(
+    operation: DocumentOperation<Input, Result, Entry>,
+    input: Input,
+    demand: DocumentContributionDemand<Result>,
+  ): DocumentContributionTask<Result>
+}
+
+export type EditorDocumentAnalysis = {
+  readonly buffer: EditorTextBuffer
+  readonly documentId: string
+  readonly contributions: EditorDocumentContributions
+  borrowStructural(request: EditorAnalysisStructuralRequest): EditorRetainedSyntaxSession | null
+  borrowHighlighter(
+    request: EditorAnalysisHighlighterRequest,
+  ): EditorRetainedHighlighterSession | null
+  subscribeRetention(listener: () => void): () => void
+  inspectLeases(): readonly AnalysisLeaseInspection[]
+  inspectRetention(): AnalysisRetentionInspection
+  reclaimInactive(options: AnalysisReclamationOptions): AnalysisReclamation
+  dispose(): void
+}
+
+export type RetainedRangeContributor = {
+  readonly range: EditorSyntaxRange
+  readonly result: EditorSyntaxResult
+}
+export type ReadyRange = RetainedRangeContributor & {
+  readonly point: DocumentSyncPoint
+  readonly generation: number
+  readonly colorKey: string | null
+  readonly colorEpoch: number
+}
+export type PendingRangeQuery = {
+  readonly snapshot: DocumentTextSnapshot
+  readonly point: DocumentSyncPoint
+  readonly range: EditorSyntaxRange
+  readonly colorKey: string | null
+  readonly colorEpoch: number
+  readonly promise: Promise<EditorSyntaxResult>
+  /** Aborted when every caller has left and the query is superseded or its handoff time passes. */
+  readonly cancellation: PortableAbortController
+  /** Callers that can leave; a caller without a signal keeps the query for good. */
+  holders: number
+  pinned: boolean
+  /** The pending cancellation after the last caller left; cancelled when the query settles. */
+  release: EditorScheduledWorkHandle | null
+  /** Unique per query: two queries for the same offsets, such as across analysis generations, differ. */
+  readonly id: number
+  bypassCache: boolean
+  admission: 'cache' | 'return-only'
+  work:
+    | { readonly kind: 'queued'; readonly generation: number | null }
+    | { readonly kind: 'running'; readonly generation: number }
+}
+
+const structuralLeaseOwners = new WeakMap<
+  EditorRetainedSyntaxSession,
+  { readonly entry: StructuralEntry; readonly signal: PortableAbortSignal }
+>()
+
+export function setRetainedSyntaxDisplayDemand(
+  session: EditorRetainedSyntaxSession,
+  demand: EditorAnalysisDisplayDemand,
+  contributors: readonly RetainedRangeContributor[] | null,
+  discarded: readonly RetainedRangeContributor[] | null = null,
+): void {
+  const owner = structuralLeaseOwners.get(session)
+  owner?.entry.setContributors(owner.signal, contributors)
+  session.setDisplayDemand(demand)
+  if (discarded) owner?.entry.retireOptionalContributors(owner.signal, discarded)
+}
+
+export function retainedSyntaxCanWarm(session: EditorRetainedSyntaxSession): boolean {
+  const owner = structuralLeaseOwners.get(session)
+  return owner !== undefined && owner.entry.canWarm(owner.signal)
+}
+
+export function contributions(host: DocumentOperationHost): EditorDocumentContributions {
+  function retain<Input, Result, Entry extends ContributionEntry<Result>>(
+    operation: DocumentOperation<Input, Result, Entry>,
+    input: Input,
+    options?: DocumentOperationOptions,
+  ): DocumentContributionLease<Result> | null {
+    return host.retention.mutate(() => retainDocumentOperation(operation, host, input, options))
+  }
+  return {
+    retain,
+    createAudience: (options) => DocumentContributionAudience.issue(host, options?.signal),
+    pin: (options) => DocumentContributionOwner.issue(host, options?.signal),
+    request: (operation, input, demand) =>
+      host.retention.mutate(() => requestDocumentContribution(host, operation, input, demand)),
+  }
+}
+
+export function inspectEntry<T extends RetentionResult>(
+  family: AnalysisRetentionEntry['family'],
+  entry: AnalysisEntry<T>,
+  sharedRecords: Set<ArrayBufferLike>,
+  sharedTokenStores: Set<EditorTokenStore>,
+): AnalysisRetentionEntry {
+  const results = new Set(entry.retainedResults())
+  const tokens = new Set<EditorTokenInput>()
+  const records = new Set<ArrayBufferLike>()
+  const tokenStores = new Set<EditorTokenStore>()
+  for (const result of results) {
+    tokens.add(result.tokens)
+    if (!Array.isArray(result.tokens)) {
+      const store = result.tokens as EditorTokenStore
+      tokenStores.add(store)
+      sharedTokenStores.add(store)
+    }
+    const backing = result.records?.data.buffer
+    if (!backing) continue
+    records.add(backing)
+    sharedRecords.add(backing)
+  }
+  const state = entry.read()
+  return {
+    family,
+    runtimeSessionId: entry.runtimeSessionId,
+    leaseCount: entry.leaseCount,
+    lastLeaseReleasedAt: entry.lastLeaseReleasedAt,
+    revision: state.revision,
+    status: state.kind,
+    resultCount: results.size,
+    tokenCount: [...tokens].reduce((count, input) => count + input.length, 0),
+    cachedRangeCount: entry.cachedRangeCount,
+    pendingRangeCount: entry.pendingRangeCount,
+    syntaxRecordBackingBytes: backingBytes(records),
+    tokenStoreBackingBytes: EditorTokenStore.inspectRetention(tokenStores).backingBytes,
+    displayDemand: entry.inspectDisplayDemand(),
+  }
+}
+
+export function backingBytes(buffers: ReadonlySet<ArrayBufferLike>): number {
+  let total = 0
+  for (const buffer of buffers) total += buffer.byteLength
+  return total
+}
+
+export function structuralLease(
+  entry: StructuralEntry,
+  signal?: PortableAbortSignal,
+  explicitFullMode = false,
+): EditorRetainedSyntaxSession {
+  const lease = entry.lease(signal)
+  entry.registerDisplayDemand(lease.signal)
+  let demand: EditorSyntaxRange | undefined
+  let frame: readonly EditorSyntaxRange[] | undefined
+  const result = () => (demand ? entry.range(demand) : entry.current())
+  const current = () => lease.wait(result)
+  // The last range asked for is often one warmed off screen, or a prefetch reaching far past the
+  // shown rows. Asking for it again after an edit would hold the worker ahead of the visible range
+  // the caller asks for next, so only a range within the last shown frame is asked for again.
+  const refresh = refreshRetainedAnalysis(entry, () => {
+    if (explicitFullMode) return entry.recolorFull()
+    if (demand && withinFrame(demand, frame)) return entry.range(demand)
+    if (entry.syntaxMode === 'full') return entry.recolorFull()
+    return entry.current()
+  })
+  let failedBaseGeneration: number | null =
+    entry.read().kind === 'failed' ? entry.analysisGeneration : null
+  let awaitingBase = false
+  const recordFailedGeneration = (generation: number, onlyIfFailed: boolean) => {
+    if (entry.analysisGeneration !== generation) return
+    if (onlyIfFailed && entry.read().kind !== 'failed') return
+    failedBaseGeneration = generation
+  }
+  const refreshBase = async (options?: {
+    readonly forceRetry?: boolean
+    readonly replacePending?: boolean
+  }) => {
+    entry.synchronize()
+    const currentRead = entry.read()
+    const shouldRetryFailed =
+      currentRead.kind === 'failed' &&
+      (options?.forceRetry === true || failedBaseGeneration === entry.analysisGeneration)
+    const shouldForceRetryDegraded =
+      options?.forceRetry === true &&
+      currentRead.kind === 'ready' &&
+      (isTerminalIncompleteSyntaxResult(currentRead.result) || currentRead.result.degraded !== null)
+    const shouldReplacePending = options?.replacePending === true && currentRead.kind === 'pending'
+    if (options?.forceRetry === true) entry.clearDegradedOrPartialRanges()
+    if (shouldRetryFailed || shouldForceRetryDegraded || shouldReplacePending) entry.refresh()
+    const generation = entry.analysisGeneration
+    awaitingBase = true
+    try {
+      const base = await entry.currentBase()
+      recordFailedGeneration(generation, true)
+      return base
+    } catch (error) {
+      recordFailedGeneration(generation, false)
+      throw error
+    } finally {
+      awaitingBase = false
+    }
+  }
+  const retained: EditorRetainedSyntaxSession = {
+    runtimeSessionId: entry.runtimeSessionId,
+    onDidProduceSyntax: (listener) =>
+      observeRetainedEvent(
+        lease.signal,
+        (next) =>
+          entry.onDidProduceSyntax((source) => {
+            if (source === 'base-published' && awaitingBase) return
+            next()
+          }),
+        listener,
+      ),
+    onDidChangeTheme: (listener) =>
+      observeRetainedEvent(lease.signal, (next) => entry.onDidChangeTheme(next), listener),
+    colorKey: () => (lease.signal.aborted ? null : entry.syncColorKey()),
+    recolor: (recolorSignal) => {
+      const waiter = leaseCancellation(lease.signal, entry.retention, recolorSignal)
+      return waiter.wait(() => entry.recolorFull(waiter.signal)).finally(waiter.dispose)
+    },
+    setDisplayDemand: (next) => {
+      // An edit briefly makes the demand unknown; the frame shown before it still applies.
+      if (next.kind === 'frame') frame = next.ranges
+      entry.setDisplayDemand(lease.signal, next)
+    },
+    refreshBase: (options) => lease.wait(() => refreshBase(options)),
+    currentParseId: () => (lease.signal.aborted ? null : entry.currentParseId()),
+    readBaseResult: () => (lease.signal.aborted ? null : entry.readBaseResult()),
+    clearDegradedOrPartialRanges: () => {
+      if (!lease.signal.aborted) entry.clearDegradedOrPartialRanges()
+    },
+    hasDegradedOrFailedBase: () => (lease.signal.aborted ? false : entry.hasDegradedOrFailedBase()),
+    invalidationStepsSince: (fromParseId) =>
+      lease.signal.aborted ? null : entry.invalidationStepsSince(fromParseId),
+    get foldingSupport() {
+      return entry.structuralSession.foldingSupport
+    },
+    refresh: () => lease.wait(refresh),
+    applyChange: current,
+    canQueryRange: () => entry.read().kind === 'ready' && entry.canQueryRange(),
+    queryRange(range, interest = {}) {
+      demand = range
+      const waiter = leaseCancellation(lease.signal, entry.retention, interest.signal)
+      return entry
+        .waitForRange(
+          range,
+          waiter.signal,
+          interest.bypassCache === true,
+          interest.replaceQuery === true,
+        )
+        .finally(waiter.dispose)
+    },
+    queryStructuralRange: entry.structuralSession.queryStructuralRange
+      ? (range, signal) => {
+          const waiter = leaseCancellation(lease.signal, entry.retention, signal)
+          return waiter
+            .wait(() => entry.queryStructuralRange(range, waiter.signal))
+            .finally(waiter.dispose)
+        }
+      : undefined,
+    getResult: () => {
+      const state = entry.readRange(demand, explicitFullMode)
+      return state.kind === 'ready' ? state.result : createEmptySyntaxResult()
+    },
+    getTokens: () => {
+      const state = entry.readRange(demand, explicitFullMode)
+      return state.kind === 'ready' ? state.result.tokens : []
+    },
+    getSnapshotVersion: () => entry.structuralSession.getSnapshotVersion(),
+    read: (range) =>
+      lease.signal.aborted
+        ? { kind: 'failed', revision: entry.buffer.getRevision(), error: cancelled() }
+        : entry.readRange(range ?? demand, explicitFullMode),
+    dispose: lease.dispose,
+  }
+  if (!lease.signal.aborted) {
+    structuralLeaseOwners.set(retained, { entry, signal: lease.signal })
+    lease.signal.addEventListener('abort', () => structuralLeaseOwners.delete(retained), {
+      once: true,
+    })
+  }
+  return retained
+}
+
+/**
+ * How long a running query every caller has left stays joinable for a caller asking for the same
+ * range again, such as a request replaced by one for the same rows a frame later.
+ */
+export const ORPHANED_QUERY_HANDOFF_MS = 150
+
+export function rangeQueryIsOrphaned(query: PendingRangeQuery): boolean {
+  return query.holders === 0 && !query.pinned
+}
+
+export function holdRangeQuery(
+  query: PendingRangeQuery,
+  signal: PortableAbortSignal | undefined,
+  orphaned: (query: PendingRangeQuery) => void,
+): void {
+  if (!signal) {
+    query.pinned = true
+    return
+  }
+  if (signal.aborted) return
+  query.holders += 1
+  const release = () => {
+    query.holders -= 1
+    if (rangeQueryIsOrphaned(query)) orphaned(query)
+  }
+  signal.addEventListener('abort', release, { once: true })
+  const forget = () => signal.removeEventListener('abort', release)
+  void query.promise.then(forget, forget)
+}
+export function rangeKey(range: EditorSyntaxRange): string {
+  return `${range.startIndex}:${range.endIndex}`
+}
+export function boundedRange(range: EditorSyntaxRange, length: number): EditorSyntaxRange {
+  const startIndex = Math.max(0, Math.min(length, range.startIndex))
+  return { startIndex, endIndex: Math.max(startIndex, Math.min(length, range.endIndex)) }
+}
+
+/** Whether `range` lies within a shown frame, or no frame has been shown yet. */
+export function withinFrame(
+  range: EditorSyntaxRange,
+  frame: readonly EditorSyntaxRange[] | undefined,
+): boolean {
+  if (!frame) return true
+  return frame.some((shown) => rangeContains(shown, range))
+}
+
+export function rangesIntersect(left: EditorSyntaxRange, right: EditorSyntaxRange): boolean {
+  return left.startIndex < right.endIndex && left.endIndex > right.startIndex
+}
+export function rangeContains(outer: EditorSyntaxRange, inner: EditorSyntaxRange): boolean {
+  return outer.startIndex <= inner.startIndex && outer.endIndex >= inner.endIndex
+}
+
+export function foldResultIntersects(
+  result: EditorSyntaxResult,
+  range: EditorSyntaxRange,
+): boolean {
+  return result.folds.some((fold) => rangesIntersect(range, fold))
 }

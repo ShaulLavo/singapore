@@ -62,6 +62,12 @@ export type EditorPreparedHighlighterBorrow = {
 
 export type EditorSyntaxStatus = 'plain' | 'loading' | 'ready' | 'degraded' | 'error'
 
+export type EditorThemeCommitEvent = {
+  readonly theme: EditorTheme | null
+  readonly colorKey: string | null
+  readonly themeId: string | null
+}
+
 export type EditorSyntaxCapturePublication = {
   readonly reason: 'structural' | 'theme-recolor' | 'structural-rebind'
   readonly structuralBindingId: number
@@ -131,6 +137,7 @@ export type SyntaxHostOptions = SyntaxPublicationOptions & {
    */
   needsSyntaxCaptures?(): boolean
   notifyThemeChanged(): void
+  onDidCommitTheme?(event: EditorThemeCommitEvent): void
   log?(event: SyntaxLogInput): void
 }
 
@@ -145,6 +152,7 @@ export type RequestGuard = {
   readonly contentVersion: number
   readonly configurationGeneration: number
   readonly parseGeneration: number
+  readonly replacementEpoch: number
 }
 
 export type EditorSyntaxLoadSource = 'full' | 'visible' | 'prefetch' | 'warm'

@@ -43,6 +43,7 @@ type PendingSyntaxPrefetch = {
   readonly contentVersion: number
   readonly documentVersion: number
   readonly parseGeneration: number
+  readonly replacementEpoch: number
   readonly options: EditorSyntaxRefreshOptions
   readonly range: EditorSyntaxRange
 }
@@ -51,6 +52,7 @@ type PendingSyntaxWarm = {
   readonly configurationGeneration: number
   readonly contentVersion: number
   readonly parseGeneration: number
+  readonly replacementEpoch: number
   readonly delayMs: number
   readonly documentVersion: number
   readonly generation: number
@@ -80,6 +82,8 @@ type SyntaxRequestHost = Pick<
   | 'getLanguageId'
   | 'getVisibleSyntaxRange'
   | 'getMountedSyntaxRange'
+  | 'needsSyntaxCaptures'
+  | 'notifyChange'
   | 'log'
 >
 
@@ -104,6 +108,9 @@ type SyntaxRequestOutcomes = {
   ): void
   settleCancelledOrTerminalPartialBase(guard: RequestGuard, parseId: number | null): void
   resetForProducedStructuralSyntax(version: number): void
+  isFirstRowsEligible(): boolean
+  isThemedStructuralProvider(): boolean
+  needsFullViewportColorReplacement(): boolean
   debugContext(documentVersion: number): EditorSyntaxDebugPayload
 }
 
@@ -130,6 +137,15 @@ export class SyntaxRequests {
   readonly #prefetchRangeRequests: LatestAsyncRequest<EditorSyntaxLoadResult>
 
   readonly #warmRangeRequests: LatestAsyncRequest<EditorSyntaxLoadResult>
+
+  readonly #structuralRecordsRequests: LatestAsyncRequest<EditorSyntaxResult>
+
+  #pendingStructuralRecords: {
+    readonly retained: SyntaxRevision['retained']
+    readonly contentVersion: number
+    readonly parseGeneration: number
+    readonly range: EditorSyntaxRange
+  } | null = null
 
   private stoppedWarm: {
     readonly snapshot: DocumentTextSnapshot
@@ -171,6 +187,8 @@ export class SyntaxRequests {
       | 'unavailable'
       | 'completeScopeCoverage'
       | 'entriesNeedAuthoritativeRecordsQuery'
+      | 'hasAuthoritativeRecordsFor'
+      | 'publishStructuralRecords'
     >,
     private readonly hasHighlighter: () => boolean,
     scheduler: EditorWorkScheduler,
@@ -194,6 +212,11 @@ export class SyntaxRequests {
     this.#warmRangeRequests = new LatestAsyncRequest<EditorSyntaxLoadResult>({
       key: `${keyPrefix}editor.syntax.warmRange`,
       taskClass: 'idle-cache',
+      scheduler,
+    })
+    this.#structuralRecordsRequests = new LatestAsyncRequest<EditorSyntaxResult>({
+      key: `${keyPrefix}editor.syntax.structuralRecords`,
+      taskClass: 'viewport-derived',
       scheduler,
     })
   }
@@ -236,13 +259,21 @@ export class SyntaxRequests {
 
   cancelDocument(): void {
     this.#syntaxRequests.cancel()
+    this.cancelStructuralRecords()
+  }
+
+  cancelStructuralRecords(): void {
+    this.#pendingStructuralRecords = null
+    this.#structuralRecordsRequests.cancel()
   }
 
   dispose(): void {
+    this.#pendingStructuralRecords = null
     this.#syntaxRequests.dispose()
     this.rangeRequests.dispose()
     this.#prefetchRangeRequests.dispose()
     this.#warmRangeRequests.dispose()
+    this.#structuralRecordsRequests.dispose()
   }
 
   stopOptionalWarm(snapshot: DocumentTextSnapshot): void {
@@ -259,18 +290,96 @@ export class SyntaxRequests {
     this.#warmRangeRequests.cancel()
   }
 
+  refreshStructuralRecords(
+    documentVersion: number,
+    range?: EditorSyntaxRange,
+    options: EditorSyntaxRefreshOptions = {},
+  ): boolean {
+    const retained = this.revision.retained
+    if (!retained?.queryStructuralRange) return false
+    if (!this.options.getSession()) return false
+    const targetRange = range ?? this.options.getVisibleSyntaxRange()
+    if (!targetRange) return false
+
+    const guard = this.revision.captureRequestGuard(documentVersion)
+    const pending = this.#pendingStructuralRecords
+    if (
+      this.#structuralRecordsRequests.isActive() &&
+      pending?.retained === retained &&
+      pending.contentVersion === guard.contentVersion &&
+      pending.parseGeneration === guard.parseGeneration &&
+      sameSyntaxRange(pending.range, targetRange)
+    ) {
+      return true
+    }
+    this.#pendingStructuralRecords = {
+      retained,
+      contentVersion: guard.contentVersion,
+      parseGeneration: guard.parseGeneration,
+      range: targetRange,
+    }
+    this.#structuralRecordsRequests.schedule({
+      delayMs: options.delayMs ?? 0,
+      tags: syntaxWorkTags(documentVersion, guard.contentVersion, 'visible', targetRange),
+      run: (signal) => retained.queryStructuralRange!(targetRange, signal),
+      apply: (result) => {
+        this.#pendingStructuralRecords = null
+        if (this.revision.retained !== retained) return
+        if (!this.revision.isRequestCurrent(guard)) return
+        const currentVisible = this.options.getVisibleSyntaxRange()
+        if (!currentVisible || !sameSyntaxRange(currentVisible, targetRange)) return
+        if (
+          result.degraded?.kind === 'range-unavailable' ||
+          result.projection.analysis?.kind === 'cancelled' ||
+          result.projection.analysis?.kind === 'partial' ||
+          !syntaxResultCoversRange(result, targetRange)
+        ) {
+          return
+        }
+        this.viewport.publishStructuralRecords(targetRange, result)
+        if (this.viewport.rangeCoveredByTokens(targetRange)) {
+          this.viewport.reconcileViewportScope(targetRange, {
+            configurationGeneration: guard.configurationGeneration,
+          })
+        }
+        this.options.notifyChange(null)
+      },
+      fail: (error) => {
+        this.#pendingStructuralRecords = null
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        if (this.revision.retained !== retained) return
+        if (!this.revision.isRequestCurrent(guard)) return
+        this.#logOptionalSyntaxFailure(documentVersion, error, nowMs())
+      },
+    })
+    return true
+  }
+
   refreshVisibleRange(documentVersion: number, options: EditorSyntaxRefreshOptions = {}): void {
     if (!this.revision.session?.queryRange) return
     if (!this.options.getSession()) return
-    if (!this.#ensureRangeMode(documentVersion, options.delayMs ?? 0)) return
-
     const range = options.range ?? this.options.getVisibleSyntaxRange()
     if (!range) return
+
+    const hasStructuralHook = this.revision.retained?.queryStructuralRange !== undefined
+    const wantsStructuralRecords =
+      hasStructuralHook &&
+      (this.viewport.needsAuthoritativeRecordsQuery(range) ||
+        ((this.options.needsSyntaxCaptures?.() ?? false) &&
+          this.outcomes.isThemedStructuralProvider() &&
+          !this.viewport.hasAuthoritativeRecordsFor(range)))
+    if (wantsStructuralRecords && this.revision.retained?.canQueryRange?.()) {
+      this.refreshStructuralRecords(documentVersion, range, { delayMs: options.delayMs ?? 0 })
+    }
+
+    if (!this.#ensureRangeMode(documentVersion, options.delayMs ?? 0)) return
     const configurationGeneration = this.publication.configurationGeneration
+    const needsFullReplacement = this.outcomes.needsFullViewportColorReplacement()
 
     // Cache hit check (promotes copy eligibility for warmed/prefetched ranges when scrolled onto,
     // and honors terminal authoritative records failure when multi-strip coverage is unavailable).
     if (
+      !needsFullReplacement &&
       this.viewport.repaintCachedVisibleSyntaxRange(range, configurationGeneration, () =>
         this.cancelVisibleRange(),
       )
@@ -279,8 +388,20 @@ export class SyntaxRequests {
       return
     }
 
+    // When tokens are already completely covered and records are handled via queryStructuralRange,
+    // avoid issuing a redundant color-bearing range query.
+    if (
+      !needsFullReplacement &&
+      hasStructuralHook &&
+      this.viewport.rangeCoveredByTokens(range) &&
+      wantsStructuralRecords
+    ) {
+      return
+    }
+
     // If all missing parts of `range` are already terminally unavailable, reconcile & settle.
     if (
+      !needsFullReplacement &&
       !this.viewport.needsAuthoritativeRecordsQuery(range) &&
       this.viewport.rangeCoveredBySettled(range)
     ) {
@@ -288,8 +409,8 @@ export class SyntaxRequests {
       return
     }
 
-    const bypassCache = this.viewport.needsAuthoritativeRecordsQuery(range)
-    const queryRange = this.viewport.nextRequiredVisibleRange(range)
+    const bypassCache = !hasStructuralHook && this.viewport.needsAuthoritativeRecordsQuery(range)
+    const queryRange = needsFullReplacement ? range : this.viewport.nextRequiredVisibleRange(range)
     if (!queryRange) return
 
     if (this.#pendingVisibleCovers(documentVersion, queryRange, bypassCache)) return
@@ -361,6 +482,7 @@ export class SyntaxRequests {
         contentVersion: this.publication.contentVersion,
         documentVersion,
         parseGeneration: this.revision.generation,
+        replacementEpoch: this.publication.colorReplacementEpoch,
         options,
         range,
       }
@@ -399,6 +521,7 @@ export class SyntaxRequests {
       configurationGeneration: this.publication.configurationGeneration,
       contentVersion: this.publication.contentVersion,
       parseGeneration: this.revision.generation,
+      replacementEpoch: this.publication.colorReplacementEpoch,
       delayMs: options.delayMs ?? 120,
       documentVersion,
       generation: this.#nextWarmGeneration(),
@@ -775,9 +898,20 @@ export class SyntaxRequests {
         visibleRange,
         promotedEntries,
       )
+      const hasStructuralHook = this.revision.retained?.queryStructuralRange !== undefined
+      if (
+        hasStructuralHook &&
+        (needsAuthoritativeRecords ||
+          ((this.options.needsSyntaxCaptures?.() ?? false) &&
+            this.outcomes.isThemedStructuralProvider() &&
+            !this.viewport.hasAuthoritativeRecordsFor(visibleRange)))
+      ) {
+        this.refreshStructuralRecords(guard.documentVersion, visibleRange, { delayMs: 0 })
+      }
+      const needsColorForRecords = needsAuthoritativeRecords && !hasStructuralHook
 
       // Skip `queryRange` IPC completely when promoted surviving ranges already cover the viewport.
-      if (promotedCoversVisible && !needsAuthoritativeRecords) {
+      if (promotedCoversVisible && !needsColorForRecords) {
         return {
           contentVersion: guard.contentVersion,
           parseGeneration: guard.parseGeneration,
@@ -796,7 +930,7 @@ export class SyntaxRequests {
       if (
         promotedEntries.length > 0 &&
         visibleRange.endIndex > visibleRange.startIndex &&
-        !needsAuthoritativeRecords
+        !needsColorForRecords
       ) {
         const uncovered =
           firstUncoveredSyntaxRange(visibleRange, promotedCompleteCoverage) ?? visibleRange
@@ -862,6 +996,27 @@ export class SyntaxRequests {
       )
     }
 
+    if (
+      !this.hasHighlighter() &&
+      this.revision.retained &&
+      (base.result.colorKey ?? null) !== this.revision.retained.colorKey()
+    ) {
+      const recolored = await this.revision.retained.recolor(signal)
+      if (signal.aborted || !this.revision.isRequestCurrent(guard)) {
+        throw new DOMException('Syntax request was superseded', 'AbortError')
+      }
+      return {
+        contentVersion: guard.contentVersion,
+        parseGeneration: guard.parseGeneration,
+        parseId: base.parseId,
+        baseResult: base.result,
+        range: null,
+        result: recolored,
+        source: 'full',
+        updatesDocument: true,
+      }
+    }
+
     return {
       contentVersion: guard.contentVersion,
       parseGeneration: guard.parseGeneration,
@@ -914,6 +1069,7 @@ export class SyntaxRequests {
 
   #firstRowsRange(): EditorSyntaxRange | null {
     if (!(this.publication.lastTerminalStatus === null) || this.hasHighlighter()) return null
+    if (!this.outcomes.isFirstRowsEligible()) return null
 
     const rows = this.options.getMountedSyntaxRange?.()
     const visible = this.options.getVisibleSyntaxRange()
@@ -935,8 +1091,10 @@ export class SyntaxRequests {
   ): Promise<EditorSyntaxLoadResult> {
     const visibleSequence = this.#visibleRangeSequence
     try {
+      const hasStructuralHook = this.revision.retained?.queryStructuralRange !== undefined
       const bypassCache =
         checkRecords &&
+        !hasStructuralHook &&
         (this.viewport.entriesNeedAuthoritativeRecordsQuery(uncovered, promotedEntries) ||
           this.viewport.entriesNeedAuthoritativeRecordsQuery(uncovered))
       const loaded = await this.loadSyntaxRangeResult(uncovered, 'visible', {
@@ -1074,6 +1232,7 @@ export class SyntaxRequests {
     if (pending.documentVersion !== this.options.getDocumentVersion()) return false
     if (pending.contentVersion !== this.publication.contentVersion) return false
     if (pending.parseGeneration !== this.revision.generation) return false
+    if (pending.replacementEpoch !== this.publication.colorReplacementEpoch) return false
 
     const scheduled = this.prefetchVisibleRange(
       pending.documentVersion,
@@ -1091,6 +1250,7 @@ export class SyntaxRequests {
     if (pending.contentVersion !== this.publication.contentVersion) return
     if (pending.parseGeneration !== this.revision.generation) return
     if (pending.configurationGeneration !== this.publication.configurationGeneration) return
+    if (pending.replacementEpoch !== this.publication.colorReplacementEpoch) return
 
     this.#scheduleNextWarmRange(pending)
   }
@@ -1110,6 +1270,7 @@ export class SyntaxRequests {
       contentVersion: pending.contentVersion,
       configurationGeneration: pending.configurationGeneration,
       parseGeneration: pending.parseGeneration,
+      replacementEpoch: pending.replacementEpoch,
     }
     this.#warmRangeRequests.schedule({
       delayMs: pending.delayMs,

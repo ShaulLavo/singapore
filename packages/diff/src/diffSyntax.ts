@@ -94,11 +94,18 @@ export class PreparedDiffSyntaxSource {
   private readonly disposables: { dispose(): void }[] = []
   private current: EditorTokenStore = toEditorTokenStore([])
   private disposed = false
+  private colorEpoch = 0
+  private appliedEpoch = 0
+  private pendingSync: Promise<void> | null = null
+  private wakeEpochWaiter: (() => void) | null = null
+  private epochChanged: Promise<void>
 
   constructor(
     readonly side: DiffSyntaxSourceSide,
     readonly lineStarts: readonly number[],
-  ) {}
+  ) {
+    this.epochChanged = this.createEpochWaiter()
+  }
 
   get tokens(): EditorTokenStore {
     return this.current
@@ -114,6 +121,7 @@ export class PreparedDiffSyntaxSource {
     if (this.disposed) return
 
     this.disposed = true
+    this.notifyEpochChanged()
     this.listeners.clear()
     disposeMutableSessions(this.disposables)
   }
@@ -129,16 +137,73 @@ export class PreparedDiffSyntaxSource {
   }
 
   /** @internal */
-  async recolor(session: DiffSyntaxServiceSession): Promise<void> {
+  syncTokens(session: DiffSyntaxServiceSession): Promise<void> {
+    if (this.disposed) return Promise.resolve()
+    const epoch = ++this.colorEpoch
+    const run = this.runSync(session, epoch)
+    this.pendingSync = run
+    this.notifyEpochChanged()
+    void run
+      .finally(() => {
+        if (this.pendingSync === run) this.pendingSync = null
+      })
+      .catch(() => undefined)
+    return run
+  }
+
+  /** @internal */
+  async waitForInitialTokens(
+    session: DiffSyntaxServiceSession,
+    isCurrent: () => boolean,
+  ): Promise<void> {
+    if (this.appliedEpoch === 0 && this.pendingSync === null) {
+      this.syncTokens(session)
+    }
+    while (isCurrent() && !this.disposed) {
+      const current = this.pendingSync
+      if (!current) return
+      const epoch = this.colorEpoch
+      const changed = this.epochChanged
+      try {
+        await Promise.race([current, changed])
+      } catch (error) {
+        if (this.colorEpoch !== epoch) continue
+        if (!isCurrent() || this.disposed) return
+        throw error
+      }
+      if (this.colorEpoch === epoch) return
+    }
+  }
+
+  private async runSync(session: DiffSyntaxServiceSession, epoch: number): Promise<void> {
     try {
       const result = await session.refresh()
-      if (this.disposed) return
+      if (this.disposed || epoch !== this.colorEpoch || epoch <= this.appliedEpoch) return
 
+      this.appliedEpoch = epoch
       this.setTokens(result.tokens)
       for (const listener of this.listeners) listener()
-    } catch {
-      // Keep the last colors if the worker fails; a subsequent change can retry.
+    } catch (error) {
+      if (this.disposed || epoch !== this.colorEpoch) return
+      if (this.appliedEpoch > 0) {
+        // Keep the last colors if the worker fails; a subsequent change can retry.
+        return
+      }
+      throw error
     }
+  }
+
+  private createEpochWaiter(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.wakeEpochWaiter = resolve
+    })
+  }
+
+  private notifyEpochChanged(): void {
+    const wake = this.wakeEpochWaiter
+    this.wakeEpochWaiter = null
+    this.epochChanged = this.createEpochWaiter()
+    wake?.()
   }
 }
 
@@ -445,12 +510,11 @@ async function loadSyntaxSources(
     created.push(source)
     source.own(session)
     if (!isCurrent()) return stale()
-    const unsubscribe = session.onDidChangeTheme?.(() => void source.recolor(session))
+    const unsubscribe = session.onDidChangeTheme?.(() => void source.syncTokens(session))
     if (unsubscribe) source.own({ dispose: unsubscribe })
-    const result = await session.refresh()
+    await source.waitForInitialTokens(session, isCurrent)
     if (!isCurrent()) return stale()
 
-    source.setTokens(result.tokens)
     sources.push(source)
   }
 
@@ -617,12 +681,13 @@ function treeSitterDiffSyntaxSession(
   }
 
   return {
+    onDidChangeTheme: session.onDidChangeTheme,
     dispose: () => {
       session.dispose()
       analysis.dispose()
     },
     refresh: async () => {
-      const result = await session.refresh(document.textSnapshot)
+      const result = await session.recolor()
       return { ...result, tokens: document.snippet.submittedTokens(result.tokens) }
     },
   }

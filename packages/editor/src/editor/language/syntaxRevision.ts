@@ -177,10 +177,26 @@ export class SyntaxRevision {
     this.#acceptedParseId = null
   }
 
+  usesEmptyProviderTheme(snapshotLength: number): boolean {
+    if (snapshotLength > 0) return false
+    if (this.hasHighlighter()) return false
+    if (this.options.pluginHost.getHighlighterProvider() !== null) return false
+    return this.options.pluginHost.getSyntaxProvider()?.loadTheme !== undefined
+  }
+
   start(
     document: EditorSyntaxDocumentStartOptions,
     prepared?: EditorPreparedStructuralBorrow | null,
   ): void {
+    if (this.usesEmptyProviderTheme(document.snapshot.length)) {
+      prepared?.dispose()
+      this.syntaxSession = null
+      this.retainedSyntax = null
+      this.#preparedSyntaxDisposer = null
+      this.#preparedStructuralContentVersion = null
+      this.#syntaxSessionIncludesCaptures = false
+      return
+    }
     this.syntaxSession = prepared?.session ?? this.#createSyntaxSession(document)
     if (prepared) this.retainedSyntax = prepared.session
     this.retainedSyntax?.setDisplayDemand({ kind: 'unknown' })
@@ -222,7 +238,7 @@ export class SyntaxRevision {
   }
 
   #createSyntaxSession(document: EditorSyntaxDocumentStartOptions): EditorSyntaxSession | null {
-    if (!document.languageId) return null
+    if (!document.languageId || this.usesEmptyProviderTheme(document.snapshot.length)) return null
 
     const includeCaptures = this.options.needsSyntaxCaptures?.() ?? false
     this.#syntaxSessionIncludesCaptures = includeCaptures
@@ -256,6 +272,7 @@ export class SyntaxRevision {
       contentVersion: this.publication.contentVersion,
       configurationGeneration: this.publication.configurationGeneration,
       parseGeneration: this.#parseGeneration,
+      replacementEpoch: this.publication.colorReplacementEpoch,
     }
   }
 
