@@ -6,7 +6,7 @@ import {
   themeInput,
   tokensInput,
 } from '@singapore-editor/dom'
-import type { EditorTokenStore, TextReadSnapshot } from '@singapore-editor/core'
+import type { DocumentSyncPoint, EditorTokenStore, TextReadSnapshot } from '@singapore-editor/core'
 
 import { createDiffPaneRows, diffSourceOffsets, type DiffSourceOffsets } from './browserProjection'
 import type {
@@ -21,9 +21,22 @@ import type {
   DiffSplitLayout,
 } from './browserTypes'
 import { DiffPane } from './diffPane'
-import { joinRenderLines, splitTextLines } from './lines'
+import { splitTextLines } from './lines'
+import {
+  createCompactModifiedPaneRows,
+  createCompactOriginalPaneRows,
+  createLazyLiveDiffFile,
+  shiftLiveHunksForEdits,
+  type OriginalTextIndex,
+} from './liveCompact'
+import type { LiveDiffHunksResult } from './liveDiffProtocol'
+import {
+  LiveDiffWorkerClient,
+  type LiveDiffSettledEvent,
+  type LiveDiffSyncBridge,
+} from './liveDiffWorkerClient'
 import { createTextDiff } from './model'
-import { equalizeRows, liveSplitRows, liveUnifiedRows } from './liveProjection'
+import { equalizeRows } from './liveProjection'
 import {
   createDiffProjectionController,
   type DiffProjectionController,
@@ -50,6 +63,7 @@ export function createDiffPlugin(options: DiffOptions): DiffPlugin {
     getPaneProjection: (side) => diff.getPaneProjection(side),
     getProjection: () => diff.projection,
     toggleRegion: (key) => diff.toggleRegion(key),
+    whenSettled: () => diff.whenSettled(),
   }
   return plugin
 }
@@ -72,6 +86,20 @@ type SnapshotPreparationFailure = {
   attempts: number
 }
 
+type LivePublishedState = {
+  readonly file: DiffFile
+  readonly result: LiveDiffHunksResult
+  readonly originalIndex: OriginalTextIndex
+  readonly point: DocumentSyncPoint | null
+  readonly snapshot: TextReadSnapshot
+}
+
+type LiveOriginalKey = {
+  readonly original: string
+  readonly path: string
+  readonly languageId: string | null | undefined
+}
+
 class DiffRuntime {
   private readonly defaultRegions = createDiffRegionStore()
   private scope: EditorViewScope | null = null
@@ -79,9 +107,17 @@ class DiffRuntime {
   private file: DiffFile | null = null
   private offsets: DiffSourceOffsets | null = null
   private liveSnapshot: TextReadSnapshot | null = null
+  private liveDispatchedSnapshot: TextReadSnapshot | null = null
+  private livePublished: LivePublishedState | null = null
+  private liveVisualResult: LiveDiffHunksResult | null = null
+  private liveVisualSnapshot: TextReadSnapshot | null = null
+  private liveVisualFile: DiffFile | null = null
+  private liveVisualOriginalIndex: OriginalTextIndex | null = null
+  private liveAwaitingWorker = false
+  private liveClient: LiveDiffWorkerClient | null = null
   private liveTokens: EditorTokenStore | undefined
-  private liveText: string | undefined
   private originalSyntaxFile: DiffFile | null = null
+  private originalSyntaxKey: LiveOriginalKey | null = null
   private split: MountedDiffSplit | null = null
   private originalPane: DiffPane | null = null
   private readonly primary = new DiffPane(
@@ -118,6 +154,10 @@ class DiffRuntime {
     if (!this.controller) return
     const row = this.projection?.modified.rows.find((candidate) => candidate.expandKey === key)
     if (row?.expandable) this.regions.toggleRegion(key)
+  }
+
+  whenSettled(): Promise<void> {
+    return this.liveClient?.whenSettled() ?? Promise.resolve()
   }
 
   configure(options: DiffOptions): boolean {
@@ -158,7 +198,16 @@ class DiffRuntime {
       this.rowsReady = false
       this.renderPending = true
     }
-    if (sourceChanged) this.liveSnapshot = null
+    if (sourceChanged) {
+      this.liveSnapshot = null
+      this.liveDispatchedSnapshot = null
+      this.livePublished = null
+      this.liveVisualResult = null
+      this.liveVisualSnapshot = null
+      this.liveVisualFile = null
+      this.liveVisualOriginalIndex = null
+      this.liveAwaitingWorker = false
+    }
     if (snapshot) this.attemptUpdate(() => this.adoptSnapshot(snapshot))
     if (modeChanged || layoutChanged) this.closeSplit(previous.splitLayout)
   }
@@ -192,19 +241,29 @@ class DiffRuntime {
 
   private unmount(): void {
     const controller = this.controller
+    const liveClient = this.liveClient
     this.scope = null
     this.projection = null
     this.rowsReady = false
     this.controller = null
+    this.liveClient = null
     this.file = null
     this.offsets = null
     this.liveSnapshot = null
-    this.liveText = undefined
+    this.liveDispatchedSnapshot = null
+    this.livePublished = null
+    this.liveVisualResult = null
+    this.liveVisualSnapshot = null
+    this.liveVisualFile = null
+    this.liveVisualOriginalIndex = null
+    this.liveAwaitingWorker = false
     this.liveTokens = undefined
     this.originalSyntaxFile = null
+    this.originalSyntaxKey = null
     try {
       this.closeSplit(this.options.splitLayout)
     } finally {
+      liveClient?.dispose()
       controller?.dispose()
       this.requestPublication()
     }
@@ -216,30 +275,97 @@ class DiffRuntime {
       if (!this.rendering && !this.primary.hasRenderedText(snapshot)) this.render()
       return
     }
-    if (this.liveSnapshot !== snapshot) this.render()
+    if (this.liveDispatchedSnapshot !== snapshot) this.render()
   }
 
   private liveTextChanged(): boolean {
     return (
       this.options.source.kind === 'live' &&
       this.scope !== null &&
-      this.liveSnapshot !== this.scope.editor.getTextSnapshot()
+      this.liveDispatchedSnapshot !== this.scope.editor.getTextSnapshot()
     )
+  }
+
+  private currentSyncPoint(): DocumentSyncPoint | null {
+    return this.primary.getDecorationContext()?.getDocumentSyncPoint() ?? null
+  }
+
+  private readonly liveSyncBridge: LiveDiffSyncBridge = {
+    getSyncPoint: () => this.currentSyncPoint(),
+    getTextSnapshot: () => this.scope?.editor.getTextSnapshot() ?? null,
+    changesBetween: (base, target) =>
+      this.primary.getDecorationContext()?.changesBetweenDocumentSyncPoints(base, target, null) ??
+      null,
+  }
+
+  private ensureLiveClient(): LiveDiffWorkerClient {
+    if (this.liveClient) return this.liveClient
+    this.liveClient = new LiveDiffWorkerClient({
+      onResult: (event) => this.handleLiveWorkerResult(event),
+      onError: (error) => {
+        this.scope?.view.log({
+          action: 'editor.diff.live_worker_failed',
+          level: 'error',
+          error: { message: diffUpdateErrorMessage(error) },
+        })
+      },
+    })
+    return this.liveClient
+  }
+
+  private handleLiveWorkerResult(event: LiveDiffSettledEvent): void {
+    const scope = this.scope
+    if (!scope || this.options.source.kind !== 'live') return
+    if (scope.editor.getTextSnapshot() !== event.targetSnapshot) return
+    this.liveTokens = scope.read(tokensInput)
+    this.applySettledLiveResult(this.options.source, event)
+    this.render()
+  }
+
+  private applySettledLiveResult(source: DiffLiveSource, event: LiveDiffSettledEvent): void {
+    const file = createLazyLiveDiffFile(source, event.targetSnapshot, event.result)
+    this.liveSnapshot = event.targetSnapshot
+    this.liveDispatchedSnapshot = event.targetSnapshot
+    this.livePublished = {
+      file,
+      result: event.result,
+      originalIndex: event.originalIndex,
+      point: event.targetPoint,
+      snapshot: event.targetSnapshot,
+    }
+    this.liveVisualResult = event.result
+    this.liveVisualSnapshot = event.targetSnapshot
+    this.liveVisualFile = file
+    this.liveVisualOriginalIndex = event.originalIndex
+    this.liveAwaitingWorker = false
+    this.file = file
+    this.offsets = null
+    this.updateOriginalSyntaxFile(source, file)
+  }
+
+  private updateOriginalSyntaxFile(source: DiffLiveSource, file: DiffFile): void {
+    const nextKey: LiveOriginalKey = {
+      original: source.original,
+      path: source.path ?? '',
+      languageId: source.languageId,
+    }
+    if (
+      this.originalSyntaxFile &&
+      this.originalSyntaxKey &&
+      this.originalSyntaxKey.original === nextKey.original &&
+      this.originalSyntaxKey.path === nextKey.path &&
+      this.originalSyntaxKey.languageId === nextKey.languageId
+    ) {
+      return
+    }
+    this.originalSyntaxKey = nextKey
+    this.originalSyntaxFile = file
   }
 
   private updateFile(scope: EditorViewScope): void {
     const { source } = this.options
     if (source.kind === 'live') {
-      if (this.file && !this.liveTextChanged()) return
-      const snapshot = scope.editor.getTextSnapshot()
-      const text = liveDiffText(snapshot)
-      const file = liveFile(source, text)
-      this.liveSnapshot = snapshot
-      this.liveTokens = scope.read(tokensInput)
-      this.liveText = text
-      this.file = file
-      this.offsets = diffSourceOffsets(file)
-      if (!sameOriginal(this.originalSyntaxFile, file)) this.originalSyntaxFile = file
+      this.updateLiveFile(scope, source)
       return
     }
 
@@ -247,6 +373,46 @@ class DiffRuntime {
     if (!snapshot) return
     if (scope !== this.scope) return snapshot.controller.dispose()
     this.adoptSnapshot(snapshot)
+  }
+
+  private updateLiveFile(scope: EditorViewScope, source: DiffLiveSource): void {
+    const snapshot = scope.editor.getTextSnapshot()
+    if (this.liveDispatchedSnapshot === snapshot && this.liveVisualResult !== null) return
+    const point = this.currentSyncPoint()
+    this.liveDispatchedSnapshot = snapshot
+    this.liveTokens = scope.read(tokensInput)
+    const client = this.ensureLiveClient()
+    const syncEvent = client.request(
+      source.original,
+      source.path ?? '',
+      point,
+      snapshot,
+      this.liveSyncBridge,
+    )
+    if (syncEvent !== null) {
+      this.applySettledLiveResult(source, syncEvent)
+      return
+    }
+
+    // Worker diff is in flight: shift published hunks locally for visual stability
+    // without advancing publishedPoint or publishing stale mappings.
+    this.liveAwaitingWorker = true
+    const originalIndex = client.currentOriginalIndex
+    const published = this.livePublished
+    const pendingEdits =
+      published && published.point !== null && point !== null
+        ? (this.liveSyncBridge.changesBetween(published.point, point)?.edits ?? null)
+        : null
+    const visualResult =
+      published && published.originalIndex === originalIndex && pendingEdits !== null
+        ? shiftLiveHunksForEdits(published.result, published.snapshot, pendingEdits, snapshot)
+        : emptyLiveResult(originalIndex, snapshot)
+    const visualFile = createLazyLiveDiffFile(source, snapshot, visualResult)
+    this.liveVisualResult = visualResult
+    this.liveVisualSnapshot = snapshot
+    this.liveVisualFile = visualFile
+    this.liveVisualOriginalIndex = originalIndex
+    this.updateOriginalSyntaxFile(source, visualFile)
   }
 
   private prepareSnapshot(
@@ -349,7 +515,37 @@ class DiffRuntime {
     if (!scope) return
     this.rowsReady = false
     this.updateFile(scope)
-    if (scope !== this.scope || !this.file || !this.offsets) return
+    if (scope !== this.scope) return
+    if (this.options.source.kind === 'live') {
+      if (
+        !this.liveVisualResult ||
+        !this.liveVisualSnapshot ||
+        !this.liveVisualFile ||
+        !this.liveVisualOriginalIndex
+      )
+        return
+      this.rendering = true
+      try {
+        if (this.mode === 'split' && !this.split && !this.openSplit(scope)) return
+        this.renderLivePanes(
+          this.liveVisualFile,
+          this.liveVisualResult,
+          this.liveVisualSnapshot,
+          this.liveVisualOriginalIndex,
+        )
+      } finally {
+        this.rendering = false
+      }
+      if (scope !== this.scope) return
+      if (!this.liveAwaitingWorker) {
+        this.rowsReady = true
+        this.publishPending = true
+      } else if (this.split && this.split !== this.announcedSplit) {
+        this.publishPending = true
+      }
+      return
+    }
+    if (!this.file || !this.offsets) return
     this.rendering = true
     try {
       if (this.mode === 'split' && !this.split && !this.openSplit(scope)) return
@@ -362,22 +558,60 @@ class DiffRuntime {
     this.publishPending = true
   }
 
-  private renderPanes(file: DiffFile, offsets: DiffSourceOffsets): void {
-    const live = this.options.source.kind === 'live'
+  private renderLivePanes(
+    file: DiffFile,
+    result: LiveDiffHunksResult,
+    modifiedSnapshot: TextReadSnapshot,
+    originalIndex: OriginalTextIndex,
+  ): void {
     const options = this.options
     if (!this.originalPane) {
-      const rows = this.controller?.getStackedProjection().rows ?? liveUnifiedRows(file)
       this.primary.setRows(
-        createDiffPaneRows(file, offsets, rows, live, this.liveText),
+        createCompactModifiedPaneRows(file, result, modifiedSnapshot, originalIndex, 'unified'),
         file,
         'stacked',
-        live,
+        true,
         options,
       )
       return
     }
 
-    const split = this.controller?.getSplitProjection() ?? liveSplitRows(file)
+    this.originalPane.setRows(
+      createCompactOriginalPaneRows(file, result, originalIndex),
+      this.originalSyntaxFile ?? file,
+      'old',
+      false,
+      options,
+    )
+    this.primary.setRows(
+      createCompactModifiedPaneRows(file, result, modifiedSnapshot, originalIndex, 'split'),
+      file,
+      'new',
+      true,
+      options,
+    )
+    if (this.split) {
+      const top = this.split.modified.getScrollPosition().top
+      this.split.original.setScrollPosition({ top })
+    }
+  }
+
+  private renderPanes(file: DiffFile, offsets: DiffSourceOffsets): void {
+    const options = this.options
+    if (!this.originalPane) {
+      const rows = this.controller?.getStackedProjection().rows ?? []
+      this.primary.setRows(
+        createDiffPaneRows(file, offsets, rows, false),
+        file,
+        'stacked',
+        false,
+        options,
+      )
+      return
+    }
+
+    const split = this.controller?.getSplitProjection()
+    if (!split) return
     const [original, modified] = equalizeRows(split.leftRows, split.rightRows)
     this.originalPane.setRows(
       createDiffPaneRows(file, offsets, original, false),
@@ -387,10 +621,10 @@ class DiffRuntime {
       options,
     )
     this.primary.setRows(
-      createDiffPaneRows(file, offsets, modified, live, this.liveText),
+      createDiffPaneRows(file, offsets, modified, false),
       file,
       'new',
-      live,
+      false,
       options,
     )
     if (this.split) {
@@ -415,8 +649,9 @@ class DiffRuntime {
       this.attemptUpdate(() => this.options.onProjectionChange?.(changed))
 
     const split = this.split
-    if (!this.rowsReady || !split || split === this.announcedSplit) return
-    if (this.liveTextChanged()) {
+    const canAnnounceSplit = this.rowsReady || this.liveAwaitingWorker
+    if (!canAnnounceSplit || !split || split === this.announcedSplit) return
+    if (this.rowsReady && this.liveTextChanged()) {
       this.renderPending = true
       return
     }
@@ -503,20 +738,20 @@ function patchFile(source: DiffPatchSource): DiffFile {
   }
 }
 
-function liveDiffText(snapshot: TextReadSnapshot): string {
-  // The diff algorithm compares whole strings. The right editor retains the same text snapshot.
-  return snapshot.readRange(0, snapshot.length)
-}
-
-function liveFile(source: DiffLiveSource, modified: string): DiffFile {
-  const original = splitTextLines(source.original).join('\n')
-  const path = source.path ?? ''
-  const languageId = source.languageId
-  return createTextDiff({
-    oldFile: { path, text: joinRenderLines([{ text: original }]), languageId },
-    newFile: { path, text: joinRenderLines([{ text: modified }]), languageId },
-    contextLines: Math.max(original.length, modified.length),
-  })
+function emptyLiveResult(
+  originalIndex: OriginalTextIndex,
+  snapshot: TextReadSnapshot,
+): LiveDiffHunksResult {
+  const modifiedEndsWithNewline =
+    snapshot.length > 0 && snapshot.readRange(snapshot.length - 1, snapshot.length) === '\n'
+  return {
+    originalLineCount: originalIndex.normalized.lineCount,
+    originalEndsWithNewline: originalIndex.normalized.endsWithNewline,
+    modifiedLineCount: snapshot.length === 0 ? 0 : snapshot.lineCount,
+    modifiedEndsWithNewline,
+    hunks: [],
+    changeType: 'change',
+  }
 }
 
 function sameSource(left: DiffSource, right: DiffSource): boolean {
@@ -537,15 +772,6 @@ function sameSource(left: DiffSource, right: DiffSource): boolean {
   if (left.kind === 'snapshot' && right.kind === 'snapshot')
     return left.modified === right.modified && left.contextLines === right.contextLines
   return true
-}
-
-function sameOriginal(previous: DiffFile | null, next: DiffFile): boolean {
-  if (!previous || previous.oldPath !== next.oldPath || previous.languageId !== next.languageId)
-    return false
-  return (
-    previous.oldLines.length === next.oldLines.length &&
-    previous.oldLines.every((line, index) => line === next.oldLines[index])
-  )
 }
 
 function sameSyntax(left: DiffOptions, right: DiffOptions): boolean {

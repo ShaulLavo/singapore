@@ -2,6 +2,7 @@ import type { EditorDocumentAnchors } from './documentAnchors'
 import type { EditorDocumentTransactions } from './documentTransactions'
 import {
   acquireEditorDocumentAnalysis,
+  type DocumentLogicalRevisionScope,
   type EditorDocumentAnalysis,
   attachBufferWorkScheduler,
   subscribeDocumentMutationLeaseState,
@@ -11,8 +12,10 @@ import {
   markSelectionSetDirty,
 } from '@singapore-editor/core/internals'
 import type {
+  DocumentChangesSinceSyncPoint,
   DocumentSession,
   DocumentSessionChange,
+  DocumentSyncPoint,
   EditorBufferSession,
   EditorTextBufferChange,
   EditorWorkScheduler,
@@ -120,19 +123,36 @@ export class EditorDocumentBufferBinding {
     }
   }
 
-  currentDocumentEditChain(): Pick<DocumentEditChain, 'changesSince' | 'point'> {
+  currentDocumentEditChain(): Pick<DocumentEditChain, 'changesSince' | 'point'> & {
+    changesBetween(
+      base: DocumentSyncPoint,
+      target: DocumentSyncPoint,
+      scope: DocumentLogicalRevisionScope | null,
+    ): DocumentChangesSinceSyncPoint | null
+  } {
     const session = editorBufferSession(this.document.session)
-    if (!session) return this.detachedEditChain
+    if (!session) {
+      return {
+        point: this.detachedEditChain.point,
+        changesSince: (point, scope) => this.detachedEditChain.changesSince(point, scope),
+        changesBetween: (base, target, scope) =>
+          this.detachedEditChain.changesSince(base, scope, target),
+      }
+    }
     const publication = this.bufferPublication
     if (publication) {
       return {
         point: publication.syncPointAfter,
         changesSince: publication.changesSinceDocumentSyncPoint,
+        changesBetween: (base, target, scope) =>
+          session.buffer.changesBetweenDocumentSyncPoints(base, target, scope),
       }
     }
     return {
       point: session.buffer.getDocumentSyncPoint(),
       changesSince: (point, scope) => session.buffer.changesSinceDocumentSyncPoint(point, scope),
+      changesBetween: (base, target, scope) =>
+        session.buffer.changesBetweenDocumentSyncPoints(base, target, scope),
     }
   }
 

@@ -76,6 +76,7 @@ export function createTestEditContributionContext(
     getCurrentDocumentSnapshot: () => null,
     getDocumentSyncPoint: () => missing('getDocumentSyncPoint'),
     changesSinceDocumentSyncPoint: () => null,
+    changesBetweenDocumentSyncPoints: () => null,
     getSelections: () => [],
     focusEditor: () => undefined,
     applyEdits: () => false,

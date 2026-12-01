@@ -14,6 +14,7 @@ type BufferMapping = DiffRowMapping & { readonly buffer: NonNullable<DiffRowMapp
 type DiffSourceSpan = NonNullable<DiffRowMapping['original']>
 
 export type DiffPaneRows = Omit<DiffPaneProjection, 'tokens' | 'syntaxReady'> & {
+  readonly expandable: boolean
   readonly contentRows: readonly DiffRenderRow[]
   readonly injectedRows: readonly EditorInjectedTextRow[]
   readonly decorations: ReadonlyMap<number, VirtualizedTextRowDecoration>
@@ -85,6 +86,7 @@ class PaneRowsBuilder {
     this.flushChrome(Math.max(0, this.bufferRow - 1), this.bufferRow === 0 ? 'before' : 'after')
     const contentRows = this.content.map(({ row }) => row)
     return {
+      expandable: this.rows.some((row) => row.expandable === true),
       rows: this.rows,
       mappings: this.mappings,
       text: text ?? contentRows.map((row) => row.text).join('\n'),
@@ -247,9 +249,15 @@ export function publishDiffPane(
   syntaxReady: boolean,
 ): DiffPaneProjection {
   return {
-    text: rows.text,
-    rows: rows.rows,
-    mappings: rows.mappings,
+    get text() {
+      return rows.text
+    },
+    get rows() {
+      return rows.rows
+    },
+    get mappings() {
+      return rows.mappings
+    },
     sourceAtOffset: rows.sourceAtOffset,
     offsetAtSource: rows.offsetAtSource,
     tokens,
