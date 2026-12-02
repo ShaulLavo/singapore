@@ -1,53 +1,6 @@
-import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import { describe, expect, it, vi } from 'vitest'
+import { FakeWorker } from '../../lsp/test/fakes.ts'
 import { createTypeScriptLspServerSession } from '../src/server'
-
-type Listener = (event: Event) => void
-
-class FakeWorker implements LspWorkerLike {
-  public readonly sent: unknown[] = []
-  public terminated = false
-  private readonly listeners = new Map<string, Set<Listener>>()
-
-  public postMessage(message: unknown): void {
-    this.sent.push(message)
-  }
-
-  public addEventListener(type: 'message' | 'error', handler: Listener): void {
-    this.listenersFor(type).add(handler)
-  }
-
-  public removeEventListener(type: 'message' | 'error', handler: Listener): void {
-    this.listenersFor(type).delete(handler)
-  }
-
-  public terminate(): void {
-    this.terminated = true
-  }
-
-  public listenerCount(type: string): number {
-    return this.listenersFor(type).size
-  }
-
-  public receive(message: unknown): void {
-    const event = new MessageEvent('message', { data: message })
-    for (const listener of this.listenersFor('message')) listener(event)
-  }
-
-  public fail(message: string): void {
-    const event = errorEvent(message)
-    for (const listener of this.listenersFor('error')) listener(event)
-  }
-
-  private listenersFor(type: string): Set<Listener> {
-    let listeners = this.listeners.get(type)
-    if (listeners) return listeners
-
-    listeners = new Set()
-    this.listeners.set(type, listeners)
-    return listeners
-  }
-}
 
 describe('createTypeScriptLspServerSession', () => {
   it('bridges WebSocket JSON-RPC messages to a TypeScript LSP worker', () => {
@@ -141,11 +94,6 @@ describe('createTypeScriptLspServerSession', () => {
     })
   })
 })
-
-function errorEvent(message: string): Event {
-  if (typeof ErrorEvent !== 'undefined') return new ErrorEvent('error', { message })
-  return { message } as ErrorEvent
-}
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
