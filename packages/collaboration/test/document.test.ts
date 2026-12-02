@@ -1,7 +1,5 @@
 import { expect, test } from 'vitest'
-import { sha256 } from '@noble/hashes/sha2.js'
-import { bytesToHex } from '@noble/hashes/utils.js'
-import { CollaborationDocument } from '../src/document'
+import { CollaborationDocument, digest } from '../src/document'
 
 const options = { peer: 'a', document: 'document', epoch: 'epoch', text: 'seed' }
 
@@ -63,16 +61,6 @@ test('branch installation preserves pending work, IDs, and selective undo throug
   expect(b.engine.text()).toBe('seed')
 })
 
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (value !== null && typeof value === 'object')
-    return `{${Object.entries(value)
-      .sort(([a], [b]) => (a < b ? -1 : Number(a > b)))
-      .map(([key, field]) => `${JSON.stringify(key)}:${canonical(field)}`)
-      .join(',')}}`
-  return JSON.stringify(value)
-}
-
 test('a semantically invalid accepted record leaves confirmed ordering unchanged', () => {
   const a = new CollaborationDocument(options)
   const b = new CollaborationDocument({ ...options, peer: 'b' })
@@ -86,7 +74,7 @@ test('a semantically invalid accepted record leaves confirmed ordering unchanged
     edit: rejected.edit,
     outcome: { kind: 'accepted' } as const,
   }
-  const forged = { ...body, hash: bytesToHex(sha256(new TextEncoder().encode(canonical(body)))) }
+  const forged = { ...body, hash: digest(body) }
   expect(b.apply(forged)).toBe(false)
   expect(b.checkpoint()).toEqual(b.genesis)
   expect(b.engine.text()).toBe('seed')

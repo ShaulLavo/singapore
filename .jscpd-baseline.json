@@ -3,7 +3,6 @@
   "fingerprints": {
     "0198e997211df195": 1,
     "02f012c3c7651e54": 1,
-    "038291e40f8e9f70": 1,
     "03a0336692cd7a40": 1,
     "03d01525ae221094": 1,
     "046e94f71f019913": 1,
@@ -184,7 +183,6 @@
   "reasons": {
     "0198e997211df195": "Pre-existing clone in packages/editor/test/syntaxReadinessStateMachine.node.test.ts:2285-2297 and 2634-2646; deferred to avoid conflicts with active editor-stack PRs",
     "02f012c3c7651e54": "Pre-existing clone in packages/editor/test/batchSnapshot.test.ts:12-36 and packages/editor/test/keymapContextKeys.test.ts:3-27; deferred to avoid conflicts with active editor-stack PRs",
-    "038291e40f8e9f70": "Pre-existing clone in packages/collaboration/src/document.ts:26-36 and packages/collaboration/test/document.test.ts:66-76; deferred to avoid conflicts with active editor-stack PRs",
     "03a0336692cd7a40": "Pre-existing clone in packages/editor/test/syntaxReadinessStateMachine.node.test.ts:3679-3693 and 3726-3740; deferred to avoid conflicts with active editor-stack PRs",
     "03d01525ae221094": "Pre-existing clone in packages/highlighting/test/diff-line-endings.browser.test.ts:56-72 and packages/highlighting/test/line-endings.browser.test.ts:48-65; deferred to avoid conflicts with active editor-stack PRs",
     "046e94f71f019913": "Pre-existing clone in packages/editor/test/batchRendering.test.ts:16-33 and packages/editor/test/setTextTokens.test.ts:10-27; deferred to avoid conflicts with active editor-stack PRs",

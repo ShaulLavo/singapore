@@ -19,7 +19,8 @@ import {
   type Outcome,
 } from './protocol'
 
-function digest(value: unknown): string {
+/** The SHA-256 of `value`'s canonical JSON: what a confirmed record's `hash` and the genesis commit to. */
+export function digest(value: unknown): string {
   return bytesToHex(sha256(new TextEncoder().encode(canonical(value))))
 }
 
