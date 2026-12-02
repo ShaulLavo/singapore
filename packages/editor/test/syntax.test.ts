@@ -15,6 +15,7 @@ import type {
   EditorInitialPaintEvent,
   EditorLogEvent,
   EditorPlugin,
+  EditorPluginContext,
   EditorInitialHighlightStatus,
   EditorViewContributionUpdateKind,
 } from '../src/plugins'
@@ -1209,10 +1210,159 @@ describe('shared analysis atomic attach', () => {
   it('synchronously adopts cached range tokens when switching from a larger document back to a retained analysis', async () => {
     await verifyAtomicAttachAdoptsCachedRangeTokens('revisit')
   })
+
+  it('caches a resolved lazy syntax controller loader so split and remounted views adopt cached tokens synchronously', async () => {
+    const load = vi.fn(async () => createEditorSyntaxController)
+    await verifyAtomicAttachAdoptsCachedRangeTokens('split', { load })
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('adopts ready retained structural analysis during async syntax controller reload without re-querying', async () => {
+    const buffer = createEditorTextBuffer(TEXT)
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'lazy-reload.ts' })
+    const theme: EditorTheme = { foregroundColor: '#d4d4d4' }
+    const colorKey = 'vscode:dark-plus:v1'
+    let rangeQueries = 0
+    const provider = {
+      colorKey: () => colorKey,
+      themeId: () => 'dark-plus',
+      operation: createEditorStructuralOperation(() => {
+        let latest = createEmptySyntaxResult()
+        return {
+          foldingSupport: 'unsupported',
+          canQueryRange: () => true,
+          colorKey: () => colorKey,
+          getResult: () => latest,
+          getTokens: () => toEditorTokenStore(latest.tokens),
+          getSnapshotVersion: () => 0,
+          analyze: async () => latest,
+          queryRange: async (range) => {
+            rangeQueries += 1
+            latest = {
+              ...createEmptySyntaxResult({ requestedRanges: [range] }),
+              colorKey,
+              theme,
+              themeId: 'dark-plus',
+              tokens: [{ start: 0, end: 5, style: RED }],
+            }
+            return latest
+          },
+          dispose: () => undefined,
+        }
+      }),
+    }
+    const attachOptions = {
+      analysis,
+      documentId: 'lazy-reload.ts',
+      languageId: 'typescript',
+      structuralConfigurationTag: ['platform-tree-sitter', 'vscode', false],
+    }
+    // Pre-warm the retained analysis before any editor with the fresh lazy loader mounts.
+    const lease = analysis.borrowStructural({
+      provider,
+      languageId: 'typescript',
+      includeHighlights: true,
+      includeCaptures: false,
+      syntaxMode: 'range',
+      configurationTag: attachOptions.structuralConfigurationTag,
+    })
+    expect(lease).not.toBeNull()
+    await lease!.refreshBase()
+    await lease!.queryRange({ startIndex: 0, endIndex: TEXT.length })
+    const queriesBeforeMount = rangeQueries
+
+    const loaderGate = deferred<typeof createEditorSyntaxController>()
+    let loadCalls = 0
+    const freshLoader = {
+      load: () => {
+        loadCalls += 1
+        return loaderGate.promise
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const snapshots: (readonly [number, number][])[] = []
+    const editor = createVisibleEditor(container, {
+      plugins: [
+        { activate: (context) => context.registerSyntaxProvider(provider, freshLoader) },
+        tokenOnlySnapshotPlugin(snapshots),
+      ],
+    })
+    try {
+      editor.attachSession(createEditorBufferSession(buffer), attachOptions)
+      expect(editor.getState().initialHighlightStatus).toBe('loading')
+
+      loaderGate.resolve(createEditorSyntaxController)
+      await vi.waitFor(() => expect(snapshots.at(-1)).toEqual([[0, 5]]))
+      await nextTask()
+      expect(editor.getState().initialHighlightStatus).toBe('painted')
+      expect(loadCalls).toBe(1)
+      expect(rangeQueries).toBe(queriesBeforeMount)
+    } finally {
+      editor.dispose()
+      lease!.dispose()
+      analysis.dispose()
+      container.remove()
+    }
+  })
+
+  it('does not cache a failed lazy syntax controller loader', async () => {
+    let attempts = 0
+    const flakyLoader = {
+      load: async () => {
+        attempts += 1
+        if (attempts === 1) throw new Error('chunk fetch failed')
+        return createEditorSyntaxController
+      },
+    }
+    const provider = {
+      operation: createEditorStructuralOperation(() => ({
+        foldingSupport: 'unsupported',
+        getResult: () => createEmptySyntaxResult(),
+        getTokens: () => EditorTokenStore.empty(),
+        getSnapshotVersion: () => 0,
+        analyze: async () => ({
+          ...createEmptySyntaxResult(),
+          tokens: [{ start: 0, end: 5, style: RED }],
+        }),
+        dispose: () => undefined,
+      })),
+    }
+    const containerA = document.createElement('div')
+    const containerB = document.createElement('div')
+    document.body.append(containerA, containerB)
+    const snapshotsB: (readonly [number, number][])[] = []
+    const editorA = createVisibleEditor(containerA, {
+      plugins: [{ activate: (context) => context.registerSyntaxProvider(provider, flakyLoader) }],
+    })
+    let editorB: Editor | null = null
+    try {
+      await vi.waitFor(() => expect(attempts).toBe(1))
+      await nextTask()
+
+      editorB = createVisibleEditor(containerB, {
+        plugins: [
+          { activate: (context) => context.registerSyntaxProvider(provider, flakyLoader) },
+          tokenOnlySnapshotPlugin(snapshotsB),
+        ],
+      })
+      editorB.openDocument({ documentId: 'retry-loader.ts', languageId: 'typescript', text: TEXT })
+      await vi.waitFor(() => expect(snapshotsB.at(-1)).toEqual([[0, 5]]))
+      expect(attempts).toBe(2)
+    } finally {
+      editorB?.dispose()
+      editorA.dispose()
+      containerA.remove()
+      containerB.remove()
+    }
+  })
 })
 
 async function verifyAtomicAttachAdoptsCachedRangeTokens(
   mode: 'split' | 'remount' | 'revisit',
+  binding: Parameters<
+    EditorPluginContext['registerSyntaxProvider']
+  >[1] = createEditorSyntaxController,
 ): Promise<void> {
   const buffer = createEditorTextBuffer(TEXT)
   const analysis = createEditorDocumentAnalysis({ buffer, documentId: `atomic-${mode}.ts` })
@@ -1248,7 +1398,7 @@ async function verifyAtomicAttachAdoptsCachedRangeTokens(
     }),
   }
   const sharedPlugin: EditorPlugin = {
-    activate: (context) => context.registerSyntaxProvider(provider, createEditorSyntaxController),
+    activate: (context) => context.registerSyntaxProvider(provider, binding),
   }
   const containerA = document.createElement('div')
   const containerB = document.createElement('div')
@@ -1284,6 +1434,8 @@ async function verifyAtomicAttachAdoptsCachedRangeTokens(
       editorB.attachSession(createEditorBufferSession(buffer), attachOptions)
       expect(editorB.getState().initialHighlightStatus).toBe('painted')
       expect(snapshotsB.at(-1)).toEqual([[0, 5]])
+      expect(rangeQueries).toBe(queriesAfterFirst)
+      await nextTask()
       expect(rangeQueries).toBe(queriesAfterFirst)
       return
     }

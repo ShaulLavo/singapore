@@ -659,6 +659,12 @@ export class EditorSyntaxController {
       )
     }
     const documentVersion = this.options.getDocumentVersion()
+    if (this.revision.retained) {
+      this.#adoptReadyStructuralAnalysis(
+        undefined,
+        this.revision.captureRequestGuard(documentVersion),
+      )
+    }
     if (resetInitialHighlight) this.refresh(documentVersion, null)
     else this.requests.refreshStructuralSyntax(documentVersion, null)
     this.options.notifyChange(null)

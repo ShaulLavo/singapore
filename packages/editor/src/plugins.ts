@@ -949,6 +949,13 @@ type EditorPluginInstallation = {
   readonly disposable: EditorDisposable | null
 }
 
+// Cache resolved lazy syntax controller loaders so subsequent editors in the same process install
+// the syntax controller synchronously and can adopt ready retained analysis on their first render.
+const resolvedSyntaxControllerFactories = new WeakMap<
+  EditorSyntaxControllerLoader,
+  EditorSyntaxControllerFactory
+>()
+
 export class EditorPluginHost implements EditorDisposable {
   private readonly loggers: EditorLogger[] = []
   private readonly highlighters: EditorHighlighterProvider[] = []
@@ -1632,13 +1639,16 @@ export class EditorPluginHost implements EditorDisposable {
       })
     }
 
-    if (typeof binding === 'function') {
+    const installSync = (factory: EditorSyntaxControllerFactory): EditorDisposable => {
       notifyRegistrationAdded(disposable, () => {
-        const installed = this.syntaxController?.install(binding, isActive) ?? false
+        const installed = this.syntaxController?.install(factory, isActive) ?? false
         if (isActive()) changed(installed)
       })
       return disposable
     }
+    if (typeof binding === 'function') return installSync(binding)
+    const cachedFactory = resolvedSyntaxControllerFactories.get(binding)
+    if (cachedFactory) return installSync(cachedFactory)
 
     notifyRegistrationAdded(disposable, changed)
     void this.loadSyntaxController(binding, isActive, disposable).catch((error) =>
@@ -1669,6 +1679,7 @@ export class EditorPluginHost implements EditorDisposable {
       registration.dispose()
       throw error
     }
+    resolvedSyntaxControllerFactories.set(binding, create)
 
     if (!isActive() || installer.isInstalled()) return
     notifyRegistrationAdded(registration, () => {
