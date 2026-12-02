@@ -1,9 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 import { join } from 'node:path'
+import { playwrightAppServer } from './playwrightServer.ts'
 
-const APP_HOST = '127.0.0.1'
-const APP_PORT = 4178
-const APP_ORIGIN = new URL(`http://${APP_HOST}:${APP_PORT}`).origin
+const app = await playwrightAppServer('SINGAPORE_APP_PROD_E2E_PORT')
 
 export default defineConfig({
   outputDir: process.env.FREGAT_EVIDENCE_ROOT
@@ -12,12 +11,12 @@ export default defineConfig({
   testDir: 'test',
   testMatch: '**/*.prod.spec.ts',
   webServer: {
-    command: `bun run preview -- --host ${APP_HOST} --port ${APP_PORT} --strictPort`,
+    command: `bun run preview -- --host ${app.host} --port ${app.port} --strictPort`,
     reuseExistingServer: false,
-    url: APP_ORIGIN,
+    url: app.origin,
   },
   use: {
-    baseURL: APP_ORIGIN,
+    baseURL: app.origin,
   },
   projects: [
     {
