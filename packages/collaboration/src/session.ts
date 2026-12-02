@@ -23,6 +23,18 @@ import {
 import { ReplayWindow } from './replay-window'
 import { MESSAGE_LIMIT } from './framing'
 
+// Reserve space for session headers and transport wrappers around the opaque records.
+const BATCH_BYTES = MESSAGE_LIMIT / 2
+// Concurrent joiners each pull one export; older plans are measured again if requested.
+const EXPORT_PLAN_LIMIT = 8
+
+/** One history export split into chunks once, so each chunk request is a lookup. */
+interface ExportPlan<E extends EditEnvelope> {
+  readonly from: Checkpoint
+  readonly records: readonly Confirmation<E>[]
+  readonly bounds: readonly number[]
+}
+
 export interface SessionOptions<E extends EditEnvelope> {
   readonly peer: string
   readonly room: string
@@ -91,6 +103,8 @@ export class Session<E extends EditEnvelope> {
   private readonly histories = new Map<string, readonly Confirmation<E>[]>()
   private readonly latestRounds = new Map<string, number>()
   private readonly transfers = new Map<string, HistoryTransfer<E>>()
+  private readonly exportPlans = new Map<string, ExportPlan<E>>()
+  private readonly encoder = new TextEncoder()
   private commitWaiting: Commit<E> | undefined
   private lastCommit: Commit<E> | undefined
   private incomingHandoff: Payloads<E>['HANDOFF'] | undefined
@@ -771,24 +785,39 @@ export class Session<E extends EditEnvelope> {
       this.broadcast('CONFIRM', { authority: this.authority, records: batch })
   }
 
-  private batches<T>(values: readonly T[]): readonly (readonly T[])[] {
-    const batches: T[][] = []
-    const encoder = new TextEncoder()
-    let batch: T[] = []
+  private batches<T extends object>(values: readonly T[]): readonly (readonly T[])[] {
+    if (!values.length) return []
+    const bounds = this.batchBounds(values, Infinity)
+    return Array.from({ length: bounds.length - 1 }, (_, index) =>
+      values.slice(bounds[index], bounds[index + 1]),
+    )
+  }
+
+  /**
+   * Returns the offsets that split values into consecutive messages. Each run holds at most
+   * `maxCount` values and fits the byte budget unless one value alone exceeds it. The result
+   * depends only on the values, so separate requests for one history agree on chunk indices.
+   */
+  private batchBounds(values: readonly object[], maxCount: number): readonly number[] {
+    const bounds = [0]
+    let start = 0
     let bytes = 0
-    for (const value of values) {
-      const size = encoder.encode(JSON.stringify(value)).byteLength
-      // Reserve space for session headers and transport wrappers around the opaque records.
-      if (batch.length && bytes + size > MESSAGE_LIMIT / 2) {
-        batches.push(batch)
-        batch = []
+    values.forEach((value, index) => {
+      const size = this.encodedSize(value)
+      if (index > start && (bytes + size > BATCH_BYTES || index - start === maxCount)) {
+        bounds.push(index)
+        start = index
         bytes = 0
       }
-      batch.push(value)
-      bytes += size + 1
-    }
-    if (batch.length) batches.push(batch)
-    return batches
+      bytes += size
+    })
+    bounds.push(values.length)
+    return bounds
+  }
+
+  private encodedSize(value: object): number {
+    // One separator byte per value approximates the array punctuation around it.
+    return this.encoder.encode(JSON.stringify(value)).byteLength + 1
   }
 
   private retryPhase(): void {
@@ -932,20 +961,43 @@ export class Session<E extends EditEnvelope> {
   }
 
   private exportTo(peer: string, payload: Payloads<E>['HISTORY_REQUEST']): void {
-    const history = this.historyAt(payload.tip)
-    if (!history) return
-    const prefix = payload.from.depth === 0 ? this.options.genesis : history[payload.from.depth - 1]
-    const from = prefix && sameTip(prefix, payload.from) ? payload.from : this.options.genesis
-    const size = this.options.historyChunkRecords
-    const count = Math.max(1, Math.ceil((history.length - from.depth) / size))
+    const plan = this.exportPlan(payload.tip, payload.from)
+    if (!plan) return
+    const { bounds } = plan
+    const count = bounds.length - 1
     const { index } = payload
     if (!Number.isSafeInteger(index) || index < 0 || index >= count) return
     this.send(peer, 'HISTORY_CHUNK', {
       ...payload,
-      from,
+      from: plan.from,
       count,
-      records: history.slice(from.depth + index * size, from.depth + (index + 1) * size),
+      records: plan.records.slice(bounds[index], bounds[index + 1]),
     })
+  }
+
+  /**
+   * A tip hash fixes the history behind it, so a plan stays valid for its key. Recently used
+   * plans are kept; a transfer pulls every chunk of one plan.
+   */
+  private exportPlan(tip: Checkpoint, requested: Checkpoint): ExportPlan<E> | undefined {
+    const key = `${tipKey(tip)}/${tipKey(requested)}`
+    const cached = this.exportPlans.get(key)
+    if (cached) {
+      this.exportPlans.delete(key)
+      this.exportPlans.set(key, cached)
+      return cached
+    }
+    const history = this.historyAt(tip)
+    if (!history) return
+    const prefix = requested.depth === 0 ? this.options.genesis : history[requested.depth - 1]
+    const from = prefix && sameTip(prefix, requested) ? requested : this.options.genesis
+    const records = history.slice(from.depth)
+    const bounds = this.batchBounds(records, this.options.historyChunkRecords)
+    const plan = { from, records, bounds }
+    this.exportPlans.set(key, plan)
+    if (this.exportPlans.size > EXPORT_PLAN_LIMIT)
+      this.exportPlans.delete(this.exportPlans.keys().next().value!)
+    return plan
   }
 
   private importFrom(peer: string, payload: Payloads<E>['HISTORY_CHUNK']): void {

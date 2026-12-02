@@ -1,5 +1,5 @@
 import { frameMessage, FrameReceiver, MESSAGE_LIMIT, sendFrames } from './framing'
-import type { EditEnvelope, Message } from './protocol'
+import { tipKey, type EditEnvelope, type Message } from './protocol'
 import { DuplicatePeerSessionError, RoomCrypto, sealedPacketSize } from './room-crypto'
 import type { SignalingClient } from './signaling'
 import { TransportRouter } from './transport-router'
@@ -21,6 +21,9 @@ export interface WebRTCTransportOptions<E extends EditEnvelope> {
   readonly onPeerLeft?: (peer: string) => void
 }
 
+// History replies may use half the link queue, so live traffic keeps the other half.
+const HISTORY_QUEUE_LIMIT = MESSAGE_LIMIT
+
 type Signal =
   | { readonly type: 'announce'; readonly document: string }
   | { readonly type: 'leave'; readonly document: string }
@@ -41,6 +44,8 @@ type Link = {
   inbound: Promise<void>
   queued: number
   inboundBytes: number
+  // Keys of history replies still waiting in this link's queue.
+  readonly history: Set<string>
 }
 
 /** Native full-mesh links. Lower peer-session IDs initiate each pair. */
@@ -368,6 +373,7 @@ export class WebRTCTransport<E extends EditEnvelope = EditEnvelope> {
         inbound: Promise.resolve(),
         queued: 0,
         inboundBytes: 0,
+        history: new Set(),
       }
       this.links.set(peer, link)
       pc.ondatachannel = (event) => this.attach(link, event.channel)
@@ -452,12 +458,19 @@ export class WebRTCTransport<E extends EditEnvelope = EditEnvelope> {
   }
 
   private send(link: Link, message: Message<E>): void {
+    // A history reply that is already queued, or would exceed history's share of the queue, is
+    // skipped; the requester asks for it again on a later pulse.
+    const history = historyReplyKey(message)
+    if (history !== undefined && (link.history.has(history) || link.queued >= HISTORY_QUEUE_LIMIT))
+      return
     const bytes = new TextEncoder().encode(JSON.stringify(message))
+    if (history !== undefined && link.queued + bytes.length > HISTORY_QUEUE_LIMIT) return
     if (bytes.length > MESSAGE_LIMIT || link.queued + bytes.length > 2 * MESSAGE_LIMIT) {
       this.fail(link, new RangeError('Data channel queue exceeds its byte limit'))
       return
     }
     link.queued += bytes.length
+    if (history !== undefined) link.history.add(history)
     link.outbound = link.outbound
       .then(async () => {
         if (!this.current(link) || !link.channel) return
@@ -467,6 +480,7 @@ export class WebRTCTransport<E extends EditEnvelope = EditEnvelope> {
       .catch((error) => this.fail(link, error))
       .finally(() => {
         link.queued -= bytes.length
+        if (history !== undefined) link.history.delete(history)
       })
   }
 
@@ -554,4 +568,14 @@ function supplyCredentials(
       .then(resolve, reject)
       .finally(() => signal.removeEventListener('abort', aborted))
   })
+}
+
+/**
+ * History replies answer requests the session repeats every pulse, so a reply the link cannot
+ * queue now is requested again later. Other messages carry no such retry.
+ */
+function historyReplyKey(message: Message<EditEnvelope>): string | undefined {
+  if (message.type !== 'HISTORY_CHUNK') return undefined
+  const { tip, from, index } = message.payload
+  return `${tipKey(tip)}/${tipKey(from)}/${index}`
 }

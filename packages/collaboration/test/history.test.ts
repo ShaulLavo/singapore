@@ -1,5 +1,6 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { Session } from '../src/session'
+import { MESSAGE_LIMIT } from '../src/framing'
 import { type Message } from '../src/protocol'
 import { genesis, ToyEngine, type ToyEdit } from './engine'
 import { Network } from './network'
@@ -12,6 +13,7 @@ function transfer(
   reversed: boolean,
   dropOnce: readonly number[] = [],
   prefixRecords = 0,
+  { text = 'x', chunkRecords = 1 }: { readonly text?: string; readonly chunkRecords?: number } = {},
 ) {
   const source = new ToyEngine()
   for (let seq = 1; seq <= records; seq++)
@@ -21,8 +23,15 @@ function transfer(
       id: { actor: 'a', seq },
       lamport: seq,
       deps: [],
-      change: { text: 'x' },
+      change: { text },
     })
+  const sourceRecords = new Set<unknown>(source.exportHistory(genesis))
+  const measures = new Map<unknown, number>()
+  const stringify = JSON.stringify
+  const measure = vi.spyOn(JSON, 'stringify').mockImplementation((value, ...rest) => {
+    if (sourceRecords.has(value)) measures.set(value, (measures.get(value) ?? 0) + 1)
+    return stringify(value, ...(rest as [never]))
+  })
   const follower = new ToyEngine()
   follower.install(source.exportHistory(genesis)!.slice(0, prefixRecords))
   const engines = [source, follower]
@@ -32,6 +41,8 @@ function transfer(
   const received = new Set<number>()
   let largestResponse = 0
   let transferredRecords = 0
+  let chunkCount = 0
+  let largestChunkBytes = 0
   const sessions = engines.map(
     (engine, index) =>
       new Session<ToyEdit>({
@@ -43,9 +54,16 @@ function transfer(
         pulseInterval: 30,
         suspicionTimeout: 300,
         dependencyTimeout: 900,
-        historyChunkRecords: 1,
+        historyChunkRecords: chunkRecords,
         replayWindowSize: window,
         send: (to, message) => {
+          if (message.type === 'HISTORY_CHUNK') {
+            chunkCount = Math.max(chunkCount, message.payload.count)
+            largestChunkBytes = Math.max(
+              largestChunkBytes,
+              new TextEncoder().encode(JSON.stringify(message)).byteLength,
+            )
+          }
           if (message.type === 'HISTORY_REQUEST' && message.sender === 'b')
             expect(received.has(message.payload.index)).toBe(false)
           queue.push({ to, message })
@@ -81,9 +99,13 @@ function transfer(
     }
   }
 
-  for (let tick = 1; tick <= 80; tick++) {
-    for (const session of sessions) session.tick(tick * 30)
-    deliverQueuedBatches()
+  try {
+    for (let tick = 1; tick <= 80; tick++) {
+      for (const session of sessions) session.tick(tick * 30)
+      deliverQueuedBatches()
+    }
+  } finally {
+    measure.mockRestore()
   }
   return {
     records,
@@ -95,6 +117,9 @@ function transfer(
     staleChunks,
     largestResponse,
     transferredRecords,
+    chunkCount,
+    largestChunkBytes,
+    mostMeasures: Math.max(0, ...measures.values()),
     lostChunks: dropOnce.length - missing.size,
   }
 }
@@ -116,6 +141,31 @@ test.each([
   },
   120_000,
 )
+
+test.each([false, true])(
+  'large records split history replies under the transport limit with reversed delivery %s',
+  (reversed) => {
+    // Six 1.8 MB records fit one 64-record chunk but not one transport message.
+    const result = transfer(6, 8192, reversed, [], 0, {
+      text: 'é'.repeat(900_000),
+      chunkRecords: 64,
+    })
+    expect(result.depths).toEqual([6, 6])
+    expect(result.statuses).toEqual(['stable', 'stable'])
+    expect(result.transferredRecords).toBe(6)
+    expect(result.chunkCount).toBeGreaterThan(1)
+    expect(result.largestChunkBytes).toBeLessThan(MESSAGE_LIMIT)
+  },
+  120_000,
+)
+
+test('serving every chunk of one history measures each record once', () => {
+  // One record per chunk: 64 requests must not each rescan the whole history.
+  const result = transfer(64, 8192, false)
+  expect(result.depths).toEqual([64, 64])
+  expect(result.chunkCount).toBe(64)
+  expect(result.mostMeasures).toBe(1)
+})
 
 test('selective retries recover lost prefix, middle and final chunks under reversed delivery', () => {
   const result = transfer(33, 8, true, [0, 16, 32])

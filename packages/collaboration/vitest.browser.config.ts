@@ -8,44 +8,60 @@ import type { PeerOptions, PeerSnapshot } from './test/peer.ts'
 import { browserTestResponses } from '../../scripts/browser-test-responses.ts'
 import { workspaceRoot } from '../../scripts/workspace-root.ts'
 
-const scenario: BrowserCommand<
-  [kind: 'webrtc' | 'broadcast' | 'combined' | 'turn' | 'duplicate-webrtc' | 'duplicate-broadcast']
-> = async ({ context, page }, kind) => {
-  const origin = new URL(page.url()).origin
+function startBroker(origin: string) {
   const broker = spawn(
     'bun',
     [fileURLToPath(new URL('./test/broker-process.ts', import.meta.url)), origin],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   )
+  const url = new Promise<string>((resolve, reject) => {
+    // @justification A child can emit neither readiness nor exit; this bounds startup failure,
+    // while stdout readiness, error, and exit notifications each clear the deadline.
+    const timeout = setTimeout(
+      () => reject(new TypeError('Signaling test broker failed to start')),
+      10_000,
+    )
+    let output = ''
+    broker.stdout.on('data', (data: Buffer) => {
+      output += data.toString()
+      if (!output.includes('\n')) return
+      clearTimeout(timeout)
+      try {
+        resolve(JSON.parse(output.trim()).url)
+      } catch (error) {
+        reject(error)
+      }
+    })
+    broker.once('error', (error) => {
+      clearTimeout(timeout)
+      reject(error)
+    })
+    broker.once('exit', (code) => {
+      clearTimeout(timeout)
+      reject(new TypeError(`Signaling test broker exited with ${code}`))
+    })
+  })
+  return url.then(
+    (value) => ({ broker, url: value }),
+    async (error: unknown) => {
+      await stopBroker(broker)
+      throw error
+    },
+  )
+}
+
+async function stopBroker(broker: ReturnType<typeof spawn>): Promise<void> {
+  broker.kill('SIGTERM')
+  if (broker.exitCode === null) await once(broker, 'exit')
+}
+
+const scenario: BrowserCommand<
+  [kind: 'webrtc' | 'broadcast' | 'combined' | 'turn' | 'duplicate-webrtc' | 'duplicate-broadcast']
+> = async ({ context, page }, kind) => {
+  const origin = new URL(page.url()).origin
+  const { broker, url } = await startBroker(origin)
   const pages: Awaited<ReturnType<typeof context.newPage>>[] = []
   try {
-    const url = await new Promise<string>((resolve, reject) => {
-      // @justification A child can emit neither readiness nor exit; this bounds startup failure,
-      // while stdout readiness, error, and exit notifications each clear the deadline.
-      const timeout = setTimeout(
-        () => reject(new TypeError('Signaling test broker failed to start')),
-        10_000,
-      )
-      let output = ''
-      broker.stdout.on('data', (data: Buffer) => {
-        output += data.toString()
-        if (!output.includes('\n')) return
-        clearTimeout(timeout)
-        try {
-          resolve(JSON.parse(output.trim()).url)
-        } catch (error) {
-          reject(error)
-        }
-      })
-      broker.once('error', (error) => {
-        clearTimeout(timeout)
-        reject(error)
-      })
-      broker.once('exit', (code) => {
-        clearTimeout(timeout)
-        reject(new TypeError(`Signaling test broker exited with ${code}`))
-      })
-    })
     const room = crypto.randomUUID()
     const secret = crypto.randomUUID() + crypto.randomUUID()
     const turn = JSON.parse(process.env.COLLABORATION_TEST_TURN ?? '[]') as RTCIceServer[]
@@ -152,8 +168,101 @@ const scenario: BrowserCommand<
         }
       }),
     )
-    broker.kill('SIGTERM')
-    if (broker.exitCode === null) await once(broker, 'exit')
+    await stopBroker(broker)
+  }
+}
+
+/**
+ * One peer builds a history of large edits alone; a second peer then joins over WebRTC and must
+ * download it to the same tip without the sender's link closing.
+ */
+const catchUp: BrowserCommand<[records: number, size: number]> = async (
+  { context, page },
+  records,
+  size,
+) => {
+  const origin = new URL(page.url()).origin
+  const { broker, url } = await startBroker(origin)
+  const pages: Awaited<ReturnType<typeof context.newPage>>[] = []
+  const room = crypto.randomUUID()
+  const secret = crypto.randomUUID() + crypto.randomUUID()
+  const join = async (index: number) => {
+    const peerPage = await context.newPage()
+    pages.push(peerPage)
+    await peerPage.goto(`${origin}/test/peer.html`)
+    await peerPage.waitForFunction(() => !!window.collaborationPeer)
+    const options: PeerOptions = {
+      peer: `peer-${index}`,
+      room,
+      secret,
+      url,
+      broadcast: false,
+      rtc: true,
+      iceServers: [],
+      transportPolicy: 'all',
+    }
+    await peerPage.evaluate(
+      (configuration) => window.collaborationPeer.start(configuration),
+      options,
+    )
+    return peerPage
+  }
+  const stable = async (peerPage: (typeof pages)[number], members: number, depth: number) => {
+    try {
+      await peerPage.waitForFunction(
+        ({ members, depth }) => {
+          const state = window.collaborationPeer.snapshot()
+          return state.status === 'stable' && state.members === members && state.depth === depth
+        },
+        { members, depth },
+        { timeout: 60_000 },
+      )
+    } catch (error) {
+      const states = await Promise.all(
+        pages.map((candidate) =>
+          candidate.evaluate(() => {
+            const { text, offers, errors, ...rest } = window.collaborationPeer.snapshot()
+            return {
+              ...rest,
+              textLength: text.length,
+              offers: offers.length,
+              errors: [...new Set(errors)],
+            }
+          }),
+        ),
+      )
+      throw new Error(`Expected ${members} members at depth ${depth}: ${JSON.stringify(states)}`, {
+        cause: error,
+      })
+    }
+  }
+  try {
+    const host = await join(0)
+    await stable(host, 1, 0)
+    await host.evaluate(
+      ({ records, size }) => {
+        for (let index = 0; index < records; index++)
+          window.collaborationPeer.submit(`${index}:${'é'.repeat(size)}`)
+      },
+      { records, size },
+    )
+    await stable(host, 1, records)
+    const joiner = await join(1)
+    await Promise.all([stable(host, 2, records), stable(joiner, 2, records)])
+    return await Promise.all(
+      pages.map((peerPage) => peerPage.evaluate(() => window.collaborationPeer.snapshot())),
+    )
+  } finally {
+    await Promise.allSettled(
+      pages.map(async (peerPage) => {
+        try {
+          await peerPage.evaluate(() => window.collaborationPeer?.close())
+        } finally {
+          await peerPage.close()
+        }
+      }),
+    )
+    await stopBroker(broker)
   }
 }
 
@@ -177,6 +286,7 @@ export default defineConfig({
       instances: [{ browser: 'chromium' }],
       commands: {
         collaborationScenario: scenario,
+        collaborationCatchUp: catchUp,
         presenceMotion: async ({ page }, reduced: boolean) => {
           await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
         },

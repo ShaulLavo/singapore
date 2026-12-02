@@ -22,7 +22,9 @@ export class BrowserEngine implements DocumentEngine<BrowserEdit> {
       .join('')
   }
   checkpoint(): Checkpoint {
-    return this.history.at(-1) ?? browserGenesis
+    // Return only the checkpoint fields; session messages carry this value on every pulse.
+    const last = this.history.at(-1)
+    return last ? { depth: last.depth, hash: last.hash } : browserGenesis
   }
   outcome(id: EditId): Outcome | undefined {
     return this.history.find((record) => editKey(record.id) === editKey(id))?.outcome
