@@ -1,5 +1,12 @@
 # @singapore-editor/shiki
 
+## 0.1.5
+
+### Patch Changes
+
+- @singapore-editor/core@0.2.19
+  - @singapore-editor/dom@0.2.19
+
 ## 0.1.4
 
 ### Patch Changes

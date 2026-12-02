@@ -1,5 +1,20 @@
 # @singapore-editor/singapore
 
+## 0.0.5
+
+### Patch Changes
+
+- @singapore-editor/core@0.2.19
+  - @singapore-editor/dom@0.2.19
+  - @singapore-editor/diff@0.2.20
+  - @singapore-editor/find@0.2.19
+  - @singapore-editor/markdown@0.2.20
+  - @singapore-editor/plugin-ui@0.2.19
+  - @singapore-editor/react@0.2.19
+  - @singapore-editor/solid@0.2.19
+  - @singapore-editor/tree-sitter@0.2.23
+  - @singapore-editor/gutters@0.2.19
+
 ## 0.0.4
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @singapore-editor/gutters
 
+## 0.2.19
+
+### Patch Changes
+
+- @singapore-editor/dom@0.2.19
+
 ## 0.2.18
 
 ### Patch Changes

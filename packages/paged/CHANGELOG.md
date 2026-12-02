@@ -1,5 +1,11 @@
 # @singapore-editor/paged
 
+## 0.2.19
+
+### Patch Changes
+
+- @singapore-editor/core@0.2.19
+
 ## 0.2.18
 
 ### Patch Changes

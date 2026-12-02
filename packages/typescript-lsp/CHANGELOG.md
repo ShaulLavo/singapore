@@ -1,5 +1,13 @@
 # @singapore-editor/typescript-lsp
 
+## 0.2.22
+
+### Patch Changes
+
+- @singapore-editor/core@0.2.19
+  - @singapore-editor/dom@0.2.19
+  - @singapore-editor/lsp@0.2.17
+
 ## 0.2.21
 
 ### Patch Changes

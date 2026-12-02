@@ -1,5 +1,13 @@
 # @singapore-editor/lsp
 
+## 0.2.17
+
+### Patch Changes
+
+- @singapore-editor/core@0.2.19
+  - @singapore-editor/dom@0.2.19
+  - @singapore-editor/plugin-ui@0.2.19
+
 ## 0.2.16
 
 ### Patch Changes

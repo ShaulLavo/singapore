@@ -1,5 +1,13 @@
 # @singapore-editor/tree-sitter-languages
 
+## 0.2.24
+
+### Patch Changes
+
+- @singapore-editor/core@0.2.19
+  - @singapore-editor/dom@0.2.19
+  - @singapore-editor/tree-sitter@0.2.23
+
 ## 0.2.23
 
 ### Patch Changes

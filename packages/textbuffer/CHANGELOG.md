@@ -1,5 +1,11 @@
 # @singapore-editor/textbuffer
 
+## 0.2.10
+
+### Patch Changes
+
+- 26fca74: Publish `@singapore-editor/textbuffer`'s explicit `./internals` subpath export (introduced in #236) and update dependent packages so npm consumers of `@singapore-editor/core` and `@singapore-editor/collab` resolve `@singapore-editor/textbuffer/internals`.
+
 ## 0.2.9
 
 No changes in this release.

@@ -1,5 +1,13 @@
 # @singapore-editor/collab
 
+## 0.0.7
+
+### Patch Changes
+
+- 26fca74: Publish `@singapore-editor/textbuffer`'s explicit `./internals` subpath export (introduced in #236) and update dependent packages so npm consumers of `@singapore-editor/core` and `@singapore-editor/collab` resolve `@singapore-editor/textbuffer/internals`.
+- Updated dependencies [26fca74]
+  - @singapore-editor/textbuffer@0.2.10
+
 ## 0.0.6
 
 ### Patch Changes
