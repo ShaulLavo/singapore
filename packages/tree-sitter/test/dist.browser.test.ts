@@ -34,20 +34,24 @@ function hasPaintedSyntax(host: HTMLElement): boolean {
   )
 }
 
+// Installing or removing a grammar reloads it in the worker and repaints; under a loaded browser
+// suite that takes longer than expect.poll's 1s default, so these polls get a hang cap instead.
+const GRAMMAR_SWAP = { timeout: 15_000 }
+
 it('replaces the live syntax operation when a second grammar is installed or removed', async () => {
   const host = mountHost()
   const editor = new Editor(host, { plugins: [typeScript()] })
   try {
     editor.setText('const value = 1;', { languageId: 'javascript' })
-    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('degraded')
+    await expect.poll(() => editor.getState().initialHighlightStatus, GRAMMAR_SWAP).toBe('degraded')
     expect(hasPaintedSyntax(host)).toBe(false)
 
     const registration = editor.addPlugin(javaScript())
-    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
+    await expect.poll(() => editor.getState().initialHighlightStatus, GRAMMAR_SWAP).toBe('painted')
     expect(hasPaintedSyntax(host)).toBe(true)
 
     registration.dispose()
-    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('degraded')
+    await expect.poll(() => editor.getState().initialHighlightStatus, GRAMMAR_SWAP).toBe('degraded')
   } finally {
     editor.dispose()
     host.remove()
