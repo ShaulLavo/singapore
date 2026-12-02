@@ -23,6 +23,17 @@ test('confirmed history bridges Host and Participant, and verifies content and o
   expect(b.exportHistory({ depth: 0, hash: 'other' })).toBeUndefined()
 })
 
+test('genesis and confirmed records commit to the SHA-256 of their canonical JSON', () => {
+  // Known answers computed outside this package: the SHA-256 of each value serialised with keys
+  // sorted at every depth and no whitespace, as Python's
+  // json.dumps(value, sort_keys=True, separators=(',', ':')) writes it.
+  const a = new CollaborationDocument(options)
+  expect(a.genesis.hash).toBe('11a167ea0d45b2e2cbb7dfd8a551b22e94995eacdebb78e7e7f6cc5b6a695b91')
+  const record = a.sequence(a.participant.local({ offset: 4, deleteCount: 0, text: 'a' }))
+  expect(record.hash).toBe('7c1ce3dca97f763ace8bfb6fc48e570ab12c94a2d20dde043b718ba32c7031e9')
+  expect(new CollaborationDocument({ ...options, peer: 'b' }).apply(record)).toBe(true)
+})
+
 test('session dependency rejection advances every sequence and retains author undo', () => {
   const a = new CollaborationDocument(options)
   const b = new CollaborationDocument({ ...options, peer: 'b' })
