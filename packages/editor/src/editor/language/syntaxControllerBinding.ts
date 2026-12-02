@@ -38,10 +38,8 @@ export function cacheSyntaxControllerFactory(
   resolvedSyntaxControllerFactories.set(binding, factory)
 }
 
-export async function loadSyntaxControllerFactory(
-  binding: SyntaxControllerLoader,
-): Promise<EditorSyntaxControllerFactory> {
-  const create = await binding.load()
-  if (typeof create !== 'function') throw new TypeError('Invalid syntax controller factory')
-  return create
+export function assertSyntaxControllerFactory(
+  factory: unknown,
+): asserts factory is EditorSyntaxControllerFactory {
+  if (typeof factory !== 'function') throw new TypeError('Invalid syntax controller factory')
 }

@@ -1664,7 +1664,8 @@ export class EditorPluginHost implements EditorDisposable {
 
     let create: EditorSyntaxControllerFactory
     try {
-      create = await syntaxBinding.loadSyntaxControllerFactory(binding)
+      create = await binding.load()
+      syntaxBinding.assertSyntaxControllerFactory(create)
     } catch (error) {
       if (!isActive() || installer.isInstalled()) return
       registration.dispose()
