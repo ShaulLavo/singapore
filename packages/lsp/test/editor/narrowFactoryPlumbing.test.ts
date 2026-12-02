@@ -22,6 +22,7 @@ import { LanguageServerDocumentSyncController } from '../../src/editor/documentS
 import type { LanguageServerPluginOptions } from '../../src/editor/types'
 import { flushPromises } from './connectedEditor'
 import {
+  fixtureViewSnapshot,
   documentSyncSnapshotFields,
   viewSnapshotStructuralFields,
   viewTextFields,
@@ -533,39 +534,7 @@ function viewContributionContext(): EditorViewContributionContext {
 }
 
 function snapshot(): EditorViewSnapshot {
-  const fullText = 'const value = 1\n'
-  return {
-    baseInlineMapVersion: 0,
-    ...documentSyncSnapshotFields(1),
-    ...viewSnapshotStructuralFields(),
-    documentId: 'src/index.ts',
-    documentUri: 'file:///src/index.ts',
-    languageId: 'typescript',
-    ...viewTextFields(fullText),
-    textVersion: 1,
-    tokens: EditorTokenStore.empty(),
-    brackets: [],
-    selections: [
-      { anchorOffset: 0, headOffset: 0, startOffset: 0, endOffset: 0, affinity: 'after' },
-    ],
-    metrics: {} as EditorViewSnapshot['metrics'],
-    lineCount: 2,
-    contentWidth: 0,
-    totalHeight: 0,
-    tabSize: 4,
-    foldMarkers: [],
-    visibleRows: [],
-    viewport: {
-      scrollRow: 0,
-      scrollTop: 0,
-      scrollLeft: 0,
-      scrollHeight: 0,
-      scrollWidth: 0,
-      clientHeight: 0,
-      clientWidth: 0,
-      visibleRange: { start: 0, end: 1 } as EditorViewSnapshot['viewport']['visibleRange'],
-    },
-  }
+  return fixtureViewSnapshot('const value = 1\n')
 }
 
 /**
