@@ -20,8 +20,6 @@ import {
   type EditorCommandContributionContext,
   type EditorCommandHandler,
   type EditorEditContributionContext,
-  type EditorLanguageFeatureSelector,
-  type EditorLanguageFeatureToken,
   type EditorMinimapFeature,
   type EditorViewContribution,
   type EditorViewContributionContext,
@@ -36,8 +34,6 @@ import {
   LspServerExitedError,
   semanticTokensClientCapability,
 } from '@singapore-editor/lsp'
-import { type LspWebSocketLike } from '@singapore-editor/lsp/websocket'
-import { type LspWorkerLike } from '@singapore-editor/lsp/worker'
 
 import {
   createHoverPlugin,
@@ -60,8 +56,9 @@ import {
   createTestPluginContext,
   createTestViewContributionContext,
 } from '../../editor/src/public/testing'
+import { FakeWebSocket, FakeWorker } from '../../lsp/test/fakes.ts'
+import { providerRegistry } from '../../lsp/test/editor/providerRegistry'
 
-type Listener = (event: Event) => void
 type JsonMessage = Record<string, unknown>
 const loadingConnections = new Set<object>()
 const connectedSources = new Set<
@@ -90,108 +87,6 @@ function createTypeScriptLspPlugin(
       options.onStatusChange?.(status)
     },
   })
-}
-
-class FakeWorker implements LspWorkerLike {
-  public readonly sent: unknown[] = []
-  public terminated = false
-  private readonly listeners = new Map<string, Set<Listener>>()
-
-  public postMessage(message: unknown): void {
-    this.sent.push(message)
-  }
-
-  public addEventListener(type: 'message' | 'error', handler: Listener): void {
-    this.listenersFor(type).add(handler)
-  }
-
-  public removeEventListener(type: 'message' | 'error', handler: Listener): void {
-    this.listenersFor(type).delete(handler)
-  }
-
-  public terminate(): void {
-    this.terminated = true
-  }
-
-  public listenerCount(type: string): number {
-    return this.listenersFor(type).size
-  }
-
-  public receive(message: unknown): void {
-    const event = new MessageEvent('message', { data: message })
-    for (const listener of this.listenersFor('message')) listener(event)
-  }
-
-  public fail(message: string): void {
-    const event = errorEvent(message)
-    for (const listener of this.listenersFor('error')) listener(event)
-  }
-
-  private listenersFor(type: string): Set<Listener> {
-    let listeners = this.listeners.get(type)
-    if (listeners) return listeners
-
-    listeners = new Set()
-    this.listeners.set(type, listeners)
-    return listeners
-  }
-}
-
-class FakeWebSocket implements LspWebSocketLike {
-  public static readonly instances: FakeWebSocket[] = []
-  public readonly sent: string[] = []
-  public readyState = 0
-  private readonly listeners = new Map<string, Set<Listener>>()
-
-  public constructor(
-    public readonly url: string | URL,
-    public readonly protocols?: string | readonly string[],
-  ) {
-    FakeWebSocket.instances.push(this)
-  }
-
-  public send(message: string): void {
-    this.sent.push(message)
-  }
-
-  public close(): void {
-    this.readyState = 3
-    this.emit('close')
-  }
-
-  public addEventListener(type: 'open' | 'message' | 'error' | 'close', handler: Listener): void {
-    this.listenersFor(type).add(handler)
-  }
-
-  public removeEventListener(
-    type: 'open' | 'message' | 'error' | 'close',
-    handler: Listener,
-  ): void {
-    this.listenersFor(type).delete(handler)
-  }
-
-  public open(): void {
-    this.readyState = 1
-    this.emit('open')
-  }
-
-  public receive(message: unknown): void {
-    this.emit('message', JSON.stringify(message))
-  }
-
-  private emit(type: string, data?: unknown): void {
-    const event = data === undefined ? new Event(type) : new MessageEvent(type, { data })
-    for (const listener of this.listenersFor(type)) listener(event)
-  }
-
-  private listenersFor(type: string): Set<Listener> {
-    let listeners = this.listeners.get(type)
-    if (listeners) return listeners
-
-    listeners = new Set()
-    this.listeners.set(type, listeners)
-    return listeners
-  }
 }
 
 describe('TypeScript LSP WebSocket options', () => {
@@ -230,8 +125,7 @@ describe('createTypeScriptLspPlugin', () => {
       const contribution = provider.createContribution(
         viewContributionContext(editorSnapshot(snapshot)),
       )
-      worker.receive(initializeResponse(message(worker.sent[0])))
-      await flushPromises()
+      await initializeWorker(worker)
       expect(sentMethods(worker)).not.toContain('textDocument/didOpen')
       contribution?.dispose()
     },
@@ -252,8 +146,7 @@ describe('createTypeScriptLspPlugin', () => {
     )
     try {
       expect(workerFactory).toHaveBeenCalledTimes(1)
-      worker.receive(initializeResponse(message(worker.sent[0])))
-      await flushPromises()
+      await initializeWorker(worker)
       await expect
         .poll(() =>
           sentMethods(worker).filter((method) => method === 'editor/typescript/setWorkspaceFiles'),
@@ -284,8 +177,7 @@ describe('createTypeScriptLspPlugin', () => {
     const contribution = provider.createContribution(
       viewContributionContext(editorSnapshot({ documentId: 'README.md', languageId: 'markdown' })),
     )
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     expect(sentMethods(worker)).toContain('textDocument/didOpen')
     contribution?.dispose()
   })
@@ -298,8 +190,7 @@ describe('createTypeScriptLspPlugin', () => {
     })
     const provider = activatePlugin(plugin)
     const contribution = provider.createContribution(viewContributionContext(editorSnapshot()))
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     expect(textDocumentFor(worker.sent.find(hasMethod('textDocument/didOpen')))).toMatchObject({
       uri: 'file:///repo/mapped.ts',
     })
@@ -318,8 +209,7 @@ describe('createTypeScriptLspPlugin', () => {
         editorSnapshot({ languageId, documentId: `/src/index.${languageId}` }),
       ),
     )
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     expect(sentMethods(worker)).toContain('textDocument/didOpen')
     expect(textDocumentFor(worker.sent.find(hasMethod('textDocument/didOpen')))).toMatchObject({
       languageId: protocolId,
@@ -482,8 +372,7 @@ describe('createTypeScriptLspPlugin', () => {
     const contribution = provider.createContribution(context)
     if (!contribution) throw new Error('missing contribution')
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
 
     expect(textDocumentFor(worker.sent.find(hasMethod('textDocument/didOpen')))).toMatchObject({
       uri: 'file:///src/index.js',
@@ -509,8 +398,7 @@ describe('createTypeScriptLspPlugin', () => {
     const contribution = provider.createContribution(context)
     if (!contribution) throw new Error('missing contribution')
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
 
     expect(sentMethods(worker)).not.toContain('textDocument/didOpen')
 
@@ -536,8 +424,7 @@ describe('createTypeScriptLspPlugin', () => {
     const contribution = provider.createContribution(context)
     if (!contribution) throw new Error('missing contribution')
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     worker.receive({
       jsonrpc: '2.0',
       method: 'textDocument/publishDiagnostics',
@@ -637,8 +524,7 @@ describe('createTypeScriptLspPlugin', () => {
     const provider = activatePlugin(plugin)
     provider.createContribution(context)
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     context.scrollElement.dispatchEvent(
       new PointerEvent('pointermove', { clientX: 12, clientY: 16, buttons: 0 }),
     )
@@ -673,8 +559,7 @@ describe('createTypeScriptLspPlugin', () => {
     const contribution = provider.createContribution(context)
     if (!contribution) throw new Error('missing contribution')
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     contribution.update(
       editorSnapshot({
         text: 'const val',
@@ -721,8 +606,7 @@ describe('createTypeScriptLspPlugin', () => {
     const workerProvider = activatePlugin(workerPlugin)
     workerProvider.createContribution(workerContext)
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
 
     const socketContext = viewContributionContext(
       editorSnapshot({ text: 'export const value = 1;' }),
@@ -825,8 +709,7 @@ describe('createTypeScriptLspPlugin', () => {
     const contribution = provider.createContribution(context)
     if (!contribution) throw new Error('missing contribution')
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     contribution.update(
       editorSnapshot({ text: 'const value: string = 2;', textVersion: 2 }),
       'content',
@@ -865,8 +748,7 @@ describe('createTypeScriptLspPlugin', () => {
     const contribution = provider.createContribution(context)
     if (!contribution) throw new Error('missing contribution')
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     contribution.update(
       snapshotWithThrowingText('const value: string = 2;', {
         changesSinceDocumentSyncPoint: fixtureChangesSince(2, [{ from: 22, to: 23, text: '2' }]),
@@ -890,65 +772,54 @@ describe('createTypeScriptLspPlugin', () => {
     ])
   })
 
-  it('optimistically shortens diagnostic highlights through local deletion', async () => {
-    const worker = new FakeWorker()
-    const context = viewContributionContext(editorSnapshot({ text: 'const value: string = 123;' }))
-    const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
-    const provider = activatePlugin(plugin)
-    const contribution = provider.createContribution(context)
-    if (!contribution) throw new Error('missing contribution')
+  // Each case keeps its full title: it.each interpolation truncates long values, which breaks
+  // filtering by test name.
+  for (const edit of [
+    {
+      name: 'optimistically shortens diagnostic highlights through local deletion',
+      text: 'const value: string = 1;',
+      deletion: { from: 23, to: 25, text: '' },
+      expected: [{ start: 22, end: 23 }],
+    },
+    {
+      name: 'optimistically clears diagnostic highlights when local deletion removes the range',
+      text: 'const value: string = ;',
+      deletion: { from: 22, to: 25, text: '' },
+      expected: [],
+    },
+  ]) {
+    it(edit.name, async () => {
+      const worker = new FakeWorker()
+      const context = viewContributionContext(
+        editorSnapshot({ text: 'const value: string = 123;' }),
+      )
+      const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
+      const provider = activatePlugin(plugin)
+      const contribution = provider.createContribution(context)
+      if (!contribution) throw new Error('missing contribution')
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
-    worker.receive(
-      publishDiagnosticsMessage({
-        range: {
-          start: { line: 0, character: 22 },
-          end: { line: 0, character: 25 },
-        },
-      }),
-    )
+      await initializeWorker(worker)
+      worker.receive(
+        publishDiagnosticsMessage({
+          range: {
+            start: { line: 0, character: 22 },
+            end: { line: 0, character: 25 },
+          },
+        }),
+      )
 
-    contribution.update(
-      editorSnapshot({ text: 'const value: string = 1;', textVersion: 2 }),
-      'content',
-      documentChange([{ from: 23, to: 25, text: '' }]),
-    )
-    await flushPromises()
+      contribution.update(
+        editorSnapshot({ text: edit.text, textVersion: 2 }),
+        'content',
+        documentChange([edit.deletion]),
+      )
+      await flushPromises()
 
-    expect(latestRangeHighlightRanges(context, 'editor-test-typescript-lsp-error')).toEqual([
-      { start: 22, end: 23 },
-    ])
-  })
-
-  it('optimistically clears diagnostic highlights when local deletion removes the range', async () => {
-    const worker = new FakeWorker()
-    const context = viewContributionContext(editorSnapshot({ text: 'const value: string = 123;' }))
-    const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
-    const provider = activatePlugin(plugin)
-    const contribution = provider.createContribution(context)
-    if (!contribution) throw new Error('missing contribution')
-
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
-    worker.receive(
-      publishDiagnosticsMessage({
-        range: {
-          start: { line: 0, character: 22 },
-          end: { line: 0, character: 25 },
-        },
-      }),
-    )
-
-    contribution.update(
-      editorSnapshot({ text: 'const value: string = ;', textVersion: 2 }),
-      'content',
-      documentChange([{ from: 22, to: 25, text: '' }]),
-    )
-    await flushPromises()
-
-    expect(latestRangeHighlightRanges(context, 'editor-test-typescript-lsp-error')).toEqual([])
-  })
+      expect(latestRangeHighlightRanges(context, 'editor-test-typescript-lsp-error')).toEqual(
+        edit.expected,
+      )
+    })
+  }
 
   it('forwards diagnostic note actions with the active worker document identity', async () => {
     vi.useFakeTimers()
@@ -958,8 +829,7 @@ describe('createTypeScriptLspPlugin', () => {
     const getDiagnosticActions = vi.fn(() => [{ label: 'Inspect diagnostic', run }])
     const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker, getDiagnosticActions })
     activatePlugin(plugin).createContribution(context)
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     worker.receive(publishDiagnosticsMessage())
     context.scrollElement.dispatchEvent(
       new PointerEvent('pointermove', { clientX: 12, clientY: 16, buttons: 0 }),
@@ -1006,31 +876,25 @@ describe('createTypeScriptLspPlugin', () => {
     const provider = activatePlugin(plugin)
     provider.createContribution(context)
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     worker.receive(publishDiagnosticsMessage())
 
     context.scrollElement.dispatchEvent(
       new PointerEvent('pointermove', { clientX: 12, clientY: 16, buttons: 0 }),
     )
     await vi.advanceTimersByTimeAsync(260)
-    const hoverRequest = message(worker.sent.findLast(hasMethod('textDocument/hover')))
+    const hoverRequest = answerLatest(worker, 'textDocument/hover', {
+      contents: { kind: 'markdown', value: '```ts\nconst value: string\n```' },
+      range: {
+        start: { line: 0, character: 6 },
+        end: { line: 0, character: 11 },
+      },
+    })
     expect(hoverRequest.params).toMatchObject({
       textDocument: { uri: 'file:///src/index.ts' },
       position: { line: 0, character: 22 },
     })
 
-    worker.receive({
-      jsonrpc: '2.0',
-      id: hoverRequest.id,
-      result: {
-        contents: { kind: 'markdown', value: '```ts\nconst value: string\n```' },
-        range: {
-          start: { line: 0, character: 6 },
-          end: { line: 0, character: 11 },
-        },
-      },
-    })
     await flushPromises()
     await finishHoverReveal()
 
@@ -1101,20 +965,14 @@ describe('createTypeScriptLspPlugin', () => {
     const provider = activatePlugin(plugin, { markdownCodeBackground: true })
     provider.createContribution(context)
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     context.scrollElement.dispatchEvent(
       new PointerEvent('pointermove', { clientX: 12, clientY: 16, buttons: 0 }),
     )
     await vi.advanceTimersByTimeAsync(260)
 
-    const hoverRequest = message(worker.sent.findLast(hasMethod('textDocument/hover')))
-    worker.receive({
-      jsonrpc: '2.0',
-      id: hoverRequest.id,
-      result: {
-        contents: { kind: 'markdown', value: '`value`\n\n```ts\nconst value: string\n```' },
-      },
+    answerLatest(worker, 'textDocument/hover', {
+      contents: { kind: 'markdown', value: '`value`\n\n```ts\nconst value: string\n```' },
     })
     await flushPromises()
     await finishHoverReveal()
@@ -1140,22 +998,16 @@ describe('createTypeScriptLspPlugin', () => {
     provider.createContribution(context)
     mockElementRect(tooltipElement(), new DOMRect(0, 0, 180, 900))
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     context.scrollElement.dispatchEvent(
       new PointerEvent('pointermove', { clientX: 12, clientY: 16, buttons: 0 }),
     )
     await vi.advanceTimersByTimeAsync(260)
 
-    const hoverRequest = message(worker.sent.findLast(hasMethod('textDocument/hover')))
-    worker.receive({
-      jsonrpc: '2.0',
-      id: hoverRequest.id,
-      result: {
-        contents: {
-          kind: 'markdown',
-          value: Array.from({ length: 80 }, (_, index) => `Line ${index + 1}`).join('\n\n'),
-        },
+    answerLatest(worker, 'textDocument/hover', {
+      contents: {
+        kind: 'markdown',
+        value: Array.from({ length: 80 }, (_, index) => `Line ${index + 1}`).join('\n\n'),
       },
     })
     await flushPromises()
@@ -1172,9 +1024,7 @@ describe('createTypeScriptLspPlugin', () => {
     const worker = new FakeWorker()
     const context = viewContributionContext(
       editorSnapshot({
-        selections: [
-          { anchorOffset: 6, headOffset: 6, startOffset: 6, endOffset: 6, affinity: 'after' },
-        ],
+        selections: [collapsedSelection(6)],
       }),
     )
     const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
@@ -1186,24 +1036,10 @@ describe('createTypeScriptLspPlugin', () => {
       | null
     if (!contribution) throw new Error('missing contribution')
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     expect(contribution.goToDefinitionFromSelection()).toBe(true)
 
-    const definitionRequest = message(worker.sent.findLast(hasMethod('textDocument/definition')))
-    worker.receive({
-      jsonrpc: '2.0',
-      id: definitionRequest.id,
-      result: [
-        {
-          uri: 'file:///src/index.ts',
-          range: {
-            start: { line: 0, character: 6 },
-            end: { line: 0, character: 11 },
-          },
-        },
-      ],
-    })
+    answerLatest(worker, 'textDocument/definition', [location('file:///src/index.ts', 0, 6, 11)])
     await flushPromises()
 
     expect(context.setSelection).toHaveBeenCalledWith(6, 11, 'typescriptLsp.goToDefinition', {
@@ -1214,44 +1050,16 @@ describe('createTypeScriptLspPlugin', () => {
 
   it('underlines jumpable symbols while hovering with a navigation modifier', async () => {
     vi.useFakeTimers()
-    const worker = new FakeWorker()
-    const context = viewContributionContext(
-      editorSnapshot({ text: 'const source = value; const value = 1;' }),
-    )
-    vi.mocked(context.textOffsetFromPoint).mockReturnValue(15)
-    const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
-    const provider = activatePlugin(plugin)
-    provider.createContribution(context)
+    const { worker, context } = await hoverWithNavigationModifier()
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
-    context.scrollElement.dispatchEvent(
-      new PointerEvent('pointermove', {
-        clientX: 12,
-        clientY: 16,
-        ctrlKey: true,
-      }),
-    )
-
-    const definitionRequest = message(worker.sent.findLast(hasMethod('textDocument/definition')))
+    const definitionRequest = answerLatest(worker, 'textDocument/definition', [
+      location('file:///src/index.ts', 0, 28, 33),
+    ])
     expect(definitionRequest.params).toMatchObject({
       textDocument: { uri: 'file:///src/index.ts' },
       position: { line: 0, character: 15 },
     })
 
-    worker.receive({
-      jsonrpc: '2.0',
-      id: definitionRequest.id,
-      result: [
-        {
-          uri: 'file:///src/index.ts',
-          range: {
-            start: { line: 0, character: 28 },
-            end: { line: 0, character: 33 },
-          },
-        },
-      ],
-    })
     await flushPromises()
 
     expect(context.setRangeHighlight).toHaveBeenCalledWith(
@@ -1273,44 +1081,22 @@ describe('createTypeScriptLspPlugin', () => {
 
   it('keeps hover tooltip working while hovering with a navigation modifier', async () => {
     vi.useFakeTimers()
-    const worker = new FakeWorker()
-    const context = viewContributionContext(
-      editorSnapshot({ text: 'const source = value; const value = 1;' }),
-    )
-    vi.mocked(context.textOffsetFromPoint).mockReturnValue(15)
-    const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
-    const provider = activatePlugin(plugin)
-    provider.createContribution(context)
-
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
-    context.scrollElement.dispatchEvent(
-      new PointerEvent('pointermove', {
-        clientX: 12,
-        clientY: 16,
-        ctrlKey: true,
-      }),
-    )
+    const { worker } = await hoverWithNavigationModifier()
 
     expect(worker.sent.some(hasMethod('textDocument/definition'))).toBe(true)
     await vi.advanceTimersByTimeAsync(260)
-    const hoverRequest = message(worker.sent.findLast(hasMethod('textDocument/hover')))
+    const hoverRequest = answerLatest(worker, 'textDocument/hover', {
+      contents: { kind: 'markdown', value: '```ts\nconst value: number\n```' },
+      range: {
+        start: { line: 0, character: 15 },
+        end: { line: 0, character: 20 },
+      },
+    })
     expect(hoverRequest.params).toMatchObject({
       textDocument: { uri: 'file:///src/index.ts' },
       position: { line: 0, character: 15 },
     })
 
-    worker.receive({
-      jsonrpc: '2.0',
-      id: hoverRequest.id,
-      result: {
-        contents: { kind: 'markdown', value: '```ts\nconst value: number\n```' },
-        range: {
-          start: { line: 0, character: 15 },
-          end: { line: 0, character: 20 },
-        },
-      },
-    })
     await flushPromises()
     await finishHoverReveal()
 
@@ -1327,8 +1113,7 @@ describe('createTypeScriptLspPlugin', () => {
     const provider = activatePlugin(plugin)
     provider.createContribution(context)
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     context.scrollElement.dispatchEvent(
       new PointerEvent('pointermove', {
         clientX: 12,
@@ -1337,20 +1122,7 @@ describe('createTypeScriptLspPlugin', () => {
       }),
     )
 
-    const definitionRequest = message(worker.sent.findLast(hasMethod('textDocument/definition')))
-    worker.receive({
-      jsonrpc: '2.0',
-      id: definitionRequest.id,
-      result: [
-        {
-          uri: 'file:///src/index.ts',
-          range: {
-            start: { line: 0, character: 6 },
-            end: { line: 0, character: 11 },
-          },
-        },
-      ],
-    })
+    answerLatest(worker, 'textDocument/definition', [location('file:///src/index.ts', 0, 6, 11)])
     await flushPromises()
 
     expect(context.setRangeHighlight).not.toHaveBeenCalledWith(
@@ -1375,9 +1147,7 @@ describe('createTypeScriptLspPlugin', () => {
     const contribution = provider.createContribution(
       viewContributionContext(
         editorSnapshot({
-          selections: [
-            { anchorOffset: 6, headOffset: 6, startOffset: 6, endOffset: 6, affinity: 'after' },
-          ],
+          selections: [collapsedSelection(6)],
         }),
       ),
     ) as
@@ -1387,24 +1157,10 @@ describe('createTypeScriptLspPlugin', () => {
       | null
     if (!contribution) throw new Error('missing contribution')
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     expect(contribution.goToDefinitionFromSelection()).toBe(true)
 
-    const definitionRequest = message(worker.sent.findLast(hasMethod('textDocument/definition')))
-    worker.receive({
-      jsonrpc: '2.0',
-      id: definitionRequest.id,
-      result: [
-        {
-          uri: 'file:///src/other.ts',
-          range: {
-            start: { line: 1, character: 7 },
-            end: { line: 1, character: 12 },
-          },
-        },
-      ],
-    })
+    answerLatest(worker, 'textDocument/definition', [location('file:///src/other.ts', 1, 7, 12)])
     await flushPromises()
 
     expect(openDefinition).toHaveBeenCalledWith({
@@ -1457,8 +1213,7 @@ describe('createTypeScriptLspPlugin', () => {
     const contribution = provider.createContribution(context)
     if (!contribution) throw new Error('missing contribution')
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     contribution.update(
       editorSnapshot({
         text: 'const val',
@@ -1470,34 +1225,29 @@ describe('createTypeScriptLspPlugin', () => {
     )
     await vi.advanceTimersByTimeAsync(90)
 
-    const request = message(worker.sent.findLast(hasMethod('textDocument/completion')))
+    const request = answerLatest(worker, 'textDocument/completion', {
+      isIncomplete: false,
+      items: [
+        {
+          label: 'value',
+          kind: 6,
+          labelDetails: { description: ': number' },
+          textEdit: {
+            range: {
+              start: { line: 0, character: 6 },
+              end: { line: 0, character: 9 },
+            },
+            newText: 'value',
+          },
+        },
+      ],
+    })
     expect(request.params).toMatchObject({
       textDocument: { uri: 'file:///src/index.ts' },
       position: { line: 0, character: 9 },
       context: { triggerKind: 1 },
     })
 
-    worker.receive({
-      jsonrpc: '2.0',
-      id: request.id,
-      result: {
-        isIncomplete: false,
-        items: [
-          {
-            label: 'value',
-            kind: 6,
-            labelDetails: { description: ': number' },
-            textEdit: {
-              range: {
-                start: { line: 0, character: 6 },
-                end: { line: 0, character: 9 },
-              },
-              newText: 'value',
-            },
-          },
-        ],
-      },
-    })
     await flushPromises()
 
     expect(completionElement().hidden).toBe(false)
@@ -1520,33 +1270,17 @@ describe('createTypeScriptLspPlugin', () => {
     const worker = new FakeWorker()
     const context = viewContributionContext(
       editorSnapshot({
-        selections: [
-          { anchorOffset: 6, headOffset: 6, startOffset: 6, endOffset: 6, affinity: 'after' },
-        ],
+        selections: [collapsedSelection(6)],
       }),
     )
     const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
     const { provider, commands } = activatePluginWithCommands(plugin)
     provider.createContribution(context)
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     expect(command(commands, 'editor.action.goToImplementation')({})).toBe(true)
 
-    const request = message(worker.sent.findLast(hasMethod('textDocument/implementation')))
-    worker.receive({
-      jsonrpc: '2.0',
-      id: request.id,
-      result: [
-        {
-          uri: 'file:///src/index.ts',
-          range: {
-            start: { line: 0, character: 0 },
-            end: { line: 0, character: 5 },
-          },
-        },
-      ],
-    })
+    answerLatest(worker, 'textDocument/implementation', [location('file:///src/index.ts', 0, 0, 5)])
     await flushPromises()
 
     expect(context.setSelection).toHaveBeenCalledWith(0, 5, 'typescriptLsp.goToImplementation', {
@@ -1560,46 +1294,26 @@ describe('createTypeScriptLspPlugin', () => {
     const context = viewContributionContext(
       editorSnapshot({
         text: 'const value = 1; console.log(value);',
-        selections: [
-          { anchorOffset: 6, headOffset: 6, startOffset: 6, endOffset: 6, affinity: 'after' },
-        ],
+        selections: [collapsedSelection(6)],
       }),
     )
     const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
     const { provider, commands } = activatePluginWithCommands(plugin)
     provider.createContribution(context)
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     expect(command(commands, 'editor.action.goToReferences')({})).toBe(true)
 
-    const request = message(worker.sent.findLast(hasMethod('textDocument/references')))
+    const request = answerLatest(worker, 'textDocument/references', [
+      location('file:///src/index.ts', 0, 6, 11),
+      location('file:///src/index.ts', 0, 29, 34),
+    ])
     expect(request.params).toMatchObject({
       textDocument: { uri: 'file:///src/index.ts' },
       position: { line: 0, character: 6 },
       context: { includeDeclaration: true },
     })
 
-    worker.receive({
-      jsonrpc: '2.0',
-      id: request.id,
-      result: [
-        {
-          uri: 'file:///src/index.ts',
-          range: {
-            start: { line: 0, character: 6 },
-            end: { line: 0, character: 11 },
-          },
-        },
-        {
-          uri: 'file:///src/index.ts',
-          range: {
-            start: { line: 0, character: 29 },
-            end: { line: 0, character: 34 },
-          },
-        },
-      ],
-    })
     await flushPromises()
 
     expect(context.setSelection).toHaveBeenCalledWith(29, 34, 'typescriptLsp.goToReferences', {
@@ -1612,17 +1326,14 @@ describe('createTypeScriptLspPlugin', () => {
     const worker = new FakeWorker()
     const context = viewContributionContext(
       editorSnapshot({
-        selections: [
-          { anchorOffset: 6, headOffset: 6, startOffset: 6, endOffset: 6, affinity: 'after' },
-        ],
+        selections: [collapsedSelection(6)],
       }),
     )
     const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
     const { provider, commands } = activatePluginWithCommands(plugin)
     provider.createContribution(context)
 
-    worker.receive(initializeResponse(message(worker.sent[0])))
-    await flushPromises()
+    await initializeWorker(worker)
     worker.receive({
       jsonrpc: '2.0',
       method: 'textDocument/publishDiagnostics',
@@ -1787,33 +1498,6 @@ function activatePluginWithCommands(
 
   if (!provider) throw new Error('missing provider')
   return { provider: withHover(followingSnapshots(provider), {}), commands, features }
-}
-
-/** The core registry, reduced to what a single-document harness needs: order of registration. */
-function providerRegistry(): Pick<
-  Required<EditorViewContributionContext>,
-  'registerProvider' | 'getProviders'
-> {
-  const providers = new Map<string, unknown[]>()
-  return {
-    registerProvider: <T>(
-      token: EditorLanguageFeatureToken<T>,
-      _selector: EditorLanguageFeatureSelector,
-      provider: T,
-    ) => {
-      const list = providers.get(token.id) ?? []
-      list.push(provider)
-      providers.set(token.id, list)
-      return {
-        dispose: () => {
-          const index = list.indexOf(provider)
-          if (index !== -1) list.splice(index, 1)
-        },
-      }
-    },
-    getProviders: <T>(token: EditorLanguageFeatureToken<T>) =>
-      (providers.get(token.id) ?? []) as readonly T[],
-  }
 }
 
 type FeatureContributionContextOptions = {
@@ -2087,6 +1771,44 @@ function documentChange(edits: readonly TextEdit[]): DocumentSessionChange {
   } as unknown as DocumentSessionChange
 }
 
+/**
+ * Connects a worker-backed editor over `const source = value; const value = 1;` and moves the
+ * pointer onto the `value` reference (offset 15) with the navigation modifier held.
+ */
+async function hoverWithNavigationModifier() {
+  const worker = new FakeWorker()
+  const context = viewContributionContext(
+    editorSnapshot({ text: 'const source = value; const value = 1;' }),
+  )
+  vi.mocked(context.textOffsetFromPoint).mockReturnValue(15)
+  activatePlugin(createTypeScriptLspPlugin({ workerFactory: () => worker })).createContribution(
+    context,
+  )
+
+  await initializeWorker(worker)
+  context.scrollElement.dispatchEvent(
+    new PointerEvent('pointermove', { clientX: 12, clientY: 16, ctrlKey: true }),
+  )
+  return { worker, context }
+}
+
+/** Answers the worker's `initialize` request and waits until the plugin has opened the document. */
+async function initializeWorker(worker: FakeWorker): Promise<void> {
+  worker.receive(initializeResponse(message(worker.sent[0])))
+  await flushPromises()
+}
+
+/** Answers the worker's latest `method` request with `result`, and returns that request. */
+function answerLatest(worker: FakeWorker, method: string, result: unknown): JsonMessage {
+  const request = latestMessage(worker.sent, method)
+  worker.receive({ jsonrpc: '2.0', id: request.id, result })
+  return request
+}
+
+function location(uri: string, line: number, start: number, end: number): lsp.Location {
+  return { uri, range: { start: { line, character: start }, end: { line, character: end } } }
+}
+
 function initializeResponse(request: JsonMessage): JsonMessage {
   return {
     jsonrpc: '2.0',
@@ -2192,11 +1914,6 @@ function transportParityMessages(
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
   return String(error)
-}
-
-function errorEvent(message: string): Event {
-  if (typeof ErrorEvent !== 'undefined') return new ErrorEvent('error', { message })
-  return { message } as ErrorEvent
 }
 
 function latestRangeHighlightRanges(

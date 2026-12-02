@@ -1,5 +1,4 @@
 import {
-  EditorTokenStore,
   type DocumentSessionChange,
   type TextEdit,
   type EditorDisposable,
@@ -15,7 +14,8 @@ import {
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
 
-import type { LspManagedTransport, LspTransportHandler } from '../../src/index'
+import type { LspManagedTransport } from '../../src/index'
+import { FakeTransport } from '../fakes.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 
@@ -26,12 +26,7 @@ import {
 import { createLanguageServerAdapterPlugin } from '../../src/editor/plugin'
 import { createTestKeymap, type TestKeymap } from '../../../editor/src/public/testing'
 
-import {
-  documentSyncSnapshotFields,
-  viewSnapshotStructuralFields,
-  viewText,
-  viewTextFields,
-} from './documentSyncSnapshot'
+import { fixtureViewSnapshot, viewText } from './documentSyncSnapshot'
 import {
   createTestEditContributionContext,
   createTestPluginContext,
@@ -46,35 +41,6 @@ const COMPLETION_ACCEPT_TIMING_NAME = 'testLsp.completion.accept'
 // id, and a test that shares the constant would never notice if the two drifted apart.
 const COMPLETION_SOURCES =
   createEditorLanguageFeatureToken<EditorCompletionSource>('editor.completionSource')
-
-class FakeTransport implements LspManagedTransport {
-  public readonly sent: string[] = []
-  private readonly handlers = new Set<LspTransportHandler>()
-
-  public send(message: string): void {
-    this.sent.push(message)
-  }
-
-  public subscribe(handler: LspTransportHandler): void {
-    this.handlers.add(handler)
-  }
-
-  public unsubscribe(handler: LspTransportHandler): void {
-    this.handlers.delete(handler)
-  }
-
-  public onDidClose(): () => void {
-    return () => undefined
-  }
-
-  public close(): void {
-    this.handlers.clear()
-  }
-
-  public receive(message: unknown): void {
-    for (const handler of this.handlers) handler(JSON.stringify(message))
-  }
-}
 
 // Each harness's keymap listens on the document too, so it goes with the test that made it.
 const keymaps: TestKeymap[] = []
@@ -398,44 +364,7 @@ function editorSnapshot(
   caretOffset: number,
   textVersion: number,
 ): EditorViewSnapshot {
-  return {
-    baseInlineMapVersion: 0,
-    ...documentSyncSnapshotFields(textVersion),
-    ...viewSnapshotStructuralFields(),
-    documentId: 'src/index.ts',
-    documentUri: 'file:///src/index.ts',
-    languageId: 'typescript',
-    ...viewTextFields(fullText),
-    textVersion,
-    tokens: EditorTokenStore.empty(),
-    brackets: [],
-    selections: [
-      {
-        anchorOffset: caretOffset,
-        headOffset: caretOffset,
-        startOffset: caretOffset,
-        endOffset: caretOffset,
-        affinity: 'after',
-      },
-    ],
-    metrics: {} as EditorViewSnapshot['metrics'],
-    lineCount: 1,
-    contentWidth: 0,
-    totalHeight: 0,
-    tabSize: 4,
-    foldMarkers: [],
-    visibleRows: [],
-    viewport: {
-      scrollRow: 0,
-      scrollTop: 0,
-      scrollLeft: 0,
-      scrollHeight: 0,
-      scrollWidth: 0,
-      clientHeight: 0,
-      clientWidth: 0,
-      visibleRange: { start: 0, end: 1 } as EditorViewSnapshot['viewport']['visibleRange'],
-    },
-  }
+  return fixtureViewSnapshot(fullText, { textVersion, caretOffset })
 }
 
 function documentChange(edits: readonly TextEdit[]): DocumentSessionChange {
