@@ -1,5 +1,5 @@
 import type { ComponentPropsWithoutRef } from 'react'
-import type { EditorBindingComponentDocumentProps } from '@singapore-editor/dom'
+import type { EditorBindingComponentDocumentProps } from '@singapore-editor/dom/internals'
 import type { ReactEditorOptions } from './index'
 
 type HostProps = Pick<ComponentPropsWithoutRef<'div'>, 'id' | 'className' | 'style'>

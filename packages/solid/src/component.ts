@@ -1,5 +1,5 @@
 import { mergeProps, splitProps, type JSX } from 'solid-js'
-import type { EditorBindingComponentDocumentProps } from '@singapore-editor/dom'
+import type { EditorBindingComponentDocumentProps } from '@singapore-editor/dom/internals'
 import type { SolidEditorDocument, SolidEditorOptions } from './index'
 
 type HostProps = Pick<JSX.IntrinsicElements['div'], 'id' | 'class' | 'style'>

@@ -25,7 +25,6 @@ export { defineEditorFeature } from './editor/configuration/editorKit'
 export type { EditorConfigurationOptions } from './editor/configuration/editorConfiguration'
 export {
   createEditorDocumentOptionSync,
-  type EditorBindingComponentDocumentProps,
   type EditorBindingControlledDocument,
   type EditorBindingDocument,
   type EditorBindingLiveDocument,
