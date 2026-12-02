@@ -514,11 +514,11 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
     const rawTheme = 'theme' in payload ? payload.theme : undefined
-    const send = async (forceTheme: boolean) => {
-      const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
-      if (!handle || this.worker !== handle) return undefined
-      const theme = this.wireThemeForRequest(rawTheme, forceTheme)
-      const request: TreeSitterParseDocumentRequest = {
+    return this.sendDocumentRequest(
+      payload.runtimeSessionId,
+      rawTheme,
+      signal,
+      (theme): TreeSitterParseDocumentRequest => ({
         type: 'parse',
         documentId: payload.documentId,
         runtimeSessionId: payload.runtimeSessionId,
@@ -531,21 +531,8 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
         ...(theme ? { theme } : {}),
         readOnly: payload.readOnly,
         source: payload.source,
-      }
-      const response = this.activeDocumentAcks.has(payload.runtimeSessionId)
-        ? await this.awaitAndPostDocumentRequest(handle, request, signal)
-        : await this.postDocumentRequest(request, signal)
-      this.recordThemeOutcome(handle, rawTheme, response)
-      return response
-    }
-    let result = await send(false)
-    if (isTreeSitterMissingThemeResult(result) && rawTheme?.themeRegistration) {
-      signal?.throwIfAborted()
-      result = await send(true)
-    }
-    if (isTreeSitterParseResult(result)) return result
-    if (isTreeSitterParseAckResult(result)) return result
-    return undefined
+      }),
+    )
   }
 
   public edit(
@@ -572,11 +559,11 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
     const rawTheme = 'theme' in payload ? payload.theme : undefined
-    const send = async (forceTheme: boolean) => {
-      const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
-      if (!handle || this.worker !== handle) return undefined
-      const theme = this.wireThemeForRequest(rawTheme, forceTheme)
-      const request: TreeSitterEditDocumentRequest = {
+    return this.sendDocumentRequest(
+      payload.runtimeSessionId,
+      rawTheme,
+      signal,
+      (theme): TreeSitterEditDocumentRequest => ({
         type: 'edit',
         documentId: payload.documentId,
         runtimeSessionId: payload.runtimeSessionId,
@@ -591,8 +578,28 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
         source: payload.source,
         edits: payload.edits,
         inputEdits: payload.inputEdits,
-      }
-      const response = this.activeDocumentAcks.has(payload.runtimeSessionId)
+      }),
+    )
+  }
+
+  /**
+   * Posts a parse or edit built around the wire form of `rawTheme`, behind any request of the same
+   * session still being acknowledged. A worker that lost the theme's registration answers
+   * `missing-theme`; the request then goes out once more carrying the full registration.
+   */
+  private async sendDocumentRequest(
+    runtimeSessionId: string,
+    rawTheme: TreeSitterRequestTheme | undefined,
+    signal: PortableAbortSignal | undefined,
+    buildRequest: (
+      theme: TreeSitterRequestTheme | undefined,
+    ) => TreeSitterParseDocumentRequest | TreeSitterEditDocumentRequest,
+  ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
+    const send = async (forceTheme: boolean) => {
+      const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
+      if (!handle || this.worker !== handle) return undefined
+      const request = buildRequest(this.wireThemeForRequest(rawTheme, forceTheme))
+      const response = this.activeDocumentAcks.has(runtimeSessionId)
         ? await this.awaitAndPostDocumentRequest(handle, request, signal)
         : await this.postDocumentRequest(request, signal)
       this.recordThemeOutcome(handle, rawTheme, response)
