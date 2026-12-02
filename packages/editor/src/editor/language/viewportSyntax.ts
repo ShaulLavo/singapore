@@ -126,7 +126,7 @@ export class EditorViewportSyntax {
   }
 
   syntaxRangeAroundMountedRows(before: number, after: number): EditorSyntaxRange | null {
-    if (this.view.isProvisional) {
+    if (this.view.isProvisional || this.view.isRenderingAtomically) {
       const range = this.view.preparedVisibleRange()
       return {
         startIndex: Math.max(0, range.startIndex - before),
