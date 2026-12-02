@@ -1223,37 +1223,7 @@ describe('shared analysis atomic attach', () => {
   it('adopts ready retained structural analysis synchronously during async syntax controller reload without re-querying', async () => {
     const buffer = createEditorTextBuffer(TEXT)
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'lazy-reload.ts' })
-    const theme: EditorTheme = { foregroundColor: '#d4d4d4' }
-    const colorKey = 'vscode:dark-plus:v1'
-    let rangeQueries = 0
-    const provider = {
-      colorKey: () => colorKey,
-      themeId: () => 'dark-plus',
-      operation: createEditorStructuralOperation(() => {
-        let latest = createEmptySyntaxResult()
-        return {
-          foldingSupport: 'unsupported',
-          canQueryRange: () => true,
-          colorKey: () => colorKey,
-          getResult: () => latest,
-          getTokens: () => toEditorTokenStore(latest.tokens),
-          getSnapshotVersion: () => 0,
-          analyze: async () => latest,
-          queryRange: async (range) => {
-            rangeQueries += 1
-            latest = {
-              ...createEmptySyntaxResult({ requestedRanges: [range] }),
-              colorKey,
-              theme,
-              themeId: 'dark-plus',
-              tokens: [{ start: 0, end: 5, style: RED }],
-            }
-            return latest
-          },
-          dispose: () => undefined,
-        }
-      }),
-    }
+    const { provider, rangeQueries } = redRangeProvider()
     const attachOptions = {
       analysis,
       documentId: 'lazy-reload.ts',
@@ -1271,7 +1241,7 @@ describe('shared analysis atomic attach', () => {
     expect(lease).not.toBeNull()
     await lease!.refreshBase()
     await lease!.queryRange({ startIndex: 0, endIndex: TEXT.length })
-    const queriesBeforeMount = rangeQueries
+    const queriesBeforeMount = rangeQueries()
 
     const loaderGate = deferred<typeof createEditorSyntaxController>()
     let loadCalls = 0
@@ -1301,10 +1271,10 @@ describe('shared analysis atomic attach', () => {
       expect(editor.getState().initialHighlightStatus).toBe('painted')
       expect(snapshots.at(-1)).toEqual([[0, 5]])
       expect(loadCalls).toBe(1)
-      expect(rangeQueries).toBe(queriesBeforeMount)
+      expect(rangeQueries()).toBe(queriesBeforeMount)
 
       await nextTask()
-      expect(rangeQueries).toBe(queriesBeforeMount)
+      expect(rangeQueries()).toBe(queriesBeforeMount)
     } finally {
       editor.dispose()
       lease!.dispose()
@@ -1566,37 +1536,7 @@ async function verifyAtomicAttachAdoptsCachedRangeTokens(
 ): Promise<void> {
   const buffer = createEditorTextBuffer(TEXT)
   const analysis = createEditorDocumentAnalysis({ buffer, documentId: `atomic-${mode}.ts` })
-  const theme: EditorTheme = { foregroundColor: '#d4d4d4' }
-  const colorKey = 'vscode:dark-plus:v1'
-  let rangeQueries = 0
-  const provider = {
-    colorKey: () => colorKey,
-    themeId: () => 'dark-plus',
-    operation: createEditorStructuralOperation(() => {
-      let latest = createEmptySyntaxResult()
-      return {
-        foldingSupport: 'unsupported',
-        canQueryRange: () => true,
-        colorKey: () => colorKey,
-        getResult: () => latest,
-        getTokens: () => toEditorTokenStore(latest.tokens),
-        getSnapshotVersion: () => 0,
-        analyze: async () => latest,
-        queryRange: async (range) => {
-          rangeQueries += 1
-          latest = {
-            ...createEmptySyntaxResult({ requestedRanges: [range] }),
-            colorKey,
-            theme,
-            themeId: 'dark-plus',
-            tokens: [{ start: 0, end: 5, style: RED }],
-          }
-          return latest
-        },
-        dispose: () => undefined,
-      }
-    }),
-  }
+  const { provider, rangeQueries } = redRangeProvider()
   const sharedPlugin: EditorPlugin = {
     activate: (context) => context.registerSyntaxProvider(provider, binding),
   }
@@ -1619,7 +1559,7 @@ async function verifyAtomicAttachAdoptsCachedRangeTokens(
     editorA.attachSession(createEditorBufferSession(buffer), attachOptions)
     await vi.waitFor(() => expect(snapshotsA.at(-1)).toEqual([[0, 5]]))
     expect(editorA.getState().initialHighlightStatus).toBe('painted')
-    const queriesAfterFirst = rangeQueries
+    const queriesAfterFirst = rangeQueries()
 
     if (mode === 'split' || mode === 'remount') {
       if (mode === 'remount') editorA.dispose()
@@ -1634,9 +1574,9 @@ async function verifyAtomicAttachAdoptsCachedRangeTokens(
       editorB.attachSession(createEditorBufferSession(buffer), attachOptions)
       expect(editorB.getState().initialHighlightStatus).toBe('painted')
       expect(snapshotsB.at(-1)).toEqual([[0, 5]])
-      expect(rangeQueries).toBe(queriesAfterFirst)
+      expect(rangeQueries()).toBe(queriesAfterFirst)
       await nextTask()
-      expect(rangeQueries).toBe(queriesAfterFirst)
+      expect(rangeQueries()).toBe(queriesAfterFirst)
       return
     }
 
@@ -1651,7 +1591,7 @@ async function verifyAtomicAttachAdoptsCachedRangeTokens(
     editorA.attachSession(createEditorBufferSession(buffer), attachOptions)
     expect(editorA.getState().initialHighlightStatus).toBe('painted')
     expect(snapshotsA.at(-1)).toEqual([[0, 5]])
-    expect(rangeQueries).toBe(queriesAfterFirst)
+    expect(rangeQueries()).toBe(queriesAfterFirst)
   } finally {
     editorB?.dispose()
     editorA.dispose()
@@ -1973,4 +1913,40 @@ function isTextPaint(
 async function nextTask(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0))
   await Promise.resolve()
+}
+
+/** A dark-plus provider whose every range answer paints [0, 5) red. `rangeQueries()` counts answers. */
+function redRangeProvider() {
+  const theme: EditorTheme = { foregroundColor: '#d4d4d4' }
+  const colorKey = 'vscode:dark-plus:v1'
+  let rangeQueries = 0
+  const provider = {
+    colorKey: () => colorKey,
+    themeId: () => 'dark-plus',
+    operation: createEditorStructuralOperation(() => {
+      let latest = createEmptySyntaxResult()
+      return {
+        foldingSupport: 'unsupported',
+        canQueryRange: () => true,
+        colorKey: () => colorKey,
+        getResult: () => latest,
+        getTokens: () => toEditorTokenStore(latest.tokens),
+        getSnapshotVersion: () => 0,
+        analyze: async () => latest,
+        queryRange: async (range) => {
+          rangeQueries += 1
+          latest = {
+            ...createEmptySyntaxResult({ requestedRanges: [range] }),
+            colorKey,
+            theme,
+            themeId: 'dark-plus',
+            tokens: [{ start: 0, end: 5, style: RED }],
+          }
+          return latest
+        },
+        dispose: () => undefined,
+      }
+    }),
+  }
+  return { provider, rangeQueries: () => rangeQueries }
 }

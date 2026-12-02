@@ -25,7 +25,7 @@ describe('retained structural range queries', () => {
   it('serves records during a held color query without publishing into the range cache', async () => {
     const buffer = createEditorTextBuffer('**alpha** beta')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'records.md' })
-    const color = deferred<EditorSyntaxResult>()
+    const color = Promise.withResolvers<EditorSyntaxResult>()
     const queryRange = vi.fn(() => color.promise)
     const range = { startIndex: 0, endIndex: 9 }
     const structural = {
@@ -66,7 +66,7 @@ describe('retained structural range queries', () => {
   it('cancels the requested records while the shared base is still loading', async () => {
     const buffer = createEditorTextBuffer('**alpha**')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'stalled.md' })
-    const base = deferred<EditorSyntaxResult>()
+    const base = Promise.withResolvers<EditorSyntaxResult>()
     const analyze = vi.fn(() => base.promise)
     const queryStructuralRange = vi.fn(async () => createEmptySyntaxResult())
     const provider = {
@@ -204,7 +204,7 @@ describe('active range retention', () => {
       const fixture = await optionalRetirementFixture()
       const { analysis, buffer, request, lease, current, optional } = fixture
       const other = analysis.borrowStructural(request)!
-      const gate = deferred<EditorSyntaxResult>()
+      const gate = Promise.withResolvers<EditorSyntaxResult>()
       let pending: Promise<EditorSyntaxResult> | null = null
       try {
         if (pin === 'unknown') other.setDisplayDemand({ kind: 'unknown' })
@@ -398,7 +398,7 @@ describe('active range retention', () => {
       const buffer = createEditorTextBuffer('x'.repeat(100))
       const analysis = createEditorDocumentAnalysis({ buffer, documentId: mode })
       const parser = provider()
-      const gate = deferred<EditorSyntaxResult>()
+      const gate = Promise.withResolvers<EditorSyntaxResult>()
       parser.ranges.mockImplementationOnce(() => gate.promise)
       const request = { provider: parser.provider, languageId: 'typescript' }
       const left = analysis.borrowStructural(request)!
@@ -518,7 +518,7 @@ describe('active range retention', () => {
     const buffer = createEditorTextBuffer('x'.repeat(100))
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'abandoned-range' })
     const parser = provider()
-    const gate = deferred<EditorSyntaxResult>()
+    const gate = Promise.withResolvers<EditorSyntaxResult>()
     parser.ranges.mockImplementationOnce(() => gate.promise)
     const lease = analysis.borrowStructural({
       provider: parser.provider,
@@ -760,7 +760,7 @@ describe('analysis retention notifications', () => {
     const buffer = createEditorTextBuffer('alpha beta')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'notifications.md' })
     const parser = provider()
-    const gate = deferred<EditorSyntaxResult>()
+    const gate = Promise.withResolvers<EditorSyntaxResult>()
     parser.ranges.mockImplementationOnce(() => gate.promise)
     const snapshots: ReturnType<typeof analysis.inspectRetention>[] = []
     const unsubscribe = analysis.subscribeRetention(() => {
@@ -949,7 +949,7 @@ describe('analysis retention notifications', () => {
   it('keeps late completion silent after terminal disposal', async () => {
     const buffer = createEditorTextBuffer('alpha')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'late.md' })
-    const gate = deferred<EditorSyntaxResult>()
+    const gate = Promise.withResolvers<EditorSyntaxResult>()
     const parser = provider(gate.promise)
     const listener = vi.fn()
     analysis.subscribeRetention(listener)
@@ -1080,7 +1080,7 @@ describe('retained document analysis', () => {
       const buffer = createEditorTextBuffer('alpha beta')
       const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'waiters.md' })
       const parser = provider()
-      const gate = deferred<EditorSyntaxResult>()
+      const gate = Promise.withResolvers<EditorSyntaxResult>()
       parser.ranges.mockImplementationOnce(() => gate.promise)
       const request = { provider: parser.provider, languageId: 'markdown' }
       const left = analysis.borrowStructural(request)!
@@ -1151,7 +1151,7 @@ describe('retained document analysis', () => {
     async (reason) => {
       const buffer = createEditorTextBuffer('alpha')
       const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'microtask-cancel.md' })
-      const gate = deferred<{ tokens: EditorTokenStore }>()
+      const gate = Promise.withResolvers<{ tokens: EditorTokenStore }>()
       const refresh = vi.fn(() => gate.promise)
       const dispose = vi.fn()
       const create = vi.fn(() => ({ analyze: refresh, dispose }))
@@ -1186,12 +1186,12 @@ describe('retained document analysis', () => {
   it('cancels running-generation interest when theme refresh supersedes it', async () => {
     const buffer = createEditorTextBuffer('alpha')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'microtask-theme.md' })
-    const gate = deferred<{ tokens: EditorTokenStore }>()
+    const gate = Promise.withResolvers<{ tokens: EditorTokenStore }>()
     const listeners = new Set<() => void>()
     const current = {
       tokens: EditorTokenStore.fromTokens([{ start: 0, end: 5, style: { color: 'new' } }]),
     }
-    const started = deferred<void>()
+    const started = Promise.withResolvers<void>()
     const refresh = vi
       .fn(() => Promise.resolve(current))
       .mockImplementationOnce(() => {
@@ -1512,7 +1512,7 @@ describe('retained document analysis', () => {
   it('selectively reclaims abandoned pending work and rejects late publication', async () => {
     const buffer = createEditorTextBuffer('alpha beta')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'abandoned.md' })
-    const ready = deferred<EditorSyntaxResult>()
+    const ready = Promise.withResolvers<EditorSyntaxResult>()
     const parser = provider(ready.promise)
     const abandoned = analysis.borrowStructural({
       provider: parser.provider,
@@ -1616,7 +1616,7 @@ describe('retained document analysis', () => {
     const buffer = createEditorTextBuffer('alpha')
     const view = createEditorBufferSession(buffer)
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'superseded.md' })
-    const gate = deferred<EditorSyntaxResult>()
+    const gate = Promise.withResolvers<EditorSyntaxResult>()
     const parser = provider(gate.promise)
     const lease = analysis.borrowStructural({ provider: parser.provider, languageId: 'markdown' })!
     const old = lease.refresh(buffer.getTextSnapshot())
@@ -1750,7 +1750,7 @@ describe('retained document analysis', () => {
   it('keeps a completed base fallback out of the bounded range cache', async () => {
     const buffer = createEditorTextBuffer('alpha beta')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'pending-capability.md' })
-    const ready = deferred<EditorSyntaxResult>()
+    const ready = Promise.withResolvers<EditorSyntaxResult>()
     let rangeReady = false
     const parser = provider(ready.promise, () => rangeReady)
     const lease = analysis.borrowStructural({ provider: parser.provider, languageId: 'markdown' })!
@@ -1789,7 +1789,7 @@ describe('retained document analysis', () => {
   it('cancels hover interest immediately while a view still waits for the same parser', async () => {
     const buffer = createEditorTextBuffer('alpha')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'hover.md' })
-    const ready = deferred<EditorSyntaxResult>()
+    const ready = Promise.withResolvers<EditorSyntaxResult>()
     const parser = provider(ready.promise)
     const hover = new AbortController()
     const first = analysis.borrowStructural({
@@ -1813,7 +1813,7 @@ describe('retained document analysis', () => {
     const buffer = createEditorTextBuffer('alpha')
     const view = createEditorBufferSession(buffer)
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'stale.md' })
-    const ready = deferred<EditorSyntaxResult>()
+    const ready = Promise.withResolvers<EditorSyntaxResult>()
     const parser = provider(ready.promise)
     const lease = analysis.borrowStructural({ provider: parser.provider, languageId: 'markdown' })!
     const old = lease.refresh(buffer.getTextSnapshot())
@@ -1830,7 +1830,7 @@ describe('retained document analysis', () => {
   it('settles pending interest on owner disposal and rejects late publication', async () => {
     const buffer = createEditorTextBuffer('alpha')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'closed.md' })
-    const ready = deferred<EditorSyntaxResult>()
+    const ready = Promise.withResolvers<EditorSyntaxResult>()
     const parser = provider(ready.promise)
     const lease = analysis.borrowStructural({ provider: parser.provider, languageId: 'markdown' })!
     const pending = lease.refresh(buffer.getTextSnapshot())
@@ -1874,7 +1874,7 @@ describe('retained document analysis', () => {
     const view = createEditorBufferSession(buffer)
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'range-edit.md' })
     const parser = provider()
-    const pendingRange = deferred<EditorSyntaxResult>()
+    const pendingRange = Promise.withResolvers<EditorSyntaxResult>()
     parser.ranges.mockImplementationOnce(() => pendingRange.promise)
     const lease = analysis.borrowStructural({ provider: parser.provider, languageId: 'markdown' })!
     await lease.refresh(buffer.getTextSnapshot())
@@ -1963,7 +1963,7 @@ function provider(initial?: Promise<EditorSyntaxResult>, canQueryRange?: () => b
   const ranges = vi.fn(async (range: EditorSyntaxRange) =>
     createEmptySyntaxResult({ requestedRanges: [range] }),
   )
-  const started = deferred<void>()
+  const started = Promise.withResolvers<void>()
   const transitions = vi.fn(
     (_change: import('@singapore-editor/core').DocumentChangesSinceSyncPoint | null) => {},
   )
@@ -2005,14 +2005,6 @@ function provider(initial?: Promise<EditorSyntaxResult>, canQueryRange?: () => b
     ranges,
     dispose,
   }
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((complete) => {
-    resolve = complete
-  })
-  return { promise, resolve }
 }
 
 function emptyStructuralRuntime(): EditorSyntaxRuntime {
