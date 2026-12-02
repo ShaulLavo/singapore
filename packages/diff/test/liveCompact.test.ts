@@ -73,7 +73,7 @@ class ControllableMockWorker {
   }
 
   emitError(message: string): void {
-    const event = { message, error: new Error(message) } as ErrorEvent
+    const event = new ErrorEvent('error', { message, error: new Error(message) })
     for (const listener of this.errorListeners) listener(event)
   }
 
@@ -604,30 +604,147 @@ describe('LiveDiffWorkerClient protocol', () => {
     client.dispose()
   })
 
-  test('falls back synchronously on worker error and when Worker is absent', async () => {
-    const worker = new ControllableMockWorker()
+  test('restarts a failed worker after a backoff without diffing large files on the calling thread', async () => {
+    vi.useFakeTimers()
+    try {
+      const workers: ControllableMockWorker[] = []
+      const errors: unknown[] = []
+      const published: string[] = []
+      const client = new LiveDiffWorkerClient({
+        createWorker: () => {
+          const worker = new ControllableMockWorker()
+          workers.push(worker)
+          return worker as unknown as Worker
+        },
+        syncMaxLines: 0,
+        syncMaxBytes: 0,
+        retryDelaysMs: [100, 1_000],
+        onResult: (event) =>
+          published.push(event.targetSnapshot.readRange(0, event.targetSnapshot.length)),
+        onError: (err) => errors.push(err),
+      })
+
+      const doc = setupChain('a\nb\n')
+      expect(client.request('a\nb\n', 'e.ts', doc.point, doc.snapshot, doc.bridge)).toBeNull()
+      const settled = client.whenSettled()
+      workers[0]!.emitError('boom')
+      expect(errors).toHaveLength(1)
+      expect(workers[0]!.terminated).toBe(true)
+      expect(published).toEqual([])
+      expect(client.isPending).toBe(true)
+
+      // Edits during the backoff wait for the fresh worker instead of running synchronously.
+      const next = doc.applyEdit([{ from: 2, to: 3, text: 'B' }], 'a\nB\n')
+      expect(client.request('a\nb\n', 'e.ts', next.point, next.snapshot, doc.bridge)).toBeNull()
+      vi.advanceTimersByTime(99)
+      expect(workers).toHaveLength(1)
+      vi.advanceTimersByTime(1)
+      expect(workers).toHaveLength(2)
+      expect(workers[1]!.posted).toHaveLength(1)
+      expect(workers[1]!.posted[0]).toMatchObject({ kind: 'init', modifiedText: 'a\nB\n' })
+      workers[1]!.pending.shift()!.deliver()
+      await settled
+      expect(published).toEqual(['a\nB\n'])
+      expect(client.currentWorkerAckPoint).toBe(next.point)
+
+      // A reply resets recovery, so the next failure waits only the first delay again.
+      const last = doc.applyEdit([{ from: 0, to: 1, text: 'A' }], 'A\nB\n')
+      client.request('a\nb\n', 'e.ts', last.point, last.snapshot, doc.bridge)
+      workers[1]!.emitError('boom again')
+      vi.advanceTimersByTime(100)
+      expect(workers).toHaveLength(3)
+      workers[2]!.pending.shift()!.deliver()
+      expect(published).toEqual(['a\nB\n', 'A\nB\n'])
+      client.dispose()
+      expect(workers[2]!.terminated).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('stops after bounded worker retries and starts a fresh worker on a request after the cooldown', async () => {
+    vi.useFakeTimers()
+    try {
+      let healthy = false
+      const errors: unknown[] = []
+      const published: number[] = []
+      const workers: ControllableMockWorker[] = []
+      const client = new LiveDiffWorkerClient({
+        createWorker: () => {
+          const worker = new ControllableMockWorker()
+          if (!healthy)
+            worker.postMessage = () => {
+              throw new Error('DataCloneError')
+            }
+          workers.push(worker)
+          return worker as unknown as Worker
+        },
+        syncMaxLines: 0,
+        syncMaxBytes: 0,
+        retryDelaysMs: [10, 20],
+        cooldownMs: 1_000,
+        onResult: (event) => published.push(event.result.hunks.length),
+        onError: (err) => errors.push(err),
+      })
+
+      const doc = setupChain('a\nB\n')
+      expect(client.request('a\nb\n', 'r.ts', doc.point, doc.snapshot, doc.bridge)).toBeNull()
+      const settled = client.whenSettled()
+      expect(workers).toHaveLength(1)
+      vi.advanceTimersByTime(10)
+      expect(workers).toHaveLength(2)
+      vi.advanceTimersByTime(20)
+      expect(workers).toHaveLength(3)
+      await settled
+      expect(errors).toHaveLength(3)
+      expect(workers.every((worker) => worker.terminated)).toBe(true)
+      expect(client.isPending).toBe(false)
+      expect(client.isWorkerUnavailable).toBe(true)
+      expect(published).toEqual([])
+
+      // No timer keeps retrying, and requests inside the cooldown start no worker.
+      vi.advanceTimersByTime(500)
+      expect(client.request('a\nb\n', 'r.ts', doc.point, doc.snapshot, doc.bridge)).toBeNull()
+      expect(workers).toHaveLength(3)
+      expect(client.isPending).toBe(false)
+
+      healthy = true
+      vi.advanceTimersByTime(500)
+      expect(client.request('a\nb\n', 'r.ts', doc.point, doc.snapshot, doc.bridge)).toBeNull()
+      expect(workers).toHaveLength(4)
+      workers[3]!.pending.shift()!.deliver()
+      expect(published).toEqual([1])
+      expect(client.isWorkerUnavailable).toBe(false)
+      client.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('computes inline when the page cannot construct a Worker', async () => {
     const errors: unknown[] = []
-    const results: number[] = []
+    let constructed = 0
     const client = new LiveDiffWorkerClient({
-      createWorker: () => worker as unknown as Worker,
+      createWorker: () => {
+        constructed += 1
+        throw new Error('SecurityError: Worker blocked')
+      },
       syncMaxLines: 0,
       syncMaxBytes: 0,
-      onResult: (event) => results.push(event.result.hunks.length),
+      onResult: () => {},
       onError: (err) => errors.push(err),
     })
-
     const doc = setupChain('a\nB\n')
-    client.request('a\nb\n', 'e.ts', doc.point, doc.snapshot, doc.bridge)
-    const settled = client.whenSettled()
-    worker.emitError('boom')
-    await settled
+    const inline = client.request('a\nb\n', 'ctor.ts', doc.point, doc.snapshot, doc.bridge)
+    expect(inline?.result.hunks).toHaveLength(1)
+    expect(client.isPending).toBe(false)
     expect(errors).toHaveLength(1)
-    expect(results).toEqual([1])
-    expect(worker.terminated).toBe(true)
-
-    // Subsequent call after worker failure runs synchronously
-    const syncResult = client.request('a\nb\n', 'e.ts', doc.point, doc.snapshot, doc.bridge)
-    expect(syncResult?.result.hunks).toHaveLength(1)
+    await client.whenSettled()
+    const next = doc.applyEdit([{ from: 0, to: 1, text: 'A' }], 'A\nB\n')
+    expect(
+      client.request('a\nb\n', 'ctor.ts', next.point, next.snapshot, doc.bridge)?.result.hunks,
+    ).toHaveLength(1)
+    expect(constructed).toBe(1)
     client.dispose()
   })
 
@@ -659,90 +776,5 @@ describe('LiveDiffWorkerClient protocol', () => {
     expect(published).toEqual([1])
     expect(client.currentWorkerAckPoint).toBe(editState.point)
     client.dispose()
-  })
-
-  test('returns inline sync result on Worker constructor failure and settles cleanly on postMessage throw', async () => {
-    const errors: unknown[] = []
-    const ctorClient = new LiveDiffWorkerClient({
-      createWorker: () => {
-        throw new Error('SecurityError: Worker blocked')
-      },
-      syncMaxLines: 0,
-      syncMaxBytes: 0,
-      onResult: () => {},
-      onError: (err) => errors.push(err),
-    })
-    const doc = setupChain('a\nB\n')
-    const inline = ctorClient.request('a\nb\n', 'ctor.ts', doc.point, doc.snapshot, doc.bridge)
-    expect(inline?.result.hunks).toHaveLength(1)
-    expect(ctorClient.isPending).toBe(false)
-    expect(errors).toHaveLength(1)
-    await ctorClient.whenSettled()
-    ctorClient.dispose()
-
-    // Now test postMessage throwing both synchronously and on queued async dispatch
-    const postErrors: unknown[] = []
-    const asyncResults: number[] = []
-    let throwOnPost = false
-    const flakyWorker = new ControllableMockWorker()
-    const origPost = flakyWorker.postMessage.bind(flakyWorker)
-    flakyWorker.postMessage = (req) => {
-      if (throwOnPost) throw new Error('DataCloneError')
-      origPost(req)
-    }
-
-    const postClient = new LiveDiffWorkerClient({
-      createWorker: () => flakyWorker as unknown as Worker,
-      syncMaxLines: 0,
-      syncMaxBytes: 0,
-      onResult: (event) => asyncResults.push(event.result.hunks.length),
-      onError: (err) => postErrors.push(err),
-    })
-
-    // Sync postMessage failure returns inline result and never leaves whenSettled pending
-    throwOnPost = true
-    const syncFallback = postClient.request(
-      'a\nb\n',
-      'post.ts',
-      doc.point,
-      doc.snapshot,
-      doc.bridge,
-    )
-    expect(syncFallback?.result.hunks).toHaveLength(1)
-    expect(postClient.isPending).toBe(false)
-    expect(flakyWorker.terminated).toBe(true)
-    expect(postErrors).toHaveLength(1)
-    await postClient.whenSettled()
-    postClient.dispose()
-
-    // Async queued postMessage failure delivers via onResult and resolves whenSettled
-    const queuedErrors: unknown[] = []
-    const queuedResults: number[] = []
-    let postCount = 0
-    const queuedWorker = new ControllableMockWorker()
-    const origQueuedPost = queuedWorker.postMessage.bind(queuedWorker)
-    queuedWorker.postMessage = (req) => {
-      postCount += 1
-      if (postCount === 2) throw new Error('DataCloneError queued')
-      origQueuedPost(req)
-    }
-    const queuedClient = new LiveDiffWorkerClient({
-      createWorker: () => queuedWorker as unknown as Worker,
-      syncMaxLines: 0,
-      syncMaxBytes: 0,
-      onResult: (event) => queuedResults.push(event.result.hunks.length),
-      onError: (err) => queuedErrors.push(err),
-    })
-    const doc2 = setupChain('a\nb\n')
-    queuedClient.request('a\nb\n', 'q.ts', doc2.point, doc2.snapshot, doc2.bridge)
-    const nextState = doc2.applyEdit([{ from: 2, to: 3, text: 'B' }], 'a\nB\n')
-    queuedClient.request('a\nb\n', 'q.ts', nextState.point, nextState.snapshot, doc2.bridge)
-    const settled = queuedClient.whenSettled()
-    queuedWorker.pending.shift()!.deliver()
-    await settled
-    expect(queuedResults).toEqual([1])
-    expect(queuedErrors).toHaveLength(1)
-    expect(queuedWorker.terminated).toBe(true)
-    queuedClient.dispose()
   })
 })

@@ -71,8 +71,14 @@ rows. These lines have no selection or copy offsets and receive no syntax
 colors. The editable text uses the main editor's syntax and input handlers.
 Small live diffs compute synchronously, while larger files compute zero-context
 hunks in a dedicated Web Worker from incremental document edits so keystrokes
-stay responsive on the main thread. Wait on `await diff.whenSettled()` when a
-host or test needs the latest live diff projection to finish settling.
+stay responsive on the main thread. If that worker fails after it starts, the
+diff replaces it after 100 ms, 1 s and 5 s. When all three restarts fail, the
+diff stops recomputing large files and shows the last result shifted by later
+edits. The first edit after 30 s starts a fresh worker. Large diffs never fall
+back to the main thread. A page that cannot construct a `Worker` at all, for
+example under a Content Security Policy, computes every diff synchronously.
+Wait on `await diff.whenSettled()` when a host or test needs the latest live
+diff projection to finish settling.
 `onProjectionChange` and `getProjection()` expose `rows`, `mappings`, `text`,
 `file.oldLines`, and `file.newLines` lazily so observers that only inspect
 hunks or offsets avoid full-file materialization on each edit.

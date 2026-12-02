@@ -288,6 +288,42 @@ test('Worker constructor SecurityError falls back synchronously when growing fro
   }
 })
 
+test('a crashed Worker is replaced and the large diff settles in the fresh worker', async () => {
+  const original = makeLargeDocument(320)
+  const RealWorker = globalThis.Worker
+  const crashing = URL.createObjectURL(
+    new Blob(['throw new Error("live diff worker crashed")'], { type: 'text/javascript' }),
+  )
+  let constructed = 0
+  class RecoveringWorker extends RealWorker {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      constructed += 1
+      super(constructed === 1 ? crashing : url, constructed === 1 ? undefined : options)
+    }
+  }
+  vi.stubGlobal('Worker', RecoveringWorker)
+  try {
+    const { editor, diff } = mountLive(
+      {
+        source: { kind: 'live', original, path: 'recover.ts' },
+        mode: 'unified',
+        syntaxHighlight: false,
+      },
+      original,
+    )
+    replaceLine(editor, 120, 'const recovered_edit = 1')
+    await diff.whenSettled()
+
+    expect(constructed).toBe(2)
+    expect(diff.getProjection()?.file.hunks).toHaveLength(1)
+    const snapshot = editor.getTextSnapshot()
+    expect(diff.getProjection()?.modified.text).toBe(snapshot.readRange(0, snapshot.length))
+  } finally {
+    vi.stubGlobal('Worker', RealWorker)
+    URL.revokeObjectURL(crashing)
+  }
+})
+
 test('source.original change mid-flight settles to the new baseline', async () => {
   const originalA = makeLargeDocument(400, 'const baselineA')
   const originalB = makeLargeDocument(400, 'const baselineB')
