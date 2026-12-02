@@ -16,6 +16,7 @@ import {
   type EditorHighlighterRuntime,
   type HighlighterOperationContext,
 } from '@singapore-editor/core/internals'
+import { WorkerTaskTracker } from '@singapore-editor/dom/internals'
 
 import type {
   ShikiWorkerDocumentOptions,
@@ -114,8 +115,7 @@ export class ShikiWorkerOwner {
   private lifecycle: ShikiWorkerLifecycleState = 'idle'
   private lastError: Error | null = null
   private readonly pendingRequests = new Map<number, PendingRequest>()
-  private readonly clientTasks = new Set<Promise<unknown>>()
-  private readonly runtimeTasks = new Map<string, Set<Promise<unknown>>>()
+  private readonly tasks = new WorkerTaskTracker()
   private readonly themeRequests = new Map<string, Promise<EditorTheme | null | undefined>>()
   private readonly sessions = new Set<ShikiHighlighterSession>()
   private readonly lifetime = new AbortController()
@@ -162,7 +162,7 @@ export class ShikiWorkerOwner {
     const session = new ShikiHighlighterSession(
       options,
       this,
-      (runtimeSessionId, task) => this.trackRuntimeTask(runtimeSessionId, task),
+      (runtimeSessionId, task) => this.tasks.trackRuntimeTask(runtimeSessionId, task),
       () => this.sessions.delete(session),
     )
     this.sessions.add(session)
@@ -179,7 +179,7 @@ export class ShikiWorkerOwner {
       send: async (command, signal) => {
         if (this.worker !== worker)
           return { kind: 'rejected', identity: command.identity, reason: 'generation' }
-        const result = await this.trackClientTask(
+        const result = await this.tasks.trackClientTask(
           this.postRequest({ type: 'source', command }, false, signal),
         )
         return decodeDocumentWorkerReply(command, result?.source)
@@ -198,7 +198,7 @@ export class ShikiWorkerOwner {
   public loadTheme(options: ShikiThemeOptions): Promise<EditorTheme | null | undefined> {
     if (!this.canUseWorker()) return Promise.resolve(undefined)
 
-    return this.trackClientTask(this.finishLoadTheme(options))
+    return this.tasks.trackClientTask(this.finishLoadTheme(options))
   }
 
   private async finishLoadTheme(
@@ -227,7 +227,7 @@ export class ShikiWorkerOwner {
     this.themeRequests.set(key, request)
     const theme = await request
     const preload = scheduleRegistrationPreload(this, options.preloadRegistrations)
-    if (preload) this.trackClientTask(preload)
+    if (preload) this.tasks.trackClientTask(preload)
     return theme
   }
 
@@ -236,13 +236,13 @@ export class ShikiWorkerOwner {
   ): Promise<ShikiWorkerTransportResult | undefined> {
     const request = this.postRequest(payload, true)
     if ('runtimeSessionId' in payload) {
-      return this.trackRuntimeTask(payload.runtimeSessionId, request)
+      return this.tasks.trackRuntimeTask(payload.runtimeSessionId, request)
     }
-    return this.trackClientTask(request)
+    return this.tasks.trackClientTask(request)
   }
 
   public preload(registrations: ShikiPreloadRegistrations): Promise<void> {
-    return this.trackClientTask(
+    return this.tasks.trackClientTask(
       this.postRequest(
         {
           type: 'preload',
@@ -257,21 +257,21 @@ export class ShikiWorkerOwner {
   public disposeDocument(runtimeSessionId: string): Promise<void> {
     if (!this.worker) return Promise.resolve()
 
-    return this.trackRuntimeTask(
+    return this.tasks.trackRuntimeTask(
       runtimeSessionId,
       this.postRequest({ type: 'disposeDocument', runtimeSessionId }, false).then(() => undefined),
     )
   }
 
   public async awaitRuntimeSessionIdle(runtimeSessionId: string): Promise<void> {
-    await this.awaitRuntimeTasks(runtimeSessionId)
+    await this.tasks.awaitRuntimeTasks(runtimeSessionId)
     if (!this.worker) return
 
     await this.postRequest({ type: 'runtimeBarrier', runtimeSessionId }, false)
   }
 
   public async awaitIdleFence(): Promise<void> {
-    await this.awaitClientTasks()
+    await this.tasks.awaitClientTasks()
     if (!this.worker) return
 
     await this.postRequest({ type: 'idleFence' }, false)
@@ -279,7 +279,7 @@ export class ShikiWorkerOwner {
 
   /** Settles existing work and reads the live worker; null means no worker is retained. */
   public async inspectRetention(): Promise<ShikiWorkerRetentionSnapshot | null> {
-    await this.awaitClientTasks()
+    await this.tasks.awaitClientTasks()
     const result = await this.postRequest({ type: 'idleFence', includeRetention: true }, false)
     return result?.retention ?? null
   }
@@ -308,7 +308,7 @@ export class ShikiWorkerOwner {
       this.clearRetainedState('disposed')
       this.rejectPendingRequests(new Error('Shiki worker disposed'))
     }
-    await this.awaitClientTasks()
+    await this.tasks.awaitClientTasks()
   }
 
   private getWorker(createIfMissing: boolean): Worker | null {
@@ -415,41 +415,6 @@ export class ShikiWorkerOwner {
     this.themeRequests.clear()
     this.connection = null
     this.nextRegistration = 0
-  }
-
-  private trackClientTask<T>(task: Promise<T>): Promise<T> {
-    this.clientTasks.add(task)
-    void task.finally(() => this.clientTasks.delete(task)).catch(() => undefined)
-    return task
-  }
-
-  private trackRuntimeTask<T>(runtimeSessionId: string, task: Promise<T>): Promise<T> {
-    const tasks = this.runtimeTasks.get(runtimeSessionId) ?? new Set<Promise<unknown>>()
-    tasks.add(task)
-    this.runtimeTasks.set(runtimeSessionId, tasks)
-    this.trackClientTask(task)
-    void task
-      .finally(() => {
-        tasks.delete(task)
-        if (tasks.size === 0) this.runtimeTasks.delete(runtimeSessionId)
-      })
-      .catch(() => undefined)
-    return task
-  }
-
-  private async awaitClientTasks(): Promise<void> {
-    while (this.clientTasks.size > 0) {
-      await Promise.allSettled(this.clientTasks)
-    }
-  }
-
-  private async awaitRuntimeTasks(runtimeSessionId: string): Promise<void> {
-    while (this.runtimeTasks.has(runtimeSessionId)) {
-      const tasks = this.runtimeTasks.get(runtimeSessionId)
-      if (!tasks) return
-
-      await Promise.allSettled(tasks)
-    }
   }
 }
 

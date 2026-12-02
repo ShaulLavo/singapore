@@ -8,6 +8,7 @@ import {
   decodeDocumentWorkerReply,
   waitForDocumentWork,
 } from '@singapore-editor/core/internals'
+import { WorkerTaskTracker } from '@singapore-editor/dom/internals'
 
 import type {
   TreeSitterEditRequest,
@@ -240,8 +241,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     string,
     { readonly requestId: number; readonly promise: Promise<void>; readonly resolve: () => void }
   >()
-  private readonly clientTasks = new Set<Promise<unknown>>()
-  private readonly runtimeTasks = new Map<string, Set<Promise<unknown>>>()
+  private readonly tasks = new WorkerTaskTracker()
   private readonly highlightUntokenizedLines = new Map<string, number>()
   private connection: DocumentSourceConnection | null = null
   private nextRegistration = 0
@@ -326,7 +326,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     languages: readonly TreeSitterLanguageDescriptor[],
     options?: { readonly retryBootstrap?: boolean },
   ): Promise<void> {
-    return this.trackClientTask(
+    return this.tasks.trackClientTask(
       this.finishRegisterLanguages(languages, options?.retryBootstrap === true),
     )
   }
@@ -366,7 +366,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   }
 
   public warmLanguages(languages: readonly TreeSitterLanguageDescriptor[]): Promise<void> {
-    return this.trackClientTask(this.finishWarmLanguages(languages))
+    return this.tasks.trackClientTask(this.finishWarmLanguages(languages))
   }
 
   private async finishWarmLanguages(
@@ -401,8 +401,9 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     this.sliceLanguages.add(entry)
     entry.refs++
     return {
-      prepare: () => this.trackClientTask(this.prepareSliceLanguage(entry)),
-      highlight: (text, signal) => this.trackClientTask(this.highlightSlice(entry, text, signal)),
+      prepare: () => this.tasks.trackClientTask(this.prepareSliceLanguage(entry)),
+      highlight: (text, signal) =>
+        this.tasks.trackClientTask(this.highlightSlice(entry, text, signal)),
       dispose: () => this.releaseSliceLanguage(entry),
     }
   }
@@ -457,7 +458,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
         { type: 'disposeSliceLanguage', sliceLanguageId: entry.id },
         false,
       )
-      void this.trackClientTask(release).catch(() => undefined)
+      void this.tasks.trackClientTask(release).catch(() => undefined)
     }
   }
 
@@ -506,10 +507,10 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     payload: TreeSitterBackendParsePayload,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
-    return this.trackRuntimeTask(payload.runtimeSessionId, this.finishParse(payload, signal))
+    return this.tasks.trackRuntimeTask(payload.runtimeSessionId, this.finishParse(payload, signal))
   }
 
-  private async finishParse(
+  private finishParse(
     payload: TreeSitterBackendParsePayload,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
@@ -551,10 +552,10 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     payload: TreeSitterBackendEditPayload,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
-    return this.trackRuntimeTask(payload.runtimeSessionId, this.finishEdit(payload, signal))
+    return this.tasks.trackRuntimeTask(payload.runtimeSessionId, this.finishEdit(payload, signal))
   }
 
-  private async finishEdit(
+  private finishEdit(
     payload: TreeSitterBackendEditPayload,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
@@ -595,31 +596,56 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       theme: TreeSitterRequestTheme | undefined,
     ) => TreeSitterParseDocumentRequest | TreeSitterEditDocumentRequest,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | undefined> {
-    const send = async (forceTheme: boolean) => {
-      const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
-      if (!handle || this.worker !== handle) return undefined
-      const request = buildRequest(this.wireThemeForRequest(rawTheme, forceTheme))
-      const response = this.activeDocumentAcks.has(runtimeSessionId)
-        ? await this.awaitAndPostDocumentRequest(handle, request, signal)
-        : await this.postDocumentRequest(request, signal)
-      this.recordThemeOutcome(handle, rawTheme, response)
-      return response
-    }
-    let result = await send(false)
+    let result = await this.postDocumentAttempt(
+      runtimeSessionId,
+      rawTheme,
+      signal,
+      buildRequest,
+      false,
+    )
     if (isTreeSitterMissingThemeResult(result) && rawTheme?.themeRegistration) {
       signal?.throwIfAborted()
-      result = await send(true)
+      result = await this.postDocumentAttempt(
+        runtimeSessionId,
+        rawTheme,
+        signal,
+        buildRequest,
+        true,
+      )
     }
     if (isTreeSitterParseResult(result)) return result
     if (isTreeSitterParseAckResult(result)) return result
     return undefined
   }
 
+  /** One send of a parse or edit, with the theme inline when `forceTheme` asks for it. */
+  private async postDocumentAttempt(
+    runtimeSessionId: string,
+    rawTheme: TreeSitterRequestTheme | undefined,
+    signal: PortableAbortSignal | undefined,
+    buildRequest: (
+      theme: TreeSitterRequestTheme | undefined,
+    ) => TreeSitterParseDocumentRequest | TreeSitterEditDocumentRequest,
+    forceTheme: boolean,
+  ) {
+    const handle = await waitForDocumentWork(this.ensureWorkerReady(), signal)
+    if (!handle || this.worker !== handle) return undefined
+    const request = buildRequest(this.wireThemeForRequest(rawTheme, forceTheme))
+    const response = this.activeDocumentAcks.has(runtimeSessionId)
+      ? await this.awaitAndPostDocumentRequest(handle, request, signal)
+      : await this.postDocumentRequest(request, signal)
+    this.recordThemeOutcome(handle, rawTheme, response)
+    return response
+  }
+
   public queryRange(
     payload: TreeSitterRangePayload,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterRangeResult | undefined> {
-    return this.trackRuntimeTask(payload.runtimeSessionId, this.finishQueryRange(payload, signal))
+    return this.tasks.trackRuntimeTask(
+      payload.runtimeSessionId,
+      this.finishQueryRange(payload, signal),
+    )
   }
 
   private async finishQueryRange(
@@ -658,7 +684,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   public reviewBatch(
     payload: Omit<TreeSitterReviewBatchRequest, 'type'>,
   ): Promise<TreeSitterReviewBatchResult | undefined> {
-    return this.trackRuntimeTask(payload.runtimeSessionId, this.finishReviewBatch(payload))
+    return this.tasks.trackRuntimeTask(payload.runtimeSessionId, this.finishReviewBatch(payload))
   }
 
   private async finishReviewBatch(
@@ -733,7 +759,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   public mergeUnit(
     payload: TreeSitterMergeUnitPayload,
   ): Promise<TreeSitterMergeUnitResult | undefined> {
-    return this.trackRuntimeTask(payload.runtimeSessionId, this.finishMergeUnit(payload))
+    return this.tasks.trackRuntimeTask(payload.runtimeSessionId, this.finishMergeUnit(payload))
   }
 
   private async finishMergeUnit(
@@ -748,7 +774,10 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   public projectMergeUnits(
     payload: TreeSitterProjectedMergeUnitsPayload,
   ): Promise<TreeSitterProjectedMergeUnitsResult | undefined> {
-    return this.trackRuntimeTask(payload.runtimeSessionId, this.finishProjectedMergeUnits(payload))
+    return this.tasks.trackRuntimeTask(
+      payload.runtimeSessionId,
+      this.finishProjectedMergeUnits(payload),
+    )
   }
 
   private async finishProjectedMergeUnits(
@@ -763,7 +792,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   public select(
     payload: TreeSitterSelectionPayload,
   ): Promise<TreeSitterSelectionResult | undefined> {
-    return this.trackRuntimeTask(payload.runtimeSessionId, this.finishSelect(payload))
+    return this.tasks.trackRuntimeTask(payload.runtimeSessionId, this.finishSelect(payload))
   }
 
   private async finishSelect(
@@ -779,13 +808,13 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     this.cancelRuntimeRequests(runtimeSessionId)
     this.releaseRuntimeDocumentAcks(runtimeSessionId)
     this.announceClose(runtimeSessionId)
-    const precedingTasks = [...(this.runtimeTasks.get(runtimeSessionId) ?? [])]
+    const precedingTasks = this.tasks.runtimeTasksOf(runtimeSessionId)
     const disposal = Promise.allSettled(precedingTasks).then(async () => {
       if (!this.worker) return
 
       await this.postRequest({ type: 'disposeDocument', runtimeSessionId }, false)
     })
-    void this.trackRuntimeTask(runtimeSessionId, disposal).catch(() => undefined)
+    void this.tasks.trackRuntimeTask(runtimeSessionId, disposal).catch(() => undefined)
   }
 
   /**
@@ -797,20 +826,20 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
   private announceClose(runtimeSessionId: string): void {
     // Only a session with work under way has anything to stop; that includes a request that is
     // about to be posted, which then arrives after this and is refused.
-    if (!this.worker || !this.runtimeTasks.has(runtimeSessionId)) return
+    if (!this.worker || !this.tasks.hasRuntimeTasks(runtimeSessionId)) return
     const announced = this.postRequest({ type: 'closeRuntimeSession', runtimeSessionId }, false)
-    void this.trackClientTask(announced).catch(() => undefined)
+    void this.tasks.trackClientTask(announced).catch(() => undefined)
   }
 
   public async awaitRuntimeSessionIdle(runtimeSessionId: string): Promise<void> {
-    await this.awaitRuntimeTasks(runtimeSessionId)
+    await this.tasks.awaitRuntimeTasks(runtimeSessionId)
     if (!this.worker) return Promise.resolve()
 
     await this.postRequest({ type: 'runtimeBarrier', runtimeSessionId }, false)
   }
 
   public async awaitIdleFence(): Promise<void> {
-    await this.awaitClientTasks()
+    await this.tasks.awaitClientTasks()
     if (!this.worker) return Promise.resolve()
 
     await this.postRequest({ type: 'idleFence' }, false)
@@ -818,7 +847,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
 
   /** Null means no live worker, including an unstarted, unsupported or disposed owner. */
   public async inspectRetention(): Promise<TreeSitterWorkerRetentionSnapshot | null> {
-    await this.awaitClientTasks()
+    await this.tasks.awaitClientTasks()
     if (!this.worker) return null
 
     const result = await this.postRequest({ type: 'idleFence', includeRetention: true }, false)
@@ -1193,7 +1222,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       send: async (command, signal) => {
         if (this.worker !== worker)
           return { kind: 'rejected', identity: command.identity, reason: 'generation' }
-        const result = await this.trackClientTask(
+        const result = await this.tasks.trackClientTask(
           this.postRequest({ type: 'source', command }, false, signal),
         )
         return decodeDocumentWorkerReply(command, result)
@@ -1207,41 +1236,6 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
       },
     }
     return this.connection
-  }
-
-  private trackClientTask<T>(task: Promise<T>): Promise<T> {
-    this.clientTasks.add(task)
-    void task.finally(() => this.clientTasks.delete(task)).catch(() => undefined)
-    return task
-  }
-
-  private trackRuntimeTask<T>(runtimeSessionId: string, task: Promise<T>): Promise<T> {
-    const tasks = this.runtimeTasks.get(runtimeSessionId) ?? new Set<Promise<unknown>>()
-    tasks.add(task)
-    this.runtimeTasks.set(runtimeSessionId, tasks)
-    this.trackClientTask(task)
-    void task
-      .finally(() => {
-        tasks.delete(task)
-        if (tasks.size === 0) this.runtimeTasks.delete(runtimeSessionId)
-      })
-      .catch(() => undefined)
-    return task
-  }
-
-  private async awaitClientTasks(): Promise<void> {
-    while (this.clientTasks.size > 0) {
-      await Promise.allSettled(this.clientTasks)
-    }
-  }
-
-  private async awaitRuntimeTasks(runtimeSessionId: string): Promise<void> {
-    while (this.runtimeTasks.has(runtimeSessionId)) {
-      const tasks = this.runtimeTasks.get(runtimeSessionId)
-      if (!tasks) return
-
-      await Promise.allSettled(tasks)
-    }
   }
 
   private clearRetainedState(lifecycle: TreeSitterWorkerLifecycleState): void {

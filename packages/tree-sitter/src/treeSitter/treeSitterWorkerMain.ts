@@ -1,6 +1,5 @@
 import type { MarkdownDocument } from 'tree-sitter-md'
 import {
-  type FlattenedDocument,
   type ParsedDocument,
   type ParsedLayer,
   nextSnapshotUse,
@@ -299,115 +298,6 @@ const parseMarkdownDocument = async (
   }
 }
 
-type PreparedRequestTheme = Exclude<ResolvedRequestTheme, { kind: 'missing' }>
-
-/**
- * Resolves a parse or edit request's theme and language runtime, then runs `run` with both; the
- * theme is released once it settles. Markdown takes its own path, and an MDX request older than the
- * Markdown snapshot already committed is dropped.
- */
-const runWithDocumentRuntime = async <Result>(
-  request: TreeSitterParseRequest | TreeSitterEditRequest,
-  source: TreeSitterPieceTableInput,
-  context: CancellationContext,
-  run: (runtime: Runtime, resolvedTheme: PreparedRequestTheme) => Promise<Result>,
-): Promise<
-  | Result
-  | TreeSitterParseResult
-  | TreeSitterParseAckResult
-  | TreeSitterMissingThemeResult
-  | undefined
-> => {
-  const resolvedTheme = await prepareRequestTheme(
-    request.theme,
-    request.includeHighlights,
-    request.resultMode,
-    true,
-    context,
-  )
-  if (resolvedTheme.kind === 'missing') {
-    return { status: 'missing-theme', missingTheme: resolvedTheme.missingTheme }
-  }
-  try {
-    if (request.languageId === 'markdown') {
-      return await parseMarkdownDocument(request, source, context, resolvedTheme)
-    }
-    if (
-      request.languageId === 'mdx' &&
-      (getMarkdownSnapshot(request.runtimeSessionId)?.snapshotVersion ?? 0) >
-        request.snapshotVersion
-    )
-      return undefined
-    const runtime = await runAsyncWorkerPhase('load runtime', () =>
-      ensureRuntime(request.languageId),
-    )
-    assertNotCancelled(context)
-    return await run(runtime, resolvedTheme)
-  } finally {
-    resolvedTheme.release()
-  }
-}
-
-/**
- * Flattens the document the request just parsed or edited into its highlight result. The snapshot
- * must stay the cached one while that runs; a replaced or released snapshot aborts the query.
- */
-const queryParsedDocument = async (
-  request: TreeSitterParseRequest | TreeSitterEditRequest,
-  parsedDocument: ParsedDocument,
-  context: CancellationContext,
-  resolvedTheme: PreparedRequestTheme,
-): Promise<{ readonly result: FlattenedDocument; readonly queryMs: number }> => {
-  const queryStart = nowMs()
-  const assertLive = () => {
-    assertNotCancelled(context)
-    if (
-      !isCachedSnapshot(request.runtimeSessionId, parsedDocument) ||
-      !parsedDocument.source.read.isValid()
-    ) {
-      throw new RangeSnapshotReleased()
-    }
-  }
-  const flattened = await runAsyncWorkerPhase('flatten', () =>
-    flattenDocument(
-      parsedDocument,
-      context,
-      resolvedTheme.kind === 'failed' ? false : request.includeHighlights,
-      request.includeCaptures ?? true,
-      {
-        theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
-        allowColorFailureFallback: true,
-        assertSnapshotLive: assertLive,
-        pacing: {
-          isCurrent: () => isCachedSnapshot(request.runtimeSessionId, parsedDocument),
-          resumedAt: queryStart,
-        },
-      },
-    ),
-  )
-  assertNotCancelled(context)
-  const result =
-    resolvedTheme.kind === 'failed' ? applyFailedThemeToResult(flattened, resolvedTheme) : flattened
-  return { result, queryMs: nowMs() - queryStart }
-}
-
-/** The fields a full parse or edit result copies from its flattened document. */
-const flattenedResultFields = (parsedDocument: ParsedDocument, result: FlattenedDocument) => ({
-  missingLanguages: parsedDocument.missingLanguages,
-  captures: result.captures,
-  folds: result.folds,
-  brackets: result.brackets,
-  errors: result.errors,
-  injections: result.injections,
-  degraded: result.degraded,
-  tokens: result.tokens,
-  tokensPacked: result.tokensPacked,
-  theme: result.theme,
-  untokenizedLines: result.untokenizedLines,
-  colorReceipt: result.colorReceipt,
-  records: result.records,
-})
-
 const parseDocument = async (
   request: TreeSitterParseRequest,
   source: TreeSitterPieceTableInput,
@@ -444,7 +334,30 @@ const parseRequestedDocument = async (
       analysis: { kind: 'partial', coveredRange: { startIndex: 0, endIndex: 0 } },
     }
   }
-  return runWithDocumentRuntime(request, source, context, async (runtime, resolvedTheme) => {
+  const resolvedTheme = await prepareRequestTheme(
+    request.theme,
+    request.includeHighlights,
+    request.resultMode,
+    true,
+    context,
+  )
+  if (resolvedTheme.kind === 'missing') {
+    return { status: 'missing-theme', missingTheme: resolvedTheme.missingTheme }
+  }
+  try {
+    if (request.languageId === 'markdown') {
+      return await parseMarkdownDocument(request, source, context, resolvedTheme)
+    }
+    if (
+      request.languageId === 'mdx' &&
+      (getMarkdownSnapshot(request.runtimeSessionId)?.snapshotVersion ?? 0) >
+        request.snapshotVersion
+    )
+      return undefined
+    const runtime = await runAsyncWorkerPhase('load runtime', () =>
+      ensureRuntime(request.languageId),
+    )
+    assertNotCancelled(context)
     const releaseRuntime = retainRuntime(runtime)
     let parsedDocument: ParsedDocument
     const parseStart = nowMs()
@@ -471,12 +384,39 @@ const parseRequestedDocument = async (
       }
     }
 
-    const { result, queryMs } = await queryParsedDocument(
-      request,
-      parsedDocument,
-      context,
-      resolvedTheme,
+    const queryStart = nowMs()
+    const assertLive = () => {
+      assertNotCancelled(context)
+      if (
+        !isCachedSnapshot(request.runtimeSessionId, parsedDocument) ||
+        !parsedDocument.source.read.isValid()
+      ) {
+        throw new RangeSnapshotReleased()
+      }
+    }
+    const flattened = await runAsyncWorkerPhase('flatten', () =>
+      flattenDocument(
+        parsedDocument,
+        context,
+        resolvedTheme.kind === 'failed' ? false : request.includeHighlights,
+        request.includeCaptures ?? true,
+        {
+          theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
+          allowColorFailureFallback: true,
+          assertSnapshotLive: assertLive,
+          pacing: {
+            isCurrent: () => isCachedSnapshot(request.runtimeSessionId, parsedDocument),
+            resumedAt: queryStart,
+          },
+        },
+      ),
     )
+    assertNotCancelled(context)
+    const result =
+      resolvedTheme.kind === 'failed'
+        ? applyFailedThemeToResult(flattened, resolvedTheme)
+        : flattened
+    const queryMs = nowMs() - queryStart
 
     return {
       documentId: request.documentId,
@@ -486,13 +426,27 @@ const parseRequestedDocument = async (
       source: sourceTag(source),
       analysis: { kind: 'full', coveredRange: { startIndex: 0, endIndex: source.length } },
       statistics: resultStatistics(parsedDocument, result, context),
-      ...flattenedResultFields(parsedDocument, result),
+      missingLanguages: parsedDocument.missingLanguages,
+      captures: result.captures,
+      folds: result.folds,
+      brackets: result.brackets,
+      errors: result.errors,
+      injections: result.injections,
+      degraded: result.degraded,
+      tokens: result.tokens,
+      tokensPacked: result.tokensPacked,
+      theme: result.theme,
+      untokenizedLines: result.untokenizedLines,
+      colorReceipt: result.colorReceipt,
+      records: result.records,
       timings: phaseTimings(context).concat([
         { name: 'treeSitter.parse', durationMs: parseMs },
         { name: 'treeSitter.query', durationMs: queryMs },
       ]),
     }
-  })
+  } finally {
+    resolvedTheme.release()
+  }
 }
 
 // One document state exists per runtime session, so a cached snapshot with the
@@ -638,8 +592,31 @@ const editDocument = async (
 > =>
   runCancellableRequest(
     request,
-    (context) =>
-      runWithDocumentRuntime(request, source, context, async (runtime, resolvedTheme) => {
+    async (context) => {
+      const resolvedTheme = await prepareRequestTheme(
+        request.theme,
+        request.includeHighlights,
+        request.resultMode,
+        true,
+        context,
+      )
+      if (resolvedTheme.kind === 'missing') {
+        return { status: 'missing-theme', missingTheme: resolvedTheme.missingTheme }
+      }
+      try {
+        if (request.languageId === 'markdown') {
+          return await parseMarkdownDocument(request, source, context, resolvedTheme)
+        }
+        if (
+          request.languageId === 'mdx' &&
+          (getMarkdownSnapshot(request.runtimeSessionId)?.snapshotVersion ?? 0) >
+            request.snapshotVersion
+        )
+          return undefined
+        const runtime = await runAsyncWorkerPhase('load runtime', () =>
+          ensureRuntime(request.languageId),
+        )
+        assertNotCancelled(context)
         assertRuntimeSessionActive(request.runtimeSessionId)
         const cached = cachedDocumentForVersion(
           request.runtimeSessionId,
@@ -748,12 +725,39 @@ const editDocument = async (
           }
         }
 
-        const { result, queryMs } = await queryParsedDocument(
-          request,
-          parsedDocument,
-          context,
-          resolvedTheme,
+        const queryStart = nowMs()
+        const assertLive = () => {
+          assertNotCancelled(context)
+          if (
+            !isCachedSnapshot(request.runtimeSessionId, parsedDocument) ||
+            !parsedDocument.source.read.isValid()
+          ) {
+            throw new RangeSnapshotReleased()
+          }
+        }
+        const flattened = await runAsyncWorkerPhase('flatten', () =>
+          flattenDocument(
+            parsedDocument,
+            context,
+            resolvedTheme.kind === 'failed' ? false : request.includeHighlights,
+            request.includeCaptures ?? true,
+            {
+              theme: resolvedTheme.kind === 'ready' ? resolvedTheme.flatten : undefined,
+              allowColorFailureFallback: true,
+              assertSnapshotLive: assertLive,
+              pacing: {
+                isCurrent: () => isCachedSnapshot(request.runtimeSessionId, parsedDocument),
+                resumedAt: queryStart,
+              },
+            },
+          ),
         )
+        assertNotCancelled(context)
+        const result =
+          resolvedTheme.kind === 'failed'
+            ? applyFailedThemeToResult(flattened, resolvedTheme)
+            : flattened
+        const queryMs = nowMs() - queryStart
 
         return {
           documentId: request.documentId,
@@ -764,14 +768,29 @@ const editDocument = async (
             ...resultStatistics(parsedDocument, result, context),
             ...editStatistics(context),
           },
-          ...flattenedResultFields(parsedDocument, result),
+          missingLanguages: parsedDocument.missingLanguages,
+          captures: result.captures,
+          folds: result.folds,
+          brackets: result.brackets,
+          errors: result.errors,
+          injections: result.injections,
+          degraded: result.degraded,
+          tokens: result.tokens,
+          tokensPacked: result.tokensPacked,
+          theme: result.theme,
+          untokenizedLines: result.untokenizedLines,
+          colorReceipt: result.colorReceipt,
+          records: result.records,
           timings: phaseTimings(context).concat([
             { name: 'treeSitter.edit', durationMs: editMs },
             { name: 'treeSitter.parse', durationMs: parseMs },
             { name: 'treeSitter.query', durationMs: queryMs },
           ]),
         }
-      }),
+      } finally {
+        resolvedTheme.release()
+      }
+    },
     requestId,
   )
 
