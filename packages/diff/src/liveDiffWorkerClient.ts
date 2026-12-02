@@ -15,6 +15,10 @@ import { createOriginalTextIndex, type OriginalTextIndex } from './liveCompact'
 
 export const LIVE_DIFF_SYNC_MAX_LINES = 256
 export const LIVE_DIFF_SYNC_MAX_BYTES = 16 * 1024
+// Delays before each fresh worker after consecutive failures.
+const RETRY_DELAYS_MS: readonly number[] = [100, 1_000, 5_000]
+// After the retries run out, the next request may start a worker once this much time passes.
+const COOLDOWN_MS = 30_000
 
 export type LiveDiffSyncBridge = {
   getSyncPoint(): DocumentSyncPoint | null
@@ -55,7 +59,14 @@ export type LiveDiffWorkerClientOptions = {
 
 export class LiveDiffWorkerClient {
   private worker: Worker | null = null
-  private workerBroken = false
+  // A first constructor that throws (such as a CSP SecurityError) means this page cannot run
+  // workers. Once one worker has started, a throwing replacement is an ordinary failure.
+  private workersUnsupported = false
+  private workerStarted = false
+  // Consecutive worker failures since the last reply; a reply resets recovery.
+  private workerFailures = 0
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private retryAt = 0
   private disposed = false
   private nextRequestId = 1
   private baselineGeneration = 0
@@ -88,6 +99,10 @@ export class LiveDiffWorkerClient {
     return this.inFlight !== null || this.queued !== null
   }
 
+  private get workerUnavailable(): boolean {
+    return this.workerFailures > RETRY_DELAYS_MS.length
+  }
+
   whenSettled(): Promise<void> {
     if (!this.isPending) return Promise.resolve()
     return new Promise((resolve) => {
@@ -97,8 +112,10 @@ export class LiveDiffWorkerClient {
 
   /**
    * Request a diff for `(originalRaw, path)` against `(targetPoint, targetSnapshot)`.
-   * Returns a synchronous result immediately for tiny files or when `Worker` is unavailable or fails
-   * synchronously; returns `null` when dispatched asynchronously to the Web Worker.
+   * Returns a synchronous result immediately for tiny files or when the page cannot construct a
+   * `Worker`; returns `null` when the diff belongs to the Web Worker. A worker that fails after
+   * starting is replaced after a bounded backoff, and its larger files never move to the
+   * calling thread.
    */
   request(
     originalRaw: string,
@@ -125,16 +142,19 @@ export class LiveDiffWorkerClient {
     if (this.shouldRunSynchronously(targetSnapshot)) {
       this.inFlight = null
       this.queued = null
+      this.cancelRetry()
       this.workerBaselineInitialized = false
       return this.computeSyncEvent(targetPoint, targetSnapshot)
     }
 
-    if (this.inFlight !== null) {
+    if (this.inFlight !== null || this.retryTimer !== null) {
       this.queued = { targetPoint, targetSnapshot }
       return null
     }
+    // Retries ran out: skip the diff until the cooldown passes, then try one fresh worker.
+    if (this.workerUnavailable && Date.now() < this.retryAt) return null
 
-    return this.dispatch(targetPoint, targetSnapshot, true)
+    return this.dispatch(targetPoint, targetSnapshot)
   }
 
   markPublished(point: DocumentSyncPoint | null): void {
@@ -148,6 +168,7 @@ export class LiveDiffWorkerClient {
     this.queued = null
     this.workerAckPoint = null
     this.publishedPoint = null
+    this.cancelRetry()
     this.terminateWorker()
     this.resolveSettled()
   }
@@ -171,7 +192,7 @@ export class LiveDiffWorkerClient {
   }
 
   private shouldRunSynchronously(snapshot: TextReadSnapshot): boolean {
-    if (this.workerBroken) return true
+    if (this.workersUnsupported) return true
     if (!this.options.createWorker && typeof Worker !== 'function') return true
     const maxLines = this.options.syncMaxLines ?? LIVE_DIFF_SYNC_MAX_LINES
     const maxBytes = this.options.syncMaxBytes ?? LIVE_DIFF_SYNC_MAX_BYTES
@@ -182,22 +203,24 @@ export class LiveDiffWorkerClient {
 
   private ensureWorker(): Worker | null {
     if (this.worker) return this.worker
-    if (this.workerBroken || this.disposed) return null
+    let worker: Worker
     try {
-      const worker =
+      worker =
         this.options.createWorker?.() ??
         new Worker(new URL('./liveDiff.worker.ts', import.meta.url), { type: 'module' })
-      worker.addEventListener('message', this.handleMessage)
-      worker.addEventListener('error', this.handleError)
-      this.worker = worker
-      this.workerBaselineInitialized = false
-      this.workerAckPoint = null
-      return worker
     } catch (error) {
-      this.workerBroken = true
+      if (this.workerStarted) throw error
+      this.workersUnsupported = true
       this.options.onError?.(error)
       return null
     }
+    this.workerStarted = true
+    worker.addEventListener('message', this.handleMessage)
+    worker.addEventListener('error', this.handleError)
+    this.worker = worker
+    this.workerBaselineInitialized = false
+    this.workerAckPoint = null
+    return worker
   }
 
   private terminateWorker(): void {
@@ -209,50 +232,80 @@ export class LiveDiffWorkerClient {
     worker.terminate()
   }
 
-  private failWorkerToSync(
-    targetPoint: DocumentSyncPoint | null,
-    targetSnapshot: TextReadSnapshot,
-    inlineReturn: boolean,
-    error?: unknown,
-  ): LiveDiffSettledEvent | null {
+  /**
+   * Drops the failed worker and keeps the newest target for a fresh one. Consecutive failures
+   * back off, and once the retry delays run out the client stops until the cooldown passes.
+   */
+  private failWorker(target: LiveDiffQueued | null, error: unknown): void {
     this.inFlight = null
     this.queued = null
-    this.workerBroken = true
     this.workerBaselineInitialized = false
     this.workerAckPoint = null
     this.terminateWorker()
-    if (error !== undefined) this.options.onError?.(error)
-    const event = this.computeSyncEvent(targetPoint, targetSnapshot)
-    if (inlineReturn) return event
-    this.options.onResult(event)
-    return null
+    this.workerFailures += 1
+    this.scheduleRecovery(target)
+    // Report last: a reentrant edit from the error handler replaces the queued target, and a
+    // reentrant dispose cancels the retry.
+    this.options.onError?.(error)
   }
 
+  private scheduleRecovery(target: LiveDiffQueued | null): void {
+    const delay = RETRY_DELAYS_MS[this.workerFailures - 1]
+    if (delay === undefined) this.retryAt = Date.now() + COOLDOWN_MS
+    if (delay === undefined || target === null) {
+      this.resolveSettled()
+      return
+    }
+    this.queued = target
+    // @justification A crashed Worker sends no recovery signal; this bounded backoff restarts it
+    // for the queued diff, and a sync fallback or dispose cancels the pending retry.
+    this.retryTimer = setTimeout(this.retry, delay)
+  }
+
+  private readonly retry = (): void => {
+    this.retryTimer = null
+    const next = this.queued
+    this.queued = null
+    if (this.disposed || !next) {
+      this.resolveSettled()
+      return
+    }
+    this.dispatchLater(next)
+  }
+
+  private cancelRetry(): void {
+    if (this.retryTimer === null) return
+    clearTimeout(this.retryTimer)
+    this.retryTimer = null
+  }
+
+  /** Posts the target to the worker, or computes it here when the page cannot run workers. */
   private dispatch(
     targetPoint: DocumentSyncPoint | null,
     targetSnapshot: TextReadSnapshot,
-    inlineReturn: boolean,
   ): LiveDiffSettledEvent | null {
-    const worker = this.ensureWorker()
-    if (!worker) {
-      return this.failWorkerToSync(targetPoint, targetSnapshot, inlineReturn)
-    }
-
-    const requestId = this.nextRequestId++
-    const baselineGeneration = this.baselineGeneration
-    const message = this.buildWorkerRequest(
-      requestId,
-      baselineGeneration,
-      targetPoint,
-      targetSnapshot,
-    )
-    this.inFlight = { requestId, baselineGeneration, targetPoint, targetSnapshot }
     try {
+      const worker = this.ensureWorker()
+      if (!worker) return this.computeSyncEvent(targetPoint, targetSnapshot)
+      const requestId = this.nextRequestId++
+      const baselineGeneration = this.baselineGeneration
+      const message = this.buildWorkerRequest(
+        requestId,
+        baselineGeneration,
+        targetPoint,
+        targetSnapshot,
+      )
+      this.inFlight = { requestId, baselineGeneration, targetPoint, targetSnapshot }
       worker.postMessage(message)
-      return null
     } catch (error) {
-      return this.failWorkerToSync(targetPoint, targetSnapshot, inlineReturn, error)
+      this.failWorker({ targetPoint, targetSnapshot }, error)
     }
+    return null
+  }
+
+  private dispatchLater(target: LiveDiffQueued): void {
+    const event = this.dispatch(target.targetPoint, target.targetSnapshot)
+    if (event) this.options.onResult(event)
   }
 
   private buildWorkerRequest(
@@ -304,6 +357,7 @@ export class LiveDiffWorkerClient {
     const matched = this.inFlight
     if (!matched || reply.requestId !== matched.requestId) return
     this.inFlight = null
+    this.workerFailures = 0
 
     if (reply.baselineGeneration !== this.baselineGeneration) {
       this.flushQueuedOrSettle()
@@ -332,27 +386,15 @@ export class LiveDiffWorkerClient {
 
   private readonly handleError = (event: ErrorEvent): void => {
     if (this.disposed) return
+    // The client owns recovery and reports through onError, so the page sees no uncaught error.
+    event.preventDefault()
+    const inFlight = this.inFlight
     const pending =
       this.queued ??
-      (this.inFlight
-        ? {
-            targetPoint: this.inFlight.targetPoint,
-            targetSnapshot: this.inFlight.targetSnapshot,
-          }
+      (inFlight
+        ? { targetPoint: inFlight.targetPoint, targetSnapshot: inFlight.targetSnapshot }
         : null)
-    const error = event.error ?? new Error(event.message || 'Live diff worker error')
-    if (pending) {
-      this.failWorkerToSync(pending.targetPoint, pending.targetSnapshot, false, error)
-      return
-    }
-    this.inFlight = null
-    this.queued = null
-    this.workerBroken = true
-    this.workerBaselineInitialized = false
-    this.workerAckPoint = null
-    this.terminateWorker()
-    this.options.onError?.(error)
-    this.resolveSettled()
+    this.failWorker(pending, event.error ?? new Error(event.message || 'Live diff worker error'))
   }
 
   private flushQueuedOrSettle(): void {
@@ -362,7 +404,7 @@ export class LiveDiffWorkerClient {
       return
     }
     this.queued = null
-    this.dispatch(next.targetPoint, next.targetSnapshot, false)
+    this.dispatchLater(next)
   }
 
   private resolveSettled(): void {
