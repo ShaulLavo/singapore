@@ -346,11 +346,12 @@ function appendMergedRun(runs: EditorVisiblePaintRunJSON[], run: EditorVisiblePa
   runs[runs.length - 1] = { ...last, end: run.end }
 }
 
-function visibleSnapshotJSON(
-  snapshot: EditorViewSnapshot,
-  classifiedRows: readonly ClassifiedRow[],
-  paintLayers: readonly EditorVisiblePaintLayer[],
-): EditorVisibleSnapshotJSON {
+type VisibleSnapshotHeaderJSON = Omit<EditorVisibleSnapshotJSON, 'rows' | 'paintLayers'>
+
+/** The checked copy of everything a visible snapshot says besides its rows and paint layers. */
+function visibleSnapshotHeaderJSON(
+  snapshot: EditorViewSnapshot | EditorVisibleSnapshot,
+): VisibleSnapshotHeaderJSON {
   return {
     kind: 'editor-visible',
     schemaVersion: 1,
@@ -367,6 +368,16 @@ function visibleSnapshotJSON(
     gutterLayout: copyGutterLayout(snapshot.gutterLayout),
     tabSize: finite('tabSize', snapshot.tabSize),
     viewport: copyViewport(snapshot.viewport),
+  }
+}
+
+function visibleSnapshotJSON(
+  snapshot: EditorViewSnapshot,
+  classifiedRows: readonly ClassifiedRow[],
+  paintLayers: readonly EditorVisiblePaintLayer[],
+): EditorVisibleSnapshotJSON {
+  return {
+    ...visibleSnapshotHeaderJSON(snapshot),
     rows: classifiedRows.map(({ row, chunks }) => copyVisiblePaintRow(row, chunks)),
     paintLayers: copyEditorVisiblePaintLayers(paintLayers),
   }
@@ -434,21 +445,7 @@ function copyVisibleRow(row: EditorVisibleRowSnapshot): EditorVisibleRowSnapshot
 
 function copyVisibleSnapshotJSON(snapshot: EditorVisibleSnapshot): EditorVisibleSnapshotJSON {
   return {
-    kind: 'editor-visible',
-    schemaVersion: 1,
-    documentId: snapshot.documentId,
-    languageId: snapshot.languageId,
-    theme: copyTheme(snapshot.theme),
-    textVersion: finite('textVersion', snapshot.textVersion),
-    initialHighlightStatus: snapshot.initialHighlightStatus,
-    metrics: copyMetrics(snapshot.metrics),
-    lineCount: finite('lineCount', snapshot.lineCount),
-    contentWidth: finite('contentWidth', snapshot.contentWidth),
-    totalHeight: finite('totalHeight', snapshot.totalHeight),
-    gutterWidth: finite('gutterWidth', snapshot.gutterWidth),
-    gutterLayout: copyGutterLayout(snapshot.gutterLayout),
-    tabSize: finite('tabSize', snapshot.tabSize),
-    viewport: copyViewport(snapshot.viewport),
+    ...visibleSnapshotHeaderJSON(snapshot),
     paintLayers: copyEditorVisiblePaintLayers(snapshot.paintLayers),
     rows: snapshot.rows.map((row) => ({
       ...row,
