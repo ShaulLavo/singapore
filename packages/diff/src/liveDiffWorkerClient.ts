@@ -257,6 +257,8 @@ export class LiveDiffWorkerClient {
       return
     }
     this.queued = target
+    // @justification A crashed Worker sends no recovery signal; this bounded backoff restarts it
+    // for the queued diff, and a sync fallback or dispose cancels the pending retry.
     this.retryTimer = setTimeout(this.retry, delay)
   }
 

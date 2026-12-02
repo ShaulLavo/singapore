@@ -275,6 +275,14 @@
       "snippet": "work.timer = hostRuntime.setTimeout(() => this.start(work), delayMs)"
     },
     {
+      "api": "setTimeout",
+      "file": "packages/diff/src/liveDiffWorkerClient.ts",
+      "id": "packages/diff/src/liveDiffWorkerClient.ts:setTimeout:833a1e4868",
+      "justification": "A crashed Worker sends no recovery signal; this bounded backoff restarts it for the queued diff, and a sync fallback or dispose cancels the pending retry.",
+      "line": 262,
+      "snippet": "this.retryTimer = setTimeout(this.retry, delay)"
+    },
+    {
       "api": "queueMicrotask",
       "file": "packages/editor/src/editor/input/browserInput.ts",
       "id": "packages/editor/src/editor/input/browserInput.ts:queueMicrotask:0d73464438",
