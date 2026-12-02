@@ -618,7 +618,6 @@ describe('LiveDiffWorkerClient protocol', () => {
         },
         syncMaxLines: 0,
         syncMaxBytes: 0,
-        retryDelaysMs: [100, 1_000],
         onResult: (event) =>
           published.push(event.targetSnapshot.readRange(0, event.targetSnapshot.length)),
         onError: (err) => errors.push(err),
@@ -665,12 +664,16 @@ describe('LiveDiffWorkerClient protocol', () => {
   test('stops after bounded worker retries and starts a fresh worker on a request after the cooldown', async () => {
     vi.useFakeTimers()
     try {
+      let attempts = 0
       let healthy = false
       const errors: unknown[] = []
       const published: number[] = []
       const workers: ControllableMockWorker[] = []
       const client = new LiveDiffWorkerClient({
         createWorker: () => {
+          attempts += 1
+          // A replacement constructor failure is an ordinary retry failure.
+          if (!healthy && attempts === 2) throw new Error('UnknownError')
           const worker = new ControllableMockWorker()
           if (!healthy)
             worker.postMessage = () => {
@@ -681,8 +684,6 @@ describe('LiveDiffWorkerClient protocol', () => {
         },
         syncMaxLines: 0,
         syncMaxBytes: 0,
-        retryDelaysMs: [10, 20],
-        cooldownMs: 1_000,
         onResult: (event) => published.push(event.result.hunks.length),
         onError: (err) => errors.push(err),
       })
@@ -690,31 +691,80 @@ describe('LiveDiffWorkerClient protocol', () => {
       const doc = setupChain('a\nB\n')
       expect(client.request('a\nb\n', 'r.ts', doc.point, doc.snapshot, doc.bridge)).toBeNull()
       const settled = client.whenSettled()
-      expect(workers).toHaveLength(1)
-      vi.advanceTimersByTime(10)
-      expect(workers).toHaveLength(2)
-      vi.advanceTimersByTime(20)
-      expect(workers).toHaveLength(3)
+      expect(attempts).toBe(1)
+      vi.advanceTimersByTime(100)
+      expect(attempts).toBe(2)
+      vi.advanceTimersByTime(1_000)
+      expect(attempts).toBe(3)
+      vi.advanceTimersByTime(5_000)
+      expect(attempts).toBe(4)
       await settled
-      expect(errors).toHaveLength(3)
+      expect(errors).toHaveLength(4)
       expect(workers.every((worker) => worker.terminated)).toBe(true)
       expect(client.isPending).toBe(false)
-      expect(client.isWorkerUnavailable).toBe(true)
       expect(published).toEqual([])
 
       // No timer keeps retrying, and requests inside the cooldown start no worker.
-      vi.advanceTimersByTime(500)
+      vi.advanceTimersByTime(20_000)
       expect(client.request('a\nb\n', 'r.ts', doc.point, doc.snapshot, doc.bridge)).toBeNull()
-      expect(workers).toHaveLength(3)
+      expect(attempts).toBe(4)
       expect(client.isPending).toBe(false)
 
       healthy = true
-      vi.advanceTimersByTime(500)
+      vi.advanceTimersByTime(10_000)
       expect(client.request('a\nb\n', 'r.ts', doc.point, doc.snapshot, doc.bridge)).toBeNull()
-      expect(workers).toHaveLength(4)
-      workers[3]!.pending.shift()!.deliver()
+      expect(attempts).toBe(5)
+      workers.at(-1)!.pending.shift()!.deliver()
       expect(published).toEqual([1])
-      expect(client.isWorkerUnavailable).toBe(false)
+
+      // A reply resets recovery, so the next crash retries after the first delay again.
+      const next = doc.applyEdit([{ from: 0, to: 1, text: 'A' }], 'A\nB\n')
+      client.request('a\nb\n', 'r.ts', next.point, next.snapshot, doc.bridge)
+      workers.at(-1)!.emitError('crash')
+      vi.advanceTimersByTime(99)
+      expect(attempts).toBe(5)
+      vi.advanceTimersByTime(1)
+      expect(attempts).toBe(6)
+      client.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('an edit made while a worker failure is reported replaces the retried target', async () => {
+    vi.useFakeTimers()
+    try {
+      const workers: ControllableMockWorker[] = []
+      const published: string[] = []
+      const doc = setupChain('a\nb\n')
+      let client!: LiveDiffWorkerClient
+      let reentered = false
+      client = new LiveDiffWorkerClient({
+        createWorker: () => {
+          const worker = new ControllableMockWorker()
+          workers.push(worker)
+          return worker as unknown as Worker
+        },
+        syncMaxLines: 0,
+        syncMaxBytes: 0,
+        onResult: (event) =>
+          published.push(event.targetSnapshot.readRange(0, event.targetSnapshot.length)),
+        onError: () => {
+          // Editor loggers run synchronously and may edit the document.
+          if (reentered) return
+          reentered = true
+          const next = doc.applyEdit([{ from: 0, to: 1, text: 'A' }], 'A\nb\n')
+          client.request('a\nb\n', 'e.ts', next.point, next.snapshot, doc.bridge)
+        },
+      })
+      client.request('a\nb\n', 'e.ts', doc.point, doc.snapshot, doc.bridge)
+      const settled = client.whenSettled()
+      workers[0]!.emitError('boom')
+      vi.advanceTimersByTime(100)
+      expect(workers[1]!.posted[0]).toMatchObject({ kind: 'init', modifiedText: 'A\nb\n' })
+      workers[1]!.pending.shift()!.deliver()
+      await settled
+      expect(published).toEqual(['A\nb\n'])
       client.dispose()
     } finally {
       vi.useRealTimers()

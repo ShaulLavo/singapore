@@ -74,7 +74,9 @@ hunks in a dedicated Web Worker from incremental document edits so keystrokes
 stay responsive on the main thread. If that worker fails after it starts, the
 diff replaces it after 100 ms, 1 s and 5 s. When all three restarts fail, the
 diff stops recomputing large files and shows the last result shifted by later
-edits. The first edit after 30 s starts a fresh worker. Large diffs never fall
+edits. During that cooldown `whenSettled()` resolves while `getProjection()`
+still returns the last published diff, or `null` if no worker ever replied. The
+first edit after 30 s starts a fresh worker. Large diffs never fall
 back to the main thread. A page that cannot construct a `Worker` at all, for
 example under a Content Security Policy, computes every diff synchronously.
 Wait on `await diff.whenSettled()` when a host or test needs the latest live
