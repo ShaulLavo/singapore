@@ -144,10 +144,12 @@ for a divergent branch. Chunk indices and counts describe the remaining suffix.
 A reply contains up to `historyChunkRecords` records and stays within half the 8 MiB
 transport message limit, the same byte budget that splits live submissions and
 confirmations. Chunk boundaries depend only on the requested suffix, so every request
-for one tip and prefix sees the same indices. A single record larger than the budget
-travels alone. The WebRTC transport lets history replies fill at most half of a link's
-16 MiB send queue and skips a reply that is already queued. A skipped reply is requested
-again on a later pulse, so pipelined requests cannot close the link.
+for one tip and prefix sees the same indices. The serving peer splits each suffix once
+and keeps the split for its eight most recent exports, so a chunk request costs a lookup
+rather than a rescan. A single record larger than the budget travels alone. The WebRTC
+transport lets history replies fill at most half of a link's 16 MiB send queue and skips
+a reply that is already queued. A skipped reply is requested again on a later pulse, so
+pipelined requests cannot close the link.
 
 The requester retains received chunks and keeps at most half its replay window's
 size in outstanding chunk indices, with a minimum of one. The first chunk establishes

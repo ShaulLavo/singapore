@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { Session } from '../src/session'
 import { MESSAGE_LIMIT } from '../src/framing'
 import { type Message } from '../src/protocol'
@@ -25,6 +25,13 @@ function transfer(
       deps: [],
       change: { text },
     })
+  const sourceRecords = new Set<unknown>(source.exportHistory(genesis))
+  const measures = new Map<unknown, number>()
+  const stringify = JSON.stringify
+  const measure = vi.spyOn(JSON, 'stringify').mockImplementation((value, ...rest) => {
+    if (sourceRecords.has(value)) measures.set(value, (measures.get(value) ?? 0) + 1)
+    return stringify(value, ...(rest as [never]))
+  })
   const follower = new ToyEngine()
   follower.install(source.exportHistory(genesis)!.slice(0, prefixRecords))
   const engines = [source, follower]
@@ -92,9 +99,13 @@ function transfer(
     }
   }
 
-  for (let tick = 1; tick <= 80; tick++) {
-    for (const session of sessions) session.tick(tick * 30)
-    deliverQueuedBatches()
+  try {
+    for (let tick = 1; tick <= 80; tick++) {
+      for (const session of sessions) session.tick(tick * 30)
+      deliverQueuedBatches()
+    }
+  } finally {
+    measure.mockRestore()
   }
   return {
     records,
@@ -108,6 +119,7 @@ function transfer(
     transferredRecords,
     chunkCount,
     largestChunkBytes,
+    mostMeasures: Math.max(0, ...measures.values()),
     lostChunks: dropOnce.length - missing.size,
   }
 }
@@ -146,6 +158,14 @@ test.each([false, true])(
   },
   120_000,
 )
+
+test('serving every chunk of one history measures each record once', () => {
+  // One record per chunk: 64 requests must not each rescan the whole history.
+  const result = transfer(64, 8192, false)
+  expect(result.depths).toEqual([64, 64])
+  expect(result.chunkCount).toBe(64)
+  expect(result.mostMeasures).toBe(1)
+})
 
 test('selective retries recover lost prefix, middle and final chunks under reversed delivery', () => {
   const result = transfer(33, 8, true, [0, 16, 32])
