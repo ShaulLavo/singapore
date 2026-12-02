@@ -1,11 +1,9 @@
-import { pathOrUriToDocumentUri } from '../../src/paths'
 import { LspConnectionPool } from '../../src/editor/connection/lspConnectionPool'
 import type { LspReconnectOptions } from '../../src/editor/connection/lspConnection'
 import { createLanguageServerDocument } from '../../src/editor/document/document'
 import {
   createEditorTextBuffer,
   createEditorBufferSession,
-  EditorTokenStore,
   type EditorAnyCommandId,
 } from '@singapore-editor/core'
 import { acquireEditorDocumentAnalysis } from '@singapore-editor/core/internals'
@@ -19,8 +17,8 @@ import {
   type EditorViewContributionProvider,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
-import type { LspManagedTransport, LspTransportHandler, LspWorkspace } from '../../src/index'
-import type { LspWebSocketLike } from '../../src/websocket'
+import type { LspWorkspace } from '../../src/index'
+import { FakeTransport, FakeWebSocket } from '../fakes.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { syncedDocument } from './syncedDocument'
@@ -44,11 +42,7 @@ import type {
 } from '../../src/editor/types'
 import type { LanguageServerDiagnosticSummary } from '../../src/diagnostics'
 import { connectedEditor, DOCUMENT_URI } from './connectedEditor'
-import {
-  documentSyncSnapshotFields,
-  viewSnapshotStructuralFields,
-  viewTextFields,
-} from './documentSyncSnapshot'
+import { fixtureViewSnapshot } from './documentSyncSnapshot'
 import {
   createTestEditContributionContext,
   createTestPluginContext,
@@ -56,7 +50,6 @@ import {
 } from '../../../editor/src/public/testing'
 
 type JsonMessage = Record<string, unknown>
-type Listener = (event: Event) => void
 type OwnedView = { update(snapshot: EditorViewSnapshot): EditorViewSnapshot; dispose(): void }
 const ownedViews = new WeakMap<EditorViewContributionContext, OwnedView>()
 const ownedViewCleanups = new Set<() => void>()
@@ -64,109 +57,6 @@ afterEach(() => {
   for (const dispose of ownedViewCleanups) dispose()
   ownedViewCleanups.clear()
 })
-
-class FakeTransport implements LspManagedTransport {
-  public readonly sent: string[] = []
-  private readonly handlers = new Set<LspTransportHandler>()
-
-  public send(message: string): void {
-    this.sent.push(message)
-  }
-
-  public subscribe(handler: LspTransportHandler): void {
-    this.handlers.add(handler)
-  }
-
-  public unsubscribe(handler: LspTransportHandler): void {
-    this.handlers.delete(handler)
-  }
-
-  public onDidClose(): () => void {
-    return () => undefined
-  }
-
-  public closed = false
-
-  public close(): void {
-    this.closed = true
-    this.handlers.clear()
-  }
-
-  public receive(message: unknown): void {
-    const text = typeof message === 'string' ? message : JSON.stringify(message)
-    for (const handler of this.handlers) handler(text)
-  }
-}
-
-/** A transport its server can take away, the way a process exit or a dropped socket does. */
-class DroppableTransport extends FakeTransport {
-  private readonly closeHandlers = new Set<(error?: unknown) => void>()
-
-  public override onDidClose(handler?: (error?: unknown) => void): () => void {
-    if (!handler) return () => undefined
-
-    this.closeHandlers.add(handler)
-    return () => this.closeHandlers.delete(handler)
-  }
-
-  public drop(error: unknown): void {
-    for (const handler of Array.from(this.closeHandlers)) handler(error)
-  }
-}
-
-class FakeWebSocket implements LspWebSocketLike {
-  public static readonly instances: FakeWebSocket[] = []
-  public readonly sent: string[] = []
-  public readyState = 0
-  private readonly listeners = new Map<string, Set<Listener>>()
-
-  public constructor(public readonly url: string | URL) {
-    FakeWebSocket.instances.push(this)
-  }
-
-  public send(message: string): void {
-    this.sent.push(message)
-  }
-
-  public close(): void {
-    this.readyState = 3
-    this.emit('close')
-  }
-
-  public addEventListener(type: 'open' | 'message' | 'error' | 'close', handler: Listener): void {
-    this.listenersFor(type).add(handler)
-  }
-
-  public removeEventListener(
-    type: 'open' | 'message' | 'error' | 'close',
-    handler: Listener,
-  ): void {
-    this.listenersFor(type).delete(handler)
-  }
-
-  public open(): void {
-    this.readyState = 1
-    this.emit('open')
-  }
-
-  public receive(message: unknown): void {
-    this.emit('message', JSON.stringify(message))
-  }
-
-  private emit(type: string, data?: unknown): void {
-    const event = data === undefined ? new Event(type) : new MessageEvent(type, { data })
-    for (const listener of this.listenersFor(type)) listener(event)
-  }
-
-  private listenersFor(type: string): Set<Listener> {
-    let listeners = this.listeners.get(type)
-    if (listeners) return listeners
-
-    listeners = new Set()
-    this.listeners.set(type, listeners)
-    return listeners
-  }
-}
 
 describe('createLanguageServerAdapterPlugin', () => {
   afterEach(() => {
@@ -229,12 +119,12 @@ describe('createLanguageServerAdapterPlugin', () => {
   })
 
   it('makes a new transport after a loss when given reconnect, and re-opens the document on it', async () => {
-    const transports: DroppableTransport[] = []
+    const transports: FakeTransport[] = []
     const { features, provider } = activatePlugin(
       createLanguageServerAdapterPlugin({
         name: 'test.reconnect',
         createTransport: () => {
-          const transport = new DroppableTransport()
+          const transport = new FakeTransport()
           transports.push(transport)
           return transport
         },
@@ -1787,42 +1677,7 @@ function viewContributionContext(
 }
 
 function editorSnapshot(fullText = '# Notes', documentId = 'README.md'): EditorViewSnapshot {
-  const lineStarts = [0]
-  for (let index = 0; index < fullText.length; index += 1) {
-    if (fullText.charCodeAt(index) === 10) lineStarts.push(index + 1)
-  }
-  return {
-    baseInlineMapVersion: 0,
-    ...documentSyncSnapshotFields(1),
-    ...viewSnapshotStructuralFields(),
-    documentId,
-    documentUri: documentId ? pathOrUriToDocumentUri(documentId) : undefined,
-    languageId: 'markdown',
-    ...viewTextFields(fullText),
-    textVersion: 1,
-    tokens: EditorTokenStore.empty(),
-    brackets: [],
-    selections: [
-      { anchorOffset: 0, headOffset: 0, startOffset: 0, endOffset: 0, affinity: 'after' },
-    ],
-    metrics: {} as EditorViewSnapshot['metrics'],
-    lineCount: lineStarts.length,
-    contentWidth: 0,
-    totalHeight: 0,
-    tabSize: 4,
-    foldMarkers: [],
-    visibleRows: [],
-    viewport: {
-      scrollRow: 0,
-      scrollTop: 0,
-      scrollLeft: 0,
-      scrollHeight: 0,
-      scrollWidth: 0,
-      clientHeight: 0,
-      clientWidth: 0,
-      visibleRange: { start: 0, end: 1 } as EditorViewSnapshot['viewport']['visibleRange'],
-    },
-  }
+  return fixtureViewSnapshot(fullText, { documentId, languageId: 'markdown' })
 }
 
 function initializeResponse(
