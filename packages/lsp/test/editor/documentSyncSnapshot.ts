@@ -1,6 +1,12 @@
-import { createStringTextSnapshot } from '@singapore-editor/core'
+import {
+  EditorTokenStore,
+  createStringTextSnapshot,
+  type SelectionAffinity,
+} from '@singapore-editor/core'
 import type { DocumentSyncSegment } from '@singapore-editor/core/internals'
 import type { EditorViewSnapshot } from '@singapore-editor/dom'
+
+import { pathOrUriToDocumentUri } from '../../src/paths'
 
 type EditorLineStartsView = EditorViewSnapshot['lineStartsView']
 
@@ -83,5 +89,72 @@ function arrayLineStartsView(lineStarts: readonly number[]): EditorLineStartsVie
       return index === -1 ? lineStarts.length : index
     },
     toArray: () => lineStarts,
+  }
+}
+
+export type FixtureViewSnapshotOptions = {
+  readonly textVersion?: number
+  /** An empty id leaves the snapshot without a document URI. */
+  readonly documentId?: string
+  readonly languageId?: string
+  readonly caretOffset?: number
+  readonly anchorOffset?: number
+  readonly affinity?: SelectionAffinity
+}
+
+/**
+ * A laid-out view of `text` with one selection, no tokens and an empty viewport. The URI follows
+ * the document id, the way an opened document's does.
+ */
+export function fixtureViewSnapshot(
+  text: string,
+  options: FixtureViewSnapshotOptions = {},
+): EditorViewSnapshot {
+  const {
+    textVersion = 1,
+    documentId = 'src/index.ts',
+    languageId = 'typescript',
+    caretOffset = 0,
+    anchorOffset = caretOffset,
+    affinity = 'after',
+  } = options
+  const textFields = viewTextFields(text)
+  return {
+    baseInlineMapVersion: 0,
+    ...documentSyncSnapshotFields(textVersion),
+    ...viewSnapshotStructuralFields(),
+    documentId,
+    documentUri: documentId ? pathOrUriToDocumentUri(documentId) : undefined,
+    languageId,
+    ...textFields,
+    textVersion,
+    tokens: EditorTokenStore.empty(),
+    brackets: [],
+    selections: [
+      {
+        anchorOffset,
+        headOffset: caretOffset,
+        startOffset: Math.min(anchorOffset, caretOffset),
+        endOffset: Math.max(anchorOffset, caretOffset),
+        affinity,
+      },
+    ],
+    metrics: {} as EditorViewSnapshot['metrics'],
+    lineCount: textFields.lineStarts.length,
+    contentWidth: 0,
+    totalHeight: 0,
+    tabSize: 4,
+    foldMarkers: [],
+    visibleRows: [],
+    viewport: {
+      scrollRow: 0,
+      scrollTop: 0,
+      scrollLeft: 0,
+      scrollHeight: 0,
+      scrollWidth: 0,
+      clientHeight: 0,
+      clientWidth: 0,
+      visibleRange: { start: 0, end: 1 } as EditorViewSnapshot['viewport']['visibleRange'],
+    },
   }
 }
