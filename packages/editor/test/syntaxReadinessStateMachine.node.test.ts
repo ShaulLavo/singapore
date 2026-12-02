@@ -24,7 +24,11 @@ import {
   createEditorStructuralOperation,
 } from '@singapore-editor/core/internals'
 import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
-import { EditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  EditorSyntaxController,
+  type EditorSyntaxControllerOptions,
+} from '../src/editor/language/syntaxController'
+import type { PreparedSyntax } from '../src/editor/language/syntaxControllerTypes'
 import { EditorPlainSyntax } from '../src/editor/language/syntaxPipeline'
 import { EditorSyntaxPublication } from '../src/editor/language/syntaxPublication'
 
@@ -48,6 +52,97 @@ function answerFor(
     brackets: [{ index: range.startIndex + 2, char: '(', depth: 1 }],
     ...extra,
   }
+}
+
+function markdownRecordsFor(range: EditorSyntaxRange): EditorSyntaxResult['records'] {
+  return { languageId: 'markdown', data: new Uint32Array([range.startIndex, range.endIndex]) }
+}
+
+/** `result` re-marked as covering only `range` of the document. */
+function asPartial(result: EditorSyntaxResult, range: EditorSyntaxRange): EditorSyntaxResult {
+  return {
+    ...result,
+    projection: { ...result.projection, analysis: { kind: 'partial', coveredRange: range } },
+  }
+}
+
+/** A range answer whose request failed after covering only `range`. */
+function failedPartialAnswer(range: EditorSyntaxRange, message: string): EditorSyntaxResult {
+  return asPartial(
+    {
+      ...createEmptySyntaxResult({ requestedRanges: [range] }),
+      degraded: { kind: 'request-failed', message },
+    },
+    range,
+  )
+}
+
+/** `base` carrying a projection invalidation, as a reparse after an edit reports it. */
+function withInvalidation(
+  base: EditorSyntaxResult,
+  invalidation: NonNullable<EditorSyntaxResult['projection']['invalidation']>,
+): EditorSyntaxResult {
+  return { ...base, projection: { ...base.projection, invalidation } }
+}
+
+/** Starts an immediate full refresh on every controller and waits until all of them are ready. */
+async function refreshUntilReady(
+  ...controllers: readonly Pick<EditorSyntaxController, 'refresh' | 'status'>[]
+) {
+  for (const syntax of controllers) syntax.refresh(1, null, { delayMs: 0 })
+  await vi.waitFor(() => {
+    for (const syntax of controllers) expect(syntax.status).toBe('ready')
+  })
+}
+
+/**
+ * A provider whose full parse reports one bracket at 70 and whose range queries run only while
+ * `canQueryRange()` allows them, for tests that switch range support off mid-flight.
+ */
+function rangeGatedProvider(
+  queryRange: (range: EditorSyntaxRange) => Promise<EditorSyntaxResult>,
+  canQueryRange: () => boolean,
+): EditorSyntaxProvider {
+  return structuralProvider(queryRange, {
+    analyze: async () => ({
+      ...createEmptySyntaxResult(),
+      brackets: [{ index: 70, char: '{', depth: 1 }],
+    }),
+    canQueryRange,
+  })
+}
+
+/**
+ * A full parse that is clean the first time and afterwards reports `ranges` invalidated since
+ * version 1, the way a reparse after an edit does. `parses()` counts the parses so far.
+ */
+function invalidatingReparse(ranges: readonly EditorSyntaxRange[]) {
+  let parses = 0
+  return {
+    parses: () => parses,
+    analyze: async () => {
+      parses += 1
+      const base = createEmptySyntaxResult({ snapshot: { version: parses } })
+      if (parses === 1) return base
+      return withInvalidation(base, { baseSnapshotVersion: 1, snapshotVersion: 2, ranges })
+    },
+  }
+}
+
+/**
+ * Settles a complete look-ahead prefetch of [40, 100), then scrolls onto [20, 60), which straddles
+ * the accepted [0, 40) viewport and that prefetch, and asks for the new viewport.
+ */
+async function prefetchThenStraddle(
+  syntax: Pick<EditorSyntaxController, 'prefetchVisibleRange' | 'refreshVisibleRange'>,
+  query: { readonly mock: { readonly calls: readonly unknown[] } },
+  scrollTo: (range: EditorSyntaxRange) => void,
+) {
+  syntax.prefetchVisibleRange(1, { startIndex: 40, endIndex: 100 }, { delayMs: 0 })
+  await vi.waitFor(() => expect(query.mock.calls).toHaveLength(2))
+  await settle()
+  scrollTo({ startIndex: 20, endIndex: 60 })
+  syntax.refreshVisibleRange(1, { delayMs: 0 })
 }
 
 function structuralProvider(
@@ -150,6 +245,154 @@ function createView(
   }
 }
 
+type HeadlessControllerOptions = Partial<
+  Omit<
+    EditorSyntaxControllerOptions,
+    'pluginHost' | 'getSession' | 'getDocumentId' | 'getCurrentSessionDocumentId' | 'getLanguageId'
+  >
+> & {
+  readonly documentId: string
+  readonly languageId?: string
+}
+
+/**
+ * A syntax controller with no view behind it: its own session over `buffer`, a plugin host that
+ * registers `provider`, one document identity, and no-op host callbacks. Tests pass only the
+ * hooks they observe, such as the visible range or an `adoptTokens` spy.
+ */
+function createHeadlessController(
+  buffer: EditorTextBuffer,
+  provider: EditorSyntaxProvider,
+  { documentId, languageId = 'typescript', ...hooks }: HeadlessControllerOptions,
+) {
+  const session = createEditorBufferSession(buffer)
+  const pluginHost = new EditorPluginHost([
+    {
+      activate: (context) => context.registerSyntaxProvider(provider, createEditorSyntaxController),
+    },
+  ])
+  const syntax = new EditorSyntaxController({
+    getDocumentVersion: () => 1,
+    getTextVersion: () => 0,
+    getVisibleSyntaxRange: () => null,
+    adoptTokens: () => undefined,
+    setSyntaxFolds: () => undefined,
+    clearSyntaxFolds: () => undefined,
+    notifyViewUpdate: () => undefined,
+    notifyChange: () => undefined,
+    notifyThemeChanged: () => undefined,
+    ...hooks,
+    pluginHost,
+    getSession: () => session,
+    getDocumentId: () => documentId,
+    getCurrentSessionDocumentId: () => documentId,
+    getLanguageId: () => languageId,
+  })
+  return {
+    syntax,
+    session,
+    pluginHost,
+    start: (analysis: EditorDocumentAnalysis, prepared?: PreparedSyntax) =>
+      syntax.startDocument(
+        {
+          analysis,
+          documentId,
+          languageId,
+          snapshot: session.getSnapshot(),
+          textSnapshot: session.getTextSnapshot(),
+        },
+        prepared,
+      ),
+    /** Publishes `ranges` as the frame's display demand against the current text. */
+    publishFrame: (ranges: readonly EditorSyntaxRange[]) =>
+      syntax.setDisplayDemand({ kind: 'frame', snapshot: buffer.getTextSnapshot(), ranges }),
+    /** Applies `edit` to the text and projects the current tokens through it, as typing does. */
+    applyEdit: (edit: TextEdit) => {
+      const previous = buffer.getTextSnapshot()
+      const change = session.applyEdits([edit])
+      syntax.acceptChange(change)
+      syntax.setTokens(projectTokensThroughEdit(syntax.tokens, edit, previous), false)
+      return change
+    },
+    dispose: () => {
+      syntax.dispose()
+      pluginHost.dispose()
+    },
+  }
+}
+
+/**
+ * A headless controller on a fixed [0, 20) viewport whose frame demand moves between off-screen
+ * tiles, for tests of host-shared prefetch paint.
+ */
+function createTiledFrame(
+  buffer: EditorTextBuffer,
+  query: (range: EditorSyntaxRange) => Promise<EditorSyntaxResult>,
+  documentId: string,
+) {
+  const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
+  const controller = createHeadlessController(buffer, structuralProvider(query), {
+    documentId,
+    getVisibleSyntaxRange: () => viewport,
+  })
+  return {
+    ...controller,
+    /** Demands the viewport plus `tiles` as the current frame. */
+    showTiles: (...tiles: readonly EditorSyntaxRange[]) =>
+      controller.publishFrame([viewport].concat(tiles)),
+  }
+}
+
+type StructuralLease = NonNullable<ReturnType<EditorDocumentAnalysis['borrowStructural']>>
+
+/** Borrows the TypeScript range-mode structural session that prepared-document tests start from. */
+function borrowRangeLease(
+  analysis: EditorDocumentAnalysis,
+  provider: EditorSyntaxProvider,
+): StructuralLease {
+  const lease = analysis.borrowStructural({
+    languageId: 'typescript',
+    includeCaptures: false,
+    includeHighlights: true,
+    syntaxMode: 'range',
+    provider,
+    configurationTag: [],
+  })
+  if (!lease) throw new Error('analysis refused a range-mode structural lease')
+  return lease
+}
+
+/** Prepared syntax whose structural borrow is `lease` with `result` already settled for `range`. */
+function preparedRangeSlice(
+  lease: StructuralLease,
+  provider: EditorSyntaxProvider,
+  range: EditorSyntaxRange,
+  result: EditorSyntaxResult,
+) {
+  return {
+    lineStarts: [0],
+    tabSize: 2,
+    fallbackFoldIndex: null,
+    highlighter: null,
+    structural: {
+      family: 'structural' as const,
+      runtimeSessionId: lease.runtimeSessionId,
+      provider,
+      configurationTag: [],
+      session: lease,
+      range,
+      configuration: {
+        includeCaptures: false,
+        includeHighlights: true,
+        syntaxMode: 'range' as const,
+      },
+      result: Promise.resolve(result),
+      readyResult: result,
+      dispose: () => lease.dispose(),
+    },
+  }
+}
+
 function typeText(view: ReturnType<typeof createView>, buffer: EditorTextBuffer, edit: TextEdit) {
   const previous = buffer.getTextSnapshot()
   const change = createEditorBufferSession(buffer).applyEdits([edit])
@@ -186,8 +429,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 40,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(view.syntax.brackets.map((b) => b.index)).toEqual([2])
 
         view.setRange({ startIndex: 20, endIndex: 60 })
@@ -220,8 +462,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 40,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         view.setRange({ startIndex: 20, endIndex: 60 })
         view.syntax.refreshVisibleRange(1, { delayMs: 0 })
@@ -241,10 +482,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'f1-records' })
       const query = vi.fn(async (range: EditorSyntaxRange) =>
         answerFor(range, {
-          records: {
-            languageId: 'markdown',
-            data: new Uint32Array([range.startIndex, range.endIndex]),
-          },
+          records: markdownRecordsFor(range),
         }),
       )
       const view = createView(buffer, analysis, structuralProvider(query), {
@@ -252,8 +490,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 40,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(Array.from(view.records()?.data ?? [])).toEqual([0, 40])
 
         view.setRange({ startIndex: 20, endIndex: 60 })
@@ -296,8 +533,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 50,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         view.syntax.prefetchVisibleRange(1, { startIndex: 0, endIndex: 200 }, { delayMs: 0 })
         await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2))
@@ -349,8 +585,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       )
       const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         unavailable = true
         view.setRange({ startIndex: 300, endIndex: 340 })
@@ -414,8 +649,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Start a prefetch covering [280, 360], then scroll into [300, 340] while it is in flight.
         view.syntax.prefetchVisibleRange(1, { startIndex: 280, endIndex: 360 }, { delayMs: 0 })
@@ -464,10 +698,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
           })
         }
         return answerFor(range, {
-          records: {
-            languageId: 'markdown',
-            data: new Uint32Array([range.startIndex, range.endIndex]),
-          },
+          records: markdownRecordsFor(range),
         })
       })
       const view = createView(buffer, analysis, structuralProvider(query), {
@@ -475,8 +706,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 40,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         failAuth = true
         view.setRange({ startIndex: 20, endIndex: 60 })
@@ -510,8 +740,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       )
       const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(view.syntax.brackets.map((b) => b.index)).toEqual([2])
         expect(view.syntax.injections).toEqual([injection])
 
@@ -544,8 +773,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 512,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(view.syntax.copyTokens.startAt(0)).toBe(0)
 
         await vi.waitFor(() => expect(query.mock.calls.length).toBeGreaterThanOrEqual(2))
@@ -583,8 +811,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 140,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         // 40 look-ahead answers each overlapping 1 char of the viewport with distinct folds.
         for (let step = 0; step < 40; step++) {
           const range = { startIndex: 139, endIndex: 200 + step * 50 }
@@ -649,8 +876,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 50,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // 40 staggered [0, 101)..[0, 140) prefetches.
         for (let step = 0; step < 40; step++) {
@@ -700,40 +926,18 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'f5-warm-promote' })
       const query = vi.fn(async (range: EditorSyntaxRange) => answerFor(range))
       // Create a view without frame display-demand trimming so the warm tile remains cached.
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(structuralProvider(query), createEditorSyntaxController),
-        },
-      ])
       let range: EditorSyntaxRange = { startIndex: 0, endIndex: 512 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
-        getDocumentId: () => 'warm-promote.ts',
-        getCurrentSessionDocumentId: () => 'warm-promote.ts',
-        getLanguageId: () => 'typescript',
-        getVisibleSyntaxRange: () => range,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
-      })
-      syntax.startDocument({
-        analysis,
-        documentId: 'warm-promote.ts',
-        languageId: 'typescript',
-        snapshot: session.getSnapshot(),
-        textSnapshot: session.getTextSnapshot(),
-      })
+      const { syntax, start, dispose } = createHeadlessController(
+        buffer,
+        structuralProvider(query),
+        {
+          documentId: 'warm-promote.ts',
+          getVisibleSyntaxRange: () => range,
+        },
+      )
+      start(analysis)
       try {
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        await refreshUntilReady(syntax)
         // Wait for the first warm tile [120_000, 240_000) to arrive.
         await vi.waitFor(() =>
           expect(query.mock.calls.some(([r]) => r.startIndex === 120_000)).toBe(true),
@@ -750,8 +954,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(query.mock.calls.length).toBe(callsBeforeScroll)
         expect(syntax.copyTokens.toTokens().some((t) => t.start === 120_000)).toBe(true)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -805,8 +1008,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 220,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Start a wide look-ahead [0, 100) (held), then move viewport to [20, 80) and ask for [30, 70).
         view.syntax.prefetchVisibleRange(1, { startIndex: 0, endIndex: 100 }, { delayMs: 0 })
@@ -891,8 +1093,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 60,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Expand viewport on BOTH sides so [0, 20) and [60, 80) are missing.
         view.setRange({ startIndex: 0, endIndex: 80 })
@@ -954,8 +1155,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(view.syntax.fallbackFoldReason).toBe('structural-error')
 
         // Explicit retry on same text -> attempt 3 succeeds -> transitions to ready!
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(attempt).toBe(3)
       } finally {
         view.dispose()
@@ -1011,8 +1211,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Start a pre-edit visible query on a new range, then edit before it settles.
         view.setRange({ startIndex: 40, endIndex: 60 })
@@ -1048,8 +1247,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         view.syntax.prefetchVisibleRange(1, { startIndex: 100, endIndex: 140 }, { delayMs: 0 })
         await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2))
@@ -1089,17 +1287,11 @@ describe('viewport syntax readiness state machine (#169)', () => {
         })
         if (previousVersion === 0) return base
         // Edit happened near offset 0..20; invalidation covers only [0, 30).
-        return {
-          ...base,
-          projection: {
-            ...base.projection,
-            invalidation: {
-              baseSnapshotVersion: previousVersion,
-              snapshotVersion,
-              ranges: [{ startIndex: 0, endIndex: 30 }],
-            },
-          },
-        }
+        return withInvalidation(base, {
+          baseSnapshotVersion: previousVersion,
+          snapshotVersion,
+          ranges: [{ startIndex: 0, endIndex: 30 }],
+        })
       })
       const query = vi.fn(async (range: EditorSyntaxRange) => {
         const snap = buffer.getTextSnapshot()
@@ -1136,8 +1328,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       // Viewport is far from the edits at offsets [100, 140).
       const view = createView(buffer, analysis, provider, { startIndex: 100, endIndex: 140 })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(query).toHaveBeenCalledTimes(1)
         const initialLine = view.folds()[0]!.startLine
 
@@ -1201,40 +1392,28 @@ describe('viewport syntax readiness state machine (#169)', () => {
           ]),
         }),
       )
-      const provider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(() => ({
-          ...createEmptySyntaxRuntime(),
-          foldingSupport: 'supported' as const,
-          analyze: async (read) => {
-            const previousVersion = snapshotVersion
-            snapshotVersion += 1
-            const base = createEmptySyntaxResult({
-              snapshot: {
-                documentId: 'item7-crossing-token',
-                length: read.text.length,
-                version: snapshotVersion,
-              },
-            })
-            if (previousVersion === 0) return base
-            return {
-              ...base,
-              projection: {
-                ...base.projection,
-                invalidation: {
-                  baseSnapshotVersion: previousVersion,
-                  snapshotVersion,
-                  ranges: [{ startIndex: 80, endIndex: 92 }],
-                },
-              },
-            }
-          },
-          queryRange: querySpy,
-        })),
-      }
+      const provider = structuralProvider(querySpy, {
+        analyze: async (read) => {
+          const previousVersion = snapshotVersion
+          snapshotVersion += 1
+          const base = createEmptySyntaxResult({
+            snapshot: {
+              documentId: 'item7-crossing-token',
+              length: read.text.length,
+              version: snapshotVersion,
+            },
+          })
+          if (previousVersion === 0) return base
+          return withInvalidation(base, {
+            baseSnapshotVersion: previousVersion,
+            snapshotVersion,
+            ranges: [{ startIndex: 80, endIndex: 92 }],
+          })
+        },
+      })
       const view = createView(buffer, analysis, provider, { startIndex: 100, endIndex: 140 })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(querySpy).toHaveBeenCalledTimes(1)
 
         // Edit at offset 91 touches the boundary-crossing token [90, 110) even though it's before range start 100!
@@ -1260,10 +1439,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const query = vi.fn(async (range: EditorSyntaxRange) => {
         queried.push(range)
         return answerFor(range, {
-          records: {
-            languageId: 'markdown',
-            data: new Uint32Array([range.startIndex, range.endIndex]),
-          },
+          records: markdownRecordsFor(range),
         })
       })
       const view = createView(buffer, analysis, structuralProvider(query), {
@@ -1271,8 +1447,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 40,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Case A: prefetch [0, 100) bridges [0, 40) and [40, 100). Scroll to [20, 60) ->
         // refreshVisibleRange must NOT get stuck in loading; it settles with authoritative records!
@@ -1349,14 +1524,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       let healthy = false
       const query = vi.fn(async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
         if (!healthy) {
-          return {
-            ...createEmptySyntaxResult({ requestedRanges: [range] }),
-            degraded: { kind: 'request-failed', message: 'bg failed' },
-            projection: {
-              ...createEmptySyntaxResult({ requestedRanges: [range] }).projection,
-              analysis: { kind: 'partial', coveredRange: range },
-            },
-          }
+          return failedPartialAnswer(range, 'bg failed')
         }
         return answerFor(range)
       })
@@ -1368,8 +1536,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
         // Provider recovers; explicit refresh must re-query and NOT replay cached terminal partial.
         healthy = true
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(query).toHaveBeenCalledTimes(2)
       } finally {
         view.dispose()
@@ -1407,8 +1574,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 5,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         view.syntax.prefetchVisibleRange(1, { startIndex: 0, endIndex: 40 }, { delayMs: 0 })
         await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2))
@@ -1451,8 +1617,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         firstFrame,
       )
       try {
-        view2.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view2.syntax.status).toBe('ready'))
+        await refreshUntilReady(view2.syntax)
         expect(view2.syntax.usesFallbackFolds).toBe(true)
 
         view2.setRange({ startIndex: 100, endIndex: 120 })
@@ -1481,13 +1646,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
             resolveVisible = resolve
           })
         }
-        return {
-          ...answerFor(range),
-          projection: {
-            ...answerFor(range).projection,
-            analysis: { kind: 'partial' as const, coveredRange: range },
-          },
-        }
+        return asPartial(answerFor(range), range)
       })
       const events: string[] = []
       const view = createView(
@@ -1547,40 +1706,28 @@ describe('viewport syntax readiness state machine (#169)', () => {
           ]),
         })
       })
-      const provider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(() => ({
-          ...createEmptySyntaxRuntime(),
-          foldingSupport: 'supported' as const,
-          analyze: async (read) => {
-            const prev = snapshotVersion
-            snapshotVersion += 1
-            const base = createEmptySyntaxResult({
-              snapshot: {
-                documentId: 'frag-promote',
-                length: read.text.length,
-                version: snapshotVersion,
-              },
-            })
-            if (prev === 0) return base
-            return {
-              ...base,
-              projection: {
-                ...base.projection,
-                invalidation: {
-                  baseSnapshotVersion: prev,
-                  snapshotVersion,
-                  ranges: [{ startIndex: 0, endIndex: 5 }],
-                },
-              },
-            }
-          },
-          queryRange: query,
-        })),
-      }
+      const provider = structuralProvider(query, {
+        analyze: async (read) => {
+          const prev = snapshotVersion
+          snapshotVersion += 1
+          const base = createEmptySyntaxResult({
+            snapshot: {
+              documentId: 'frag-promote',
+              length: read.text.length,
+              version: snapshotVersion,
+            },
+          })
+          if (prev === 0) return base
+          return withInvalidation(base, {
+            baseSnapshotVersion: prev,
+            snapshotVersion,
+            ranges: [{ startIndex: 0, endIndex: 5 }],
+          })
+        },
+      })
       const view = createView(buffer, analysis, provider, { startIndex: 100, endIndex: 140 })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Prefetch [80, 180) gets fragmented around protected [100, 140): owns [80, 100) and [140, 180).
         view.syntax.prefetchVisibleRange(1, { startIndex: 80, endIndex: 180 }, { delayMs: 0 })
@@ -1628,15 +1775,13 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 40,
       })
       try {
-        view2.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view2.syntax.status).toBe('ready'))
+        await refreshUntilReady(view2.syntax)
         view2.syntax.prefetchVisibleRange(1, { startIndex: 0, endIndex: 100 }, { delayMs: 0 })
         await vi.waitFor(() => expect(query2).toHaveBeenCalledTimes(2))
         await settle()
 
         // Explicit refresh must read exact [0, 40) ('exact'), NOT wider [0, 100) ('wide-prefetch').
-        view2.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view2.syntax.status).toBe('ready'))
+        await refreshUntilReady(view2.syntax)
         expect(view2.syntax.tokens.toTokens().some((t) => t.style.color === 'exact')).toBe(true)
         expect(view2.syntax.tokens.toTokens().some((t) => t.style.color === 'wide-prefetch')).toBe(
           false,
@@ -1659,8 +1804,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
           { start: 0, end: 10, style: { color: 'host-owned' } },
         ])
         view3.syntax.setTokens(hostTokens)
-        view3.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view3.syntax.status).toBe('ready'))
+        await refreshUntilReady(view3.syntax)
         expect(view3.syntax.copyTokens).toBe(hostTokens)
       } finally {
         view3.dispose()
@@ -1690,8 +1834,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       )
       const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         for (let step = 1; step <= 40; step += 1) {
           const startIndex = 100 + step * 30
           view.syntax.prefetchVisibleRange(
@@ -1781,8 +1924,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         ])
         viewA.syntax.setTokens(hostTokens)
         expect(viewA.syntax.initialHighlightStatus).toBe('loading')
-        viewA.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(viewA.syntax.status).toBe('ready'))
+        await refreshUntilReady(viewA.syntax)
         expect(viewA.syntax.initialHighlightStatus).toBe('painted')
         expect(viewA.syntax.renderDataReady).toBe(true)
         expect(viewA.syntax.copyTokens).toBe(hostTokens)
@@ -1805,8 +1947,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       )
       try {
         viewB.syntax.setTokens(EditorTokenStore.empty())
-        viewB.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(viewB.syntax.status).toBe('ready'))
+        await refreshUntilReady(viewB.syntax)
         expect(viewB.syntax.initialHighlightStatus).toBe('painted')
         expect(viewB.syntax.renderDataReady).toBe(true)
         expect(viewB.syntax.copyTokens.length).toBe(0)
@@ -1820,17 +1961,16 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const viewC = createView(
         buffer,
         analysisC,
-        structuralProvider(async (range) => ({
-          ...answerFor(range, {
-            tokens: EditorTokenStore.fromTokens([
-              { start: 1, end: 4, style: { color: 'partial' } },
-            ]),
-          }),
-          projection: {
-            ...answerFor(range).projection,
-            analysis: { kind: 'partial', coveredRange: range },
-          },
-        })),
+        structuralProvider(async (range) =>
+          asPartial(
+            answerFor(range, {
+              tokens: EditorTokenStore.fromTokens([
+                { start: 1, end: 4, style: { color: 'partial' } },
+              ]),
+            }),
+            range,
+          ),
+        ),
         firstFrame,
       )
       try {
@@ -1853,43 +1993,16 @@ describe('viewport syntax readiness state machine (#169)', () => {
       let healthy = false
       const query = vi.fn(async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
         if (!healthy) {
-          return {
-            ...createEmptySyntaxResult({ requestedRanges: [range] }),
-            degraded: { kind: 'request-failed', message: 'degraded' },
-            projection: {
-              ...createEmptySyntaxResult({ requestedRanges: [range] }).projection,
-              analysis: { kind: 'partial', coveredRange: range },
-            },
-          }
+          return failedPartialAnswer(range, 'degraded')
         }
         return answerFor(range)
       })
       const provider = structuralProvider(query)
-      const retained = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeHighlights: true,
-        includeCaptures: false,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const retained = borrowRangeLease(analysis, provider)
       const preparedResult = await retained.queryRange(firstFrame)
 
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
-        getDocumentId: () => 'prepared-retry.ts',
-        getCurrentSessionDocumentId: () => 'prepared-retry.ts',
-        getLanguageId: () => 'typescript',
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'prepared-retry.ts',
         getVisibleSyntaxRange: () => firstFrame,
         adoptTokens: () =>
           syntax.setDisplayDemand({
@@ -1897,50 +2010,16 @@ describe('viewport syntax readiness state machine (#169)', () => {
             snapshot: buffer.getTextSnapshot(),
             ranges: [firstFrame],
           }),
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
         notifyViewUpdate: () =>
           syntax.setDisplayDemand({
             kind: 'frame',
             snapshot: buffer.getTextSnapshot(),
             ranges: [firstFrame],
           }),
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
-      const prepared = {
-        lineStarts: [0],
-        tabSize: 2,
-        fallbackFoldIndex: null,
-        highlighter: null,
-        structural: {
-          family: 'structural' as const,
-          runtimeSessionId: 'rt-retry',
-          provider,
-          configurationTag: [],
-          session: retained,
-          range: firstFrame,
-          configuration: {
-            includeCaptures: false,
-            includeHighlights: true,
-            syntaxMode: 'range' as const,
-          },
-          result: Promise.resolve(preparedResult),
-          readyResult: preparedResult,
-          dispose: () => retained.dispose(),
-        },
-      }
+      const prepared = preparedRangeSlice(retained, provider, firstFrame, preparedResult)
       try {
-        syntax.startDocument(
-          {
-            analysis,
-            documentId: 'prepared-retry.ts',
-            languageId: 'typescript',
-            snapshot: session.getSnapshot(),
-            textSnapshot: session.getTextSnapshot(),
-          },
-          prepared,
-        )
+        start(analysis, prepared)
         syntax.adoptPreparedReadyResults(prepared)
         syntax.setDisplayDemand({
           kind: 'frame',
@@ -1953,12 +2032,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
         // Provider recovers -> explicit refresh must NOT be suppressed by #preparedStructuralContentVersion!
         healthy = true
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        await refreshUntilReady(syntax)
         expect(query).toHaveBeenCalledTimes(2)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -1975,72 +2052,16 @@ describe('viewport syntax readiness state machine (#169)', () => {
           // No queryRange: full-document-only provider!
         })),
       }
-      const retained = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeHighlights: true,
-        includeCaptures: false,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const retained = borrowRangeLease(analysis, provider)
       const readyResult = await retained.refresh(buffer.getTextSnapshot())
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let viewport: EditorSyntaxRange = firstFrame
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
-        getDocumentId: () => 'prepared-full-only.ts',
-        getCurrentSessionDocumentId: () => 'prepared-full-only.ts',
-        getLanguageId: () => 'typescript',
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'prepared-full-only.ts',
         getVisibleSyntaxRange: () => viewport,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
-      const prepared = {
-        lineStarts: [0],
-        tabSize: 2,
-        fallbackFoldIndex: null,
-        highlighter: null,
-        structural: {
-          family: 'structural' as const,
-          runtimeSessionId: 'rt-full',
-          provider,
-          configurationTag: [],
-          session: retained,
-          range: firstFrame,
-          configuration: {
-            includeCaptures: false,
-            includeHighlights: true,
-            syntaxMode: 'range' as const,
-          },
-          result: Promise.resolve(readyResult),
-          readyResult,
-          dispose: () => retained.dispose(),
-        },
-      }
+      const prepared = preparedRangeSlice(retained, provider, firstFrame, readyResult)
       try {
-        syntax.startDocument(
-          {
-            analysis,
-            documentId: 'prepared-full-only.ts',
-            languageId: 'typescript',
-            snapshot: session.getSnapshot(),
-            textSnapshot: session.getTextSnapshot(),
-          },
-          prepared,
-        )
+        start(analysis, prepared)
         syntax.adoptPreparedReadyResults(prepared)
         expect(syntax.status).toBe('ready')
 
@@ -2049,8 +2070,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(syntax.status).toBe('ready')
         expect(syntax.renderDataReady).toBe(true)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -2079,8 +2099,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
           { start: 0, end: 5, style: { color: 'host' } },
         ])
         view.syntax.setTokens(hostTokens)
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(view.syntax.brackets.map((b) => b.index)).toEqual([2])
 
         view.syntax.prefetchVisibleRange(1, { startIndex: 60, endIndex: 80 }, { delayMs: 0 })
@@ -2123,82 +2142,24 @@ describe('viewport syntax readiness state machine (#169)', () => {
           analyze,
         })),
       }
-      const retained = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeHighlights: true,
-        includeCaptures: false,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const retained = borrowRangeLease(analysis, provider)
       const degradedResult = await retained.refresh(buffer.getTextSnapshot())
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
-        getDocumentId: () => 'full-degraded-retry.ts',
-        getCurrentSessionDocumentId: () => 'full-degraded-retry.ts',
-        getLanguageId: () => 'typescript',
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'full-degraded-retry.ts',
         getVisibleSyntaxRange: () => firstFrame,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
-      const prepared = {
-        lineStarts: [0],
-        tabSize: 2,
-        fallbackFoldIndex: null,
-        highlighter: null,
-        structural: {
-          family: 'structural' as const,
-          runtimeSessionId: 'rt-full-degraded',
-          provider,
-          configurationTag: [],
-          session: retained,
-          range: firstFrame,
-          configuration: {
-            includeCaptures: false,
-            includeHighlights: true,
-            syntaxMode: 'range' as const,
-          },
-          result: Promise.resolve(degradedResult),
-          readyResult: degradedResult,
-          dispose: () => retained.dispose(),
-        },
-      }
+      const prepared = preparedRangeSlice(retained, provider, firstFrame, degradedResult)
       try {
-        syntax.startDocument(
-          {
-            analysis,
-            documentId: 'full-degraded-retry.ts',
-            languageId: 'typescript',
-            snapshot: session.getSnapshot(),
-            textSnapshot: session.getTextSnapshot(),
-          },
-          prepared,
-        )
+        start(analysis, prepared)
         syntax.adoptPreparedReadyResults(prepared)
         expect(syntax.status).toBe('degraded')
         expect(analyze).toHaveBeenCalledTimes(1)
 
         healthy = true
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        await refreshUntilReady(syntax)
         expect(analyze).toHaveBeenCalledTimes(2)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -2254,8 +2215,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const view = createView(buffer, analysis, structuralProvider(query), rangeA)
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Load degraded range B as prefetch while on A, then verify B is degraded before retry.
         view.syntax.prefetchVisibleRange(1, rangeB, { delayMs: 0 })
@@ -2285,20 +2245,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'md-terminal-partial' })
       const query = vi.fn(async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
         if (range.startIndex === 20 && range.endIndex === 60) {
-          return {
-            ...createEmptySyntaxResult({ requestedRanges: [range] }),
-            degraded: { kind: 'request-failed', message: 'records-failed' },
-            projection: {
-              ...createEmptySyntaxResult({ requestedRanges: [range] }).projection,
-              analysis: { kind: 'partial', coveredRange: range },
-            },
-          }
+          return failedPartialAnswer(range, 'records-failed')
         }
         return answerFor(range, {
-          records: {
-            languageId: 'markdown',
-            data: new Uint32Array([range.startIndex, range.endIndex]),
-          },
+          records: markdownRecordsFor(range),
         })
       })
       const view = createView(buffer, analysis, structuralProvider(query), {
@@ -2306,8 +2256,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 40,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         view.syntax.prefetchVisibleRange(1, { startIndex: 40, endIndex: 100 }, { delayMs: 0 })
         await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2))
@@ -2334,10 +2283,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
           })
         }
         return answerFor(range, {
-          records: {
-            languageId: 'markdown',
-            data: new Uint32Array([range.startIndex, range.endIndex]),
-          },
+          records: markdownRecordsFor(range),
         })
       })
       const view = createView(buffer, analysis, structuralProvider(query), {
@@ -2345,8 +2291,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 20,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Scroll to [10, 30) and hold the authoritative Markdown query in flight.
         view.setRange({ startIndex: 10, endIndex: 30 })
@@ -2395,77 +2340,25 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const provider = structuralProvider(query)
 
       // Prepare range A and adopt it in prepared view A.
-      const retainedA = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeCaptures: false,
-        includeHighlights: true,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const retainedA = borrowRangeLease(analysis, provider)
       await retainedA.refreshBase()
       const readyA = await retainedA.queryRange(rangeA)
 
-      const sessionA = createEditorBufferSession(buffer)
-      const pluginHostA = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRangeA = rangeA
-      const syntaxA = new EditorSyntaxController({
-        pluginHost: pluginHostA,
-        getSession: () => sessionA,
-        getDocumentId: () => 'prepared-shared-degraded-retry',
-        getCurrentSessionDocumentId: () => 'prepared-shared-degraded-retry',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const {
+        syntax: syntaxA,
+        start: startA,
+        dispose: disposeA,
+      } = createHeadlessController(buffer, provider, {
+        documentId: 'prepared-shared-degraded-retry',
         getVisibleSyntaxRange: () => currentRangeA,
         getMountedSyntaxRange: () => currentRangeA,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
-      const prepared = {
-        lineStarts: [0],
-        tabSize: 2,
-        fallbackFoldIndex: null,
-        highlighter: null,
-        structural: {
-          family: 'structural' as const,
-          runtimeSessionId: retainedA.runtimeSessionId,
-          provider,
-          configurationTag: [],
-          session: retainedA,
-          range: rangeA,
-          configuration: {
-            includeCaptures: false,
-            includeHighlights: true,
-            syntaxMode: 'range' as const,
-          },
-          result: Promise.resolve(readyA),
-          readyResult: readyA,
-          dispose: () => retainedA.dispose(),
-        },
-      }
+      const prepared = preparedRangeSlice(retainedA, provider, rangeA, readyA)
       // Second view B retains degraded range B in the shared StructuralEntry cache.
       const viewB = createView(buffer, analysis, provider, rangeB)
       try {
-        syntaxA.startDocument(
-          {
-            analysis,
-            documentId: 'prepared-shared-degraded-retry',
-            languageId: 'typescript',
-            snapshot: sessionA.getSnapshot(),
-            textSnapshot: sessionA.getTextSnapshot(),
-          },
-          prepared,
-        )
+        startA(analysis, prepared)
         syntaxA.adoptPreparedReadyResults(prepared)
         expect(syntaxA.status).toBe('ready')
 
@@ -2483,8 +2376,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(query.mock.calls.filter(([r]) => r.startIndex === 100)).toHaveLength(2)
       } finally {
         viewB.dispose()
-        syntaxA.dispose()
-        pluginHostA.dispose()
+        disposeA()
         analysis.dispose()
       }
     })
@@ -2507,99 +2399,33 @@ describe('viewport syntax readiness state machine (#169)', () => {
           },
         })
         if (previousVersion === 0) return base
-        return {
-          ...base,
-          projection: {
-            ...base.projection,
-            invalidation: {
-              baseSnapshotVersion: previousVersion,
-              snapshotVersion,
-              ranges: [{ startIndex: 95, endIndex: 110 }],
-            },
-          },
-        }
+        return withInvalidation(base, {
+          baseSnapshotVersion: previousVersion,
+          snapshotVersion,
+          ranges: [{ startIndex: 95, endIndex: 110 }],
+        })
       })
       const query = vi.fn(async (range: EditorSyntaxRange) => answerFor(range))
-      const provider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(() => ({
-          ...createEmptySyntaxRuntime(),
-          foldingSupport: 'supported' as const,
-          analyze: baseAnalyze,
-          canQueryRange: () => true,
-          queryRange: query,
-        })),
-      }
+      const provider = structuralProvider(query, {
+        analyze: baseAnalyze,
+        canQueryRange: () => true,
+      })
       const range0: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
-      const retained = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeCaptures: false,
-        includeHighlights: true,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const retained = borrowRangeLease(analysis, provider)
       await retained.refreshBase()
       const ready0 = await retained.queryRange(range0)
 
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = range0
       let textVersion = 0
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'prepared-first-edit-promote',
-        getCurrentSessionDocumentId: () => 'prepared-first-edit-promote',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
+      const { syntax, session, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'prepared-first-edit-promote',
         getTextVersion: () => textVersion,
         getVisibleSyntaxRange: () => currentRange,
         getMountedSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
-      const prepared = {
-        lineStarts: [0],
-        tabSize: 2,
-        fallbackFoldIndex: null,
-        highlighter: null,
-        structural: {
-          family: 'structural' as const,
-          runtimeSessionId: retained.runtimeSessionId,
-          provider,
-          configurationTag: [],
-          session: retained,
-          range: range0,
-          configuration: {
-            includeCaptures: false,
-            includeHighlights: true,
-            syntaxMode: 'range' as const,
-          },
-          result: Promise.resolve(ready0),
-          readyResult: ready0,
-          dispose: () => retained.dispose(),
-        },
-      }
+      const prepared = preparedRangeSlice(retained, provider, range0, ready0)
       try {
-        syntax.startDocument(
-          {
-            analysis,
-            documentId: 'prepared-first-edit-promote',
-            languageId: 'typescript',
-            snapshot: session.getSnapshot(),
-            textSnapshot: session.getTextSnapshot(),
-          },
-          prepared,
-        )
+        start(analysis, prepared)
         syntax.adoptPreparedReadyResults(prepared)
         expect(syntax.status).toBe('ready')
 
@@ -2620,8 +2446,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(baseAnalyze).toHaveBeenCalledTimes(2)
         expect(query.mock.calls.length).toBe(queriesBeforeEdit)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -2634,14 +2459,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const query = vi.fn(async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
         if (range.startIndex === 20 && range.endIndex === 60) {
-          return {
-            ...createEmptySyntaxResult({ requestedRanges: [range] }),
-            degraded: { kind: 'request-failed', message: 'records-failed' },
-            projection: {
-              ...createEmptySyntaxResult({ requestedRanges: [range] }).projection,
-              analysis: { kind: 'partial', coveredRange: range },
-            },
-          }
+          return failedPartialAnswer(range, 'records-failed')
         }
         return answerFor(range, {
           tokens: EditorTokenStore.fromTokens([
@@ -2651,20 +2469,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
               style: { color: 'md-tok' },
             },
           ]),
-          records: {
-            languageId: 'markdown',
-            data: new Uint32Array([range.startIndex, range.endIndex]),
-          },
+          records: markdownRecordsFor(range),
         })
       })
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 40 }
       let demandRanges: readonly EditorSyntaxRange[] = [
         { startIndex: 0, endIndex: 40 },
@@ -2672,43 +2480,21 @@ describe('viewport syntax readiness state machine (#169)', () => {
       ]
       let capturedRecords: EditorSyntaxResult['records'] = undefined
       const getCapturedRecords = () => capturedRecords
-      let syntax!: EditorSyntaxController
-      const publishDemand = () =>
-        syntax.setDisplayDemand({
-          kind: 'frame',
-          snapshot: buffer.getTextSnapshot(),
-          ranges: demandRanges,
-        })
-      syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'md-subrange-copy-promote',
-        getCurrentSessionDocumentId: () => 'md-subrange-copy-promote',
-        getLanguageId: () => 'markdown',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const publishDemand = () => publishFrame(demandRanges)
+      const { syntax, start, dispose, publishFrame } = createHeadlessController(buffer, provider, {
+        documentId: 'md-subrange-copy-promote',
+        languageId: 'markdown',
         getVisibleSyntaxRange: () => currentRange,
         adoptTokens: () => publishDemand(),
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
         setSyntaxCaptures: (_captures, nextRecords) => {
           capturedRecords = nextRecords
         },
         notifyViewUpdate: publishDemand,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'md-subrange-copy-promote',
-          languageId: 'markdown',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         publishDemand()
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        await refreshUntilReady(syntax)
 
         // Retain off-screen prefetch [40, 100) (contains token at 48..50).
         syntax.prefetchVisibleRange(1, { startIndex: 40, endIndex: 100 }, { delayMs: 0 })
@@ -2734,8 +2520,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(getCapturedRecords()?.data).toEqual(new Uint32Array([40, 100]))
         expect(syntax.copyTokens.toTokens().some((t) => t.start === 48 && t.end === 50)).toBe(true)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -2764,80 +2549,21 @@ describe('viewport syntax readiness state machine (#169)', () => {
           analyze,
         })),
       }
-      const leaseA = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeHighlights: true,
-        includeCaptures: false,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const leaseA = borrowRangeLease(analysis, provider)
       const degradedResult = await leaseA.refresh(buffer.getTextSnapshot())
 
-      const sessionA = createEditorBufferSession(buffer)
-      const pluginHostA = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
-      const syntaxA = new EditorSyntaxController({
-        pluginHost: pluginHostA,
-        getSession: () => sessionA,
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
-        getDocumentId: () => 'prepared-shared-base-failure',
-        getCurrentSessionDocumentId: () => 'prepared-shared-base-failure',
-        getLanguageId: () => 'typescript',
+      const {
+        syntax: syntaxA,
+        start: startA,
+        dispose: disposeA,
+      } = createHeadlessController(buffer, provider, {
+        documentId: 'prepared-shared-base-failure',
         getVisibleSyntaxRange: () => firstFrame,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
-      const prepared = {
-        lineStarts: [0],
-        tabSize: 2,
-        fallbackFoldIndex: null,
-        highlighter: null,
-        structural: {
-          family: 'structural' as const,
-          runtimeSessionId: leaseA.runtimeSessionId,
-          provider,
-          configurationTag: [],
-          session: leaseA,
-          range: firstFrame,
-          configuration: {
-            includeCaptures: false,
-            includeHighlights: true,
-            syntaxMode: 'range' as const,
-          },
-          result: Promise.resolve(degradedResult),
-          readyResult: degradedResult,
-          dispose: () => leaseA.dispose(),
-        },
-      }
-      const leaseB = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeHighlights: true,
-        includeCaptures: false,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const prepared = preparedRangeSlice(leaseA, provider, firstFrame, degradedResult)
+      const leaseB = borrowRangeLease(analysis, provider)
       try {
-        syntaxA.startDocument(
-          {
-            analysis,
-            documentId: 'prepared-shared-base-failure',
-            languageId: 'typescript',
-            snapshot: sessionA.getSnapshot(),
-            textSnapshot: sessionA.getTextSnapshot(),
-          },
-          prepared,
-        )
+        startA(analysis, prepared)
         syntaxA.adoptPreparedReadyResults(prepared)
         expect(syntaxA.status).toBe('degraded')
 
@@ -2848,13 +2574,11 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
         // Provider recovers; A's VERY FIRST explicit refresh must retry the failed shared base and settle ready!
         mode = 'healthy'
-        syntaxA.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntaxA.status).toBe('ready'))
+        await refreshUntilReady(syntaxA)
         expect(analyze).toHaveBeenCalledTimes(3)
       } finally {
         leaseB.dispose()
-        syntaxA.dispose()
-        pluginHostA.dispose()
+        disposeA()
         analysis.dispose()
       }
     })
@@ -2877,46 +2601,22 @@ describe('viewport syntax readiness state machine (#169)', () => {
           },
         })
         if (previousVersion === 0) return base
-        return {
-          ...base,
-          projection: {
-            ...base.projection,
-            invalidation: {
-              baseSnapshotVersion: previousVersion,
-              snapshotVersion,
-              ranges: [{ startIndex: 95, endIndex: 110 }],
-            },
-          },
-        }
+        return withInvalidation(base, {
+          baseSnapshotVersion: previousVersion,
+          snapshotVersion,
+          ranges: [{ startIndex: 95, endIndex: 110 }],
+        })
       })
       const query = vi.fn(async (range: EditorSyntaxRange) => answerFor(range))
-      const provider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(() => ({
-          ...createEmptySyntaxRuntime(),
-          foldingSupport: 'supported' as const,
-          analyze: baseAnalyze,
-          canQueryRange: () => true,
-          queryRange: query,
-        })),
-      }
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
+      const provider = structuralProvider(query, {
+        analyze: baseAnalyze,
+        canQueryRange: () => true,
+      })
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
       let textVersion = 0
       let movedAfterSample = false
-      let syntax!: EditorSyntaxController
-      syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'promoted-viewport-move-race',
-        getCurrentSessionDocumentId: () => 'promoted-viewport-move-race',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
+      const { syntax, session, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'promoted-viewport-move-race',
         getTextVersion: () => textVersion,
         getVisibleSyntaxRange: () => {
           const sampled = currentRange
@@ -2931,23 +2631,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
           }
           return sampled
         },
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'promoted-viewport-move-race',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        start(analysis)
+        await refreshUntilReady(syntax)
 
         const change = session.applyEdits([{ from: 100, to: 100, text: 'Z' }])
         textVersion += 1
@@ -2959,8 +2646,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(syntax.renderDataReady).toBe(true)
         expect(query.mock.calls.some(([r]) => r.startIndex === 60 && r.endIndex === 80)).toBe(true)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -2992,74 +2678,23 @@ describe('viewport syntax readiness state machine (#169)', () => {
         })
       })
       const provider = structuralProvider(query)
-      const retained = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeCaptures: false,
-        includeHighlights: true,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const retained = borrowRangeLease(analysis, provider)
       await retained.refreshBase()
       const cancelledFirst = await retained.queryRange({ startIndex: 0, endIndex: 20 })
 
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'prepared-range-budget-cancel',
-        getCurrentSessionDocumentId: () => 'prepared-range-budget-cancel',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'prepared-range-budget-cancel',
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
-      const prepared = {
-        lineStarts: [0],
-        tabSize: 2,
-        fallbackFoldIndex: null,
-        highlighter: null,
-        structural: {
-          family: 'structural' as const,
-          runtimeSessionId: retained.runtimeSessionId,
-          provider,
-          configurationTag: [],
-          session: retained,
-          range: { startIndex: 0, endIndex: 20 },
-          configuration: {
-            includeCaptures: false,
-            includeHighlights: true,
-            syntaxMode: 'range' as const,
-          },
-          result: Promise.resolve(cancelledFirst),
-          readyResult: cancelledFirst,
-          dispose: () => retained.dispose(),
-        },
-      }
+      const prepared = preparedRangeSlice(
+        retained,
+        provider,
+        { startIndex: 0, endIndex: 20 },
+        cancelledFirst,
+      )
       try {
-        syntax.startDocument(
-          {
-            analysis,
-            documentId: 'prepared-range-budget-cancel',
-            languageId: 'typescript',
-            snapshot: session.getSnapshot(),
-            textSnapshot: session.getTextSnapshot(),
-          },
-          prepared,
-        )
+        start(analysis, prepared)
         syntax.adoptPreparedReadyResults(prepared)
         expect(syntax.status).toBe('degraded')
 
@@ -3069,8 +2704,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         await vi.waitFor(() => expect(syntax.status).toBe('ready'))
         expect(syntax.brackets.map((b) => b.index)).toEqual([62])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -3090,38 +2724,13 @@ describe('viewport syntax readiness state machine (#169)', () => {
           }),
       )
       const provider = structuralProvider(query)
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange | null = null
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'range-mode-null-viewport-base',
-        getCurrentSessionDocumentId: () => 'range-mode-null-viewport-base',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'range-mode-null-viewport-base',
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'range-mode-null-viewport-base',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.refresh(1, null, { delayMs: 0 })
         await settle(80)
 
@@ -3146,8 +2755,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(syntax.renderDataReady).toBe(true)
         expect(syntax.brackets.map((b) => b.index)).toEqual([62])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -3199,8 +2807,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 20,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(view.syntax.tokens.length).toBe(1)
 
         // Edit inside [0, 20), projecting tokens through the edit just like Editor does.
@@ -3337,8 +2944,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 20,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Install a host token outside the viewport, then edit inside the viewport.
         view.syntax.setTokens(
@@ -3390,18 +2996,13 @@ describe('viewport syntax readiness state machine (#169)', () => {
           resolvePrefetch = resolve
         })
       })
-      const provider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(() => ({
-          ...createEmptySyntaxRuntime(),
-          foldingSupport: 'supported' as const,
-          analyze: async () => ({
-            ...createEmptySyntaxResult(),
-            tokens: baseTokens,
-          }),
-          canQueryRange: () => allowRange,
-          queryRange: query,
-        })),
-      }
+      const provider = structuralProvider(query, {
+        analyze: async () => ({
+          ...createEmptySyntaxResult(),
+          tokens: baseTokens,
+        }),
+        canQueryRange: () => allowRange,
+      })
       const view = createView(
         buffer,
         analysis,
@@ -3461,93 +3062,36 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const query = vi.fn(async (range: EditorSyntaxRange) =>
         answerFor(range, { brackets: [{ index: 2, char: '(', depth: 1 }] }),
       )
-      const provider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(() => ({
-          ...createEmptySyntaxRuntime(),
-          foldingSupport: 'supported' as const,
-          analyze: async () => baseResult,
-          canQueryRange: () => allowRange,
-          queryRange: query,
-        })),
-      }
-      const retained = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeCaptures: false,
-        includeHighlights: true,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const provider = structuralProvider(query, {
+        analyze: async () => baseResult,
+        canQueryRange: () => allowRange,
+      })
+      const retained = borrowRangeLease(analysis, provider)
       await retained.refreshBase()
       const preparedSlice = await retained.queryRange({ startIndex: 0, endIndex: 20 })
 
       // Disable range queries BEFORE adoption!
       allowRange = false
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 500, endIndex: 520 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'prepared-disable-range-before-adopt',
-        getCurrentSessionDocumentId: () => 'prepared-disable-range-before-adopt',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'prepared-disable-range-before-adopt',
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
-      const prepared = {
-        lineStarts: [0],
-        tabSize: 2,
-        fallbackFoldIndex: null,
-        highlighter: null,
-        structural: {
-          family: 'structural' as const,
-          runtimeSessionId: retained.runtimeSessionId,
-          provider,
-          configurationTag: [],
-          session: retained,
-          range: { startIndex: 0, endIndex: 20 },
-          configuration: {
-            includeCaptures: false,
-            includeHighlights: true,
-            syntaxMode: 'range' as const,
-          },
-          result: Promise.resolve(preparedSlice),
-          readyResult: preparedSlice,
-          dispose: () => retained.dispose(),
-        },
-      }
+      const prepared = preparedRangeSlice(
+        retained,
+        provider,
+        { startIndex: 0, endIndex: 20 },
+        preparedSlice,
+      )
       try {
-        syntax.startDocument(
-          {
-            analysis,
-            documentId: 'prepared-disable-range-before-adopt',
-            languageId: 'typescript',
-            snapshot: session.getSnapshot(),
-            textSnapshot: session.getTextSnapshot(),
-          },
-          prepared,
-        )
+        start(analysis, prepared)
         syntax.adoptPreparedReadyResults(prepared)
         expect(syntax.status).toBe('ready')
         expect(syntax.brackets.map((b) => b.index)).toEqual([500])
         currentRange = { startIndex: 500, endIndex: 520 }
         expect(syntax.status).toBe('ready')
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -3560,22 +3104,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       let allowRange = true
       const query = vi.fn(async (range: EditorSyntaxRange) => answerFor(range))
-      const provider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(() => ({
-          ...createEmptySyntaxRuntime(),
-          foldingSupport: 'supported' as const,
-          analyze: async () => ({
-            ...createEmptySyntaxResult(),
-            brackets: [{ index: 70, char: '{', depth: 1 }],
-          }),
-          canQueryRange: () => allowRange,
-          queryRange: query,
-        })),
-      }
+      const provider = rangeGatedProvider(query, () => allowRange)
       const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 20 })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         allowRange = false
         view.setRange({ startIndex: 60, endIndex: 80 })
@@ -3610,32 +3142,22 @@ describe('viewport syntax readiness state machine (#169)', () => {
         if (previousVersion === 0) return base
         return new Promise<EditorSyntaxResult>((resolve) => {
           resolveSecondBase = resolve
-        }).then(() => ({
-          ...base,
-          projection: {
-            ...base.projection,
-            invalidation: {
-              baseSnapshotVersion: previousVersion,
-              snapshotVersion,
-              ranges: [{ startIndex: 95, endIndex: 110 }],
-            },
-          },
-        }))
+        }).then(() =>
+          withInvalidation(base, {
+            baseSnapshotVersion: previousVersion,
+            snapshotVersion,
+            ranges: [{ startIndex: 95, endIndex: 110 }],
+          }),
+        )
       })
       const query = vi.fn(async (range: EditorSyntaxRange) => answerFor(range))
-      const provider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(() => ({
-          ...createEmptySyntaxRuntime(),
-          foldingSupport: 'supported' as const,
-          analyze: baseAnalyze,
-          canQueryRange: () => true,
-          queryRange: query,
-        })),
-      }
+      const provider = structuralProvider(query, {
+        analyze: baseAnalyze,
+        canQueryRange: () => true,
+      })
       const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 20 })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         const change = typeText(view, buffer, { from: 100, to: 100, text: 'Z' })
         view.syntax.refresh(1, change, { delayMs: 0 })
@@ -3671,22 +3193,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
         }
         return answerFor(range)
       })
-      const provider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(() => ({
-          ...createEmptySyntaxRuntime(),
-          foldingSupport: 'supported' as const,
-          analyze: async () => ({
-            ...createEmptySyntaxResult(),
-            brackets: [{ index: 70, char: '{', depth: 1 }],
-          }),
-          canQueryRange: () => allowRange,
-          queryRange: query,
-        })),
-      }
+      const provider = rangeGatedProvider(query, () => allowRange)
       const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 20 })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Scroll to [60, 80) and hold its range query in flight.
         view.setRange({ startIndex: 60, endIndex: 80 })
@@ -3695,8 +3205,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
         // Disable range queries and refresh -> full-document mode settles ready with bracket 70.
         allowRange = false
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(view.syntax.brackets.map((b) => b.index)).toEqual([70])
 
         // Reject the held [60, 80) query -> must NOT turn full-mode syntax to 'error' or clear brackets!
@@ -3718,22 +3227,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       let allowRange = true
       const query = vi.fn(async (range: EditorSyntaxRange) => answerFor(range))
-      const provider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(() => ({
-          ...createEmptySyntaxRuntime(),
-          foldingSupport: 'supported' as const,
-          analyze: async () => ({
-            ...createEmptySyntaxResult(),
-            brackets: [{ index: 70, char: '{', depth: 1 }],
-          }),
-          canQueryRange: () => allowRange,
-          queryRange: query,
-        })),
-      }
+      const provider = rangeGatedProvider(query, () => allowRange)
       const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 20 })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Scroll to [60, 80) with default delay, then disable range queries before dispatch fires.
         view.setRange({ startIndex: 60, endIndex: 80 })
@@ -3767,22 +3264,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
           }
           return answerFor(range)
         })
-        const provider: EditorSyntaxProvider = {
-          operation: createEditorStructuralOperation(() => ({
-            ...createEmptySyntaxRuntime(),
-            foldingSupport: 'supported' as const,
-            analyze: async () => ({
-              ...createEmptySyntaxResult(),
-              brackets: [{ index: 70, char: '{', depth: 1 }],
-            }),
-            canQueryRange: () => allowRange,
-            queryRange: query,
-          })),
-        }
+        const provider = rangeGatedProvider(query, () => allowRange)
         const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 20 })
         try {
-          view.syntax.refresh(1, null, { delayMs: 0 })
-          await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+          await refreshUntilReady(view.syntax)
 
           view.setRange({ startIndex: 60, endIndex: 80 })
           view.syntax.refreshVisibleRange(1, { delayMs: 0 })
@@ -3852,78 +3337,28 @@ describe('viewport syntax readiness state machine (#169)', () => {
           queryRange: async (range: EditorSyntaxRange) => answerFor(range, { tokens: redTokens }),
         })),
       }
-      const retained = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeCaptures: false,
-        includeHighlights: true,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const retained = borrowRangeLease(analysis, provider)
       await retained.refreshBase()
       const preparedSlice = await retained.queryRange({ startIndex: 0, endIndex: 20 })
 
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let paintedTokens: EditorTokenStore = EditorTokenStore.empty()
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'prepared-stage-adopt-full-fallback',
-        getCurrentSessionDocumentId: () => 'prepared-stage-adopt-full-fallback',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'prepared-stage-adopt-full-fallback',
         getVisibleSyntaxRange: () => ({ startIndex: 0, endIndex: 20 }),
         adoptTokens: (tokens) => {
           paintedTokens = tokens
         },
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
-      const prepared = {
-        lineStarts: [0],
-        tabSize: 2,
-        fallbackFoldIndex: null,
-        highlighter: null,
-        structural: {
-          family: 'structural' as const,
-          runtimeSessionId: retained.runtimeSessionId,
-          provider,
-          configurationTag: [],
-          session: retained,
-          range: { startIndex: 0, endIndex: 20 },
-          configuration: {
-            includeCaptures: false,
-            includeHighlights: true,
-            syntaxMode: 'range' as const,
-          },
-          result: Promise.resolve(preparedSlice),
-          readyResult: preparedSlice,
-          dispose: () => retained.dispose(),
-        },
-      }
+      const prepared = preparedRangeSlice(
+        retained,
+        provider,
+        { startIndex: 0, endIndex: 20 },
+        preparedSlice,
+      )
       try {
         // Case A: range queries disabled before staging and adoption.
         allowRange = false
-        syntax.startDocument(
-          {
-            analysis,
-            documentId: 'prepared-stage-adopt-full-fallback',
-            languageId: 'typescript',
-            snapshot: session.getSnapshot(),
-            textSnapshot: session.getTextSnapshot(),
-          },
-          prepared,
-        )
+        start(analysis, prepared)
         paintedTokens = syntax.stagePreparedReadyTokens(prepared)
         syntax.adoptPreparedReadyResults(prepared)
         expect(syntax.renderDataReady).toBe(true)
@@ -3934,14 +3369,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
 
         // Case B: range queries disabled AFTER staging red tokens and BEFORE adoption.
         allowRange = true
-        const retainedB = analysis.borrowStructural({
-          languageId: 'typescript',
-          includeCaptures: false,
-          includeHighlights: true,
-          syntaxMode: 'range',
-          provider,
-          configurationTag: [],
-        })!
+        const retainedB = borrowRangeLease(analysis, provider)
         const preparedB = {
           ...prepared,
           structural: {
@@ -3951,16 +3379,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
             dispose: () => retainedB.dispose(),
           },
         }
-        syntax.startDocument(
-          {
-            analysis,
-            documentId: 'prepared-stage-adopt-full-fallback',
-            languageId: 'typescript',
-            snapshot: session.getSnapshot(),
-            textSnapshot: session.getTextSnapshot(),
-          },
-          preparedB,
-        )
+        start(analysis, preparedB)
         paintedTokens = syntax.stagePreparedReadyTokens(preparedB)
         expect(paintedTokens.toTokens()).toEqual([{ start: 0, end: 4, style: { color: 'red' } }])
         allowRange = false
@@ -3971,8 +3390,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
           { start: 0, end: 4, style: { color: 'blue' } },
         ])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -4018,8 +3436,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         { needsCaptures: true },
       )
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(view.folds()).toEqual([foldAtStart])
         expect(view.captures()).toEqual([captureAtStart])
 
@@ -4067,42 +3484,16 @@ describe('viewport syntax readiness state machine (#169)', () => {
           }),
       )
       const provider = structuralProvider(query, { canQueryRange: () => allowRange })
-      const retained = analysis.borrowStructural({
-        languageId: 'typescript',
-        includeCaptures: false,
-        includeHighlights: true,
-        syntaxMode: 'range',
-        provider,
-        configurationTag: [],
-      })!
+      const retained = borrowRangeLease(analysis, provider)
       await retained.refreshBase()
 
       // Mirror preparedDocument.ts borrowStructural: live readyResult getter + async refresh -> queryRange.
       const resultPromise = retained
         .refresh(buffer.getTextSnapshot())
         .then(() => retained.queryRange(range0))
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'prepared-range-returns-during-attach',
-        getCurrentSessionDocumentId: () => 'prepared-range-returns-during-attach',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'prepared-range-returns-during-attach',
         getVisibleSyntaxRange: () => range0,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       const structuralBorrow = {
         family: 'structural' as const,
@@ -4133,16 +3524,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       try {
         // Attach while canQueryRange() is false -> live readyResult returns base (non-null),
         // so startDocument skips observing resultPromise.
-        syntax.startDocument(
-          {
-            analysis,
-            documentId: 'prepared-range-returns-during-attach',
-            languageId: 'typescript',
-            snapshot: session.getSnapshot(),
-            textSnapshot: session.getTextSnapshot(),
-          },
-          prepared,
-        )
+        start(analysis, prepared)
         syntax.stagePreparedReadyTokens(prepared)
 
         // Flip canQueryRange() to true before adoption -> live readyResult is now null!
@@ -4158,8 +3540,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(syntax.renderDataReady).toBe(true)
         expect(syntax.brackets.map((b) => b.index)).toEqual([2])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -4214,8 +3595,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         { needsCaptures: true },
       )
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(view.folds()).toEqual([foldAtMid])
         expect(view.captures()).toEqual([captureAtMid])
 
@@ -4279,8 +3659,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         { needsCaptures: true },
       )
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(view.folds()).toEqual([foldAtStart])
         expect(view.captures()).toEqual([captureAtStart])
 
@@ -4354,8 +3733,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         { needsCaptures: true },
       )
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         // Start warm covering [0, 120_000) and hold it in flight.
         view.syntax.warmSyntaxAroundRange(
@@ -4435,20 +3813,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
           brackets: [{ index: range.startIndex + 2, char: '(', depth: 1 }],
           injections: range.startIndex === 0 ? [injectionAtStart] : [],
           folds: range.startIndex === 0 ? [foldAtStart] : [],
-          records: {
-            languageId: 'markdown',
-            data: new Uint32Array([range.startIndex, range.endIndex]),
-          },
+          records: markdownRecordsFor(range),
         })
       })
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 40 }
       let demandRanges: readonly EditorSyntaxRange[] = [
         { startIndex: 0, endIndex: 40 },
@@ -4458,21 +3826,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
       let captures: readonly EditorSyntaxCapture[] = []
       let records: EditorSyntaxResult['records'] = undefined
       const getRecords = () => records
-      let syntax!: EditorSyntaxController
-      const publishDemand = () =>
-        syntax.setDisplayDemand({
-          kind: 'frame',
-          snapshot: buffer.getTextSnapshot(),
-          ranges: demandRanges,
-        })
-      syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'md-records-unavailable-clears-facts',
-        getCurrentSessionDocumentId: () => 'md-records-unavailable-clears-facts',
-        getLanguageId: () => 'markdown',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const publishDemand = () => publishFrame(demandRanges)
+      const { syntax, start, dispose, publishFrame } = createHeadlessController(buffer, provider, {
+        documentId: 'md-records-unavailable-clears-facts',
+        languageId: 'markdown',
         getVisibleSyntaxRange: () => currentRange,
         adoptTokens: () => publishDemand(),
         setSyntaxFolds: (next) => {
@@ -4486,33 +3843,21 @@ describe('viewport syntax readiness state machine (#169)', () => {
           records = nextRecords
         },
         notifyViewUpdate: publishDemand,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'md-records-unavailable-clears-facts',
-          languageId: 'markdown',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         publishDemand()
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        await refreshUntilReady(syntax)
         expect(syntax.brackets.map((b) => b.index)).toEqual([2])
         expect(syntax.injections).toEqual([injectionAtStart])
         expect(getRecords()?.data).toEqual(new Uint32Array([0, 40]))
 
-        // Retain complete prefetch [40, 100), then scroll to [20, 60) where authoritative records returns range-unavailable.
-        syntax.prefetchVisibleRange(1, { startIndex: 40, endIndex: 100 }, { delayMs: 0 })
-        await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2))
-        await settle()
-
-        currentRange = { startIndex: 20, endIndex: 60 }
-        demandRanges = [{ startIndex: 20, endIndex: 60 }]
-        publishDemand()
-        syntax.refreshVisibleRange(1, { delayMs: 0 })
+        // Retain complete prefetch [40, 100), then scroll to [20, 60), where authoritative records returns range-unavailable.
+        await prefetchThenStraddle(syntax, query, (range) => {
+          currentRange = range
+          demandRanges = [range]
+          publishDemand()
+        })
         await vi.waitFor(() => expect(syntax.status).toBe('degraded'))
         expect(syntax.renderDataReady).toBe(true)
         expect(syntax.brackets).toEqual([])
@@ -4523,8 +3868,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         // Token paint stays intact.
         expect(syntax.tokens.length).toBeGreaterThan(0)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -4546,20 +3890,10 @@ describe('viewport syntax readiness state machine (#169)', () => {
         }
         return answerFor(range, {
           captures: range.startIndex === 0 ? [captureAtStart] : [],
-          records: {
-            languageId: 'markdown',
-            data: new Uint32Array([range.startIndex, range.endIndex]),
-          },
+          records: markdownRecordsFor(range),
         })
       })
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 40 }
       let demandRanges: readonly EditorSyntaxRange[] = [
         { startIndex: 0, endIndex: 40 },
@@ -4568,63 +3902,37 @@ describe('viewport syntax readiness state machine (#169)', () => {
       let captures: readonly EditorSyntaxCapture[] = []
       let records: EditorSyntaxResult['records'] = undefined
       const getRecords = () => records
-      let syntax!: EditorSyntaxController
-      const publishDemand = () =>
-        syntax.setDisplayDemand({
-          kind: 'frame',
-          snapshot: buffer.getTextSnapshot(),
-          ranges: demandRanges,
-        })
-      syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'md-records-rejection-clears-captures',
-        getCurrentSessionDocumentId: () => 'md-records-rejection-clears-captures',
-        getLanguageId: () => 'markdown',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const publishDemand = () => publishFrame(demandRanges)
+      const { syntax, start, dispose, publishFrame } = createHeadlessController(buffer, provider, {
+        documentId: 'md-records-rejection-clears-captures',
+        languageId: 'markdown',
         getVisibleSyntaxRange: () => currentRange,
         adoptTokens: () => publishDemand(),
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
         setSyntaxCaptures: (nextCaptures, nextRecords) => {
           captures = nextCaptures
           records = nextRecords
         },
         needsSyntaxCaptures: () => true,
         notifyViewUpdate: publishDemand,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'md-records-rejection-clears-captures',
-          languageId: 'markdown',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         publishDemand()
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        await refreshUntilReady(syntax)
         expect(captures).toEqual([captureAtStart])
         expect(getRecords()?.data).toEqual(new Uint32Array([0, 40]))
 
-        syntax.prefetchVisibleRange(1, { startIndex: 40, endIndex: 100 }, { delayMs: 0 })
-        await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2))
-        await settle()
-
-        currentRange = { startIndex: 20, endIndex: 60 }
-        demandRanges = [{ startIndex: 20, endIndex: 60 }]
-        publishDemand()
-        syntax.refreshVisibleRange(1, { delayMs: 0 })
+        await prefetchThenStraddle(syntax, query, (range) => {
+          currentRange = range
+          demandRanges = [range]
+          publishDemand()
+        })
         await vi.waitFor(() => expect(syntax.status).toBe('error'))
         expect(syntax.renderDataReady).toBe(true)
         expect(captures).toEqual([])
         expect(getRecords()).toBeUndefined()
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -4637,54 +3945,23 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const query = vi.fn(async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
         if (range.startIndex === 0 && range.endIndex === 20) {
-          return {
-            ...answerFor(range),
-            projection: {
-              ...answerFor(range).projection,
-              analysis: { kind: 'partial', coveredRange: range },
-            },
-          }
+          return asPartial(answerFor(range), range)
         }
         return answerFor(range)
       })
       let changeCount = 0
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 20, endIndex: 40 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'provisional-strip-no-loop',
-        getCurrentSessionDocumentId: () => 'provisional-strip-no-loop',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'provisional-strip-no-loop',
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
         notifyChange: () => {
           changeCount += 1
         },
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'provisional-strip-no-loop',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        start(analysis)
+        await refreshUntilReady(syntax)
 
         changeCount = 0
         currentRange = { startIndex: 0, endIndex: 60 }
@@ -4701,8 +3978,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(changeCount).toBeLessThanOrEqual(4)
         expect(syntax.status).toBe('loading')
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -4722,41 +3998,15 @@ describe('viewport syntax readiness state machine (#169)', () => {
         }
         return Promise.resolve(answerFor(range))
       })
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 20, endIndex: 40 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'terminal-partial-narrowed-subrange',
-        getCurrentSessionDocumentId: () => 'terminal-partial-narrowed-subrange',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'terminal-partial-narrowed-subrange',
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'terminal-partial-narrowed-subrange',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        start(analysis)
+        await refreshUntilReady(syntax)
 
         currentRange = { startIndex: 0, endIndex: 20 }
         syntax.refreshVisibleRange(1, { delayMs: 0 })
@@ -4787,8 +4037,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         await vi.waitFor(() => expect(syntax.status).toBe('ready'))
         expect(query.mock.calls.some(([r]) => r.startIndex === 0 && r.endIndex === 10)).toBe(true)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -4801,57 +4050,24 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const query = vi.fn((range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
         if (range.startIndex === 0 && range.endIndex === 20) {
-          return Promise.resolve({
-            ...answerFor(range),
-            projection: {
-              ...answerFor(range).projection,
-              analysis: { kind: 'partial', coveredRange: range },
-            },
-          })
+          return Promise.resolve(asPartial(answerFor(range), range))
         }
         return Promise.resolve(answerFor(range))
       })
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       const visibleRange: EditorSyntaxRange = { startIndex: 0, endIndex: 5000 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'partial-first-rows-does-not-suppress-visible',
-        getCurrentSessionDocumentId: () => 'partial-first-rows-does-not-suppress-visible',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'partial-first-rows-does-not-suppress-visible',
         getMountedSyntaxRange: () => ({ startIndex: 0, endIndex: 20 }),
         getVisibleSyntaxRange: () => visibleRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'partial-first-rows-does-not-suppress-visible',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        start(analysis)
+        await refreshUntilReady(syntax)
         expect(query.mock.calls.some(([r]) => r.startIndex === 0 && r.endIndex === 20)).toBe(true)
         expect(query.mock.calls.some(([r]) => r.startIndex === 0 && r.endIndex === 5000)).toBe(true)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -4874,42 +4090,21 @@ describe('viewport syntax readiness state machine (#169)', () => {
         return {
           ...base,
           brackets: range.startIndex === 0 && range.endIndex === 100 ? [supersededBracket] : [],
-          records: {
-            languageId: 'markdown',
-            data: new Uint32Array([range.startIndex, range.endIndex]),
-          },
+          records: markdownRecordsFor(range),
         }
       })
       let latestRecords: EditorSyntaxResult['records'] = undefined
       const getLatestRecords = () => latestRecords
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 100 }
       let demandRanges: readonly EditorSyntaxRange[] = [{ startIndex: 0, endIndex: 100 }]
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'authoritative-records-exact-cache-bypass',
-        getCurrentSessionDocumentId: () => 'authoritative-records-exact-cache-bypass',
-        getLanguageId: () => 'markdown',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, session, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'authoritative-records-exact-cache-bypass',
+        languageId: 'markdown',
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
         setSyntaxCaptures: (_captures, records) => {
           latestRecords = records
         },
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       const publishDemand = () => {
         syntax.setDisplayDemand({
@@ -4919,16 +4114,9 @@ describe('viewport syntax readiness state machine (#169)', () => {
         })
       }
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'authoritative-records-exact-cache-bypass',
-          languageId: 'markdown',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         publishDemand()
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        await refreshUntilReady(syntax)
         expect(syntax.brackets).toEqual([supersededBracket])
         expect(getLatestRecords()?.data).toEqual(new Uint32Array([0, 100]))
 
@@ -4949,8 +4137,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(query.mock.calls.some(([r]) => r.startIndex === 0 && r.endIndex === 60)).toBe(true)
         expect(syntax.brackets).toEqual([])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -4988,34 +4175,16 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       let latestRecords: EditorSyntaxResult['records'] = undefined
       const getLatestRecords = () => latestRecords
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 100 }
       let demandRanges: readonly EditorSyntaxRange[] = [{ startIndex: 0, endIndex: 100 }]
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'authoritative-records-fresh-bypass',
-        getCurrentSessionDocumentId: () => 'authoritative-records-fresh-bypass',
-        getLanguageId: () => 'markdown',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, session, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'authoritative-records-fresh-bypass',
+        languageId: 'markdown',
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
         setSyntaxCaptures: (_captures, records) => {
           latestRecords = records
         },
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       const publishDemand = () => {
         syntax.setDisplayDemand({
@@ -5025,16 +4194,9 @@ describe('viewport syntax readiness state machine (#169)', () => {
         })
       }
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'authoritative-records-fresh-bypass',
-          languageId: 'markdown',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         publishDemand()
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        await refreshUntilReady(syntax)
         expect(syntax.brackets).toEqual([supersededBracket])
 
         // Scroll to [80, 140) without bracket 96 while retaining [0, 100).
@@ -5076,8 +4238,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(query.mock.calls.some(([r]) => r.startIndex === 0 && r.endIndex === 60)).toBe(true)
         expect(syntax.brackets).toEqual([])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -5118,8 +4279,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         endIndex: 40,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         view.setRange({ startIndex: 60, endIndex: 120 })
         view.syntax.refreshVisibleRange(1, { delayMs: 0 })
@@ -5228,12 +4388,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const viewB = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 100 })
       let viewC: ReturnType<typeof createView> | null = null
       try {
-        viewA.syntax.refresh(1, null, { delayMs: 0 })
-        viewB.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => {
-          expect(viewA.syntax.status).toBe('ready')
-          expect(viewB.syntax.status).toBe('ready')
-        })
+        await refreshUntilReady(viewA.syntax, viewB.syntax)
         expect(viewA.syntax.brackets).toEqual([staleBracket])
         expect(viewB.syntax.brackets).toEqual([staleBracket])
 
@@ -5294,15 +4449,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
           const base = answerFor(range, {
             tokens: [{ start: 115, end: 125, style: { color: 'keyword' } }],
           })
-          return prefetchMode === 'partial'
-            ? {
-                ...base,
-                projection: {
-                  ...base.projection,
-                  analysis: { kind: 'partial', coveredRange: range },
-                },
-              }
-            : base
+          return prefetchMode === 'partial' ? asPartial(base, range) : base
         }
         return answerFor(range)
       })
@@ -5464,8 +4611,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
           { start: 1990, end: 1995, style: { color: 'host-gold' } },
         ])
         view.syntax.setTokens(hostTokens)
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         for (let i = 0; i < 40; i += 1) {
           const startIndex = 100 + i * 40
@@ -5538,8 +4684,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 40 })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(baseAttempt).toBe(1)
         expect(view.syntax.brackets).toEqual([bracket1])
 
@@ -5591,12 +4736,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const viewA = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 40 })
       const viewB = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 40 })
       try {
-        viewA.syntax.refresh(1, null, { delayMs: 0 })
-        viewB.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => {
-          expect(viewA.syntax.status).toBe('ready')
-          expect(viewB.syntax.status).toBe('ready')
-        })
+        await refreshUntilReady(viewA.syntax, viewB.syntax)
         expect(viewA.syntax.brackets).toEqual([staleBracket])
         expect(viewB.syntax.brackets).toEqual([staleBracket])
 
@@ -5634,72 +4774,30 @@ describe('viewport syntax readiness state machine (#169)', () => {
           ],
         }),
       )
-      const session = createEditorBufferSession(buffer)
-      const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
-      const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
-      let demandRanges: readonly EditorSyntaxRange[] = [viewport]
-      let syntax!: EditorSyntaxController
-      const publishDemand = () => {
-        syntax.setDisplayDemand({
-          kind: 'frame',
-          snapshot: buffer.getTextSnapshot(),
-          ranges: demandRanges,
-        })
-      }
-      syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'host-tokens-prefetch-across-edits',
-        getCurrentSessionDocumentId: () => 'host-tokens-prefetch-across-edits',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
-        getVisibleSyntaxRange: () => viewport,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
-      })
+      const { syntax, start, dispose, applyEdit, showTiles } = createTiledFrame(
+        buffer,
+        query,
+        'host-tokens-prefetch-across-edits',
+      )
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'host-tokens-prefetch-across-edits',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         const hostTokens = EditorTokenStore.fromTokens([
           { start: 190, end: 195, style: { color: 'host-gold' } },
         ])
         syntax.setTokens(hostTokens)
-        publishDemand()
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        showTiles()
+        await refreshUntilReady(syntax)
 
         for (const [index, tileStart] of [30, 60, 90].entries()) {
           const tile: EditorSyntaxRange = { startIndex: tileStart, endIndex: tileStart + 20 }
-          demandRanges = [viewport, tile]
-          publishDemand()
+          showTiles(tile)
           syntax.prefetchVisibleRange(1, tile, { delayMs: 0 })
           await vi.waitFor(() =>
             expect(syntax.tokens.toTokens().some((t) => t.start === tileStart)).toBe(true),
           )
 
-          const previousSnapshot = buffer.getTextSnapshot()
-          const edit: TextEdit = { from: 150 + index, to: 150 + index, text: 'x' }
-          const change = session.applyEdits([edit])
-          syntax.acceptChange(change)
-          syntax.setTokens(projectTokensThroughEdit(syntax.tokens, edit, previousSnapshot), false)
-          demandRanges = [viewport]
-          publishDemand()
+          const change = applyEdit({ from: 150 + index, to: 150 + index, text: 'x' })
+          showTiles()
           syntax.refresh(1, change, { delayMs: 0 })
           await vi.waitFor(() => expect(syntax.status).toBe('ready'))
         }
@@ -5709,8 +4807,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
           { start: 193, end: 198, style: { color: 'host-gold' } },
         ])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -5732,78 +4829,35 @@ describe('viewport syntax readiness state machine (#169)', () => {
               : [{ start: range.startIndex, end: range.startIndex + 2, style: { color: 'blue' } }],
         }),
       )
-      const session = createEditorBufferSession(buffer)
-      const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
-      const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
-      let demandRanges: readonly EditorSyntaxRange[] = [viewport]
-      let syntax!: EditorSyntaxController
-      const publishDemand = () => {
-        syntax.setDisplayDemand({
-          kind: 'frame',
-          snapshot: buffer.getTextSnapshot(),
-          ranges: demandRanges,
-        })
-      }
-      syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'host-tokens-boundary-typing-cleanup',
-        getCurrentSessionDocumentId: () => 'host-tokens-boundary-typing-cleanup',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
-        getVisibleSyntaxRange: () => viewport,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
-      })
+      const { syntax, start, dispose, applyEdit, showTiles } = createTiledFrame(
+        buffer,
+        query,
+        'host-tokens-boundary-typing-cleanup',
+      )
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'host-tokens-boundary-typing-cleanup',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.setTokens(
           EditorTokenStore.fromTokens([{ start: 200, end: 204, style: { color: 'host-gold' } }]),
         )
-        publishDemand()
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        showTiles()
+        await refreshUntilReady(syntax)
 
         for (const insertAt of [50, 30]) {
           const tile: EditorSyntaxRange = { startIndex: 30, endIndex: 50 }
-          demandRanges = [viewport, tile]
-          publishDemand()
+          showTiles(tile)
           syntax.prefetchVisibleRange(1, tile, { delayMs: 0 })
           await vi.waitFor(() =>
             expect(syntax.tokens.toTokens().some((t) => t.style.color === 'red')).toBe(true),
           )
 
-          const previousSnapshot = buffer.getTextSnapshot()
-          const edit: TextEdit = { from: insertAt, to: insertAt, text: 'x' }
-          const change = session.applyEdits([edit])
-          syntax.acceptChange(change)
-          syntax.setTokens(projectTokensThroughEdit(syntax.tokens, edit, previousSnapshot), false)
-          demandRanges = [viewport]
-          publishDemand()
+          const change = applyEdit({ from: insertAt, to: insertAt, text: 'x' })
+          showTiles()
           syntax.refresh(1, change, { delayMs: 0 })
           await vi.waitFor(() => expect(syntax.status).toBe('ready'))
           expect(syntax.tokens.toTokens().some((t) => t.style.color === 'red')).toBe(false)
         }
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -5830,71 +4884,29 @@ describe('viewport syntax readiness state machine (#169)', () => {
               ],
             }),
       )
-      const session = createEditorBufferSession(buffer)
-      const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
-      const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
-      let demandRanges: readonly EditorSyntaxRange[] = [viewport]
-      let syntax!: EditorSyntaxController
-      const publishDemand = () => {
-        syntax.setDisplayDemand({
-          kind: 'frame',
-          snapshot: buffer.getTextSnapshot(),
-          ranges: demandRanges,
-        })
-      }
-      syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'host-tokens-degraded-prefetch-prune',
-        getCurrentSessionDocumentId: () => 'host-tokens-degraded-prefetch-prune',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
-        getVisibleSyntaxRange: () => viewport,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
-      })
+      const { syntax, start, dispose, applyEdit, showTiles } = createTiledFrame(
+        buffer,
+        query,
+        'host-tokens-degraded-prefetch-prune',
+      )
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'host-tokens-degraded-prefetch-prune',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.setTokens(
           EditorTokenStore.fromTokens([{ start: 200, end: 204, style: { color: 'host-gold' } }]),
         )
-        publishDemand()
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        showTiles()
+        await refreshUntilReady(syntax)
 
         const tile: EditorSyntaxRange = { startIndex: 30, endIndex: 50 }
-        demandRanges = [viewport, tile]
-        publishDemand()
+        showTiles(tile)
         syntax.prefetchVisibleRange(1, tile, { delayMs: 0 })
         await vi.waitFor(() =>
           expect(syntax.tokens.toTokens().some((t) => t.style.color === 'red')).toBe(true),
         )
 
         syntax.refresh(1, null, { delayMs: 0 })
-        const previousSnapshot = buffer.getTextSnapshot()
-        const edit: TextEdit = { from: 150, to: 150, text: 'x' }
-        const change = session.applyEdits([edit])
-        syntax.acceptChange(change)
-        syntax.setTokens(projectTokensThroughEdit(syntax.tokens, edit, previousSnapshot), false)
-        demandRanges = [viewport]
-        publishDemand()
+        const change = applyEdit({ from: 150, to: 150, text: 'x' })
+        showTiles()
         syntax.refresh(1, change, { delayMs: 0 })
         await vi.waitFor(() => expect(syntax.status).toBe('ready'))
 
@@ -5904,8 +4916,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
           { start: 201, end: 205, style: { color: 'host-gold' } },
         ])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -5946,12 +4957,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const viewA = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 40 })
       const viewB = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 40 })
       try {
-        viewA.syntax.refresh(1, null, { delayMs: 0 })
-        viewB.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => {
-          expect(viewA.syntax.status).toBe('ready')
-          expect(viewB.syntax.status).toBe('ready')
-        })
+        await refreshUntilReady(viewA.syntax, viewB.syntax)
         expect(viewA.syntax.brackets).toEqual([oldBracket])
         expect(viewB.syntax.brackets).toEqual([oldBracket])
 
@@ -6020,12 +5026,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const viewA = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 40 })
       const viewB = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 40 })
       try {
-        viewA.syntax.refresh(1, null, { delayMs: 0 })
-        viewB.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => {
-          expect(viewA.syntax.status).toBe('ready')
-          expect(viewB.syntax.status).toBe('ready')
-        })
+        await refreshUntilReady(viewA.syntax, viewB.syntax)
         expect(viewA.syntax.brackets).toEqual([bracket10])
         expect(viewB.syntax.brackets).toEqual([bracket10])
 
@@ -6077,41 +5078,17 @@ describe('viewport syntax readiness state machine (#169)', () => {
         }
       })
       let lastAdopted = EditorTokenStore.empty()
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 40 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'range-owned-degraded-prune-adopts-renderer',
-        getCurrentSessionDocumentId: () => 'range-owned-degraded-prune-adopts-renderer',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'range-owned-degraded-prune-adopts-renderer',
         getVisibleSyntaxRange: () => viewport,
         adoptTokens: (tokens) => {
           lastAdopted = tokens
         },
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'range-owned-degraded-prune-adopts-renderer',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.refresh(1, null, { delayMs: 0 })
         await vi.waitFor(() => expect(syntax.status).toBe('degraded'))
         expect(lastAdopted.toTokens()).toEqual([{ start: 0, end: 2, style: { color: 'blue' } }])
@@ -6123,8 +5100,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(syntax.copyTokens.length).toBe(0)
         expect(lastAdopted.length).toBe(0)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -6176,8 +5152,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 40 })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
 
         view.syntax.prefetchVisibleRange(1, { startIndex: 20, endIndex: 100 }, { delayMs: 0 })
         await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2))
@@ -6227,46 +5202,21 @@ describe('viewport syntax readiness state machine (#169)', () => {
         })
       })
       let lastAdopted = EditorTokenStore.empty()
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'host-paint-adopted-when-edit-settles-degraded',
-        getCurrentSessionDocumentId: () => 'host-paint-adopted-when-edit-settles-degraded',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose, applyEdit } = createHeadlessController(buffer, provider, {
+        documentId: 'host-paint-adopted-when-edit-settles-degraded',
         getVisibleSyntaxRange: () => viewport,
         adoptTokens: (tokens) => {
           lastAdopted = tokens
         },
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'host-paint-adopted-when-edit-settles-degraded',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.setTokens(
           EditorTokenStore.fromTokens([{ start: 60, end: 64, style: { color: 'blue' } }]),
         )
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        await refreshUntilReady(syntax)
 
         syntax.prefetchVisibleRange(1, { startIndex: 40, endIndex: 80 }, { delayMs: 0 })
         await vi.waitFor(() =>
@@ -6274,19 +5224,14 @@ describe('viewport syntax readiness state machine (#169)', () => {
         )
 
         edited = true
-        const previousSnapshot = buffer.getTextSnapshot()
-        const edit: TextEdit = { from: 0, to: 0, text: 'x' }
-        const change = session.applyEdits([edit])
-        syntax.acceptChange(change)
-        syntax.setTokens(projectTokensThroughEdit(syntax.tokens, edit, previousSnapshot), false)
+        const change = applyEdit({ from: 0, to: 0, text: 'x' })
         syntax.refresh(1, change, { delayMs: 0 })
         await vi.waitFor(() => expect(syntax.status).toBe('degraded'))
 
         expect(syntax.tokens.toTokens()).toEqual([{ start: 61, end: 65, style: { color: 'blue' } }])
         expect(lastAdopted.toTokens()).toEqual([{ start: 61, end: 65, style: { color: 'blue' } }])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -6297,9 +5242,9 @@ describe('viewport syntax readiness state machine (#169)', () => {
         buffer,
         documentId: 'range-owned-promoted-adopted-on-unavailable',
       })
-      let parseVersion = 0
+      const reparse = invalidatingReparse([{ startIndex: 0, endIndex: 20 }])
       const query = vi.fn(async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
-        if (parseVersion >= 2) {
+        if (reparse.parses() >= 2) {
           return {
             ...answerFor(range),
             degraded: { kind: 'range-unavailable', message: 'viewport unavailable after edit' },
@@ -6312,78 +5257,31 @@ describe('viewport syntax readiness state machine (#169)', () => {
               : [{ start: 5, end: 7, style: { color: 'blue' } }],
         })
       })
-      const provider = structuralProvider(query, {
-        analyze: async () => {
-          parseVersion += 1
-          const base = createEmptySyntaxResult({ snapshot: { version: parseVersion } })
-          if (parseVersion === 1) return base
-          return {
-            ...base,
-            projection: {
-              ...base.projection,
-              invalidation: {
-                baseSnapshotVersion: 1,
-                snapshotVersion: 2,
-                ranges: [{ startIndex: 0, endIndex: 20 }],
-              },
-            },
-          }
-        },
-      })
+      const provider = structuralProvider(query, { analyze: reparse.analyze })
       let lastAdopted = EditorTokenStore.empty()
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'range-owned-promoted-adopted-on-unavailable',
-        getCurrentSessionDocumentId: () => 'range-owned-promoted-adopted-on-unavailable',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose, applyEdit } = createHeadlessController(buffer, provider, {
+        documentId: 'range-owned-promoted-adopted-on-unavailable',
         getVisibleSyntaxRange: () => viewport,
         adoptTokens: (tokens) => {
           lastAdopted = tokens
         },
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'range-owned-promoted-adopted-on-unavailable',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        start(analysis)
+        await refreshUntilReady(syntax)
 
         syntax.prefetchVisibleRange(1, { startIndex: 40, endIndex: 80 }, { delayMs: 0 })
         await vi.waitFor(() => expect(lastAdopted.toTokens().map((t) => t.start)).toEqual([5, 45]))
 
-        const previousSnapshot = buffer.getTextSnapshot()
-        const edit: TextEdit = { from: 0, to: 1, text: 'b' }
-        const change = session.applyEdits([edit])
-        syntax.acceptChange(change)
-        syntax.setTokens(projectTokensThroughEdit(syntax.tokens, edit, previousSnapshot), false)
+        const change = applyEdit({ from: 0, to: 1, text: 'b' })
         syntax.refresh(1, change, { delayMs: 0 })
         await vi.waitFor(() => expect(syntax.status).toBe('degraded'))
 
         expect(syntax.tokens.toTokens().map((t) => t.start)).toEqual([45])
         expect(lastAdopted.toTokens().map((t) => t.start)).toEqual([45])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -6412,40 +5310,15 @@ describe('viewport syntax readiness state machine (#169)', () => {
         }
         return Promise.resolve(answerFor(range))
       })
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 5000 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'older-budget-cancel-yields-to-newer-visible-request',
-        getCurrentSessionDocumentId: () => 'older-budget-cancel-yields-to-newer-visible-request',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'older-budget-cancel-yields-to-newer-visible-request',
         getMountedSyntaxRange: () => ({ startIndex: 0, endIndex: 20 }),
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'older-budget-cancel-yields-to-newer-visible-request',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.refresh(1, null, { delayMs: 0 })
         await vi.waitFor(() => expect(resolveInitial).not.toBeNull())
 
@@ -6475,8 +5348,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         resolveNewer!(answerFor({ startIndex: 100, endIndex: 4900 }))
         await vi.waitFor(() => expect(syntax.status).toBe('ready'))
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -6509,40 +5381,15 @@ describe('viewport syntax readiness state machine (#169)', () => {
         }
         return Promise.resolve(answerFor(range))
       })
-      const session = createEditorBufferSession(buffer)
       const provider = structuralProvider(query)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 5000 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'older-degraded-reply-does-not-overwrite-newer-ready',
-        getCurrentSessionDocumentId: () => 'older-degraded-reply-does-not-overwrite-newer-ready',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'older-degraded-reply-does-not-overwrite-newer-ready',
         getMountedSyntaxRange: () => ({ startIndex: 0, endIndex: 20 }),
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'older-degraded-reply-does-not-overwrite-newer-ready',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.refresh(1, null, { delayMs: 0 })
         await vi.waitFor(() => expect(resolveInitial).not.toBeNull())
 
@@ -6566,8 +5413,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(syntax.status).toBe('ready')
         expect(syntax.brackets).toEqual([bracket105])
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -6578,9 +5424,9 @@ describe('viewport syntax readiness state machine (#169)', () => {
         buffer,
         documentId: 'range-unavailable-clears-invalidated-projected-paint',
       })
-      let parseVersion = 0
+      const reparse = invalidatingReparse([{ startIndex: 0, endIndex: 20 }])
       const query = vi.fn(async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
-        if (parseVersion >= 2) {
+        if (reparse.parses() >= 2) {
           return {
             ...answerFor(range),
             degraded: { kind: 'range-unavailable', message: 'viewport unavailable after edit' },
@@ -6590,76 +5436,29 @@ describe('viewport syntax readiness state machine (#169)', () => {
           tokens: [{ start: 5, end: 7, style: { color: 'blue' } }],
         })
       })
-      const provider = structuralProvider(query, {
-        analyze: async () => {
-          parseVersion += 1
-          const base = createEmptySyntaxResult({ snapshot: { version: parseVersion } })
-          if (parseVersion === 1) return base
-          return {
-            ...base,
-            projection: {
-              ...base.projection,
-              invalidation: {
-                baseSnapshotVersion: 1,
-                snapshotVersion: 2,
-                ranges: [{ startIndex: 0, endIndex: 20 }],
-              },
-            },
-          }
-        },
-      })
+      const provider = structuralProvider(query, { analyze: reparse.analyze })
       let lastAdopted = EditorTokenStore.empty()
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       const viewport: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'range-unavailable-clears-invalidated-projected-paint',
-        getCurrentSessionDocumentId: () => 'range-unavailable-clears-invalidated-projected-paint',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose, applyEdit } = createHeadlessController(buffer, provider, {
+        documentId: 'range-unavailable-clears-invalidated-projected-paint',
         getVisibleSyntaxRange: () => viewport,
         adoptTokens: (tokens) => {
           lastAdopted = tokens
         },
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'range-unavailable-clears-invalidated-projected-paint',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        start(analysis)
+        await refreshUntilReady(syntax)
         expect(lastAdopted.toTokens().map((t) => t.start)).toEqual([5])
 
-        const previousSnapshot = buffer.getTextSnapshot()
-        const edit: TextEdit = { from: 0, to: 1, text: 'b' }
-        const change = session.applyEdits([edit])
-        syntax.acceptChange(change)
-        syntax.setTokens(projectTokensThroughEdit(syntax.tokens, edit, previousSnapshot), false)
+        const change = applyEdit({ from: 0, to: 1, text: 'b' })
         syntax.refresh(1, change, { delayMs: 0 })
         await vi.waitFor(() => expect(syntax.status).toBe('degraded'))
 
         expect(syntax.tokens.length).toBe(0)
         expect(lastAdopted.length).toBe(0)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -6683,40 +5482,16 @@ describe('viewport syntax readiness state machine (#169)', () => {
       })
       const provider = structuralProvider(query)
       let lastAdopted = EditorTokenStore.empty()
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'first-rows-copy-cleared-on-range-unavailable',
-        getCurrentSessionDocumentId: () => 'first-rows-copy-cleared-on-range-unavailable',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'first-rows-copy-cleared-on-range-unavailable',
         getMountedSyntaxRange: () => ({ startIndex: 0, endIndex: 20 }),
         getVisibleSyntaxRange: () => ({ startIndex: 0, endIndex: 5000 }),
         adoptTokens: (tokens) => {
           lastAdopted = tokens
         },
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'first-rows-copy-cleared-on-range-unavailable',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.refresh(1, null, { delayMs: 0 })
         await vi.waitFor(() => expect(resolveVisible).not.toBeNull())
         expect(syntax.tokens.toTokens()).toEqual([{ start: 5, end: 7, style: { color: 'blue' } }])
@@ -6733,8 +5508,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(lastAdopted.length).toBe(0)
         expect(syntax.copyTokens.length).toBe(0)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -6762,21 +5536,8 @@ describe('viewport syntax readiness state machine (#169)', () => {
         })
       })
       const provider = structuralProvider(query)
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'prefetch-eviction-palette-bounded',
-        getCurrentSessionDocumentId: () => 'prefetch-eviction-palette-bounded',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'prefetch-eviction-palette-bounded',
         getVisibleSyntaxRange: () => ({ startIndex: 0, endIndex: 20 }),
         adoptTokens: () =>
           syntax.setDisplayDemand({
@@ -6784,26 +5545,14 @@ describe('viewport syntax readiness state machine (#169)', () => {
             snapshot: buffer.getTextSnapshot(),
             ranges: [{ startIndex: 0, endIndex: 20 }],
           }),
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
         const hostTokens = EditorTokenStore.fromTokens([
           { start: 90, end: 91, style: { color: 'host-gold' } },
         ])
-        syntax.startDocument({
-          analysis,
-          documentId: 'prefetch-eviction-palette-bounded',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.setTokens(hostTokens, true)
-        syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+        await refreshUntilReady(syntax)
 
         for (let i = 0; i < 40; i += 1) {
           const range =
@@ -6819,8 +5568,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(syntax.tokens.styles.length).toBe(2)
         expect(syntax.copyTokens).toBe(hostTokens)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -6885,39 +5633,15 @@ describe('viewport syntax readiness state machine (#169)', () => {
         },
       })
       let lastAdopted = EditorTokenStore.empty()
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'background-completion-range-unavailable-clears-copy',
-        getCurrentSessionDocumentId: () => 'background-completion-range-unavailable-clears-copy',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'background-completion-range-unavailable-clears-copy',
         getVisibleSyntaxRange: () => ({ startIndex: 0, endIndex: 20 }),
         adoptTokens: (tokens) => {
           lastAdopted = tokens
         },
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'background-completion-range-unavailable-clears-copy',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.refresh(1, null, { delayMs: 0 })
         await vi.waitFor(() => {
           expect(syntax.tokens.toTokens()).toEqual([{ start: 5, end: 7, style: { color: 'blue' } }])
@@ -6935,8 +5659,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(lastAdopted.length).toBe(0)
         expect(syntax.copyTokens.length).toBe(0)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -6960,13 +5683,8 @@ describe('viewport syntax readiness state machine (#169)', () => {
           range.startIndex === warmRange.startIndex - 10 &&
           range.endIndex === warmRange.startIndex + 10
         ) {
-          const base = createEmptySyntaxResult({ requestedRanges: [range] })
           return {
-            ...base,
-            projection: {
-              ...base.projection,
-              analysis: { kind: 'partial', coveredRange: range },
-            },
+            ...asPartial(createEmptySyntaxResult({ requestedRanges: [range] }), range),
             tokens: EditorTokenStore.fromTokens([
               {
                 start: warmRange.startIndex + 5,
@@ -6985,38 +5703,13 @@ describe('viewport syntax readiness state machine (#169)', () => {
         return answerFor(range)
       })
       const provider = structuralProvider(query)
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'delayed-warm-compacts-provisional-copy-tokens',
-        getCurrentSessionDocumentId: () => 'delayed-warm-compacts-provisional-copy-tokens',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'delayed-warm-compacts-provisional-copy-tokens',
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'delayed-warm-compacts-provisional-copy-tokens',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.refresh(1, null, { delayMs: 0 })
         await vi.waitFor(() => expect(resolveWarm).not.toBeNull())
         expect(warmRange).not.toBeNull()
@@ -7060,8 +5753,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
             .some((t) => t.start === warmRange!.startIndex + 5 && t.style.color === 'blue'),
         ).toBe(false)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -7098,38 +5790,13 @@ describe('viewport syntax readiness state machine (#169)', () => {
           }
         },
       })
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 20 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'terminal-partial-base-no-scroll-range-queries',
-        getCurrentSessionDocumentId: () => 'terminal-partial-base-no-scroll-range-queries',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'terminal-partial-base-no-scroll-range-queries',
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'terminal-partial-base-no-scroll-range-queries',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.refresh(1, null, { delayMs: 0 })
         await vi.waitFor(() => expect(syntax.status).toBe('degraded'))
         const callsAfterSettle = query.mock.calls.length
@@ -7144,8 +5811,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(syntax.status).toBe('degraded')
         expect(query.mock.calls.length).toBe(callsAfterSettle)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -7172,39 +5838,14 @@ describe('viewport syntax readiness state machine (#169)', () => {
         })
       })
       const provider = structuralProvider(query)
-      const session = createEditorBufferSession(buffer)
-      const pluginHost = new EditorPluginHost([
-        {
-          activate: (context) =>
-            context.registerSyntaxProvider(provider, createEditorSyntaxController),
-        },
-      ])
       let currentRange: EditorSyntaxRange = { startIndex: 0, endIndex: 5000 }
-      const syntax = new EditorSyntaxController({
-        pluginHost,
-        getSession: () => session,
-        getDocumentId: () => 'superseded-initial-reply-after-visible-error',
-        getCurrentSessionDocumentId: () => 'superseded-initial-reply-after-visible-error',
-        getLanguageId: () => 'typescript',
-        getDocumentVersion: () => 1,
-        getTextVersion: () => 0,
+      const { syntax, start, dispose } = createHeadlessController(buffer, provider, {
+        documentId: 'superseded-initial-reply-after-visible-error',
         getMountedSyntaxRange: () => ({ startIndex: 0, endIndex: 20 }),
         getVisibleSyntaxRange: () => currentRange,
-        adoptTokens: () => undefined,
-        setSyntaxFolds: () => undefined,
-        clearSyntaxFolds: () => undefined,
-        notifyViewUpdate: () => undefined,
-        notifyChange: () => undefined,
-        notifyThemeChanged: () => undefined,
       })
       try {
-        syntax.startDocument({
-          analysis,
-          documentId: 'superseded-initial-reply-after-visible-error',
-          languageId: 'typescript',
-          snapshot: session.getSnapshot(),
-          textSnapshot: session.getTextSnapshot(),
-        })
+        start(analysis)
         syntax.refresh(1, null, { delayMs: 0 })
         await vi.waitFor(() => expect(resolveInitial).not.toBeNull())
 
@@ -7220,8 +5861,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
         expect(syntax.status).toBe('error')
         expect(syntax.renderDataReady).toBe(true)
       } finally {
-        syntax.dispose()
-        pluginHost.dispose()
+        dispose()
         analysis.dispose()
       }
     })
@@ -7309,11 +5949,9 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const viewA = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 100 })
       const viewB = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 20 })
       try {
-        viewA.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(viewA.syntax.status).toBe('ready'))
+        await refreshUntilReady(viewA.syntax)
 
-        viewB.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(viewB.syntax.status).toBe('ready'))
+        await refreshUntilReady(viewB.syntax)
 
         expect(viewB.syntax.tokens.toTokens()).toEqual([
           { start: 4, end: 6, style: { color: 'green' } },
@@ -7349,8 +5987,7 @@ describe('viewport syntax readiness state machine (#169)', () => {
       const provider = structuralProvider(query)
       const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 20 })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view.syntax)
         expect(view.syntax.tokens).toBe(view.syntax.copyTokens)
 
         view.setRange({ startIndex: 10, endIndex: 30 })
