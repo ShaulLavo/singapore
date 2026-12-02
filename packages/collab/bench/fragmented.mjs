@@ -153,19 +153,25 @@ function typing(history, offset) {
   }
   return summarize(values)
 }
+// A local participant holding `pending` unacknowledged inserts at `offset`, and the remote insert
+// at the same offset that it has to reconcile.
+function pendingAgainstRemote(history, offset, pending) {
+  const engine = restore(history.saved)
+  const user = new Participant({ actor: 'local', document: 'fragmented', epoch: '1', engine })
+  for (let i = 0; i < pending; i++) user.local({ offset: offset + i, deleteCount: 0, text: 'T' })
+  const remote = new Participant({
+    actor: 'remote',
+    document: 'fragmented',
+    epoch: '1',
+    engine: restore(history.saved),
+  })
+  const edit = remote.local({ offset, deleteCount: 0, text: 'R' })
+  return { engine, user, edit }
+}
 function reconcile(history, offset, pending, subscribed = false) {
   const values = []
   for (let sample = -5; sample < 31; sample++) {
-    const engine = restore(history.saved)
-    const user = new Participant({ actor: 'local', document: 'fragmented', epoch: '1', engine })
-    for (let i = 0; i < pending; i++) user.local({ offset: offset + i, deleteCount: 0, text: 'T' })
-    const remote = new Participant({
-      actor: 'remote',
-      document: 'fragmented',
-      epoch: '1',
-      engine: restore(history.saved),
-    })
-    const edit = remote.local({ offset, deleteCount: 0, text: 'R' })
+    const { engine, user, edit } = pendingAgainstRemote(history, offset, pending)
     let notification,
       notifications = 0,
       fullTextReads = 0
@@ -266,16 +272,7 @@ function diff(history, offset) {
   return { ...summarize(values), visitedEdges }
 }
 function profile(history, offset, pending) {
-  const engine = restore(history.saved)
-  const user = new Participant({ actor: 'local', document: 'fragmented', epoch: '1', engine })
-  for (let i = 0; i < pending; i++) user.local({ offset: offset + i, deleteCount: 0, text: 'T' })
-  const remote = new Participant({
-    actor: 'remote',
-    document: 'fragmented',
-    epoch: '1',
-    engine: restore(history.saved),
-  })
-  const edit = remote.local({ offset, deleteCount: 0, text: 'R' })
+  const { engine, user, edit } = pendingAgainstRemote(history, offset, pending)
   const costs = {},
     stack = []
   for (const name of [

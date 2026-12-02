@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import {
+  readOrderedEditorText,
+  recordComposerStream,
+  takeComposerStreamSnapshots,
+} from './composerStream'
+
 function collectRuntimeErrors(page: Page): {
   readonly errors: string[]
   readonly externalGitHubCalls: string[]
@@ -43,22 +49,6 @@ async function tokenHighlightCount(page: Page): Promise<number> {
     }
     return count
   })
-}
-
-async function readOrderedEditorText(page: Page, testId: string): Promise<string> {
-  return page.evaluate((id) => {
-    const host = document.querySelector(`[data-testid="${id}"]`)
-    if (!host) return ''
-    const rows = Array.from(
-      host.querySelectorAll<HTMLElement>('.editor-virtualized-content .editor-virtualized-row'),
-    )
-      .filter(
-        (row) =>
-          !row.hidden && !row.hasAttribute('aria-hidden') && row.getBoundingClientRect().height > 0,
-      )
-      .toSorted((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-    return rows.map((row) => row.textContent ?? '').join('')
-  }, testId)
 }
 
 test.describe('Singapore Workbench live showcase (desktop)', () => {
@@ -381,26 +371,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
 
     // 3. Send button extracts mentions via findMentionRanges and streams a visual-mode Markdown reply
     // incrementally (verifying a partial intermediate state before the final chunks arrive).
-    await page.evaluate(() => {
-      const timeline = document.querySelector('[data-testid="demo-composer-timeline"]')
-      const snapshots: string[] = []
-      const record = () => {
-        const host = timeline?.querySelector('[data-testid="demo-composer-stream-editor"]')
-        const text = host?.textContent ?? ''
-        if (text && snapshots[snapshots.length - 1] !== text) {
-          snapshots.push(text)
-        }
-      }
-      const observer = new MutationObserver(record)
-      if (timeline) {
-        observer.observe(timeline, { childList: true, subtree: true, characterData: true })
-      }
-      ;(
-        window as unknown as {
-          __demoStreamProbe?: { snapshots: string[]; observer: MutationObserver }
-        }
-      ).__demoStreamProbe = { snapshots, observer }
-    })
+    await recordComposerStream(page)
 
     await page.getByTestId('demo-composer-send').click()
     const streamEditor = page.getByTestId('demo-composer-stream-editor')
@@ -427,15 +398,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
       .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
       .not.toContain('```')
 
-    const observedStreamSnapshots = await page.evaluate(() => {
-      const probe = (
-        window as unknown as {
-          __demoStreamProbe?: { snapshots: string[]; observer: MutationObserver }
-        }
-      ).__demoStreamProbe
-      probe?.observer.disconnect()
-      return probe?.snapshots ?? []
-    })
+    const observedStreamSnapshots = await takeComposerStreamSnapshots(page)
     const sawPartialBeforeComplete = observedStreamSnapshots.some(
       (snapshot) => snapshot.includes('Linked 2') && !snapshot.includes('bufferSession.applyEdits'),
     )
