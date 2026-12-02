@@ -1240,10 +1240,6 @@ describe('VirtualizedTextView', () => {
     expect(selection.style.width).toBe(`${characterWidth * 47}px`)
   })
 
-  /**
-   * A single line long enough to be chunked, plus a gutter cell whose updates count render passes:
-   * the cell is refreshed for every mounted row on every pass, including rows that stay current.
-   */
   /** Types above row one after a same-line edit that leaves row one's token styled `lowerColor`. */
   function editAboveLowerRowStyledAs(lowerColor: string): {
     readonly rowNode: Text
@@ -1288,6 +1284,87 @@ describe('VirtualizedTextView', () => {
     return { text, edit, tokens }
   }
 
+  /**
+   * Types inside a one-token line, hands the projected tokens back through `apply`, and checks no
+   * token style was serialized or compared: the live ranges survived, so nothing needs rescanning.
+   */
+  function expectNoStyleRescanAfterSameLineEdit(apply: 'setTokens' | 'adoptTokens'): void {
+    view.setText('world')
+    view.setScrollMetrics(0, 20)
+    const tokens = EditorTokenStore.fromTokens([{ start: 0, end: 5, style: { color: '#ff0000' } }])
+    view.adoptTokens(tokens)
+    const stringify = vi.spyOn(JSON, 'stringify')
+
+    try {
+      view.applyEdit({ from: 2, to: 2, text: 'X' }, 'woXrld')
+      const projected = projectTokensThroughEdit(tokens, { from: 2, to: 2, text: 'X' }, 'world')
+      const scans = watchTokenComparisons(tokens, projected)
+
+      view[apply](projected)
+
+      const tokenStyleCalls = stringify.mock.calls.filter(([value]) =>
+        isTokenStyleSerializationInput(value),
+      )
+      expect(tokenStyleCalls).toHaveLength(0)
+      expect(scans()).toBe(0)
+    } finally {
+      stringify.mockRestore()
+    }
+  }
+
+  /**
+   * Splits the first line, then types twice on the new second row, adopting each projection twice.
+   * `next` decides which store the following edit projects from; `expectLowerRange` checks the
+   * `bb` row's highlight range against the one it had before the keystroke.
+   */
+  function typeBelowNewlineAboveLowerRow(
+    next: (projected: EditorTokenStore) => EditorTokenStore,
+    expectLowerRange: (range: RowTokenRange, previous: AbstractRange | undefined) => void,
+  ): void {
+    let text = 'aa\nbb\ncc'
+    let tokens = EditorTokenStore.fromTokens([
+      { start: 0, end: 2, style: { color: '#ff0000' } },
+      { start: 3, end: 5, style: { color: '#00ff00' } },
+      { start: 6, end: 8, style: { color: '#0000ff' } },
+    ])
+    view.setText(text)
+    view.setScrollMetrics(0, 80, 100)
+    view.adoptTokens(tokens)
+
+    const newlineEdit = { from: 1, to: 1, text: '\n' }
+    const textAfterNewline = 'a\na\nbb\ncc'
+    view.applyEdit(newlineEdit, textAfterNewline)
+    const projectedAfterNewline = projectTokensThroughEdit(tokens, newlineEdit, text)
+    view.adoptTokens(projectedAfterNewline)
+    tokens = next(projectedAfterNewline)
+    text = textAfterNewline
+    let previousLowerRange = tokenHighlightRangeForNode(
+      view.getState().mountedRows.find((row) => row.text === 'bb')!.textNode,
+    )?.range
+
+    for (const typed of ['X', 'Y']) {
+      const edit = { from: 2, to: 2, text: typed }
+      const nextText = `${text.slice(0, edit.from)}${typed}${text.slice(edit.to)}`
+      view.applyEdit(edit, nextText)
+      const projected = projectTokensThroughEdit(tokens, edit, text)
+      view.adoptTokens(projected)
+      view.adoptTokens(projected)
+      tokens = next(projected)
+      text = nextText
+
+      const rowTwo = view.getState().mountedRows.find((row) => row.index === 2)!
+      expect(rowTwo.text).toBe('bb')
+      const range = expectWholeRowToken(rowTwo.textNode)
+      expectLowerRange(range, previousLowerRange)
+      expect(tokenHighlightColorForNode(rowTwo.textNode)).toBe('#00ff00')
+      previousLowerRange = range.range
+    }
+  }
+
+  /**
+   * A single line long enough to be chunked, plus a gutter cell whose updates count render passes:
+   * the cell is refreshed for every mounted row on every pass, including rows that stay current.
+   */
   function mountLongLineView(onGutterCellUpdate: () => void = () => {}): void {
     view.dispose()
     view = new VirtualizedTextView(container, {
@@ -2468,37 +2545,12 @@ describe('VirtualizedTextView', () => {
     expect([...tokenHighlight]).toEqual(ranges)
   })
 
-  it.each([
-    {
-      title: 'does not rescan token styles when same-line edits keep live token ranges',
-      apply: 'setTokens',
-    },
-    {
-      title: 'adopts projected tokens without rescanning styles when live ranges survive',
-      apply: 'adoptTokens',
-    },
-  ] as const)('$title', ({ apply }) => {
-    view.setText('world')
-    view.setScrollMetrics(0, 20)
-    const tokens = EditorTokenStore.fromTokens([{ start: 0, end: 5, style: { color: '#ff0000' } }])
-    view.adoptTokens(tokens)
-    const stringify = vi.spyOn(JSON, 'stringify')
+  it('does not rescan token styles when same-line edits keep live token ranges', () => {
+    expectNoStyleRescanAfterSameLineEdit('setTokens')
+  })
 
-    try {
-      view.applyEdit({ from: 2, to: 2, text: 'X' }, 'woXrld')
-      const projected = projectTokensThroughEdit(tokens, { from: 2, to: 2, text: 'X' }, 'world')
-      const scans = watchTokenComparisons(tokens, projected)
-
-      view[apply](projected)
-
-      const tokenStyleCalls = stringify.mock.calls.filter(([value]) =>
-        isTokenStyleSerializationInput(value),
-      )
-      expect(tokenStyleCalls).toHaveLength(0)
-      expect(scans()).toBe(0)
-    } finally {
-      stringify.mockRestore()
-    }
+  it('adopts projected tokens without rescanning styles when live ranges survive', () => {
+    expectNoStyleRescanAfterSameLineEdit('adoptTokens')
   })
 
   it('does not equality-scan projected tokens when live ranges cannot be reused', () => {
@@ -2667,61 +2719,22 @@ describe('VirtualizedTextView', () => {
     expect(tokenHighlightColorForNode(rowTwo.textNode)).toBe('#00ff00')
   })
 
-  it.each([
-    {
-      title: 'keeps lower-row highlights static after a newline followed by rapid typing',
-      // Provenance survives the edit, so the row below keeps its live range.
-      next: (projected: EditorTokenStore) => projected,
-      expectLowerRange: (range: RowTokenRange, previous: AbstractRange | undefined) =>
-        expect(range.range).toBe(previous),
-    },
-    {
-      title: 'rebuilds lower-row highlights in place when typed projections lose their provenance',
-      // A store rebuilt from objects is an answer with no claim about the one it replaces.
-      next: (projected: EditorTokenStore) => EditorTokenStore.fromTokens(projected.toTokens()),
-      expectLowerRange: (range: RowTokenRange, previous: AbstractRange | undefined) => {
+  it('keeps lower-row highlights static after a newline followed by rapid typing', () => {
+    // Provenance survives the edit, so the row below keeps its live range.
+    typeBelowNewlineAboveLowerRow(
+      (projected) => projected,
+      (range, previous) => expect(range.range).toBe(previous),
+    )
+  })
+
+  it('rebuilds lower-row highlights in place when typed projections lose their provenance', () => {
+    // A store rebuilt from objects is an answer with no claim about the one it replaces.
+    typeBelowNewlineAboveLowerRow(
+      (projected) => EditorTokenStore.fromTokens(projected.toTokens()),
+      (range, previous) => {
         if (previous) expect([...range.highlight]).not.toContain(previous)
       },
-    },
-  ])('$title', ({ next, expectLowerRange }) => {
-    let text = 'aa\nbb\ncc'
-    let tokens = EditorTokenStore.fromTokens([
-      { start: 0, end: 2, style: { color: '#ff0000' } },
-      { start: 3, end: 5, style: { color: '#00ff00' } },
-      { start: 6, end: 8, style: { color: '#0000ff' } },
-    ])
-    view.setText(text)
-    view.setScrollMetrics(0, 80, 100)
-    view.adoptTokens(tokens)
-
-    const newlineEdit = { from: 1, to: 1, text: '\n' }
-    const textAfterNewline = 'a\na\nbb\ncc'
-    view.applyEdit(newlineEdit, textAfterNewline)
-    const projectedAfterNewline = projectTokensThroughEdit(tokens, newlineEdit, text)
-    view.adoptTokens(projectedAfterNewline)
-    tokens = next(projectedAfterNewline)
-    text = textAfterNewline
-    let previousLowerRange = tokenHighlightRangeForNode(
-      view.getState().mountedRows.find((row) => row.text === 'bb')!.textNode,
-    )?.range
-
-    for (const typed of ['X', 'Y']) {
-      const edit = { from: 2, to: 2, text: typed }
-      const nextText = `${text.slice(0, edit.from)}${typed}${text.slice(edit.to)}`
-      view.applyEdit(edit, nextText)
-      const projected = projectTokensThroughEdit(tokens, edit, text)
-      view.adoptTokens(projected)
-      view.adoptTokens(projected)
-      tokens = next(projected)
-      text = nextText
-
-      const rowTwo = view.getState().mountedRows.find((row) => row.index === 2)!
-      expect(rowTwo.text).toBe('bb')
-      const range = expectWholeRowToken(rowTwo.textNode)
-      expectLowerRange(range, previousLowerRange)
-      expect(tokenHighlightColorForNode(rowTwo.textNode)).toBe('#00ff00')
-      previousLowerRange = range.range
-    }
+    )
   })
 
   it('does not push lower-row highlights after a newline and same-line edit above them', () => {

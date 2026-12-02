@@ -293,7 +293,11 @@ type StagingGutterEditor = {
  */
 async function mountStagingGutterEditor(options: {
   readonly initialText: string
-  readonly editorOptions?: ConstructorParameters<typeof Editor>[1]
+  /** The editor settings a staged disposal may change; height, row height and plugins are fixed. */
+  readonly editorOptions?: Pick<
+    NonNullable<ConstructorParameters<typeof Editor>[1]>,
+    'tabSize' | 'theme'
+  >
   /** Runs for each row the gutter updates while a capture is staging cells. */
   readonly onCaptureUpdate?: (editor: Editor, bufferRow: number) => void
   /** Runs after each staged cell the capture releases. */
