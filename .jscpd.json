@@ -1,0 +1,19 @@
+{
+  "path": ["packages", "examples", "scripts", "site", "bench"],
+  "format": ["typescript", "tsx", "javascript"],
+  "minLines": 10,
+  "minTokens": 100,
+  "mode": "mild",
+  "reporters": ["console"],
+  "absolute": true,
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/.turbo/**",
+    "**/coverage/**",
+    "**/*.d.css.ts",
+    "packages/textbuffer/bench/vscode-textbuffer/**"
+  ]
+}
