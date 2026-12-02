@@ -1,5 +1,12 @@
 # @singapore-editor/scope-lines
 
+## 0.2.20
+
+### Patch Changes
+
+- Updated dependencies [99f7140]
+  - @singapore-editor/dom@0.2.20
+
 ## 0.2.19
 
 ### Patch Changes
