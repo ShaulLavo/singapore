@@ -46,7 +46,7 @@ export type EditorDocumentLifecycleView = {
   readonly projections: EditorDisplayProjections
   readonly decorations: EditorDecorationStore
   readonly restoreScrollPosition: (position: Required<EditorScrollPosition>) => void
-  readonly notify: (kind: 'document' | 'content' | 'clear' | 'layout') => void
+  readonly notify: (kind: 'document' | 'content' | 'clear' | 'layout' | 'tokens') => void
 }
 
 function preparedTransferStage(
@@ -209,6 +209,7 @@ export class EditorDocumentLifecycle {
       if (prepared) syntax.adoptPreparedReadyResults(prepared, range)
       else syntax.adoptReadyAnalysis(range)
     })
+    this.host.notify('tokens')
     this.presentation.finishSyntaxUpdate()
     this.refreshSyntax(this.document.documentVersion)
     this.applyDocumentScrollPosition(scroll)

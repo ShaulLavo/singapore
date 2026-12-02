@@ -1167,7 +1167,47 @@ describe('restartSyntax token clearing', () => {
       await verifyRestartSyntaxClearsTokensOnEdit(mode, 'buffer')
     },
   )
+
+  it('notifies token-only subscribers and clears external setTokens on restartSyntax', () => {
+    const tokenSnapshots: (readonly [number, number][])[] = []
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const editor = new Editor(container, {
+      plugins: [tokenOnlySnapshotPlugin(tokenSnapshots)],
+    })
+    try {
+      editor.openDocument({ documentId: 'external.ts', languageId: 'typescript', text: TEXT })
+      editor.setTokens([{ start: 0, end: 5, style: RED }])
+      expect(tokenSnapshots.at(-1)).toEqual([[0, 5]])
+
+      editor.configureDocument({ languageId: null })
+      expect(editor.getState().initialHighlightStatus).toBe('plain')
+      expect(tokenSnapshots.at(-1)).toEqual([])
+
+      editor.edit({ from: 0, to: 0, text: 'x' })
+      expect(editor.materializeFullText()).toBe(`x${TEXT}`)
+      expect(tokenSnapshots.at(-1)).toEqual([])
+    } finally {
+      editor.dispose()
+      container.remove()
+    }
+  })
 })
+
+function tokenOnlySnapshotPlugin(snapshots: (readonly [number, number][])[]): EditorPlugin {
+  return {
+    activate: (context) =>
+      context.registerViewContribution({
+        inputs: ['tokens'],
+        createContribution: () => ({
+          update: (snapshot) => {
+            snapshots.push(snapshot.tokens.toTokens().map((token) => [token.start, token.end]))
+          },
+          dispose: () => undefined,
+        }),
+      }),
+  }
+}
 
 async function verifyRestartSyntaxClearsTokensOnEdit(
   mode: 'highlighter' | 'structural',
@@ -1180,9 +1220,12 @@ async function verifyRestartSyntaxClearsTokensOnEdit(
     readonly status: EditorInitialHighlightStatus
     readonly tokens: readonly [number, number][]
   }> = []
+  const tokenSnapshots: (readonly [number, number][])[] = []
   const container = document.createElement('div')
   document.body.appendChild(container)
-  const editor = new Editor(container, { plugins: [themeSnapshotPlugin(snapshots)] })
+  const editor = new Editor(container, {
+    plugins: [themeSnapshotPlugin(snapshots), tokenOnlySnapshotPlugin(tokenSnapshots)],
+  })
   try {
     if (attachment === 'owned') {
       editor.openDocument({
@@ -1214,7 +1257,7 @@ async function verifyRestartSyntaxClearsTokensOnEdit(
         tokens: [{ start: 0, end: 5, style: RED }],
       })
     }
-    await vi.waitFor(() => expect(snapshots.at(-1)?.tokens).toEqual([[0, 5]]))
+    await vi.waitFor(() => expect(tokenSnapshots.at(-1)).toEqual([[0, 5]]))
 
     registration.dispose()
     editor.configureDocument(
@@ -1227,10 +1270,12 @@ async function verifyRestartSyntaxClearsTokensOnEdit(
     )
     expect(editor.getState().initialHighlightStatus).toBe('plain')
     expect(snapshots.at(-1)?.tokens).toEqual([])
+    expect(tokenSnapshots.at(-1)).toEqual([])
 
     editor.edit({ from: 0, to: 0, text: 'x' })
     expect(editor.materializeFullText()).toBe(`x${TEXT}`)
     expect(snapshots.at(-1)?.tokens).toEqual([])
+    expect(tokenSnapshots.at(-1)).toEqual([])
   } finally {
     editor.dispose()
     container.remove()
