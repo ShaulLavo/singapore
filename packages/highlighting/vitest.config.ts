@@ -65,12 +65,6 @@ export default defineConfig({
         // The real Tree-sitter worker, scope-compat WASM, and grammars.
         optimizeDeps: {
           exclude: ['web-tree-sitter', 'tree-sitter-md', '@shaulavo/tree-sitter-scope-compat'],
-          include: [
-            '@shikijs/themes/github-dark',
-            '@singapore-editor/core > diff',
-            '@singapore-editor/dom > @shaulavo/hotkeys',
-            '@singapore-editor/dom > evlog/client',
-          ],
         },
         plugins: [browserTestResponses(), grammarOutages],
         test: {
