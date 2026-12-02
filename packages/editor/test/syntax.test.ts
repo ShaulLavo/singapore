@@ -1,5 +1,6 @@
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import {
+  createEditorDocumentAnalysis,
   waitForDocumentWork,
   type EditorHighlighterOperationContext,
   createEditorStructuralOperation,
@@ -24,6 +25,7 @@ import {
   createEditorTextBuffer,
   createEmptySyntaxResult,
   EditorTokenStore,
+  toEditorTokenStore,
   type EditorSyntaxResult,
   type EditorSyntaxRuntime,
   styleForTreeSitterCapture,
@@ -31,6 +33,7 @@ import {
 } from '@singapore-editor/core'
 
 import { createEditorLoggingPlugin } from '../src/logging'
+import { createVisibleEditor } from './factories/visibleEditor'
 
 const TEXT = 'const value = 1'
 
@@ -1193,6 +1196,118 @@ describe('restartSyntax token clearing', () => {
     }
   })
 })
+
+describe('shared analysis atomic attach', () => {
+  it('synchronously adopts cached range tokens when a fresh view attaches to a shared analysis', async () => {
+    await verifyAtomicAttachAdoptsCachedRangeTokens('split')
+  })
+
+  it('synchronously adopts cached range tokens when a remounted view revisits a retained analysis', async () => {
+    await verifyAtomicAttachAdoptsCachedRangeTokens('remount')
+  })
+
+  it('synchronously adopts cached range tokens when switching from a larger document back to a retained analysis', async () => {
+    await verifyAtomicAttachAdoptsCachedRangeTokens('revisit')
+  })
+})
+
+async function verifyAtomicAttachAdoptsCachedRangeTokens(
+  mode: 'split' | 'remount' | 'revisit',
+): Promise<void> {
+  const buffer = createEditorTextBuffer(TEXT)
+  const analysis = createEditorDocumentAnalysis({ buffer, documentId: `atomic-${mode}.ts` })
+  const theme: EditorTheme = { foregroundColor: '#d4d4d4' }
+  const colorKey = 'vscode:dark-plus:v1'
+  let rangeQueries = 0
+  const provider = {
+    colorKey: () => colorKey,
+    themeId: () => 'dark-plus',
+    operation: createEditorStructuralOperation(() => {
+      let latest = createEmptySyntaxResult()
+      return {
+        foldingSupport: 'unsupported',
+        canQueryRange: () => true,
+        colorKey: () => colorKey,
+        getResult: () => latest,
+        getTokens: () => toEditorTokenStore(latest.tokens),
+        getSnapshotVersion: () => 0,
+        analyze: async () => latest,
+        queryRange: async (range) => {
+          rangeQueries += 1
+          latest = {
+            ...createEmptySyntaxResult({ requestedRanges: [range] }),
+            colorKey,
+            theme,
+            themeId: 'dark-plus',
+            tokens: [{ start: 0, end: 5, style: RED }],
+          }
+          return latest
+        },
+        dispose: () => undefined,
+      }
+    }),
+  }
+  const sharedPlugin: EditorPlugin = {
+    activate: (context) => context.registerSyntaxProvider(provider, createEditorSyntaxController),
+  }
+  const containerA = document.createElement('div')
+  const containerB = document.createElement('div')
+  document.body.append(containerA, containerB)
+  const snapshotsA: (readonly [number, number][])[] = []
+  const snapshotsB: (readonly [number, number][])[] = []
+  const editorA = createVisibleEditor(containerA, {
+    plugins: [sharedPlugin, tokenOnlySnapshotPlugin(snapshotsA)],
+  })
+  let editorB: Editor | null = null
+  try {
+    const attachOptions = {
+      analysis,
+      documentId: `atomic-${mode}.ts`,
+      languageId: 'typescript',
+      structuralConfigurationTag: ['platform-tree-sitter', 'vscode', false],
+    }
+    editorA.attachSession(createEditorBufferSession(buffer), attachOptions)
+    await vi.waitFor(() => expect(snapshotsA.at(-1)).toEqual([[0, 5]]))
+    expect(editorA.getState().initialHighlightStatus).toBe('painted')
+    const queriesAfterFirst = rangeQueries
+
+    if (mode === 'split' || mode === 'remount') {
+      if (mode === 'remount') editorA.dispose()
+      editorB = new Editor(containerB, {
+        plugins: [sharedPlugin, tokenOnlySnapshotPlugin(snapshotsB)],
+      })
+      const scrollEl = containerB.querySelector<HTMLElement>('.editor-virtualized')
+      if (scrollEl) {
+        Object.defineProperty(scrollEl, 'clientHeight', { value: 200, configurable: true })
+        Object.defineProperty(scrollEl, 'clientWidth', { value: 600, configurable: true })
+      }
+      editorB.attachSession(createEditorBufferSession(buffer), attachOptions)
+      expect(editorB.getState().initialHighlightStatus).toBe('painted')
+      expect(snapshotsB.at(-1)).toEqual([[0, 5]])
+      expect(rangeQueries).toBe(queriesAfterFirst)
+      return
+    }
+
+    const other = createEditorTextBuffer(
+      Array.from({ length: 40 }, (_, index) => `const line${index} = ${index}`).join('\n'),
+    )
+    editorA.attachSession(createEditorBufferSession(other), {
+      documentId: 'other.ts',
+      languageId: null,
+    })
+    expect(snapshotsA.at(-1)).toEqual([])
+    editorA.attachSession(createEditorBufferSession(buffer), attachOptions)
+    expect(editorA.getState().initialHighlightStatus).toBe('painted')
+    expect(snapshotsA.at(-1)).toEqual([[0, 5]])
+    expect(rangeQueries).toBe(queriesAfterFirst)
+  } finally {
+    editorB?.dispose()
+    editorA.dispose()
+    analysis.dispose()
+    containerA.remove()
+    containerB.remove()
+  }
+}
 
 function tokenOnlySnapshotPlugin(snapshots: (readonly [number, number][])[]): EditorPlugin {
   return {
