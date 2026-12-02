@@ -18,11 +18,12 @@ import {
 } from '@singapore-editor/core'
 import type { Editor } from '../src/editor'
 import { createMergeConflictPlugin } from '../src/mergeConflictPlugin'
-import type { EditorPlugin, EditorViewSnapshot } from '../src/plugins'
+import type { EditorPlugin } from '../src/plugins'
 import { serializeEditorViewSnapshot } from '../src/public/extensions'
 import { setHighlightRegistry } from '../src/public/testing'
 
 import { createVisibleEditor } from './factories/visibleEditor'
+import { snapshotRecorder } from './factories/snapshotRecorder'
 
 /**
  * E033: ordinary work — typing, undo, selection, scrolling, plugin delivery, snapshot reads — never
@@ -237,7 +238,7 @@ function fragmentedBuffer(size: number): EditorTextBuffer {
 function mount(buffer: EditorTextBuffer, viewId: string) {
   const container = document.createElement('div')
   document.body.append(container)
-  const snapshots: EditorViewSnapshot[] = []
+  const { plugin: recordSnapshots, snapshots } = snapshotRecorder()
   const editor = createVisibleEditor(container, {
     tabSize: 2,
     plugins: [
@@ -246,7 +247,7 @@ function mount(buffer: EditorTextBuffer, viewId: string) {
       createScopeLinesPlugin(),
       createFileTransitionPlugin(),
       createMergeConflictPlugin(),
-      recordSnapshots(snapshots),
+      recordSnapshots,
     ],
   })
   editor['view'].setScrollMetrics(0, 240, 640)
@@ -274,18 +275,6 @@ function observedMarkdown(): EditorPlugin {
             markdownReplacements += specs.length
             return specs
           }, options),
-      }),
-  }
-}
-
-function recordSnapshots(snapshots: EditorViewSnapshot[]): EditorPlugin {
-  return {
-    activate: (context) =>
-      context.registerViewContribution({
-        createContribution: () => ({
-          update: (snapshot) => snapshots.push(snapshot),
-          dispose: () => undefined,
-        }),
       }),
   }
 }

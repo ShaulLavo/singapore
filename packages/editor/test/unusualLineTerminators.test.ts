@@ -5,6 +5,11 @@ import { Editor } from '../src/editor'
 import { setHighlightRegistry } from '../src/public/testing'
 import { VirtualizedTextView } from '../src/virtualization'
 import { createVisibleEditor } from './factories/visibleEditor'
+import {
+  MockResizeObserver,
+  installCaretRangeFromPoint,
+  mockEditorViewport,
+} from './factories/happyDomLayout'
 
 // Every assertion here is one claim seen from a different layer: the row count
 // the model believes in has to be the row count the browser will paint. See
@@ -197,8 +202,8 @@ async function prepareReveal(editor: Editor): Promise<void> {
   const root = editorRoot()
   editor.setText(REVEAL_DOCUMENT)
   editor.focus()
-  const observer = MockResizeObserver.instances.find((candidate) => candidate.observed.has(root))!
-  observer.emit(root, ROW_HEIGHT * VIEWPORT_ROWS, 200)
+  const observer = MockResizeObserver.observing(root)
+  observer.emit(root, { height: ROW_HEIGHT * VIEWPORT_ROWS, width: 200 })
   // The virtualizer adopts an observed size on the next frame, and every offset
   // it reveals against is measured from that size.
   await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
@@ -219,105 +224,6 @@ function rowTextNode(row: number): Text {
   const element = document.querySelector(`[data-editor-virtual-row="${row}"]`)
   const walker = document.createTreeWalker(element!, NodeFilter.SHOW_TEXT)
   return walker.nextNode() as Text
-}
-
-// happy-dom gives every element a zero-sized box, so the hit test has no row
-// geometry to resolve a drop point against until one is stubbed in.
-function mockEditorViewport(element: HTMLElement, width: number, height: number): void {
-  Object.defineProperty(element, 'clientHeight', { configurable: true, value: height })
-  Object.defineProperty(element, 'scrollHeight', { configurable: true, value: 200 })
-  Object.defineProperty(element, 'getBoundingClientRect', {
-    configurable: true,
-    value: () => ({
-      bottom: height,
-      height,
-      left: 0,
-      right: width,
-      top: 0,
-      width,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    }),
-  })
-}
-
-class MockResizeObserver implements ResizeObserver {
-  static instances: MockResizeObserver[] = []
-
-  readonly callback: ResizeObserverCallback
-  readonly observed = new Set<Element>()
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback
-    MockResizeObserver.instances.push(this)
-  }
-
-  observe(target: Element): void {
-    this.observed.add(target)
-  }
-
-  unobserve(target: Element): void {
-    this.observed.delete(target)
-  }
-
-  disconnect(): void {
-    this.observed.clear()
-  }
-
-  emit(target: Element, height: number, width: number): void {
-    const box = { blockSize: height, inlineSize: width }
-    this.callback(
-      [
-        {
-          target,
-          contentRect: {
-            bottom: height,
-            height,
-            left: 0,
-            right: width,
-            top: 0,
-            width,
-            x: 0,
-            y: 0,
-            toJSON: () => ({}),
-          },
-          contentBoxSize: [box],
-          borderBoxSize: [box],
-          devicePixelContentBoxSize: [box],
-        },
-      ],
-      this,
-    )
-  }
-}
-
-function installCaretRangeFromPoint(textNode: Text, offset: number): () => void {
-  const doc = document as Document & {
-    caretRangeFromPoint?: (x: number, y: number) => Range | null
-  }
-  const originalCaretRangeFromPoint = doc.caretRangeFromPoint
-  Object.defineProperty(document, 'caretRangeFromPoint', {
-    configurable: true,
-    value: () => {
-      const range = document.createRange()
-      range.setStart(textNode, offset)
-      range.setEnd(textNode, offset)
-      return range
-    },
-  })
-
-  return () => {
-    if (originalCaretRangeFromPoint) {
-      Object.defineProperty(document, 'caretRangeFromPoint', {
-        configurable: true,
-        value: originalCaretRangeFromPoint,
-      })
-      return
-    }
-
-    Reflect.deleteProperty(document, 'caretRangeFromPoint')
-  }
 }
 
 function createPasteEvent(text: string): ClipboardEvent {

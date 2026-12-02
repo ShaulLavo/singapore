@@ -5,6 +5,7 @@ import { createDocumentSession } from '@singapore-editor/core'
 import { EditorAnnouncer } from '../src/editor/announce'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import { editorElement } from './editorElement'
+import { mockEditorViewport } from './factories/happyDomLayout'
 
 /**
  * The channel, and the actions that put something on it.
@@ -244,7 +245,7 @@ describe('what the editor announces', () => {
   function open(text: string, caret: number): void {
     editor.openDocument({ documentId: 'main.ts', text })
     editor.setSelection(caret, caret)
-    mockViewport(scrollElement(), 80, 60)
+    mockEditorViewport(scrollElement(), 80, 60)
   }
 
   /** The same, for the cases that need the editor to already hold more than one cursor. */
@@ -252,7 +253,7 @@ describe('what the editor announces', () => {
     const session = createDocumentSession(text)
     session.setSelections(carets.map((caret) => ({ anchor: caret, head: caret })))
     editor.attachSession(session, { documentId: 'main.ts' })
-    mockViewport(scrollElement(), 80, 60)
+    mockEditorViewport(scrollElement(), 80, 60)
   }
 
   /**
@@ -271,24 +272,4 @@ function regions(container: HTMLElement, role: 'alert' | 'status'): HTMLElement[
 
 function regionTexts(container: HTMLElement, role: 'alert' | 'status'): string[] {
   return regions(container, role).map((region) => region.textContent ?? '')
-}
-
-/** Cursors above and below are placed in display rows, which happy-dom measures as nothing. */
-function mockViewport(element: HTMLElement, width: number, height: number): void {
-  Object.defineProperty(element, 'clientHeight', { configurable: true, value: height })
-  Object.defineProperty(element, 'scrollHeight', { configurable: true, value: 200 })
-  Object.defineProperty(element, 'getBoundingClientRect', {
-    configurable: true,
-    value: () => ({
-      bottom: height,
-      height,
-      left: 0,
-      right: width,
-      top: 0,
-      width,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    }),
-  })
 }

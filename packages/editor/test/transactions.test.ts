@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { createPlugin, type EditorViewScope } from '../src/createPlugin'
 import {
@@ -14,19 +14,9 @@ import {
 } from '@singapore-editor/core'
 
 import { applyBatchToPieceTable, applyCharIdEdit, charIdAt } from '@singapore-editor/textbuffer'
-import { setHighlightRegistry } from '../src/public/testing'
+import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
 
-const editors: Editor[] = []
-beforeEach(() => {
-  vi.stubGlobal('Highlight', class extends Set<Range> {})
-  setHighlightRegistry({ set() {}, delete: () => true } as never)
-})
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-  document.body.replaceChildren()
-  setHighlightRegistry(undefined)
-  vi.unstubAllGlobals()
-})
+const { editors } = useEditorTestEnvironment()
 
 function mount(text = 'abc', onChange?: () => void) {
   const transactions: EditorTextTransaction[] = []

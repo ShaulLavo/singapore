@@ -32,6 +32,7 @@ import {
   type ReactEditorOptions,
   type ReactEditorStoreSnapshot,
 } from '../src'
+import { mockEditorViewport } from '../../editor/test/factories/happyDomLayout'
 
 class MockHighlight extends Set<Range> {}
 
@@ -1525,30 +1526,6 @@ function delayedHighlighter() {
 
 function editorElement(host: HTMLElement): HTMLElement | null {
   return host.querySelector<HTMLElement>('.editor')
-}
-
-function mockEditorViewport(
-  element: HTMLElement,
-  width: number,
-  height: number,
-  scrollHeight = 200,
-): void {
-  Object.defineProperty(element, 'clientHeight', { configurable: true, value: height })
-  Object.defineProperty(element, 'scrollHeight', { configurable: true, value: scrollHeight })
-  Object.defineProperty(element, 'getBoundingClientRect', {
-    configurable: true,
-    value: () => ({
-      bottom: height,
-      height,
-      left: 0,
-      right: width,
-      top: 0,
-      width,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    }),
-  })
 }
 
 function cursorsEqual(left: EditorCursor | null, right: EditorCursor | null): boolean {
