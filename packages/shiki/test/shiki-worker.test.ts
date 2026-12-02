@@ -329,30 +329,10 @@ describe('shiki worker', () => {
   })
 
   it('reloads a custom theme when the same theme name alternates between definitions', async () => {
-    const themesByName = new Map<string, { bg: string; fg: string }>()
     const postMessage =
       vi.fn<(response: ShikiWorkerResponse, transfers?: readonly ArrayBuffer[]) => void>()
     setupScope(postMessage)
-    createShikiPrimitiveAsync.mockImplementation(
-      async (options: { themes?: { name: string; bg?: string; fg?: string }[] }) => {
-        for (const theme of options.themes ?? []) {
-          themesByName.set(theme.name, { bg: theme.bg ?? '#000000', fg: theme.fg ?? '#ffffff' })
-        }
-        return {
-          ...externalHighlighter(languageApi()),
-          loadTheme: vi.fn(async (theme: { name: string; bg?: string; fg?: string }) => {
-            themesByName.set(theme.name, { bg: theme.bg ?? '#000000', fg: theme.fg ?? '#ffffff' })
-          }),
-          getTheme: (name: string) => {
-            const theme = themesByName.get(name) ?? { bg: '#000000', fg: '#ffffff' }
-            return {
-              ...theme,
-              settings: [{ settings: { foreground: theme.fg, background: theme.bg } }],
-            }
-          },
-        }
-      },
-    )
+    createShikiPrimitiveAsync.mockImplementation(customThemeHighlighter())
     await import('../src/shiki.worker')
 
     const onmessage = workerHandler()
@@ -388,35 +368,11 @@ describe('shiki worker', () => {
   })
 
   it('loads embedded grammar dependencies before dependents and keeps cycles atomic during preload', async () => {
-    const loaded = new Set<string>()
-    const loadOrder: string[][] = []
+    const languages = dependencyCheckedLanguages()
     const postMessage =
       vi.fn<(response: ShikiWorkerResponse, transfers?: readonly ArrayBuffer[]) => void>()
     setupScope(postMessage)
-    createShikiPrimitiveAsync.mockResolvedValue(
-      externalHighlighter({
-        getLoadedLanguages: () => [...loaded],
-        loadLanguage: vi.fn(
-          async (
-            ...registrations: {
-              readonly name: string
-              readonly embeddedLangs?: readonly string[]
-            }[]
-          ) => {
-            const batchNames = new Set(registrations.map((r) => r.name))
-            for (const registration of registrations) {
-              for (const dep of registration.embeddedLangs ?? []) {
-                if (!loaded.has(dep) && !batchNames.has(dep)) {
-                  throw new Error(`Missing languages ${dep}, required by ${registration.name}`)
-                }
-              }
-            }
-            for (const registration of registrations) loaded.add(registration.name)
-            loadOrder.push(registrations.map((r) => r.name))
-          },
-        ),
-      }),
-    )
+    createShikiPrimitiveAsync.mockResolvedValue(externalHighlighter(languages.api))
     await import('../src/shiki.worker')
 
     const onmessage = workerHandler()
@@ -444,6 +400,7 @@ describe('shiki worker', () => {
     onmessage(new MessageEvent('message', { data: { id: 2, payload: { type: 'idleFence' } } }))
     await waitFor(() => responseWithId(postMessage, 2) !== undefined)
 
+    const loadOrder = languages.loadOrder
     const flatOrder = loadOrder.flat()
     expect(flatOrder.indexOf('css')).toBeLessThan(flatOrder.indexOf('html'))
     expect(flatOrder.indexOf('javascript')).toBeLessThan(flatOrder.indexOf('html'))
@@ -452,35 +409,11 @@ describe('shiki worker', () => {
   })
 
   it('rejects a cycle containing a missing dependency without poisoning subsequent loads', async () => {
-    const loaded = new Set<string>()
-    const loadOrder: string[][] = []
+    const languages = dependencyCheckedLanguages()
     const postMessage =
       vi.fn<(response: ShikiWorkerResponse, transfers?: readonly ArrayBuffer[]) => void>()
     setupScope(postMessage)
-    createShikiPrimitiveAsync.mockResolvedValue(
-      externalHighlighter({
-        getLoadedLanguages: () => [...loaded],
-        loadLanguage: vi.fn(
-          async (
-            ...registrations: {
-              readonly name: string
-              readonly embeddedLangs?: readonly string[]
-            }[]
-          ) => {
-            const batchNames = new Set(registrations.map((r) => r.name))
-            for (const registration of registrations) {
-              for (const dep of registration.embeddedLangs ?? []) {
-                if (!loaded.has(dep) && !batchNames.has(dep)) {
-                  throw new Error(`Missing languages ${dep}, required by ${registration.name}`)
-                }
-              }
-            }
-            for (const registration of registrations) loaded.add(registration.name)
-            loadOrder.push(registrations.map((r) => r.name))
-          },
-        ),
-      }),
-    )
+    createShikiPrimitiveAsync.mockResolvedValue(externalHighlighter(languages.api))
     await import('../src/shiki.worker')
 
     const onmessage = workerHandler()
@@ -505,34 +438,14 @@ describe('shiki worker', () => {
     onmessage(new MessageEvent('message', { data: { id: 2, payload: { type: 'idleFence' } } }))
     await waitFor(() => responseWithId(postMessage, 2) !== undefined)
 
-    expect(loadOrder).toEqual([['healthy']])
+    expect(languages.loadOrder).toEqual([['healthy']])
   })
 
   it('keeps distinct custom themes with the same name isolated across concurrent documents on edit', async () => {
-    const themesByName = new Map<string, { bg: string; fg: string }>()
     const postMessage =
       vi.fn<(response: ShikiWorkerResponse, transfers?: readonly ArrayBuffer[]) => void>()
     setupScope(postMessage)
-    createShikiPrimitiveAsync.mockImplementation(
-      async (options: { themes?: { name: string; bg?: string; fg?: string }[] }) => {
-        for (const theme of options.themes ?? []) {
-          themesByName.set(theme.name, { bg: theme.bg ?? '#000000', fg: theme.fg ?? '#ffffff' })
-        }
-        return {
-          ...externalHighlighter(languageApi(), true),
-          loadTheme: vi.fn(async (theme: { name: string; bg?: string; fg?: string }) => {
-            themesByName.set(theme.name, { bg: theme.bg ?? '#000000', fg: theme.fg ?? '#ffffff' })
-          }),
-          getTheme: (name: string) => {
-            const theme = themesByName.get(name) ?? { bg: '#000000', fg: '#ffffff' }
-            return {
-              ...theme,
-              settings: [{ settings: { foreground: theme.fg, background: theme.bg } }],
-            }
-          },
-        }
-      },
-    )
+    createShikiPrimitiveAsync.mockImplementation(customThemeHighlighter(true))
     await import('../src/shiki.worker')
 
     const onmessage = workerHandler()
@@ -839,12 +752,9 @@ describe('shiki worker', () => {
     } satisfies ShikiWorkerResponse)
   })
 
-  it('maps Shiki token colors into editor syntax theme colors', async () => {
-    const postMessage =
-      vi.fn<(response: ShikiWorkerResponse, transfers?: readonly ArrayBuffer[]) => void>()
-    const getTheme = vi.fn(() => ({
-      bg: '#0d1117',
-      fg: '#c9d1d9',
+  it.each([
+    {
+      name: 'maps Shiki token colors into editor syntax theme colors',
       tokenColors: [
         { scope: 'comment', settings: { foreground: '#8b949e' } },
         { scope: 'storage.modifier', settings: { foreground: '#ff7b72' } },
@@ -853,53 +763,19 @@ describe('shiki worker', () => {
         { scope: 'string.quoted', settings: { foreground: '#a5d6ff' } },
         { scope: 'constant.numeric', settings: { foreground: '#79c0ff' } },
       ],
-    }))
-    setupScope(postMessage)
-    createShikiPrimitiveAsync.mockResolvedValue(externalHighlighter({ getTheme, ...languageApi() }))
-    await import('../src/shiki.worker')
-
-    const onmessage = workerHandler()
-    onmessage(
-      new MessageEvent('message', {
-        data: themeRequest({
-          theme: 'github-dark',
-        }),
-      }),
-    )
-    await waitFor(() => postMessage.mock.calls.length > 0)
-
-    expect(postMessage).toHaveBeenCalledWith({
-      id: 1,
-      ok: true,
-      result: {
-        theme: {
-          backgroundColor: '#0d1117',
-          foregroundColor: '#c9d1d9',
-          gutterBackgroundColor: '#0d1117',
-          gutterForegroundColor: undefined,
-          caretColor: '#c9d1d9',
-          minimapBackgroundColor: '#0d1117',
-          syntax: {
-            bracket: '#c9d1d9',
-            comment: '#8b949e',
-            function: '#d2a8ff',
-            keyword: '#ff7b72',
-            number: '#79c0ff',
-            string: '#a5d6ff',
-            type: '#ffa657',
-            typeDefinition: '#ffa657',
-          },
-        },
+      syntax: {
+        bracket: '#c9d1d9',
+        comment: '#8b949e',
+        function: '#d2a8ff',
+        keyword: '#ff7b72',
+        number: '#79c0ff',
+        string: '#a5d6ff',
+        type: '#ffa657',
+        typeDefinition: '#ffa657',
       },
-    } satisfies ShikiWorkerResponse)
-  })
-
-  it('prefers editor-relevant Shiki scopes over later specialized child scopes', async () => {
-    const postMessage =
-      vi.fn<(response: ShikiWorkerResponse, transfers?: readonly ArrayBuffer[]) => void>()
-    const getTheme = vi.fn(() => ({
-      bg: '#0d1117',
-      fg: '#c9d1d9',
+    },
+    {
+      name: 'prefers editor-relevant Shiki scopes over later specialized child scopes',
       tokenColors: [
         { scope: 'keyword', settings: { foreground: '#f97583' } },
         { scope: 'entity, entity.name', settings: { foreground: '#b392f0' } },
@@ -910,19 +786,31 @@ describe('shiki worker', () => {
         { scope: 'punctuation.definition.changed', settings: { foreground: '#ffab70' } },
         { scope: 'storage.modifier.import', settings: { foreground: '#e1e4e8' } },
       ],
-    }))
+      syntax: {
+        attribute: '#b392f0',
+        bracket: '#c9d1d9',
+        function: '#b392f0',
+        keyword: '#f97583',
+        keywordDeclaration: '#f97583',
+        keywordImport: '#f97583',
+        namespace: '#b392f0',
+        property: '#79b8ff',
+        string: '#9ecbff',
+        type: '#79b8ff',
+        typeDefinition: '#b392f0',
+        typeParameter: '#b392f0',
+        variableBuiltin: '#79b8ff',
+      },
+    },
+  ])('$name', async ({ tokenColors, syntax }) => {
+    const postMessage =
+      vi.fn<(response: ShikiWorkerResponse, transfers?: readonly ArrayBuffer[]) => void>()
+    const getTheme = vi.fn(() => ({ bg: '#0d1117', fg: '#c9d1d9', tokenColors }))
     setupScope(postMessage)
     createShikiPrimitiveAsync.mockResolvedValue(externalHighlighter({ getTheme, ...languageApi() }))
     await import('../src/shiki.worker')
 
-    const onmessage = workerHandler()
-    onmessage(
-      new MessageEvent('message', {
-        data: themeRequest({
-          theme: 'github-dark',
-        }),
-      }),
-    )
+    workerHandler()(new MessageEvent('message', { data: themeRequest({ theme: 'github-dark' }) }))
     await waitFor(() => postMessage.mock.calls.length > 0)
 
     expect(postMessage).toHaveBeenCalledWith({
@@ -936,21 +824,7 @@ describe('shiki worker', () => {
           gutterForegroundColor: undefined,
           caretColor: '#c9d1d9',
           minimapBackgroundColor: '#0d1117',
-          syntax: {
-            attribute: '#b392f0',
-            bracket: '#c9d1d9',
-            function: '#b392f0',
-            keyword: '#f97583',
-            keywordDeclaration: '#f97583',
-            keywordImport: '#f97583',
-            namespace: '#b392f0',
-            property: '#79b8ff',
-            string: '#9ecbff',
-            type: '#79b8ff',
-            typeDefinition: '#b392f0',
-            typeParameter: '#b392f0',
-            variableBuiltin: '#79b8ff',
-          },
+          syntax,
         },
       },
     } satisfies ShikiWorkerResponse)
@@ -1063,6 +937,66 @@ function themeRequest(options: { theme: string }) {
     themeRegistration: themeRegistration(options.theme),
     themeRegistrations: [],
   })
+}
+
+/**
+ * A highlighter whose themes are keyed by name only, like Shiki's registry: loading a theme
+ * replaces whatever definition that name had.
+ */
+function customThemeHighlighter(colored = false) {
+  const themesByName = new Map<string, { bg: string; fg: string }>()
+  const remember = (theme: { name: string; bg?: string; fg?: string }) => {
+    themesByName.set(theme.name, { bg: theme.bg ?? '#000000', fg: theme.fg ?? '#ffffff' })
+  }
+  return async (options: { themes?: { name: string; bg?: string; fg?: string }[] }) => {
+    for (const theme of options.themes ?? []) remember(theme)
+    return {
+      ...externalHighlighter(languageApi(), colored),
+      loadTheme: vi.fn(async (theme: { name: string; bg?: string; fg?: string }) =>
+        remember(theme),
+      ),
+      getTheme: (name: string) => {
+        const theme = themesByName.get(name) ?? { bg: '#000000', fg: '#ffffff' }
+        return {
+          ...theme,
+          settings: [{ settings: { foreground: theme.fg, background: theme.bg } }],
+        }
+      },
+    }
+  }
+}
+
+/**
+ * A language registry that, like Shiki, throws when a batch embeds a language that is neither
+ * loaded nor in the same batch. `loadOrder` records each batch that loaded.
+ */
+function dependencyCheckedLanguages() {
+  const loaded = new Set<string>()
+  const loadOrder: string[][] = []
+  const api = {
+    getLoadedLanguages: () => [...loaded],
+    loadLanguage: vi.fn(
+      async (
+        ...registrations: {
+          readonly name: string
+          readonly embeddedLangs?: readonly string[]
+        }[]
+      ) => {
+        const batchNames = new Set(registrations.map((r) => r.name))
+        for (const registration of registrations) {
+          const missing = (registration.embeddedLangs ?? []).find(
+            (dep) => !loaded.has(dep) && !batchNames.has(dep),
+          )
+          if (missing) {
+            throw new Error(`Missing languages ${missing}, required by ${registration.name}`)
+          }
+        }
+        for (const registration of registrations) loaded.add(registration.name)
+        loadOrder.push(registrations.map((r) => r.name))
+      },
+    ),
+  }
+  return { api, loadOrder }
 }
 
 function externalHighlighter(

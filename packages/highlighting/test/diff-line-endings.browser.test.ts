@@ -1,5 +1,5 @@
 import { Editor } from '@singapore-editor/dom'
-import type { VscodeTheme, EditorToken } from '@singapore-editor/core'
+import type { EditorToken } from '@singapore-editor/core'
 
 import {
   createDiffEditorOptions,
@@ -7,15 +7,10 @@ import {
   type DiffPlugin,
 } from '@singapore-editor/diff/editor'
 import { createTextDiff, type DiffGutterSide } from '@singapore-editor/diff'
-import githubDarkTheme from '@shikijs/themes/github-dark'
-import { afterEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-import {
-  createHighlightingService,
-  type HighlightingService,
-  type HighlightingThemeSelection,
-  type HighlightingThemeSource,
-} from '../src/index'
+import { type HighlightingThemeSelection, type HighlightingThemeSource } from '../src/index'
+import { disposeAfterTest, githubDarkService } from './support/githubDarkService'
 
 // Context, removed and added lines under each separator kind and byte order mark. Git splits lines
 // on LF only, so a CRLF line reaches the diff with its CR, and the editor folds what the host pushes.
@@ -53,22 +48,6 @@ const THEMES: Record<string, HighlightingThemeSelection> = {
 
 const SIDES: readonly DiffGutterSide[] = ['stacked', 'old', 'new']
 
-const cleanups: (() => Promise<void> | void)[] = []
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
-  document.body.replaceChildren()
-})
-
-function service(): HighlightingService {
-  const created = createHighlightingService({ resolveTheme: () => githubDark() })
-  cleanups.push(() => created.dispose())
-  return created
-}
-
-async function githubDark(): Promise<VscodeTheme> {
-  return githubDarkTheme as unknown as VscodeTheme
-}
-
 function themeSource(selection: HighlightingThemeSelection): HighlightingThemeSource {
   return { current: () => selection, subscribe: () => () => undefined }
 }
@@ -84,7 +63,7 @@ function mount(plugin: DiffPlugin): Editor {
   const container = document.createElement('div')
   document.body.append(container)
   const editor = new Editor(container, { ...createDiffEditorOptions(), plugins: [plugin] })
-  cleanups.push(() => editor.dispose())
+  disposeAfterTest(() => editor.dispose())
   return editor
 }
 
@@ -115,7 +94,7 @@ function waitForSyntax(plugin: DiffPlugin, side: DiffGutterSide) {
 describe.each(Object.entries(DIFFS))('%s diff', (_name, texts) => {
   describe.each(Object.entries(THEMES))('under the %s', (_theme, selection) => {
     test.each(SIDES)('a prepared %s pane paints each const whole', async (side) => {
-      const highlighting = service()
+      const highlighting = githubDarkService()
       const source = themeSource(selection)
       const file = diffOf(texts)
       expect(await highlighting.prepareDiff(file, source)).toBe(true)
@@ -133,7 +112,7 @@ describe.each(Object.entries(DIFFS))('%s diff', (_name, texts) => {
     })
 
     test.each(SIDES)('a %s pane parsed on display paints each const whole', async (side) => {
-      const highlighting = service()
+      const highlighting = githubDarkService()
       const plugin = createDiffPlugin({
         mode: side === 'stacked' ? 'unified' : 'split',
         source: { kind: 'patch', file: diffOf(texts) },
