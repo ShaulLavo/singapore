@@ -8,7 +8,6 @@
  */
 
 import {
-  EditorTokenStore,
   createEditorTextBuffer,
   createEditorBufferSession,
   type SelectionAffinity,
@@ -25,15 +24,15 @@ import {
 import type {
   EditorCommandHandler,
   EditorEditContributionContext,
-  EditorLanguageFeatureSelector,
-  EditorLanguageFeatureToken,
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewContributionProvider,
   EditorViewSnapshot,
 } from '@singapore-editor/dom'
 import { createHoverPlugin } from '@singapore-editor/plugin-ui'
-import type { LspManagedTransport, LspTransportHandler } from '../../src/index'
+import type { LspManagedTransport } from '../../src/index'
+import { FakeTransport } from '../fakes.ts'
+import { providerRegistry } from './providerRegistry'
 import { afterEach, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 
@@ -45,12 +44,7 @@ import type {
   LanguageServerPluginOptions,
   LanguageServerRenamePrompt,
 } from '../../src/editor/types'
-import {
-  documentSyncSnapshotFields,
-  viewSnapshotStructuralFields,
-  viewText,
-  viewTextFields,
-} from './documentSyncSnapshot'
+import { fixtureViewSnapshot, viewText } from './documentSyncSnapshot'
 import {
   createTestEditContributionContext,
   createTestPluginContext,
@@ -67,35 +61,6 @@ afterEach(() => {
 })
 
 export const DOCUMENT_URI = 'file:///src/index.ts'
-
-class FakeTransport implements LspManagedTransport {
-  public readonly sent: string[] = []
-  private readonly handlers = new Set<LspTransportHandler>()
-
-  public send(message: string): void {
-    this.sent.push(message)
-  }
-
-  public subscribe(handler: LspTransportHandler): void {
-    this.handlers.add(handler)
-  }
-
-  public unsubscribe(handler: LspTransportHandler): void {
-    this.handlers.delete(handler)
-  }
-
-  public onDidClose(): () => void {
-    return () => undefined
-  }
-
-  public close(): void {
-    this.handlers.clear()
-  }
-
-  public receive(message: unknown): void {
-    for (const handler of this.handlers) handler(JSON.stringify(message))
-  }
-}
 
 export type ConnectedEditor = {
   readonly applyEdits: ReturnType<typeof vi.fn<EditorEditContributionContext['applyEdits']>>
@@ -567,33 +532,6 @@ function activateHoverPlugin(
   return provider
 }
 
-/** The core registry, reduced to what a single-document harness needs: order of registration. */
-function providerRegistry(): Pick<
-  Required<EditorViewContributionContext>,
-  'registerProvider' | 'getProviders'
-> {
-  const providers = new Map<string, unknown[]>()
-  return {
-    registerProvider: <T>(
-      token: EditorLanguageFeatureToken<T>,
-      _selector: EditorLanguageFeatureSelector,
-      provider: T,
-    ) => {
-      const list = providers.get(token.id) ?? []
-      list.push(provider)
-      providers.set(token.id, list)
-      return {
-        dispose: () => {
-          const index = list.indexOf(provider)
-          if (index !== -1) list.splice(index, 1)
-        },
-      }
-    },
-    getProviders: <T>(token: EditorLanguageFeatureToken<T>) =>
-      (providers.get(token.id) ?? []) as readonly T[],
-  }
-}
-
 function viewContributionContext(options: {
   element: HTMLDivElement
   getSnapshot(): EditorViewSnapshot
@@ -631,59 +569,10 @@ function displaySnapshot(
   affinity: SelectionAffinity,
   anchorOffset = caretOffset,
 ): EditorViewSnapshot {
-  return {
-    baseInlineMapVersion: 0,
-    ...documentSyncSnapshotFields(textVersion),
-    ...viewSnapshotStructuralFields(),
-    documentId: 'src/index.ts',
-    documentUri: 'file:///src/index.ts',
-    languageId: 'typescript',
-    ...viewTextFields(fullText),
-    textVersion,
-    tokens: EditorTokenStore.empty(),
-    brackets: [],
-    selections: [
-      {
-        anchorOffset,
-        headOffset: caretOffset,
-        startOffset: Math.min(anchorOffset, caretOffset),
-        endOffset: Math.max(anchorOffset, caretOffset),
-        affinity,
-      },
-    ],
-    metrics: {} as EditorViewSnapshot['metrics'],
-    lineCount: lineStartsOf(fullText).length,
-    contentWidth: 0,
-    totalHeight: 0,
-    tabSize: 4,
-    foldMarkers: [],
-    visibleRows: [],
-    viewport: {
-      scrollRow: 0,
-      scrollTop: 0,
-      scrollLeft: 0,
-      scrollHeight: 0,
-      scrollWidth: 0,
-      clientHeight: 0,
-      clientWidth: 0,
-      visibleRange: { start: 0, end: 1 } as EditorViewSnapshot['viewport']['visibleRange'],
-    },
-  }
+  return fixtureViewSnapshot(fullText, { textVersion, caretOffset, anchorOffset, affinity })
 }
 
 /** Real ones, so a suite can hand the harness a document with more than one line in it. */
-function lineStartsOf(fullText: string): readonly number[] {
-  const starts = [0]
-  for (
-    let index = fullText.indexOf('\n');
-    index !== -1;
-    index = fullText.indexOf('\n', index + 1)
-  ) {
-    starts.push(index + 1)
-  }
-  return starts
-}
-
 function caretOffsetOf(snapshot: EditorViewSnapshot): number {
   const selection = snapshot.selections[0]
   if (!selection) throw new Error('missing selection')
