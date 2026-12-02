@@ -1,5 +1,16 @@
 # @singapore-editor/collaboration
 
+## 0.0.15
+
+### Patch Changes
+
+- Updated dependencies [8ad1c6f]
+- Updated dependencies [56cfacb]
+  - @singapore-editor/dom@0.2.18
+  - @singapore-editor/core@0.2.18
+  - @singapore-editor/plugin-ui@0.2.18
+  - @singapore-editor/tree-sitter@0.2.22
+
 ## 0.0.14
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @singapore-editor/paged
 
+## 0.2.18
+
+### Patch Changes
+
+- Updated dependencies [56cfacb]
+  - @singapore-editor/core@0.2.18
+
 ## 0.2.17
 
 ### Patch Changes

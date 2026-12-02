@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/shiki",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Optional Shiki and TextMate syntax highlighter for Singapore editors. Tree-sitter is the default.",
   "keywords": [
     "browser",

@@ -1,5 +1,13 @@
 # @singapore-editor/gutters
 
+## 0.2.18
+
+### Patch Changes
+
+- Updated dependencies [8ad1c6f]
+- Updated dependencies [56cfacb]
+  - @singapore-editor/dom@0.2.18
+
 ## 0.2.17
 
 ### Patch Changes
