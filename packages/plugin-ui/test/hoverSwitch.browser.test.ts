@@ -242,21 +242,8 @@ it('keeps the tooltip open during slow continuous movement through the gap excee
   await commands.movePointer(x, centerY(alpha))
   await waitForHoverText('token:alphaToken')
 
-  const popupRect = hoverDialog().getBoundingClientRect()
-  expect(popupRect.bottom).toBeLessThan(alphaRow.top)
-
-  // Step across every integer pixel strictly inside the gap above alphaToken's row,
-  // spending more than TOOLTIP_HIDE_DELAY_MS in transit before entering the tooltip.
-  const ys = gapIntegerYs(popupRect.bottom, alphaRow.top)
-  expect(ys.length).toBeGreaterThanOrEqual(2)
-  const stepDelayMs = Math.ceil((TOOLTIP_HIDE_DELAY_MS + 90) / ys.length)
-  for (const y of ys) {
-    await commands.movePointer(x, y)
-    await wait(stepDelayMs)
-  }
-  await commands.movePointer(x, popupRect.bottom - 4)
-
-  await wait(HOVER_REQUEST_DEBOUNCE_MS + 100)
+  // Step across every integer pixel strictly inside the gap above alphaToken's row.
+  await creepAcrossGapIntoTooltip(x, alphaRow.top)
   const dialog = hoverDialog()
   expect(dialog.hidden).toBe(false)
   expect(dialog.textContent).toContain('token:alphaToken')
@@ -448,11 +435,23 @@ it('keeps the tooltip open during slow continuous movement across a gap above th
   await commands.movePointer(x, centerY(token))
   await waitForHoverText('token:topRowToken')
 
-  const popupRect = hoverDialog().getBoundingClientRect()
-  expect(popupRect.bottom).toBeLessThan(tokenRow.top)
+  // The gap lies outside the scroll element, above the first visible row.
+  await creepAcrossGapIntoTooltip(x, tokenRow.top)
+  const dialog = hoverDialog()
+  expect(dialog.hidden).toBe(false)
+  expect(dialog.textContent).toContain('token:topRowToken')
+})
 
-  // Spend > TOOLTIP_HIDE_DELAY_MS moving across the gap outside the scroll element into the tooltip.
-  const ys = gapIntegerYs(popupRect.bottom, tokenRow.top)
+/**
+ * Moves the pointer up one pixel at a time through the gap between the hover tooltip and the
+ * anchor row, spending longer than TOOLTIP_HIDE_DELAY_MS in transit, then into the tooltip
+ * and waits past the request debounce.
+ */
+async function creepAcrossGapIntoTooltip(x: number, anchorRowTop: number): Promise<void> {
+  const popupRect = hoverDialog().getBoundingClientRect()
+  expect(popupRect.bottom).toBeLessThan(anchorRowTop)
+
+  const ys = gapIntegerYs(popupRect.bottom, anchorRowTop)
   expect(ys.length).toBeGreaterThanOrEqual(2)
   const stepDelayMs = Math.ceil((TOOLTIP_HIDE_DELAY_MS + 90) / ys.length)
   for (const y of ys) {
@@ -462,10 +461,7 @@ it('keeps the tooltip open during slow continuous movement across a gap above th
   await commands.movePointer(x, popupRect.bottom - 4)
 
   await wait(HOVER_REQUEST_DEBOUNCE_MS + 100)
-  const dialog = hoverDialog()
-  expect(dialog.hidden).toBe(false)
-  expect(dialog.textContent).toContain('token:topRowToken')
-})
+}
 
 async function mountEditor(
   text = SAMPLE_TEXT,
