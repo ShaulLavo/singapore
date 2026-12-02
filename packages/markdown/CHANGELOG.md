@@ -1,5 +1,13 @@
 # @singapore-editor/markdown
 
+## 0.2.22
+
+### Patch Changes
+
+- Updated dependencies [fc51b93]
+  - @singapore-editor/dom@0.2.21
+  - @singapore-editor/tree-sitter@0.2.25
+
 ## 0.2.21
 
 ### Patch Changes

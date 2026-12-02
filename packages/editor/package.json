@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/dom",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "The Singapore browser editor, with input, layout, paint, and view plugins.",
   "keywords": [
     "code-editor",

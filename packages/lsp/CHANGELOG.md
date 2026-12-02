@@ -1,5 +1,13 @@
 # @singapore-editor/lsp
 
+## 0.2.19
+
+### Patch Changes
+
+- Updated dependencies [fc51b93]
+  - @singapore-editor/dom@0.2.21
+  - @singapore-editor/plugin-ui@0.2.21
+
 ## 0.2.18
 
 ### Patch Changes

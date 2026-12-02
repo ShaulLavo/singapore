@@ -1,5 +1,12 @@
 # @singapore-editor/file-animation
 
+## 0.2.22
+
+### Patch Changes
+
+- Updated dependencies [fc51b93]
+  - @singapore-editor/dom@0.2.21
+
 ## 0.2.21
 
 ### Patch Changes
