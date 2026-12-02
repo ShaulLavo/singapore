@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import {
+  readOrderedEditorText,
+  recordComposerStream,
+  takeComposerStreamSnapshots,
+} from './composerStream'
+
 type SharedHighlightSummary = {
   readonly classCount: number
   readonly totalRanges: number
@@ -123,22 +129,6 @@ test('recovers Tree-sitter highlighting after a transient 503 on the worker impl
   expect(mainChunkRequests).toBeGreaterThanOrEqual(2)
 })
 
-async function readOrderedEditorText(page: Page, testId: string): Promise<string> {
-  return page.evaluate((id) => {
-    const host = document.querySelector(`[data-testid="${id}"]`)
-    if (!host) return ''
-    const rows = Array.from(
-      host.querySelectorAll<HTMLElement>('.editor-virtualized-content .editor-virtualized-row'),
-    )
-      .filter(
-        (row) =>
-          !row.hidden && !row.hasAttribute('aria-hidden') && row.getBoundingClientRect().height > 0,
-      )
-      .toSorted((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-    return rows.map((row) => row.textContent ?? '').join('')
-  }, testId)
-}
-
 test('streams Composer Markdown replies to completion and preserves archived reply formatting in production bundle', async ({
   page,
 }) => {
@@ -152,26 +142,7 @@ test('streams Composer Markdown replies to completion and preserves archived rep
   await expect(composer).toBeVisible()
   await expect(composer.locator('[data-wb-mention-chip]')).toHaveCount(2)
 
-  await page.evaluate(() => {
-    const timeline = document.querySelector('[data-testid="demo-composer-timeline"]')
-    const snapshots: string[] = []
-    const record = () => {
-      const host = timeline?.querySelector('[data-testid="demo-composer-stream-editor"]')
-      const text = host?.textContent ?? ''
-      if (text && snapshots[snapshots.length - 1] !== text) {
-        snapshots.push(text)
-      }
-    }
-    const observer = new MutationObserver(record)
-    if (timeline) {
-      observer.observe(timeline, { childList: true, subtree: true, characterData: true })
-    }
-    ;(
-      window as unknown as {
-        __prodStreamProbe?: { snapshots: string[]; observer: MutationObserver }
-      }
-    ).__prodStreamProbe = { snapshots, observer }
-  })
+  await recordComposerStream(page)
 
   await page.getByTestId('demo-composer-send').click()
   const streamEditor = page.getByTestId('demo-composer-stream-editor')
@@ -185,15 +156,7 @@ test('streams Composer Markdown replies to completion and preserves archived rep
     .not.toContain('```')
   await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
 
-  const snapshots = await page.evaluate(() => {
-    const probe = (
-      window as unknown as {
-        __prodStreamProbe?: { snapshots: string[]; observer: MutationObserver }
-      }
-    ).__prodStreamProbe
-    probe?.observer.disconnect()
-    return probe?.snapshots ?? []
-  })
+  const snapshots = await takeComposerStreamSnapshots(page)
   expect(
     snapshots.some(
       (snapshot) => snapshot.includes('Linked 2') && !snapshot.includes('bufferSession.applyEdits'),
