@@ -1,5 +1,15 @@
 # @singapore-editor/highlighting
 
+## 0.2.26
+
+### Patch Changes
+
+- Updated dependencies [fc51b93]
+  - @singapore-editor/dom@0.2.21
+  - @singapore-editor/diff@0.2.22
+  - @singapore-editor/tree-sitter@0.2.25
+  - @singapore-editor/tree-sitter-languages@0.2.26
+
 ## 0.2.25
 
 ### Patch Changes

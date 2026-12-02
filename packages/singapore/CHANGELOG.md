@@ -1,5 +1,20 @@
 # @singapore-editor/singapore
 
+## 0.0.7
+
+### Patch Changes
+
+- Updated dependencies [fc51b93]
+  - @singapore-editor/dom@0.2.21
+  - @singapore-editor/diff@0.2.22
+  - @singapore-editor/find@0.2.21
+  - @singapore-editor/gutters@0.2.21
+  - @singapore-editor/markdown@0.2.22
+  - @singapore-editor/plugin-ui@0.2.21
+  - @singapore-editor/react@0.2.21
+  - @singapore-editor/solid@0.2.21
+  - @singapore-editor/tree-sitter@0.2.25
+
 ## 0.0.6
 
 ### Patch Changes

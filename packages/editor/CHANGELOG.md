@@ -1,5 +1,11 @@
 # @singapore-editor/core
 
+## 0.2.21
+
+### Patch Changes
+
+- fc51b93: Cache resolved lazy syntax controller loaders per binding so subsequent editors install the syntax controller synchronously and adopt ready retained syntax on their first render, and adopt ready retained structural analysis during syntax session reload.
+
 ## 0.2.20
 
 ### Patch Changes
