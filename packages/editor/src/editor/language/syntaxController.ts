@@ -51,7 +51,9 @@ import { SyntaxRequests } from './syntaxRequests'
 import { SyntaxRevision } from './syntaxRevision'
 import { SyntaxHighlighter } from './syntaxHighlighter'
 import {
+  type EditorFallbackFoldReason,
   type EditorSyntaxDebugPayload,
+  fallbackFoldReason,
   warnEditorSyntax,
   syntaxLogError,
   syntaxDebugError,
@@ -66,6 +68,7 @@ import {
   handleUnderCoveredRangeColorReplacement,
   isFirstRowsColorEligible,
   isThemedStructuralProvider,
+  matchesTargetStructuralColor,
   needsColorReplacement,
   needsFullViewportColorReplacement,
   observeStructuralProviderTheme,
@@ -101,22 +104,7 @@ export type SyntaxControllerInstaller = {
   install(create: EditorSyntaxControllerFactory, isActive: () => boolean): boolean
 }
 
-export type EditorFallbackFoldReason =
-  | 'no-language'
-  | 'no-session'
-  | 'unsupported'
-  | 'structural-error'
-
-export function fallbackFoldReason(options: {
-  readonly languageId: EditorSyntaxLanguageId | null
-  readonly session: Pick<EditorSyntaxSession, 'foldingSupport'> | null
-  readonly status: EditorSyntaxStatus
-}): EditorFallbackFoldReason | null {
-  if (!options.session) return options.languageId ? 'no-session' : 'no-language'
-  if (options.status === 'error') return 'structural-error'
-  if (options.session.foldingSupport === 'unsupported') return 'unsupported'
-  return null
-}
+export { fallbackFoldReason, type EditorFallbackFoldReason }
 
 export class EditorSyntaxController {
   readonly #publication: SyntaxPublication
@@ -496,12 +484,7 @@ export class EditorSyntaxController {
     const range = canRange ? adoptedRange : null
     const baseResult = this.revision.retained?.readBaseResult() ?? structural.result
     const adoptedResult = range ? structural.result : baseResult
-    if (
-      !this.#highlighter.active &&
-      (adoptedResult.colorKey ?? null) !== currentTargetColorKey(this.#color)
-    ) {
-      return
-    }
+    if (!matchesTargetStructuralColor(this.#color, adoptedResult)) return
     this.#applySyntaxResult(
       {
         contentVersion: guard.contentVersion,

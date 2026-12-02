@@ -90,6 +90,13 @@ export function createStructuralColorState(): StructuralColorState {
   }
 }
 
+export function matchesTargetStructuralColor(
+  ctx: StructuralColorContext,
+  result: Pick<EditorSyntaxResult, 'colorKey'>,
+): boolean {
+  return ctx.isHighlighterActive() || (result.colorKey ?? null) === currentTargetColorKey(ctx)
+}
+
 export function resetStructuralColorState(ctx: StructuralColorContext): void {
   ctx.state.committedColorKey = null
   ctx.state.hasCommittedStructuralPaint = false

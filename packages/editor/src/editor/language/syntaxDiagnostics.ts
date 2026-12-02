@@ -1,4 +1,24 @@
+import type { EditorSyntaxLanguageId, EditorSyntaxSession } from '@singapore-editor/core'
+import type { EditorSyntaxStatus } from './syntaxControllerTypes'
+
 export type EditorSyntaxDebugPayload = Record<string, unknown>
+
+export type EditorFallbackFoldReason =
+  | 'no-language'
+  | 'no-session'
+  | 'unsupported'
+  | 'structural-error'
+
+export function fallbackFoldReason(options: {
+  readonly languageId: EditorSyntaxLanguageId | null
+  readonly session: Pick<EditorSyntaxSession, 'foldingSupport'> | null
+  readonly status: EditorSyntaxStatus
+}): EditorFallbackFoldReason | null {
+  if (!options.session) return options.languageId ? 'no-session' : 'no-language'
+  if (options.status === 'error') return 'structural-error'
+  if (options.session.foldingSupport === 'unsupported') return 'unsupported'
+  return null
+}
 
 export const warnEditorSyntax = (message: string, payload: EditorSyntaxDebugPayload): void => {
   console.warn(`[editor-syntax] ${message}\n${JSON.stringify(payload, null, 2)}`)

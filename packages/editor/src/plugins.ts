@@ -108,7 +108,7 @@ import type {
   EditorSyntaxControllerFactory,
   SyntaxControllerInstaller,
 } from './editor/language/syntaxController'
-import { checkSyntaxControllerBinding } from './editor/language/syntaxControllerBinding'
+import * as syntaxBinding from './editor/language/syntaxControllerBinding'
 import { EditorViewResources, type EditorViewResourceLease } from './viewResources'
 import {
   disposableOnce,
@@ -949,13 +949,6 @@ type EditorPluginInstallation = {
   readonly disposable: EditorDisposable | null
 }
 
-// Cache resolved lazy syntax controller loaders so subsequent editors in the same process install
-// the syntax controller synchronously and can adopt ready retained analysis on their first render.
-const resolvedSyntaxControllerFactories = new WeakMap<
-  EditorSyntaxControllerLoader,
-  EditorSyntaxControllerFactory
->()
-
 export class EditorPluginHost implements EditorDisposable {
   private readonly loggers: EditorLogger[] = []
   private readonly highlighters: EditorHighlighterProvider[] = []
@@ -1618,7 +1611,7 @@ export class EditorPluginHost implements EditorDisposable {
     changed: (installed?: boolean) => void,
     subscribe?: () => EditorDisposable | undefined,
   ): EditorDisposable {
-    checkSyntaxControllerBinding(binding)
+    syntaxBinding.checkSyntaxControllerBinding(binding)
     providers.push(provider)
     let active = true
     const isActive = () => active && !this.disposed
@@ -1639,16 +1632,15 @@ export class EditorPluginHost implements EditorDisposable {
       })
     }
 
-    const installSync = (factory: EditorSyntaxControllerFactory): EditorDisposable => {
+    const syncFactory = syntaxBinding.resolveSyntaxControllerSync(binding)
+    if (syncFactory) {
       notifyRegistrationAdded(disposable, () => {
-        const installed = this.syntaxController?.install(factory, isActive) ?? false
+        const installed = this.syntaxController?.install(syncFactory, isActive) ?? false
         if (isActive()) changed(installed)
       })
       return disposable
     }
-    if (typeof binding === 'function') return installSync(binding)
-    const cachedFactory = resolvedSyntaxControllerFactories.get(binding)
-    if (cachedFactory) return installSync(cachedFactory)
+    if (typeof binding === 'function') return disposable
 
     notifyRegistrationAdded(disposable, changed)
     void this.loadSyntaxController(binding, isActive, disposable).catch((error) =>
@@ -1672,8 +1664,7 @@ export class EditorPluginHost implements EditorDisposable {
 
     let create: EditorSyntaxControllerFactory
     try {
-      create = await binding.load()
-      if (typeof create !== 'function') throw new TypeError('Invalid syntax controller factory')
+      create = await syntaxBinding.loadSyntaxControllerFactory(binding)
     } catch (error) {
       if (!isActive() || installer.isInstalled()) return
       registration.dispose()
@@ -1683,7 +1674,7 @@ export class EditorPluginHost implements EditorDisposable {
     if (!isActive() || installer.isInstalled()) return
     notifyRegistrationAdded(registration, () => {
       if (installer.install(create, isActive)) {
-        resolvedSyntaxControllerFactories.set(binding, create)
+        syntaxBinding.cacheSyntaxControllerFactory(binding, create)
         this.notifySyntaxReload(this.syntaxReloadKind('syntax', true))
       }
     })
