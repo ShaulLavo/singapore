@@ -138,6 +138,12 @@ jobs:
           UNKNOT_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: bun run lint:structure
 
+      - name: Check copy-paste duplication
+        if: *code
+        env:
+          JSCPD_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: bun run check:duplicates
+
       # Health reads the built package exports.
       - name: Check architecture health baselines
         if: *code

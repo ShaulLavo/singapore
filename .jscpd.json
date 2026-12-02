@@ -1,0 +1,25 @@
+{
+  "path": ["packages", "examples", "scripts", "site"],
+  "format": ["typescript", "tsx", "javascript"],
+  "minLines": 10,
+  "minTokens": 100,
+  "mode": "mild",
+  "reporters": ["console"],
+  "absolute": true,
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/.turbo/**",
+    "**/coverage/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.spec.ts",
+    "**/*.browser.test.ts",
+    "**/*.browser.test.tsx",
+    "**/test/**",
+    "**/*.d.css.ts",
+    "packages/textbuffer/bench/vscode-textbuffer/**"
+  ]
+}
