@@ -291,7 +291,6 @@ const getCompiledPack = (
       rootScope: metadata.rootScope,
       scopeSuffix: metadata.scopeSuffix,
       query,
-      localInvalidation: metadata.localInvalidation,
     })
     const entry: CompiledPackEntry = { pack, language, refCount: 0, retired: false }
     compiledPacks.set(packId, entry)
