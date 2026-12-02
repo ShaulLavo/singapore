@@ -1440,13 +1440,15 @@ describe('shared analysis atomic attach', () => {
       languageId: 'typescript',
       includeHighlights: true,
       includeCaptures: false,
-      syntaxMode: 'full',
+      syntaxMode: 'range',
       configurationTag: ['stale-color'],
     })
     expect(lease).not.toBeNull()
     await lease!.refreshBase()
 
     activeColorKey = 'vscode:theme-b'
+    expect(lease!.colorKey()).toBe('vscode:theme-b')
+    expect(lease!.readBaseResult()?.colorKey).toBe('vscode:theme-a')
     const paints: EditorInitialPaintEvent[] = []
     const loaderGate = deferred<typeof createEditorSyntaxController>()
     const container = document.createElement('div')
