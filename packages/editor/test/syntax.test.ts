@@ -20,6 +20,8 @@ import type {
 import {
   type EditorHighlightResult,
   type EditorTheme,
+  createEditorBufferSession,
+  createEditorTextBuffer,
   createEmptySyntaxResult,
   EditorTokenStore,
   type EditorSyntaxResult,
@@ -1150,6 +1152,135 @@ describe('highlight refresh retry', () => {
     view.dispose()
   })
 })
+
+describe('restartSyntax token clearing', () => {
+  it.each(['highlighter', 'structural'] as const)(
+    'clears published %s tokens on restartSyntax to plain so later edits stay plain',
+    async (mode) => {
+      await verifyRestartSyntaxClearsTokensOnEdit(mode, 'owned')
+    },
+  )
+
+  it.each(['highlighter', 'structural'] as const)(
+    'clears published %s tokens when buffer syntax configuration transitions to plain',
+    async (mode) => {
+      await verifyRestartSyntaxClearsTokensOnEdit(mode, 'buffer')
+    },
+  )
+
+  it('notifies token-only subscribers and clears external setTokens on restartSyntax', () => {
+    const tokenSnapshots: (readonly [number, number][])[] = []
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const editor = new Editor(container, {
+      plugins: [tokenOnlySnapshotPlugin(tokenSnapshots)],
+    })
+    try {
+      editor.openDocument({ documentId: 'external.ts', languageId: 'typescript', text: TEXT })
+      editor.setTokens([{ start: 0, end: 5, style: RED }])
+      expect(tokenSnapshots.at(-1)).toEqual([[0, 5]])
+
+      editor.configureDocument({ languageId: null })
+      expect(editor.getState().initialHighlightStatus).toBe('plain')
+      expect(tokenSnapshots.at(-1)).toEqual([])
+
+      editor.edit({ from: 0, to: 0, text: 'x' })
+      expect(editor.materializeFullText()).toBe(`x${TEXT}`)
+      expect(tokenSnapshots.at(-1)).toEqual([])
+    } finally {
+      editor.dispose()
+      container.remove()
+    }
+  })
+})
+
+function tokenOnlySnapshotPlugin(snapshots: (readonly [number, number][])[]): EditorPlugin {
+  return {
+    activate: (context) =>
+      context.registerViewContribution({
+        createContribution: () => ({
+          inputs: ['tokens'],
+          update: (snapshot) => {
+            snapshots.push(snapshot.tokens.toTokens().map((token) => [token.start, token.end]))
+          },
+          dispose: () => undefined,
+        }),
+      }),
+  }
+}
+
+async function verifyRestartSyntaxClearsTokensOnEdit(
+  mode: 'highlighter' | 'structural',
+  attachment: 'owned' | 'buffer',
+): Promise<void> {
+  const highlight = deferred<EditorHighlightResult>()
+  const syntax = deferred<EditorSyntaxResult>()
+  const snapshots: Array<{
+    readonly foregroundColor: string | null
+    readonly status: EditorInitialHighlightStatus
+    readonly tokens: readonly [number, number][]
+  }> = []
+  const tokenSnapshots: (readonly [number, number][])[] = []
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const editor = new Editor(container, {
+    plugins: [themeSnapshotPlugin(snapshots), tokenOnlySnapshotPlugin(tokenSnapshots)],
+  })
+  try {
+    if (attachment === 'owned') {
+      editor.openDocument({
+        documentId: `restart-plain-${mode}.ts`,
+        languageId: 'typescript',
+        text: TEXT,
+      })
+    } else {
+      const buffer = createEditorTextBuffer(TEXT)
+      editor.attachSession(createEditorBufferSession(buffer), {
+        documentId: `restart-plain-buffer-${mode}.ts`,
+        highlighterConfigurationTag: ['enabled'],
+        languageId: 'typescript',
+        structuralConfigurationTag: ['enabled'],
+      })
+    }
+    const registration = editor.addPlugin(
+      mode === 'highlighter'
+        ? highlighterPlugin(highlighterSession(highlight))
+        : syntaxPlugin(syntaxSession(syntax)),
+    )
+    if (mode === 'highlighter') {
+      highlight.resolve({
+        tokens: EditorTokenStore.fromTokens([{ start: 0, end: 5, style: RED }]),
+      })
+    } else {
+      syntax.resolve({
+        ...createEmptySyntaxResult(),
+        tokens: [{ start: 0, end: 5, style: RED }],
+      })
+    }
+    await vi.waitFor(() => expect(tokenSnapshots.at(-1)).toEqual([[0, 5]]))
+
+    registration.dispose()
+    editor.configureDocument(
+      attachment === 'owned'
+        ? { languageId: null }
+        : {
+            highlighterConfigurationTag: ['disabled'],
+            structuralConfigurationTag: ['disabled'],
+          },
+    )
+    expect(editor.getState().initialHighlightStatus).toBe('plain')
+    expect(snapshots.at(-1)?.tokens).toEqual([])
+    expect(tokenSnapshots.at(-1)).toEqual([])
+
+    editor.edit({ from: 0, to: 0, text: 'x' })
+    expect(editor.materializeFullText()).toBe(`x${TEXT}`)
+    expect(snapshots.at(-1)?.tokens).toEqual([])
+    expect(tokenSnapshots.at(-1)).toEqual([])
+  } finally {
+    editor.dispose()
+    container.remove()
+  }
+}
 
 // Longer than the whole retry ladder's backoff.
 const RETRY_WINDOW_MS = 2_000
