@@ -4,18 +4,17 @@ import {
   type EditorSnippetTokensFeature,
 } from '@singapore-editor/dom'
 
-import type { VscodeTheme, EditorToken } from '@singapore-editor/core'
+import type { EditorToken } from '@singapore-editor/core'
 
-import githubDarkTheme from '@shikijs/themes/github-dark'
-import { afterEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
 import {
   createHighlightingPlugin,
-  createHighlightingService,
   type HighlightTheme,
   type HighlightingService,
   type HighlightingThemeSelection,
 } from '../src/index'
+import { disposeAfterTest, githubDark, githubDarkService } from './support/githubDarkService'
 
 const PALETTE: HighlightTheme = {
   format: 'editor',
@@ -45,22 +44,6 @@ const PYTHON = {
   'crlf and lone cr': '# note\r\nprint(1)\r# two\rprint(2)',
 } as const
 
-const cleanups: (() => Promise<void> | void)[] = []
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
-  document.body.replaceChildren()
-})
-
-function service(): HighlightingService {
-  const created = createHighlightingService({ resolveTheme: () => githubDark() })
-  cleanups.push(() => created.dispose())
-  return created
-}
-
-async function githubDark(): Promise<VscodeTheme> {
-  return githubDarkTheme as unknown as VscodeTheme
-}
-
 /** The snippet feature of a real editor whose syntax comes from the highlighting plugin. */
 function snippetTokens(
   highlighting: HighlightingService,
@@ -71,7 +54,7 @@ function snippetTokens(
   const editor = new Editor(container, {
     plugins: [createHighlightingPlugin({ service: highlighting, theme })],
   })
-  cleanups.push(() => editor.dispose())
+  disposeAfterTest(() => editor.dispose())
   const feature = editor.getFeature(EDITOR_SNIPPET_TOKENS_FEATURE)
   expect(feature, 'the editor registers a snippet tokens feature').not.toBeNull()
   return feature!
@@ -99,18 +82,21 @@ function constStarts(text: string) {
 
 describe.each(Object.entries(TEXTS))('%s text', (_name, text) => {
   test('highlight under a built-in palette publishes offsets into the submitted text', async () => {
-    const result = await service().highlight(text, { language: 'typescript', theme: PALETTE })
+    const result = await githubDarkService().highlight(text, {
+      language: 'typescript',
+      theme: PALETTE,
+    })
     expect(paintedConsts(text, result.tokens)).toEqual(constStarts(text))
   })
 
   test('hover snippets under a built-in palette paint the submitted text', async () => {
-    const feature = snippetTokens(service(), { format: 'editor' })
+    const feature = snippetTokens(githubDarkService(), { format: 'editor' })
     const tokens = await feature.tokenize(text, 'typescript')
     expect(paintedConsts(text, tokens)).toEqual(constStarts(text))
   })
 
   test('hover snippets under an imported theme match highlight of the same text', async () => {
-    const highlighting = service()
+    const highlighting = githubDarkService()
     const feature = snippetTokens(highlighting, { format: 'vscode', id: 'github-dark' })
     const [snippet, standalone] = await Promise.all([
       feature.tokenize(text, 'typescript'),
@@ -130,12 +116,12 @@ describe.each(Object.entries(PYTHON))('python %s text', (_name, text) => {
   const comments = Array.from(text.matchAll(/# \w+/g), ([comment]) => comment)
 
   test('highlight under a built-in palette ends each comment at its line break', async () => {
-    const result = await service().highlight(text, { language: 'python', theme: PALETTE })
+    const result = await githubDarkService().highlight(text, { language: 'python', theme: PALETTE })
     expect(paintedLikeStart(text, result.tokens)).toEqual(comments)
   })
 
   test('hover snippets under a built-in palette end each comment at its line break', async () => {
-    const feature = snippetTokens(service(), { format: 'editor' })
+    const feature = snippetTokens(githubDarkService(), { format: 'editor' })
     expect(paintedLikeStart(text, await feature.tokenize(text, 'python'))).toEqual(comments)
   })
 })
