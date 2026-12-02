@@ -1,6 +1,6 @@
 {
   "name": "@singapore-editor/lsp",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "description": "Language Server Protocol client, transports, and Singapore editor integration.",
   "keywords": [
     "browser",

@@ -1,5 +1,14 @@
 # @singapore-editor/core
 
+## 0.2.18
+
+### Patch Changes
+
+- 8ad1c6f: Clear published syntax tokens alongside view tokens during `restartSyntax()` so transitioning an open document to plain syntax cannot resurrect stale tokens on subsequent edits.
+- 56cfacb: Add atomic syntax theme replacement (`onDidCommitTheme`) and explicit syntax color revisions across document analysis and editor views for unified viewport-first Tree-sitter highlighting.
+- Updated dependencies [56cfacb]
+  - @singapore-editor/core@0.2.18
+
 ## 0.2.17
 
 ### Patch Changes
