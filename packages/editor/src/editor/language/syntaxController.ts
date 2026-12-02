@@ -495,6 +495,13 @@ export class EditorSyntaxController {
         : visible
     const range = canRange ? adoptedRange : null
     const baseResult = this.revision.retained?.readBaseResult() ?? structural.result
+    const adoptedResult = range ? structural.result : baseResult
+    if (
+      !this.#highlighter.active &&
+      (adoptedResult.colorKey ?? null) !== currentTargetColorKey(this.#color)
+    ) {
+      return
+    }
     this.#applySyntaxResult(
       {
         contentVersion: guard.contentVersion,
@@ -502,7 +509,7 @@ export class EditorSyntaxController {
         parseId: this.revision.retained?.currentParseId() ?? null,
         baseResult,
         range,
-        result: range ? structural.result : baseResult,
+        result: adoptedResult,
         source: range ? 'visible' : 'full',
         suppressWarm: true,
         updatesDocument: true,
@@ -510,7 +517,9 @@ export class EditorSyntaxController {
       guard,
       nowMs(),
     )
-    if (canRange) this.#adoptReadyPrefetch(prefetchRange, guard)
+    if (canRange && this.revision.isRequestCurrent(guard)) {
+      this.#adoptReadyPrefetch(prefetchRange, guard)
+    }
   }
 
   #adoptReadyPrefetch(
@@ -660,10 +669,9 @@ export class EditorSyntaxController {
     }
     const documentVersion = this.options.getDocumentVersion()
     if (this.revision.retained) {
-      this.#adoptReadyStructuralAnalysis(
-        undefined,
-        this.revision.captureRequestGuard(documentVersion),
-      )
+      const guard = this.revision.captureRequestGuard(documentVersion)
+      this.#adoptReadyStructuralAnalysis(undefined, guard)
+      if (!this.revision.isRequestCurrent(guard)) return
     }
     if (resetInitialHighlight) this.refresh(documentVersion, null)
     else this.requests.refreshStructuralSyntax(documentVersion, null)

@@ -1211,13 +1211,16 @@ describe('shared analysis atomic attach', () => {
     await verifyAtomicAttachAdoptsCachedRangeTokens('revisit')
   })
 
-  it('caches a resolved lazy syntax controller loader so split and remounted views adopt cached tokens synchronously', async () => {
-    const load = vi.fn(async () => createEditorSyntaxController)
-    await verifyAtomicAttachAdoptsCachedRangeTokens('split', { load })
-    expect(load).toHaveBeenCalledTimes(1)
-  })
+  it.each(['split', 'remount'] as const)(
+    'caches a resolved lazy syntax controller loader so %s views adopt cached tokens synchronously',
+    async (mode) => {
+      const load = vi.fn(async () => createEditorSyntaxController)
+      await verifyAtomicAttachAdoptsCachedRangeTokens(mode, { load })
+      expect(load).toHaveBeenCalledTimes(1)
+    },
+  )
 
-  it('adopts ready retained structural analysis during async syntax controller reload without re-querying', async () => {
+  it('adopts ready retained structural analysis synchronously during async syntax controller reload without re-querying', async () => {
     const buffer = createEditorTextBuffer(TEXT)
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'lazy-reload.ts' })
     const theme: EditorTheme = { foregroundColor: '#d4d4d4' }
@@ -1257,7 +1260,6 @@ describe('shared analysis atomic attach', () => {
       languageId: 'typescript',
       structuralConfigurationTag: ['platform-tree-sitter', 'vscode', false],
     }
-    // Pre-warm the retained analysis before any editor with the fresh lazy loader mounts.
     const lease = analysis.borrowStructural({
       provider,
       languageId: 'typescript',
@@ -1292,11 +1294,16 @@ describe('shared analysis atomic attach', () => {
       editor.attachSession(createEditorBufferSession(buffer), attachOptions)
       expect(editor.getState().initialHighlightStatus).toBe('loading')
 
+      // Resolve the lazy loader and flush only microtasks so no scheduled async refresh can run.
       loaderGate.resolve(createEditorSyntaxController)
-      await vi.waitFor(() => expect(snapshots.at(-1)).toEqual([[0, 5]]))
-      await nextTask()
+      for (let i = 0; i < 6; i += 1) await Promise.resolve()
+
       expect(editor.getState().initialHighlightStatus).toBe('painted')
+      expect(snapshots.at(-1)).toEqual([[0, 5]])
       expect(loadCalls).toBe(1)
+      expect(rangeQueries).toBe(queriesBeforeMount)
+
+      await nextTask()
       expect(rangeQueries).toBe(queriesBeforeMount)
     } finally {
       editor.dispose()
@@ -1306,12 +1313,193 @@ describe('shared analysis atomic attach', () => {
     }
   })
 
-  it('does not cache a failed lazy syntax controller loader', async () => {
+  it('rechecks request guard after adopting retained syntax when onInitialPaint opens another document', async () => {
+    const bufferA = createEditorTextBuffer(TEXT)
+    const analysisA = createEditorDocumentAnalysis({
+      buffer: bufferA,
+      documentId: 'reentrant-a.ts',
+    })
+    const secondTokens = EditorTokenStore.fromTokens([{ start: 0, end: 4, style: RED }])
+    const provider = {
+      operation: createEditorStructuralOperation((options) => {
+        let latest = createEmptySyntaxResult()
+        return {
+          foldingSupport: 'unsupported',
+          getResult: () => latest,
+          getTokens: () => toEditorTokenStore(latest.tokens),
+          getSnapshotVersion: () => 0,
+          analyze: async () => {
+            latest = {
+              ...createEmptySyntaxResult(),
+              tokens:
+                options.documentId === 'reentrant-b.ts'
+                  ? secondTokens
+                  : [{ start: 0, end: 5, style: RED }],
+            }
+            return latest
+          },
+          dispose: () => undefined,
+        }
+      }),
+    }
+    const lease = analysisA.borrowStructural({
+      provider,
+      languageId: 'typescript',
+      includeHighlights: true,
+      includeCaptures: false,
+      syntaxMode: 'range',
+      configurationTag: ['reentrant'],
+    })
+    expect(lease).not.toBeNull()
+    await lease!.refreshBase()
+
+    const loaderGate = deferred<typeof createEditorSyntaxController>()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const snapshots: (readonly [number, number][])[] = []
+    let switched = false
+    let editor!: Editor
+    editor = createVisibleEditor(container, {
+      onInitialPaint: (event) => {
+        if (switched || !isHighlightSettled(event) || event.status !== 'painted') return
+        switched = true
+        editor.openDocument({
+          documentId: 'reentrant-b.ts',
+          languageId: 'typescript',
+          text: 'type B = 2\n',
+        })
+      },
+      plugins: [
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, { load: () => loaderGate.promise }),
+        },
+        tokenOnlySnapshotPlugin(snapshots),
+      ],
+    })
+    try {
+      editor.attachSession(createEditorBufferSession(bufferA), {
+        analysis: analysisA,
+        documentId: 'reentrant-a.ts',
+        languageId: 'typescript',
+        structuralConfigurationTag: ['reentrant'],
+      })
+      loaderGate.resolve(createEditorSyntaxController)
+      await vi.waitFor(() => {
+        expect(switched).toBe(true)
+        expect(editor.getState().initialHighlightStatus).toBe('painted')
+        expect(snapshots.at(-1)).toEqual([[0, 4]])
+      })
+    } finally {
+      editor.dispose()
+      lease!.dispose()
+      analysisA.dispose()
+      container.remove()
+    }
+  })
+
+  it('defers to recolor when a retained non-range base has a stale color key', async () => {
+    const buffer = createEditorTextBuffer(TEXT)
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'stale-color.ts' })
+    let activeColorKey = 'vscode:theme-a'
+    const recolorGate = deferred<EditorSyntaxResult>()
+    const provider = {
+      colorKey: () => activeColorKey,
+      themeId: () => activeColorKey,
+      operation: createEditorStructuralOperation(() => {
+        let latest = createEmptySyntaxResult()
+        return {
+          foldingSupport: 'unsupported',
+          colorKey: () => activeColorKey,
+          getResult: () => latest,
+          getTokens: () => toEditorTokenStore(latest.tokens),
+          getSnapshotVersion: () => 0,
+          analyze: async () => {
+            if (activeColorKey === 'vscode:theme-b') {
+              latest = await recolorGate.promise
+              return latest
+            }
+            latest = {
+              ...createEmptySyntaxResult(),
+              colorKey: activeColorKey,
+              themeId: activeColorKey,
+              tokens: [{ start: 0, end: 5, style: RED }],
+            }
+            return latest
+          },
+          recolorFull: async () => {
+            latest = await recolorGate.promise
+            return latest
+          },
+          dispose: () => undefined,
+        }
+      }),
+    }
+    const lease = analysis.borrowStructural({
+      provider,
+      languageId: 'typescript',
+      includeHighlights: true,
+      includeCaptures: false,
+      syntaxMode: 'full',
+      configurationTag: ['stale-color'],
+    })
+    expect(lease).not.toBeNull()
+    await lease!.refreshBase()
+
+    activeColorKey = 'vscode:theme-b'
+    const paints: EditorInitialPaintEvent[] = []
+    const loaderGate = deferred<typeof createEditorSyntaxController>()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const editor = createVisibleEditor(container, {
+      onInitialPaint: (event) => paints.push(event),
+      plugins: [
+        {
+          activate: (context) =>
+            context.registerSyntaxProvider(provider, { load: () => loaderGate.promise }),
+        },
+      ],
+    })
+    try {
+      editor.attachSession(createEditorBufferSession(buffer), {
+        analysis,
+        documentId: 'stale-color.ts',
+        languageId: 'typescript',
+        structuralConfigurationTag: ['stale-color'],
+      })
+      loaderGate.resolve(createEditorSyntaxController)
+      await nextTask()
+
+      expect(editor.getState().initialHighlightStatus).toBe('loading')
+      expect(paints.filter(isHighlightSettled)).toEqual([])
+
+      recolorGate.resolve({
+        ...createEmptySyntaxResult(),
+        colorKey: 'vscode:theme-b',
+        themeId: 'vscode:theme-b',
+        tokens: [{ start: 0, end: 5, style: RED }],
+      })
+      await vi.waitFor(() => expect(editor.getState().initialHighlightStatus).toBe('painted'))
+      expect(paints.filter(isHighlightSettled).map((event) => event.status)).toEqual(['painted'])
+    } finally {
+      editor.dispose()
+      lease!.dispose()
+      analysis.dispose()
+      container.remove()
+    }
+  })
+
+  it('does not cache a failed lazy syntax controller loader or a throwing factory', async () => {
     let attempts = 0
     const flakyLoader = {
       load: async () => {
         attempts += 1
         if (attempts === 1) throw new Error('chunk fetch failed')
+        if (attempts === 2) {
+          return () => {
+            throw new Error('factory construction failed')
+          }
+        }
         return createEditorSyntaxController
       },
     }
@@ -1330,30 +1518,40 @@ describe('shared analysis atomic attach', () => {
     }
     const containerA = document.createElement('div')
     const containerB = document.createElement('div')
-    document.body.append(containerA, containerB)
-    const snapshotsB: (readonly [number, number][])[] = []
+    const containerC = document.createElement('div')
+    document.body.append(containerA, containerB, containerC)
+    const snapshotsC: (readonly [number, number][])[] = []
     const editorA = createVisibleEditor(containerA, {
       plugins: [{ activate: (context) => context.registerSyntaxProvider(provider, flakyLoader) }],
     })
     let editorB: Editor | null = null
+    let editorC: Editor | null = null
     try {
       await vi.waitFor(() => expect(attempts).toBe(1))
       await nextTask()
 
       editorB = createVisibleEditor(containerB, {
+        plugins: [{ activate: (context) => context.registerSyntaxProvider(provider, flakyLoader) }],
+      })
+      await vi.waitFor(() => expect(attempts).toBe(2))
+      await nextTask()
+
+      editorC = createVisibleEditor(containerC, {
         plugins: [
           { activate: (context) => context.registerSyntaxProvider(provider, flakyLoader) },
-          tokenOnlySnapshotPlugin(snapshotsB),
+          tokenOnlySnapshotPlugin(snapshotsC),
         ],
       })
-      editorB.openDocument({ documentId: 'retry-loader.ts', languageId: 'typescript', text: TEXT })
-      await vi.waitFor(() => expect(snapshotsB.at(-1)).toEqual([[0, 5]]))
-      expect(attempts).toBe(2)
+      editorC.openDocument({ documentId: 'retry-loader.ts', languageId: 'typescript', text: TEXT })
+      await vi.waitFor(() => expect(snapshotsC.at(-1)).toEqual([[0, 5]]))
+      expect(attempts).toBe(3)
     } finally {
+      editorC?.dispose()
       editorB?.dispose()
       editorA.dispose()
       containerA.remove()
       containerB.remove()
+      containerC.remove()
     }
   })
 })

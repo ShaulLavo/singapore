@@ -1679,11 +1679,11 @@ export class EditorPluginHost implements EditorDisposable {
       registration.dispose()
       throw error
     }
-    resolvedSyntaxControllerFactories.set(binding, create)
 
     if (!isActive() || installer.isInstalled()) return
     notifyRegistrationAdded(registration, () => {
       if (installer.install(create, isActive)) {
+        resolvedSyntaxControllerFactories.set(binding, create)
         this.notifySyntaxReload(this.syntaxReloadKind('syntax', true))
       }
     })
