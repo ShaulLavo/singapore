@@ -1,6 +1,5 @@
-import { EditorTokenStore } from '@singapore-editor/core'
 import { describe, expect, it, vi } from 'vitest'
-import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
+import { createTestViewSnapshot } from '../../editor/src/public/testing'
 import type {
   EditorCapabilityContributionProvider,
   EditorCommandContributionProvider,
@@ -259,35 +258,14 @@ function viewContext(viewSnapshot = snapshot()): EditorViewContributionContext &
 }
 
 function snapshot(): EditorViewSnapshot {
-  return {
-    baseInlineMapVersion: 0,
+  return createTestViewSnapshot('foo bar foo', {
     documentId: 'find-test',
     languageId: null,
-    ...createTestViewSnapshotSource('foo bar foo'),
-    textVersion: 1,
-    initialHighlightStatus: 'painted',
-    syntaxStatus: 'ready',
-    paintLayers: [],
-    documentSyncPoint: {
-      revision: 1,
-      segment: Object.freeze({}) as EditorViewSnapshot['documentSyncPoint']['segment'],
-      textVersion: 1,
-    },
-    changesSinceDocumentSyncPoint: () => null,
-    lineStarts: [0],
-    tokens: EditorTokenStore.empty(),
-    brackets: [],
     selections: [
       { anchorOffset: 0, headOffset: 0, startOffset: 0, endOffset: 0, affinity: 'after' },
     ],
-    metrics: { rowHeight: 20, characterWidth: 8 },
-    lineCount: 1,
     contentWidth: 88,
     totalHeight: 20,
-    gutterWidth: 0,
-    gutterLayout: { leadingInset: 0, fixedWidth: 0, lanes: [] },
-    tabSize: 2,
-    foldMarkers: [],
     visibleRows: [],
     viewport: {
       scrollRow: 0,
@@ -299,8 +277,5 @@ function snapshot(): EditorViewSnapshot {
       clientWidth: 88,
       visibleRange: { start: 0, end: 1 },
     },
-    toVisibleSnapshot() {
-      return null
-    },
-  }
+  })
 }

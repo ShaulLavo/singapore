@@ -5,7 +5,7 @@ import {
   invalidateRowPresentations,
 } from '../../editor/dist/rowPresentation'
 import { EditorTokenStore, RangeText } from '@singapore-editor/core'
-import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
+import { createTestViewSnapshot } from '../../editor/src/public/testing'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   EditorContributionChange,
@@ -30,10 +30,6 @@ import {
 } from '../../editor/src/public/testing'
 
 const SAMPLE = 'function f() {\n  if (x) {\n    y()\n  }\n}\n'
-const TEST_DOCUMENT_SYNC_SEGMENT = Object.freeze(
-  {},
-) as EditorViewSnapshot['documentSyncPoint']['segment']
-
 type RecordedAnimation = {
   readonly element: HTMLElement
   readonly keyframes: Keyframe[]
@@ -1101,49 +1097,7 @@ function snapshot({
   text = SAMPLE,
   ...overrides
 }: Partial<EditorViewSnapshot> & { readonly text?: string } = {}): EditorViewSnapshot {
-  return {
-    baseInlineMapVersion: 0,
-    documentId: 'transition-test',
-    languageId: 'typescript',
-    syntaxStatus: 'ready',
-    paintLayers: [],
-    ...createTestViewSnapshotSource(text),
-    textVersion: 1,
-    lineStarts: lineStarts(text),
-    tokens: EditorTokenStore.empty(),
-    brackets: [],
-    selections: [],
-    metrics: { rowHeight: 20, characterWidth: 8 },
-    lineCount: lineStarts(text).length,
-    contentWidth: 160,
-    totalHeight: 120,
-    tabSize: 2,
-    foldMarkers: [],
-    visibleRows: visibleRows(text),
-    viewport: {
-      scrollRow: 0,
-      scrollTop: 0,
-      scrollLeft: 0,
-      scrollHeight: 120,
-      scrollWidth: 160,
-      clientHeight: 80,
-      clientWidth: 120,
-      borderBoxHeight: 80,
-      borderBoxWidth: 120,
-      visibleRange: { start: 0, end: 6 },
-    },
-    ...overrides,
-    initialHighlightStatus: overrides.initialHighlightStatus ?? 'painted',
-    gutterWidth: overrides.gutterWidth ?? 0,
-    gutterLayout: overrides.gutterLayout ?? { leadingInset: 0, fixedWidth: 0, lanes: [] },
-    toVisibleSnapshot: overrides.toVisibleSnapshot ?? (() => null),
-    documentSyncPoint: overrides.documentSyncPoint ?? {
-      revision: overrides.textVersion ?? 1,
-      segment: TEST_DOCUMENT_SYNC_SEGMENT,
-      textVersion: overrides.textVersion ?? 1,
-    },
-    changesSinceDocumentSyncPoint: overrides.changesSinceDocumentSyncPoint ?? (() => null),
-  }
+  return createTestViewSnapshot(text, { documentId: 'transition-test', ...overrides })
 }
 
 function loading(): EditorViewSnapshot {
@@ -1154,40 +1108,4 @@ function someTokens(): EditorViewSnapshot['tokens'] {
   return EditorTokenStore.fromTokens([
     { start: 0, end: 8, style: { color: 'var(--editor-syntax-keyword)' } },
   ])
-}
-
-function visibleRows(text: string): EditorViewSnapshot['visibleRows'] {
-  const starts = lineStarts(text)
-  return starts.map((start, index) => {
-    const nextStart = starts[index + 1] ?? text.length + 1
-    const end = Math.max(start, Math.min(text.length, nextStart - 1))
-    return {
-      index,
-      bufferRow: index,
-      source: 'document',
-      startOffset: start,
-      endOffset: end,
-      text: text.slice(start, end),
-      kind: 'text',
-      primaryText: true,
-      firstWrapSegment: true,
-      top: index * 20,
-      height: 20,
-      leftSpacerWidth: 0,
-      contentCursorLine: false,
-      gutterNumberCursorLine: false,
-      gutterCursorLineBackgroundLaneIds: [],
-      mountedPaintSupport: 'replayable',
-      chunks: [],
-      foldMarker: null,
-    }
-  })
-}
-
-function lineStarts(text: string): number[] {
-  const starts = [0]
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] === '\n') starts.push(index + 1)
-  }
-  return starts
 }
