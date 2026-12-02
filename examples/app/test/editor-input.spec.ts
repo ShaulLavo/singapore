@@ -13,6 +13,45 @@ type TestWindow = Window & {
   __editorInputEvents?: string[]
 }
 
+const LINES_200 = Array.from({ length: 200 }, (_value, index) => `line ${index}`).join('\n')
+
+/**
+ * Opens the source-browser fixture and mounts a plain editor over `text` in a 700px-wide host,
+ * with optional markup before and after the host. The editor is left on `window.__editor`.
+ */
+async function openSourceEditor(
+  page: Page,
+  options: {
+    readonly text: string
+    readonly hostHeight?: number
+    readonly before?: string
+    readonly after?: string
+  },
+): Promise<void> {
+  const { text, hostHeight = 300, before = '', after = '' } = options
+  await page.goto('/test/fixtures/source-browser.html')
+  await page.evaluate(
+    async ({ entry, text, hostHeight, before, after }) => {
+      const { Editor } = await import(entry)
+      const app = document.querySelector('#app')
+      if (!app) throw new Error('Missing app root')
+
+      app.innerHTML = `${before}<div id="host" style="display:flex;height:${hostHeight}px;width:700px"></div>${after}`
+      const host = document.querySelector('#host')
+      if (!(host instanceof HTMLElement)) throw new Error('Missing editor host')
+
+      const editor = new Editor(host)
+      editor.openDocument({ documentId: 'note.txt', text })
+      ;(window as TestWindow).__editor = editor
+    },
+    { entry: coreEntry, text, hostHeight, before, after },
+  )
+}
+
+function editorText(page: Page): Promise<string | undefined> {
+  return page.evaluate(() => (window as TestWindow).__editor?.materializeFullText())
+}
+
 async function installInputEventProbe(page: Page): Promise<void> {
   await page.evaluate(() => {
     const input = document.querySelector('.editor-virtualized-input')
@@ -77,20 +116,7 @@ async function clickEditorTextOffset(page: Page, offset: number): Promise<void> 
 }
 
 test('routes real keyboard typing after clicking the editor surface', async ({ page }) => {
-  await page.goto('/test/fixtures/source-browser.html')
-  await page.evaluate(async (entry) => {
-    const { Editor } = await import(entry)
-    const app = document.querySelector('#app')
-    if (!app) throw new Error('Missing app root')
-
-    app.innerHTML = '<div id="host" style="display:flex;height:300px;width:700px"></div>'
-    const host = document.querySelector('#host')
-    if (!(host instanceof HTMLElement)) throw new Error('Missing editor host')
-
-    const editor = new Editor(host)
-    editor.openDocument({ documentId: 'note.txt', text: 'abc' })
-    ;(window as TestWindow).__editor = editor
-  }, coreEntry)
+  await openSourceEditor(page, { text: 'abc' })
   await installInputEventProbe(page)
 
   await page.locator('.editor-virtualized').click({ position: { x: 80, y: 10 } })
@@ -98,63 +124,28 @@ test('routes real keyboard typing after clicking the editor surface', async ({ p
 
   await page.keyboard.type('XYZ')
 
+  await expect.poll(() => editorText(page)).toBe('abcXYZ')
   await expect
-    .poll(() => {
-      return page.evaluate(() => (window as TestWindow).__editor?.materializeFullText())
-    })
-    .toBe('abcXYZ')
-  await expect
-    .poll(() => {
-      return page.evaluate(() => (window as TestWindow).__editorInputEvents ?? [])
-    })
+    .poll(() => page.evaluate(() => (window as TestWindow).__editorInputEvents ?? []))
     .toContain('beforeinput:insertText:X')
 })
 
 test('keeps Space from scrolling the focused editor', async ({ page }) => {
-  await page.goto('/test/fixtures/source-browser.html')
-  await page.evaluate(async (entry) => {
-    const { Editor } = await import(entry)
-    const app = document.querySelector('#app')
-    if (!app) throw new Error('Missing app root')
-
-    app.innerHTML = '<div id="host" style="display:flex;height:160px;width:700px"></div>'
-    const host = document.querySelector('#host')
-    if (!(host instanceof HTMLElement)) throw new Error('Missing editor host')
-
-    const editor = new Editor(host)
-    const text = Array.from({ length: 200 }, (_value, index) => `line ${index}`).join('\n')
-    editor.openDocument({ documentId: 'note.txt', text })
-    ;(window as TestWindow).__editor = editor
-  }, coreEntry)
+  await openSourceEditor(page, { text: LINES_200, hostHeight: 160 })
 
   await clickEditorTextOffset(page, 'line '.length)
   await expect(page.locator('.editor-virtualized-input')).toBeFocused()
 
   await page.keyboard.press('Space')
 
-  await expect
-    .poll(() => page.evaluate(() => (window as TestWindow).__editor?.materializeFullText()))
-    .toContain('line  0')
+  await expect.poll(() => editorText(page)).toContain('line  0')
   await expect
     .poll(() => page.evaluate(() => document.querySelector('.editor-virtualized')?.scrollTop))
     .toBe(0)
 })
 
 test('inserts repeated typing at a placed caret', async ({ page }) => {
-  await page.goto('/test/fixtures/source-browser.html')
-  await page.evaluate(async (entry) => {
-    const { Editor } = await import(entry)
-    const app = document.querySelector('#app')
-    if (!app) throw new Error('Missing app root')
-
-    app.innerHTML = '<div id="host" style="display:flex;height:300px;width:700px"></div>'
-    const host = document.querySelector('#host')
-    if (!(host instanceof HTMLElement)) throw new Error('Missing editor host')
-
-    const editor = new Editor(host)
-    editor.openDocument({ documentId: 'note.txt', text: 'abcdef' })
-    ;(window as TestWindow).__editor = editor
-  }, coreEntry)
+  await openSourceEditor(page, { text: 'abcdef' })
   await installInputEventProbe(page)
 
   await clickEditorTextOffset(page, 3)
@@ -162,33 +153,14 @@ test('inserts repeated typing at a placed caret', async ({ page }) => {
 
   await page.keyboard.type('XYZ')
 
+  await expect.poll(() => editorText(page)).toBe('abcXYZdef')
   await expect
-    .poll(() => {
-      return page.evaluate(() => (window as TestWindow).__editor?.materializeFullText())
-    })
-    .toBe('abcXYZdef')
-  await expect
-    .poll(() => {
-      return page.evaluate(() => (window as TestWindow).__editorInputEvents ?? [])
-    })
+    .poll(() => page.evaluate(() => (window as TestWindow).__editorInputEvents ?? []))
     .toContain('beforeinput:insertText:X')
 })
 
 test('pressing Enter inserts a line break at a placed caret', async ({ page }) => {
-  await page.goto('/test/fixtures/source-browser.html')
-  await page.evaluate(async (entry) => {
-    const { Editor } = await import(entry)
-    const app = document.querySelector('#app')
-    if (!app) throw new Error('Missing app root')
-
-    app.innerHTML = '<div id="host" style="display:flex;height:300px;width:700px"></div>'
-    const host = document.querySelector('#host')
-    if (!(host instanceof HTMLElement)) throw new Error('Missing editor host')
-
-    const editor = new Editor(host)
-    editor.openDocument({ documentId: 'note.txt', text: 'abcdef' })
-    ;(window as TestWindow).__editor = editor
-  }, coreEntry)
+  await openSourceEditor(page, { text: 'abcdef' })
   await installInputEventProbe(page)
 
   await clickEditorTextOffset(page, 3)
@@ -196,32 +168,15 @@ test('pressing Enter inserts a line break at a placed caret', async ({ page }) =
 
   await page.keyboard.press('Enter')
 
-  await expect
-    .poll(() => {
-      return page.evaluate(() => (window as TestWindow).__editor?.materializeFullText())
-    })
-    .toBe('abc\ndef')
+  await expect.poll(() => editorText(page)).toBe('abc\ndef')
 })
 
 test('keeps focus and inserts a tab when Tab is pressed', async ({ page }) => {
-  await page.goto('/test/fixtures/source-browser.html')
-  await page.evaluate(async (entry) => {
-    const { Editor } = await import(entry)
-    const app = document.querySelector('#app')
-    if (!app) throw new Error('Missing app root')
-
-    app.innerHTML = [
-      '<button id="before">Before</button>',
-      '<div id="host" style="display:flex;height:300px;width:700px"></div>',
-      '<button id="after">After</button>',
-    ].join('')
-    const host = document.querySelector('#host')
-    if (!(host instanceof HTMLElement)) throw new Error('Missing editor host')
-
-    const editor = new Editor(host)
-    editor.openDocument({ documentId: 'note.txt', text: 'abc' })
-    ;(window as TestWindow).__editor = editor
-  }, coreEntry)
+  await openSourceEditor(page, {
+    text: 'abc',
+    before: '<button id="before">Before</button>',
+    after: '<button id="after">After</button>',
+  })
 
   await page.locator('.editor-virtualized').click({ position: { x: 80, y: 10 } })
   await expect(page.locator('.editor-virtualized-input')).toBeFocused()
@@ -229,9 +184,7 @@ test('keeps focus and inserts a tab when Tab is pressed', async ({ page }) => {
   await page.keyboard.press('Tab')
 
   await expect(page.locator('.editor-virtualized-input')).toBeFocused()
-  await expect
-    .poll(() => page.evaluate(() => (window as TestWindow).__editor?.materializeFullText()))
-    .toBe('abc\t')
+  await expect.poll(() => editorText(page)).toBe('abc\t')
 })
 
 test('focuses the editor for typing after loading a GitHub source file', async ({ page }) => {
@@ -392,28 +345,16 @@ async function rowBackgroundColor(page: Page, selector: string): Promise<string>
 }
 
 test('preserves scroll when refocusing a scrolled editor', async ({ page }) => {
-  await page.goto('/test/fixtures/source-browser.html')
-  await page.evaluate(async (entry) => {
-    const { Editor } = await import(entry)
-    const app = document.querySelector('#app')
-    if (!app) throw new Error('Missing app root')
-
-    app.innerHTML = [
-      '<button id="outside">Outside</button>',
-      '<div id="host" style="display:flex;height:160px;width:700px"></div>',
-    ].join('')
-    const host = document.querySelector('#host')
-    if (!(host instanceof HTMLElement)) throw new Error('Missing editor host')
-
-    const editor = new Editor(host)
-    const text = Array.from({ length: 200 }, (_value, index) => `line ${index}`).join('\n')
-    editor.openDocument({ documentId: 'note.txt', text })
-    ;(window as TestWindow).__editor = editor
-
+  await openSourceEditor(page, {
+    text: LINES_200,
+    hostHeight: 160,
+    before: '<button id="outside">Outside</button>',
+  })
+  await page.evaluate(() => {
     const root = document.querySelector('.editor-virtualized')
     if (!(root instanceof HTMLElement)) throw new Error('Missing editor root')
     root.scrollTop = 900
-  }, coreEntry)
+  })
 
   await page.locator('#outside').focus()
   await page.evaluate(() => {
