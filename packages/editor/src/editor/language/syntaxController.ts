@@ -51,7 +51,9 @@ import { SyntaxRequests } from './syntaxRequests'
 import { SyntaxRevision } from './syntaxRevision'
 import { SyntaxHighlighter } from './syntaxHighlighter'
 import {
+  type EditorFallbackFoldReason,
   type EditorSyntaxDebugPayload,
+  fallbackFoldReason,
   warnEditorSyntax,
   syntaxLogError,
   syntaxDebugError,
@@ -66,6 +68,7 @@ import {
   handleUnderCoveredRangeColorReplacement,
   isFirstRowsColorEligible,
   isThemedStructuralProvider,
+  matchesTargetStructuralColor,
   needsColorReplacement,
   needsFullViewportColorReplacement,
   observeStructuralProviderTheme,
@@ -101,22 +104,7 @@ export type SyntaxControllerInstaller = {
   install(create: EditorSyntaxControllerFactory, isActive: () => boolean): boolean
 }
 
-export type EditorFallbackFoldReason =
-  | 'no-language'
-  | 'no-session'
-  | 'unsupported'
-  | 'structural-error'
-
-export function fallbackFoldReason(options: {
-  readonly languageId: EditorSyntaxLanguageId | null
-  readonly session: Pick<EditorSyntaxSession, 'foldingSupport'> | null
-  readonly status: EditorSyntaxStatus
-}): EditorFallbackFoldReason | null {
-  if (!options.session) return options.languageId ? 'no-session' : 'no-language'
-  if (options.status === 'error') return 'structural-error'
-  if (options.session.foldingSupport === 'unsupported') return 'unsupported'
-  return null
-}
+export { fallbackFoldReason, type EditorFallbackFoldReason }
 
 export class EditorSyntaxController {
   readonly #publication: SyntaxPublication
@@ -495,6 +483,8 @@ export class EditorSyntaxController {
         : visible
     const range = canRange ? adoptedRange : null
     const baseResult = this.revision.retained?.readBaseResult() ?? structural.result
+    const adoptedResult = range ? structural.result : baseResult
+    if (!matchesTargetStructuralColor(this.#color, adoptedResult)) return
     this.#applySyntaxResult(
       {
         contentVersion: guard.contentVersion,
@@ -502,7 +492,7 @@ export class EditorSyntaxController {
         parseId: this.revision.retained?.currentParseId() ?? null,
         baseResult,
         range,
-        result: range ? structural.result : baseResult,
+        result: adoptedResult,
         source: range ? 'visible' : 'full',
         suppressWarm: true,
         updatesDocument: true,
@@ -510,7 +500,9 @@ export class EditorSyntaxController {
       guard,
       nowMs(),
     )
-    if (canRange) this.#adoptReadyPrefetch(prefetchRange, guard)
+    if (canRange && this.revision.isRequestCurrent(guard)) {
+      this.#adoptReadyPrefetch(prefetchRange, guard)
+    }
   }
 
   #adoptReadyPrefetch(
@@ -659,6 +651,11 @@ export class EditorSyntaxController {
       )
     }
     const documentVersion = this.options.getDocumentVersion()
+    if (this.revision.retained) {
+      const guard = this.revision.captureRequestGuard(documentVersion)
+      this.#adoptReadyStructuralAnalysis(undefined, guard)
+      if (!this.revision.isRequestCurrent(guard)) return
+    }
     if (resetInitialHighlight) this.refresh(documentVersion, null)
     else this.requests.refreshStructuralSyntax(documentVersion, null)
     this.options.notifyChange(null)

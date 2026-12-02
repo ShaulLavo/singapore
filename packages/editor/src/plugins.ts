@@ -108,7 +108,7 @@ import type {
   EditorSyntaxControllerFactory,
   SyntaxControllerInstaller,
 } from './editor/language/syntaxController'
-import { checkSyntaxControllerBinding } from './editor/language/syntaxControllerBinding'
+import * as syntaxBinding from './editor/language/syntaxControllerBinding'
 import { EditorViewResources, type EditorViewResourceLease } from './viewResources'
 import {
   disposableOnce,
@@ -1611,7 +1611,7 @@ export class EditorPluginHost implements EditorDisposable {
     changed: (installed?: boolean) => void,
     subscribe?: () => EditorDisposable | undefined,
   ): EditorDisposable {
-    checkSyntaxControllerBinding(binding)
+    syntaxBinding.checkSyntaxControllerBinding(binding)
     providers.push(provider)
     let active = true
     const isActive = () => active && !this.disposed
@@ -1632,13 +1632,15 @@ export class EditorPluginHost implements EditorDisposable {
       })
     }
 
-    if (typeof binding === 'function') {
+    const syncFactory = syntaxBinding.resolveSyntaxControllerSync(binding)
+    if (syncFactory) {
       notifyRegistrationAdded(disposable, () => {
-        const installed = this.syntaxController?.install(binding, isActive) ?? false
+        const installed = this.syntaxController?.install(syncFactory, isActive) ?? false
         if (isActive()) changed(installed)
       })
       return disposable
     }
+    if (typeof binding === 'function') return disposable
 
     notifyRegistrationAdded(disposable, changed)
     void this.loadSyntaxController(binding, isActive, disposable).catch((error) =>
@@ -1663,7 +1665,7 @@ export class EditorPluginHost implements EditorDisposable {
     let create: EditorSyntaxControllerFactory
     try {
       create = await binding.load()
-      if (typeof create !== 'function') throw new TypeError('Invalid syntax controller factory')
+      syntaxBinding.assertSyntaxControllerFactory(create)
     } catch (error) {
       if (!isActive() || installer.isInstalled()) return
       registration.dispose()
@@ -1673,6 +1675,7 @@ export class EditorPluginHost implements EditorDisposable {
     if (!isActive() || installer.isInstalled()) return
     notifyRegistrationAdded(registration, () => {
       if (installer.install(create, isActive)) {
+        syntaxBinding.cacheSyntaxControllerFactory(binding, create)
         this.notifySyntaxReload(this.syntaxReloadKind('syntax', true))
       }
     })
