@@ -1198,8 +1198,8 @@ function tokenOnlySnapshotPlugin(snapshots: (readonly [number, number][])[]): Ed
   return {
     activate: (context) =>
       context.registerViewContribution({
-        inputs: ['tokens'],
         createContribution: () => ({
+          inputs: ['tokens'],
           update: (snapshot) => {
             snapshots.push(snapshot.tokens.toTokens().map((token) => [token.start, token.end]))
           },
