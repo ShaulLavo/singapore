@@ -14,22 +14,6 @@ import { describe, expect, it } from 'vitest'
 import { createTextDiff, prepareDiffSyntax, type DiffFile, type DiffSyntaxBackend } from '../src'
 import { PreparedDiffSyntaxSource } from '../src/diffSyntax'
 
-type Deferred<T> = {
-  readonly promise: Promise<T>
-  resolve(value: T): void
-  reject(error: unknown): void
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
 function diffFile(oldText = 'const a = 1;\n', newText = 'const a = 2;\n'): DiffFile {
   return createTextDiff({
     oldFile: { path: 'sample.ts', text: oldText },
@@ -41,8 +25,8 @@ describe('diff syntax color revision and epoch guards', () => {
   it('wakes immediately when theme B supersedes a stalled initial theme A without waiting for A', async () => {
     let activeColorKey = 'theme-a'
     const themeListeners = new Set<() => void>()
-    const stalledAGates: Array<Deferred<EditorSyntaxResult>> = []
-    const enteredA = deferred<void>()
+    const stalledAGates: Array<PromiseWithResolvers<EditorSyntaxResult>> = []
+    const enteredA = Promise.withResolvers<void>()
     let analyzeCalls = 0
     let recolorCalls = 0
 
@@ -65,7 +49,7 @@ describe('diff syntax color revision and epoch guards', () => {
         recolorFull: (_signal?: PortableAbortSignal) => {
           recolorCalls += 1
           if (activeColorKey === 'theme-a') {
-            const gate = deferred<EditorSyntaxResult>()
+            const gate = Promise.withResolvers<EditorSyntaxResult>()
             stalledAGates.push(gate)
             enteredA.resolve()
             return gate.promise
@@ -187,7 +171,7 @@ describe('diff syntax color revision and epoch guards', () => {
       ])
 
       // Recolor on theme switch and verify submittedTokens remapping is preserved.
-      const notified = deferred<void>()
+      const notified = Promise.withResolvers<void>()
       sources[0]!.onDidChangeTokens(() => notified.resolve())
       activeColorKey = 'theme-b'
       for (const listener of themeListeners) listener()
@@ -244,7 +228,7 @@ describe('diff syntax color revision and epoch guards', () => {
       expect(sources[0]!.tokens.styles[0]?.color).toBe('red')
 
       // Subsequent valid theme change recovers cleanly.
-      const recovered = deferred<void>()
+      const recovered = Promise.withResolvers<void>()
       sources[0]!.onDidChangeTokens(() => recovered.resolve())
       failNext = false
       color = 'green'
@@ -258,7 +242,7 @@ describe('diff syntax color revision and epoch guards', () => {
 
   it('wakes waitForInitialTokens immediately when sync B supersedes a still-pending session.refresh() A', async () => {
     const source = new PreparedDiffSyntaxSource('new', [0])
-    const pendingA = deferred<EditorSyntaxResult>()
+    const pendingA = Promise.withResolvers<EditorSyntaxResult>()
     let calls = 0
     const session = {
       refresh: () => {

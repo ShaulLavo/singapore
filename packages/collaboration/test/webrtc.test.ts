@@ -1,7 +1,65 @@
 import { expect, test, vi } from 'vitest'
 import { createRoomInvitation, RoomCrypto, type SealedPacket } from '../src/room-crypto'
+import type { EditEnvelope } from '../src/protocol'
 import { TransportRouter } from '../src/transport-router'
-import { WebRTCTransport } from '../src/webrtc-transport'
+import { WebRTCTransport, type WebRTCTransportOptions } from '../src/webrtc-transport'
+
+/** An RTCPeerConnection that answers every offer with the offering peer's name as its SDP. */
+class AnsweringConnection extends EventTarget {
+  iceGatheringState: RTCIceGatheringState = 'complete'
+  signalingState: RTCSignalingState = 'stable'
+  ondatachannel = null
+  onconnectionstatechange = null
+  peer = ''
+  localDescription: { toJSON: () => RTCSessionDescriptionInit } | null = null
+  async setRemoteDescription(description: RTCSessionDescriptionInit) {
+    this.peer = description.sdp!
+  }
+  async createAnswer(): Promise<RTCSessionDescriptionInit> {
+    return { type: 'answer', sdp: this.peer }
+  }
+  async setLocalDescription(description: RTCSessionDescriptionInit) {
+    this.localDescription = { toJSON: () => description }
+  }
+  close() {}
+}
+
+/**
+ * Peer `z`'s transport with signaling the test drives: `deliver` hands it a sealed packet and
+ * `publications` collects every packet it sends back.
+ */
+function signaledTransport(
+  room: string,
+  crypto: RoomCrypto,
+  credentials: WebRTCTransportOptions<EditEnvelope>['credentials'],
+) {
+  const publications: SealedPacket[] = []
+  let receive: (packet: unknown) => void = () => {}
+  const onError = vi.fn()
+  const transport = new WebRTCTransport({
+    router: new TransportRouter(
+      { room, peer: 'z', document: 'document' },
+      { connect() {}, disconnect() {}, receive() {} },
+    ),
+    crypto,
+    signaling: {
+      start(handler) {
+        receive = handler
+      },
+      publish(packet) {
+        publications.push(packet)
+      },
+      close() {},
+    },
+    iceServers: [],
+    transportPolicy: 'all',
+    credentials,
+    announceInterval: 1000,
+    connectionTimeout: 5000,
+    onError,
+  })
+  return { transport, publications, onError, deliver: (packet: unknown) => receive(packet) }
+}
 
 for (const delay of ['credentials', 'ice'] as const) {
   test(`another peer can answer while ${delay} are stalled`, async () => {
@@ -9,68 +67,31 @@ for (const delay of ['credentials', 'ice'] as const) {
     const local = await RoomCrypto.create(room, 'z', secret)
     const slow = await RoomCrypto.create(room, 'a', secret)
     const fast = await RoomCrypto.create(room, 'b', secret)
-    const publications: SealedPacket[] = []
-    let deliver: (packet: unknown) => void = () => {}
     let release: (servers: readonly RTCIceServer[]) => void = () => {}
     const credentials = new Promise<readonly RTCIceServer[]>((resolve) => {
       release = resolve
     })
     const created: Connection[] = []
-    class Connection extends EventTarget {
-      iceGatheringState: RTCIceGatheringState = 'complete'
-      signalingState: RTCSignalingState = 'stable'
-      ondatachannel = null
-      onconnectionstatechange = null
-      peer = ''
-      localDescription: { toJSON: () => RTCSessionDescriptionInit } | null = null
+    class Connection extends AnsweringConnection {
       constructor() {
         super()
         created.push(this)
       }
-      async setRemoteDescription(description: RTCSessionDescriptionInit) {
+      override async setRemoteDescription(description: RTCSessionDescriptionInit) {
         expect(Object.keys(description)).toEqual(['type', 'sdp'])
         this.peer = description.sdp!
         if (delay === 'ice' && this.peer === 'a') this.iceGatheringState = 'gathering'
       }
-      async createAnswer(): Promise<RTCSessionDescriptionInit> {
-        return { type: 'answer', sdp: this.peer }
-      }
-      async setLocalDescription(description: RTCSessionDescriptionInit) {
-        this.localDescription = { toJSON: () => description }
-      }
-      close() {}
     }
     vi.stubGlobal('RTCPeerConnection', Connection)
     let slowCredentialCalls = 0
-    const onError = vi.fn()
-    const transport = new WebRTCTransport({
-      router: new TransportRouter(
-        { room, peer: 'z', document: 'document' },
-        { connect() {}, disconnect() {}, receive() {} },
-      ),
-      crypto: local,
-      signaling: {
-        start(receive) {
-          deliver = receive
-        },
-        publish(packet) {
-          publications.push(packet)
-        },
-        close() {},
+    const { transport, publications, onError, deliver } = signaledTransport(room, local, {
+      turn: (peer) => {
+        if (peer === 'a') slowCredentialCalls++
+        return delay === 'credentials' && peer === 'a' && slowCredentialCalls === 1
+          ? credentials
+          : Promise.resolve([])
       },
-      iceServers: [],
-      transportPolicy: 'all',
-      credentials: {
-        turn: (peer) => {
-          if (peer === 'a') slowCredentialCalls++
-          return delay === 'credentials' && peer === 'a' && slowCredentialCalls === 1
-            ? credentials
-            : Promise.resolve([])
-        },
-      },
-      announceInterval: 1000,
-      connectionTimeout: 5000,
-      onError,
     })
     try {
       deliver(
@@ -144,55 +165,18 @@ test('a stalled member cannot spend another member handshake byte share', async 
   const slow = await RoomCrypto.create(room, 'a', secret)
   const fast = await RoomCrypto.create(room, 'b', secret)
   const opened = vi.spyOn(local, 'open')
-  const publications: SealedPacket[] = []
-  let deliver: (packet: unknown) => void = () => {}
   let release: () => void = () => {}
   const stalled = new Promise<void>((resolve) => {
     release = resolve
   })
-  class Connection extends EventTarget {
-    iceGatheringState: RTCIceGatheringState = 'complete'
-    signalingState: RTCSignalingState = 'stable'
-    ondatachannel = null
-    onconnectionstatechange = null
-    peer = ''
-    localDescription: { toJSON: () => RTCSessionDescriptionInit } | null = null
-    async setRemoteDescription(description: RTCSessionDescriptionInit) {
+  class Connection extends AnsweringConnection {
+    override async setRemoteDescription(description: RTCSessionDescriptionInit) {
       this.peer = description.sdp![0]!
       if (this.peer === 'a') await stalled
     }
-    async createAnswer(): Promise<RTCSessionDescriptionInit> {
-      return { type: 'answer', sdp: this.peer }
-    }
-    async setLocalDescription(description: RTCSessionDescriptionInit) {
-      this.localDescription = { toJSON: () => description }
-    }
-    close() {}
   }
   vi.stubGlobal('RTCPeerConnection', Connection)
-  const onError = vi.fn()
-  const transport = new WebRTCTransport({
-    router: new TransportRouter(
-      { room, peer: 'z', document: 'document' },
-      { connect() {}, disconnect() {}, receive() {} },
-    ),
-    crypto: local,
-    signaling: {
-      start(receive) {
-        deliver = receive
-      },
-      publish(packet) {
-        publications.push(packet)
-      },
-      close() {},
-    },
-    iceServers: [],
-    transportPolicy: 'all',
-    credentials: {},
-    announceInterval: 1000,
-    connectionTimeout: 5000,
-    onError,
-  })
+  const { transport, publications, onError, deliver } = signaledTransport(room, local, {})
   try {
     for (let index = 0; index < 8; index++) {
       deliver(
