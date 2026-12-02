@@ -12,6 +12,7 @@ import {
   type EditorHighlighterProvider,
   type TextEdit,
   type DocumentSessionChange,
+  type EditorToken,
 } from '@singapore-editor/core'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
@@ -536,7 +537,7 @@ describe('syntax range contributor lifetime', () => {
       replaced.publishComplete()
       await vi.waitFor(() => expect(answers.query).toHaveBeenCalledTimes(2))
       await vi.waitFor(() => expect(view.syntax.tokens.length).toBe(1))
-      await growFrame(view, [40, 60, 80])
+      await growFrame(view, [40, 60, 80], (endIndex) => rangeToken(endIndex - 20))
       expect(answers.calls()).toEqual([
         [0, 20],
         [0, 20],
@@ -1228,19 +1229,36 @@ function typeText(view: SyntaxView, buffer: EditorTextBuffer, edit: TextEdit) {
   return change
 }
 
-/** Grows the frame from the document start, one more range beside the last at each step. */
-async function growFrame(view: SyntaxView, ends: readonly number[]) {
+/**
+ * Grows the frame from the document start, one more range beside the last at each step, and waits
+ * for the new range to paint: exactly `paintedToken(endIndex)` when given, otherwise any token in
+ * the newest 20 characters (an edit may have moved the answer's token within them).
+ */
+async function growFrame(
+  view: SyntaxView,
+  ends: readonly number[],
+  paintedToken?: (endIndex: number) => EditorToken,
+) {
   for (const endIndex of ends) {
     view.setRange({ startIndex: 0, endIndex })
     view.syntax.refreshVisibleRange(1, { delayMs: 0 })
-    await vi.waitFor(() =>
-      expect(view.syntax.tokens.toTokens().some((token) => token.start >= endIndex - 20)).toBe(
-        true,
-      ),
-    )
+    await vi.waitFor(() => expectRangePainted(view, endIndex, paintedToken))
   }
   // A request loop keeps asking; give it time to show on the call list.
   await new Promise((resolve) => setTimeout(resolve, 50))
+}
+
+function expectRangePainted(
+  view: SyntaxView,
+  endIndex: number,
+  paintedToken: ((endIndex: number) => EditorToken) | undefined,
+): void {
+  const tokens = view.syntax.tokens.toTokens()
+  if (paintedToken) {
+    expect(tokens).toContainEqual(paintedToken(endIndex))
+    return
+  }
+  expect(tokens.some((token) => token.start >= endIndex - 20)).toBe(true)
 }
 
 /** Moves the frame to each range in turn and waits for an answer to paint inside it. */
