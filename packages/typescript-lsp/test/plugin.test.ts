@@ -772,48 +772,54 @@ describe('createTypeScriptLspPlugin', () => {
     ])
   })
 
-  it.each([
+  // Each case keeps its full title: it.each interpolation truncates long values, which breaks
+  // filtering by test name.
+  for (const edit of [
     {
-      outcome: 'shortens diagnostic highlights through local deletion',
+      name: 'optimistically shortens diagnostic highlights through local deletion',
       text: 'const value: string = 1;',
       deletion: { from: 23, to: 25, text: '' },
       expected: [{ start: 22, end: 23 }],
     },
     {
-      outcome: 'clears diagnostic highlights when local deletion removes the range',
+      name: 'optimistically clears diagnostic highlights when local deletion removes the range',
       text: 'const value: string = ;',
       deletion: { from: 22, to: 25, text: '' },
       expected: [],
     },
-  ])('optimistically $outcome', async (edit) => {
-    const worker = new FakeWorker()
-    const context = viewContributionContext(editorSnapshot({ text: 'const value: string = 123;' }))
-    const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
-    const provider = activatePlugin(plugin)
-    const contribution = provider.createContribution(context)
-    if (!contribution) throw new Error('missing contribution')
+  ]) {
+    it(edit.name, async () => {
+      const worker = new FakeWorker()
+      const context = viewContributionContext(
+        editorSnapshot({ text: 'const value: string = 123;' }),
+      )
+      const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
+      const provider = activatePlugin(plugin)
+      const contribution = provider.createContribution(context)
+      if (!contribution) throw new Error('missing contribution')
 
-    await initializeWorker(worker)
-    worker.receive(
-      publishDiagnosticsMessage({
-        range: {
-          start: { line: 0, character: 22 },
-          end: { line: 0, character: 25 },
-        },
-      }),
-    )
+      await initializeWorker(worker)
+      worker.receive(
+        publishDiagnosticsMessage({
+          range: {
+            start: { line: 0, character: 22 },
+            end: { line: 0, character: 25 },
+          },
+        }),
+      )
 
-    contribution.update(
-      editorSnapshot({ text: edit.text, textVersion: 2 }),
-      'content',
-      documentChange([edit.deletion]),
-    )
-    await flushPromises()
+      contribution.update(
+        editorSnapshot({ text: edit.text, textVersion: 2 }),
+        'content',
+        documentChange([edit.deletion]),
+      )
+      await flushPromises()
 
-    expect(latestRangeHighlightRanges(context, 'editor-test-typescript-lsp-error')).toEqual(
-      edit.expected,
-    )
-  })
+      expect(latestRangeHighlightRanges(context, 'editor-test-typescript-lsp-error')).toEqual(
+        edit.expected,
+      )
+    })
+  }
 
   it('forwards diagnostic note actions with the active worker document identity', async () => {
     vi.useFakeTimers()
@@ -1018,7 +1024,7 @@ describe('createTypeScriptLspPlugin', () => {
     const worker = new FakeWorker()
     const context = viewContributionContext(
       editorSnapshot({
-        selections: [caretAt(6)],
+        selections: [collapsedSelection(6)],
       }),
     )
     const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
@@ -1141,7 +1147,7 @@ describe('createTypeScriptLspPlugin', () => {
     const contribution = provider.createContribution(
       viewContributionContext(
         editorSnapshot({
-          selections: [caretAt(6)],
+          selections: [collapsedSelection(6)],
         }),
       ),
     ) as
@@ -1264,7 +1270,7 @@ describe('createTypeScriptLspPlugin', () => {
     const worker = new FakeWorker()
     const context = viewContributionContext(
       editorSnapshot({
-        selections: [caretAt(6)],
+        selections: [collapsedSelection(6)],
       }),
     )
     const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
@@ -1288,7 +1294,7 @@ describe('createTypeScriptLspPlugin', () => {
     const context = viewContributionContext(
       editorSnapshot({
         text: 'const value = 1; console.log(value);',
-        selections: [caretAt(6)],
+        selections: [collapsedSelection(6)],
       }),
     )
     const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
@@ -1320,7 +1326,7 @@ describe('createTypeScriptLspPlugin', () => {
     const worker = new FakeWorker()
     const context = viewContributionContext(
       editorSnapshot({
-        selections: [caretAt(6)],
+        selections: [collapsedSelection(6)],
       }),
     )
     const plugin = createTypeScriptLspPlugin({ workerFactory: () => worker })
@@ -1794,19 +1800,9 @@ async function initializeWorker(worker: FakeWorker): Promise<void> {
 
 /** Answers the worker's latest `method` request with `result`, and returns that request. */
 function answerLatest(worker: FakeWorker, method: string, result: unknown): JsonMessage {
-  const request = message(worker.sent.findLast(hasMethod(method)))
+  const request = latestMessage(worker.sent, method)
   worker.receive({ jsonrpc: '2.0', id: request.id, result })
   return request
-}
-
-function caretAt(offset: number) {
-  return {
-    anchorOffset: offset,
-    headOffset: offset,
-    startOffset: offset,
-    endOffset: offset,
-    affinity: 'after',
-  } as const
 }
 
 function location(uri: string, line: number, start: number, end: number): lsp.Location {
