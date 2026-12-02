@@ -1,5 +1,12 @@
 # @singapore-editor/tree-sitter
 
+## 0.2.23
+
+### Patch Changes
+
+- @singapore-editor/core@0.2.19
+  - @singapore-editor/dom@0.2.19
+
 ## 0.2.22
 
 ### Patch Changes

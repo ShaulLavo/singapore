@@ -1,5 +1,12 @@
 # @singapore-editor/diff
 
+## 0.2.20
+
+### Patch Changes
+
+- @singapore-editor/core@0.2.19
+  - @singapore-editor/dom@0.2.19
+
 ## 0.2.19
 
 ### Patch Changes

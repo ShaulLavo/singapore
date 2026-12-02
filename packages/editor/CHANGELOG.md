@@ -1,5 +1,13 @@
 # @singapore-editor/core
 
+## 0.2.19
+
+### Patch Changes
+
+- Updated dependencies [26fca74]
+  - @singapore-editor/textbuffer@0.2.10
+  - @singapore-editor/core@0.2.19
+
 ## 0.2.18
 
 ### Patch Changes
