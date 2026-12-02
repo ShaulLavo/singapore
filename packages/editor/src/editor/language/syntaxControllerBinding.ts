@@ -1,15 +1,10 @@
-import type { EditorSyntaxControllerFactory } from './syntaxController'
-
-type SyntaxControllerLoader = {
-  load(): Promise<EditorSyntaxControllerFactory>
+export type SyntaxControllerLoader<Factory extends (...args: never[]) => unknown> = {
+  load(): Promise<Factory>
 }
 
 // Cache resolved lazy syntax controller loaders so subsequent editors in the same process install
 // the syntax controller synchronously and can adopt ready retained analysis on their first render.
-const resolvedSyntaxControllerFactories = new WeakMap<
-  SyntaxControllerLoader,
-  EditorSyntaxControllerFactory
->()
+const resolvedSyntaxControllerFactories = new WeakMap<object, (...args: never[]) => unknown>()
 
 export function checkSyntaxControllerBinding(binding: unknown): void {
   if (typeof binding === 'function') return
@@ -25,21 +20,22 @@ export function checkSyntaxControllerBinding(binding: unknown): void {
   )
 }
 
-export function resolveSyntaxControllerSync(
-  binding: EditorSyntaxControllerFactory | SyntaxControllerLoader,
-): EditorSyntaxControllerFactory | undefined {
-  return typeof binding === 'function' ? binding : resolvedSyntaxControllerFactories.get(binding)
+export function resolveSyntaxControllerSync<Factory extends (...args: never[]) => unknown>(
+  binding: Factory | SyntaxControllerLoader<Factory>,
+): Factory | undefined {
+  if (typeof binding === 'function') return binding
+  return resolvedSyntaxControllerFactories.get(binding) as Factory | undefined
 }
 
-export function cacheSyntaxControllerFactory(
-  binding: SyntaxControllerLoader,
-  factory: EditorSyntaxControllerFactory,
+export function cacheSyntaxControllerFactory<Factory extends (...args: never[]) => unknown>(
+  binding: SyntaxControllerLoader<Factory>,
+  factory: Factory,
 ): void {
   resolvedSyntaxControllerFactories.set(binding, factory)
 }
 
-export function assertSyntaxControllerFactory(
+export function assertSyntaxControllerFactory<Factory extends (...args: never[]) => unknown>(
   factory: unknown,
-): asserts factory is EditorSyntaxControllerFactory {
+): asserts factory is Factory {
   if (typeof factory !== 'function') throw new TypeError('Invalid syntax controller factory')
 }
