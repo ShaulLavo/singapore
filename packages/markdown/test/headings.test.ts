@@ -1,15 +1,10 @@
 import {
-  createEmptySyntaxResult,
   createPieceTableSnapshot,
   createStringTextSnapshot,
   EditorTokenStore,
-  type EditorSyntaxResult,
-  type EditorSyntaxRuntime,
   type TextReadSnapshot,
 } from '@singapore-editor/core'
-import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
 import {
-  createEditorSyntaxController,
   createInlineMap,
   Editor,
   inlineReplacementsForBufferRow,
@@ -35,6 +30,7 @@ import {
   markdownHeadings,
   type MarkdownHeadings,
 } from '../src/headings'
+import { markdownSyntaxPlugin } from './markdownSyntax'
 import { createMarkdownPlugin, reconfigureMarkdownPlugin } from '../src/index'
 import { markdownInlineReplacements } from '../src/replacements'
 
@@ -225,41 +221,6 @@ function createBaseRowProjector(
     },
     calls: () => baseRowCalls,
   }
-}
-
-function markdownSyntaxSession(): EditorSyntaxRuntime {
-  const doc = new MarkdownDocument({ frontmatter: true })
-  let result = createEmptySyntaxResult()
-  const parse = (text: string): EditorSyntaxResult => {
-    doc.setText(text)
-    result = {
-      ...createEmptySyntaxResult(),
-      records: {
-        languageId: 'markdown',
-        data: doc.decorations(0, text.length),
-        linkTargets: doc.linkTargets(0, text.length),
-      },
-    }
-    return result
-  }
-  return {
-    foldingSupport: 'supported',
-    analyze: async (read) => parse(read.text.readRange(0, read.text.length)),
-    getResult: () => result,
-    getTokens: () => [],
-    getSnapshotVersion: () => 0,
-    dispose: () => doc.dispose(),
-  }
-}
-
-const markdownSyntaxPlugin: EditorPlugin = {
-  activate: (context) =>
-    context.registerSyntaxProvider(
-      {
-        operation: createEditorStructuralOperation(() => markdownSyntaxSession()),
-      },
-      createEditorSyntaxController,
-    ),
 }
 
 const highlights = new Map<string, Highlight>()

@@ -214,8 +214,6 @@ function findWidgetElement(context: EditorViewContributionContext): HTMLElement 
 
 function pluginContext(): EditorPluginContext {
   return createTestPluginContext({
-    registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
     registerViewContribution: vi.fn<EditorPluginContext['registerViewContribution']>(
       (_provider: EditorViewContributionProvider) => ({ dispose: vi.fn() }),
     ),
@@ -228,9 +226,6 @@ function pluginContext(): EditorPluginContext {
     registerEditContribution: vi.fn<EditorPluginContext['registerEditContribution']>(
       (_provider: EditorEditContributionProvider) => ({ dispose: vi.fn() }),
     ),
-    registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
   })
 }
 

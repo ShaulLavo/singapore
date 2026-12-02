@@ -108,7 +108,7 @@ describe('createFileTransitionPlugin', () => {
     }))
     const plugin = createFileTransitionPlugin()
 
-    const disposable = plugin.activate(pluginContext(registerViewContribution))
+    const disposable = plugin.activate(createTestPluginContext({ registerViewContribution }))
 
     expect(plugin.name).toBe('editor.fileTransition')
     expect(disposable).toBeDefined()
@@ -1012,9 +1012,11 @@ function mountMorph(
 } {
   let provider: EditorViewContributionProvider | undefined
   createFileEditAnimationPlugin(options).activate(
-    pluginContext((registered) => {
-      provider = registered
-      return { dispose: vi.fn() }
+    createTestPluginContext({
+      registerViewContribution: (registered) => {
+        provider = registered
+        return { dispose: vi.fn() }
+      },
     }),
   )
   const presentations: EditorRowPresentation[] = []
@@ -1060,28 +1062,14 @@ function registeredProvider(
 ): EditorViewContributionProvider | undefined {
   let registration: EditorViewContributionProvider | undefined
   plugin.activate(
-    pluginContext((provider) => {
-      registration = provider
-      return { dispose: vi.fn() }
+    createTestPluginContext({
+      registerViewContribution: (provider) => {
+        registration = provider
+        return { dispose: vi.fn() }
+      },
     }),
   )
   return registration
-}
-
-function pluginContext(
-  registerViewContribution: EditorPluginContext['registerViewContribution'],
-): EditorPluginContext {
-  return createTestPluginContext({
-    registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
-    registerViewContribution,
-    registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
-  })
 }
 
 function viewContext(presentations: EditorRowPresentation[] = []): EditorViewContributionContext {

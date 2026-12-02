@@ -5,7 +5,6 @@ import {
   applyEditorTheme,
   type VirtualizedTextHighlightStyle,
   type EditorPlugin,
-  type EditorPluginContext,
   type EditorViewContributionProvider,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
@@ -198,9 +197,11 @@ function contribution(plugin: EditorPlugin, testContext: TestContext) {
 function registeredProvider(plugin: EditorPlugin) {
   let registration: EditorViewContributionProvider | undefined
   plugin.activate(
-    createPluginContext((provider) => {
-      registration = provider
-      return { dispose: vi.fn() }
+    createTestPluginContext({
+      registerViewContribution: (provider) => {
+        registration = provider
+        return { dispose: vi.fn() }
+      },
     }),
   )
   return registration
@@ -235,22 +236,6 @@ function levelColorDefaults(): string[] {
   return declarations
     .sort((left, right) => Number(left[1]) - Number(right[1]))
     .map((declaration) => declaration[2] ?? '')
-}
-
-function createPluginContext(
-  registerViewContribution: EditorPluginContext['registerViewContribution'],
-): EditorPluginContext {
-  return createTestPluginContext({
-    registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
-    registerViewContribution,
-    registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
-  })
 }
 
 function context(viewSnapshot = snapshot()) {

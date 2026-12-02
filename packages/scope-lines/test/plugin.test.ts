@@ -31,7 +31,7 @@ describe('createScopeLinesPlugin', () => {
     }))
     const plugin = createScopeLinesPlugin()
 
-    const disposable = plugin.activate(createContext(registerViewContribution))
+    const disposable = plugin.activate(createTestPluginContext({ registerViewContribution }))
 
     expect(plugin.name).toBe('scope-lines')
     expect(disposable).toBeDefined()
@@ -526,28 +526,14 @@ describe('createScopeLinesPlugin', () => {
 function registeredProvider(plugin: ReturnType<typeof createScopeLinesPlugin>) {
   let registration: EditorViewContributionProvider | undefined
   plugin.activate(
-    createContext((provider) => {
-      registration = provider
-      return { dispose: vi.fn() }
+    createTestPluginContext({
+      registerViewContribution: (provider) => {
+        registration = provider
+        return { dispose: vi.fn() }
+      },
     }),
   )
   return registration
-}
-
-function createContext(
-  registerViewContribution: EditorPluginContext['registerViewContribution'],
-): EditorPluginContext {
-  return createTestPluginContext({
-    registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
-    registerViewContribution,
-    registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
-  })
 }
 
 function context(viewSnapshot = snapshot()): EditorViewContributionContext {
