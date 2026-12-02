@@ -38,6 +38,8 @@ const hash = (bytes: string | Uint8Array): string =>
  * committed outputs match what the pinned source builds into (hydrate also writes the WASM there).
  */
 export async function buildPinnedGrammar(build: PinnedGrammarBuild): Promise<void> {
+  const hydrateDir = hydrateDirectory(process.argv)
+  const checkOnly = process.argv.includes('--check') || hydrateDir !== null
   const { sources } = JSON.parse(await readFile(resolve(root, 'languages.json'), 'utf8')) as {
     readonly sources: Readonly<Record<string, SourceEntry>>
   }
@@ -47,17 +49,21 @@ export async function buildPinnedGrammar(build: PinnedGrammarBuild): Promise<voi
   await mkdir(scratchRoot, { recursive: true })
   const scratch = await mkdtemp(resolve(scratchRoot, `native-${build.id}-build-`))
 
-  const hydrateIndex = process.argv.indexOf('--hydrate')
-  const hydrateDir = hydrateIndex >= 0 ? (process.argv[hydrateIndex + 1] ?? null) : null
-  assert(!hydrateDir || !hydrateDir.startsWith('-'), 'Missing --hydrate output directory')
-  const checkOnly = process.argv.includes('--check') || hydrateDir !== null
-
   try {
     const outputs = await buildOutputs(build, source, scratch, checkOnly)
     await writeOutputs(build, outputs, { checkOnly, hydrateDir })
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }
+}
+
+/** The directory after `--hydrate`, or null without the flag; the flag without one is an error. */
+function hydrateDirectory(argv: readonly string[]): string | null {
+  const index = argv.indexOf('--hydrate')
+  if (index < 0) return null
+  const directory = argv[index + 1]
+  assert(directory && !directory.startsWith('-'), 'Missing --hydrate output directory')
+  return directory
 }
 
 async function buildOutputs(

@@ -15,6 +15,7 @@ import {
   benchmarkPackageFolders,
   buildBenchmarkRuntime,
   frozenBenchmarkRuntime,
+  serveBenchmarkAsset,
   workspaceBenchmarkRuntime,
 } from './benchmark-runtime.ts'
 import { hashBenchmarkSource, loadCorePackage } from './core-package.mjs'

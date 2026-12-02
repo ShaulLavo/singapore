@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -93,6 +93,31 @@ it('reports a missing Bun launcher before invoking the compiler', () => {
   )
   expect(result.status).not.toBe(0)
   expect(result.stderr).toContain('ENOENT')
+})
+
+it.skipIf(skipExecutableFixture).each([
+  ['build-sql.ts', ['--hydrate']],
+  ['build-sql.ts', ['--hydrate', '--check']],
+  ['build-mdx.ts', ['--hydrate']],
+  ['build-mdx.ts', ['--hydrate', '--check']],
+])('%s %j rejects a missing hydrate directory before any build work', async (script, args) => {
+  const scratch = await mkdtemp(resolve(tmpdir(), 'grammar-cli-test-'))
+  scratchDirectories.push(scratch)
+  const calls = resolve(scratch, 'calls.json')
+  await writeFile(
+    resolve(scratch, 'bun'),
+    `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)));\nconsole.log('tree-sitter 0.27.0');\n`,
+    { mode: 0o755 },
+  )
+  const result = spawnSync(process.execPath, [resolve(root, 'scripts', script), ...args], {
+    encoding: 'utf8',
+    timeout: 5000,
+    env: { ...process.env, TMPDIR: scratch, PATH: `${scratch}${delimiter}${process.env.PATH}` },
+  })
+  expect(result.status).not.toBe(0)
+  expect(result.stderr).toContain('Missing --hydrate output directory')
+  expect(existsSync(calls), 'compiler was requested').toBe(false)
+  expect((await readdir(scratch)).sort()).toEqual(['bun'])
 })
 
 it
