@@ -114,7 +114,6 @@ class WebSocketLspTransport extends LspSubscribableTransport implements LspManag
     if (this.closed) return
 
     this.closed = true
-    this.dropSubscribers()
     runEach([
       () => this.detachSocketListeners(),
       () => {
@@ -140,10 +139,22 @@ class WebSocketLspTransport extends LspSubscribableTransport implements LspManag
       receivedCount: this.receivedCount,
       sentCount: this.sentCount,
     })
-    runEach([() => this.detachSocketListeners(), () => this.closeSubscribers(error)])
+    const handlers = Array.from(this.closeHandlers)
+    try {
+      runEach(
+        [() => this.detachSocketListeners()].concat(
+          handlers.map((handler) => () => {
+            if (this.closeHandlers.has(handler)) handler(error)
+          }),
+        ),
+      )
+    } finally {
+      this.closeHandlers.clear()
+    }
   }
 
   private detachSocketListeners(): void {
+    this.clearSubscribers()
     runEach([
       () => this.socket.removeEventListener('message', this.handleMessage),
       () => this.socket.removeEventListener('close', this.handleClose),

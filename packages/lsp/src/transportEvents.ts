@@ -29,14 +29,15 @@ export const messageEventData = (event: Event): string | null => {
 }
 
 /**
- * The subscriber half every transport shares. A message reaches only the handlers that registered
- * before it arrived: one that subscribes or resubscribes while a message is out waits for the next.
+ * The subscriber registry every transport shares: message handlers in registration order, and the
+ * close listeners. How and when an unexpected close reaches those listeners stays each transport's
+ * own policy.
  */
 export abstract class LspSubscribableTransport {
   /** Each handler with the order it registered in. */
   private readonly handlers = new Map<LspTransportHandler, number>()
   private nextRegistration = 0
-  private readonly closeHandlers = new Set<(error?: unknown) => void>()
+  protected readonly closeHandlers = new Set<(error?: unknown) => void>()
 
   public subscribe(handler: LspTransportHandler): void {
     if (this.handlers.has(handler)) return
@@ -68,27 +69,8 @@ export abstract class LspSubscribableTransport {
     }
   }
 
-  /** Drops every handler without telling anyone: the transport was closed on purpose. */
-  protected dropSubscribers(): void {
+  /** Drops every message handler; nothing more is delivered until a new one subscribes. */
+  protected clearSubscribers(): void {
     this.handlers.clear()
-    this.closeHandlers.clear()
-  }
-
-  /**
-   * Drops the message handlers and reports `error` to every close handler, skipping one that an
-   * earlier handler unsubscribed. All of them run even after one throws; the first throw is rethrown.
-   */
-  protected closeSubscribers(error: unknown): void {
-    this.handlers.clear()
-    const handlers = Array.from(this.closeHandlers)
-    try {
-      runEach(
-        handlers.map((handler) => () => {
-          if (this.closeHandlers.has(handler)) handler(error)
-        }),
-      )
-    } finally {
-      this.closeHandlers.clear()
-    }
   }
 }

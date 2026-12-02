@@ -115,7 +115,6 @@ class StdioLspTransport extends LspSubscribableTransport implements LspManagedTr
 
     const running = this.state === 'open'
     this.finish()
-    this.dropSubscribers()
     if (running) this.requestStop()
   }
 
@@ -136,8 +135,9 @@ class StdioLspTransport extends LspSubscribableTransport implements LspManagedTr
 
     const error =
       this.failure ?? this.truncation(reason) ?? reason ?? this.closedError('server exited')
+    const handlers = Array.from(this.closeHandlers)
     this.finish()
-    this.closeSubscribers(error)
+    for (const handler of handlers) handler(error)
   }
 
   /** A subscriber throws on a message it cannot parse, which is the server breaking the protocol. */
@@ -188,6 +188,8 @@ class StdioLspTransport extends LspSubscribableTransport implements LspManagedTr
     const wasOpen = this.state === 'open'
     this.state = 'closed'
     this.decoder = null
+    this.clearSubscribers()
+    this.closeHandlers.clear()
     if (wasOpen) this.endStdin()
   }
 

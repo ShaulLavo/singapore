@@ -76,7 +76,8 @@ class WorkerLspTransport extends LspSubscribableTransport implements LspManagedT
     if (this.closed) return
 
     this.closed = true
-    this.dropSubscribers()
+    this.clearSubscribers()
+    this.closeHandlers.clear()
     runEach([
       () => this.worker.removeEventListener('message', this.handleMessage),
       () => this.worker.removeEventListener('error', this.handleError),
@@ -103,10 +104,13 @@ class WorkerLspTransport extends LspSubscribableTransport implements LspManagedT
     if (this.closed) return
 
     this.closed = true
+    this.clearSubscribers()
     this.worker.removeEventListener('message', this.handleMessage)
     this.worker.removeEventListener('error', this.handleError)
     if (this.terminateOnClose) this.worker.terminate?.()
-    this.closeSubscribers(workerError(event))
+    const error = workerError(event)
+    for (const handler of this.closeHandlers) handler(error)
+    this.closeHandlers.clear()
   }
 }
 
