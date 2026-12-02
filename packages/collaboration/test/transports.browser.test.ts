@@ -21,6 +21,7 @@ declare module 'vitest/browser' {
       texts: readonly string[]
       selectedPairs: readonly (readonly SelectedCandidatePair[])[]
     }>
+    collaborationCatchUp(records: number, size: number): Promise<readonly PeerSnapshot[]>
   }
 }
 
@@ -44,6 +45,18 @@ for (const kind of ['webrtc', 'broadcast', 'combined'] as const) {
     expect(result.rejoined.every((peer) => peer.rtcLinks === 2)).toBe(true)
   })
 }
+
+test('a late WebRTC joiner downloads large history without closing the link', async () => {
+  // Twelve 1.8 MB edits fit the per-message limit in pairs but exceed the 16 MiB link queue
+  // when every history reply is sent at once.
+  const [host, joiner] = await commands.collaborationCatchUp(12, 900_000)
+  expect(joiner!.depth).toBe(12)
+  expect(joiner!.text).toBe(host!.text)
+  expect(host!.errors).toEqual([])
+  expect(joiner!.errors).toEqual([])
+  expect(host!.rtcLinks).toBe(1)
+  expect(joiner!.rtcLinks).toBe(1)
+})
 
 for (const kind of ['duplicate-webrtc', 'duplicate-broadcast'] as const) {
   test(`${kind} reports a collision in both real tabs`, async () => {
