@@ -1,10 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { dirname, extname, resolve, sep } from 'node:path'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import {
+  buildBenchmarkRuntime,
+  createBenchmarkScratch,
+  serveBenchmarkAsset,
+} from './benchmark-runtime.ts'
 import { selectBenchmarkRuntime } from './input-runtime.mjs'
 import { fail } from './errors.mjs'
 
@@ -27,13 +31,11 @@ const rounds = Number(values.rounds)
 const variants = ['css', 'interval', 'none']
 const ticksPerSecond = Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }))
 
-// NOT-PORTABLE: Scratch creation requires /work/tmp.
 const { runtime, instrumentReceipt } = await selectBenchmarkRuntime({
   coreDirectory: values['core-directory'],
   packagesDirectory: values['packages-directory'],
 })
-await mkdir('/work/tmp', { recursive: true })
-const directory = await mkdtemp('/work/tmp/editor-e036-blink-')
+const directory = await createBenchmarkScratch('editor-e036-blink-')
 let server
 const result = { seconds, rounds, headed: values.headed, samples: [] }
 try {
@@ -78,14 +80,8 @@ function rotate(list, by) {
   return list.map((_, index) => list[(index + by) % list.length])
 }
 
-async function asset(route) {
-  const path = resolve(directory, '.' + new URL(route.request().url()).pathname)
-  if (!path.startsWith(directory + sep)) return route.abort()
-  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
-  await route.fulfill({
-    body: await readFile(path),
-    contentType: types[extname(path)] ?? 'application/octet-stream',
-  })
+function asset(route) {
+  return serveBenchmarkAsset(route, directory)
 }
 
 /** Chromium's `--type=` for a process, `browser` for the root. */

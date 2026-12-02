@@ -1,17 +1,17 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, extname, resolve, sep } from 'node:path'
+import { rm, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
 import { build } from 'vite'
 import { fail } from './errors.mjs'
+import { createBenchmarkScratch, serveBenchmarkAsset } from './benchmark-runtime.ts'
 const root = dirname(fileURLToPath(import.meta.url))
 const { values } = parseArgs({
   options: { output: { type: 'string' }, sizes: { type: 'string', default: '1048576,5242880' } },
 })
 if (!values.output) fail('--output is required')
-// NOT-PORTABLE: mkdtemp requires /work/tmp, which this script does not create.
-const directory = await mkdtemp('/work/tmp/editor-shiki-memory-')
+const directory = await createBenchmarkScratch('editor-shiki-memory-')
 let browser
 const result = { samples: [] }
 try {
@@ -32,16 +32,7 @@ try {
 async function sample(size) {
   const context = await browser.newContext()
   try {
-    await context.route('http://shiki.local/**', async (route) => {
-      const path = resolve(directory, '.' + new URL(route.request().url()).pathname)
-      if (!path.startsWith(directory + sep)) return route.abort()
-      await route.fulfill({
-        body: await readFile(path),
-        contentType:
-          { '.html': 'text/html', '.js': 'text/javascript' }[extname(path)] ??
-          'application/octet-stream',
-      })
-    })
+    await context.route('http://shiki.local/**', (route) => serveBenchmarkAsset(route, directory))
     const page = await context.newPage()
     await page.goto('http://shiki.local/shiki-memory.html')
     const cdp = await context.newCDPSession(page)

@@ -1,11 +1,15 @@
 // Back-to-back view contribution passes: fixed interested work against irrelevant pieces (T1), and
 // the marginal cost per interested piece (T2). Usage: node dispatch.mjs [--output file]
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, extname, resolve, sep } from 'node:path'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import {
+  buildBenchmarkRuntime,
+  createBenchmarkScratch,
+  serveBenchmarkAsset,
+} from './benchmark-runtime.ts'
 import { selectBenchmarkRuntime } from './input-runtime.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
@@ -21,8 +25,7 @@ const { runtime, instrumentReceipt } = await selectBenchmarkRuntime({
   coreDist: values['core-dist'],
   packagesDirectory: values['packages-directory'],
 })
-await mkdir('/work/tmp', { recursive: true })
-const directory = await mkdtemp('/work/tmp/editor-dispatch-')
+const directory = await createBenchmarkScratch('editor-dispatch-')
 const cases = [
   { suite: 'irrelevant', interested: 1, irrelevant: 0 },
   { suite: 'irrelevant', interested: 1, irrelevant: 1_000 },
@@ -76,22 +79,6 @@ try {
   await rm(directory, { recursive: true, force: true })
 }
 
-async function routeAsset(route) {
-  const url = new URL(route.request().url())
-  const path = resolve(directory, '.' + decodeURIComponent(url.pathname))
-  if (!path.startsWith(directory + sep)) return route.abort()
-  const types = {
-    '.html': 'text/html',
-    '.js': 'text/javascript',
-    '.css': 'text/css',
-    '.wasm': 'application/wasm',
-  }
-  try {
-    await route.fulfill({
-      body: await readFile(path),
-      contentType: types[extname(path)] ?? 'application/octet-stream',
-    })
-  } catch {
-    await route.fulfill({ status: 404 })
-  }
+function routeAsset(route) {
+  return serveBenchmarkAsset(route, directory)
 }

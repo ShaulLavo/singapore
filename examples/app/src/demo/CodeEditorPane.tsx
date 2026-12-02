@@ -29,6 +29,7 @@ import {
 } from '@singapore-editor/typescript-lsp'
 import { createFoldChevronIcon } from '../foldGutterIcon.ts'
 import { LARGE_FILE_PATH, languageIdForDemoPath, type DemoWorkspaceStore } from './workspace.ts'
+import { editorCursorInfo, useMountedEditorReport } from './editorPaneReporting.ts'
 
 export type EditorCursorInfo = {
   readonly line: number
@@ -109,9 +110,6 @@ export function CodeEditorPane({
   const statusRef = useRef<TypeScriptLspStatus>('idle')
   const diagnosticsRef = useRef<TypeScriptLspDiagnosticSummary | null>(null)
 
-  const emitEditorReady = useEffectEvent((editor: Editor | null) => {
-    onEditorReady(editor)
-  })
   const emitCursor = useEffectEvent((info: EditorCursorInfo) => {
     onCursorChange(info)
   })
@@ -247,33 +245,13 @@ export function CodeEditorPane({
       emitLargeMeasured(elapsedMs, lineCount)
     },
     onChange(state: EditorState) {
-      const snap = controller.getTextSnapshot()
-      emitCursor({
-        line: state.cursor.row + 1,
-        column: state.cursor.column + 1,
-        lineCount: snap?.lineCount ?? 1,
-      })
+      emitCursor(editorCursorInfo(state, controller.getTextSnapshot()?.lineCount ?? 1))
     },
   })
 
   const { ref: editorRef } = controller
 
-  useEffect(() => {
-    const instance = controller.getEditor()
-    emitEditorReady(instance)
-    if (instance) {
-      const state = instance.getState()
-      const snap = instance.getTextSnapshot()
-      emitCursor({
-        line: state.cursor.row + 1,
-        column: state.cursor.column + 1,
-        lineCount: snap.lineCount,
-      })
-    }
-    return () => {
-      emitEditorReady(null)
-    }
-  }, [controller, documentSpec])
+  useMountedEditorReport(controller, documentSpec, onEditorReady, onCursorChange)
 
   useEffect(() => {
     if (
