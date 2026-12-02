@@ -3,8 +3,7 @@ import {
   type LspConnectionTransportFactory,
   type LspManagedTransport,
 } from './transport'
-import type { LspTransportHandler } from './types'
-import { messageEventData, runEach } from './transportEvents'
+import { LspSubscribableTransport, messageEventData, runEach } from './transportEvents'
 
 export type LspWorkerMessageFormat = 'string' | 'json'
 
@@ -37,10 +36,7 @@ export function createWorkerLspTransportFactory(
     })
 }
 
-class WorkerLspTransport implements LspManagedTransport {
-  private readonly handlers = new Map<LspTransportHandler, number>()
-  private nextRegistration = 0
-  private readonly closeHandlers = new Set<(error?: unknown) => void>()
+class WorkerLspTransport extends LspSubscribableTransport implements LspManagedTransport {
   private readonly messageFormat: LspWorkerMessageFormat
   private readonly terminateOnClose: boolean
   private closed = false
@@ -51,6 +47,7 @@ class WorkerLspTransport implements LspManagedTransport {
     private readonly worker: LspWorkerLike,
     options: LspWorkerTransportOptions,
   ) {
+    super()
     this.messageFormat = options.messageFormat ?? 'string'
     this.terminateOnClose = options.terminateOnClose ?? false
     this.worker.addEventListener('message', this.handleMessage)
@@ -75,26 +72,11 @@ class WorkerLspTransport implements LspManagedTransport {
     return this.closed
   }
 
-  public subscribe(handler: LspTransportHandler): void {
-    if (this.handlers.has(handler)) return
-    this.handlers.set(handler, ++this.nextRegistration)
-  }
-
-  public unsubscribe(handler: LspTransportHandler): void {
-    this.handlers.delete(handler)
-  }
-
-  public onDidClose(handler: (error?: unknown) => void): () => void {
-    this.closeHandlers.add(handler)
-    return () => this.closeHandlers.delete(handler)
-  }
-
   public close(): void {
     if (this.closed) return
 
     this.closed = true
-    this.handlers.clear()
-    this.closeHandlers.clear()
+    this.dropSubscribers()
     runEach([
       () => this.worker.removeEventListener('message', this.handleMessage),
       () => this.worker.removeEventListener('error', this.handleError),
@@ -110,27 +92,21 @@ class WorkerLspTransport implements LspManagedTransport {
   }
 
   private readonly handleMessage = (event: Event): void => {
-    const cutoff = this.nextRegistration
+    const cutoff = this.subscriberCutoff()
     const message = messageEventData(event)
     if (message === null) return
     this.receivedCount += 1
-    for (const [handler, registration] of this.handlers) {
-      if (registration > cutoff) continue
-      handler(message)
-    }
+    this.deliverToSubscribers(message, cutoff)
   }
 
   private readonly handleError = (event: Event): void => {
     if (this.closed) return
 
     this.closed = true
-    this.handlers.clear()
     this.worker.removeEventListener('message', this.handleMessage)
     this.worker.removeEventListener('error', this.handleError)
     if (this.terminateOnClose) this.worker.terminate?.()
-    const error = workerError(event)
-    for (const handler of this.closeHandlers) handler(error)
-    this.closeHandlers.clear()
+    this.closeSubscribers(workerError(event))
   }
 }
 
