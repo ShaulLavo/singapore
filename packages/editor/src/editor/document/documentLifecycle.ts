@@ -202,7 +202,7 @@ export class EditorDocumentLifecycle {
     const syntax = this.syntaxInstallation.pipeline
     this.host.view.runAtomicRender(() => {
       this.host.inline.invalidateCaptures()
-      this.host.view.adoptTokens(EditorTokenStore.empty())
+      this.host.renderer.adoptTokens(EditorTokenStore.empty(), false)
       syntax.startDocument(source, prepared)
       this.host.folds.clearSyntaxFolds()
       const range = this.getPrefetchRange()
