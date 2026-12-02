@@ -4,6 +4,7 @@ import {
   disposeTreeDocuments,
 } from './factories/document'
 import { readAll } from '../../editor/test/factories/snapshotText'
+import { createDeferred, type Deferred } from './factories/deferred'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import {
@@ -1167,25 +1168,8 @@ describe('Tree-sitter syntax capture conversion', () => {
 
   it('targets incremental edits at the parsed snapshot version', async () => {
     const { backend, edits } = createDeferredTreeSitterBackend()
-    const initialText = 'const a = 1;'
-    const document = createDocumentSession(initialText)
-    const session = createTreeDocument({
-      backend,
-      documentId: 'file.ts',
-      languageId: 'typescript',
-      text: readAll(createDocumentTextSnapshot(document.getSnapshot())),
-    })
-
-    await session.run()
-
-    const firstChange = document.applyEdits([
-      { from: initialText.length, text: '!', to: initialText.length },
-    ])
-    const firstPromise = session.edit(firstChange.edits)
-    const secondChange = document.applyEdits([
-      { from: firstChange.textSnapshot.length, text: '?', to: firstChange.textSnapshot.length },
-    ])
-    const secondPromise = session.edit(secondChange.edits)
+    const { document, session, initialText, firstPromise, secondPromise } =
+      await queueTwoAppends(backend)
     await vi.waitFor(() => expect(edits).toHaveLength(2))
 
     expect(edits.map(({ payload }) => payload.previousSnapshotVersion)).toEqual([1, 1])
@@ -1252,7 +1236,15 @@ describe('Tree-sitter syntax capture conversion', () => {
     expect(session.runtime.getSnapshotVersion()).toBe(1)
   })
 
-  it('falls back to a full refresh when incremental parsing fails', async () => {
+  it.each([
+    {
+      when: 'incremental parsing fails',
+      edit: async (): Promise<undefined> => {
+        throw new Error('incremental parse failed')
+      },
+    },
+    { when: 'current incremental parsing is cancelled', edit: async () => undefined },
+  ])('falls back to a full refresh when $when', async ({ edit }) => {
     const parseVersions: number[] = []
     const disposedDocuments: string[] = []
     const disposedRuntimeSessionIds = new Set<string>()
@@ -1264,9 +1256,7 @@ describe('Tree-sitter syntax capture conversion', () => {
         disposedDocuments.push(runtimeSessionId)
         disposedRuntimeSessionIds.add(runtimeSessionId)
       },
-      edit: async () => {
-        throw new Error('incremental parse failed')
-      },
+      edit,
       parse: async (payload) => {
         parseRuntimeSessionIds.push(payload.runtimeSessionId)
         parseVersions.push(payload.snapshotVersion)
@@ -1340,49 +1330,6 @@ describe('Tree-sitter syntax capture conversion', () => {
     expect(session.runtime.getResult()).toBe(initialResult)
   })
 
-  it('falls back to a full refresh when current incremental parsing is cancelled', async () => {
-    const parseVersions: number[] = []
-    const disposedDocuments: string[] = []
-    const parseRuntimeSessionIds: string[] = []
-    const backend = {
-      generation: 1,
-      sourceEndpoint: createSourceEndpoint(),
-      disposeDocument: (documentId) => {
-        disposedDocuments.push(documentId)
-      },
-      edit: async () => undefined,
-      parse: async (payload) => {
-        parseRuntimeSessionIds.push(payload.runtimeSessionId)
-        parseVersions.push(payload.snapshotVersion)
-        return createParseResult(payload)
-      },
-      registerLanguages: async () => undefined,
-      select: async () => undefined,
-    } satisfies TreeSitterBackend
-    const initialText = 'const a = 1;'
-    const document = createDocumentSession(initialText)
-    const session = createTreeDocument({
-      backend,
-      documentId: 'file.ts',
-      languageId: 'typescript',
-      text: readAll(createDocumentTextSnapshot(document.getSnapshot())),
-    })
-
-    await session.run()
-    const change = document.applyEdits([
-      { from: initialText.length, text: '\nconst b = 2;', to: initialText.length },
-    ])
-    const result = await session.edit(change.edits)
-
-    expect(parseVersions).toEqual([1, 3])
-    expect(parseRuntimeSessionIds).toHaveLength(2)
-    expect(parseRuntimeSessionIds[1]).not.toBe(parseRuntimeSessionIds[0])
-    expect(disposedDocuments).toEqual([parseRuntimeSessionIds[0]])
-    expect(parseRuntimeSessionIds).not.toContain('file.ts')
-    expect(session.runtime.getSnapshotVersion()).toBe(3)
-    expect(session.runtime.getResult()).toBe(result)
-  })
-
   it('does not run stale incremental fallbacks after a newer edit starts', async () => {
     const parseVersions: number[] = []
     const disposedDocuments: string[] = []
@@ -1405,24 +1352,7 @@ describe('Tree-sitter syntax capture conversion', () => {
       registerLanguages: async () => undefined,
       select: async () => undefined,
     } satisfies TreeSitterBackend
-    const initialText = 'const a = 1;'
-    const document = createDocumentSession(initialText)
-    const session = createTreeDocument({
-      backend,
-      documentId: 'file.ts',
-      languageId: 'typescript',
-      text: readAll(createDocumentTextSnapshot(document.getSnapshot())),
-    })
-
-    await session.run()
-    const firstChange = document.applyEdits([
-      { from: initialText.length, text: '!', to: initialText.length },
-    ])
-    const firstPromise = session.edit(firstChange.edits)
-    const secondChange = document.applyEdits([
-      { from: firstChange.textSnapshot.length, text: '?', to: firstChange.textSnapshot.length },
-    ])
-    const secondPromise = session.edit(secondChange.edits)
+    const { session, firstPromise, secondPromise } = await queueTwoAppends(backend)
     await vi.waitFor(() => expect(edits).toHaveLength(2))
 
     edits[0]?.result.reject(new Error('stale incremental parse failed'))
@@ -1469,22 +1399,6 @@ function createCapturingTreeSitterBackend() {
   return backend
 }
 
-type Deferred<T> = {
-  readonly promise: Promise<T>
-  resolve(value: T): void
-  reject(error: unknown): void
-}
-
-function createDeferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise
-    reject = rejectPromise
-  })
-  return { promise, resolve, reject }
-}
-
 function createDeferredTreeSitterBackend() {
   const edits: { payload: TreeSitterEditPayload; result: Deferred<TreeSitterParseResult> }[] = []
   const backend = {
@@ -1502,6 +1416,33 @@ function createDeferredTreeSitterBackend() {
   } satisfies TreeSitterBackend
 
   return { backend, edits }
+}
+
+/**
+ * Opens `const a = 1;` on `backend`, waits for its first parse, then queues two appends ('!' then
+ * '?') without awaiting either edit.
+ */
+/** Opens `const a = 1;` and queues two appends, so the second edit waits on the first parse. */
+async function queueTwoAppends(backend: TreeSitterBackend) {
+  const initialText = 'const a = 1;'
+  const document = createDocumentSession(initialText)
+  const session = createTreeDocument({
+    backend,
+    documentId: 'file.ts',
+    languageId: 'typescript',
+    text: readAll(createDocumentTextSnapshot(document.getSnapshot())),
+  })
+
+  await session.run()
+  const firstChange = document.applyEdits([
+    { from: initialText.length, text: '!', to: initialText.length },
+  ])
+  const firstPromise = session.edit(firstChange.edits)
+  const secondChange = document.applyEdits([
+    { from: firstChange.textSnapshot.length, text: '?', to: firstChange.textSnapshot.length },
+  ])
+  const secondPromise = session.edit(secondChange.edits)
+  return { document, session, initialText, firstPromise, secondPromise }
 }
 
 function createParseResult(payload: {

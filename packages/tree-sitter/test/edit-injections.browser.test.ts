@@ -5,40 +5,23 @@ import {
   createDocumentTextSnapshot,
 } from '@singapore-editor/core'
 
-import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
+import { createWorkerClient, disposeWorkerClients } from './factories/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import { readAll } from '../../editor/test/factories/snapshotText'
+import { injectionBlock, injectionBlocks } from './factories/injectionBlocks'
 import { createTreeDocument, disposeTreeDocuments } from './factories/document'
 import { disposeTreeSources } from './factories/source'
 
 const browserTest = it.skipIf(typeof Worker === 'undefined')
 
-const clients = new Set<TreeSitterWorkerClient>()
 afterEach(async () => {
   disposeTreeDocuments()
   disposeTreeSources()
-  for (const client of clients) await client.dispose()
-  clients.clear()
+  await disposeWorkerClients()
 })
 
-// Every block carries the three TypeScript injections: JSDoc, a regex, and a template string.
-function block(index: number): string {
-  return [
-    '/**',
-    ` * Block ${index} doubles {@link value}.`,
-    ' * @param {number} value the input',
-    ' */',
-    `export function block${index}(value: number): string {`,
-    `  const pattern = /^[a-z]+${index}$/giu`,
-    `  const label = \`item ${index}: \${value * 2}\``,
-    '  return pattern.test(label) ? label : String(value / 2)',
-    '}',
-    '',
-  ].join('\n')
-}
-
-const SOURCE = Array.from({ length: 400 }, (_, index) => block(index)).join('')
+const SOURCE = injectionBlocks(400)
 
 type Change = { readonly from: number; readonly to: number; readonly text: string }
 type Edit = {
@@ -61,7 +44,7 @@ const EDITS: readonly Edit[] = [
     name: 'line between two blocks',
     local: true,
     at: (text) => {
-      const from = at(text, block(200))
+      const from = at(text, injectionBlock(200))
       return { from, to: from, text: 'const extra = /x+/g\n' }
     },
   },
@@ -120,8 +103,7 @@ function registry() {
 browserTest.each(['full', 'range'] as const)(
   'matches a fresh parse after edits that move injection boundaries, rescanning only local edits (%s mode)',
   async (syntaxMode) => {
-    const backend = new TreeSitterWorkerClient()
-    clients.add(backend)
+    const backend = createWorkerClient()
     const scans: number[] = []
     const edit = backend.edit.bind(backend)
     backend.edit = (async (...args: Parameters<typeof edit>) => {
@@ -199,8 +181,7 @@ const SPANNING_INJECTIONS = [
 browserTest.each(SPANNING_INJECTIONS)(
   'drops an injection whose match through $name spanning top-level statements an edit ended',
   async ({ query, text, edit }) => {
-    const backend = new TreeSitterWorkerClient()
-    clients.add(backend)
+    const backend = createWorkerClient()
     const languageResolver = new TreeSitterLanguageRegistry()
     for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS) {
       if (contribution.id !== 'typescript') {

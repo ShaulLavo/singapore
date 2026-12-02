@@ -8,22 +8,24 @@ import {
 } from '@singapore-editor/core'
 import { createTreeSitterLanguagePlugin } from '../src/index'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
+import { createWorkerClient, disposeWorkerClients } from './factories/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import { createTreeDocument, disposeTreeDocuments } from './factories/document'
 import { disposeTreeSources } from './factories/source'
 
-const clients = new Set<TreeSitterWorkerClient>()
 afterEach(async () => {
   disposeTreeDocuments()
   disposeTreeSources()
-  for (const client of clients) await client.dispose()
-  clients.clear()
+  await disposeWorkerClients()
 })
 
-function document(text: string, languageId = 'typescript', syntaxMode: 'full' | 'range' = 'range') {
-  const backend = new TreeSitterWorkerClient()
-  clients.add(backend)
+function document(
+  text: string,
+  languageId = 'typescript',
+  syntaxMode: 'full' | 'range' = 'range',
+  backend = createWorkerClient(),
+) {
   const registry = new TreeSitterLanguageRegistry()
   for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS)
     registry.registerLanguage(contribution)
@@ -277,13 +279,18 @@ it('cancels superseded background publication when the canonical source changes'
 }, 30_000)
 
 it('releases a disposed bootstrap and never publishes its background result', async () => {
-  const doc = document('const answer: number = 42;\n'.repeat(400_000))
+  const client = createWorkerClient()
+  const doc = document(
+    'const answer: number = 42;\n'.repeat(400_000),
+    'typescript',
+    'range',
+    client,
+  )
   await doc.run()
   let publications = 0
   doc.runtime.subscribeResults(() => publications++)
   await doc.runtime.queryRange({ startIndex: 0, endIndex: 100 })
   doc.dispose()
-  const client = [...clients][0]!
   await client.awaitIdleFence()
   const retention = await client.inspectRetention()
   expect(publications).toBe(0)

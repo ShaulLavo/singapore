@@ -8,7 +8,7 @@ import {
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
 } from '../src/index'
-import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
+import { createWorkerClient, disposeWorkerClients } from './factories/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import type { TreeSitterLanguageContribution } from '../src/index'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
@@ -16,11 +16,9 @@ import { createTreeDocument, disposeTreeDocuments } from './factories/document'
 import { heldNativeWorkerReplies } from '../../editor/test/factories/heldWorker'
 import { mountedColors, tokenColors } from './factories/viewportPaint'
 
-const clients = new Set<TreeSitterWorkerClient>()
 afterEach(async () => {
   disposeTreeDocuments()
-  for (const client of clients) await client.dispose()
-  clients.clear()
+  await disposeWorkerClients()
 })
 
 const cases = [
@@ -75,8 +73,7 @@ it.each(cases)(
     const query = args.length > 3 ? args[3] : undefined
     const text = prefix + ' '.repeat(80_000) + suffix
     const contributions = withHighlightQuery(query)
-    const backend = new TreeSitterWorkerClient()
-    clients.add(backend)
+    const backend = createWorkerClient()
     const registry = new TreeSitterLanguageRegistry()
     for (const contribution of contributions) registry.registerLanguage(contribution)
     const baseline = createTreeDocument({

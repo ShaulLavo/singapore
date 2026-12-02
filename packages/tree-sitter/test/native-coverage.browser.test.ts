@@ -212,10 +212,7 @@ browserTest.each(['full', 'range'] as const)(
       }
       const change = document.applyEdits([{ from: 4, to: 10, text: '@returns' }])
       const updated = await session.edit(change.edits)
-      const actual =
-        syntaxMode === 'full'
-          ? updated
-          : await session.runtime.queryRange({ startIndex: 0, endIndex: change.snapshot.length })
+      const actual = await wholeResult(session, syntaxMode, updated, change.snapshot.length)
       expect(actual.degraded).toBeNull()
       expect(actual.injections).toHaveLength(300)
       await assertFreshSyntax(options, change.snapshot, actual, change.snapshot.length)
@@ -433,15 +430,11 @@ browserTest.each(['full', 'range'] as const)(
       text: readAll(createDocumentTextSnapshot(document.getSnapshot())),
     })
     try {
-      const initial = await session.run()
-      const result =
-        syntaxMode === 'full'
-          ? initial
-          : await session.runtime.queryRange({ startIndex: 0, endIndex: text.length })
+      const result = await wholeResult(session, syntaxMode, await session.run(), text.length)
       expect(result.degraded).toBeNull()
       expect(new Set(loads)).toEqual(new Set(['markdown', 'sql']))
       assertPaint(result, text, SQL_CATEGORIES)
-      for (const [before, after] of [
+      await replaceEachMatchingFresh({ document, session, options }, text, [
         ['42', "'42'"],
         ['🪐', '🌍🌏'],
         ["'hello'", "'hello"],
@@ -450,18 +443,7 @@ browserTest.each(['full', 'range'] as const)(
         ['```sql', '```plain'],
         ['```plain', '```sql'],
         ['```sql', 'sql'],
-      ]) {
-        const from = text.indexOf(before!)
-        expect(from).toBeGreaterThanOrEqual(0)
-        const change = document.applyEdits([{ from, to: from + before!.length, text: after! }])
-        text = text.slice(0, from) + after! + text.slice(from + before!.length)
-        const updated = await session.edit(change.edits)
-        const actual =
-          syntaxMode === 'full'
-            ? updated
-            : await session.runtime.queryRange({ startIndex: 0, endIndex: text.length })
-        await assertFreshSyntax(options, change.snapshot, actual, text.length)
-      }
+      ])
       expect(loads.length).toBe(new Set(loads).size)
     } finally {
       session.dispose()
@@ -492,11 +474,7 @@ browserTest.each([
       text: readAll(createDocumentTextSnapshot(document.getSnapshot())),
     })
     try {
-      const initial = await session.run()
-      const result =
-        syntaxMode === 'full'
-          ? initial
-          : await session.runtime.queryRange({ startIndex: 0, endIndex: text.length })
+      const result = await wholeResult(session, syntaxMode, await session.run(), text.length)
       expect(result.degraded).toBeNull()
       expect(new Set(loads)).toEqual(new Set([languageId, 'mdx', 'sql']))
       assertPaint(result, text, MDX_CATEGORIES)
@@ -510,7 +488,7 @@ browserTest.each([
           ),
         ).toBe(true)
       }
-      for (const [before, after] of [
+      await replaceEachMatchingFresh({ document, session, options }, text, [
         ['{title}', '{title.toUpperCase()}'],
         ['<Badge', '<Label'],
         ['{user.name}', 'user.name}'],
@@ -524,18 +502,7 @@ browserTest.each([
         ['```sql', '```plain'],
         ['```plain', '```sql'],
         ['```sql', 'sql'],
-      ]) {
-        const from = text.indexOf(before!)
-        expect(from).toBeGreaterThanOrEqual(0)
-        const change = document.applyEdits([{ from, to: from + before!.length, text: after! }])
-        text = text.slice(0, from) + after! + text.slice(from + before!.length)
-        const updated = await session.edit(change.edits)
-        const actual =
-          syntaxMode === 'full'
-            ? updated
-            : await session.runtime.queryRange({ startIndex: 0, endIndex: text.length })
-        await assertFreshSyntax(options, change.snapshot, actual, text.length)
-      }
+      ])
       expect(loads.length).toBe(new Set(loads).size)
     } finally {
       session.dispose()
@@ -557,11 +524,50 @@ function assertPaint(
   }
 }
 
+type FreshSyntaxOptions = Pick<
+  ConstructorParameters<typeof TreeSitterSyntaxSession>[0],
+  'languageId' | 'languageResolver' | 'backend' | 'syntaxMode'
+>
+
+/** Full mode answers with the parse itself; range mode reads the whole text back. */
+async function wholeResult(
+  session: ReturnType<typeof createTreeDocument>,
+  syntaxMode: FreshSyntaxOptions['syntaxMode'],
+  parsed: EditorSyntaxResult,
+  length: number,
+): Promise<EditorSyntaxResult> {
+  if (syntaxMode === 'full') return parsed
+  return session.runtime.queryRange({ startIndex: 0, endIndex: length })
+}
+
+/**
+ * Replaces the first occurrence of each `before` with its `after` in turn, and after every edit
+ * checks that the incremental result matches a fresh parse of the edited text.
+ */
+async function replaceEachMatchingFresh(
+  fixture: {
+    readonly document: ReturnType<typeof createDocumentSession>
+    readonly session: ReturnType<typeof createTreeDocument>
+    readonly options: FreshSyntaxOptions
+  },
+  initialText: string,
+  replacements: readonly (readonly [before: string, after: string])[],
+): Promise<void> {
+  const { document, session, options } = fixture
+  let text = initialText
+  for (const [before, after] of replacements) {
+    const from = text.indexOf(before)
+    expect(from, `edit target ${JSON.stringify(before)}`).toBeGreaterThanOrEqual(0)
+    const change = document.applyEdits([{ from, to: from + before.length, text: after }])
+    text = text.slice(0, from) + after + text.slice(from + before.length)
+    const updated = await session.edit(change.edits)
+    const actual = await wholeResult(session, options.syntaxMode, updated, text.length)
+    await assertFreshSyntax(options, change.snapshot, actual, text.length)
+  }
+}
+
 async function assertFreshSyntax(
-  options: Pick<
-    ConstructorParameters<typeof TreeSitterSyntaxSession>[0],
-    'languageId' | 'languageResolver' | 'backend' | 'syntaxMode'
-  >,
+  options: FreshSyntaxOptions,
   snapshot: ReturnType<typeof createPieceTableSnapshot>,
   actual: EditorSyntaxResult,
   length: number,
@@ -572,11 +578,7 @@ async function assertFreshSyntax(
     text: readAll(createDocumentTextSnapshot(snapshot)),
   })
   try {
-    const initial = await fresh.run()
-    const expected =
-      options.syntaxMode === 'full'
-        ? initial
-        : await fresh.runtime.queryRange({ startIndex: 0, endIndex: length })
+    const expected = await wholeResult(fresh, options.syntaxMode, await fresh.run(), length)
     expect(actual.captures).toEqual(expected.captures)
     expect(tokenValues(actual)).toEqual(tokenValues(expected))
     expect(actual.injections).toEqual(expected.injections)
