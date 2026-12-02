@@ -38,20 +38,7 @@ it.each(['virtualized', 'static'] as const)(
     expect(nativeHeight).toBeLessThanOrEqual(16_000_000)
     expect(scroller.scrollHeight).toBe(nativeHeight)
     assertNativeStickyHeight(nativeHeight)
-    editor.setSelection(text.length, text.length, { reveal: true })
-    await frames()
-    const tail = host.querySelector<HTMLElement>(`[data-editor-virtual-row="${lines}"]`)!
-    expect(tail.textContent).toBe('tail')
-    const viewport = scroller.getBoundingClientRect()
-    const bounds = tail.getBoundingClientRect()
-    expect(bounds.top).toBeGreaterThanOrEqual(viewport.top - 1)
-    expect(bounds.bottom).toBeLessThanOrEqual(viewport.bottom + 1)
-    const hit = document.elementFromPoint(bounds.left + 8, bounds.top + 10)
-    expect(hit === tail || tail.contains(hit)).toBe(true)
-    editor.setSelection(0, 0, { reveal: true })
-    await frames()
-    expect(host.querySelector('[data-editor-virtual-row="0"]')).not.toBeNull()
-    expect(host.querySelectorAll('[data-editor-virtual-row]').length).toBeLessThan(100)
+    await expectRevealsTailThenHead({ editor, host, scroller, end: text.length, lines })
   },
   60_000,
 )
@@ -92,21 +79,7 @@ it.each([
     expect(nativeHeight).toBeLessThanOrEqual(10_000_020)
     expect(scroller.scrollHeight).toBe(nativeHeight)
     assertNativeStickyHeight(nativeHeight, 10_000_020)
-    editor.setSelection(text.length, text.length, { reveal: true })
-    await frames()
-    const tail = host.querySelector<HTMLElement>(`[data-editor-virtual-row="${lines}"]`)!
-    expect(tail).not.toBeNull()
-    expect(tail.textContent).toBe('tail')
-    const bounds = tail.getBoundingClientRect()
-    const viewport = scroller.getBoundingClientRect()
-    expect(bounds.top).toBeGreaterThanOrEqual(viewport.top - 1)
-    expect(bounds.bottom).toBeLessThanOrEqual(viewport.bottom + 1)
-    const hit = document.elementFromPoint(bounds.left + 8, bounds.top + 10)
-    expect(hit === tail || tail.contains(hit)).toBe(true)
-    editor.setSelection(0, 0, { reveal: true })
-    await frames()
-    expect(host.querySelector('[data-editor-virtual-row="0"]')).not.toBeNull()
-    expect(host.querySelectorAll('[data-editor-virtual-row]').length).toBeLessThan(100)
+    await expectRevealsTailThenHead({ editor, host, scroller, end: text.length, lines })
   },
   60_000,
 )
@@ -200,4 +173,34 @@ function assertNativeStickyHeight(
   } finally {
     scroller.remove()
   }
+}
+
+/**
+ * Reveals the end of the document (row `lines`, whose text is `tail`) and checks the row sits
+ * inside the viewport where a pointer can hit it, then reveals the first row and checks the view is
+ * still windowed.
+ */
+async function expectRevealsTailThenHead(target: {
+  readonly editor: Editor
+  readonly host: HTMLElement
+  readonly scroller: HTMLElement
+  readonly end: number
+  readonly lines: number
+}): Promise<void> {
+  const { editor, host, scroller, end, lines } = target
+  editor.setSelection(end, end, { reveal: true })
+  await frames()
+  const tail = host.querySelector<HTMLElement>(`[data-editor-virtual-row="${lines}"]`)
+  expect(tail).not.toBeNull()
+  expect(tail!.textContent).toBe('tail')
+  const viewport = scroller.getBoundingClientRect()
+  const bounds = tail!.getBoundingClientRect()
+  expect(bounds.top).toBeGreaterThanOrEqual(viewport.top - 1)
+  expect(bounds.bottom).toBeLessThanOrEqual(viewport.bottom + 1)
+  const hit = document.elementFromPoint(bounds.left + 8, bounds.top + 10)
+  expect(hit === tail || tail!.contains(hit)).toBe(true)
+  editor.setSelection(0, 0, { reveal: true })
+  await frames()
+  expect(host.querySelector('[data-editor-virtual-row="0"]')).not.toBeNull()
+  expect(host.querySelectorAll('[data-editor-virtual-row]').length).toBeLessThan(100)
 }

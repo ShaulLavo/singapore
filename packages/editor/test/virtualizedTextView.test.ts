@@ -29,6 +29,7 @@ import {
 import { type VirtualizedTextHighlightRegistry, VirtualizedTextView } from '../src/virtualization'
 import { ScrollViewport } from '../src/virtualization/viewport/scrollViewport'
 import type { VirtualizedTextViewInternal } from '../src/virtualization/virtualizedTextViewInternals'
+import { withThrowingNativeCaretApis } from './factories/nativeCaretApis'
 
 const highlightsMap = new Map<string, Highlight>()
 let registrySets = 0
@@ -1243,6 +1244,50 @@ describe('VirtualizedTextView', () => {
    * A single line long enough to be chunked, plus a gutter cell whose updates count render passes:
    * the cell is refreshed for every mounted row on every pass, including rows that stay current.
    */
+  /** Types above row one after a same-line edit that leaves row one's token styled `lowerColor`. */
+  function editAboveLowerRowStyledAs(lowerColor: string): {
+    readonly rowNode: Text
+    readonly previous: RowTokenRange
+  } {
+    view.setText('aa\nbb')
+    view.setScrollMetrics(0, 40)
+    view.setTokens([
+      { start: 0, end: 2, style: { color: '#ff0000' } },
+      { start: 3, end: 5, style: { color: '#ff0000' } },
+    ])
+
+    const rowOne = view.getState().mountedRows.find((row) => row.index === 1)!
+    const previous = tokenHighlightRangeForNode(rowOne.textNode)
+    expect(previous).toBeDefined()
+
+    view.applyEdit({ from: 1, to: 1, text: 'X' }, 'aXa\nbb')
+    view.setTokens([
+      { start: 0, end: 1, style: { color: '#ff0000' } },
+      { start: 1, end: 3, style: { color: '#00ff00' } },
+      { start: 4, end: 6, style: { color: lowerColor } },
+    ])
+    return { rowNode: rowOne.textNode, previous: previous! }
+  }
+
+  /** Shows three red two-character rows, then types `X` inside the first without new tokens. */
+  function typeAboveThreeRedRows(text: string): {
+    readonly text: string
+    readonly edit: { readonly from: number; readonly to: number; readonly text: string }
+    readonly tokens: EditorTokenStore
+  } {
+    const edit = { from: 1, to: 1, text: 'X' }
+    const tokens = EditorTokenStore.fromTokens([
+      { start: 0, end: 2, style: { color: '#ff0000' } },
+      { start: 3, end: 5, style: { color: '#ff0000' } },
+      { start: 6, end: 8, style: { color: '#ff0000' } },
+    ])
+    view.setText(text)
+    view.setScrollMetrics(0, 60, 100)
+    view.adoptTokens(tokens)
+    view.applyEdit(edit, `${text.slice(0, edit.from)}${edit.text}${text.slice(edit.to)}`)
+    return { text, edit, tokens }
+  }
+
   function mountLongLineView(onGutterCellUpdate: () => void = () => {}): void {
     view.dispose()
     view = new VirtualizedTextView(container, {
@@ -2423,7 +2468,16 @@ describe('VirtualizedTextView', () => {
     expect([...tokenHighlight]).toEqual(ranges)
   })
 
-  it('does not rescan token styles when same-line edits keep live token ranges', () => {
+  it.each([
+    {
+      title: 'does not rescan token styles when same-line edits keep live token ranges',
+      apply: 'setTokens',
+    },
+    {
+      title: 'adopts projected tokens without rescanning styles when live ranges survive',
+      apply: 'adoptTokens',
+    },
+  ] as const)('$title', ({ apply }) => {
     view.setText('world')
     view.setScrollMetrics(0, 20)
     const tokens = EditorTokenStore.fromTokens([{ start: 0, end: 5, style: { color: '#ff0000' } }])
@@ -2435,31 +2489,7 @@ describe('VirtualizedTextView', () => {
       const projected = projectTokensThroughEdit(tokens, { from: 2, to: 2, text: 'X' }, 'world')
       const scans = watchTokenComparisons(tokens, projected)
 
-      view.setTokens(projected)
-
-      const tokenStyleCalls = stringify.mock.calls.filter(([value]) =>
-        isTokenStyleSerializationInput(value),
-      )
-      expect(tokenStyleCalls).toHaveLength(0)
-      expect(scans()).toBe(0)
-    } finally {
-      stringify.mockRestore()
-    }
-  })
-
-  it('adopts projected tokens without rescanning styles when live ranges survive', () => {
-    view.setText('world')
-    view.setScrollMetrics(0, 20)
-    const tokens = EditorTokenStore.fromTokens([{ start: 0, end: 5, style: { color: '#ff0000' } }])
-    view.adoptTokens(tokens)
-    const stringify = vi.spyOn(JSON, 'stringify')
-
-    try {
-      view.applyEdit({ from: 2, to: 2, text: 'X' }, 'woXrld')
-      const projected = projectTokensThroughEdit(tokens, { from: 2, to: 2, text: 'X' }, 'world')
-      const scans = watchTokenComparisons(tokens, projected)
-
-      view.adoptTokens(projected)
+      view[apply](projected)
 
       const tokenStyleCalls = stringify.mock.calls.filter(([value]) =>
         isTokenStyleSerializationInput(value),
@@ -2501,58 +2531,16 @@ describe('VirtualizedTextView', () => {
   })
 
   it('keeps token highlights below same-line edits when local segments match', () => {
-    view.setText('aa\nbb')
-    view.setScrollMetrics(0, 40)
-    view.setTokens([
-      { start: 0, end: 2, style: { color: '#ff0000' } },
-      { start: 3, end: 5, style: { color: '#ff0000' } },
-    ])
-
-    const rowOne = view.getState().mountedRows.find((row) => row.index === 1)!
-    const previous = tokenHighlightRangeForNode(rowOne.textNode)
-    expect(previous).toBeDefined()
-
-    view.applyEdit({ from: 1, to: 1, text: 'X' }, 'aXa\nbb')
-    view.setTokens([
-      { start: 0, end: 1, style: { color: '#ff0000' } },
-      { start: 1, end: 3, style: { color: '#00ff00' } },
-      { start: 4, end: 6, style: { color: '#ff0000' } },
-    ])
-
-    const next = tokenHighlightRangeForNode(rowOne.textNode)
-    expect(next).toBeDefined()
-    expect([...previous!.highlight]).toContain(previous!.range)
-    expect(next!.range.startContainer).toBe(rowOne.textNode)
-    expect(next!.range.startOffset).toBe(0)
-    expect(next!.range.endOffset).toBe(2)
+    const { rowNode, previous } = editAboveLowerRowStyledAs('#ff0000')
+    expectWholeRowToken(rowNode)
+    expect([...previous.highlight]).toContain(previous.range)
   })
 
   it('rebuilds token highlights below same-line edits when local styles change', () => {
-    view.setText('aa\nbb')
-    view.setScrollMetrics(0, 40)
-    view.setTokens([
-      { start: 0, end: 2, style: { color: '#ff0000' } },
-      { start: 3, end: 5, style: { color: '#ff0000' } },
-    ])
-
-    const rowOne = view.getState().mountedRows.find((row) => row.index === 1)!
-    const previous = tokenHighlightRangeForNode(rowOne.textNode)
-    expect(previous).toBeDefined()
-
-    view.applyEdit({ from: 1, to: 1, text: 'X' }, 'aXa\nbb')
-    view.setTokens([
-      { start: 0, end: 1, style: { color: '#ff0000' } },
-      { start: 1, end: 3, style: { color: '#00ff00' } },
-      { start: 4, end: 6, style: { color: '#0000ff' } },
-    ])
-
-    const next = tokenHighlightRangeForNode(rowOne.textNode)
-    expect(next).toBeDefined()
-    expect([...previous!.highlight]).not.toContain(previous!.range)
-    expect(next!.range).not.toBe(previous!.range)
-    expect(next!.range.startContainer).toBe(rowOne.textNode)
-    expect(next!.range.startOffset).toBe(0)
-    expect(next!.range.endOffset).toBe(2)
+    const { rowNode, previous } = editAboveLowerRowStyledAs('#0000ff')
+    const next = expectWholeRowToken(rowNode)
+    expect([...previous.highlight]).not.toContain(previous.range)
+    expect(next.range).not.toBe(previous.range)
   })
 
   it('keeps lower-row token highlights at row-local offsets across repeated typing', () => {
@@ -2578,12 +2566,8 @@ describe('VirtualizedTextView', () => {
       view.setTokens(tokens.toTokens())
       text = nextText
 
-      const next = tokenHighlightRangeForNode(rowOne.textNode)
-      expect(next).toBeDefined()
+      expectWholeRowToken(rowOne.textNode)
       if (previous) expect([...previous.highlight]).toContain(previous.range)
-      expect(next!.range.startContainer).toBe(rowOne.textNode)
-      expect(next!.range.startOffset).toBe(0)
-      expect(next!.range.endOffset).toBe(2)
     }
   })
 
@@ -2609,60 +2593,26 @@ describe('VirtualizedTextView', () => {
       text = nextText
 
       const rowOne = view.getState().mountedRows.find((row) => row.index === 1)!
-      const range = tokenHighlightRangeForNode(rowOne.textNode)
-      expect(range).toBeDefined()
-      expect(range!.range.startContainer).toBe(rowOne.textNode)
-      expect(range!.range.startOffset).toBe(0)
-      expect(range!.range.endOffset).toBe(2)
+      expectWholeRowToken(rowOne.textNode)
     }
   })
 
   it('keeps projected lower-row highlights static after an intervening viewport render', () => {
-    const text = 'aa\nbb\ncc'
-    const edit = { from: 1, to: 1, text: 'X' }
-    const tokens = EditorTokenStore.fromTokens([
-      { start: 0, end: 2, style: { color: '#ff0000' } },
-      { start: 3, end: 5, style: { color: '#ff0000' } },
-      { start: 6, end: 8, style: { color: '#ff0000' } },
-    ])
-    view.setText(text)
-    view.setScrollMetrics(0, 60, 100)
-    view.adoptTokens(tokens)
-
-    view.applyEdit(edit, 'aXa\nbb\ncc')
+    const { text, edit, tokens } = typeAboveThreeRedRows('aa\nbb\ncc')
     view.setScrollMetrics(0, 60, 120)
     const projected = projectTokensThroughEdit(tokens, edit, text)
     view.adoptTokens(projected)
 
     const rowOne = view.getState().mountedRows.find((row) => row.index === 1)!
-    const range = tokenHighlightRangeForNode(rowOne.textNode)
-    expect(range).toBeDefined()
-    expect(range!.range.startContainer).toBe(rowOne.textNode)
-    expect(range!.range.startOffset).toBe(0)
-    expect(range!.range.endOffset).toBe(2)
+    expectWholeRowToken(rowOne.textNode)
   })
 
   it('does not render shifted stale tokens below an edit before projection lands', () => {
-    const text = 'aa\nbb\ncc\n'
-    const edit = { from: 1, to: 1, text: 'X' }
-    const tokens = EditorTokenStore.fromTokens([
-      { start: 0, end: 2, style: { color: '#ff0000' } },
-      { start: 3, end: 5, style: { color: '#ff0000' } },
-      { start: 6, end: 8, style: { color: '#ff0000' } },
-    ])
-    view.setText(text)
-    view.setScrollMetrics(0, 60, 100)
-    view.adoptTokens(tokens)
-
-    view.applyEdit(edit, 'aXa\nbb\ncc\n')
+    typeAboveThreeRedRows('aa\nbb\ncc\n')
     view.setScrollMetrics(20, 60, 100)
 
     const rowOne = view.getState().mountedRows.find((row) => row.index === 1)!
-    const staleRange = tokenHighlightRangeForNode(rowOne.textNode)
-    expect(staleRange).toBeDefined()
-    expect(staleRange!.range.startContainer).toBe(rowOne.textNode)
-    expect(staleRange!.range.startOffset).toBe(0)
-    expect(staleRange!.range.endOffset).toBe(2)
+    expectWholeRowToken(rowOne.textNode)
   })
 
   it('fills rows mounted during a stale-token render after projected tokens land', () => {
@@ -2686,11 +2636,7 @@ describe('VirtualizedTextView', () => {
     view.adoptTokens(projected)
 
     const rowFive = view.getState().mountedRows.find((row) => row.index === 5)!
-    const range = tokenHighlightRangeForNode(rowFive.textNode)
-    expect(range).toBeDefined()
-    expect(range!.range.startContainer).toBe(rowFive.textNode)
-    expect(range!.range.startOffset).toBe(0)
-    expect(range!.range.endOffset).toBe(2)
+    expectWholeRowToken(rowFive.textNode)
   })
 
   it('does not render shifted stale tokens below a newline before projection lands', () => {
@@ -2721,53 +2667,23 @@ describe('VirtualizedTextView', () => {
     expect(tokenHighlightColorForNode(rowTwo.textNode)).toBe('#00ff00')
   })
 
-  it('keeps lower-row highlights static after a newline followed by rapid typing', () => {
-    let text = 'aa\nbb\ncc'
-    let tokens = EditorTokenStore.fromTokens([
-      { start: 0, end: 2, style: { color: '#ff0000' } },
-      { start: 3, end: 5, style: { color: '#00ff00' } },
-      { start: 6, end: 8, style: { color: '#0000ff' } },
-    ])
-    view.setText(text)
-    view.setScrollMetrics(0, 80, 100)
-    view.adoptTokens(tokens)
-
-    const newlineEdit = { from: 1, to: 1, text: '\n' }
-    const textAfterNewline = 'a\na\nbb\ncc'
-    view.applyEdit(newlineEdit, textAfterNewline)
-    const projectedAfterNewline = projectTokensThroughEdit(tokens, newlineEdit, text)
-    view.adoptTokens(projectedAfterNewline)
-    tokens = projectedAfterNewline
-    text = textAfterNewline
-    let previousLowerRange = tokenHighlightRangeForNode(
-      view.getState().mountedRows.find((row) => row.text === 'bb')!.textNode,
-    )?.range
-
-    for (const typed of ['X', 'Y']) {
-      const edit = { from: 2, to: 2, text: typed }
-      const nextText = `${text.slice(0, edit.from)}${typed}${text.slice(edit.to)}`
-      view.applyEdit(edit, nextText)
-      const projected = projectTokensThroughEdit(tokens, edit, text)
-      view.adoptTokens(projected)
-      view.adoptTokens(projected)
-      tokens = projected
-      text = nextText
-
-      const rowTwo = view.getState().mountedRows.find((row) => row.index === 2)!
-      expect(rowTwo.text).toBe('bb')
-      const range = tokenHighlightRangeForNode(rowTwo.textNode)
-      expect(range).toBeDefined()
+  it.each([
+    {
+      title: 'keeps lower-row highlights static after a newline followed by rapid typing',
       // Provenance survives the edit, so the row below keeps its live range.
-      expect(range!.range).toBe(previousLowerRange)
-      expect(range!.range.startContainer).toBe(rowTwo.textNode)
-      expect(range!.range.startOffset).toBe(0)
-      expect(range!.range.endOffset).toBe(2)
-      expect(tokenHighlightColorForNode(rowTwo.textNode)).toBe('#00ff00')
-      previousLowerRange = range!.range
-    }
-  })
-
-  it('rebuilds lower-row highlights in place when typed projections lose their provenance', () => {
+      next: (projected: EditorTokenStore) => projected,
+      expectLowerRange: (range: RowTokenRange, previous: AbstractRange | undefined) =>
+        expect(range.range).toBe(previous),
+    },
+    {
+      title: 'rebuilds lower-row highlights in place when typed projections lose their provenance',
+      // A store rebuilt from objects is an answer with no claim about the one it replaces.
+      next: (projected: EditorTokenStore) => EditorTokenStore.fromTokens(projected.toTokens()),
+      expectLowerRange: (range: RowTokenRange, previous: AbstractRange | undefined) => {
+        if (previous) expect([...range.highlight]).not.toContain(previous)
+      },
+    },
+  ])('$title', ({ next, expectLowerRange }) => {
     let text = 'aa\nbb\ncc'
     let tokens = EditorTokenStore.fromTokens([
       { start: 0, end: 2, style: { color: '#ff0000' } },
@@ -2783,7 +2699,7 @@ describe('VirtualizedTextView', () => {
     view.applyEdit(newlineEdit, textAfterNewline)
     const projectedAfterNewline = projectTokensThroughEdit(tokens, newlineEdit, text)
     view.adoptTokens(projectedAfterNewline)
-    tokens = EditorTokenStore.fromTokens(projectedAfterNewline.toTokens())
+    tokens = next(projectedAfterNewline)
     text = textAfterNewline
     let previousLowerRange = tokenHighlightRangeForNode(
       view.getState().mountedRows.find((row) => row.text === 'bb')!.textNode,
@@ -2796,20 +2712,15 @@ describe('VirtualizedTextView', () => {
       const projected = projectTokensThroughEdit(tokens, edit, text)
       view.adoptTokens(projected)
       view.adoptTokens(projected)
-      // A store rebuilt from objects is an answer with no claim about the one it replaces.
-      tokens = EditorTokenStore.fromTokens(projected.toTokens())
+      tokens = next(projected)
       text = nextText
 
       const rowTwo = view.getState().mountedRows.find((row) => row.index === 2)!
       expect(rowTwo.text).toBe('bb')
-      const range = tokenHighlightRangeForNode(rowTwo.textNode)
-      expect(range).toBeDefined()
-      if (previousLowerRange) expect([...range!.highlight]).not.toContain(previousLowerRange)
-      expect(range!.range.startContainer).toBe(rowTwo.textNode)
-      expect(range!.range.startOffset).toBe(0)
-      expect(range!.range.endOffset).toBe(2)
+      const range = expectWholeRowToken(rowTwo.textNode)
+      expectLowerRange(range, previousLowerRange)
       expect(tokenHighlightColorForNode(rowTwo.textNode)).toBe('#00ff00')
-      previousLowerRange = range!.range
+      previousLowerRange = range.range
     }
   })
 
@@ -2882,11 +2793,7 @@ describe('VirtualizedTextView', () => {
     }
 
     const targetRow = view.getState().mountedRows.find((row) => row.text === 'bb')!
-    const range = tokenHighlightRangeForNode(targetRow.textNode)
-    expect(range).toBeDefined()
-    expect(range!.range.startContainer).toBe(targetRow.textNode)
-    expect(range!.range.startOffset).toBe(0)
-    expect(range!.range.endOffset).toBe(2)
+    expectWholeRowToken(targetRow.textNode)
     expect(tokenHighlightColorForNode(targetRow.textNode)).toBe('#00ff00')
   })
 
@@ -2913,11 +2820,7 @@ describe('VirtualizedTextView', () => {
       text = nextText
 
       const targetRow = view.getState().mountedRows.find((row) => row.text === 'bb')!
-      const range = tokenHighlightRangeForNode(targetRow.textNode)
-      expect(range).toBeDefined()
-      expect(range!.range.startContainer).toBe(targetRow.textNode)
-      expect(range!.range.startOffset).toBe(0)
-      expect(range!.range.endOffset).toBe(2)
+      expectWholeRowToken(targetRow.textNode)
       expect(tokenHighlightColorForNode(targetRow.textNode)).toBe('#00ff00')
     }
   })
@@ -3886,9 +3789,9 @@ function tokenHighlightRanges(): AbstractRange[] {
   return tokenHighlightNames().flatMap((name) => [...highlightsMap.get(name)!])
 }
 
-function tokenHighlightRangeForNode(
-  node: Text,
-): { readonly highlight: Highlight; readonly range: AbstractRange } | undefined {
+type RowTokenRange = { readonly highlight: Highlight; readonly range: AbstractRange }
+
+function tokenHighlightRangeForNode(node: Text): RowTokenRange | undefined {
   for (const name of tokenHighlightNames()) {
     const highlight = highlightsMap.get(name)!
     const range = [...highlight].find((candidate) => candidate.startContainer === node)
@@ -3896,6 +3799,16 @@ function tokenHighlightRangeForNode(
   }
 
   return undefined
+}
+
+/** The row's token highlight starts on `node` and covers its two-character token. */
+function expectWholeRowToken(node: Text): RowTokenRange {
+  const found = tokenHighlightRangeForNode(node)
+  expect(found).toBeDefined()
+  expect(found!.range.startContainer).toBe(node)
+  expect(found!.range.startOffset).toBe(0)
+  expect(found!.range.endOffset).toBe(2)
+  return found!
 }
 
 function tokenHighlightColorForNode(node: Text): string | undefined {
@@ -4065,43 +3978,6 @@ function withThrowingRenderLayoutReads(element: HTMLElement, callback: () => voi
     restorePropertyDescriptor(element, 'clientHeight', clientHeight)
     HTMLElement.prototype.getBoundingClientRect = getBoundingClientRect
   }
-}
-
-function withThrowingNativeCaretApis(document: Document, callback: () => void): void {
-  const caretPosition = Object.getOwnPropertyDescriptor(document, 'caretPositionFromPoint')
-  const caretRange = Object.getOwnPropertyDescriptor(document, 'caretRangeFromPoint')
-  Object.defineProperty(document, 'caretPositionFromPoint', {
-    configurable: true,
-    value: () => {
-      throw new Error('unexpected native caretPositionFromPoint')
-    },
-  })
-  Object.defineProperty(document, 'caretRangeFromPoint', {
-    configurable: true,
-    value: () => {
-      throw new Error('unexpected native caretRangeFromPoint')
-    },
-  })
-
-  try {
-    callback()
-  } finally {
-    restoreDocumentProperty(document, 'caretPositionFromPoint', caretPosition)
-    restoreDocumentProperty(document, 'caretRangeFromPoint', caretRange)
-  }
-}
-
-function restoreDocumentProperty(
-  document: Document,
-  property: 'caretPositionFromPoint' | 'caretRangeFromPoint',
-  descriptor: PropertyDescriptor | undefined,
-): void {
-  if (descriptor) {
-    Object.defineProperty(document, property, descriptor)
-    return
-  }
-
-  Reflect.deleteProperty(document, property)
 }
 
 function restoreScrollLeft(element: HTMLElement, descriptor: PropertyDescriptor | undefined): void {
