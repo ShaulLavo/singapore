@@ -23,6 +23,9 @@ import {
 import { ReplayWindow } from './replay-window'
 import { MESSAGE_LIMIT } from './framing'
 
+// Reserve space for session headers and transport wrappers around the opaque records.
+const BATCH_BYTES = MESSAGE_LIMIT / 2
+
 export interface SessionOptions<E extends EditEnvelope> {
   readonly peer: string
   readonly room: string
@@ -91,6 +94,9 @@ export class Session<E extends EditEnvelope> {
   private readonly histories = new Map<string, readonly Confirmation<E>[]>()
   private readonly latestRounds = new Map<string, number>()
   private readonly transfers = new Map<string, HistoryTransfer<E>>()
+  // Frozen records keep their encoded size, so repeated history exports measure each once.
+  private readonly encodedSizes = new WeakMap<object, number>()
+  private readonly encoder = new TextEncoder()
   private commitWaiting: Commit<E> | undefined
   private lastCommit: Commit<E> | undefined
   private incomingHandoff: Payloads<E>['HANDOFF'] | undefined
@@ -771,24 +777,43 @@ export class Session<E extends EditEnvelope> {
       this.broadcast('CONFIRM', { authority: this.authority, records: batch })
   }
 
-  private batches<T>(values: readonly T[]): readonly (readonly T[])[] {
-    const batches: T[][] = []
-    const encoder = new TextEncoder()
-    let batch: T[] = []
+  private batches<T extends object>(values: readonly T[]): readonly (readonly T[])[] {
+    if (!values.length) return []
+    const bounds = this.batchBounds(values, Infinity)
+    return Array.from({ length: bounds.length - 1 }, (_, index) =>
+      values.slice(bounds[index], bounds[index + 1]),
+    )
+  }
+
+  /**
+   * Returns the offsets that split values into consecutive messages. Each run holds at most
+   * `maxCount` values and fits the byte budget unless one value alone exceeds it. The result
+   * depends only on the values, so separate requests for one history agree on chunk indices.
+   */
+  private batchBounds(values: readonly object[], maxCount: number): readonly number[] {
+    const bounds = [0]
+    let start = 0
     let bytes = 0
-    for (const value of values) {
-      const size = encoder.encode(JSON.stringify(value)).byteLength
-      // Reserve space for session headers and transport wrappers around the opaque records.
-      if (batch.length && bytes + size > MESSAGE_LIMIT / 2) {
-        batches.push(batch)
-        batch = []
+    values.forEach((value, index) => {
+      const size = this.encodedSize(value)
+      if (index > start && (bytes + size > BATCH_BYTES || index - start === maxCount)) {
+        bounds.push(index)
+        start = index
         bytes = 0
       }
-      batch.push(value)
-      bytes += size + 1
-    }
-    if (batch.length) batches.push(batch)
-    return batches
+      bytes += size
+    })
+    bounds.push(values.length)
+    return bounds
+  }
+
+  private encodedSize(value: object): number {
+    const cached = this.encodedSizes.get(value)
+    if (cached !== undefined) return cached
+    // One separator byte per value approximates the array punctuation around it.
+    const size = this.encoder.encode(JSON.stringify(value)).byteLength + 1
+    if (Object.isFrozen(value)) this.encodedSizes.set(value, size)
+    return size
   }
 
   private retryPhase(): void {
@@ -936,15 +961,16 @@ export class Session<E extends EditEnvelope> {
     if (!history) return
     const prefix = payload.from.depth === 0 ? this.options.genesis : history[payload.from.depth - 1]
     const from = prefix && sameTip(prefix, payload.from) ? payload.from : this.options.genesis
-    const size = this.options.historyChunkRecords
-    const count = Math.max(1, Math.ceil((history.length - from.depth) / size))
+    const suffix = history.slice(from.depth)
+    const bounds = this.batchBounds(suffix, this.options.historyChunkRecords)
+    const count = bounds.length - 1
     const { index } = payload
     if (!Number.isSafeInteger(index) || index < 0 || index >= count) return
     this.send(peer, 'HISTORY_CHUNK', {
       ...payload,
       from,
       count,
-      records: history.slice(from.depth + index * size, from.depth + (index + 1) * size),
+      records: suffix.slice(bounds[index], bounds[index + 1]),
     })
   }
 

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { Session } from '../src/session'
+import { MESSAGE_LIMIT } from '../src/framing'
 import { type Message } from '../src/protocol'
 import { genesis, ToyEngine, type ToyEdit } from './engine'
 import { Network } from './network'
@@ -12,6 +13,7 @@ function transfer(
   reversed: boolean,
   dropOnce: readonly number[] = [],
   prefixRecords = 0,
+  { text = 'x', chunkRecords = 1 }: { readonly text?: string; readonly chunkRecords?: number } = {},
 ) {
   const source = new ToyEngine()
   for (let seq = 1; seq <= records; seq++)
@@ -21,7 +23,7 @@ function transfer(
       id: { actor: 'a', seq },
       lamport: seq,
       deps: [],
-      change: { text: 'x' },
+      change: { text },
     })
   const follower = new ToyEngine()
   follower.install(source.exportHistory(genesis)!.slice(0, prefixRecords))
@@ -32,6 +34,8 @@ function transfer(
   const received = new Set<number>()
   let largestResponse = 0
   let transferredRecords = 0
+  let chunkCount = 0
+  let largestChunkBytes = 0
   const sessions = engines.map(
     (engine, index) =>
       new Session<ToyEdit>({
@@ -43,9 +47,16 @@ function transfer(
         pulseInterval: 30,
         suspicionTimeout: 300,
         dependencyTimeout: 900,
-        historyChunkRecords: 1,
+        historyChunkRecords: chunkRecords,
         replayWindowSize: window,
         send: (to, message) => {
+          if (message.type === 'HISTORY_CHUNK') {
+            chunkCount = Math.max(chunkCount, message.payload.count)
+            largestChunkBytes = Math.max(
+              largestChunkBytes,
+              new TextEncoder().encode(JSON.stringify(message)).byteLength,
+            )
+          }
           if (message.type === 'HISTORY_REQUEST' && message.sender === 'b')
             expect(received.has(message.payload.index)).toBe(false)
           queue.push({ to, message })
@@ -95,6 +106,8 @@ function transfer(
     staleChunks,
     largestResponse,
     transferredRecords,
+    chunkCount,
+    largestChunkBytes,
     lostChunks: dropOnce.length - missing.size,
   }
 }
@@ -113,6 +126,23 @@ test.each([
     expect(result.statuses).toEqual(['stable', 'stable'])
     expect(result.hosts).toEqual(['a', 'a'])
     expect(result.largestResponse).toBe(1)
+  },
+  120_000,
+)
+
+test.each([false, true])(
+  'large records split history replies under the transport limit with reversed delivery %s',
+  (reversed) => {
+    // Six 1.8 MB records fit one 64-record chunk but not one transport message.
+    const result = transfer(6, 8192, reversed, [], 0, {
+      text: 'é'.repeat(900_000),
+      chunkRecords: 64,
+    })
+    expect(result.depths).toEqual([6, 6])
+    expect(result.statuses).toEqual(['stable', 'stable'])
+    expect(result.transferredRecords).toBe(6)
+    expect(result.chunkCount).toBeGreaterThan(1)
+    expect(result.largestChunkBytes).toBeLessThan(MESSAGE_LIMIT)
   },
   120_000,
 )
