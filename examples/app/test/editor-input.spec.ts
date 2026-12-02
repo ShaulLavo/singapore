@@ -210,7 +210,10 @@ test('shows current file changes in editable live stacked diff mode', async ({ p
 
   await expect(page.locator('#editor-host')).toBeVisible()
   await expect(page.locator('.editor-diff-gutter').first()).toBeVisible()
-  await expect.poll(() => firstVisibleGutterContribution(page)).toBe('editor-diff-gutter-stacked')
+  // The stacked diff gutter takes the line numbers' place; the app keeps its fold column beside it.
+  await expect
+    .poll(() => firstVisibleGutterContributions(page))
+    .toContain('editor-diff-gutter-stacked')
   await expect(page.locator('[data-editor-gutter-contribution="line-gutter"]')).toHaveCount(0)
   await expect(page.locator('.editor-diff-row-addition')).toContainText('abcXYZ')
   await expect(page.locator('.editor-diff-row-deletion')).toContainText('abc')
@@ -224,15 +227,12 @@ test('shows current file changes in editable live stacked diff mode', async ({ p
 
   await page.keyboard.press('Enter')
 
-  await expect(page.locator('.editor-diff-row-deletion').first()).toBeVisible()
-  await expect(page.locator('.editor-diff-row-deletion')).toContainText('abc')
-  await expect(page.locator('.editor-diff-row-addition').first()).toContainText('abcXYZ')
-  await expect(page.locator('.editor-diff-row-addition')).toHaveCount(2)
-  await expect(page.locator('.editor-diff-row-addition').last()).toBeVisible()
+  await expectTrailingNewlineDiff(page, 'abcXYZ')
   await page.keyboard.type('!')
 
   await expect(page.locator('.editor-diff-row-deletion').first()).toBeVisible()
   await expect(page.locator('.editor-diff-row-deletion')).toContainText('abc')
+  await expect(page.locator('.editor-diff-row-addition')).toHaveCount(2)
   await expect(page.locator('.editor-diff-row-addition').last()).toContainText('!')
 
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -251,15 +251,12 @@ test('keeps the first live diff deletion visible after inserting a newline', asy
   await page.getByRole('button', { name: 'Diff' }).click()
   await page.keyboard.press('Enter')
 
-  await expect(page.locator('.editor-diff-row-deletion').first()).toBeVisible()
-  await expect(page.locator('.editor-diff-row-deletion')).toContainText('abc')
-  await expect(page.locator('.editor-diff-row-addition').first()).toContainText('abc')
-  await expect(page.locator('.editor-diff-row-addition')).toHaveCount(2)
-  await expect(page.locator('.editor-diff-row-addition').last()).toBeVisible()
+  await expectTrailingNewlineDiff(page, 'abc')
   await page.keyboard.type('!')
 
   await expect(page.locator('.editor-diff-row-deletion').first()).toBeVisible()
   await expect(page.locator('.editor-diff-row-deletion')).toContainText('abc')
+  await expect(page.locator('.editor-diff-row-addition')).toHaveCount(2)
   await expect(page.locator('.editor-diff-row-addition').last()).toContainText('!')
 })
 
@@ -323,16 +320,30 @@ async function editorSyntaxHighlightCount(page: Page): Promise<number> {
   })
 }
 
-async function firstVisibleGutterContribution(page: Page): Promise<string | null> {
+async function firstVisibleGutterContributions(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const row = [
-      ...document.querySelectorAll<HTMLElement>('[data-editor-virtual-gutter-row]'),
-    ].find((element) => element.offsetParent !== null)
-    return (
-      row?.querySelector<HTMLElement>('[data-editor-gutter-contribution]')?.dataset
-        .editorGutterContribution ?? null
+    const row = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-editor-virtual-gutter-row]'),
+    ).find((element) => element.offsetParent !== null)
+    if (!row) return []
+    return Array.from(
+      row.querySelectorAll<HTMLElement>('[data-editor-gutter-contribution]'),
+      (cell) => cell.dataset.editorGutterContribution ?? '',
     )
   })
+}
+
+/**
+ * Enter at the end of a one-line file only adds the trailing newline. Like `git diff`, the live
+ * diff reports that as the first line changing; the empty row after the newline is not a diff
+ * line (packages/diff pins this with its "trailing newline added" parity case).
+ */
+async function expectTrailingNewlineDiff(page: Page, firstLine: string): Promise<void> {
+  await expect(page.locator('.editor-diff-row-deletion').first()).toBeVisible()
+  await expect(page.locator('.editor-diff-row-deletion')).toContainText('abc')
+  await expect(page.locator('.editor-diff-row-addition')).toHaveCount(1)
+  await expect(page.locator('.editor-diff-row-addition')).toContainText(firstLine)
+  await expect(page.getByText('Ln 2, Col 1', { exact: true })).toBeVisible()
 }
 
 async function rowBackgroundColor(page: Page, selector: string): Promise<string> {
