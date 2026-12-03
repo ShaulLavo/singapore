@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import * as core from '@singapore-editor/core'
 import * as dom from '@singapore-editor/dom'
 import * as internals from '@singapore-editor/core/internals'
+import * as domInternals from '@singapore-editor/dom/internals'
 import coreManifest from '../../core/package.json'
 import domManifest from '../package.json'
 import {
@@ -99,7 +100,9 @@ type OptionalFields<T> = Exclude<keyof T, RequiredFields<T>>
 describe('public API facade', () => {
   it('exports the locked portable and browser entries', () => {
     expect(Object.keys(coreManifest.exports).sort()).toEqual(['.', './internals'])
-    expect(Object.keys(domManifest.exports).sort()).toEqual(['.', './logging/evlog'])
+    expect(Object.keys(domManifest.exports).sort()).toEqual(['.', './internals', './logging/evlog'])
+    // First-party seams only; nothing here is re-exported from the public root.
+    expect(Object.keys(domInternals).sort()).toEqual([])
     expect('private' in domManifest).toBe(false)
     expect(domManifest.publishConfig).toEqual({
       access: 'public',
