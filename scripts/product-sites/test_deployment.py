@@ -85,11 +85,21 @@ class WorkflowAdmissionTests(unittest.TestCase):
         self.assertEqual(self.workflow['on']['push']['branches'], ['main'])
         self.assertIn('workflow_dispatch', self.workflow['on'])
         build = self.workflow['jobs']['build']
-        self.assertEqual(build['if'], "${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}")
+        self.assertNotIn('if', build)
+        self.assertEqual(build['name'], 'Site gate')
+        self.assertNotIn('paths', self.workflow['on']['pull_request'])
+        steps = build['steps']
+        self.assertEqual(steps[0]['run'], 'exit 1')
+        self.assertEqual(steps[0]['if'], "github.event_name == 'pull_request' && github.event.pull_request.draft")
+        self.assertIn('edited', self.workflow['on']['pull_request']['types'])
+        self.assertEqual(steps[1]['if'], "github.event_name == 'pull_request' && github.event.pull_request.changed_files < 3000")
+        condition = steps[2]['if']
+        for step in steps[2:]:
+            self.assertEqual(step.get('if'), condition)
         source = json.dumps(build)
         self.assertNotIn('CLOUDFLARE_', source)
         self.assertNotIn('secrets.', source)
-        self.assertNotIn('wrangler', source)
+        self.assertFalse(any(re.search(r'\bwrangler(?:@\S+)?\s+deploy\b', step.get('run', '')) for step in steps))
         self.assertIn("python3 -m unittest discover -s scripts/product-sites -p 'test_*.py'", source)
         self.assertIn('bash scripts/product-sites/build.sh dist', source)
         self.assertIn('test -f dist/index.html', source)

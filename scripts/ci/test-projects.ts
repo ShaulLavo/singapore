@@ -345,16 +345,23 @@ function unclassifiedConfigurations(
     .map((config) => `Unclassified configuration ${directory}/${config}`)
 }
 /** Whether `job` runs `command` as a step that no condition can skip or let fail. */
-export function runsStep(source: string, job: string, command: string): boolean {
+export function runsStep(
+  source: string,
+  job: string,
+  command: string,
+  condition?: string,
+): boolean {
   const definition = record(record(Bun.YAML.parse(source)).jobs)[job]
   const steps = definition && typeof definition === 'object' ? record(definition).steps : undefined
   if (!Array.isArray(steps)) return false
   return steps.some((value) => {
     const step = record(value)
     if (typeof step.run !== 'string' || step.run.trim() !== command) return false
-    return !('if' in step) && !('continue-on-error' in step) && !('working-directory' in step)
+    return step.if === condition && !('continue-on-error' in step) && !('working-directory' in step)
   })
 }
+export const siteBuildCondition =
+  "${{ github.event_name != 'pull_request' || steps.filter.outputs.site != 'false' }}"
 /** Errors for root build inputs whose changes would not trigger the site build and its tests. */
 export function checkSiteAdmission(site: string, turbo: string, manifest: string): string[] {
   const events = record(record(Bun.YAML.parse(site)).on)
@@ -363,8 +370,15 @@ export function checkSiteAdmission(site: string, turbo: string, manifest: string
   const inputs = ['bunfig.toml', 'turbo.json']
     .concat(Array.isArray(globals) ? globals.map(String) : [])
     .concat(patches)
+  const jobs = record(record(Bun.YAML.parse(site)).jobs)
+  const steps = record(jobs.build).steps
+  const filterStep = Array.isArray(steps)
+    ? steps.find((step) => record(step).id === 'filter')
+    : undefined
+  const filter = record(record(filterStep).with).filters
+  const prPaths = typeof filter === 'string' ? record(Bun.YAML.parse(filter)).site : undefined
   return ['pull_request', 'push'].flatMap((event) => {
-    const paths = record(events[event]).paths
+    const paths = event === 'pull_request' ? prPaths : record(events[event]).paths
     const filters = Array.isArray(paths) ? paths.map(String) : []
     // Only positive filters, so a later `!path` can't drop an input the matcher counts as covered.
     const exclusions = filters
@@ -400,7 +414,7 @@ function checkDispositions(all: Workspace[]): string[] {
       errors.push(`Missing diagnostic owner ${config.directory}/${config.script}`)
   }
   const site = read('.github/workflows/site.yml')
-  if (!runsStep(site, 'build', 'bun run --cwd site test:browser'))
+  if (!runsStep(site, 'build', 'bun run --cwd site test:browser', siteBuildCondition))
     errors.push('Missing site workflow owner site/test:browser')
   errors.push(...checkSiteAdmission(site, read('turbo.json'), read('package.json')))
   const collaboration = read('.github/workflows/collaboration.yml')
