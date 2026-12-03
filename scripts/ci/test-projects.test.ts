@@ -9,6 +9,7 @@ import {
   describeCoverage,
   readCoverage,
   runsStep,
+  siteBuildCondition,
   type Coverage,
 } from './test-projects.ts'
 
@@ -332,16 +333,16 @@ test('the site build must run its browser suite as a step nothing can skip', () 
   const root = fileURLToPath(new URL('../..', import.meta.url))
   const site = readFileSync(resolve(root, '.github/workflows/site.yml'), 'utf8')
   const command = 'bun run --cwd site test:browser'
-  const step = `        run: ${command}\n`
+  const step = `        if: *site-build\n        run: ${command}\n`
   expect(site).toContain(step)
-  expect(runsStep(site, 'build', command)).toBe(true)
+  expect(runsStep(site, 'build', command, siteBuildCondition)).toBe(true)
   for (const mutation of [
     `        # run: ${command}\n`,
-    `        if: \${{ false }}\n${step}`,
+    step.replace('if: *site-build', 'if: \${{ false }}'),
     `        continue-on-error: true\n${step}`,
     `        working-directory: site\n${step}`,
   ])
-    expect(runsStep(site.replace(step, mutation), 'build', command)).toBe(false)
+    expect(runsStep(site.replace(step, mutation), 'build', command, siteBuildCondition)).toBe(false)
   expect(runsStep(site, 'deploy', command)).toBe(false)
 })
 
