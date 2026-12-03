@@ -115,6 +115,10 @@ runs:
         # Playwright's own apt commands too, and ends with this step instead of changing the runner.
         APT_CONFIG=$(mktemp)
         export APT_CONFIG
+        before=""
+        after=""
+        # Every exit path, success and `fail` alike, removes this step's temporary files.
+        trap 'rm -f "$APT_CONFIG" "$before" "$after"' EXIT
         printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Dpkg::Use-Pty "false";' > "$APT_CONFIG"
 
         # The real install may only publish its downloads when it starts from the package state
