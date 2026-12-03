@@ -12,13 +12,17 @@ import {
 import { compactPieceTableTombstones, compactTombstones } from './compaction'
 import { validatePieceTreeInvariants } from './inspection'
 import type {
+  Piece,
   PieceTableEdit,
+  PieceTableReverseIndex,
+  PieceTableReverseSlot,
   PieceTableSnapshot,
   PieceTreeNode,
   RealAnchor,
 } from './pieceTableTypes'
 import { createNode } from './node'
-import { buildReverseIndex } from './reverseIndex'
+import { PIECE_ORDER_STEP } from './orders'
+import { buildReverseIndex, reverseIndexSlot } from './reverseIndex'
 import { createSnapshot } from './snapshot'
 import { flattenPieces } from './tree'
 
@@ -229,34 +233,89 @@ describe('compaction between edits', () => {
   })
 })
 
-// Thread CPU time, so other work on the machine cannot fail a step. A major GC
-// lands in whichever step trips it, often collecting an earlier test's heap, so
-// its pause is subtracted.
-const cpuMs = (): number => {
-  const usage = process.threadCpuUsage()
-  return (usage.user + usage.system) / 1000
+// Work is counted as reads through proxies, the way diff.test.ts counts node
+// visits: no clock, so a busy machine cannot fail a test and a slow regression
+// cannot pass one. Each wrapper is made once per object, so identity holds.
+const memoized = <Target extends object>(wrap: (target: Target) => Target) => {
+  const made = new WeakMap<Target, Target>()
+  return (target: Target): Target => {
+    const found = made.get(target)
+    if (found) return found
+    const wrapper = wrap(target)
+    made.set(target, wrapper)
+    return wrapper
+  }
 }
 
-const longestStepMs = async (step: () => boolean): Promise<number> => {
-  const pauses: PerformanceEntry[] = []
-  const observer = new PerformanceObserver((list) => pauses.push(...list.getEntries()))
-  observer.observe({ entryTypes: ['gc'] })
-  const timed: { start: number; end: number; cpu: number }[] = []
-  for (let done = false; !done;) {
-    const start = performance.now()
-    const cpu = cpuMs()
-    done = step()
-    timed.push({ start, end: performance.now(), cpu: cpuMs() - cpu })
-  }
-  // GC entries reach the observer on a later tick.
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  observer.disconnect()
-  const paused = (from: number, to: number) =>
-    pauses
-      .filter((pause) => pause.startTime >= from && pause.startTime < to)
-      .reduce((sum, pause) => sum + pause.duration, 0)
-  return Math.max(...timed.map(({ start, end, cpu }) => cpu - paused(start, end)))
+// Every field a pass reads off a node or a piece of the tree it is handed.
+const observedTree = (root: PieceTreeNode | null, counter: { reads: number }) => {
+  const piece = memoized<Piece>(
+    (target) =>
+      new Proxy(target, {
+        get(target, key) {
+          counter.reads++
+          return Reflect.get(target, key)
+        },
+      }),
+  )
+  const node = memoized<PieceTreeNode>(
+    (target) =>
+      new Proxy(target, {
+        get(target, key) {
+          const value = Reflect.get(target, key)
+          if (key === 'piece') return piece(value)
+          if (key !== 'left' && key !== 'right') return value
+          counter.reads++
+          return value && node(value)
+        },
+      }),
+  )
+  return root && node(root)
 }
+
+// An entry is a field of a buffer's split node, or a slot taken from a leaf
+// of the index's vector: not a child vector node, a length or a method.
+const readsEntry = (target: object, key: string | symbol, value: unknown): boolean => {
+  if (!Array.isArray(target)) return true
+  if (typeof key !== 'string' || key === 'length') return false
+  return typeof value !== 'function' && !Array.isArray(value)
+}
+
+// `onEntry` sees each entry read off the index or anything copied from it.
+const observedIndex = (
+  index: PieceTableReverseIndex,
+  onEntry: (holder: object) => void,
+): PieceTableReverseIndex => {
+  const wrap = memoized<object>(
+    (target) =>
+      new Proxy(target, {
+        get(target, key) {
+          const value = Reflect.get(target, key)
+          if (readsEntry(target, key, value)) onEntry(target)
+          return typeof value === 'object' && value !== null ? wrap(value) : value
+        },
+      }),
+  )
+  const root = index.root && (wrap(index.root) as PieceTableReverseIndex['root'])
+  const slots = wrap(index.tail.slots) as PieceTableReverseSlot[]
+  return {
+    ...index,
+    root,
+    tail: { slots, used: index.tail.used },
+  }
+}
+
+const splitNodesOf = (node: PieceTableReverseSlot | null, into: Set<object>): Set<object> => {
+  if (typeof node !== 'object' || node === null) return into
+  into.add(node)
+  splitNodesOf(node.left, into)
+  return splitNodesOf(node.right, into)
+}
+
+// Inserting at one spot halves the same order gap until a relabel spreads
+// every order out again, PIECE_ORDER_STEP apart.
+const isRelabelled = (snapshot: PieceTableSnapshot): boolean =>
+  flattenPieces(snapshot.root, []).every((piece) => piece.order % PIECE_ORDER_STEP === 0)
 
 describe('work proportional to the tree, not the history', () => {
   const churnAtOneSpot = (cycles: number, passEvery: number) => {
@@ -279,15 +338,24 @@ describe('work proportional to the tree, not the history', () => {
 
   // Relabelling runs inside an edit. After a long compacted history it once
   // rebuilt an entry per insertion ever made: 45 ms at 100,000 of them.
-  test('a relabel after a long history touches only the live tree', async () => {
-    let { snapshot } = churnAtOneSpot(50_000, 2000)
-    expect(snapshot.pieceCount).toBeLessThan(200)
-    let edit = 0
-    const longest = await longestStepMs(() => {
+  test('a relabel after a long history touches only the live tree', () => {
+    const history = churnAtOneSpot(50_000, 2000).snapshot
+    expect(history.pieceCount).toBeLessThan(200)
+    expect(history.reverseIndex.count).toBeGreaterThan(50_000)
+    let reads = 0
+    const index = observedIndex(history.reverseIndex, () => reads++)
+    let snapshot = createSnapshot(history.buffers, history.root, index) as PieceTableSnapshot
+    let relabels = 0
+    let mostReads = 0
+    for (let edit = 0; edit < 120; edit++) {
+      reads = 0
       snapshot = insertIntoPieceTable(snapshot, 1, `${edit % 10}`)
-      return ++edit === 120
-    })
-    expect(longest).toBeLessThan(8)
+      if (isRelabelled(snapshot)) relabels++
+      mostReads = Math.max(mostReads, reads)
+    }
+    expect(relabels).toBeGreaterThan(0)
+    // At most a whole leaf of the vector per piece in the tree.
+    expect(mostReads).toBeLessThan(16 * snapshot.pieceCount)
     expectValid(snapshot)
   }, 60_000)
 
@@ -300,36 +368,64 @@ describe('work proportional to the tree, not the history', () => {
   }, 60_000)
 
   // Fragmented buffers the pass does not compact must cost it nothing.
-  test('a pass does not read the entries of fragments it leaves alone', async () => {
-    let snapshot = createPieceTableSnapshot('fragments: ')
+  test('a pass does not read the entries of fragments it leaves alone', () => {
+    let built = createPieceTableSnapshot('fragments: ')
     for (let paste = 0; paste < 64; paste++) {
-      const at = snapshot.length
-      snapshot = insertIntoPieceTable(snapshot, at, 'x'.repeat(16 * 1024))
+      const at = built.length
+      built = insertIntoPieceTable(built, at, 'x'.repeat(16 * 1024))
       const holes = Array.from({ length: 8 * 1024 }, (_, hole) => ({
         from: at + 2 * hole,
         to: at + 2 * hole + 1,
         text: '',
       }))
-      snapshot = applyBatchToPieceTable(snapshot, holes)
+      built = applyBatchToPieceTable(built, holes)
     }
-    for (let cycle = 0; cycle < 50; cycle++) snapshot = churn(snapshot, 3, `churn ${cycle}`)
-    const job = compactTombstones(snapshot)
-    const longest = await longestStepMs(() => {
-      const step = job.next()
-      if (step.done) expect(step.value.runs).toBe(1)
-      return step.done === true
+    const fragmentBuffers = built.reverseIndex.count
+    for (let cycle = 0; cycle < 50; cycle++) built = churn(built, 3, `churn ${cycle}`)
+    const fragments = new Set<object>()
+    for (let at = 0; at < fragmentBuffers; at++) {
+      splitNodesOf(reverseIndexSlot(built.reverseIndex, at), fragments)
+    }
+    expect(fragments.size).toBe(64 * 16 * 1024)
+    let fragmentReads = 0
+    const index = observedIndex(built.reverseIndex, (holder) => {
+      if (fragments.has(holder)) fragmentReads++
     })
-    expect(longest).toBeLessThan(8)
+    const snapshot = createSnapshot(built.buffers, built.root, index) as PieceTableSnapshot
+    const result = compact(snapshot)
+    expect(result.runs).toBe(1)
+    expect(fragmentReads).toBe(0)
     expectValid(snapshot)
   }, 60_000)
 })
 
+// The steps of one pass over `snapshot`, each as the tree reads it made, taken
+// on a twin so the lineage itself never carries a proxy. Loops over the
+// planner's own groups and slots read no tree, so this cannot see them; the
+// step times themselves are in examples/stress/reclamation-positions-latency.mjs.
+const treeReadsPerStep = (snapshot: PieceTableSnapshot): number[] => {
+  const counter = { reads: 0 }
+  const root = observedTree(snapshot.root, counter)
+  const twin = createSnapshot(snapshot.buffers, root, snapshot.reverseIndex) as PieceTableSnapshot
+  const job = compactTombstones(twin)
+  const reads: number[] = []
+  for (let done = false; !done;) {
+    counter.reads = 0
+    const step = job.next()
+    reads.push(counter.reads)
+    if (!step.done) continue
+    expect(step.value.unverified).toBe(0)
+    done = true
+  }
+  return reads
+}
+
 describe('maintenance latency', () => {
   // Each cycle's deleted text is blocked by a different visible append, so one
   // trailing run holds a stand-in per cycle. Checking it once took 68 ms here.
-  test('a long run of distinct stand-ins is planned in short steps', async () => {
+  test('a long run of distinct stand-ins is planned in short steps', () => {
     let snapshot = createPieceTableSnapshot('')
-    let longest = 0
+    const longest: number[] = []
     let steps = 0
     for (let cycle = 0; snapshot.length < 8000; cycle++) {
       snapshot = insertIntoPieceTable(snapshot, snapshot.length, 'x')
@@ -338,19 +434,16 @@ describe('maintenance latency', () => {
         snapshot = deleteFromPieceTable(snapshot, snapshot.length - 1, 1)
       }
       if (cycle % 1000 !== 999) continue
-      const job = compactTombstones(snapshot)
-      steps = 0
-      const passLongest = await longestStepMs(() => {
-        steps++
-        const step = job.next()
-        if (step.done) expect(step.value.unverified).toBe(0)
-        return step.done === true
-      })
-      longest = Math.max(longest, passLongest)
+      const reads = treeReadsPerStep(snapshot)
+      longest.push(Math.max(...reads))
+      steps = reads.length
+      finishCompaction(compactTombstones(snapshot))
     }
     // The last pass saw about 8,000 stand-ins and 2,000 new tombstones in one run.
     expect(steps).toBeGreaterThan(10_000 / 1024)
-    expect(longest).toBeLessThan(16)
+    // From the second pass on the run starts with the last pass's stand-ins and
+    // grows by an eighth of its final length each time; its longest step must not.
+    expect(Math.max(...longest.slice(1))).toBeLessThan(1.5 * longest[1]!)
   }, 30_000)
 })
 
