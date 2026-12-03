@@ -39,17 +39,21 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  changes:
+  build:
+    name: Site gate
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
+      contents: read
       pull-requests: read
-    outputs:
-      site: ${{ steps.filter.outputs.site }}
     steps:
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      - name: Require a ready PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: exit 1
+      - name: Classify changed files
         id: filter
         if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             site:
@@ -74,38 +78,40 @@ jobs:
             - 'scripts/build-package.ts'
             - 'scripts/run-temp-dir.ts'
             - 'scripts/workspace-root*'
-
-  build:
-    needs: changes
-    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.site == 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      - if: &site-build ${{ github.event_name != 'pull_request' || github.event.pull_request.changed_files >= 3000 || steps.filter.outputs.site == 'true' }}
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
       - uses: ./.github/actions/setup
+        if: *site-build
       - name: Check exact domain configuration and cache headers
+        if: *site-build
         run: python3 -m unittest discover -s scripts/product-sites -p 'test_*.py'
       # Chromium captures the static examples; the browser tests also drive WebKit.
       - name: Install the site browser system packages
+        if: *site-build
         uses: ./.github/actions/playwright-deps
         with:
           playwright: site/node_modules/.bin/playwright
           browsers: chromium webkit
       - name: Install the pinned site browsers
+        if: *site-build
         run: bun x --cwd site playwright install chromium webkit
       - name: Build the docs and demo deployment
+        if: *site-build
         run: |
           rm -rf dist
           bash scripts/product-sites/build.sh dist
       - name: Check the published routes
+        if: *site-build
         run: |
           test -f dist/index.html
           test -f dist/demo/index.html
           test -f dist/_headers
       # The browser tests serve site/dist, which the build above leaves in place.
       - name: Test the built site in Chromium and WebKit
+        if: *site-build
         run: bun run --cwd site test:browser
       - name: Upload the validated docs and demo
+        if: *site-build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: singapore-site
@@ -113,28 +119,6 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
-
-  site-gate:
-    name: Site gate
-    needs: [changes, build]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Check site build result
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          SITE: ${{ needs.changes.outputs.site }}
-          BUILD: ${{ needs.build.result }}
-          EVENT: ${{ github.event_name }}
-          DRAFT: ${{ github.event.pull_request.draft }}
-        run: |
-          [[ "$CHANGES" == success && "$DRAFT" != true ]]
-          if [[ "$EVENT" == pull_request && "$SITE" == false ]]; then
-            [[ "$BUILD" == skipped ]]
-          else
-            [[ "$BUILD" == success ]]
-          fi
 
   deploy:
     needs: build
@@ -162,3 +146,26 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: bunx wrangler@4.149.0 deploy --config wrangler.singapore.jsonc
+
+  update-status:
+    name: Report automated site status
+    needs: build
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/automation/tree-sitter-updates' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Report the site verdict on the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD: ${{ github.sha }}
+          RESULT: ${{ needs.build.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          state=failure
+          if [[ "$RESULT" == success ]]; then state=success; fi
+          gh api --method POST "repos/$GH_REPO/statuses/$HEAD" \
+            -f context='Site gate' -f state="$state" -f target_url="$RUN_URL" \
+            -f description="Dispatched site: $RESULT"
