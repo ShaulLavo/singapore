@@ -11,6 +11,7 @@ import { createMarkdownPlugin, type MarkdownMode } from '@singapore-editor/markd
 import { useEditor } from '@singapore-editor/react'
 import type { EditorCursorInfo } from './CodeEditorPane.tsx'
 import type { DemoWorkspaceStore } from './workspace.ts'
+import { editorCursorInfo, useMountedEditorReport } from './editorPaneReporting.ts'
 
 export type MarkdownEditorPaneProps = {
   readonly path: string
@@ -37,9 +38,6 @@ export function MarkdownEditorPane({
   onEditorReady,
   onCursorChange,
 }: MarkdownEditorPaneProps) {
-  const emitEditorReady = useEffectEvent((editor: Editor | null) => {
-    onEditorReady(editor)
-  })
   const emitCursor = useEffectEvent((info: EditorCursorInfo) => {
     onCursorChange(info)
   })
@@ -110,33 +108,13 @@ export function MarkdownEditorPane({
     storeSync: 'none',
     inputLabel: `Markdown editor: ${path}`,
     onChange(state: EditorState) {
-      const snap = controller.getTextSnapshot()
-      emitCursor({
-        line: state.cursor.row + 1,
-        column: state.cursor.column + 1,
-        lineCount: snap?.lineCount ?? 1,
-      })
+      emitCursor(editorCursorInfo(state, controller.getTextSnapshot()?.lineCount ?? 1))
     },
   })
 
   const { ref: editorRef } = controller
 
-  useEffect(() => {
-    const instance = controller.getEditor()
-    emitEditorReady(instance)
-    if (instance) {
-      const state = instance.getState()
-      const snap = instance.getTextSnapshot()
-      emitCursor({
-        line: state.cursor.row + 1,
-        column: state.cursor.column + 1,
-        lineCount: snap.lineCount,
-      })
-    }
-    return () => {
-      emitEditorReady(null)
-    }
-  }, [controller, documentSpec])
+  useMountedEditorReport(controller, documentSpec, onEditorReady, onCursorChange)
 
   return (
     <div

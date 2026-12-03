@@ -7,5 +7,10 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["@singapore-editor/example-app", "@singapore-editor/stress", "singapore-editor-site"]
+  "ignore": [
+    "@singapore-editor/example-app",
+    "@singapore-editor/example-themes",
+    "@singapore-editor/stress",
+    "singapore-editor-site"
+  ]
 }

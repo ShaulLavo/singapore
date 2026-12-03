@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { arch, cpus, platform, release, totalmem } from 'node:os'
-import { dirname, extname, resolve, sep } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, expect } from '@playwright/test'
-import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import {
+  buildBenchmarkRuntime,
+  createBenchmarkScratch,
+  serveBenchmarkAsset,
+} from './benchmark-runtime.ts'
 import { selectBenchmarkRuntime } from './input-runtime.mjs'
 import { fail } from './errors.mjs'
 import { createManifest } from './fixtures.mjs'
@@ -33,8 +37,7 @@ const manifest = createManifest(60061)
 manifest.fixtures = manifest.fixtures.filter((fixture) =>
   ['ordinary', 'short-lines', 'long-line'].includes(fixture.id),
 )
-await mkdir('/work/tmp', { recursive: true })
-const directory = await mkdtemp('/work/tmp/editor-hidden-')
+const directory = await createBenchmarkScratch('editor-hidden-')
 let browser
 
 try {
@@ -103,27 +106,8 @@ async function hashDirectory(path) {
   return hash.digest('hex')
 }
 
-async function routeAsset(route) {
-  const url = new URL(route.request().url())
-  const path = resolve(
-    directory,
-    '.' + (url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)),
-  )
-  if (!path.startsWith(directory + sep)) return route.abort()
-  const types = {
-    '.html': 'text/html',
-    '.js': 'text/javascript',
-    '.css': 'text/css',
-    '.wasm': 'application/wasm',
-  }
-  try {
-    await route.fulfill({
-      body: await readFile(path),
-      contentType: types[extname(path)] ?? 'application/octet-stream',
-    })
-  } catch {
-    await route.fulfill({ status: 404, body: url.pathname })
-  }
+function routeAsset(route) {
+  return serveBenchmarkAsset(route, directory)
 }
 
 async function runFixture(fixture, result) {

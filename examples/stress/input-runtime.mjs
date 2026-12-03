@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { cpus, platform, release, totalmem, arch } from 'node:os'
-import { dirname, resolve, relative, sep, extname, basename } from 'node:path'
+import { dirname, resolve, relative, sep, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   externalReceipt,
@@ -15,6 +15,7 @@ import {
   benchmarkPackageFolders,
   buildBenchmarkRuntime,
   frozenBenchmarkRuntime,
+  serveBenchmarkAsset,
   workspaceBenchmarkRuntime,
 } from './benchmark-runtime.ts'
 import { hashBenchmarkSource, loadCorePackage } from './core-package.mjs'
@@ -210,7 +211,7 @@ export async function inputPage(browser, runtime, consumers) {
     serviceWorkers: 'block',
   })
   try {
-    await context.route('**/*', (route) => inputAsset(route, runtime.directory))
+    await context.route('**/*', (route) => serveBenchmarkAsset(route, runtime.directory))
     const page = await context.newPage()
     if (consumers !== 'native') await page.addInitScript(installInputWorkerProof, null)
     page.setDefaultTimeout(30_000)
@@ -222,30 +223,6 @@ export async function inputPage(browser, runtime, consumers) {
   } catch (error) {
     await context.close()
     throw error
-  }
-}
-
-async function inputAsset(route, directory) {
-  const url = new URL(route.request().url())
-  const path = resolve(
-    directory,
-    '.' + (url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)),
-  )
-  if (!path.startsWith(directory + sep)) return route.abort()
-  const types = {
-    '.html': 'text/html',
-    '.js': 'text/javascript',
-    '.css': 'text/css',
-    '.wasm': 'application/wasm',
-    '.woff2': 'font/woff2',
-  }
-  try {
-    await route.fulfill({
-      body: await readFile(path),
-      contentType: types[extname(path)] ?? 'application/octet-stream',
-    })
-  } catch {
-    await route.fulfill({ status: 404, body: `Missing benchmark asset: ${url.pathname}` })
   }
 }
 

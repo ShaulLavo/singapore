@@ -1,10 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, extname, resolve, sep } from 'node:path'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import {
+  buildBenchmarkRuntime,
+  createBenchmarkScratch,
+  serveBenchmarkAsset,
+} from './benchmark-runtime.ts'
 import { selectBenchmarkRuntime } from './input-runtime.mjs'
 import { fail } from './errors.mjs'
 
@@ -25,13 +29,11 @@ const sizes = values.sizes.split(',').map(Number)
 const repetitions = Number(values.repetitions)
 if (!sizes.concat([repetitions]).every((value) => Number.isSafeInteger(value) && value > 0))
   fail('Invalid sizes/repetitions')
-// NOT-PORTABLE: Scratch creation requires /work/tmp.
 const { core, packageSet, runtime, instrumentReceipt } = await selectBenchmarkRuntime({
   coreDirectory: values['core-directory'],
   packagesDirectory: values['packages-directory'],
 })
-await mkdir('/work/tmp', { recursive: true })
-const directory = await mkdtemp('/work/tmp/editor-e007-build-')
+const directory = await createBenchmarkScratch('editor-e007-build-')
 let browser
 const result = {
   commit:
@@ -76,19 +78,8 @@ try {
   await rm(directory, { recursive: true, force: true })
 }
 
-async function asset(route) {
-  const path = resolve(directory, '.' + new URL(route.request().url()).pathname)
-  if (!path.startsWith(directory + sep)) return route.abort()
-  const types = {
-    '.html': 'text/html',
-    '.js': 'text/javascript',
-    '.wasm': 'application/wasm',
-    '.css': 'text/css',
-  }
-  await route.fulfill({
-    body: await readFile(path),
-    contentType: types[extname(path)] ?? 'application/octet-stream',
-  })
+function asset(route) {
+  return serveBenchmarkAsset(route, directory)
 }
 
 async function heap(cdp) {

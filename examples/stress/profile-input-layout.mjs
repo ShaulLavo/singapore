@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { arch, cpus, platform, release, totalmem } from 'node:os'
-import { dirname, extname, resolve, sep } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
-import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { buildBenchmarkRuntime, serveBenchmarkAsset } from './benchmark-runtime.ts'
 import { benchmarkRuntimeFingerprint, selectBenchmarkRuntime } from './input-runtime.mjs'
 import { fail } from './errors.mjs'
 import { createManifest } from './fixtures.mjs'
@@ -280,28 +280,8 @@ async function readMemory(cdp) {
   return { usedBytes: heap.usedSize, totalBytes: heap.totalSize, ...dom }
 }
 
-async function routeAsset(route) {
-  const pathname = new URL(route.request().url()).pathname
-  const file = resolve(
-    buildDirectory,
-    '.' + (pathname === '/' ? '/index.html' : decodeURIComponent(pathname)),
-  )
-  if (!file.startsWith(buildDirectory + sep)) return route.abort()
-  const types = {
-    '.html': 'text/html',
-    '.js': 'text/javascript',
-    '.css': 'text/css',
-    '.wasm': 'application/wasm',
-    '.woff2': 'font/woff2',
-  }
-  try {
-    await route.fulfill({
-      body: await readFile(file),
-      contentType: types[extname(file)] ?? 'application/octet-stream',
-    })
-  } catch {
-    await route.fulfill({ status: 404, body: `Missing benchmark asset: ${pathname}` })
-  }
+function routeAsset(route) {
+  return serveBenchmarkAsset(route, buildDirectory)
 }
 
 async function environment() {

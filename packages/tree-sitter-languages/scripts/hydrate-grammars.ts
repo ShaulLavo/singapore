@@ -314,10 +314,10 @@ function rebuildMissingGrammars(missing: readonly LockedGrammar[], stagingDir: s
     runBuilder('node', ['scripts/build-grammars.mjs', '--hydrate', stagingDir])
   }
   if (missingIds.delete('sql')) {
-    runBuilder('node', ['scripts/build-sql.mjs', '--hydrate', stagingDir])
+    runBuilder('node', ['scripts/build-sql.ts', '--hydrate', stagingDir])
   }
   if (missingIds.delete('mdx')) {
-    runBuilder('node', ['scripts/build-mdx.mjs', '--hydrate', stagingDir])
+    runBuilder('node', ['scripts/build-mdx.ts', '--hydrate', stagingDir])
   }
   if (missingIds.size > 0) {
     const ids = Array.from(missingIds)
