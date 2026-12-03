@@ -65,8 +65,8 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await expect(page.getByTestId('demo-status-file')).toHaveText('src/App.tsx')
 
     // Tree-sitter highlighting + TypeScript LSP diagnostics arrive locally with zero GitHub calls.
-    await expect.poll(() => tokenHighlightCount(page), { timeout: 15_000 }).toBeGreaterThan(0)
-    await expect(page.getByTestId('demo-status-ts')).toContainText('1 error', { timeout: 25_000 })
+    await expect.poll(() => tokenHighlightCount(page)).toBeGreaterThan(0)
+    await expect(page.getByTestId('demo-status-ts')).toContainText('1 error')
     expect(externalGitHubCalls).toEqual([])
 
     // Real typing inside code editor works.
@@ -252,14 +252,12 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
 
     // 5. TS diagnostics stay scoped per group when closing a split pane.
     await primaryGroup.getByTestId('demo-tab-src/App.tsx').click()
-    await expect(page.getByTestId('demo-status-ts')).toHaveAttribute('data-has-errors', 'true', {
-      timeout: 15_000,
-    })
+    await expect(page.getByTestId('demo-status-ts')).toHaveAttribute('data-has-errors', 'true')
     const primaryTsLabel = await page.getByTestId('demo-status-ts').textContent()
     expect(primaryTsLabel).toContain('error')
     await page.getByTestId('demo-split-pane').click()
     await page.getByTestId('wb-tree-row-src/pieceTable.ts').click()
-    await expect(page.getByTestId('demo-status-ts')).toContainText('0 issues', { timeout: 15_000 })
+    await expect(page.getByTestId('demo-status-ts')).toContainText('0 issues')
     await page.getByTestId('demo-close-split').click()
     await expect(page.getByTestId('demo-status-file')).toHaveText('src/App.tsx')
     await expect(page.getByTestId('demo-status-ts')).toHaveText(primaryTsLabel!)
@@ -376,10 +374,10 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await page.getByTestId('demo-composer-send').click()
     const streamEditor = page.getByTestId('demo-composer-stream-editor')
     await expect(streamEditor).toHaveCount(1)
-    await expect(streamEditor).toContainText('Linked 2 workspace files', { timeout: 15_000 })
+    await expect(streamEditor).toContainText('Linked 2 workspace files')
     await expect(
       streamEditor.locator('.editor-markdown-heading:not([aria-hidden="true"])'),
-    ).toContainText('Linked 2 workspace files', { timeout: 15_000 })
+    ).toContainText('Linked 2 workspace files')
     await expect(
       streamEditor.locator('[data-editor-inline-run].editor-markdown-strong'),
     ).toContainText('inline Markdown')
@@ -390,12 +388,12 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
       streamEditor.locator('[data-editor-inline-run].editor-markdown-strikethrough'),
     ).toContainText('static HTML')
     await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
-    await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true', { timeout: 15_000 })
+    await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true')
     await expect
-      .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
+      .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'))
       .toContain('bufferSession.applyEdits([{ from: end, to: end, text: chunk }])')
     await expect
-      .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
+      .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'))
       .not.toContain('```')
 
     const observedStreamSnapshots = await takeComposerStreamSnapshots(page)
@@ -420,7 +418,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await page.keyboard.press('Enter')
 
     await expect(streamEditor).toHaveCount(1)
-    await expect(streamEditor).toContainText('Linked 1 workspace file', { timeout: 15_000 })
+    await expect(streamEditor).toContainText('Linked 1 workspace file')
     const secondReplyChips = page
       .getByTestId('demo-composer-timeline')
       .locator('.demo-composer-msg[data-role="assistant"]')
@@ -450,7 +448,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await page.keyboard.insertText(indentedFencePrompt)
     await page.getByTestId('demo-composer-send').click()
     await expect(streamEditor).toHaveCount(1)
-    await expect(streamEditor).toContainText('Linked 1 workspace file', { timeout: 15_000 })
+    await expect(streamEditor).toContainText('Linked 1 workspace file')
     const thirdReplyChips = page
       .getByTestId('demo-composer-timeline')
       .locator('.demo-composer-msg[data-role="assistant"]')

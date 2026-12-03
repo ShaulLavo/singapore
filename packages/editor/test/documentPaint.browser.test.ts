@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { init, MarkdownDocument } from 'tree-sitter-md'
@@ -1084,9 +1083,7 @@ it.each([false, true])(
     editor.setText(text, { languageId: 'typescript' })
     editor.setSelection(text.length)
     await frames()
-    await expect
-      .poll(() => editor.getState().syntaxStatus, { timeout: browserPollTimeout })
-      .toBe('ready')
+    await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
     const saved = editor.captureSnapshot({ scope: 'document' })
     expect(saved.status, JSON.stringify(saved)).toBe('ready')
     if (saved.status !== 'ready') return
@@ -1558,9 +1555,7 @@ it('refuses partial 88 KB visual Markdown with naturally retained records and re
 
   editor.setText(largeDoc, { languageId: 'markdown' })
   editor.setSelection(0, 0, { reveal: false })
-  await expect
-    .poll(() => editor.getState().syntaxStatus, { timeout: browserPollTimeout })
-    .toBe('ready')
+  await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
   await expect
     .poll(
       () =>
@@ -1585,9 +1580,7 @@ it('refuses partial 88 KB visual Markdown with naturally retained records and re
   ].join('\n')
   editor.setText(smallDoc, { languageId: 'markdown' })
   editor.setSelection(smallDoc.length)
-  await expect
-    .poll(() => editor.getState().syntaxStatus, { timeout: browserPollTimeout })
-    .toBe('ready')
+  await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
   await expect
     .poll(
       () =>
@@ -1626,9 +1619,7 @@ it('refuses partial 88 KB visual Markdown with naturally retained records and re
   const linkedDoc = '# Linked heading\n\nRead [the guide](https://example.com) for details.\nlast'
   editor.setText(linkedDoc, { languageId: 'markdown' })
   editor.setSelection(linkedDoc.length)
-  await expect
-    .poll(() => editor.getState().syntaxStatus, { timeout: browserPollTimeout })
-    .toBe('ready')
+  await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
   await expect
     .poll(() =>
       host.querySelector<HTMLAnchorElement>('a.editor-markdown-link')?.getAttribute('href'),

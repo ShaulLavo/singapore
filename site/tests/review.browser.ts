@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../scripts/browser-test-timeouts.ts'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -75,9 +74,7 @@ for (const engine of ['chromium', 'webkit', 'firefox'] as const) {
       try {
         await page.goto(`${preview.base}/docs/start-here/playground/`)
         const example = page.locator('[data-example]').first()
-        await expect
-          .poll(() => example.getAttribute('data-example-ready'), { timeout: browserPollTimeout })
-          .toBe('')
+        await expect.poll(() => example.getAttribute('data-example-ready')).toBe('')
         const stage = example.locator('.example-stage')
         await stage.scrollIntoViewIfNeeded()
         const before = await stage.boundingBox()
@@ -190,11 +187,7 @@ for (const engine of ['chromium', 'webkit', 'firefox'] as const) {
               )
               .allTextContents()
             await example.getByRole('button', { name: /Edit/ }).click()
-            await expect
-              .poll(() => example.getAttribute('data-example-live'), {
-                timeout: browserPollTimeout,
-              })
-              .toBe('')
+            await expect.poll(() => example.getAttribute('data-example-live')).toBe('')
             const after = await stage.boundingBox()
             expect(after?.height).toBe(before?.height)
             const livePixels = await stage.screenshot({ style: inkOnly })
@@ -236,9 +229,7 @@ for (const engine of ['chromium', 'webkit', 'firefox'] as const) {
       try {
         await page.goto(`${preview.base}/docs/start-here/quick-start/`, { waitUntil: 'commit' })
         await expect
-          .poll(() => page.locator('html').getAttribute('data-example-font'), {
-            timeout: browserPollTimeout,
-          })
+          .poll(() => page.locator('html').getAttribute('data-example-font'))
           .toMatch(/^(mono|fallback)$/)
         expect(
           await page
@@ -271,9 +262,7 @@ for (const engine of ['chromium', 'webkit', 'firefox'] as const) {
               .first()
               .evaluate((node) => getComputedStyle(node).fontFamily),
           ).toContain('JetBrains Mono')
-          await expect
-            .poll(() => example.getAttribute('data-example-ready'), { timeout: browserPollTimeout })
-            .toBe('')
+          await expect.poll(() => example.getAttribute('data-example-ready')).toBe('')
           expect(
             await example
               .locator('.example-prepared')
@@ -283,9 +272,7 @@ for (const engine of ['chromium', 'webkit', 'firefox'] as const) {
           await writeFile(join(evidence, `${engine}-warm-example-${index}-ready.png`), readyPixels)
           await expectSameInk(page, readyPixels, staticPixels)
           await example.getByRole('button', { name: /Edit/ }).click()
-          await expect
-            .poll(() => example.getAttribute('data-example-live'), { timeout: browserPollTimeout })
-            .toBe('')
+          await expect.poll(() => example.getAttribute('data-example-live')).toBe('')
           const livePixels = await stage.screenshot({ style: inkOnly })
           await writeFile(
             join(evidence, `${engine}-warm-example-${index}-static.png`),

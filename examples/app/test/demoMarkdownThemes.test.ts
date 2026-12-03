@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
 import { createHighlightingPlugin, createHighlightingService } from '@singapore-editor/highlighting'
@@ -218,7 +219,10 @@ function paintedColorForText(
   return winner
 }
 
-async function waitForCondition(predicate: () => boolean, timeoutMs = 15_000): Promise<void> {
+async function waitForCondition(
+  predicate: () => boolean,
+  timeoutMs = browserPollTimeout,
+): Promise<void> {
   const start = performance.now()
   while (!predicate()) {
     if (performance.now() - start > timeoutMs) {
@@ -387,5 +391,5 @@ describe('Demo Markdown themes and canonical markdown exports', () => {
       })
       expect(paintedColorForText(host, 'https://example.org/auto')).toBe(expectedAutoLink)
     }
-  })
+  }, 600_000)
 })

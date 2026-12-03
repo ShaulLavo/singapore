@@ -549,9 +549,7 @@ describe('Unified Tree-sitter scope-compat VS Code theming', () => {
     })
     cleanups.push(() => editor.dispose())
     editor.setText('const ok = 1\n', { languageId: 'typescript' })
-    await expect
-      .poll(() => editor.getState().initialHighlightStatus, { timeout: browserPollTimeout })
-      .toBe('painted')
+    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
     expect(terminate).not.toHaveBeenCalled()
 
     editor.dispose()

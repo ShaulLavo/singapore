@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { Editor } from '@singapore-editor/dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RegexWorkerInput, RegexWorkerOutput } from '../src/findSearchRequest'
@@ -158,7 +157,7 @@ it('terminates a regex worker that accepts work and never replies', async () => 
 
   expect(count()).toBe('Searching…')
   await expect.poll(() => acceptedText.mock.calls[0]?.[0]).toBe('alpha\nbeta')
-  await expect.poll(() => count(), { timeout: browserPollTimeout }).toBe('Search timed out')
+  await expect.poll(() => count()).toBe('Search timed out')
   expect(terminate).toHaveBeenCalledOnce()
 })
 

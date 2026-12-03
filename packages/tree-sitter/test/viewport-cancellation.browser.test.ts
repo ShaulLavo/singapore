@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { createEditorSyntaxController, Editor } from '@singapore-editor/dom'
 import { expect, it } from 'vitest'
 import { page } from 'vitest/browser'
@@ -88,7 +87,7 @@ it('keeps provisional paint after a budget cancellation and retries retained ran
   }
   try {
     editor.setText(prefix + ' '.repeat(80_000), { languageId: 'typescript' })
-    await expect.poll(() => cancelled, { timeout: browserPollTimeout }).toBe(true)
+    await expect.poll(() => cancelled).toBe(true)
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     expect(paint.initial?.some(Boolean)).toBe(true)
     expect(paint.adoptedCancellation).toBe(false)
@@ -107,7 +106,7 @@ it('keeps provisional paint after a budget cancellation and retries retained ran
     const baseline = await runtime!.queryRange({ startIndex: 0, endIndex: prefix.length })
     editor['syntax'].refresh(editor['documentVersion'], null, { delayMs: 0 })
     await expect
-      .poll(() => mountedColors(editor, prefix.length), { timeout: browserPollTimeout })
+      .poll(() => mountedColors(editor, prefix.length))
       .toEqual(tokenColors(baseline.tokens, prefix))
     await expect
       .poll(

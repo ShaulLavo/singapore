@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, expect, test } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
@@ -95,7 +94,7 @@ test.each([300, 1_000])(
 
     const target = bottom - distance
     scroller.scrollTo({ top: target, behavior: 'smooth' })
-    await expect.poll(() => scroller.scrollTop, { timeout: browserPollTimeout }).toBe(target)
+    await expect.poll(() => scroller.scrollTop).toBe(target)
     await expect.poll(() => editor.getScrollPosition().top).toBe(target)
   },
 )
@@ -111,7 +110,7 @@ test('completes native smooth scrolling away from a capped endpoint', async () =
 
   const target = bottom - 1_000
   scroller.scrollTo({ top: target, behavior: 'smooth' })
-  await expect.poll(() => scroller.scrollTop, { timeout: browserPollTimeout }).toBe(target)
+  await expect.poll(() => scroller.scrollTop).toBe(target)
   await expect
     .poll(() => editor.getScrollPosition().top)
     .toBeCloseTo((target / bottom) * logicalBottom, 1)
@@ -195,7 +194,7 @@ test.each([200, 1_000_000])(
     editor.setScrollPosition({ top: 0 })
     await frames()
     scroller.scrollTo({ top: endpoint, behavior: 'smooth' })
-    await expect.poll(() => scroller.scrollTop, { timeout: browserPollTimeout }).toBe(endpoint)
+    await expect.poll(() => scroller.scrollTop).toBe(endpoint)
     await frames()
     expect(scroller.scrollTop).toBe(endpoint)
   },

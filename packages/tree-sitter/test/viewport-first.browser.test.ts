@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { Editor } from '@singapore-editor/dom'
@@ -98,11 +97,7 @@ it.each([
     const preview = await doc.runtime.queryRange(range)
     expect(preview.projection.analysis?.kind).toBe('partial')
     expect(preview.captures.length).toBeGreaterThan(0)
-    await expect
-      .poll(() => doc.runtime.getResult().projection.analysis?.kind, {
-        timeout: browserPollTimeout,
-      })
-      .toBe('full')
+    await expect.poll(() => doc.runtime.getResult().projection.analysis?.kind).toBe('full')
     const complete = await doc.runtime.queryRange(range)
     const visible = (result: typeof preview) =>
       result.captures
@@ -122,9 +117,7 @@ it('previews a parameter list that its arrow settles beyond the visible range', 
   const range = { startIndex: 0, endIndex: visible.length }
   const preview = await doc.runtime.queryRange(range)
   expect(preview.projection.analysis?.kind).toBe('partial')
-  await expect
-    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: browserPollTimeout })
-    .toBe('full')
+  await expect.poll(() => doc.runtime.getResult().projection.analysis?.kind).toBe('full')
   const complete = await doc.runtime.queryRange(range)
   const inRange = (result: typeof preview) =>
     result.captures.filter((capture) => capture.startIndex < range.endIndex)
@@ -148,9 +141,7 @@ it('keeps the whole lookahead when a line ends right after the visible range', a
   expect(preview.projection.analysis?.coveredRange.endIndex).toBeGreaterThanOrEqual(
     visible.length + 16_384,
   )
-  await expect
-    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: browserPollTimeout })
-    .toBe('full')
+  await expect.poll(() => doc.runtime.getResult().projection.analysis?.kind).toBe('full')
   const complete = await doc.runtime.queryRange(range)
   const inRange = (result: typeof preview) =>
     result.captures.filter((capture) => capture.startIndex < range.endIndex)
@@ -167,9 +158,7 @@ it('previews a jump near the end of the prefix when the prefix parses cleanly', 
   const preview = await doc.runtime.queryRange(range)
   expect(preview.projection.analysis?.kind).toBe('partial')
   expect(preview.captures.length).toBeGreaterThan(0)
-  await expect
-    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: browserPollTimeout })
-    .toBe('full')
+  await expect.poll(() => doc.runtime.getResult().projection.analysis?.kind).toBe('full')
   const complete = await doc.runtime.queryRange(range)
   expect(preview.captures).toEqual(complete.captures)
 })
@@ -238,11 +227,7 @@ it.each([
     await doc.run()
     const range = { startIndex: 0, endIndex: 100 }
     const initial = await doc.runtime.queryRange(range)
-    await expect
-      .poll(() => doc.runtime.getResult().projection.analysis?.kind, {
-        timeout: browserPollTimeout,
-      })
-      .toBe('full')
+    await expect.poll(() => doc.runtime.getResult().projection.analysis?.kind).toBe('full')
     const complete = await doc.runtime.queryRange(range)
     const visible = (result: typeof initial) =>
       result.captures.map((capture) => ({
@@ -267,9 +252,7 @@ it('cancels superseded background publication when the canonical source changes'
     doc.buffer.getDocumentSyncPoint().textVersion,
   )
   await doc.runtime.queryRange({ startIndex: 0, endIndex: 100 })
-  await expect
-    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: browserPollTimeout })
-    .toBe('full')
+  await expect.poll(() => doc.runtime.getResult().projection.analysis?.kind).toBe('full')
   expect(published.length).toBeGreaterThan(0)
   expect(
     published.every((version) => version === edited.projection.source?.point.textVersion),
@@ -308,13 +291,9 @@ it('replaces provisional syntax in a mounted editor without another edit or scro
       languageId: 'typescript',
     })
     await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
+    await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
     await expect
-      .poll(() => editor.getState().syntaxStatus, { timeout: browserPollTimeout })
-      .toBe('ready')
-    await expect
-      .poll(() => editor['syntax']['revision']?.session?.getResult().projection.analysis?.kind, {
-        timeout: browserPollTimeout,
-      })
+      .poll(() => editor['syntax']['revision']?.session?.getResult().projection.analysis?.kind)
       .toBe('full')
     await expect.poll(() => editor['folds'].syntaxFoldProjection().length).toBeGreaterThan(0)
     expect(editor['syntax'].tokens.length).toBeGreaterThan(0)
@@ -380,8 +359,7 @@ it('keeps painting frames while scrolling a large file after its preview is repl
     })
     // Waits here only catch a stuck page. The middle's answer needs the complete parse, which
     // takes seconds on a slow machine.
-    const stuck = { timeout: 30_000 }
-    await expect.poll(() => editor.getState().initialHighlightStatus, stuck).toBe('painted')
+    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
     expect(answers[0]?.kind).toBe('partial')
     const middle = Math.floor(editor.getState().length / 2)
     editor.setSelection(middle, middle, { reveal: true })
@@ -390,24 +368,22 @@ it('keeps painting frames while scrolling a large file after its preview is repl
     // scroll, as the freeze's reproduction did. The steps are spaced like a person scrolling. The
     // frame cap only catches a stuck page; it judges no speed.
     await expect
-      .poll(
-        () =>
-          answers.some(
-            (answer) =>
-              answer.source === 'visible' &&
-              answer.range.startIndex <= middle &&
-              middle < answer.range.endIndex,
-          ),
-        stuck,
+      .poll(() =>
+        answers.some(
+          (answer) =>
+            answer.source === 'visible' &&
+            answer.range.startIndex <= middle &&
+            middle < answer.range.endIndex,
+        ),
       )
       .toBe(true)
-    await expect.poll(() => published, stuck).toBe(true)
+    await expect.poll(() => published).toBe(true)
     unsubscribe()
     // Held from before the typing: a look-ahead answer landing after it would cover the strips
     // the steps below expose, and nothing would be asked for.
     lookAheadHeld = true
     await userEvent.keyboard('const value = 42; ')
-    await expect.poll(() => editor.getState().syntaxStatus, stuck).toBe('ready')
+    await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
     const requestsBeforeScroll = rangeRequests
     const scroll: HTMLElement = editor['view'].scrollElement
     // First the loop's conditions on purpose. With look-ahead answers held, each step waits for
@@ -423,10 +399,7 @@ it('keeps painting frames while scrolling a large file after its preview is repl
       // Ready again once the strip is answered. A loop hits the request cap instead, long
       // before the wait runs out.
       await expect
-        .poll(
-          () => rangeRequests >= rangeRequestCap || editor.getState().syntaxStatus === 'ready',
-          stuck,
-        )
+        .poll(() => rangeRequests >= rangeRequestCap || editor.getState().syntaxStatus === 'ready')
         .toBe(true)
       expect(rangeRequests).toBeLessThan(rangeRequestCap)
     }
@@ -455,18 +428,14 @@ it('keeps painting frames while scrolling a large file after its preview is repl
     const covers = (range: EditorSyntaxRange) =>
       range.startIndex <= reached.startIndex && reached.endIndex <= range.endIndex
     await expect
-      .poll(
-        () =>
-          answers.some(
-            (answer) =>
-              answer.request > requestsBeforeScroll &&
-              answer.kind === 'full' &&
-              covers(answer.range),
-          ),
-        stuck,
+      .poll(() =>
+        answers.some(
+          (answer) =>
+            answer.request > requestsBeforeScroll && answer.kind === 'full' && covers(answer.range),
+        ),
       )
       .toBe(true)
-    await expect.poll(() => visibleSyntaxHighlights(host, scroll), stuck).toBeGreaterThan(0)
+    await expect.poll(() => visibleSyntaxHighlights(host, scroll)).toBeGreaterThan(0)
   } finally {
     editor.dispose()
     host.remove()
@@ -490,8 +459,7 @@ it('paints a scroll during the preview like the complete analysis, with bounded 
     const { editor, scroll } = scrolled
     const text = generatedModule(50_000)
     editor.setText(text, { languageId: 'typescript' })
-    const stuck = { timeout: 30_000 }
-    await expect.poll(() => editor.getState().initialHighlightStatus, stuck).toBe('painted')
+    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
     const askedBeforeScroll = asked.length
     // Scroll at frame pace from the first paint, while the complete analysis is still running.
     // The frame cap only catches a stuck page; it judges no speed.
@@ -502,9 +470,9 @@ it('paints a scroll during the preview like the complete analysis, with bounded 
       expect(await frameOrTimeout(10_000)).toBe('frame')
     }
     expect(stepsDuringPreview).toBeGreaterThan(0)
-    await expect.poll(() => analysisKind(editor), stuck).toBe('full')
-    await expect.poll(() => editor.getState().syntaxStatus, stuck).toBe('ready')
-    await expect.poll(() => paintedRows(scrolled.host, scroll).length, stuck).toBeGreaterThan(0)
+    await expect.poll(() => analysisKind(editor)).toBe('full')
+    await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
+    await expect.poll(() => paintedRows(scrolled.host, scroll).length).toBeGreaterThan(0)
     await workerIdle(asked)
 
     // A guard against the look-ahead growing back: with its window at 250,000 characters ahead and
@@ -523,11 +491,11 @@ it('paints a scroll during the preview like the complete analysis, with bounded 
     const reference = scrollingEditor()
     settled = reference
     reference.editor.setText(text, { languageId: 'typescript' })
-    await expect.poll(() => analysisKind(reference.editor), stuck).toBe('full')
+    await expect.poll(() => analysisKind(reference.editor)).toBe('full')
     reference.scroll.scrollTop = scrollTop
     expect(await frameOrTimeout(10_000)).toBe('frame')
-    await expect.poll(() => reference.editor.getState().syntaxStatus, stuck).toBe('ready')
-    await expect.poll(() => paintedRows(reference.host, reference.scroll), stuck).toEqual(painted)
+    await expect.poll(() => reference.editor.getState().syntaxStatus).toBe('ready')
+    await expect.poll(() => paintedRows(reference.host, reference.scroll)).toEqual(painted)
     expect(shownBrackets(reference.editor)).toEqual(brackets)
   } finally {
     TreeSitterWorkerClient.prototype.queryRange = queryRange

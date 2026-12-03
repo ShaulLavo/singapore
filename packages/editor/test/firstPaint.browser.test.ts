@@ -462,7 +462,6 @@ test.each([0, 1200])(
       foregroundColor: '#222222',
       syntax: { number: '#ff0000' },
     })
-    // Hold readiness beyond expect.poll's default one-second window in the slow case.
     const releaseTimer = setTimeout(grammar.release, readinessDelayMs)
     releases.push(() => clearTimeout(releaseTimer))
 

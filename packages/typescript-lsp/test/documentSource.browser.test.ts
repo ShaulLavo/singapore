@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, expect, test } from 'vitest'
 import { page } from 'vitest/browser'
 import { Editor } from '@singapore-editor/dom'
@@ -86,7 +85,7 @@ test('plain TSX resolves the declarations supplied by the plugin host', async ()
     },
   ])
   editor.setText('export const view = <card name={1} />', { languageId: 'typescriptreact' })
-  await expect.poll(() => state.ready, { timeout: browserPollTimeout }).toBe(1)
+  await expect.poll(() => state.ready).toBe(1)
   const result = await context().client.request<{ items: readonly { code: number }[] }>(
     'textDocument/diagnostic',
     { textDocument: { uri } },
@@ -104,7 +103,7 @@ test('plain Editor setText reaches the real TypeScript worker and replacement re
   const { editor, host, state, context, symbols } = fixture()
   editor.setText('export const first = 1', { languageId: 'typescript' })
   await expect
-    .poll(() => ({ ready: state.ready, errors: state.errors }), { timeout: browserPollTimeout })
+    .poll(() => ({ ready: state.ready, errors: state.errors }))
     .toEqual({ ready: 1, errors: [] })
   expect((await symbols()).map((symbol) => symbol.name)).toContain('first')
   const initial = context().workspace.getDocument('file:///main.ts')!
@@ -148,7 +147,7 @@ test('shared buffer edits, undo and save synchronize once before real worker que
     languageId: 'typescript',
   })
   await expect
-    .poll(() => ({ ready: state.ready, errors: state.errors }), { timeout: browserPollTimeout })
+    .poll(() => ({ ready: state.ready, errors: state.errors }))
     .toEqual({ ready: 1, errors: [] })
   expect((await symbols()).map((symbol) => symbol.name)).toContain('alpha')
   session.applyEdits([{ from: 13, to: 18, text: 'omega' }])

@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   createDocumentSession,
@@ -260,12 +259,12 @@ describe('incremental changed-range invalidation (#169 Item 7)', () => {
       const syntaxStatus = () => editor['syntax'].status
       const renderDataReady = () => editor['syntax'].renderDataReady
 
-      await expect.poll(syntaxStatus, { timeout: browserPollTimeout }).toBe('ready')
+      await expect.poll(syntaxStatus).toBe('ready')
       expect(renderDataReady()).toBe(true)
 
       // Edit via simple API and ensure syntax re-settles cleanly.
       editor.edit({ from: 0, to: 0, text: 'const top = 1\n' })
-      await expect.poll(syntaxStatus, { timeout: browserPollTimeout }).toBe('ready')
+      await expect.poll(syntaxStatus).toBe('ready')
       expect(renderDataReady()).toBe(true)
       expect(editor.getTextSnapshot().readRange(0, 14)).toBe('const top = 1\n')
 

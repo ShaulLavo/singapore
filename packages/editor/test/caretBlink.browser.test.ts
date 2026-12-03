@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, expect, it } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { CARET_BLINK_OFF_ATTRIBUTE } from '../src/virtualization/caretBlink'
@@ -31,12 +30,12 @@ it('blinks the caret and shows it solid each time the caret moves', async () => 
   const editor = mount('alpha beta gamma', 200)
   await frame()
 
-  await expect.poll(blinkedOff, { timeout: browserPollTimeout }).toBe(true)
+  await expect.poll(blinkedOff).toBe(true)
   editor.setSelection(6)
   await frame()
   expect(blinkedOff()).toBe(false)
 
-  await expect.poll(blinkedOff, { timeout: browserPollTimeout }).toBe(true)
+  await expect.poll(blinkedOff).toBe(true)
   editor.edit({ from: 6, to: 6, text: 'x' })
   await frame()
   expect(blinkedOff()).toBe(false)
@@ -47,7 +46,7 @@ it('keeps the blink phase when a repaint leaves the caret where it was', async (
   mount('line\n'.repeat(200), 120)
   await frame()
 
-  await expect.poll(blinkedOff, { timeout: browserPollTimeout }).toBe(true)
+  await expect.poll(blinkedOff).toBe(true)
   expect(getComputedStyle(layer()).opacity).toBe('0')
   host!.querySelector<HTMLElement>('.editor-virtualized')!.scrollTop = 40
   await frame()

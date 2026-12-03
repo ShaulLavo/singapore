@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../scripts/browser-test-timeouts.ts'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
@@ -95,11 +94,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
                 await page.goto(`${preview.base}/docs/start-here/quick-start/`)
                 await page.evaluate(() => document.fonts.ready)
                 const example = page.locator('[data-example]').first()
-                await expect
-                  .poll(() => example.getAttribute('data-example-ready'), {
-                    timeout: browserPollTimeout,
-                  })
-                  .toBe('')
+                await expect.poll(() => example.getAttribute('data-example-ready')).toBe('')
                 const stage = example.locator('.example-stage')
                 await stage.scrollIntoViewIfNeeded()
                 const staticPixels = await stage.screenshot()
@@ -177,11 +172,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
             await page.goto(`${preview.base}/docs/start-here/quick-start/`)
             const example = page.locator('[data-example][aria-label="ts code example"]').first()
             await example.scrollIntoViewIfNeeded()
-            await expect
-              .poll(() => example.getAttribute('data-example-ready'), {
-                timeout: browserPollTimeout,
-              })
-              .toBe('')
+            await expect.poll(() => example.getAttribute('data-example-ready')).toBe('')
             await example.getByRole('button', { name: /Edit/ }).click()
             await expect.poll(() => example.getAttribute('data-example-live')).toBe('')
             const row = example

@@ -68,9 +68,7 @@ async function expectSyntaxHighlights(
   minClasses = 3,
 ): Promise<void> {
   await expect
-    .poll(async () => (await readSharedTokenHighlights(page, containerTestId)).classCount, {
-      timeout: 20_000,
-    })
+    .poll(async () => (await readSharedTokenHighlights(page, containerTestId)).classCount)
     .toBeGreaterThanOrEqual(minClasses)
   const summary = await readSharedTokenHighlights(page, containerTestId)
   expect(summary.totalRanges).toBeGreaterThan(minClasses)
@@ -147,12 +145,12 @@ test('streams Composer Markdown replies to completion and preserves archived rep
   await page.getByTestId('demo-composer-send').click()
   const streamEditor = page.getByTestId('demo-composer-stream-editor')
   await expect(streamEditor).toHaveCount(1)
-  await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true', { timeout: 15_000 })
+  await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true')
   await expect
-    .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
+    .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'))
     .toContain('bufferSession.applyEdits([{ from: end, to: end, text: chunk }])')
   await expect
-    .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'), { timeout: 15_000 })
+    .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'))
     .not.toContain('```')
   await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
 
@@ -169,7 +167,7 @@ test('streams Composer Markdown replies to completion and preserves archived rep
   await page.getByTestId('demo-composer-send').click()
 
   await expect(streamEditor).toHaveCount(1)
-  await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true', { timeout: 15_000 })
+  await expect(streamEditor).toHaveAttribute('data-stream-complete', 'true')
   await expect(streamEditor).toContainText('Linked 1 workspace file')
 
   const archivedReply = page

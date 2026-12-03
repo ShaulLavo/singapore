@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { commands, page } from 'vitest/browser'
 
@@ -257,7 +256,6 @@ async function checkStyledPreview(text: string, width: number, replay: boolean):
       .poll(
         () =>
           container.querySelectorAll('[data-editor-virtual-row].editor-markdown-heading-2').length,
-        { timeout: browserPollTimeout },
       )
       .toBeGreaterThan(0)
     await expect.poll(() => scroller.clientWidth).toBe(width)
@@ -323,13 +321,10 @@ async function settleStyledRows(): Promise<void> {
 
 async function waitForSyntaxSettled(editor: Editor): Promise<void> {
   await expect
-    .poll(
-      () => {
-        const state = editor.getState()
-        return state.syntaxStatus === 'ready' && state.initialHighlightStatus !== 'loading'
-      },
-      { timeout: browserPollTimeout },
-    )
+    .poll(() => {
+      const state = editor.getState()
+      return state.syntaxStatus === 'ready' && state.initialHighlightStatus !== 'loading'
+    })
     .toBe(true)
 }
 
@@ -820,9 +815,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
 
     editor.setText('# Title\n\n**bold text**\nlast', { languageId: 'markdown' })
     await expect
-      .poll(() => container.querySelector<HTMLElement>('.editor-markdown-strong')?.textContent, {
-        timeout: browserPollTimeout,
-      })
+      .poll(() => container.querySelector<HTMLElement>('.editor-markdown-strong')?.textContent)
       .toBe('bold text')
     await settleStyledRows()
     await waitForSyntaxSettled(editor)

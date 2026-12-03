@@ -270,7 +270,7 @@ test('keeps syntax highlights in live diff editor rows', async ({ page }) => {
   await page.getByRole('button', { name: 'Diff' }).click()
 
   await expect(page.locator('#editor-host')).toBeVisible()
-  await expect.poll(() => editorSyntaxHighlightCount(page), { timeout: 15000 }).toBeGreaterThan(0)
+  await expect.poll(() => editorSyntaxHighlightCount(page)).toBeGreaterThan(0)
 })
 
 async function mockGitHubSource(page: Page, path: string, text: string): Promise<void> {

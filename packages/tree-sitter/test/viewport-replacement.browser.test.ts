@@ -1,4 +1,3 @@
-import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import '../../editor/src/style.css'
@@ -147,19 +146,14 @@ it.each(cases)('atomically replaces %s with the non-provisional baseline', async
     frame = requestAnimationFrame(observe)
     editor.setText(text, { languageId: 'typescript' })
     await expect
-      .poll(
-        () => adoptions.some((entry) => entry.kind === 'partial' && entry.colors.some(Boolean)),
-        { timeout: browserPollTimeout },
-      )
+      .poll(() => adoptions.some((entry) => entry.kind === 'partial' && entry.colors.some(Boolean)))
       .toBe(true)
-    await expect.poll(() => gate.held.length, { timeout: browserPollTimeout }).toBeGreaterThan(0)
+    await expect.poll(() => gate.held.length).toBeGreaterThan(0)
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     if (_name === 'scope text predicate' || _name === 'typescript future string spanning host')
       await page.screenshot({ element: host })
     gate.releaseAll()
-    await expect
-      .poll(() => mountedColors(editor, prefix.length), { timeout: browserPollTimeout })
-      .toEqual(finalColors)
+    await expect.poll(() => mountedColors(editor, prefix.length)).toEqual(finalColors)
     await expect
       .poll(
         () => editor['syntax']['viewport']?.paint.copyContributor?.result.projection.analysis?.kind,
