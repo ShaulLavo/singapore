@@ -1,7 +1,6 @@
 {
   "version": 1,
   "fingerprints": {
-    "038291e40f8e9f70": 1,
     "17fe550afbe8b175": 1,
     "1aef16f38df26c0a": 1,
     "22d7060633a0d8e9": 1,
@@ -33,7 +32,6 @@
     "e8c3e8a3117f8d3c": 1
   },
   "reasons": {
-    "038291e40f8e9f70": "Pre-existing clone in packages/collaboration/src/document.ts:26-36 and packages/collaboration/test/document.test.ts:66-76; deferred to avoid conflicts with active editor-stack PRs",
     "17fe550afbe8b175": "Pre-existing clone in packages/tree-sitter-languages/scripts/build-mdx.mjs:46-58 and packages/tree-sitter-languages/scripts/build-sql.mjs:34-46; deferred to avoid conflicts with active editor-stack PRs",
     "1aef16f38df26c0a": "packages/editor/test/oracles/displayTransforms.ts is an intentionally independent reference implementation of display transforms that tests compare production output against; sharing code would make the check compare the implementation with itself.",
     "22d7060633a0d8e9": "Pre-existing clone in packages/editor/src/editor/view/viewSnapshot.ts:353-369 and 435-451; deferred to avoid conflicts with active editor-stack PRs",
