@@ -11,6 +11,7 @@ import {
   type OnApplyWorkspaceEdit,
   type WorkspaceEditOriginGuard,
 } from '../types'
+import { hoverContentsText } from '../hoverContents'
 
 export type LanguageServerSetLane = {
   readonly id: string
@@ -488,18 +489,6 @@ function mergedHover(hovers: readonly lsp.Hover[]): lsp.Hover | null {
     },
     range: hovers.find((hover) => hover.range)?.range,
   }
-}
-
-function hoverContentsText(contents: lsp.Hover['contents']): string {
-  if (typeof contents === 'string') return contents
-  if (Array.isArray(contents)) return contents.map(markedStringText).join('\n\n')
-  if ('kind' in contents) return contents.value
-  return markedStringText(contents)
-}
-
-function markedStringText(value: lsp.MarkedString): string {
-  if (typeof value === 'string') return value
-  return ['```' + value.language, value.value, '```'].join('\n')
 }
 
 function isAbortError(error: unknown): boolean {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import {
   createDocumentSession,
   createEditorBufferSession,
@@ -7,32 +7,14 @@ import {
 } from '@singapore-editor/core'
 import type { Editor, EditorOptions } from '../src/editor'
 import type { EditorPlugin, EditorViewSnapshot } from '../src/plugins'
-import { setHighlightRegistry } from '../src/public/testing'
 import { readAll } from './factories/snapshotText'
-import { createVisibleEditor } from './factories/visibleEditor'
+import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
 
-const editors: Editor[] = []
-
-beforeEach(() => {
-  vi.useFakeTimers()
-  vi.stubGlobal('Highlight', class extends Set<Range> {})
-  setHighlightRegistry(new Map())
-})
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-  document.body.replaceChildren()
-  setHighlightRegistry(undefined)
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-})
+const { mountVisibleEditor } = useEditorTestEnvironment({ fakeTimers: true })
 
 function mountEditor(options: EditorOptions = {}): Editor {
-  const container = document.createElement('div')
-  document.body.append(container)
-  const editor = createVisibleEditor(container, options)
+  const editor = mountVisibleEditor(options)
   editor['view'].setScrollMetrics(0, 240, 640)
-  editors.push(editor)
   return editor
 }
 

@@ -1,35 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  createFoldGutterContribution,
-  createLineGutterContribution,
-} from '../../gutters/src/index.ts'
+import { foldGutterPlugin, lineGutterPlugin } from './factories/gutterPlugins'
 import type { Editor } from '../src/editor'
 import { createVisibleEditor } from './factories/visibleEditor'
 import type { EditorLogEvent, EditorPlugin } from '../src/plugins'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
 import type { FoldRange } from '@singapore-editor/core'
-
-/**
- * The gutter package types itself against the published `@singapore-editor/core` facade, so the plugin
- * objects its own `create*Plugin` helpers build carry dist's `EditorPlugin` — a nominally different
- * type from the src one this Editor takes. The contributions are plain structural types that do
- * cross that line, so they are registered here through the same one-line wrapper the package uses.
- */
-function lineGutterPlugin(): EditorPlugin {
-  const contribution = createLineGutterContribution()
-  return {
-    name: 'line-gutter',
-    activate: (context) => context.registerGutterContribution(contribution),
-  }
-}
-
-function foldGutterPlugin(): EditorPlugin {
-  const contribution = createFoldGutterContribution()
-  return {
-    name: 'fold-gutter',
-    activate: (context) => context.registerGutterContribution(contribution),
-  }
-}
 
 /**
  * Two top-level blocks, one of them nested, then flat rows no provider describes — room for a region

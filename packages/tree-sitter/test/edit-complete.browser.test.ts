@@ -9,43 +9,27 @@ import {
 import { Editor } from '@singapore-editor/dom'
 import { createTreeSitterLanguagePlugin } from '../src/index'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
+import { createWorkerClient, disposeWorkerClients } from './factories/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
+import { injectionBlocks } from './factories/injectionBlocks'
 import { createTreeDocument, disposeTreeDocuments } from './factories/document'
 import { disposeTreeSources } from './factories/source'
 
 const browserTest = it.skipIf(typeof Worker === 'undefined')
 
-const clients = new Set<TreeSitterWorkerClient>()
 afterEach(async () => {
   disposeTreeDocuments()
   disposeTreeSources()
-  for (const client of clients) await client.dispose()
-  clients.clear()
+  await disposeWorkerClients()
 })
-
-function block(index: number): string {
-  return [
-    '/**',
-    ` * Block ${index} doubles {@link value}.`,
-    ' * @param {number} value the input',
-    ' */',
-    `export function block${index}(value: number): string {`,
-    `  const pattern = /^[a-z]+${index}$/giu`,
-    `  const label = \`item ${index}: \${value * 2}\``,
-    '  return pattern.test(label) ? label : String(value / 2)',
-    '}',
-    '',
-  ].join('\n')
-}
 
 // Large enough that a reparse of everything after an edit at the top takes far longer than one
 // frame, the case where answering early from part of the text is tempting.
-const TAIL = Array.from({ length: 5000 }, (_, index) => block(index)).join('')
+const TAIL = injectionBlocks(5000)
 
 function rangeDocument(documentId: string, text: string) {
-  const backend = new TreeSitterWorkerClient()
-  clients.add(backend)
+  const backend = createWorkerClient()
   const registry = new TreeSitterLanguageRegistry()
   for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS)
     registry.registerLanguage(contribution)

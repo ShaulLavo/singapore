@@ -1,4 +1,3 @@
-import type { PreparedDocumentWorkerRead } from '@singapore-editor/core/internals'
 import { createTreeSitterEditPayload } from '../../src/session'
 import type {
   TreeSitterWorkerClient,
@@ -63,9 +62,10 @@ type EditOptions = Omit<
   TreeSitterEditPayload,
   'source' | 'inputEdits' | 'resultMode' | 'includeHighlights'
 > & { readonly includeHighlights?: boolean }
+type PreparedSourceRead = Awaited<ReturnType<ReturnType<typeof createTreeSource>['prepare']>>
 type EditHandle<Payload> = {
   readonly payload: Payload
-  readonly prepared: PreparedDocumentWorkerRead
+  readonly prepared: PreparedSourceRead
 }
 export function prepareTreeEdit(
   client: TreeSitterWorkerClient,

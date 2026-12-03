@@ -30,7 +30,9 @@ test('shows the tree before source text and reserves downloads for the selected 
       'aria-busy',
       'true',
     )
-    expect(requests).toHaveLength(1)
+    // Playwright records the request in its route callback, which can run after the page has
+    // already marked the entry busy, so wait for the record instead of reading it once.
+    await expect.poll(() => requests.length).toBe(1)
     expect(requests[0]).toContain('/README.md')
     await testInfo.attach('tree-before-content', {
       body: await page.screenshot(),
@@ -40,6 +42,8 @@ test('shows the tree before source text and reserves downloads for the selected 
       body: JSON.stringify({ fileCount: files.length, requests }),
       contentType: 'application/json',
     })
+    // Nothing else is downloaded while the selected file is still loading.
+    expect(requests).toHaveLength(1)
     release()
     await expect(page.locator('.editor-virtualized')).toContainText('# Ready')
     await expect.poll(() => requests.length).toBe(files.length)

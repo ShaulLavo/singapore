@@ -2644,12 +2644,6 @@
         },
         {
           "kind": "unknown",
-          "name": "PreparedDocumentWorkerRead",
-          "source": "packages/core/src/document/analysis/documentDelivery.ts",
-          "via": "packages/core/src/internals.ts"
-        },
-        {
-          "kind": "unknown",
           "name": "projectRangesThroughEdits",
           "source": "packages/core/src/editor/language/syntaxRangeProjection.ts",
           "via": "packages/core/src/internals.ts"
@@ -2868,6 +2862,12 @@
           "kind": "unknown",
           "name": "withDocumentSessionChangeTimings",
           "source": "packages/core/src/document/model/documentSession.ts",
+          "via": "packages/core/src/internals.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "WorkerTaskTracker",
+          "source": "packages/core/src/document/analysis/workerTaskTracker.ts",
           "via": "packages/core/src/internals.ts"
         },
         {

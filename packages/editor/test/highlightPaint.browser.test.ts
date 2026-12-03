@@ -12,6 +12,7 @@ import { markdownInlineReplacements } from '../../markdown/src/replacements'
 import { decodePaintSnapshot, mountPaintSnapshot } from '../src/paint'
 import { VirtualizedTextView } from '../src/virtualization'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
+import { countInk, decodePngScreenshot } from './factories/screenshotPixels'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -42,7 +43,7 @@ it('fades each token in its own hue', async () => {
   const painted = await pixels(host.id)
   expect(redInk(painted)).toBe(0)
   expect(
-    ink(painted, (red, green, blue) => red > 70 && red < 150 && green < 20 && blue < 20),
+    countInk(painted, (red, green, blue) => red > 70 && red < 150 && green < 20 && blue < 20),
   ).toBeGreaterThan(20)
 })
 
@@ -76,7 +77,7 @@ it('strikes syntax with a line in the same explicit hue', async () => {
   })
   const painted = await pixels(host.id)
   expect(redInk(painted)).toBeGreaterThan(redInk(control) + 20)
-  expect(ink(painted, (red, green, blue) => red > 180 && green > 180 && blue > 180)).toBe(0)
+  expect(countInk(painted, (red, green, blue) => red > 180 && green > 180 && blue > 180)).toBe(0)
 })
 
 it('fades untokenized foreground and preserves higher-priority colors', async () => {
@@ -85,7 +86,7 @@ it('fades untokenized foreground and preserves higher-priority colors', async ()
   view.setRangeHighlight('fade', [{ start: 0, end: 12 }], { overlay: { dim: 0.5 } })
   const base = await pixels(host.id)
   expect(
-    ink(
+    countInk(
       base,
       (red, green, blue) =>
         red > 70 && red < 150 && Math.abs(red - green) < 3 && Math.abs(red - blue) < 3,
@@ -96,7 +97,7 @@ it('fades untokenized foreground and preserves higher-priority colors', async ()
   const semantic = await pixels(host.id)
   expect(redInk(semantic)).toBe(0)
   expect(
-    ink(semantic, (red, green, blue) => red < 20 && green > 70 && green < 150 && blue < 20),
+    countInk(semantic, (red, green, blue) => red < 20 && green > 70 && green < 150 && blue < 20),
   ).toBeGreaterThan(20)
   view.setRangeHighlight('find', [{ start: 0, end: 12 }], {
     color: '#0000ff',
@@ -104,7 +105,7 @@ it('fades untokenized foreground and preserves higher-priority colors', async ()
     dimmable: false,
   })
   expect(
-    ink(await pixels(host.id), (red, green, blue) => red < 20 && green < 20 && blue > 180),
+    countInk(await pixels(host.id), (red, green, blue) => red < 20 && green < 20 && blue > 180),
   ).toBeGreaterThan(20)
 })
 
@@ -127,33 +128,11 @@ function mount() {
 
 async function pixels(hostId: string, label?: string): Promise<ImageData> {
   const screenshot = await commands.proofHighlightPaintScreenshot(hostId, label)
-  const bytes = Uint8Array.from(atob(screenshot), (character) => character.charCodeAt(0))
-  const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-  const context = canvas.getContext('2d')
-  assert(context)
-  context.drawImage(bitmap, 0, 0)
-  bitmap.close()
-  return context.getImageData(0, 0, canvas.width, canvas.height)
+  return decodePngScreenshot(screenshot)
 }
 
-function redInk({ data }: ImageData): number {
-  let count = 0
-  for (let index = 0; index < data.length; index += 4) {
-    if (data[index]! > 150 && data[index + 1]! < 100 && data[index + 2]! < 100) count++
-  }
-  return count
-}
-
-function ink(
-  { data }: ImageData,
-  matches: (red: number, green: number, blue: number) => boolean,
-): number {
-  let count = 0
-  for (let index = 0; index < data.length; index += 4) {
-    if (matches(data[index]!, data[index + 1]!, data[index + 2]!)) count++
-  }
-  return count
+function redInk(image: ImageData): number {
+  return countInk(image, (red, green, blue) => red > 150 && green < 100 && blue < 100)
 }
 
 it('keeps an equal-priority range color above twins after a token refresh', async () => {
@@ -163,9 +142,9 @@ it('keeps an equal-priority range color above twins after a token refresh', asyn
   view.setTokens([{ start: 0, end: 12, style: { color: '#ff0000' } }])
   const painted = await pixels(host.id)
   expect(redInk(painted)).toBe(0)
-  expect(ink(painted, (red, green, blue) => red < 20 && green > 70 && blue < 20)).toBeGreaterThan(
-    20,
-  )
+  expect(
+    countInk(painted, (red, green, blue) => red < 20 && green > 70 && blue < 20),
+  ).toBeGreaterThan(20)
 })
 
 it('refreshes only the revealed editor ranges and preserves shared syntax groups', () => {
@@ -460,7 +439,7 @@ it.each([5, 7])(
       expect(painted.data[offset + 2]).toBe(0)
     }
     expect(
-      ink(
+      countInk(
         cropHorizontal(painted, left, right),
         (red, green, blue) => red > 180 && green > 180 && blue > 180,
       ),
@@ -554,11 +533,11 @@ it.for(OPAQUE_SELECTION_THEMES)(
 
       const active = await pixels(host.id)
       expect(
-        ink(active, (red, green, blue) => nearRgb(red, green, blue, spec.selectionRgb)),
+        countInk(active, (red, green, blue) => nearRgb(red, green, blue, spec.selectionRgb)),
       ).toBeGreaterThan(200)
       expect(redInk(active)).toBeGreaterThan(20)
-      expect(ink(active, spec.matchesForeground)).toBeGreaterThan(20)
-      expect(ink(active, spec.matchesWhitespace)).toBeGreaterThan(0)
+      expect(countInk(active, spec.matchesForeground)).toBeGreaterThan(20)
+      expect(countInk(active, spec.matchesWhitespace)).toBeGreaterThan(0)
 
       const focused = document.activeElement
       if (focused instanceof HTMLElement) focused.blur()
@@ -566,10 +545,12 @@ it.for(OPAQUE_SELECTION_THEMES)(
 
       const inactive = await pixels(host.id)
       expect(
-        ink(inactive, (red, green, blue) => nearRgb(red, green, blue, spec.inactiveSelectionRgb)),
+        countInk(inactive, (red, green, blue) =>
+          nearRgb(red, green, blue, spec.inactiveSelectionRgb),
+        ),
       ).toBeGreaterThan(200)
       expect(redInk(inactive)).toBeGreaterThan(20)
-      expect(ink(inactive, spec.matchesForeground)).toBeGreaterThan(20)
+      expect(countInk(inactive, spec.matchesForeground)).toBeGreaterThan(20)
     } finally {
       editor.dispose()
       host.remove()
@@ -614,28 +595,28 @@ it('layers opaque selection above row backgrounds and behind search highlights, 
   const painted = await pixels(host.id)
   // Row background paints on the unselected right half; selection paints above it.
   expect(
-    ink(painted, (red, green, blue) => nearRgb(red, green, blue, [68, 34, 34])),
+    countInk(painted, (red, green, blue) => nearRgb(red, green, blue, [68, 34, 34])),
   ).toBeGreaterThan(200)
   expect(
-    ink(painted, (red, green, blue) => nearRgb(red, green, blue, [31, 59, 92])),
+    countInk(painted, (red, green, blue) => nearRgb(red, green, blue, [31, 59, 92])),
   ).toBeGreaterThan(100)
   // Search/match CSS Highlight background paints above selection.
-  expect(ink(painted, (red, green, blue) => red > 180 && green < 80 && blue > 180)).toBeGreaterThan(
-    50,
-  )
+  expect(
+    countInk(painted, (red, green, blue) => red > 180 && green < 80 && blue > 180),
+  ).toBeGreaterThan(50)
   // Syntax token and plain text glyphs paint above selection and search highlight.
   expect(redInk(painted)).toBeGreaterThan(20)
   expect(
-    ink(painted, (red, green, blue) => red > 180 && green > 180 && blue > 180),
+    countInk(painted, (red, green, blue) => red > 180 && green > 180 && blue > 180),
   ).toBeGreaterThan(20)
   // Caret at the reversed selection head paints above the opaque selection.
-  expect(ink(painted, (red, green, blue) => red < 80 && green > 180 && blue < 80)).toBeGreaterThan(
-    10,
-  )
+  expect(
+    countInk(painted, (red, green, blue) => red < 80 && green > 180 && blue < 80),
+  ).toBeGreaterThan(10)
   // Merge-conflict ::after trailer paints above the row background.
-  expect(ink(painted, (red, green, blue) => red < 80 && green > 180 && blue > 180)).toBeGreaterThan(
-    20,
-  )
+  expect(
+    countInk(painted, (red, green, blue) => red < 80 && green > 180 && blue > 180),
+  ).toBeGreaterThan(20)
 })
 
 it.for(['virtualized', 'content'] as const)(
@@ -688,15 +669,15 @@ it.for(['virtualized', 'content'] as const)(
       const painted = await pixels(restoredHost.id)
       // Row background stays visible outside the selection; selection paints above it.
       expect(
-        ink(painted, (red, green, blue) => nearRgb(red, green, blue, [68, 34, 34])),
+        countInk(painted, (red, green, blue) => nearRgb(red, green, blue, [68, 34, 34])),
       ).toBeGreaterThan(200)
       expect(
-        ink(painted, (red, green, blue) => nearRgb(red, green, blue, [31, 59, 92])),
+        countInk(painted, (red, green, blue) => nearRgb(red, green, blue, [31, 59, 92])),
       ).toBeGreaterThan(200)
       // Saved syntax token and plain text spans paint above the opaque selection.
       expect(redInk(painted)).toBeGreaterThan(20)
       expect(
-        ink(painted, (red, green, blue) => red > 180 && green > 180 && blue > 180),
+        countInk(painted, (red, green, blue) => red > 180 && green > 180 && blue > 180),
       ).toBeGreaterThan(20)
     } finally {
       restored.dispose()

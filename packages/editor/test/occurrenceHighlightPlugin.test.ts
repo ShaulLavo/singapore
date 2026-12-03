@@ -7,8 +7,8 @@ import type {
   EditorViewContributionContext,
   EditorViewContributionProvider,
   EditorViewSnapshot,
-  EditorVisibleRowSnapshot,
 } from '../src/plugins'
+import { textRows } from './factories/visibleRows'
 
 type HighlightCall =
   | { readonly kind: 'set'; readonly ranges: readonly { start: number; end: number }[] }
@@ -116,35 +116,6 @@ function snapshotWithCaret(caretOffset: number): EditorViewSnapshot {
         endOffset: caretOffset,
       },
     ],
-    visibleRows: visibleRows(),
+    visibleRows: textRows(LINES),
   } as unknown as EditorViewSnapshot
-}
-
-function visibleRows(): EditorVisibleRowSnapshot[] {
-  let offset = 0
-
-  return LINES.map((text, index) => {
-    const row: EditorVisibleRowSnapshot = {
-      bufferRow: index,
-      endOffset: offset + text.length,
-      height: 20,
-      index,
-      kind: 'text',
-      primaryText: true,
-      firstWrapSegment: true,
-      source: 'document',
-      startOffset: offset,
-      text,
-      top: index * 20,
-      leftSpacerWidth: 0,
-      contentCursorLine: false,
-      gutterNumberCursorLine: false,
-      gutterCursorLineBackgroundLaneIds: [],
-      mountedPaintSupport: 'replayable',
-      chunks: [],
-      foldMarker: null,
-    }
-    offset += text.length + 1
-    return row
-  })
 }

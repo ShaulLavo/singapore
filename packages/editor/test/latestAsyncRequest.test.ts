@@ -2,32 +2,7 @@ import type { PortableAbortSignal } from '@singapore-editor/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { LatestAsyncRequest, SingleFlightAsyncRequest } from '../src/editor/latestAsyncRequest'
-
-type Deferred<T> = {
-  readonly promise: Promise<T>
-  resolve(value: T): void
-  reject(error: unknown): void
-}
-
-function createDeferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((promiseResolve, promiseReject) => {
-    resolve = promiseResolve
-    reject = promiseReject
-  })
-
-  return { promise, resolve, reject }
-}
-
-async function flushMicrotasks(): Promise<void> {
-  await Promise.resolve()
-  await Promise.resolve()
-}
-
-function flushSchedulerTicks(count = 4): void {
-  for (let index = 0; index < count; index += 1) vi.runOnlyPendingTimers()
-}
+import { flushMicrotasks, flushSchedulerTicks } from './factories/schedulerTicks'
 
 describe('LatestAsyncRequest', () => {
   afterEach(() => {
@@ -36,8 +11,8 @@ describe('LatestAsyncRequest', () => {
 
   it('forwards independent scheduler cancellation to each started request', async () => {
     vi.useFakeTimers()
-    const first = createDeferred<string>()
-    const second = createDeferred<string>()
+    const first = Promise.withResolvers<string>()
+    const second = Promise.withResolvers<string>()
     const signals: PortableAbortSignal[] = []
     const request = new LatestAsyncRequest<string>()
     request.schedule({
@@ -68,8 +43,8 @@ describe('LatestAsyncRequest', () => {
 
   it('applies only the latest request result', async () => {
     vi.useFakeTimers()
-    const first = createDeferred<string>()
-    const second = createDeferred<string>()
+    const first = Promise.withResolvers<string>()
+    const second = Promise.withResolvers<string>()
     const applied: string[] = []
     const request = new LatestAsyncRequest<string>()
 
@@ -122,8 +97,8 @@ describe('LatestAsyncRequest', () => {
 
   it('ignores stale request errors', async () => {
     vi.useFakeTimers()
-    const first = createDeferred<string>()
-    const second = createDeferred<string>()
+    const first = Promise.withResolvers<string>()
+    const second = Promise.withResolvers<string>()
     const failed: unknown[] = []
     const applied: string[] = []
     const request = new LatestAsyncRequest<string>()
@@ -214,8 +189,8 @@ describe('SingleFlightAsyncRequest', () => {
 
   it('keeps at most one flight active and flushes only the latest trailing edit on resolve or reject', async () => {
     vi.useFakeTimers()
-    const first = createDeferred<string>()
-    const last = createDeferred<string>()
+    const first = Promise.withResolvers<string>()
+    const last = Promise.withResolvers<string>()
     const signals: PortableAbortSignal[] = []
     const started: string[] = []
     const applied: string[] = []
@@ -271,8 +246,8 @@ describe('SingleFlightAsyncRequest', () => {
 
   it('aborts the active flight immediately when replaceInFlight is true', async () => {
     vi.useFakeTimers()
-    const first = createDeferred<string>()
-    const second = createDeferred<string>()
+    const first = Promise.withResolvers<string>()
+    const second = Promise.withResolvers<string>()
     const signals: PortableAbortSignal[] = []
     const applied: string[] = []
     const request = new SingleFlightAsyncRequest<string>()
@@ -304,8 +279,8 @@ describe('SingleFlightAsyncRequest', () => {
   })
 
   it('aborts active and queued work on cancel/dispose and supports re-entrant schedule in apply', async () => {
-    const first = createDeferred<string>()
-    const second = createDeferred<string>()
+    const first = Promise.withResolvers<string>()
+    const second = Promise.withResolvers<string>()
     const applied: string[] = []
     const signals: PortableAbortSignal[] = []
     const request = new SingleFlightAsyncRequest<string>()

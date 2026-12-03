@@ -67,6 +67,11 @@ import { createFoldMap } from '../src/foldMap'
 import type { VirtualizedTextView } from '../src/virtualization'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { readAll } from './factories/snapshotText'
+import {
+  MockResizeObserver,
+  installCaretRangeFromPoint,
+  mockEditorViewport,
+} from './factories/happyDomLayout'
 
 // Mock HighlightRegistry backed by a Map, used to assert highlight state.
 const highlightsMap = new Map<string, Highlight>()
@@ -235,46 +240,60 @@ function withTestGutterPlugins(...plugins: readonly EditorPlugin[]): readonly Ed
   return withTestLanguagePlugins(createLineGutterPlugin(), createFoldGutterPlugin(), ...plugins)
 }
 
+/** Records the full text each edit hands decoration contributions, after their debounce. */
+function featureTextRecorder(): { readonly plugin: EditorPlugin; readonly featureTexts: string[] } {
+  const featureTexts: string[] = []
+  const plugin: EditorPlugin = {
+    activate: (context) =>
+      context.registerDecorationContribution({
+        createContribution: () => ({
+          handleEditorChange: (change) => {
+            if (change?.kind === 'edit')
+              featureTexts.push(change.textSnapshot.readRange(0, change.textSnapshot.length))
+          },
+          dispose: () => undefined,
+        }),
+      }),
+  }
+  return { plugin, featureTexts }
+}
+
+/** Colors `aa`, `bb` and `cc` on the first parse, then never answers again. */
+async function openColoredRowsThatStallAfterFirstParse(editor: Editor): Promise<void> {
+  editor.addPlugin(
+    createSyntaxPlugin(() =>
+      createMockSyntaxRuntime({
+        analyze: (read) =>
+          read.revision.point.revision === 0
+            ? Promise.resolve(
+                createSyntaxResult([
+                  { start: 0, end: 2, style: { color: '#ff0000' } },
+                  { start: 3, end: 5, style: { color: '#00ff00' } },
+                  { start: 6, end: 8, style: { color: '#0000ff' } },
+                ]),
+              )
+            : new Promise<EditorSyntaxResult>(() => undefined),
+      }),
+    ),
+  )
+  editor.openDocument({ documentId: 'main.ts', languageId: 'typescript', text: 'aa\nbb\ncc' })
+  await flushMicrotasks()
+}
+
+/** The token highlight on `row` still covers the row's two-character token from its start. */
+function expectWholeTokenOnRow(row: number): void {
+  const node = rowTextNode(row)
+  const range = tokenHighlightRanges().find((candidate) => candidate.startContainer === node)
+  expect(range).toBeDefined()
+  expect(range!.startOffset).toBe(0)
+  expect(range!.endOffset).toBe(2)
+}
+
 type ViewContributionEvent = {
   readonly kind: EditorViewContributionUpdateKind | 'dispose'
   readonly snapshot: EditorViewSnapshot | null
   readonly changeKind: DocumentSessionChange['kind'] | null
   readonly editCount: number
-}
-
-class MockResizeObserver implements ResizeObserver {
-  static instances: MockResizeObserver[] = []
-
-  readonly callback: ResizeObserverCallback
-  readonly observed = new Set<Element>()
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback
-    MockResizeObserver.instances.push(this)
-  }
-
-  observe(target: Element): void {
-    this.observed.add(target)
-  }
-
-  unobserve(target: Element): void {
-    this.observed.delete(target)
-  }
-
-  disconnect(): void {
-    this.observed.clear()
-  }
-  emit(
-    target: Element,
-    size: {
-      readonly height?: number
-      readonly width?: number
-    },
-  ): void {
-    const height = size.height ?? 0
-    const width = size.width ?? 0
-    this.callback([resizeObserverEntry(target, width, height)], this)
-  }
 }
 
 async function flushMicrotasks(): Promise<void> {
@@ -341,26 +360,6 @@ function hiddenCharacterKinds(): string[] {
   )
 }
 
-function resizeObserverEntry(target: Element, width: number, height: number): ResizeObserverEntry {
-  return {
-    target,
-    contentRect: {
-      width,
-      height,
-      x: 0,
-      y: 0,
-      top: 0,
-      left: 0,
-      right: width,
-      bottom: height,
-      toJSON: () => ({}),
-    },
-    contentBoxSize: [{ inlineSize: width, blockSize: height }],
-    borderBoxSize: [{ inlineSize: width, blockSize: height }],
-    devicePixelContentBoxSize: [{ inlineSize: width, blockSize: height }],
-  }
-}
-
 function rowTextNode(row = 0): Text {
   const element = document.querySelector(`[data-editor-virtual-row="${row}"]`)
   const walker = document.createTreeWalker(element!, NodeFilter.SHOW_TEXT)
@@ -373,34 +372,6 @@ function rowTextNodes(row = 0): Text[] {
   const nodes: Text[] = []
   for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text)
   return nodes
-}
-
-function installCaretRangeFromPoint(textNode: Text, offset: number): () => void {
-  const doc = document as Document & {
-    caretRangeFromPoint?: (x: number, y: number) => Range | null
-  }
-  const originalCaretRangeFromPoint = doc.caretRangeFromPoint
-  Object.defineProperty(document, 'caretRangeFromPoint', {
-    configurable: true,
-    value: () => {
-      const range = document.createRange()
-      range.setStart(textNode, offset)
-      range.setEnd(textNode, offset)
-      return range
-    },
-  })
-
-  return () => {
-    if (originalCaretRangeFromPoint) {
-      Object.defineProperty(document, 'caretRangeFromPoint', {
-        configurable: true,
-        value: originalCaretRangeFromPoint,
-      })
-      return
-    }
-
-    Reflect.deleteProperty(document, 'caretRangeFromPoint')
-  }
 }
 
 function setCollapsedDomSelection(offset: number): void {
@@ -779,36 +750,6 @@ async function openCollapsedBlock(editor: Editor): Promise<void> {
   })
   await flushMicrotasks()
   editor.fold(0)
-}
-
-function mockEditorViewport(
-  element: HTMLElement,
-  width: number,
-  height: number,
-  scrollHeight = 200,
-): void {
-  Object.defineProperty(element, 'clientHeight', {
-    configurable: true,
-    value: height,
-  })
-  Object.defineProperty(element, 'scrollHeight', {
-    configurable: true,
-    value: scrollHeight,
-  })
-  Object.defineProperty(element, 'getBoundingClientRect', {
-    configurable: true,
-    value: () => ({
-      bottom: height,
-      height,
-      left: 0,
-      right: width,
-      top: 0,
-      width,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    }),
-  })
 }
 
 function mockEditorHorizontalViewport(
@@ -2437,20 +2378,8 @@ describe('Editor', () => {
 
     it('defers rapid text feature notifications while public changes stay immediate', () => {
       vi.useFakeTimers()
-      const featureTexts: string[] = []
+      const { plugin, featureTexts } = featureTextRecorder()
       const publicTexts: string[] = []
-      const plugin: EditorPlugin = {
-        activate: (context) =>
-          context.registerDecorationContribution({
-            createContribution: () => ({
-              handleEditorChange: (change) => {
-                if (change?.kind === 'edit')
-                  featureTexts.push(change.textSnapshot.readRange(0, change.textSnapshot.length))
-              },
-              dispose: () => undefined,
-            }),
-          }),
-      }
 
       try {
         editor.dispose()
@@ -2480,19 +2409,7 @@ describe('Editor', () => {
 
     it('coalesces rapid text feature notifications to the latest edit', () => {
       vi.useFakeTimers()
-      const featureTexts: string[] = []
-      const plugin: EditorPlugin = {
-        activate: (context) =>
-          context.registerDecorationContribution({
-            createContribution: () => ({
-              handleEditorChange: (change) => {
-                if (change?.kind === 'edit')
-                  featureTexts.push(change.textSnapshot.readRange(0, change.textSnapshot.length))
-              },
-              dispose: () => undefined,
-            }),
-          }),
-      }
+      const { plugin, featureTexts } = featureTextRecorder()
 
       try {
         editor.dispose()
@@ -3630,9 +3547,15 @@ describe('Editor', () => {
       expect(dragOver.defaultPrevented).toBe(false)
     })
 
-    it('inserts dropped plain text at the hit-tested offset', () => {
+    it.each([
+      { title: 'inserts dropped plain text at the hit-tested offset', cursors: [0] },
+      {
+        title: 'drops plain text at the hit-tested offset instead of every active cursor',
+        cursors: [1, 3],
+      },
+    ])('$title', ({ cursors }) => {
       const session = createDocumentSession('abcd')
-      session.setSelection(0)
+      session.setSelections(cursors.map((anchor) => ({ anchor })))
       editor.attachSession(session)
       mockEditorViewport(editorRoot(), 120, 40)
       const restoreCaretRangeFromPoint = installCaretRangeFromPoint(rowTextNode(), 2)
@@ -3642,28 +3565,6 @@ describe('Editor', () => {
         editorRoot().dispatchEvent(drop)
 
         expect(drop.defaultPrevented).toBe(true)
-        expect(session.materializeFullText()).toBe('abXcd')
-        expect(resolvedSelectionRanges(session)).toEqual([{ anchor: 3, end: 3, head: 3, start: 3 }])
-
-        editor.dispatchCommand('undo')
-
-        expect(session.materializeFullText()).toBe('abcd')
-        expect(resolvedSelectionRanges(session)).toEqual([{ anchor: 2, end: 2, head: 2, start: 2 }])
-      } finally {
-        restoreCaretRangeFromPoint()
-      }
-    })
-
-    it('drops plain text at the hit-tested offset instead of every active cursor', () => {
-      const session = createDocumentSession('abcd')
-      session.setSelections([{ anchor: 1 }, { anchor: 3 }])
-      editor.attachSession(session)
-      mockEditorViewport(editorRoot(), 120, 40)
-      const restoreCaretRangeFromPoint = installCaretRangeFromPoint(rowTextNode(), 2)
-
-      try {
-        editorRoot().dispatchEvent(createDropEvent('X', { clientX: 20, clientY: 10 }))
-
         expect(session.materializeFullText()).toBe('abXcd')
         expect(resolvedSelectionRanges(session)).toEqual([{ anchor: 3, end: 3, head: 3, start: 3 }])
 
@@ -3699,9 +3600,7 @@ describe('Editor', () => {
 
       try {
         const root = editorRoot()
-        const observer = MockResizeObserver.instances.find((candidate) =>
-          candidate.observed.has(root),
-        )!
+        const observer = MockResizeObserver.observing(root)
         const text = Array.from({ length: 6 }, (_value, index) => `line ${index}`).join('\n')
         const offset = text.indexOf('line 2') + 'line 2'.length
         observer.emit(root, { height: 40, width: 80 })
@@ -4792,35 +4691,16 @@ describe('Editor', () => {
       mockEditorViewport(editorRoot(), 120, 40)
 
       const textNode = rowTextNode()
-      const original = (
-        document as Document & {
-          caretRangeFromPoint?: (x: number, y: number) => Range | null
-        }
-      ).caretRangeFromPoint
-      Object.defineProperty(document, 'caretRangeFromPoint', {
-        configurable: true,
-        value: (x: number) => {
-          const range = document.createRange()
-          const offset = x <= 10 ? 1 : 3
-          range.setStart(textNode, offset)
-          range.setEnd(textNode, offset)
-          return range
-        },
-      })
+      const restoreCaretRangeFromPoint = installCaretRangeFromPoint(textNode, (x) =>
+        x <= 10 ? 1 : 3,
+      )
 
       try {
         pressMouse({ clientX: 10, clientY: 10 })
         moveMouse({ clientX: 30, clientY: 10 })
         releaseMouse({ clientX: 30, clientY: 10 })
       } finally {
-        if (original) {
-          Object.defineProperty(document, 'caretRangeFromPoint', {
-            configurable: true,
-            value: original,
-          })
-        } else {
-          Reflect.deleteProperty(document, 'caretRangeFromPoint')
-        }
+        restoreCaretRangeFromPoint()
       }
 
       expect(hiddenInputWindow()).toEqual({
@@ -4882,22 +4762,9 @@ describe('Editor', () => {
       mockEditorViewport(editorRoot(), 120, 40)
 
       const textNode = rowTextNode()
-      const originalCaretRangeFromPoint = (
-        document as Document & {
-          caretRangeFromPoint?: (x: number, y: number) => Range | null
-        }
-      ).caretRangeFromPoint
-      Object.defineProperty(document, 'caretRangeFromPoint', {
-        configurable: true,
-        value: (x: number) => {
-          if (x !== 10) return null
-
-          const range = document.createRange()
-          range.setStart(textNode, 1)
-          range.setEnd(textNode, 1)
-          return range
-        },
-      })
+      const restoreCaretRangeFromPoint = installCaretRangeFromPoint(textNode, (x) =>
+        x === 10 ? 1 : null,
+      )
 
       editorRoot().dispatchEvent(
         new MouseEvent('mousedown', {
@@ -4923,14 +4790,7 @@ describe('Editor', () => {
         }),
       )
 
-      if (originalCaretRangeFromPoint) {
-        Object.defineProperty(document, 'caretRangeFromPoint', {
-          configurable: true,
-          value: originalCaretRangeFromPoint,
-        })
-      } else {
-        Reflect.deleteProperty(document, 'caretRangeFromPoint')
-      }
+      restoreCaretRangeFromPoint()
 
       const resolved = resolveSelection(
         session.getSnapshot(),
@@ -4946,22 +4806,9 @@ describe('Editor', () => {
       mockEditorViewport(editorRoot(), 80, 40)
 
       const textNode = rowTextNode()
-      const originalCaretRangeFromPoint = (
-        document as Document & {
-          caretRangeFromPoint?: (x: number, y: number) => Range | null
-        }
-      ).caretRangeFromPoint
-      Object.defineProperty(document, 'caretRangeFromPoint', {
-        configurable: true,
-        value: (x: number) => {
-          if (x !== 0) return null
-
-          const range = document.createRange()
-          range.setStart(textNode, 0)
-          range.setEnd(textNode, 0)
-          return range
-        },
-      })
+      const restoreCaretRangeFromPoint = installCaretRangeFromPoint(textNode, (x) =>
+        x === 0 ? 0 : null,
+      )
 
       editorRoot().dispatchEvent(
         new MouseEvent('mousedown', {
@@ -4987,14 +4834,7 @@ describe('Editor', () => {
         }),
       )
 
-      if (originalCaretRangeFromPoint) {
-        Object.defineProperty(document, 'caretRangeFromPoint', {
-          configurable: true,
-          value: originalCaretRangeFromPoint,
-        })
-      } else {
-        Reflect.deleteProperty(document, 'caretRangeFromPoint')
-      }
+      restoreCaretRangeFromPoint()
 
       const resolved = resolveSelection(
         session.getSnapshot(),
@@ -5044,22 +4884,9 @@ describe('Editor', () => {
       mockEditorViewport(editorRoot(), 80, 40, 40)
 
       const textNode = rowTextNode()
-      const originalCaretRangeFromPoint = (
-        document as Document & {
-          caretRangeFromPoint?: (x: number, y: number) => Range | null
-        }
-      ).caretRangeFromPoint
-      Object.defineProperty(document, 'caretRangeFromPoint', {
-        configurable: true,
-        value: (x: number) => {
-          if (x !== 0) return null
-
-          const range = document.createRange()
-          range.setStart(textNode, 0)
-          range.setEnd(textNode, 0)
-          return range
-        },
-      })
+      const restoreCaretRangeFromPoint = installCaretRangeFromPoint(textNode, (x) =>
+        x === 0 ? 0 : null,
+      )
 
       editorRoot().dispatchEvent(
         new MouseEvent('mousedown', {
@@ -5085,14 +4912,7 @@ describe('Editor', () => {
         }),
       )
 
-      if (originalCaretRangeFromPoint) {
-        Object.defineProperty(document, 'caretRangeFromPoint', {
-          configurable: true,
-          value: originalCaretRangeFromPoint,
-        })
-      } else {
-        Reflect.deleteProperty(document, 'caretRangeFromPoint')
-      }
+      restoreCaretRangeFromPoint()
 
       const resolved = resolveSelection(
         session.getSnapshot(),
@@ -5207,18 +5027,7 @@ describe('Editor', () => {
       editor.attachSession(session)
 
       const textNode = rowTextNode()
-      const range = document.createRange()
-      range.setStart(textNode, 8)
-      range.setEnd(textNode, 8)
-      const originalCaretRangeFromPoint = (
-        document as Document & {
-          caretRangeFromPoint?: (x: number, y: number) => Range | null
-        }
-      ).caretRangeFromPoint
-      Object.defineProperty(document, 'caretRangeFromPoint', {
-        configurable: true,
-        value: () => range,
-      })
+      const restoreCaretRangeFromPoint = installCaretRangeFromPoint(textNode, 8)
 
       editorRoot().dispatchEvent(
         new MouseEvent('mousedown', {
@@ -5229,14 +5038,7 @@ describe('Editor', () => {
           detail: 2,
         }),
       )
-      if (originalCaretRangeFromPoint) {
-        Object.defineProperty(document, 'caretRangeFromPoint', {
-          configurable: true,
-          value: originalCaretRangeFromPoint,
-        })
-      } else {
-        Reflect.deleteProperty(document, 'caretRangeFromPoint')
-      }
+      restoreCaretRangeFromPoint()
 
       const resolved = resolveSelection(
         session.getSnapshot(),
@@ -5286,18 +5088,7 @@ describe('Editor', () => {
       editor.attachSession(session)
 
       const textNode = rowTextNode()
-      const range = document.createRange()
-      range.setStart(textNode, 8)
-      range.setEnd(textNode, 8)
-      const originalCaretRangeFromPoint = (
-        document as Document & {
-          caretRangeFromPoint?: (x: number, y: number) => Range | null
-        }
-      ).caretRangeFromPoint
-      Object.defineProperty(document, 'caretRangeFromPoint', {
-        configurable: true,
-        value: () => range,
-      })
+      const restoreCaretRangeFromPoint = installCaretRangeFromPoint(textNode, 8)
 
       editorRoot().dispatchEvent(
         new MouseEvent('mousedown', {
@@ -5308,14 +5099,7 @@ describe('Editor', () => {
           detail: 2,
         }),
       )
-      if (originalCaretRangeFromPoint) {
-        Object.defineProperty(document, 'caretRangeFromPoint', {
-          configurable: true,
-          value: originalCaretRangeFromPoint,
-        })
-      } else {
-        Reflect.deleteProperty(document, 'caretRangeFromPoint')
-      }
+      restoreCaretRangeFromPoint()
 
       const staleRange = document.createRange()
       staleRange.setStart(textNode, 0)
@@ -7768,27 +7552,7 @@ describe('Editor', () => {
     })
 
     it('keeps projected syntax highlights stable through mixed newlines and typing', async () => {
-      const syntaxPlugin35 = createSyntaxPlugin(() =>
-        createMockSyntaxRuntime({
-          analyze: (read) =>
-            read.revision.point.revision === 0
-              ? (async () =>
-                  createSyntaxResult([
-                    { start: 0, end: 2, style: { color: '#ff0000' } },
-                    { start: 3, end: 5, style: { color: '#00ff00' } },
-                    { start: 6, end: 8, style: { color: '#0000ff' } },
-                  ]))()
-              : (() => new Promise<EditorSyntaxResult>(() => undefined))(),
-        }),
-      )
-      editor.addPlugin(syntaxPlugin35)
-
-      editor.openDocument({
-        documentId: 'main.ts',
-        languageId: 'typescript',
-        text: 'aa\nbb\ncc',
-      })
-      await flushMicrotasks()
+      await openColoredRowsThatStallAfterFirstParse(editor)
 
       editor.setSelection(1)
       editorRoot().dispatchEvent(createLineBreakEvent())
@@ -7799,36 +7563,12 @@ describe('Editor', () => {
       editor.setSelection(4)
       editorRoot().dispatchEvent(createInsertEvent('Y'))
 
-      const bbNode = rowTextNode(3)
-      const bbRange = tokenHighlightRanges().find((range) => range.startContainer === bbNode)
       expect(editor.materializeFullText()).toBe('a\nX\nYa\nbb\ncc')
-      expect(bbRange).toBeDefined()
-      expect(bbRange!.startOffset).toBe(0)
-      expect(bbRange!.endOffset).toBe(2)
+      expectWholeTokenOnRow(3)
     })
 
     it('keeps projected syntax highlights stable through repeated newline-only edits', async () => {
-      const syntaxPlugin36 = createSyntaxPlugin(() =>
-        createMockSyntaxRuntime({
-          analyze: (read) =>
-            read.revision.point.revision === 0
-              ? (async () =>
-                  createSyntaxResult([
-                    { start: 0, end: 2, style: { color: '#ff0000' } },
-                    { start: 3, end: 5, style: { color: '#00ff00' } },
-                    { start: 6, end: 8, style: { color: '#0000ff' } },
-                  ]))()
-              : (() => new Promise<EditorSyntaxResult>(() => undefined))(),
-        }),
-      )
-      editor.addPlugin(syntaxPlugin36)
-
-      editor.openDocument({
-        documentId: 'main.ts',
-        languageId: 'typescript',
-        text: 'aa\nbb\ncc',
-      })
-      await flushMicrotasks()
+      await openColoredRowsThatStallAfterFirstParse(editor)
 
       for (let count = 0; count < 4; count += 1) {
         editor.setSelection(editor.materializeFullText().indexOf('bb'))
@@ -7840,12 +7580,8 @@ describe('Editor', () => {
           .materializeFullText()
           .slice(0, editor.materializeFullText().indexOf('bb'))
           .split('\n').length - 1
-      const bbNode = rowTextNode(bbRow)
-      const bbRange = tokenHighlightRanges().find((range) => range.startContainer === bbNode)
       expect(editor.materializeFullText()).toBe('aa\n\n\n\n\nbb\ncc')
-      expect(bbRange).toBeDefined()
-      expect(bbRange!.startOffset).toBe(0)
-      expect(bbRange!.endOffset).toBe(2)
+      expectWholeTokenOnRow(bbRow)
     })
 
     it('keeps syntax fold controls until edit syntax finishes', async () => {

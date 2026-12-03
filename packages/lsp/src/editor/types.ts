@@ -165,8 +165,37 @@ export type LanguageServerDiagnosticActions = (
   context: LanguageServerDiagnosticActionContext,
 ) => readonly TooltipAction[]
 
+/** How the plugin reports to the host and hands it control, whichever way it reaches the server. */
+export type LanguageServerHostCallbacks = {
+  /**
+   * Hands the host the connection the moment it exists, which is the only way to reach the
+   * `LspClient` — and therefore the only way to issue a request, override the timeout for one, or
+   * cancel one. Returning a disposable ties the host's own controller to the connection's life.
+   */
+  onConnectionCreated?(context: LanguageServerConnectionContext): EditorDisposable | void
+  /** The same context again, once `initialize` has come back and server capabilities are known. */
+  onConnected?(context: LanguageServerConnectionContext): void
+  readonly onStatusChange?: (status: LanguageServerStatus) => void
+  readonly onDiagnostics?: (summary: LanguageServerDiagnosticSummary) => void
+  readonly getDiagnosticActions?: LanguageServerDiagnosticActions
+  readonly onDidNavigateDiagnostic?: (
+    event: LanguageServerDiagnosticMarkerEvent,
+  ) => LanguageServerDiagnosticMarkerClaim
+  readonly onInteractiveReady?: () => void
+  readonly onRequestError?: (serverId: string, method: string, error: unknown) => void
+  /** Reports the selected destination when Ctrl/Cmd-hover renders a jumpable link. */
+  readonly onDefinitionLinkHover?: (target: LanguageServerDefinitionTarget) => void | (() => void)
+  readonly onOpenDefinition?: (
+    target: LanguageServerDefinitionTarget,
+    options?: LanguageServerNavigationOptions,
+  ) => void | boolean
+  readonly onOpenReferences?: (result: LanguageServerReferencesResult) => void | boolean
+  readonly onError?: (error: unknown) => void
+}
+
 export type LanguageServerPluginOptions = LanguageServerLaneHostOptions &
-  LanguageServerViewSourceOptions & {
+  LanguageServerViewSourceOptions &
+  LanguageServerHostCallbacks & {
     readonly rootUri?: lsp.DocumentUri | null
     readonly initializationOptions?: unknown
     readonly timeoutMs?: number
@@ -203,30 +232,6 @@ export type LanguageServerPluginOptions = LanguageServerLaneHostOptions &
      * `onLayer`. Supplying nothing creates no layer and fires no demand signal.
      */
     readonly semanticTokens?: LanguageServerSemanticTokensOptions
-    /**
-     * Hands the host the connection the moment it exists, which is the only way to reach the
-     * `LspClient` — and therefore the only way to issue a request, override the timeout for one, or
-     * cancel one. Returning a disposable ties the host's own controller to the connection's life.
-     */
-    onConnectionCreated?(context: LanguageServerConnectionContext): EditorDisposable | void
-    /** The same context again, once `initialize` has come back and server capabilities are known. */
-    onConnected?(context: LanguageServerConnectionContext): void
-    readonly onStatusChange?: (status: LanguageServerStatus) => void
-    readonly onDiagnostics?: (summary: LanguageServerDiagnosticSummary) => void
-    readonly getDiagnosticActions?: LanguageServerDiagnosticActions
-    readonly onDidNavigateDiagnostic?: (
-      event: LanguageServerDiagnosticMarkerEvent,
-    ) => LanguageServerDiagnosticMarkerClaim
-    readonly onInteractiveReady?: () => void
-    readonly onRequestError?: (serverId: string, method: string, error: unknown) => void
-    /** Reports the selected destination when Ctrl/Cmd-hover renders a jumpable link. */
-    readonly onDefinitionLinkHover?: (target: LanguageServerDefinitionTarget) => void | (() => void)
-    readonly onOpenDefinition?: (
-      target: LanguageServerDefinitionTarget,
-      options?: LanguageServerNavigationOptions,
-    ) => void | boolean
-    readonly onOpenReferences?: (result: LanguageServerReferencesResult) => void | boolean
-    readonly onError?: (error: unknown) => void
   }
 
 export type LanguageServerLaneOptions = LanguageServerLaneHostOptions & {
