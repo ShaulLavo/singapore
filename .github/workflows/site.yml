@@ -15,6 +15,18 @@ on:
       - 'bun.lock'
       - 'package.json'
       - 'wrangler.singapore.jsonc'
+      # Root build and test inputs: Bun install settings and dependency patches, turbo.json and
+      # every globalDependencies entry in it.
+      - 'bunfig.toml'
+      - 'patches/**'
+      - 'turbo.json'
+      - '.oxfmtrc.json'
+      - 'global.d.ts'
+      - 'tsconfig.json'
+      - 'scripts/browser-test-timeouts.ts'
+      - 'scripts/build-package.ts'
+      - 'scripts/run-temp-dir.ts'
+      - 'scripts/workspace-root*'
   push:
     branches: ['main']
     paths:
@@ -29,6 +41,18 @@ on:
       - 'bun.lock'
       - 'package.json'
       - 'wrangler.singapore.jsonc'
+      # Root build and test inputs: Bun install settings and dependency patches, turbo.json and
+      # every globalDependencies entry in it.
+      - 'bunfig.toml'
+      - 'patches/**'
+      - 'turbo.json'
+      - '.oxfmtrc.json'
+      - 'global.d.ts'
+      - 'tsconfig.json'
+      - 'scripts/browser-test-timeouts.ts'
+      - 'scripts/build-package.ts'
+      - 'scripts/run-temp-dir.ts'
+      - 'scripts/workspace-root*'
   workflow_dispatch:
 
 permissions:
@@ -48,13 +72,14 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Check exact domain configuration and cache headers
         run: python3 -m unittest discover -s scripts/product-sites -p 'test_*.py'
-      - name: Install the site capture browser system packages
+      # Chromium captures the static examples; the browser tests also drive WebKit.
+      - name: Install the site browser system packages
         uses: ./.github/actions/playwright-deps
         with:
           playwright: site/node_modules/.bin/playwright
-          browsers: chromium
-      - name: Install the pinned site capture browser
-        run: bun x --cwd site playwright install chromium
+          browsers: chromium webkit
+      - name: Install the pinned site browsers
+        run: bun x --cwd site playwright install chromium webkit
       - name: Build the docs and demo deployment
         run: |
           rm -rf dist
@@ -64,6 +89,9 @@ jobs:
           test -f dist/index.html
           test -f dist/demo/index.html
           test -f dist/_headers
+      # The browser tests serve site/dist, which the build above leaves in place.
+      - name: Test the built site in Chromium and WebKit
+        run: bun run --cwd site test:browser
       - name: Upload the validated docs and demo
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

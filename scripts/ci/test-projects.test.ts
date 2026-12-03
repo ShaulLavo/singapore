@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os'
 import { relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, expect, test } from '../../packages/editor/node_modules/vitest/dist/index.js'
-import { checkCoverage, describeCoverage, readCoverage, type Coverage } from './test-projects.ts'
+import {
+  checkCoverage,
+  checkSiteAdmission,
+  describeCoverage,
+  readCoverage,
+  runsStep,
+  type Coverage,
+} from './test-projects.ts'
 
 // A hang cap, not a speed budget: the first read starts every Vitest project in the repository,
 // which takes minutes on a loaded machine. Later reads reuse its cached discoveries.
@@ -320,3 +327,45 @@ test('Tree-sitter node discovery matches the real CLI and preserves dependency e
     rmSync(scratch, { recursive: true, force: true })
   }
 }, 120_000)
+
+test('the site build must run its browser suite as a step nothing can skip', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url))
+  const site = readFileSync(resolve(root, '.github/workflows/site.yml'), 'utf8')
+  const command = 'bun run --cwd site test:browser'
+  const step = `        run: ${command}\n`
+  expect(site).toContain(step)
+  expect(runsStep(site, 'build', command)).toBe(true)
+  for (const mutation of [
+    `        # run: ${command}\n`,
+    `        if: \${{ false }}\n${step}`,
+    `        continue-on-error: true\n${step}`,
+    `        working-directory: site\n${step}`,
+  ])
+    expect(runsStep(site.replace(step, mutation), 'build', command)).toBe(false)
+  expect(runsStep(site, 'deploy', command)).toBe(false)
+})
+
+test('the site build runs for every root build input turbo hashes', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url))
+  const site = readFileSync(resolve(root, '.github/workflows/site.yml'), 'utf8')
+  const turbo = readFileSync(resolve(root, 'turbo.json'), 'utf8')
+  const manifest = readFileSync(resolve(root, 'package.json'), 'utf8')
+  expect(checkSiteAdmission(site, turbo, manifest)).toEqual([])
+  const narrowed = site
+    .replace("      - 'scripts/browser-test-timeouts.ts'\n", '')
+    .replace("      - 'patches/**'\n", '')
+  const patches: Record<string, string> = JSON.parse(manifest).patchedDependencies
+  expect(Object.keys(patches).length).toBeGreaterThan(0)
+  expect(checkSiteAdmission(narrowed, turbo, manifest)).toEqual(
+    ['scripts/browser-test-timeouts.ts']
+      .concat(Object.values(patches))
+      .map((input) => `Site workflow pull_request skips build input ${input}`),
+  )
+  const excluded = site.replace(
+    "      - 'scripts/browser-test-timeouts.ts'\n",
+    "      - 'scripts/browser-test-timeouts.ts'\n      - '!scripts/browser-test-timeouts.ts'\n",
+  )
+  expect(checkSiteAdmission(excluded, turbo, manifest)).toEqual([
+    'Site workflow pull_request excludes scripts/browser-test-timeouts.ts',
+  ])
+})

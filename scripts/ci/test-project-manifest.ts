@@ -150,7 +150,7 @@ export const deferredConfigurations = [
     directory: 'site',
     config: 'vitest.browser.config.ts',
     script: 'test:browser',
-    reason: 'Deployed-site review runs separately from ordinary package tests.',
+    reason: 'Built-site browser tests run in site.yml after the site build.',
   },
 ] satisfies readonly { directory: string; config: string; script: string; reason: string }[]
 
