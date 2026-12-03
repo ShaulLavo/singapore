@@ -51,9 +51,11 @@ runs:
     # when the set is incomplete.
     # Success is decided by `ready`: dpkg reports no half-installed package and Playwright finds
     # nothing missing. Restored files that do not get there are discarded, not repaired, and the
-    # real install runs from the same clean state as a cold cache, so it downloads, and saves,
-    # the full set. Every package command has a hard deadline, so a stuck maintainer script or a
-    # slow mirror fails with a clear message.
+    # real install runs. It saves its downloads only when the failed restore left the package
+    # state as the job found it, because only then did it download the full set. Every package
+    # command has a hard deadline enforced as root, so a stuck package script or a slow mirror
+    # fails with a clear message; a cached install that runs out of time fails the step rather
+    # than start a second install over an interrupted dpkg transaction.
     - name: Install system packages
       id: install
       shell: bash
@@ -78,17 +80,51 @@ runs:
           "$PLAYWRIGHT" install-deps --dry-run $BROWSERS
         }
 
+        # Runs a command as root in its own process group and kills the whole group when the
+        # limit passes, returning 124. `timeout` on Ubuntu 26.04 kills only its direct child,
+        # which leaves apt, dpkg or a stuck package script running and holding the dpkg lock.
+        deadline() {
+          # shellcheck disable=SC2016 # The inner shell expands its own variables.
+          sudo env PATH="$PATH" bash -c '
+            limit=$1
+            shift
+            setsid "$@" &
+            command=$!
+            sleep "$limit" &
+            timer=$!
+            wait -n "$command" "$timer"
+            if kill -0 "$command" 2> /dev/null; then
+              kill -KILL -- "-$command"
+              wait "$command"
+              exit 124
+            fi
+            kill "$timer"
+            wait "$command"' deadline "$limit" "$@"
+        }
+
         # Nothing to do when an earlier step already provided everything.
         if ready; then
           echo "Playwright system packages are already in place."
           exit 0
         fi
 
+        # Without a pty, apt keeps dpkg and package scripts in its process group, so `deadline`
+        # reaches all of them. It kills outright: the step fails either way.
+        printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Dpkg::Use-Pty "false";' | sudo tee /etc/apt/apt.conf.d/99playwright-deps > /dev/null
+
+        # The real install may only publish its downloads when it starts from the package state
+        # the job started with; otherwise it downloads only what a failed restore left missing.
+        state=$(sha256sum /var/lib/dpkg/status)
         if compgen -G "$DEBS/*.deb" > /dev/null; then
           # apt takes a file whose version its lists already know from its archive directory, not
           # from the path it was handed, so the restored directory is that archive directory.
           sudo mkdir -p "$DEBS/partial"
-          sudo timeout --kill-after=30 "$limit" apt-get install -y --no-download --no-remove --no-install-recommends -o Dir::Cache::Archives="$DEBS/" "$DEBS"/*.deb || true
+          status=0
+          deadline apt-get install -y --no-download --no-remove --no-install-recommends -o Dir::Cache::Archives="$DEBS/" "$DEBS"/*.deb || status=$?
+          # A second install must not start over an interrupted dpkg transaction.
+          if [ "$status" -eq 124 ]; then
+            fail "Installing the cached system packages from ${RESTORED_KEY} did not finish in ${limit} seconds, so a package script is probably stuck."
+          fi
           if ready; then
             echo "Playwright system packages are in place from ${RESTORED_KEY}."
             exit 0
@@ -97,17 +133,22 @@ runs:
           echo "::warning::Cached system packages from ${RESTORED_KEY} did not install; discarding them and installing from the package mirror."
         fi
         sudo rm -rf "$DEBS"
+        publish=true
+        if [ "$(sha256sum /var/lib/dpkg/status)" != "$state" ]; then
+          publish=false
+          echo "::notice::The failed restore changed installed packages, so this install's downloads are an incomplete set and will not be saved."
+        fi
 
         # apt stamps downloaded files with the mirror's date, so compare listings, not times.
         before=$(mktemp)
         after=$(mktemp)
         sudo find /var/cache/apt/archives -maxdepth 1 -name '*.deb' | sort > "$before"
-        printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/99playwright-deps > /dev/null
+        # As root, Playwright runs its apt commands directly instead of through sudo, so they stay
+        # inside the deadline.
         status=0
         # shellcheck disable=SC2086
-        timeout --kill-after=30 "$limit" "$PLAYWRIGHT" install-deps $BROWSERS || status=$?
-        if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
-          sudo pkill -x apt-get || true
+        deadline "$PLAYWRIGHT" install-deps $BROWSERS || status=$?
+        if [ "$status" -eq 124 ]; then
           fail "Installing Playwright system packages did not finish in ${limit} seconds${context}, so the package mirror is probably slow. Re-run the job when it recovers."
         fi
         [ "$status" -eq 0 ] || fail "Installing Playwright system packages failed with exit code ${status}${context}."
@@ -119,7 +160,7 @@ runs:
         sudo chown -R "$(id -u):$(id -g)" "$DEBS"
         count=$(find "$DEBS" -name '*.deb' | wc -l)
         echo "Kept $count downloaded packages for the cache."
-        if [ "$count" -gt 0 ]; then
+        if [ "$count" -gt 0 ] && [ "$publish" = true ]; then
           echo "downloaded=true" >> "$GITHUB_OUTPUT"
         fi
 

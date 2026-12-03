@@ -55,12 +55,19 @@ test('a documented package that resolves outside the workspace fails', () => {
   }
 })
 
-test('the package scan skips stray files and directories without a manifest', () => {
+test('the package scan skips stray files, manifestless directories and private or foreign packages', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'singapore-packages-'))
   try {
     writeFileSync(join(scratch, '.DS_Store'), '')
     writeFileSync(join(scratch, 'notes.md'), '')
     mkdirSync(join(scratch, 'scratch-dir'))
+    for (const [directory, manifest] of [
+      ['private-tool', { name: '@singapore-editor/private-tool', private: true }],
+      ['foreign', { name: 'unrelated-tool' }],
+    ] as const) {
+      mkdirSync(join(scratch, directory))
+      writeFileSync(join(scratch, directory, 'package.json'), JSON.stringify(manifest))
+    }
     mkdirSync(join(scratch, 'demo'))
     writeFileSync(
       join(scratch, 'demo/package.json'),

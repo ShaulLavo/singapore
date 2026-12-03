@@ -20,10 +20,15 @@ export type DocumentedPackage = {
   entryPoints: string[]
 }
 
-function readPackage(root: string, directory: string): DocumentedPackage {
-  const manifest = JSON.parse(
-    readFileSync(join(root, directory, 'package.json'), 'utf8'),
-  ) as PackageManifest
+function readManifest(root: string, directory: string): PackageManifest {
+  return JSON.parse(readFileSync(join(root, directory, 'package.json'), 'utf8')) as PackageManifest
+}
+
+function documentedPackage(
+  root: string,
+  directory: string,
+  manifest: PackageManifest,
+): DocumentedPackage {
   const entryPoints = Object.entries(manifest.exports)
     .filter(
       ([name, target]) =>
@@ -74,8 +79,10 @@ export function loadPackages(
 ): DocumentedPackage[] {
   const packages = readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, 'package.json')))
-    .map((entry) => readPackage(root, entry.name))
-    .filter((entry) => !entry.private && entry.name.startsWith('@singapore-editor/'))
+    .map((entry) => ({ directory: entry.name, manifest: readManifest(root, entry.name) }))
+    // Private and foreign manifests may have no exports, so skip them before reading exports.
+    .filter(({ manifest }) => !manifest.private && manifest.name.startsWith('@singapore-editor/'))
+    .map(({ directory, manifest }) => documentedPackage(root, directory, manifest))
     .sort((left, right) => left.name.localeCompare(right.name))
   assertSiteDependencies(
     packages.map((entry) => entry.name),
