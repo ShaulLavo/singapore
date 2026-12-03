@@ -7,122 +7,11 @@ import {
   type LspTransportHandler,
 } from '../src/index.ts'
 import { createStdioLspTransport, encodeLspFrame } from '../src/stdio.ts'
-import { createWebSocketLspTransport, type LspWebSocketLike } from '../src/websocket.ts'
-import { createWorkerLspTransport, type LspWorkerLike } from '../src/worker.ts'
+import { createWebSocketLspTransport } from '../src/websocket.ts'
+import { createWorkerLspTransport } from '../src/worker.ts'
+import { FakeWebSocket, FakeWorker } from './fakes.ts'
 
 type Listener = (event: Event) => void
-
-class FakeWebSocket implements LspWebSocketLike {
-  public static readonly instances: FakeWebSocket[] = []
-  public readonly sent: string[] = []
-  public readyState = 0
-  private readonly listeners = new Map<string, Set<Listener>>()
-
-  public constructor(
-    public readonly url: string | URL,
-    public readonly protocols?: string | readonly string[],
-  ) {
-    FakeWebSocket.instances.push(this)
-  }
-
-  public send(message: string): void {
-    if (this.readyState !== 1) throw new Error(`native send called in state ${this.readyState}`)
-
-    this.sent.push(message)
-  }
-
-  public close(): void {
-    this.readyState = 3
-    this.emit('close')
-  }
-
-  public addEventListener(type: string, handler: Listener): void {
-    this.listenersFor(type).add(handler)
-  }
-
-  public removeEventListener(type: string, handler: Listener): void {
-    this.listenersFor(type).delete(handler)
-  }
-
-  public open(): void {
-    this.readyState = 1
-    this.emit('open')
-  }
-
-  public receive(message: unknown): void {
-    this.emit('message', message)
-  }
-
-  /** What a browser dispatches when the server or the network ends the socket. */
-  public drop(code: number, reason = ''): void {
-    this.readyState = 3
-    const event = new CloseEvent('close', { code, reason, wasClean: false })
-    for (const listener of this.listenersFor('close')) listener(event)
-  }
-
-  public listenerCount(type: string): number {
-    return this.listenersFor(type).size
-  }
-
-  private emit(type: string, data?: unknown): void {
-    const event = data === undefined ? new Event(type) : new MessageEvent(type, { data })
-    for (const listener of this.listenersFor(type)) listener(event)
-  }
-
-  private listenersFor(type: string): Set<Listener> {
-    let listeners = this.listeners.get(type)
-    if (listeners) return listeners
-
-    listeners = new Set()
-    this.listeners.set(type, listeners)
-    return listeners
-  }
-}
-
-class FakeWorker implements LspWorkerLike {
-  public readonly sent: unknown[] = []
-  public terminated = false
-  private readonly listeners = new Map<string, Set<Listener>>()
-
-  public postMessage(message: unknown): void {
-    this.sent.push(message)
-  }
-
-  public addEventListener(type: string, handler: Listener): void {
-    this.listenersFor(type).add(handler)
-  }
-
-  public removeEventListener(type: string, handler: Listener): void {
-    this.listenersFor(type).delete(handler)
-  }
-
-  public terminate(): void {
-    this.terminated = true
-  }
-
-  public receive(message: unknown): void {
-    const event = new MessageEvent('message', { data: message })
-    for (const listener of this.listenersFor('message')) listener(event)
-  }
-
-  public fail(message: string): void {
-    const event = new ErrorEvent('error', { message })
-    for (const listener of this.listenersFor('error')) listener(event)
-  }
-
-  public listenerCount(type: string): number {
-    return this.listenersFor(type).size
-  }
-
-  private listenersFor(type: string): Set<Listener> {
-    let listeners = this.listeners.get(type)
-    if (listeners) return listeners
-
-    listeners = new Set()
-    this.listeners.set(type, listeners)
-    return listeners
-  }
-}
 
 describe('WebSocket LSP transport', () => {
   it.each([2, 3])(
@@ -526,7 +415,7 @@ async function transportFixture(kind: 'worker' | 'socket' | 'stdio'): Promise<Tr
   return {
     transport: await pending,
     sent: socket.sent,
-    receive: (message) => socket.receive(message),
+    receive: (message) => socket.receiveFrame(message),
   }
 }
 
