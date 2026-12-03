@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { commands } from 'vitest/browser'
 import { Editor, type EditorPlugin } from '@singapore-editor/dom'
 
@@ -52,7 +53,7 @@ export function redInk(image: ImageData): number {
   return countInk(image, (red, green, blue) => red > 150 && green < 100 && blue < 100)
 }
 
-export async function until(check: () => boolean, timeoutMs = 5000): Promise<void> {
+export async function until(check: () => boolean, timeoutMs = browserPollTimeout): Promise<void> {
   const deadline = performance.now() + timeoutMs
   while (!check()) {
     if (performance.now() > deadline) throw new Error('Timed out waiting for spellcheck')

@@ -349,7 +349,7 @@ test('idle labels hide after two seconds, remain hidden on renewal and reveal on
   presence.tick(15_100)
   show(presence, resolver, 'Ada', 'ada', 35, 130, '#3775c5', 4)
   await expect.poll(() => getComputedStyle(label()).opacity).toBe('1')
-}, 10_000)
+})
 
 test('presence bursts request at most one overlay repaint per animation frame', async () => {
   const { host, presence, resolver } = mount(TEXT)

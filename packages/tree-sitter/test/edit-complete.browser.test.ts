@@ -182,64 +182,58 @@ browserTest('completes an edit made while a slow edit before it is still partial
   await expectFresh(await document.runtime.queryRange(visible), text, visible)
 })
 
-browserTest(
-  'keeps the folds on screen while an edit is answered from a prefix',
-  async () => {
-    const host = globalThis.document.createElement('div')
-    host.style.cssText = 'width:1000px;height:600px;display:flex;flex-direction:column'
-    globalThis.document.body.append(host)
-    const editor = new Editor(host, {
-      plugins: [createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS)],
-    })
-    const prototype = TreeSitterWorkerClient.prototype as unknown as {
-      parse: (...args: unknown[]) => Promise<unknown>
-    }
-    const parse = prototype.parse
-    let holding = false
-    const held: HeldParse[] = []
-    prototype.parse = function (this: unknown, ...args: unknown[]) {
-      const payload = args[0] as { readonly resultMode?: string }
-      if (!holding || payload.resultMode !== 'parseOnly') return parse.apply(this, args)
-      return new Promise((resolve) =>
-        held.push({ release: () => resolve(parse.apply(this, args)) }),
-      )
-    }
-    const analysis = () =>
-      editor['syntax']['revision']?.session?.getResult().projection.analysis?.kind
-    try {
-      const folded = 'function folded() {\n  return 1\n}\n'
-      editor.setText(folded + FLIPPED, { languageId: 'typescript' })
-      await expect.poll(analysis, { timeout: 20_000 }).toBe('full')
-      await expect.poll(() => editor['folds'].syntaxFoldProjection().length).toBeGreaterThan(0)
-      expect(editor.fold(0)).toBe(true)
-      const folds = editor['folds'].syntaxFoldProjection()
+browserTest('keeps the folds on screen while an edit is answered from a prefix', async () => {
+  const host = globalThis.document.createElement('div')
+  host.style.cssText = 'width:1000px;height:600px;display:flex;flex-direction:column'
+  globalThis.document.body.append(host)
+  const editor = new Editor(host, {
+    plugins: [createTreeSitterLanguagePlugin(TREE_SITTER_LANGUAGE_CONTRIBUTIONS)],
+  })
+  const prototype = TreeSitterWorkerClient.prototype as unknown as {
+    parse: (...args: unknown[]) => Promise<unknown>
+  }
+  const parse = prototype.parse
+  let holding = false
+  const held: HeldParse[] = []
+  prototype.parse = function (this: unknown, ...args: unknown[]) {
+    const payload = args[0] as { readonly resultMode?: string }
+    if (!holding || payload.resultMode !== 'parseOnly') return parse.apply(this, args)
+    return new Promise((resolve) => held.push({ release: () => resolve(parse.apply(this, args)) }))
+  }
+  const analysis = () =>
+    editor['syntax']['revision']?.session?.getResult().projection.analysis?.kind
+  try {
+    const folded = 'function folded() {\n  return 1\n}\n'
+    editor.setText(folded + FLIPPED, { languageId: 'typescript' })
+    await expect.poll(analysis).toBe('full')
+    await expect.poll(() => editor['folds'].syntaxFoldProjection().length).toBeGreaterThan(0)
+    expect(editor.fold(0)).toBe(true)
+    const folds = editor['folds'].syntaxFoldProjection()
 
-      holding = true
-      const at = folded.length + HEAD.length
-      editor.edit({ from: at, to: at + 1, text: '' })
-      // The complete analysis is asked for once the partial answer is in.
-      await expect.poll(() => held.length, { timeout: 20_000 }).toBeGreaterThan(0)
-      await nextFrame()
-      await nextFrame()
-      expect(editor['folds'].syntaxFoldProjection()).toEqual(folds)
+    holding = true
+    const at = folded.length + HEAD.length
+    editor.edit({ from: at, to: at + 1, text: '' })
+    // The complete analysis is asked for once the partial answer is in.
+    await expect.poll(() => held.length).toBeGreaterThan(0)
+    await nextFrame()
+    await nextFrame()
+    expect(editor['folds'].syntaxFoldProjection()).toEqual(folds)
 
-      holding = false
-      for (const parked of held) parked.release()
-      await expect.poll(analysis, { timeout: 20_000 }).toBe('full')
-      // The text below the function is code again, with folds of its own.
-      await expect
-        .poll(() => editor['folds'].syntaxFoldProjection().length)
-        .toBeGreaterThan(folds.length)
-      expect(editor['folds'].syntaxFoldProjection()).toEqual(expect.arrayContaining(folds))
-    } finally {
-      prototype.parse = parse
-      for (const parked of held) parked.release()
-      editor.dispose()
-      host.remove()
-    }
-  },
-  60_000,
-)
+    holding = false
+    for (const parked of held) parked.release()
+    await expect.poll(analysis).toBe('full')
+    // The text below the function is code again, with folds of its own.
+    await expect
+      .poll(() => editor['folds'].syntaxFoldProjection().length)
+      .toBeGreaterThan(folds.length)
+    expect(editor['folds'].syntaxFoldProjection()).toEqual(expect.arrayContaining(folds))
+  } finally {
+    prototype.parse = parse
+    for (const parked of held) parked.release()
+    editor.dispose()
+    host.remove()
+  }
+})
 
 browserTest('completes a partial edit answer across a revision that keeps the text', async () => {
   const { document, backend, answered } = await unflip('same-text.ts')
@@ -299,7 +293,7 @@ browserTest(
       )
     try {
       editor.setText('debugge\nconst x = 1;\n', { languageId: 'typescript' })
-      await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+      await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
       editor.setSelection(7, 7)
 
       // Completing `debugger` via a real beforeinput event must re-highlight promptly without
@@ -317,17 +311,17 @@ browserTest(
             const kw = tokens.find((token) => token.start === 0 && token.end === 8)
             return kw?.style.color ?? null
           },
-          { interval: 5, timeout: 10_000 },
+          { interval: 5 },
         )
         .toContain('keyword')
       const elapsedMs = performance.now() - startedAt
       expect(elapsedMs).toBeLessThan(2000)
-      await expect.poll(() => editor.getState().syntaxStatus, { timeout: 10_000 }).toBe('ready')
+      await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
 
       // Rapid burst via beforeinput settles cleanly with accurate final tokens.
       editor.setSelection(8, 8)
       for (const ch of ';\nreturn 42;') type(ch)
-      await expect.poll(() => editor.getState().syntaxStatus, { timeout: 10_000 }).toBe('ready')
+      await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
       await expect
         .poll(
           () => {
@@ -344,7 +338,7 @@ browserTest(
             )
             return ret?.style.color ?? null
           },
-          { interval: 10, timeout: 10_000 },
+          { interval: 10 },
         )
         .toContain('keyword')
     } finally {
@@ -352,7 +346,6 @@ browserTest(
       host.remove()
     }
   },
-  30_000,
 )
 
 browserTest(

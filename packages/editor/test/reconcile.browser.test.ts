@@ -63,55 +63,53 @@ const frames = () =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   )
 
-test(
-  'reconciles remote text into real highlighting and a projected decoration',
-  { timeout: 15_000 },
-  async ({ annotate }) => {
-    const worker = createTreeSitterWorkerOwner()
-    cleanups.push(() => worker.dispose())
-    const syntax = createTreeSitterSyntaxProvider({ workerOwner: worker })
-    syntax.registerLanguage(TYPESCRIPT_TREE_SITTER_LANGUAGE)
-    const { editor, host, scope, transactions } = mount({
-      plugins: [createTreeSitterSyntaxPlugin(syntax)],
-    })
-    editor.setText('const answer = 1;', { languageId: 'typescript' })
-    await expect.poll(() => paintedText(host, false)).toContain('const')
-    const tracked = scope.view.trackRanges([{ start: 6, end: 12 }], {
-      startBias: 'right',
-      endBias: 'left',
-    })
-    scope.watch(textInput, () => {
-      editor.setRangeDecorations(
-        tracked.resolve().map((range) => ({
-          ...range,
-          style: { backgroundColor: '#465f54' },
-        })),
-      )
-    })
-    await expect.poll(() => paintedText(host, true)).toEqual(['answer'])
-    transactions.length = 0
-    const edits = [
-      { from: 0, to: 5, text: 'let' },
-      { from: 6, to: 6, text: 'remote_' },
-    ]
-    scope.reconcile(createPieceTableSnapshot('const answer = 1;'), [edits], { edits })
-    await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
-    await expect.poll(() => paintedText(host, false)).toContain('let')
-    await expect.poll(() => paintedText(host, true)).toEqual(['answer'])
-    expect(tracked.resolve()).toEqual([{ start: 11, end: 17 }])
-    expect(editor.materializeFullText()).toBe('let remote_answer = 1;')
-    expect(transactions).toHaveLength(0)
-    await frames()
-    await annotate(
-      JSON.stringify({
-        text: editor.materializeFullText(),
-        decoration: tracked.resolve(),
-        screenshot: await commands.proofViewportScreenshot(host.id),
-      }),
-      'reconciliation-proof',
+test('reconciles remote text into real highlighting and a projected decoration', async ({
+  annotate,
+}) => {
+  const worker = createTreeSitterWorkerOwner()
+  cleanups.push(() => worker.dispose())
+  const syntax = createTreeSitterSyntaxProvider({ workerOwner: worker })
+  syntax.registerLanguage(TYPESCRIPT_TREE_SITTER_LANGUAGE)
+  const { editor, host, scope, transactions } = mount({
+    plugins: [createTreeSitterSyntaxPlugin(syntax)],
+  })
+  editor.setText('const answer = 1;', { languageId: 'typescript' })
+  await expect.poll(() => paintedText(host, false)).toContain('const')
+  const tracked = scope.view.trackRanges([{ start: 6, end: 12 }], {
+    startBias: 'right',
+    endBias: 'left',
+  })
+  scope.watch(textInput, () => {
+    editor.setRangeDecorations(
+      tracked.resolve().map((range) => ({
+        ...range,
+        style: { backgroundColor: '#465f54' },
+      })),
     )
-  },
-)
+  })
+  await expect.poll(() => paintedText(host, true)).toEqual(['answer'])
+  transactions.length = 0
+  const edits = [
+    { from: 0, to: 5, text: 'let' },
+    { from: 6, to: 6, text: 'remote_' },
+  ]
+  scope.reconcile(createPieceTableSnapshot('const answer = 1;'), [edits], { edits })
+  await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
+  await expect.poll(() => paintedText(host, false)).toContain('let')
+  await expect.poll(() => paintedText(host, true)).toEqual(['answer'])
+  expect(tracked.resolve()).toEqual([{ start: 11, end: 17 }])
+  expect(editor.materializeFullText()).toBe('let remote_answer = 1;')
+  expect(transactions).toHaveLength(0)
+  await frames()
+  await annotate(
+    JSON.stringify({
+      text: editor.materializeFullText(),
+      decoration: tracked.resolve(),
+      screenshot: await commands.proofViewportScreenshot(host.id),
+    }),
+    'reconciliation-proof',
+  )
+})
 
 describe.each(['textarea', 'edit-context'] as const)('%s exact transactions', (route) => {
   test('observes native typing, one IME commit, paste, commands and programmatic edits', async () => {

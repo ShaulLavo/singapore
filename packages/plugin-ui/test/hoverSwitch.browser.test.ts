@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import {
   createEditorSyntaxController,
   Editor,
@@ -283,7 +284,7 @@ it('hides the tooltip instead of opening a token hover when pausing in trailing 
     () => {
       expect(hoverDialog().hidden).toBe(true)
     },
-    { timeout: 3000, interval: 25 },
+    { timeout: browserPollTimeout, interval: 25 },
   )
 })
 
@@ -357,7 +358,7 @@ it('switches cleanly between an identifier, its adjacent end-of-line zero-width 
     () => {
       expect(hoverDialog().hidden).toBe(true)
     },
-    { timeout: 3000, interval: 25 },
+    { timeout: browserPollTimeout, interval: 25 },
   )
   expect(harness.computeCount()).toBeGreaterThanOrEqual(4)
 })
@@ -527,7 +528,7 @@ async function mountEditor(
       expect(viewContext!.getRangeClientRect(firstVisible, firstVisible + 1)).not.toBeNull()
       expect(document.querySelector('.editor-plugin-hover')).not.toBeNull()
     },
-    { timeout: 3000, interval: 25 },
+    { timeout: browserPollTimeout, interval: 25 },
   )
   // Wait for the editor's initial ResizeObserver layout pass to settle before driving the pointer.
   await new Promise<void>((resolve) =>
@@ -603,7 +604,7 @@ async function waitForHoverText(expected: string): Promise<void> {
       expect(dialog.hidden).toBe(false)
       expect(dialog.textContent).toContain(expected)
     },
-    { timeout: 3000, interval: 25 },
+    { timeout: browserPollTimeout, interval: 25 },
   )
 }
 

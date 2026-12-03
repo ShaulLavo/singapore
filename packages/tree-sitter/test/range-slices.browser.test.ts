@@ -272,7 +272,7 @@ it('lists folds on the same lines in one order, sliced or whole', async () => {
     tree.delete()
     parser.delete()
   }
-}, 60_000)
+})
 
 it('reads a token that is longer than many slices once, not once per slice', async () => {
   const { descriptor, language } = await typescript()
@@ -445,4 +445,4 @@ it('parses a non-markdown document once on open without scheduling an idle doubl
     reader.dispose()
     parser.delete()
   }
-}, 60_000)
+})

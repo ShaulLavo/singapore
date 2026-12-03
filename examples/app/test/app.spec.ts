@@ -177,10 +177,8 @@ for (const extension of ['ts', 'tsx']) {
 
     await expect(page.locator('.editor-virtualized')).toContainText('const answer')
     const language = extension === 'tsx' ? 'tsx' : 'typescript'
-    await expect(page.locator('#status-syntax')).toHaveText(`${language} ready`, {
-      timeout: 15000,
-    })
-    await expect.poll(() => tokenHighlightRangeCount(page), { timeout: 15000 }).toBeGreaterThan(0)
+    await expect(page.locator('#status-syntax')).toHaveText(`${language} ready`)
+    await expect.poll(() => tokenHighlightRangeCount(page)).toBeGreaterThan(0)
 
     await page.getByRole('button', { name: 'Diff', exact: true }).click()
     await page.getByRole('button', { name: 'Edit', exact: true }).click()
@@ -205,10 +203,8 @@ test('loads Tree-sitter Markdown highlights for a Markdown file', async ({ page 
   await page.goto('/test/fixtures/source-browser.html')
 
   await expect(page.locator('.editor-virtualized')).toContainText('const answer')
-  await expect(page.locator('#status-syntax')).toContainText('markdown ready', {
-    timeout: 15000,
-  })
-  await expect.poll(() => tokenHighlightRangeCount(page), { timeout: 15000 }).toBeGreaterThan(0)
+  await expect(page.locator('#status-syntax')).toContainText('markdown ready')
+  await expect.poll(() => tokenHighlightRangeCount(page)).toBeGreaterThan(0)
 })
 
 test('shows TypeScript LSP diagnostics for a source file', async ({ page }) => {
@@ -225,16 +221,12 @@ test('shows TypeScript LSP diagnostics for a source file', async ({ page }) => {
   await page.goto('/test/fixtures/source-browser.html')
 
   await expect(page.locator('.editor-virtualized')).toContainText('const value')
-  await expect
-    .poll(() => diagnosticHighlightRangeCount(page), { timeout: 15000 })
-    .toBeGreaterThan(0)
+  await expect.poll(() => diagnosticHighlightRangeCount(page)).toBeGreaterThan(0)
   await expect(page.locator('#status-typescript')).toContainText(/TS .*error/)
 
   const hoverRect = await textRectFor(page, 'value', 0)
   await page.mouse.move(hoverRect.x + 2, hoverRect.y + hoverRect.height / 2)
-  await expect(page.getByRole('dialog', { name: 'Editor hover' })).toContainText('value', {
-    timeout: 15000,
-  })
+  await expect(page.getByRole('dialog', { name: 'Editor hover' })).toContainText('value')
   const tooltipRect = await page.getByRole('dialog', { name: 'Editor hover' }).boundingBox()
   expect(tooltipRect?.y ?? 0).toBeGreaterThan(hoverRect.y)
 })
@@ -276,15 +268,11 @@ test('shows TypeScript hover hints and jumps to definitions', async ({ page }) =
 
   await page.goto('/test/fixtures/source-browser.html')
   await expect(page.locator('.editor-virtualized')).toContainText('const value')
-  await expect
-    .poll(() => diagnosticHighlightRangeCount(page), { timeout: 15000 })
-    .toBeGreaterThan(0)
+  await expect.poll(() => diagnosticHighlightRangeCount(page)).toBeGreaterThan(0)
 
   const hoverRect = await textRectFor(page, 'value', 0)
   await page.mouse.move(hoverRect.x + 2, hoverRect.y + hoverRect.height / 2)
-  await expect(page.getByRole('dialog', { name: 'Editor hover' })).toContainText('value', {
-    timeout: 15000,
-  })
+  await expect(page.getByRole('dialog', { name: 'Editor hover' })).toContainText('value')
   await expect(page.getByRole('dialog', { name: 'Editor hover' })).toContainText(
     /Type 'number' is not assignable to type 'string'|number/,
   )
@@ -295,23 +283,17 @@ test('shows TypeScript hover hints and jumps to definitions', async ({ page }) =
   await expect(page.getByRole('dialog', { name: 'Editor hover' })).toBeHidden()
   const definitionRect = await textRectFor(page, 'answer', 0)
   await page.mouse.move(definitionRect.x + 2, definitionRect.y + definitionRect.height / 2)
-  await expect(page.getByRole('dialog', { name: 'Editor hover' })).toContainText('answer', {
-    timeout: 15000,
-  })
+  await expect(page.getByRole('dialog', { name: 'Editor hover' })).toContainText('answer')
   const tooltipRect = await page.getByRole('dialog', { name: 'Editor hover' }).boundingBox()
   expect(tooltipRect?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(definitionRect.y)
 
   await page.keyboard.down('Control')
   await page.mouse.move(definitionRect.x + 2, definitionRect.y + definitionRect.height / 2)
-  await expect
-    .poll(() => definitionLinkHighlightRangeCount(page), { timeout: 15000 })
-    .toBeGreaterThan(0)
+  await expect.poll(() => definitionLinkHighlightRangeCount(page)).toBeGreaterThan(0)
   await page.mouse.click(definitionRect.x + 2, definitionRect.y + definitionRect.height / 2)
   await page.keyboard.up('Control')
 
-  await expect(page.locator('.editor-virtualized')).toContainText('export const answer', {
-    timeout: 15000,
-  })
+  await expect(page.locator('.editor-virtualized')).toContainText('export const answer')
   await expect(page.locator('.entry.active')).toContainText('other.ts')
 })
 
@@ -354,9 +336,7 @@ test('fixes, formats, renames across files and outlines with no language server'
 
   await page.goto('/test/fixtures/source-browser.html')
   await expect(editor).toContainText('area(circl)')
-  await expect
-    .poll(() => diagnosticHighlightRangeCount(page), { timeout: 20000 })
-    .toBeGreaterThan(0)
+  await expect.poll(() => diagnosticHighlightRangeCount(page)).toBeGreaterThan(0)
 
   // Quick fix: the preferred fix for the misspelling, applied from the caret.
   const misspelled = await textRectFor(page, 'circl)', 0)
@@ -367,13 +347,13 @@ test('fixes, formats, renames across files and outlines with no language server'
         await page.keyboard.press('Alt+Shift+Period')
         return editor.textContent()
       },
-      { timeout: 15000, intervals: [300] },
+      { intervals: [300] },
     )
     .toContain('area(circle)')
 
   // Format Document with the editor's indentation.
   await page.keyboard.press('Alt+Shift+F')
-  await expect(editor).toContainText('const total = area(circle)', { timeout: 15000 })
+  await expect(editor).toContainText('const total = area(circle)')
 
   // Rename from the declaration, which reaches the file that imports it.
   await page.locator('.entry.file', { hasText: 'shapes.ts' }).click()
@@ -382,7 +362,7 @@ test('fixes, formats, renames across files and outlines with no language server'
   await page.mouse.click(declaration.x + 4, declaration.y + declaration.height / 2)
   await page.keyboard.press('F2')
   const renameInput = page.getByRole('textbox', { name: 'New name' })
-  await expect(renameInput).toHaveValue('Circle', { timeout: 15000 })
+  await expect(renameInput).toHaveValue('Circle')
   await renameInput.fill('Round')
   await renameInput.press('Enter')
   await expect(editor).toContainText('export class Round')
@@ -391,7 +371,7 @@ test('fixes, formats, renames across files and outlines with no language server'
   // The outline lists the file's symbols and jumps to one.
   await page.getByRole('button', { name: 'Outline' }).click()
   const outline = page.getByRole('tree', { name: 'Outline' })
-  await expect(outline).toContainText('Round', { timeout: 15000 })
+  await expect(outline).toContainText('Round')
   await expect(outline).toContainText('radius')
   await outline.getByRole('treeitem').filter({ hasText: 'area' }).click()
   await expect(page.locator('#status-cursor')).toContainText('Ln 5')
@@ -401,7 +381,7 @@ test('fixes, formats, renames across files and outlines with no language server'
   await expect(editor).toContainText("import { Round, area } from './shapes'")
   await expect(editor).toContainText('const circle = new Round(2)')
   await expect(editor).toContainText('const total = area(circle)')
-  await expect.poll(() => diagnosticHighlightRangeCount(page), { timeout: 15000 }).toBe(0)
+  await expect.poll(() => diagnosticHighlightRangeCount(page)).toBe(0)
 })
 
 async function tokenHighlightRangeCount(page: import('@playwright/test').Page): Promise<number> {

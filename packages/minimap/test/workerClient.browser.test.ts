@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { createEditorTextBuffer } from '@singapore-editor/core'
 import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { viewSnapshot } from './documentHarness'
@@ -184,7 +185,7 @@ function createHost(): MinimapHost {
 }
 
 async function waitFor(predicate: () => boolean): Promise<void> {
-  const deadline = Date.now() + 3000
+  const deadline = Date.now() + browserPollTimeout
   while (Date.now() < deadline) {
     if (predicate()) return
     await new Promise((resolve) => setTimeout(resolve, 20))

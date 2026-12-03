@@ -1,3 +1,4 @@
+import { browserPollTimeout, browserTestTimeout } from '../../scripts/browser-test-timeouts.ts'
 import { defineConfig, devices } from '@playwright/test'
 import { join } from 'node:path'
 import { playwrightAppServer } from './playwrightServer.ts'
@@ -5,6 +6,8 @@ import { playwrightAppServer } from './playwrightServer.ts'
 const app = await playwrightAppServer('SINGAPORE_APP_E2E_PORT')
 
 export default defineConfig({
+  timeout: browserTestTimeout,
+  expect: { timeout: browserPollTimeout },
   outputDir: process.env.FREGAT_EVIDENCE_ROOT
     ? join(process.env.FREGAT_EVIDENCE_ROOT, 'playwright')
     : 'test-results',

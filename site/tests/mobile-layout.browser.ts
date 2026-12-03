@@ -69,9 +69,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
             const example = page.locator('[data-example]').first()
             const label = `${engine}-${path === '/' ? 'home' : 'playground'}`
             await example.scrollIntoViewIfNeeded()
-            await expect
-              .poll(() => example.getAttribute('data-example-ready'), { timeout: 20000 })
-              .toBe('')
+            await expect.poll(() => example.getAttribute('data-example-ready')).toBe('')
             expect(
               await example.locator('.example-prepared .editor-virtualized-metric-probe').count(),
             ).toBeGreaterThan(0)

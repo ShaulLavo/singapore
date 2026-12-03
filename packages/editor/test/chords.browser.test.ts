@@ -165,7 +165,7 @@ test('a bound prefix times out without releasing a held key into text', async ()
   await press('Control+c')
   expect(editor.getKeymapContext().hasSelection).toBe(false)
   expect(editor.materializeFullText()).toBe('alpha beta')
-}, 10000)
+})
 test('Tab moves real focus and read-only navigation survives', async () => {
   const editor = create()
   const next = document.createElement('button')

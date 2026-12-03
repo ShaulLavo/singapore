@@ -110,7 +110,6 @@ describe('horizontal gutter scrolling', () => {
         Math.abs(element(host, '.editor-virtualized-caret').getBoundingClientRect().left - x),
       ).toBeLessThan(8)
     },
-    30_000,
   )
 
   it.each(['fixed', 'content'] as const)('moves the gutter in %s mode', async (gutterScroll) => {

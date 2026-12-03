@@ -29,4 +29,4 @@ it('tokenizes a snippet named by a language alias', async () => {
 
   expect(byId.length).toBeGreaterThan(0)
   expect(byAlias).toEqual(byId)
-}, 30_000)
+})

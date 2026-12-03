@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import type { CDPSession } from '@playwright/test'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
@@ -83,6 +84,7 @@ export default defineConfig({
         // The real worker, real syntax and real keyboard input.
         test: {
           name: 'browser',
+          ...browserTestTimeouts,
           include: ['test/**/*.browser.test.ts'],
           exclude: ['test/paint.browser.test.ts', 'test/service.browser.test.ts'],
           browser: browser([{ browser: 'chromium' }]),
@@ -92,6 +94,7 @@ export default defineConfig({
         // Not part of `test`: run with `bun run bench:typing`.
         test: {
           name: 'typing-cost',
+          ...browserTestTimeouts,
           include: ['bench/typing.browser.test.ts'],
           browser: browser([{ browser: 'chromium' }]),
         },
@@ -101,6 +104,7 @@ export default defineConfig({
         // are checked in each engine too.
         test: {
           name: 'engines',
+          ...browserTestTimeouts,
           include: ['test/paint.browser.test.ts', 'test/service.browser.test.ts'],
           browser: browser([
             { browser: 'chromium', name: 'engines-chromium' },
