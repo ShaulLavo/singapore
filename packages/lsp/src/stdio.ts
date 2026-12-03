@@ -1,6 +1,6 @@
 import { LspFrameDecoder, encodeLspFrame } from './framing'
 import { LspTransportClosedError, type LspManagedTransport } from './transport'
-import type { LspTransportHandler } from './types'
+import { LspSubscribableTransport } from './transportEvents'
 
 const MEBIBYTE = 1024 * 1024
 const DEFAULT_MAX_MESSAGE_BYTES = 64 * MEBIBYTE
@@ -58,14 +58,10 @@ export const createStdioLspTransport = (options: LspStdioOptions): LspStdio => {
  */
 type StdioState = 'open' | 'stopping' | 'closed'
 
-class StdioLspTransport implements LspManagedTransport {
+class StdioLspTransport extends LspSubscribableTransport implements LspManagedTransport {
   public readonly stdin: ReadableStream<Uint8Array>
   public readonly gone: Promise<void>
 
-  /** Each handler with the order it registered in, so a message reaches only those before it. */
-  private readonly handlers = new Map<LspTransportHandler, number>()
-  private nextRegistration = 0
-  private readonly closeHandlers = new Set<(error?: unknown) => void>()
   /** Null once the output is no longer read: it broke the protocol, or the transport closed. */
   private decoder: LspFrameDecoder | null
   private stdinController!: ReadableStreamDefaultController<Uint8Array>
@@ -77,6 +73,7 @@ class StdioLspTransport implements LspManagedTransport {
   private receivedCount = 0
 
   public constructor(private readonly options: LspStdioOptions) {
+    super()
     this.decoder = new LspFrameDecoder(options.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES)
     this.gone = new Promise((resolve) => {
       this.resolveGone = resolve
@@ -113,20 +110,6 @@ class StdioLspTransport implements LspManagedTransport {
     return this.state !== 'open'
   }
 
-  public subscribe(handler: LspTransportHandler): void {
-    if (this.handlers.has(handler)) return
-    this.handlers.set(handler, ++this.nextRegistration)
-  }
-
-  public unsubscribe(handler: LspTransportHandler): void {
-    this.handlers.delete(handler)
-  }
-
-  public onDidClose(handler: (error?: unknown) => void): () => void {
-    this.closeHandlers.add(handler)
-    return () => this.closeHandlers.delete(handler)
-  }
-
   public close(): void {
     if (this.state === 'closed') return
 
@@ -161,12 +144,9 @@ class StdioLspTransport implements LspManagedTransport {
   private readonly deliver = (message: string): void => {
     if (!this.decoder) return
 
-    // A handler that subscribes or resubscribes while this message is out waits for the next one.
-    const cutoff = this.nextRegistration
+    const cutoff = this.subscriberCutoff()
     this.receivedCount += 1
-    for (const [handler, registration] of this.handlers) {
-      if (registration <= cutoff) handler(message)
-    }
+    this.deliverToSubscribers(message, cutoff)
   }
 
   /** The one way a running server is told to go. */
@@ -208,7 +188,7 @@ class StdioLspTransport implements LspManagedTransport {
     const wasOpen = this.state === 'open'
     this.state = 'closed'
     this.decoder = null
-    this.handlers.clear()
+    this.clearSubscribers()
     this.closeHandlers.clear()
     if (wasOpen) this.endStdin()
   }

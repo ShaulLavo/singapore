@@ -20,6 +20,7 @@ import {
 } from './diagnosticProjection'
 import type { ActiveDocument } from './pluginTypes'
 import type { LanguageServerFeatureRouter, LanguageServerHoverUpdate } from './connection/serverSet'
+import { hoverContentsText } from './hoverContents'
 
 /** Diagnostics above the server's prose, the way VS Code orders its marker and Markdown hovers. */
 const DIAGNOSTIC_ORDINAL = 1
@@ -214,18 +215,6 @@ function hoverParts(
       markdown,
     },
   ]
-}
-
-function hoverContentsText(contents: lsp.Hover['contents']): string {
-  if (typeof contents === 'string') return contents
-  if (Array.isArray(contents)) return contents.map(markedStringText).join('\n\n')
-  if ('kind' in contents) return contents.value
-  return markedStringText(contents)
-}
-
-function markedStringText(value: lsp.MarkedString): string {
-  if (typeof value === 'string') return value
-  return ['```' + value.language, value.value, '```'].join('\n')
 }
 
 function hoverRangeOffsets(
