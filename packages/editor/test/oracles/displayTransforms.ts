@@ -87,8 +87,6 @@ type WrapSegment = {
   readonly segmentIndex: number
   readonly startColumn: number
   readonly endColumn: number
-  readonly startVisualColumn: number
-  readonly endVisualColumn: number
 }
 
 type InlineCursorStops = 'both' | 'left' | 'right' | 'none'
@@ -152,32 +150,6 @@ type InlineRow = {
 }
 
 const DEFAULT_TAB_SIZE = 4
-
-function bufferColumnToVisualColumn(
-  content: string | MeasuredText,
-  column: number,
-  tabSize = DEFAULT_TAB_SIZE,
-): number {
-  if (typeof content !== 'string' && content.measurements)
-    return content.measurements.columnAt(column, tabSize, 'utf16')
-  const text = typeof content === 'string' ? content : content.text
-  let visual = 0
-  const end = clampColumn(column, text.length)
-
-  for (let index = 0; index < end; index += 1) {
-    visual += visualWidthForChar(text.charAt(index), visual, tabSize)
-  }
-
-  return visual
-}
-
-function visualColumnLength(text: string | MeasuredText, tabSize = DEFAULT_TAB_SIZE): number {
-  return bufferColumnToVisualColumn(
-    text,
-    typeof text === 'string' ? text.length : text.text.length,
-    tabSize,
-  )
-}
 
 function indexedMeasurements(
   text: string,
@@ -577,62 +549,35 @@ const textSegments = (
   tabSize: number,
 ): readonly Omit<WrapSegment, 'inputRow' | 'outputRow'>[] => {
   const width = wrapColumn ? normalizeWrapColumn(wrapColumn) : 0
-  if (width <= 0) return [fullTextSegment(text, tabSize)]
+  if (width <= 0) return [{ segmentIndex: 0, startColumn: 0, endColumn: text.length }]
 
   const segments: Omit<WrapSegment, 'inputRow' | 'outputRow'>[] = []
   let segmentStartColumn = 0
-  let segmentStartVisual = 0
   let segmentVisual = 0
-  let visual = 0
 
   for (let column = 0; column < text.length; column += 1) {
     let charWidth = visualWidthForChar(text[column]!, segmentVisual, tabSize)
     if (segmentVisual > 0 && segmentVisual + charWidth > width) {
-      segments.push(segmentForColumns(segments.length, text, segmentStartColumn, column, tabSize))
+      segments.push({
+        segmentIndex: segments.length,
+        startColumn: segmentStartColumn,
+        endColumn: column,
+      })
       segmentStartColumn = column
-      segmentStartVisual = visual
       segmentVisual = 0
       charWidth = visualWidthForChar(text[column]!, 0, tabSize)
     }
 
     segmentVisual += charWidth
-    visual += charWidth
   }
 
   segments.push({
     segmentIndex: segments.length,
     startColumn: segmentStartColumn,
     endColumn: text.length,
-    startVisualColumn: segmentStartVisual,
-    endVisualColumn: visual,
   })
   return segments
 }
-
-const fullTextSegment = (
-  text: string,
-  tabSize: number,
-): Omit<WrapSegment, 'inputRow' | 'outputRow'> => ({
-  segmentIndex: 0,
-  startColumn: 0,
-  endColumn: text.length,
-  startVisualColumn: 0,
-  endVisualColumn: visualColumnLength(text, tabSize),
-})
-
-const segmentForColumns = (
-  index: number,
-  text: string,
-  startColumn: number,
-  endColumn: number,
-  tabSize: number,
-): Omit<WrapSegment, 'inputRow' | 'outputRow'> => ({
-  segmentIndex: index,
-  startColumn,
-  endColumn,
-  startVisualColumn: bufferColumnToVisualColumn(text, startColumn, tabSize),
-  endVisualColumn: bufferColumnToVisualColumn(text, endColumn, tabSize),
-})
 
 const visualWidthForChar = (char: string, column: number, tabSize: number): number => {
   if (char !== '\t') return 1

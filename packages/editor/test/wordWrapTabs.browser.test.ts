@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { page } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
 import '../src/style.css'
+import { expectRowsToSpell, visibleRowsInOrder } from './factories/wrappedRows'
 
 test('paints row-local tab stops inside a wrapped viewport', async () => {
   const container = document.createElement('div')
@@ -17,20 +18,8 @@ test('paints row-local tab stops inside a wrapped viewport', async () => {
   try {
     const text = '\t a\ta aa'.repeat(6)
     editor.setText(text)
-    const rows = () =>
-      [...container.querySelectorAll<HTMLElement>('[data-editor-virtual-row]')]
-        .filter((row) => row.style.display !== 'none')
-        .sort(
-          (left, right) =>
-            Number(left.dataset.editorVirtualRow) - Number(right.dataset.editorVirtualRow),
-        )
-    await expect
-      .poll(() =>
-        rows()
-          .map((row) => row.textContent ?? '')
-          .join(''),
-      )
-      .toBe(text)
+    const rows = () => visibleRowsInOrder(container)
+    await expectRowsToSpell(container, text)
     const scroller = container.querySelector<HTMLElement>('.editor-virtualized')!
     await expect.poll(() => scroller.scrollWidth - scroller.clientWidth).toBe(0)
     const edge = scroller.getBoundingClientRect().left + scroller.clientWidth

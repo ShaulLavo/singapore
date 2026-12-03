@@ -214,72 +214,11 @@ export async function proveDocumentPaintFirstFrame(
     const counts: number[] = []
     if (javaScriptEnabled && activationMode === 'success') {
       counts.push(await fresh.evaluate(() => CSS.highlights.size))
-      await fresh.addScriptTag({ content: bundle })
-      counts.push(
-        await fresh.evaluate((payload) => {
-          const state = window as unknown as {
-            __paintProof: {
-              decodePaintSnapshot(value: string): unknown
-              activatePaintSnapshotHighlights(
-                root: HTMLElement,
-                paint: unknown,
-              ): { dispose(): void }
-            }
-            __paintProofHandles: { dispose(): void }[]
-          }
-          const clone = document
-            .querySelector<HTMLElement>('[data-editor-document-paint]')!
-            .cloneNode(true) as HTMLElement
-          document.body.append(clone)
-          state.__paintProofHandles.push(
-            state.__paintProof.activatePaintSnapshotHighlights(
-              clone,
-              state.__paintProof.decodePaintSnapshot(payload),
-            ),
-          )
-          return CSS.highlights.size
-        }, payload),
-      )
-      counts.push(
-        await fresh.evaluate(() => {
-          const state = window as unknown as { __paintProofHandles: { dispose(): void }[] }
-          state.__paintProofHandles[0]!.dispose()
-          return CSS.highlights.size
-        }),
-      )
-      await fresh.addScriptTag({ content: bundle })
-      counts.push(
-        await fresh.evaluate((payload) => {
-          const state = window as unknown as {
-            __paintProof: {
-              decodePaintSnapshot(value: string): unknown
-              activatePaintSnapshotHighlights(
-                root: HTMLElement,
-                paint: unknown,
-              ): { dispose(): void }
-            }
-            __paintProofHandles: { dispose(): void }[]
-          }
-          const clone = document
-            .querySelector<HTMLElement>('[data-editor-document-paint]')!
-            .cloneNode(true) as HTMLElement
-          document.body.append(clone)
-          state.__paintProofHandles.push(
-            state.__paintProof.activatePaintSnapshotHighlights(
-              clone,
-              state.__paintProof.decodePaintSnapshot(payload),
-            ),
-          )
-          return CSS.highlights.size
-        }, payload),
-      )
-      counts.push(
-        await fresh.evaluate(() => {
-          const state = window as unknown as { __paintProofHandles: { dispose(): void }[] }
-          state.__paintProofHandles[0]!.dispose()
-          return CSS.highlights.size
-        }),
-      )
+      for (let load = 0; load < 2; load += 1) {
+        await fresh.addScriptTag({ content: bundle })
+        counts.push(await fresh.evaluate(activateClonePaint, payload))
+        counts.push(await fresh.evaluate(disposeFirstPaintHandle))
+      }
     }
     const proof = { ...result, pending, parsed, sizes, inputs, counts }
     writeFileSync(
@@ -295,4 +234,33 @@ export async function proveDocumentPaintFirstFrame(
     await context.close()
     server.stop(true)
   }
+}
+
+/** Runs in the page: activates the paint snapshot on a fresh clone of the painted document. */
+const activateClonePaint = (payload: string): number => {
+  const state = window as unknown as {
+    __paintProof: {
+      decodePaintSnapshot(value: string): unknown
+      activatePaintSnapshotHighlights(root: HTMLElement, paint: unknown): { dispose(): void }
+    }
+    __paintProofHandles: { dispose(): void }[]
+  }
+  const clone = document
+    .querySelector<HTMLElement>('[data-editor-document-paint]')!
+    .cloneNode(true) as HTMLElement
+  document.body.append(clone)
+  state.__paintProofHandles.push(
+    state.__paintProof.activatePaintSnapshotHighlights(
+      clone,
+      state.__paintProof.decodePaintSnapshot(payload),
+    ),
+  )
+  return CSS.highlights.size
+}
+
+/** Runs in the page: disposes the first activation handle and reports the highlights left. */
+const disposeFirstPaintHandle = (): number => {
+  const state = window as unknown as { __paintProofHandles: { dispose(): void }[] }
+  state.__paintProofHandles[0]!.dispose()
+  return CSS.highlights.size
 }

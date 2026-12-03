@@ -4,31 +4,11 @@ import { Editor } from '../src/editor'
 import type { EditorLogEvent, EditorPlugin } from '../src/public/extensions'
 import { VirtualizedTextView } from '../src/virtualization'
 import { clearBrowserTextMetricsCache } from '../src/virtualization/browserMetrics'
+import { countRangeReads } from './factories/rangeReads'
 
 // Narrow and wide glyphs side by side: in a proportional face their advances differ by a factor of
 // three or more, so column arithmetic drifts by whole characters within a few columns.
 const LINE = 'iiii WWWW llll mmmm .... 0000 ||||'
-
-function rangeReads(run: () => void): number {
-  const rects = Range.prototype.getClientRects
-  const bounding = Range.prototype.getBoundingClientRect
-  let reads = 0
-  Range.prototype.getClientRects = function getClientRects(this: Range) {
-    reads += 1
-    return rects.call(this)
-  }
-  Range.prototype.getBoundingClientRect = function getBoundingClientRect(this: Range) {
-    reads += 1
-    return bounding.call(this)
-  }
-  try {
-    run()
-  } finally {
-    Range.prototype.getClientRects = rects
-    Range.prototype.getBoundingClientRect = bounding
-  }
-  return reads
-}
 
 describe('font advances', () => {
   let host: HTMLDivElement
@@ -86,7 +66,7 @@ describe('font advances', () => {
   it('keeps monospace rows on arithmetic geometry, with no range reads', () => {
     const row = open('monospace')
     let result: ReturnType<typeof hitColumns> | null = null
-    const reads = rangeReads(() => {
+    const reads = countRangeReads(() => {
       const rowRect = row.getBoundingClientRect()
       for (let x = 2; x < 200; x += 7) view!.rowAtPoint(rowRect.left + x, rowRect.top + 10)
     })
