@@ -14,10 +14,8 @@ import { validatePieceTreeInvariants } from './inspection'
 import type {
   Piece,
   PieceTableEdit,
-  PieceTableReverseBranch,
   PieceTableReverseIndex,
   PieceTableReverseSlot,
-  PieceTableReverseSplitNode,
   PieceTableSnapshot,
   PieceTreeNode,
   RealAnchor,
@@ -275,8 +273,6 @@ const observedTree = (root: PieceTreeNode | null, counter: { reads: number }) =>
   return root && node(root)
 }
 
-type ReverseNode = PieceTableReverseBranch | PieceTableReverseSplitNode
-
 // An entry is a field of a buffer's split node, or a slot taken from a leaf
 // of the index's vector: not a child vector node, a length or a method.
 const readsEntry = (target: object, key: string | symbol, value: unknown): boolean => {
@@ -290,7 +286,7 @@ const observedIndex = (
   index: PieceTableReverseIndex,
   onEntry: (holder: object) => void,
 ): PieceTableReverseIndex => {
-  const wrap = memoized<ReverseNode>(
+  const wrap = memoized<object>(
     (target) =>
       new Proxy(target, {
         get(target, key) {
@@ -300,11 +296,11 @@ const observedIndex = (
         },
       }),
   )
-  const root = index.root && wrap(index.root as ReverseNode)
-  const slots = wrap(index.tail.slots as ReverseNode) as PieceTableReverseSlot[]
+  const root = index.root && (wrap(index.root) as PieceTableReverseIndex['root'])
+  const slots = wrap(index.tail.slots) as PieceTableReverseSlot[]
   return {
     ...index,
-    root: root as PieceTableReverseIndex['root'],
+    root,
     tail: { slots, used: index.tail.used },
   }
 }

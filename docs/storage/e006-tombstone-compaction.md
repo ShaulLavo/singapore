@@ -179,9 +179,10 @@ times each step of the job in thread CPU time, best of three processes
 | 16,000 characters |                      496 ms |           2.0 ms |
 
 The remaining growth is collection work that rises with the heap: labelled by phase, the slow
-steps fall in every phase alike. The textbuffer tests, the maintenance tests and the headless
-runs fail when a step or slice reaches 16 ms of this thread's CPU time; CPU time, because a busy
-machine stretched wall-clock slices to 65 ms with nothing else changed.
+steps fall in every phase alike. The textbuffer tests bound how much a step reads, not how long
+it takes, so a busy runner cannot fail them. The headless runs still fail when a step or slice
+reaches 16 ms of this thread's CPU time; CPU time, because a busy machine stretched wall-clock
+slices to 65 ms with nothing else changed.
 
 [Per-insertion cost](../../examples/stress/results/reclamation/positions-per-id.json): fifty
 spots each take an insert that is deleted again, in fresh Node processes, with text reclamation
