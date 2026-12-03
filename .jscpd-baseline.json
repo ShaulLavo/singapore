@@ -3,7 +3,6 @@
   "fingerprints": {
     "17fe550afbe8b175": 1,
     "1aef16f38df26c0a": 1,
-    "22d7060633a0d8e9": 1,
     "28e9011a4a31bd22": 1,
     "2a8b6e11fce5cd5c": 1,
     "32076324d044e7e9": 1,
@@ -14,7 +13,6 @@
     "af6dd6f286f3feeb": 1,
     "b537c46759481d31": 1,
     "beac8ecb54c53103": 1,
-    "c430fc598d77cf43": 1,
     "c7713c6961ef4ecd": 1,
     "cd40f933dce6e61f": 1,
     "cffa87ec0e928858": 1,
@@ -26,7 +24,6 @@
   "reasons": {
     "17fe550afbe8b175": "Pre-existing clone in packages/tree-sitter-languages/scripts/build-mdx.mjs:46-58 and packages/tree-sitter-languages/scripts/build-sql.mjs:34-46; deferred to avoid conflicts with active editor-stack PRs",
     "1aef16f38df26c0a": "packages/editor/test/oracles/displayTransforms.ts is an intentionally independent reference implementation of display transforms that tests compare production output against; sharing code would make the check compare the implementation with itself.",
-    "22d7060633a0d8e9": "Pre-existing clone in packages/editor/src/editor/view/viewSnapshot.ts:353-369 and 435-451; deferred to avoid conflicts with active editor-stack PRs",
     "28e9011a4a31bd22": "Pre-existing clone in examples/stress/input-runtime.mjs:228-250 and examples/stress/run.mjs:227-249; deferred to avoid conflicts with active editor-stack PRs",
     "2a8b6e11fce5cd5c": "packages/editor/test/oracles/displayTransforms.ts is an intentionally independent reference implementation of display transforms that tests compare production output against; sharing code would make the check compare the implementation with itself.",
     "32076324d044e7e9": "packages/editor/test/oracles/foldRanges.ts is an intentionally independent reference implementation of fold-range computation that tests compare production output against; sharing code would make the check compare the implementation with itself.",
@@ -37,7 +34,6 @@
     "af6dd6f286f3feeb": "packages/editor/test/oracles/displayTransforms.ts is an intentionally independent reference implementation of display transforms that tests compare production output against; sharing code would make the check compare the implementation with itself.",
     "b537c46759481d31": "Pre-existing clone in examples/app/src/demo/themes.ts:258-284 and site/src/landing/themes.ts:166-192; deferred to avoid conflicts with active editor-stack PRs",
     "beac8ecb54c53103": "Expected-result rows for deleteWordLeft and deleteWordPartLeft in editCommandTable.test.ts happen to match on these fixtures; each command keeps its own independent expectations so a divergence shows up as a failing row.",
-    "c430fc598d77cf43": "Pre-existing clone in packages/editor/src/virtualization/virtualizedTextViewRows.ts:502-521 and 659-678; deferred to avoid conflicts with active editor-stack PRs",
     "c7713c6961ef4ecd": "Type-level expectTypeOf assertions in packages/react/test/public-api.test.ts:17-30 and packages/solid/test/public-api.test.ts:15-28 each pin their own package's EditorProps; a shared helper would assert one binding's types against the other's",
     "cd40f933dce6e61f": "Kept: the tree-sitter worker's parse and edit handlers repeat this flatten step and result copy inline; sharing it needs a callback, an extra awaited frame or temporary result objects on every edit, the per-keystroke hot path, which review on #259 asked to keep at main's allocation profile",
     "cffa87ec0e928858": "Kept: the tree-sitter worker's parse and edit handlers repeat this theme, Markdown and runtime prelude inline; sharing it needs a callback, an extra awaited frame or temporary result objects on every edit, the per-keystroke hot path, which review on #259 asked to keep at main's allocation profile",
