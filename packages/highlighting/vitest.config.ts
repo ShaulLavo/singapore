@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig, type Plugin } from 'vitest/config'
 import type { BrowserCommand } from 'vitest/node'
@@ -48,8 +49,6 @@ const releaseRequests: BrowserCommand<[pattern: string]> = (_context, pattern) =
   held.delete(pattern)
 }
 const commands = { blockRequests, unblockRequests, holdRequests, releaseRequests }
-const browserPollTimeout = 30_000
-const browserTestTimeout = 120_000
 
 export default defineConfig({
   server: { fs: { allow: [workspaceRoot] } },
@@ -71,8 +70,7 @@ export default defineConfig({
         plugins: [browserTestResponses(), grammarOutages],
         test: {
           name: 'browser',
-          testTimeout: browserTestTimeout,
-          expect: { poll: { timeout: browserPollTimeout } },
+          ...browserTestTimeouts,
           include: ['test/**/*.browser.test.ts'],
           browser: {
             enabled: true,
@@ -87,8 +85,7 @@ export default defineConfig({
         // Workers, WebAssembly and transfers in the other engines; run with `test:engines`.
         test: {
           name: 'engines',
-          testTimeout: browserTestTimeout,
-          expect: { poll: { timeout: browserPollTimeout } },
+          ...browserTestTimeouts,
           include: ['test/service.browser.test.ts', 'test/structure.browser.test.ts'],
           browser: {
             enabled: true,

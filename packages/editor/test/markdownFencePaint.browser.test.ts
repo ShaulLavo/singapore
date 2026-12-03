@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { assert, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Editor, type EditorInitialPaintEvent, type EditorPlugin } from '@singapore-editor/dom'
@@ -102,7 +103,7 @@ it.for(['plain', 'delayed', 'document', 'decorated', 'wrapped'] as const)(
           .toBe(true)
         await expect
           .poll(() => redInk(host.id, index * 4 + 1, path === 'wrapped' ? fence.text : undefined), {
-            timeout: 5000,
+            timeout: browserPollTimeout,
           })
           .toBeGreaterThan(20)
         if (path === 'wrapped') continue

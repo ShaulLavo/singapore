@@ -74,7 +74,7 @@ describe.skipIf(typeof Worker === 'undefined')('Shiki line limit in the worker',
     await owner.dispose()
     expect(owner.inspect()).toMatchObject({ lifecycle: 'disposed', untokenizedLines: 0 })
     expect(terminate).toHaveBeenCalledTimes(workers.length)
-  }, 60_000)
+  })
 
   it('reopens a document under a changed limit on its next request', async () => {
     let limit = 10

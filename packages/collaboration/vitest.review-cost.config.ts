@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
@@ -19,6 +20,7 @@ export default defineConfig({
     ],
   },
   test: {
+    ...browserTestTimeouts,
     ...editor.test,
     include: ['bench/runtime.browser.test.ts'],
     testTimeout: 240_000,

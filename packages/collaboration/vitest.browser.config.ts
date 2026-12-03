@@ -1,3 +1,4 @@
+import { browserPollTimeout, browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
@@ -99,7 +100,7 @@ const scenario: BrowserCommand<
                 .snapshot()
                 .errors.some((error) => error.includes('Duplicate peer-session')),
             undefined,
-            { timeout: 10_000 },
+            { timeout: browserPollTimeout },
           ),
         ),
       )
@@ -273,10 +274,10 @@ export default defineConfig({
     __COLLABORATION_TURN_AVAILABLE__: JSON.stringify(Boolean(process.env.COLLABORATION_TEST_TURN)),
   },
   test: {
+    ...browserTestTimeouts,
     include: ['test/**/*.browser.test.ts'],
     // Editor bindings use source aliases and native input/evidence commands in vitest.editor.config.ts.
     exclude: ['test/editor*.browser.test.ts'],
-    testTimeout: 90_000,
     fileParallelism: false,
     browser: {
       enabled: true,

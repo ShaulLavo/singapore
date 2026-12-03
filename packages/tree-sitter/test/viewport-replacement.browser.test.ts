@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import '../../editor/src/style.css'
@@ -66,153 +67,146 @@ const cases = [
   ],
 ] as const
 
-it.each(cases)(
-  'atomically replaces %s with the non-provisional baseline',
-  async (...args) => {
-    const [_name, prefix, suffix] = args
-    const query = args.length > 3 ? args[3] : undefined
-    const text = prefix + ' '.repeat(80_000) + suffix
-    const contributions = withHighlightQuery(query)
-    const backend = createWorkerClient()
-    const registry = new TreeSitterLanguageRegistry()
-    for (const contribution of contributions) registry.registerLanguage(contribution)
-    const baseline = createTreeDocument({
-      documentId: 'complete-baseline',
-      languageId: 'typescript',
-      languageResolver: registry,
-      backend,
-      syntaxMode: 'full',
-      text,
-    })
-    await baseline.run()
-    const reference = await baseline.runtime.queryRange({ startIndex: 0, endIndex: prefix.length })
-    expect(reference.projection.analysis?.kind).toBe('full')
-    const finalColors = tokenColors(reference.tokens, prefix)
-    expect(finalColors.some(Boolean)).toBe(true)
+it.each(cases)('atomically replaces %s with the non-provisional baseline', async (...args) => {
+  const [_name, prefix, suffix] = args
+  const query = args.length > 3 ? args[3] : undefined
+  const text = prefix + ' '.repeat(80_000) + suffix
+  const contributions = withHighlightQuery(query)
+  const backend = createWorkerClient()
+  const registry = new TreeSitterLanguageRegistry()
+  for (const contribution of contributions) registry.registerLanguage(contribution)
+  const baseline = createTreeDocument({
+    documentId: 'complete-baseline',
+    languageId: 'typescript',
+    languageResolver: registry,
+    backend,
+    syntaxMode: 'full',
+    text,
+  })
+  await baseline.run()
+  const reference = await baseline.runtime.queryRange({ startIndex: 0, endIndex: prefix.length })
+  expect(reference.projection.analysis?.kind).toBe('full')
+  const finalColors = tokenColors(reference.tokens, prefix)
+  expect(finalColors.some(Boolean)).toBe(true)
 
-    const host = document.createElement('div')
-    host.style.cssText =
-      'display:flex;width:800px;height:400px;min-width:0;min-height:0;overflow:hidden'
-    document.body.append(host)
-    const gate = heldNativeWorkerReplies(
-      () =>
-        new Worker(new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url), {
-          type: 'module',
-        }),
-      ['parse', 'queryRange'],
-    )
-    const owner = createTreeSitterWorkerOwner({ workerFactory: gate.createWorker })
-    const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
-    const registrations = contributions.map((contribution) =>
-      provider.registerLanguage(contribution),
-    )
-    const editor = new Editor(host, {
-      wordWrap: true,
-      plugins: [createTreeSitterSyntaxPlugin(provider)],
-    })
-    const samples: {
-      readonly kind: string | undefined
-      readonly colors: readonly (string | null)[]
-    }[] = []
-    const adoptions: typeof samples = []
-    const partialStructures: number[] = []
-    let heldComplete = false
-    const view: VirtualizedTextView = editor['view']
-    const adopt = view.adoptTokens.bind(view)
-    view.adoptTokens = (tokens) => {
-      adopt(tokens)
-      adoptions.push(sample())
-      const result = editor['syntax']['viewport']?.paint.copyContributor?.result
-      if (result?.projection.analysis?.kind === 'partial' && !heldComplete) {
-        gate.arm()
-        heldComplete = true
-      }
-      if (result?.projection.analysis?.kind === 'partial')
-        partialStructures.push(
-          result.folds.length +
-            result.errors.length +
-            result.brackets.length +
-            result.injections.length,
-        )
+  const host = document.createElement('div')
+  host.style.cssText =
+    'display:flex;width:800px;height:400px;min-width:0;min-height:0;overflow:hidden'
+  document.body.append(host)
+  const gate = heldNativeWorkerReplies(
+    () =>
+      new Worker(new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url), {
+        type: 'module',
+      }),
+    ['parse', 'queryRange'],
+  )
+  const owner = createTreeSitterWorkerOwner({ workerFactory: gate.createWorker })
+  const provider = createTreeSitterSyntaxProvider({ workerOwner: owner })
+  const registrations = contributions.map((contribution) => provider.registerLanguage(contribution))
+  const editor = new Editor(host, {
+    wordWrap: true,
+    plugins: [createTreeSitterSyntaxPlugin(provider)],
+  })
+  const samples: {
+    readonly kind: string | undefined
+    readonly colors: readonly (string | null)[]
+  }[] = []
+  const adoptions: typeof samples = []
+  const partialStructures: number[] = []
+  let heldComplete = false
+  const view: VirtualizedTextView = editor['view']
+  const adopt = view.adoptTokens.bind(view)
+  view.adoptTokens = (tokens) => {
+    adopt(tokens)
+    adoptions.push(sample())
+    const result = editor['syntax']['viewport']?.paint.copyContributor?.result
+    if (result?.projection.analysis?.kind === 'partial' && !heldComplete) {
+      gate.arm()
+      heldComplete = true
     }
-    let frame = 0
-    const sample = () => ({
-      kind: editor['syntax']['viewport']?.paint.copyContributor?.result.projection.analysis?.kind,
-      colors: mountedColors(editor, prefix.length),
-    })
-    const observe = () => {
-      samples.push(sample())
-      frame = requestAnimationFrame(observe)
-    }
-    try {
-      await expect.poll(() => view['view'].scrollElement.clientHeight).toBeLessThan(500)
-      await expect.poll(() => view['view'].rows.model.wrapColumn).toBeGreaterThan(0)
-      frame = requestAnimationFrame(observe)
-      editor.setText(text, { languageId: 'typescript' })
-      await expect
-        .poll(
-          () => adoptions.some((entry) => entry.kind === 'partial' && entry.colors.some(Boolean)),
-          { timeout: 20_000 },
-        )
-        .toBe(true)
-      await expect.poll(() => gate.held.length, { timeout: 20_000 }).toBeGreaterThan(0)
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      if (_name === 'scope text predicate' || _name === 'typescript future string spanning host')
-        await page.screenshot({ element: host })
-      gate.releaseAll()
-      await expect
-        .poll(() => mountedColors(editor, prefix.length), { timeout: 20_000 })
-        .toEqual(finalColors)
-      await expect
-        .poll(
-          () =>
-            editor['syntax']['viewport']?.paint.copyContributor?.result.projection.analysis?.kind,
-        )
-        .toBe('full')
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      const provisional = adoptions.find(
-        (entry) => entry.kind === 'partial' && entry.colors.some(Boolean),
-      )!
-      const allowed = [JSON.stringify(provisional.colors), JSON.stringify(finalColors)]
-      expect(partialStructures.length).toBeGreaterThan(0)
-      expect(partialStructures.every((count) => count === 0)).toBe(true)
-      if (['last sibling', 'later sibling predicate', 'scope text predicate'].includes(_name))
-        expect(provisional.colors).not.toEqual(finalColors)
-      const firstPaint = samples.findIndex((entry) => entry.colors.some(Boolean))
-      expect(firstPaint).toBeGreaterThanOrEqual(0)
-      for (const entry of samples.slice(firstPaint))
-        expect(allowed).toContain(JSON.stringify(entry.colors))
-      const settledFrame = samples.findIndex((entry) => JSON.stringify(entry.colors) === allowed[1])
-      expect(settledFrame).toBeGreaterThanOrEqual(0)
-      for (const entry of samples.slice(settledFrame)) expect(entry.colors).toEqual(finalColors)
-      const firstAdoption = adoptions.indexOf(provisional)
-      for (const entry of adoptions.slice(firstAdoption))
-        expect(allowed).toContain(JSON.stringify(entry.colors))
-      expect(mountedColors(editor, prefix.length)).toEqual(finalColors)
-      expect(tokenColors(editor['syntax'].tokens, prefix)).toEqual(finalColors)
-      console.log(
-        'viewport-frame-proof',
-        JSON.stringify({
-          name: _name,
-          frameCount: samples.length,
-          adoptionCount: adoptions.length,
-          initial: provisional.colors,
-          complete: finalColors,
-        }),
+    if (result?.projection.analysis?.kind === 'partial')
+      partialStructures.push(
+        result.folds.length +
+          result.errors.length +
+          result.brackets.length +
+          result.injections.length,
       )
-      if (_name === 'scope text predicate' || _name === 'typescript future string spanning host')
-        await page.screenshot({ element: host })
-    } finally {
-      cancelAnimationFrame(frame)
-      gate.releaseAll()
-      editor.dispose()
-      for (const registration of registrations) registration.dispose()
-      await owner.dispose()
-      host.remove()
-    }
-  },
-  30_000,
-)
+  }
+  let frame = 0
+  const sample = () => ({
+    kind: editor['syntax']['viewport']?.paint.copyContributor?.result.projection.analysis?.kind,
+    colors: mountedColors(editor, prefix.length),
+  })
+  const observe = () => {
+    samples.push(sample())
+    frame = requestAnimationFrame(observe)
+  }
+  try {
+    await expect.poll(() => view['view'].scrollElement.clientHeight).toBeLessThan(500)
+    await expect.poll(() => view['view'].rows.model.wrapColumn).toBeGreaterThan(0)
+    frame = requestAnimationFrame(observe)
+    editor.setText(text, { languageId: 'typescript' })
+    await expect
+      .poll(
+        () => adoptions.some((entry) => entry.kind === 'partial' && entry.colors.some(Boolean)),
+        { timeout: browserPollTimeout },
+      )
+      .toBe(true)
+    await expect.poll(() => gate.held.length, { timeout: browserPollTimeout }).toBeGreaterThan(0)
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    if (_name === 'scope text predicate' || _name === 'typescript future string spanning host')
+      await page.screenshot({ element: host })
+    gate.releaseAll()
+    await expect
+      .poll(() => mountedColors(editor, prefix.length), { timeout: browserPollTimeout })
+      .toEqual(finalColors)
+    await expect
+      .poll(
+        () => editor['syntax']['viewport']?.paint.copyContributor?.result.projection.analysis?.kind,
+      )
+      .toBe('full')
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    const provisional = adoptions.find(
+      (entry) => entry.kind === 'partial' && entry.colors.some(Boolean),
+    )!
+    const allowed = [JSON.stringify(provisional.colors), JSON.stringify(finalColors)]
+    expect(partialStructures.length).toBeGreaterThan(0)
+    expect(partialStructures.every((count) => count === 0)).toBe(true)
+    if (['last sibling', 'later sibling predicate', 'scope text predicate'].includes(_name))
+      expect(provisional.colors).not.toEqual(finalColors)
+    const firstPaint = samples.findIndex((entry) => entry.colors.some(Boolean))
+    expect(firstPaint).toBeGreaterThanOrEqual(0)
+    for (const entry of samples.slice(firstPaint))
+      expect(allowed).toContain(JSON.stringify(entry.colors))
+    const settledFrame = samples.findIndex((entry) => JSON.stringify(entry.colors) === allowed[1])
+    expect(settledFrame).toBeGreaterThanOrEqual(0)
+    for (const entry of samples.slice(settledFrame)) expect(entry.colors).toEqual(finalColors)
+    const firstAdoption = adoptions.indexOf(provisional)
+    for (const entry of adoptions.slice(firstAdoption))
+      expect(allowed).toContain(JSON.stringify(entry.colors))
+    expect(mountedColors(editor, prefix.length)).toEqual(finalColors)
+    expect(tokenColors(editor['syntax'].tokens, prefix)).toEqual(finalColors)
+    console.log(
+      'viewport-frame-proof',
+      JSON.stringify({
+        name: _name,
+        frameCount: samples.length,
+        adoptionCount: adoptions.length,
+        initial: provisional.colors,
+        complete: finalColors,
+      }),
+    )
+    if (_name === 'scope text predicate' || _name === 'typescript future string spanning host')
+      await page.screenshot({ element: host })
+  } finally {
+    cancelAnimationFrame(frame)
+    gate.releaseAll()
+    editor.dispose()
+    for (const registration of registrations) registration.dispose()
+    await owner.dispose()
+    host.remove()
+  }
+})
 
 function withHighlightQuery(query: string | undefined): readonly TreeSitterLanguageContribution[] {
   if (!query) return TREE_SITTER_LANGUAGE_CONTRIBUTIONS

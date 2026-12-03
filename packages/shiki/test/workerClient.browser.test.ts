@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import type { ShikiWorkerRequest, ShikiWorkerRequestPayload } from '../src/workerTypes'
 import { createHighlighterDocument, readAll } from './documentFixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -360,7 +361,9 @@ describe.skipIf(typeof Worker === 'undefined')('Shiki worker highlighter', () =>
     })
     const first = session.edit([firstEdit])
     const next = session.undo()
-    await vi.waitFor(() => expect(requests).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(requests).toHaveBeenCalledTimes(1), {
+      timeout: browserPollTimeout,
+    })
     release()
     await first
     expect((await next).tokens.toTokens()).toEqual(await fullTokens(text))

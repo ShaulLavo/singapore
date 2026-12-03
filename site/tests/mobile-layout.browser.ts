@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../scripts/browser-test-timeouts.ts'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -70,7 +71,9 @@ for (const engine of ['chromium', 'webkit'] as const) {
             const label = `${engine}-${path === '/' ? 'home' : 'playground'}`
             await example.scrollIntoViewIfNeeded()
             await expect
-              .poll(() => example.getAttribute('data-example-ready'), { timeout: 20000 })
+              .poll(() => example.getAttribute('data-example-ready'), {
+                timeout: browserPollTimeout,
+              })
               .toBe('')
             expect(
               await example.locator('.example-prepared .editor-virtualized-metric-probe').count(),

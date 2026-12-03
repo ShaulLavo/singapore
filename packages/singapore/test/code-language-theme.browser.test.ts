@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
 import type { VscodeTheme } from '@singapore-editor/core'
@@ -76,7 +77,7 @@ describe('codeEditor languageTheme', () => {
         expect(pane.dataset.workbenchTheme).toBe('theme-a')
         expect(pane.style.getPropertyValue('--wb-code-bg')).toBe('#111111')
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
 
     activeId = 'theme-b'
@@ -92,12 +93,12 @@ describe('codeEditor languageTheme', () => {
         expect(pane.dataset.workbenchTheme).toBe('theme-c')
         expect(pane.style.getPropertyValue('--wb-code-bg')).toBe('#111133')
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
 
     gateB.resolve(themes['theme-b']!)
     await new Promise((resolve) => setTimeout(resolve, 40))
     expect(pane.dataset.workbenchTheme).toBe('theme-c')
     expect(committed.includes('theme-b')).toBe(false)
-  }, 25_000)
+  })
 })

@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { expect, it } from 'vitest'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import {
@@ -38,7 +39,7 @@ function hasPaintedSyntax(host: HTMLElement): boolean {
 // suite that takes longer than expect.poll's 1s default, so each poll gets a hang cap instead. The
 // test deadline sits above all three caps, so a stalled transition fails its own poll and reports
 // its last state rather than the whole test timing out.
-const GRAMMAR_SWAP = { timeout: 10_000 }
+const GRAMMAR_SWAP = { timeout: browserPollTimeout }
 const GRAMMAR_SWAP_TEST_TIMEOUT = 3 * GRAMMAR_SWAP.timeout + 10_000
 
 it(
@@ -264,7 +265,7 @@ it.each([
         .poll(
           async () =>
             (await hasCurrentSource(owner, languageId, text.length)) && hasPaintedSyntax(host),
-          { timeout: 4000 },
+          { timeout: browserPollTimeout },
         )
         .toBe(true)
       expect(paints.map(paintOutcome)).toEqual(['text', 'painted'])
@@ -279,7 +280,7 @@ it.each([
             (await hasCurrentSource(owner, languageId, edited.length)) &&
             host.textContent?.includes('漢字') === true &&
             hasPaintedSyntax(host),
-          { timeout: 4000 },
+          { timeout: browserPollTimeout },
         )
         .toBe(true)
     } finally {

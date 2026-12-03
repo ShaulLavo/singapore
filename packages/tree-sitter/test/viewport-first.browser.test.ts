@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { Editor } from '@singapore-editor/dom'
@@ -57,7 +58,7 @@ it('admits a large source before parsing and publishes only bounded provisional 
   expect(preview.folds).toEqual([])
   expect(preview.errors).toEqual([])
   expect(preview.brackets).toEqual([])
-}, 30_000)
+})
 
 it.each([
   ['typescript', 'const answer: number = 42;\n'],
@@ -65,22 +66,18 @@ it.each([
   ['tsx', 'const view = <Box value={1}><span>hello</span></Box>;\n'],
   ['tsx', 'const identity = <T,>(value: T): T => value;\n'],
   ['html', '<script>const answer = 42;</script>\n<style>body { color: red }</style>\n'],
-])(
-  'replaces %s preview tokens with complete analysis',
-  async (languageId, prefix) => {
-    const doc = document(prefix + ' '.repeat(70_000), languageId)
-    await doc.run()
-    const range = { startIndex: 0, endIndex: prefix.length }
-    const preview = await doc.runtime.queryRange(range)
-    expect(preview.projection.analysis?.kind).toBe('partial')
-    await expect.poll(() => doc.runtime.getResult().projection.analysis?.kind).toBe('full')
-    const completed = await doc.runtime.queryRange(range)
-    expect(completed.projection.analysis?.kind).toBe('full')
-    expect(completed.projection.source).toEqual(preview.projection.source)
-    await expectBaselineTokens(doc, prefix + ' '.repeat(70_000), languageId, range)
-  },
-  30_000,
-)
+])('replaces %s preview tokens with complete analysis', async (languageId, prefix) => {
+  const doc = document(prefix + ' '.repeat(70_000), languageId)
+  await doc.run()
+  const range = { startIndex: 0, endIndex: prefix.length }
+  const preview = await doc.runtime.queryRange(range)
+  expect(preview.projection.analysis?.kind).toBe('partial')
+  await expect.poll(() => doc.runtime.getResult().projection.analysis?.kind).toBe('full')
+  const completed = await doc.runtime.queryRange(range)
+  expect(completed.projection.analysis?.kind).toBe('full')
+  expect(completed.projection.source).toEqual(preview.projection.source)
+  await expectBaselineTokens(doc, prefix + ' '.repeat(70_000), languageId, range)
+})
 
 it.each([
   [
@@ -102,7 +99,9 @@ it.each([
     expect(preview.projection.analysis?.kind).toBe('partial')
     expect(preview.captures.length).toBeGreaterThan(0)
     await expect
-      .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: 20_000 })
+      .poll(() => doc.runtime.getResult().projection.analysis?.kind, {
+        timeout: browserPollTimeout,
+      })
       .toBe('full')
     const complete = await doc.runtime.queryRange(range)
     const visible = (result: typeof preview) =>
@@ -111,7 +110,6 @@ it.each([
         .map((capture) => ({ ...capture, endIndex: Math.min(range.endIndex, capture.endIndex) }))
     expect(visible(preview)).toEqual(visible(complete))
   },
-  30_000,
 )
 
 it('previews a parameter list that its arrow settles beyond the visible range', async () => {
@@ -125,13 +123,13 @@ it('previews a parameter list that its arrow settles beyond the visible range', 
   const preview = await doc.runtime.queryRange(range)
   expect(preview.projection.analysis?.kind).toBe('partial')
   await expect
-    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: 20_000 })
+    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: browserPollTimeout })
     .toBe('full')
   const complete = await doc.runtime.queryRange(range)
   const inRange = (result: typeof preview) =>
     result.captures.filter((capture) => capture.startIndex < range.endIndex)
   expect(inRange(preview)).toEqual(inRange(complete))
-}, 30_000)
+})
 
 it('keeps the whole lookahead when a line ends right after the visible range', async () => {
   const visible = 'function outer() {\n  const fn = (value'
@@ -151,13 +149,13 @@ it('keeps the whole lookahead when a line ends right after the visible range', a
     visible.length + 16_384,
   )
   await expect
-    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: 20_000 })
+    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: browserPollTimeout })
     .toBe('full')
   const complete = await doc.runtime.queryRange(range)
   const inRange = (result: typeof preview) =>
     result.captures.filter((capture) => capture.startIndex < range.endIndex)
   expect(inRange(preview)).toEqual(inRange(complete))
-}, 30_000)
+})
 
 it('previews a jump near the end of the prefix when the prefix parses cleanly', async () => {
   const line = 'const answer: number = 42;\n'
@@ -170,11 +168,11 @@ it('previews a jump near the end of the prefix when the prefix parses cleanly', 
   expect(preview.projection.analysis?.kind).toBe('partial')
   expect(preview.captures.length).toBeGreaterThan(0)
   await expect
-    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: 20_000 })
+    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: browserPollTimeout })
     .toBe('full')
   const complete = await doc.runtime.queryRange(range)
   expect(preview.captures).toEqual(complete.captures)
-}, 30_000)
+})
 
 it('waits for the complete tree near the end of the prefix when the prefix has an error', async () => {
   const line = 'const answer: number = 42;\n'
@@ -187,7 +185,7 @@ it('waits for the complete tree near the end of the prefix when the prefix has a
   // Near the end of the prefix the lookahead is cut short, and any error waits.
   const late = { startIndex: line.length * 2100, endIndex: line.length * 2110 }
   expect((await doc.runtime.queryRange(late)).projection.analysis?.kind).toBe('full')
-}, 30_000)
+})
 
 it('previews a jump near the end of the prefix when only the prefix limit cuts a comment', async () => {
   const line = 'const answer: number = 42;\n'
@@ -198,7 +196,7 @@ it('previews a jump near the end of the prefix when only the prefix limit cuts a
   const result = await doc.runtime.queryRange({ startIndex: 54_700, endIndex: 55_000 })
   expect(result.projection.analysis?.kind).toBe('partial')
   expect(result.captures.length).toBeGreaterThan(0)
-}, 30_000)
+})
 
 it('converges when text past the lookahead changes a visible token', async () => {
   const visible = 'function outer() {\n  const fn = (value'
@@ -207,7 +205,7 @@ it('converges when text past the lookahead changes a visible token', async () =>
   await doc.run()
   await doc.runtime.queryRange({ startIndex: 0, endIndex: visible.length })
   await expectBaselineTokens(doc, text, 'typescript', { startIndex: 0, endIndex: visible.length })
-}, 30_000)
+})
 
 it('never treats a preview tree as complete context after a jump', async () => {
   const doc = document('/*' + 'comment\n'.repeat(12_000) + '*/\nconst answer = 42;\n')
@@ -218,7 +216,7 @@ it('never treats a preview tree as complete context after a jump', async () => {
   const jumped = await doc.runtime.queryRange(range)
   expect(jumped.projection.analysis?.kind).toBe('full')
   expect(jumped.captures.every((capture) => capture.captureName === 'comment')).toBe(true)
-}, 30_000)
+})
 
 it('waits for complete context when truncation changes a crossing comment grammar', async () => {
   const doc = document('/*' + 'comment\n'.repeat(10_000) + '*/\nconst answer = 42;\n')
@@ -227,7 +225,7 @@ it('waits for complete context when truncation changes a crossing comment gramma
   expect(result.projection.analysis?.kind).toBe('full')
   expect(result.captures.length).toBeGreaterThan(0)
   expect(result.captures.every((capture) => capture.captureName === 'comment')).toBe(true)
-}, 30_000)
+})
 
 it.each([
   ['typescript', 'const label = `', 'line\n'.repeat(16_000), '`;\n'],
@@ -241,7 +239,9 @@ it.each([
     const range = { startIndex: 0, endIndex: 100 }
     const initial = await doc.runtime.queryRange(range)
     await expect
-      .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: 20_000 })
+      .poll(() => doc.runtime.getResult().projection.analysis?.kind, {
+        timeout: browserPollTimeout,
+      })
       .toBe('full')
     const complete = await doc.runtime.queryRange(range)
     const visible = (result: typeof initial) =>
@@ -252,7 +252,6 @@ it.each([
       }))
     expect(visible(initial)).toEqual(visible(complete))
   },
-  30_000,
 )
 
 it('cancels superseded background publication when the canonical source changes', async () => {
@@ -269,14 +268,14 @@ it('cancels superseded background publication when the canonical source changes'
   )
   await doc.runtime.queryRange({ startIndex: 0, endIndex: 100 })
   await expect
-    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: 20_000 })
+    .poll(() => doc.runtime.getResult().projection.analysis?.kind, { timeout: browserPollTimeout })
     .toBe('full')
   expect(published.length).toBeGreaterThan(0)
   expect(
     published.every((version) => version === edited.projection.source?.point.textVersion),
   ).toBe(true)
   unsubscribe()
-}, 30_000)
+})
 
 it('releases a disposed bootstrap and never publishes its background result', async () => {
   const client = createWorkerClient()
@@ -295,7 +294,7 @@ it('releases a disposed bootstrap and never publishes its background result', as
   const retention = await client.inspectRetention()
   expect(publications).toBe(0)
   expect(retention).toMatchObject({ documentCount: 0, snapshotCount: 0, treeCount: 0 })
-}, 30_000)
+})
 
 it('replaces provisional syntax in a mounted editor without another edit or scroll', async () => {
   const host = globalThis.document.createElement('div')
@@ -309,10 +308,12 @@ it('replaces provisional syntax in a mounted editor without another edit or scro
       languageId: 'typescript',
     })
     await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
-    await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+    await expect
+      .poll(() => editor.getState().syntaxStatus, { timeout: browserPollTimeout })
+      .toBe('ready')
     await expect
       .poll(() => editor['syntax']['revision']?.session?.getResult().projection.analysis?.kind, {
-        timeout: 20_000,
+        timeout: browserPollTimeout,
       })
       .toBe('full')
     await expect.poll(() => editor['folds'].syntaxFoldProjection().length).toBeGreaterThan(0)
@@ -321,7 +322,7 @@ it('replaces provisional syntax in a mounted editor without another edit or scro
     editor.dispose()
     host.remove()
   }
-}, 30_000)
+})
 
 it('keeps painting frames while scrolling a large file after its preview is replaced', async () => {
   const host = globalThis.document.createElement('div')
@@ -670,17 +671,13 @@ it.each([
   ['terminated call', 'foo();\n', ' '.repeat(80_000)],
   ['distant call continuation', 'foo', ' '.repeat(80_000) + '(42);\n'],
   ['distant arrow continuation', 'const foo = ', ' '.repeat(80_000) + '() => 42;\n'],
-])(
-  'converges to baseline token styles for a %s',
-  async (_name, prefix, suffix) => {
-    const text = prefix + suffix
-    const doc = document(text)
-    await doc.run()
-    await doc.runtime.queryRange({ startIndex: 0, endIndex: prefix.length })
-    await expectBaselineTokens(doc, text, 'typescript', { startIndex: 0, endIndex: prefix.length })
-  },
-  30_000,
-)
+])('converges to baseline token styles for a %s', async (_name, prefix, suffix) => {
+  const text = prefix + suffix
+  const doc = document(text)
+  await doc.run()
+  await doc.runtime.queryRange({ startIndex: 0, endIndex: prefix.length })
+  await expectBaselineTokens(doc, text, 'typescript', { startIndex: 0, endIndex: prefix.length })
+})
 
 it('paints function declarations provisionally without a statement-kind whitelist', async () => {
   const prefix = 'function answer() { return 42; }\n'
@@ -696,32 +693,28 @@ it('paints function declarations provisionally without a statement-kind whitelis
   expect(initial.brackets).toEqual([])
   expect(initial.injections).toEqual([])
   await expectBaselineTokens(doc, text, 'typescript', range)
-}, 30_000)
+})
 
 it.each([
   ['typescript`foo`;\n', 'typescript`(42);`;', 'function'],
   ['sql`SELECT foo`;\n', 'sql`(42);`;', 'function'],
   ['sql`SELECT foo`;\n', 'sql`.bar;`;', 'type'],
-])(
-  'converges combined injection colors for %s',
-  async (prefix, suffix, finalStyle) => {
-    const text = prefix + ' '.repeat(80_000) + suffix
-    const doc = document(text)
-    await doc.run()
-    const range = { startIndex: 0, endIndex: prefix.length }
-    const initial = await doc.runtime.queryRange(range)
-    expect(initial.projection.analysis?.kind).toBe('partial')
-    expect(initial.injections).toEqual([])
-    await expectBaselineTokens(doc, text, 'typescript', range)
-    const complete = await doc.runtime.queryRange(range)
-    const identifier = prefix.indexOf('foo')
-    const resolved = toEditorTokenStore(complete.tokens)
-      .toTokens()
-      .find((token) => token.start <= identifier && identifier < token.end)
-    expect(resolved?.style.color).toBe(`var(--editor-syntax-${finalStyle})`)
-  },
-  30_000,
-)
+])('converges combined injection colors for %s', async (prefix, suffix, finalStyle) => {
+  const text = prefix + ' '.repeat(80_000) + suffix
+  const doc = document(text)
+  await doc.run()
+  const range = { startIndex: 0, endIndex: prefix.length }
+  const initial = await doc.runtime.queryRange(range)
+  expect(initial.projection.analysis?.kind).toBe('partial')
+  expect(initial.injections).toEqual([])
+  await expectBaselineTokens(doc, text, 'typescript', range)
+  const complete = await doc.runtime.queryRange(range)
+  const identifier = prefix.indexOf('foo')
+  const resolved = toEditorTokenStore(complete.tokens)
+    .toTokens()
+    .find((token) => token.start <= identifier && identifier < token.end)
+  expect(resolved?.style.color).toBe(`var(--editor-syntax-${finalStyle})`)
+})
 
 async function expectBaselineTokens(
   doc: ReturnType<typeof document>,

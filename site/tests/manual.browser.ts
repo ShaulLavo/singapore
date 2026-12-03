@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../scripts/browser-test-timeouts.ts'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -49,7 +50,9 @@ function observeActivation(node: HTMLElement) {
   )
 }
 async function activate(example: Locator, touch: boolean) {
-  await expect.poll(() => example.getAttribute('data-example-ready'), { timeout: 20000 }).toBe('')
+  await expect
+    .poll(() => example.getAttribute('data-example-ready'), { timeout: browserPollTimeout })
+    .toBe('')
   const button = example.getByRole('button', { name: /Edit/ })
   await button.scrollIntoViewIfNeeded()
   await example.evaluate(observeActivation)
@@ -120,7 +123,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
             expect(await page.locator('#doc p').count()).toBeGreaterThan(0)
             const first = page.locator('[data-example]').first()
             await expect
-              .poll(() => first.getAttribute('data-example-ready'), { timeout: 20000 })
+              .poll(() => first.getAttribute('data-example-ready'), { timeout: browserPollTimeout })
               .toBe('')
             await page.screenshot({
               path: join(evidence, `${engine}-${width}-static.png`),
@@ -231,7 +234,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
             await context.close()
           }
         },
-        90000,
       )
       test('headings stay in reading order and search opens an ordinary page', async () => {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
@@ -304,7 +306,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
           const y = await page.evaluate(() => scrollY)
           release()
           await expect
-            .poll(() => first.getAttribute('data-example-live'), { timeout: 20000 })
+            .poll(() => first.getAttribute('data-example-live'), { timeout: browserPollTimeout })
             .toBe('')
           expect(await page.evaluate(() => scrollY)).toBe(y)
           expect(
@@ -314,7 +316,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
           release()
           await context.close()
         }
-      }, 45000)
+      })
       test.each(['/', '/docs/start-here/quick-start/'])(
         'reload keeps captured colours on every frame at %s',
         async (path) => {
@@ -363,7 +365,9 @@ for (const engine of ['chromium', 'webkit'] as const) {
               await page.goto(`${preview.base}${path}`)
               await page.locator('[data-example]').first().scrollIntoViewIfNeeded()
               await expect
-                .poll(() => page.locator('[data-example-ready]').count(), { timeout: 20000 })
+                .poll(() => page.locator('[data-example-ready]').count(), {
+                  timeout: browserPollTimeout,
+                })
                 .toBeGreaterThan(0)
               await page.waitForTimeout(300)
               const frames = await page.evaluate(
@@ -390,7 +394,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
             await context.close()
           }
         },
-        60000,
       )
       test.each(['light', 'dark'] as const)(
         'theme labels track system and stored %s choices',
@@ -416,7 +419,6 @@ for (const engine of ['chromium', 'webkit'] as const) {
             await context.close()
           }
         },
-        45000,
       )
       test.each([320, 390, 768, 1280])(
         'JavaScript-off remains readable at %i px',

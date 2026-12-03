@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { Editor } from '@singapore-editor/dom'
@@ -208,7 +209,7 @@ it.each([20, 2_000])(
           original: mountedPosition(original, originalPane),
           modified: mountedPosition(modified, modifiedPane),
         }),
-        { timeout: 10_000 },
+        { timeout: browserPollTimeout },
       )
       .toEqual({ original: { top, mounted: true }, modified: { top, mounted: true } })
     const originalY =
@@ -219,10 +220,11 @@ it.each([20, 2_000])(
     if (lineHeight === 2_000) expect(native.scrollTop).toBeLessThan(top)
 
     native.scrollTo({ top: native.scrollTop - 400, behavior: 'instant' })
-    await expect.poll(() => original.getScrollPosition().top, { timeout: 10_000 }).toBeLessThan(top)
+    await expect
+      .poll(() => original.getScrollPosition().top, { timeout: browserPollTimeout })
+      .toBeLessThan(top)
     expect(original.getScrollPosition().top).toBe(modified.getScrollPosition().top)
   },
-  30_000,
 )
 
 function mountCodeEditor(

@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../scripts/browser-test-timeouts.ts'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
@@ -95,7 +96,9 @@ for (const engine of ['chromium', 'webkit'] as const) {
                 await page.evaluate(() => document.fonts.ready)
                 const example = page.locator('[data-example]').first()
                 await expect
-                  .poll(() => example.getAttribute('data-example-ready'), { timeout: 20000 })
+                  .poll(() => example.getAttribute('data-example-ready'), {
+                    timeout: browserPollTimeout,
+                  })
                   .toBe('')
                 const stage = example.locator('.example-stage')
                 await stage.scrollIntoViewIfNeeded()
@@ -175,7 +178,9 @@ for (const engine of ['chromium', 'webkit'] as const) {
             const example = page.locator('[data-example][aria-label="ts code example"]').first()
             await example.scrollIntoViewIfNeeded()
             await expect
-              .poll(() => example.getAttribute('data-example-ready'), { timeout: 20000 })
+              .poll(() => example.getAttribute('data-example-ready'), {
+                timeout: browserPollTimeout,
+              })
               .toBe('')
             await example.getByRole('button', { name: /Edit/ }).click()
             await expect.poll(() => example.getAttribute('data-example-live')).toBe('')

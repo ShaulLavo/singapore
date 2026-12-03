@@ -192,7 +192,7 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
     } finally {
       await context.close()
     }
-  }, 60000)
+  })
 
   test('touch composer inserts a newline on Enter and submits via Send at 390 px', async () => {
     const context = await preview.browser.newContext({
@@ -214,7 +214,7 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
     } finally {
       await context.close()
     }
-  }, 45000)
+  })
 
   test.each([320, 390])(
     'matches static capture and live code wrapping width without reflow at %i px',
@@ -268,7 +268,6 @@ describe.skipIf(!hasChromium())('landing page interactive showcase', () => {
         await liveContext.close()
       }
     },
-    45000,
   )
 
   test.each([320, 390, 1440])('keeps zero horizontal overflow at %i px', async (width) => {

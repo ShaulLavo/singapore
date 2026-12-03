@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
 import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
@@ -263,7 +264,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
           darkPalette.foregroundColor,
         )
       },
-      { timeout: 15_000 },
+      { timeout: browserPollTimeout },
     )
     expect(backgroundParseReleased).toBe(false)
 
@@ -274,7 +275,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         expect(backgroundParseHeld).toBe(true)
         expect(heldMessage).not.toBeNull()
       },
-      { timeout: 15_000 },
+      { timeout: browserPollTimeout },
     )
 
     // Release background full parse and verify unified retention (1 document, 1 snapshot, 1 tree).
@@ -300,7 +301,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
           expect(painted.ranges).toBeGreaterThan(0)
           expect(painted.colors.length).toBeGreaterThan(1)
         },
-        { timeout: 15_000 },
+        { timeout: browserPollTimeout },
       )
     }
 
@@ -313,7 +314,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       treeCount: 0,
       source: { documentCount: 0, readCount: 0, pinCount: 0, sourceUnits: 0 },
     })
-  }, 45_000)
+  })
 
   it('paints a 12,000-line crossing JSDoc comment past the bootstrap prefix identically to full-document highlighting', async () => {
     const backend = new TreeSitterWorkerClient()
@@ -373,7 +374,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     expect(actualWindow.length).toBeGreaterThan(0)
     expect(actualWindow[0]?.style.color?.toLowerCase()).toBe('#7f8c98')
     expect(actualWindow).toEqual(expectedWindow)
-  }, 30_000)
+  })
 
   it('switches themes on a warm editor with 0 parse/edit RPCs, clears chrome to editor palette, and recovers from resolver failure', async () => {
     const { owner, rpcTypes } = rpcRecordingOwner()
@@ -417,7 +418,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         const view = host.querySelector<HTMLElement>('[data-editor-theme-type="dark"]')
         expect(view?.style.getPropertyValue('--editor-background')).toBe('#111111')
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
     await owner.awaitIdleFence()
     const parseEditCountBeforeSwitches = rpcTypes.filter(
@@ -432,7 +433,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         const view = host.querySelector<HTMLElement>('[data-editor-theme-type="dark"]')
         expect(view?.style.getPropertyValue('--editor-background')).toBe('#0a1428')
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
 
     // Switch blue -> editor palette: clears provider chrome back to editor palette
@@ -443,7 +444,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         const view = host.querySelector<HTMLElement>('[data-editor-theme-type]')
         expect(view?.style.getPropertyValue('--editor-background')).not.toBe('#0a1428')
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
 
     // Switch editor -> light -> failed theme (keeps light intact!) -> red: STILL 0 parse/edit RPCs!
@@ -455,7 +456,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         const view = host.querySelector<HTMLElement>('[data-editor-theme-type="light"]')
         expect(view?.style.getPropertyValue('--editor-background')).toBe(lightBg)
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
 
     failTheme = true
@@ -478,12 +479,12 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         const view = host.querySelector<HTMLElement>('[data-editor-theme-type="dark"]')
         expect(view?.style.getPropertyValue('--editor-background')).toBe('#111111')
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
     expect(rpcTypes.filter((type) => type === 'parse' || type === 'edit').length).toBe(
       parseEditCountBeforeSwitches,
     )
-  }, 30_000)
+  })
 
   it('settles plain on initial theme resolver failure and recolors on later valid theme with 0 reparses', async () => {
     const { owner, rpcTypes } = rpcRecordingOwner()
@@ -513,7 +514,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       () => {
         expect(editor.getState().initialHighlightStatus).toBe('plain')
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
     await owner.awaitIdleFence()
     const parsesAfterInitial = rpcTypes.filter((type) => type === 'parse').length
@@ -528,10 +529,10 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         expect(view?.style.getPropertyValue('--editor-background')).toBe('#191919')
         expect(displayedHighlightColors(host).ranges).toBeGreaterThan(0)
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
     expect(rpcTypes.filter((type) => type === 'parse').length).toBe(parsesAfterInitial)
-  }, 25_000)
+  })
 
   it('refreshes oversized lines across maxTokenizationLineLength edits via invalidationPolicy: all and keeps hasError typing O(viewport)', async () => {
     const owner = createTreeSitterWorkerOwner({ maxTokenizationLineLength: () => 40 })
@@ -555,7 +556,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         expect(editor.getState().initialHighlightStatus).toBe('painted')
         expect(owner.inspect().untokenizedLines).toBe(0)
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
 
     // Append spaces at the end of line 0 to push its length over 40 -> whole line becomes plain.
@@ -564,7 +565,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       () => {
         expect(owner.inspect().untokenizedLines).toBe(1)
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
 
     // Split line 0 back below 40 -> untokenizedLines returns to 0 and syntax colors return.
@@ -573,7 +574,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       () => {
         expect(owner.inspect().untokenizedLines).toBe(0)
       },
-      { timeout: 10_000 },
+      { timeout: browserPollTimeout },
     )
 
     // Unfinished syntax-error keystrokes (`hasError === true`) followed by closing tokens keep viewport painted.
@@ -583,7 +584,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     editor.edit([{ from: 16, to: 16, text: '1)' }])
     await owner.awaitIdleFence()
     expect(displayedHighlightColors(host).ranges).toBeGreaterThan(0)
-  }, 25_000)
+  })
 
   it('completes records-only queryStructuralRange on Markdown while resolveTheme is held indefinitely', async () => {
     const backend = new TreeSitterWorkerClient()
@@ -627,7 +628,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     expect(structuralRange.records?.languageId).toBe('markdown')
     expect(structuralRange.records?.data.length).toBeGreaterThan(0)
     expect(structuralRange.theme).toBeUndefined()
-  }, 25_000)
+  })
 
   it('produces window-invariant tokens across HTML, pure Markdown, moved MDX fences, MDX, JSON [5,7), and CRLF/BOM/surrogates', async () => {
     const owner = createTreeSitterWorkerOwner()
@@ -765,7 +766,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       { startIndex: 0, endIndex: 23 },
       { startIndex: 15, endIndex: crlfBom.length },
     ])
-  }, 40_000)
+  })
 
   it('survives grammar replacement and disposal during active VS Code range queries without leaks', async () => {
     const owner = createTreeSitterWorkerOwner()
@@ -827,7 +828,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       treeCount: 0,
       source: { documentCount: 0, readCount: 0, pinCount: 0, sourceUnits: 0 },
     })
-  }, 30_000)
+  })
 
   it('recovers cleanly on full-mode Markdown incremental edit after >32 themes evict the cached theme', async () => {
     const owner = createTreeSitterWorkerOwner()
@@ -891,7 +892,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         .find((token) => token.start <= constIdx && token.end >= constIdx + 5)
         ?.style.color?.toLowerCase(),
     ).toBe('#ff2244')
-  }, 40_000)
+  })
 
   it('enforces chunk-safe predicate-read budget (24,576 units pass; >32,768 units degrade cleanly)', async () => {
     const owner = createTreeSitterWorkerOwner({ maxTokenizationLineLength: () => 100_000 })
@@ -954,7 +955,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     const hugeResult = await hugeSession.refresh(hugeBuf.getTextSnapshot())
     expect(hugeResult.degraded?.kind).toBe('optional-phase-failed')
     expect(toEditorTokenStore(hugeResult.tokens).toTokens().length).toBeGreaterThan(0)
-  }, 30_000)
+  })
 
   it('preserves raw captures across fully masked slices while keeping long-line masking confined to paint', async () => {
     const owner = createTreeSitterWorkerOwner({ maxTokenizationLineLength: () => 512 })
@@ -1013,7 +1014,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     )
     expect(line1Token?.style.color?.toLowerCase()).toBe('#e2e6ec')
     expect(line2Token?.style.color?.toLowerCase()).toBe('#f0b860')
-  }, 30_000)
+  })
 
   it('admits full-mode structure when warm peekTheme lacks a name and recovers cleanly on valid theme switch', async () => {
     let parseCount = 0
@@ -1069,7 +1070,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         expect(parseCount).toBeGreaterThan(0)
         expect(editor.getState().initialHighlightStatus).toBe('plain')
       },
-      { timeout: 15_000 },
+      { timeout: browserPollTimeout },
     )
     const parsesAfterOpen = parseCount
 
@@ -1081,10 +1082,10 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         const painted = displayedHighlightColors(host)
         expect(painted.colors.some((color) => color.includes('34, 204, 136'))).toBe(true)
       },
-      { timeout: 15_000 },
+      { timeout: browserPollTimeout },
     )
     expect(parseCount).toBe(parsesAfterOpen)
-  }, 30_000)
+  })
 
   it('enforces fallback capture caps on masked gap slices when raw captures are requested', async () => {
     const owner = createTreeSitterWorkerOwner({ maxTokenizationLineLength: () => 512 })
@@ -1153,7 +1154,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     const allMaskedResult = await allMaskedSession.refresh(allMaskedBuffer.getTextSnapshot())
     expect(allMaskedResult.degraded?.kind).toBe('optional-phase-failed')
     expect(allMaskedResult.captures.length).toBeLessThanOrEqual(16_384)
-  }, 30_000)
+  })
 
   it('drives a real themed flattenDocumentRange on 2,048 offscreen fences and combined ranges with zero linear scans', async () => {
     const tsContribution = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
@@ -1324,7 +1325,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     } finally {
       resolvedTheme.release()
     }
-  }, 30_000)
+  })
 
   it('degrades optionally on malformed highlight queries during fully masked raw-capture queries', async () => {
     const jsonContribution = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
@@ -1374,7 +1375,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     const rangeResult = await lease.queryRange({ startIndex: 0, endIndex: text.length })
     expect(rangeResult.degraded?.kind).toBe('optional-phase-failed')
     expect(rangeResult.captures).toEqual([])
-  }, 20_000)
+  })
 
   it('preserves captures crossing viewport start when a combined injection begins after the viewport start in both masked and unmasked themed queries', async () => {
     const jsonContribution = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find(
@@ -1511,5 +1512,5 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
         resolvedTheme.release()
       }
     }
-  }, 20_000)
+  })
 })

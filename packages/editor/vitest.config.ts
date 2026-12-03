@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { join } from 'node:path'
 import { browserTestResponses } from '../../scripts/browser-test-responses.ts'
 import { runTempDir } from '../../scripts/run-temp-dir.ts'
@@ -65,6 +66,7 @@ export default defineConfig({
         },
         test: {
           name: 'browser',
+          ...browserTestTimeouts,
           // Keep browser timing probes clear of Node/DOM workers and other browser files.
           sequence: { groupOrder: 1 },
           browser: {
@@ -166,6 +168,7 @@ export default defineConfig({
         server: { fs: { allow: [workspaceRoot] } },
         test: {
           name: 'editing',
+          ...browserTestTimeouts,
           include: basicEditingTests,
           browser: {
             enabled: true,
@@ -200,6 +203,7 @@ export default defineConfig({
         server: { fs: { allow: [workspaceRoot] } },
         test: {
           name: 'content-layout',
+          ...browserTestTimeouts,
           include: ['test/contentHeight.browser.test.ts'],
           browser: {
             enabled: true,
@@ -238,6 +242,7 @@ export default defineConfig({
         },
         test: {
           name: 'wrap-layout',
+          ...browserTestTimeouts,
           include: ['test/wrapExtent.browser.test.ts', 'test/wordWrapMarkdown.browser.test.ts'],
           browser: {
             enabled: true,
@@ -260,6 +265,7 @@ export default defineConfig({
         plugins: [browserTestResponses()],
         test: {
           name: 'paint-origin',
+          ...browserTestTimeouts,
           sequence: { groupOrder: 2 },
           include: ['test/paintOrigin.browser.test.ts'],
           browser: {
@@ -281,6 +287,7 @@ export default defineConfig({
         optimizeDeps: { exclude: ['web-tree-sitter', 'tree-sitter-md'] },
         test: {
           name: 'highlight-paint',
+          ...browserTestTimeouts,
           sequence: { groupOrder: 2 },
           include: [
             'test/highlightPaint.browser.test.ts',

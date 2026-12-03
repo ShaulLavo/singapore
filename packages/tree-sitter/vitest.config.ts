@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { createRequire } from 'node:module'
 import { dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -40,6 +41,7 @@ export default defineConfig({
     },
   },
   test: {
+    ...browserTestTimeouts,
     browser: {
       headless: true,
       screenshotDirectory,

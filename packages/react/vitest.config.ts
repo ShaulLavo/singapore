@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
 
@@ -25,6 +26,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'browser',
+          ...browserTestTimeouts,
           browser: {
             enabled: true,
             headless: true,

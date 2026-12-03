@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@singapore-editor/dom'
 import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
@@ -224,7 +225,7 @@ describe('Unified Tree-sitter scope-compat VS Code theming', () => {
         expect(view?.style.getPropertyValue('--editor-background')).toBe(palette.backgroundColor)
         expect(view?.style.getPropertyValue('--editor-foreground')).toBe(palette.foregroundColor)
       },
-      { timeout: 5_000 },
+      { timeout: browserPollTimeout },
     )
   })
 
@@ -549,12 +550,14 @@ describe('Unified Tree-sitter scope-compat VS Code theming', () => {
     cleanups.push(() => editor.dispose())
     editor.setText('const ok = 1\n', { languageId: 'typescript' })
     await expect
-      .poll(() => editor.getState().initialHighlightStatus, { timeout: 5_000 })
+      .poll(() => editor.getState().initialHighlightStatus, { timeout: browserPollTimeout })
       .toBe('painted')
     expect(terminate).not.toHaveBeenCalled()
 
     editor.dispose()
-    await vi.waitFor(() => expect(terminate).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(terminate).toHaveBeenCalledOnce(), {
+      timeout: browserPollTimeout,
+    })
   })
 
   it('colors Markdown and MDX fenced code blocks on a cold worker without leaking retained reads or markdown docs', async () => {

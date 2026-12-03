@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, expect, it } from 'vitest'
 import {
   type EditorSyntaxRange,
@@ -209,7 +210,7 @@ browserTest(
     try {
       const folded = 'function folded() {\n  return 1\n}\n'
       editor.setText(folded + FLIPPED, { languageId: 'typescript' })
-      await expect.poll(analysis, { timeout: 20_000 }).toBe('full')
+      await expect.poll(analysis, { timeout: browserPollTimeout }).toBe('full')
       await expect.poll(() => editor['folds'].syntaxFoldProjection().length).toBeGreaterThan(0)
       expect(editor.fold(0)).toBe(true)
       const folds = editor['folds'].syntaxFoldProjection()
@@ -218,14 +219,14 @@ browserTest(
       const at = folded.length + HEAD.length
       editor.edit({ from: at, to: at + 1, text: '' })
       // The complete analysis is asked for once the partial answer is in.
-      await expect.poll(() => held.length, { timeout: 20_000 }).toBeGreaterThan(0)
+      await expect.poll(() => held.length, { timeout: browserPollTimeout }).toBeGreaterThan(0)
       await nextFrame()
       await nextFrame()
       expect(editor['folds'].syntaxFoldProjection()).toEqual(folds)
 
       holding = false
       for (const parked of held) parked.release()
-      await expect.poll(analysis, { timeout: 20_000 }).toBe('full')
+      await expect.poll(analysis, { timeout: browserPollTimeout }).toBe('full')
       // The text below the function is code again, with folds of its own.
       await expect
         .poll(() => editor['folds'].syntaxFoldProjection().length)
@@ -299,7 +300,9 @@ browserTest(
       )
     try {
       editor.setText('debugge\nconst x = 1;\n', { languageId: 'typescript' })
-      await expect.poll(() => editor.getState().syntaxStatus, { timeout: 20_000 }).toBe('ready')
+      await expect
+        .poll(() => editor.getState().syntaxStatus, { timeout: browserPollTimeout })
+        .toBe('ready')
       editor.setSelection(7, 7)
 
       // Completing `debugger` via a real beforeinput event must re-highlight promptly without
@@ -317,17 +320,21 @@ browserTest(
             const kw = tokens.find((token) => token.start === 0 && token.end === 8)
             return kw?.style.color ?? null
           },
-          { interval: 5, timeout: 10_000 },
+          { interval: 5, timeout: browserPollTimeout },
         )
         .toContain('keyword')
       const elapsedMs = performance.now() - startedAt
       expect(elapsedMs).toBeLessThan(2000)
-      await expect.poll(() => editor.getState().syntaxStatus, { timeout: 10_000 }).toBe('ready')
+      await expect
+        .poll(() => editor.getState().syntaxStatus, { timeout: browserPollTimeout })
+        .toBe('ready')
 
       // Rapid burst via beforeinput settles cleanly with accurate final tokens.
       editor.setSelection(8, 8)
       for (const ch of ';\nreturn 42;') type(ch)
-      await expect.poll(() => editor.getState().syntaxStatus, { timeout: 10_000 }).toBe('ready')
+      await expect
+        .poll(() => editor.getState().syntaxStatus, { timeout: browserPollTimeout })
+        .toBe('ready')
       await expect
         .poll(
           () => {
@@ -344,7 +351,7 @@ browserTest(
             )
             return ret?.style.color ?? null
           },
-          { interval: 10, timeout: 10_000 },
+          { interval: 10, timeout: browserPollTimeout },
         )
         .toContain('keyword')
     } finally {
