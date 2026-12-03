@@ -69,7 +69,7 @@ describe('createStickyScrollPlugin', () => {
     }))
     const plugin = createStickyScrollPlugin()
 
-    const disposable = plugin.activate(createPluginContext(registerViewContribution))
+    const disposable = plugin.activate(createTestPluginContext({ registerViewContribution }))
 
     expect(plugin.name).toBe('sticky-scroll')
     expect(disposable).toBeDefined()
@@ -451,28 +451,14 @@ function mountedStickyLines(): readonly string[] {
 function registeredProvider(plugin: ReturnType<typeof createStickyScrollPlugin>) {
   let registration: EditorViewContributionProvider | undefined
   plugin.activate(
-    createPluginContext((provider) => {
-      registration = provider
-      return { dispose: vi.fn() }
+    createTestPluginContext({
+      registerViewContribution: (provider) => {
+        registration = provider
+        return { dispose: vi.fn() }
+      },
     }),
   )
   return registration
-}
-
-function createPluginContext(
-  registerViewContribution: EditorPluginContext['registerViewContribution'],
-): EditorPluginContext {
-  return createTestPluginContext({
-    registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
-    registerViewContribution,
-    registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
-  })
 }
 
 function context(viewSnapshot = snapshot()): EditorViewContributionContext {

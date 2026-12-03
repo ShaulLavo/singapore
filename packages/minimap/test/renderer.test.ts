@@ -6,6 +6,7 @@ import type {
   MinimapDocumentSummaryPatch,
   MinimapDocumentSummaryPayload,
 } from '../src/types'
+import { createStubCanvasRenderer, rendererBaseStyles } from './rendererFixture'
 
 describe('MinimapWorkerRenderer', () => {
   it('ignores updates before initialization', () => {
@@ -38,17 +39,7 @@ describe('MinimapWorkerRenderer', () => {
         mainCanvas: canvas,
         decorationsCanvas: canvas,
         options: resolveMinimapOptions(),
-        styles: {
-          background: { r: 0, g: 0, b: 0, a: 255 },
-          foreground: { r: 255, g: 255, b: 255, a: 255 },
-          foregroundOpacity: 1,
-          selection: { r: 10, g: 20, b: 30, a: 255 },
-          minimapBackground: { r: 0, g: 0, b: 0, a: 255 },
-          slider: 'rgba(255, 255, 255, 0.2)',
-          sliderHover: 'rgba(255, 255, 255, 0.3)',
-          sliderActive: 'rgba(255, 255, 255, 0.4)',
-          fontFamily: 'monospace',
-        },
+        styles: rendererBaseStyles(),
       }),
     ).toThrow('Unable to create minimap canvas context')
   })
@@ -81,7 +72,7 @@ describe('MinimapWorkerRenderer', () => {
   })
 
   it('updates line starts and section headers through edited line windows', () => {
-    const renderer = createInitializedRenderer()
+    const renderer = createStubCanvasRenderer()
     const text = ['// MARK: Setup', 'const a = 1;', '// MARK: Render', 'const b = 2;'].join('\n')
     renderer.setDocument(documentPayload(text))
     const insertionPoint = text.indexOf('// MARK: Render')
@@ -107,7 +98,7 @@ describe('MinimapWorkerRenderer', () => {
   })
 
   it('splices edited line summaries without replacing unaffected lines', () => {
-    const renderer = createInitializedRenderer()
+    const renderer = createStubCanvasRenderer()
     renderer.setDocument(documentPayload('one\ntwo\nthree'))
 
     renderer.applyEdit(
@@ -119,28 +110,6 @@ describe('MinimapWorkerRenderer', () => {
     expect(document.lines.map((line) => line.text)).toEqual(['one', 'TWO', 'three'])
   })
 })
-
-function createInitializedRenderer(): MinimapWorkerRenderer {
-  const renderer = new MinimapWorkerRenderer()
-  const canvas = { getContext: () => ({}) } as unknown as OffscreenCanvas
-  renderer.init({
-    mainCanvas: canvas,
-    decorationsCanvas: canvas,
-    options: resolveMinimapOptions(),
-    styles: {
-      background: { r: 0, g: 0, b: 0, a: 255 },
-      foreground: { r: 255, g: 255, b: 255, a: 255 },
-      foregroundOpacity: 1,
-      selection: { r: 10, g: 20, b: 30, a: 255 },
-      minimapBackground: { r: 0, g: 0, b: 0, a: 255 },
-      slider: 'rgba(255, 255, 255, 0.2)',
-      sliderHover: 'rgba(255, 255, 255, 0.3)',
-      sliderActive: 'rgba(255, 255, 255, 0.4)',
-      fontFamily: 'monospace',
-    },
-  })
-  return renderer
-}
 
 function rendererDocument(renderer: MinimapWorkerRenderer): MinimapDocumentPayload {
   const state = (renderer as unknown as { state: { document: MinimapDocumentPayload } | null })
