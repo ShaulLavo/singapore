@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { webkit, type Browser, type Locator } from 'playwright'
+import { webkit, type Browser, type Locator, type Page } from 'playwright'
 import { hasChromium, startPreview, type Preview } from './preview'
 
 const evidence = join(
@@ -82,6 +82,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
             ]) {
               await page.setViewportSize(viewport)
               await page.evaluate(() => document.fonts.ready)
+              await renderedFrame(page)
               const hiddenGeometry = await page.evaluate((width) => {
                 const frames = document.querySelectorAll<HTMLElement>('.example-stage')
                 const overflowing = Array.from(frames).flatMap((frame) => {
@@ -139,6 +140,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
               })
             }
             await page.keyboard.press('Escape')
+            await renderedFrame(page)
             const staticRows = await example
               .locator('.example-static [data-editor-document-paint]:visible')
               .locator('[data-editor-document-paint-row]')
@@ -186,6 +188,21 @@ for (const engine of ['chromium', 'webkit'] as const) {
         },
       )
     },
+  )
+}
+
+/**
+ * Waits until the browser has rendered a frame. Until the first rendering update after a viewport
+ * resize, layout reads can still use pre-resize styles: Chromium resolves `vw` against the old
+ * width and WebKit keeps old container query results, so a static example reads as an earlier
+ * breakpoint's width or wrapping.
+ */
+async function renderedFrame(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
   )
 }
 
