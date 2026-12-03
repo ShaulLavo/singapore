@@ -1,8 +1,8 @@
 import { test, expect } from 'vitest'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, normalize, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { packages } from '../scripts/packages'
+import { assertSiteDependencies, packages } from '../scripts/packages'
 
 const root = fileURLToPath(new URL('../../packages/', import.meta.url))
 
@@ -24,4 +24,19 @@ test('published package groups have existing public declaration entry points', (
       expect(existsSync(path), path).toBe(true)
     }
   }
+})
+
+test('the site depends on every documented package so turbo builds it before the site', () => {
+  const site = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const names = packages.map((entry) => entry.name)
+  expect(names.filter((name) => !Object.hasOwn(site.dependencies, name))).toEqual([])
+})
+
+test('a documented package missing from the site dependencies fails with its name', () => {
+  const dependencies = { '@singapore-editor/core': 'workspace:*' }
+  expect(() => assertSiteDependencies(['@singapore-editor/core'], dependencies)).not.toThrow()
+  expect(() =>
+    assertSiteDependencies(['@singapore-editor/core', '@singapore-editor/added'], dependencies),
+  ).toThrow(/must depend on @singapore-editor\/added:/)
+  expect(() => assertSiteDependencies(['toString'], dependencies)).toThrow(/toString/)
 })

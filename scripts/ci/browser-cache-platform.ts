@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const workflow = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
+const packageAction = readFileSync(
+  resolve(root, '.github/actions/playwright-deps/action.yml'),
+  'utf8',
+)
 const expectedKey =
   'playwright-v3-${{ runner.os }}-${{ steps.playwright.outputs.platform }}-${{ steps.playwright.outputs.editor }}-${{ steps.playwright.outputs.site }}'
 const platformOutput = 'platform=${ID}-${VERSION_ID}-${{ runner.arch }}'
@@ -102,6 +106,23 @@ assert.throws(() =>
   ),
 )
 
+// Cached .deb files can be newer than the image's packages, and dpkg unpacks them in file-name
+// order: libasound2-data's Breaks on the image's libasound2t64 needs --auto-deconfigure.
+function cachedInstall(source: string): void {
+  const steps = record(record(Bun.YAML.parse(source)).runs).steps
+  assert.ok(Array.isArray(steps), 'The package action must have steps')
+  const install = steps.map(record).find((step) => step.id === 'install')
+  const run = install?.run
+  assert.ok(typeof run === 'string', 'The package action must have an install step')
+  assert.ok(
+    run.includes('sudo dpkg -i --auto-deconfigure "$debs"/*.deb'),
+    'Cached system packages must install with --auto-deconfigure',
+  )
+}
+
+cachedInstall(packageAction)
+assert.throws(() => cachedInstall(packageAction.replace('dpkg -i --auto-deconfigure', 'dpkg -i')))
+
 const scratch = mkdtempSync(join(tmpdir(), 'sg-cache-'))
 try {
   const keys = ['24.04', '26.04'].flatMap((version) =>
@@ -114,7 +135,7 @@ try {
   )
   console.log(keys.join('\n'))
   console.log(
-    'Browser cache platform checks passed, including seven source mutations and four shell fixtures',
+    'Browser cache platform checks passed, including eight source mutations and four shell fixtures',
   )
 } finally {
   rmSync(scratch, { recursive: true })
