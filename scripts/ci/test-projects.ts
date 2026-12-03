@@ -363,6 +363,8 @@ function checkDispositions(all: Workspace[]): string[] {
     )
       errors.push(`Missing diagnostic owner ${config.directory}/${config.script}`)
   }
+  if (!read('.github/workflows/site.yml').includes('run: bun run --cwd site test:browser'))
+    errors.push('Missing site workflow owner site/test:browser')
   const collaboration = read('.github/workflows/collaboration.yml')
   for (const kind of ['browser', 'editor', 'server']) {
     if (!collaboration.includes(`run: bun run --cwd packages/collaboration test:${kind}`))
