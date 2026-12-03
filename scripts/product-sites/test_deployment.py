@@ -88,11 +88,12 @@ class WorkflowAdmissionTests(unittest.TestCase):
         self.assertNotIn('if', build)
         self.assertEqual(build['name'], 'Site gate')
         self.assertNotIn('paths', self.workflow['on']['pull_request'])
-        condition = "${{ github.event_name != 'pull_request' || github.event.pull_request.changed_files >= 3000 || steps.filter.outputs.site == 'true' }}"
         steps = build['steps']
         self.assertEqual(steps[0]['run'], 'exit 1')
         self.assertEqual(steps[0]['if'], "github.event_name == 'pull_request' && github.event.pull_request.draft")
-        self.assertEqual(steps[1]['id'], 'filter')
+        self.assertIn('edited', self.workflow['on']['pull_request']['types'])
+        self.assertEqual(steps[1]['if'], "github.event_name == 'pull_request' && github.event.pull_request.changed_files < 3000")
+        condition = steps[2]['if']
         for step in steps[2:]:
             self.assertEqual(step.get('if'), condition)
         source = json.dumps(build)

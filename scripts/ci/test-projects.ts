@@ -361,7 +361,7 @@ export function runsStep(
   })
 }
 export const siteBuildCondition =
-  "${{ github.event_name != 'pull_request' || github.event.pull_request.changed_files >= 3000 || steps.filter.outputs.site == 'true' }}"
+  "${{ github.event_name != 'pull_request' || steps.filter.outputs.site != 'false' }}"
 /** Errors for root build inputs whose changes would not trigger the site build and its tests. */
 export function checkSiteAdmission(site: string, turbo: string, manifest: string): string[] {
   const events = record(record(Bun.YAML.parse(site)).on)
