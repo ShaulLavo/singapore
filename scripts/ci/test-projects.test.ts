@@ -5,11 +5,15 @@ import { fileURLToPath } from 'node:url'
 import { beforeAll, expect, test } from '../../packages/editor/node_modules/vitest/dist/index.js'
 import { checkCoverage, describeCoverage, readCoverage, type Coverage } from './test-projects.ts'
 
+// A hang cap, not a speed budget: the first read starts every Vitest project in the repository,
+// which takes minutes on a loaded machine. Later reads reuse its cached discoveries.
+const DISCOVERY_HANG_CAP_MS = 600_000
+
 let actual: Coverage
 beforeAll(async () => {
   actual = await readCoverage()
   console.info(describeCoverage(actual))
-}, 120_000)
+}, DISCOVERY_HANG_CAP_MS)
 
 test('ordinary CI owns every required project and file exactly once', () => {
   expect(checkCoverage(actual)).toEqual([])
