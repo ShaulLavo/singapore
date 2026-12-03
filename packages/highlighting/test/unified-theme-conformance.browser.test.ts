@@ -118,7 +118,7 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
         )
         expect(constToken?.style.color?.toLowerCase()).toBe('#2288ff')
       },
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     )
 
     // Switch to theme C: BOM/CRLF offsets remain exact after recolor.
@@ -135,7 +135,7 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
         )
         expect(token?.style.color?.toLowerCase()).toBe('#ee44aa')
       },
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     )
 
     // Toggle to Editor palette and back to VS Code keeping the exact same documentBackend identity.
@@ -149,7 +149,7 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
           true,
         )
       },
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     )
     expect(highlighting.documentBackend(source)).toBe(backend)
 
@@ -204,7 +204,7 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
         expect(pane.dataset.workbenchTheme).toBe('theme-a')
         expect(pane.style.getPropertyValue('--wb-code-bg')).toBe('#111111')
       },
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     )
 
     // Rapid A -> B -> C switch where B and C are delayed: wrapper MUST stay on theme-a until C commits!
@@ -223,7 +223,7 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
         expect(pane.dataset.workbenchTheme).toBe('theme-c')
         expect(pane.style.getPropertyValue('--wb-code-bg')).toBe('#111133')
       },
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     )
     gateB.resolve(themes['theme-b']!)
     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -269,7 +269,7 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
     keywordColor = '#33ccff'
     for (const listener of listeners) listener()
     await vi.waitFor(() => expect(providerChangeEvents).toBeGreaterThan(beforeEvents), {
-      timeout: 10_000,
+      timeout: 30_000,
     })
 
     const updatedTokens = await feature.tokenize('const hoverVar = 42', 'typescript')

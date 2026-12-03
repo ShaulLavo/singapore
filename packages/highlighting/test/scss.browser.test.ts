@@ -47,7 +47,7 @@ test('paints SCSS variables with an imported VS Code theme', async () => {
     })
 
     await expect
-      .poll(() => themedRanges(host).filter((text) => text === '$color'), { timeout: 4000 })
+      .poll(() => themedRanges(host).filter((text) => text === '$color'))
       .toHaveLength(2)
   } finally {
     editor?.dispose()

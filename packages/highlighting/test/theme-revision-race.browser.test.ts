@@ -2,7 +2,7 @@ import { loanDiffSyntax } from './support/diffLoan'
 import { retainHighlighter } from './fixtures/document'
 import { toEditorTokenStore, type VscodeTheme } from '@singapore-editor/core'
 import { createTextDiff } from '@singapore-editor/diff'
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { createHighlightingService, type HighlightingThemeSource } from '../src/index'
 
 function theme(color: string): VscodeTheme {
@@ -97,15 +97,15 @@ for (const target of ['document', 'diff'] as const) {
     try {
       f.notify('#0000ff')
       f.notify('#00ff00')
-      await vi.waitFor(() => expect(f.events()).toBe(2))
+      await expect.poll(() => f.events()).toBe(2)
       expect(await f.documentColor()).toBe('#00ff00')
       await f.highlighting.awaitIdle()
-      await vi.waitFor(() => expect(f.diffColor()).toBe('#00ff00'))
+      await expect.poll(() => f.diffColor()).toBe('#00ff00')
       f.notify('#0000ff')
-      await vi.waitFor(() => expect(f.events()).toBe(3))
+      await expect.poll(() => f.events()).toBe(3)
       const document = await f.documentColor()
       await f.highlighting.awaitIdle()
-      await vi.waitFor(() => expect(f.diffColor()).toBe('#0000ff'))
+      await expect.poll(() => f.diffColor()).toBe('#0000ff')
       console.info('SYNCHRONOUS_REVISION_PROOF', {
         target,
         document,
@@ -124,12 +124,12 @@ for (const target of ['document', 'diff'] as const) {
       f.notify('#0000ff')
       await f.held
       f.notify('#00ff00')
-      await vi.waitFor(() => expect(f.events()).toBe(1))
+      await expect.poll(() => f.events()).toBe(1)
       expect(await f.documentColor()).toBe('#00ff00')
       await f.highlighting.awaitIdle()
-      await vi.waitFor(() => expect(f.diffColor()).toBe('#00ff00'))
+      await expect.poll(() => f.diffColor()).toBe('#00ff00')
       f.releaseBlue()
-      await vi.waitFor(() => expect(f.events()).toBe(2))
+      await expect.poll(() => f.events()).toBe(2)
       const poisonedDocument = await f.documentColor()
       await f.highlighting.awaitIdle()
       console.info('LATE_ACQUISITION_WHILE_GREEN', {
@@ -139,7 +139,7 @@ for (const target of ['document', 'diff'] as const) {
         reads: f.reads.slice(),
       })
       f.notify('#0000ff')
-      await vi.waitFor(() => expect(f.events()).toBe(3))
+      await expect.poll(() => f.events()).toBe(3)
       const document = await f.documentColor()
       await f.highlighting.awaitIdle()
       console.info('OUT_OF_ORDER_REVISION_PROOF', {
