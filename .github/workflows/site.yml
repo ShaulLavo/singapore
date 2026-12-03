@@ -3,30 +3,6 @@ name: Singapore site
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - '.github/actions/playwright-deps/**'
-      - '.github/actions/setup/**'
-      - '.github/workflows/site.yml'
-      - 'examples/app/**'
-      - 'examples/themes/**'
-      - 'packages/**'
-      - 'scripts/product-sites/**'
-      - 'site/**'
-      - 'bun.lock'
-      - 'package.json'
-      - 'wrangler.singapore.jsonc'
-      # Root build and test inputs: Bun install settings and dependency patches, turbo.json and
-      # every globalDependencies entry in it.
-      - 'bunfig.toml'
-      - 'patches/**'
-      - 'turbo.json'
-      - '.oxfmtrc.json'
-      - 'global.d.ts'
-      - 'tsconfig.json'
-      - 'scripts/browser-test-timeouts.ts'
-      - 'scripts/build-package.ts'
-      - 'scripts/run-temp-dir.ts'
-      - 'scripts/workspace-root*'
   push:
     branches: ['main']
     paths:
@@ -63,8 +39,45 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      site: ${{ steps.filter.outputs.site }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            site:
+            - '.github/actions/playwright-deps/**'
+            - '.github/actions/setup/**'
+            - '.github/workflows/site.yml'
+            - 'examples/app/**'
+            - 'examples/themes/**'
+            - 'packages/**'
+            - 'scripts/product-sites/**'
+            - 'site/**'
+            - 'bun.lock'
+            - 'package.json'
+            - 'wrangler.singapore.jsonc'
+            - 'bunfig.toml'
+            - 'patches/**'
+            - 'turbo.json'
+            - '.oxfmtrc.json'
+            - 'global.d.ts'
+            - 'tsconfig.json'
+            - 'scripts/browser-test-timeouts.ts'
+            - 'scripts/build-package.ts'
+            - 'scripts/run-temp-dir.ts'
+            - 'scripts/workspace-root*'
+
   build:
-    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    needs: changes
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.site == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -100,6 +113,28 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
+
+  site-gate:
+    name: Site gate
+    needs: [changes, build]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check site build result
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SITE: ${{ needs.changes.outputs.site }}
+          BUILD: ${{ needs.build.result }}
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          [[ "$CHANGES" == success && "$DRAFT" != true ]]
+          if [[ "$EVENT" == pull_request && "$SITE" == false ]]; then
+            [[ "$BUILD" == skipped ]]
+          else
+            [[ "$BUILD" == success ]]
+          fi
 
   deploy:
     needs: build

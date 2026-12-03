@@ -363,8 +363,12 @@ export function checkSiteAdmission(site: string, turbo: string, manifest: string
   const inputs = ['bunfig.toml', 'turbo.json']
     .concat(Array.isArray(globals) ? globals.map(String) : [])
     .concat(patches)
+  const jobs = record(record(Bun.YAML.parse(site)).jobs)
+  const steps = record(jobs.changes).steps
+  const filter = Array.isArray(steps) ? record(record(steps[0]).with).filters : undefined
+  const prPaths = typeof filter === 'string' ? record(Bun.YAML.parse(filter)).site : undefined
   return ['pull_request', 'push'].flatMap((event) => {
-    const paths = record(events[event]).paths
+    const paths = event === 'pull_request' ? prPaths : record(events[event]).paths
     const filters = Array.isArray(paths) ? paths.map(String) : []
     // Only positive filters, so a later `!path` can't drop an input the matcher counts as covered.
     const exclusions = filters

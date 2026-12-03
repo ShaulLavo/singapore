@@ -352,8 +352,8 @@ test('the site build runs for every root build input turbo hashes', () => {
   const manifest = readFileSync(resolve(root, 'package.json'), 'utf8')
   expect(checkSiteAdmission(site, turbo, manifest)).toEqual([])
   const narrowed = site
-    .replace("      - 'scripts/browser-test-timeouts.ts'\n", '')
-    .replace("      - 'patches/**'\n", '')
+    .replace("            - 'scripts/browser-test-timeouts.ts'\n", '')
+    .replace("            - 'patches/**'\n", '')
   const patches: Record<string, string> = JSON.parse(manifest).patchedDependencies
   expect(Object.keys(patches).length).toBeGreaterThan(0)
   expect(checkSiteAdmission(narrowed, turbo, manifest)).toEqual(
@@ -362,8 +362,8 @@ test('the site build runs for every root build input turbo hashes', () => {
       .map((input) => `Site workflow pull_request skips build input ${input}`),
   )
   const excluded = site.replace(
-    "      - 'scripts/browser-test-timeouts.ts'\n",
-    "      - 'scripts/browser-test-timeouts.ts'\n      - '!scripts/browser-test-timeouts.ts'\n",
+    "            - 'scripts/browser-test-timeouts.ts'\n",
+    "            - 'scripts/browser-test-timeouts.ts'\n            - '!scripts/browser-test-timeouts.ts'\n",
   )
   expect(checkSiteAdmission(excluded, turbo, manifest)).toEqual([
     'Site workflow pull_request excludes scripts/browser-test-timeouts.ts',
