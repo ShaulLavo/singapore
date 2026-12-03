@@ -55,7 +55,9 @@ runs:
     # state as the job found it, because only then did it download the full set. Every package
     # command has a hard deadline enforced as root, so a stuck package script or a slow mirror
     # fails with a clear message; a cached install that runs out of time fails the step rather
-    # than start a second install over an interrupted dpkg transaction.
+    # than start a second install over an interrupted dpkg transaction. The deadline covers apt,
+    # dpkg and package scripts in their process group. A package script that deliberately starts
+    # its own session is out of scope; the job's timeout-minutes is the backstop for it.
     - name: Install system packages
       id: install
       shell: bash
@@ -85,7 +87,7 @@ runs:
         # which leaves apt, dpkg or a stuck package script running and holding the dpkg lock.
         deadline() {
           # shellcheck disable=SC2016 # The inner shell expands its own variables.
-          sudo env PATH="$PATH" bash -c '
+          sudo env PATH="$PATH" APT_CONFIG="$APT_CONFIG" bash -c '
             limit=$1
             shift
             setsid "$@" &
@@ -109,8 +111,11 @@ runs:
         fi
 
         # Without a pty, apt keeps dpkg and package scripts in its process group, so `deadline`
-        # reaches all of them. It kills outright: the step fails either way.
-        printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Dpkg::Use-Pty "false";' | sudo tee /etc/apt/apt.conf.d/99playwright-deps > /dev/null
+        # reaches all of them. It kills outright: the step fails either way. APT_CONFIG reaches
+        # Playwright's own apt commands too, and ends with this step instead of changing the runner.
+        APT_CONFIG=$(mktemp)
+        export APT_CONFIG
+        printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Dpkg::Use-Pty "false";' > "$APT_CONFIG"
 
         # The real install may only publish its downloads when it starts from the package state
         # the job started with; otherwise it downloads only what a failed restore left missing.
@@ -139,6 +144,9 @@ runs:
           echo "::notice::The failed restore changed installed packages, so this install's downloads are an incomplete set and will not be saved."
         fi
 
+        # apt reuses an archive it already has instead of downloading it, so an empty archive
+        # directory makes every archive the install uses part of the saved set.
+        deadline apt-get clean || fail "Emptying apt's archive directory failed."
         # apt stamps downloaded files with the mirror's date, so compare listings, not times.
         before=$(mktemp)
         after=$(mktemp)

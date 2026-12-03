@@ -164,8 +164,13 @@ function packageCache(source: string): string {
     'The deadline kills the whole root process group',
   )
   assert.ok(!/timeout (-s|--kill-after)/.test(run), 'timeout only kills its direct child')
-  const pty = run.indexOf(`'Dpkg::Use-Pty "false";'`)
+  const pty = run.indexOf(`'Dpkg::Use-Pty "false";' > "$APT_CONFIG"`)
   assert.ok(pty > 0 && pty < warm, 'dpkg must stay in the process group the deadline kills')
+  assert.ok(!run.includes('/etc/apt/'), 'apt settings last only for this step')
+  assert.ok(
+    run.includes('sudo env PATH="$PATH" APT_CONFIG="$APT_CONFIG" bash -c'),
+    'The step apt settings must reach apt as root',
+  )
   assert.ok(
     !/apt-get install -f|dpkg -i/.test(run),
     'Restored packages are discarded, not repaired',
@@ -175,10 +180,10 @@ function packageCache(source: string): string {
     discard > 0 && discard < run.indexOf('before=$(mktemp)'),
     'The real install saves only files it downloaded',
   )
-  assert.ok(
-    run.includes('deadline "$PLAYWRIGHT" install-deps $BROWSERS'),
-    'The real install runs as root within the deadline',
-  )
+  const cold = run.indexOf('deadline "$PLAYWRIGHT" install-deps $BROWSERS')
+  assert.ok(cold > 0, 'The real install runs as root within the deadline')
+  const clean = run.indexOf('deadline apt-get clean')
+  assert.ok(discard < clean && clean < cold, 'The real install starts with no archives to reuse')
   assert.equal(typeof key.run, 'string', 'The package action must compute its key')
   return String(key.run)
 }
@@ -235,6 +240,8 @@ function packageInstall(source: string, scenario: InstallScenario, scratchRoot: 
   for (const path of [bin, archives, debs]) mkdirSync(path)
   writeFileSync(status, 'Package: base\n')
   writeFileSync(join(debs, 'restored_1.0_all.deb'), '')
+  // apt reuses an archive it already has, so the real install must start without one.
+  writeFileSync(join(archives, 'needed_1.0_all.deb'), '')
   const warm = {
     unchanged: 'exit 100',
     changed: `echo 'Package: half-installed' >> '${status}'; exit 100`,
@@ -243,8 +250,14 @@ function packageInstall(source: string, scenario: InstallScenario, scratchRoot: 
   const stubs = {
     sudo: 'exec "$@"',
     dpkg: 'exit 0',
-    'apt-get': warm,
-    playwright: `[ "$2" = --dry-run ] && { [ -e '${installed}' ]; exit; }; touch '${installed}'; : > '${archives}/fresh_1.0_all.deb'`,
+    'apt-get': `[ "$1" = clean ] && { rm -f '${archives}'/*.deb; exit; }; ${warm}`,
+    playwright: [
+      `[ "$2" = --dry-run ] && { [ -e '${installed}' ]; exit; }`,
+      `grep -q 'Dpkg::Use-Pty "false"' "$APT_CONFIG" || exit 3`,
+      `touch '${installed}'`,
+      `: > '${archives}/fresh_1.0_all.deb'`,
+      `[ -e '${archives}/needed_1.0_all.deb' ] || : > '${archives}/needed_1.0_all.deb'`,
+    ].join('; '),
   }
   for (const [name, body] of Object.entries(stubs)) {
     writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 })
@@ -252,7 +265,6 @@ function packageInstall(source: string, scenario: InstallScenario, scratchRoot: 
   const run = String(packageSteps(source).install.run)
     .replaceAll('/var/lib/dpkg/status', status)
     .replaceAll('/var/cache/apt/archives', archives)
-    .replaceAll('/etc/apt/apt.conf.d/99playwright-deps', join(directory, 'apt.conf'))
     .replace(/^limit=600$/m, 'limit=1')
   const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', run], {
     encoding: 'utf8',
@@ -280,7 +292,11 @@ function packagePublication(source: string, scratchRoot: string): void {
   const unchanged = packageInstall(source, 'unchanged', scratchRoot)
   assert.equal(unchanged.status, 0, unchanged.log)
   assert.ok(unchanged.published, 'A restore that changed nothing lets the real install publish')
-  assert.deepEqual(unchanged.saved, ['fresh_1.0_all.deb'], 'Only fresh downloads are saved')
+  assert.deepEqual(
+    unchanged.saved.toSorted(),
+    ['fresh_1.0_all.deb', 'needed_1.0_all.deb'],
+    'Every archive the real install used is saved, and nothing restored',
+  )
   const changed = packageInstall(source, 'changed', scratchRoot)
   assert.equal(changed.status, 0, changed.log)
   assert.ok(!changed.published, 'A restore that changed packages must not publish a partial set')
@@ -299,6 +315,7 @@ for (const [from, to] of [
   [' && steps.restore.outputs.cache-matched-key != steps.key.outputs.save', ''],
   ['restore-keys: ${{ steps.key.outputs.prefix }}', 'restore-keys: playwright-debs-'],
   ['kill -KILL -- "-$command"', 'kill -KILL "$command"'],
+  [' APT_CONFIG="$APT_CONFIG" bash -c', ' bash -c'],
   [`'Dpkg::Use-Pty "false";' `, ''],
 ]) {
   assert.throws(() => packageCache(packageAction.replace(from, to)), `mutation ${from}`)
@@ -327,13 +344,14 @@ try {
   for (const [from, to] of [
     [' && [ "$publish" = true ]', ''],
     ['fail "Installing the cached system packages', 'echo "Installing the cached system packages'],
+    ['deadline apt-get clean ||', 'true ||'],
   ]) {
     const mutated = packageAction.replace(from, to)
     assert.notEqual(mutated, packageAction, `mutation ${from} must apply`)
     assert.throws(() => packagePublication(mutated, scratch), `mutation ${from}`)
   }
   console.log(
-    'Browser cache platform checks passed, including sixteen source mutations and nine shell fixtures',
+    'Browser cache platform checks passed, including eighteen source mutations and nine shell fixtures',
   )
 } finally {
   rmSync(scratch, { recursive: true })
