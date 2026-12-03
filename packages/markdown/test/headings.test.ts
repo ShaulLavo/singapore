@@ -1,15 +1,9 @@
 import {
-  createEmptySyntaxResult,
   createPieceTableSnapshot,
   createStringTextSnapshot,
-  EditorTokenStore,
-  type EditorSyntaxResult,
-  type EditorSyntaxRuntime,
   type TextReadSnapshot,
 } from '@singapore-editor/core'
-import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
 import {
-  createEditorSyntaxController,
   createInlineMap,
   Editor,
   inlineReplacementsForBufferRow,
@@ -26,6 +20,7 @@ import { init, MarkdownDocument } from 'tree-sitter-md'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   createTestLineStartsView,
+  createTestViewSnapshot,
   createTestViewContributionContext,
 } from '../../editor/src/public/testing'
 import { getTestTextView } from '../../editor/test/testTextView'
@@ -35,6 +30,7 @@ import {
   markdownHeadings,
   type MarkdownHeadings,
 } from '../src/headings'
+import { markdownSyntaxPlugin } from './markdownSyntax'
 import { createMarkdownPlugin, reconfigureMarkdownPlugin } from '../src/index'
 import { markdownInlineReplacements } from '../src/replacements'
 
@@ -140,36 +136,18 @@ function createViewSnapshot(
     readonly visibleRows?: readonly EditorVisibleRowSnapshot[]
   } = {},
 ): EditorViewSnapshot {
-  return {
+  return createTestViewSnapshot('', {
     baseInlineMapVersion: options.baseInlineMapVersion ?? 0,
     documentId: 'headings-test.md',
     languageId: 'markdown',
     textSnapshot,
     lineStartsView: createTestLineStartsView(textSnapshot),
-    textVersion: 1,
-    initialHighlightStatus: 'painted',
-    syntaxStatus: 'ready',
-    paintLayers: [],
-    documentSyncPoint: {
-      revision: 1,
-      segment: Object.freeze({}) as EditorViewSnapshot['documentSyncPoint']['segment'],
-      textVersion: 1,
-    },
-    changesSinceDocumentSyncPoint: () => null,
-    lineStarts: [0],
-    tokens: EditorTokenStore.empty(),
-    brackets: [],
     selections: [
       { anchorOffset: 0, headOffset: 0, startOffset: 0, endOffset: 0, affinity: 'after' },
     ],
-    metrics: { rowHeight: 20, characterWidth: 8 },
     lineCount: textSnapshot.lineCount,
     contentWidth: 640,
     totalHeight: textSnapshot.lineCount * 20,
-    gutterWidth: 0,
-    gutterLayout: { leadingInset: 0, fixedWidth: 0, lanes: [] },
-    tabSize: 2,
-    foldMarkers: [],
     visibleRows: options.visibleRows ?? [],
     viewport: {
       scrollRow: 0,
@@ -181,10 +159,7 @@ function createViewSnapshot(
       clientWidth: 640,
       visibleRange: { start: 0, end: Math.min(textSnapshot.lineCount, 12) },
     },
-    toVisibleSnapshot() {
-      return null
-    },
-  }
+  })
 }
 
 function countSetHasCalls<T>(run: () => T): { readonly result: T; readonly setHasCalls: number } {
@@ -225,41 +200,6 @@ function createBaseRowProjector(
     },
     calls: () => baseRowCalls,
   }
-}
-
-function markdownSyntaxSession(): EditorSyntaxRuntime {
-  const doc = new MarkdownDocument({ frontmatter: true })
-  let result = createEmptySyntaxResult()
-  const parse = (text: string): EditorSyntaxResult => {
-    doc.setText(text)
-    result = {
-      ...createEmptySyntaxResult(),
-      records: {
-        languageId: 'markdown',
-        data: doc.decorations(0, text.length),
-        linkTargets: doc.linkTargets(0, text.length),
-      },
-    }
-    return result
-  }
-  return {
-    foldingSupport: 'supported',
-    analyze: async (read) => parse(read.text.readRange(0, read.text.length)),
-    getResult: () => result,
-    getTokens: () => [],
-    getSnapshotVersion: () => 0,
-    dispose: () => doc.dispose(),
-  }
-}
-
-const markdownSyntaxPlugin: EditorPlugin = {
-  activate: (context) =>
-    context.registerSyntaxProvider(
-      {
-        operation: createEditorStructuralOperation(() => markdownSyntaxSession()),
-      },
-      createEditorSyntaxController,
-    ),
 }
 
 const highlights = new Map<string, Highlight>()
