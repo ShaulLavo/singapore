@@ -67,6 +67,7 @@ function buildWorkspaceAliases(): Alias[] {
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH ?? '/',
+  cacheDir: process.env.SINGAPORE_APP_E2E_VITE_CACHE_DIR,
   plugins: [react()],
   resolve: {
     alias: buildWorkspaceAliases(),

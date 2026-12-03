@@ -1,9 +1,11 @@
 import { browserPollTimeout, browserTestTimeout } from '../../scripts/browser-test-timeouts.ts'
 import { defineConfig, devices } from '@playwright/test'
 import { join } from 'node:path'
+import { runTempDir } from '../../scripts/run-temp-dir.ts'
 import { playwrightAppServer } from './playwrightServer.ts'
 
 const app = await playwrightAppServer('SINGAPORE_APP_E2E_PORT')
+const cacheDir = runTempDir('app-e2e-vite')
 
 export default defineConfig({
   timeout: browserTestTimeout,
@@ -16,6 +18,7 @@ export default defineConfig({
   testIgnore: '**/*.prod.spec.ts',
   webServer: {
     command: `bun run dev -- --host ${app.host} --port ${app.port} --strictPort`,
+    env: { SINGAPORE_APP_E2E_VITE_CACHE_DIR: cacheDir },
     reuseExistingServer: false,
     wait: { stdout: app.readyOutput },
   },
