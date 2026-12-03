@@ -1,61 +1,14 @@
-import {
-  createEditorSyntaxController,
-  Editor,
-  type EditorPlugin,
-  markdownPack,
-  setHighlightRegistry,
-} from '@singapore-editor/dom'
+import { Editor, markdownPack, setHighlightRegistry } from '@singapore-editor/dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createEditorStructuralOperation } from '@singapore-editor/core/internals'
-
 import { getTestTextView } from '../../editor/test/testTextView'
-import {
-  createEmptySyntaxResult,
-  type EditorSyntaxResult,
-  type EditorSyntaxRuntime,
-} from '@singapore-editor/core'
-import { init, MarkdownDocument } from 'tree-sitter-md'
+import { init } from 'tree-sitter-md'
+import { markdownSyntaxPlugin } from './markdownSyntax'
 import { createMarkdownPlugin } from '../src/index'
 
 const DOCUMENT = '# Title\na **bold** b'
 
 beforeAll(() => init())
-
-const markdownSyntaxSession = (): EditorSyntaxRuntime => {
-  const doc = new MarkdownDocument({ frontmatter: true })
-  let result = createEmptySyntaxResult()
-  const parse = (text: string): EditorSyntaxResult => {
-    doc.setText(text)
-    result = {
-      ...createEmptySyntaxResult(),
-      records: {
-        languageId: 'markdown',
-        data: doc.decorations(0, text.length),
-        linkTargets: doc.linkTargets(0, text.length),
-      },
-    }
-    return result
-  }
-  return {
-    foldingSupport: 'supported',
-    analyze: async (read) => parse(read.text.readRange(0, read.text.length)),
-    getResult: () => result,
-    getTokens: () => [],
-    getSnapshotVersion: () => 0,
-    dispose: () => doc.dispose(),
-  }
-}
-
-const markdownSyntaxPlugin: EditorPlugin = {
-  activate: (context) =>
-    context.registerSyntaxProvider(
-      {
-        operation: createEditorStructuralOperation(() => markdownSyntaxSession()),
-      },
-      createEditorSyntaxController,
-    ),
-}
 
 const highlights = new Map<string, Highlight>()
 class MockHighlight extends Set<Range> {}

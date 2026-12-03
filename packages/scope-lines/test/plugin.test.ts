@@ -1,9 +1,9 @@
+import { createStringTextSnapshot, type TextSnapshot } from '@singapore-editor/core'
 import {
-  EditorTokenStore,
-  createStringTextSnapshot,
-  type TextSnapshot,
-} from '@singapore-editor/core'
-import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
+  createTestLineStarts,
+  createTestViewSnapshot,
+  createTestVisibleRows,
+} from '../../editor/src/public/testing'
 import { describe, expect, it, vi } from 'vitest'
 
 import type {
@@ -20,10 +20,6 @@ import {
   createTestViewContributionContext,
 } from '../../editor/src/public/testing'
 
-const TEST_DOCUMENT_SYNC_SEGMENT = Object.freeze(
-  {},
-) as EditorViewSnapshot['documentSyncPoint']['segment']
-
 describe('createScopeLinesPlugin', () => {
   it('registers a view contribution factory', () => {
     const registerViewContribution = vi.fn<EditorPluginContext['registerViewContribution']>(() => ({
@@ -31,7 +27,7 @@ describe('createScopeLinesPlugin', () => {
     }))
     const plugin = createScopeLinesPlugin()
 
-    const disposable = plugin.activate(createContext(registerViewContribution))
+    const disposable = plugin.activate(createTestPluginContext({ registerViewContribution }))
 
     expect(plugin.name).toBe('scope-lines')
     expect(disposable).toBeDefined()
@@ -284,11 +280,11 @@ describe('createScopeLinesPlugin', () => {
     const testContext = context(
       snapshot({
         text,
-        lineStarts: lineStarts(text),
+        lineStarts: createTestLineStarts(text),
         lineCount: 6,
         tabSize: 4,
         foldMarkers: fourSpaceFoldMarkers(text),
-        visibleRows: visibleRows(text),
+        visibleRows: createTestVisibleRows(text),
       }),
     )
 
@@ -303,7 +299,7 @@ describe('createScopeLinesPlugin', () => {
   it('places a guide at the shallowest body indentation, not the first line it finds', () => {
     const registration = registeredProvider(createScopeLinesPlugin())
     const text = 'if (x) {\n    deep()\n  shallow()\n}\n'
-    const starts = lineStarts(text)
+    const starts = createTestLineStarts(text)
     const testContext = context(
       snapshot({
         text,
@@ -319,7 +315,7 @@ describe('createScopeLinesPlugin', () => {
             collapsed: false,
           },
         ],
-        visibleRows: visibleRows(text),
+        visibleRows: createTestVisibleRows(text),
       }),
     )
 
@@ -334,7 +330,7 @@ describe('createScopeLinesPlugin', () => {
   it('caches row text within a render pass', () => {
     const registration = registeredProvider(createScopeLinesPlugin())
     const text = 'function f() {\n  if (x) {\n    y()\n  }\n}\n'
-    const starts = lineStarts(text)
+    const starts = createTestLineStarts(text)
     const readRows: number[] = []
     const testContext = context(
       snapshot({
@@ -342,7 +338,7 @@ describe('createScopeLinesPlugin', () => {
         textSnapshot: countingTextSnapshot(text, starts, readRows),
         lineStarts: starts,
         foldMarkers: foldMarkers(),
-        visibleRows: visibleRows(text),
+        visibleRows: createTestVisibleRows(text),
       }),
     )
 
@@ -354,7 +350,7 @@ describe('createScopeLinesPlugin', () => {
   it('skips text reads for fold markers outside the mounted rows', () => {
     const registration = registeredProvider(createScopeLinesPlugin())
     const text = 'root\n  one\n  two\nend\n\nfar\n  child\n  next\nend\n'
-    const starts = lineStarts(text)
+    const starts = createTestLineStarts(text)
     const readRows: number[] = []
     const testContext = context(
       snapshot({
@@ -380,7 +376,7 @@ describe('createScopeLinesPlugin', () => {
             collapsed: false,
           },
         ],
-        visibleRows: visibleRows(text).slice(0, 4),
+        visibleRows: createTestVisibleRows(text).slice(0, 4),
       }),
     )
 
@@ -526,28 +522,14 @@ describe('createScopeLinesPlugin', () => {
 function registeredProvider(plugin: ReturnType<typeof createScopeLinesPlugin>) {
   let registration: EditorViewContributionProvider | undefined
   plugin.activate(
-    createContext((provider) => {
-      registration = provider
-      return { dispose: vi.fn() }
+    createTestPluginContext({
+      registerViewContribution: (provider) => {
+        registration = provider
+        return { dispose: vi.fn() }
+      },
     }),
   )
   return registration
-}
-
-function createContext(
-  registerViewContribution: EditorPluginContext['registerViewContribution'],
-): EditorPluginContext {
-  return createTestPluginContext({
-    registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
-    registerViewContribution,
-    registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
-  })
 }
 
 function context(viewSnapshot = snapshot()): EditorViewContributionContext {
@@ -569,49 +551,12 @@ function snapshot({
   text = 'function f() {\n  if (x) {\n    y()\n  }\n}\n',
   ...overrides
 }: Partial<EditorViewSnapshot> & { readonly text?: string } = {}): EditorViewSnapshot {
-  return {
-    baseInlineMapVersion: 0,
+  return createTestViewSnapshot(text, {
     documentId: 'scope-test',
-    languageId: 'typescript',
-    syntaxStatus: 'ready',
-    paintLayers: [],
-    ...createTestViewSnapshotSource(text),
-    textVersion: 1,
-    lineStarts: lineStarts(text),
-    tokens: EditorTokenStore.empty(),
-    brackets: [],
-    selections: [],
-    metrics: { rowHeight: 20, characterWidth: 8 },
     lineCount: 6,
-    contentWidth: 160,
-    totalHeight: 120,
-    tabSize: 2,
     foldMarkers: foldMarkers(),
-    visibleRows: visibleRows(text),
-    viewport: {
-      scrollRow: 0,
-      scrollTop: 0,
-      scrollLeft: 0,
-      scrollHeight: 120,
-      scrollWidth: 160,
-      clientHeight: 80,
-      clientWidth: 120,
-      borderBoxHeight: 80,
-      borderBoxWidth: 120,
-      visibleRange: { start: 0, end: 6 },
-    },
     ...overrides,
-    initialHighlightStatus: overrides.initialHighlightStatus ?? 'painted',
-    gutterWidth: overrides.gutterWidth ?? 0,
-    gutterLayout: overrides.gutterLayout ?? { leadingInset: 0, fixedWidth: 0, lanes: [] },
-    toVisibleSnapshot: overrides.toVisibleSnapshot ?? (() => null),
-    documentSyncPoint: overrides.documentSyncPoint ?? {
-      revision: overrides.textVersion ?? 1,
-      segment: TEST_DOCUMENT_SYNC_SEGMENT,
-      textVersion: overrides.textVersion ?? 1,
-    },
-    changesSinceDocumentSyncPoint: overrides.changesSinceDocumentSyncPoint ?? (() => null),
-  }
+  })
 }
 
 function foldMarkers(): readonly VirtualizedFoldMarker[] {
@@ -644,7 +589,7 @@ function shiftedFoldMarkers(delta: number): readonly VirtualizedFoldMarker[] {
 }
 
 function fourSpaceFoldMarkers(text: string): readonly VirtualizedFoldMarker[] {
-  const starts = lineStarts(text)
+  const starts = createTestLineStarts(text)
   return [
     {
       key: 'function:0:52',
@@ -663,42 +608,6 @@ function fourSpaceFoldMarkers(text: string): readonly VirtualizedFoldMarker[] {
       collapsed: false,
     },
   ]
-}
-
-function visibleRows(text: string): EditorViewSnapshot['visibleRows'] {
-  const starts = lineStarts(text)
-  return starts.map((start, index) => {
-    const nextStart = starts[index + 1] ?? text.length + 1
-    const end = Math.max(start, Math.min(text.length, nextStart - 1))
-    return {
-      index,
-      bufferRow: index,
-      source: 'document',
-      startOffset: start,
-      endOffset: end,
-      text: text.slice(start, end),
-      kind: 'text',
-      primaryText: true,
-      firstWrapSegment: true,
-      top: index * 20,
-      height: 20,
-      leftSpacerWidth: 0,
-      contentCursorLine: false,
-      gutterNumberCursorLine: false,
-      gutterCursorLineBackgroundLaneIds: [],
-      mountedPaintSupport: 'replayable',
-      chunks: [],
-      foldMarker: null,
-    }
-  })
-}
-
-function lineStarts(text: string): number[] {
-  const starts = [0]
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] === '\n') starts.push(index + 1)
-  }
-  return starts
 }
 
 function countingTextSnapshot(
