@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { resolve, dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { performance } from 'node:perf_hooks'
@@ -30,6 +30,7 @@ import { writeInputArtifact, preserveInputCapture } from './input-artifacts.mjs'
 import { frameDetectionFloorKey } from './input-paired.mjs'
 import { frameFloorRejected, verifyInputSensitivity } from './input-sensitivity.mjs'
 import { fail } from './errors.mjs'
+import { createBenchmarkScratch } from './benchmark-runtime.ts'
 
 const { values } = parseArgs({
   options: {
@@ -85,8 +86,7 @@ const configurations = inputMatrixConfigurations({
   declared,
   loadProfile,
 })
-await mkdir('/work/tmp/plan-282', { recursive: true })
-const temporary = await mkdtemp('/work/tmp/plan-282/runtime-')
+const temporary = await createBenchmarkScratch('plan-282/runtime-')
 let browser
 let interrupted = false
 const interrupt = () => {

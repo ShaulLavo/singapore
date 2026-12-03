@@ -87,7 +87,7 @@ test('real module worker returns useful answers for the shared TypeScript core c
   expect(uncoveredCapabilityPaths(fixture.session.capabilities, CORE_CASES)).toEqual([])
   expect(errors).toEqual([])
   evidence.execution.testPassed = true
-}, 60_000)
+})
 
 async function emitFinalCapture(evidence: {
   sourceAfter: BrowserSourceIdentity | null
@@ -116,4 +116,4 @@ function isTypeScriptWorker(url: string): boolean {
 test('bundled TypeScript library declarations load as browser source text', async () => {
   const library = await import('typescript-api/lib/lib.es2023.full.d.ts?raw')
   expect(library.default).toContain('/// <reference lib=')
-}, 10_000)
+})

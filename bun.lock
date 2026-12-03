@@ -37,6 +37,7 @@
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/diff": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
+        "@singapore-editor/example-themes": "workspace:*",
         "@singapore-editor/find": "workspace:*",
         "@singapore-editor/gutters": "workspace:*",
         "@singapore-editor/highlighting": "workspace:*",
@@ -99,6 +100,18 @@
         "oxlint": "1.85.0",
         "typescript": "7.0.2",
         "vite": "8.3.1",
+        "vitest": "5.0.2",
+      },
+    },
+    "examples/themes": {
+      "name": "@singapore-editor/example-themes",
+      "dependencies": {
+        "@singapore-editor/core": "workspace:*",
+      },
+      "devDependencies": {
+        "oxfmt": "0.70.0",
+        "oxlint": "1.85.0",
+        "typescript": "7.0.2",
         "vitest": "5.0.2",
       },
     },
@@ -671,9 +684,11 @@
       "name": "singapore-editor-site",
       "dependencies": {
         "@singapore-editor/collab": "workspace:*",
+        "@singapore-editor/collaboration": "workspace:*",
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/diff": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
+        "@singapore-editor/example-themes": "workspace:*",
         "@singapore-editor/file-animation": "workspace:*",
         "@singapore-editor/find": "workspace:*",
         "@singapore-editor/gutters": "workspace:*",
@@ -683,6 +698,7 @@
         "@singapore-editor/minimap": "workspace:*",
         "@singapore-editor/paged": "workspace:*",
         "@singapore-editor/panes": "workspace:*",
+        "@singapore-editor/plugin-ui": "workspace:*",
         "@singapore-editor/react": "workspace:*",
         "@singapore-editor/scope-lines": "workspace:*",
         "@singapore-editor/shiki": "workspace:*",
@@ -1248,6 +1264,8 @@
     "@singapore-editor/dom": ["@singapore-editor/dom@workspace:packages/editor"],
 
     "@singapore-editor/example-app": ["@singapore-editor/example-app@workspace:examples/app"],
+
+    "@singapore-editor/example-themes": ["@singapore-editor/example-themes@workspace:examples/themes"],
 
     "@singapore-editor/file-animation": ["@singapore-editor/file-animation@workspace:packages/file-animation"],
 

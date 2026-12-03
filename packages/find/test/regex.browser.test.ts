@@ -157,7 +157,7 @@ it('terminates a regex worker that accepts work and never replies', async () => 
 
   expect(count()).toBe('Searching…')
   await expect.poll(() => acceptedText.mock.calls[0]?.[0]).toBe('alpha\nbeta')
-  await expect.poll(() => count(), { timeout: 10_000 }).toBe('Search timed out')
+  await expect.poll(() => count()).toBe('Search timed out')
   expect(terminate).toHaveBeenCalledOnce()
 })
 

@@ -271,7 +271,6 @@ it.each([0, 3_000_000])(
     expect((await client.inspectRetention())?.source.readCount).toBe(0)
     expect((await client.inspectRetention())?.documentCount).toBe(0)
   },
-  60_000,
 )
 
 it('declares retained review snapshots immutable before parsing them', async () => {

@@ -13,3 +13,4 @@ export {
   treeRangeHasErrors,
 } from './treeSitter/mergeUnits'
 export { parseProjectedTree } from './treeSitter/projection'
+export { ownedVscodeTheme } from './treeSitter/themeController'

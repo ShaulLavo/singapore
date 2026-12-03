@@ -15,7 +15,7 @@ import {
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
 } from '../src/index'
-import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
+import { createWorkerClient, disposeWorkerClients } from './factories/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import { readAll } from '../../editor/test/factories/snapshotText'
@@ -24,15 +24,13 @@ import { disposeTreeSources } from './factories/source'
 
 const browserTest = it.skipIf(typeof Worker === 'undefined')
 
-const clients = new Set<TreeSitterWorkerClient>()
 const cleanups: (() => void)[] = []
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) cleanup()
   disposeTreeDocuments()
   disposeTreeSources()
-  for (const client of clients) await client.dispose()
-  clients.clear()
+  await disposeWorkerClients()
 })
 
 function registry(): TreeSitterLanguageRegistry {
@@ -63,8 +61,7 @@ describe('incremental changed-range invalidation (#169 Item 7)', () => {
     'emits narrow root-child invalidation on local TypeScript edits and promotes surviving ranges identically to a fresh query',
     async () => {
       const source = Array.from({ length: 120 }, (_, i) => tsBlock(i)).join('')
-      const backend = new TreeSitterWorkerClient()
-      clients.add(backend)
+      const backend = createWorkerClient()
       const languageResolver = registry()
       const document = createDocumentSession(source)
       const session = createTreeDocument({
@@ -165,8 +162,7 @@ describe('incremental changed-range invalidation (#169 Item 7)', () => {
     async () => {
       const items = Array.from({ length: 60 }, (_, i) => `  { "id": ${i}, "label": "item-${i}" }`)
       const source = `[\n${items.join(',\n')}\n]\n`
-      const backend = new TreeSitterWorkerClient()
-      clients.add(backend)
+      const backend = createWorkerClient()
       const languageResolver = registry()
       const document = createDocumentSession(source)
       const session = createTreeDocument({
@@ -206,8 +202,7 @@ describe('incremental changed-range invalidation (#169 Item 7)', () => {
         '<div class="hero">{count}</div>',
         '',
       ].join('\n')
-      const backend = new TreeSitterWorkerClient()
-      clients.add(backend)
+      const backend = createWorkerClient()
       const languageResolver = registry()
       const document = createDocumentSession(source)
       const session = createTreeDocument({
@@ -264,12 +259,12 @@ describe('incremental changed-range invalidation (#169 Item 7)', () => {
       const syntaxStatus = () => editor['syntax'].status
       const renderDataReady = () => editor['syntax'].renderDataReady
 
-      await expect.poll(syntaxStatus, { timeout: 10_000 }).toBe('ready')
+      await expect.poll(syntaxStatus).toBe('ready')
       expect(renderDataReady()).toBe(true)
 
       // Edit via simple API and ensure syntax re-settles cleanly.
       editor.edit({ from: 0, to: 0, text: 'const top = 1\n' })
-      await expect.poll(syntaxStatus, { timeout: 10_000 }).toBe('ready')
+      await expect.poll(syntaxStatus).toBe('ready')
       expect(renderDataReady()).toBe(true)
       expect(editor.getTextSnapshot().readRange(0, 14)).toBe('const top = 1\n')
 
@@ -285,8 +280,7 @@ describe('incremental changed-range invalidation (#169 Item 7)', () => {
     'closes invalidation over the full enclosing root child when editing an identifier inside a statement',
     async () => {
       const source = Array.from({ length: 10 }, (_, i) => tsBlock(i)).join('')
-      const backend = new TreeSitterWorkerClient()
-      clients.add(backend)
+      const backend = createWorkerClient()
       const languageResolver = registry()
       const document = createDocumentSession(source)
       const session = createTreeDocument({
@@ -326,8 +320,7 @@ describe('incremental changed-range invalidation (#169 Item 7)', () => {
     'falls back to full invalidation cleanly without failing the edit when an optional fold query is invalid',
     async () => {
       const source = Array.from({ length: 10 }, (_, i) => tsBlock(i)).join('')
-      const backend = new TreeSitterWorkerClient()
-      clients.add(backend)
+      const backend = createWorkerClient()
       const languageResolver = new TreeSitterLanguageRegistry()
       for (const contribution of TREE_SITTER_LANGUAGE_CONTRIBUTIONS) {
         if (contribution.id === 'typescript') {
@@ -378,8 +371,7 @@ describe('incremental changed-range invalidation (#169 Item 7)', () => {
     'invalidates downstream ranges when a comment opener changes the rest of the file',
     async () => {
       const source = Array.from({ length: 20 }, (_, i) => tsBlock(i)).join('')
-      const backend = new TreeSitterWorkerClient()
-      clients.add(backend)
+      const backend = createWorkerClient()
       const languageResolver = registry()
       const document = createDocumentSession(source)
       const session = createTreeDocument({

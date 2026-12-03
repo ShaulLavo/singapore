@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { arch, cpus, release, type } from 'node:os'
 import { createRequire } from 'node:module'
@@ -60,6 +61,7 @@ export default defineConfig({
   server: { fs: { allow: [workspaceRoot] } },
   optimizeDeps: { exclude: ['web-tree-sitter', 'tree-sitter-md'] },
   test: {
+    ...browserTestTimeouts,
     include: ['test/documentPaint.browser.test.ts'],
     testTimeout: 120_000,
     fileParallelism: false,

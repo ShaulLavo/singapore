@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { createDocumentSession } from '@singapore-editor/core'
 import { Editor, type EditorViewContributionContext } from '@singapore-editor/dom'
 
@@ -286,7 +287,7 @@ async function twoFrames() {
   )
 }
 async function waitFor(test: () => boolean) {
-  const end = performance.now() + 5_000
+  const end = performance.now() + browserPollTimeout
   while (!test()) {
     if (performance.now() >= end) {
       console.info('minimap integration timeout', {

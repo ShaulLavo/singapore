@@ -99,7 +99,6 @@ it.skipIf(typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined
       worker.terminate()
     }
   },
-  10_000,
 )
 
 function recordedWorkerConstructor() {

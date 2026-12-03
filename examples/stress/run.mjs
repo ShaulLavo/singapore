@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { cpus, platform, release, totalmem, arch } from 'node:os'
-import { dirname, resolve, extname, sep } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
@@ -15,7 +15,7 @@ import { operationsPerSample, runInputSuite } from './input-scenarios.mjs'
 import { inputScenarios, inputViewModes, validateInputResult } from './input-results.mjs'
 import { profileScenario, profileSourceMaps } from './profile.mjs'
 import { hashBenchmarkSource } from './core-package.mjs'
-import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import { buildBenchmarkRuntime, serveBenchmarkAsset } from './benchmark-runtime.ts'
 import { selectBenchmarkRuntime } from './input-runtime.mjs'
 import { inputConsumerIds } from './input-configurations.mjs'
 import { installInputWorkerProof } from './input-worker-proof.mjs'
@@ -224,28 +224,8 @@ async function newPage(browser) {
   return { page, context, cdp }
 }
 
-async function routeAsset(route) {
-  const url = new URL(route.request().url())
-  const path = resolve(
-    directory,
-    '.' + (url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)),
-  )
-  if (!path.startsWith(directory + sep)) return route.abort()
-  const types = {
-    '.html': 'text/html',
-    '.js': 'text/javascript',
-    '.css': 'text/css',
-    '.wasm': 'application/wasm',
-    '.woff2': 'font/woff2',
-  }
-  try {
-    await route.fulfill({
-      body: await readFile(path),
-      contentType: types[extname(path)] ?? 'application/octet-stream',
-    })
-  } catch {
-    await route.fulfill({ status: 404, body: `Missing benchmark asset: ${url.pathname}` })
-  }
+function routeAsset(route) {
+  return serveBenchmarkAsset(route, directory)
 }
 
 async function runFixture(browser, fixture, result) {

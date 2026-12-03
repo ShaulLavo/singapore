@@ -31,7 +31,6 @@ declare module 'vitest/browser' {
 
 test.for([false, true])(
   'keeps native current highlighting pending with structural replacement=%s',
-  { timeout: 15_000 },
   async (overlap, { annotate }) => {
     const language = await import('@shikijs/langs/typescript')
     const theme = await import('@shikijs/themes/dark-plus')

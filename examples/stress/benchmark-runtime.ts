@@ -1,6 +1,7 @@
-import { readFile, readdir } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { mkdir, mkdtemp, readFile, readdir } from 'node:fs/promises'
+import { dirname, extname, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { Route } from '@playwright/test'
 import { build, type Plugin } from 'vite'
 import { recordRuntime, verifyRuntimeGraph, type RuntimePackage } from './runtime-graph.ts'
 
@@ -215,4 +216,43 @@ export async function buildBenchmarkRuntime({
       `Bundled runtime escapes selected packages and receipts: ${graph.escaped.slice(0, 5).join(', ')}`,
     )
   return graph
+}
+
+/**
+ * A fresh scratch directory for one benchmark run, named `/work/tmp/<prefix>XXXXXX`.
+ * NOT-PORTABLE: benchmark scratch lives on the /work volume.
+ */
+export async function createBenchmarkScratch(prefix: string): Promise<string> {
+  const template = resolve('/work/tmp', prefix)
+  await mkdir(dirname(template), { recursive: true })
+  return mkdtemp(template)
+}
+
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2',
+}
+
+/**
+ * Answers a benchmark page's request from the build in `directory`: `/` is its `index.html`, a path
+ * that leaves the directory is aborted, and a missing file is a 404 that names it.
+ */
+export async function serveBenchmarkAsset(route: Route, directory: string): Promise<void> {
+  const pathname = decodeURIComponent(new URL(route.request().url()).pathname)
+  const file = resolve(directory, '.' + (pathname === '/' ? '/index.html' : pathname))
+  if (!file.startsWith(directory + sep)) return route.abort()
+
+  let body: Buffer
+  try {
+    body = await readFile(file)
+  } catch {
+    return route.fulfill({ status: 404, body: `Missing benchmark asset: ${pathname}` })
+  }
+  return route.fulfill({
+    body,
+    contentType: CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
+  })
 }

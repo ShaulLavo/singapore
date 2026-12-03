@@ -8,6 +8,7 @@ import { decodePaintSnapshot, mountPaintSnapshot } from '../src/paint'
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 import { createPieceTableSnapshot } from '@singapore-editor/core'
 import { VirtualizedTextView } from '../src/virtualization'
+import { countInk, decodePngScreenshot } from './factories/screenshotPixels'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -46,29 +47,11 @@ function mountView(tokenPainting: 'css-highlight' | 'spans') {
 
 async function pixels(hostId: string): Promise<ImageData> {
   const screenshot = await commands.proofHighlightPaintScreenshot(hostId)
-  const bytes = Uint8Array.from(atob(screenshot), (character) => character.charCodeAt(0))
-  const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-  const context = canvas.getContext('2d')
-  assert(context)
-  context.drawImage(bitmap, 0, 0)
-  bitmap.close()
-  return context.getImageData(0, 0, canvas.width, canvas.height)
-}
-
-function ink(
-  { data }: ImageData,
-  matches: (red: number, green: number, blue: number) => boolean,
-): number {
-  let count = 0
-  for (let index = 0; index < data.length; index += 4) {
-    if (matches(data[index]!, data[index + 1]!, data[index + 2]!)) count++
-  }
-  return count
+  return decodePngScreenshot(screenshot)
 }
 
 const redInk = (image: ImageData) =>
-  ink(image, (red, green, blue) => red > 150 && green < 100 && blue < 100)
+  countInk(image, (red, green, blue) => red > 150 && green < 100 && blue < 100)
 
 it('achieves exact pixel parity between css-highlight and spans for syntax, colorless wash, dim, strikethrough, and semantic/find layering', async () => {
   const css = mountView('css-highlight')
@@ -95,7 +78,9 @@ it('achieves exact pixel parity between css-highlight and spans for syntax, colo
   spans.view.setRangeHighlight('fade-spans', [{ start: 0, end: 12 }], { overlay: { dim: 0.5 } })
   const spansFade = await pixels(spans.host.id)
   expect(redInk(spansFade)).toBe(0)
-  expect(ink(spansFade, (r, g, b) => r > 70 && r < 150 && g < 20 && b < 20)).toBeGreaterThan(20)
+  expect(countInk(spansFade, (r, g, b) => r > 70 && r < 150 && g < 20 && b < 20)).toBeGreaterThan(
+    20,
+  )
   expect(Array.from(spansFade.data)).toEqual(Array.from((await pixels(css.host.id)).data))
 
   // 4. Semantic (zIndex 2) and non-dimmable Find (zIndex 6) paint above dimmed syntax spans
@@ -147,7 +132,7 @@ it('achieves exact pixel parity between css-highlight and spans for syntax, colo
   const spansStrike = await pixels(spans.host.id)
   const cssStrike = await pixels(css.host.id)
   expect(redInk(spansStrike)).toBeGreaterThan(redInk(spansBeforeStrike) + 20)
-  expect(ink(spansStrike, (r, g, b) => r > 180 && g > 180 && b > 180)).toBe(0)
+  expect(countInk(spansStrike, (r, g, b) => r > 180 && g > 180 && b > 180)).toBe(0)
   let differingPixels = 0
   for (let i = 0; i < spansStrike.data.length; i += 4) {
     if (

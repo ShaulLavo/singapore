@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig, type Plugin } from 'vitest/config'
 import type { BrowserCommand } from 'vitest/node'
@@ -69,6 +70,7 @@ export default defineConfig({
         plugins: [browserTestResponses(), grammarOutages],
         test: {
           name: 'browser',
+          ...browserTestTimeouts,
           include: ['test/**/*.browser.test.ts'],
           browser: {
             enabled: true,
@@ -83,6 +85,7 @@ export default defineConfig({
         // Workers, WebAssembly and transfers in the other engines; run with `test:engines`.
         test: {
           name: 'engines',
+          ...browserTestTimeouts,
           include: ['test/service.browser.test.ts', 'test/structure.browser.test.ts'],
           browser: {
             enabled: true,

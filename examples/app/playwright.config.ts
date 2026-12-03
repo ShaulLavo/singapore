@@ -1,11 +1,13 @@
+import { browserPollTimeout, browserTestTimeout } from '../../scripts/browser-test-timeouts.ts'
 import { defineConfig, devices } from '@playwright/test'
 import { join } from 'node:path'
+import { playwrightAppServer } from './playwrightServer.ts'
 
-const APP_HOST = '127.0.0.1'
-const APP_PORT = 4177
-const APP_ORIGIN = new URL(`http://${APP_HOST}:${APP_PORT}`).origin
+const app = await playwrightAppServer('SINGAPORE_APP_E2E_PORT')
 
 export default defineConfig({
+  timeout: browserTestTimeout,
+  expect: { timeout: browserPollTimeout },
   outputDir: process.env.FREGAT_EVIDENCE_ROOT
     ? join(process.env.FREGAT_EVIDENCE_ROOT, 'playwright')
     : 'test-results',
@@ -13,12 +15,12 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   testIgnore: '**/*.prod.spec.ts',
   webServer: {
-    command: `bun run dev -- --host ${APP_HOST} --port ${APP_PORT}`,
-    reuseExistingServer: !process.env.CI,
-    url: APP_ORIGIN,
+    command: `bun run dev -- --host ${app.host} --port ${app.port} --strictPort`,
+    reuseExistingServer: false,
+    wait: { stdout: app.readyOutput },
   },
   use: {
-    baseURL: APP_ORIGIN,
+    baseURL: app.origin,
   },
   projects: [
     {

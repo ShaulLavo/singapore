@@ -4,8 +4,12 @@ import {
   type LspConnectionTransportFactory,
   type LspManagedTransport,
 } from './transport'
-import type { LspTransportHandler } from './types'
-import { captureFirstError, messageEventData, runEach } from './transportEvents'
+import {
+  LspSubscribableTransport,
+  captureFirstError,
+  messageEventData,
+  runEach,
+} from './transportEvents'
 
 export type LspWebSocketLike = {
   readonly readyState?: number
@@ -79,15 +83,13 @@ export function createWebSocketLspTransportFactory(
     })
 }
 
-class WebSocketLspTransport implements LspManagedTransport {
-  private readonly handlers = new Map<LspTransportHandler, number>()
-  private nextRegistration = 0
-  private readonly closeHandlers = new Set<(error?: unknown) => void>()
+class WebSocketLspTransport extends LspSubscribableTransport implements LspManagedTransport {
   private closed = false
   private sentCount = 0
   private receivedCount = 0
 
   public constructor(private readonly socket: LspWebSocketLike) {
+    super()
     this.socket.addEventListener('message', this.handleMessage)
     this.socket.addEventListener('close', this.handleClose)
   }
@@ -108,20 +110,6 @@ class WebSocketLspTransport implements LspManagedTransport {
     return this.closed || isWebSocketClosingOrClosed(this.socket)
   }
 
-  public subscribe(handler: LspTransportHandler): void {
-    if (this.handlers.has(handler)) return
-    this.handlers.set(handler, ++this.nextRegistration)
-  }
-
-  public unsubscribe(handler: LspTransportHandler): void {
-    this.handlers.delete(handler)
-  }
-
-  public onDidClose(handler: (error?: unknown) => void): () => void {
-    this.closeHandlers.add(handler)
-    return () => this.closeHandlers.delete(handler)
-  }
-
   public close(): void {
     if (this.closed) return
 
@@ -135,14 +123,11 @@ class WebSocketLspTransport implements LspManagedTransport {
   }
 
   private readonly handleMessage = (event: Event): void => {
-    const cutoff = this.nextRegistration
+    const cutoff = this.subscriberCutoff()
     const message = messageEventData(event)
     if (message === null) return
     this.receivedCount += 1
-    for (const [handler, registration] of this.handlers) {
-      if (registration > cutoff) continue
-      handler(message)
-    }
+    this.deliverToSubscribers(message, cutoff)
   }
 
   private readonly handleClose = (event: Event): void => {
@@ -169,7 +154,7 @@ class WebSocketLspTransport implements LspManagedTransport {
   }
 
   private detachSocketListeners(): void {
-    this.handlers.clear()
+    this.clearSubscribers()
     runEach([
       () => this.socket.removeEventListener('message', this.handleMessage),
       () => this.socket.removeEventListener('close', this.handleClose),

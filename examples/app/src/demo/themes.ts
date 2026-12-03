@@ -3,6 +3,7 @@ import type {
   HighlightingThemeSelection,
   HighlightingThemeSource,
 } from '@singapore-editor/highlighting'
+import { everforestTokenRules, gruvboxTokenRules } from '@singapore-editor/example-themes'
 
 export type DemoThemeId =
   | 'github-dark'
@@ -250,38 +251,18 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
         'editor.selectionBackground': '#689d6a45',
         'editor.lineHighlightBackground': '#3c383666',
       },
-      tokenColors: [
-        {
-          scope: ['comment', 'punctuation.definition.comment'],
-          settings: { foreground: '#a89984' },
-        },
-        { scope: ['keyword', 'storage'], settings: { foreground: '#ff614e' } },
-        { scope: ['storage.type', 'storage.modifier'], settings: { foreground: '#fe8019' } },
-        { scope: ['string'], settings: { foreground: '#b8bb26' } },
-        {
-          scope: ['constant', 'constant.numeric', 'constant.language'],
-          settings: { foreground: '#d3869b' },
-        },
-        {
-          scope: ['entity.name.function', 'support.function', 'meta.function-call'],
-          settings: { foreground: '#fabd2f' },
-        },
-        {
-          scope: [
-            'entity.name.type',
-            'support.type',
-            'entity.name.class',
-            'entity.name.tag',
-            'support.class.component',
-          ],
-          settings: { foreground: '#8ec07c' },
-        },
-        {
-          scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
-          settings: { foreground: '#83a598' },
-        },
-        { scope: ['variable', 'variable.other'], settings: { foreground: '#ebdbb2' } },
-        { scope: ['punctuation'], settings: { foreground: '#a89984' } },
+      tokenColors: gruvboxTokenRules({
+        comment: '#a89984',
+        keyword: '#ff614e',
+        storage: '#fe8019',
+        string: '#b8bb26',
+        constant: '#d3869b',
+        function: '#fabd2f',
+        type: '#8ec07c',
+        property: '#83a598',
+        variable: '#ebdbb2',
+        punctuation: '#a89984',
+      }).concat([
         {
           scope: ['markup.heading', 'entity.name.section'],
           settings: { foreground: '#b8bb26' },
@@ -291,7 +272,7 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
         { scope: ['markup.inline.raw.string'], settings: { foreground: '#8ec07c' } },
         { scope: ['markup.underline.link'], settings: { foreground: '#83a598' } },
         { scope: ['string.other.link.title'], settings: { foreground: '#fabd2f' } },
-      ],
+      ]),
     },
   },
   {
@@ -340,41 +321,18 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
         'editor.selectionBackground': '#543a4888',
         'editor.lineHighlightBackground': '#343f44',
       },
-      tokenColors: [
-        {
-          scope: ['comment', 'punctuation.definition.comment'],
-          settings: { foreground: '#9da9a0' },
-        },
-        {
-          scope: ['keyword', 'keyword.control', 'storage.type.function'],
-          settings: { foreground: '#e67e80' },
-        },
-        { scope: ['storage', 'keyword.operator'], settings: { foreground: '#e69875' } },
-        { scope: ['string'], settings: { foreground: '#dbbc7f' } },
-        {
-          scope: ['constant', 'constant.numeric', 'constant.language'],
-          settings: { foreground: '#d699b6' },
-        },
-        {
-          scope: ['entity.name.function', 'support.function', 'meta.function-call'],
-          settings: { foreground: '#a7c080' },
-        },
-        {
-          scope: [
-            'entity.name.type',
-            'support.type',
-            'entity.name.class',
-            'entity.name.tag',
-            'support.class.component',
-          ],
-          settings: { foreground: '#7fbbb3' },
-        },
-        {
-          scope: ['variable.other.property', 'meta.property-name', 'entity.other.attribute-name'],
-          settings: { foreground: '#83c092' },
-        },
-        { scope: ['variable', 'variable.other'], settings: { foreground: '#d3c6aa' } },
-        { scope: ['punctuation'], settings: { foreground: '#9da9a0' } },
+      tokenColors: everforestTokenRules({
+        comment: '#9da9a0',
+        keyword: '#e67e80',
+        storage: '#e69875',
+        string: '#dbbc7f',
+        constant: '#d699b6',
+        function: '#a7c080',
+        type: '#7fbbb3',
+        property: '#83c092',
+        variable: '#d3c6aa',
+        punctuation: '#9da9a0',
+      }).concat([
         {
           scope: ['markup.heading', 'entity.name.section'],
           settings: { foreground: '#a7c080' },
@@ -384,7 +342,7 @@ export const DEMO_THEMES: readonly DemoThemePreset[] = [
         { scope: ['markup.inline.raw.string'], settings: { foreground: '#83c092' } },
         { scope: ['markup.underline.link'], settings: { foreground: '#7fbbb3' } },
         { scope: ['string.other.link.title'], settings: { foreground: '#dbbc7f' } },
-      ],
+      ]),
     },
   },
   {

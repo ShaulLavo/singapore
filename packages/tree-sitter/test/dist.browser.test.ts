@@ -247,7 +247,6 @@ it.each([
         .poll(
           async () =>
             (await hasCurrentSource(owner, languageId, text.length)) && hasPaintedSyntax(host),
-          { timeout: 4000 },
         )
         .toBe(true)
       expect(paints.map(paintOutcome)).toEqual(['text', 'painted'])
@@ -262,7 +261,6 @@ it.each([
             (await hasCurrentSource(owner, languageId, edited.length)) &&
             host.textContent?.includes('漢字') === true &&
             hasPaintedSyntax(host),
-          { timeout: 4000 },
         )
         .toBe(true)
     } finally {

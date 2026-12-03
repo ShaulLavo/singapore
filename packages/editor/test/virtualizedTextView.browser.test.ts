@@ -15,6 +15,7 @@ import { clearBrowserTextMetricsCache } from '../src/virtualization/browserMetri
 import { FixedRowVirtualizer } from '../src/virtualization/viewport/fixedRowVirtualizer'
 import { VirtualizedTextView } from '../src/virtualization'
 import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
+import { withThrowingNativeCaretApis } from './factories/nativeCaretApis'
 
 describe.skipIf(typeof globalThis.Highlight === 'undefined')(
   'VirtualizedTextView native browser geometry',
@@ -250,43 +251,6 @@ function nativeTokenRangeForNode(node: Text): AbstractRange | undefined {
   }
 
   return undefined
-}
-
-function withThrowingNativeCaretApis(document: Document, callback: () => void): void {
-  const caretPosition = Object.getOwnPropertyDescriptor(document, 'caretPositionFromPoint')
-  const caretRange = Object.getOwnPropertyDescriptor(document, 'caretRangeFromPoint')
-  Object.defineProperty(document, 'caretPositionFromPoint', {
-    configurable: true,
-    value: () => {
-      throw new Error('unexpected native caretPositionFromPoint')
-    },
-  })
-  Object.defineProperty(document, 'caretRangeFromPoint', {
-    configurable: true,
-    value: () => {
-      throw new Error('unexpected native caretRangeFromPoint')
-    },
-  })
-
-  try {
-    callback()
-  } finally {
-    restoreDocumentProperty(document, 'caretPositionFromPoint', caretPosition)
-    restoreDocumentProperty(document, 'caretRangeFromPoint', caretRange)
-  }
-}
-
-function restoreDocumentProperty(
-  document: Document,
-  property: 'caretPositionFromPoint' | 'caretRangeFromPoint',
-  descriptor: PropertyDescriptor | undefined,
-): void {
-  if (descriptor) {
-    Object.defineProperty(document, property, descriptor)
-    return
-  }
-
-  Reflect.deleteProperty(document, property)
 }
 
 describe.skipIf(typeof globalThis.Highlight === 'undefined')(

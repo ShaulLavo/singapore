@@ -26,6 +26,7 @@
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/diff": "workspace:*",
     "@singapore-editor/dom": "workspace:*",
+    "@singapore-editor/example-themes": "workspace:*",
     "@singapore-editor/find": "workspace:*",
     "@singapore-editor/gutters": "workspace:*",
     "@singapore-editor/highlighting": "workspace:*",

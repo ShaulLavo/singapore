@@ -85,7 +85,7 @@ test('plain TSX resolves the declarations supplied by the plugin host', async ()
     },
   ])
   editor.setText('export const view = <card name={1} />', { languageId: 'typescriptreact' })
-  await expect.poll(() => state.ready, { timeout: 10_000 }).toBe(1)
+  await expect.poll(() => state.ready).toBe(1)
   const result = await context().client.request<{ items: readonly { code: number }[] }>(
     'textDocument/diagnostic',
     { textDocument: { uri } },
@@ -97,13 +97,13 @@ test('plain TSX resolves the declarations supplied by the plugin host', async ()
   )
   expect(definitions).toEqual([expect.objectContaining({ uri: 'file:///jsx.d.ts' })])
   expect(state.errors).toEqual([])
-}, 15_000)
+})
 
 test('plain Editor setText reaches the real TypeScript worker and replacement retires source', async () => {
   const { editor, host, state, context, symbols } = fixture()
   editor.setText('export const first = 1', { languageId: 'typescript' })
   await expect
-    .poll(() => ({ ready: state.ready, errors: state.errors }), { timeout: 10000 })
+    .poll(() => ({ ready: state.ready, errors: state.errors }))
     .toEqual({ ready: 1, errors: [] })
   expect((await symbols()).map((symbol) => symbol.name)).toContain('first')
   const initial = context().workspace.getDocument('file:///main.ts')!
@@ -135,7 +135,7 @@ test('plain Editor setText reaches the real TypeScript worker and replacement re
   editor.dispose()
   expect(state.terminated).toBe(1)
   expect(state.errors).toEqual([])
-}, 15000)
+})
 
 test('shared buffer edits, undo and save synchronize once before real worker queries', async () => {
   const { editor, state, context, symbols, uri } = fixture('main.ts', true)
@@ -147,7 +147,7 @@ test('shared buffer edits, undo and save synchronize once before real worker que
     languageId: 'typescript',
   })
   await expect
-    .poll(() => ({ ready: state.ready, errors: state.errors }), { timeout: 10000 })
+    .poll(() => ({ ready: state.ready, errors: state.errors }))
     .toEqual({ ready: 1, errors: [] })
   expect((await symbols()).map((symbol) => symbol.name)).toContain('alpha')
   session.applyEdits([{ from: 13, to: 18, text: 'omega' }])
@@ -165,7 +165,7 @@ test('shared buffer edits, undo and save synchronize once before real worker que
   expect(state.sent).toHaveLength(count)
   expect(state.terminated).toBe(1)
   expect(state.errors).toEqual([])
-}, 15000)
+})
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

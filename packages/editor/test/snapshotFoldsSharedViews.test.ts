@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
@@ -7,27 +7,14 @@ import {
 } from '@singapore-editor/core'
 import type { Editor } from '../src/editor'
 import type { EditorViewSnapshot } from '../src/plugins'
-import { setHighlightRegistry } from '../src/public/testing'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { fallbackFoldRanges } from './oracles/foldRanges'
 import { createEditorSecondaryViewProjection } from '../src/public/secondaryViews'
+import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { snapshotRecorder } from './factories/snapshotRecorder'
 
-const editors: Editor[] = []
+const { editors } = useEditorTestEnvironment({ fakeTimers: true })
 const TEXT = 'root\n  child\n    grandchild\nnext\n  tail\nend'
-
-beforeEach(() => {
-  vi.useFakeTimers()
-  vi.stubGlobal('Highlight', class extends Set<Range> {})
-  setHighlightRegistry(new Map())
-})
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-  document.body.replaceChildren()
-  setHighlightRegistry(undefined)
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-})
 
 describe('snapshot folds in shared buffer views', () => {
   it('cancels pending folding work when disabled and rebuilds the current buffer when enabled', async () => {
@@ -168,21 +155,8 @@ describe('snapshot folds in shared buffer views', () => {
 function mount(buffer: EditorTextBuffer, viewId: string) {
   const container = document.createElement('div')
   document.body.append(container)
-  const snapshots: EditorViewSnapshot[] = []
-  const editor = createVisibleEditor(container, {
-    tabSize: 2,
-    plugins: [
-      {
-        activate: (context) =>
-          context.registerViewContribution({
-            createContribution: () => ({
-              update: (snapshot) => snapshots.push(snapshot),
-              dispose: () => undefined,
-            }),
-          }),
-      },
-    ],
-  })
+  const { plugin, snapshots } = snapshotRecorder()
+  const editor = createVisibleEditor(container, { tabSize: 2, plugins: [plugin] })
   editor['view'].setScrollMetrics(0, 240, 640)
   editor.attachSession(createEditorBufferSession(buffer, createEditorViewSession(buffer, viewId)), {
     documentId: 'shared.txt',

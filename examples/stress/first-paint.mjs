@@ -1,12 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { arch, cpus, platform, release, totalmem } from 'node:os'
-import { dirname, extname, resolve, sep } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, expect } from '@playwright/test'
-import { buildBenchmarkRuntime } from './benchmark-runtime.ts'
+import {
+  buildBenchmarkRuntime,
+  createBenchmarkScratch,
+  serveBenchmarkAsset,
+} from './benchmark-runtime.ts'
 import { benchmarkRuntimeFingerprint, selectBenchmarkRuntime } from './input-runtime.mjs'
 import { createManifest } from './fixtures.mjs'
 import { fail } from './errors.mjs'
@@ -67,8 +71,7 @@ const files = git(
   'examples/stress',
 ).split('\n')
 const fingerprint = await benchmarkRuntimeFingerprint({ core, packageSet }, files)
-await mkdir('/work/tmp', { recursive: true })
-const temporaryDirectory = await mkdtemp('/work/tmp/editor-first-paint-')
+const temporaryDirectory = await createBenchmarkScratch('editor-first-paint-')
 const directory = resolve(temporaryDirectory, 'build')
 const browserDirectory = resolve(temporaryDirectory, 'browser')
 let browser
@@ -168,24 +171,8 @@ try {
   await rm(temporaryDirectory, { recursive: true, force: true })
 }
 
-async function routeAsset(route) {
-  const url = new URL(route.request().url())
-  const path = resolve(directory, '.' + decodeURIComponent(url.pathname))
-  if (!path.startsWith(directory + sep)) return route.abort()
-  const types = {
-    '.html': 'text/html',
-    '.js': 'text/javascript',
-    '.css': 'text/css',
-    '.wasm': 'application/wasm',
-  }
-  try {
-    await route.fulfill({
-      body: await readFile(path),
-      contentType: types[extname(path)] ?? 'application/octet-stream',
-    })
-  } catch {
-    await route.fulfill({ status: 404, body: url.pathname })
-  }
+function routeAsset(route) {
+  return serveBenchmarkAsset(route, directory)
 }
 
 async function cpuAffinity() {

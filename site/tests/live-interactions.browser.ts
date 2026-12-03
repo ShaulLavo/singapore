@@ -94,9 +94,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
                 await page.goto(`${preview.base}/docs/start-here/quick-start/`)
                 await page.evaluate(() => document.fonts.ready)
                 const example = page.locator('[data-example]').first()
-                await expect
-                  .poll(() => example.getAttribute('data-example-ready'), { timeout: 20000 })
-                  .toBe('')
+                await expect.poll(() => example.getAttribute('data-example-ready')).toBe('')
                 const stage = example.locator('.example-stage')
                 await stage.scrollIntoViewIfNeeded()
                 const staticPixels = await stage.screenshot()
@@ -174,14 +172,12 @@ for (const engine of ['chromium', 'webkit'] as const) {
             await page.goto(`${preview.base}/docs/start-here/quick-start/`)
             const example = page.locator('[data-example][aria-label="ts code example"]').first()
             await example.scrollIntoViewIfNeeded()
-            await expect
-              .poll(() => example.getAttribute('data-example-ready'), { timeout: 20000 })
-              .toBe('')
+            await expect.poll(() => example.getAttribute('data-example-ready')).toBe('')
             await example.getByRole('button', { name: /Edit/ }).click()
             await expect.poll(() => example.getAttribute('data-example-live')).toBe('')
             const row = example
               .locator('.editor-virtualized-row')
-              .filter({ hasText: 'new Editor(element)' })
+              .filter({ hasText: 'new Editor(' })
               .first()
             const word = await pointOnText(row, 'editor', 2)
             await page.mouse.click(word.x, word.y)

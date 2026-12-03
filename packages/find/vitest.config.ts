@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
 
@@ -21,6 +22,7 @@ export default defineConfig({
         // so it would answer every one of these assertions with a default.
         test: {
           name: 'browser',
+          ...browserTestTimeouts,
           browser: {
             enabled: true,
             headless: true,

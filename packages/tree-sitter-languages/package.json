@@ -96,8 +96,8 @@
     "languages:verify": "bun run languages:hydrate && node scripts/generate.mjs --check && bun run build && vitest run",
     "languages:build": "node scripts/build-grammars.mjs",
     "languages:build:native": "node scripts/build-native-grammars.ts",
-    "languages:build:sql": "node scripts/build-sql.mjs",
-    "languages:build:mdx": "node scripts/build-mdx.mjs"
+    "languages:build:sql": "node scripts/build-sql.ts",
+    "languages:build:mdx": "node scripts/build-mdx.ts"
   },
   "dependencies": {
     "@davisvaughan/tree-sitter-r": "1.3.0",

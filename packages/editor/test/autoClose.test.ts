@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
   type DocumentSessionChange,
@@ -7,9 +7,11 @@ import {
 } from '@singapore-editor/core'
 import { Editor } from '../src/editor/Editor'
 
-import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
+import { resetEditorInstanceCount } from '../src/public/testing'
 
 import { editorElement } from './editorElement'
+import { insertLineBreakEvent, insertTextEvent } from './factories/beforeInput'
+import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
 
 /**
  * The element the editor listens on. `Editor.el` is private and neither the public API nor
@@ -23,32 +25,7 @@ import { editorElement } from './editorElement'
  * src/editor/autoClose.test.ts; this is about the wiring holding together.
  */
 
-const highlightsMap = new Map<string, unknown>()
-const mockRegistry = {
-  delete: (name: string) => highlightsMap.delete(name),
-  set: (name: string, highlight: unknown) => {
-    highlightsMap.set(name, highlight)
-  },
-}
-
-class MockHighlight extends Set<Range> {}
-
-function insert(data: string): InputEvent {
-  return new InputEvent('beforeinput', {
-    bubbles: true,
-    cancelable: true,
-    data,
-    inputType: 'insertText',
-  })
-}
-
-function lineBreak(): InputEvent {
-  return new InputEvent('beforeinput', {
-    bubbles: true,
-    cancelable: true,
-    inputType: 'insertLineBreak',
-  })
-}
+const { editors } = useEditorTestEnvironment()
 
 describe('auto-closing pairs', () => {
   let container: HTMLElement
@@ -57,10 +34,6 @@ describe('auto-closing pairs', () => {
 
   beforeEach(() => {
     lastChange = null
-    highlightsMap.clear()
-    // @ts-expect-error — happy-dom has no Highlight constructor
-    globalThis.Highlight = MockHighlight
-    setHighlightRegistry(mockRegistry)
     resetEditorInstanceCount()
     container = document.createElement('div')
     document.body.appendChild(container)
@@ -69,17 +42,13 @@ describe('auto-closing pairs', () => {
         lastChange = change
       },
     })
+    editors.push(editor)
     editor.openDocument({ documentId: 'main.ts', languageId: 'typescript', text: '' })
   })
 
-  afterEach(() => {
-    editor.dispose()
-    container.remove()
-    setHighlightRegistry(undefined)
-  })
-
   const type = (...characters: readonly string[]) => {
-    for (const character of characters) editorElement(editor).dispatchEvent(insert(character))
+    for (const character of characters)
+      editorElement(editor).dispatchEvent(insertTextEvent(character))
   }
 
   /** Both ends of the one selection the last keystroke left behind, as offsets. */
@@ -262,7 +231,7 @@ describe('auto-closing pairs', () => {
   // blank indented line between them.
   it('expands into a block when Enter is pressed inside a pair', () => {
     type('(')
-    editorElement(editor).dispatchEvent(lineBreak())
+    editorElement(editor).dispatchEvent(insertLineBreakEvent())
 
     expect(editor.materializeFullText()).toBe('(\n    \n)')
     expect(editor.getState().cursor).toMatchObject({ column: 4, row: 1 })
@@ -272,7 +241,7 @@ describe('auto-closing pairs', () => {
     editor.setText('    foo')
     editor.setSelection(7, 7)
 
-    editorElement(editor).dispatchEvent(lineBreak())
+    editorElement(editor).dispatchEvent(insertLineBreakEvent())
 
     expect(editor.materializeFullText()).toBe('    foo\n    ')
   })
@@ -283,7 +252,7 @@ describe('auto-closing pairs', () => {
     editor.attachSession(session, { languageId: 'typescript' })
     editor.focus()
 
-    editorElement(editor).dispatchEvent(lineBreak())
+    editorElement(editor).dispatchEvent(insertLineBreakEvent())
 
     expect(selectionAffinity()).toBe('before')
   })
@@ -292,7 +261,7 @@ describe('auto-closing pairs', () => {
     editor.setText('  if (x) {', { languageId: 'typescript' })
     editor.setSelection(10, 10)
 
-    editorElement(editor).dispatchEvent(lineBreak())
+    editorElement(editor).dispatchEvent(insertLineBreakEvent())
 
     expect(editor.materializeFullText()).toBe('  if (x) {\n      ')
   })
@@ -301,7 +270,7 @@ describe('auto-closing pairs', () => {
     editor.setText('\tif (x) {', { languageId: 'typescript' })
     editor.setSelection(9, 9)
 
-    editorElement(editor).dispatchEvent(lineBreak())
+    editorElement(editor).dispatchEvent(insertLineBreakEvent())
 
     expect(editor.materializeFullText()).toBe('\tif (x) {\n\t\t')
   })
@@ -310,7 +279,7 @@ describe('auto-closing pairs', () => {
     editor.setText('foo')
     editor.setSelection(3, 3)
 
-    editorElement(editor).dispatchEvent(lineBreak())
+    editorElement(editor).dispatchEvent(insertLineBreakEvent())
 
     expect(editor.materializeFullText()).toBe('foo\n')
   })
