@@ -1,5 +1,7 @@
 import {
+  type BracketInfo,
   createStringTextSnapshot,
+  EditorTokenStore,
   type TextReadSnapshot,
   type EditorDisposable,
   createError,
@@ -168,4 +170,131 @@ export function createTestViewSnapshotSource(
 ): Pick<EditorViewSnapshot, 'textSnapshot' | 'lineStartsView'> {
   const textSnapshot = createStringTextSnapshot(text)
   return { textSnapshot, lineStartsView: createTestLineStartsView(textSnapshot) }
+}
+
+const TEST_DOCUMENT_SYNC_SEGMENT = Object.freeze(
+  {},
+) as EditorViewSnapshot['documentSyncPoint']['segment']
+
+/**
+ * A complete hand-built view snapshot of `text`: highlights painted, syntax ready, 20px rows of 8px
+ * characters, one visible row per line and a 120x80 viewport. `overrides` replace any field, and
+ * the document sync point follows `overrides.textVersion` unless it is given too.
+ */
+export function createTestViewSnapshot(
+  text: string,
+  overrides: Partial<EditorViewSnapshot> = {},
+): EditorViewSnapshot {
+  const lineStarts = createTestLineStarts(text)
+  const textVersion = overrides.textVersion ?? 1
+  return {
+    baseInlineMapVersion: 0,
+    documentId: 'test-document',
+    languageId: 'typescript',
+    ...createTestViewSnapshotSource(text),
+    textVersion,
+    initialHighlightStatus: 'painted',
+    syntaxStatus: 'ready',
+    paintLayers: [],
+    documentSyncPoint: { revision: textVersion, segment: TEST_DOCUMENT_SYNC_SEGMENT, textVersion },
+    changesSinceDocumentSyncPoint: () => null,
+    lineStarts,
+    tokens: EditorTokenStore.empty(),
+    brackets: [],
+    selections: [],
+    metrics: { rowHeight: 20, characterWidth: 8 },
+    lineCount: lineStarts.length,
+    contentWidth: 160,
+    totalHeight: 120,
+    gutterWidth: 0,
+    gutterLayout: { leadingInset: 0, fixedWidth: 0, lanes: [] },
+    tabSize: 2,
+    foldMarkers: [],
+    visibleRows: createTestVisibleRows(text),
+    viewport: {
+      scrollRow: 0,
+      scrollTop: 0,
+      scrollLeft: 0,
+      scrollHeight: 120,
+      scrollWidth: 160,
+      clientHeight: 80,
+      clientWidth: 120,
+      borderBoxHeight: 80,
+      borderBoxWidth: 120,
+      visibleRange: { start: 0, end: 6 },
+    },
+    toVisibleSnapshot: () => null,
+    ...overrides,
+  }
+}
+
+/** One 20px plain text row per line of `text`, stacked from the top. */
+export function createTestVisibleRows(text: string): EditorViewSnapshot['visibleRows'] {
+  const starts = createTestLineStarts(text)
+  return starts.map((start, index) => {
+    const nextStart = starts[index + 1] ?? text.length + 1
+    const end = Math.max(start, Math.min(text.length, nextStart - 1))
+    return {
+      index,
+      bufferRow: index,
+      source: 'document',
+      startOffset: start,
+      endOffset: end,
+      text: text.slice(start, end),
+      kind: 'text',
+      primaryText: true,
+      firstWrapSegment: true,
+      top: index * 20,
+      height: 20,
+      leftSpacerWidth: 0,
+      contentCursorLine: false,
+      gutterNumberCursorLine: false,
+      gutterCursorLineBackgroundLaneIds: [],
+      mountedPaintSupport: 'replayable',
+      chunks: [],
+      foldMarker: null,
+    }
+  })
+}
+
+/** The offset each line of `text` starts at. */
+export function createTestLineStarts(text: string): number[] {
+  const starts = [0]
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === '\n') starts.push(index + 1)
+  }
+  return starts
+}
+
+/**
+ * The bracket list the syntax worker would ship for `text`, following its rules: sorted by index,
+ * depth counted with the opener included, and a closer keeping the depth it saw before popping.
+ * The depth is the worker's, so a consumer that recomputes depth from the offsets is not handed a
+ * trustworthy answer. Only bracket characters are recorded, so text the worker would treat as a
+ * string or comment must not contain brackets.
+ */
+export function createTestBrackets(text: string): BracketInfo[] {
+  const pairs: Record<string, string | undefined> = { '(': ')', '[': ']', '{': '}' }
+  const closers = new Set(Object.values(pairs))
+  const stack: string[] = []
+  const brackets: BracketInfo[] = []
+
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
+    if (char === undefined) continue
+
+    if (pairs[char] !== undefined) {
+      stack.push(char)
+      brackets.push({ char, depth: stack.length, index })
+      continue
+    }
+    if (!closers.has(char)) continue
+
+    const depth = stack.length > 0 ? stack.length : 1
+    const top = stack[stack.length - 1]
+    if (top !== undefined && pairs[top] === char) stack.pop()
+    brackets.push({ char, depth, index })
+  }
+
+  return brackets
 }
