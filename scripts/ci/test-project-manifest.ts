@@ -41,6 +41,7 @@ export const configurations: readonly Configuration[] = defaultConfigurations.co
     { directory: 'packages/paged', config: '', projects: node },
     { directory: 'packages/tree-sitter-languages', config: '', projects: node },
     { directory: 'examples/stress', config: '', projects: node },
+    { directory: 'examples/themes', config: '', projects: node },
     ordinary('site'),
     { ...ordinary('examples/app', browser), args: ['--browser.enabled', '--browser.headless'] },
     ordinary('packages/markdown', [
