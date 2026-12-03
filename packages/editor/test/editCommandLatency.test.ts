@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 
 import type { Editor } from '../src/editor'
 import type { EditorCommandId } from '../src/editor/commands'
 import { createDocumentSession, type DocumentSession } from '@singapore-editor/core'
-import { setHighlightRegistry } from '../src/public/testing'
 import { createVisibleEditor } from './factories/visibleEditor'
+import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
 
 /**
  * Edit-command latency on a 16M-unit document split into 128 pieces. Opt-in, because building the
@@ -63,19 +63,7 @@ const CASES: readonly Case[] = [
   },
 ]
 
-const editors: Editor[] = []
-
-beforeEach(() => {
-  vi.stubGlobal('Highlight', class extends Set<Range> {})
-  setHighlightRegistry(new Map())
-})
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-  document.body.replaceChildren()
-  setHighlightRegistry(undefined)
-  vi.unstubAllGlobals()
-})
+const { editors } = useEditorTestEnvironment()
 
 it.runIf(process.env.EDIT_COMMAND_LATENCY)(
   'times edit commands on a fragmented 16M document',

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { createPlugin, type EditorViewScope } from '../src/createPlugin'
 import {
@@ -9,19 +9,9 @@ import {
   materializePieceTableFullText,
   type EditorTextTransaction,
 } from '@singapore-editor/core'
-import { setHighlightRegistry } from '../src/public/testing'
+import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
 
-const editors: Editor[] = []
-beforeEach(() => {
-  vi.stubGlobal('Highlight', class extends Set<Range> {})
-  setHighlightRegistry({ set() {}, delete: () => true } as never)
-})
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-  document.body.replaceChildren()
-  setHighlightRegistry(undefined)
-  vi.unstubAllGlobals()
-})
+const { editors } = useEditorTestEnvironment()
 function mount(text = 'abc', options: ConstructorParameters<typeof Editor>[1] = {}) {
   const host = document.createElement('div')
   document.body.append(host)

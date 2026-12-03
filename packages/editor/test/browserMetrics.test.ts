@@ -7,6 +7,7 @@ import {
 } from '../src/virtualization/browserMetrics'
 import type { EditorPlugin, EditorViewSnapshot } from '../src/public/extensions'
 import { setHighlightRegistry } from '../src/public/testing'
+import { MockResizeObserver } from './factories/happyDomLayout'
 
 const highlightsMap = new Map<string, Highlight>()
 const mockRegistry = {
@@ -267,30 +268,9 @@ describe('browser text metrics', () => {
   })
 
   it('keeps the cache warm on the first ResizeObserver tick and scopes invalidation per font key', () => {
-    const observers: Array<{
-      readonly callback: ResizeObserverCallback
-      readonly targets: Set<Element>
-    }> = []
     const originalResizeObserver = globalThis.ResizeObserver
-    globalThis.ResizeObserver = class MockResizeObserver implements ResizeObserver {
-      private readonly entry: {
-        readonly callback: ResizeObserverCallback
-        readonly targets: Set<Element>
-      }
-      constructor(callback: ResizeObserverCallback) {
-        this.entry = { callback, targets: new Set() }
-        observers.push(this.entry)
-      }
-      observe(target: Element): void {
-        this.entry.targets.add(target)
-      }
-      unobserve(target: Element): void {
-        this.entry.targets.delete(target)
-      }
-      disconnect(): void {
-        this.entry.targets.clear()
-      }
-    } as typeof ResizeObserver
+    globalThis.ResizeObserver = MockResizeObserver
+    MockResizeObserver.instances = []
 
     const secondHost = document.createElement('div')
     container.style.fontSize = '13px'
@@ -300,12 +280,12 @@ describe('browser text metrics', () => {
     try {
       editor = new Editor(container, { defaultText: 'first', fontSize: 13 })
       second = new Editor(secondHost, { defaultText: 'second', fontSize: 18 })
-      const faceObserver = observers.find((candidate) =>
-        Array.from(candidate.targets).some((target) => target.getRootNode() instanceof ShadowRoot),
+      const faceObserver = MockResizeObserver.instances.find((candidate) =>
+        Array.from(candidate.observed).some((target) => target.getRootNode() instanceof ShadowRoot),
       )!
       expect(faceObserver).toBeDefined()
-      expect(faceObserver.targets.size).toBe(2)
-      const [probe1, probe2] = Array.from(faceObserver.targets)
+      expect(faceObserver.observed.size).toBe(2)
+      const [probe1, probe2] = Array.from(faceObserver.observed)
       const root1 = editorRootIn(container)
       const root2 = editorRootIn(secondHost)
 
@@ -347,30 +327,9 @@ describe('browser text metrics', () => {
   })
 
   it('re-measures when an editor mounted while hidden becomes visible', () => {
-    const observers: Array<{
-      readonly callback: ResizeObserverCallback
-      readonly targets: Set<Element>
-    }> = []
     const originalResizeObserver = globalThis.ResizeObserver
-    globalThis.ResizeObserver = class MockResizeObserver implements ResizeObserver {
-      private readonly entry: {
-        readonly callback: ResizeObserverCallback
-        readonly targets: Set<Element>
-      }
-      constructor(callback: ResizeObserverCallback) {
-        this.entry = { callback, targets: new Set() }
-        observers.push(this.entry)
-      }
-      observe(target: Element): void {
-        this.entry.targets.add(target)
-      }
-      unobserve(target: Element): void {
-        this.entry.targets.delete(target)
-      }
-      disconnect(): void {
-        this.entry.targets.clear()
-      }
-    } as typeof ResizeObserver
+    globalThis.ResizeObserver = MockResizeObserver
+    MockResizeObserver.instances = []
 
     try {
       // Simulate a display:none container returning 0x0 geometry during mount.
@@ -380,11 +339,11 @@ describe('browser text metrics', () => {
       const root = editorRootIn(container)
       expect(measuredRowHeight(root)).toBe(`${ROW_HEIGHT}px`)
 
-      const faceObserver = observers.find((candidate) =>
-        Array.from(candidate.targets).some((target) => target.getRootNode() instanceof ShadowRoot),
+      const faceObserver = MockResizeObserver.instances.find((candidate) =>
+        Array.from(candidate.observed).some((target) => target.getRootNode() instanceof ShadowRoot),
       )!
       expect(faceObserver).toBeDefined()
-      const [probe] = Array.from(faceObserver.targets)
+      const [probe] = Array.from(faceObserver.observed)
       // Container becomes visible with a 30px line height and 10px character width.
       advanceOf = () => 10
       probeHeight = 30

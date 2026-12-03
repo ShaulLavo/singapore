@@ -1,28 +1,13 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEditorViewSession,
 } from '@singapore-editor/core'
-import type { Editor } from '../src/editor'
-import { setHighlightRegistry } from '../src/public/testing'
 import { createVisibleEditor } from './factories/visibleEditor'
+import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
 
-const editors: Editor[] = []
-
-beforeEach(() => {
-  vi.useFakeTimers()
-  vi.stubGlobal('Highlight', class extends Set<Range> {})
-  setHighlightRegistry(new Map())
-})
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-  document.body.replaceChildren()
-  setHighlightRegistry(undefined)
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-})
+const { editors } = useEditorTestEnvironment({ fakeTimers: true })
 
 test.each([
   { text: 'XAbc!', revision: 3 },

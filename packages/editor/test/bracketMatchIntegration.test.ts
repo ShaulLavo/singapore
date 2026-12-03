@@ -11,6 +11,7 @@ import {
   type EditorSyntaxResult,
   type EditorSyntaxRuntime,
 } from '@singapore-editor/core'
+import { flushMicrotasks } from './factories/schedulerTicks'
 
 /**
  * Proves the whole path the unit tests stop short of: a structural parse carrying brackets reaches
@@ -141,11 +142,6 @@ function bracketSyntaxSession(): EditorSyntaxRuntime {
     getTokens: () => [],
     analyze: async () => result,
   }
-}
-
-async function flushMicrotasks(): Promise<void> {
-  await Promise.resolve()
-  await Promise.resolve()
 }
 
 async function flushSyntaxDebounce(): Promise<void> {

@@ -24,6 +24,24 @@ describe('TouchSelectionController hold scheduling', () => {
   let focus = vi.fn()
   let word = vi.fn((_position?: unknown, _granularity?: string) => ({ start: 6, end: 11 }))
 
+  function createController(
+    overrides: Partial<ConstructorParameters<typeof TouchSelectionController>[0]> = {},
+  ): TouchSelectionController {
+    return new TouchSelectionController({
+      element,
+      positionAt: () => ({ offset: 8, affinity: 'after', displayRow: 0, rowX: 20 }),
+      claimPress: vi.fn(() => false),
+      begin: vi.fn(),
+      tap: vi.fn(),
+      select: word,
+      extend: vi.fn(),
+      scroll: vi.fn(() => false),
+      focus,
+      notify,
+      ...overrides,
+    })
+  }
+
   beforeEach(() => {
     vi.useFakeTimers({
       toFake: [
@@ -42,18 +60,7 @@ describe('TouchSelectionController hold scheduling', () => {
     notify = vi.fn()
     focus = vi.fn()
     word = vi.fn((_position?: unknown, _granularity?: string) => ({ start: 6, end: 11 }))
-    controller = new TouchSelectionController({
-      element,
-      positionAt: () => ({ offset: 8, affinity: 'after', displayRow: 0, rowX: 20 }),
-      claimPress: vi.fn(() => false),
-      begin: vi.fn(),
-      tap: vi.fn(),
-      select: word,
-      extend: vi.fn(),
-      scroll: vi.fn(() => false),
-      focus,
-      notify,
-    })
+    controller = createController()
     controller.install()
   })
 
@@ -82,18 +89,7 @@ describe('TouchSelectionController hold scheduling', () => {
   it('never sets data-editor-touch-selecting or blocks touchmove during a scroll swipe', () => {
     const originalAdd = element.addEventListener.bind(element)
     const addSpy = vi.spyOn(element, 'addEventListener')
-    const fresh = new TouchSelectionController({
-      element,
-      positionAt: () => ({ offset: 8, affinity: 'after', displayRow: 0, rowX: 20 }),
-      claimPress: vi.fn(() => false),
-      begin: vi.fn(),
-      tap: vi.fn(),
-      select: word,
-      extend: vi.fn(),
-      scroll: vi.fn(() => false),
-      focus,
-      notify,
-    })
+    const fresh = createController()
     controller.dispose()
     addSpy.mockClear()
     fresh.install()
@@ -136,18 +132,7 @@ describe('TouchSelectionController hold scheduling', () => {
   it('attaches a non-passive touchmove listener only while selection drag is active and removes it on release', () => {
     const addSpy = vi.spyOn(element, 'addEventListener')
     const removeSpy = vi.spyOn(element, 'removeEventListener')
-    const fresh = new TouchSelectionController({
-      element,
-      positionAt: () => ({ offset: 8, affinity: 'after', displayRow: 0, rowX: 20 }),
-      claimPress: vi.fn(() => false),
-      begin: vi.fn(),
-      tap: vi.fn(),
-      select: word,
-      extend: vi.fn(),
-      scroll: vi.fn(() => false),
-      focus,
-      notify,
-    })
+    const fresh = createController()
     controller.dispose()
     fresh.install()
     addSpy.mockClear()
@@ -182,18 +167,7 @@ describe('TouchSelectionController hold scheduling', () => {
       event.preventDefault()
       return true
     })
-    const fresh = new TouchSelectionController({
-      element,
-      positionAt: () => ({ offset: 8, affinity: 'after', displayRow: 0, rowX: 20 }),
-      claimPress,
-      begin: vi.fn(),
-      tap: vi.fn(),
-      select: word,
-      extend: vi.fn(),
-      scroll: vi.fn(() => false),
-      focus,
-      notify,
-    })
+    const fresh = createController({ claimPress })
     controller.dispose()
     addSpy.mockClear()
     fresh.install()
@@ -225,18 +199,7 @@ describe('TouchSelectionController hold scheduling', () => {
 
   it('restores touchstart to passive after the multi-tap window expires following a single tap', () => {
     const addSpy = vi.spyOn(element, 'addEventListener')
-    const fresh = new TouchSelectionController({
-      element,
-      positionAt: () => ({ offset: 8, affinity: 'after', displayRow: 0, rowX: 20 }),
-      claimPress: vi.fn(() => false),
-      begin: vi.fn(),
-      tap: vi.fn(),
-      select: word,
-      extend: vi.fn(),
-      scroll: vi.fn(() => false),
-      focus,
-      notify,
-    })
+    const fresh = createController()
     controller.dispose()
     fresh.install()
     addSpy.mockClear()
