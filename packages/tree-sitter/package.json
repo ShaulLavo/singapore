@@ -57,11 +57,11 @@
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",
-    "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#70ad700aef972ef7b397ad1e280c6e55c5635af1",
+    "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#a3133be1bf5578cb8d6672da45913d804ea64560",
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/dom": "workspace:*",
-    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#43771275d3b3fe49bf1b8927d56b56565743541c",
-    "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#41e3eaf4bb33cadfeb31defd7734681c238a4d1b"
+    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#c5742f222a0904418306bb02e8af083f1d61f71b",
+    "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1547f3054297bf9198047f182b194695d65466cb"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
