@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import * as core from '@singapore-editor/core'
@@ -97,12 +98,32 @@ type RequiredFields<T> = {
 /** The keys a consumer may leave out, so that a field turning required shows up as a break too. */
 type OptionalFields<T> = Exclude<keyof T, RequiredFields<T>>
 
+/**
+ * The names a re-export-only entry declares. `Object.keys` cannot see type-only exports, so this
+ * reads the source; anything other than a named re-export fails rather than going uncounted.
+ */
+function reExportedNames(source: string): string[] {
+  const statements = source
+    .replace(/^\s*\/\/.*$/gm, '')
+    .trim()
+    .split(/\n(?=export\b)/)
+  return statements.flatMap((statement) => {
+    const match = /^export (?:type )?\{([^}]*)\} from '[^']+'$/.exec(statement.trim())
+    if (!match?.[1]) throw new Error(`Expected only named re-exports, found: ${statement}`)
+    return match[1]
+      .split(',')
+      .map((specifier) => specifier.trim().replace(/^type\s+/, ''))
+      .filter((specifier) => specifier.length > 0)
+      .map((specifier) => specifier.split(/\s+as\s+/).at(-1) ?? specifier)
+  })
+}
+
 describe('public API facade', () => {
   it('exports the locked portable and browser entries', () => {
     expect(Object.keys(coreManifest.exports).sort()).toEqual(['.', './internals'])
     expect(Object.keys(domManifest.exports).sort()).toEqual(['.', './internals', './logging/evlog'])
     // First-party seams only; nothing here is re-exported from the public root.
-    expect(Object.keys(domInternals).sort()).toEqual(['WorkerTaskTracker', 'alignSequences'])
+    expect(Object.keys(domInternals).sort()).toEqual(['alignSequences'])
     expect('private' in domManifest).toBe(false)
     expect(domManifest.publishConfig).toEqual({
       access: 'public',
@@ -112,13 +133,17 @@ describe('public API facade', () => {
     expect(core).not.toHaveProperty('Editor')
     expect(core).not.toHaveProperty('prepareDocumentTransaction')
     expect(dom).not.toHaveProperty('createEditorTextBuffer')
-    expect(dom).not.toHaveProperty('WorkerTaskTracker')
     expect(dom).not.toHaveProperty('alignSequences')
     expect(internals).not.toHaveProperty('createEditorSyntaxController')
     expect(internals).not.toHaveProperty('commitPreparedDocumentTransaction')
     expect(internals.rotateDocumentSyncSegment).toBeTypeOf('function')
     expect(internals.DocumentWorkerReader).toBeTypeOf('function')
     expect(documentTextRoundTripStatus('line\r\n').ok).toBe(true)
+  })
+
+  it('declares exactly the locked dom/internals names, types included', () => {
+    const source = readFileSync(new URL('../src/internals.ts', import.meta.url), 'utf8')
+    expect(reExportedNames(source).sort()).toEqual(['AlignedRegion', 'alignSequences'])
   })
 
   it('exports the DOM snapshot and authoritative paint contracts', () => {

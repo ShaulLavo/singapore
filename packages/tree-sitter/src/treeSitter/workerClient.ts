@@ -7,8 +7,8 @@ import {
   type DocumentWorkerReadReference,
   decodeDocumentWorkerReply,
   waitForDocumentWork,
+  WorkerTaskTracker,
 } from '@singapore-editor/core/internals'
-import { WorkerTaskTracker } from '@singapore-editor/dom/internals'
 
 import type {
   TreeSitterEditRequest,

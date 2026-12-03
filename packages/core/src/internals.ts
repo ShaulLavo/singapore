@@ -11,6 +11,7 @@ export {
 export type { DocumentLogicalRevisionScope, DocumentSyncSegment } from './document/model/editChain'
 export { DocumentEditChain, createDocumentLogicalRevisionScope } from './document/model/editChain'
 export * from './document/analysis/workerReader'
+export { WorkerTaskTracker } from './document/analysis/workerTaskTracker'
 export {
   DocumentDelivery,
   type DocumentContributionSource,
@@ -18,7 +19,6 @@ export {
   type DocumentRevision,
   type DocumentSourceConnection,
   type DocumentSourceEndpoint,
-  type PreparedDocumentWorkerRead,
   type DocumentProjectionEndpoint,
   type DocumentProjectionConnection,
   type DocumentProjectionUpdate,

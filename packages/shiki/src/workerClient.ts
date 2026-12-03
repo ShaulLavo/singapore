@@ -15,8 +15,8 @@ import {
   type DocumentWorkerReadReference,
   type EditorHighlighterRuntime,
   type HighlighterOperationContext,
+  WorkerTaskTracker,
 } from '@singapore-editor/core/internals'
-import { WorkerTaskTracker } from '@singapore-editor/dom/internals'
 
 import type {
   ShikiWorkerDocumentOptions,
