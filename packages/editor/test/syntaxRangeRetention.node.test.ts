@@ -11,6 +11,8 @@ import {
   EditorTokenStore,
   type EditorHighlighterProvider,
   type TextEdit,
+  type DocumentSessionChange,
+  type EditorToken,
 } from '@singapore-editor/core'
 import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
 import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
@@ -110,50 +112,29 @@ describe('syntax refresh after an edit', () => {
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'logical-sync-recovery' })
     let holdFirstEditQuery = true
     let rangeCalls = 0
-    const provider = {
-      operation: createEditorStructuralOperation(() => ({
-        ...createEmptySyntaxRuntime(),
-        foldingSupport: 'supported' as const,
-        queryRange: async (range: EditorSyntaxRange, signal?: PortableAbortSignal) => {
-          rangeCalls += 1
-          if (rangeCalls === 2 && holdFirstEditQuery) {
-            holdFirstEditQuery = false
-            await new Promise<void>((_resolve, reject) => {
-              signal?.addEventListener(
-                'abort',
-                () => reject(new DOMException('aborted by synchronize', 'AbortError')),
-                { once: true },
-              )
-            })
-          }
-          return {
-            ...createEmptySyntaxResult({ requestedRanges: [range] }),
-            tokens: EditorTokenStore.fromTokens([
-              { start: range.startIndex, end: range.startIndex + 1, style: { color: 'green' } },
-            ]),
-          }
-        },
-      })),
-    } satisfies EditorSyntaxProvider
+    const provider = structuralProvider(
+      async (range: EditorSyntaxRange, signal?: PortableAbortSignal) => {
+        rangeCalls += 1
+        if (rangeCalls === 2 && holdFirstEditQuery) {
+          holdFirstEditQuery = false
+          await untilAborted(signal)
+        }
+        return greenAnswer(range)
+      },
+    )
     const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 120 })
     const session = createEditorBufferSession(buffer)
     try {
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      await refreshUntilReady(view)
 
       // Start an edit whose range query stays in flight.
-      const editChange = session.applyEdits([{ from: 0, to: 0, text: 'a' }])
-      view.syntax.acceptChange(editChange)
-      view.syntax.refresh(1, editChange)
+      typeAtStart(view, session)
       await vi.waitFor(() => expect(rangeCalls).toBe(2))
       expect(view.syntax.status).toBe('loading')
 
       // Commit an unchanged reconcile while the edit range query is pending; this advances
       // the buffer sync point and aborts the retained pending query without changing text.
-      const reconcileChange = buffer.reconcile(buffer.getSnapshot(), [], { edits: [] })
-      expect(reconcileChange.kind).toBe('reconcile')
-      view.syntax.acceptChange(reconcileChange)
-      view.syntax.refresh(1, reconcileChange)
+      reconcileUnchanged(view, buffer)
 
       // Controller must recover to `ready` on its own without requiring another edit or scroll.
       await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
@@ -172,53 +153,32 @@ describe('syntax refresh after an edit', () => {
     })
     let holdNextQuery = false
     let rangeCalls = 0
-    const provider = {
-      operation: createEditorStructuralOperation(() => ({
-        ...createEmptySyntaxRuntime(),
-        foldingSupport: 'supported' as const,
-        queryRange: async (range: EditorSyntaxRange, signal?: PortableAbortSignal) => {
-          rangeCalls += 1
-          if (holdNextQuery) {
-            holdNextQuery = false
-            await new Promise<void>((_resolve, reject) => {
-              signal?.addEventListener(
-                'abort',
-                () => reject(new DOMException('aborted by synchronize', 'AbortError')),
-                { once: true },
-              )
-            })
-          }
-          return {
-            ...createEmptySyntaxResult({ requestedRanges: [range] }),
-            tokens: EditorTokenStore.fromTokens([
-              { start: range.startIndex, end: range.startIndex + 1, style: { color: 'green' } },
-            ]),
-          }
-        },
-      })),
-    } satisfies EditorSyntaxProvider
+    const provider = structuralProvider(
+      async (range: EditorSyntaxRange, signal?: PortableAbortSignal) => {
+        rangeCalls += 1
+        if (holdNextQuery) {
+          holdNextQuery = false
+          await untilAborted(signal)
+        }
+        return greenAnswer(range)
+      },
+    )
     const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 120 })
     const session = createEditorBufferSession(buffer)
     try {
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      await refreshUntilReady(view)
 
       // Start an edit query, then interrupt recovery 6 consecutive times with logical-only
       // synchronizations (exceeding MAX_EXTERNAL_ABORT_RECOVERIES = 4); each advances the
       // retained parseId so the final recovery still settles to `ready`.
       holdNextQuery = true
-      const editChange = session.applyEdits([{ from: 0, to: 0, text: 'a' }])
-      view.syntax.acceptChange(editChange)
-      view.syntax.refresh(1, editChange)
+      typeAtStart(view, session)
       await vi.waitFor(() => expect(rangeCalls).toBe(2))
 
       for (let i = 0; i < 6; i += 1) {
         holdNextQuery = i < 5
         const callsBefore = rangeCalls
-        const reconcileChange = buffer.reconcile(buffer.getSnapshot(), [], { edits: [] })
-        expect(reconcileChange.kind).toBe('reconcile')
-        view.syntax.acceptChange(reconcileChange)
-        view.syntax.refresh(1, reconcileChange)
+        reconcileUnchanged(view, buffer)
         await vi.waitFor(() => expect(rangeCalls).toBeGreaterThan(callsBefore))
       }
 
@@ -236,16 +196,10 @@ describe('syntax refresh after an edit', () => {
       documentId: 'exhausted-abort-budget',
     })
     let rangeCalls = 0
-    const provider = {
-      operation: createEditorStructuralOperation(() => ({
-        ...createEmptySyntaxRuntime(),
-        foldingSupport: 'supported' as const,
-        queryRange: async () => {
-          rangeCalls += 1
-          throw new DOMException('repeated external abort', 'AbortError')
-        },
-      })),
-    } satisfies EditorSyntaxProvider
+    const provider = structuralProvider(async () => {
+      rangeCalls += 1
+      throw new DOMException('repeated external abort', 'AbortError')
+    })
     const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 120 })
     try {
       view.syntax.refresh(1, null, { delayMs: 0 })
@@ -264,26 +218,19 @@ describe('syntax refresh after an edit', () => {
       documentId: 'exhausted-scroll-abort-budget',
     })
     let expandedRangeCalls = 0
-    const provider = {
-      operation: createEditorStructuralOperation(() => ({
-        ...createEmptySyntaxRuntime(),
-        foldingSupport: 'supported' as const,
-        queryRange: async (range) => {
-          if (range.endIndex > firstFrame.endIndex) {
-            expandedRangeCalls += 1
-            throw new DOMException('repeated expanded-viewport external abort', 'AbortError')
-          }
-          return {
-            ...createEmptySyntaxResult({ requestedRanges: [range] }),
-            tokens: EditorTokenStore.fromTokens([rangeToken(range.startIndex)]),
-          }
-        },
-      })),
-    } satisfies EditorSyntaxProvider
+    const provider = structuralProvider(async (range) => {
+      if (range.endIndex > firstFrame.endIndex) {
+        expandedRangeCalls += 1
+        throw new DOMException('repeated expanded-viewport external abort', 'AbortError')
+      }
+      return {
+        ...createEmptySyntaxResult({ requestedRanges: [range] }),
+        tokens: EditorTokenStore.fromTokens([rangeToken(range.startIndex)]),
+      }
+    })
     const view = createView(buffer, analysis, provider, firstFrame)
     try {
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      await refreshUntilReady(view)
 
       view.setRange({ startIndex: 0, endIndex: 120 })
       view.syntax.refreshVisibleRange(1, { delayMs: 0 })
@@ -327,40 +274,23 @@ describe('syntax refresh after an edit', () => {
       documentId: 'logical-sync-before-drain',
     })
     let rangeCalls = 0
-    const provider = {
-      operation: createEditorStructuralOperation(() => ({
-        ...createEmptySyntaxRuntime(),
-        foldingSupport: 'supported' as const,
-        queryRange: async (range: EditorSyntaxRange) => {
-          rangeCalls += 1
-          return {
-            ...createEmptySyntaxResult({ requestedRanges: [range] }),
-            tokens: EditorTokenStore.fromTokens([
-              { start: range.startIndex, end: range.startIndex + 1, style: { color: 'green' } },
-            ]),
-          }
-        },
-      })),
-    } satisfies EditorSyntaxProvider
+    const provider = structuralProvider(async (range: EditorSyntaxRange) => {
+      rangeCalls += 1
+      return greenAnswer(range)
+    })
     const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 120 })
     const session = createEditorBufferSession(buffer)
     try {
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      await refreshUntilReady(view)
 
       // Edit replies while the keystroke paint gate is still armed (rAF has not fired yet).
-      const editChange = session.applyEdits([{ from: 0, to: 0, text: 'a' }])
-      view.syntax.acceptChange(editChange)
-      view.syntax.refresh(1, editChange)
+      typeAtStart(view, session)
       await vi.waitFor(() => expect(rangeCalls).toBe(2))
       await new Promise((resolve) => setTimeout(resolve, 10))
       expect(view.syntax.status).toBe('loading')
 
       // Advance retained parseId via unchanged reconcile BEFORE the paint gate drains.
-      const reconcileChange = buffer.reconcile(buffer.getSnapshot(), [], { edits: [] })
-      expect(reconcileChange.kind).toBe('reconcile')
-      view.syntax.acceptChange(reconcileChange)
-      view.syntax.refresh(1, reconcileChange)
+      reconcileUnchanged(view, buffer)
       await new Promise((resolve) => setTimeout(resolve, 10))
 
       // Drain the paint gate via visibilitychange: stale parseId must trigger recovery to ready.
@@ -381,25 +311,19 @@ describe('syntax refresh after an edit', () => {
     const buffer = createEditorTextBuffer('x\n'.repeat(200))
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'explicit-replace-stuck' })
     let rangeCalls = 0
-    const provider = {
-      operation: createEditorStructuralOperation(() => ({
-        ...createEmptySyntaxRuntime(),
-        foldingSupport: 'supported' as const,
-        queryRange: async (range: EditorSyntaxRange) => {
-          rangeCalls += 1
-          if (rangeCalls === 1) {
-            // Never resolves — simulates a stuck range query whose base parse is already ready.
-            return await new Promise<EditorSyntaxResult>(() => undefined)
-          }
-          return {
-            ...createEmptySyntaxResult({ requestedRanges: [range] }),
-            tokens: EditorTokenStore.fromTokens([
-              { start: range.startIndex, end: range.startIndex + 1, style: { color: 'blue' } },
-            ]),
-          }
-        },
-      })),
-    } satisfies EditorSyntaxProvider
+    const provider = structuralProvider(async (range: EditorSyntaxRange) => {
+      rangeCalls += 1
+      if (rangeCalls === 1) {
+        // Never resolves — simulates a stuck range query whose base parse is already ready.
+        return await new Promise<EditorSyntaxResult>(() => undefined)
+      }
+      return {
+        ...createEmptySyntaxResult({ requestedRanges: [range] }),
+        tokens: EditorTokenStore.fromTokens([
+          { start: range.startIndex, end: range.startIndex + 1, style: { color: 'blue' } },
+        ]),
+      }
+    })
     const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 120 })
     try {
       view.syntax.refresh(1, null, { delayMs: 0 })
@@ -407,8 +331,7 @@ describe('syntax refresh after an edit', () => {
       expect(view.syntax.status).toBe('loading')
 
       // Explicit refresh with replacePending must bypass the stuck orphaned range query.
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      await refreshUntilReady(view)
       expect(rangeCalls).toBe(2)
     } finally {
       view.dispose()
@@ -588,8 +511,7 @@ describe('syntax range contributor lifetime', () => {
         { start: 100, end: 110, style: { color: 'manual' } },
       ])
       view.syntax.setTokens(manual)
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      await refreshUntilReady(view)
       expect(view.syntax.copyTokens).toBe(manual)
       view.setRange({ startIndex: 20, endIndex: 40 })
       expect(view.syntax.tokens.toTokens()).toEqual([
@@ -604,63 +526,19 @@ describe('syntax range contributor lifetime', () => {
   it('keeps neighbouring range answers after a newer analysis replaces the painted ones', async () => {
     const buffer = createEditorTextBuffer('x\n'.repeat(250))
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'replaced-preview' })
-    // Every answer reports the same wide fold, as a bounded-slice answer does, so no answer keeps a
-    // fold of its own once a neighbour arrives.
-    let answers = 0
-    const ranges = vi.fn(async (range: EditorSyntaxRange) => {
-      // A request loop would never end; stop answering so it fails on the call list below.
-      answers++
-      if (answers > 20) return new Promise<never>(() => undefined)
-      return {
-        ...createEmptySyntaxResult({ requestedRanges: [range] }),
-        records: { languageId: 'typescript', data: new Uint32Array(16) },
-        tokens: EditorTokenStore.fromTokens([
-          { start: range.startIndex, end: range.startIndex + 1, style: { color: 'range' } },
-        ]),
-        folds: [
-          { startIndex: 0, endIndex: 400, startLine: 0, endLine: 199, type: 'scope' as const },
-        ],
-      }
-    })
-    let analyzed: DocumentRead | null = null
-    let publish: ((read: DocumentRead, result: EditorSyntaxResult) => void) | null = null
-    const provider = {
-      operation: createEditorStructuralOperation(() => ({
-        ...createEmptySyntaxRuntime(),
-        foldingSupport: 'supported' as const,
-        analyze: async (read: DocumentRead) => {
-          analyzed = read
-          return createEmptySyntaxResult()
-        },
-        subscribeResults: (listener: (read: DocumentRead, result: EditorSyntaxResult) => void) => {
-          publish = listener
-          return () => undefined
-        },
-        queryRange: ranges,
-      })),
-    }
-    const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 20 })
+    const answers = rangeAnswers('shared')
+    const replaced = replaceableAnalysis(answers.query)
+    const view = createView(buffer, analysis, replaced.provider, firstFrame)
     try {
       view.syntax.refresh(1, null, { delayMs: 0 })
       await vi.waitFor(() => expect(view.syntax.tokens.length).toBe(1))
-      await vi.waitFor(() => expect(analyzed).not.toBeNull())
+      await replaced.analyzed()
       // The complete analysis publishes while the earlier answer's tokens are painted.
-      publish!(analyzed!, createEmptySyntaxResult())
-      await vi.waitFor(() => expect(ranges).toHaveBeenCalledTimes(2))
+      replaced.publishComplete()
+      await vi.waitFor(() => expect(answers.query).toHaveBeenCalledTimes(2))
       await vi.waitFor(() => expect(view.syntax.tokens.length).toBe(1))
-      for (const endIndex of [40, 60, 80]) {
-        view.setRange({ startIndex: 0, endIndex })
-        view.syntax.refreshVisibleRange(1, { delayMs: 0 })
-        await vi.waitFor(() =>
-          expect(view.syntax.tokens.toTokens()).toContainEqual({
-            start: endIndex - 20,
-            end: endIndex - 19,
-            style: { color: 'range' },
-          }),
-        )
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      expect(ranges.mock.calls.map(([range]) => [range.startIndex, range.endIndex])).toEqual([
+      await growFrame(view, [40, 60, 80], (endIndex) => rangeToken(endIndex - 20))
+      expect(answers.calls()).toEqual([
         [0, 20],
         [0, 20],
         [20, 40],
@@ -679,55 +557,19 @@ describe('syntax range contributor lifetime', () => {
   ] as const)('keeps neighbouring range answers after %s', async (_name, text) => {
     const buffer = createEditorTextBuffer('x\n'.repeat(250))
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'edited-ranges' })
-    // Every answer reports the same wide fold, so no answer keeps a fold of its own.
-    let answers = 0
-    const ranges = vi.fn(async (range: EditorSyntaxRange) => {
-      // A request loop would never end; stop answering so it fails on the call list below.
-      answers++
-      if (answers > 20) return new Promise<never>(() => undefined)
-      return {
-        ...createEmptySyntaxResult({ requestedRanges: [range] }),
-        records: { languageId: 'typescript', data: new Uint32Array(16) },
-        tokens: EditorTokenStore.fromTokens([
-          { start: range.startIndex, end: range.startIndex + 1, style: { color: 'range' } },
-        ]),
-        folds: [
-          { startIndex: 0, endIndex: 400, startLine: 0, endLine: 199, type: 'scope' as const },
-        ],
-      }
-    })
-    const provider = {
-      operation: createEditorStructuralOperation(() => ({
-        ...createEmptySyntaxRuntime(),
-        foldingSupport: 'supported' as const,
-        queryRange: ranges,
-      })),
-    }
-    const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 20 })
+    const answers = rangeAnswers('shared')
+    const view = createView(buffer, analysis, structuralProvider(answers.query), firstFrame)
     try {
       view.syntax.refresh(1, null, { delayMs: 0 })
       await vi.waitFor(() => expect(view.syntax.tokens.length).toBe(1))
-      // Typing, as the editor applies it: the change, then the tokens projected through it.
-      const previous = buffer.getTextSnapshot()
-      const edit = { from: 5, to: 5, text }
-      const change = createEditorBufferSession(buffer).applyEdits([edit])
-      view.syntax.acceptChange(change)
-      view.syntax.setTokens(projectTokensThroughEdit(view.syntax.tokens, edit, previous), false)
+      const change = typeText(view, buffer, { from: 5, to: 5, text })
       view.syntax.refresh(1, change, { delayMs: 0 })
-      await vi.waitFor(() => expect(ranges).toHaveBeenCalledTimes(2))
-      for (const endIndex of [40, 60, 80]) {
-        view.setRange({ startIndex: 0, endIndex })
-        view.syntax.refreshVisibleRange(1, { delayMs: 0 })
-        await vi.waitFor(() =>
-          expect(view.syntax.tokens.toTokens().some((token) => token.start >= endIndex - 20)).toBe(
-            true,
-          ),
-        )
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      const afterEdit = ranges.mock.calls
+      await vi.waitFor(() => expect(answers.query).toHaveBeenCalledTimes(2))
+      await growFrame(view, [40, 60, 80])
+      const afterEdit = answers
+        .calls()
         .slice(2)
-        .map(([range]) => `${range.startIndex}-${range.endIndex}`)
+        .map(([startIndex, endIndex]) => `${startIndex}-${endIndex}`)
       expect(afterEdit).toHaveLength(3)
       expect(new Set(afterEdit).size).toBe(3)
     } finally {
@@ -768,15 +610,13 @@ describe('syntax range contributor lifetime', () => {
     const replaced = replaceableAnalysis(answers.query)
     const view = createView(buffer, analysis, replaced.provider, firstFrame)
     try {
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.tokens.length).toBe(1))
-      await replaced.analyzed()
       // The frame grows while the new analysis's first answer is on its way, so that answer
       // covers only part of it, and so does every answer after it.
-      const releaseRefresh = answers.hold()
-      replaced.publishComplete()
-      await vi.waitFor(() => expect(answers.query).toHaveBeenCalledTimes(2))
-      const releaseAnswer = answers.hold()
+      const { releaseRefresh, releaseAnswer } = await replaceWhileAnswersHeld(
+        view,
+        answers,
+        replaced,
+      )
       view.setRange({ startIndex: 0, endIndex: 40 })
       releaseRefresh()
       await vi.waitFor(() => expect(answers.query).toHaveBeenCalledTimes(3))
@@ -862,8 +702,7 @@ describe('syntax range contributor lifetime', () => {
         endIndex: 160,
       })
       try {
-        view.syntax.refresh(1, null, { delayMs: 0 })
-        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        await refreshUntilReady(view)
         view.syntax.prefetchVisibleRange(1, { startIndex: 0, endIndex: 250 }, { delayMs: 0 })
         await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2))
         // A newer, overlapping window replaces it.
@@ -893,15 +732,13 @@ describe('syntax range contributor lifetime', () => {
     const replaced = replaceableAnalysis(answers.query)
     const view = createView(buffer, analysis, replaced.provider, firstFrame)
     try {
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.tokens.length).toBe(1))
-      await replaced.analyzed()
       // The new analysis answers a frame after the view has moved on from it, then answers the
       // frame the view moved to in full.
-      const releaseRefresh = answers.hold()
-      replaced.publishComplete()
-      await vi.waitFor(() => expect(answers.query).toHaveBeenCalledTimes(2))
-      const releaseAnswer = answers.hold()
+      const { releaseRefresh, releaseAnswer } = await replaceWhileAnswersHeld(
+        view,
+        answers,
+        replaced,
+      )
       const left = { startIndex: 0, endIndex: 30 }
       view.setRange(left)
       releaseRefresh()
@@ -939,11 +776,7 @@ describe('syntax range contributor lifetime', () => {
       await vi.waitFor(() => expect(view.syntax.tokens.length).toBe(1))
       // Editor.applyEdit(edit, tokens): the edit with its projection, then the host's tokens.
       const change = typeText(view, buffer, { from: 5, to: 5, text })
-      view.syntax.setTokens(EditorTokenStore.fromTokens([hostToken]))
-      view.syntax.refresh(1, change, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(0)))
-      await moveFrame(view, [20, 40, 60])
-      expect(view.syntax.tokens.toTokens()).toContainEqual(hostToken)
+      await expectHostTokensThroughAnswers(view, change)
     } finally {
       view.dispose()
       analysis.dispose()
@@ -961,12 +794,8 @@ describe('syntax range contributor lifetime', () => {
       // The host's store arrives where the projection of the painted tokens would have.
       const change = createEditorBufferSession(buffer).applyEdits([{ from: 5, to: 5, text: '!' }])
       view.syntax.acceptChange(change)
-      view.syntax.setTokens(EditorTokenStore.fromTokens([hostToken]))
-      view.syntax.refresh(1, change, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(0)))
-      await moveFrame(view, [20, 40, 60])
       // The store was never the range answers', so dropping their answers removes nothing of it.
-      expect(view.syntax.tokens.toTokens()).toContainEqual(hostToken)
+      await expectHostTokensThroughAnswers(view, change)
     } finally {
       view.dispose()
       analysis.dispose()
@@ -1087,18 +916,12 @@ describe('syntax range contributor lifetime', () => {
   it('keeps an actual crossing fold contributor when its query lies outside the new frame', async () => {
     const buffer = createEditorTextBuffer('x\n'.repeat(250))
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'crossing' })
-    const provider = {
-      operation: createEditorStructuralOperation(() => ({
-        ...createEmptySyntaxRuntime(),
-        foldingSupport: 'supported' as const,
-        queryRange: async (range: EditorSyntaxRange) => ({
-          ...createEmptySyntaxResult({ requestedRanges: [range] }),
-          records: { languageId: 'typescript', data: new Uint32Array(256) },
-          tokens: EditorTokenStore.fromTokens([{ start: 0, end: 1, style: { color: 'crossing' } }]),
-          folds: [{ startIndex: 0, endIndex: 300, startLine: 0, endLine: 149, type: 'scope' }],
-        }),
-      })),
-    }
+    const provider = structuralProvider(async (range: EditorSyntaxRange) => ({
+      ...createEmptySyntaxResult({ requestedRanges: [range] }),
+      records: { languageId: 'typescript', data: new Uint32Array(256) },
+      tokens: EditorTokenStore.fromTokens([{ start: 0, end: 1, style: { color: 'crossing' } }]),
+      folds: [{ startIndex: 0, endIndex: 300, startLine: 0, endLine: 149, type: 'scope' }],
+    }))
     const view = createView(buffer, analysis, provider, { startIndex: 0, endIndex: 100 })
     try {
       view.syntax.refresh(1, null, { delayMs: 0 })
@@ -1286,7 +1109,31 @@ function rangeAnswers(folds: 'shared' | 'own') {
   }
 }
 
-type RangeQuery = (range: EditorSyntaxRange) => Promise<EditorSyntaxResult>
+type RangeQuery = (
+  range: EditorSyntaxRange,
+  signal?: PortableAbortSignal,
+) => Promise<EditorSyntaxResult>
+
+/** A range answer with one green token at the start of the range. */
+function greenAnswer(range: EditorSyntaxRange): EditorSyntaxResult {
+  return {
+    ...createEmptySyntaxResult({ requestedRanges: [range] }),
+    tokens: EditorTokenStore.fromTokens([
+      { start: range.startIndex, end: range.startIndex + 1, style: { color: 'green' } },
+    ]),
+  }
+}
+
+/** Never settles until `signal` aborts, then rejects the way an aborted worker query does. */
+function untilAborted(signal: PortableAbortSignal | undefined): Promise<never> {
+  return new Promise<never>((_resolve, reject) => {
+    signal?.addEventListener(
+      'abort',
+      () => reject(new DOMException('aborted by synchronize', 'AbortError')),
+      { once: true },
+    )
+  })
+}
 
 function structuralProvider(queryRange: RangeQuery): EditorSyntaxProvider {
   return {
@@ -1326,6 +1173,53 @@ function replaceableAnalysis(queryRange: RangeQuery) {
 
 type SyntaxView = ReturnType<typeof createView>
 
+async function refreshUntilReady(view: SyntaxView) {
+  view.syntax.refresh(1, null, { delayMs: 0 })
+  await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+}
+
+/** Types at the document start through `session` and asks for a refresh of the edit. */
+function typeAtStart(view: SyntaxView, session: ReturnType<typeof createEditorBufferSession>) {
+  const change = session.applyEdits([{ from: 0, to: 0, text: 'a' }])
+  view.syntax.acceptChange(change)
+  view.syntax.refresh(1, change)
+}
+
+/** Commits an unchanged reconcile: it advances the buffer's sync point without changing text. */
+function reconcileUnchanged(view: SyntaxView, buffer: EditorTextBuffer) {
+  const change = buffer.reconcile(buffer.getSnapshot(), [], { edits: [] })
+  expect(change.kind).toBe('reconcile')
+  view.syntax.acceptChange(change)
+  view.syntax.refresh(1, change)
+}
+
+/**
+ * Paints the first answer, then publishes the provider's newer complete analysis while the answer
+ * it asks for is held. The next answer asked for is held as well; each release lets one go.
+ */
+async function replaceWhileAnswersHeld(
+  view: SyntaxView,
+  answers: ReturnType<typeof rangeAnswers>,
+  replaced: ReturnType<typeof replaceableAnalysis>,
+) {
+  view.syntax.refresh(1, null, { delayMs: 0 })
+  await vi.waitFor(() => expect(view.syntax.tokens.length).toBe(1))
+  await replaced.analyzed()
+  const releaseRefresh = answers.hold()
+  replaced.publishComplete()
+  await vi.waitFor(() => expect(answers.query).toHaveBeenCalledTimes(2))
+  return { releaseRefresh, releaseAnswer: answers.hold() }
+}
+
+/** Installs the host's tokens after `change`, then checks they outlive answers across the frame. */
+async function expectHostTokensThroughAnswers(view: SyntaxView, change: DocumentSessionChange) {
+  view.syntax.setTokens(EditorTokenStore.fromTokens([hostToken]))
+  view.syntax.refresh(1, change, { delayMs: 0 })
+  await vi.waitFor(() => expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(0)))
+  await moveFrame(view, [20, 40, 60])
+  expect(view.syntax.tokens.toTokens()).toContainEqual(hostToken)
+}
+
 /** Typing, as the editor applies it: the change, then the painted tokens moved through it. */
 function typeText(view: SyntaxView, buffer: EditorTextBuffer, edit: TextEdit) {
   const previous = buffer.getTextSnapshot()
@@ -1335,19 +1229,36 @@ function typeText(view: SyntaxView, buffer: EditorTextBuffer, edit: TextEdit) {
   return change
 }
 
-/** Grows the frame from the document start, one more range beside the last at each step. */
-async function growFrame(view: SyntaxView, ends: readonly number[]) {
+/**
+ * Grows the frame from the document start, one more range beside the last at each step, and waits
+ * for the new range to paint: exactly `paintedToken(endIndex)` when given, otherwise any token in
+ * the newest 20 characters (an edit may have moved the answer's token within them).
+ */
+async function growFrame(
+  view: SyntaxView,
+  ends: readonly number[],
+  paintedToken?: (endIndex: number) => EditorToken,
+) {
   for (const endIndex of ends) {
     view.setRange({ startIndex: 0, endIndex })
     view.syntax.refreshVisibleRange(1, { delayMs: 0 })
-    await vi.waitFor(() =>
-      expect(view.syntax.tokens.toTokens().some((token) => token.start >= endIndex - 20)).toBe(
-        true,
-      ),
-    )
+    await vi.waitFor(() => expectRangePainted(view, endIndex, paintedToken))
   }
   // A request loop keeps asking; give it time to show on the call list.
   await new Promise((resolve) => setTimeout(resolve, 50))
+}
+
+function expectRangePainted(
+  view: SyntaxView,
+  endIndex: number,
+  paintedToken: ((endIndex: number) => EditorToken) | undefined,
+): void {
+  const tokens = view.syntax.tokens.toTokens()
+  if (paintedToken) {
+    expect(tokens).toContainEqual(paintedToken(endIndex))
+    return
+  }
+  expect(tokens.some((token) => token.start >= endIndex - 20)).toBe(true)
 }
 
 /** Moves the frame to each range in turn and waits for an answer to paint inside it. */
@@ -1471,8 +1382,7 @@ describe('syntax state around optional range answers', () => {
     })
     const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
     try {
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      await refreshUntilReady(view)
       // A large document warms a tile on its own; a small one is asked for a look-ahead.
       if (lines < 1000)
         view.syntax.prefetchVisibleRange(1, { startIndex: 0, endIndex: 300 }, { delayMs: 0 })
@@ -1501,8 +1411,7 @@ describe('syntax state around optional range answers', () => {
     )
     const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
     try {
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      await refreshUntilReady(view)
       for (let step = 0; step < 40; step++) {
         const range = { startIndex: 1000 + step * 50, endIndex: 1040 + step * 50 }
         view.syntax.prefetchVisibleRange(1, range, { delayMs: 0 })

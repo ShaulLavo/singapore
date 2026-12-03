@@ -5,6 +5,7 @@ import {
   type EditorStructuralOperationContext,
   type EditorHighlighterOperationContext,
   type DocumentRead,
+  type EditorHighlighterRuntime,
   createEditorDocumentAnalysis,
 } from '@singapore-editor/core/internals'
 
@@ -13,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
   createEditorTextBuffer,
+  type EditorTextBuffer,
   createEditorViewSession,
   type EditorHighlightResult,
   type EditorDisposable,
@@ -35,7 +37,7 @@ describe('prepared editor documents', () => {
   it('rejects a constructor theme reply already invoked before certified attachment', async () => {
     const buffer = createEditorTextBuffer('alpha')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' })
-    const late = deferred<{ foregroundColor: string }>()
+    const late = Promise.withResolvers<{ foregroundColor: string }>()
     let producerReturned = false
     const loader = vi
       .fn(async () => ({ foregroundColor: '#123456' }))
@@ -274,7 +276,7 @@ describe('prepared editor documents', () => {
   it('aborts one pending theme preparation while its shared live borrower receives admission', async () => {
     const buffer = createEditorTextBuffer('alpha')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' })
-    const theme = deferred<{ foregroundColor: string }>()
+    const theme = Promise.withResolvers<{ foregroundColor: string }>()
     const loader = vi.fn(() => theme.promise)
     const provider: EditorHighlighterProvider = {
       operation: createEditorHighlighterOperation(() => highlightSession()),
@@ -430,7 +432,7 @@ describe('prepared editor documents', () => {
         ...createEmptySyntaxResult(),
         tokens: EditorTokenStore.fromTokens([{ start: 0, end: 5, style: { color: 'blue' } }]),
       }
-      const completion = deferred<typeof result>()
+      const completion = Promise.withResolvers<typeof result>()
       const refresh = vi.fn(() => completion.promise)
       const structuralSession = {
         ...syntaxSession(),
@@ -438,18 +440,10 @@ describe('prepared editor documents', () => {
         queryRange: vi.fn(async (_range: EditorSyntaxRange) => result),
       }
       const highlighterSession = { ...highlightSession(), analyze: refresh }
-      const structuralProviderOpenRuntime = vi.fn(
-        (_context: EditorStructuralOperationContext) => structuralSession,
-      )
-      const structuralProvider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(structuralProviderOpenRuntime),
-      }
-      const highlighterProviderOpenRuntime = vi.fn(
-        (_context: EditorHighlighterOperationContext) => highlighterSession,
-      )
-      const highlighterProvider: EditorHighlighterProvider = {
-        operation: createEditorHighlighterOperation(highlighterProviderOpenRuntime),
-      }
+      const { openRuntime: structuralProviderOpenRuntime, provider: structuralProvider } =
+        spiedStructuralProvider(structuralSession)
+      const { openRuntime: highlighterProviderOpenRuntime, provider: highlighterProvider } =
+        spiedHighlighterProvider(highlighterSession)
       const prepared = createEditorPreparedDocument({
         buffer,
         analysis,
@@ -739,7 +733,7 @@ describe('prepared editor documents', () => {
   it('cancels optional incomplete fallback work when a pending structural stage owns folds', async () => {
     vi.useFakeTimers()
     const buffer = createEditorTextBuffer('root\n  child\n'.repeat(2_000))
-    const result = deferred<ReturnType<typeof createEmptySyntaxResult>>()
+    const result = Promise.withResolvers<ReturnType<typeof createEmptySyntaxResult>>()
     const pendingSession = { ...syntaxSession(), foldingSupport: 'pending' as const }
     pendingSession.analyze = vi.fn(() => result.promise)
     const provider: EditorSyntaxProvider = {
@@ -883,15 +877,7 @@ describe('prepared editor documents', () => {
     const highlighterProvider: EditorHighlighterProvider = {
       operation: createEditorHighlighterOperation(() => highlighterSession),
     }
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const prepared = prepareFileTs(buffer)
     const baseBytes = prepared.estimatedBytes
 
     await prepared.startStage({
@@ -920,27 +906,11 @@ describe('prepared editor documents', () => {
     const buffer = createEditorTextBuffer('const value = 1;\n')
     const structuralSession = syntaxSession()
     const highlighterSession = highlightSession()
-    const structuralProviderOpenRuntime = vi.fn(
-      (_context: EditorStructuralOperationContext) => structuralSession,
-    )
-    const structuralProvider: EditorSyntaxProvider = {
-      operation: createEditorStructuralOperation(structuralProviderOpenRuntime),
-    }
-    const highlighterProviderOpenRuntime = vi.fn(
-      (_context: EditorHighlighterOperationContext) => highlighterSession,
-    )
-    const highlighterProvider: EditorHighlighterProvider = {
-      operation: createEditorHighlighterOperation(highlighterProviderOpenRuntime),
-    }
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const { openRuntime: structuralProviderOpenRuntime, provider: structuralProvider } =
+      spiedStructuralProvider(structuralSession)
+    const { openRuntime: highlighterProviderOpenRuntime, provider: highlighterProvider } =
+      spiedHighlighterProvider(highlighterSession)
+    const prepared = prepareFileTs(buffer)
     const abortController = new AbortController()
     const structuralOutcome = prepared.startStage({
       abortSignal: abortController.signal,
@@ -1165,27 +1135,11 @@ describe('prepared editor documents', () => {
       const buffer = createEditorTextBuffer('const value = 1;\n')
       const structuralSession = syntaxSession()
       const highlighterSession = highlightSession()
-      const structuralProviderOpenRuntime = vi.fn(
-        (_context: EditorStructuralOperationContext) => structuralSession,
-      )
-      const structuralProvider: EditorSyntaxProvider = {
-        operation: createEditorStructuralOperation(structuralProviderOpenRuntime),
-      }
-      const highlighterProviderOpenRuntime = vi.fn(
-        (_context: EditorHighlighterOperationContext) => highlighterSession,
-      )
-      const highlighterProvider: EditorHighlighterProvider = {
-        operation: createEditorHighlighterOperation(highlighterProviderOpenRuntime),
-      }
-      const prepared = createEditorPreparedDocument({
-        buffer,
-        analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-        configuredTabSize: 4,
-        tabSizePolicy: 'detect-indentation',
-        documentConfigurationTag: [],
-        documentId: 'file.ts',
-        languageId: 'typescript',
-      })
+      const { openRuntime: structuralProviderOpenRuntime, provider: structuralProvider } =
+        spiedStructuralProvider(structuralSession)
+      const { openRuntime: highlighterProviderOpenRuntime, provider: highlighterProvider } =
+        spiedHighlighterProvider(highlighterSession)
+      const prepared = prepareFileTs(buffer)
       const structuralOutcome = prepared.startStage({
         abortSignal: new AbortController().signal,
         configuration: structuralConfiguration,
@@ -1267,37 +1221,9 @@ describe('prepared editor documents', () => {
       ])
       const highlighterSession = highlightSession()
       highlighterSession.analyze = vi.fn(async () => ({ tokens: readyTokens }))
-      const highlighterProviderOpenRuntime = vi.fn(
-        (_context: EditorHighlighterOperationContext) => highlighterSession,
-      )
-      const highlighterProvider: EditorHighlighterProvider = {
-        operation: createEditorHighlighterOperation(highlighterProviderOpenRuntime),
-      }
-      const observedTokenColors: Array<readonly (string | undefined)[]> = []
-      const plugin: EditorPlugin = {
-        activate: (context) => [
-          context.registerHighlighter(highlighterProvider, createEditorSyntaxController),
-          context.registerViewContribution({
-            createContribution: () => ({
-              update: (snapshot) => {
-                observedTokenColors.push(
-                  snapshot.tokens.toTokens().map((token) => token.style.color),
-                )
-              },
-              dispose: () => undefined,
-            }),
-          }),
-        ],
-      }
-      const prepared = createEditorPreparedDocument({
-        buffer,
-        analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-        configuredTabSize: 4,
-        tabSizePolicy: 'detect-indentation',
-        documentConfigurationTag: [],
-        documentId: 'file.ts',
-        languageId: 'typescript',
-      })
+      const { provider: highlighterProvider } = spiedHighlighterProvider(highlighterSession)
+      const { plugin, observedTokenColors } = observeTokenColors(highlighterProvider)
+      const prepared = prepareFileTs(buffer)
       const outcome = prepared.startStage({
         abortSignal: new AbortController().signal,
         configurationTag: ['shiki', 'dark'],
@@ -1415,15 +1341,7 @@ describe('prepared editor documents', () => {
           }),
         }),
     }
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const prepared = prepareFileTs(buffer)
     const container = document.createElement('div')
     document.body.appendChild(container)
     const editor = createVisibleEditor(container, { plugins: [plugin] })
@@ -1458,15 +1376,7 @@ describe('prepared editor documents', () => {
           },
         }),
     }
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const prepared = prepareFileTs(buffer)
     const container = document.createElement('div')
     document.body.appendChild(container)
     const editor = createVisibleEditor(container, { plugins: [plugin] })
@@ -1504,12 +1414,7 @@ describe('prepared editor documents', () => {
     const structuralSession = syntaxSession()
     structuralSession.analyze = vi.fn(async () => structuralResult)
     structuralSession.queryRange = vi.fn(async () => structuralResult)
-    const structuralProviderOpenRuntime = vi.fn(
-      (_context: EditorStructuralOperationContext) => structuralSession,
-    )
-    const structuralProvider: EditorSyntaxProvider = {
-      operation: createEditorStructuralOperation(structuralProviderOpenRuntime),
-    }
+    const { provider: structuralProvider } = spiedStructuralProvider(structuralSession)
     const foldCounts: number[] = []
     const plugin: EditorPlugin = {
       activate: (context) => [
@@ -1524,15 +1429,7 @@ describe('prepared editor documents', () => {
         }),
       ],
     }
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const prepared = prepareFileTs(buffer)
     const outcome = prepared.startStage({
       abortSignal: new AbortController().signal,
       configuration: { ...structuralConfiguration, includeHighlights: true },
@@ -1569,21 +1466,9 @@ describe('prepared editor documents', () => {
     )
     const buffer = createEditorTextBuffer(text)
     const structuralSession = syntaxSession()
-    const structuralProviderOpenRuntime = vi.fn(
-      (_context: EditorStructuralOperationContext) => structuralSession,
-    )
-    const structuralProvider: EditorSyntaxProvider = {
-      operation: createEditorStructuralOperation(structuralProviderOpenRuntime),
-    }
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const { openRuntime: structuralProviderOpenRuntime, provider: structuralProvider } =
+      spiedStructuralProvider(structuralSession)
+    const prepared = prepareFileTs(buffer)
     const outcome = prepared.startStage({
       abortSignal: new AbortController().signal,
       configuration: { ...structuralConfiguration, includeHighlights: true },
@@ -1644,24 +1529,12 @@ describe('prepared editor documents', () => {
 
   it('adopts an in-flight structural session without opening a replacement', async () => {
     const buffer = createEditorTextBuffer('const value = 1;\n')
-    const completion = deferred<ReturnType<typeof createEmptySyntaxResult>>()
+    const completion = Promise.withResolvers<ReturnType<typeof createEmptySyntaxResult>>()
     const structuralSession = syntaxSession()
     structuralSession.analyze = vi.fn(() => completion.promise)
-    const structuralProviderOpenRuntime = vi.fn(
-      (_context: EditorStructuralOperationContext) => structuralSession,
-    )
-    const structuralProvider: EditorSyntaxProvider = {
-      operation: createEditorStructuralOperation(structuralProviderOpenRuntime),
-    }
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const { openRuntime: structuralProviderOpenRuntime, provider: structuralProvider } =
+      spiedStructuralProvider(structuralSession)
+    const prepared = prepareFileTs(buffer)
     prepared.startStage({
       abortSignal: new AbortController().signal,
       configuration: { ...structuralConfiguration, includeHighlights: true },
@@ -1702,38 +1575,12 @@ describe('prepared editor documents', () => {
 
   it('does not paint an in-flight prepared highlight after the document is edited', async () => {
     const buffer = createEditorTextBuffer('const value = 1;\n')
-    const completion = deferred<EditorHighlightResult>()
+    const completion = Promise.withResolvers<EditorHighlightResult>()
     const highlighterSession = highlightSession()
     highlighterSession.analyze = vi.fn(() => completion.promise)
-    const highlighterProviderOpenRuntime = vi.fn(
-      (_context: EditorHighlighterOperationContext) => highlighterSession,
-    )
-    const highlighterProvider: EditorHighlighterProvider = {
-      operation: createEditorHighlighterOperation(highlighterProviderOpenRuntime),
-    }
-    const observedTokenColors: Array<readonly (string | undefined)[]> = []
-    const plugin: EditorPlugin = {
-      activate: (context) => [
-        context.registerHighlighter(highlighterProvider, createEditorSyntaxController),
-        context.registerViewContribution({
-          createContribution: () => ({
-            update: (snapshot) => {
-              observedTokenColors.push(snapshot.tokens.toTokens().map((token) => token.style.color))
-            },
-            dispose: () => undefined,
-          }),
-        }),
-      ],
-    }
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const { provider: highlighterProvider } = spiedHighlighterProvider(highlighterSession)
+    const { plugin, observedTokenColors } = observeTokenColors(highlighterProvider)
+    const prepared = prepareFileTs(buffer)
     prepared.startStage({
       abortSignal: new AbortController().signal,
       configurationTag: ['shiki', 'dark'],
@@ -1773,22 +1620,14 @@ describe('prepared editor documents', () => {
 
   it('finishes an aborted interest and disposes its session with the owner', async () => {
     const buffer = createEditorTextBuffer('alpha\n')
-    const completion = deferred<ReturnType<typeof createEmptySyntaxResult>>()
+    const completion = Promise.withResolvers<ReturnType<typeof createEmptySyntaxResult>>()
     const session = syntaxSession()
     session.analyze = vi.fn(() => completion.promise)
     const provider: EditorSyntaxProvider = {
       operation: createEditorStructuralOperation(() => session),
     }
     const abortController = new AbortController()
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const prepared = prepareFileTs(buffer)
     const outcome = prepared.startStage({
       abortSignal: abortController.signal,
       configuration: structuralConfiguration,
@@ -1817,15 +1656,7 @@ describe('prepared editor documents', () => {
     }
     const abortController = new AbortController()
     abortController.abort()
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const prepared = prepareFileTs(buffer)
 
     const outcome = prepared.startStage({
       abortSignal: abortController.signal,
@@ -1863,15 +1694,7 @@ describe('prepared editor documents', () => {
 
   it('rejects guessed prepared layout for an editor with an explicit tab size', () => {
     const buffer = createEditorTextBuffer('\talpha\n')
-    const prepared = createEditorPreparedDocument({
-      buffer,
-      analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
-      configuredTabSize: 4,
-      tabSizePolicy: 'detect-indentation',
-      documentConfigurationTag: [],
-      documentId: 'file.ts',
-      languageId: 'typescript',
-    })
+    const prepared = prepareFileTs(buffer)
 
     const claimed = prepared.borrow({
       ...match(buffer, null, null, 4),
@@ -1941,10 +1764,49 @@ function highlightSession() {
   }
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((resolvePromise) => {
-    resolve = resolvePromise
+function prepareFileTs(buffer: EditorTextBuffer) {
+  return createEditorPreparedDocument({
+    buffer,
+    analysis: createEditorDocumentAnalysis({ buffer, documentId: 'file.ts' }),
+    configuredTabSize: 4,
+    tabSizePolicy: 'detect-indentation',
+    documentConfigurationTag: [],
+    documentId: 'file.ts',
+    languageId: 'typescript',
   })
-  return { promise, resolve }
+}
+
+/** A structural provider that opens `session`, with a spy counting how often a runtime opens. */
+function spiedStructuralProvider(session: EditorSyntaxRuntime) {
+  const openRuntime = vi.fn((_context: EditorStructuralOperationContext) => session)
+  const provider: EditorSyntaxProvider = { operation: createEditorStructuralOperation(openRuntime) }
+  return { openRuntime, provider }
+}
+
+/** A highlighter provider that opens `session`, with a spy counting how often a runtime opens. */
+function spiedHighlighterProvider(session: EditorHighlighterRuntime) {
+  const openRuntime = vi.fn((_context: EditorHighlighterOperationContext) => session)
+  const provider: EditorHighlighterProvider = {
+    operation: createEditorHighlighterOperation(openRuntime),
+  }
+  return { openRuntime, provider }
+}
+
+/** A plugin registering `provider` that records the token colors of every view snapshot. */
+function observeTokenColors(provider: EditorHighlighterProvider) {
+  const observedTokenColors: Array<readonly (string | undefined)[]> = []
+  const plugin: EditorPlugin = {
+    activate: (context) => [
+      context.registerHighlighter(provider, createEditorSyntaxController),
+      context.registerViewContribution({
+        createContribution: () => ({
+          update: (snapshot) => {
+            observedTokenColors.push(snapshot.tokens.toTokens().map((token) => token.style.color))
+          },
+          dispose: () => undefined,
+        }),
+      }),
+    ],
+  }
+  return { plugin, observedTokenColors }
 }
