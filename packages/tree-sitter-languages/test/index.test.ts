@@ -234,17 +234,9 @@ async function loadAssets(
 
 function pluginContext(): EditorPluginContext {
   return createTestPluginContext({
-    registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
     registerSyntaxProvider: vi.fn<EditorPluginContext['registerSyntaxProvider']>(() => ({
       registrationId: Symbol(),
       dispose: vi.fn(),
     })),
-    registerViewContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
   })
 }

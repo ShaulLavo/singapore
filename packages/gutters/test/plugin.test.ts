@@ -22,7 +22,7 @@ describe('gutter plugins', () => {
     )
     const plugin = createLineGutterPlugin()
 
-    const disposable = plugin.activate(createContext(registerGutterContribution))
+    const disposable = plugin.activate(createTestPluginContext({ registerGutterContribution }))
 
     expect(plugin.name).toBe('line-gutter')
     expect(disposable).toBeDefined()
@@ -36,7 +36,7 @@ describe('gutter plugins', () => {
     )
     const plugin = createFoldGutterPlugin()
 
-    const disposable = plugin.activate(createContext(registerGutterContribution))
+    const disposable = plugin.activate(createTestPluginContext({ registerGutterContribution }))
 
     expect(plugin.name).toBe('fold-gutter')
     expect(disposable).toBeDefined()
@@ -397,20 +397,4 @@ function createFoldRow(
     lineCount: 4,
     toggleFold,
   }
-}
-
-function createContext(
-  registerGutterContribution: EditorPluginContext['registerGutterContribution'],
-): EditorPluginContext {
-  return createTestPluginContext({
-    registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-    registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
-    registerViewContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-    registerGutterContribution,
-    registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
-  })
 }

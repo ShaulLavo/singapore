@@ -1,11 +1,7 @@
 import { type TextEdit, createError } from '@singapore-editor/core'
-import { resolveMinimapOptions } from '../src/options'
-import { MinimapWorkerRenderer } from '../src/renderer'
-import type {
-  MinimapBaseStyles,
-  MinimapDocumentPayload,
-  MinimapDocumentSummaryPatch,
-} from '../src/types'
+import type { MinimapWorkerRenderer } from '../src/renderer'
+import type { MinimapDocumentPayload, MinimapDocumentSummaryPatch } from '../src/types'
+import { createStubCanvasRenderer } from '../test/rendererFixture'
 
 type Sample = {
   readonly lines: number
@@ -21,32 +17,6 @@ const ITERATIONS = 50
 const INSERTED_TEXT = '// MARK: minimap update\n'
 
 const formatMs = (value: number): string => `${value.toFixed(4)}ms`
-
-function createRenderer(): MinimapWorkerRenderer {
-  const renderer = new MinimapWorkerRenderer()
-  const canvas = { getContext: () => ({}) } as unknown as OffscreenCanvas
-  renderer.init({
-    mainCanvas: canvas,
-    decorationsCanvas: canvas,
-    options: resolveMinimapOptions(),
-    styles: baseStyles(),
-  })
-  return renderer
-}
-
-function baseStyles(): MinimapBaseStyles {
-  return {
-    background: { r: 0, g: 0, b: 0, a: 255 },
-    foreground: { r: 255, g: 255, b: 255, a: 255 },
-    foregroundOpacity: 1,
-    selection: { r: 10, g: 20, b: 30, a: 255 },
-    minimapBackground: { r: 0, g: 0, b: 0, a: 255 },
-    slider: 'rgba(255, 255, 255, 0.2)',
-    sliderHover: 'rgba(255, 255, 255, 0.3)',
-    sliderActive: 'rgba(255, 255, 255, 0.4)',
-    fontFamily: 'monospace',
-  }
-}
 
 function buildText(lines: number): string {
   const chunks: string[] = []
@@ -103,7 +73,7 @@ function rendererDocument(renderer: MinimapWorkerRenderer): MinimapDocumentPaylo
 }
 
 function measure(): Sample {
-  const renderer = createRenderer()
+  const renderer = createStubCanvasRenderer()
   const text = buildText(LINE_COUNT)
   renderer.setDocument(documentPayload(text))
 
