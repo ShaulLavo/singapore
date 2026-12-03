@@ -45,20 +45,29 @@ const mdxParser = (unified().use(remarkParse) as { use: (plugin: unknown) => Mdx
   remarkMdx,
 )
 
-function sourceFiles(directory: string, includeMarkup = false): string[] {
-  const pattern = includeMarkup ? /\.(?:ts|tsx|js|mjs|cjs|astro|mdx)$/ : /\.(?:ts|tsx|js|mjs|cjs)$/
+const scriptExtensions = /\.(?:ts|tsx|js|mjs|cjs)$/
+const sourceExtensions = /\.(?:ts|tsx|js|mjs|cjs|astro|mdx)$/
+
+function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     if (['node_modules', 'dist', '.turbo', 'coverage', '.astro'].includes(entry.name)) return []
     const filename = path.join(directory, entry.name)
-    if (entry.isDirectory()) return sourceFiles(filename, includeMarkup)
-    return pattern.test(entry.name) ? [filename] : []
+    if (entry.isDirectory()) return sourceFiles(filename)
+    return sourceExtensions.test(entry.name) ? [filename] : []
   })
 }
 
-function candidateImports(source: string): ts.FileReference[] {
-  // Escaped paths still need parsing; ordinary paths to this directory contain its name.
-  if (!source.includes(path.basename(removedDirectory)) && !source.includes('\\')) return []
-  return ts.preProcessFile(source, true, true).importedFiles
+// Escaped paths still need parsing; ordinary paths to either retired location name it.
+function mayImportRetiredPath(source: string): boolean {
+  return (
+    source.includes('\\') ||
+    source.includes('textbuffer') ||
+    source.includes(path.basename(removedDirectory))
+  )
+}
+
+function scriptImports(source: string): string[] {
+  return ts.preProcessFile(source, true, true).importedFiles.map((imported) => imported.fileName)
 }
 
 function staticStringValue(node: unknown): string | null {
@@ -149,41 +158,57 @@ function collectMdxScriptSnippets(rootNode: MdxNode): string[] {
   return snippets
 }
 
-function retiredImportsInScript(source: string): string[] {
-  if (!source.includes('textbuffer') && !source.includes('\\')) return []
-  return ts
-    .preProcessFile(source, true, true)
-    .importedFiles.map((imported) => imported.fileName)
-    .filter((specifier) => specifier.startsWith(wildcardPrefix))
-}
-
-function retiredTextbufferImports(source: string, filename = 'module.ts'): string[] {
-  if (!source.includes('textbuffer') && !source.includes('\\')) return []
+function moduleSpecifiers(source: string, filename = 'module.ts'): string[] {
+  if (!mayImportRetiredPath(source)) return []
   const extension = path.extname(filename).toLowerCase()
-  if (extension === '.astro') {
-    const { ast } = astroCompiler.parse(source)
-    return collectAstroSpecifiers(ast).filter((specifier) => specifier.startsWith(wildcardPrefix))
-  }
+  if (extension === '.astro') return collectAstroSpecifiers(astroCompiler.parse(source).ast)
   if (extension === '.mdx') {
     const tree = mdxParser.parse(stripMdxFrontmatter(source))
-    return collectMdxScriptSnippets(tree).flatMap(retiredImportsInScript)
+    return collectMdxScriptSnippets(tree).flatMap(scriptImports)
   }
-  return retiredImportsInScript(source)
+  return scriptImports(source)
 }
 
-function appendRetiredImports(violations: string[], filename: string): void {
-  const source = readFileSync(filename, 'utf8')
-  for (const specifier of retiredTextbufferImports(source, filename)) {
-    violations.push(`${path.relative(root, filename)}: ${specifier}`)
-  }
+function retiredTextbufferImports(source: string, filename?: string): string[] {
+  return moduleSpecifiers(source, filename).filter((specifier) =>
+    specifier.startsWith(wildcardPrefix),
+  )
 }
+
+type ScannedSource = {
+  readonly filename: string
+  readonly specifiers: readonly string[]
+}
+
+let scannedSources: readonly ScannedSource[] | undefined
+
+// Both repository checks share one walk that reads and parses every file once.
+function repositorySources(): readonly ScannedSource[] {
+  scannedSources ??= ['packages', 'examples', 'scripts', 'site']
+    .flatMap((directory) => sourceFiles(path.join(root, directory)))
+    .map((filename) => ({
+      filename,
+      specifiers: moduleSpecifiers(readFileSync(filename, 'utf8'), filename),
+    }))
+  return scannedSources
+}
+
+function importsRemovedDirectory({ filename, specifiers }: ScannedSource): string[] {
+  return specifiers.filter((specifier) => {
+    if (!specifier.startsWith('.')) return false
+    const resolved = path.resolve(path.dirname(filename), specifier)
+    return resolved === removedDirectory || resolved.startsWith(removedDirectory + path.sep)
+  })
+}
+
+// The repository checks parse about two thousand files. The cap only catches a hang: on a loaded
+// host the scan alone outlasts Vitest's 5 s default.
+const REPOSITORY_SCAN_HANG_CAP_MS = 120_000
 
 describe('direct textbuffer imports', () => {
   test('keeps escaped relative imports in the inventory', () => {
     const source = String.raw`import { x } from '../src/\u0070ieceTable'`
-    expect(candidateImports(source).map((imported) => imported.fileName)).toEqual([
-      '../src/pieceTable',
-    ])
+    expect(moduleSpecifiers(source)).toEqual(['../src/pieceTable'])
   })
 
   test('detects escaped retired textbuffer subpath imports and ignores comments', () => {
@@ -264,45 +289,45 @@ describe('direct textbuffer imports', () => {
     expect(existsSync(removedDirectory)).toBe(false)
   })
 
-  function appendRemovedImports(violations: string[], filename: string, source: string) {
-    for (const imported of candidateImports(source)) {
-      if (!imported.fileName.startsWith('.')) continue
-      const resolved = path.resolve(path.dirname(filename), imported.fileName)
-      if (resolved === removedDirectory || resolved.startsWith(removedDirectory + path.sep)) {
-        violations.push(path.relative(root, filename) + ': ' + imported.fileName)
-      }
-    }
-  }
+  test(
+    'has no source, test, or benchmark imports through the removed directory',
+    () => {
+      const scripts = repositorySources().filter(
+        ({ filename }) =>
+          scriptExtensions.test(filename) &&
+          !filename.startsWith(path.join(root, 'site') + path.sep),
+      )
+      const violations = scripts.flatMap((source) =>
+        importsRemovedDirectory(source).map(
+          (specifier) => `${path.relative(root, source.filename)}: ${specifier}`,
+        ),
+      )
+      expect(violations).toEqual([])
+    },
+    REPOSITORY_SCAN_HANG_CAP_MS,
+  )
 
-  test('has no source, test, or benchmark imports through the removed directory', () => {
-    const violations: string[] = []
-    for (const directory of ['packages', 'examples', 'scripts']) {
-      for (const filename of sourceFiles(path.join(root, directory))) {
-        const source = readFileSync(filename, 'utf8')
-        appendRemovedImports(violations, filename, source)
-      }
-    }
-    expect(violations).toEqual([])
-  })
+  test(
+    'does not export a textbuffer ./internal/* wildcard or import subpaths through it',
+    () => {
+      const manifest = JSON.parse(
+        readFileSync(path.join(root, 'packages/textbuffer/package.json'), 'utf8'),
+      ) as { readonly exports: Record<string, unknown> }
+      const wildcardExports = Object.keys(manifest.exports).filter((key) =>
+        key.startsWith('./internal/'),
+      )
+      expect(wildcardExports).toEqual([])
 
-  test('does not export a textbuffer ./internal/* wildcard or import subpaths through it', () => {
-    const manifest = JSON.parse(
-      readFileSync(path.join(root, 'packages/textbuffer/package.json'), 'utf8'),
-    ) as { readonly exports: Record<string, unknown> }
-    const wildcardExports = Object.keys(manifest.exports).filter((key) =>
-      key.startsWith('./internal/'),
-    )
-    expect(wildcardExports).toEqual([])
-
-    const allowedSmokeFile = path.join(root, 'packages/textbuffer/test/package-smoke.mjs')
-    const files = ['packages', 'examples', 'scripts', 'site'].flatMap((directory) =>
-      sourceFiles(path.join(root, directory), true),
-    )
-    const violations: string[] = []
-    for (const filename of files) {
-      if (filename === allowedSmokeFile) continue
-      appendRetiredImports(violations, filename)
-    }
-    expect(violations).toEqual([])
-  })
+      const allowedSmokeFile = path.join(root, 'packages/textbuffer/test/package-smoke.mjs')
+      const violations = repositorySources()
+        .filter(({ filename }) => filename !== allowedSmokeFile)
+        .flatMap(({ filename, specifiers }) =>
+          specifiers
+            .filter((specifier) => specifier.startsWith(wildcardPrefix))
+            .map((specifier) => `${path.relative(root, filename)}: ${specifier}`),
+        )
+      expect(violations).toEqual([])
+    },
+    REPOSITORY_SCAN_HANG_CAP_MS,
+  )
 })
