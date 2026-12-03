@@ -124,7 +124,7 @@
     "tree-sitter-json": "0.24.8",
     "tree-sitter-julia": "0.23.1",
     "tree-sitter-make": "1.1.1",
-    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#43771275d3b3fe49bf1b8927d56b56565743541c",
+    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#c5742f222a0904418306bb02e8af083f1d61f71b",
     "tree-sitter-objc": "3.0.2",
     "tree-sitter-ocaml": "0.24.2",
     "tree-sitter-php": "0.24.2",
@@ -145,7 +145,7 @@
     "oxlint": "1.85.0",
     "typescript": "7.0.2",
     "vitest": "5.0.2",
-    "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#41e3eaf4bb33cadfeb31defd7734681c238a4d1b"
+    "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1547f3054297bf9198047f182b194695d65466cb"
   },
   "peerDependencies": {
     "@singapore-editor/core": "workspace:*",

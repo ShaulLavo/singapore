@@ -136,7 +136,7 @@
         "oxlint": "1.85.0",
         "typescript": "7.0.2",
         "vitest": "5.0.2",
-        "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#41e3eaf4bb33cadfeb31defd7734681c238a4d1b",
+        "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1547f3054297bf9198047f182b194695d65466cb",
       },
       "peerDependencies": {
         "@singapore-editor/tree-sitter": "workspace:*",
@@ -195,7 +195,7 @@
         "happy-dom": "^20.14.5",
         "oxfmt": "0.70.0",
         "oxlint": "1.85.0",
-        "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#43771275d3b3fe49bf1b8927d56b56565743541c",
+        "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#c5742f222a0904418306bb02e8af083f1d61f71b",
         "typescript": "7.0.2",
         "typescript-api": "npm:typescript@6.0.3",
         "vite": "8.3.1",
@@ -309,7 +309,7 @@
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
         "@singapore-editor/tree-sitter": "workspace:*",
-        "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#43771275d3b3fe49bf1b8927d56b56565743541c",
+        "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#c5742f222a0904418306bb02e8af083f1d61f71b",
       },
       "devDependencies": {
         "@playwright/test": "^1.63.0",
@@ -562,11 +562,11 @@
       "version": "0.2.25",
       "dependencies": {
         "@noble/hashes": "2.4.0",
-        "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#70ad700aef972ef7b397ad1e280c6e55c5635af1",
+        "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#a3133be1bf5578cb8d6672da45913d804ea64560",
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
-        "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#43771275d3b3fe49bf1b8927d56b56565743541c",
-        "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#41e3eaf4bb33cadfeb31defd7734681c238a4d1b",
+        "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#c5742f222a0904418306bb02e8af083f1d61f71b",
+        "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1547f3054297bf9198047f182b194695d65466cb",
       },
       "devDependencies": {
         "@playwright/test": "^1.63.0",
@@ -612,7 +612,7 @@
         "tree-sitter-json": "0.24.8",
         "tree-sitter-julia": "0.23.1",
         "tree-sitter-make": "1.1.1",
-        "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#43771275d3b3fe49bf1b8927d56b56565743541c",
+        "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#c5742f222a0904418306bb02e8af083f1d61f71b",
         "tree-sitter-objc": "3.0.2",
         "tree-sitter-ocaml": "0.24.2",
         "tree-sitter-php": "0.24.2",
@@ -633,7 +633,7 @@
         "oxlint": "1.85.0",
         "typescript": "7.0.2",
         "vitest": "5.0.2",
-        "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#41e3eaf4bb33cadfeb31defd7734681c238a4d1b",
+        "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1547f3054297bf9198047f182b194695d65466cb",
       },
       "peerDependencies": {
         "@singapore-editor/core": "workspace:*",
@@ -727,7 +727,7 @@
     "@vitest/browser-playwright@5.0.2": "patches/@vitest%2Fbrowser-playwright@5.0.2.patch",
   },
   "overrides": {
-    "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#41e3eaf4bb33cadfeb31defd7734681c238a4d1b",
+    "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1547f3054297bf9198047f182b194695d65466cb",
   },
   "catalog": {
     "@shaulavo/hotkeys": "0.1.0",
@@ -1215,7 +1215,7 @@
 
     "@shaulavo/hotkeys": ["@shaulavo/hotkeys@0.1.0", "", { "peerDependencies": { "react": ">=19.2.0", "react-dom": ">=19.2.0" }, "optionalPeers": ["react", "react-dom"] }, "sha512-sBIjy/8bSsz+bIloaYr6bMHBzynt3hf3MKdyf9qObEmCEHOu8bftccBJfi2yEq9i9PC4UHdutYVgaYCe0R9NAw=="],
 
-    "@shaulavo/tree-sitter-scope-compat": ["@shaulavo/tree-sitter-scope-compat@github:ShaulLavo/tree-sitter-x#70ad700", { "peerDependencies": { "@shaulavo/web-tree-sitter-x": ">=0.28.0" } }, "ShaulLavo-tree-sitter-x-70ad700", "sha512-iS14OjiNLPi9NcazajszJxJLDfvjwCaTqtlC90VMCunvuC7lEJur4J6XOHba8yyDNpMwfZBP2pwtUyiiRwlwhA=="],
+    "@shaulavo/tree-sitter-scope-compat": ["@shaulavo/tree-sitter-scope-compat@github:ShaulLavo/tree-sitter-x#a3133be", { "peerDependencies": { "@shaulavo/web-tree-sitter-x": ">=0.28.0" } }, "ShaulLavo-tree-sitter-x-a3133be", "sha512-dYaW2/4qgki35BJc3LAw/KJwfST38ON11/+uMYtlkKkzg45MiegFp8uXXI9ppB+1xPajXbXrf2PZiTRycmqYPA=="],
 
     "@shaulavo/web-tree-sitter-x": ["@shaulavo/web-tree-sitter-x@0.28.6", "", {}, "sha512-0s+HxMSIeF6t6eofPdF77FqFZTHEMubf9imykyyOveXCBJ3flDjkCcRoprTgQypzj0vqyiuMwE1t+QZxFA4E/Q=="],
 
@@ -2133,7 +2133,7 @@
 
     "tree-sitter-make": ["tree-sitter-make@1.1.1", "", { "dependencies": { "node-addon-api": "^8.3.0", "node-gyp-build": "^4.8.4" }, "peerDependencies": { "tree-sitter": "^0.22.1" }, "optionalPeers": ["tree-sitter"], "hasInstallScript": true }, "sha512-szHESi1wObt07uM5a5mwkMjbLHOcgiS5G2YQjU8O+Tfv9RylQBA0umV25lf6gSOefwTsPBnTJGn4SFFdHAVwMg=="],
 
-    "tree-sitter-md": ["tree-sitter-md@github:ShaulLavo/tree-sitter-md#4377127", { "peerDependencies": { "web-tree-sitter": "^0.28.1" } }, "ShaulLavo-tree-sitter-md-4377127", "sha512-MdBpfWacFs8FO2okkQ4txTOnFh4pBamKKQIk1r6LIr5z6jGl8Zq/SVSN9ou3bevvuo4xL/dggXg7y23maBYLsA=="],
+    "tree-sitter-md": ["tree-sitter-md@github:ShaulLavo/tree-sitter-md#c5742f2", { "peerDependencies": { "web-tree-sitter": "^0.28.1" } }, "ShaulLavo-tree-sitter-md-c5742f2", "sha512-xdAGFosbo0KRKXZ/C5OahS09dkAY2+HWRLNfzj9gHfH70wHPhLWynDNPVQJkEvv2Ls2VBHzkah9fIQNv3+MJwA=="],
 
     "tree-sitter-objc": ["tree-sitter-objc@3.0.2", "", { "dependencies": { "node-addon-api": "^8.3.0", "node-gyp-build": "^4.8.4", "tree-sitter-c": "^0.23.4" }, "peerDependencies": { "tree-sitter": "^0.22.1" }, "optionalPeers": ["tree-sitter"], "hasInstallScript": true }, "sha512-Hs0ohmx1u5M+0K7efoW+dv/corhBsfjftfIYLtp7dSGeJ+Zj4c33tDIboBYLs6qijRlz6wtHFxa0YX+FibLulA=="],
 
@@ -2245,7 +2245,7 @@
 
     "web-namespaces": ["web-namespaces@2.0.1", "", {}, "sha512-bKr1DkiNa2krS7qxNtdrtHAmzuYGFQLiQ13TsorsdT6ULTkPLKuu5+GsFpDlg6JFjUTwX2DyhMPG2be8uPrqsQ=="],
 
-    "web-tree-sitter": ["web-tree-sitter@github:ShaulLavo/tree-sitter-x#41e3eaf", {}, "ShaulLavo-tree-sitter-x-41e3eaf", "sha512-n2E0tvDH64NZOTfX4HouNTATLH7AOib3J/31rvq5/BkGKH2Fg2NQpNqJORVTLavVfZ9VwRidLiESawL3nH+PVw=="],
+    "web-tree-sitter": ["web-tree-sitter@github:ShaulLavo/tree-sitter-x#1547f30", {}, "ShaulLavo-tree-sitter-x-1547f30", "sha512-I21EYcygSI12twmQnibqGYuAVXFRv7gXgaV4Y5jol32h29XaaFgJo/20kP2v7n09x9zWmpzeQeTLUJ8gBYQvwQ=="],
 
     "whatwg-mimetype": ["whatwg-mimetype@3.0.0", "", {}, "sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q=="],
 
