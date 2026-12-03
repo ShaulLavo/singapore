@@ -142,7 +142,7 @@ describe('public API facade', () => {
   })
 
   it('declares exactly the locked dom/internals names, types included', () => {
-    const source = readFileSync(new URL('../src/internals.ts', import.meta.url), 'utf8')
+    const source = readFileSync(`${import.meta.dirname}/../src/internals.ts`, 'utf8')
     expect(reExportedNames(source).sort()).toEqual(['AlignedRegion', 'alignSequences'])
   })
 
