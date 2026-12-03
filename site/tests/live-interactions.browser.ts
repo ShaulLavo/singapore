@@ -181,7 +181,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
             await expect.poll(() => example.getAttribute('data-example-live')).toBe('')
             const row = example
               .locator('.editor-virtualized-row')
-              .filter({ hasText: 'new Editor(element)' })
+              .filter({ hasText: 'new Editor(' })
               .first()
             const word = await pointOnText(row, 'editor', 2)
             await page.mouse.click(word.x, word.y)

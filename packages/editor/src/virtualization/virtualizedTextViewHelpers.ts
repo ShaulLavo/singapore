@@ -628,9 +628,11 @@ export function markRowRetired(row: ReadonlyMountedVirtualizedTextRow): void {
   const mutable = row as {
     index: number
     textRevision: number
+    top: number
   }
   mutable.index = -1
   mutable.textRevision = -1
+  mutable.top = Number.NaN
   clearRowGeometryCache(row)
 }
 

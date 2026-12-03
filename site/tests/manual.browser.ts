@@ -240,7 +240,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
           await page.goto(`${preview.base}/docs/start-here/quick-start/`)
           expect(await page.locator('#doc h1, #doc h2, #doc h3').allTextContents()).toEqual([
             'Quick start',
-            '1. Install the core',
+            '1. Build the workspace',
             '2. Give the editor a container',
             '3. Mount it',
             'Open a named document',
@@ -429,8 +429,8 @@ for (const engine of ['chromium', 'webkit'] as const) {
           try {
             await page.goto(`${preview.base}/docs/start-here/quick-start/`)
             expect(await page.getByRole('heading', { level: 1 }).innerText()).toBe('Quick start')
-            expect(await page.locator('[data-example]').first().innerText()).toContain(
-              'npm install',
+            expect(await page.locator('[data-example]').first().innerText()).toMatch(
+              /bun install\s+--frozen-lockfile/,
             )
             expect((await geometry(page)).document).toBeLessThanOrEqual(width)
             expect(await page.getByRole('button', { name: /Edit/ }).count()).toBe(0)
