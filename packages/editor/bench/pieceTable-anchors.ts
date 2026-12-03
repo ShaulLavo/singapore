@@ -11,12 +11,7 @@ import {
   resolveAnchor,
 } from '@singapore-editor/textbuffer'
 import { buildReverseIndex, reverseIndexEntries } from '@singapore-editor/textbuffer/internals'
-
-type MemorySample = {
-  heapUsedMb: number
-  heapTotalMb: number
-  rssMb: number
-}
+import { forceGc, readMemory, type MemorySample } from './support/processMemory'
 
 type PieceCounts = {
   visible: number
@@ -52,31 +47,6 @@ const ANCHOR_STRIDE = 1_000
 const DELETE_RETYPE_EDITS = 1_000
 
 const formatMs = (value: number): string => `${value.toFixed(4)}ms`
-
-const toMb = (bytes: number): number => bytes / 1024 / 1024
-
-const readMemory = (): MemorySample => {
-  const usage = process.memoryUsage()
-  return {
-    heapUsedMb: toMb(usage.heapUsed),
-    heapTotalMb: toMb(usage.heapTotal),
-    rssMb: toMb(usage.rss),
-  }
-}
-
-const forceGc = (): boolean => {
-  if (typeof Bun !== 'undefined' && typeof Bun.gc === 'function') {
-    Bun.gc(true)
-    return true
-  }
-
-  if (typeof globalThis.gc === 'function') {
-    globalThis.gc()
-    return true
-  }
-
-  return false
-}
 
 const formatMemory = (memory: MemorySample): string =>
   `heap ${memory.heapUsedMb.toFixed(2)} / ${memory.heapTotalMb.toFixed(2)} MiB, rss ${memory.rssMb.toFixed(2)} MiB`

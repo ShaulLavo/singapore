@@ -11,6 +11,7 @@ import { resolveTreeSitterLanguageContribution } from '../src'
 import { createTreeSitterInput } from '../src/treeSitter/source'
 import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitterWorkerMain'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
+import { createWorkerClient, disposeWorkerClients } from './factories/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import { createTreeDocument, disposeTreeDocuments } from './factories/document'
@@ -19,13 +20,11 @@ import { disposeTreeSources } from './factories/source'
 // A range longer than this many units runs in slices inside the worker; a shorter one is one query.
 const SLICE_UNITS = 8_192
 
-const clients = new Set<TreeSitterWorkerClient>()
 afterEach(async () => {
   vi.unstubAllGlobals()
   disposeTreeDocuments()
   disposeTreeSources()
-  for (const client of clients) await client.dispose()
-  clients.clear()
+  await disposeWorkerClients()
 })
 
 function open(backend: TreeSitterWorkerClient, documentId: string, text: string) {
@@ -43,8 +42,7 @@ function open(backend: TreeSitterWorkerClient, documentId: string, text: string)
 }
 
 function worker(): TreeSitterWorkerClient {
-  const backend = new TreeSitterWorkerClient()
-  clients.add(backend)
+  const backend = createWorkerClient()
   return backend
 }
 

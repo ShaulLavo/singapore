@@ -227,21 +227,16 @@ function parseCreateOperation(
   if (typeof input.uri !== 'string') {
     return invalidOperation(operationIndex, 'Create operation must have a string URI')
   }
-  const annotationId = parseAnnotationReference(input, annotations, operationIndex)
-  if (!annotationId.ok) return annotationId
-  const options = parseResourceOptions(input.options, operationIndex)
-  if (!options.ok) return options
-  const overwrite = resourceBoolean(options.value, 'overwrite', operationIndex)
-  if (!overwrite.ok) return overwrite
-  const ignoreIfExists = resourceBoolean(options.value, 'ignoreIfExists', operationIndex)
-  if (!ignoreIfExists.ok) return ignoreIfExists
+  const resource = parseResourceFields(input, annotations, operationIndex, CREATE_RENAME_FLAGS)
+  if (!resource.ok) return resource
+  const { annotationId, flags } = resource.value
 
   return parsed(
     Object.freeze({
-      ...optionalAnnotationId(annotationId.value),
-      ignoreIfExists: ignoreIfExists.value,
+      ...optionalAnnotationId(annotationId),
+      ignoreIfExists: flags.ignoreIfExists,
       kind: 'create' as const,
-      overwrite: overwrite.value,
+      overwrite: flags.overwrite,
       uri: input.uri,
     }),
   )
@@ -255,23 +250,18 @@ function parseRenameOperation(
   if (typeof input.oldUri !== 'string' || typeof input.newUri !== 'string') {
     return invalidOperation(operationIndex, 'Rename operation must have string oldUri and newUri')
   }
-  const annotationId = parseAnnotationReference(input, annotations, operationIndex)
-  if (!annotationId.ok) return annotationId
-  const options = parseResourceOptions(input.options, operationIndex)
-  if (!options.ok) return options
-  const overwrite = resourceBoolean(options.value, 'overwrite', operationIndex)
-  if (!overwrite.ok) return overwrite
-  const ignoreIfExists = resourceBoolean(options.value, 'ignoreIfExists', operationIndex)
-  if (!ignoreIfExists.ok) return ignoreIfExists
+  const resource = parseResourceFields(input, annotations, operationIndex, CREATE_RENAME_FLAGS)
+  if (!resource.ok) return resource
+  const { annotationId, flags } = resource.value
 
   return parsed(
     Object.freeze({
-      ...optionalAnnotationId(annotationId.value),
-      ignoreIfExists: ignoreIfExists.value,
+      ...optionalAnnotationId(annotationId),
+      ignoreIfExists: flags.ignoreIfExists,
       kind: 'rename' as const,
       newUri: input.newUri,
       oldUri: input.oldUri,
-      overwrite: overwrite.value,
+      overwrite: flags.overwrite,
     }),
   )
 }
@@ -284,24 +274,45 @@ function parseDeleteOperation(
   if (typeof input.uri !== 'string') {
     return invalidOperation(operationIndex, 'Delete operation must have a string URI')
   }
+  const resource = parseResourceFields(input, annotations, operationIndex, DELETE_FLAGS)
+  if (!resource.ok) return resource
+  const { annotationId, flags } = resource.value
+
+  return parsed(
+    Object.freeze({
+      ...optionalAnnotationId(annotationId),
+      ignoreIfNotExists: flags.ignoreIfNotExists,
+      kind: 'delete' as const,
+      recursive: flags.recursive,
+      uri: input.uri,
+    }),
+  )
+}
+
+const CREATE_RENAME_FLAGS = ['overwrite', 'ignoreIfExists'] as const
+const DELETE_FLAGS = ['recursive', 'ignoreIfNotExists'] as const
+
+/** The annotation and the boolean options every file operation carries, checked in that order. */
+function parseResourceFields<Flag extends string>(
+  input: UnknownRecord,
+  annotations: ReadonlyMap<string, WorkspaceEditAnnotation>,
+  operationIndex: number,
+  flagNames: readonly Flag[],
+): ParseResult<{
+  readonly annotationId: string | undefined
+  readonly flags: Readonly<Record<Flag, boolean>>
+}> {
   const annotationId = parseAnnotationReference(input, annotations, operationIndex)
   if (!annotationId.ok) return annotationId
   const options = parseResourceOptions(input.options, operationIndex)
   if (!options.ok) return options
-  const recursive = resourceBoolean(options.value, 'recursive', operationIndex)
-  if (!recursive.ok) return recursive
-  const ignoreIfNotExists = resourceBoolean(options.value, 'ignoreIfNotExists', operationIndex)
-  if (!ignoreIfNotExists.ok) return ignoreIfNotExists
-
-  return parsed(
-    Object.freeze({
-      ...optionalAnnotationId(annotationId.value),
-      ignoreIfNotExists: ignoreIfNotExists.value,
-      kind: 'delete' as const,
-      recursive: recursive.value,
-      uri: input.uri,
-    }),
-  )
+  const flags = {} as Record<Flag, boolean>
+  for (const name of flagNames) {
+    const flag = resourceBoolean(options.value, name, operationIndex)
+    if (!flag.ok) return flag
+    flags[name] = flag.value
+  }
+  return parsed({ annotationId: annotationId.value, flags })
 }
 
 function parseResourceOptions(

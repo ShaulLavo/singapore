@@ -1,4 +1,5 @@
 import type { TextEdit } from '@singapore-editor/core'
+import { alignSequences, type AlignedRegion } from '@singapore-editor/dom/internals'
 
 /**
  * The longest replacement still worth re-diffing.
@@ -17,13 +18,6 @@ export const REDIFF_LENGTH_LIMIT = 100_000
  * reformat, and is cheaper to apply whole.
  */
 const REDIFF_STEP_LIMIT = 400
-
-type LineRegion = {
-  originalStart: number
-  originalEnd: number
-  replacementStart: number
-  replacementEnd: number
-}
 
 /**
  * Splits a replacement into edits covering only what differs from the text it overwrites.
@@ -60,8 +54,8 @@ export function minimalReplacementEdits(
       originalStarts[region.originalStart] ?? 0,
       originalStarts[region.originalEnd] ?? original.length,
       replacement.slice(
-        replacementStarts[region.replacementStart] ?? 0,
-        replacementStarts[region.replacementEnd] ?? replacement.length,
+        replacementStarts[region.modifiedStart] ?? 0,
+        replacementStarts[region.modifiedEnd] ?? replacement.length,
       ),
       offset,
     )
@@ -149,100 +143,25 @@ function lineStartOffsets(lines: readonly string[]): number[] {
  * Aligns two line sequences and returns the runs that do not correspond, or null when they lie
  * further apart than the step limit allows.
  *
- * The alignment is the shortest path that deletes original lines and inserts replacement ones,
- * taking equal lines for free; each step's furthest reach per diagonal is recorded so the path can
- * be walked back once the end is reached.
- *
  * Lines rather than characters, because a formatter's changes are line-shaped and aligning by line
  * costs a fraction of what aligning by character would; `narrowToDifference` recovers the
- * character-level precision afterwards, as a linear scan of one region.
+ * character-level precision afterwards, as a linear scan of one region. Each distinct line becomes
+ * one number, so the alignment compares lines by identity.
  */
 function changedLineRegions(
   original: readonly string[],
   replacement: readonly string[],
-): LineRegion[] | null {
-  const originalCount = original.length
-  const replacementCount = replacement.length
-  const stepLimit = Math.min(originalCount + replacementCount, REDIFF_STEP_LIMIT)
-  // A diagonal is reachable only after as many steps as it is far from the origin, so the band of
-  // live endpoints never widens past the step limit.
-  const band = stepLimit + 1
-  const endpoints = new Int32Array(2 * band + 1)
-  const trace: Int32Array[] = []
-
-  for (let step = 0; step <= stepLimit; step += 1) {
-    trace.push(endpoints.slice(band - step, band + step + 1))
-
-    for (let diagonal = -step; diagonal <= step; diagonal += 2) {
-      const afterInsert = endpoints[band + diagonal + 1] ?? 0
-      const afterDelete = endpoints[band + diagonal - 1] ?? 0
-      const inserts = diagonal === -step || (diagonal !== step && afterDelete < afterInsert)
-      let x = inserts ? afterInsert : afterDelete + 1
-      let y = x - diagonal
-      while (x < originalCount && y < replacementCount && original[x] === replacement[y]) {
-        x += 1
-        y += 1
-      }
-      endpoints[band + diagonal] = x
-
-      if (x >= originalCount && y >= replacementCount) {
-        return regionsFromTrace(trace, originalCount, replacementCount)
-      }
-    }
+): AlignedRegion[] | null {
+  const lineIds = new Map<string, number>()
+  const lineId = (line: string): number => {
+    const known = lineIds.get(line)
+    if (known !== undefined) return known
+    lineIds.set(line, lineIds.size)
+    return lineIds.size - 1
   }
-
-  return null
-}
-
-/**
- * Walks the recorded alignment back from the end, collecting every step that was not a match.
- *
- * Consecutive non-matching steps belong to one region: they are separated only once a run of equal
- * lines has been walked back over, which moves both cursors away from the region being built.
- */
-function regionsFromTrace(
-  trace: readonly Int32Array[],
-  originalCount: number,
-  replacementCount: number,
-): LineRegion[] {
-  const regions: LineRegion[] = []
-  let open: LineRegion | null = null
-  let x = originalCount
-  let y = replacementCount
-
-  for (let step = trace.length - 1; step > 0; step -= 1) {
-    const endpoints = trace[step]
-    if (!endpoints) break
-
-    const diagonal = x - y
-    const afterInsert = endpoints[diagonal + 1 + step] ?? 0
-    const afterDelete = endpoints[diagonal - 1 + step] ?? 0
-    const inserts = diagonal === -step || (diagonal !== step && afterDelete < afterInsert)
-    const previousDiagonal = inserts ? diagonal + 1 : diagonal - 1
-    const previousX = inserts ? afterInsert : afterDelete
-    const previousY = previousX - previousDiagonal
-
-    while (x > previousX && y > previousY) {
-      x -= 1
-      y -= 1
-    }
-
-    if (open && open.originalStart === x && open.replacementStart === y) {
-      open.originalStart = previousX
-      open.replacementStart = previousY
-    } else {
-      open = {
-        originalEnd: x,
-        originalStart: previousX,
-        replacementEnd: y,
-        replacementStart: previousY,
-      }
-      regions.push(open)
-    }
-
-    x = previousX
-    y = previousY
-  }
-
-  return regions.reverse()
+  return alignSequences(
+    Int32Array.from(original, lineId),
+    Int32Array.from(replacement, lineId),
+    REDIFF_STEP_LIMIT,
+  )
 }

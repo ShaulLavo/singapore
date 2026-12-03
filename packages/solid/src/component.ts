@@ -1,61 +1,12 @@
 import { mergeProps, splitProps, type JSX } from 'solid-js'
-import type {
-  SolidEditorDocument,
-  SolidEditorLiveDocument,
-  SolidEditorOptions,
-  SolidEditorUncontrolledDocument,
-} from './index'
+import type { EditorBindingComponentDocumentProps } from '@singapore-editor/dom/internals'
+import type { SolidEditorDocument, SolidEditorOptions } from './index'
 
 type HostProps = Pick<JSX.IntrinsicElements['div'], 'id' | 'class' | 'style'>
 
-type DocumentMetadata = Pick<
-  SolidEditorUncontrolledDocument,
-  'documentId' | 'documentMode' | 'languageId'
->
-
 type TextChange = NonNullable<SolidEditorOptions['onTextChange']>
 
-type LiveDocument = SolidEditorLiveDocument &
-  (
-    | {
-        readonly session: NonNullable<SolidEditorLiveDocument['session']>
-        readonly buffer?: never
-        readonly view?: never
-      }
-    | {
-        readonly session?: never
-        readonly buffer: NonNullable<SolidEditorLiveDocument['buffer']>
-        readonly view: NonNullable<SolidEditorLiveDocument['view']>
-      }
-  )
-
-type DocumentProps =
-  | (DocumentMetadata & {
-      /** Initial text, read when the document opens. */
-      readonly defaultValue?: string
-      readonly value?: never
-      readonly onChange?: never
-      readonly onTextChange?: TextChange
-      readonly document?: never
-    })
-  | (DocumentMetadata & {
-      readonly defaultValue?: never
-      readonly value: string
-      /** Receives the full proposed text after each edit. */
-      readonly onChange: TextChange
-      readonly onTextChange?: never
-      readonly document?: never
-    })
-  | {
-      readonly defaultValue?: never
-      readonly value?: never
-      readonly onChange?: never
-      readonly onTextChange?: TextChange
-      readonly document: LiveDocument
-      readonly documentId?: never
-      readonly documentMode?: never
-      readonly languageId?: never
-    }
+type DocumentProps = EditorBindingComponentDocumentProps<TextChange>
 
 export type EditorProps = HostProps &
   Omit<

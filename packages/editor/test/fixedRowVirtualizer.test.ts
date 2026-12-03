@@ -528,16 +528,8 @@ describe('fixed row virtualizer', () => {
   })
 
   it('does not read native scrollTop while syncing resize entries', () => {
-    const originalResizeObserver = globalThis.ResizeObserver
+    const resizeObservers = installResizeObservers()
     const frameScheduler = installFrameScheduler()
-    const observers: TestResizeObserver[] = []
-
-    globalThis.ResizeObserver = class extends TestResizeObserver {
-      constructor(callback: ResizeObserverCallback) {
-        super(callback)
-        observers.push(this)
-      }
-    } as typeof ResizeObserver
 
     try {
       const virtualizer = new FixedRowVirtualizer({
@@ -562,7 +554,7 @@ describe('fixed row virtualizer', () => {
       virtualizer.setScrollMetrics({ scrollTop: 200, viewportHeight: 100 })
 
       getNativeScrollTop.mockClear()
-      observers[0]?.resize(element, 320, 160)
+      resizeObservers.resize(element, 320, 160)
 
       expect(getNativeScrollTop).not.toHaveBeenCalled()
       expect(virtualizer.getSnapshot()).toMatchObject({
@@ -582,22 +574,14 @@ describe('fixed row virtualizer', () => {
 
       virtualizer.dispose()
     } finally {
-      globalThis.ResizeObserver = originalResizeObserver
+      resizeObservers.restore()
       frameScheduler.restore()
     }
   })
 
   it('coalesces resize entries into one frame update with the latest dimensions', () => {
-    const originalResizeObserver = globalThis.ResizeObserver
+    const resizeObservers = installResizeObservers()
     const frameScheduler = installFrameScheduler()
-    const observers: TestResizeObserver[] = []
-
-    globalThis.ResizeObserver = class extends TestResizeObserver {
-      constructor(callback: ResizeObserverCallback) {
-        super(callback)
-        observers.push(this)
-      }
-    } as typeof ResizeObserver
 
     try {
       const onChange = vi.fn()
@@ -613,8 +597,8 @@ describe('fixed row virtualizer', () => {
       virtualizer.setScrollMetrics({ scrollTop: 0, viewportHeight: 100, viewportWidth: 100 })
       onChange.mockClear()
 
-      observers[0]?.resize(element, 320, 160)
-      observers[0]?.resize(element, 640, 240)
+      resizeObservers.resize(element, 320, 160)
+      resizeObservers.resize(element, 640, 240)
 
       expect(onChange).not.toHaveBeenCalled()
       expect(frameScheduler.pendingCount()).toBe(1)
@@ -629,22 +613,14 @@ describe('fixed row virtualizer', () => {
 
       virtualizer.dispose()
     } finally {
-      globalThis.ResizeObserver = originalResizeObserver
+      resizeObservers.restore()
       frameScheduler.restore()
     }
   })
 
   it('combines a pending resize with the next scroll sync', () => {
-    const originalResizeObserver = globalThis.ResizeObserver
+    const resizeObservers = installResizeObservers()
     const frameScheduler = installFrameScheduler()
-    const observers: TestResizeObserver[] = []
-
-    globalThis.ResizeObserver = class extends TestResizeObserver {
-      constructor(callback: ResizeObserverCallback) {
-        super(callback)
-        observers.push(this)
-      }
-    } as typeof ResizeObserver
 
     try {
       const onChange = vi.fn()
@@ -669,7 +645,7 @@ describe('fixed row virtualizer', () => {
       virtualizer.setScrollMetrics({ scrollTop: 200, viewportHeight: 100, viewportWidth: 100 })
       onChange.mockClear()
 
-      observers[0]?.resize(element, 320, 160)
+      resizeObservers.resize(element, 320, 160)
       nativeScrollTop = 260
       element.scrollLeft = 12
       element.dispatchEvent(new Event('scroll'))
@@ -688,22 +664,14 @@ describe('fixed row virtualizer', () => {
 
       virtualizer.dispose()
     } finally {
-      globalThis.ResizeObserver = originalResizeObserver
+      resizeObservers.restore()
       frameScheduler.restore()
     }
   })
 
   it('combines a pending resize with a logical scroll request', () => {
-    const originalResizeObserver = globalThis.ResizeObserver
+    const resizeObservers = installResizeObservers()
     const frameScheduler = installFrameScheduler()
-    const observers: TestResizeObserver[] = []
-
-    globalThis.ResizeObserver = class extends TestResizeObserver {
-      constructor(callback: ResizeObserverCallback) {
-        super(callback)
-        observers.push(this)
-      }
-    } as typeof ResizeObserver
 
     try {
       const virtualizer = new FixedRowVirtualizer({
@@ -717,7 +685,7 @@ describe('fixed row virtualizer', () => {
       })
       virtualizer.setScrollMetrics({ scrollTop: 0, viewportHeight: 100, viewportWidth: 100 })
 
-      observers[0]?.resize(element, 320, 160)
+      resizeObservers.resize(element, 320, 160)
       virtualizer.setLogicalScrollPosition({ top: 260 }, 0)
 
       expect(frameScheduler.pendingCount()).toBe(0)
@@ -730,7 +698,7 @@ describe('fixed row virtualizer', () => {
 
       virtualizer.dispose()
     } finally {
-      globalThis.ResizeObserver = originalResizeObserver
+      resizeObservers.restore()
       frameScheduler.restore()
     }
   })
@@ -941,16 +909,8 @@ describe('fixed row virtualizer', () => {
   })
 
   it('cancels pending resize work when detached', () => {
-    const originalResizeObserver = globalThis.ResizeObserver
+    const resizeObservers = installResizeObservers()
     const frameScheduler = installFrameScheduler()
-    const observers: TestResizeObserver[] = []
-
-    globalThis.ResizeObserver = class extends TestResizeObserver {
-      constructor(callback: ResizeObserverCallback) {
-        super(callback)
-        observers.push(this)
-      }
-    } as typeof ResizeObserver
 
     try {
       const onChange = vi.fn()
@@ -966,7 +926,7 @@ describe('fixed row virtualizer', () => {
       virtualizer.setScrollMetrics({ scrollTop: 1_000, viewportHeight: 0 })
       onChange.mockClear()
 
-      observers[0]?.resize(element, 320, 160)
+      resizeObservers.resize(element, 320, 160)
       element.dispatchEvent(new Event('scroll'))
       expect(frameScheduler.pendingCount()).toBe(1)
 
@@ -975,7 +935,7 @@ describe('fixed row virtualizer', () => {
 
       expect(onChange).not.toHaveBeenCalled()
     } finally {
-      globalThis.ResizeObserver = originalResizeObserver
+      resizeObservers.restore()
       frameScheduler.restore()
     }
   })

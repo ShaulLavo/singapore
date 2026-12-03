@@ -1,9 +1,6 @@
 import { createSyntaxPlugin, createEmptySyntaxRuntime } from './factories/syntaxRuntime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  createFoldGutterContribution,
-  createLineGutterContribution,
-} from '../../gutters/src/index.ts'
+import { foldGutterPlugin, lineGutterPlugin } from './factories/gutterPlugins'
 import { detectPlatform } from '@shaulavo/hotkeys'
 import type { Editor, EditorOptions } from '../src/editor'
 import {
@@ -13,30 +10,8 @@ import {
 } from '@singapore-editor/core'
 import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex'
 import { createVisibleEditor } from './factories/visibleEditor'
-import type { EditorPlugin, EditorViewSnapshot } from '../src/plugins'
+import type { EditorViewSnapshot } from '../src/plugins'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
-
-/**
- * The gutter package types itself against the published `@singapore-editor/core` facade, so the plugin
- * objects its own `create*Plugin` helpers build carry dist's `EditorPlugin` — a nominally different
- * type from the src one this Editor takes. The contributions are plain structural types that do
- * cross that line, so they are registered here through the same one-line wrapper the package uses.
- */
-function lineGutterPlugin(): EditorPlugin {
-  const contribution = createLineGutterContribution()
-  return {
-    name: 'line-gutter',
-    activate: (context) => context.registerGutterContribution(contribution),
-  }
-}
-
-function foldGutterPlugin(): EditorPlugin {
-  const contribution = createFoldGutterContribution()
-  return {
-    name: 'fold-gutter',
-    activate: (context) => context.registerGutterContribution(contribution),
-  }
-}
 
 const highlightsMap = new Map<string, Highlight>()
 const mockRegistry = {

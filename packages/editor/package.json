@@ -38,6 +38,11 @@
       "types": "./dist/logging/evlog.d.ts",
       "import": "./dist/logging/evlog.js",
       "default": "./dist/logging/evlog.js"
+    },
+    "./internals": {
+      "types": "./dist/internals.d.ts",
+      "import": "./dist/internals.js",
+      "default": "./dist/internals.js"
     }
   },
   "publishConfig": {

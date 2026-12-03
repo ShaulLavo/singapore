@@ -14,37 +14,12 @@ import {
   xToOffset,
 } from '../src/virtualization/virtualizedTextViewGeometry'
 import type { VirtualizedTextViewInternal } from '../src/virtualization/virtualizedTextViewInternals'
+import { countRangeReads } from './factories/rangeReads'
 
 const ASCII_LINE = 'const value = 42;'
 const SCALE = 2
 /** Non-ASCII, so the row is measured through the DOM rather than multiplied out arithmetically. */
 const WIDE_LINE = '日本語の段落です。'.repeat(30)
-
-/**
- * Every advance a row reads comes back through a Range, so counting those calls counts exactly the
- * work a column costs — which is the thing under test here, not the number that comes out.
- */
-function countRangeReads(run: () => void): number {
-  const rects = Range.prototype.getClientRects
-  const bounding = Range.prototype.getBoundingClientRect
-  let reads = 0
-  Range.prototype.getClientRects = function getClientRects(this: Range) {
-    reads += 1
-    return rects.call(this)
-  }
-  Range.prototype.getBoundingClientRect = function getBoundingClientRect(this: Range) {
-    reads += 1
-    return bounding.call(this)
-  }
-  try {
-    run()
-  } finally {
-    Range.prototype.getClientRects = rects
-    Range.prototype.getBoundingClientRect = bounding
-  }
-
-  return reads
-}
 
 /** The row's other layout read: `offsetWidth`, which recovers a scaled host's transform factor. */
 function countOffsetWidthReads(run: () => void): number {

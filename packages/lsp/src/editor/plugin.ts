@@ -97,7 +97,6 @@ import type {
 import { formattingChangesText, formattingOptions, prepareFormattingEdits } from './formatting'
 
 import type {
-  LanguageServerConnectionContext,
   LanguageServerDefinitionTarget,
   LanguageServerDiagnosticActions,
   LanguageServerDiagnosticMarkerClaim,
@@ -106,12 +105,12 @@ import type {
   LanguageServerNavigationOptions,
   LanguageServerPlugin,
   LanguageServerLaneOptions,
+  LanguageServerHostCallbacks,
   LanguageServerLaneHostOptions,
   LanguageServerPluginOptions,
   LanguageServerRenamePrompt,
   LanguageServerSetPluginOptions,
   LanguageServerReferencesResult,
-  LanguageServerStatus,
   LanguageServerViewSourceOptions,
   WorkspaceEditOriginGuard,
 } from './types'
@@ -143,7 +142,8 @@ export type LanguageServerCommandSpec = {
 }
 
 export type LanguageServerAdapterPluginOptions = LanguageServerLaneHostOptions &
-  LanguageServerViewSourceOptions & {
+  LanguageServerViewSourceOptions &
+  LanguageServerHostCallbacks & {
     readonly name: string
     /**
      * Asks the host for a new symbol name. Supply this to use the application's own dialog; without
@@ -203,23 +203,6 @@ export type LanguageServerAdapterPluginOptions = LanguageServerLaneHostOptions &
      * signal, so a host that paints no semantic colour pays nothing for the feature existing.
      */
     readonly semanticTokens?: LanguageServerSemanticTokensOptions
-    onConnectionCreated?(context: LanguageServerConnectionContext): EditorDisposable | void
-    onConnected?(context: LanguageServerConnectionContext): void
-    readonly onStatusChange?: (status: LanguageServerStatus) => void
-    readonly onDiagnostics?: (summary: LanguageServerDiagnosticSummary) => void
-    readonly getDiagnosticActions?: LanguageServerDiagnosticActions
-    readonly onDidNavigateDiagnostic?: (
-      event: LanguageServerDiagnosticMarkerEvent,
-    ) => LanguageServerDiagnosticMarkerClaim
-    readonly onInteractiveReady?: () => void
-    readonly onRequestError?: (serverId: string, method: string, error: unknown) => void
-    readonly onDefinitionLinkHover?: (target: LanguageServerDefinitionTarget) => void | (() => void)
-    readonly onOpenDefinition?: (
-      target: LanguageServerDefinitionTarget,
-      options?: LanguageServerNavigationOptions,
-    ) => void | boolean
-    readonly onOpenReferences?: (result: LanguageServerReferencesResult) => void | boolean
-    readonly onError?: (error: unknown) => void
   }
 
 type LanguageServerResolvedAdapterOptions = {

@@ -24,16 +24,12 @@ import {
   type TreeSitterWorkerOwner,
   type TreeSitterWorkerOwnerSnapshot,
 } from '@singapore-editor/tree-sitter'
+import { ownedVscodeTheme } from '@singapore-editor/tree-sitter/internals'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '@singapore-editor/tree-sitter-languages/catalog'
 
 import { DiffSyntaxStore, type DiffSyntaxSnapshot } from './diffs'
 import { catalogLanguage } from './languages'
-import {
-  revisionName,
-  vscodeThemeRevisionName,
-  workerThemeRegistration,
-  type HighlightTheme,
-} from './theme'
+import { revisionName, vscodeThemeRevisionName, type HighlightTheme } from './theme'
 
 /** A language a host expects to open, by editor language id and optionally a path for inference. */
 export type HighlightingLanguage = {
@@ -342,7 +338,7 @@ class EditorHighlightingService implements HighlightingService {
       return this.runSnippetSyntax(text, source, resolution.languageId, requested, revision, signal)
     }
 
-    const registration = workerThemeRegistration(requested.definition)
+    const registration = ownedVscodeTheme(requested.definition)
     const revision = vscodeThemeRevisionName(registration.name, registration)
     this.assertLive()
     if (!resolution) {
@@ -522,7 +518,7 @@ class EditorHighlightingService implements HighlightingService {
 
   private async importedTheme(id: string) {
     const captured = this.documentThemeContent.get(id)
-    if (captured) return workerThemeRegistration(captured, id)
+    if (captured) return ownedVscodeTheme(captured, id)
 
     const refresh = this.documentThemeRefreshes.get(id) ?? 0
     const registration = await this.resolveImported(id)
@@ -535,14 +531,14 @@ class EditorHighlightingService implements HighlightingService {
       this.documentThemes.set(id, { revision, name: id })
       this.documentThemeContent.set(id, registration)
     }
-    return workerThemeRegistration(registration, id)
+    return ownedVscodeTheme(registration, id)
   }
 
   private async resolveImported(id: string) {
     const resolve = this.options.resolveTheme
     if (!resolve) throw new Error(`No theme resolver configured for ${id}`)
 
-    return workerThemeRegistration(await resolve(id), id)
+    return ownedVscodeTheme(await resolve(id), id)
   }
 
   /**

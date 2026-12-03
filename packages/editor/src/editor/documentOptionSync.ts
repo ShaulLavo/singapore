@@ -47,6 +47,59 @@ export type EditorBindingDocument =
   | EditorBindingControlledDocument
   | EditorBindingLiveDocument
 
+type EditorBindingDocumentMetadata = Pick<
+  EditorBindingUncontrolledDocument,
+  'documentId' | 'documentMode' | 'languageId'
+>
+
+/** A live document a component can be handed: a shared session, or a buffer with its view. */
+type EditorBindingMountableDocument = EditorBindingLiveDocument &
+  (
+    | {
+        readonly session: NonNullable<EditorBindingLiveDocument['session']>
+        readonly buffer?: never
+        readonly view?: never
+      }
+    | {
+        readonly session?: never
+        readonly buffer: NonNullable<EditorBindingLiveDocument['buffer']>
+        readonly view: NonNullable<EditorBindingLiveDocument['view']>
+      }
+  )
+
+/**
+ * The document props of a framework editor component, in the shape its users write them: initial
+ * text, controlled text with `onChange`, or a live document. `TextChange` is the binding's own
+ * text-change callback.
+ */
+export type EditorBindingComponentDocumentProps<TextChange> =
+  | (EditorBindingDocumentMetadata & {
+      /** Initial text, read when the document opens. */
+      readonly defaultValue?: string
+      readonly value?: never
+      readonly onChange?: never
+      readonly onTextChange?: TextChange
+      readonly document?: never
+    })
+  | (EditorBindingDocumentMetadata & {
+      readonly defaultValue?: never
+      readonly value: string
+      /** Receives the full proposed text after each edit. */
+      readonly onChange: TextChange
+      readonly onTextChange?: never
+      readonly document?: never
+    })
+  | {
+      readonly defaultValue?: never
+      readonly value?: never
+      readonly onChange?: never
+      readonly onTextChange?: TextChange
+      readonly document: EditorBindingMountableDocument
+      readonly documentId?: never
+      readonly documentMode?: never
+      readonly languageId?: never
+    }
+
 const NO_DOCUMENT = Symbol('no-document')
 type DocumentKey = string | typeof NO_DOCUMENT
 

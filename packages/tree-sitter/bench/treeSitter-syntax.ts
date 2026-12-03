@@ -9,6 +9,7 @@ import {
 import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { createTreeSitterSyntaxProvider, createTreeSitterWorkerOwner } from '../src'
 import type { TreeSitterParseResult } from '../src/treeSitter/types'
+import { forceGc, readMemory, type MemorySample } from '../../editor/bench/support/processMemory'
 
 type WorkerTiming = Pick<TreeSitterParseResult, 'timings'>
 
@@ -85,14 +86,6 @@ function openAnalysis(
   return { buffer, view, analysis, session }
 }
 
-declare const Bun: { gc?: (force?: boolean) => void } | undefined
-
-type MemorySample = {
-  readonly heapUsedMb: number
-  readonly heapTotalMb: number
-  readonly rssMb: number
-}
-
 type SyntaxSample = {
   readonly lines: number
   readonly textLength: number
@@ -124,31 +117,6 @@ const LINE_COUNTS = [10_000, 50_000, 100_000] as const
 const MARKDOWN_FENCE_COUNT = 200
 
 const formatMs = (value: number): string => `${value.toFixed(2)}ms`
-const toMb = (bytes: number): number => bytes / 1024 / 1024
-
-const readMemory = (): MemorySample => {
-  const usage = process.memoryUsage()
-  return {
-    heapUsedMb: toMb(usage.heapUsed),
-    heapTotalMb: toMb(usage.heapTotal),
-    rssMb: toMb(usage.rss),
-  }
-}
-
-const forceGc = (): boolean => {
-  if (typeof Bun !== 'undefined' && typeof Bun.gc === 'function') {
-    Bun.gc(true)
-    return true
-  }
-
-  if (typeof globalThis.gc === 'function') {
-    globalThis.gc()
-    return true
-  }
-
-  return false
-}
-
 const timing = (result: Pick<TreeSitterParseResult, 'timings'> | undefined, name: string): number =>
   result?.timings.find((item) => item.name === name)?.durationMs ?? Number.NaN
 

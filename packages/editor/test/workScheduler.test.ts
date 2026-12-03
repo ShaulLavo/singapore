@@ -4,32 +4,7 @@ import {
   type EditorWorkEvent,
 } from '@singapore-editor/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-type Deferred<T> = {
-  readonly promise: Promise<T>
-  resolve(value: T): void
-  reject(error: unknown): void
-}
-
-function createDeferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((promiseResolve, promiseReject) => {
-    resolve = promiseResolve
-    reject = promiseReject
-  })
-
-  return { promise, resolve, reject }
-}
-
-async function flushMicrotasks(): Promise<void> {
-  await Promise.resolve()
-  await Promise.resolve()
-}
-
-function flushSchedulerTicks(count = 4): void {
-  for (let index = 0; index < count; index += 1) vi.runOnlyPendingTimers()
-}
+import { flushMicrotasks, flushSchedulerTicks } from './factories/schedulerTicks'
 
 describe('EditorWorkScheduler', () => {
   afterEach(() => {
@@ -150,8 +125,8 @@ describe('EditorWorkScheduler', () => {
 
   it('cancels running async work when replacement is scheduled', async () => {
     vi.useFakeTimers()
-    const first = createDeferred<string>()
-    const second = createDeferred<string>()
+    const first = Promise.withResolvers<string>()
+    const second = Promise.withResolvers<string>()
     const applied: string[] = []
     const captured: { firstSignal: PortableAbortSignal | null } = { firstSignal: null }
     const scheduler = new EditorWorkScheduler()
@@ -186,7 +161,7 @@ describe('EditorWorkScheduler', () => {
 
   it('aborts over-budget async work and suppresses the eventual result', async () => {
     vi.useFakeTimers()
-    const deferred = createDeferred<string>()
+    const deferred = Promise.withResolvers<string>()
     const applied: string[] = []
     const events: EditorWorkEvent[] = []
     let cancelled = false

@@ -4,6 +4,7 @@ import { createLineGutterPlugin } from '../../gutters/src/index.ts'
 import { Editor } from '../src/editor/Editor'
 import { createDocumentSession } from '@singapore-editor/core'
 import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
+import { MockResizeObserver } from './factories/happyDomLayout'
 
 /**
  * Composing text with an IME, driven through the listeners the editor installs rather than the view
@@ -24,56 +25,6 @@ const mockRegistry = {
 }
 
 class MockHighlight extends Set<Range> {}
-
-/** happy-dom lays nothing out, so the viewport the virtualizer works from arrives through here. */
-class MockResizeObserver implements ResizeObserver {
-  static instances: MockResizeObserver[] = []
-
-  readonly callback: ResizeObserverCallback
-  readonly observed = new Set<Element>()
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback
-    MockResizeObserver.instances.push(this)
-  }
-
-  observe(target: Element): void {
-    this.observed.add(target)
-  }
-
-  unobserve(target: Element): void {
-    this.observed.delete(target)
-  }
-
-  disconnect(): void {
-    this.observed.clear()
-  }
-
-  emit(target: Element, width: number, height: number): void {
-    this.callback(
-      [
-        {
-          target,
-          contentRect: {
-            width,
-            height,
-            x: 0,
-            y: 0,
-            top: 0,
-            left: 0,
-            right: width,
-            bottom: height,
-            toJSON: () => ({}),
-          },
-          contentBoxSize: [{ inlineSize: width, blockSize: height }],
-          borderBoxSize: [{ inlineSize: width, blockSize: height }],
-          devicePixelContentBoxSize: [{ inlineSize: width, blockSize: height }],
-        },
-      ],
-      this,
-    )
-  }
-}
 
 const ROW_HEIGHT = 20
 const LINES = Array.from({ length: 30 }, (_value, index) => `const line${index} = ${index}`)
@@ -136,9 +87,7 @@ describe('IME composition', () => {
     editor = new Editor(container, { lineHeight: ROW_HEIGHT })
 
     const root = editorRoot()
-    MockResizeObserver.instances
-      .find((observer) => observer.observed.has(root))!
-      .emit(root, 300, 100)
+    MockResizeObserver.observing(root).emit(root, { width: 300, height: 100 })
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     editor.attachSession(createDocumentSession(TEXT))
@@ -343,9 +292,7 @@ describe('IME composition', () => {
       plugins: [createLineGutterPlugin()],
     })
     const root = editorRoot()
-    MockResizeObserver.instances
-      .find((observer) => observer.observed.has(root))!
-      .emit(root, 300, 100)
+    MockResizeObserver.observing(root).emit(root, { width: 300, height: 100 })
     await new Promise((resolve) => setTimeout(resolve, 0))
     editor.attachSession(createDocumentSession(`${'x'.repeat(400)}\n${TEXT}`))
     editor.focus()
@@ -370,9 +317,7 @@ describe('IME composition', () => {
     editor.dispose()
     editor = new Editor(container, { lineHeight: 5000 })
     const root = editorRoot()
-    MockResizeObserver.instances
-      .find((observer) => observer.observed.has(root))!
-      .emit(root, 300, 100)
+    MockResizeObserver.observing(root).emit(root, { width: 300, height: 100 })
     await new Promise((resolve) => setTimeout(resolve, 0))
     const lines = Array.from({ length: 4000 }, (_value, index) => `line${index}`)
     editor.attachSession(createDocumentSession(lines.join('\n')))

@@ -19,6 +19,7 @@ import {
   createTreeSitterSyntaxProvider,
   createTreeSitterWorkerOwner,
   resolveTreeSitterLanguageContribution,
+  type TreeSitterLanguagePluginOptions,
   type TreeSitterSyntaxProvider,
   type TreeSitterThemeOptions,
   type TreeSitterThemeSelection,
@@ -32,6 +33,7 @@ import type { TreeSitterWorkerRequest } from '../src/treeSitter/types'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { createTreeSitterThemeController } from '../src/treeSitter/themeController'
+import { createDeferred } from './factories/deferred'
 import { createTreeDocument, disposeTreeDocuments } from './factories/document'
 
 const owners: TreeSitterWorkerOwner[] = []
@@ -43,20 +45,36 @@ afterEach(async () => {
   await Promise.all(owners.splice(0).map((owner) => owner.dispose()))
 })
 
-type Deferred<T> = {
-  readonly promise: Promise<T>
-  readonly resolve: (value: T) => void
-  readonly reject: (reason?: unknown) => void
+/** A worker owner whose worker records the payload type of every request posted to it. */
+function rpcRecordingOwner() {
+  const rpcTypes: string[] = []
+  const owner = createTreeSitterWorkerOwner({
+    workerFactory: () => {
+      const worker = new Worker(
+        new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url),
+        { type: 'module' },
+      )
+      const originalPost = worker.postMessage.bind(worker)
+      vi.spyOn(worker, 'postMessage').mockImplementation((message: TreeSitterWorkerRequest) => {
+        rpcTypes.push(message.payload.type)
+        originalPost(message)
+      })
+      return worker
+    },
+  })
+  owners.push(owner)
+  return { owner, rpcTypes }
 }
 
-function createDeferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
+/** An editor in a fresh host with only the TypeScript tree-sitter language, disposed after the test. */
+function mountTypeScriptEditor(provider: TreeSitterLanguagePluginOptions['provider']) {
+  const host = mountHost()
+  const tsLang = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'typescript')!
+  const editor = new Editor(host, {
+    plugins: [createTreeSitterLanguagePlugin([tsLang], { provider })],
   })
-  return { promise, resolve, reject }
+  cleanups.push(() => editor.dispose())
+  return { host, editor }
 }
 
 function makeTheme(
@@ -358,22 +376,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
   }, 30_000)
 
   it('switches themes on a warm editor with 0 parse/edit RPCs, clears chrome to editor palette, and recovers from resolver failure', async () => {
-    const rpcTypes: string[] = []
-    const owner = createTreeSitterWorkerOwner({
-      workerFactory: () => {
-        const worker = new Worker(
-          new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url),
-          { type: 'module' },
-        )
-        const originalPost = worker.postMessage.bind(worker)
-        vi.spyOn(worker, 'postMessage').mockImplementation((message: TreeSitterWorkerRequest) => {
-          rpcTypes.push(message.payload.type)
-          originalPost(message)
-        })
-        return worker
-      },
-    })
-    owners.push(owner)
+    const { owner, rpcTypes } = rpcRecordingOwner()
 
     let selection: TreeSitterThemeSelection = { format: 'vscode', theme: 'red' }
     let failTheme = false
@@ -403,12 +406,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       ['typescript'],
     )
 
-    const host = mountHost()
-    const tsLang = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'typescript')!
-    const editor = new Editor(host, {
-      plugins: [createTreeSitterLanguagePlugin([tsLang], { provider })],
-    })
-    cleanups.push(() => editor.dispose())
+    const { host, editor } = mountTypeScriptEditor(provider)
 
     editor.setText('export const greeting = "hello"\nconst value = 42\n', {
       languageId: 'typescript',
@@ -488,22 +486,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
   }, 30_000)
 
   it('settles plain on initial theme resolver failure and recolors on later valid theme with 0 reparses', async () => {
-    const rpcTypes: string[] = []
-    const owner = createTreeSitterWorkerOwner({
-      workerFactory: () => {
-        const worker = new Worker(
-          new URL('../src/treeSitter/treeSitter.worker.ts', import.meta.url),
-          { type: 'module' },
-        )
-        const originalPost = worker.postMessage.bind(worker)
-        vi.spyOn(worker, 'postMessage').mockImplementation((message: TreeSitterWorkerRequest) => {
-          rpcTypes.push(message.payload.type)
-          originalPost(message)
-        })
-        return worker
-      },
-    })
-    owners.push(owner)
+    const { owner, rpcTypes } = rpcRecordingOwner()
 
     let failTheme = true
     const listeners = new Set<() => void>()
@@ -523,12 +506,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       ['typescript'],
     )
 
-    const host = mountHost()
-    const tsLang = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'typescript')!
-    const editor = new Editor(host, {
-      plugins: [createTreeSitterLanguagePlugin([tsLang], { provider })],
-    })
-    cleanups.push(() => editor.dispose())
+    const { host, editor } = mountTypeScriptEditor(provider)
 
     editor.setText('const ok = 1\n', { languageId: 'typescript' })
     await vi.waitFor(
@@ -569,12 +547,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
       ['typescript'],
     )
 
-    const host = mountHost()
-    const tsLang = TREE_SITTER_LANGUAGE_CONTRIBUTIONS.find((entry) => entry.id === 'typescript')!
-    const editor = new Editor(host, {
-      plugins: [createTreeSitterLanguagePlugin([tsLang], { provider })],
-    })
-    cleanups.push(() => editor.dispose())
+    const { host, editor } = mountTypeScriptEditor(provider)
 
     editor.setText('const x = 1\nconst y = 2\n', { languageId: 'typescript' })
     await vi.waitFor(

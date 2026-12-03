@@ -248,7 +248,7 @@ export function buildTreeSitterRequestTheme(
 }
 
 function buildResolvedTheme(themeId: string, raw: VscodeTheme): ResolvedVscodeTheme {
-  const registration = normalizeVscodeTheme(raw)
+  const registration = ownedVscodeTheme(raw)
   return {
     themeId,
     themeRevision: computeVscodeThemeRevision(registration),
@@ -256,13 +256,18 @@ function buildResolvedTheme(themeId: string, raw: VscodeTheme): ResolvedVscodeTh
   }
 }
 
-function normalizeVscodeTheme(theme: VscodeTheme): VscodeTheme {
-  if (!theme.name) {
-    throw new Error('Tree-sitter highlight themes require a non-empty name')
-  }
+/**
+ * An owned copy of `theme` registered as `name`: its arrays copied and undefined colour entries
+ * dropped, so later changes to the caller's object reach neither the worker nor its revision.
+ */
+export function ownedVscodeTheme(
+  theme: VscodeTheme,
+  name = theme.name,
+): VscodeTheme & { readonly name: string } {
+  if (!name) throw new Error('Highlight themes require a non-empty name')
   return {
     ...theme,
-    name: theme.name,
+    name,
     colors: definedColors(theme.colors),
     settings: theme.settings?.map(copyThemeSetting),
     tokenColors: theme.tokenColors?.map(copyThemeSetting),

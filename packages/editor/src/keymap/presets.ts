@@ -168,7 +168,9 @@ function pack<
   return expanded as PackOf<Rows, Context, Source>
 }
 
-export const baseEditorKeymap = pack(EDITOR, 'default', [
+// Caret and selection movement shared by the editable editor and the read-only diff view, so both
+// move the same way. Spread into each pack's rows to keep their literal tuple types.
+const DOCUMENT_PAGE_LINE_CARET_ROWS = [
   ['ctrl+End', 'cursorDocumentEnd', { on: 'linux windows' }],
   ['ctrl+Home', 'cursorDocumentStart', { on: 'linux windows' }],
   ['meta+ArrowDown', 'cursorDocumentEnd', { on: 'mac' }],
@@ -181,12 +183,29 @@ export const baseEditorKeymap = pack(EDITOR, 'default', [
   ['meta+ArrowLeft', 'cursorLineStart', { on: 'mac' }],
   ['End', 'cursorLineEnd'],
   ['Home', 'cursorLineStart'],
+] as const satisfies readonly KeymapRow[]
+
+const WORD_CARET_ROWS = [
   ['ctrl+ArrowRight', 'cursorWordRight', { on: 'linux windows' }],
   ['ctrl+ArrowLeft', 'cursorWordLeft', { on: 'linux windows' }],
   ['alt+ArrowRight', 'cursorWordRight', { on: 'mac' }],
   ['alt+ArrowLeft', 'cursorWordLeft', { on: 'mac' }],
   ['ArrowRight', 'cursorRight'],
   ['ArrowLeft', 'cursorLeft'],
+] as const satisfies readonly KeymapRow[]
+
+const WORD_SELECTION_ROWS = [
+  ['ctrl+shift+ArrowRight', 'selectWordRight', { on: 'linux windows' }],
+  ['ctrl+shift+ArrowLeft', 'selectWordLeft', { on: 'linux windows' }],
+  ['alt+shift+ArrowRight', 'selectWordRight', { on: 'mac' }],
+  ['alt+shift+ArrowLeft', 'selectWordLeft', { on: 'mac' }],
+  ['shift+ArrowRight', 'selectRight'],
+  ['shift+ArrowLeft', 'selectLeft'],
+] as const satisfies readonly KeymapRow[]
+
+export const baseEditorKeymap = pack(EDITOR, 'default', [
+  ...DOCUMENT_PAGE_LINE_CARET_ROWS,
+  ...WORD_CARET_ROWS,
   ['ctrl+shift+End', 'selectDocumentEnd', { on: 'linux windows' }],
   ['ctrl+shift+Home', 'selectDocumentStart', { on: 'linux windows' }],
   ['meta+shift+ArrowDown', 'selectDocumentEnd', { on: 'mac' }],
@@ -199,12 +218,7 @@ export const baseEditorKeymap = pack(EDITOR, 'default', [
   ['meta+shift+ArrowLeft', 'selectLineStart', { on: 'mac' }],
   ['shift+End', 'selectLineEnd'],
   ['shift+Home', 'selectLineStart'],
-  ['ctrl+shift+ArrowRight', 'selectWordRight', { on: 'linux windows' }],
-  ['ctrl+shift+ArrowLeft', 'selectWordLeft', { on: 'linux windows' }],
-  ['alt+shift+ArrowRight', 'selectWordRight', { on: 'mac' }],
-  ['alt+shift+ArrowLeft', 'selectWordLeft', { on: 'mac' }],
-  ['shift+ArrowRight', 'selectRight'],
-  ['shift+ArrowLeft', 'selectLeft'],
+  ...WORD_SELECTION_ROWS,
   ['mod+A', 'selectAll'],
   ['ctrl+Y', 'redo', { on: 'linux windows' }],
   ['mod+shift+Z', 'redo'],
@@ -434,26 +448,10 @@ export const markdownPack = pack(when('markdown'), 'pack', [
 ])
 
 export const readonlyDiffPack = pack(when('mode == diff'), 'pack', [
-  ['ctrl+End', 'cursorDocumentEnd', { on: 'linux windows' }],
-  ['ctrl+Home', 'cursorDocumentStart', { on: 'linux windows' }],
-  ['meta+ArrowDown', 'cursorDocumentEnd', { on: 'mac' }],
-  ['meta+ArrowUp', 'cursorDocumentStart', { on: 'mac' }],
-  ['PageDown', 'cursorPageDown'],
-  ['PageUp', 'cursorPageUp'],
-  ['ArrowDown', 'cursorDown'],
-  ['ArrowUp', 'cursorUp'],
-  ['meta+ArrowRight', 'cursorLineEnd', { on: 'mac' }],
-  ['meta+ArrowLeft', 'cursorLineStart', { on: 'mac' }],
-  ['End', 'cursorLineEnd'],
-  ['Home', 'cursorLineStart'],
+  ...DOCUMENT_PAGE_LINE_CARET_ROWS,
   ['alt+ctrl+ArrowRight', 'cursorWordPartRight'],
   ['alt+ctrl+ArrowLeft', 'cursorWordPartLeft'],
-  ['ctrl+ArrowRight', 'cursorWordRight', { on: 'linux windows' }],
-  ['ctrl+ArrowLeft', 'cursorWordLeft', { on: 'linux windows' }],
-  ['alt+ArrowRight', 'cursorWordRight', { on: 'mac' }],
-  ['alt+ArrowLeft', 'cursorWordLeft', { on: 'mac' }],
-  ['ArrowRight', 'cursorRight'],
-  ['ArrowLeft', 'cursorLeft'],
+  ...WORD_CARET_ROWS,
   ['mod+alt+shift+PageDown', 'cursorColumnSelectPageDown'],
   ['mod+alt+shift+PageUp', 'cursorColumnSelectPageUp'],
   ['mod+ArrowDown', 'cursorColumnSelectDown', { on: 'linux' }],
@@ -478,12 +476,7 @@ export const readonlyDiffPack = pack(when('mode == diff'), 'pack', [
   ['shift+Home', 'selectLineStart'],
   ['alt+ctrl+shift+ArrowRight', 'cursorWordPartRightSelect'],
   ['alt+ctrl+shift+ArrowLeft', 'cursorWordPartLeftSelect'],
-  ['ctrl+shift+ArrowRight', 'selectWordRight', { on: 'linux windows' }],
-  ['ctrl+shift+ArrowLeft', 'selectWordLeft', { on: 'linux windows' }],
-  ['alt+shift+ArrowRight', 'selectWordRight', { on: 'mac' }],
-  ['alt+shift+ArrowLeft', 'selectWordLeft', { on: 'mac' }],
-  ['shift+ArrowRight', 'selectRight'],
-  ['shift+ArrowLeft', 'selectLeft'],
+  ...WORD_SELECTION_ROWS,
   ['alt+shift+ArrowLeft', 'editor.action.smartSelect.shrink', { on: 'linux windows' }],
   ['alt+shift+ArrowRight', 'editor.action.smartSelect.expand', { on: 'linux windows' }],
   ['mod+ctrl+shift+ArrowLeft', 'editor.action.smartSelect.shrink', { on: 'mac' }],

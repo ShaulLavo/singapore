@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { Editor } from '../src/editor/Editor'
-import { setHighlightRegistry } from '../src/public/testing'
+import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
 
 // Reactive stores (Solid's createMutable, Vue's reactive, MobX) wrap objects in a Proxy and call
 // their methods with the proxy as `this`. The editor is handed to user code, so it must keep
@@ -8,17 +8,7 @@ import { setHighlightRegistry } from '../src/public/testing'
 // private brand check and the call throws a TypeError.
 const forward = <T extends object>(target: T): T => new Proxy(target, {})
 
-const editors: Editor[] = []
-beforeEach(() => {
-  vi.stubGlobal('Highlight', class extends Set<Range> {})
-  setHighlightRegistry({ set() {}, delete: () => true } as never)
-})
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-  document.body.replaceChildren()
-  setHighlightRegistry(undefined)
-  vi.unstubAllGlobals()
-})
+const { editors } = useEditorTestEnvironment()
 
 test('an editor behind a forwarding proxy edits, selects, undoes and disposes', () => {
   const host = document.createElement('div')

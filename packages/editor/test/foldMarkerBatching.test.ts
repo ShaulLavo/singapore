@@ -9,10 +9,10 @@ import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex
 import type { EditorDisplayProjection } from '../src/editor/view/displayProjectionRegistry'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 
-import type { EditorViewSnapshot } from '../src/plugins'
 import { setHighlightRegistry } from '../src/public/testing'
 import { VirtualizedTextView } from '../src/virtualization/virtualizedTextView'
 import { createVisibleEditor } from './factories/visibleEditor'
+import { snapshotRecorder } from './factories/snapshotRecorder'
 
 const views: VirtualizedTextView[] = []
 const editors: Editor[] = []
@@ -252,21 +252,8 @@ function createEditorFixture() {
   setHighlightRegistry(new Map())
   const container = document.createElement('div')
   document.body.append(container)
-  const snapshots: EditorViewSnapshot[] = []
-  const editor = createVisibleEditor(container, {
-    tabSize: 2,
-    plugins: [
-      {
-        activate: (context) =>
-          context.registerViewContribution({
-            createContribution: () => ({
-              update: (snapshot) => snapshots.push(snapshot),
-              dispose: () => undefined,
-            }),
-          }),
-      },
-    ],
-  })
+  const { plugin, snapshots } = snapshotRecorder()
+  const editor = createVisibleEditor(container, { tabSize: 2, plugins: [plugin] })
   editor['view'].setScrollMetrics(0, 240, 640)
   editors.push(editor)
   return { editor, container, snapshots }

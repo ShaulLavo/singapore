@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'vitest'
 import { page } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
 import '../src/style.css'
+import { expectRowsToSpell, visibleRowsInOrder } from './factories/wrappedRows'
 
 const mounted: { editor: Editor; container: HTMLElement }[] = []
 afterEach(() => {
@@ -19,20 +20,8 @@ test('paints complete graphemes on each wrapped display row', async () => {
   mounted.push({ editor, container })
   const text = 'aaaaa😀bb é '.repeat(8) + '👩‍💻 🇸🇬'
   editor.setText(text)
-  const rows = () =>
-    [...container.querySelectorAll<HTMLElement>('[data-editor-virtual-row]')]
-      .filter((row) => row.style.display !== 'none')
-      .sort(
-        (left, right) =>
-          Number(left.dataset.editorVirtualRow) - Number(right.dataset.editorVirtualRow),
-      )
-  await expect
-    .poll(() =>
-      rows()
-        .map((row) => row.textContent ?? '')
-        .join(''),
-    )
-    .toBe(text)
+  const rows = () => visibleRowsInOrder(container)
+  await expectRowsToSpell(container, text)
   const boundaries = new Set(
     Array.from(
       new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text),

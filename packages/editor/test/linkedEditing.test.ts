@@ -9,9 +9,11 @@ import {
 } from '@singapore-editor/core'
 import { Editor } from '../src/editor/Editor'
 
-import { resetEditorInstanceCount, setHighlightRegistry } from '../src/public/testing'
+import { resetEditorInstanceCount } from '../src/public/testing'
 
 import { editorElement } from './editorElement'
+import { insertTextEvent } from './factories/beforeInput'
+import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
 
 /**
  * Renaming a tag, driven through the real input path: beforeinput events on the editor, the
@@ -19,24 +21,7 @@ import { editorElement } from './editorElement'
  * no keystroke can reach is exactly the failure this is guarding against.
  */
 
-const highlightsMap = new Map<string, unknown>()
-const mockRegistry = {
-  delete: (name: string) => highlightsMap.delete(name),
-  set: (name: string, highlight: unknown) => {
-    highlightsMap.set(name, highlight)
-  },
-}
-
-class MockHighlight extends Set<Range> {}
-
-function insert(data: string): InputEvent {
-  return new InputEvent('beforeinput', {
-    bubbles: true,
-    cancelable: true,
-    data,
-    inputType: 'insertText',
-  })
-}
+const { editors } = useEditorTestEnvironment()
 
 describe('linked editing', () => {
   let container: HTMLElement
@@ -45,10 +30,6 @@ describe('linked editing', () => {
   let registrations: EditorDisposable[]
 
   beforeEach(() => {
-    highlightsMap.clear()
-    // @ts-expect-error — happy-dom has no Highlight constructor
-    globalThis.Highlight = MockHighlight
-    setHighlightRegistry(mockRegistry)
     resetEditorInstanceCount()
     changes = []
     registrations = []
@@ -59,13 +40,11 @@ describe('linked editing', () => {
         if (change?.kind === 'edit') changes.push(change)
       },
     })
+    editors.push(editor)
   })
 
   afterEach(() => {
-    editor.dispose()
-    container.remove()
     for (const registration of registrations) registration.dispose()
-    setHighlightRegistry(undefined)
   })
 
   const open = (languageId: string, text: string) => {
@@ -77,7 +56,8 @@ describe('linked editing', () => {
     // The scroll element is where the input handlers are bound. It is private on Editor and no
     // testing seam exposes it, and its class is shared with every other virtualized view a host may
     // mount, so a DOM query could answer with the wrong one.
-    for (const character of characters) editorElement(editor).dispatchEvent(insert(character))
+    for (const character of characters)
+      editorElement(editor).dispatchEvent(insertTextEvent(character))
   }
 
   it('carries a typed character into the closing tag', () => {
