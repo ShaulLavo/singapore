@@ -54,15 +54,7 @@ describe('createMinimapPlugin', () => {
 
     const disposable = plugin.activate(
       createTestPluginContext({
-        registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-        registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
         registerViewContribution,
-        registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
       }),
     )
 
@@ -84,15 +76,7 @@ describe('createMinimapPlugin', () => {
 
     plugin.activate(
       createTestPluginContext({
-        registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-        registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
-        registerViewContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
         registerCapabilityContribution,
-        registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
       }),
     )
 
@@ -117,15 +101,7 @@ describe('createMinimapPlugin', () => {
 
     plugin.activate(
       createTestPluginContext({
-        registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-        registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
         registerViewContribution,
-        registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-        registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
       }),
     )
 
@@ -425,15 +401,7 @@ describe('createMinimapPlugin', () => {
 
       plugin.activate(
         createTestPluginContext({
-          registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-          registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
           registerViewContribution,
-          registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
-          registerCapabilityContribution: vi.fn(() => ({ dispose: vi.fn() })),
-          registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-          registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-          registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-          registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
         }),
       )
 
@@ -644,21 +612,14 @@ function activateMinimap(options: EditorMinimapOptions = {}): {
 
   createMinimapPlugin({ enabled: true, ...options }).activate(
     createTestPluginContext({
-      registerHighlighter: vi.fn(() => ({ dispose: vi.fn() })),
-      registerSyntaxProvider: vi.fn(() => ({ registrationId: Symbol(), dispose: vi.fn() })),
       registerViewContribution: (provider) => {
         view = provider
         return { dispose: vi.fn() }
       },
-      registerCommandContribution: vi.fn(() => ({ dispose: vi.fn() })),
       registerCapabilityContribution: (provider) => {
         capability = provider
         return { dispose: vi.fn() }
       },
-      registerEditContribution: vi.fn(() => ({ dispose: vi.fn() })),
-      registerDecorationContribution: vi.fn(() => ({ dispose: vi.fn() })),
-      registerGutterContribution: vi.fn(() => ({ dispose: vi.fn() })),
-      registerInjectedTextRowProvider: vi.fn(() => ({ dispose: vi.fn() })),
     }),
   )
 
