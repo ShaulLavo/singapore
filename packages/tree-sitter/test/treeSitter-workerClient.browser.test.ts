@@ -395,38 +395,8 @@ describe.skipIf(typeof Worker === 'undefined')('tree-sitter worker client', () =
       '  return alpha();',
       '}',
     ].join('\n')
-    const snapshot = createPieceTableSnapshot(text)
-    await parseTreeDocument(workerClient, {
-      documentId,
-      runtimeSessionId: `runtime-${documentId}`,
-      snapshotVersion: 1,
-      languageId: 'typescript',
-      text: readAll(createDocumentTextSnapshot(snapshot)),
-    })
-
     const editOffset = text.indexOf('return 1') + 'return'.length
-    const edit = { from: editOffset, to: editOffset, text: ' value' }
-    const nextSnapshot = applyBatchToPieceTable(snapshot, [edit])
-    const payload = await prepareTreeEdit(workerClient, {
-      documentId,
-      runtimeSessionId: `runtime-${documentId}`,
-      previousSnapshotVersion: 1,
-      snapshotVersion: 2,
-      languageId: 'typescript',
-      edits: [edit],
-    })
-    const incremental = payload ? await editTreeDocument(workerClient, payload) : undefined
-    const full = await parseTreeDocument(workerClient, {
-      documentId: `${documentId}:full`,
-      runtimeSessionId: `runtime-${documentId}:full`,
-      snapshotVersion: 1,
-      languageId: 'typescript',
-      text: readAll(createDocumentTextSnapshot(nextSnapshot)),
-    })
-
-    expect(captureSignature(incremental?.captures ?? [])).toEqual(
-      captureSignature(full?.captures ?? []),
-    )
+    await expectInsertMatchesFullParse(workerClient, documentId, text, editOffset, ' value')
   })
 
   it('matches a full parse after inserting inside an identifier', async () => {
@@ -439,76 +409,22 @@ describe.skipIf(typeof Worker === 'undefined')('tree-sitter worker client', () =
       '  readonly durationMs: number;',
       '};',
     ].join('\n')
-    const snapshot = createPieceTableSnapshot(text)
-    await parseTreeDocument(workerClient, {
-      documentId,
-      runtimeSessionId: `runtime-${documentId}`,
-      snapshotVersion: 1,
-      languageId: 'typescript',
-      text: readAll(createDocumentTextSnapshot(snapshot)),
-    })
-
     const editOffset = text.indexOf('Document') + 'Docume'.length
-    const edit = { from: editOffset, to: editOffset, text: 'f' }
-    const nextSnapshot = applyBatchToPieceTable(snapshot, [edit])
-    const payload = await prepareTreeEdit(workerClient, {
-      documentId,
-      runtimeSessionId: `runtime-${documentId}`,
-      previousSnapshotVersion: 1,
-      snapshotVersion: 2,
-      languageId: 'typescript',
-      edits: [edit],
-    })
-    const incremental = payload ? await editTreeDocument(workerClient, payload) : undefined
-    const full = await parseTreeDocument(workerClient, {
-      documentId: `${documentId}:full`,
-      runtimeSessionId: `runtime-${documentId}:full`,
-      snapshotVersion: 1,
-      languageId: 'typescript',
-      text: readAll(createDocumentTextSnapshot(nextSnapshot)),
-    })
-
-    expect(captureSignature(incremental?.captures ?? [])).toEqual(
-      captureSignature(full?.captures ?? []),
-    )
+    await expectInsertMatchesFullParse(workerClient, documentId, text, editOffset, 'f')
   })
 
   it('matches a full parse after inserting inside the real document session source', async () => {
     const documentId = 'document-session-source.ts'
-    const snapshot = createPieceTableSnapshot(documentSessionSource)
-    await parseTreeDocument(workerClient, {
-      documentId,
-      runtimeSessionId: `runtime-${documentId}`,
-      snapshotVersion: 1,
-      languageId: 'typescript',
-      text: readAll(createDocumentTextSnapshot(snapshot)),
-    })
-
     const kindOffset = documentSessionSource.indexOf('readonly kind')
     expect(kindOffset).toBeGreaterThanOrEqual(0)
 
     const editOffset = kindOffset + 'readonly ki'.length
-    const edit = { from: editOffset, to: editOffset, text: 'g' }
-    const nextSnapshot = applyBatchToPieceTable(snapshot, [edit])
-    const payload = await prepareTreeEdit(workerClient, {
+    await expectInsertMatchesFullParse(
+      workerClient,
       documentId,
-      runtimeSessionId: `runtime-${documentId}`,
-      previousSnapshotVersion: 1,
-      snapshotVersion: 2,
-      languageId: 'typescript',
-      edits: [edit],
-    })
-    const incremental = payload ? await editTreeDocument(workerClient, payload) : undefined
-    const full = await parseTreeDocument(workerClient, {
-      documentId: `${documentId}:full`,
-      runtimeSessionId: `runtime-${documentId}:full`,
-      snapshotVersion: 1,
-      languageId: 'typescript',
-      text: readAll(createDocumentTextSnapshot(nextSnapshot)),
-    })
-
-    expect(captureSignature(incremental?.captures ?? [])).toEqual(
-      captureSignature(full?.captures ?? []),
+      documentSessionSource,
+      editOffset,
+      'g',
     )
   })
 
@@ -1623,3 +1539,47 @@ it('retention settles pending startup after owner disposal without recreating a 
     pendingRequests: 0,
   })
 })
+
+/**
+ * Parses `text`, inserts `inserted` at `offset` as an incremental edit, and expects the same
+ * captures as a full parse of the edited text.
+ */
+async function expectInsertMatchesFullParse(
+  workerClient: TreeSitterWorkerClient,
+  documentId: string,
+  text: string,
+  offset: number,
+  inserted: string,
+): Promise<void> {
+  const snapshot = createPieceTableSnapshot(text)
+  await parseTreeDocument(workerClient, {
+    documentId,
+    runtimeSessionId: `runtime-${documentId}`,
+    snapshotVersion: 1,
+    languageId: 'typescript',
+    text: readAll(createDocumentTextSnapshot(snapshot)),
+  })
+
+  const edit = { from: offset, to: offset, text: inserted }
+  const nextSnapshot = applyBatchToPieceTable(snapshot, [edit])
+  const payload = await prepareTreeEdit(workerClient, {
+    documentId,
+    runtimeSessionId: `runtime-${documentId}`,
+    previousSnapshotVersion: 1,
+    snapshotVersion: 2,
+    languageId: 'typescript',
+    edits: [edit],
+  })
+  const incremental = payload ? await editTreeDocument(workerClient, payload) : undefined
+  const full = await parseTreeDocument(workerClient, {
+    documentId: `${documentId}:full`,
+    runtimeSessionId: `runtime-${documentId}:full`,
+    snapshotVersion: 1,
+    languageId: 'typescript',
+    text: readAll(createDocumentTextSnapshot(nextSnapshot)),
+  })
+
+  expect(captureSignature(incremental?.captures ?? [])).toEqual(
+    captureSignature(full?.captures ?? []),
+  )
+}

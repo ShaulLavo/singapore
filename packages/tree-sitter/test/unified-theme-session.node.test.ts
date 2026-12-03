@@ -31,25 +31,10 @@ import {
   type TreeSitterBackendParsePayload,
   type TreeSitterRangePayload,
 } from '../src/treeSitter/workerClient'
+import { createDeferred, type Deferred } from './factories/deferred'
 import { createTreeDocument, disposeTreeDocuments } from './factories/document'
 
 afterEach(disposeTreeDocuments)
-
-type Deferred<T> = {
-  readonly promise: Promise<T>
-  readonly resolve: (value: T) => void
-  readonly reject: (reason?: unknown) => void
-}
-
-function createDeferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
 
 function createGenerationSourceEndpoint(getGeneration: () => number): DocumentSourceEndpoint {
   const connections = new Map<number, DocumentSourceConnection>()
