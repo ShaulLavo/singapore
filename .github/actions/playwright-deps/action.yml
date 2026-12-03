@@ -118,7 +118,8 @@ runs:
         before=""
         after=""
         # Every exit path, success and `fail` alike, removes this step's temporary files.
-        trap 'rm -f "$APT_CONFIG" "$before" "$after"' EXIT
+        # Cleanup must not replace the step's own exit status.
+        trap 'rm -f "$APT_CONFIG" "$before" "$after" || true' EXIT
         printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Dpkg::Use-Pty "false";' > "$APT_CONFIG"
 
         # The real install may only publish its downloads when it starts from the package state
