@@ -2,7 +2,6 @@ import {
   createEditorBufferSession,
   createEditorTextBuffer,
   createEmptySyntaxResult,
-  EditorTokenStore,
   EditorWorkScheduler,
   type BracketInfo,
   type EditorSyntaxCapture,
@@ -26,34 +25,8 @@ import {
 import type { EditorSyntaxCapturePublication } from '../src/editor/language/syntaxControllerTypes'
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
 import { EditorPluginHost } from '../src/plugins'
+import { makeRangeResult, makeTokens } from './factories/colorRevisionResults'
 import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
-
-type Deferred<T> = {
-  readonly promise: Promise<T>
-  resolve(value: T): void
-  reject(error: unknown): void
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
-function makeTokens(range: EditorSyntaxRange, color: string): EditorTokenStore {
-  if (range.endIndex <= range.startIndex) return EditorTokenStore.empty()
-  return EditorTokenStore.fromTokens([
-    {
-      start: range.startIndex,
-      end: Math.min(range.endIndex, range.startIndex + 4),
-      style: { color },
-    },
-  ])
-}
 
 function makeBudgetCancelledResult(colorKey?: string | null): EditorSyntaxResult {
   const base = createEmptySyntaxResult()
@@ -109,37 +82,6 @@ function makeTerminalPartialResult(
           budgetMs: 50,
         },
       },
-    },
-  }
-}
-
-function makeRangeResult(
-  range: EditorSyntaxRange,
-  color: string,
-  options: {
-    readonly colorKey?: string | null
-    readonly theme?: EditorTheme | null
-    readonly themeId?: string | null
-    readonly partial?: boolean
-    readonly coveredRange?: EditorSyntaxRange
-    readonly captures?: readonly EditorSyntaxCapture[]
-    readonly brackets?: readonly BracketInfo[]
-  } = {},
-): EditorSyntaxResult {
-  const base = createEmptySyntaxResult({ requestedRanges: [range] })
-  return {
-    ...base,
-    brackets: options.brackets ?? [],
-    captures: options.captures ?? [],
-    colorKey: options.colorKey,
-    theme: options.theme,
-    themeId: options.themeId,
-    tokens: makeTokens(range, color),
-    projection: {
-      ...base.projection,
-      analysis: options.partial
-        ? { kind: 'partial', coveredRange: options.coveredRange ?? range }
-        : { kind: 'full', coveredRange: options.coveredRange ?? range },
     },
   }
 }
@@ -262,7 +204,7 @@ describe('syntax color revision edge-case regressions', () => {
   it('ignores late prepared color rejections after theme B commits and preserves theme listeners for C', async () => {
     let activeColorKey = 'theme-a'
     const themeListeners = new Set<() => void>()
-    const themeAGate = deferred<EditorSyntaxResult>()
+    const themeAGate = Promise.withResolvers<EditorSyntaxResult>()
     let analyzeCalls = 0
     const themeB: EditorTheme = { backgroundColor: '#222222' }
     const themeC: EditorTheme = { backgroundColor: '#333333' }
@@ -715,7 +657,7 @@ describe('syntax color revision edge-case regressions', () => {
           queriedRanges.push(range)
           if (range.endIndex === mountedRange.endIndex) {
             // If firstRows were sent, holding it forever would deadlock initial paint!
-            return deferred<EditorSyntaxResult>().promise
+            return Promise.withResolvers<EditorSyntaxResult>().promise
           }
           return Promise.resolve(
             makeRangeResult(range, '#00dd88', { colorKey: 'theme-a', theme: themeA }),
@@ -943,10 +885,10 @@ describe('syntax color revision edge-case regressions', () => {
 
   it('requires complete coverage on queryStructuralRange, preserves authoritative records across later empty color paint, and handles color-before-records order', async () => {
     const themeA: EditorTheme = { backgroundColor: '#121212' }
-    const themeGate = deferred<EditorSyntaxResult>()
+    const themeGate = Promise.withResolvers<EditorSyntaxResult>()
     const recordsCalls: Array<{
       readonly range: EditorSyntaxRange
-      readonly gate: Deferred<EditorSyntaxResult>
+      readonly gate: ReturnType<typeof Promise.withResolvers<EditorSyntaxResult>>
     }> = []
 
     const provider: EditorSyntaxProvider = {
@@ -957,7 +899,7 @@ describe('syntax color revision edge-case regressions', () => {
         analyze: async () => ({ ...createEmptySyntaxResult(), colorKey: null }),
         queryRange: () => themeGate.promise,
         queryStructuralRange: (range, _signal?: PortableAbortSignal) => {
-          const gate = deferred<EditorSyntaxResult>()
+          const gate = Promise.withResolvers<EditorSyntaxResult>()
           recordsCalls.push({ range, gate })
           return gate.promise
         },
@@ -1052,7 +994,7 @@ describe('syntax color revision edge-case regressions', () => {
     }
 
     // Reverse resolution order: color query resolves FIRST with no captures, then records query resolves.
-    const reverseRecordsGate = deferred<EditorSyntaxResult>()
+    const reverseRecordsGate = Promise.withResolvers<EditorSyntaxResult>()
     const reverseProvider: EditorSyntaxProvider = {
       operation: createEditorStructuralOperation(() => ({
         ...createEmptySyntaxRuntime(),
@@ -1106,9 +1048,9 @@ describe('syntax color revision edge-case regressions', () => {
     const themeA: EditorTheme = { backgroundColor: '#121212' }
     const firstRange: EditorSyntaxRange = { startIndex: 0, endIndex: 8 }
     const secondRange: EditorSyntaxRange = { startIndex: 9, endIndex: 18 }
-    const firstRecordsGate = deferred<EditorSyntaxResult>()
-    const secondRecordsGate = deferred<EditorSyntaxResult>()
-    const firstColorGate = deferred<EditorSyntaxResult>()
+    const firstRecordsGate = Promise.withResolvers<EditorSyntaxResult>()
+    const secondRecordsGate = Promise.withResolvers<EditorSyntaxResult>()
+    const firstColorGate = Promise.withResolvers<EditorSyntaxResult>()
 
     const answerColor = (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
       if (range.startIndex === 0) return firstColorGate.promise
@@ -1281,7 +1223,7 @@ describe('syntax color revision edge-case regressions', () => {
     const themeB: EditorTheme = { backgroundColor: '#222222' }
     let activeColorKey = 'theme-a'
     const themeListeners = new Set<() => void>()
-    const bGate = deferred<EditorSyntaxResult>()
+    const bGate = Promise.withResolvers<EditorSyntaxResult>()
     let bQueries = 0
 
     const answerRange = (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
@@ -1359,9 +1301,9 @@ describe('syntax color revision edge-case regressions', () => {
     const firstHeading: readonly EditorSyntaxCapture[] = [
       { captureName: 'markup.heading', startIndex: 0, endIndex: 7 },
     ]
-    const firstRecordsGate = deferred<EditorSyntaxResult>()
-    const secondRecordsGate = deferred<EditorSyntaxResult>()
-    const fullRecordsGate = deferred<EditorSyntaxResult>()
+    const firstRecordsGate = Promise.withResolvers<EditorSyntaxResult>()
+    const secondRecordsGate = Promise.withResolvers<EditorSyntaxResult>()
+    const fullRecordsGate = Promise.withResolvers<EditorSyntaxResult>()
 
     const answerRecords = (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
       if (range.endIndex === 18 && range.startIndex === 0) return fullRecordsGate.promise
@@ -1442,7 +1384,7 @@ describe('syntax color revision edge-case regressions', () => {
         queryStructuralRange: async (range) =>
           range.startIndex === 0
             ? makeRangeResult(range, '#ffffff', { brackets: bracketOne, captures: firstHeading })
-            : deferred<EditorSyntaxResult>().promise,
+            : Promise.withResolvers<EditorSyntaxResult>().promise,
       })),
     }
 
@@ -1474,7 +1416,7 @@ describe('syntax color revision edge-case regressions', () => {
   })
 
   it('does not publish captures ahead of renderDataReady via queryStructuralRange for unthemed providers', async () => {
-    const colorGate = deferred<EditorSyntaxResult>()
+    const colorGate = Promise.withResolvers<EditorSyntaxResult>()
     let structuralRangeCalls = 0
     const headingCapture: readonly EditorSyntaxCapture[] = [
       { captureName: 'markup.heading', startIndex: 0, endIndex: 9 },

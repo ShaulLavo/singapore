@@ -499,26 +499,7 @@ function updateRow(
   try {
     updateRowElement(view, row, item, state, snapshot)
     if (view.disposed) return
-    updateMountedRowPaintFacts(row, state)
-    updateMutableRow(row, {
-      bufferRow: state.bufferRow,
-      endOffset: state.endOffset,
-      injectedTextRowId: state.injectedTextRowId,
-      kind: state.kind,
-      metadata: state.metadata,
-      foldCollapsed: state.foldMarker?.collapsed ?? false,
-      foldMarkerKey: state.foldMarker?.key ?? '',
-      height: item.size,
-      index: item.index,
-      source: state.source,
-      startOffset: state.startOffset,
-      text: state.text,
-      measurements: state.measurements,
-      inlineMapping: state.inlineMapping,
-      textRevision: view.rows.textRevision,
-      top: item.start,
-      chunkKey: rowChunkKey(view, state, snapshot, state.inlineMapping),
-    })
+    commitRowState(view, row, item, state, snapshot)
   } finally {
     if (replacing && !view.disposed) completeRowPresentation(row.element)
   }
@@ -554,6 +535,36 @@ function rowContentChanged(row: MountedVirtualizedTextRow, state: RowUpdateState
     !sameInlineRow(row.inlineMapping?.line, state.inlineMapping?.line) ||
     row.inlineMapping?.displayStartColumn !== state.inlineMapping?.displayStartColumn
   )
+}
+
+/** Records what a rebuilt or patched row now shows, once its element is up to date. */
+function commitRowState(
+  view: VirtualizedTextViewInternal,
+  row: MountedVirtualizedTextRow,
+  item: FixedRowVirtualItem,
+  state: RowUpdateState,
+  snapshot: FixedRowVirtualizerSnapshot,
+): void {
+  updateMountedRowPaintFacts(row, state)
+  updateMutableRow(row, {
+    bufferRow: state.bufferRow,
+    endOffset: state.endOffset,
+    injectedTextRowId: state.injectedTextRowId,
+    kind: state.kind,
+    metadata: state.metadata,
+    foldCollapsed: state.foldMarker?.collapsed ?? false,
+    foldMarkerKey: state.foldMarker?.key ?? '',
+    height: item.size,
+    index: item.index,
+    source: state.source,
+    startOffset: state.startOffset,
+    text: state.text,
+    measurements: state.measurements,
+    inlineMapping: state.inlineMapping,
+    textRevision: view.rows.textRevision,
+    top: item.start,
+    chunkKey: rowChunkKey(view, state, snapshot, state.inlineMapping),
+  })
 }
 
 function updateRowElement(
@@ -656,26 +667,7 @@ function updateRowAfterSameLineEdit(
       snapshot,
     )
     if (view.disposed) return false
-    updateMountedRowPaintFacts(row, state)
-    updateMutableRow(row, {
-      bufferRow: state.bufferRow,
-      endOffset: state.endOffset,
-      injectedTextRowId: state.injectedTextRowId,
-      kind: state.kind,
-      metadata: state.metadata,
-      foldCollapsed: state.foldMarker?.collapsed ?? false,
-      foldMarkerKey: state.foldMarker?.key ?? '',
-      height: item.size,
-      index: item.index,
-      source: state.source,
-      startOffset: state.startOffset,
-      text: state.text,
-      measurements: state.measurements,
-      inlineMapping: state.inlineMapping,
-      textRevision: view.rows.textRevision,
-      top: item.start,
-      chunkKey: rowChunkKey(view, state, snapshot, state.inlineMapping),
-    })
+    commitRowState(view, row, item, state, snapshot)
     return editedRowPatchedInPlace
   } finally {
     if (replacing && !view.disposed) completeRowPresentation(row.element)

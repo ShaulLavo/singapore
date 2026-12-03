@@ -111,8 +111,8 @@ describe('fallback folding ownership', () => {
   })
 
   it('keeps fallback suppressed when a completed parse no longer covers the viewport', async () => {
-    const first = deferred<EditorSyntaxResult>()
-    const next = deferred<EditorSyntaxResult>()
+    const first = Promise.withResolvers<EditorSyntaxResult>()
+    const next = Promise.withResolvers<EditorSyntaxResult>()
     const queryRange = vi.fn(() => next.promise).mockReturnValueOnce(first.promise)
     const fixture = controller({
       plugins: [structuralPlugin({ ...structuralSession('supported'), queryRange })],
@@ -219,12 +219,4 @@ function structuralSession(foldingSupport: EditorSyntaxFoldingSupport): EditorSy
     getSnapshotVersion: () => 0,
     dispose: () => undefined,
   }
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((resolvePromise) => {
-    resolve = resolvePromise
-  })
-  return { promise, resolve }
 }
