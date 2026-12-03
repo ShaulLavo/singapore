@@ -1,6 +1,9 @@
 import { it, expect } from 'vitest'
 import '../src/style.css'
 import { VirtualizedTextView } from '../src/virtualization'
+import { renderRows } from '../src/virtualization/virtualizedTextViewRows'
+import { positionRowElement } from '../src/virtualization/textView/rows/viewportRows'
+import { releaseRowsOutside, removeReusableRows } from '../src/virtualization/textView/rows/rowPool'
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()))
 async function settle() {
   await frame()
@@ -90,3 +93,34 @@ it.each(['top', 'transform'] as const)(
     }
   },
 )
+
+it('positions a pooled row using the current paint origin when its logical top is unchanged', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:320px;height:100px;display:flex;flex-direction:column'
+  document.body.append(host)
+  const view = new VirtualizedTextView(host, { rowHeight: 20, scrollPastEnd: false })
+  try {
+    view.setText('first\nsecond\nthird')
+    await settle()
+    const internal = view['view']
+    const snapshot = internal.viewport.virtualizer.getSnapshot()
+    const item = snapshot.virtualItems.find((candidate) => candidate.index === 2)!
+    const row = internal.rows.rowElements.get(item.index)!
+    internal.viewport.scroll.setDocumentHeight(60, 0, 60)
+    positionRowElement(internal, row.element, item.start)
+    const reusable = releaseRowsOutside(
+      internal,
+      snapshot.virtualItems.filter((candidate) => candidate.index !== item.index),
+    )
+    removeReusableRows(internal, reusable, () => {})
+    internal.viewport.scroll.setDocumentHeight(60, 0, 0)
+    renderRows(internal, snapshot, () => {})
+    const first = host.querySelector<HTMLElement>('[data-editor-virtual-row="0"]')!
+    const restored = host.querySelector<HTMLElement>('[data-editor-virtual-row="2"]')!
+    expect(restored.textContent).toBe('third')
+    expect(restored.getBoundingClientRect().top - first.getBoundingClientRect().top).toBe(40)
+  } finally {
+    view.dispose()
+    host.remove()
+  }
+})
