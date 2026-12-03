@@ -356,16 +356,25 @@ export function runsStep(source: string, job: string, command: string): boolean 
   })
 }
 /** Errors for root build inputs whose changes would not trigger the site build and its tests. */
-export function checkSiteAdmission(site: string, turbo: string): string[] {
+export function checkSiteAdmission(site: string, turbo: string, manifest: string): string[] {
   const events = record(record(Bun.YAML.parse(site)).on)
   const globals = record(JSON.parse(turbo)).globalDependencies
-  const inputs = ['turbo.json'].concat(Array.isArray(globals) ? globals.map(String) : [])
+  const patches = Object.values(strings(record(JSON.parse(manifest)).patchedDependencies ?? {}))
+  const inputs = ['bunfig.toml', 'turbo.json']
+    .concat(Array.isArray(globals) ? globals.map(String) : [])
+    .concat(patches)
   return ['pull_request', 'push'].flatMap((event) => {
     const paths = record(events[event]).paths
     const filters = Array.isArray(paths) ? paths.map(String) : []
-    return inputs
-      .filter((input) => !filters.some((filter) => covers(filter, input)))
-      .map((input) => `Site workflow ${event} skips build input ${input}`)
+    // Only positive filters, so a later `!path` can't drop an input the matcher counts as covered.
+    const exclusions = filters
+      .filter((filter) => filter.startsWith('!'))
+      .map((filter) => `Site workflow ${event} excludes ${filter.slice(1)}`)
+    return exclusions.concat(
+      inputs
+        .filter((input) => !filters.some((filter) => covers(filter, input)))
+        .map((input) => `Site workflow ${event} skips build input ${input}`),
+    )
   })
 }
 function covers(filter: string, input: string): boolean {
@@ -393,7 +402,7 @@ function checkDispositions(all: Workspace[]): string[] {
   const site = read('.github/workflows/site.yml')
   if (!runsStep(site, 'build', 'bun run --cwd site test:browser'))
     errors.push('Missing site workflow owner site/test:browser')
-  errors.push(...checkSiteAdmission(site, read('turbo.json')))
+  errors.push(...checkSiteAdmission(site, read('turbo.json'), read('package.json')))
   const collaboration = read('.github/workflows/collaboration.yml')
   for (const kind of ['browser', 'editor', 'server']) {
     if (!runsStep(collaboration, 'verify', `bun run --cwd packages/collaboration test:${kind}`))

@@ -15,7 +15,10 @@ on:
       - 'bun.lock'
       - 'package.json'
       - 'wrangler.singapore.jsonc'
-      # Root build and test inputs: turbo.json and every globalDependencies entry in it.
+      # Root build and test inputs: Bun install settings and dependency patches, turbo.json and
+      # every globalDependencies entry in it.
+      - 'bunfig.toml'
+      - 'patches/**'
       - 'turbo.json'
       - '.oxfmtrc.json'
       - 'global.d.ts'
@@ -38,7 +41,10 @@ on:
       - 'bun.lock'
       - 'package.json'
       - 'wrangler.singapore.jsonc'
-      # Root build and test inputs: turbo.json and every globalDependencies entry in it.
+      # Root build and test inputs: Bun install settings and dependency patches, turbo.json and
+      # every globalDependencies entry in it.
+      - 'bunfig.toml'
+      - 'patches/**'
       - 'turbo.json'
       - '.oxfmtrc.json'
       - 'global.d.ts'
