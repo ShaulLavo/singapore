@@ -156,7 +156,7 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
     // Keep stalledA unsettled through disposal to verify clean teardown without hanging!
     editor.dispose()
     await highlighting.dispose()
-  }, 25_000)
+  })
 
   it('commits landing-pane wrapper CSS, editor chrome, and tokens atomically on delayed theme switch', async () => {
     const gateB = Promise.withResolvers<VscodeTheme>()
@@ -230,7 +230,7 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
     expect(pane.dataset.workbenchTheme).toBe('theme-c')
     expect(pane.style.getPropertyValue('--wb-code-bg')).toBe('#111133')
     expect(committed.some((entry) => entry.themeId === 'theme-b')).toBe(false)
-  }, 25_000)
+  })
 
   it('recolors snippet tokens when only tokenColors change and completes cold hover snippet tokenization', async () => {
     let keywordColor = '#ff3333'
@@ -274,7 +274,7 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
 
     const updatedTokens = await feature.tokenize('const hoverVar = 42', 'typescript')
     expect(updatedTokens[0]?.style?.color?.toLowerCase()).toBe('#33ccff')
-  }, 25_000)
+  })
 
   it('preserves prepared diff reuse across Editor palette <-> VS Code theme toggles', async () => {
     let selection: HighlightingThemeSelection = { format: 'editor' }
@@ -314,5 +314,5 @@ describe('Unified highlighting service conformance (§6.5 & §6.7)', () => {
         ?.style.color?.toLowerCase(),
     ).toBe('#ff7733')
     shown.dispose()
-  }, 25_000)
+  })
 })
