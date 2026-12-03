@@ -2,12 +2,16 @@ export { observeEditorMountTiming, resetEditorInstanceCount, setHighlightRegistr
 export { EditorPluginHost } from '../plugins'
 export type { EditorPluginHostEvents } from '../plugins'
 export {
+  createTestBrackets,
   createTestCapabilityContributionContext,
   createTestEditContributionContext,
+  createTestLineStarts,
   createTestLineStartsView,
   createTestPluginContext,
   createTestViewContributionContext,
+  createTestViewSnapshot,
   createTestViewSnapshotSource,
+  createTestVisibleRows,
 } from '../testContexts'
 export { createTestKeymap } from '../testKeymap'
 export type { TestKeymap } from '../testKeymap'

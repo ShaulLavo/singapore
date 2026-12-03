@@ -1,5 +1,4 @@
 import {
-  EditorTokenStore,
   type DocumentSessionChange,
   type TextEdit,
   type EditorAnyCommandId,
@@ -18,11 +17,7 @@ import { CompletionController } from '../../src/editor/completionController'
 import { completionCommandHandlers } from './completionCommandHandlers'
 import { createTestKeymap, type TestKeymap } from '../../../editor/src/public/testing'
 import type { ActiveDocument } from '../../src/editor/pluginTypes'
-import {
-  documentSyncSnapshotFields,
-  viewSnapshotStructuralFields,
-  viewTextFields,
-} from './documentSyncSnapshot'
+import { fixtureViewSnapshot, documentSyncSnapshotFields } from './documentSyncSnapshot'
 import { textDocument } from './snapshotDocument'
 import { connectedEditor, COMPLETION_ACCEPT_TIMING_NAME } from './connectedEditor'
 import { createTestViewContributionContext } from '../../../editor/src/public/testing'
@@ -721,44 +716,7 @@ function editorSnapshot(
   textVersion: number,
   anchorOffset = caretOffset,
 ): EditorViewSnapshot {
-  return {
-    baseInlineMapVersion: 0,
-    ...documentSyncSnapshotFields(textVersion),
-    ...viewSnapshotStructuralFields(),
-    documentId: 'src/index.ts',
-    documentUri: 'file:///src/index.ts',
-    languageId: 'typescript',
-    ...viewTextFields(fullText),
-    textVersion,
-    tokens: EditorTokenStore.empty(),
-    brackets: [],
-    selections: [
-      {
-        anchorOffset,
-        headOffset: caretOffset,
-        startOffset: Math.min(anchorOffset, caretOffset),
-        endOffset: Math.max(anchorOffset, caretOffset),
-        affinity: 'after',
-      },
-    ],
-    metrics: {} as EditorViewSnapshot['metrics'],
-    lineCount: 1,
-    contentWidth: 0,
-    totalHeight: 0,
-    tabSize: 4,
-    foldMarkers: [],
-    visibleRows: [],
-    viewport: {
-      scrollRow: 0,
-      scrollTop: 0,
-      scrollLeft: 0,
-      scrollHeight: 0,
-      scrollWidth: 0,
-      clientHeight: 0,
-      clientWidth: 0,
-      visibleRange: { start: 0, end: 1 } as EditorViewSnapshot['viewport']['visibleRange'],
-    },
-  }
+  return fixtureViewSnapshot(fullText, { textVersion, caretOffset, anchorOffset })
 }
 
 function singleLineRange(start: number, end: number): lsp.Range {
