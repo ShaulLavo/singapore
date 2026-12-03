@@ -143,7 +143,11 @@ describe('public API facade', () => {
 
   it('declares exactly the locked dom/internals names, types included', () => {
     const source = readFileSync(`${import.meta.dirname}/../src/internals.ts`, 'utf8')
-    expect(reExportedNames(source).sort()).toEqual(['AlignedRegion', 'EditorBindingComponentDocumentProps', 'alignSequences'])
+    expect(reExportedNames(source).sort()).toEqual([
+      'AlignedRegion',
+      'EditorBindingComponentDocumentProps',
+      'alignSequences',
+    ])
   })
 
   it('exports the DOM snapshot and authoritative paint contracts', () => {
