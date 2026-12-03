@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { createRequire } from 'node:module'
@@ -7,6 +6,7 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkMdx from 'remark-mdx'
 import { visit } from 'unist-util-visit'
+import { loadPackages, type PackageExports } from './packages'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const require = createRequire(new URL('../../package.json', import.meta.url))
@@ -38,26 +38,14 @@ async function pages(directory: string): Promise<string[]> {
   return nested.flat()
 }
 
-async function packagePages(): Promise<string[]> {
-  const readmes: string[] = []
-  const entries = await readdir(packageRoot, { withFileTypes: true })
-  for (const entry of entries.filter((item) => item.isDirectory())) {
-    const directory = join(packageRoot, entry.name)
-    const manifestPath = join(directory, 'package.json')
-    if (!existsSync(manifestPath)) continue
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
-    if (manifest.private) continue
-    readmes.push(join(directory, 'README.md'))
-    addExports(manifest.name, manifest.exports, directory)
-  }
-  return readmes
+function packagePages(): string[] {
+  const packages = loadPackages()
+  for (const entry of packages)
+    addExports(entry.name, entry.exports, join(packageRoot, entry.directory))
+  return packages.map((entry) => join(packageRoot, entry.directory, 'README.md'))
 }
 
-function addExports(
-  name: string,
-  exports: Record<string, string | { types?: string }>,
-  directory: string,
-): void {
+function addExports(name: string, exports: Readonly<PackageExports>, directory: string): void {
   for (const [subpath, target] of Object.entries(exports)) {
     if (typeof target === 'string' || !target.types) continue
     const specifier = subpath === '.' ? name : `${name}${subpath.slice(1)}`
@@ -66,7 +54,7 @@ function addExports(
 }
 
 try {
-  const sources = packageMode ? await packagePages() : await pages(sourceDirectory!)
+  const sources = packageMode ? packagePages() : await pages(sourceDirectory!)
   for (const path of sources) {
     const parser = path.endsWith('.mdx') ? mdx : markdown
     const tree = parser.parse(await readFile(path, 'utf8'))

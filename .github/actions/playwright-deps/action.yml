@@ -1,5 +1,5 @@
 name: Playwright system packages
-description: Installs the Linux packages Playwright browsers need from cached .deb files, and falls back to a time-limited apt install when the cache is cold.
+description: Installs the Linux packages Playwright browsers need from cached .deb files, and falls back to a time-limited apt install when the cache is cold or unusable.
 
 inputs:
   playwright:
@@ -13,8 +13,12 @@ runs:
   using: composite
   steps:
     # The package list depends on the Playwright release and the browsers. The runner image
-    # version is part of the key because the saved files are only valid on the image they were
+    # version is part of the prefix because the saved files are only valid on the image they were
     # downloaded for: a newer image can ship newer libraries that older files would downgrade.
+    # Each invocation gets its own directory, so two invocations in one job never mix files.
+    # Entries are saved under the prefix plus this run, and restored by prefix, newest first:
+    # an entry that fails to install is replaced by the next run's fresh download without
+    # anyone deleting it.
     - name: Compute the package cache key
       id: key
       shell: bash
@@ -23,30 +27,48 @@ runs:
         BROWSERS: ${{ inputs.browsers }}
       run: |
         . /etc/os-release
-        : "${ID:?}" "${VERSION_ID:?}"
+        : "${ID:?}" "${VERSION_ID:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}"
         version=$("$PLAYWRIGHT" --version | cut -d ' ' -f 2)
-        printf 'key=%s\n' "playwright-debs-v2-${ID}-${VERSION_ID}-${RUNNER_ARCH}-${ImageVersion:-unknown}-${version:?}-${BROWSERS// /-}" >> "$GITHUB_OUTPUT"
+        prefix="playwright-debs-v3-${ID}-${VERSION_ID}-${RUNNER_ARCH}-${ImageVersion:-unknown}-${version:?}-${BROWSERS// /-}@"
+        {
+          printf 'prefix=%s\n' "$prefix"
+          printf 'save=%s%s-%s\n' "$prefix" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          printf 'path=%s\n' "$HOME/.cache/playwright-debs/$prefix"
+        } >> "$GITHUB_OUTPUT"
 
     - name: Restore the package cache
+      id: restore
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ~/.cache/playwright-debs
-        key: ${{ steps.key.outputs.key }}
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.save }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
 
-    # The saved files are installed with dpkg, which needs no network, and a failed attempt is
-    # repaired before anything else runs. Success is decided afterwards
-    # by `ready`: dpkg reports no half-installed package and Playwright finds nothing missing.
-    # A cold or unusable cache falls through to the real install, which is time-limited so a slow
-    # mirror fails with a clear message, and which keeps the downloaded files for the save step.
+    # The restored files are installed offline by apt, which resolves the whole set before it
+    # changes anything. The files can be newer than the image's packages and its package lists.
+    # apt orders the unpacking, passing --auto-deconfigure where a newer libasound2-data Breaks the
+    # image's libasound2t64, never removes a package here, and aborts with the runner untouched
+    # when the set is incomplete.
+    # Success is decided by `ready`: dpkg reports no half-installed package and Playwright finds
+    # nothing missing. Restored files that do not get there are discarded, not repaired, and the
+    # real install runs. It saves its downloads only when the failed restore left the package
+    # state as the job found it, because only then did it download the full set. Every package
+    # command has a hard deadline enforced as root, so a stuck package script or a slow mirror
+    # fails with a clear message; a cached install that runs out of time fails the step rather
+    # than start a second install over an interrupted dpkg transaction. The deadline covers apt,
+    # dpkg and package scripts in their process group. A package script that deliberately starts
+    # its own session is out of scope; the job's timeout-minutes is the backstop for it.
     - name: Install system packages
       id: install
       shell: bash
       env:
         PLAYWRIGHT: ${{ inputs.playwright }}
         BROWSERS: ${{ inputs.browsers }}
+        DEBS: ${{ steps.key.outputs.path }}
+        RESTORED_KEY: ${{ steps.restore.outputs.cache-matched-key }}
       run: |
-        debs="$HOME/.cache/playwright-debs"
         limit=600
+        context=""
 
         fail() {
           echo "::error::$1"
@@ -60,56 +82,107 @@ runs:
           "$PLAYWRIGHT" install-deps --dry-run $BROWSERS
         }
 
+        # Runs a command as root in its own process group and kills the whole group when the
+        # limit passes, returning 124. `timeout` on Ubuntu 26.04 kills only its direct child,
+        # which leaves apt, dpkg or a stuck package script running and holding the dpkg lock.
+        deadline() {
+          # shellcheck disable=SC2016 # The inner shell expands its own variables.
+          sudo env PATH="$PATH" APT_CONFIG="$APT_CONFIG" bash -c '
+            limit=$1
+            shift
+            setsid "$@" &
+            command=$!
+            sleep "$limit" &
+            timer=$!
+            wait -n "$command" "$timer"
+            if kill -0 "$command" 2> /dev/null; then
+              kill -KILL -- "-$command"
+              wait "$command"
+              exit 124
+            fi
+            kill "$timer"
+            wait "$command"' deadline "$limit" "$@"
+        }
+
         # Nothing to do when an earlier step already provided everything.
         if ready; then
           echo "Playwright system packages are already in place."
           exit 0
         fi
 
-        if compgen -G "$debs/*.deb" > /dev/null; then
-          # dpkg, not apt: apt downloads again from the mirror even for files it was handed.
-          if ! sudo dpkg -i "$debs"/*.deb; then
-            echo "::warning::Cached system packages did not install; repairing before using apt."
-            sudo dpkg --configure -a || true
-            sudo timeout "$limit" apt-get install -f -y || true
+        # Without a pty, apt keeps dpkg and package scripts in its process group, so `deadline`
+        # reaches all of them. It kills outright: the step fails either way. APT_CONFIG reaches
+        # Playwright's own apt commands too, and ends with this step instead of changing the runner.
+        APT_CONFIG=$(mktemp)
+        export APT_CONFIG
+        before=""
+        after=""
+        # Every exit path, success and `fail` alike, removes this step's temporary files.
+        # Cleanup must not replace the step's own exit status.
+        trap 'rm -f "$APT_CONFIG" "$before" "$after" || true' EXIT
+        printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Dpkg::Use-Pty "false";' > "$APT_CONFIG"
+
+        # The real install may only publish its downloads when it starts from the package state
+        # the job started with; otherwise it downloads only what a failed restore left missing.
+        state=$(sha256sum /var/lib/dpkg/status)
+        if compgen -G "$DEBS/*.deb" > /dev/null; then
+          # apt takes a file whose version its lists already know from its archive directory, not
+          # from the path it was handed, so the restored directory is that archive directory.
+          sudo mkdir -p "$DEBS/partial"
+          status=0
+          deadline apt-get install -y --no-download --no-remove --no-install-recommends -o Dir::Cache::Archives="$DEBS/" "$DEBS"/*.deb || status=$?
+          # A second install must not start over an interrupted dpkg transaction.
+          if [ "$status" -eq 124 ]; then
+            fail "Installing the cached system packages from ${RESTORED_KEY} did not finish in ${limit} seconds, so a package script is probably stuck."
           fi
+          if ready; then
+            echo "Playwright system packages are in place from ${RESTORED_KEY}."
+            exit 0
+          fi
+          context=" after the cached packages from ${RESTORED_KEY} did not install"
+          echo "::warning::Cached system packages from ${RESTORED_KEY} did not install; discarding them and installing from the package mirror."
         fi
-        if ready; then
-          echo "Playwright system packages are in place."
-          exit 0
+        sudo rm -rf "$DEBS"
+        publish=true
+        if [ "$(sha256sum /var/lib/dpkg/status)" != "$state" ]; then
+          publish=false
+          echo "::notice::The failed restore changed installed packages, so this install's downloads are an incomplete set and will not be saved."
         fi
 
+        # apt reuses an archive it already has instead of downloading it, so an empty archive
+        # directory makes every archive the install uses part of the saved set.
+        deadline apt-get clean || fail "Emptying apt's archive directory failed."
         # apt stamps downloaded files with the mirror's date, so compare listings, not times.
         before=$(mktemp)
         after=$(mktemp)
         sudo find /var/cache/apt/archives -maxdepth 1 -name '*.deb' | sort > "$before"
-        printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/99playwright-deps > /dev/null
+        # As root, Playwright runs its apt commands directly instead of through sudo, so they stay
+        # inside the deadline.
         status=0
         # shellcheck disable=SC2086
-        timeout --kill-after=30 "$limit" "$PLAYWRIGHT" install-deps $BROWSERS || status=$?
+        deadline "$PLAYWRIGHT" install-deps $BROWSERS || status=$?
         if [ "$status" -eq 124 ]; then
-          sudo pkill -x apt-get || true
-          sudo dpkg --configure -a || true
-          fail "Installing Playwright system packages did not finish in ${limit} seconds, so the package mirror is probably slow. Re-run the job when it recovers."
+          fail "Installing Playwright system packages did not finish in ${limit} seconds${context}, so the package mirror is probably slow. Re-run the job when it recovers."
         fi
-        [ "$status" -eq 0 ] || fail "Installing Playwright system packages failed with exit code ${status}."
-        ready || fail "Playwright system packages are still incomplete after the install."
+        [ "$status" -eq 0 ] || fail "Installing Playwright system packages failed with exit code ${status}${context}."
+        ready || fail "Playwright system packages are still incomplete after the install${context}."
 
         sudo find /var/cache/apt/archives -maxdepth 1 -name '*.deb' | sort > "$after"
-        mkdir -p "$debs"
-        comm -13 "$before" "$after" | sudo xargs -r cp -t "$debs"
-        sudo chown -R "$(id -u):$(id -g)" "$debs"
-        count=$(find "$debs" -name '*.deb' | wc -l)
+        mkdir -p "$DEBS"
+        comm -13 "$before" "$after" | sudo xargs -r cp -t "$DEBS"
+        sudo chown -R "$(id -u):$(id -g)" "$DEBS"
+        count=$(find "$DEBS" -name '*.deb' | wc -l)
         echo "Kept $count downloaded packages for the cache."
-        if [ "$count" -gt 0 ]; then
+        if [ "$count" -gt 0 ] && [ "$publish" = true ]; then
           echo "downloaded=true" >> "$GITHUB_OUTPUT"
         fi
 
-    # Save right away, so a later failing step cannot lose the files. Pull requests from forks
-    # restore the cache but never write it.
+    # Save right away, so a later failing step cannot lose the files. The key names this run, so
+    # it never overwrites the entry that was restored, and the newest entry wins the next restore.
+    # Pull requests from forks restore the cache but never write it.
     - name: Save the package cache
-      if: steps.install.outputs.downloaded == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      if: steps.install.outputs.downloaded == 'true' && steps.restore.outputs.cache-matched-key != steps.key.outputs.save && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ~/.cache/playwright-debs
-        key: ${{ steps.key.outputs.key }}
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.save }}

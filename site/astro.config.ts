@@ -3,10 +3,12 @@ import starlight from '@astrojs/starlight'
 import { createStarlightTypeDocPlugin } from 'starlight-typedoc'
 import linksValidator from 'starlight-links-validator'
 import { existsSync } from 'node:fs'
-import { packages } from './scripts/packages'
+import { loadPackages } from './scripts/packages'
 import { examplePaint } from './src/manual/examples'
 import { exampleRuntimeUrl } from './scripts/runtime-url'
 import { SECTIONS } from './src/manual/sections'
+
+const packages = loadPackages()
 
 const references = packages.map((entry) => {
   const [typeDoc] = createStarlightTypeDocPlugin()
