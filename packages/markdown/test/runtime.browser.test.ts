@@ -16,8 +16,6 @@ import {
 } from '@singapore-editor/markdown'
 import { afterEach, expect, it, vi } from 'vitest'
 
-const parseWait = { timeout: 20_000 }
-
 function mount(options: MarkdownPluginOptions) {
   const plugin = createMarkdownPlugin(options)
   const host = document.createElement('div')
@@ -57,7 +55,7 @@ it('loads Markdown on demand and switches presentation in place', async () => {
 
     configure({ mode: 'reveal', openLink: oldLinkHandler })
     expect(heading()?.textContent).toBe('# Title!')
-    await expect.poll(() => editor.getSyntaxRecords()?.languageId, parseWait).toBe('markdown')
+    await expect.poll(() => editor.getSyntaxRecords()?.languageId).toBe('markdown')
     editor.setSelection(edited.indexOf('Read'))
     await expect.poll(() => heading()?.textContent).toBe('Title!')
     expect(getComputedStyle(heading()!).fontWeight).toBe('700')
@@ -94,12 +92,12 @@ it('loads Markdown on demand and switches presentation in place', async () => {
     expect(editor.materializeFullText()).toBe(edited)
     configure({ mode: 'reveal' })
     editor.setSelection(edited.indexOf('Read'))
-    await expect.poll(() => heading()?.textContent, parseWait).toBe('Title!')
+    await expect.poll(() => heading()?.textContent).toBe('Title!')
     expect(workers).toHaveBeenCalledTimes(1)
   } finally {
     view.dispose()
   }
-  await expect.poll(() => terminate.mock.calls.length, parseWait).toBe(1)
+  await expect.poll(() => terminate.mock.calls.length).toBe(1)
 })
 
 it('enables authoring independently and parses the first structural command in source', async () => {
@@ -112,17 +110,17 @@ it('enables authoring independently and parses the first structural command in s
     expect(workers).not.toHaveBeenCalled()
     expect(editor.dispatchCommand('markdown.bold')).toBe(true)
     expect(editor.materializeFullText()).toBe('hello')
-    await expect.poll(() => heading()?.textContent, parseWait).toBe('**hello**')
+    await expect.poll(() => heading()?.textContent).toBe('**hello**')
     expect(editor.getSelections()[0]).toMatchObject({ anchorOffset: 2, headOffset: 7 })
 
     configure({ mode: 'visual', authoring: false })
-    await expect.poll(() => heading()?.textContent, parseWait).toBe('hello')
+    await expect.poll(() => heading()?.textContent).toBe('hello')
     expect(editor.dispatchCommand('markdown.bold')).toBe(false)
     expect(editor.materializeFullText()).toBe('**hello**')
 
     configure({ mode: 'visual', authoring: true })
     expect(editor.dispatchCommand('markdown.bold')).toBe(true)
-    await expect.poll(() => editor.materializeFullText(), parseWait).toBe('hello')
+    await expect.poll(() => editor.materializeFullText()).toBe('hello')
     expect(editor.dispatchCommand('undo')).toBe(true)
     expect(editor.materializeFullText()).toBe('**hello**')
   } finally {
@@ -143,7 +141,7 @@ it('leaves the latest source visible when projection or authoring is turned off 
     await expect.poll(() => heading()?.textContent).toBe('# Current')
     configure({ mode: 'visual' })
     editor.setSelection(0)
-    await expect.poll(() => heading()?.textContent, parseWait).toBe('Current')
+    await expect.poll(() => heading()?.textContent).toBe('Current')
     expect(editor.materializeFullText()).toBe('# Current')
     expect(workers).toHaveBeenCalledTimes(1)
   } finally {
@@ -167,7 +165,7 @@ it('paints the four inline styles, keeps heading names stable, and reveals forma
   try {
     editor.setText(text, { languageId: 'markdown' })
     editor.setSelection(text.length)
-    await expect.poll(() => row(1)?.textContent, parseWait).toBe('bold italic strike code nested')
+    await expect.poll(() => row(1)?.textContent).toBe('bold italic strike code nested')
     expect(style('strong').fontWeight).toBe('700')
     expect(style('emphasis').fontStyle).toBe('italic')
     expect(style('strikethrough').textDecorationLine).toContain('line-through')
@@ -231,7 +229,7 @@ it.each([false, true])(
     try {
       editor.setText('**with shared syntax**', { languageId: 'markdown' })
       await expect
-        .poll(() => host.querySelector('.editor-markdown-strong')?.textContent, parseWait)
+        .poll(() => host.querySelector('.editor-markdown-strong')?.textContent)
         .toBe('with shared syntax')
       expect(fallbackViewResources).toBe(0)
       expect(workers).toHaveBeenCalledTimes(1)
@@ -263,7 +261,7 @@ it('keeps one worker and grammar when a primary shares the standalone registry',
   try {
     editor.setText('**first**', { languageId: 'markdown' })
     await expect
-      .poll(() => host.querySelector('.editor-markdown-strong')?.textContent, parseWait)
+      .poll(() => host.querySelector('.editor-markdown-strong')?.textContent)
       .toBe('first')
     const provider = shared!
     const operation = provider.operation
@@ -276,7 +274,7 @@ it('keeps one worker and grammar when a primary shares the standalone registry',
     primary.dispose()
     editor.edit({ from: 2, to: 7, text: 'second' })
     await expect
-      .poll(() => host.querySelector('.editor-markdown-strong')?.textContent, parseWait)
+      .poll(() => host.querySelector('.editor-markdown-strong')?.textContent)
       .toBe('second')
     expect(provider.operation).toBe(operation)
     expect(workers).toHaveBeenCalledTimes(1)
@@ -303,7 +301,7 @@ it('resolves off-screen reference edits, GFM autolinks, unsafe URL rejection, an
         anchor.textContent,
         anchor.getAttribute('href'),
       ])
-    await expect.poll(anchorSummary, parseWait).toEqual([
+    await expect.poll(anchorSummary).toEqual([
       ['target', 'https://ref.example/v1'],
       ['inline', 'https://inline.example/a(b)'],
       ['www.tok.example/p', 'http://www.tok.example/p'],
@@ -328,7 +326,7 @@ it('resolves off-screen reference edits, GFM autolinks, unsafe URL rejection, an
     const v1At = source.lastIndexOf('/v1')
     editor.edit({ from: v1At, to: v1At + 3, text: '/v2' })
     await expect
-      .poll(() => host.querySelector('a')?.getAttribute('href'), parseWait)
+      .poll(() => host.querySelector('a')?.getAttribute('href'))
       .toBe('https://ref.example/v2')
 
     // markdown.link authoring still selects the authored destination range via destinationEnd.

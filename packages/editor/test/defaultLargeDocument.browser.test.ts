@@ -40,7 +40,6 @@ it.each(['virtualized', 'static'] as const)(
     assertNativeStickyHeight(nativeHeight)
     await expectRevealsTailThenHead({ editor, host, scroller, end: text.length, lines })
   },
-  60_000,
 )
 
 it.each([
@@ -81,7 +80,6 @@ it.each([
     assertNativeStickyHeight(nativeHeight, 10_000_020)
     await expectRevealsTailThenHead({ editor, host, scroller, end: text.length, lines })
   },
-  60_000,
 )
 
 it.each(['virtualized', 'static'] as const)(
@@ -139,7 +137,6 @@ it.each(['virtualized', 'static'] as const)(
     expect(host.querySelector('[data-editor-virtual-row="0"]')).not.toBeNull()
     expect(host.querySelectorAll('[data-editor-virtual-row]').length).toBeLessThan(100)
   },
-  60_000,
 )
 
 async function frames() {

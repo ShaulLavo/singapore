@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { type EditorViewContributionContext, Editor } from '@singapore-editor/dom'
 import { visibleDocumentLineRange } from '../src/layout'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -221,7 +222,7 @@ async function mount(wordWrap = false, lineHeight = 20, lines = 1_000) {
 }
 
 async function waitFor(predicate: () => boolean): Promise<void> {
-  const deadline = performance.now() + 5000
+  const deadline = performance.now() + browserPollTimeout
   while (!predicate()) {
     if (performance.now() > deadline) throw new Error('Timed out waiting for the editor viewport')
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))

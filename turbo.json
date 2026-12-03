@@ -5,6 +5,7 @@
     "examples/app/tsconfig.json",
     "global.d.ts",
     "scripts/build-package.ts",
+    "scripts/browser-test-timeouts.ts",
     "tsconfig.json",
     "scripts/run-temp-dir.ts",
     "scripts/workspace-root*"

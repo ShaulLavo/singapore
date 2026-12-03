@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { playwright } from '@vitest/browser-playwright'
@@ -23,9 +24,9 @@ export default defineConfig({
     fs: { allow: [workspaceRoot] },
   },
   test: {
+    ...browserTestTimeouts,
     include: ['test/editor*.browser.test.ts'],
     fileParallelism: false,
-    testTimeout: 30_000,
     browser: {
       enabled: true,
       headless: true,

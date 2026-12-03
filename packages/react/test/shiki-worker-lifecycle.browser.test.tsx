@@ -50,10 +50,10 @@ describe('Shiki worker ownership', () => {
         </StrictMode>,
       )
 
-      await expect.poll(liveEditorCount, { timeout: 20_000 }).toBe(EDITOR_COUNT)
-      await expect.poll(shikiTokensApplied, { timeout: 20_000 }).toBe(true)
-      await expect.poll(() => liveWorkerCount('tree-sitter'), { timeout: 20_000 }).toBe(1)
-      await expect.poll(() => liveWorkerCount('shiki'), { timeout: 20_000 }).toBe(1)
+      await expect.poll(liveEditorCount).toBe(EDITOR_COUNT)
+      await expect.poll(shikiTokensApplied).toBe(true)
+      await expect.poll(() => liveWorkerCount('tree-sitter')).toBe(1)
+      await expect.poll(() => liveWorkerCount('shiki')).toBe(1)
       expect(liveWorkers.size).toBe(2)
       expect(createdWorkers.get('tree-sitter')).toBe(1)
       expect(createdWorkers.get('shiki')).toBe(1)
@@ -63,7 +63,7 @@ describe('Shiki worker ownership', () => {
       await provider.dispose()
       container.remove()
     }
-  }, 30_000)
+  })
 })
 
 function ShikiEditor({

@@ -101,9 +101,7 @@ it.for(['plain', 'delayed', 'document', 'decorated', 'wrapped'] as const)(
           .poll(() => readCaptures()?.some((capture) => capture.languageId === fence.id))
           .toBe(true)
         await expect
-          .poll(() => redInk(host.id, index * 4 + 1, path === 'wrapped' ? fence.text : undefined), {
-            timeout: 5000,
-          })
+          .poll(() => redInk(host.id, index * 4 + 1, path === 'wrapped' ? fence.text : undefined))
           .toBeGreaterThan(20)
         if (path === 'wrapped') continue
         expect(
@@ -159,7 +157,6 @@ function delayMarkdownGrammar(
   return {
     ...contribution,
     async load() {
-      // Keep grammar loading beyond expect.poll's default one-second deadline.
       await new Promise<void>((resolve) => setTimeout(resolve, 1200))
       return load()
     },

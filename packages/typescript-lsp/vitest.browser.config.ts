@@ -1,3 +1,4 @@
+import { browserTestTimeouts } from '../../scripts/browser-test-timeouts.ts'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { playwright } from '@vitest/browser-playwright'
@@ -14,6 +15,7 @@ export default defineConfig({
   server: { fs: { allow: [workspaceRoot, typeScriptRoot] } },
   optimizeDeps: { include: ['typescript-api'] },
   test: {
+    ...browserTestTimeouts,
     include: ['test/**/*.browser.test.ts'],
     fileParallelism: false,
     browser: {

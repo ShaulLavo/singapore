@@ -1,3 +1,4 @@
+import { browserPollTimeout } from '../../../scripts/browser-test-timeouts.ts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resolveTreeSitterLanguageContribution } from '../src'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
@@ -596,7 +597,6 @@ it.each([
       await prepared!.prepared.dispose()
     }
   },
-  30_000,
 )
 
 it('highlighting eviction visits only projections owned by the evicted base', async () => {
@@ -849,7 +849,7 @@ it('bounded review requests let highlighting finish before a large review settle
       settled = true
       return result
     })
-  await vi.waitFor(() => expect(posted.length).toBeGreaterThan(0))
+  await vi.waitFor(() => expect(posted.length).toBeGreaterThan(0), { timeout: browserPollTimeout })
   const highlighted = await client.queryRange({
     ...document,
     snapshotVersion: 1,
@@ -863,7 +863,7 @@ it('bounded review requests let highlighting finish before a large review settle
   expect(Math.max(...posted)).toBeLessThanOrEqual(256)
   expect(posted).toHaveLength(Math.ceil(20_000 / 256))
   vi.restoreAllMocks()
-}, 60_000)
+})
 
 it.each(['current', 'projected'] as const)(
   'whole-batch cancellation wins over a live %s entry flag',
@@ -914,7 +914,6 @@ it.each(['current', 'projected'] as const)(
       await prepared!.prepared.dispose()
     }
   },
-  60_000,
 )
 
 it.each(['cancel', 'supersede'] as const)(
@@ -971,7 +970,7 @@ it.each(['cancel', 'supersede'] as const)(
           },
         ],
       })
-      await vi.waitFor(() => expect(posted).toBe(true))
+      await vi.waitFor(() => expect(posted).toBe(true), { timeout: browserPollTimeout })
       await client.queryRange({
         ...document,
         snapshotVersion: 1,
@@ -998,7 +997,6 @@ it.each(['cancel', 'supersede'] as const)(
     }
     expect((await client.inspectRetention())?.source.readCount).toBe(0)
   },
-  60_000,
 )
 
 it.each([false, true])(

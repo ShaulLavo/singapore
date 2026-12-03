@@ -34,42 +34,25 @@ function hasPaintedSyntax(host: HTMLElement): boolean {
   )
 }
 
-// Installing or removing a grammar reloads it in the worker and repaints; under a loaded browser
-// suite that takes longer than expect.poll's 1s default, so each poll gets a hang cap instead. The
-// test deadline sits above all three caps, so a stalled transition fails its own poll and reports
-// its last state rather than the whole test timing out.
-const GRAMMAR_SWAP = { timeout: 10_000 }
-const GRAMMAR_SWAP_TEST_TIMEOUT = 3 * GRAMMAR_SWAP.timeout + 10_000
+it('replaces the live syntax operation when a second grammar is installed or removed', async () => {
+  const host = mountHost()
+  const editor = new Editor(host, { plugins: [typeScript()] })
+  try {
+    editor.setText('const value = 1;', { languageId: 'javascript' })
+    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('degraded')
+    expect(hasPaintedSyntax(host)).toBe(false)
 
-it(
-  'replaces the live syntax operation when a second grammar is installed or removed',
-  async () => {
-    const host = mountHost()
-    const editor = new Editor(host, { plugins: [typeScript()] })
-    try {
-      editor.setText('const value = 1;', { languageId: 'javascript' })
-      await expect
-        .poll(() => editor.getState().initialHighlightStatus, GRAMMAR_SWAP)
-        .toBe('degraded')
-      expect(hasPaintedSyntax(host)).toBe(false)
+    const registration = editor.addPlugin(javaScript())
+    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('painted')
+    expect(hasPaintedSyntax(host)).toBe(true)
 
-      const registration = editor.addPlugin(javaScript())
-      await expect
-        .poll(() => editor.getState().initialHighlightStatus, GRAMMAR_SWAP)
-        .toBe('painted')
-      expect(hasPaintedSyntax(host)).toBe(true)
-
-      registration.dispose()
-      await expect
-        .poll(() => editor.getState().initialHighlightStatus, GRAMMAR_SWAP)
-        .toBe('degraded')
-    } finally {
-      editor.dispose()
-      host.remove()
-    }
-  },
-  GRAMMAR_SWAP_TEST_TIMEOUT,
-)
+    registration.dispose()
+    await expect.poll(() => editor.getState().initialHighlightStatus).toBe('degraded')
+  } finally {
+    editor.dispose()
+    host.remove()
+  }
+})
 
 it('does not use a removed grammar for injections in a fresh managed session', async () => {
   const owner = new TreeSitterWorkerOwner()
@@ -264,7 +247,6 @@ it.each([
         .poll(
           async () =>
             (await hasCurrentSource(owner, languageId, text.length)) && hasPaintedSyntax(host),
-          { timeout: 4000 },
         )
         .toBe(true)
       expect(paints.map(paintOutcome)).toEqual(['text', 'painted'])
@@ -279,7 +261,6 @@ it.each([
             (await hasCurrentSource(owner, languageId, edited.length)) &&
             host.textContent?.includes('漢字') === true &&
             hasPaintedSyntax(host),
-          { timeout: 4000 },
         )
         .toBe(true)
     } finally {
