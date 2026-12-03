@@ -103,7 +103,7 @@ test('service disposal settles callers and idle while its browser worker cannot 
     const disposal = service.dispose()
     expect(service.dispose()).toBe(disposal)
     expect(await result).toMatchObject({ code: 'disposed' })
-    await vi.waitFor(() => expect(terminate).toHaveBeenCalledOnce())
+    await expect.poll(() => terminate.mock.calls.length).toBe(1)
     await disposal
     await idle
     expect(service.inspect()).toMatchObject({
