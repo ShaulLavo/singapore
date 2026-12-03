@@ -344,6 +344,33 @@ function unclassifiedConfigurations(
     )
     .map((config) => `Unclassified configuration ${directory}/${config}`)
 }
+/** Whether `job` runs `command` as a step that no condition can skip or let fail. */
+export function runsStep(source: string, job: string, command: string): boolean {
+  const definition = record(record(Bun.YAML.parse(source)).jobs)[job]
+  const steps = definition && typeof definition === 'object' ? record(definition).steps : undefined
+  if (!Array.isArray(steps)) return false
+  return steps.some((value) => {
+    const step = record(value)
+    if (typeof step.run !== 'string' || step.run.trim() !== command) return false
+    return !('if' in step) && !('continue-on-error' in step) && !('working-directory' in step)
+  })
+}
+/** Errors for root build inputs whose changes would not trigger the site build and its tests. */
+export function checkSiteAdmission(site: string, turbo: string): string[] {
+  const events = record(record(Bun.YAML.parse(site)).on)
+  const globals = record(JSON.parse(turbo)).globalDependencies
+  const inputs = ['turbo.json'].concat(Array.isArray(globals) ? globals.map(String) : [])
+  return ['pull_request', 'push'].flatMap((event) => {
+    const paths = record(events[event]).paths
+    const filters = Array.isArray(paths) ? paths.map(String) : []
+    return inputs
+      .filter((input) => !filters.some((filter) => covers(filter, input)))
+      .map((input) => `Site workflow ${event} skips build input ${input}`)
+  })
+}
+function covers(filter: string, input: string): boolean {
+  return filter === input || (filter.endsWith('/**') && input.startsWith(filter.slice(0, -2)))
+}
 function checkDispositions(all: Workspace[]): string[] {
   const declared = configurations.concat(
     deferredConfigurations.map((config) => ({ ...config, projects: [] })),
@@ -363,11 +390,13 @@ function checkDispositions(all: Workspace[]): string[] {
     )
       errors.push(`Missing diagnostic owner ${config.directory}/${config.script}`)
   }
-  if (!read('.github/workflows/site.yml').includes('run: bun run --cwd site test:browser'))
+  const site = read('.github/workflows/site.yml')
+  if (!runsStep(site, 'build', 'bun run --cwd site test:browser'))
     errors.push('Missing site workflow owner site/test:browser')
+  errors.push(...checkSiteAdmission(site, read('turbo.json')))
   const collaboration = read('.github/workflows/collaboration.yml')
   for (const kind of ['browser', 'editor', 'server']) {
-    if (!collaboration.includes(`run: bun run --cwd packages/collaboration test:${kind}`))
+    if (!runsStep(collaboration, 'verify', `bun run --cwd packages/collaboration test:${kind}`))
       errors.push(`Missing scheduled owner collaboration/test:${kind}`)
     const workspace = all.find((item) => item.directory === 'packages/collaboration')
     if (!workspace?.scripts[`test:${kind}`]?.includes(`vitest.${kind}.config.ts`))

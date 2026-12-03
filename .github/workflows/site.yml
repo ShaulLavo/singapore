@@ -15,6 +15,15 @@ on:
       - 'bun.lock'
       - 'package.json'
       - 'wrangler.singapore.jsonc'
+      # Root build and test inputs: turbo.json and every globalDependencies entry in it.
+      - 'turbo.json'
+      - '.oxfmtrc.json'
+      - 'global.d.ts'
+      - 'tsconfig.json'
+      - 'scripts/browser-test-timeouts.ts'
+      - 'scripts/build-package.ts'
+      - 'scripts/run-temp-dir.ts'
+      - 'scripts/workspace-root*'
   push:
     branches: ['main']
     paths:
@@ -29,6 +38,15 @@ on:
       - 'bun.lock'
       - 'package.json'
       - 'wrangler.singapore.jsonc'
+      # Root build and test inputs: turbo.json and every globalDependencies entry in it.
+      - 'turbo.json'
+      - '.oxfmtrc.json'
+      - 'global.d.ts'
+      - 'tsconfig.json'
+      - 'scripts/browser-test-timeouts.ts'
+      - 'scripts/build-package.ts'
+      - 'scripts/run-temp-dir.ts'
+      - 'scripts/workspace-root*'
   workflow_dispatch:
 
 permissions:
