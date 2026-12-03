@@ -26,61 +26,8 @@ import {
 } from '../src/editor/language/syntaxController'
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
 import { EditorPluginHost } from '../src/plugins'
+import { makeRangeResult, makeTokens } from './factories/colorRevisionResults'
 import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
-
-type Deferred<T> = {
-  readonly promise: Promise<T>
-  resolve(value: T): void
-  reject(error: unknown): void
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
-function makeTokens(range: EditorSyntaxRange, color: string): EditorTokenStore {
-  if (range.endIndex <= range.startIndex) return EditorTokenStore.empty()
-  return EditorTokenStore.fromTokens([
-    {
-      start: range.startIndex,
-      end: Math.min(range.endIndex, range.startIndex + 4),
-      style: { color },
-    },
-  ])
-}
-
-function makeRangeResult(
-  range: EditorSyntaxRange,
-  color: string,
-  options: {
-    readonly colorKey?: string | null
-    readonly theme?: EditorTheme | null
-    readonly themeId?: string | null
-    readonly partial?: boolean
-    readonly coveredRange?: EditorSyntaxRange
-  } = {},
-): EditorSyntaxResult {
-  const base = createEmptySyntaxResult({ requestedRanges: [range] })
-  return {
-    ...base,
-    colorKey: options.colorKey,
-    theme: options.theme,
-    themeId: options.themeId,
-    tokens: makeTokens(range, color),
-    projection: {
-      ...base.projection,
-      analysis: options.partial
-        ? { kind: 'partial', coveredRange: options.coveredRange ?? range }
-        : { kind: 'full', coveredRange: options.coveredRange ?? range },
-    },
-  }
-}
 
 function createControllerHarness(options: {
   readonly text: string
@@ -177,7 +124,7 @@ describe('StructuralEntry color revision isolation', () => {
   it('does not abort or drop an in-flight analyze() when the theme changes', async () => {
     const buffer = createEditorTextBuffer('const answer = 42;\n')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'analyze-inflight.ts' })
-    const analyzeGate = deferred<EditorSyntaxResult>()
+    const analyzeGate = Promise.withResolvers<EditorSyntaxResult>()
     let activeColorKey = 'theme-a'
     const themeListeners = new Set<() => void>()
     let analyzeCalls = 0
@@ -323,7 +270,7 @@ describe('StructuralEntry color revision isolation', () => {
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'contributor-iso.ts' })
     let activeColorKey = 'theme-a'
     const themeListeners = new Set<() => void>()
-    const inFlightQuery = deferred<EditorSyntaxResult>()
+    const inFlightQuery = Promise.withResolvers<EditorSyntaxResult>()
     let rangeCalls = 0
     const rangeA: EditorSyntaxRange = { startIndex: 0, endIndex: 16 }
     const rangeB: EditorSyntaxRange = { startIndex: 17, endIndex: 33 }
@@ -443,7 +390,7 @@ describe('StructuralEntry color revision isolation', () => {
   it('does not join queued range queries across colorKey changes and rejects superseded queued queries', async () => {
     const buffer = createEditorTextBuffer('const x = 1;\n')
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'queued-color.ts' })
-    const parseGate = deferred<EditorSyntaxResult>()
+    const parseGate = Promise.withResolvers<EditorSyntaxResult>()
     let activeColorKey = 'theme-a'
     const themeListeners = new Set<() => void>()
     const queriedKeys: string[] = []
@@ -502,7 +449,7 @@ describe('StructuralEntry color revision isolation', () => {
     let analyzeCalls = 0
     let recolorCalls = 0
     let queryRangeCalls = 0
-    const recolorBGate = deferred<EditorSyntaxResult>()
+    const recolorBGate = Promise.withResolvers<EditorSyntaxResult>()
 
     const provider: EditorSyntaxProvider = {
       operation: createEditorStructuralOperation(() => ({
@@ -591,8 +538,8 @@ describe('EditorSyntaxController atomic theme replacement and failure semantics'
     const themeB: EditorTheme = { backgroundColor: '#222222', foregroundColor: '#fafafa' }
     let activeColorKey: string | null = 'theme-a'
     const themeListeners = new Set<() => void>()
-    const visibleBGate = deferred<EditorSyntaxResult>()
-    const prefetchBGate = deferred<EditorSyntaxResult>()
+    const visibleBGate = Promise.withResolvers<EditorSyntaxResult>()
+    const prefetchBGate = Promise.withResolvers<EditorSyntaxResult>()
 
     const provider: EditorSyntaxProvider = {
       operation: createEditorStructuralOperation(() => ({
@@ -710,7 +657,7 @@ describe('EditorSyntaxController atomic theme replacement and failure semantics'
     const themeB: EditorTheme = { backgroundColor: '#202020', foregroundColor: '#ffffff' }
     let activeColorKey: string | null = 'theme-a'
     const themeListeners = new Set<() => void>()
-    const delayedAFailure = deferred<EditorSyntaxResult>()
+    const delayedAFailure = Promise.withResolvers<EditorSyntaxResult>()
     let queryCount = 0
 
     const provider: EditorSyntaxProvider = {
@@ -799,7 +746,7 @@ describe('EditorSyntaxController atomic theme replacement and failure semantics'
     const themeB: EditorTheme = { backgroundColor: '#222222', foregroundColor: '#fafafa' }
     let activeColorKey = 'theme-a'
     const themeListeners = new Set<() => void>()
-    const failedBVisible = deferred<EditorSyntaxResult>()
+    const failedBVisible = Promise.withResolvers<EditorSyntaxResult>()
 
     const provider: EditorSyntaxProvider = {
       operation: createEditorStructuralOperation(() => ({
@@ -875,8 +822,8 @@ describe('EditorSyntaxController atomic theme replacement and failure semantics'
     const themeB: EditorTheme = { backgroundColor: '#222222', foregroundColor: '#fafafa' }
     let activeColorKey = 'theme-a'
     const themeListeners = new Set<() => void>()
-    const firstBStrip = deferred<EditorSyntaxResult>()
-    const fullBViewport = deferred<EditorSyntaxResult>()
+    const firstBStrip = Promise.withResolvers<EditorSyntaxResult>()
+    const fullBViewport = Promise.withResolvers<EditorSyntaxResult>()
     const bQueries: EditorSyntaxRange[] = []
 
     const provider: EditorSyntaxProvider = {
@@ -959,7 +906,7 @@ describe('EditorSyntaxController atomic theme replacement and failure semantics'
     const themeListeners = new Set<() => void>()
     let analyzeCalls = 0
     let recolorCalls = 0
-    const delayedAFailure = deferred<EditorSyntaxResult>()
+    const delayedAFailure = Promise.withResolvers<EditorSyntaxResult>()
 
     const provider: EditorSyntaxProvider = {
       operation: createEditorStructuralOperation(() => ({
@@ -1290,7 +1237,7 @@ describe('prepared documents and hover snippet theme handling', () => {
   it('notifies snippet listeners on token-only theme changes and awaits cold full recolor before disposing analysis', async () => {
     const hostListeners = new Set<() => void>()
     const sourceListeners = new Set<() => void>()
-    const recolorGate = deferred<EditorSyntaxResult>()
+    const recolorGate = Promise.withResolvers<EditorSyntaxResult>()
     let analyzeCalls = 0
     let recolorCalls = 0
 

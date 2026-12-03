@@ -2423,17 +2423,8 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       const glyphs = glyphRectOracle(mounted.row)
       const startRect = glyphs[8]!.rects[0]!
       const endRect = glyphs[7]!.rects[0]!
-      const start = rowClientPoint(mounted.row, startRect.left + startRect.width * 0.75)
-      const end = rowClientPoint(mounted.row, endRect.left + endRect.width * 0.75)
-      const down = new MouseEvent('mousedown', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        buttons: 1,
-        clientX: start.x,
-        clientY: start.y,
-        detail: 1,
-      })
+      const start = eventPoint(rowClientPoint(mounted.row, startRect.left + startRect.width * 0.75))
+      const end = eventPoint(rowClientPoint(mounted.row, endRect.left + endRect.width * 0.75))
 
       expect(mounted.view.textPositionFromPoint(start.x, start.y)).toMatchObject({
         offset: 12,
@@ -2444,7 +2435,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
         affinity: 'before',
       })
 
-      mounted.view.scrollElement.dispatchEvent(down)
+      const down = pressMouse(mounted, start)
       dispatchDragMouse('mousemove', end)
 
       expect(down.defaultPrevented).toBe(true)
@@ -2476,23 +2467,14 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
     const mounted = mountBidiEditor(BIDI_CORPUS.mixed)
     try {
       const startRect = glyphRectOracle(mounted.row)[8]!.rects[0]!
-      const press = rowClientPoint(mounted.row, startRect.left + startRect.width * 0.75)
+      const press = eventPoint(rowClientPoint(mounted.row, startRect.left + startRect.width * 0.75))
       const position = mounted.view.textPositionFromPoint(press.x, press.y)
       expect(position).toMatchObject({ affinity: 'after', offset: 12 })
       const measuredAnchor = mounted.view.createBidiSelectionAnchor(position!)
       expect(measuredAnchor).toMatchObject({ insideOffset: 8, rawOffset: 12 })
 
       const inside = boundaryHitPoint(mounted, 9, 'after')
-      const down = new MouseEvent('mousedown', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        buttons: 1,
-        clientX: press.x,
-        clientY: press.y,
-        detail: 1,
-      })
-      mounted.view.scrollElement.dispatchEvent(down)
+      pressMouse(mounted, press)
       dispatchDragMouse('mousemove', inside)
       dispatchDragMouse('mouseup', inside)
       expect(resolvedPrimary(mounted.session)).toMatchObject({
@@ -2510,17 +2492,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       expect(internal.rows.displayProjectionRevision).toBeGreaterThan(revision)
 
       const extend = boundaryHitPoint(mounted, 0, 'after')
-      const shiftDown = new MouseEvent('mousedown', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        buttons: 1,
-        clientX: extend.x,
-        clientY: extend.y,
-        detail: 1,
-        shiftKey: true,
-      })
-      mounted.view.scrollElement.dispatchEvent(shiftDown)
+      pressMouse(mounted, extend, { shiftKey: true })
       expect(resolvedPrimary(mounted.session)).toMatchObject({
         anchorOffset: 8,
         headOffset: 0,
@@ -2549,17 +2521,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       const measuredAnchor = mounted.view.createBidiSelectionAnchor(pressedPosition!)
       expect(measuredAnchor).not.toBeNull()
       expect(measuredAnchor!.insideOffset).not.toBe(measuredAnchor!.rawOffset)
-
-      const down = new MouseEvent('mousedown', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        buttons: 1,
-        clientX: press.x,
-        clientY: press.y,
-        detail: 1,
-      })
-      mounted.view.scrollElement.dispatchEvent(down)
+      const down = pressMouse(mounted, press)
 
       const revealedRow = mounted.view.getState().mountedRows[0]!
       expect(revealedRow.text).toBe(text)
@@ -2568,7 +2530,8 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       expect(revealedInternal.rows.displayProjectionRevision).toBeGreaterThan(
         measuredAnchor!.displayProjectionRevision,
       )
-      const target = sourceBoundaryHitPoint(mounted, revealedRow, 12, 'after')
+      // A move to the press's own pixel is no move; the drag has to reach a different one.
+      const target = sourceBoundaryHitPoint(mounted, revealedRow, 12, 'after', press)
       dispatchDragMouse('mousemove', target)
 
       expect(down.defaultPrevented).toBe(true)
@@ -2597,17 +2560,8 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
     try {
       mounted.session.setSelection(7, 13, { affinity: 'after' })
       const point = boundaryHitPoint(mounted, 8, 'before')
-      const down = new MouseEvent('mousedown', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        buttons: 1,
-        clientX: point.x,
-        clientY: point.y,
-        detail: 1,
-      })
 
-      mounted.view.scrollElement.dispatchEvent(down)
+      const down = pressMouse(mounted, point)
       dispatchDragMouse('mouseup', point)
 
       expect(down.defaultPrevented).toBe(true)
@@ -2623,17 +2577,8 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       mounted.session.setSelection(8, 12, { affinity: 'before' })
       const press = boundaryHitPoint(mounted, 10, 'after')
       const drop = boundaryHitPoint(mounted, 0, 'after')
-      const down = new MouseEvent('mousedown', {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        buttons: 1,
-        clientX: press.x,
-        clientY: press.y,
-        detail: 1,
-      })
 
-      mounted.view.scrollElement.dispatchEvent(down)
+      const down = pressMouse(mounted, press)
       dispatchDragMouse('mousemove', drop)
       dispatchDragMouse('mouseup', drop)
 
@@ -3711,23 +3656,69 @@ function assertMixedBoundaryCaret(
   expect(primaryCaretLeft(mounted.container) - rowLeft).toBeCloseTo(expectedX, 0)
 }
 
+type ClientPoint = { readonly x: number; readonly y: number }
+
+// Every engine truncates a fractional clientX or clientY passed to a MouseEvent, so a point found
+// by probing fractional coordinates can reach the editor as a neighbouring pixel, and two probes
+// under a pixel apart arrive as one pixel the editor rightly treats as no movement. Pointer tests
+// probe and dispatch whole pixels only.
+function eventPoint(point: ClientPoint): ClientPoint {
+  return { x: Math.trunc(point.x), y: Math.trunc(point.y) }
+}
+
+function assertEventPoint(point: ClientPoint): void {
+  expect(Number.isInteger(point.x) && Number.isInteger(point.y), JSON.stringify(point)).toBe(true)
+}
+
+function pressMouse(
+  mounted: ReturnType<typeof mountBidiEditor>,
+  point: ClientPoint,
+  init: MouseEventInit = {},
+): MouseEvent {
+  assertEventPoint(point)
+  const down = new MouseEvent('mousedown', {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    buttons: 1,
+    clientX: point.x,
+    clientY: point.y,
+    detail: 1,
+    ...init,
+  })
+  mounted.view.scrollElement.dispatchEvent(down)
+  return down
+}
+
+function eventHitPoint(
+  mounted: ReturnType<typeof mountBidiEditor>,
+  row: BidiGeometryFixture['rows'][keyof BidiGeometryFixture['rows']],
+  localXs: readonly number[],
+  offset: number,
+  affinity: 'before' | 'after',
+  excluding?: ClientPoint,
+): ClientPoint | undefined {
+  const candidates = localXs.flatMap((localX) => {
+    const point = eventPoint(rowClientPoint(row, localX))
+    return [0, -1, 1].map((delta) => ({ x: point.x + delta, y: point.y }))
+  })
+  return candidates.find((point) => {
+    if (excluding?.x === point.x && excluding.y === point.y) return false
+    const position = mounted.view.textPositionFromPoint(point.x, point.y)
+    return position?.offset === offset && position.affinity === affinity
+  })
+}
+
 function boundaryHitPoint(
   mounted: ReturnType<typeof mountBidiEditor>,
   localOffset: number,
   affinity: 'before' | 'after',
-): { readonly x: number; readonly y: number } {
+): ClientPoint {
   const row = mounted.view.getState().mountedRows[0]!
-  const localXs = collapsedRangeOracle(row, localOffset).flatMap((rect) =>
-    [-0.5, -0.25, 0, 0.25, 0.5].map((delta) => rect.left + delta),
-  )
-  for (const localX of localXs) {
-    const point = rowClientPoint(row, localX)
-    const position = mounted.view.textPositionFromPoint(point.x, point.y)
-    if (position?.offset !== row.startOffset + localOffset) continue
-    if (position.affinity !== affinity) continue
-    return point
-  }
-  throw new Error(`no ${affinity} hit for local offset ${localOffset}`)
+  const localXs = collapsedRangeOracle(row, localOffset).map((rect) => rect.left)
+  const point = eventHitPoint(mounted, row, localXs, row.startOffset + localOffset, affinity)
+  if (!point) throw new Error(`no ${affinity} hit for local offset ${localOffset}`)
+  return point
 }
 
 function sourceBoundaryHitPoint(
@@ -3735,19 +3726,13 @@ function sourceBoundaryHitPoint(
   row: BidiGeometryFixture['rows'][keyof BidiGeometryFixture['rows']],
   offset: number,
   affinity: 'before' | 'after',
-): { readonly x: number; readonly y: number } {
+  excluding?: ClientPoint,
+): ClientPoint {
   const internal = Reflect.get(mounted.view, 'view') as BidiGeometryFixture['internal']
-  const localXs = boundaryPositionXs(internal, row, offset).flatMap((x) =>
-    [-0.5, -0.25, 0, 0.25, 0.5].map((delta) => x + delta),
-  )
-  for (const localX of localXs) {
-    const point = rowClientPoint(row, localX)
-    const position = mounted.view.textPositionFromPoint(point.x, point.y)
-    if (position?.offset !== offset) continue
-    if (position.affinity !== affinity) continue
-    return point
-  }
-  throw new Error(`no ${affinity} hit for source offset ${offset}`)
+  const localXs = boundaryPositionXs(internal, row, offset)
+  const point = eventHitPoint(mounted, row, localXs, offset, affinity, excluding)
+  if (!point) throw new Error(`no ${affinity} hit for source offset ${offset}`)
+  return point
 }
 
 function assertBoundaryCaret(
@@ -3891,10 +3876,8 @@ function mountBidiEditor(
   }
 }
 
-function dispatchDragMouse(
-  type: 'mousemove' | 'mouseup',
-  point: { readonly x: number; readonly y: number },
-): void {
+function dispatchDragMouse(type: 'mousemove' | 'mouseup', point: ClientPoint): void {
+  assertEventPoint(point)
   document.dispatchEvent(
     new MouseEvent(type, {
       bubbles: true,
