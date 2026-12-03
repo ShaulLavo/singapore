@@ -4,6 +4,18 @@ import { gzipSync } from 'node:zlib'
 import type { Locator, Page } from '@playwright/test'
 import { build, serve } from 'bun'
 
+const paintSource = join(import.meta.dirname, '../../src/paint.ts')
+
+export function buildDocumentPaintEntry() {
+  return build({
+    entrypoints: [paintSource],
+    target: 'browser',
+    format: 'esm',
+    minify: true,
+    metafile: true,
+  })
+}
+
 export async function settleDocumentPaint(target: Locator): Promise<void> {
   await target.scrollIntoViewIfNeeded()
   await target.evaluate(async () => {
@@ -23,10 +35,9 @@ export async function proveDocumentPaintFirstFrame(
   activationMode: 'success' | 'refused' | 'throws' | 'missing' | 'missing-deferred' = 'success',
 ) {
   const entry = join(evidence, 'activate-document-paint.ts')
-  const source = join(import.meta.dirname, '../../src/paint.ts')
   writeFileSync(
     entry,
-    `import { decodePaintSnapshot, activatePaintSnapshotHighlights, preparePaintSnapshotHighlights } from ${JSON.stringify(source)}; window.__paintProof = { decodePaintSnapshot, activatePaintSnapshotHighlights }; preparePaintSnapshotHighlights(document);`,
+    `import { decodePaintSnapshot, activatePaintSnapshotHighlights, preparePaintSnapshotHighlights } from ${JSON.stringify(paintSource)}; window.__paintProof = { decodePaintSnapshot, activatePaintSnapshotHighlights }; preparePaintSnapshotHighlights(document);`,
   )
   const activation = await build({
     entrypoints: [entry],
@@ -35,13 +46,7 @@ export async function proveDocumentPaintFirstFrame(
     minify: true,
     metafile: true,
   })
-  const paintEntry = await build({
-    entrypoints: [source],
-    target: 'browser',
-    format: 'esm',
-    minify: true,
-    metafile: true,
-  })
+  const paintEntry = await buildDocumentPaintEntry()
   if (!activation.success || !paintEntry.success) throw activation.logs.concat(paintEntry.logs)
   const bundle = await activation.outputs[0]!.text()
   const paintBundle = await paintEntry.outputs[0]!.text()

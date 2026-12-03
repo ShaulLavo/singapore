@@ -10,6 +10,7 @@ import { browserTestResponses } from '../../scripts/browser-test-responses.ts'
 import { runTempDir } from '../../scripts/run-temp-dir.ts'
 import { workspaceRoot } from '../../scripts/workspace-root.ts'
 import {
+  buildDocumentPaintEntry,
   proveDocumentPaintFirstFrame,
   settleDocumentPaint,
 } from './test/env/document-paint-first-frame.ts'
@@ -97,10 +98,15 @@ export default defineConfig({
         proofDocumentPaintCold: async (
           { page, project },
           payload: string,
-          entry: string,
           fonts: readonly (readonly [string, string])[],
           width: number,
         ) => {
+          // Measure a production-style import in the browser, with bundling outside the timer.
+          const bundle = await buildDocumentPaintEntry()
+          if (!bundle.success || !bundle.metafile || !bundle.outputs[0])
+            throw new Error('Failed to bundle the document paint entry', { cause: bundle.logs })
+          const bundleInputs = Object.keys(bundle.metafile.inputs)
+          const script = await bundle.outputs[0].text()
           const dpr = await page.evaluate(() => devicePixelRatio)
           const context = await page
             .context()
@@ -110,16 +116,20 @@ export default defineConfig({
               viewport: { width: 1400, height: 900 },
             })
           const requests: string[] = []
-          const origin = new URL(entry).origin
+          const origin = new URL(page.url()).origin
           const url = `${origin}/document-paint-cold-proof`
-          await context.route(url, (route) =>
-            route.fulfill({
-              contentType: 'text/html',
-              body: '<!doctype html><body style="margin:0"><div id="document-paint-proof"></div>',
-            }),
-          )
-          context.on('request', (request) => requests.push(new URL(request.url()).pathname))
+          const entry = `${origin}/document-paint-cold-entry.js`
           try {
+            await context.route(url, (route) =>
+              route.fulfill({
+                contentType: 'text/html',
+                body: '<!doctype html><body style="margin:0"><div id="document-paint-proof"></div>',
+              }),
+            )
+            await context.route(entry, (route) =>
+              route.fulfill({ contentType: 'text/javascript', body: script }),
+            )
+            context.on('request', (request) => requests.push(new URL(request.url()).pathname))
             const cold = await context.newPage()
             await cold.goto(url)
             const result = await cold.evaluate(
@@ -160,7 +170,7 @@ export default defineConfig({
             )
             const image = await cold.locator('#document-paint-proof').screenshot()
             writeFileSync(join(evidence, `${project.name}-cold-entry.png`), image)
-            return { ...result, requests, image: image.toString('base64') }
+            return { ...result, requests, bundleInputs, image: image.toString('base64') }
           } finally {
             await context.close()
           }

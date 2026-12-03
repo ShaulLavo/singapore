@@ -52,12 +52,12 @@ declare module 'vitest/browser' {
     proofDocumentPaintThrottle(rate: number): Promise<boolean>
     proofDocumentPaintCold(
       payload: string,
-      entry: string,
       fonts: readonly (readonly [string, string])[],
       width: number,
     ): Promise<{
       readonly image: string
       readonly requests: readonly string[]
+      readonly bundleInputs: readonly string[]
       readonly fontWaitMs: number
       readonly importMs: number
       readonly decodeMs: number
@@ -111,7 +111,11 @@ function mount(text: string, markdown: boolean, family: string, dark: boolean) {
       parser.setText(text)
       const result = {
         ...createEmptySyntaxResult(),
-        records: { languageId: 'markdown', data: parser.decorations(0, text.length) },
+        records: {
+          languageId: 'markdown',
+          data: parser.decorations(0, text.length),
+          linkTargets: parser.linkTargets(0, text.length),
+        },
       }
       // The paint fixture supplies full records, including headings outside the mounted window.
       plugins.push(
@@ -949,7 +953,6 @@ it('paints in a cold standalone context without editor, parser or worker request
   const live = await pixels('cold-entry-live')
   const result = await commands.proofDocumentPaintCold(
     saved.paint,
-    new URL('../src/paint.ts', import.meta.url).href,
     [
       ['Snapshot Mono', monoUrl],
       ['Snapshot Serif', serifUrl],
@@ -958,15 +961,17 @@ it('paints in a cold standalone context without editor, parser or worker request
   )
   expect(result.height).toBe(editor.getContentHeight())
   expect(
-    result.requests.filter((path) =>
-      /(?:Editor\.ts|documentSession|worker|tree-sitter|shiki|\.wasm)/i.test(path),
-    ),
+    result.requests
+      .concat(result.bundleInputs)
+      .filter((path) =>
+        /(?:Editor\.[jt]s|documentSession|worker|tree-sitter|shiki|\.wasm)/i.test(path),
+      ),
   ).toEqual([])
   expect(changedPixels(live, await imagePixels(result.image))).toBe(0)
   const { image: _, ...timings } = result
   await commands.proofDocumentPaintResult(
     {
-      fixture: 'cold-paint-entry',
+      fixture: 'cold-paint-bundle',
       ...timings,
       width: 390,
       dpr: devicePixelRatio,

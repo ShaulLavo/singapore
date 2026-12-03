@@ -7,7 +7,7 @@ import {
   type EditorHighlightResult,
   EditorTokenStore,
 } from '@singapore-editor/core'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest'
 import { Editor } from '../src/editor/Editor'
 import { VirtualizedTextView } from '../src/virtualization'
 import type { EditorInitialPaintEvent, EditorPlugin, EditorViewSnapshot } from '../src/plugins'
@@ -508,6 +508,24 @@ test('a face still loading at mount does not reject paint saved under the loaded
   })
   expect(restored.editor.getPresentationState()).toBe('provisional')
   expect(restored.host.textContent).toContain('saved paint')
+})
+
+test('snapshot admission follows suspicious character settings across views', () => {
+  const documentKey = 'file-a'
+  const { editor } = mount({ documentKey })
+  editor.openDocument({ documentId: documentKey, text: 'saved paint' })
+  editor.setSuspiciousCharacters({ ambiguous: false })
+  editor.setSuspiciousCharacters(undefined)
+  const saved = editor.captureSnapshot()
+  assert.isNotNull(saved)
+  const options = { documentKey, snapshot: saved.paint }
+
+  const matching = mount(options)
+  expect(matching.editor.getPresentationState()).toBe('provisional')
+  expect(matching.host.textContent).toContain('saved paint')
+
+  const different = mount({ ...options, suspiciousCharacters: { ambiguous: false } })
+  expect(different.editor.getPresentationState()).toBe('empty')
 })
 
 test('a scrollbar that arrives with content does not reject the paint saved beside it', () => {
