@@ -2,7 +2,7 @@ name: Singapore site
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   push:
     branches: ['main']
     paths:
@@ -52,7 +52,7 @@ jobs:
         run: exit 1
       - name: Classify changed files
         id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.changed_files < 3000
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
@@ -78,7 +78,7 @@ jobs:
             - 'scripts/build-package.ts'
             - 'scripts/run-temp-dir.ts'
             - 'scripts/workspace-root*'
-      - if: &site-build ${{ github.event_name != 'pull_request' || github.event.pull_request.changed_files >= 3000 || steps.filter.outputs.site == 'true' }}
+      - if: &site-build ${{ github.event_name != 'pull_request' || steps.filter.outputs.site != 'false' }}
         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
       - uses: ./.github/actions/setup
         if: *site-build
