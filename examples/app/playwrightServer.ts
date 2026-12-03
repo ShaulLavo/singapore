@@ -6,6 +6,8 @@ export type PlaywrightAppServer = {
   readonly host: string
   readonly port: number
   readonly origin: string
+  /** The line the launched Vite server prints once it is listening on `port` itself. */
+  readonly readyOutput: RegExp
 }
 
 function freePort(): Promise<number> {
@@ -24,9 +26,19 @@ function freePort(): Promise<number> {
  * port let a run attach to a server another checkout had started and test that checkout's code
  * until its owner shut it down. The runner picks the port once; Playwright evaluates the config
  * again in each worker, and the workers inherit it through `portVariable`.
+ *
+ * The port is free when it is picked, not when Vite binds it. Readiness therefore comes from the
+ * launched process announcing that port, never from probing the URL, which another listener
+ * could answer; with `--strictPort` a lost race ends the run instead of moving to another port.
  */
 export async function playwrightAppServer(portVariable: string): Promise<PlaywrightAppServer> {
   process.env[portVariable] ??= String(await freePort())
   const port = Number(process.env[portVariable])
-  return { host: HOST, port, origin: `http://${HOST}:${port}` }
+  const origin = `http://${HOST}:${port}`
+  return {
+    host: HOST,
+    port,
+    origin,
+    readyOutput: new RegExp(`Local:\\s+${origin.replaceAll('.', '\\.')}/`),
+  }
 }

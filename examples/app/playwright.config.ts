@@ -14,7 +14,7 @@ export default defineConfig({
   webServer: {
     command: `bun run dev -- --host ${app.host} --port ${app.port} --strictPort`,
     reuseExistingServer: false,
-    url: app.origin,
+    wait: { stdout: app.readyOutput },
   },
   use: {
     baseURL: app.origin,
