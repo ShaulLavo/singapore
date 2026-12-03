@@ -6,7 +6,7 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkMdx from 'remark-mdx'
 import { visit } from 'unist-util-visit'
-import { packages, type PackageExports } from './packages'
+import { loadPackages, type PackageExports } from './packages'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const require = createRequire(new URL('../../package.json', import.meta.url))
@@ -39,6 +39,7 @@ async function pages(directory: string): Promise<string[]> {
 }
 
 function packagePages(): string[] {
+  const packages = loadPackages()
   for (const entry of packages)
     addExports(entry.name, entry.exports, join(packageRoot, entry.directory))
   return packages.map((entry) => join(packageRoot, entry.directory, 'README.md'))
