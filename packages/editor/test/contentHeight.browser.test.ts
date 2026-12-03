@@ -150,6 +150,32 @@ it('reports the clipped row window and releases its rows when scrolled offscreen
   expect(row(host, 1400)).not.toBeNull()
 })
 
+it('places recycled rows at their rows after only the bottom padding stays in view', async () => {
+  const { editor, host, parent } = mount(390, { scrollMode: 'content' })
+  scroller(host).style.paddingBottom = '40px'
+  editor.setText('first\nsecond\nthird')
+  await frames()
+  const rowTops = () =>
+    Array.from(
+      host.querySelectorAll<HTMLElement>('[data-editor-virtual-row]'),
+      (element) =>
+        `${element.dataset.editorVirtualRow}:${element.getBoundingClientRect().top - host.getBoundingClientRect().top}`,
+    ).sort()
+  const placed = rowTops()
+  expect(placed).toHaveLength(3)
+
+  // With only the padding visible, the page viewport starts at the content end, so the
+  // editor releases its rows under a paint origin one document height down.
+  parent.scrollTop +=
+    scroller(host).getBoundingClientRect().bottom - parent.getBoundingClientRect().top - 20
+  await expect.poll(() => host.querySelectorAll('[data-editor-virtual-row]').length).toBe(0)
+
+  parent.scrollTop = 360
+  await expect.poll(() => host.querySelectorAll('[data-editor-virtual-row]').length).toBe(3)
+  await frames()
+  expect(rowTops()).toEqual(placed)
+})
+
 it('grows to the configured height, scrolls through a large paste and shrinks again', async () => {
   const { editor, host } = mount(390, { height: 'content', maxHeight: 120 })
   editor.setText('first\nsecond')
