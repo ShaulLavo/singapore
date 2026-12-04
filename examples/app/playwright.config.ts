@@ -4,6 +4,14 @@ import { join } from 'node:path'
 import { runTempDir } from '../../scripts/run-temp-dir.ts'
 import { playwrightAppServer } from './playwrightServer.ts'
 
+if (process.env.TEST_WORKER_INDEX === undefined) {
+  process.once('SIGTERM', () => {
+    // Playwright's SIGINT handler shuts down the web server before the cache's exit hook.
+    if (process.listenerCount('SIGINT') === 0) process.exit(143)
+    process.kill(process.pid, 'SIGINT')
+  })
+}
+
 const app = await playwrightAppServer('SINGAPORE_APP_E2E_PORT')
 const cacheDir = runTempDir('app-e2e-vite')
 
