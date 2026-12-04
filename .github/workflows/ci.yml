@@ -130,7 +130,7 @@ jobs:
 
       - name: Test example app end to end
         if: *code
-        run: bun run --cwd examples/app test:e2e -- --workers=4
+        run: bun run --cwd examples/app playwright test --workers=4
 
       - name: Check native language catalog
         if: *code

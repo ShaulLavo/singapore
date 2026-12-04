@@ -198,14 +198,6 @@ test('a duplicated nested browser script fails admission', async () => {
   expect(checkCoverage(graph).join('\n')).toContain('2 owners')
 }, 120_000)
 
-test('unknown example app test arguments fail closed', async () => {
-  const workflow = actual.workflow.replace(
-    'bun run --cwd examples/app test:e2e -- --workers=4',
-    'bun run --cwd examples/app test:e2e -- --workers=4 --grep=one',
-  )
-  await expect(readCoverage({ workflow })).rejects.toThrow('Unsupported CI test command')
-}, 120_000)
-
 test('unknown workspace selection fails closed', async () => {
   await expect(
     readCoverage({
@@ -336,6 +328,16 @@ test('Tree-sitter node discovery matches the real CLI and preserves dependency e
     rmSync(scratch, { recursive: true, force: true })
   }
 }, 120_000)
+
+test('ordinary CI runs the example app end-to-end suite', () => {
+  const command = 'bun run --cwd examples/app playwright test --workers=4'
+  const condition =
+    "${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}"
+  expect(runsStep(actual.workflow, 'ci', command, condition)).toBe(true)
+  expect(runsStep(actual.workflow.replace(command, 'echo skipped'), 'ci', command, condition)).toBe(
+    false,
+  )
+})
 
 test('the site build must run its browser suite as a step nothing can skip', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url))
