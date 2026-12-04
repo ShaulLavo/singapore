@@ -1,16 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { fileURLToPath } from 'node:url'
+import type { SourceEditorOptions } from './fixtures/source-browser'
 
-const coreEntry = `/@fs/${fileURLToPath(
-  new URL('../../../packages/editor/src/editor.ts', import.meta.url),
-)}`
-
-type TestWindow = Window & {
-  __editor?: {
-    focus(): void
-    materializeFullText(): string
+declare global {
+  interface Window {
+    __editorInputEvents?: string[]
   }
-  __editorInputEvents?: string[]
 }
 
 const LINES_200 = Array.from({ length: 200 }, (_value, index) => `line ${index}`).join('\n')
@@ -19,37 +13,16 @@ const LINES_200 = Array.from({ length: 200 }, (_value, index) => `line ${index}`
  * Opens the source-browser fixture and mounts a plain editor over `text` in a 700px-wide host,
  * with optional markup before and after the host. The editor is left on `window.__editor`.
  */
-async function openSourceEditor(
-  page: Page,
-  options: {
-    readonly text: string
-    readonly hostHeight?: number
-    readonly before?: string
-    readonly after?: string
-  },
-): Promise<void> {
-  const { text, hostHeight = 300, before = '', after = '' } = options
+async function openSourceEditor(page: Page, options: SourceEditorOptions): Promise<void> {
   await page.goto('/test/fixtures/source-browser.html')
-  await page.evaluate(
-    async ({ entry, text, hostHeight, before, after }) => {
-      const { Editor } = await import(entry)
-      const app = document.querySelector('#app')
-      if (!app) throw new Error('Missing app root')
-
-      app.innerHTML = `${before}<div id="host" style="display:flex;height:${hostHeight}px;width:700px"></div>${after}`
-      const host = document.querySelector('#host')
-      if (!(host instanceof HTMLElement)) throw new Error('Missing editor host')
-
-      const editor = new Editor(host)
-      editor.openDocument({ documentId: 'note.txt', text })
-      ;(window as TestWindow).__editor = editor
-    },
-    { entry: coreEntry, text, hostHeight, before, after },
-  )
+  await page.evaluate((options) => {
+    if (!window.mountSourceEditor) throw new Error('The source browser fixture did not load')
+    return window.mountSourceEditor(options)
+  }, options)
 }
 
 function editorText(page: Page): Promise<string | undefined> {
-  return page.evaluate(() => (window as TestWindow).__editor?.materializeFullText())
+  return page.evaluate(() => window.__editor?.materializeFullText())
 }
 
 async function installInputEventProbe(page: Page): Promise<void> {
@@ -57,14 +30,12 @@ async function installInputEventProbe(page: Page): Promise<void> {
     const input = document.querySelector('.editor-virtualized-input')
     if (!(input instanceof HTMLTextAreaElement)) throw new Error('Missing editor input')
 
-    ;(window as TestWindow).__editorInputEvents = []
+    window.__editorInputEvents = []
     input.addEventListener(
       'beforeinput',
       (event) => {
-        const inputEvent = event as InputEvent
-        ;(window as TestWindow).__editorInputEvents?.push(
-          `beforeinput:${inputEvent.inputType}:${inputEvent.data ?? ''}`,
-        )
+        if (!(event instanceof InputEvent)) return
+        window.__editorInputEvents?.push(`beforeinput:${event.inputType}:${event.data ?? ''}`)
       },
       { capture: true },
     )
@@ -126,7 +97,7 @@ test('routes real keyboard typing after clicking the editor surface', async ({ p
 
   await expect.poll(() => editorText(page)).toBe('abcXYZ')
   await expect
-    .poll(() => page.evaluate(() => (window as TestWindow).__editorInputEvents ?? []))
+    .poll(() => page.evaluate(() => window.__editorInputEvents ?? []))
     .toContain('beforeinput:insertText:X')
 })
 
@@ -155,7 +126,7 @@ test('inserts repeated typing at a placed caret', async ({ page }) => {
 
   await expect.poll(() => editorText(page)).toBe('abcXYZdef')
   await expect
-    .poll(() => page.evaluate(() => (window as TestWindow).__editorInputEvents ?? []))
+    .poll(() => page.evaluate(() => window.__editorInputEvents ?? []))
     .toContain('beforeinput:insertText:X')
 })
 
@@ -369,7 +340,7 @@ test('preserves scroll when refocusing a scrolled editor', async ({ page }) => {
 
   await page.locator('#outside').focus()
   await page.evaluate(() => {
-    ;(window as TestWindow).__editor?.focus()
+    window.__editor?.focus()
   })
   await page.waitForTimeout(50)
 
