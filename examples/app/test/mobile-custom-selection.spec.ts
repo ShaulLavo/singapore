@@ -1,5 +1,17 @@
 import type { Editor, EditorOptions } from '@singapore-editor/dom'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { test } from './touchFixture'
+
+declare global {
+  interface Window {
+    mountTouchFixtureEditor?: (host: HTMLElement, options?: EditorOptions) => Editor
+    secondEditor?: Editor
+    framedEditor?: Editor
+    hapticClicks?: boolean[]
+    clipboardWritten?: string
+    finishClipboardRead?: (text: string) => void
+  }
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/test/fixtures/mobile-custom-selection.html')
@@ -195,10 +207,14 @@ test('touch selection still supports typing with the menu turned off', async ({ 
   await expect(page.locator('style[data-editor-touch-menu]')).toHaveCount(0)
 })
 
-test('two editors share lazy styles and an iframe owns its menu and styles', async ({ page }) => {
+test('two editors share lazy styles and an iframe owns its menu and styles', async ({
+  page,
+  touchEditor,
+}) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.evaluate(async () => {
-    const fixture = window as TouchFixtureWindow
+    const mountEditor = window.mountTouchFixtureEditor
+    if (!mountEditor) throw new Error('The touch fixture did not install its editor factory')
     document.body.style.setProperty('--popover-solid', 'rgb(1, 2, 3)')
     document.body.style.setProperty('--foreground', 'rgb(4, 5, 6)')
     document.body.style.setProperty('--row-hover', 'rgb(7, 8, 9)')
@@ -216,7 +232,7 @@ test('two editors share lazy styles and an iframe owns its menu and styles', asy
       --editor-touch-menu-action-background: rgb(30, 60, 90);
     `
     first.after(second)
-    fixture.secondEditor = fixture.mountTouchFixtureEditor(second)
+    window.secondEditor = mountEditor(second)
 
     const frame = document.createElement('iframe')
     frame.title = 'Framed editor'
@@ -228,7 +244,7 @@ test('two editors share lazy styles and an iframe owns its menu and styles', asy
     await loaded
     const host = frame.contentDocument?.querySelector('div')
     if (!host) throw new Error('The framed editor host did not load')
-    fixture.framedEditor = fixture.mountTouchFixtureEditor(host, { theme: { type: 'dark' } })
+    window.framedEditor = mountEditor(host, { theme: { type: 'dark' } })
   })
 
   const styles = page.locator('style[data-editor-touch-menu]')
@@ -265,13 +281,13 @@ test('two editors share lazy styles and an iframe owns its menu and styles', asy
   await expect(frameStyles).toHaveCount(1)
   await expect(styles).toHaveCount(1)
 
-  await page.evaluate(() => (window as TouchFixtureWindow).touchEditor.dispose())
+  await touchEditor.evaluate((editor) => editor.dispose())
   await expect(styles).toHaveCount(1)
-  await page.evaluate(() => (window as TouchFixtureWindow).secondEditor?.dispose())
+  await page.evaluate(() => window.secondEditor?.dispose())
   await expect(toolbar).toHaveCount(0)
   await expect(styles).toHaveCount(0)
   await expect(frameStyles).toHaveCount(1)
-  await page.evaluate(() => (window as TouchFixtureWindow).framedEditor?.dispose())
+  await page.evaluate(() => window.framedEditor?.dispose())
   await expect(frameToolbar).toHaveCount(0)
   await expect(frameStyles).toHaveCount(0)
 })
@@ -304,20 +320,20 @@ test('trusted menu switch activation keeps actions, typing focus and button acce
   )
   test.skip(!switchSupported, 'This browser has no native switch haptic path.')
   await page.evaluate(() => {
-    const observed = window as TouchFixtureWindow
-    observed.hapticClicks = []
+    const hapticClicks: boolean[] = []
+    window.hapticClicks = hapticClicks
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: {
         writeText: async (text: string) => {
-          observed.clipboardWritten = text
+          window.clipboardWritten = text
         },
       },
     })
     document.addEventListener('click', (event) => {
       const target = event.target
       if (target instanceof HTMLInputElement && target.matches('.editor-touch-menu input[switch]'))
-        observed.hapticClicks.push(event.isTrusted)
+        hapticClicks.push(event.isTrusted)
     })
   })
   const point = await beginHold(page)
@@ -327,10 +343,8 @@ test('trusted menu switch activation keeps actions, typing focus and button acce
   await expect(page.getByRole('checkbox')).toHaveCount(1)
   const bounds = (await copy.boundingBox())!
   await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
-  await expect
-    .poll(() => page.evaluate(() => (window as TouchFixtureWindow).clipboardWritten))
-    .toBe('bravo')
-  expect(await page.evaluate(() => (window as TouchFixtureWindow).hapticClicks)).toEqual([true])
+  await expect.poll(() => page.evaluate(() => window.clipboardWritten)).toBe('bravo')
+  expect(await page.evaluate(() => window.hapticClicks)).toEqual([true])
   expect(
     await page.evaluate(() => document.activeElement === document.querySelector('textarea')),
   ).toBe(true)
@@ -395,14 +409,17 @@ test('Select all keeps actions and refreshes their selection context', async ({ 
   await expect(page.locator('#status')).toContainText('41 characters')
 })
 
-test('keyboard and host selection changes dismiss the touch menu', async ({ page }) => {
+test('keyboard and host selection changes dismiss the touch menu', async ({
+  page,
+  touchEditor,
+}) => {
   const point = await beginHold(page)
   await finger(page, 'touchend', point.x, point.y)
   await page.locator('textarea').press('ArrowLeft')
   await expect(page.getByRole('toolbar')).toHaveCount(0)
   await beginHold(page)
   await finger(page, 'touchend', point.x, point.y)
-  await page.evaluate(() => (window as TouchFixtureWindow).touchEditor.setSelection(0))
+  await touchEditor.evaluate((editor) => editor.setSelection(0))
   await expect(page.getByRole('toolbar')).toHaveCount(0)
 })
 
@@ -465,23 +482,13 @@ test('a swipe cancels selection recognition before its hold deadline', async ({ 
   await expect(page.getByRole('toolbar')).toHaveCount(0)
 })
 
-type TouchFixtureWindow = Window & {
-  touchEditor: Pick<Editor, 'setSelection' | 'materializeFullText' | 'dispose'>
-  mountTouchFixtureEditor(host: HTMLElement, options?: EditorOptions): Editor
-  secondEditor?: Editor
-  framedEditor?: Editor
-  hapticClicks: boolean[]
-  clipboardWritten?: string
-  finishClipboardRead?: (text: string) => void
-}
-
 test('Copy, Cut and Paste use the selected document text', async ({ page }) => {
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: {
         writeText: async (text: string) => {
-          ;(window as TouchFixtureWindow).clipboardWritten = text
+          window.clipboardWritten = text
         },
         readText: async () => 'replacement',
       },
@@ -494,22 +501,19 @@ test('Copy, Cut and Paste use the selected document text', async ({ page }) => {
     await page.getByRole('button', { name: action, exact: true }).click()
     if (action === 'Paste')
       await expect(page.locator('#host')).toContainText('alpha replacement charlie')
-    else
-      expect(await page.evaluate(() => (window as TouchFixtureWindow).clipboardWritten)).toBe(
-        'bravo',
-      )
+    else expect(await page.evaluate(() => window.clipboardWritten)).toBe('bravo')
     if (action === 'Cut') await expect(page.locator('#host')).toContainText('alpha  charlie')
   }
 })
 
-test('an asynchronous paste keeps a later selection unchanged', async ({ page }) => {
+test('an asynchronous paste keeps a later selection unchanged', async ({ page, touchEditor }) => {
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: {
         readText: () =>
           new Promise<string>((resolve) => {
-            ;(window as TouchFixtureWindow).finishClipboardRead = resolve
+            window.finishClipboardRead = resolve
           }),
       },
     })
@@ -518,15 +522,15 @@ test('an asynchronous paste keeps a later selection unchanged', async ({ page })
   await finger(page, 'touchend', point.x, point.y)
   await page.getByRole('button', { name: 'Paste', exact: true }).click()
   await expect(page.getByRole('toolbar')).toHaveAttribute('aria-busy', 'true')
-  await page.evaluate(() => {
-    const state = window as TouchFixtureWindow
-    state.touchEditor.setSelection(0)
-    state.finishClipboardRead!('stale paste')
+  await touchEditor.evaluate((editor) => {
+    if (!window.finishClipboardRead) throw new Error('The clipboard read was not started')
+    editor.setSelection(0)
+    window.finishClipboardRead('stale paste')
   })
   await expect(page.getByRole('toolbar')).toHaveCount(0)
-  expect(
-    await page.evaluate(() => (window as TouchFixtureWindow).touchEditor.materializeFullText()),
-  ).toBe('alpha bravo charlie\nsecond line\nthird row')
+  expect(await touchEditor.evaluate((editor) => editor.materializeFullText())).toBe(
+    'alpha bravo charlie\nsecond line\nthird row',
+  )
   await expect(page.locator('#selection')).toHaveText('Selected: ')
 })
 

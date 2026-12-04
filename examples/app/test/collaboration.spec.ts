@@ -1,5 +1,17 @@
 import { test, expect, type Page } from '@playwright/test'
 
+declare global {
+  interface Window {
+    collaborationResources?: () => { intervals: number; channels: number }
+    failBroadcast?: (message: string | undefined, index?: number) => void
+  }
+}
+
+function collaborationResources() {
+  if (!window.collaborationResources) throw new Error('The resource tracker was not installed')
+  return window.collaborationResources()
+}
+
 test('participants, hosts and the final peer can leave the example', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -58,15 +70,16 @@ test('failed setup releases its intervals, channels and editor before retry', as
   await page.addInitScript(() => {
     const active = new Set<number>()
     const channels = new Set<BroadcastChannel>()
-    const interval = window.setInterval.bind(window)
-    const clear = window.clearInterval.bind(window)
-    window.setInterval = ((...args: Parameters<typeof setInterval>) => {
-      const timer = interval(...args)
+    const browser: Window = window
+    const interval = browser.setInterval.bind(browser)
+    const clear = browser.clearInterval.bind(browser)
+    browser.setInterval = (handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+      const timer = interval(handler, timeout, ...args)
       active.add(timer)
       return timer
-    }) as typeof setInterval
-    window.clearInterval = (timer) => {
-      active.delete(timer!)
+    }
+    browser.clearInterval = (timer) => {
+      if (timer !== undefined) active.delete(timer)
       clear(timer)
     }
     const Channel = window.BroadcastChannel
@@ -80,24 +93,16 @@ test('failed setup releases its intervals, channels and editor before retry', as
         super.close()
       }
     }
-    Object.assign(window, {
-      collaborationResources: () => ({ intervals: active.size, channels: channels.size }),
-    })
+    window.collaborationResources = () => ({ intervals: active.size, channels: channels.size })
   })
   await page.goto('/collaboration.html')
   await page.locator('#signaling').fill('https://invalid.example')
   await page.locator('#admission').fill('fixture-member-token')
-  const baseline = await page.evaluate(() =>
-    (window as unknown as { collaborationResources(): unknown }).collaborationResources(),
-  )
+  const baseline = await page.evaluate(collaborationResources)
   await page.locator('#start').click()
   await expect(page.locator('#status')).toContainText('ws')
   await expect(page.locator('.peer')).toHaveCount(0)
-  expect(
-    await page.evaluate(() =>
-      (window as unknown as { collaborationResources(): unknown }).collaborationResources(),
-    ),
-  ).toEqual(baseline)
+  expect(await page.evaluate(collaborationResources)).toEqual(baseline)
   await page.locator('#signaling').fill('')
   await page.locator('#start').click()
   await expect(page.locator('.peer-header span').filter({ hasText: '2 peers' })).toHaveCount(2)
@@ -107,11 +112,12 @@ async function failingBroadcastExample(page: Page) {
   await page.clock.install()
   await page.addInitScript(() => {
     const heartbeat = new Set<() => void>()
-    const interval = window.setInterval.bind(window)
-    window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+    const browser: Window = window
+    const interval = browser.setInterval.bind(browser)
+    browser.setInterval = (handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
       if (timeout === 500 && typeof handler === 'function') heartbeat.add(() => handler(...args))
       return interval(handler, timeout, ...args)
-    }) as typeof setInterval
+    }
     const failures = new Map<number, string>()
     let nextChannel = 0
     const Channel = window.BroadcastChannel
@@ -123,17 +129,15 @@ async function failingBroadcastExample(page: Page) {
         super.postMessage(message)
       }
     }
-    Object.assign(window, {
-      failBroadcast(message: string | undefined, index?: number) {
-        for (let channel = 0; channel < nextChannel; channel++) {
-          if (index !== undefined && index !== channel) continue
-          if (message) failures.set(channel, message)
-          else failures.delete(channel)
-        }
-        for (const [channel, announce] of [...heartbeat].entries())
-          if (index === undefined || index === channel) announce()
-      },
-    })
+    window.failBroadcast = (message, index) => {
+      for (let channel = 0; channel < nextChannel; channel++) {
+        if (index !== undefined && index !== channel) continue
+        if (message) failures.set(channel, message)
+        else failures.delete(channel)
+      }
+      for (const [channel, announce] of Array.from(heartbeat).entries())
+        if (index === undefined || index === channel) announce()
+    }
   })
   await page.goto('/collaboration.html')
   await page.locator('#start').click()
@@ -142,10 +146,9 @@ async function failingBroadcastExample(page: Page) {
   return (message: string | undefined, index?: number) =>
     page.evaluate(
       ({ error, channel }) => {
-        const control = window as unknown as {
-          failBroadcast(message: string | undefined, index?: number): void
-        }
-        control.failBroadcast(error, channel)
+        if (!window.failBroadcast)
+          throw new Error('The broadcast failure fixture was not installed')
+        window.failBroadcast(error, channel)
       },
       { error: message, channel: index },
     )
