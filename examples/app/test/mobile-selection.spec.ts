@@ -95,6 +95,7 @@ test('double-tap selects a word and a later tap collapses it', async ({ page }) 
 
   const elsewhere = await textPoint(page, 2)
   await page.touchscreen.tap(elsewhere.x, elsewhere.y)
+  await page.clock.runFor(250)
   await expect.poll(() => selectedText(page)).toBe('')
   await expect(page.locator('.editor-virtualized-input')).toBeFocused()
 })
