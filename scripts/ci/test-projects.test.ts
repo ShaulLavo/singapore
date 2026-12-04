@@ -329,6 +329,13 @@ test('Tree-sitter node discovery matches the real CLI and preserves dependency e
   }
 }, 120_000)
 
+test('ordinary CI runs the example app end-to-end suite', () => {
+  const command = 'bun run --cwd examples/app playwright test'
+  const condition =
+    "${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}"
+  expect(runsStep(actual.workflow, 'ci', command, condition)).toBe(true)
+})
+
 test('the site build must run its browser suite as a step nothing can skip', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url))
   const site = readFileSync(resolve(root, '.github/workflows/site.yml'), 'utf8')
