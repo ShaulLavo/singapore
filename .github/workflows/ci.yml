@@ -128,6 +128,10 @@ jobs:
           bun run build -- --concurrency=4 --filter=@singapore-editor/example-app...
           bun run --cwd examples/app check:webkit-prod
 
+      - name: Test example app end to end
+        if: *code
+        run: bun run --cwd examples/app test:e2e -- --workers=4
+
       - name: Check native language catalog
         if: *code
         run: bun run --cwd packages/tree-sitter-languages languages:generate -- --check
