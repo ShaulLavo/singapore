@@ -1,4 +1,5 @@
-import { type TextContent, isCombiningMark, isVariationSelector } from '@singapore-editor/core'
+import type { TextContent } from '@singapore-editor/core'
+import { isCombiningMark, isVariationSelector } from '@singapore-editor/core/graphemes'
 import type { InlineRowSegment } from '../../text/displayTransforms'
 import type { GlyphAdvances } from './glyphAdvances'
 import { tabAdvance } from './tabAdvance'

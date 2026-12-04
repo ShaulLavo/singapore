@@ -14,6 +14,7 @@ import { createEmptySyntaxRuntime, createSyntaxPlugin } from './factories/syntax
 import { createPaintSnapshotPlugin } from '../src/paintSnapshotPlugin'
 import { createTreeSitterLanguagePlugin } from '../../tree-sitter/src/index'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
+import type { DocumentPaintColdInput, proveDocumentPaintCold } from './env/document-paint-cold'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -50,23 +51,7 @@ declare module 'vitest/browser' {
     proofDocumentPaintScreenshot(label: string): Promise<string>
     proofDocumentPaintResult(result: Record<string, unknown>, payload: string): Promise<void>
     proofDocumentPaintThrottle(rate: number): Promise<boolean>
-    proofDocumentPaintCold(
-      payload: string,
-      fonts: readonly (readonly [string, string])[],
-      width: number,
-    ): Promise<{
-      readonly image: string
-      readonly requests: readonly string[]
-      readonly bundleInputs: readonly string[]
-      readonly fontWaitMs: number
-      readonly importMs: number
-      readonly decodeMs: number
-      readonly mountMs: number
-      readonly layoutMs: number
-      readonly frameOpportunityMs: number
-      readonly rowCount: number
-      readonly height: number
-    }>
+    proofDocumentPaintCold(input: DocumentPaintColdInput): ReturnType<typeof proveDocumentPaintCold>
   }
 }
 
@@ -943,43 +928,53 @@ it('waits for an unloaded document font before the first standalone paint', asyn
   }
 })
 
-it('paints in a cold standalone context without editor, parser or worker requests', async () => {
-  const { host, editor } = mount(code, false, 'Snapshot Mono', false)
-  host.style.width = '390px'
-  await frames()
-  const saved = editor.captureSnapshot({ scope: 'document' })
-  expect(saved.status, JSON.stringify(saved)).toBe('ready')
-  if (saved.status !== 'ready') return
-  const live = await pixels('cold-entry-live')
-  const result = await commands.proofDocumentPaintCold(
-    saved.paint,
-    [
-      ['Snapshot Mono', monoUrl],
-      ['Snapshot Serif', serifUrl],
-    ],
-    390,
-  )
-  expect(result.height).toBe(editor.getContentHeight())
-  expect(
-    result.requests
-      .concat(result.bundleInputs)
-      .filter((path) =>
-        /(?:Editor\.[jt]s|documentSession|worker|tree-sitter|shiki|\.wasm)/i.test(path),
-      ),
-  ).toEqual([])
-  expect(changedPixels(live, await imagePixels(result.image))).toBe(0)
-  const { image: _, ...timings } = result
-  await commands.proofDocumentPaintResult(
-    {
-      fixture: 'cold-paint-bundle',
-      ...timings,
+it.each(['source', 'bundle'] as const)(
+  'paints a cold %s entry without editor, parser or worker requests',
+  async (entry) => {
+    const { host, editor } = mount(code, false, 'Snapshot Mono', false)
+    host.style.width = '390px'
+    await frames()
+    const saved = editor.captureSnapshot({ scope: 'document' })
+    expect(saved.status, JSON.stringify(saved)).toBe('ready')
+    if (saved.status !== 'ready') return
+    const live = await pixels(`cold-${entry}-live`)
+    const sourceEntry =
+      entry === 'source' ? new URL('../src/paint.ts', import.meta.url).href : undefined
+    const result = await commands.proofDocumentPaintCold({
+      payload: saved.paint,
+      sourceEntry,
+      fonts: [
+        ['Snapshot Mono', monoUrl],
+        ['Snapshot Serif', serifUrl],
+      ],
       width: 390,
-      dpr: devicePixelRatio,
-      experiment: true,
-    },
-    saved.paint,
-  )
-})
+    })
+    expect(result.height).toBe(editor.getContentHeight())
+    expect(
+      result.requests
+        .concat(result.bundleInputs)
+        .filter((path) =>
+          /(?:Editor\.[jt]s|documentSession|worker|tree-sitter|shiki|\.wasm)/i.test(path),
+        ),
+    ).toEqual([])
+    expect(changedPixels(live, await imagePixels(result.image))).toBe(0)
+    if (sourceEntry) {
+      expect(result.requests).toContain(new URL(sourceEntry).pathname)
+      return
+    }
+    const { image: _, ...timings } = result
+    await commands.proofDocumentPaintResult(
+      {
+        fixture: 'cold-paint-bundle',
+        ...timings,
+        width: 390,
+        dpr: devicePixelRatio,
+        experiment: true,
+      },
+      saved.paint,
+    )
+  },
+)
 
 it.each([
   ['Snapshot Serif', false],

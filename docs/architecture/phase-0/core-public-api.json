@@ -1894,6 +1894,36 @@
       "exports": [
         {
           "kind": "type",
+          "name": "TextSegment",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/graphemes.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "isCombiningMark",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/graphemes.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "isVariationSelector",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/graphemes.ts"
+        },
+        {
+          "kind": "unknown",
+          "name": "segmentGraphemes",
+          "source": "packages/core/src/text/graphemes.ts",
+          "via": "packages/core/src/graphemes.ts"
+        }
+      ],
+      "source": "packages/core/src/graphemes.ts",
+      "specifier": "./graphemes"
+    },
+    {
+      "exports": [
+        {
+          "kind": "type",
           "name": "DocumentContributionAudience",
           "source": "packages/core/src/document/analysis/contributionDemand.ts",
           "via": "packages/core/src/internals.ts"

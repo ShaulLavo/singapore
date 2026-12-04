@@ -10,7 +10,10 @@ import { browserTestResponses } from '../../scripts/browser-test-responses.ts'
 import { runTempDir } from '../../scripts/run-temp-dir.ts'
 import { workspaceRoot } from '../../scripts/workspace-root.ts'
 import {
-  buildDocumentPaintEntry,
+  proveDocumentPaintCold,
+  type DocumentPaintColdInput,
+} from './test/env/document-paint-cold.ts'
+import {
   proveDocumentPaintFirstFrame,
   settleDocumentPaint,
 } from './test/env/document-paint-first-frame.ts'
@@ -95,86 +98,8 @@ export default defineConfig({
             javaScriptEnabled,
             activationMode,
           ),
-        proofDocumentPaintCold: async (
-          { page, project },
-          payload: string,
-          fonts: readonly (readonly [string, string])[],
-          width: number,
-        ) => {
-          // Measure a production-style import in the browser, with bundling outside the timer.
-          const bundle = await buildDocumentPaintEntry()
-          if (!bundle.success || !bundle.metafile || !bundle.outputs[0])
-            throw new Error('Failed to bundle the document paint entry', { cause: bundle.logs })
-          const bundleInputs = Object.keys(bundle.metafile.inputs)
-          const script = await bundle.outputs[0].text()
-          const dpr = await page.evaluate(() => devicePixelRatio)
-          const context = await page
-            .context()
-            .browser()!
-            .newContext({
-              deviceScaleFactor: dpr,
-              viewport: { width: 1400, height: 900 },
-            })
-          const requests: string[] = []
-          const origin = new URL(page.url()).origin
-          const url = `${origin}/document-paint-cold-proof`
-          const entry = `${origin}/document-paint-cold-entry.js`
-          try {
-            await context.route(url, (route) =>
-              route.fulfill({
-                contentType: 'text/html',
-                body: '<!doctype html><body style="margin:0"><div id="document-paint-proof"></div>',
-              }),
-            )
-            await context.route(entry, (route) =>
-              route.fulfill({ contentType: 'text/javascript', body: script }),
-            )
-            context.on('request', (request) => requests.push(new URL(request.url()).pathname))
-            const cold = await context.newPage()
-            await cold.goto(url)
-            const result = await cold.evaluate(
-              async ({ payload, entry, fonts, width }) => {
-                const start = performance.now()
-                for (const [family, source] of fonts) {
-                  const face = new FontFace(family, `url(${source})`)
-                  document.fonts.add(await face.load())
-                }
-                await document.fonts.ready
-                const fontReady = performance.now()
-                const { decodePaintSnapshot, mountPaintSnapshot } = await import(
-                  /* @vite-ignore */ entry
-                )
-                const imported = performance.now()
-                const paint = decodePaintSnapshot(payload)
-                const decoded = performance.now()
-                const host = document.querySelector<HTMLElement>('#document-paint-proof')!
-                host.style.width = `${width}px`
-                const mounted = mountPaintSnapshot(host, paint, { width })
-                const inserted = performance.now()
-                mounted.element.getBoundingClientRect()
-                const laidOut = performance.now()
-                await new Promise(requestAnimationFrame)
-                await new Promise(requestAnimationFrame)
-                return {
-                  fontWaitMs: fontReady - start,
-                  importMs: imported - fontReady,
-                  decodeMs: decoded - imported,
-                  mountMs: inserted - decoded,
-                  layoutMs: laidOut - inserted,
-                  frameOpportunityMs: performance.now() - laidOut,
-                  rowCount: mounted.rowCount,
-                  height: mounted.height,
-                }
-              },
-              { payload, entry, fonts, width },
-            )
-            const image = await cold.locator('#document-paint-proof').screenshot()
-            writeFileSync(join(evidence, `${project.name}-cold-entry.png`), image)
-            return { ...result, requests, bundleInputs, image: image.toString('base64') }
-          } finally {
-            await context.close()
-          }
-        },
+        proofDocumentPaintCold: ({ page, project }, input: DocumentPaintColdInput) =>
+          proveDocumentPaintCold(page, project.name, evidence, input),
         proofDocumentPaintThrottle: async ({ page, project }, rate: number) => {
           if (!project.name.includes('chromium')) return false
           const session = await page.context().newCDPSession(page)
