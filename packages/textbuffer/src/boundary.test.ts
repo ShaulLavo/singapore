@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript-api'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import {
   applyBatchToPieceTable,
   createPieceTableSnapshot,
@@ -56,7 +56,7 @@ describe('standalone storage boundary', () => {
 
   it('matches a string oracle through deterministic edits and retains old snapshots', () => {
     let state = 123456789
-    const random = (max) => {
+    const random = (max: number) => {
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0
       return state % max
     }
@@ -68,6 +68,7 @@ describe('standalone storage boundary', () => {
       const from = random(expected.length + 1)
       const to = from + random(expected.length - from + 1)
       const text = ['x', '\n', 'word', ''][random(4)]
+      assert.isDefined(text)
       snapshot = applyBatchToPieceTable(snapshot, [{ from, to, text }])
       expected = expected.slice(0, from) + text + expected.slice(to)
       expect(materializePieceTableFullText(snapshot)).toBe(expected)
