@@ -96,7 +96,7 @@
     "oxlint": "1.85.0",
     "typescript": "7.0.2",
     "vitest": "5.0.2",
-    "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1547f3054297bf9198047f182b194695d65466cb"
+    "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1e50266cbcf6737b3ccdf14d359968fbc13d6a5c"
   },
   "peerDependencies": {
     "@singapore-editor/tree-sitter": "workspace:*"
