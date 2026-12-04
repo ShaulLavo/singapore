@@ -16,6 +16,7 @@ const app = await playwrightAppServer('SINGAPORE_APP_E2E_PORT')
 const cacheDir = runTempDir('app-e2e-vite')
 
 export default defineConfig({
+  workers: process.env.CI ? 4 : undefined,
   timeout: browserTestTimeout,
   expect: { timeout: browserPollTimeout },
   outputDir: process.env.FREGAT_EVIDENCE_ROOT
