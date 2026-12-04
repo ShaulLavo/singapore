@@ -107,6 +107,7 @@ test.describe('Singapore Workbench live showcase (desktop)', () => {
     await expect(page.getByTestId('demo-editor-group-secondary')).toBeVisible()
     await page.getByTestId('demo-close-split').click()
     await expect(page.getByTestId('demo-editor-group-secondary')).toHaveCount(0)
+    await expect(page.getByTestId('demo-code-editor')).toContainText('// typed')
 
     // Command palette opens and navigates to Markdown showcase.
     await page.getByTestId('demo-open-palette').click()
