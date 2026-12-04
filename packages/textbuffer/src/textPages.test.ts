@@ -1,8 +1,9 @@
-import { describe, expect, test } from 'vitest'
+import { assert, describe, expect, test } from 'vitest'
 import { bufferSpanAt } from './buffers'
 import { createPieceTableSnapshot, deleteFromPieceTable, insertIntoPieceTable } from './index'
 import { reclaimSnapshotStorage } from './reclamation'
 import { TextPageOwner, TextPageRegistry } from './textPages'
+import { flattenPieces } from './tree'
 
 function drain(job: Generator<void, unknown>): void {
   while (!job.next().done) {
@@ -74,7 +75,9 @@ describe('borrowed measurement pages', () => {
   test('finds pages from abandoned sibling logs without copying another document', () => {
     const base = createPieceTableSnapshot('base')
     const sibling = insertIntoPieceTable(base, 0, 's'.repeat(12_000))
-    const span = bufferSpanAt(sibling.buffers, sibling.buffers.nextBufferSequence - 1, 0)
+    const [inserted] = flattenPieces(sibling.root, [])
+    assert.isDefined(inserted)
+    const span = bufferSpanAt(sibling.buffers, inserted.buffer, 0)
     const page = span.owner.page(span.text, 100, 132)
     const other = createPieceTableSnapshot('o'.repeat(80_000))
     const otherSpan = bufferSpanAt(other.buffers, other.buffers.original, 0)

@@ -238,6 +238,7 @@ describe('reclaiming closed chunks without removing position records', () => {
         visited++
         yield entry
       }
+      return undefined
     })
     const job = reclaimBufferGroup([buffers], new Map(), { chunks: 0, codeUnits: 0 })
     let largestBatch = 0
