@@ -1,5 +1,12 @@
 # @singapore-editor/singapore
 
+## 0.0.8
+
+### Patch Changes
+
+- Updated dependencies [bf5544c]
+  - @singapore-editor/diff@0.2.23
+
 ## 0.0.7
 
 ### Patch Changes
