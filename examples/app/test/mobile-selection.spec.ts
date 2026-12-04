@@ -71,19 +71,32 @@ async function touch(page: Page, type: string, point: { x: number; y: number }):
 test.beforeEach(async ({ page }) => installEditor(page))
 
 test('double-tap selects a word and a later tap collapses it', async ({ page }) => {
+  await page.clock.install()
+  await page.clock.pauseAt(Date.now() + 60_000)
   const point = await textPoint(page, 8)
   await page.touchscreen.tap(point.x, point.y)
-  const caret = await page.evaluate(() => (window as TestWindow).touchEditor.getSelections()[0]!)
+  const caret = await page.evaluate(() => {
+    const testWindow = window as TestWindow
+    testWindow.touchSelectionChanges = []
+    return testWindow.touchEditor.getSelections()[0]!
+  })
   expect(caret.anchorOffset).toBe(caret.headOffset)
   expect(caret.headOffset).toBeGreaterThan(0)
-  await page.waitForTimeout(80)
+  await page.clock.runFor(80)
   await page.touchscreen.tap(point.x, point.y)
+  await page.clock.runFor(500)
   await expect.poll(() => selectedText(page)).toBe('bravo')
+  const words = await page.evaluate(() =>
+    (window as TestWindow).touchSelectionChanges.filter(
+      (selection) => selection.anchorOffset === 6 && selection.headOffset === 11,
+    ),
+  )
+  expect(words).toHaveLength(1)
+
   const elsewhere = await textPoint(page, 2)
-  await page.waitForTimeout(500)
   await page.touchscreen.tap(elsewhere.x, elsewhere.y)
+  await page.clock.runFor(250)
   await expect.poll(() => selectedText(page)).toBe('')
-  await page.waitForTimeout(250)
   await expect(page.locator('.editor-virtualized-input')).toBeFocused()
 })
 
@@ -284,24 +297,6 @@ test('a tap below the last row focuses a caret at its end', async ({ page }) => 
   expect(current.anchorOffset).toBe(3)
   expect(current.headOffset).toBe(3)
   await expect(page.locator('.editor-virtualized-input')).toBeFocused()
-})
-
-test('double-tapping emits the selected word once', async ({ page }) => {
-  await page.evaluate(() => {
-    ;(window as TestWindow).touchSelectionChanges = []
-  })
-  const point = await textPoint(page, 8)
-  await page.touchscreen.tap(point.x, point.y)
-  await page.waitForTimeout(80)
-  await page.touchscreen.tap(point.x, point.y)
-  await expect.poll(() => selectedText(page)).toBe('bravo')
-  await page.waitForTimeout(150)
-  const words = await page.evaluate(() =>
-    (window as TestWindow).touchSelectionChanges.filter(
-      (selection) => selection.anchorOffset === 6 && selection.headOffset === 11,
-    ),
-  )
-  expect(words).toHaveLength(1)
 })
 
 for (const claimed of [false, true]) {
