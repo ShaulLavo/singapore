@@ -172,7 +172,8 @@ function stepCommands(step: Record<string, unknown>, owner: string, all: Workspa
 }
 function ignoreSetupCommand(line: string): Command[] {
   const testCommand = /\bvitest\b|\bbun test\b|\bbun run (?:--cwd \S+ )?test[^ ]*/.test(line)
-  if (testCommand && line.trim() !== 'bun run test:ci')
+  const nonVitest = ['bun run test:ci', 'bun run --cwd examples/app test:e2e -- --workers=4']
+  if (testCommand && !nonVitest.includes(line.trim()))
     throw new Error(`Unsupported CI test command: ${line}`)
   return []
 }

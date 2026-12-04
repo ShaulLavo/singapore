@@ -198,6 +198,14 @@ test('a duplicated nested browser script fails admission', async () => {
   expect(checkCoverage(graph).join('\n')).toContain('2 owners')
 }, 120_000)
 
+test('unknown example app test arguments fail closed', async () => {
+  const workflow = actual.workflow.replace(
+    'bun run --cwd examples/app test:e2e -- --workers=4',
+    'bun run --cwd examples/app test:e2e -- --workers=4 --grep=one',
+  )
+  await expect(readCoverage({ workflow })).rejects.toThrow('Unsupported CI test command')
+}, 120_000)
+
 test('unknown workspace selection fails closed', async () => {
   await expect(
     readCoverage({
