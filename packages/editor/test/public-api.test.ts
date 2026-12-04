@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import * as core from '@singapore-editor/core'
-import * as graphemes from '@singapore-editor/core/graphemes'
+import * as graphemes from '@singapore-editor/core/internals/graphemes'
 import * as dom from '@singapore-editor/dom'
 import * as internals from '@singapore-editor/core/internals'
 import * as domInternals from '@singapore-editor/dom/internals'
@@ -121,7 +121,11 @@ function reExportedNames(source: string): string[] {
 
 describe('public API facade', () => {
   it('exports the locked portable and browser entries', () => {
-    expect(Object.keys(coreManifest.exports).sort()).toEqual(['.', './graphemes', './internals'])
+    expect(Object.keys(coreManifest.exports).sort()).toEqual([
+      '.',
+      './internals',
+      './internals/graphemes',
+    ])
     expect(graphemes.segmentGraphemes).toBe(core.segmentGraphemes)
     expect(Object.keys(domManifest.exports).sort()).toEqual(['.', './internals', './logging/evlog'])
     // First-party seams only; nothing here is re-exported from the public root.

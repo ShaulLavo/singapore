@@ -35,15 +35,15 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./graphemes": {
-      "types": "./dist/graphemes.d.ts",
-      "import": "./dist/graphemes.js",
-      "default": "./dist/graphemes.js"
-    },
     "./internals": {
       "types": "./dist/internals.d.ts",
       "import": "./dist/internals.js",
       "default": "./dist/internals.js"
+    },
+    "./internals/graphemes": {
+      "types": "./dist/internals/graphemes.d.ts",
+      "import": "./dist/internals/graphemes.js",
+      "default": "./dist/internals/graphemes.js"
     }
   },
   "publishConfig": {
