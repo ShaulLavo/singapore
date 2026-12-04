@@ -54,7 +54,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
     "test:package": "node test/package-smoke.mjs",
     "verify": "bun run typecheck && bun run build && bun run test && bun run test:package",
@@ -71,6 +71,7 @@
   },
   "devDependencies": {
     "@codemirror/state": "6.7.6",
+    "@types/node": "26.6.3",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",
     "typescript": "7.0.2",
