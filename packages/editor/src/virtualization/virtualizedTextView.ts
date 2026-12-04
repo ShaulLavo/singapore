@@ -362,7 +362,7 @@ export class VirtualizedTextView {
       rowPositioning: view.viewport.rowPositioning,
       scrollMode: view.viewport.scrollMode,
       hiddenCharacters: view.rows.hiddenCharacters,
-      suspiciousCharacters: view.rows.suspiciousCharacters,
+      suspiciousCharacters: view.rows.suspiciousCharacters.options,
       cursorLineHighlight: view.rows.cursorLineHighlight,
       // Overlay reservations depend on live document overflow. Saved paint owns
       // its geometry until takeover; an empty bootstrap has different reservations.
