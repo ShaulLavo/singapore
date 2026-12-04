@@ -1,11 +1,14 @@
-import type { Editor } from '@singapore-editor/dom'
 import { expect, type JSHandle, type Page } from '@playwright/test'
+import type {
+  EditorPluginContext,
+  EditorViewContributionContext,
+} from '../../../packages/editor/src/plugins'
+import type { Editor } from './fixtures/touch-fixture'
 import { test } from './touchFixture'
 
 declare global {
   interface Window {
     touchPressCounts?: number[]
-    touchSelectionChanges?: ReturnType<Editor['getSelections']>[number][]
   }
 }
 
@@ -61,6 +64,28 @@ async function touch(page: Page, type: string, point: { x: number; y: number }):
   )
 }
 
+function registerPressRecorder(editor: Editor, resetSelection: boolean): void {
+  if (resetSelection) editor.setSelection(0)
+  const counts: number[] = []
+  window.touchPressCounts = counts
+
+  function recordPress(event: MouseEvent | TouchEvent): boolean {
+    counts.push(event.detail)
+    return true
+  }
+
+  function createContribution(view: EditorViewContributionContext) {
+    const registration = view.registerPressParticipant(recordPress)
+    return { update() {}, dispose: () => registration.dispose() }
+  }
+
+  function activate(context: EditorPluginContext) {
+    return context.registerViewContribution({ createContribution })
+  }
+
+  editor.addPlugin({ activate })
+}
+
 test.beforeEach(async ({ page }) => installEditor(page))
 
 test('double-tap selects a word and a later tap collapses it', async ({ page, touchEditor }) => {
@@ -69,7 +94,8 @@ test('double-tap selects a word and a later tap collapses it', async ({ page, to
   const point = await textPoint(page, 8)
   await page.touchscreen.tap(point.x, point.y)
   const caret = await touchEditor.evaluate((editor) => {
-    window.touchSelectionChanges = []
+    if (!window.touchSelectionChanges) throw new Error('The selection recorder was not installed')
+    window.touchSelectionChanges.length = 0
     return editor.getSelections()[0]
   })
   expect(caret.anchorOffset).toBe(caret.headOffset)
@@ -170,22 +196,7 @@ test('a cancelled native touch press keeps its caret on double-click', async ({
 test('a claimed native touch press runs its participant once', async ({ page, touchEditor }) => {
   const point = await textPoint(page, 8)
   await page.touchscreen.tap(point.x, point.y)
-  await touchEditor.evaluate((editor) => {
-    const counts: number[] = []
-    window.touchPressCounts = counts
-    editor.addPlugin({
-      activate: (context) =>
-        context.registerViewContribution({
-          createContribution: (view) => {
-            const registration = view.registerPressParticipant((event) => {
-              counts.push(event.detail)
-              return true
-            })
-            return { update() {}, dispose: () => registration.dispose() }
-          },
-        }),
-    })
-  })
+  await touchEditor.evaluate(registerPressRecorder, false)
   await page
     .locator('.editor-virtualized-row')
     .first()
@@ -259,23 +270,7 @@ for (const gesture of ['tap', 'hold']) {
     page,
     touchEditor,
   }) => {
-    await touchEditor.evaluate((editor) => {
-      editor.setSelection(0)
-      const counts: number[] = []
-      window.touchPressCounts = counts
-      editor.addPlugin({
-        activate: (context) =>
-          context.registerViewContribution({
-            createContribution: (view) => {
-              const registration = view.registerPressParticipant((event) => {
-                counts.push(event.detail)
-                return true
-              })
-              return { update() {}, dispose: () => registration.dispose() }
-            },
-          }),
-      })
-    })
+    await touchEditor.evaluate(registerPressRecorder, true)
     const point = await textPoint(page, 8)
     if (gesture === 'tap') await page.touchscreen.tap(point.x, point.y)
     if (gesture === 'hold') {

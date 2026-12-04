@@ -108,37 +108,39 @@ test('failed setup releases its intervals, channels and editor before retry', as
   await expect(page.locator('.peer-header span').filter({ hasText: '2 peers' })).toHaveCount(2)
 })
 
+function installFailingBroadcast(): void {
+  const heartbeat = new Set<() => void>()
+  const browser: Window = window
+  const interval = browser.setInterval.bind(browser)
+  browser.setInterval = (handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+    if (timeout === 500 && typeof handler === 'function') heartbeat.add(() => handler(...args))
+    return interval(handler, timeout, ...args)
+  }
+  const failures = new Map<number, string>()
+  let nextChannel = 0
+  const Channel = window.BroadcastChannel
+  window.BroadcastChannel = class extends Channel {
+    private readonly index = nextChannel++
+    override postMessage(message: unknown) {
+      const failure = failures.get(this.index)
+      if (failure) throw new TypeError(failure)
+      super.postMessage(message)
+    }
+  }
+  window.failBroadcast = (message, index) => {
+    for (let channel = 0; channel < nextChannel; channel++) {
+      if (index !== undefined && index !== channel) continue
+      if (message) failures.set(channel, message)
+      else failures.delete(channel)
+    }
+    for (const [channel, announce] of Array.from(heartbeat).entries())
+      if (index === undefined || index === channel) announce()
+  }
+}
+
 async function failingBroadcastExample(page: Page) {
   await page.clock.install()
-  await page.addInitScript(() => {
-    const heartbeat = new Set<() => void>()
-    const browser: Window = window
-    const interval = browser.setInterval.bind(browser)
-    browser.setInterval = (handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
-      if (timeout === 500 && typeof handler === 'function') heartbeat.add(() => handler(...args))
-      return interval(handler, timeout, ...args)
-    }
-    const failures = new Map<number, string>()
-    let nextChannel = 0
-    const Channel = window.BroadcastChannel
-    window.BroadcastChannel = class extends Channel {
-      private readonly index = nextChannel++
-      override postMessage(message: unknown) {
-        const failure = failures.get(this.index)
-        if (failure) throw new TypeError(failure)
-        super.postMessage(message)
-      }
-    }
-    window.failBroadcast = (message, index) => {
-      for (let channel = 0; channel < nextChannel; channel++) {
-        if (index !== undefined && index !== channel) continue
-        if (message) failures.set(channel, message)
-        else failures.delete(channel)
-      }
-      for (const [channel, announce] of Array.from(heartbeat).entries())
-        if (index === undefined || index === channel) announce()
-    }
-  })
+  await page.addInitScript(installFailingBroadcast)
   await page.goto('/collaboration.html')
   await page.locator('#start').click()
   await expect(page.locator('.peer-header span').filter({ hasText: '2 peers' })).toHaveCount(2)

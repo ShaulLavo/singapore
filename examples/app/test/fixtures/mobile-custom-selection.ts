@@ -1,6 +1,25 @@
-import { Editor } from '../../../../packages/editor/src/editor.ts'
+import { Editor, type EditorOptions } from '../../../../packages/editor/src/editor.ts'
+import { fixtureElement } from './touch-fixture.ts'
+
+declare global {
+  interface Window {
+    customTouchState?: {
+      start: number
+      end: number
+      value: string
+      scrollTop: number
+    }
+  }
+}
+
 const shortText = 'alpha bravo charlie\nsecond line\nthird row'
-const host = document.querySelector('#host')
+const host = fixtureElement('#host', HTMLElement)
+const status = fixtureElement('#status', HTMLElement)
+const selectionOutput = fixtureElement('#selection', HTMLElement)
+const state = fixtureElement('#state', HTMLElement)
+const nativeState = fixtureElement('#native-state', HTMLElement)
+const eventsOutput = fixtureElement('#events', HTMLElement)
+const wrap = fixtureElement('#wrap', HTMLInputElement)
 const editor = new Editor(host, {
   fontSize: 20,
   lineHeight: 24,
@@ -14,7 +33,7 @@ window.mountTouchFixtureEditor = (host, options) => {
   return editor
 }
 
-function touchSelectionOptions() {
+function touchSelectionOptions(): EditorOptions['touchSelection'] {
   const params = new URLSearchParams(location.search)
   if (params.has('no-menu')) return false
   if (!params.has('custom-menu')) return undefined
@@ -25,8 +44,7 @@ function touchSelectionOptions() {
         id: 'inspect',
         label: 'Demo: count characters',
         run() {
-          document.querySelector('#status').textContent =
-            `Selection contains ${selectedText.length} characters.`
+          status.textContent = `Selection contains ${selectedText.length} characters.`
         },
       },
     ],
@@ -38,19 +56,18 @@ function record() {
   const start = Math.min(selection?.anchorOffset ?? 0, selection?.headOffset ?? 0)
   const end = Math.max(selection?.anchorOffset ?? 0, selection?.headOffset ?? 0)
   const value = editor.materializeFullText().slice(start, end)
-  document.querySelector('#selection').textContent = `Selected: ${value}`
-  document.querySelector('#state').textContent =
-    `State: ${JSON.stringify({ session: [start, end], dom: document.getSelection()?.toString(), scrollTop: editor.getScrollPosition().top })}`
+  selectionOutput.textContent = `Selected: ${value}`
+  state.textContent = `State: ${JSON.stringify({ session: [start, end], dom: document.getSelection()?.toString(), scrollTop: editor.getScrollPosition().top })}`
   window.customTouchState = { start, end, value, scrollTop: editor.getScrollPosition().top }
 }
 editor.setText(shortText)
 editor.setSelection(0)
 editor.onDidScroll(record)
-document.querySelector('#wrap').onchange = (event) => {
-  editor.setWordWrap(event.target.checked)
+wrap.onchange = () => {
+  editor.setWordWrap(wrap.checked)
   record()
 }
-document.querySelector('#long').onclick = () => {
+fixtureElement('#long', HTMLElement).onclick = () => {
   editor.setText(
     shortText +
       '\n' +
@@ -62,34 +79,32 @@ document.querySelector('#long').onclick = () => {
   editor.setSelection(0)
   record()
 }
-document.querySelector('#reset').onclick = () => {
+fixtureElement('#reset', HTMLElement).onclick = () => {
   editor.setText(shortText)
   editor.setSelection(0)
   record()
 }
 record()
 
-const gestureEvents = []
+const gestureEvents: { type: string; x?: number; y?: number }[] = []
 let nativeRowSelections = 0
 let nativeRowSelectionActive = false
 document.addEventListener('selectionchange', () => {
   const selection = document.getSelection()
   const node = selection?.anchorNode
-  const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement
+  const element = node instanceof Element ? node : node?.parentElement
   const active = !selection?.isCollapsed && !!element?.closest('.editor-virtualized-row')
   if (active && !nativeRowSelectionActive) nativeRowSelections++
   nativeRowSelectionActive = active
-  document.querySelector('#native-state').textContent =
-    `Native row selections: ${nativeRowSelections}`
+  nativeState.textContent = `Native row selections: ${nativeRowSelections}`
 })
-for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+for (const type of ['touchstart', 'touchend', 'touchcancel'] as const) {
   document.addEventListener(
     type,
     (event) => {
       const touch = event.changedTouches?.[0]
       gestureEvents.push({ type, x: touch?.clientX, y: touch?.clientY })
-      document.querySelector('#events').textContent =
-        `Events: ${JSON.stringify(gestureEvents.slice(-4))}`
+      eventsOutput.textContent = `Events: ${JSON.stringify(gestureEvents.slice(-4))}`
     },
     { capture: true },
   )

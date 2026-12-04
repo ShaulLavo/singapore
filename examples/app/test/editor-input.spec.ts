@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
 
+type EditorModule = typeof import('../../../packages/editor/src/editor.ts')
+
 const coreEntry = `/@fs/${fileURLToPath(
   new URL('../../../packages/editor/src/editor.ts', import.meta.url),
 )}`
@@ -32,7 +34,7 @@ async function openSourceEditor(
   await page.goto('/test/fixtures/source-browser.html')
   await page.evaluate(
     async ({ entry, text, hostHeight, before, after }) => {
-      const { Editor } = await import(entry)
+      const { Editor }: EditorModule = await import(entry)
       const app = document.querySelector('#app')
       if (!app) throw new Error('Missing app root')
 
@@ -61,9 +63,9 @@ async function installInputEventProbe(page: Page): Promise<void> {
     input.addEventListener(
       'beforeinput',
       (event) => {
-        const inputEvent = event as InputEvent
+        if (!(event instanceof InputEvent)) return
         ;(window as TestWindow).__editorInputEvents?.push(
-          `beforeinput:${inputEvent.inputType}:${inputEvent.data ?? ''}`,
+          `beforeinput:${event.inputType}:${event.data ?? ''}`,
         )
       },
       { capture: true },

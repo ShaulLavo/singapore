@@ -1,10 +1,9 @@
-import type { Editor, EditorOptions } from '@singapore-editor/dom'
 import { expect, type Locator, type Page } from '@playwright/test'
+import type { Editor } from './fixtures/touch-fixture'
 import { test } from './touchFixture'
 
 declare global {
   interface Window {
-    mountTouchFixtureEditor?: (host: HTMLElement, options?: EditorOptions) => Editor
     secondEditor?: Editor
     framedEditor?: Editor
     hapticClicks?: boolean[]

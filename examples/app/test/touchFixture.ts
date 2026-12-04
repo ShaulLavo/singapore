@@ -1,11 +1,5 @@
-import type { Editor } from '@singapore-editor/dom'
 import { test as base, type JSHandle } from '@playwright/test'
-
-declare global {
-  interface Window {
-    touchEditor?: Editor
-  }
-}
+import type { Editor } from './fixtures/touch-fixture'
 
 export const test = base.extend<{ touchEditor: JSHandle<Editor> }>({
   touchEditor: async ({ page }, use) => {

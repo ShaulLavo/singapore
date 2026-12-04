@@ -1,12 +1,6 @@
 import { expect } from '@playwright/test'
 import { test } from './touchFixture'
 
-declare global {
-  interface Window {
-    gutterActivations?: string[]
-  }
-}
-
 test.beforeEach(async ({ page }) => {
   await page.goto('/test/fixtures/mobile-gutter.html')
 })
