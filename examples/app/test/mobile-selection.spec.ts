@@ -4,7 +4,14 @@ import type {
   EditorViewContributionContext,
 } from '../../../packages/editor/src/plugins'
 import type { Editor } from './fixtures/touch-fixture'
-import { test } from './touchFixture'
+import { test as touchTest } from './touchFixture'
+
+type PressRecorderOptions = {
+  readonly resetSelection?: boolean
+  readonly claimed?: boolean
+}
+
+type PressRegistration = ReturnType<Editor['addPlugin']>
 
 declare global {
   interface Window {
@@ -64,14 +71,17 @@ async function touch(page: Page, type: string, point: { x: number; y: number }):
   )
 }
 
-function registerPressRecorder(editor: Editor, resetSelection: boolean): void {
+function registerPressRecorder(
+  editor: Editor,
+  { resetSelection = false, claimed = true }: PressRecorderOptions,
+): PressRegistration {
   if (resetSelection) editor.setSelection(0)
   const counts: number[] = []
   window.touchPressCounts = counts
 
   function recordPress(event: MouseEvent | TouchEvent): boolean {
     counts.push(event.detail)
-    return true
+    return claimed
   }
 
   function createContribution(view: EditorViewContributionContext) {
@@ -83,8 +93,33 @@ function registerPressRecorder(editor: Editor, resetSelection: boolean): void {
     return context.registerViewContribution({ createContribution })
   }
 
-  editor.addPlugin({ activate })
+  return editor.addPlugin({ activate })
 }
+
+async function disposePressRecorder(registration: JSHandle<PressRegistration>): Promise<void> {
+  try {
+    await registration.evaluate((plugin) => plugin.dispose())
+  } finally {
+    await registration.dispose()
+  }
+}
+
+const test = touchTest.extend<{
+  installPressRecorder(options: PressRecorderOptions): Promise<void>
+}>({
+  installPressRecorder: async ({ touchEditor }, use) => {
+    let registration: JSHandle<PressRegistration> | undefined
+    async function install(options: PressRecorderOptions): Promise<void> {
+      if (registration) throw new Error('The press recorder is already installed')
+      registration = await touchEditor.evaluateHandle(registerPressRecorder, options)
+    }
+    try {
+      await use(install)
+    } finally {
+      if (registration) await disposePressRecorder(registration)
+    }
+  },
+})
 
 test.beforeEach(async ({ page }) => installEditor(page))
 
@@ -193,10 +228,14 @@ test('a cancelled native touch press keeps its caret on double-click', async ({
   await expect.poll(() => selectedText(touchEditor)).toBe('')
 })
 
-test('a claimed native touch press runs its participant once', async ({ page, touchEditor }) => {
+test('a claimed native touch press runs its participant once', async ({
+  page,
+  touchEditor,
+  installPressRecorder,
+}) => {
   const point = await textPoint(page, 8)
   await page.touchscreen.tap(point.x, point.y)
-  await touchEditor.evaluate(registerPressRecorder, false)
+  await installPressRecorder({})
   await page
     .locator('.editor-virtualized-row')
     .first()
@@ -269,8 +308,9 @@ for (const gesture of ['tap', 'hold']) {
   test(`a claimed touch ${gesture} preserves selection and focus`, async ({
     page,
     touchEditor,
+    installPressRecorder,
   }) => {
-    await touchEditor.evaluate(registerPressRecorder, true)
+    await installPressRecorder({ resetSelection: true })
     const point = await textPoint(page, 8)
     if (gesture === 'tap') await page.touchscreen.tap(point.x, point.y)
     if (gesture === 'hold') {
@@ -300,26 +340,9 @@ test('a tap below the last row focuses a caret at its end', async ({ page, touch
   await expect(page.locator('.editor-virtualized-input')).toBeFocused()
 })
 
-for (const claimed of [false, true]) {
-  test(`a ${claimed ? 'claimed' : 'unclaimed'} touch swipe scrolls with a stable selection`, async ({
-    page,
-    browserName,
-    touchEditor,
-  }) => {
-    test.skip(browserName !== 'chromium', 'Native touch swipes use Chromium CDP')
-    await touchEditor.evaluate((editor, claimed) => {
-      editor.setSelection(0)
-      editor.addPlugin({
-        activate: (context) =>
-          context.registerViewContribution({
-            createContribution: (view) => {
-              const registration = view.registerPressParticipant(() => claimed)
-              return { update() {}, dispose: () => registration.dispose() }
-            },
-          }),
-      })
-    }, claimed)
-    const cdp = await page.context().newCDPSession(page)
+async function swipeInChromium(page: Page): Promise<void> {
+  const cdp = await page.context().newCDPSession(page)
+  try {
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
       touchPoints: [{ x: 150, y: 240 }],
@@ -332,7 +355,21 @@ for (const claimed of [false, true]) {
       await page.waitForTimeout(20)
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } finally {
     await cdp.detach()
+  }
+}
+
+for (const claimed of [false, true]) {
+  test(`a ${claimed ? 'claimed' : 'unclaimed'} touch swipe scrolls with a stable selection`, async ({
+    page,
+    browserName,
+    touchEditor,
+    installPressRecorder,
+  }) => {
+    test.skip(browserName !== 'chromium', 'Native touch swipes use Chromium CDP')
+    await installPressRecorder({ resetSelection: true, claimed })
+    await swipeInChromium(page)
     await expect
       .poll(() => page.locator('.editor-virtualized').evaluate((element) => element.scrollTop))
       .toBeGreaterThan(0)
@@ -343,24 +380,29 @@ for (const claimed of [false, true]) {
   })
 }
 
-for (const boundary of ['host', 'editor-root', 'outer-wrapper']) {
+type RoleBoundary = 'host' | 'editor-root' | 'outer-wrapper'
+
+function setRoleBoundary(editor: Editor, boundary: RoleBoundary): void {
+  const host = document.querySelector<HTMLElement>('#host')
+  if (!host) throw new Error('Missing editor host')
+  let target: HTMLElement | null = host
+  if (boundary === 'editor-root') target = host.querySelector<HTMLElement>('.editor-virtualized')
+  if (boundary === 'outer-wrapper') {
+    target = document.createElement('section')
+    host.before(target)
+    target.append(host)
+  }
+  if (!target) throw new Error('Missing editor root')
+  target.setAttribute('role', 'button')
+  editor.setSelection(0)
+}
+
+for (const boundary of ['host', 'editor-root', 'outer-wrapper'] as const) {
   test(`a role-button ${boundary} leaves text taps to the editor`, async ({
     page,
     touchEditor,
   }) => {
-    await touchEditor.evaluate((editor, boundary) => {
-      const host = document.querySelector<HTMLElement>('#host')!
-      const root = host.querySelector<HTMLElement>('.editor-virtualized')!
-      let target = host
-      if (boundary === 'editor-root') target = root
-      if (boundary === 'outer-wrapper') {
-        target = document.createElement('section')
-        host.before(target)
-        target.append(host)
-      }
-      target.setAttribute('role', 'button')
-      editor.setSelection(0)
-    }, boundary)
+    await touchEditor.evaluate(setRoleBoundary, boundary)
     const point = await textPoint(page, 8)
     await page.touchscreen.tap(point.x, point.y)
     const current = await touchEditor.evaluate((editor) => editor.getSelections()[0])
