@@ -50,7 +50,7 @@ jobs:
         if: &code ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Setup
         if: *code
@@ -138,15 +138,53 @@ jobs:
 
       - name: Check package structure
         if: *code
-        env:
-          UNKNOT_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: bun run lint:structure
 
       - name: Check copy-paste duplication
         if: *code
-        env:
-          JSCPD_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: bun run check:duplicates
+
+      - name: Code quality
+        id: codequality
+        if: *code
+        shell: bash
+        env:
+          PR_BASE_REF: ${{ github.base_ref }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          args=(codequality --report-dir "$RUNNER_TEMP/codequality-report")
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_REF" ]; then
+            args+=(--base "refs/remotes/origin/$PR_BASE_REF")
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ -n "$PUSH_BASE_SHA" ] && [[ ! "$PUSH_BASE_SHA" =~ ^0+$ ]]; then
+            args+=(--base "$PUSH_BASE_SHA")
+          fi
+          node_modules/.bin/standards "${args[@]}" > "$RUNNER_TEMP/codequality-summary.md"
+
+      - name: Append code quality summary
+        if: ${{ always() && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') && steps.codequality.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/codequality-summary.md"
+          if [ -s "$report" ]; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s\n' \
+              '## Code quality report unavailable' \
+              '' \
+              'The analyzer or its setup did not produce a complete report. Check the failed step above.' \
+              >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload code quality report
+        if: ${{ always() && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') && steps.codequality.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: codequality-report
+          path: ${{ runner.temp }}/codequality-report/
+          if-no-files-found: error
+          retention-days: 14
 
       # Health reads the built package exports.
       - name: Check architecture health baselines
