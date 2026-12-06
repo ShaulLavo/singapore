@@ -1,6 +1,14 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { relative, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, expect, test } from '../../packages/editor/node_modules/vitest/dist/index.js'
 import {
@@ -376,4 +384,48 @@ test('the site build runs for every root build input turbo hashes', () => {
   expect(checkSiteAdmission(excluded, turbo, manifest)).toEqual([
     'Site workflow pull_request excludes scripts/browser-test-timeouts.ts',
   ])
+})
+
+const FORBIDDEN_UNKNOT_FILES = [
+  '.unknot.json',
+  '.unknot.allow',
+  'packages/.unknot.json',
+  'packages/.unknot.allow',
+] as const
+
+function findUnknotOverrides(rootDir: string): string[] {
+  return FORBIDDEN_UNKNOT_FILES.filter((rel) =>
+    Boolean(lstatSync(resolve(rootDir, rel), { throwIfNoEntry: false })),
+  )
+}
+
+test('ordinary CI runs the structure gate over all packages without unknot config or allow overrides', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url))
+  const condition =
+    "${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}"
+  expect(runsStep(actual.workflow, 'ci', 'bun run lint:structure', condition)).toBe(true)
+  const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as {
+    readonly scripts: Record<string, string>
+  }
+  expect(manifest.scripts['lint:structure']).toBe('standards structure packages')
+  expect(findUnknotOverrides(root)).toEqual([])
+
+  const scratch = mkdtempSync(join(tmpdir(), 'singapore-unknot-scope-'))
+  try {
+    mkdirSync(join(scratch, 'packages'), { recursive: true })
+    writeFileSync(join(scratch, 'packages', '.unknot.json'), '{"ignore":["debt/**"]}\n')
+    expect(findUnknotOverrides(scratch)).toEqual(['packages/.unknot.json'])
+
+    writeFileSync(join(scratch, '.unknot.json'), '{"projects":["packages/core"]}\n')
+    writeFileSync(join(scratch, '.unknot.allow'), 'long-file packages/debt/big.ts\n')
+    symlinkSync('missing-target', join(scratch, 'packages', '.unknot.allow'))
+    expect(findUnknotOverrides(scratch)).toEqual([
+      '.unknot.json',
+      '.unknot.allow',
+      'packages/.unknot.json',
+      'packages/.unknot.allow',
+    ])
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
 })
