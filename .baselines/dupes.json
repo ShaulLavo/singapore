@@ -1,0 +1,54 @@
+{
+  "entries": [
+    {
+      "key": "1aef16f38df26c0a",
+      "allowance": 1,
+      "reason": "packages/editor/test/oracles/displayTransforms.ts is an intentionally independent reference implementation of display transforms that tests compare production output against; sharing code would make the check compare the implementation with itself."
+    },
+    {
+      "key": "2a8b6e11fce5cd5c",
+      "allowance": 1,
+      "reason": "packages/editor/test/oracles/displayTransforms.ts is an intentionally independent reference implementation of display transforms that tests compare production output against; sharing code would make the check compare the implementation with itself."
+    },
+    {
+      "key": "32076324d044e7e9",
+      "allowance": 1,
+      "reason": "packages/editor/test/oracles/foldRanges.ts is an intentionally independent reference implementation of fold-range computation that tests compare production output against; sharing code would make the check compare the implementation with itself."
+    },
+    {
+      "key": "971018b8f6a1d604",
+      "allowance": 1,
+      "reason": "packages/editor/test/oracles/foldRanges.ts is an intentionally independent reference implementation of fold-range computation that tests compare production output against; sharing code would make the check compare the implementation with itself."
+    },
+    {
+      "key": "af6dd6f286f3feeb",
+      "allowance": 1,
+      "reason": "packages/editor/test/oracles/displayTransforms.ts is an intentionally independent reference implementation of display transforms that tests compare production output against; sharing code would make the check compare the implementation with itself."
+    },
+    {
+      "key": "beac8ecb54c53103",
+      "allowance": 1,
+      "reason": "Expected-result rows for deleteWordLeft and deleteWordPartLeft in editCommandTable.test.ts happen to match on these fixtures; each command keeps its own independent expectations so a divergence shows up as a failing row."
+    },
+    {
+      "key": "c7713c6961ef4ecd",
+      "allowance": 1,
+      "reason": "Type-level expectTypeOf assertions in packages/react/test/public-api.test.ts:17-30 and packages/solid/test/public-api.test.ts:15-28 each pin their own package's EditorProps; a shared helper would assert one binding's types against the other's"
+    },
+    {
+      "key": "cd40f933dce6e61f",
+      "allowance": 1,
+      "reason": "Kept: the tree-sitter worker's parse and edit handlers repeat this flatten step and result copy inline; sharing it needs a callback, an extra awaited frame or temporary result objects on every edit, the per-keystroke hot path, which review on #259 asked to keep at main's allocation profile"
+    },
+    {
+      "key": "cffa87ec0e928858",
+      "allowance": 1,
+      "reason": "Kept: the tree-sitter worker's parse and edit handlers repeat this theme, Markdown and runtime prelude inline; sharing it needs a callback, an extra awaited frame or temporary result objects on every edit, the per-keystroke hot path, which review on #259 asked to keep at main's allocation profile"
+    },
+    {
+      "key": "e8c3e8a3117f8d3c",
+      "allowance": 1,
+      "reason": "Literal option-to-editor-call contract tables in packages/react/test/controlledOptions.test.ts:109-131 and packages/solid/test/controlledOptions.test.ts:106-128 spell out each binding's contract independently, so a change to one binding cannot silently change the other's expectations"
+    }
+  ]
+}
