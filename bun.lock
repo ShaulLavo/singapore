@@ -8,7 +8,7 @@
         "@changesets/cli": "^3.0.3",
         "@changesets/pre": "3.0.0",
         "@changesets/read": "1.0.1",
-        "@shaulavo/standards": "0.1.3",
+        "@shaulavo/standards": "0.1.4",
         "@singapore-editor/collab": "workspace:*",
         "@singapore-editor/collaboration": "workspace:*",
         "@singapore-editor/core": "workspace:*",
@@ -1244,7 +1244,7 @@
 
     "@shaulavo/hotkeys": ["@shaulavo/hotkeys@0.1.0", "", { "peerDependencies": { "react": ">=19.2.0", "react-dom": ">=19.2.0" }, "optionalPeers": ["react", "react-dom"] }, "sha512-sBIjy/8bSsz+bIloaYr6bMHBzynt3hf3MKdyf9qObEmCEHOu8bftccBJfi2yEq9i9PC4UHdutYVgaYCe0R9NAw=="],
 
-    "@shaulavo/standards": ["@shaulavo/standards@0.1.3", "", { "dependencies": { "@tsconfig/bun": "1.0.12", "@tsconfig/node24": "24.0.6", "jscpd": "5.4.2", "knip": "6.41.0", "oxc-parser": "0.160.0", "oxc-plugin-react-compiler": "0.2.0", "oxfmt": "0.70.0", "oxlint": "1.88.0", "publint": "0.3.25", "unknot": "0.1.2" }, "bin": { "standards": "dist/cli.js" } }, "sha512-QviS1v8u1ApmkUmo576Man+RfLM0uWjSSXkIgPVpjodJbzxj//PpMft9vD7xVr746HEr7gKl63bxUgK23kva1A=="],
+    "@shaulavo/standards": ["@shaulavo/standards@0.1.4", "", { "dependencies": { "@tsconfig/bun": "1.0.12", "@tsconfig/node24": "24.0.6", "jscpd": "5.4.2", "knip": "6.41.0", "oxc-parser": "0.160.0", "oxc-plugin-react-compiler": "0.2.0", "oxfmt": "0.70.0", "oxlint": "1.88.0", "publint": "0.3.25", "unknot": "0.1.2" }, "bin": { "standards": "dist/cli.js" } }, "sha512-gw+eZ0ad0v+bv0le6wcEgbHRr5LNR3Ypu5ZfLvDOCcGbadnGjVLk3e8hkpqdcr6KaGzFoZvxb9DRrkqkAYpasQ=="],
 
     "@shaulavo/tree-sitter-scope-compat": ["@shaulavo/tree-sitter-scope-compat@github:ShaulLavo/tree-sitter-x#40440bf", { "peerDependencies": { "@shaulavo/web-tree-sitter-x": ">=0.28.0" } }, "ShaulLavo-tree-sitter-x-40440bf", "sha512-Z/KE6o3+U6uvYUQXlM0UQl3GaLSW/2RLRrM2oVmb0E/7rQX/ToE4CvLL+vkX0HpcVYmer+W/jDBQNaPYNDi1IQ=="],
 
