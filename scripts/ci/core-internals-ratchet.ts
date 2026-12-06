@@ -274,7 +274,7 @@ export function checkCoreInternalsRatchet(options?: {
 if (import.meta.main) {
   const result = checkCoreInternalsRatchet({
     rootDir: process.env.CORE_INTERNALS_ROOT || undefined,
-    baseRef: process.env.CORE_INTERNALS_BASE || process.env.UNKNOT_BASE || undefined,
+    baseRef: process.env.CORE_INTERNALS_BASE || undefined,
   })
   if (result.errors.length > 0) {
     console.error('Core internals ratchet failed:')
