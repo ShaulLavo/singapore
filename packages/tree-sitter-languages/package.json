@@ -124,7 +124,7 @@
     "tree-sitter-json": "0.24.8",
     "tree-sitter-julia": "0.23.1",
     "tree-sitter-make": "1.1.1",
-    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#c5742f222a0904418306bb02e8af083f1d61f71b",
+    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#a97c46de66fe0d6baafedc6a82d77d09dab59c8c",
     "tree-sitter-objc": "3.0.2",
     "tree-sitter-ocaml": "0.24.2",
     "tree-sitter-php": "0.24.2",

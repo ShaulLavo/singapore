@@ -1458,7 +1458,7 @@
       "package": "tree-sitter-md",
       "version": "0.1.32",
       "repository": "https://github.com/ShaulLavo/tree-sitter-md",
-      "revision": "c5742f222a0904418306bb02e8af083f1d61f71b",
+      "revision": "a97c46de66fe0d6baafedc6a82d77d09dab59c8c",
       "license": "MIT",
       "compiler": "wasi-sdk 34"
     },
