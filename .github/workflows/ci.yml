@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: read
+      id-token: write
       pull-requests: write
     steps:
       - name: Require a ready PR
@@ -286,6 +287,8 @@ jobs:
           JOB_STATUS: ${{ job.status }}
           GITHUB_TOKEN: ${{ github.token }}
           STANDARDS_REPORT_DIR: ${{ runner.temp }}/standards-report
+          STANDARDS_INGEST_URL: ${{ vars.STANDARDS_INGEST_URL }}
+          STANDARDS_REPORT_SOURCE: workflow-rollup
         run: |
           set -euo pipefail
           args=(report --status "$JOB_STATUS")
