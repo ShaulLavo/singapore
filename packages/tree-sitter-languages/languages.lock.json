@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "fac24b12ff395d9b6c1420043b0c52b67bbb3256e7d145d2554a33d4d8bb33be",
+  "manifestHash": "37beeb596264bafd01984b7f32203a8e713cbcb37fcb9793d775cc760b827083",
   "languages": [
     {
       "id": "javascript",
@@ -722,7 +722,7 @@
         "package": "tree-sitter-md",
         "version": "0.1.32",
         "repository": "https://github.com/ShaulLavo/tree-sitter-md",
-        "revision": "a97c46de66fe0d6baafedc6a82d77d09dab59c8c",
+        "revision": "282e95207f6764e762a27b307156c6e81d635341",
         "license": "MIT",
         "compiler": "wasi-sdk 34"
       },
@@ -737,7 +737,7 @@
         },
         {
           "file": ".standards.json",
-          "sha256": "d2f10bc30dc22ed67823a4401979fa4fea6d871d8c971646420a3ab531119a74"
+          "sha256": "21244eb12231126207156647f04310f671ed82423507aeb7d1043d4e1fcdd386"
         },
         {
           "file": "knip.json",
@@ -745,7 +745,7 @@
         },
         {
           "file": "package.json",
-          "sha256": "4143d1df1c175ee2a3cca6246963fa93dd6a7fce6e969523efa93238fb1c6d40"
+          "sha256": "ebd5d61e2ee3223f6b8387f09ab7f48932a856c7370d23f1d02584c07daaaffd"
         },
         {
           "file": "src/autolink.c",
