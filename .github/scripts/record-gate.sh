@@ -44,15 +44,18 @@ emit_record() {
   )
   local excerpt_file=""
   if [ -n "$log_file" ] && [ -s "$log_file" ]; then
-    excerpt_file="${log_file}.excerpt"
-    tail -n 30 "$log_file" > "$excerpt_file"
-    if [ -s "$excerpt_file" ]; then
+    local candidate="${log_file}.excerpt"
+    if tail -n 30 "$log_file" > "$candidate" 2>/dev/null && [ -s "$candidate" ]; then
+      excerpt_file="$candidate"
       args+=(--excerpt-file "$excerpt_file")
+    else
+      rm -f -- "$candidate" 2>/dev/null || true
+      echo "::warning::record-gate: could not capture excerpt for $gate; recording status without excerpt" >&2
     fi
   fi
   "$standards_bin" "${args[@]}" || echo "::warning::standards report record failed for $gate"
   if [ -n "$excerpt_file" ]; then
-    rm -f -- "$excerpt_file"
+    rm -f -- "$excerpt_file" 2>/dev/null || true
   fi
 }
 
@@ -85,13 +88,23 @@ if [ -z "${STANDARDS_REPORT_DIR:-}" ]; then
 fi
 
 safe_gate=${gate//[^a-zA-Z0-9._-]/_}
-tmp_log=$(mktemp "${RUNNER_TEMP:-/tmp}/standards-gate-${safe_gate}.XXXXXX.log")
-trap 'rm -f -- "$tmp_log"' EXIT
+tmp_log=""
+if tmp_log=$(mktemp "${RUNNER_TEMP:-/tmp}/standards-gate-${safe_gate}.XXXXXX.log" 2>/dev/null); then
+  trap 'rm -f -- "$tmp_log"' EXIT
+else
+  tmp_log=""
+  echo "::warning::record-gate: could not create temp log for $gate; running without excerpt capture" >&2
+fi
 
 start_ms=$(now_ms)
 set +e
-"$@" 2>&1 | tee "$tmp_log"
-status=${PIPESTATUS[0]}
+if [ -n "$tmp_log" ]; then
+  "$@" 2>&1 | tee "$tmp_log"
+  status=${PIPESTATUS[0]}
+else
+  "$@"
+  status=$?
+fi
 set -e
 end_ms=$(now_ms)
 

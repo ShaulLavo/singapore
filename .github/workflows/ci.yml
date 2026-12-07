@@ -279,6 +279,7 @@ jobs:
 
       - name: Publish CI report
         if: ${{ always() && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') }}
+        continue-on-error: true
         timeout-minutes: 5
         shell: bash
         env:
@@ -292,7 +293,7 @@ jobs:
             args+=(--comment)
           fi
           if [ -x node_modules/.bin/standards ]; then
-            if ! node_modules/.bin/standards "${args[@]}"; then
+            if ! timeout 240 node_modules/.bin/standards "${args[@]}"; then
               echo "::warning::standards report exited non-zero; skipping CI summary report."
             fi
           fi
