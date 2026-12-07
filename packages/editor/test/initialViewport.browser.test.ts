@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'vitest'
-import { commands } from 'vitest/browser'
+import { commands, userEvent } from 'vitest/browser'
 import { Editor } from '../src/editor/Editor'
 import { createEditorBufferSession, createEditorTextBuffer } from '@singapore-editor/core'
 import '../src/style.css'
@@ -9,6 +9,11 @@ declare module 'vitest/browser' {
     proofKeyPress: (key: string) => Promise<void>
   }
 }
+
+const frames = () =>
+  new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  )
 
 const editors: Editor[] = []
 const hosts: HTMLElement[] = []
@@ -82,13 +87,21 @@ test.each([
   expect(rows()).toBeLessThan(100)
 
   const input = editor.getInputElement()
+  let keydownCount = 0
   let beforeinputCount = 0
+  input.addEventListener('keydown', () => keydownCount++)
   input.addEventListener('beforeinput', () => beforeinputCount++)
+  // Activate the Vitest test iframe in Playwright/WebKit before dispatching outer-page key presses.
+  await userEvent.click(host)
   for (const where of ['end', 'middle'] as const) {
     const offset = where === 'end' ? editor.getState().length : Math.floor(bytes / 2)
     editor.setSelection(offset, offset, { reveal: true })
     editor.focus()
+    await expect.poll(() => document.activeElement).toBe(input)
+    await expect.poll(() => document.hasFocus()).toBe(true)
+    await frames()
     const initialLength = editor.getState().length
+    const initialKeydownCount = keydownCount
     const initialBeforeinputCount = beforeinputCount
     const letter = where === 'end' ? 'q' : 'z'
     for (let key = 0; key < 20; key++) await commands.proofKeyPress(letter)
@@ -98,6 +111,7 @@ test.each([
       inputKind: input.tagName,
       focused: document.activeElement === input,
       documentFocused: document.hasFocus(),
+      keydownCount: keydownCount - initialKeydownCount,
       beforeinputCount: beforeinputCount - initialBeforeinputCount,
       expectedLength: initialLength + 20,
       applicationLength: editor.getState().length,
