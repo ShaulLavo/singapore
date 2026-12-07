@@ -75,6 +75,17 @@ async function doubleTapWord(row: Locator) {
   await row.tap({ position })
 }
 
+async function expectHoverBackground(locator: Locator, expected: string) {
+  // Chromium clears document :hover ~150 ms after the un-prevented first tap of a double-tap.
+  // Re-hover on each poll so a post-tap reset between hover() and the style read recovers.
+  await expect
+    .poll(async () => {
+      await locator.hover()
+      return locator.evaluate((element) => getComputedStyle(element).backgroundColor)
+    })
+    .toBe(expected)
+}
+
 test('touch claims native row selection immediately and restores selectable text on release', async ({
   page,
 }) => {
@@ -258,8 +269,7 @@ test('two editors share lazy styles and an iframe owns its menu and styles', asy
   await expect(toolbar).toHaveCSS('background-color', 'rgb(248, 248, 250)')
   await expect(toolbar).toHaveCSS('color', 'rgb(25, 25, 28)')
   const selectAll = toolbar.getByRole('button', { name: 'Select all' })
-  await selectAll.hover()
-  await expect(selectAll).toHaveCSS('background-color', 'rgba(128, 128, 128, 0.15)')
+  await expectHoverBackground(selectAll, 'rgba(128, 128, 128, 0.15)')
   await expect(styles).toHaveCount(1)
   await expect(frameStyles).toHaveCount(0)
   const firstSheet = await styles.elementHandle()
@@ -267,8 +277,7 @@ test('two editors share lazy styles and an iframe owns its menu and styles', asy
   await doubleTapWord(page.locator('#second .editor-virtualized-row').first())
   await expect(toolbar).toHaveCSS('background-color', 'rgb(12, 34, 56)')
   await expect(toolbar).toHaveCSS('color', 'rgb(240, 242, 244)')
-  await selectAll.hover()
-  await expect(selectAll).toHaveCSS('background-color', 'rgb(30, 60, 90)')
+  await expectHoverBackground(selectAll, 'rgb(30, 60, 90)')
   await expect(styles).toHaveCount(1)
   expect(await firstSheet?.evaluate((style) => style.isConnected)).toBe(true)
   await firstSheet?.dispose()
