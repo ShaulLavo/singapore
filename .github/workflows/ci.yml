@@ -57,9 +57,15 @@ jobs:
         if: *code
         uses: ./.github/actions/setup
 
+      - name: Initialize CI report directory
+        if: *code
+        shell: bash
+        run: echo "STANDARDS_REPORT_DIR=$RUNNER_TEMP/standards-report" >> "$GITHUB_ENV"
+
       - name: Check browser cache platform isolation
         if: *code
-        run: bun scripts/ci/browser-cache-platform.ts
+        shell: bash
+        run: .github/scripts/record-gate.sh browser-cache-platform "browser cache platform isolated" -- bun scripts/ci/browser-cache-platform.ts
 
       - name: Playwright versions and platform
         if: *code
@@ -109,44 +115,47 @@ jobs:
       # concurrency at the four CPUs on the hosted runner.
       - name: Build packages
         if: *code
-        run: bun run build -- --concurrency=4 --filter='./packages/*'
+        shell: bash
+        run: .github/scripts/record-gate.sh build "workspace packages built" -- bun run build -- --concurrency=4 --filter='./packages/*'
 
       - name: Check turbo inputs
         if: *code
-        run: bun scripts/check-turbo-inputs.mjs
+        shell: bash
+        run: .github/scripts/record-gate.sh turbo-inputs "turbo inputs verified" -- bun scripts/check-turbo-inputs.mjs
 
       - name: Check built headless declarations and runtime
         if: *code
-        run: bun run check:headless
+        shell: bash
+        run: .github/scripts/record-gate.sh headless "headless declarations and runtime verified" -- bun run check:headless
 
       - name: Check packed workers and editor bundles
         if: *code
-        run: bun scripts/release-tarballs.ts --check-packed-workers
+        shell: bash
+        run: .github/scripts/record-gate.sh packed-workers "packed workers and editor bundles verified" -- bun scripts/release-tarballs.ts --check-packed-workers
 
       - name: Check built example app syntax highlighting in WebKit
         if: *code
-        run: |
-          bun run build -- --concurrency=4 --filter=@singapore-editor/example-app...
-          bun run --cwd examples/app check:webkit-prod
+        shell: bash
+        run: >-
+          .github/scripts/record-gate.sh example-webkit "example app WebKit highlighting verified" --
+          bash -euo pipefail -c 'bun run build -- --concurrency=4 --filter=@singapore-editor/example-app... && bun run --cwd examples/app check:webkit-prod'
 
       - name: Test example app end to end
         if: *code
-        run: bun run --cwd examples/app playwright test
+        shell: bash
+        run: .github/scripts/record-gate.sh example-e2e "example app E2E passed" -- bun run --cwd examples/app playwright test
 
       - name: Check native language catalog
         if: *code
-        run: bun run --cwd packages/tree-sitter-languages languages:generate -- --check
+        shell: bash
+        run: .github/scripts/record-gate.sh language-catalog "native language catalog up to date" -- bun run --cwd packages/tree-sitter-languages languages:generate -- --check
 
       - name: Check package structure
         if: *code
-        env:
-          STANDARDS_REPORT_DIR: ${{ runner.temp }}/standards-report
         run: bun run lint:structure
 
       - name: Check copy-paste duplication
         if: *code
-        env:
-          STANDARDS_REPORT_DIR: ${{ runner.temp }}/standards-report
         run: bun run check:duplicates
 
       - name: Code quality
@@ -156,7 +165,6 @@ jobs:
         env:
           PR_BASE_REF: ${{ github.base_ref }}
           PUSH_BASE_SHA: ${{ github.event.before }}
-          STANDARDS_REPORT_DIR: ${{ runner.temp }}/standards-report
         run: |
           set -euo pipefail
           args=(codequality --report-dir "$RUNNER_TEMP/codequality-report")
@@ -179,61 +187,90 @@ jobs:
       # Health reads the built package exports.
       - name: Check architecture health baselines
         if: *code
+        shell: bash
         env:
           CORE_INTERNALS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: bun run health
+        run: .github/scripts/record-gate.sh health "architecture health baselines passed" -- bun run health
 
       - name: Check CI test ownership and mutation controls
         if: *code
-        run: bun run test:ci
+        shell: bash
+        run: |
+          start_ms=$(date +%s%3N)
+          set +e
+          bun run test:ci
+          status=$?
+          set -e
+          .github/scripts/record-gate.sh --record test:ci "$status" "$start_ms" "CI test ownership and controls passed"
 
       - name: Typecheck
         if: *code
-        run: bun run typecheck -- --concurrency=4
+        shell: bash
+        run: .github/scripts/record-gate.sh typecheck "typecheck clean" -- bun run typecheck -- --concurrency=4
 
       - name: Lint
         if: *code
-        run: bun run lint -- --concurrency=4
+        shell: bash
+        run: .github/scripts/record-gate.sh oxlint "oxlint clean" -- bun run lint -- --concurrency=4
 
       # Typecheck already built the site. Run its tests on the runner that has that build.
       - name: Test documentation site
         if: &code-unless-cancelled ${{ !cancelled() && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') }}
-        run: bun run test -- --filter=singapore-editor-site
+        shell: bash
+        run: |
+          start_ms=$(date +%s%3N)
+          set +e
+          bun run test -- --filter=singapore-editor-site
+          status=$?
+          set -e
+          .github/scripts/record-gate.sh --record test:site "$status" "$start_ms" "documentation site tests passed"
 
       - name: Test core editor
         if: *code
         timeout-minutes: 20
-        run: bun run test -- --filter=@singapore-editor/dom --log-order=stream
+        shell: bash
+        run: |
+          start_ms=$(date +%s%3N)
+          set +e
+          bun run test -- --filter=@singapore-editor/dom --log-order=stream
+          status=$?
+          set -e
+          .github/scripts/record-gate.sh --record test:core-editor "$status" "$start_ms" "core editor tests passed"
 
       - name: Test TypeScript source worker and browser parity
         if: *code
-        run: bun run test:browser -- --concurrency=1 --filter=@singapore-editor/typescript-lsp
+        shell: bash
+        run: |
+          start_ms=$(date +%s%3N)
+          set +e
+          bun run test:browser -- --concurrency=1 --filter=@singapore-editor/typescript-lsp
+          status=$?
+          set -e
+          .github/scripts/record-gate.sh --record test:ts-lsp-browser "$status" "$start_ms" "TypeScript LSP browser parity passed"
 
       # Each Vitest process sizes its worker pool for the whole runner. Serialize packages
       # so cache misses cannot multiply those pools and starve CPU-heavy tests.
       - name: Test (no browser)
         if: *code
-        run: >-
-          bun run test -- --concurrency=1
-          --filter=@singapore-editor/file-animation
-          --filter=@singapore-editor/gutters
-          --filter=@singapore-editor/lsp
-          --filter=@singapore-editor/textbuffer
-          --filter=@singapore-editor/tree-sitter-languages
-          --filter=@singapore-editor/typescript-lsp
+        shell: bash
+        run: |
+          start_ms=$(date +%s%3N)
+          set +e
+          bun run test -- --concurrency=1 --filter=@singapore-editor/file-animation --filter=@singapore-editor/gutters --filter=@singapore-editor/lsp --filter=@singapore-editor/textbuffer --filter=@singapore-editor/tree-sitter-languages --filter=@singapore-editor/typescript-lsp
+          status=$?
+          set -e
+          .github/scripts/record-gate.sh --record test:unit "$status" "$start_ms" "non-browser package tests passed"
 
       - name: Test (browser)
         if: *code-unless-cancelled
-        run: >-
-          bun run test -- --concurrency=1
-          --filter=!@singapore-editor/dom
-          --filter=!@singapore-editor/file-animation
-          --filter=!@singapore-editor/gutters
-          --filter=!@singapore-editor/lsp
-          --filter=!@singapore-editor/textbuffer
-          --filter=!@singapore-editor/tree-sitter-languages
-          --filter=!@singapore-editor/typescript-lsp
-          --filter=!singapore-editor-site
+        shell: bash
+        run: |
+          start_ms=$(date +%s%3N)
+          set +e
+          bun run test -- --concurrency=1 --filter=!@singapore-editor/dom --filter=!@singapore-editor/file-animation --filter=!@singapore-editor/gutters --filter=!@singapore-editor/lsp --filter=!@singapore-editor/textbuffer --filter=!@singapore-editor/tree-sitter-languages --filter=!@singapore-editor/typescript-lsp --filter=!singapore-editor-site
+          status=$?
+          set -e
+          .github/scripts/record-gate.sh --record test:browser "$status" "$start_ms" "browser package tests passed"
 
       # Each save carries restored entries forward. Drop entries older than three days.
       - name: Prune turbo cache
@@ -242,6 +279,7 @@ jobs:
 
       - name: Publish CI report
         if: ${{ always() && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') }}
+        timeout-minutes: 5
         shell: bash
         env:
           JOB_STATUS: ${{ job.status }}
@@ -249,8 +287,12 @@ jobs:
           STANDARDS_REPORT_DIR: ${{ runner.temp }}/standards-report
         run: |
           set -euo pipefail
+          args=(report --status "$JOB_STATUS")
+          if [ "$JOB_STATUS" != "cancelled" ]; then
+            args+=(--comment)
+          fi
           if [ -x node_modules/.bin/standards ]; then
-            if ! node_modules/.bin/standards report --status "$JOB_STATUS" --comment; then
+            if ! node_modules/.bin/standards "${args[@]}"; then
               echo "::warning::standards report exited non-zero; skipping CI summary report."
             fi
           fi
