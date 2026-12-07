@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,7 +11,12 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+} from '../../packages/editor/node_modules/vitest/dist/index.js'
 
 const REPO_ROOT = resolve(import.meta.dirname, '../..')
 const RECORDER = join(REPO_ROOT, '.github/scripts/record-gate.sh')
@@ -30,6 +36,19 @@ function readRecords(reportDir: string): Array<Record<string, unknown>> {
       (entry) =>
         JSON.parse(readFileSync(join(reportDir, entry), 'utf8')) as Record<string, unknown>,
     )
+}
+
+function makeFailingRmBin(sandbox: string): string {
+  const fakeBin = join(sandbox, 'bin')
+  mkdirSync(fakeBin, { recursive: true })
+  const rmPath = join(fakeBin, 'rm')
+  writeFileSync(
+    rmPath,
+    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$FAKE_RM_LOG"\nexit 1\n',
+    'utf8',
+  )
+  chmodSync(rmPath, 0o755)
+  return fakeBin
 }
 
 afterEach(() => {
@@ -113,4 +132,48 @@ describe('record-gate.sh logging resilience', () => {
     })
     expect(records[0]?.excerpt).toBeUndefined()
   })
+
+  it.each([
+    { gate: 'cleanup-pass', exitCode: 0, expectedStatus: 'pass' },
+    { gate: 'cleanup-fail', exitCode: 23, expectedStatus: 'failed' },
+  ])(
+    'preserves exit code $exitCode when temp log cleanup fails',
+    ({ gate, exitCode, expectedStatus }) => {
+      const sandbox = makeTempDir(`singapore-record-gate-${gate}-`)
+      const reportDir = join(sandbox, 'reports')
+      const runnerTemp = join(sandbox, 'runner-temp')
+      const rmCallsFile = join(sandbox, 'rm-calls.log')
+      mkdirSync(runnerTemp, { recursive: true })
+      const fakeBin = makeFailingRmBin(sandbox)
+
+      const result = spawnSync(
+        'bash',
+        [RECORDER, gate, 'cleanup passed', '--', 'bash', '-c', `printf output; exit ${exitCode}`],
+        {
+          cwd: REPO_ROOT,
+          env: {
+            ...process.env,
+            PATH: `${fakeBin}:${process.env.PATH ?? ''}`,
+            FAKE_RM_LOG: rmCallsFile,
+            STANDARDS_REPORT_DIR: reportDir,
+            RUNNER_TEMP: runnerTemp,
+          },
+          encoding: 'utf8',
+        },
+      )
+
+      expect(result.status).toBe(exitCode)
+      expect(existsSync(rmCallsFile)).toBe(true)
+      const rmCalls = readFileSync(rmCallsFile, 'utf8')
+      expect(rmCalls).toContain(`standards-gate-${gate}.`)
+      expect(rmCalls).toContain('.log')
+      const records = readRecords(reportDir)
+      expect(records).toHaveLength(1)
+      expect(records[0]).toMatchObject({
+        gate,
+        status: expectedStatus,
+        exitCode,
+      })
+    },
+  )
 })

@@ -90,7 +90,7 @@ fi
 safe_gate=${gate//[^a-zA-Z0-9._-]/_}
 tmp_log=""
 if tmp_log=$(mktemp "${RUNNER_TEMP:-/tmp}/standards-gate-${safe_gate}.XXXXXX.log" 2>/dev/null); then
-  trap 'rm -f -- "$tmp_log"' EXIT
+  trap 'rm -f -- "$tmp_log" 2>/dev/null || true' EXIT
 else
   tmp_log=""
   echo "::warning::record-gate: could not create temp log for $gate; running without excerpt capture" >&2
