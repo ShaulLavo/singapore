@@ -145,7 +145,7 @@ async function failingBroadcastExample(page: Page) {
   await page.locator('#start').click()
   await expect(page.locator('.peer-header span').filter({ hasText: '2 peers' })).toHaveCount(2)
   await page.clock.pauseAt(new Date(Date.now() + 1000))
-  return (message: string | undefined, index?: number) =>
+  const failBroadcast = (message: string | undefined, index?: number) =>
     page.evaluate(
       ({ error, channel }) => {
         if (!window.failBroadcast)
@@ -154,6 +154,14 @@ async function failingBroadcastExample(page: Page) {
       },
       { error: message, channel: index },
     )
+  await failBroadcast(undefined)
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(100)
+      return page.locator('.peer-header span').filter({ hasText: '2 peers' }).count()
+    })
+    .toBe(2)
+  return failBroadcast
 }
 
 test('a connection error persists while its transport still fails', async ({ page }) => {
