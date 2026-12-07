@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "f0aa1c3feaf8844c11f26ed68ae01d5a9861b427693f649761dd6724af506588",
+  "manifestHash": "fac24b12ff395d9b6c1420043b0c52b67bbb3256e7d145d2554a33d4d8bb33be",
   "languages": [
     {
       "id": "javascript",
@@ -722,30 +722,30 @@
         "package": "tree-sitter-md",
         "version": "0.1.32",
         "repository": "https://github.com/ShaulLavo/tree-sitter-md",
-        "revision": "c5742f222a0904418306bb02e8af083f1d61f71b",
+        "revision": "a97c46de66fe0d6baafedc6a82d77d09dab59c8c",
         "license": "MIT",
         "compiler": "wasi-sdk 34"
       },
       "sourceFiles": [
         {
-          "file": ".jscpd-baseline.json",
-          "sha256": "87290e919d942e96b216ca2b658d3f739e917aee9d23ef0e55a7ae96f4d7188a"
-        },
-        {
           "file": ".jscpd.json",
-          "sha256": "456e12333a5d2ef163a058fed4e793268e485a07fdf6c3d1bbee3e364bd4b646"
+          "sha256": "536a87bc9b2f92762c5920abac27aac86ed96f94b1b063766327cc7e58c1826e"
         },
         {
           "file": ".oxlintrc.json",
-          "sha256": "8e3d6098d5a0433680dafa8762d427c6f3028896e7780656bf965f8cabccf31a"
+          "sha256": "a1c5f84a872166b3c87d234e55abe46a2bd0b08b2847446a453722b9b09da282"
+        },
+        {
+          "file": ".standards.json",
+          "sha256": "d2f10bc30dc22ed67823a4401979fa4fea6d871d8c971646420a3ab531119a74"
         },
         {
           "file": "knip.json",
-          "sha256": "467f7b952539d56b476ff709b7c3699b1b233baf68391e99dd2b7a15c11f816a"
+          "sha256": "c9b6c059325ba32077c4c07cc9946f74555d0205208117e2c221508330cd17b3"
         },
         {
           "file": "package.json",
-          "sha256": "4d791b4cdd9db8ad710f804b6aa495344db387017407a37176f3ff2d185cb830"
+          "sha256": "4143d1df1c175ee2a3cca6246963fa93dd6a7fce6e969523efa93238fb1c6d40"
         },
         {
           "file": "src/autolink.c",

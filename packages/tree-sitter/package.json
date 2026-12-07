@@ -60,7 +60,7 @@
     "@shaulavo/tree-sitter-scope-compat": "github:ShaulLavo/tree-sitter-x#40440bf9d9cb1bac9ab44b441809a5ec22eb8aa3",
     "@singapore-editor/core": "workspace:*",
     "@singapore-editor/dom": "workspace:*",
-    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#c5742f222a0904418306bb02e8af083f1d61f71b",
+    "tree-sitter-md": "github:ShaulLavo/tree-sitter-md#a97c46de66fe0d6baafedc6a82d77d09dab59c8c",
     "web-tree-sitter": "github:ShaulLavo/tree-sitter-x#1e50266cbcf6737b3ccdf14d359968fbc13d6a5c"
   },
   "devDependencies": {
