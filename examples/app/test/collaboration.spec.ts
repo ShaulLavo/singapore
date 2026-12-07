@@ -219,9 +219,17 @@ test('clearing transport errors while a peer is waiting replaces the stale error
   const status = page.locator('#status')
   await failBroadcast('Peer connection stopped')
   await expect(status).toHaveText('Peer connection stopped')
-  // Advance past the 1,000 ms session suspicion timeout while broadcasts fail so the participant enters waiting.
-  await page.clock.runFor(1200)
-  await expect(page.locator('.peer-header span').filter({ hasText: /^waiting$/ })).toHaveCount(1)
+  // Step virtual time in 100 ms increments until the participant crosses the 1,000 ms
+  // suspicion timeout (even if a pre-failure in-flight pulse lands during the first tick).
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(100)
+      return page
+        .locator('.peer-header span')
+        .filter({ hasText: /^waiting$/ })
+        .count()
+    })
+    .toBe(1)
   // Recover both transports: the stale error must clear to Connecting peers… (not ready while still waiting).
   await failBroadcast(undefined)
   await expect(status).toHaveText('Connecting peers…')
