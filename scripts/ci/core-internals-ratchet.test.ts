@@ -44,7 +44,7 @@ describe('core/internals export-count ratchet', () => {
   it('wires CORE_INTERNALS_BASE into the CI health step', () => {
     const ciWorkflow = readFileSync(path.join(repoRoot, '.github/workflows/ci.yml'), 'utf8')
     const healthBlock = ciWorkflow.match(
-      /- name: Check architecture health baselines[\s\S]*?run: bun run health/,
+      /- name: Check architecture health baselines[\s\S]*?run:.*bun run health/,
     )?.[0]
     expect(healthBlock).toBeDefined()
     expect(healthBlock).toContain('CORE_INTERNALS_BASE:')
