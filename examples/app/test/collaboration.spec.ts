@@ -4,6 +4,8 @@ declare global {
   interface Window {
     collaborationResources?: () => { intervals: number; channels: number }
     failBroadcast?: (message: string | undefined, index?: number) => void
+    broadcastChannels?: () => number
+    drainBroadcastInbound?: () => Promise<void>
   }
 }
 
@@ -118,13 +120,68 @@ function installFailingBroadcast(): void {
   }
   const failures = new Map<number, string>()
   let nextChannel = 0
+  let pendingDecrypts = 0
+  let completedDecrypts = 0
   const Channel = window.BroadcastChannel
   window.BroadcastChannel = class extends Channel {
     private readonly index = nextChannel++
+    private messageHandler: ((this: BroadcastChannel, ev: MessageEvent) => unknown) | null = null
+    override get onmessage() {
+      return this.messageHandler
+    }
+    override set onmessage(
+      handler: ((this: BroadcastChannel, ev: MessageEvent) => unknown) | null,
+    ) {
+      this.messageHandler = handler
+      super.onmessage = handler
+        ? (event) => {
+            if (failures.has(this.index)) return
+            handler.call(this, event)
+          }
+        : null
+    }
     override postMessage(message: unknown) {
       const failure = failures.get(this.index)
       if (failure) throw new TypeError(failure)
       super.postMessage(message)
+    }
+  }
+  const subtle = crypto.subtle
+  const originalDecrypt = subtle.decrypt.bind(subtle)
+  const idleWaiters = new Set<() => void>()
+  subtle.decrypt = async (algorithm, key, data) => {
+    pendingDecrypts++
+    try {
+      return await originalDecrypt(algorithm, key, data)
+    } finally {
+      pendingDecrypts--
+      completedDecrypts++
+      if (pendingDecrypts === 0) {
+        for (const wake of idleWaiters) wake()
+        idleWaiters.clear()
+      }
+    }
+  }
+  const yieldMacrotask = () =>
+    new Promise<void>((resolve) => {
+      const channel = new MessageChannel()
+      channel.port1.onmessage = () => resolve()
+      channel.port2.postMessage(null)
+    })
+  const waitDecryptsIdle = () =>
+    pendingDecrypts === 0
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          idleWaiters.add(resolve)
+        })
+  window.broadcastChannels = () => nextChannel
+  window.drainBroadcastInbound = async () => {
+    while (true) {
+      await waitDecryptsIdle()
+      const before = completedDecrypts
+      await yieldMacrotask()
+      await yieldMacrotask()
+      if (pendingDecrypts === 0 && completedDecrypts === before) return
     }
   }
   window.failBroadcast = (message, index) => {
@@ -139,12 +196,25 @@ function installFailingBroadcast(): void {
 }
 
 async function failingBroadcastExample(page: Page) {
-  await page.clock.install()
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00.000Z') })
   await page.addInitScript(installFailingBroadcast)
   await page.goto('/collaboration.html')
+  // Pause the fake clock before mounting peers so async Wasm/WebCrypto startup consumes
+  // 0 ms of virtual time and neither the 1,000 ms pulse nor 2,000 ms broadcast timeout can drift.
+  const startTime = Date.parse('2026-01-01T01:00:00.000Z')
+  await page.clock.pauseAt(startTime)
   await page.locator('#start').click()
-  await expect(page.locator('.peer-header span').filter({ hasText: '2 peers' })).toHaveCount(2)
-  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  await expect.poll(() => page.evaluate(() => window.broadcastChannels?.() ?? 0)).toBe(2)
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(50)
+      return page.locator('.peer-header span').filter({ hasText: '2 peers' }).count()
+    })
+    .toBe(2)
+  // Both peers mounted at startTime and stabilized within a few 50 ms virtual ticks,
+  // leaving ample headroom under the 1,000 ms pulse and 2,000 ms broadcast timeouts.
+  const elapsedMs = await page.evaluate((t0) => Date.now() - t0, startTime)
+  expect(elapsedMs).toBeLessThan(500)
   return (message: string | undefined, index?: number) =>
     page.evaluate(
       ({ error, channel }) => {
@@ -195,6 +265,44 @@ test('connection errors are replaced and cleared only as their transports recove
     .toEqual(expect.arrayContaining(['left', 'Ordering host · 1 peers']))
   await expect(status).toHaveText('Session ready. Share the invitation link to add peers.')
   await page.screenshot({ path: testInfo.outputPath('recovered.png') })
+})
+
+test('clearing transport errors while a peer is waiting replaces the stale error with a reconnecting status', async ({
+  page,
+}) => {
+  const failBroadcast = await failingBroadcastExample(page)
+  const status = page.locator('#status')
+  await failBroadcast('Peer connection stopped')
+  await expect(status).toHaveText('Peer connection stopped')
+  // Cut off new receives (via onmessage while failing) and drain all already-queued inbound
+  // decryptions at the paused timestamp so no pre-failure pulse can land mid-advance.
+  await page.evaluate(async () => {
+    if (!window.drainBroadcastInbound) throw new Error('Broadcast drain helper not installed')
+    await window.drainBroadcastInbound()
+  })
+  // Step virtual time in 100 ms increments until the participant crosses the 1,000 ms suspicion timeout.
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(100)
+        return page
+          .locator('.peer-header span')
+          .filter({ hasText: /^waiting$/ })
+          .count()
+      },
+      { intervals: [10] },
+    )
+    .toBe(1)
+  // Recover both transports: the stale error must clear to Connecting peers… (not ready while still waiting).
+  await failBroadcast(undefined)
+  await expect(status).toHaveText('Connecting peers…')
+  // Advancing the session clock lets peers re-stabilize and return to the ready status.
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(100)
+      return status.textContent()
+    })
+    .toBe('Session ready. Share the invitation link to add peers.')
 })
 
 test('the ready example displays a usable invitation without a broker token', async ({ page }) => {
