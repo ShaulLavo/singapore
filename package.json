@@ -56,7 +56,7 @@
     "@changesets/cli": "^3.0.3",
     "@changesets/pre": "3.0.0",
     "@changesets/read": "1.0.1",
-    "@shaulavo/standards": "0.2.4",
+    "@shaulavo/standards": "0.2.5",
     "@singapore-editor/collab": "workspace:*",
     "@singapore-editor/collaboration": "workspace:*",
     "@singapore-editor/core": "workspace:*",
