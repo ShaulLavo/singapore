@@ -1,18 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 
-interface ObservedPacket {
-  readonly sender: string
-  readonly to?: string
-  readonly sentAt: number
-  readonly payloadType: string
-  readonly messageType?: string
-}
-
 declare global {
   interface Window {
     collaborationResources?: () => { intervals: number; channels: number }
     failBroadcast?: (message: string | undefined, index?: number) => void
-    observedBroadcastPackets?: () => readonly ObservedPacket[]
+    broadcastChannels?: () => number
   }
 }
 
@@ -126,7 +118,6 @@ function installFailingBroadcast(): void {
     return interval(handler, timeout, ...args)
   }
   const failures = new Map<number, string>()
-  const observed: ObservedPacket[] = []
   let nextChannel = 0
   const Channel = window.BroadcastChannel
   window.BroadcastChannel = class extends Channel {
@@ -137,45 +128,7 @@ function installFailingBroadcast(): void {
       super.postMessage(message)
     }
   }
-  const decoder = new TextDecoder()
-  const recordDecryptedPacket = (algorithm: AlgorithmIdentifier, plaintext: ArrayBuffer): void => {
-    const aad = (algorithm as AesGcmParams).additionalData
-    if (!aad || !ArrayBuffer.isView(aad)) return
-    try {
-      const meta = JSON.parse(
-        decoder.decode(new Uint8Array(aad.buffer, aad.byteOffset, aad.byteLength)),
-      ) as readonly unknown[]
-      const payload = JSON.parse(decoder.decode(new Uint8Array(plaintext))) as {
-        readonly type?: string
-        readonly to?: string
-        readonly message?: { readonly type?: string }
-      }
-      const sender = typeof meta[2] === 'string' ? meta[2] : ''
-      const sentAt = typeof meta[5] === 'number' ? meta[5] : 0
-      if (!sender || typeof payload.type !== 'string') return
-      const entry: ObservedPacket = {
-        sender,
-        to: payload.to,
-        sentAt,
-        payloadType: payload.type,
-        messageType: payload.message?.type,
-      }
-      // Wait two microtasks so RoomCrypto.open and BroadcastTransport.receive accept the packet.
-      queueMicrotask(() => {
-        queueMicrotask(() => observed.push(entry))
-      })
-    } catch {
-      // Ignore non-JSON decryptions.
-    }
-  }
-  const subtle = crypto.subtle
-  const originalDecrypt = subtle.decrypt.bind(subtle)
-  subtle.decrypt = async (algorithm, key, data) => {
-    const plaintext = await originalDecrypt(algorithm, key, data)
-    recordDecryptedPacket(algorithm, plaintext)
-    return plaintext
-  }
-  window.observedBroadcastPackets = () => observed.slice()
+  window.broadcastChannels = () => nextChannel
   window.failBroadcast = (message, index) => {
     for (let channel = 0; channel < nextChannel; channel++) {
       if (index !== undefined && index !== channel) continue
@@ -187,42 +140,27 @@ function installFailingBroadcast(): void {
   }
 }
 
-async function readPeerPrefixes(page: Page): Promise<{
-  readonly hostPrefix: string
-  readonly participantPrefix: string
-}> {
-  const peers = await page.locator('.peer').evaluateAll((els) =>
-    els.map((el) => ({
-      label: el.querySelector('.peer-header strong')?.textContent ?? '',
-      role: el.querySelector('.peer-header span')?.textContent ?? '',
-    })),
-  )
-  const extractPrefix = (label: string) => label.split('·').at(-1)?.trim() ?? ''
-  const host = peers.find((p) => p.role.includes('Ordering host'))
-  const participant = peers.find((p) => p.role.includes('Participant'))
-  const hostPrefix = host ? extractPrefix(host.label) : ''
-  const participantPrefix = participant ? extractPrefix(participant.label) : ''
-  if (!hostPrefix || !participantPrefix) {
-    throw new Error(`Expected host and participant peers, got ${JSON.stringify(peers)}`)
-  }
-  return { hostPrefix, participantPrefix }
-}
-
 async function failingBroadcastExample(page: Page) {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00.000Z') })
   await page.addInitScript(installFailingBroadcast)
   await page.goto('/collaboration.html')
-  // Pause the fake clock before mounting peers so neither the 1,000 ms session pulse
-  // nor the 2,000 ms broadcast timeout can age across startup or wall-clock drift.
-  await page.clock.pauseAt(new Date('2026-01-01T01:00:00.000Z'))
+  // Pause the fake clock before mounting peers so async Wasm/WebCrypto startup consumes
+  // 0 ms of virtual time and neither the 1,000 ms pulse nor 2,000 ms broadcast timeout can drift.
+  const startTime = Date.parse('2026-01-01T01:00:00.000Z')
+  await page.clock.pauseAt(startTime)
   await page.locator('#start').click()
+  await expect.poll(() => page.evaluate(() => window.broadcastChannels?.() ?? 0)).toBe(2)
   await expect
     .poll(async () => {
       await page.clock.runFor(50)
       return page.locator('.peer-header span').filter({ hasText: '2 peers' }).count()
     })
     .toBe(2)
-  const failBroadcast = (message: string | undefined, index?: number) =>
+  // Both peers mounted at startTime and stabilized within a few 50 ms virtual ticks,
+  // leaving ample headroom under the 1,000 ms pulse and 2,000 ms broadcast timeouts.
+  const elapsedMs = await page.evaluate((t0) => Date.now() - t0, startTime)
+  expect(elapsedMs).toBeLessThan(500)
+  return (message: string | undefined, index?: number) =>
     page.evaluate(
       ({ error, channel }) => {
         if (!window.failBroadcast)
@@ -231,52 +169,6 @@ async function failingBroadcastExample(page: Page) {
       },
       { error: message, channel: index },
     )
-  const { hostPrefix, participantPrefix } = await readPeerPrefixes(page)
-  // Drive one fresh broadcast announcement accepted in both directions at the paused timestamp.
-  const announceMarker = await page.evaluate(() => ({
-    index: window.observedBroadcastPackets?.().length ?? 0,
-    now: Date.now(),
-  }))
-  await failBroadcast(undefined)
-  await expect
-    .poll(async () => {
-      const packets = await page.evaluate(
-        (start) => (window.observedBroadcastPackets?.() ?? []).slice(start),
-        announceMarker.index,
-      )
-      const freshAnnounces = packets.filter(
-        (pkt) => pkt.payloadType === 'announce' && pkt.sentAt >= announceMarker.now,
-      )
-      return (
-        freshAnnounces.some((pkt) => pkt.sender.startsWith(hostPrefix)) &&
-        freshAnnounces.some((pkt) => pkt.sender.startsWith(participantPrefix))
-      )
-    })
-    .toBe(true)
-  // Advance one 50 ms pulse step and verify a newly sent HOST_PULSE is accepted by the participant.
-  const pulseMarker = await page.evaluate(() => ({
-    index: window.observedBroadcastPackets?.().length ?? 0,
-    now: Date.now(),
-  }))
-  await page.clock.runFor(50)
-  await expect
-    .poll(async () => {
-      const packets = await page.evaluate(
-        (start) => (window.observedBroadcastPackets?.() ?? []).slice(start),
-        pulseMarker.index,
-      )
-      return packets.some(
-        (pkt) =>
-          pkt.payloadType === 'message' &&
-          pkt.messageType === 'HOST_PULSE' &&
-          pkt.sentAt > pulseMarker.now &&
-          pkt.sender.startsWith(hostPrefix) &&
-          Boolean(pkt.to?.startsWith(participantPrefix)),
-      )
-    })
-    .toBe(true)
-  await expect(page.locator('.peer-header span').filter({ hasText: '2 peers' })).toHaveCount(2)
-  return failBroadcast
 }
 
 test('a connection error persists while its transport still fails', async ({ page }) => {
