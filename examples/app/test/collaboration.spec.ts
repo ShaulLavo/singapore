@@ -4,6 +4,7 @@ declare global {
   interface Window {
     collaborationResources?: () => { intervals: number; channels: number }
     failBroadcast?: (message: string | undefined, index?: number) => void
+    broadcastReceivedCounts?: () => number[]
   }
 }
 
@@ -117,16 +118,25 @@ function installFailingBroadcast(): void {
     return interval(handler, timeout, ...args)
   }
   const failures = new Map<number, string>()
+  const received: number[] = []
   let nextChannel = 0
   const Channel = window.BroadcastChannel
   window.BroadcastChannel = class extends Channel {
     private readonly index = nextChannel++
+    constructor(name: string) {
+      super(name)
+      received[this.index] = 0
+      this.addEventListener('message', () => {
+        received[this.index] = (received[this.index] ?? 0) + 1
+      })
+    }
     override postMessage(message: unknown) {
       const failure = failures.get(this.index)
       if (failure) throw new TypeError(failure)
       super.postMessage(message)
     }
   }
+  window.broadcastReceivedCounts = () => received.slice()
   window.failBroadcast = (message, index) => {
     for (let channel = 0; channel < nextChannel; channel++) {
       if (index !== undefined && index !== channel) continue
@@ -138,13 +148,29 @@ function installFailingBroadcast(): void {
   }
 }
 
+async function waitForBroadcastTraffic(page: Page, baseline: readonly number[]): Promise<void> {
+  await expect
+    .poll(async () => {
+      const counts = await page.evaluate(() => window.broadcastReceivedCounts?.() ?? [])
+      return counts.length >= 2 && counts.every((count, idx) => count > (baseline[idx] ?? 0))
+    })
+    .toBe(true)
+}
+
 async function failingBroadcastExample(page: Page) {
-  await page.clock.install()
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00.000Z') })
   await page.addInitScript(installFailingBroadcast)
   await page.goto('/collaboration.html')
+  // Pause the fake clock before mounting peers so neither the 1,000 ms session pulse
+  // nor the 2,000 ms broadcast timeout can age across startup or wall-clock drift.
+  await page.clock.pauseAt(new Date('2026-01-01T01:00:00.000Z'))
   await page.locator('#start').click()
-  await expect(page.locator('.peer-header span').filter({ hasText: '2 peers' })).toHaveCount(2)
-  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(50)
+      return page.locator('.peer-header span').filter({ hasText: '2 peers' }).count()
+    })
+    .toBe(2)
   const failBroadcast = (message: string | undefined, index?: number) =>
     page.evaluate(
       ({ error, channel }) => {
@@ -154,13 +180,20 @@ async function failingBroadcastExample(page: Page) {
       },
       { error: message, channel: index },
     )
+  // Drive one fresh broadcast round-trip in both directions plus a fresh host pulse
+  // delivered over BroadcastChannel at the paused timestamp before injecting failures.
+  const beforeTraffic = await page.evaluate(() => window.broadcastReceivedCounts?.() ?? [])
   await failBroadcast(undefined)
+  await waitForBroadcastTraffic(page, beforeTraffic)
+  const beforePulse = await page.evaluate(() => window.broadcastReceivedCounts?.() ?? [])
+  await page.clock.runFor(50)
   await expect
     .poll(async () => {
-      await page.clock.runFor(100)
-      return page.locator('.peer-header span').filter({ hasText: '2 peers' }).count()
+      const counts = await page.evaluate(() => window.broadcastReceivedCounts?.() ?? [])
+      return counts.some((count, idx) => count > (beforePulse[idx] ?? 0))
     })
-    .toBe(2)
+    .toBe(true)
+  await expect(page.locator('.peer-header span').filter({ hasText: '2 peers' })).toHaveCount(2)
   return failBroadcast
 }
 
@@ -203,6 +236,28 @@ test('connection errors are replaced and cleared only as their transports recove
     .toEqual(expect.arrayContaining(['left', 'Ordering host · 1 peers']))
   await expect(status).toHaveText('Session ready. Share the invitation link to add peers.')
   await page.screenshot({ path: testInfo.outputPath('recovered.png') })
+})
+
+test('clearing transport errors while a peer is waiting replaces the stale error with a reconnecting status', async ({
+  page,
+}) => {
+  const failBroadcast = await failingBroadcastExample(page)
+  const status = page.locator('#status')
+  await failBroadcast('Peer connection stopped')
+  await expect(status).toHaveText('Peer connection stopped')
+  // Advance past the 1,000 ms session suspicion timeout while broadcasts fail so the participant enters waiting.
+  await page.clock.runFor(1200)
+  await expect(page.locator('.peer-header span').filter({ hasText: /^waiting$/ })).toHaveCount(1)
+  // Recover both transports: the stale error must clear to Connecting peers… (not ready while still waiting).
+  await failBroadcast(undefined)
+  await expect(status).toHaveText('Connecting peers…')
+  // Advancing the session clock lets peers re-stabilize and return to the ready status.
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(100)
+      return status.textContent()
+    })
+    .toBe('Session ready. Share the invitation link to add peers.')
 })
 
 test('the ready example displays a usable invitation without a broker token', async ({ page }) => {

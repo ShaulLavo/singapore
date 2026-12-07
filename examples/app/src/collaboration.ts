@@ -37,6 +37,7 @@ const mounted: (() => Promise<void>)[] = []
 const connections = new Set<CollaborationSession>()
 const failures = new Map<string, string>()
 const readyStatus = 'Session ready. Share the invitation link to add peers.'
+const connectingStatus = 'Connecting peers…'
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'The connection failed.'
@@ -53,8 +54,10 @@ function refreshStatus(): void {
     return
   }
   const active = [...connections].filter(({ session }) => session.status !== 'left')
-  if (active.length && active.every(({ session }) => session.status === 'stable'))
-    status.textContent = readyStatus
+  if (!active.length) return
+  status.textContent = active.every(({ session }) => session.status === 'stable')
+    ? readyStatus
+    : connectingStatus
 }
 
 function connectTransports(
@@ -264,7 +267,7 @@ async function begin(): Promise<void> {
   const hash = new URLSearchParams(identity).toString()
   history.replaceState(null, '', `#${hash}`)
   invitation.value = location.href
-  status.textContent = 'Connecting peers…'
+  status.textContent = connectingStatus
   try {
     await mountPeer(
       'Peer one',
