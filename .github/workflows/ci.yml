@@ -119,6 +119,18 @@ jobs:
         shell: bash
         run: .github/scripts/record-gate.sh build "workspace packages built" -- bun run build -- --concurrency=4 --filter='./packages/*'
 
+      - name: Measure artifact sizes
+        if: *code
+        shell: bash
+        run: |
+          node_modules/.bin/standards size measure --gzip --step-summary \
+            "core=packages/core/dist/index.js" \
+            "dom=packages/editor/dist/index.js" \
+            "react=packages/react/dist/index.js" \
+            "textbuffer=packages/textbuffer/dist/index.js" \
+            "diff=packages/diff/dist/index.js" \
+            "tree-sitter=packages/tree-sitter/dist/index.js"
+
       - name: Check turbo inputs
         if: *code
         shell: bash
