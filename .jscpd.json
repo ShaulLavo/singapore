@@ -1,5 +1,5 @@
 {
-  "path": ["packages", "examples", "scripts", "site", "bench"],
+  "path": ["packages", "examples", "scripts", "site"],
   "format": ["typescript", "tsx", "javascript"],
   "minLines": 10,
   "minTokens": 100,
@@ -13,7 +13,17 @@
     "**/build/**",
     "**/.turbo/**",
     "**/coverage/**",
+    "**/vendor/**",
+    "**/third-party/**",
+    "**/generated/**",
+    "**/*.generated.*",
     "**/*.d.css.ts",
-    "packages/textbuffer/bench/vscode-textbuffer/**"
+    "**/*.min.js",
+    "**/*.min.mjs",
+    "**/*.min.cjs",
+    "**/vscode-textbuffer/**",
+    "**/bench/**",
+    "examples/stress/**",
+    "**/fixtures/**"
   ]
 }

@@ -1,0 +1,7 @@
+ignore = [
+  "**/bench/**",
+  "**/vscode-textbuffer/**",
+  "**/vendor/**",
+  "**/third-party/**",
+  "**/fixtures/**",
+]
