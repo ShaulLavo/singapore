@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
     steps:
       - name: Require a ready PR
         if: github.event_name == 'pull_request' && github.event.pull_request.draft
@@ -51,6 +51,7 @@ jobs:
         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup
         if: *code
@@ -138,10 +139,14 @@ jobs:
 
       - name: Check package structure
         if: *code
+        env:
+          STANDARDS_REPORT_DIR: ${{ runner.temp }}/standards-report
         run: bun run lint:structure
 
       - name: Check copy-paste duplication
         if: *code
+        env:
+          STANDARDS_REPORT_DIR: ${{ runner.temp }}/standards-report
         run: bun run check:duplicates
 
       - name: Code quality
@@ -151,6 +156,7 @@ jobs:
         env:
           PR_BASE_REF: ${{ github.base_ref }}
           PUSH_BASE_SHA: ${{ github.event.before }}
+          STANDARDS_REPORT_DIR: ${{ runner.temp }}/standards-report
         run: |
           set -euo pipefail
           args=(codequality --report-dir "$RUNNER_TEMP/codequality-report")
@@ -159,23 +165,7 @@ jobs:
           elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ -n "$PUSH_BASE_SHA" ] && [[ ! "$PUSH_BASE_SHA" =~ ^0+$ ]]; then
             args+=(--base "$PUSH_BASE_SHA")
           fi
-          node_modules/.bin/standards "${args[@]}" > "$RUNNER_TEMP/codequality-summary.md"
-
-      - name: Append code quality summary
-        if: ${{ always() && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') && steps.codequality.outcome != 'skipped' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          report="$RUNNER_TEMP/codequality-summary.md"
-          if [ -s "$report" ]; then
-            cat "$report" >> "$GITHUB_STEP_SUMMARY"
-          else
-            printf '%s\n' \
-              '## Code quality report unavailable' \
-              '' \
-              'The analyzer or its setup did not produce a complete report. Check the failed step above.' \
-              >> "$GITHUB_STEP_SUMMARY"
-          fi
+          node_modules/.bin/standards "${args[@]}" > /dev/null
 
       - name: Upload code quality report
         if: ${{ always() && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') && steps.codequality.outcome == 'success' }}
@@ -249,6 +239,21 @@ jobs:
       - name: Prune turbo cache
         if: ${{ always() && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') }}
         run: find .turbo/cache -type f -mtime +3 -delete 2>/dev/null || true
+
+      - name: Publish CI report
+        if: ${{ always() && (github.event_name != 'pull_request' || steps.filter.outputs.code == 'true') }}
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+          GITHUB_TOKEN: ${{ github.token }}
+          STANDARDS_REPORT_DIR: ${{ runner.temp }}/standards-report
+        run: |
+          set -euo pipefail
+          if [ -x node_modules/.bin/standards ]; then
+            if ! node_modules/.bin/standards report --status "$JOB_STATUS" --comment; then
+              echo "::warning::standards report exited non-zero; skipping CI summary report."
+            fi
+          fi
 
   update-status:
     name: Report automated update status
