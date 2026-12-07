@@ -1,10 +1,18 @@
 import { test, expect, type Page } from '@playwright/test'
 
+interface ObservedPacket {
+  readonly sender: string
+  readonly to?: string
+  readonly sentAt: number
+  readonly payloadType: string
+  readonly messageType?: string
+}
+
 declare global {
   interface Window {
     collaborationResources?: () => { intervals: number; channels: number }
     failBroadcast?: (message: string | undefined, index?: number) => void
-    broadcastReceivedCounts?: () => number[]
+    observedBroadcastPackets?: () => readonly ObservedPacket[]
   }
 }
 
@@ -118,25 +126,56 @@ function installFailingBroadcast(): void {
     return interval(handler, timeout, ...args)
   }
   const failures = new Map<number, string>()
-  const received: number[] = []
+  const observed: ObservedPacket[] = []
   let nextChannel = 0
   const Channel = window.BroadcastChannel
   window.BroadcastChannel = class extends Channel {
     private readonly index = nextChannel++
-    constructor(name: string) {
-      super(name)
-      received[this.index] = 0
-      this.addEventListener('message', () => {
-        received[this.index] = (received[this.index] ?? 0) + 1
-      })
-    }
     override postMessage(message: unknown) {
       const failure = failures.get(this.index)
       if (failure) throw new TypeError(failure)
       super.postMessage(message)
     }
   }
-  window.broadcastReceivedCounts = () => received.slice()
+  const decoder = new TextDecoder()
+  const recordDecryptedPacket = (algorithm: AlgorithmIdentifier, plaintext: ArrayBuffer): void => {
+    const aad = (algorithm as AesGcmParams).additionalData
+    if (!aad || !ArrayBuffer.isView(aad)) return
+    try {
+      const meta = JSON.parse(
+        decoder.decode(new Uint8Array(aad.buffer, aad.byteOffset, aad.byteLength)),
+      ) as readonly unknown[]
+      const payload = JSON.parse(decoder.decode(new Uint8Array(plaintext))) as {
+        readonly type?: string
+        readonly to?: string
+        readonly message?: { readonly type?: string }
+      }
+      const sender = typeof meta[2] === 'string' ? meta[2] : ''
+      const sentAt = typeof meta[5] === 'number' ? meta[5] : 0
+      if (!sender || typeof payload.type !== 'string') return
+      const entry: ObservedPacket = {
+        sender,
+        to: payload.to,
+        sentAt,
+        payloadType: payload.type,
+        messageType: payload.message?.type,
+      }
+      // Wait two microtasks so RoomCrypto.open and BroadcastTransport.receive accept the packet.
+      queueMicrotask(() => {
+        queueMicrotask(() => observed.push(entry))
+      })
+    } catch {
+      // Ignore non-JSON decryptions.
+    }
+  }
+  const subtle = crypto.subtle
+  const originalDecrypt = subtle.decrypt.bind(subtle)
+  subtle.decrypt = async (algorithm, key, data) => {
+    const plaintext = await originalDecrypt(algorithm, key, data)
+    recordDecryptedPacket(algorithm, plaintext)
+    return plaintext
+  }
+  window.observedBroadcastPackets = () => observed.slice()
   window.failBroadcast = (message, index) => {
     for (let channel = 0; channel < nextChannel; channel++) {
       if (index !== undefined && index !== channel) continue
@@ -148,13 +187,25 @@ function installFailingBroadcast(): void {
   }
 }
 
-async function waitForBroadcastTraffic(page: Page, baseline: readonly number[]): Promise<void> {
-  await expect
-    .poll(async () => {
-      const counts = await page.evaluate(() => window.broadcastReceivedCounts?.() ?? [])
-      return counts.length >= 2 && counts.every((count, idx) => count > (baseline[idx] ?? 0))
-    })
-    .toBe(true)
+async function readPeerPrefixes(page: Page): Promise<{
+  readonly hostPrefix: string
+  readonly participantPrefix: string
+}> {
+  const peers = await page.locator('.peer').evaluateAll((els) =>
+    els.map((el) => ({
+      label: el.querySelector('.peer-header strong')?.textContent ?? '',
+      role: el.querySelector('.peer-header span')?.textContent ?? '',
+    })),
+  )
+  const extractPrefix = (label: string) => label.split('·').at(-1)?.trim() ?? ''
+  const host = peers.find((p) => p.role.includes('Ordering host'))
+  const participant = peers.find((p) => p.role.includes('Participant'))
+  const hostPrefix = host ? extractPrefix(host.label) : ''
+  const participantPrefix = participant ? extractPrefix(participant.label) : ''
+  if (!hostPrefix || !participantPrefix) {
+    throw new Error(`Expected host and participant peers, got ${JSON.stringify(peers)}`)
+  }
+  return { hostPrefix, participantPrefix }
 }
 
 async function failingBroadcastExample(page: Page) {
@@ -180,17 +231,48 @@ async function failingBroadcastExample(page: Page) {
       },
       { error: message, channel: index },
     )
-  // Drive one fresh broadcast round-trip in both directions plus a fresh host pulse
-  // delivered over BroadcastChannel at the paused timestamp before injecting failures.
-  const beforeTraffic = await page.evaluate(() => window.broadcastReceivedCounts?.() ?? [])
+  const { hostPrefix, participantPrefix } = await readPeerPrefixes(page)
+  // Drive one fresh broadcast announcement accepted in both directions at the paused timestamp.
+  const announceMarker = await page.evaluate(() => ({
+    index: window.observedBroadcastPackets?.().length ?? 0,
+    now: Date.now(),
+  }))
   await failBroadcast(undefined)
-  await waitForBroadcastTraffic(page, beforeTraffic)
-  const beforePulse = await page.evaluate(() => window.broadcastReceivedCounts?.() ?? [])
+  await expect
+    .poll(async () => {
+      const packets = await page.evaluate(
+        (start) => (window.observedBroadcastPackets?.() ?? []).slice(start),
+        announceMarker.index,
+      )
+      const freshAnnounces = packets.filter(
+        (pkt) => pkt.payloadType === 'announce' && pkt.sentAt >= announceMarker.now,
+      )
+      return (
+        freshAnnounces.some((pkt) => pkt.sender.startsWith(hostPrefix)) &&
+        freshAnnounces.some((pkt) => pkt.sender.startsWith(participantPrefix))
+      )
+    })
+    .toBe(true)
+  // Advance one 50 ms pulse step and verify a newly sent HOST_PULSE is accepted by the participant.
+  const pulseMarker = await page.evaluate(() => ({
+    index: window.observedBroadcastPackets?.().length ?? 0,
+    now: Date.now(),
+  }))
   await page.clock.runFor(50)
   await expect
     .poll(async () => {
-      const counts = await page.evaluate(() => window.broadcastReceivedCounts?.() ?? [])
-      return counts.some((count, idx) => count > (beforePulse[idx] ?? 0))
+      const packets = await page.evaluate(
+        (start) => (window.observedBroadcastPackets?.() ?? []).slice(start),
+        pulseMarker.index,
+      )
+      return packets.some(
+        (pkt) =>
+          pkt.payloadType === 'message' &&
+          pkt.messageType === 'HOST_PULSE' &&
+          pkt.sentAt > pulseMarker.now &&
+          pkt.sender.startsWith(hostPrefix) &&
+          Boolean(pkt.to?.startsWith(participantPrefix)),
+      )
     })
     .toBe(true)
   await expect(page.locator('.peer-header span').filter({ hasText: '2 peers' })).toHaveCount(2)
