@@ -192,7 +192,8 @@ export async function readPackageInfos(): Promise<readonly PackageInfo[]> {
   const actualDirectories = (
     await readdir(path.join(repositoryRoot, 'packages'), { withFileTypes: true })
   )
-    .filter((entry) => entry.isDirectory())
+    // Dot directories such as packages/.baselines hold tooling state, not packages.
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
     .map((entry) => `packages/${entry.name}`)
     .toSorted()
   const expectedDirectories = PUBLICATION_ORDER.toSorted()
