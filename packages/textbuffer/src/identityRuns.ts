@@ -2,6 +2,8 @@ import type { PieceBufferId } from './pieceTableTypes'
 
 /** One globally named UTF-16 code unit. Allocation belongs to the author, outside snapshots. */
 export type CharId = { readonly bunch: string; readonly counter: number }
+/** The document edges a character position can sit against instead of a character. */
+export const CharIdEdge = { start: 'start', end: 'end' } as const
 export type CharIdSpan = { readonly start: CharId; readonly count: number }
 
 export type IdentityRun = {
@@ -185,9 +187,9 @@ export class CharIdAllocator {
 
   generateAfter(before: CharId | 'start', count = 1): CharId {
     if (!Number.isSafeInteger(count) || count <= 0) throw new RangeError('invalid identity count')
-    if (before !== 'start') validateCharId(before)
-    const next = before === 'start' ? undefined : this.nextCounters.get(before.bunch)
-    if (before !== 'start' && next === before.counter + 1) {
+    if (before !== CharIdEdge.start) validateCharId(before)
+    const next = before === CharIdEdge.start ? undefined : this.nextCounters.get(before.bunch)
+    if (before !== CharIdEdge.start && next === before.counter + 1) {
       validateCharIdSpan({ bunch: before.bunch, counter: next }, count)
       this.nextCounters.set(before.bunch, next + count)
       return { bunch: before.bunch, counter: next }

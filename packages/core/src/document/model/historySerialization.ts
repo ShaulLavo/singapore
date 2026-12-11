@@ -4,6 +4,7 @@ import {
   type CharacterGap,
   type AuthoredHistoryEdge,
   type DocumentAuthoredHistory,
+  GapBias,
 } from './authoredHistory'
 import {
   applyBatchToPieceTable,
@@ -237,7 +238,7 @@ const restoreAuthoredSnapshots = (
 }
 
 const validCharacterGap = (snapshot: PieceTableSnapshot, gap: CharacterGap): boolean =>
-  (gap.bias === 'left' || gap.bias === 'right') &&
+  (gap.bias === GapBias.left || gap.bias === GapBias.right) &&
   (gap.left === 'start' || locateCharId(snapshot, gap.left) !== null) &&
   (gap.right === 'end' || locateCharId(snapshot, gap.right) !== null)
 

@@ -1,4 +1,5 @@
 import type { DiffRenderRow } from './types'
+import { DiffSide, DiffRenderRowType } from './types'
 
 export type DiffGutterSide = 'old' | 'new' | 'stacked'
 export type DiffGutterNumberSide = Exclude<DiffGutterSide, 'stacked'>
@@ -45,7 +46,7 @@ export function diffGutterDigits(rows: readonly DiffRenderRow[]): DiffGutterDigi
   let oldDigits = 0
   let newDigits = 0
   for (const row of rows) {
-    if (row.type === 'hunk' || row.type === 'empty') continue
+    if (row.type === DiffRenderRowType.hunk || row.type === DiffRenderRowType.empty) continue
     oldDigits = Math.max(oldDigits, digitCount(row.oldLineNumber))
     newDigits = Math.max(newDigits, digitCount(row.newLineNumber))
   }
@@ -68,7 +69,7 @@ export function diffGutterLayout(
   lineCount: number,
   characterWidth: number,
 ): DiffGutterLayout {
-  if (side !== 'stacked') {
+  if (side !== DiffSide.stacked) {
     const numberWidth = gutterNumberLaneWidth(side, digits, lineCount, characterWidth)
     const width = numberWidth + GUTTER_INDICATOR_WIDTH
     return {
@@ -98,7 +99,7 @@ function diffGutterWidthCharacters(
   digits: DiffGutterDigits,
   lineCount: number,
 ): number {
-  if (side === 'stacked') {
+  if (side === DiffSide.stacked) {
     return (
       diffGutterWidthCharacters('old', digits, lineCount) +
       diffGutterWidthCharacters('new', digits, lineCount)
@@ -119,9 +120,9 @@ export function diffGutterNumberText(row: DiffRenderRow, side: DiffGutterNumberS
 }
 
 export function diffGutterIndicatorText(row: DiffRenderRow): string {
-  if (row.type === 'addition') return '+'
-  if (row.type === 'deletion') return '-'
-  if (row.type === 'hunk' && row.expandable) return row.expanded ? '−' : '+'
+  if (row.type === DiffRenderRowType.addition) return '+'
+  if (row.type === DiffRenderRowType.deletion) return '-'
+  if (row.type === DiffRenderRowType.hunk && row.expandable) return row.expanded ? '−' : '+'
   return ''
 }
 
@@ -137,15 +138,15 @@ export function diffGutterLaneTone(
   row: DiffRenderRow,
   kind: DiffGutterLaneKind,
 ): DiffGutterLaneTone {
-  if (row.type === 'hunk') return 'hunk'
+  if (row.type === DiffRenderRowType.hunk) return 'hunk'
   if (kind === 'indicator') {
-    if (row.type === 'addition') return 'added'
-    if (row.type === 'deletion') return 'deleted'
+    if (row.type === DiffRenderRowType.addition) return 'added'
+    if (row.type === DiffRenderRowType.deletion) return 'deleted'
     return 'default'
   }
 
-  if (row.type === 'addition' && kind !== 'old') return 'added'
-  if (row.type === 'deletion' && kind !== 'new') return 'deleted'
+  if (row.type === DiffRenderRowType.addition && kind !== DiffSide.old) return 'added'
+  if (row.type === DiffRenderRowType.deletion && kind !== DiffSide.new) return 'deleted'
   return 'default'
 }
 
@@ -154,9 +155,9 @@ export function diffGutterLaneTone(
  * old pane shows no tint behind an addition, because that row is a placeholder there.
  */
 export function diffGutterRowTone(row: DiffRenderRow, side: DiffGutterSide): DiffGutterLaneTone {
-  if (row.type === 'addition' && side !== 'old') return 'added'
-  if (row.type === 'deletion' && side !== 'new') return 'deleted'
-  if (row.type === 'hunk') return 'hunk'
+  if (row.type === DiffRenderRowType.addition && side !== DiffSide.old) return 'added'
+  if (row.type === DiffRenderRowType.deletion && side !== DiffSide.new) return 'deleted'
+  if (row.type === DiffRenderRowType.hunk) return 'hunk'
   return 'default'
 }
 
@@ -171,8 +172,8 @@ function gutterNumberLaneWidth(
 }
 
 function lineNumberForRow(row: DiffRenderRow, side: DiffGutterNumberSide): string {
-  if (row.type === 'hunk' || row.type === 'empty') return ''
-  if (side === 'old') return formatLineNumber(row.oldLineNumber)
+  if (row.type === DiffRenderRowType.hunk || row.type === DiffRenderRowType.empty) return ''
+  if (side === DiffSide.old) return formatLineNumber(row.oldLineNumber)
   return formatLineNumber(row.newLineNumber)
 }
 

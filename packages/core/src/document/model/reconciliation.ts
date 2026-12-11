@@ -2,6 +2,7 @@ import {
   captureIdentitySelections,
   resolveCharacterGap,
   resolveIdentitySelections,
+  GapBias,
 } from './authoredHistory'
 import {
   applyBatchToPieceTable,
@@ -110,7 +111,7 @@ function mapOffset(offset: number, bias: 'left' | 'right', edits: readonly TextE
       mapped += edit.text.length - (edit.to - edit.from)
       continue
     }
-    mapped = edit.from + (bias === 'right' ? edit.text.length : 0)
+    mapped = edit.from + (bias === GapBias.right ? edit.text.length : 0)
   }
   return mapped
 }

@@ -151,7 +151,7 @@ export {
   visualColumnLength,
   clampColumn,
   visualWidthForChar,
-  type TransformBias,
+  TransformBias,
 } from './text/tabColumns'
 export {
   createMergeConflictDocumentText,

@@ -38,6 +38,7 @@ import {
   type FindRange,
   type FindRangeScanner,
   type FindTextSource,
+  FindQueryPlanKind,
 } from './search'
 import { parseReplaceString, ReplacePattern } from './replacePattern'
 import { FindRegexWorker, type RegexSearchResult } from './findRegexWorker'
@@ -770,7 +771,11 @@ export class EditorFindController {
       return
     }
 
-    this.startChunkedSearch(search, findQueryPlan(this.state)?.kind === 'lines', moveCursor)
+    this.startChunkedSearch(
+      search,
+      findQueryPlan(this.state)?.kind === FindQueryPlanKind.lines,
+      moveCursor,
+    )
   }
 
   private runSyncSearch(search: FindSearchTarget, moveCursor: boolean): void {
@@ -1196,7 +1201,8 @@ export class EditorFindController {
     // empty tail never blocks the input stack and wrapping reuses `matches[0]`
     // instead of rescanning from offset 0.
     const plan = findQueryPlan(query)
-    const isLineLocal = plan?.kind === 'lines' || plan?.kind === 'anchored-lines'
+    const isLineLocal =
+      plan?.kind === FindQueryPlanKind.lines || plan?.kind === FindQueryPlanKind.anchoredLines
     const tailRanges = isLineLocal
       ? tailRangesFromOffset(search.source, search.scopes, offset)
       : search.scopes

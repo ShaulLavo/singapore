@@ -18,7 +18,7 @@ import type { CharIdBoundary, PieceTableSnapshot } from '@singapore-editor/textb
 import { CollabFailure } from './failure'
 import { ceiling, compareId, floor, get, put } from './run-index'
 import type { Index } from './run-index'
-import { insertionOf, sameChar } from './types'
+import { insertionOf, sameChar, ChangeKind } from './types'
 import {
   appliedEffect,
   effectPayloads,
@@ -209,7 +209,7 @@ export class TextbufferEngine implements Engine<TextbufferSnapshot> {
     const change = envelope.change
     const saved = this.state
     retainPieceTableSnapshot(saved.buffer)
-    if (change.kind === 'setEffects') {
+    if (change.kind === ChangeKind.setEffects) {
       if (change.command.actor !== envelope.id.actor || change.command.seq !== envelope.id.seq)
         throw new CollabFailure('invalid-effect-command')
       const result = setEffectStates(saved.effects, envelope.id, change.effects)
@@ -228,7 +228,7 @@ export class TextbufferEngine implements Engine<TextbufferSnapshot> {
     }
     const insert = insertionOf(change)
     this.validate(envelope)
-    const deletions = change.kind === 'insert' ? [] : change.spans
+    const deletions = change.kind === ChangeKind.insert ? [] : change.spans
     try {
       const at = insert ? this.integrate(insert) : null
       const effects = recordEffects(
@@ -425,8 +425,8 @@ export class TextbufferEngine implements Engine<TextbufferSnapshot> {
 
   private validate(envelope: Envelope): void {
     const change = envelope.change
-    if (change.kind === 'setEffects') return
-    for (const span of change.kind === 'insert' ? [] : change.spans) {
+    if (change.kind === ChangeKind.setEffects) return
+    for (const span of change.kind === ChangeKind.insert ? [] : change.spans) {
       checkId(span.start)
       if (
         !Number.isSafeInteger(span.count) ||

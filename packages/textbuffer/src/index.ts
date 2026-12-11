@@ -1,6 +1,7 @@
+export { CharIdEdge } from './identityRuns'
+export { AnchorBias } from './pieceTableTypes'
 export type {
   Anchor as PieceTableAnchor,
-  AnchorBias,
   AnchorLiveness,
   PieceBufferId,
   PieceTableEdit,

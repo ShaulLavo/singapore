@@ -556,11 +556,19 @@ export function cancelled(): Error {
 }
 
 export type EditorAnalysisConfigurationTag = readonly (string | number | boolean | null)[]
+export const EditorAnalysisDisplayDemandKind = {
+  unmanaged: 'unmanaged',
+  unknown: 'unknown',
+  frame: 'frame',
+  preparation: 'preparation',
+} as const
 export type EditorAnalysisDisplayDemand =
-  | { readonly kind: 'unmanaged' }
-  | { readonly kind: 'unknown' }
+  | { readonly kind: typeof EditorAnalysisDisplayDemandKind.unmanaged }
+  | { readonly kind: typeof EditorAnalysisDisplayDemandKind.unknown }
   | {
-      readonly kind: 'frame' | 'preparation'
+      readonly kind:
+        | typeof EditorAnalysisDisplayDemandKind.frame
+        | typeof EditorAnalysisDisplayDemandKind.preparation
       readonly snapshot: DocumentTextSnapshot
       readonly ranges: readonly EditorSyntaxRange[]
     }
@@ -900,7 +908,7 @@ export function structuralLease(
     },
     setDisplayDemand: (next) => {
       // An edit briefly makes the demand unknown; the frame shown before it still applies.
-      if (next.kind === 'frame') frame = next.ranges
+      if (next.kind === EditorAnalysisDisplayDemandKind.frame) frame = next.ranges
       entry.setDisplayDemand(lease.signal, next)
     },
     refreshBase: (options) => lease.wait(() => refreshBase(options)),

@@ -11,6 +11,7 @@ import {
 } from '../model/documentTextSnapshot'
 import type { TextEdit } from '../../tokens'
 import { createError } from '../../logging/errors'
+import { DocumentWorkerRejection, DocumentWorkerResultKind } from './workerResultKind'
 export type DocumentWorkerIdentity = {
   readonly documentId: string
   readonly documentGeneration: number
@@ -78,7 +79,7 @@ export type DocumentWorkerSourceResult =
   | {
       readonly kind: 'rejected'
       readonly identity: DocumentWorkerIdentity
-      readonly reason: 'disposed' | 'detached' | 'generation' | 'base' | 'point' | 'unavailable'
+      readonly reason: DocumentWorkerRejection
     }
 
 export type DocumentWorkerReadReference = {
@@ -176,24 +177,29 @@ function validReference(reference: unknown): reference is DocumentWorkerReadRefe
 
 function isSourceReply(value: unknown): value is DocumentWorkerSourceResult {
   if (typeof value !== 'object' || value === null || !('kind' in value)) return false
-  if (value.kind === 'pinned') return 'reference' in value && validReference(value.reference)
+  if (value.kind === DocumentWorkerResultKind.pinned)
+    return 'reference' in value && validReference(value.reference)
   if (!('identity' in value) || !validIdentity(value.identity)) return false
-  if (value.kind === 'registered' || value.kind === 'released') return true
-  if (value.kind === 'applied')
+  if (
+    value.kind === DocumentWorkerResultKind.registered ||
+    value.kind === DocumentWorkerResultKind.released
+  )
+    return true
+  if (value.kind === DocumentWorkerResultKind.applied)
     return (
       'target' in value &&
       validPoint(value.target) &&
       'base' in value &&
       (value.base === null || validPoint(value.base))
     )
-  if (value.kind !== 'rejected' || !('reason' in value)) return false
+  if (value.kind !== DocumentWorkerResultKind.rejected || !('reason' in value)) return false
   return (
-    value.reason === 'disposed' ||
-    value.reason === 'detached' ||
-    value.reason === 'generation' ||
-    value.reason === 'base' ||
-    value.reason === 'point' ||
-    value.reason === 'unavailable'
+    value.reason === DocumentWorkerRejection.disposed ||
+    value.reason === DocumentWorkerRejection.detached ||
+    value.reason === DocumentWorkerRejection.generation ||
+    value.reason === DocumentWorkerRejection.base ||
+    value.reason === DocumentWorkerRejection.point ||
+    value.reason === DocumentWorkerRejection.unavailable
   )
 }
 
@@ -201,7 +207,7 @@ function replyMatches(
   command: DocumentWorkerSourceCommand,
   result: DocumentWorkerSourceResult,
 ): boolean {
-  if (result.kind === 'pinned')
+  if (result.kind === DocumentWorkerResultKind.pinned)
     return (
       (command.kind === 'pin' || command.kind === 'importRead') &&
       identitiesEqual(command.identity, result.reference.identity) &&
@@ -209,9 +215,10 @@ function replyMatches(
       command.readId === result.reference.readId
     )
   if (!identitiesEqual(command.identity, result.identity)) return false
-  if (result.kind === 'rejected') return true
-  if (result.kind === 'registered') return command.kind === 'register'
-  if (result.kind === 'released') return command.kind === 'release' || command.kind === 'unpin'
+  if (result.kind === DocumentWorkerResultKind.rejected) return true
+  if (result.kind === DocumentWorkerResultKind.registered) return command.kind === 'register'
+  if (result.kind === DocumentWorkerResultKind.released)
+    return command.kind === 'release' || command.kind === 'unpin'
   if (command.kind !== 'reset' && command.kind !== 'advance') return false
   return (
     documentWorkerPointsEqual(command.base, result.base) &&

@@ -1,3 +1,4 @@
+import type { DocumentSessionChangeKind } from './documentSessionChangeKind'
 import {
   createPieceTableSnapshot,
   normalizeDocumentText,
@@ -46,16 +47,7 @@ export { createEditorBufferSession, createEditorViewSession } from '../viewSessi
 export type { HistoryNodeId } from './history'
 export type { EditorSaveCheckpoint } from './saveCheckpoint'
 
-export type DocumentSessionChangeKind =
-  | 'edit'
-  | 'selection'
-  | 'undo'
-  | 'redo'
-  | 'checkout'
-  | 'synchronize'
-  | 'reconcile'
-  | 'save-checkpoint'
-  | 'none'
+export { DocumentSessionChangeKind } from './documentSessionChangeKind'
 
 export type EditorTimingMeasurement = {
   readonly name: string

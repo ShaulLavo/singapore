@@ -1,5 +1,5 @@
 import { CollabFailure } from './failure'
-import { charKey, editKey, insertionOf } from './types'
+import { charKey, editKey, insertionOf, ChangeKind } from './types'
 import type { Engine, Envelope } from './types'
 
 type Character = {
@@ -27,7 +27,7 @@ export class VisibilityModel {
     if (this.applied.has(operation)) return
     this.applied.add(operation)
     const change = envelope.change
-    if (change.kind === 'setEffects') {
+    if (change.kind === ChangeKind.setEffects) {
       for (const effect of change.effects) this.states.set(editKey(effect.op), effect.active)
       return
     }
@@ -43,7 +43,7 @@ export class VisibilityModel {
         })
       }
     }
-    if (change.kind === 'insert') return
+    if (change.kind === ChangeKind.insert) return
     for (const span of change.spans)
       this.delete(span.start.bunch, span.start.counter, span.count, operation)
   }

@@ -1,13 +1,13 @@
 import { nowMs } from '../runtime/clock'
 import type {
   DocumentSessionChange,
-  DocumentSessionChangeKind,
   DocumentTransaction,
   DocumentTransactionMetadata,
   EditorTimingMeasurement,
 } from './model/documentSession'
 import type { DocumentTextSnapshot } from './model/documentTextSnapshot'
 import type { DocumentLogicalRevisionScope } from './model/editChain'
+import { DocumentSessionChangeKind } from './model/documentSessionChangeKind'
 
 type DocumentSessionChangeFields = DocumentSessionChange
 
@@ -33,10 +33,15 @@ export function documentChangeLogicalRevision(
   kind: DocumentSessionChangeKind,
   transaction: DocumentTransaction | null,
 ): { readonly count: number; readonly scope: DocumentLogicalRevisionScope | null } {
-  if (kind === 'checkout' && !transaction) return { count: 0, scope: null }
-  if (kind === 'undo' || kind === 'redo' || kind === 'checkout' || kind === 'reconcile')
+  if (kind === DocumentSessionChangeKind.checkout && !transaction) return { count: 0, scope: null }
+  if (
+    kind === DocumentSessionChangeKind.undo ||
+    kind === DocumentSessionChangeKind.redo ||
+    kind === DocumentSessionChangeKind.checkout ||
+    kind === DocumentSessionChangeKind.reconcile
+  )
     return { count: 1, scope: null }
-  if (kind !== 'edit' || !transaction) return { count: 0, scope: null }
+  if (kind !== DocumentSessionChangeKind.edit || !transaction) return { count: 0, scope: null }
   return {
     count: transaction.metadata.logicalRevisionCount,
     scope: transaction.metadata.logicalRevisionScope,

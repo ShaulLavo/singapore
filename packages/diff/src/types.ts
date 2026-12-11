@@ -8,13 +8,18 @@ export type DiffFileChangeType = 'change' | 'add' | 'delete' | 'rename' | 'renam
 
 export type DiffLineType = 'context' | 'addition' | 'deletion'
 
-export type DiffRenderRowType =
-  | 'context'
-  | 'addition'
-  | 'deletion'
-  | 'placeholder'
-  | 'hunk'
-  | 'empty'
+export const DiffRenderRowType = {
+  context: 'context',
+  addition: 'addition',
+  deletion: 'deletion',
+  placeholder: 'placeholder',
+  hunk: 'hunk',
+  empty: 'empty',
+} as const
+export type DiffRenderRowType = (typeof DiffRenderRowType)[keyof typeof DiffRenderRowType]
+
+/** The side of a diff a row, gutter or syntax source belongs to. */
+export const DiffSide = { old: 'old', new: 'new', stacked: 'stacked' } as const
 
 export type DiffInlineRange = {
   readonly start: number

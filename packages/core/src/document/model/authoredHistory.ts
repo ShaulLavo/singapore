@@ -19,10 +19,13 @@ type HistoryOperationGroup = {
   readonly id: HistoryOperationId
   readonly edits: readonly HistoryOperationId[]
 }
+export const GapBias = { left: 'left', right: 'right' } as const
+export type GapBias = (typeof GapBias)[keyof typeof GapBias]
+
 export type CharacterGap = {
   readonly left: CharId | 'start'
   readonly right: CharId | 'end'
-  readonly bias: 'left' | 'right'
+  readonly bias: GapBias
 }
 export type IdentitySelections = {
   readonly selections: readonly {
@@ -74,7 +77,7 @@ export function resolveCharacterGap(
     gap.left === 'start' ? { offset: 0, liveness: 'deleted' } : locateCharId(snapshot, gap.left)
   const right =
     gap.right === 'end' ? { offset: snapshot.length } : locateCharId(snapshot, gap.right)
-  if (gap.bias === 'left' && left) return left.offset + Number(left.liveness === 'live')
+  if (gap.bias === GapBias.left && left) return left.offset + Number(left.liveness === 'live')
   if (right) return right.offset
   return left ? left.offset + Number(left.liveness === 'live') : null
 }

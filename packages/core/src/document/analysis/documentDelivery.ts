@@ -28,6 +28,8 @@ import type {
   DocumentWorkerSourceCommand,
   DocumentWorkerSourceResult,
 } from './workerReader'
+import { DocumentSessionChangeKind } from '../model/documentSession'
+import { DocumentWorkerRejection, DocumentWorkerResultKind } from './workerResultKind'
 
 const revisionBrand = Symbol('document.revision')
 
@@ -63,8 +65,9 @@ export type DocumentProjectionUpdate = {
   readonly read: DocumentRead
   readonly changes: DocumentChangesSinceSyncPoint | null
 }
+export const DocumentProjectionReceiptKind = { delivered: 'delivered', applied: 'applied' } as const
 export type DocumentProjectionReceipt = {
-  readonly kind: 'delivered' | 'applied'
+  readonly kind: (typeof DocumentProjectionReceiptKind)[keyof typeof DocumentProjectionReceiptKind]
   readonly identity: DocumentWorkerIdentity
   readonly base: DocumentWorkerPoint | null
   readonly target: DocumentWorkerPoint
@@ -151,7 +154,7 @@ export class DocumentDelivery {
   }
 
   public accept(event: EditorTextBufferChange): DocumentRead | null {
-    if (this.disposed || event.change.kind === 'save-checkpoint') return null
+    if (this.disposed || event.change.kind === DocumentSessionChangeKind.saveCheckpoint) return null
     this.head = this.issue(event.syncPointAfter, event.change.textSnapshot)
     return this.head
   }
@@ -408,7 +411,9 @@ export class DocumentDelivery {
     const dropPin = () =>
       void pin
         .then((pinned) =>
-          pinned.result.kind === 'pinned' ? this.sendUnpin(progress, pinned) : undefined,
+          pinned.result.kind === DocumentWorkerResultKind.pinned
+            ? this.sendUnpin(progress, pinned)
+            : undefined,
         )
         .catch(() => undefined)
     let ready: boolean
@@ -446,7 +451,7 @@ export class DocumentDelivery {
     }
     const result = await progress.connection.send(command, progress.cancellation.signal)
     if (this.disposed) return
-    if (result.kind !== 'registered') throw admissionFailure(command, result)
+    if (result.kind !== DocumentWorkerResultKind.registered) throw admissionFailure(command, result)
     progress.registered = true
   }
 
@@ -510,7 +515,10 @@ export class DocumentDelivery {
     const readId = pinned.readId
     let command: DocumentWorkerSourceCommand = pinned.command
     let result = pinned.result
-    if (result.kind === 'rejected' && result.reason === 'unavailable') {
+    if (
+      result.kind === DocumentWorkerResultKind.rejected &&
+      result.reason === DocumentWorkerRejection.unavailable
+    ) {
       const snapshot = this.snapshot(read)
       if (!snapshot) return null
       const source = resetSource(progress.identity, null, this.wirePoint(point), snapshot)
@@ -532,7 +540,7 @@ export class DocumentDelivery {
       progress.cancellation.signal.aborted
     )
       return null
-    if (result.kind !== 'pinned') throw admissionFailure(command, result)
+    if (result.kind !== DocumentWorkerResultKind.pinned) throw admissionFailure(command, result)
     let disposed = false
     return {
       reference: result.reference,
@@ -587,7 +595,7 @@ export class DocumentDelivery {
   ): Promise<boolean> {
     const result = await sent
     if (this.disposed || this.endpoints.get(endpoint) !== progress) return false
-    if (result.kind !== 'applied') throw admissionFailure(command, result)
+    if (result.kind !== DocumentWorkerResultKind.applied) throw admissionFailure(command, result)
     progress.point = read.revision.point
     return true
   }
@@ -644,7 +652,8 @@ function admissionFailure(
     internal: {
       command: command.kind,
       result: result.kind,
-      reason: result.kind === 'rejected' ? result.reason : 'unexpected-reply',
+      reason:
+        result.kind === DocumentWorkerResultKind.rejected ? result.reason : 'unexpected-reply',
       endpointGeneration: command.identity.endpointGeneration,
       registrationId: command.identity.registrationId,
       revision: 'target' in command ? command.target.revision : null,
@@ -680,7 +689,8 @@ function projectionReceiptMatches(
   target: DocumentWorkerPoint,
 ): boolean {
   return (
-    (receipt.kind === 'applied' || receipt.kind === 'delivered') &&
+    (receipt.kind === DocumentProjectionReceiptKind.applied ||
+      receipt.kind === DocumentProjectionReceiptKind.delivered) &&
     receipt.identity.documentId === identity.documentId &&
     receipt.identity.documentGeneration === identity.documentGeneration &&
     receipt.identity.endpointGeneration === identity.endpointGeneration &&

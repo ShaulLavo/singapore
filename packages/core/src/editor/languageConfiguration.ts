@@ -582,7 +582,8 @@ export function indentationFoldingRules(languageId: string | null): EditorFoldin
   return editorLanguageConfiguration(languageId)?.folding ?? FALLBACK_FOLDING_RULES
 }
 
-export type EditorRegionMarker = 'start' | 'end' | null
+export const EditorRegionMarker = { start: 'start', end: 'end' } as const
+export type EditorRegionMarker = (typeof EditorRegionMarker)[keyof typeof EditorRegionMarker] | null
 
 type MarkerAlternative = { readonly text: string; readonly marker: 'start' | 'end' }
 

@@ -16,6 +16,7 @@ import {
   type PagedUnavailable,
   type PagedWindow,
   type RangeSource,
+  PagedCoordinateKind,
 } from './types'
 import {
   assertMatchingCoordinates,
@@ -317,7 +318,8 @@ export class PagedDocument {
     const discovered = this.#prefix.locate(target)
     if (
       discovered &&
-      (target.kind === 'line' ? discovered.line : discovered.utf16Offset) === target.value
+      (target.kind === PagedCoordinateKind.line ? discovered.line : discovered.utf16Offset) ===
+        target.value
     )
       return discovered
     const trusted = await this.#index?.locate(

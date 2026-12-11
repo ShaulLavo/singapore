@@ -85,8 +85,14 @@ export type EditorSyntaxServiceRequest = {
   readonly textSnapshot: DocumentTextSnapshot
 }
 
+export const EditorSyntaxAnalysisKind = {
+  full: 'full',
+  partial: 'partial',
+  cancelled: 'cancelled',
+} as const
+
 type EditorSyntaxCancellation = {
-  readonly kind: 'cancelled'
+  readonly kind: typeof EditorSyntaxAnalysisKind.cancelled
   readonly coveredRange: EditorSyntaxRange
   readonly reason: 'budget' | 'superseded'
   readonly elapsedMs: number
@@ -95,9 +101,12 @@ type EditorSyntaxCancellation = {
 }
 
 export type EditorSyntaxAnalysis =
-  | { readonly kind: 'full'; readonly coveredRange: EditorSyntaxRange }
   | {
-      readonly kind: 'partial'
+      readonly kind: typeof EditorSyntaxAnalysisKind.full
+      readonly coveredRange: EditorSyntaxRange
+    }
+  | {
+      readonly kind: typeof EditorSyntaxAnalysisKind.partial
       readonly coveredRange: EditorSyntaxRange
       readonly background?: EditorSyntaxCancellation
     }

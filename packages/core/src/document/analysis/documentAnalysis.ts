@@ -67,6 +67,7 @@ import {
   type PendingRangeQuery,
   type ReadyRange,
   type RetainedRangeContributor,
+  EditorAnalysisDisplayDemandKind,
 } from './entry'
 import { HighlighterEntry, highlighterLease } from './highlighter'
 import { DelegatingDocumentWorkScheduler } from './delegatingScheduler'
@@ -269,7 +270,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
   setDisplayDemand(signal: PortableAbortSignal, demand: EditorAnalysisDisplayDemand): void {
     if (signal.aborted) return
     const stored =
-      demand.kind === 'frame' || demand.kind === 'preparation'
+      demand.kind === EditorAnalysisDisplayDemandKind.frame ||
+      demand.kind === EditorAnalysisDisplayDemandKind.preparation
         ? {
             ...demand,
             ranges: demand.ranges.map((range) => boundedRange(range, demand.snapshot.length)),
@@ -330,8 +332,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     let fullyPinned = false
     for (const [signal, demand] of this.displayed) {
       if (
-        demand.kind === 'unknown' ||
-        demand.kind === 'unmanaged' ||
+        demand.kind === EditorAnalysisDisplayDemandKind.unknown ||
+        demand.kind === EditorAnalysisDisplayDemandKind.unmanaged ||
         demand.snapshot !== snapshot
       ) {
         fullyPinned = true
@@ -340,7 +342,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       intervals.push(...demand.ranges)
       const contributors = this.contributors.get(signal)
       if (contributors) this.protectContributors(contributors, protectedSlots)
-      if (!contributors || demand.kind === 'preparation')
+      if (!contributors || demand.kind === EditorAnalysisDisplayDemandKind.preparation)
         this.protectIntersecting(demand.ranges, protectedSlots)
       this.protectLookup(demand.ranges, protectedSlots)
     }
@@ -510,15 +512,15 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     const preparationRanges: EditorSyntaxRange[] = []
     const snapshot = this.buffer.getTextSnapshot()
     for (const demand of this.displayed.values()) {
-      if (demand.kind === 'unmanaged') {
+      if (demand.kind === EditorAnalysisDisplayDemandKind.unmanaged) {
         unmanagedLeases++
         continue
       }
-      if (demand.kind === 'unknown' || demand.snapshot !== snapshot) {
+      if (demand.kind === EditorAnalysisDisplayDemandKind.unknown || demand.snapshot !== snapshot) {
         unknownLeases++
         continue
       }
-      if (demand.kind === 'preparation') {
+      if (demand.kind === EditorAnalysisDisplayDemandKind.preparation) {
         preparationLeases++
         preparationRanges.push(...demand.ranges)
         continue

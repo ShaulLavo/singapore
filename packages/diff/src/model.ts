@@ -19,6 +19,7 @@ import type {
   DiffTextFile,
   ParseGitPatchOptions,
 } from './types'
+import { DiffSide } from './types'
 
 type ParsedPatchFile = {
   readonly oldFileName?: string
@@ -237,9 +238,9 @@ function collectPatchLines(hunks: readonly DiffHunk[], side: 'old' | 'new'): rea
 
 function appendPatchLines(lines: string[], hunk: DiffHunk, side: 'old' | 'new'): void {
   for (const line of hunk.lines) {
-    if (side === 'old' && line.type === 'addition') continue
-    if (side === 'new' && line.type === 'deletion') continue
-    lines.push(side === 'old' ? (line.oldText ?? line.text) : line.text)
+    if (side === DiffSide.old && line.type === 'addition') continue
+    if (side === DiffSide.new && line.type === 'deletion') continue
+    lines.push(side === DiffSide.old ? (line.oldText ?? line.text) : line.text)
   }
 }
 

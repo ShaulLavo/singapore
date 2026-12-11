@@ -183,7 +183,7 @@
       "file": "packages/collaboration/src/broadcast-transport.ts",
       "id": "packages/collaboration/src/broadcast-transport.ts:setInterval:3a6db814f1",
       "justification": "BroadcastChannel has no remote-close or crash event; this heartbeat expires silent peers and advertises membership, and close clears the interval.",
-      "line": 63,
+      "line": 64,
       "snippet": "this.timer = setInterval(() => {"
     },
     {
@@ -223,7 +223,7 @@
       "file": "packages/collaboration/src/webrtc-transport.ts",
       "id": "packages/collaboration/src/webrtc-transport.ts:setInterval:f477778391",
       "justification": "Signaling has no peer-roster notification; discovery announcements and retries expire silent peers on this protocol clock, which close clears.",
-      "line": 121,
+      "line": 127,
       "snippet": "this.timer = setInterval(() => {"
     },
     {
@@ -231,7 +231,7 @@
       "file": "packages/collaboration/src/webrtc-transport.ts",
       "id": "packages/collaboration/src/webrtc-transport.ts:setTimeout:4302f06a3f",
       "justification": "A TURN supplier may never settle; abort bounds the wait, finally clears the deadline, and close aborts pending requests.",
-      "line": 342,
+      "line": 348,
       "snippet": "const credentialTimeout = setTimeout(() => abort.abort(), this.options.connectionTimeout)"
     },
     {
@@ -239,7 +239,7 @@
       "file": "packages/collaboration/src/webrtc-transport.ts",
       "id": "packages/collaboration/src/webrtc-transport.ts:setTimeout:f246bd882a",
       "justification": "Native connection setup can stall without a terminal event; channel open or removal clears this deadline, and failure checks the current link generation.",
-      "line": 363,
+      "line": 369,
       "snippet": "timeout: setTimeout("
     },
     {
@@ -247,7 +247,7 @@
       "file": "packages/collaboration/vitest.browser.config.ts",
       "id": "packages/collaboration/vitest.browser.config.ts:setTimeout:aa312d20fb",
       "justification": "A child can emit neither readiness nor exit; this bounds startup failure, while stdout readiness, error, and exit notifications each clear the deadline.",
-      "line": 25,
+      "line": 21,
       "snippet": "const timeout = setTimeout("
     },
     {
@@ -495,7 +495,7 @@
       "file": "packages/plugin-ui/src/hoverController.ts",
       "id": "packages/plugin-ui/src/hoverController.ts:setTimeout:017e4b5257",
       "justification": "Enforces the hover dwell before paint; the pointer leaving the target clears it.",
-      "line": 355,
+      "line": 358,
       "snippet": "current.revealTimer = setTimeout(() => {"
     },
     {
@@ -503,7 +503,7 @@
       "file": "packages/plugin-ui/src/hoverController.ts",
       "id": "packages/plugin-ui/src/hoverController.ts:setTimeout:ceab8e0fd3",
       "justification": "Delays the loading row until the participants are observably slow; every target change cancels it.",
-      "line": 341,
+      "line": 344,
       "snippet": "current.loadingTimer = setTimeout(() => revealLoading(current), HOVER_LOADING_DELAY_MS)"
     },
     {
@@ -511,7 +511,7 @@
       "file": "packages/plugin-ui/src/hoverController.ts",
       "id": "packages/plugin-ui/src/hoverController.ts:setTimeout:f83b59645d",
       "justification": "Starts server work midway through the pointer dwell so transient targets are skipped while network time overlaps the rest of the dwell.",
-      "line": 350,
+      "line": 353,
       "snippet": "current.dispatchTimer = setTimeout(() => {"
     },
     {

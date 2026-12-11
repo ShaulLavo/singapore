@@ -15,16 +15,26 @@ export type Insert = {
   readonly text: string
 }
 export type Effect = { readonly op: EditId; readonly active: boolean }
+export const ChangeKind = {
+  insert: 'insert',
+  delete: 'delete',
+  replace: 'replace',
+  setEffects: 'setEffects',
+} as const
 export type SetEffects = {
-  readonly kind: 'setEffects'
+  readonly kind: typeof ChangeKind.setEffects
   readonly command: EditId
   readonly effects: readonly Effect[]
 }
 export type Change =
   | SetEffects
-  | (Insert & { readonly kind: 'insert' })
-  | { readonly kind: 'delete'; readonly spans: readonly IdSpan[] }
-  | { readonly kind: 'replace'; readonly spans: readonly IdSpan[]; readonly insert: Insert }
+  | (Insert & { readonly kind: typeof ChangeKind.insert })
+  | { readonly kind: typeof ChangeKind.delete; readonly spans: readonly IdSpan[] }
+  | {
+      readonly kind: typeof ChangeKind.replace
+      readonly spans: readonly IdSpan[]
+      readonly insert: Insert
+    }
 export type Envelope = {
   readonly document: string
   readonly epoch: string
@@ -74,8 +84,8 @@ export function sameChar(a: LeftOrigin | RightOrigin, b: LeftOrigin | RightOrigi
 }
 
 export function insertionOf(change: Change): Insert | null {
-  if (change.kind === 'insert') return change
-  if (change.kind === 'replace') return change.insert
+  if (change.kind === ChangeKind.insert) return change
+  if (change.kind === ChangeKind.replace) return change.insert
   return null
 }
 
@@ -92,7 +102,7 @@ export function sameEnvelope(a: Envelope, b: Envelope): boolean {
     return false
   const left = a.change
   const right = b.change
-  if (left.kind === 'setEffects' && right.kind === 'setEffects')
+  if (left.kind === ChangeKind.setEffects && right.kind === ChangeKind.setEffects)
     return (
       editKey(left.command) === editKey(right.command) &&
       left.effects.length === right.effects.length &&
@@ -102,7 +112,7 @@ export function sameEnvelope(a: Envelope, b: Envelope): boolean {
           effect.active === right.effects[index]!.active,
       )
     )
-  if (left.kind === 'setEffects' || right.kind === 'setEffects') return false
+  if (left.kind === ChangeKind.setEffects || right.kind === ChangeKind.setEffects) return false
   const insertA = insertionOf(left)
   const insertB = insertionOf(right)
   if (
@@ -114,7 +124,7 @@ export function sameEnvelope(a: Envelope, b: Envelope): boolean {
       insertA.text !== insertB.text)
   )
     return false
-  if (left.kind === 'insert' || right.kind === 'insert') return true
+  if (left.kind === ChangeKind.insert || right.kind === ChangeKind.insert) return true
   return (
     left.spans.length === right.spans.length &&
     left.spans.every(

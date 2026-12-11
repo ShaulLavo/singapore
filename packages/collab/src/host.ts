@@ -1,5 +1,5 @@
 import { CollabFailure, rethrowObserverErrors } from './failure'
-import { editKey, insertionOf } from './types'
+import { editKey, insertionOf, ChangeKind } from './types'
 import type { EditId, Engine, Envelope } from './types'
 
 export type HostMessage = {
@@ -155,13 +155,13 @@ export class Host<Snapshot = unknown> {
 
   private effectRejection(envelope: Envelope): string | null {
     const change = envelope.change
-    if (change.kind !== 'setEffects') return null
+    if (change.kind !== ChangeKind.setEffects) return null
     if (editKey(change.command) !== editKey(envelope.id)) return 'invalid-effect-command'
     for (const effect of change.effects) {
       if (effect.op.actor !== envelope.id.actor) return 'foreign-effect'
       const target = this.outcomes.get(editKey(effect.op))
       if (target?.status !== 'accepted') return 'unknown-effect'
-      if (target.envelope.change.kind === 'setEffects') return 'invalid-effect-target'
+      if (target.envelope.change.kind === ChangeKind.setEffects) return 'invalid-effect-target'
     }
     return null
   }
@@ -193,7 +193,7 @@ export class Host<Snapshot = unknown> {
 
 export function cloneEnvelope(envelope: Envelope): Envelope {
   const change = envelope.change
-  if (change.kind === 'setEffects')
+  if (change.kind === ChangeKind.setEffects)
     return {
       ...envelope,
       id: { ...envelope.id },
@@ -216,7 +216,7 @@ export function cloneEnvelope(envelope: Envelope): Envelope {
       }
     : null
   const spans =
-    change.kind === 'insert'
+    change.kind === ChangeKind.insert
       ? []
       : change.spans.map((span) => ({ start: { ...span.start }, count: span.count }))
   const metadata = {
@@ -226,7 +226,8 @@ export function cloneEnvelope(envelope: Envelope): Envelope {
     lamport: envelope.lamport,
     deps: envelope.deps.map((id) => ({ ...id })),
   }
-  if (change.kind === 'insert') return { ...metadata, change: { kind: 'insert', ...copied! } }
-  if (change.kind === 'delete') return { ...metadata, change: { kind: 'delete', spans } }
+  if (change.kind === ChangeKind.insert)
+    return { ...metadata, change: { kind: 'insert', ...copied! } }
+  if (change.kind === ChangeKind.delete) return { ...metadata, change: { kind: 'delete', spans } }
   return { ...metadata, change: { kind: 'replace', spans, insert: copied! } }
 }

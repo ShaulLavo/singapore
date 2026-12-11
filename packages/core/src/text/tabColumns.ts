@@ -1,7 +1,7 @@
 import type { MeasuredText } from './textMeasurements'
 
-export type TransformBias = 'before' | 'after' | 'nearest'
-
+export const TransformBias = { before: 'before', after: 'after', nearest: 'nearest' } as const
+export type TransformBias = (typeof TransformBias)[keyof typeof TransformBias]
 export const DEFAULT_TAB_SIZE = 4
 
 export function normalizeTabSize(tabSize: number | undefined): number {

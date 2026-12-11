@@ -98,7 +98,6 @@ export type {
   EditorTextOrigin,
   EditorTextTransaction,
   DocumentSessionChange,
-  DocumentSessionChangeKind,
   EditorHistoryGraph,
   EditorHistoryGraphNode,
   EditorSaveCheckpoint,
@@ -128,7 +127,7 @@ export type {
   TextReadSnapshot,
   TextSnapshot,
 } from '../document/model/documentTextSnapshot'
-export type { SelectionAffinity } from '../text/selections'
+export { SelectionAffinity } from '../text/selections'
 export type { EditorDocument, TextEdit } from '../tokens'
 export type { TextCharacterClass, TextOffsetRange } from '../text/textRanges'
 
@@ -140,4 +139,7 @@ export {
   resolveSelection,
 } from '../text/selections'
 export type { AnchorSelection, SelectionSet } from '../text/selections'
-export { documentSessionChangeTextSnapshot } from '../document/model/documentSession'
+export {
+  DocumentSessionChangeKind,
+  documentSessionChangeTextSnapshot,
+} from '../document/model/documentSession'
