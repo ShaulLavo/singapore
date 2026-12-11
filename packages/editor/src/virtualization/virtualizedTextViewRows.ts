@@ -71,6 +71,7 @@ import {
   updateGutterRowElement,
   updateMountedGutterFacts,
 } from './textView/rows/gutterRows'
+import { VirtualizedTextRenderMode, RowSnapshotStyle } from './virtualizedTextViewTypes'
 export {
   takeGutterCells,
   updateGutterContributions,
@@ -865,7 +866,7 @@ function rowOffsetFreshness(
     return 'stale'
   // Inline runs and widgets are placed from the inline map, which an edit rebuilds; only plain text
   // chunks are pure local spans that a uniform shift moves intact.
-  if (row.inlineMapping || row.textRenderMode === 'widget') return 'stale'
+  if (row.inlineMapping || row.textRenderMode === VirtualizedTextRenderMode.widget) return 'stale'
   return 'shifted'
 }
 
@@ -916,8 +917,9 @@ function applyRowDecoration(
 function resolvedRowDecorationSnapshotStyle(
   decoration: VirtualizedTextRowDecoration | undefined,
 ): 'colors' | 'typography' | null {
-  if (decoration?.snapshotStyle === 'colors') return decoration.affectsMetrics ? null : 'colors'
-  if (decoration?.snapshotStyle === 'typography') return 'typography'
+  if (decoration?.snapshotStyle === RowSnapshotStyle.colors)
+    return decoration.affectsMetrics ? null : 'colors'
+  if (decoration?.snapshotStyle === RowSnapshotStyle.typography) return 'typography'
   return null
 }
 
@@ -983,9 +985,10 @@ function setRowDecorationGutterClass(row: MountedVirtualizedTextRow, className: 
 function updateMountedRowPaintFacts(row: MountedVirtualizedTextRow, state: RowUpdateState): void {
   const unsupportedClass =
     row.inlineKindsClassName.length > 0 ||
-    (row.rowDecorationSnapshotStyle !== 'colors' &&
+    (row.rowDecorationSnapshotStyle !== RowSnapshotStyle.colors &&
       (row.rowDecorationClassName.length > 0 || row.rowDecorationGutterClassName.length > 0))
-  const unsupportedWidget = row.textRenderMode === 'widget' && !row.coreBidiRefusal
+  const unsupportedWidget =
+    row.textRenderMode === VirtualizedTextRenderMode.widget && !row.coreBidiRefusal
   const mutable = row as {
     primaryText: boolean
     foldMarker: VirtualizedFoldMarker | null

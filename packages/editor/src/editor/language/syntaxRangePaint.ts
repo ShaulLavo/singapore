@@ -19,12 +19,20 @@ import type { CopyTokenOwner, SettledHighlightStatus, SyntaxPublication } from '
 import type { CachedSyntaxRangeEntry } from './syntaxRangeCache'
 import type { SyntaxHighlighter } from './syntaxHighlighter'
 import type { SyntaxHostOptions } from './syntaxControllerTypes'
+import { EditorSyntaxMode, EditorSyntaxLoadSource } from './syntaxControllerTypes'
 
 export type RangeAdmission = {
   readonly entry: CachedSyntaxRangeEntry
   readonly copyStoreChanged: boolean
   readonly primaryCopyContributor: CachedSyntaxRangeEntry | null
 }
+
+export const ReconcileViewportKind = {
+  settled: 'settled',
+  settledDegraded: 'settled-degraded',
+  needsAuthoritativeRecordsQuery: 'needs-authoritative-records-query',
+  incomplete: 'incomplete',
+} as const
 
 export type ReconcileViewportResult =
   | {
@@ -144,7 +152,7 @@ export class SyntaxRangePaint {
     promotedEntries: readonly CachedSyntaxRangeEntry[],
     mode: 'full' | 'range',
   ): void {
-    if (this.highlighter.active || mode !== 'range') return
+    if (this.highlighter.active || mode !== EditorSyntaxMode.range) return
     const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
     const ownsProjectedPaint =
       this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.publication.tokens
@@ -785,7 +793,7 @@ export class SyntaxRangePaint {
       const visibleCovering = entries.find(
         (entry) =>
           entry.copyEligible &&
-          entry.source === 'visible' &&
+          entry.source === EditorSyntaxLoadSource.visible &&
           (visibleRange.endIndex <= visibleRange.startIndex
             ? sameSyntaxRange(entry.range, visibleRange)
             : syntaxRangeListsIntersect(entry.tokenOwnedRanges, [visibleRange])),
@@ -794,7 +802,7 @@ export class SyntaxRangePaint {
     }
     for (let index = entries.length - 1; index >= 0; index -= 1) {
       const entry = entries[index]!
-      if (entry.copyEligible && entry.source !== 'prefetch') return entry
+      if (entry.copyEligible && entry.source !== EditorSyntaxLoadSource.prefetch) return entry
     }
     for (let index = entries.length - 1; index >= 0; index -= 1) {
       const entry = entries[index]!

@@ -47,8 +47,9 @@ export type EditorInlineReplacementProvider = (
  * registered. `'edit'` reruns it when text changes, so a span derived from the text is in the map
  * that operation paints. The inline map handles selection-driven reveal.
  */
-export type EditorInlineReplacementTrigger = 'syntax' | 'edit'
-
+export const EditorInlineReplacementTrigger = { syntax: 'syntax', edit: 'edit' } as const
+export type EditorInlineReplacementTrigger =
+  (typeof EditorInlineReplacementTrigger)[keyof typeof EditorInlineReplacementTrigger]
 export type EditorInlineReplacementProviderOptions = {
   /** Request current syntax when an edit-triggered provider consumes parsed records. */
   readonly requiresSyntax?: boolean

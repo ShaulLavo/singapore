@@ -14,6 +14,7 @@ import {
   type EditorViewportSnapshot,
   type EditorViewSnapshot,
   EditorSecondaryViewScheduler,
+  EditorViewContributionUpdateKind,
 } from '@singapore-editor/dom'
 
 import { parseCssColor, RGBA_BLACK, RGBA_WHITE, transparent } from './color'
@@ -29,6 +30,7 @@ import type {
   ResolvedMinimapOptions,
   RGBA8,
 } from './types'
+import { MinimapWorkerRequestType } from './types'
 
 const MINIMAP_UPDATE_QUIET_DELAY_MS = 120
 const MINIMAP_UPDATE_MAX_DELAY_MS = 300
@@ -150,7 +152,7 @@ export class MinimapWorkerClient {
   public update(snapshot: EditorViewSnapshot, kind: string): void {
     if (this.disposed) return
     this.latestSnapshot = snapshot
-    if (kind === 'viewport') {
+    if (kind === EditorViewContributionUpdateKind.viewport) {
       this.latestViewport = snapshot.viewport
       const layoutUpdated = this.postLayoutIfNeeded(snapshot)
       this.updateViewport(snapshot.viewport)
@@ -838,14 +840,19 @@ function layoutSignature(snapshot: EditorViewSnapshot, minimapHeight: number): s
 }
 
 function createPendingUpdate(snapshot: EditorViewSnapshot, kind: string): PendingMinimapUpdate {
-  const document = kind === 'document' || kind === 'clear'
+  const document =
+    kind === EditorViewContributionUpdateKind.document ||
+    kind === EditorViewContributionUpdateKind.clear
   return {
     snapshot,
-    syncTokens: document || kind === 'tokens',
-    syncSelection: document || kind === 'selection' || kind === 'content',
+    syncTokens: document || kind === EditorViewContributionUpdateKind.tokens,
+    syncSelection:
+      document ||
+      kind === EditorViewContributionUpdateKind.selection ||
+      kind === EditorViewContributionUpdateKind.content,
     syncExternalDecorations: document || kind === 'decorations',
     syncViewport: shouldSyncViewport(kind),
-    syncBaseStyles: document || kind === 'tokens',
+    syncBaseStyles: document || kind === EditorViewContributionUpdateKind.tokens,
     reason: kind,
   }
 }
@@ -867,11 +874,11 @@ function mergePendingUpdate(
 }
 
 function shouldSyncViewport(kind: string): boolean {
-  if (kind === 'content') return true
-  if (kind === 'document') return true
-  if (kind === 'clear') return true
-  if (kind === 'viewport') return true
-  return kind === 'layout'
+  if (kind === EditorViewContributionUpdateKind.content) return true
+  if (kind === EditorViewContributionUpdateKind.document) return true
+  if (kind === EditorViewContributionUpdateKind.clear) return true
+  if (kind === EditorViewContributionUpdateKind.viewport) return true
+  return kind === EditorViewContributionUpdateKind.layout
 }
 
 function shouldDeferMinimapUpdate(update: PendingMinimapUpdate): boolean {
@@ -986,7 +993,7 @@ function pendingUpdateDiagnostics(update: PendingMinimapUpdate): Readonly<Record
 
 function requestDiagnostics(request: MinimapWorkerRequest): Readonly<Record<string, unknown>> {
   switch (request.type) {
-    case 'projectSource': {
+    case MinimapWorkerRequestType.projectSource: {
       const projection = request.projection
       return {
         request: request.type,
@@ -996,26 +1003,26 @@ function requestDiagnostics(request: MinimapWorkerRequest): Readonly<Record<stri
         lineSummaryTextLength: lineSummaryTextLength(projection.summary.lines),
       }
     }
-    case 'updateTokens':
+    case MinimapWorkerRequestType.updateTokens:
       return { request: request.type, tokens: request.tokens.length }
-    case 'updateTokenRange':
+    case MinimapWorkerRequestType.updateTokenRange:
       return {
         request: request.type,
         deleteCount: request.patch.deleteCount,
         start: request.patch.start,
         tokens: request.patch.tokens.length,
       }
-    case 'updateSelection':
+    case MinimapWorkerRequestType.updateSelection:
       return { request: request.type, selections: request.selections.length }
-    case 'updateDecorations':
-    case 'updateExternalDecorations':
+    case MinimapWorkerRequestType.updateDecorations:
+    case MinimapWorkerRequestType.updateExternalDecorations:
       return { request: request.type, decorations: request.decorations.length }
-    case 'init':
-    case 'updateBaseStyles':
-    case 'updateLayout':
-    case 'updateViewport':
-    case 'render':
-    case 'releaseSource':
+    case MinimapWorkerRequestType.init:
+    case MinimapWorkerRequestType.updateBaseStyles:
+    case MinimapWorkerRequestType.updateLayout:
+    case MinimapWorkerRequestType.updateViewport:
+    case MinimapWorkerRequestType.render:
+    case MinimapWorkerRequestType.releaseSource:
       return { request: 'control' }
   }
 }

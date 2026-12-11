@@ -15,6 +15,7 @@ import {
   markEditorPerformanceFlush,
   recordEditorPerformanceDiagnostic,
   type DocumentSessionChange,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 import type { InputSelectionController } from '../input/inputSelectionController'
 import type { EditorSecondaryChangeWork } from './secondaryChangeWork'
@@ -228,7 +229,7 @@ export class EditorOperationController {
     for (const pending of flush.changes) {
       if (!this.secondaryChanges.isCurrent(documentVersion)) return
       const recorded = pending === flush.latest ? finalChange : pending.change
-      if (recorded.kind === 'save-checkpoint') continue
+      if (recorded.kind === DocumentSessionChangeKind.saveCheckpoint) continue
       this.telemetry.log(editorSessionChangeLog(recorded, pending.totalName))
       this.secondaryChanges.schedule(recorded, pending.totalName, documentVersion)
     }

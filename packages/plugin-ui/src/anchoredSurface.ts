@@ -1,5 +1,5 @@
 import type { EditorDisposable } from '@singapore-editor/core'
-import type { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 /**
  * The placement every floating surface a plugin puts up shares.
@@ -22,8 +22,9 @@ export function isInsideEditorPopup(target: EventTarget | null): boolean {
 }
 
 /** Which side of the anchor the surface takes. */
-export type AnchoredSurfacePlacement = 'top' | 'bottom'
-
+export const AnchoredSurfacePlacement = { top: 'top', bottom: 'bottom' } as const
+export type AnchoredSurfacePlacement =
+  (typeof AnchoredSurfacePlacement)[keyof typeof AnchoredSurfacePlacement]
 /**
  * How the surface lines up across the anchor: centred over it, or starting at its leading edge and
  * running away from it, the way a list read left to right wants to.
@@ -80,7 +81,10 @@ export type AnchoredSurface = EditorDisposable & {
  * answer, asked from four controllers.
  */
 export function anchoredSurfaceFollowsUpdate(kind: EditorViewContributionUpdateKind): boolean {
-  return kind === 'viewport' || kind === 'layout'
+  return (
+    kind === EditorViewContributionUpdateKind.viewport ||
+    kind === EditorViewContributionUpdateKind.layout
+  )
 }
 
 export function createAnchoredSurface(options: AnchoredSurfaceOptions): AnchoredSurface {
@@ -212,8 +216,14 @@ function applyPlacement(
   element.style.setProperty('position-area', `${placement} ${across}`)
   // The gap is a margin rather than an offset because the position area owns the insets, and a
   // margin is the one thing that still pushes a surface away from its anchor from inside it.
-  element.style.setProperty('margin-top', placement === 'bottom' ? `${gapPx}px` : '0')
-  element.style.setProperty('margin-bottom', placement === 'top' ? `${gapPx}px` : '0')
+  element.style.setProperty(
+    'margin-top',
+    placement === AnchoredSurfacePlacement.bottom ? `${gapPx}px` : '0',
+  )
+  element.style.setProperty(
+    'margin-bottom',
+    placement === AnchoredSurfacePlacement.top ? `${gapPx}px` : '0',
+  )
 }
 
 function surfaceHeight(element: HTMLElement, maxHeightPx: number | undefined): number {
@@ -241,7 +251,7 @@ function fittingPlacement(
     roomBeside(anchor, placement, viewportHeight, gapPx, viewportMarginPx)
   if (room(preferred) >= height) return preferred
 
-  const fallback = preferred === 'top' ? 'bottom' : 'top'
+  const fallback = preferred === AnchoredSurfacePlacement.top ? 'bottom' : 'top'
   if (room(fallback) >= height) return fallback
 
   return room('top') >= room('bottom') ? 'top' : 'bottom'
@@ -254,7 +264,7 @@ function roomBeside(
   gapPx: number,
   viewportMarginPx: number,
 ): number {
-  if (placement === 'top') return anchor.top - gapPx - viewportMarginPx
+  if (placement === AnchoredSurfacePlacement.top) return anchor.top - gapPx - viewportMarginPx
   return viewportHeight - anchor.bottom - gapPx - viewportMarginPx
 }
 

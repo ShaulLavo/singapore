@@ -1,11 +1,6 @@
 {
   "entries": [
     {
-      "key": "2a8b6e11fce5cd5c",
-      "allowance": 1,
-      "reason": "packages/editor/test/oracles/displayTransforms.ts is an intentionally independent reference implementation of display transforms that tests compare production output against; sharing code would make the check compare the implementation with itself."
-    },
-    {
       "key": "32076324d044e7e9",
       "allowance": 1,
       "reason": "packages/editor/test/oracles/foldRanges.ts is an intentionally independent reference implementation of fold-range computation that tests compare production output against; sharing code would make the check compare the implementation with itself."

@@ -1,5 +1,5 @@
 import { BIDI_CONTROL_CODE_POINTS, RTL_BIDI_CHARACTER } from '@singapore-editor/core/internals'
-import { segmentGraphemes, type TextSegment } from '@singapore-editor/core'
+import { segmentGraphemes, type TextSegment, SelectionAffinity } from '@singapore-editor/core'
 
 import { clamp } from '../../../style-utils'
 
@@ -29,6 +29,7 @@ import {
   estimatedPrefixWidth,
   type DisplayCellMetrics,
 } from './displayCellEstimates'
+import { RangeEdge } from '../../../text/rangeEdge'
 
 type MeasuredRowView = {
   readonly viewport: DisplayCellMetrics
@@ -149,8 +150,14 @@ type BidiFormattingState = {
   readonly override: MeasuredUnitDirection | null
 }
 
-type BidiDirectionalControlKind = 'none' | 'embedding-opener' | 'isolate-opener' | 'closer'
-
+const BidiDirectionalControlKind = {
+  none: 'none',
+  embeddingOpener: 'embedding-opener',
+  isolateOpener: 'isolate-opener',
+  closer: 'closer',
+} as const
+type BidiDirectionalControlKind =
+  (typeof BidiDirectionalControlKind)[keyof typeof BidiDirectionalControlKind]
 const dualCollapsedBidiPositionSupport = new WeakMap<
   Document,
   { readonly getClientRects: Range['getClientRects'] | undefined; readonly supported: boolean }
@@ -248,7 +255,7 @@ function appendUnitDomBoundariesAtLocal(
 
 function measuredUnitBoundary(unit: MeasuredUnit, side: 'before' | 'after'): DomBoundary | null {
   if (unit.node) {
-    const offset = unit.nodeOffset + (side === 'after' ? unit.nodeLength : 0)
+    const offset = unit.nodeOffset + (side === SelectionAffinity.after ? unit.nodeLength : 0)
     return { node: unit.node, offset }
   }
   if (!unit.element) return null
@@ -642,8 +649,8 @@ function directionalCarrierStep(
   control: BidiDirectionalControlKind,
   side: 'preceding' | 'following',
 ): -1 | 1 {
-  if (control === 'isolate-opener') return -1
-  if (control !== 'none') return 1
+  if (control === BidiDirectionalControlKind.isolateOpener) return -1
+  if (control !== BidiDirectionalControlKind.none) return 1
   return side === 'preceding' ? -1 : 1
 }
 
@@ -651,8 +658,8 @@ function directionalCarrierLogicalEdge(
   control: BidiDirectionalControlKind,
   side: 'preceding' | 'following',
 ): 'start' | 'end' {
-  if (control === 'isolate-opener') return 'end'
-  if (control !== 'none') return 'start'
+  if (control === BidiDirectionalControlKind.isolateOpener) return 'end'
+  if (control !== BidiDirectionalControlKind.none) return 'start'
   return side === 'preceding' ? 'end' : 'start'
 }
 
@@ -724,7 +731,7 @@ function appendDirectionalBoundaryEdge(
   const rect = directionalUnitRect(plan, unit.unitIndex)
   if (!rect) return
 
-  const logicalEnd = unit.logicalEdge === 'end'
+  const logicalEnd = unit.logicalEdge === RangeEdge.end
   const physicalRight = logicalEnd === (unit.direction === 'ltr')
   appendDistinctBoundaryPosition(positions, physicalRight ? rect.right : rect.left)
 }
@@ -750,7 +757,8 @@ function resolveMeasuredUnitDirection(
 
   const formatting = bidiFormattingStateForUnit(plan, unitIndex)
   const control = bidiDirectionalControlKind(plan.row, unit)
-  const formatted = control === 'none' ? formatting.override : formatting.direction
+  const formatted =
+    control === BidiDirectionalControlKind.none ? formatting.override : formatting.direction
   const intrinsic = formatted ?? intrinsicMeasuredUnitDirection(plan.row, unit)
   const topology = measuredUnitTopologyDirection(plan, unitIndex)
   if (!intrinsic && !topology) return formatting.direction

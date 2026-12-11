@@ -12,6 +12,8 @@ type Segment = {
   readonly textDecoration: string
 }
 
+export const PaintRowFold = { collapsed: 'collapsed', expanded: 'expanded' } as const
+
 export type SavedPaintRow = {
   readonly top: number
   readonly height: number

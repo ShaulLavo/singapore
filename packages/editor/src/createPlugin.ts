@@ -27,13 +27,13 @@ import type {
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewContributionInput,
-  EditorViewContributionUpdateKind,
   EditorViewportSnapshot,
   EditorViewSnapshot,
   EditorVisibleRowSnapshot,
 } from './plugins'
 
 import type { PieceTableSnapshot } from '@singapore-editor/textbuffer'
+import { EditorViewContributionUpdateKind } from './viewContributionUpdateKind'
 
 /**
  * A value the editor publishes, read from a view snapshot. `kinds` are the update kinds that can
@@ -466,7 +466,9 @@ function createScopeContribution(
       return [...kinds]
     },
     update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind) {
-      const every = kind === 'document' || kind === 'clear'
+      const every =
+        kind === EditorViewContributionUpdateKind.document ||
+        kind === EditorViewContributionUpdateKind.clear
       for (const watcher of Array.from(watchers)) {
         if (!every && !watcher.input.kinds.includes(kind)) continue
         deliver(watcher, snapshot, false)

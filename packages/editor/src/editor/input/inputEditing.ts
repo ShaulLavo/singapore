@@ -8,6 +8,7 @@ import {
   type SelectionAffinity,
   type TextEdit,
   wordSeparatorsForLanguage,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 import {
   characterDeleteStart,
@@ -132,11 +133,18 @@ export class InputEditing {
     if (!this.options.canEditDocument()) return false
 
     const start = context.event ? eventStartMs(context.event) : nowMs()
-    const change = command === 'undo' ? session.undo() : session.redo()
-    if (change.kind !== 'none' && change.kind !== 'synchronize') {
+    const change = command === DocumentSessionChangeKind.undo ? session.undo() : session.redo()
+    if (
+      change.kind !== DocumentSessionChangeKind.none &&
+      change.kind !== DocumentSessionChangeKind.synchronize
+    ) {
       this.selection.markSessionSelectionForNextInput()
     }
-    this.applyChange(change, command === 'undo' ? 'input.undo' : 'input.redo', start)
+    this.applyChange(
+      change,
+      command === DocumentSessionChangeKind.undo ? 'input.undo' : 'input.redo',
+      start,
+    )
     return true
   }
 
@@ -999,7 +1007,10 @@ export class InputEditing {
     totalStart?: number,
     options?: SessionChangeOptions,
   ): void {
-    if (change.kind !== 'undo' && change.kind !== 'redo') {
+    if (
+      change.kind !== DocumentSessionChangeKind.undo &&
+      change.kind !== DocumentSessionChangeKind.redo
+    ) {
       this.snippet.advance(change.snapshot, change.edits)
     }
 

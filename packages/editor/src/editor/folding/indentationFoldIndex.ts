@@ -1,4 +1,8 @@
-import { getPieceTreeSnapshot, indentationFoldingRules } from '@singapore-editor/core/internals'
+import {
+  getPieceTreeSnapshot,
+  indentationFoldingRules,
+  EditorRegionMarker,
+} from '@singapore-editor/core/internals'
 import type { TextEditBatch } from '../../syntax/textEditBatch'
 import type { TextSnapshot, FoldRange, EditorFoldingRules } from '@singapore-editor/core'
 
@@ -105,6 +109,14 @@ export function sameIndentationSnapshot(left: TextSnapshot, right: TextSnapshot)
 }
 
 /** Immutable once ready; a generation publishes only after both semantic checkpoint passes finish. */
+const FoldIndexPhase = {
+  facts: 'facts',
+  bottom: 'bottom',
+  accept: 'accept',
+  ready: 'ready',
+  cancelled: 'cancelled',
+} as const
+
 export class IndentationFoldIndex {
   readonly snapshot: TextSnapshot
   readonly languageId: string | null
@@ -182,13 +194,13 @@ export class IndentationFoldIndex {
   }
 
   get ready(): boolean {
-    return this.phase === 'ready'
+    return this.phase === FoldIndexPhase.ready
   }
   get count(): number {
     return this.ready ? (this.tree?.count ?? 0) : 0
   }
   get diagnostics(): IndentationFoldWork {
-    const outcome = this.phase === 'cancelled' ? 'cancelled' : this.outcome()
+    const outcome = this.phase === FoldIndexPhase.cancelled ? 'cancelled' : this.outcome()
     return {
       snapshotIdentity: identityOf(
         getPieceTreeSnapshot(this.snapshot) ?? this.snapshot,
@@ -223,7 +235,7 @@ export class IndentationFoldIndex {
       readonly maxStackSteps?: number
     } = {},
   ): boolean {
-    if (this.ready || this.phase === 'cancelled') return this.ready
+    if (this.ready || this.phase === FoldIndexPhase.cancelled) return this.ready
     const started = performance.now()
     const metadataStart = this.metadataSteps
     const stackStart = this.stackSteps
@@ -255,7 +267,7 @@ export class IndentationFoldIndex {
   }
 
   complete(): this {
-    while (!this.ready && this.phase !== 'cancelled')
+    while (!this.ready && this.phase !== FoldIndexPhase.cancelled)
       this.step({ maxRows: 65536, maxCodeUnits: 1_048_576 })
     return this
   }
@@ -365,9 +377,9 @@ export class IndentationFoldIndex {
   private advance(codeUnits: number): void {
     if (this.semanticWork) return this.advanceSemanticWork()
     if (this.metadata) return this.advanceMetadata(this.metadata)
-    if (this.phase === 'facts') return this.read(codeUnits)
-    if (this.phase === 'bottom') this.semanticWork = this.analyzeBottom()
-    if (this.phase === 'accept') this.semanticWork = this.acceptBlock()
+    if (this.phase === FoldIndexPhase.facts) return this.read(codeUnits)
+    if (this.phase === FoldIndexPhase.bottom) this.semanticWork = this.analyzeBottom()
+    if (this.phase === FoldIndexPhase.accept) this.semanticWork = this.acceptBlock()
     this.advanceSemanticWork()
   }
 
@@ -610,12 +622,12 @@ export class IndentationFoldIndex {
         this.bottom = stackNode(this.bottom.indent, line, this.bottom.line, this.bottom.parent)
       return
     }
-    if (fact.marker === 'end') {
+    if (fact.marker === EditorRegionMarker.end) {
       this.bottom = stackNode(-2, line, line, this.bottom)
       return
     }
     const marker = this.bottom.indent === -2 ? this.bottom : this.bottom.marker
-    if (fact.marker === 'start' && marker) {
+    if (fact.marker === EditorRegionMarker.start && marker) {
       folds.push({ start: line, end: marker.line, endBefore: false, type: 'region' })
       this.bottom = stackNode(fact.indent, line, line, marker.parent)
       return

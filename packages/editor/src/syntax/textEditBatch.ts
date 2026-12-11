@@ -1,4 +1,5 @@
 import type { TextEdit, TextSnapshot } from '@singapore-editor/core'
+import { SelectionAffinity } from '@singapore-editor/core'
 
 export type TextEditBatchChange = {
   readonly from: number
@@ -56,7 +57,7 @@ export function mapTextEditBatchOffset(
   const change = batch.changes[index]
   if (!change) return offset + batch.after.length - batch.before.length
   if (offset < change.from) return offset + change.afterFrom - change.from
-  if (affinity === 'before') return change.afterFrom
+  if (affinity === SelectionAffinity.before) return change.afterFrom
   const next = batch.changes[index + 1]
   if (next?.from === offset) return next.afterTo
   return change.afterTo

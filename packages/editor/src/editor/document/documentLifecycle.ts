@@ -18,7 +18,11 @@ import {
 import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
 import { DOCUMENT_START_SCROLL_POSITION, preservedScrollPosition } from '../../scroll'
 import type { ResetOwnedDocumentOptions } from '../editorDocument'
-import { editorBufferSession, type EditorDocumentController } from '../documentController'
+import {
+  editorBufferSession,
+  type EditorDocumentController,
+  DocumentConfigurationChange,
+} from '../documentController'
 import type { EditorLifecycleLogger } from '../lifecycleLogger'
 import type { EditorFolds } from '../editorFolds'
 import type { InputSelectionController } from '../input/inputSelectionController'
@@ -174,7 +178,7 @@ export class EditorDocumentLifecycle {
       requireAnalysisBuffer(session, analysisFor({ ...previous, ...configuration }))
       const changed = this.document.configure(configuration)
       if (!changed) return
-      if (changed === 'syntax') this.restartSyntax(session, previous)
+      if (changed === DocumentConfigurationChange.syntax) this.restartSyntax(session, previous)
       this.syncViewEditability()
       this.host.notify('layout')
       this.operations.notifyChange(null)

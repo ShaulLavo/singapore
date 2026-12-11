@@ -16,6 +16,7 @@ import {
   updateRowHeightIndex,
   type RowHeightIndex,
 } from './rowHeightIndex'
+import { VirtualizedTextViewScrollMode } from '../scrollMode'
 
 export type FixedRowVisibleRange = {
   readonly start: number
@@ -238,7 +239,7 @@ export class FixedRowVirtualizer {
     if (this.options.scrollMode !== next.scrollMode) this.#stopViewportObservation()
     this.options = next
     this.scrollTop = nextScrollTop
-    if (next.scrollMode === 'content') this.scrollLeft = 0
+    if (next.scrollMode === VirtualizedTextViewScrollMode.content) this.scrollLeft = 0
     this.#stableVirtualWindow = null
     this.#syncAttachedScrollMode()
     this.#emitChange()
@@ -265,13 +266,14 @@ export class FixedRowVirtualizer {
     const wheelScrollOwner = installNativeWheelScrollOwner(element, {
       lineHeight: () => this.options.rowHeight,
       isEnabled: () =>
-        this.options.scrollMode !== 'content' &&
+        this.options.scrollMode !== VirtualizedTextViewScrollMode.content &&
         this.#viewportMeasured &&
         this.options.enabled &&
         this.#provisionalNativeScrollTop === null &&
         !this.#isHidden() &&
         !this.#nativeScrollNeedsRestore,
-      canScrollVertically: () => this.options.scrollMode === 'virtualized',
+      canScrollVertically: () =>
+        this.options.scrollMode === VirtualizedTextViewScrollMode.virtualized,
       onScrolled: () => this.#scheduleScrollSync(),
     })
     this.attached = {
@@ -285,7 +287,10 @@ export class FixedRowVirtualizer {
     }
     this.#syncAttachedScrollMode()
     resizeObserver?.observe(element)
-    if (options.readInitialScrollPosition !== false && this.options.scrollMode === 'virtualized') {
+    if (
+      options.readInitialScrollPosition !== false &&
+      this.options.scrollMode === VirtualizedTextViewScrollMode.virtualized
+    ) {
       this.#syncScrollPositionFromElement()
     }
   }
@@ -337,7 +342,10 @@ export class FixedRowVirtualizer {
     scrollWidth: number,
     intent: EditorScrollIntent = 'explicit',
   ): boolean {
-    if (this.options.scrollMode === 'content' || this.#provisionalNativeScrollTop !== null)
+    if (
+      this.options.scrollMode === VirtualizedTextViewScrollMode.content ||
+      this.#provisionalNativeScrollTop !== null
+    )
       return false
 
     const top = requestedScrollOffset(position.top)
@@ -369,7 +377,7 @@ export class FixedRowVirtualizer {
       intent === 'explicit' &&
       top !== undefined &&
       element &&
-      this.options.scrollMode === 'virtualized' &&
+      this.options.scrollMode === VirtualizedTextViewScrollMode.virtualized &&
       !this.#isHidden()
     ) {
       this.#observedNativeScrollTop = element.scrollTop
@@ -432,7 +440,7 @@ export class FixedRowVirtualizer {
     const restoreScrollPosition =
       nextViewportHeight > 0 && (this.#isHidden() || this.#nativeScrollNeedsRestore)
     const nextScrollLeft =
-      this.options.scrollMode === 'content'
+      this.options.scrollMode === VirtualizedTextViewScrollMode.content
         ? 0
         : optionalNonNegative(metrics.scrollLeft, this.scrollLeft)
     const nextViewportWidth = optionalNonNegative(metrics.viewportWidth, this.viewportWidth)
@@ -481,7 +489,7 @@ export class FixedRowVirtualizer {
     this.borderBoxWidth = nextBorderBoxWidth
     this.borderBoxHeight = nextBorderBoxHeight
     if (viewportHeightChanged) this.#stableVirtualWindow = null
-    if (viewportBoxChanged && this.options.scrollMode === 'virtualized')
+    if (viewportBoxChanged && this.options.scrollMode === VirtualizedTextViewScrollMode.virtualized)
       this.#synchronizeNativeClip(false)
     this.#finishScrollMetrics(previousScrollTop, geometryChanged, restoreScrollPosition)
     if ((writeScrollLeft || restoreScrollPosition) && this.attached && !this.#isHidden()) {
@@ -680,7 +688,8 @@ export class FixedRowVirtualizer {
   }
 
   private overscan(): number {
-    if (this.options.scrollMode !== 'content') return this.options.overscan
+    if (this.options.scrollMode !== VirtualizedTextViewScrollMode.content)
+      return this.options.overscan
     const viewportRows = Math.ceil(
       this.viewportHeight / (this.options.rowHeight + this.options.rowGap),
     )
@@ -789,7 +798,7 @@ export class FixedRowVirtualizer {
   }
 
   #flushPendingResizeMetrics(): void {
-    if (this.options.scrollMode === 'content') {
+    if (this.options.scrollMode === VirtualizedTextViewScrollMode.content) {
       this.refreshPageViewport()
       return
     }
@@ -891,7 +900,8 @@ export class FixedRowVirtualizer {
   }
 
   #syncAttachedNativeScrollTop(readCurrent = false): void {
-    if (this.options.scrollMode !== 'virtualized' || this.#isHidden()) return
+    if (this.options.scrollMode !== VirtualizedTextViewScrollMode.virtualized || this.#isHidden())
+      return
 
     const element = this.attached?.element
     if (!element) return
@@ -918,9 +928,9 @@ export class FixedRowVirtualizer {
     const attached = this.attached
     if (!attached) return
 
-    if (this.options.scrollMode !== 'virtualized') {
+    if (this.options.scrollMode !== VirtualizedTextViewScrollMode.virtualized) {
       this.#disableAttachedScrollElement(attached)
-      if (this.options.scrollMode === 'content') {
+      if (this.options.scrollMode === VirtualizedTextViewScrollMode.content) {
         this.#releaseViewportObservation ??= observePageViewport(
           attached.element,
           () => this.refreshPageViewport(),
@@ -968,7 +978,7 @@ export class FixedRowVirtualizer {
 
   #synchronizePageViewport(hidden: boolean): void {
     const element = this.attached?.element
-    if (!element || this.options.scrollMode !== 'content') return
+    if (!element || this.options.scrollMode !== VirtualizedTextViewScrollMode.content) return
     const resize = this.#takePendingResizeMetrics()
     const visible = hidden ? { top: 0, height: 0 } : readPageViewport(element)
     this.#applyScrollMetrics({
@@ -1026,7 +1036,7 @@ export class FixedRowVirtualizer {
    */
   #viewportAnchor(): ViewportAnchor | null {
     if (
-      this.options.scrollMode !== 'virtualized' ||
+      this.options.scrollMode !== VirtualizedTextViewScrollMode.virtualized ||
       this.scrollTop <= 0 ||
       this.options.count === 0
     )
@@ -1053,7 +1063,7 @@ export class FixedRowVirtualizer {
   }
 
   #isAllRowsMode(): boolean {
-    return this.options.scrollMode === 'static'
+    return this.options.scrollMode === VirtualizedTextViewScrollMode.static
   }
 
   #isHidden(): boolean {
@@ -1082,7 +1092,7 @@ function anchoredScrollTop(
   next: NormalizedFixedRowVirtualizerOptions,
   scrollTop: number,
 ): number {
-  if (!anchor || next.scrollMode !== 'virtualized') return scrollTop
+  if (!anchor || next.scrollMode !== VirtualizedTextViewScrollMode.virtualized) return scrollTop
 
   // A layout with no height index is one where every row is the base height, not
   // one that cannot be anchored: withdrawing the last variable row above the
@@ -1306,12 +1316,15 @@ function scrollGeometryForOptions(
   viewportHeight: number,
   totalSize = computeTotalSize(options),
 ): FixedRowScrollGeometry {
-  if (options.scrollMode === 'static') return staticScrollGeometry(totalSize)
+  if (options.scrollMode === VirtualizedTextViewScrollMode.static)
+    return staticScrollGeometry(totalSize)
 
   const normalizedViewportHeight = Math.max(0, normalizeNumber(viewportHeight))
   const scrollHeight =
     totalSize +
-    (options.scrollMode === 'content' ? 0 : scrollPaddingEnd(options, normalizedViewportHeight))
+    (options.scrollMode === VirtualizedTextViewScrollMode.content
+      ? 0
+      : scrollPaddingEnd(options, normalizedViewportHeight))
   const nativeScrollHeight = nativeScrollHeightFor(
     scrollHeight,
     normalizedViewportHeight,
@@ -1340,7 +1353,7 @@ function nextScrollTopForOptions(
   currentScrollTop: number,
   viewportHeight: number,
 ): number {
-  if (options.scrollMode === 'static') return 0
+  if (options.scrollMode === VirtualizedTextViewScrollMode.static) return 0
 
   return clampScrollTopForGeometry(
     currentScrollTop,
@@ -1582,7 +1595,11 @@ function normalizeMaxScrollHeight(value: number | undefined): number {
 }
 
 function normalizeScrollMode(value: FixedRowScrollMode | undefined): FixedRowScrollMode {
-  if (value === 'static' || value === 'content') return value
+  if (
+    value === VirtualizedTextViewScrollMode.static ||
+    value === VirtualizedTextViewScrollMode.content
+  )
+    return value
 
   return 'virtualized'
 }

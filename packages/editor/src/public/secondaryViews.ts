@@ -19,6 +19,7 @@ import {
   type VirtualizedFoldMarker,
   type VirtualizedTextViewOptions,
 } from '../virtualization'
+import { VirtualizedTextViewScrollMode } from '../virtualization/virtualizedTextViewTypes'
 
 export { EditorWorkScheduler as EditorSecondaryViewScheduler } from '@singapore-editor/core'
 export type {
@@ -68,7 +69,7 @@ export function createEditorSecondaryTextView(
     ...viewOptions,
     scrollMode: mode,
   })
-  if (mode === 'static') view.scrollElement.style.overflow = 'clip'
+  if (mode === VirtualizedTextViewScrollMode.static) view.scrollElement.style.overflow = 'clip'
   view.setEditable(false)
   view.scrollElement.tabIndex = -1
   view.inputElement.tabIndex = -1

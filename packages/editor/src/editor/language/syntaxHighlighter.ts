@@ -31,6 +31,7 @@ import {
   syntaxDebugError,
   syntaxErrorMessage,
 } from './syntaxDiagnostics'
+import { EditorInitialHighlightStatus } from './syntaxPublication'
 
 // Backoff before each retry of a failed highlight refresh. The last rung retries on a new
 // highlighter session; the failure after it is terminal.
@@ -471,7 +472,7 @@ export class SyntaxHighlighter {
     if (
       this.publication.tokens === result.tokens &&
       this.publication.hasCurrentCopyTokens(documentVersion) &&
-      this.publication.initialHighlightStatus === 'painted' &&
+      this.publication.initialHighlightStatus === EditorInitialHighlightStatus.painted &&
       this.publication.pendingReplacement === null
     )
       return

@@ -5,6 +5,7 @@ import {
   readClipboardPayload,
   type ClipboardReadPayload,
 } from '../editing/clipboardMetadata'
+import { ClipboardCommand } from './clipboardCommand'
 
 const WEB_METADATA_TYPE = `web ${CLIPBOARD_METADATA_TYPE}`
 
@@ -14,7 +15,7 @@ export function asyncClipboard(
 ): Clipboard | null {
   const clipboard = window?.navigator.clipboard
   if (!clipboard) return null
-  if (action === 'paste') {
+  if (action === ClipboardCommand.paste) {
     return typeof clipboard.read === 'function' || typeof clipboard.readText === 'function'
       ? clipboard
       : null
@@ -36,7 +37,7 @@ export async function writeAsyncClipboard(
   const html = clipboardHtml(
     payload.text,
     payload.metadata,
-    action === 'copy' ? richTextHtml() : null,
+    action === ClipboardCommand.copy ? richTextHtml() : null,
   )
   const carryMetadata = html === null && ClipboardItemCtor?.supports?.(WEB_METADATA_TYPE)
   const preferClipboardItem =

@@ -2,7 +2,6 @@ import type { EditorDisposable } from '@singapore-editor/core'
 import type {
   EditorEditContributionContext,
   EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from '@singapore-editor/dom'
 import type { EditorSpellcheckFeature, SpellIssue } from './feature'
@@ -16,6 +15,7 @@ import {
   type SpellTextRange,
   type SpellWord,
 } from './tokenizer'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 export type SpellcheckChecker = Pick<
   SpellcheckService,
@@ -105,13 +105,13 @@ export class SpellcheckController {
   }
 
   public update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind): void {
-    if (kind === 'clear') {
+    if (kind === EditorViewContributionUpdateKind.clear) {
       this.paint([], null)
       return
     }
     if (!RECHECK_KINDS.has(kind)) return
-    if (kind === 'document') this.held = []
-    this.recheck(snapshot, kind === 'content')
+    if (kind === EditorViewContributionUpdateKind.document) this.held = []
+    this.recheck(snapshot, kind === EditorViewContributionUpdateKind.content)
   }
 
   private refresh(): void {

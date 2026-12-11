@@ -2806,7 +2806,7 @@
         },
         {
           "kind": "unknown",
-          "name": "syntaxRangeCoverage",
+          "name": "syntaxRangeCovered",
           "source": "packages/core/src/editor/language/syntaxRangeProjection.ts",
           "via": "packages/core/src/internals.ts"
         },

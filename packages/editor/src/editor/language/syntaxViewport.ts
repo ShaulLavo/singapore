@@ -8,6 +8,7 @@ import {
   type EditorSyntaxResult,
   EditorTokenStore,
   toEditorTokenStore,
+  EditorSyntaxAnalysisKind,
 } from '@singapore-editor/core'
 import {
   retainedSyntaxCanWarm,
@@ -21,7 +22,7 @@ import {
   sameSyntaxRanges,
   subtractSyntaxRange,
   subtractSyntaxRanges,
-  syntaxRangeCoverage,
+  syntaxRangeCovered,
   syntaxRangeListsIntersect,
   syntaxRangesIntersect,
 } from '@singapore-editor/core/internals'
@@ -37,6 +38,7 @@ import {
   entriesNeedAuthoritativeRecordsQuery,
   promoteSyntaxRangeEntries,
   type CachedSyntaxRangeEntry,
+  ViewportCompositionKind,
 } from './syntaxRangeCache'
 import type { SyntaxRevision } from './syntaxRevision'
 import type { SyntaxHighlighter } from './syntaxHighlighter'
@@ -45,7 +47,10 @@ import {
   type RangeAdmission,
   type ReconcileViewportResult,
   tokenCoverage,
+  ReconcileViewportKind,
 } from './syntaxRangePaint'
+import { EditorSyntaxLoadSource, EditorSyntaxMode } from './syntaxControllerTypes'
+import { DocumentParseStateKind } from './syntaxRevision'
 
 type PublishedViewportScope =
   | { readonly kind: 'full'; readonly degraded: boolean }
@@ -239,7 +244,10 @@ export class SyntaxViewport {
     // Most recent prefetch intersecting shown.
     for (let index = oldCache.length - 1; index >= 0; index -= 1) {
       const entry = oldCache[index]!
-      if (entry.source === 'prefetch' && syntaxRangeListsIntersect([entry.range], shown)) {
+      if (
+        entry.source === EditorSyntaxLoadSource.prefetch &&
+        syntaxRangeListsIntersect([entry.range], shown)
+      ) {
         retained.add(entry)
         break
       }
@@ -302,13 +310,13 @@ export class SyntaxViewport {
 
   structuralBaseStatus(): EditorSyntaxStatus {
     const state = this.revision.state
-    if (state.kind === 'plain') return 'plain'
-    if (state.kind === 'error') return 'error'
-    if (state.kind === 'loading') return 'loading'
+    if (state.kind === DocumentParseStateKind.plain) return 'plain'
+    if (state.kind === DocumentParseStateKind.error) return 'error'
+    if (state.kind === DocumentParseStateKind.loading) return 'loading'
     const scope = this.#publishedScope
     if (!scope) return 'loading'
-    if (scope.kind === 'full') {
-      if (state.parseKind === 'partial' && !scope.degraded) return 'loading'
+    if (scope.kind === EditorSyntaxMode.full) {
+      if (state.parseKind === EditorSyntaxAnalysisKind.partial && !scope.degraded) return 'loading'
       return scope.degraded ? 'degraded' : 'ready'
     }
     return scope.degraded ? 'degraded' : 'ready'
@@ -316,13 +324,13 @@ export class SyntaxViewport {
 
   get status(): EditorSyntaxStatus {
     const state = this.revision.state
-    if (state.kind === 'plain') return 'plain'
-    if (state.kind === 'error') return 'error'
-    if (state.kind === 'loading') return 'loading'
+    if (state.kind === DocumentParseStateKind.plain) return 'plain'
+    if (state.kind === DocumentParseStateKind.error) return 'error'
+    if (state.kind === DocumentParseStateKind.loading) return 'loading'
     const scope = this.#publishedScope
     if (!scope) return 'loading'
-    if (scope.kind === 'full') {
-      if (state.parseKind === 'partial' && !scope.degraded) return 'loading'
+    if (scope.kind === EditorSyntaxMode.full) {
+      if (state.parseKind === EditorSyntaxAnalysisKind.partial && !scope.degraded) return 'loading'
       return scope.degraded ? 'degraded' : 'ready'
     }
     const visible = this.options.getVisibleSyntaxRange()
@@ -331,23 +339,23 @@ export class SyntaxViewport {
       if (!sameSyntaxRange(visible, scope.range)) return 'loading'
       return scope.degraded ? 'degraded' : 'ready'
     }
-    if (syntaxRangeCoverage(visible, [scope.range]) !== 'full') return 'loading'
+    if (!syntaxRangeCovered(visible, [scope.range])) return 'loading'
     return scope.degraded ? 'degraded' : 'ready'
   }
 
   publishedScopeCoversViewport(): boolean {
     const scope = this.#publishedScope
     if (!scope) return false
-    if (scope.kind === 'full') {
+    if (scope.kind === EditorSyntaxMode.full) {
       return (
-        this.revision.state.kind === 'parsed' &&
-        (this.revision.state.parseKind !== 'partial' || scope.degraded)
+        this.revision.state.kind === DocumentParseStateKind.parsed &&
+        (this.revision.state.parseKind !== EditorSyntaxAnalysisKind.partial || scope.degraded)
       )
     }
     const visible = this.options.getVisibleSyntaxRange()
     if (!visible) return false
     if (visible.endIndex <= visible.startIndex) return sameSyntaxRange(visible, scope.range)
-    return syntaxRangeCoverage(visible, [scope.range]) === 'full'
+    return syntaxRangeCovered(visible, [scope.range])
   }
 
   /**
@@ -428,16 +436,16 @@ export class SyntaxViewport {
     const reconciled = this.reconcileViewportScope(range, {
       configurationGeneration,
     })
-    if (reconciled.kind === 'needs-authoritative-records-query') {
+    if (reconciled.kind === ReconcileViewportKind.needsAuthoritativeRecordsQuery) {
       this.publication.publishTokens()
       return false
     }
-    if (reconciled.kind === 'settled-degraded') {
+    if (reconciled.kind === ReconcileViewportKind.settledDegraded) {
       cancelVisibleRange()
       this.options.notifyChange(null)
       return true
     }
-    if (reconciled.kind !== 'settled') return false
+    if (reconciled.kind !== ReconcileViewportKind.settled) return false
 
     cancelVisibleRange()
     const notifyUpdate = this.paint.repaintCachedTokens(
@@ -469,13 +477,13 @@ export class SyntaxViewport {
       pendingVisible !== null &&
       (visible.endIndex <= visible.startIndex
         ? sameSyntaxRange(pendingVisible, visible)
-        : syntaxRangeCoverage(visible, [pendingVisible]) === 'full')
+        : syntaxRangeCovered(visible, [pendingVisible]))
     const recordsGap =
       !recordsCoveredByPending &&
       this.needsAuthoritativeRecordsQuery(visible) &&
       (visible.endIndex <= visible.startIndex
         ? sameSyntaxRange(range, visible)
-        : syntaxRangeCoverage(visible, [range]) === 'full')
+        : syntaxRangeCovered(visible, [range]))
     if (visible.endIndex <= visible.startIndex) {
       return {
         gaps: [],
@@ -515,7 +523,7 @@ export class SyntaxViewport {
       range,
       result,
       snapshot,
-      tokensOnly: result.projection.analysis?.kind === 'partial',
+      tokensOnly: result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial,
       firstRows: false,
       source: 'warm',
       copyEligible: false,
@@ -552,7 +560,7 @@ export class SyntaxViewport {
     result: EditorSyntaxResult,
     snapshot: DocumentTextSnapshot,
   ): CachedSyntaxRangeEntry {
-    const partial = result.projection.analysis?.kind === 'partial'
+    const partial = result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
     const isEmptyRange = range.endIndex <= range.startIndex
     const owned = isEmptyRange ? [] : [range]
     const entry: CachedSyntaxRangeEntry = {
@@ -599,7 +607,7 @@ export class SyntaxViewport {
       result.records !== undefined &&
       (isEmptyRange
         ? sameSyntaxRange(range, this.#unavailableRecordsRange)
-        : syntaxRangeCoverage(this.#unavailableRecordsRange, [range]) === 'full')
+        : syntaxRangeCovered(this.#unavailableRecordsRange, [range]))
     ) {
       this.#unavailableRecordsRange = null
       this.#unavailableRecordsClearsScope = false
@@ -613,7 +621,7 @@ export class SyntaxViewport {
     firstRows: boolean,
     snapshot: DocumentTextSnapshot,
   ): RangeAdmission | null {
-    const partial = result.projection.analysis?.kind === 'partial'
+    const partial = result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
     const tokensOnly = partial || firstRows
     const incomingTokens = toEditorTokenStore(result.tokens)
     const isEmptyRange = range.endIndex <= range.startIndex
@@ -623,7 +631,9 @@ export class SyntaxViewport {
       (isEmptyRange
         ? sameSyntaxRange(range, visibleRange)
         : syntaxRangesIntersect(range, visibleRange))
-    const copyEligible = source === 'visible' || (source === 'prefetch' && intersectsVisible)
+    const copyEligible =
+      source === EditorSyntaxLoadSource.visible ||
+      (source === EditorSyntaxLoadSource.prefetch && intersectsVisible)
     const makeEntry = (
       tokenOwnedRanges: readonly EditorSyntaxRange[],
       scopeOwnedRanges: readonly EditorSyntaxRange[],
@@ -644,12 +654,12 @@ export class SyntaxViewport {
       tokens: incomingTokens,
     })
 
-    if (source === 'visible') {
+    if (source === EditorSyntaxLoadSource.visible) {
       return tokensOnly
         ? this.#admitProvisionalVisible(range, isEmptyRange, makeEntry)
         : this.#admitCompleteVisible(range, isEmptyRange, result, makeEntry)
     }
-    if (source === 'prefetch')
+    if (source === EditorSyntaxLoadSource.prefetch)
       return this.#admitPrefetch(range, isEmptyRange, tokensOnly, makeEntry)
     if (!tokensOnly) return this.#admitCompleteWarm(range, isEmptyRange, makeEntry)
     return this.#admitProvisionalWarm(range, isEmptyRange, makeEntry)
@@ -702,7 +712,7 @@ export class SyntaxViewport {
       result.records !== undefined &&
       (isEmptyRange
         ? sameSyntaxRange(range, this.#unavailableRecordsRange)
-        : syntaxRangeCoverage(this.#unavailableRecordsRange, [range]) === 'full')
+        : syntaxRangeCovered(this.#unavailableRecordsRange, [range]))
     ) {
       this.#unavailableRecordsRange = null
       this.#unavailableRecordsClearsScope = false
@@ -753,13 +763,15 @@ export class SyntaxViewport {
     makeEntry: MakeRangeEntry,
   ): RangeAdmission | null {
     const protectedRanges = tokenCoverage(
-      this.#rangeEntries.filter((existing) => existing.source !== 'prefetch'),
+      this.#rangeEntries.filter((existing) => existing.source !== EditorSyntaxLoadSource.prefetch),
     )
     const claimable = isEmptyRange ? [] : subtractSyntaxRanges([range], protectedRanges)
     const emptyAlreadyOwned =
       isEmptyRange &&
       this.#rangeEntries.some(
-        (existing) => existing.source !== 'prefetch' && sameSyntaxRange(existing.range, range),
+        (existing) =>
+          existing.source !== EditorSyntaxLoadSource.prefetch &&
+          sameSyntaxRange(existing.range, range),
       )
     if (isEmptyRange ? emptyAlreadyOwned : claimable.length === 0) {
       // Pure no-op: do not evict anything, do not touch tokens or copy store.
@@ -767,9 +779,11 @@ export class SyntaxViewport {
     }
 
     const evictedPrefetches = this.#rangeEntries.filter(
-      (existing) => existing.source === 'prefetch',
+      (existing) => existing.source === EditorSyntaxLoadSource.prefetch,
     )
-    const keptEntries = this.#rangeEntries.filter((existing) => existing.source !== 'prefetch')
+    const keptEntries = this.#rangeEntries.filter(
+      (existing) => existing.source !== EditorSyntaxLoadSource.prefetch,
+    )
     const entry = makeEntry(claimable, tokensOnly ? [] : claimable)
     const nextEntries = keptEntries.concat(entry)
     this.#rangeEntries = nextEntries
@@ -864,7 +878,10 @@ export class SyntaxViewport {
       readonly configurationGeneration: number
     },
   ): ReconcileViewportResult {
-    if (this.revision.state.kind !== 'parsed' || this.revision.state.mode !== 'range') {
+    if (
+      this.revision.state.kind !== DocumentParseStateKind.parsed ||
+      this.revision.state.mode !== EditorSyntaxMode.range
+    ) {
       return { kind: 'incomplete' }
     }
 
@@ -909,7 +926,7 @@ export class SyntaxViewport {
       consumesRecords: this.#consumesSyntaxRecords(),
       needsSyntaxCaptures: () => this.options.needsSyntaxCaptures?.() ?? false,
     })
-    if (composed.kind === 'needs-authoritative-records-query') {
+    if (composed.kind === ViewportCompositionKind.needsAuthoritativeRecordsQuery) {
       if (this.hasAuthoritativeRecordsFor(visibleRange)) {
         const authoritative = this.#authoritativeRecords!
         const republished = !authoritative.active
@@ -940,7 +957,7 @@ export class SyntaxViewport {
     let entriesChanged = false
     const nextEntries = this.#rangeEntries.map((entry) => {
       if (!composed.contributors.includes(entry)) return entry
-      const nextSource = entry.source === 'prefetch' ? 'visible' : entry.source
+      const nextSource = entry.source === EditorSyntaxLoadSource.prefetch ? 'visible' : entry.source
       if (nextSource === entry.source && entry.copyEligible) return entry
       entriesChanged = true
       const promoted: CachedSyntaxRangeEntry = {
@@ -974,7 +991,7 @@ export class SyntaxViewport {
       unsupersededSole &&
       this.#rangeScopeOwners.length === 1 &&
       this.#rangeScopeOwners[0] === sole &&
-      this.#publishedScope?.kind === 'range' &&
+      this.#publishedScope?.kind === EditorSyntaxMode.range &&
       !this.#publishedScope.unavailable &&
       this.#publishedScope.degraded === composed.degraded
 
@@ -1056,7 +1073,7 @@ export class SyntaxViewport {
     const marker = this.#unavailableRecordsRange
     if (!marker) return false
     if (range.endIndex <= range.startIndex) return sameSyntaxRange(marker, range)
-    return syntaxRangeCoverage(range, [marker]) === 'full'
+    return syntaxRangeCovered(range, [marker])
   }
 
   #consumesSyntaxRecords(): boolean {
@@ -1069,7 +1086,7 @@ export class SyntaxViewport {
     if (published.contentVersion !== this.publication.contentVersion) return false
     if (published.parseGeneration !== this.revision.generation) return false
     if (range.endIndex <= range.startIndex) return sameSyntaxRange(published.range, range)
-    return syntaxRangeCoverage(range, [published.range]) === 'full'
+    return syntaxRangeCovered(range, [published.range])
   }
 
   #deactivateAuthoritativeRecords(): void {
@@ -1107,7 +1124,7 @@ export class SyntaxViewport {
     if (!this.#consumesSyntaxRecords()) return false
     if (this.hasAuthoritativeRecordsFor(visibleRange)) return false
     if (this.#isRecordsUnavailableFor(visibleRange)) return false
-    if (this.revision.state.kind === 'error') return false
+    if (this.revision.state.kind === DocumentParseStateKind.error) return false
     return entriesNeedAuthoritativeRecordsQuery(visibleRange, this.#rangeEntries)
   }
 
@@ -1134,7 +1151,7 @@ export class SyntaxViewport {
           (entry) =>
             entry.tokensOnly &&
             !entry.firstRows &&
-            entry.result.projection.analysis?.kind === 'partial' &&
+            entry.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial &&
             !isTerminalIncompleteSyntaxResult(entry.result) &&
             sameSyntaxRange(entry.range, range),
         )
@@ -1154,7 +1171,7 @@ export class SyntaxViewport {
     const ranges: EditorSyntaxRange[] = []
     for (const entry of this.#rangeEntries) {
       if (!entry.tokensOnly || entry.firstRows) continue
-      if (entry.result.projection.analysis?.kind !== 'partial') continue
+      if (entry.result.projection.analysis?.kind !== EditorSyntaxAnalysisKind.partial) continue
       if (isTerminalIncompleteSyntaxResult(entry.result)) continue
       for (const owned of entry.tokenOwnedRanges) ranges.push(owned)
     }
@@ -1192,7 +1209,7 @@ export class SyntaxViewport {
 
   #rangeCoveredByComplete(range: EditorSyntaxRange): boolean {
     if (range.endIndex <= range.startIndex) return this.#hasCompleteEmptyEntry(range)
-    return syntaxRangeCoverage(range, this.completeScopeCoverage()) === 'full'
+    return syntaxRangeCovered(range, this.completeScopeCoverage())
   }
 
   rangeCoveredBySettled(range: EditorSyntaxRange): boolean {
@@ -1203,17 +1220,17 @@ export class SyntaxViewport {
           sameSyntaxRange(this.#unavailableEmptyRange, range))
       )
     }
-    return syntaxRangeCoverage(range, this.#settledCoverage()) === 'full'
+    return syntaxRangeCovered(range, this.#settledCoverage())
   }
 
   rangeCoveredByTokens(range: EditorSyntaxRange): boolean {
     if (range.endIndex <= range.startIndex) return this.#hasAnyEmptyEntry(range)
-    return syntaxRangeCoverage(range, this.tokenCoverage()) === 'full'
+    return syntaxRangeCovered(range, this.tokenCoverage())
   }
 
   #rangeIntersectsTokens(range: EditorSyntaxRange): boolean {
     if (range.endIndex <= range.startIndex) return this.#hasAnyEmptyEntry(range)
-    return syntaxRangeCoverage(range, this.tokenCoverage()) !== 'none'
+    return syntaxRangeListsIntersect([range], this.tokenCoverage())
   }
 
   acceptSyntaxDocument(
@@ -1294,8 +1311,8 @@ export class SyntaxViewport {
     // promotion replays every intervening parse step once parsing catches up.
     if (
       this.#carriedEntries === null &&
-      this.revision.state.kind === 'parsed' &&
-      this.revision.state.mode === 'range'
+      this.revision.state.kind === DocumentParseStateKind.parsed &&
+      this.revision.state.mode === EditorSyntaxMode.range
     ) {
       const complete = this.#rangeEntries.filter((entry) => !entry.tokensOnly)
       if (complete.length > 0) {
@@ -1503,6 +1520,6 @@ export class SyntaxViewport {
   }
 
   get unavailable(): boolean {
-    return this.#publishedScope?.kind === 'range' && this.#publishedScope.unavailable
+    return this.#publishedScope?.kind === EditorSyntaxMode.range && this.#publishedScope.unavailable
   }
 }

@@ -1,3 +1,4 @@
+import { CssKeyword } from '../runtime/cssKeywords'
 export type HighlightOverlay = {
   /** Remaining opacity, from zero to one. */
   readonly dim?: number
@@ -170,7 +171,9 @@ function mergeTextDecorations(values: readonly (string | undefined)[]): string {
   for (const value of values) {
     const words = textDecorationWords(value ?? '')
     for (const word of words) if (TEXT_DECORATION_LINES.has(word)) lines.add(word)
-    const others = words.filter((word) => word !== 'none' && !TEXT_DECORATION_LINES.has(word))
+    const others = words.filter(
+      (word) => word !== CssKeyword.none && !TEXT_DECORATION_LINES.has(word),
+    )
     if (!rest && others.length) rest = others
   }
   return Array.from(lines)

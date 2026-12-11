@@ -19,7 +19,7 @@ import {
   projectResultThroughSteps,
   sameSyntaxRange,
   sameSyntaxRanges,
-  syntaxRangeCoverage,
+  syntaxRangeCovered,
   syntaxRangeListsIntersect,
   syntaxRangesIntersect,
   type IncrementalInvalidationStep,
@@ -45,6 +45,11 @@ export type CachedSyntaxRangeEntry = {
   readonly captures: readonly EditorSyntaxCapture[]
   readonly tokens: EditorTokenStore
 }
+
+export const ViewportCompositionKind = {
+  composed: 'composed',
+  needsAuthoritativeRecordsQuery: 'needs-authoritative-records-query',
+} as const
 
 type ViewportCompositionResult =
   | {
@@ -180,7 +185,7 @@ export function entriesNeedAuthoritativeRecordsQuery(
   if (!sole) return false
   if (isEmpty) return !sameSyntaxRange(sole.range, visibleRange)
   if (!sameSyntaxRanges(sole.scopeOwnedRanges, [sole.range])) return true
-  return syntaxRangeCoverage(visibleRange, [sole.range]) !== 'full'
+  return !syntaxRangeCovered(visibleRange, [sole.range])
 }
 
 function viewportScopeContributors(
@@ -282,7 +287,7 @@ const isUncachedSyntaxWarmRange = (
 ): range is EditorSyntaxRange => {
   if (!range) return false
   if (syntaxRangesIntersect(range, seedRange)) return false
-  return syntaxRangeCoverage(range, cachedRanges) !== 'full'
+  return !syntaxRangeCovered(range, cachedRanges)
 }
 
 const boundedIndex = (index: number, documentLength: number): number =>

@@ -6,6 +6,7 @@ import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
 import type { BrowserCommand } from 'vitest/node'
 import type { PeerOptions, PeerSnapshot } from './test/peer.ts'
+import { SessionPhase } from './src/sessionPhase.ts'
 import { browserTestResponses } from '../../scripts/browser-test-responses.ts'
 import { workspaceRoot } from '../../scripts/workspace-root.ts'
 
@@ -110,11 +111,11 @@ const scenario: BrowserCommand<
       await Promise.all(
         pages.map((peerPage) =>
           peerPage.waitForFunction(
-            ({ count, depth }) => {
+            ({ count, depth, stable }) => {
               const state = window.collaborationPeer.snapshot()
-              return state.status === 'stable' && state.members === count && state.depth === depth
+              return state.status === stable && state.members === count && state.depth === depth
             },
-            { count, depth },
+            { count, depth, stable: SessionPhase.stable },
             { timeout: 30_000 },
           ),
         ),
@@ -143,11 +144,11 @@ const scenario: BrowserCommand<
       await Promise.all(
         pages.slice(1).map((peerPage) =>
           peerPage.waitForFunction(
-            () => {
+            (stable) => {
               const state = window.collaborationPeer.snapshot()
-              return state.status === 'stable' && state.members === 2 && state.host === 'peer-1'
+              return state.status === stable && state.members === 2 && state.host === 'peer-1'
             },
-            undefined,
+            SessionPhase.stable,
             { timeout: 30_000 },
           ),
         ),
@@ -211,11 +212,11 @@ const catchUp: BrowserCommand<[records: number, size: number]> = async (
   const stable = async (peerPage: (typeof pages)[number], members: number, depth: number) => {
     try {
       await peerPage.waitForFunction(
-        ({ members, depth }) => {
+        ({ members, depth, stable }) => {
           const state = window.collaborationPeer.snapshot()
-          return state.status === 'stable' && state.members === members && state.depth === depth
+          return state.status === stable && state.members === members && state.depth === depth
         },
-        { members, depth },
+        { members, depth, stable: SessionPhase.stable },
         { timeout: 60_000 },
       )
     } catch (error) {

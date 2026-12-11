@@ -4,13 +4,13 @@ import type {
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewSnapshot,
-  EditorViewContributionUpdateKind,
 } from '@singapore-editor/dom'
 import {
   EDITOR_HOVER_PARTICIPANT,
   type HoverPart,
 } from '@singapore-editor/plugin-ui/hover-participant'
 import type { MergeReview } from './review'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 const gutterId = 'merge-review'
 
@@ -107,7 +107,7 @@ export class ReviewView implements EditorViewContribution {
 
   update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind): void {
     this.clearDots()
-    if (kind === 'clear' || snapshot.geometryCommitted === false) {
+    if (kind === EditorViewContributionUpdateKind.clear || snapshot.geometryCommitted === false) {
       this.context.clearRangeHighlight(this.name)
       return
     }

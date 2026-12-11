@@ -7,7 +7,6 @@ import type { DocumentPaintRow } from '../../paint/documentPaint'
 import type {
   EditorContributionChange,
   EditorViewContribution,
-  EditorViewContributionUpdateKind,
   EditorViewSnapshot,
   EditorViewportSnapshot,
   EditorVisiblePaintLayer,
@@ -23,6 +22,8 @@ import {
   MAX_VISIBLE_PAINT_LAYERS,
   MAX_VISIBLE_PAINT_RECTANGLES,
 } from './visiblePaint'
+import { EditorViewContributionUpdateKind } from '../../viewContributionUpdateKind'
+import { EditorSyntaxStatus } from '../language/syntaxControllerTypes'
 
 export type EditorViewContributionFailurePhase =
   | 'dispose'
@@ -306,7 +307,11 @@ export class EditorViewContributionController {
     if (!this.canPresent() || !this.members.has(contribution)) return
     if (this.#notifying) {
       // Asked for from its own layout update, it would ask again every time: once is enough.
-      if (this.#activeUpdateKind === 'layout' && this.#updatingContribution === contribution) return
+      if (
+        this.#activeUpdateKind === EditorViewContributionUpdateKind.layout &&
+        this.#updatingContribution === contribution
+      )
+        return
       this.#pendingTargets.add(contribution)
       return
     }
@@ -331,13 +336,13 @@ export class EditorViewContributionController {
     kinds: readonly EditorViewContributionUpdateKind[],
     change: EditorContributionChange | null,
   ): void {
-    if (kinds[0] !== 'layout' || kinds.length > 1) {
+    if (kinds[0] !== EditorViewContributionUpdateKind.layout || kinds.length > 1) {
       this.#pendingUpdates.push(this.#queuedUpdate(kinds, change, null))
       return
     }
     // A layout pass reads a fresh snapshot anyway, and one asked for from inside a layout pass would
     // re-run every contribution that calls requestViewUpdate() from update() forever.
-    if (this.#activeUpdateKind === 'layout') return
+    if (this.#activeUpdateKind === EditorViewContributionUpdateKind.layout) return
 
     this.#queueLayout()
   }
@@ -478,7 +483,8 @@ export class EditorViewContributionController {
   private captureVisiblePaint(
     snapshot: EditorViewSnapshot,
   ): readonly EditorVisiblePaintLayer[] | null {
-    if (snapshot !== this.currentSnapshot || snapshot.syntaxStatus === 'loading') return null
+    if (snapshot !== this.currentSnapshot || snapshot.syntaxStatus === EditorSyntaxStatus.loading)
+      return null
     const layers: EditorVisiblePaintLayer[] = []
     const ids = new Set<string>()
     let remainingRectangles = MAX_VISIBLE_PAINT_RECTANGLES
@@ -591,7 +597,11 @@ function acts(
   contribution: EditorViewContribution,
   kind: EditorViewContributionUpdateKind,
 ): boolean {
-  if (kind === 'document' || kind === 'clear') return true
+  if (
+    kind === EditorViewContributionUpdateKind.document ||
+    kind === EditorViewContributionUpdateKind.clear
+  )
+    return true
   return contribution.inputs?.includes(kind) ?? true
 }
 

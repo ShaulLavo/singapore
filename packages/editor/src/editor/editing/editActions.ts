@@ -6,7 +6,7 @@ import {
 import {
   type DocumentSessionEditSelection,
   type TextReadSnapshot,
-  type SelectionAffinity,
+  SelectionAffinity,
   nextCodePointOffset,
   nextWordOffset,
   previousCodePointOffset,
@@ -41,6 +41,7 @@ import {
   type RowRange,
 } from '../lineMap'
 import { rangeInRowWindow } from '../view/rowWindow'
+import { HorizontalDirection } from '../../text/horizontalDirection'
 
 export type EditorEditActionCommandId =
   | 'deleteWordLeft'
@@ -284,7 +285,7 @@ function deleteWordAction(
     edits,
     selections: collapsedSelections,
     revealOffset: collapsedSelections[0]?.head,
-    timingName: `input.delete${scope}${direction === 'left' ? 'Left' : 'Right'}`,
+    timingName: `input.delete${scope}${direction === HorizontalDirection.left ? 'Left' : 'Right'}`,
   }
 }
 
@@ -597,7 +598,8 @@ function insertLineAction(
     edits,
     selections: nextSelections,
     revealOffset: nextSelections[0]?.head,
-    timingName: direction === 'before' ? 'input.insertLineBefore' : 'input.insertLineAfter',
+    timingName:
+      direction === SelectionAffinity.before ? 'input.insertLineBefore' : 'input.insertLineAfter',
   }
 }
 
@@ -796,7 +798,7 @@ function wordDeleteRangeInText(
   separators: string,
 ): OffsetRange {
   const boundary = wordDeleteOffset(text, head, direction, granularity, separators)
-  if (direction === 'left') {
+  if (direction === HorizontalDirection.left) {
     return { start: boundary === head ? previousCodePointOffset(text, head) : boundary, end: head }
   }
 
@@ -811,7 +813,7 @@ function wordDeleteOffset(
   granularity: WordDeleteGranularity,
   separators: string,
 ): number {
-  if (direction === 'left') {
+  if (direction === HorizontalDirection.left) {
     const wordStart = previousWordOffset(text, head, separators)
     if (granularity === 'word') return wordStart
 
@@ -1285,7 +1287,10 @@ function moveDownReplacementText(map: LineMap, group: RowGroup, nextRow: number)
 }
 
 function insertLineEdit(map: LineMap, group: RowGroup, direction: 'before' | 'after'): TextEdit {
-  const offset = direction === 'before' ? map.lineStart(group.startRow) : map.lineEnd(group.endRow)
+  const offset =
+    direction === SelectionAffinity.before
+      ? map.lineStart(group.startRow)
+      : map.lineEnd(group.endRow)
   return { from: offset, to: offset, text: '\n' }
 }
 
@@ -1299,7 +1304,7 @@ function insertedLineSelections(
 
   for (const group of groups) {
     const targetRow =
-      direction === 'before'
+      direction === SelectionAffinity.before
         ? group.startRow + insertedRowsBefore
         : group.endRow + 1 + insertedRowsBefore
     const offset = map.lineStart(targetRow)

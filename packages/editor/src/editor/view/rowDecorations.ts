@@ -10,6 +10,7 @@ import {
   type EditorDisplayProjectionRegistry,
   type EditorDisplayProjectionSource,
 } from './displayProjectionRegistry'
+import { RowSnapshotStyle } from '../../virtualization/virtualizedTextViewTypes'
 
 const DIRECT_ROW_DECORATION_OWNER = 'editor.rowDecorations.direct'
 const FEATURE_ROW_DECORATION_OWNER_PREFIX = 'editor.rowDecorations.feature:'
@@ -209,8 +210,9 @@ function mergeRowDecoration(
 function validSnapshotStyle(
   decoration: VirtualizedTextRowDecoration,
 ): VirtualizedTextRowDecoration['snapshotStyle'] {
-  if (decoration.snapshotStyle === 'colors') return decoration.affectsMetrics ? undefined : 'colors'
-  if (decoration.snapshotStyle === 'typography') return 'typography'
+  if (decoration.snapshotStyle === RowSnapshotStyle.colors)
+    return decoration.affectsMetrics ? undefined : 'colors'
+  if (decoration.snapshotStyle === RowSnapshotStyle.typography) return 'typography'
   return undefined
 }
 
@@ -221,7 +223,7 @@ function mergeSnapshotStyle(
   const left = validSnapshotStyle(base)
   const right = validSnapshotStyle(next)
   if (!left || !right) return undefined
-  if (left === 'colors' && right === 'colors') return 'colors'
+  if (left === RowSnapshotStyle.colors && right === RowSnapshotStyle.colors) return 'colors'
   return 'typography'
 }
 

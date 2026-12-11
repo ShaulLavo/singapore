@@ -34,7 +34,6 @@ import type {
   EditorEditContributionContext,
   EditorViewContribution,
   EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from '@singapore-editor/dom'
 
@@ -116,6 +115,7 @@ import type {
 import { formattingChangesText, formattingOptions, prepareFormattingEdits } from './formatting'
 
 import type { LanguageServerDiagnosticSummary } from '../diagnostics'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 export type { LanguageServerConnectionContext } from './types'
 
 export type { LanguageServerResolvedOptions } from './pluginTypes'
@@ -587,7 +587,8 @@ class LanguageServerContribution implements EditorViewContribution {
     this.codeActions.update(kind)
     this.formatOnType?.update(snapshot, kind, change ?? null)
     this.syncSemanticTokens(snapshot, kind)
-    if (kind === 'tokens') this.diagnostics.updateTheme(snapshot.theme ?? null)
+    if (kind === EditorViewContributionUpdateKind.tokens)
+      this.diagnostics.updateTheme(snapshot.theme ?? null)
   }
 
   public dispose(): void {
@@ -786,11 +787,15 @@ class LanguageServerContribution implements EditorViewContribution {
     snapshot: EditorViewSnapshot,
     kind: EditorViewContributionUpdateKind,
   ): void {
-    if (kind === 'clear') {
+    if (kind === EditorViewContributionUpdateKind.clear) {
       this.viewDocument = null
       return
     }
-    if (this.viewDocument?.textVersion === snapshot.textVersion && kind !== 'document') return
+    if (
+      this.viewDocument?.textVersion === snapshot.textVersion &&
+      kind !== EditorViewContributionUpdateKind.document
+    )
+      return
 
     this.viewDocument = activeDocumentForSnapshot(snapshot, this.options.documentSync)
   }

@@ -1,3 +1,4 @@
+import type { VirtualizedTextViewScrollMode } from './scrollMode'
 import type { HighlightOverlay } from './highlightOverlay'
 import type {
   TextContent,
@@ -88,7 +89,7 @@ export type VirtualizedTextViewOptions = {
   /** Empty pixels at the gutter's leading edge, before the first lane. Defaults to 0. */
   readonly gutterLeadingInset?: number
   /** Horizontal gutter placement. Defaults to fixed at the viewport edge. */
-  readonly gutterScroll?: 'fixed' | 'content'
+  readonly gutterScroll?: GutterScrollMode
   readonly longLineChunkSize?: number
   readonly longLineChunkThreshold?: number
   readonly horizontalOverscanColumns?: number
@@ -138,22 +139,32 @@ export type EditorWrapBreak = WrapBreak
  */
 export type EditorInputRoute = 'textarea' | 'edit-context'
 
-export type RowTokenPainterKind = 'css-highlight' | 'spans'
+export const RowTokenPainterKind = { cssHighlight: 'css-highlight', spans: 'spans' } as const
+export type RowTokenPainterKind = (typeof RowTokenPainterKind)[keyof typeof RowTokenPainterKind]
+/** Whether the gutter stays put or scrolls horizontally with the content. */
+export const GutterScrollMode = { fixed: 'fixed', content: 'content' } as const
+export type GutterScrollMode = (typeof GutterScrollMode)[keyof typeof GutterScrollMode]
 
-export type EditorTokenPainting = 'auto' | RowTokenPainterKind
+/** Which row styles a decoration's classes change, for snapshot capture. */
+export const RowSnapshotStyle = { colors: 'colors', typography: 'typography' } as const
+export type RowSnapshotStyle = (typeof RowSnapshotStyle)[keyof typeof RowSnapshotStyle]
 
-export type VirtualizedTextViewScrollMode = 'virtualized' | 'static' | 'content'
+export const EditorTokenPainting = { auto: 'auto', ...RowTokenPainterKind } as const
+export type EditorTokenPainting = (typeof EditorTokenPainting)[keyof typeof EditorTokenPainting]
 
+export { VirtualizedTextViewScrollMode } from './scrollMode'
 export type VirtualizedTextViewRowPositioning = 'transform' | 'top'
 
-export type HiddenCharactersMode =
-  | 'hidden'
-  | 'show'
-  | 'show-on-selection'
+export const HiddenCharactersMode = {
+  hidden: 'hidden',
+  show: 'show',
+  showOnSelection: 'show-on-selection',
   /** Leading and trailing runs, plus runs of two or more inside the text. */
-  | 'boundary'
+  boundary: 'boundary',
   /** Whitespace past the last non-whitespace character of the line. */
-  | 'trailing'
+  trailing: 'trailing',
+} as const
+export type HiddenCharactersMode = (typeof HiddenCharactersMode)[keyof typeof HiddenCharactersMode]
 
 export type VirtualizedTextHighlightRange = {
   readonly start: number
@@ -187,7 +198,7 @@ export type VirtualizedTextRowDecoration = {
    * - `'colors'`: foreground/background paint only (viewport and document snapshots).
    * - `'typography'`: row font/text/color styles representable by document snapshots only.
    */
-  readonly snapshotStyle?: 'colors' | 'typography'
+  readonly snapshotStyle?: RowSnapshotStyle
   readonly className?: string
   readonly gutterClassName?: string
 }
@@ -215,8 +226,14 @@ export type VirtualizedTextChunkPart =
   | VirtualizedTextChunkControlPart
   | VirtualizedTextChunkWidgetPart
 
-export type VirtualizedTextRenderMode = 'simple' | 'rendered' | 'chunked' | 'widget'
-
+export const VirtualizedTextRenderMode = {
+  simple: 'simple',
+  rendered: 'rendered',
+  chunked: 'chunked',
+  widget: 'widget',
+} as const
+export type VirtualizedTextRenderMode =
+  (typeof VirtualizedTextRenderMode)[keyof typeof VirtualizedTextRenderMode]
 export type VirtualizedTextChunkTextPart = {
   readonly kind: 'text'
   readonly localStart: number
@@ -356,7 +373,7 @@ export type MountedVirtualizedTextRow = VirtualizedTextRow & {
   readonly rowDecorationGutterClassName: string
   readonly rowDecorationKey: string
   readonly rowDecorationAffectsMetrics: boolean
-  readonly rowDecorationSnapshotStyle: 'colors' | 'typography' | null
+  readonly rowDecorationSnapshotStyle: RowSnapshotStyle | null
   /** Classes derived from the row's inline replacement kinds (`editor-inline-<kind>`). */
   readonly inlineKindsClassName: string
   readonly cursorLineContentActive: boolean

@@ -1,6 +1,7 @@
 import { tabAdvance } from './projection/tabAdvance'
 import type { TextContent } from '@singapore-editor/core'
 import type { GlyphAdvances } from './projection/glyphAdvances'
+import { SelectionAffinity } from '@singapore-editor/core'
 
 /**
  * Pixel positions along one long row in a proportional face, for the parts of the view that place a
@@ -51,7 +52,11 @@ export class RowPixelPrefixes {
       if (this.measure(start, middle, origin) <= pixels) low = middle
       else high = middle - 1
     }
-    if (bias === 'after' && low < this.length && this.measure(start, low, origin) < pixels) {
+    if (
+      bias === SelectionAffinity.after &&
+      low < this.length &&
+      this.measure(start, low, origin) < pixels
+    ) {
       return low + 1
     }
     return low

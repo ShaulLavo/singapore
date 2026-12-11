@@ -5,8 +5,9 @@ import {
   type EditorSyntaxResult,
   type EditorTheme,
   EditorTokenStore,
+  EditorSyntaxAnalysisKind,
 } from '@singapore-editor/core'
-import { sameSyntaxRange, syntaxRangeCoverage } from '@singapore-editor/core/internals'
+import { sameSyntaxRange, syntaxRangeCovered } from '@singapore-editor/core/internals'
 import type {
   EditorSyntaxLoadResult,
   RequestGuard,
@@ -22,6 +23,9 @@ import type { SyntaxViewport } from './syntaxViewport'
 import type { SyntaxRevision } from './syntaxRevision'
 import type { SyntaxRequests } from './syntaxRequests'
 import { syntaxLogError } from './syntaxDiagnostics'
+import { DocumentParseStateKind } from './syntaxRevision'
+import { EditorSyntaxLoadSource } from './syntaxControllerTypes'
+import { ReconcileViewportKind } from './syntaxRangePaint'
 
 export type PendingColorReplacement = {
   readonly epoch: number
@@ -241,7 +245,7 @@ export function handleStructuralThemeChange(ctx: StructuralColorContext): void {
     return
   }
   const documentVersion = ctx.options.getDocumentVersion()
-  if (ctx.revision.state.kind === 'loading') {
+  if (ctx.revision.state.kind === DocumentParseStateKind.loading) {
     // Keep the in-flight structural parse alive and join it under the new replacement epoch.
     ctx.requests.refreshStructuralSyntax(documentVersion, null, { delayMs: 0 }, false)
     return
@@ -366,7 +370,9 @@ export function handleUnderCoveredRangeColorReplacement(
   coveredPartialRange: EditorSyntaxRange | null = null,
 ): boolean | null {
   if (guard.replacementEpoch !== ctx.publication.colorReplacementEpoch) return false
-  const isOptional = loadResult.source === 'prefetch' || loadResult.source === 'warm'
+  const isOptional =
+    loadResult.source === EditorSyntaxLoadSource.prefetch ||
+    loadResult.source === EditorSyntaxLoadSource.warm
   const isFirstRows = loadResult.firstRows === true
   if (isOptional || isFirstRows) return false
 
@@ -409,7 +415,9 @@ export function tryCommitRangeColorReplacement(
   const result = loadResult.result
   const incomingColorKey = result.colorKey ?? null
   const targetColorKey = currentTargetColorKey(ctx)
-  const isOptional = loadResult.source === 'prefetch' || loadResult.source === 'warm'
+  const isOptional =
+    loadResult.source === EditorSyntaxLoadSource.prefetch ||
+    loadResult.source === EditorSyntaxLoadSource.warm
   const isFirstRows = loadResult.firstRows === true
   if (incomingColorKey !== targetColorKey) {
     if (
@@ -424,7 +432,9 @@ export function tryCommitRangeColorReplacement(
     return false
   }
   if (loadResult.contentVersion !== ctx.publication.contentVersion) return false
-  const isVisibleOrFull = loadResult.source === 'visible' || loadResult.source === 'full'
+  const isVisibleOrFull =
+    loadResult.source === EditorSyntaxLoadSource.visible ||
+    loadResult.source === EditorSyntaxLoadSource.full
   const displayedVisible = ctx.options.getVisibleSyntaxRange()
   if (
     !isVisibleOrFull ||
@@ -447,7 +457,7 @@ function commitRangeColorReplacement(
   snapshot: DocumentSnapshot,
 ): boolean {
   const result = loadResult.result
-  const partial = result.projection.analysis?.kind === 'partial'
+  const partial = result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
   const terminalPartial = isTerminalIncompleteSyntaxResult(result)
   const incomingColorKey = result.colorKey ?? null
   const entry = ctx.viewport.commitColorReplacementRangeEntry(admitRange, result, snapshot)
@@ -473,7 +483,7 @@ function commitRangeColorReplacement(
     })
     return true
   }
-  if (reconciled?.kind === 'needs-authoritative-records-query') {
+  if (reconciled?.kind === ReconcileViewportKind.needsAuthoritativeRecordsQuery) {
     if (!ctx.refreshStructuralRecords(guard.documentVersion, displayedVisible)) {
       ctx.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: displayedVisible })
     }
@@ -494,7 +504,8 @@ function resolveReplacementStatus(
   if (terminalPartial) return 'degraded'
   if (partial) return result.degraded ? 'degraded' : 'painted'
   const degraded =
-    (reconciled?.kind === 'settled' && reconciled.degraded) || result.degraded !== null
+    (reconciled?.kind === ReconcileViewportKind.settled && reconciled.degraded) ||
+    result.degraded !== null
   return degraded ? 'degraded' : 'painted'
 }
 
@@ -522,7 +533,7 @@ export function tryCommitFullColorReplacement(
 ): boolean {
   if (guard.replacementEpoch !== ctx.publication.colorReplacementEpoch) return false
   const analysis = result.projection.analysis
-  if (analysis?.kind === 'cancelled') {
+  if (analysis?.kind === EditorSyntaxAnalysisKind.cancelled) {
     if (analysis.reason === 'superseded') return false
     handleStructuralThemeFailure(ctx, guard, new Error('Syntax theme request cancelled'))
     return true
@@ -538,7 +549,7 @@ export function tryCommitFullColorReplacement(
   }
   if (guard.contentVersion !== ctx.publication.contentVersion) return false
 
-  const partial = analysis?.kind === 'partial'
+  const partial = analysis?.kind === EditorSyntaxAnalysisKind.partial
   const displayedVisible = partial ? ctx.options.getVisibleSyntaxRange() : null
   if (
     partial &&
@@ -630,7 +641,7 @@ export function rangeCoversDisplayedViewport(
   if (displayedVisible.endIndex <= displayedVisible.startIndex) {
     return sameSyntaxRange(displayedVisible, admitRange)
   }
-  return syntaxRangeCoverage(displayedVisible, [admitRange]) === 'full'
+  return syntaxRangeCovered(displayedVisible, [admitRange])
 }
 
 export function applyCommittedStructuralTheme(

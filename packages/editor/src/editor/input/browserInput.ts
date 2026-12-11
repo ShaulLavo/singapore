@@ -9,6 +9,7 @@ import {
   type SelectionSet,
   measureEditorPerformance,
   traceEditorInput,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 import { nextWorkSchedulerScopeId, nowMs } from '@singapore-editor/core/internals'
 import {
@@ -51,6 +52,7 @@ import type { EditorCommandContext } from '../commands'
 import type { InputEditing } from './inputEditing'
 import type { InputSelectionControllerOptions } from './inputSelectionOptions'
 import { singleSelection, primaryResolvedSelection } from './inputSelectionReads'
+import { EditorSelectionSyncMode } from '../types'
 
 type BrowserInputOptions = Pick<
   InputSelectionControllerOptions,
@@ -229,7 +231,7 @@ export class BrowserInput {
       return
     }
 
-    if (this.options.selectionSyncMode === 'none') {
+    if (this.options.selectionSyncMode === EditorSelectionSyncMode.none) {
       this.syncSessionSelectionHighlight()
       this.#notifySelection(options.notify ?? true)
       return
@@ -401,7 +403,7 @@ export class BrowserInput {
     change: DocumentSessionChange,
   ): PendingLazyTypingState | null {
     if (caretBefore === null) return null
-    if (change.kind !== 'edit' || change.edits.length !== 1) return null
+    if (change.kind !== DocumentSessionChangeKind.edit || change.edits.length !== 1) return null
     const edit = change.edits[0]
     if (!edit || edit.from !== caretBefore || edit.to !== caretBefore || edit.text !== inserted) {
       return null

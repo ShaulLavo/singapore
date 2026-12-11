@@ -26,6 +26,7 @@ import type { InputEditing } from './inputEditing'
 import { type BrowserInput, canTypeText, traceInput } from './browserInput'
 import type { InputSelectionControllerOptions } from './inputSelectionOptions'
 import { resolvedSelections, primarySelectionHeadOffset } from './inputSelectionReads'
+import { ClipboardCommand } from './clipboardCommand'
 
 type InputClipboardOptions = Pick<
   InputSelectionControllerOptions,
@@ -94,7 +95,7 @@ export class InputClipboard {
 
   applyClipboardCommand(command: 'copy' | 'cut' | 'paste', context: EditorCommandContext): boolean {
     if (!this.session) return false
-    if (command !== 'copy' && !canTypeText(this.options)) return false
+    if (command !== ClipboardCommand.copy && !canTypeText(this.options)) return false
     const event = context.event
     const nativeKeys = { copy: 'c', cut: 'x', paste: 'v' } as const
     const nativeKey = nativeKeys[command]
@@ -105,7 +106,7 @@ export class InputClipboard {
       !event.shiftKey
     )
       return true
-    if (command !== 'paste' && !this.#clipboardPayload()) return false
+    if (command !== ClipboardCommand.paste && !this.#clipboardPayload()) return false
     if (asyncClipboard(this.options.el.ownerDocument.defaultView, command)) {
       void this.#runClipboardAction(command)
       return true
@@ -130,9 +131,9 @@ export class InputClipboard {
   async #runClipboardAction(action: 'copy' | 'cut' | 'paste'): Promise<boolean> {
     const session = this.session
     if (!session) return false
-    if (action !== 'copy' && !canTypeText(this.options)) return false
-    const payload = action === 'paste' ? null : this.#clipboardPayload()
-    if (action !== 'paste' && !payload) return false
+    if (action !== ClipboardCommand.copy && !canTypeText(this.options)) return false
+    const payload = action === ClipboardCommand.paste ? null : this.#clipboardPayload()
+    if (action !== ClipboardCommand.paste && !payload) return false
 
     const window = this.options.el.ownerDocument.defaultView
     const clipboard = asyncClipboard(window, action)
@@ -141,8 +142,9 @@ export class InputClipboard {
     const snapshot = session.getSnapshot()
     const selections = session.getSelections()
     try {
-      const pasted = action === 'paste' ? await readAsyncClipboard(window, clipboard) : null
-      if (payload && action !== 'paste') {
+      const pasted =
+        action === ClipboardCommand.paste ? await readAsyncClipboard(window, clipboard) : null
+      if (payload && action !== ClipboardCommand.paste) {
         await writeAsyncClipboard(window, clipboard, action, payload, () =>
           this.#richTextHtml(payload),
         )
@@ -154,10 +156,10 @@ export class InputClipboard {
         session.getSelections() !== selections
       )
         return false
-      if (action === 'copy') return true
+      if (action === ClipboardCommand.copy) return true
       if (pasted)
         return this.options.runInOperation(() => this.#commitPaste(session, pasted, nowMs()))
-      if (action === 'paste') return this.#execDocumentClipboardCommand(action)
+      if (action === ClipboardCommand.paste) return this.#execDocumentClipboardCommand(action)
       this.options.runInOperation(() => {
         if (!canTypeText(this.options)) return
         let change: DocumentSessionChange

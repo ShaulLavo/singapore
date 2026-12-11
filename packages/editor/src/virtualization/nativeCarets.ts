@@ -1,4 +1,5 @@
 import type { VirtualizedTextChunkTextPart } from './virtualizedTextViewTypes'
+import { SelectionAffinity } from '@singapore-editor/core'
 
 export const PROPORTIONAL_INTACT_NODE_CEILING = 5_000
 
@@ -42,7 +43,7 @@ export function createNativeCarets(
         if (position(middle) <= pixels) low = middle
         else high = middle - 1
       }
-      if (bias === 'after' && low < length && position(low) < pixels) return low + 1
+      if (bias === SelectionAffinity.after && low < length && position(low) < pixels) return low + 1
       return low
     },
   }

@@ -6,8 +6,6 @@ import {
   type EditorScrollIntent,
   type EditorScrollPosition,
 } from '../scroll'
-import type { RevealBlock } from './revealBlock'
-import { contentReadingBounds, revealContentRow } from './viewport/contentLayout'
 import { isTextareaElement } from '../dom'
 import {
   acquireRowPresentation,
@@ -15,7 +13,6 @@ import {
   type EditorRowPresentation,
 } from '../rowPresentation'
 import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
-import { pointViewport } from './viewport/pointViewport'
 import type { FoldMarkerSource } from './foldMarkerSource'
 import type { DocumentPaintCapture, DocumentPaintRow, PaintSnapshot } from '../paint/documentPaint'
 import type {
@@ -122,7 +119,6 @@ import {
   refreshDisplayProjection,
   releaseStyledRowFaces,
   refreshDisplayProjectionForWrapWidth,
-  rowForCaretPosition,
   rowForOffset,
   rowTop,
   sameLineEditPatch,
@@ -158,9 +154,6 @@ import {
   resetContentWidthScan,
   resolveMountedOffset,
   rowsKey,
-  scrollOffsetIntoView,
-  scrollOffsetToViewportBlock,
-  settledRevealBlock,
   scrollToRow,
   scrollViewportBy,
   setViewportScrollPosition,
@@ -184,7 +177,6 @@ import type {
   VirtualizedFoldMarker,
   VirtualizedTextRowDecoration,
   VirtualizedTextViewOptions,
-  VirtualizedTextViewScrollMode,
   VirtualizedTextViewState,
   VirtualizedBidiSelectionAnchor,
   VirtualizedTextHitPosition,
@@ -216,6 +208,10 @@ import {
   visualHorizontalTarget,
 } from './textView/navigation/caretNavigation'
 import { reconcileInlineReveal, refreshInlineReveal } from './textView/lifecycle/inlineReveal'
+import { VirtualizedTextViewScrollMode } from './virtualizedTextViewTypes'
+import { RevealBlock } from './revealBlock'
+import { revealInView, type PendingReveal } from './virtualizedTextViewReveal'
+import { RangeEdge } from '../text/rangeEdge'
 
 export type {
   HiddenCharactersMode,
@@ -249,11 +245,7 @@ export class VirtualizedTextView {
   private applyingEdit = false
   private contentHeight = -1
   private readonly onContentHeightChange: ((height: number) => void) | null
-  private pendingReveal: {
-    readonly offset: number
-    readonly block: RevealBlock
-    readonly affinity?: SelectionAffinity
-  } | null = null
+  private pendingReveal: PendingReveal | null = null
 
   public constructor(container: HTMLElement, options: VirtualizedTextViewOptions = {}) {
     this.onContentHeightChange = options.onContentHeightChange ?? null
@@ -491,7 +483,7 @@ export class VirtualizedTextView {
   }
 
   get isPageScrolled(): boolean {
-    return this.view.viewport.scrollMode === 'content'
+    return this.view.viewport.scrollMode === VirtualizedTextViewScrollMode.content
   }
 
   public setText(
@@ -765,7 +757,10 @@ export class VirtualizedTextView {
     view.rows.lastRenderedRowsKey = ''
     view.viewport.virtualizer.updateOptions({
       scrollMode: nextScrollMode,
-      maxScrollHeight: nextScrollMode === 'virtualized' ? this.measuredMaxScrollHeight : undefined,
+      maxScrollHeight:
+        nextScrollMode === VirtualizedTextViewScrollMode.virtualized
+          ? this.measuredMaxScrollHeight
+          : undefined,
     })
     return true
   }
@@ -1051,91 +1046,30 @@ export class VirtualizedTextView {
     const lines = this.getLineStartsView()
     const offset = lines.at(Math.max(0, Math.min(lines.length - 1, Math.floor(row)))) ?? 0
     if (this.view.provisional) {
-      this.pendingReveal = { offset, block: 'nearest' }
+      this.pendingReveal = { offset, block: RevealBlock.nearest }
       return
     }
-    if (this.view.viewport.scrollMode === 'content') {
-      this.reveal(offset, 'nearest')
+    if (this.view.viewport.scrollMode === VirtualizedTextViewScrollMode.content) {
+      this.reveal(offset, RevealBlock.nearest)
       return
     }
     scrollToRow(this.view, rowForOffset(this.view, offset))
   }
 
-  public revealOffset(offset: number, block: RevealBlock = 'nearest'): void {
+  public revealOffset(offset: number, block: RevealBlock = RevealBlock.nearest): void {
     this.reveal(offset, block)
   }
 
   public revealCaret(
     offset: number,
     affinity: SelectionAffinity,
-    block: RevealBlock = 'nearest',
+    block: RevealBlock = RevealBlock.nearest,
   ): void {
     this.reveal(offset, block, affinity)
   }
 
   private reveal(offset: number, requested: RevealBlock, affinity?: SelectionAffinity): void {
-    if (this.view.provisional) {
-      this.pendingReveal = { offset, block: requested, affinity }
-      return
-    }
-    const view = this.view
-    this.pendingReveal = null
-    if (view.viewport.scrollMode === 'content') {
-      const index = affinity
-        ? rowForCaretPosition(view, offset, affinity)
-        : rowForOffset(view, offset)
-      const row = view.rows.rowElements.get(index)?.element
-      flushDeferredCaret(view)
-      const { selection, caretElement } = view
-      const target =
-        selection.selections[0]?.head === offset && !caretElement.hidden ? caretElement : row
-      if (target) revealContentRow(target, requested)
-      else this.revealUnmountedPageRow(index, requested)
-      view.viewport.virtualizer.refreshPageViewport()
-      return
-    }
-
-    // Initial navigation can arrive before ResizeObserver measures the viewport.
-    if (requested !== 'nearest' && view.viewport.virtualizer.getSnapshot().viewportHeight === 0) {
-      this.pendingReveal = { offset, block: requested, affinity }
-      return
-    }
-
-    const block = settledRevealBlock(view, offset, requested, affinity)
-    if (block !== 'nearest') {
-      scrollOffsetToViewportBlock(view, offset, block, affinity)
-      ensureOffsetMounted(view, offset, affinity)
-      return
-    }
-
-    ensureOffsetMounted(view, offset, affinity)
-    scrollOffsetIntoView(view, offset, affinity)
-  }
-
-  private revealUnmountedPageRow(index: number, block: RevealBlock): void {
-    const view = this.view
-    const offset = rowTop(view, index)
-    const snapshot = view.viewport.virtualizer.getViewportSnapshot()
-    const bounds = contentReadingBounds(view.scrollElement)
-    const height = Math.max(0, bounds.bottom - bounds.top) / pointViewport(view.scrollElement).scale
-    const available = Math.max(0, height - view.viewport.metrics.rowHeight)
-    let alignment = 0
-    if (block === 'center' || block === 'center-if-outside') {
-      alignment = available / 2
-    } else if (block === 'end' || offset > snapshot.scrollTop) {
-      alignment = available
-    }
-    const top =
-      view.viewport.virtualizer.pagePositionForRowOffset(offset, height, alignment) +
-      scrollElementPadding(view.scrollElement).top
-    const target = view.scrollElement.ownerDocument.createElement('div')
-    target.style.cssText = `position:absolute;pointer-events:none;inset-inline-start:0;top:${top}px;height:${view.viewport.metrics.rowHeight}px;width:1px`
-    view.scrollElement.append(target)
-    try {
-      revealContentRow(target, block)
-    } finally {
-      target.remove()
-    }
+    this.pendingReveal = revealInView(this.view, offset, requested, affinity)
   }
 
   /** The rendered replacements a caret steps over whole and a delete takes whole. */
@@ -1186,7 +1120,7 @@ export class VirtualizedTextView {
   public offsetAtLineBoundary(offset: number, boundary: 'start' | 'end'): number {
     const view = this.view
     const row = rowForOffset(view, offset)
-    if (boundary === 'start') return lineStartOffset(view, row)
+    if (boundary === RangeEdge.start) return lineStartOffset(view, row)
     return lineEndOffset(view, row)
   }
 
@@ -1219,7 +1153,7 @@ export class VirtualizedTextView {
     const view = this.view
     if (options.scrollIntoView !== false) {
       if (this.isPageScrolled && !resolveMountedOffset(view, startOffset))
-        this.reveal(startOffset, 'nearest')
+        this.reveal(startOffset, RevealBlock.nearest)
       else ensureOffsetMounted(view, startOffset)
     }
 
@@ -1462,7 +1396,7 @@ export class VirtualizedTextView {
     )
     if (
       (this.measuredMaxScrollHeight === undefined || viewportChanged) &&
-      view.viewport.scrollMode !== 'static' &&
+      view.viewport.scrollMode !== VirtualizedTextViewScrollMode.static &&
       view.rows.model.textLength > 0 &&
       // Discover before native caps are reached, while ordinary opens remain layout-free.
       snapshot.totalSize > DEFAULT_MAX_SCROLL_HEIGHT / 4 &&

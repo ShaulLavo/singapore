@@ -2,8 +2,14 @@
  * How an opened file arrives. `magicMove` carries the text the previous file shares with it from
  * where it stood to where it stands now; the rest fades out and in.
  */
-export type FileTransitionMode = 'autoregressive' | 'parallel' | 'diffusion' | 'token' | 'magicMove'
-
+export const FileTransitionMode = {
+  autoregressive: 'autoregressive',
+  parallel: 'parallel',
+  diffusion: 'diffusion',
+  token: 'token',
+  magicMove: 'magicMove',
+} as const
+export type FileTransitionMode = (typeof FileTransitionMode)[keyof typeof FileTransitionMode]
 export type FileTransitionPluginOptions = {
   /** How the opened file writes itself in. Defaults to `autoregressive`. */
   readonly mode?: FileTransitionMode
@@ -71,7 +77,12 @@ export function resolveTransitionOptions(
 }
 
 function resolveMode(mode: FileTransitionMode | undefined): FileTransitionMode {
-  if (mode === 'parallel' || mode === 'diffusion' || mode === 'token' || mode === 'magicMove')
+  if (
+    mode === FileTransitionMode.parallel ||
+    mode === FileTransitionMode.diffusion ||
+    mode === FileTransitionMode.token ||
+    mode === FileTransitionMode.magicMove
+  )
     return mode
   return DEFAULTS.mode
 }

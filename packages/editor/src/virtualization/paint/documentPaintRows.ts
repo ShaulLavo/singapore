@@ -4,6 +4,7 @@ import {
   type DocumentPaintRun,
   type DocumentPaintStyle,
   type SavedDocumentPaint,
+  PaintVisibility,
 } from '../../paint/documentPaint'
 import {
   activateDocumentPaintHighlights,
@@ -212,7 +213,7 @@ function appendRuns(
       element.append(widget)
       continue
     }
-    if (run.style.visibility === 'hidden') span.setAttribute('aria-hidden', 'true')
+    if (run.style.visibility === PaintVisibility.hidden) span.setAttribute('aria-hidden', 'true')
     element.append(span)
   }
 }

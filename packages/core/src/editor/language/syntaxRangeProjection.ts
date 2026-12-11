@@ -7,8 +7,6 @@ import {
 } from '../../syntax/tokenStore'
 import type { EditorTokenStyle, TextEdit } from '../../tokens'
 
-export type SyntaxRangeCoverage = 'none' | 'partial' | 'full'
-
 export type SyntaxRange = {
   readonly startIndex: number
   readonly endIndex: number
@@ -199,26 +197,21 @@ export const intersectSyntaxRanges = (
   return mergeSyntaxRanges(result)
 }
 
-export const syntaxRangeCoverage = (
+// Whether the sorted, merged cached ranges cover every index of a non-empty range.
+export const syntaxRangeCovered = (
   range: SyntaxRange,
   cachedRanges: readonly SyntaxRange[],
-): SyntaxRangeCoverage => {
-  if (range.endIndex <= range.startIndex) return 'none'
+): boolean => {
+  if (range.endIndex <= range.startIndex) return false
   let cursor = range.startIndex
-  let overlaps = false
   for (const cachedRange of cachedRanges) {
-    if (cachedRange.endIndex <= range.startIndex) continue
-    if (cachedRange.startIndex >= range.endIndex) break
-
-    overlaps = true
     if (cachedRange.endIndex <= cursor) continue
-    if (cachedRange.startIndex > cursor) return 'partial'
+    if (cachedRange.startIndex > cursor) return false
 
-    cursor = Math.max(cursor, cachedRange.endIndex)
-    if (cursor >= range.endIndex) return 'full'
+    cursor = cachedRange.endIndex
+    if (cursor >= range.endIndex) return true
   }
-
-  return overlaps ? 'partial' : 'none'
+  return false
 }
 
 export const firstUncoveredSyntaxRange = (

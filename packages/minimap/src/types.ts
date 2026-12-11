@@ -141,6 +141,22 @@ export type MinimapDocumentEditPayload = {
   readonly summaryPatch: MinimapDocumentSummaryPatch
 }
 
+/** Requests the minimap client posts to its worker. */
+export const MinimapWorkerRequestType = {
+  init: 'init',
+  updateBaseStyles: 'updateBaseStyles',
+  updateTokens: 'updateTokens',
+  updateTokenRange: 'updateTokenRange',
+  updateSelection: 'updateSelection',
+  updateDecorations: 'updateDecorations',
+  updateExternalDecorations: 'updateExternalDecorations',
+  updateLayout: 'updateLayout',
+  updateViewport: 'updateViewport',
+  render: 'render',
+  projectSource: 'projectSource',
+  releaseSource: 'releaseSource',
+} as const
+
 export type MinimapRenderLayout = {
   readonly width: number
   readonly height: number

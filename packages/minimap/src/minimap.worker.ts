@@ -1,6 +1,7 @@
 import { MinimapWorkerRenderer } from './renderer'
 import { MinimapSourceProtocol } from './sourceProtocol'
 import type { MinimapWorkerRequest, MinimapWorkerResponse } from './types'
+import { MinimapWorkerRequestType } from './types'
 
 const renderer = new MinimapWorkerRenderer()
 const source = new MinimapSourceProtocol(renderer)
@@ -16,7 +17,7 @@ globalThis.onmessage = (event: MessageEvent<MinimapWorkerRequest>): void => {
 
 function handleRequest(request: MinimapWorkerRequest): void {
   switch (request.type) {
-    case 'init':
+    case MinimapWorkerRequestType.init:
       renderer.init({
         mainCanvas: request.mainCanvas,
         decorationsCanvas: request.decorationsCanvas,
@@ -24,45 +25,45 @@ function handleRequest(request: MinimapWorkerRequest): void {
         styles: request.baseStyles,
       })
       return
-    case 'updateBaseStyles':
+    case MinimapWorkerRequestType.updateBaseStyles:
       renderer.setBaseStyles(request.baseStyles)
       return
-    case 'updateTokens':
+    case MinimapWorkerRequestType.updateTokens:
       renderer.setTokens(request.tokens)
       return
-    case 'updateTokenRange':
+    case MinimapWorkerRequestType.updateTokenRange:
       renderer.updateTokenRange(request.patch)
       return
-    case 'updateSelection':
+    case MinimapWorkerRequestType.updateSelection:
       renderer.setSelections(request.selections)
       return
-    case 'updateDecorations':
+    case MinimapWorkerRequestType.updateDecorations:
       renderer.setDecorations(request.decorations)
       return
-    case 'updateExternalDecorations':
+    case MinimapWorkerRequestType.updateExternalDecorations:
       renderer.setExternalDecorations(request.decorations)
       return
-    case 'updateLayout': {
+    case MinimapWorkerRequestType.updateLayout: {
       const layout = renderer.updateLayout(request.metrics, request.viewport)
       if (layout) post({ type: 'layout', sequence: 0, layout })
       return
     }
-    case 'updateViewport': {
+    case MinimapWorkerRequestType.updateViewport: {
       const layout = renderer.updateViewport(request.viewport)
       if (layout) post({ type: 'layout', sequence: 0, layout })
       return
     }
-    case 'render':
+    case MinimapWorkerRequestType.render:
       if (!source.accepts(request.source)) {
         post({ type: 'renderSkipped', sequence: request.sequence })
         return
       }
       postRender(request.sequence)
       return
-    case 'projectSource':
+    case MinimapWorkerRequestType.projectSource:
       post({ type: 'sourceApplied', requestId: request.requestId, receipt: source.apply(request) })
       return
-    case 'releaseSource':
+    case MinimapWorkerRequestType.releaseSource:
       source.release(request.identity)
       return
   }

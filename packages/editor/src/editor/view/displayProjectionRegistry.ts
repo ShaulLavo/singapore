@@ -42,6 +42,8 @@ export type EditorDisplayProjectionInvalidationRange =
       readonly endRow: number
     }
 
+export const DisplayProjectionDisposalBehavior = { none: 'none', dispose: 'dispose' } as const
+
 export type EditorDisplayProjectionDisposal =
   | {
       readonly behavior: 'none'
@@ -237,7 +239,7 @@ function compareStoredDisplayProjections(
 function disposeDisplayProjection(
   projection: EditorDisplayProjection<EditorDisplayProjectionKind>,
 ) {
-  if (projection.disposal.behavior === 'none') return
+  if (projection.disposal.behavior === DisplayProjectionDisposalBehavior.none) return
 
   projection.disposal.disposable.dispose()
 }

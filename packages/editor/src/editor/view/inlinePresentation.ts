@@ -27,6 +27,7 @@ import type {
 import type { VirtualizedTextView } from '../../virtualization/virtualizedTextView'
 import type { EditorSyntaxCapturePublication } from '../language/syntaxControllerTypes'
 import type { EditorOperationFlush } from '../operation'
+import { EditorInlineReplacementTrigger } from '../../runtime/extensionInputs'
 
 type InlineCandidateCache = {
   readonly candidates: readonly InlineReplacementRange[]
@@ -34,8 +35,13 @@ type InlineCandidateCache = {
   readonly text: TextReadSnapshot
 }
 
-type InlineRefresh = 'syntax' | 'carry' | 'drop' | 'providers'
-
+const InlineRefresh = {
+  syntax: 'syntax',
+  carry: 'carry',
+  drop: 'drop',
+  providers: 'providers',
+} as const
+type InlineRefresh = (typeof InlineRefresh)[keyof typeof InlineRefresh]
 export class EditorInlinePresentation {
   constructor(
     private readonly document: EditorDocumentController,
@@ -161,13 +167,13 @@ export class EditorInlinePresentation {
 
   refreshInlineMap(reason: InlineRefresh = 'carry'): void {
     const snapshot = this.document.session?.getSnapshot()
-    if (!snapshot || reason === 'drop') this.candidateCache.clear()
+    if (!snapshot || reason === InlineRefresh.drop) this.candidateCache.clear()
     if (!snapshot) {
       this.view.setInlineMap(null)
       return
     }
     const providers = this.inlineReplacementProviders()
-    if (reason === 'providers') {
+    if (reason === InlineRefresh.providers) {
       for (const source of this.candidateCache.keys()) {
         if (!providers.includes(source)) this.candidateCache.delete(source)
       }
@@ -206,13 +212,15 @@ export class EditorInlinePresentation {
     snapshot: PieceTableSnapshot,
     reason: InlineRefresh,
   ): readonly InlineReplacementRange[] {
-    if (source.requiresSyntax && !context.records && reason !== 'syntax') {
+    if (source.requiresSyntax && !context.records && reason !== InlineRefresh.syntax) {
       return cached ? this.carryCandidates(source, cached, context, snapshot) : []
     }
     if (
       !cached ||
-      reason === 'syntax' ||
-      (source.trigger === 'edit' && reason !== 'providers' && cached.snapshot !== snapshot)
+      reason === InlineRefresh.syntax ||
+      (source.trigger === EditorInlineReplacementTrigger.edit &&
+        reason !== InlineRefresh.providers &&
+        cached.snapshot !== snapshot)
     ) {
       return anchorInlineCandidates(snapshot, source.provide(context), source)
     }
@@ -227,7 +235,7 @@ export class EditorInlinePresentation {
   ): readonly InlineReplacementRange[] {
     if (cached.snapshot === snapshot) return cached.candidates
     const specs =
-      source.trigger === 'edit' && source.requiresSyntax
+      source.trigger === EditorInlineReplacementTrigger.edit && source.requiresSyntax
         ? inlineSpecsAfterRewrite(cached, cached.text, snapshot, context.textSnapshot)
         : inlineSpecsAtSnapshot(cached, snapshot)
     return anchorInlineCandidates(snapshot, specs, source, true)
@@ -263,7 +271,9 @@ export class EditorInlinePresentation {
 
   private editRederivesInlineMap(changes: EditorOperationFlush['changes']): boolean {
     if (!changes.some(({ change }) => change.edits.length > 0)) return false
-    return this.inlineReplacementProviders().some((source) => source.trigger === 'edit')
+    return this.inlineReplacementProviders().some(
+      (source) => source.trigger === EditorInlineReplacementTrigger.edit,
+    )
   }
 
   private inlineReplacementProviders(): readonly EditorInlineReplacementSource[] {
@@ -281,7 +291,8 @@ export class EditorInlinePresentation {
     return (
       this.syntaxCaptureDemand > 0 ||
       this.inlineReplacementProviders().some(
-        (source) => source.trigger === 'syntax' || source.requiresSyntax,
+        (source) =>
+          source.trigger === EditorInlineReplacementTrigger.syntax || source.requiresSyntax,
       )
     )
   }
@@ -293,7 +304,8 @@ export class EditorInlinePresentation {
     this.capturePublication = null
     this.structuralBindingId += 1
     for (const source of this.candidateCache.keys()) {
-      if (source.requiresSyntax || source.trigger === 'syntax') this.candidateCache.delete(source)
+      if (source.requiresSyntax || source.trigger === EditorInlineReplacementTrigger.syntax)
+        this.candidateCache.delete(source)
     }
   }
 

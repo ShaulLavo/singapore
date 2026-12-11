@@ -1,14 +1,11 @@
 import type * as lsp from 'vscode-languageserver-protocol'
 
-import type {
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-} from '@singapore-editor/dom'
+import type { EditorViewContributionContext, EditorViewSnapshot } from '@singapore-editor/dom'
 import { lspPositionToOffsetInSnapshot, offsetToLspPositionInSnapshot } from '../index'
 
 import type { ActiveDocument } from './pluginTypes'
 import type { LanguageServerFeatureRouter } from './connection/serverSet'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 /** Matches the hover debounce: both answer "what is under the caret", and should feel alike. */
 const DOCUMENT_HIGHLIGHT_DEBOUNCE_MS = 150
@@ -38,11 +35,18 @@ export class DocumentHighlightController {
   public constructor(private readonly options: DocumentHighlightControllerOptions) {}
 
   public update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind): void {
-    if (kind === 'document' || kind === 'clear') {
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.clear
+    ) {
       this.clear()
       return
     }
-    if (kind !== 'selection' && kind !== 'content') return
+    if (
+      kind !== EditorViewContributionUpdateKind.selection &&
+      kind !== EditorViewContributionUpdateKind.content
+    )
+      return
 
     const primary = snapshot.selections[0]
     // A dragged selection has its own meaning; only a resting caret asks "where else is this used".

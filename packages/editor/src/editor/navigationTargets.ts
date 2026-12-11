@@ -16,6 +16,8 @@ import { type AtomicRanges, atomicCaretOffset } from '../text/atomicRanges'
 import { SelectionGoal, type ResolvedSelection } from '@singapore-editor/core/internals'
 
 import type { EditorCommandId } from './commands'
+import { HorizontalDirection } from '../text/horizontalDirection'
+import { RangeEdge } from '../text/rangeEdge'
 
 export type NavigationTarget = {
   readonly offset: number
@@ -174,7 +176,7 @@ function adjacentRowOffset(
   offset: number,
   direction: number,
 ): number {
-  if (target.goal && target.goal.kind !== 'none') {
+  if (target.goal && target.goal.kind !== SelectionGoal.kind.none) {
     return view.verticalCaretTarget(offset, target.affinity, direction, target.goal).offset
   }
   const rowStart = view.offsetByDisplayRows(offset, direction, 0)
@@ -247,7 +249,8 @@ function horizontalTarget(
   extend: boolean,
 ): NavigationTarget {
   const { resolved } = context
-  const collapsedOffset = direction === 'left' ? resolved.startOffset : resolved.endOffset
+  const collapsedOffset =
+    direction === HorizontalDirection.left ? resolved.startOffset : resolved.endOffset
   const shouldMoveHead = extend || resolved.collapsed
   const timingName = extend
     ? `input.select${capitalize(direction)}`
@@ -273,7 +276,7 @@ function horizontalTarget(
   const skipped =
     context.view.skipHiddenInlineMarkers?.(
       resolved.headOffset,
-      direction === 'left' ? 'backward' : 'forward',
+      direction === HorizontalDirection.left ? 'backward' : 'forward',
     ) ?? resolved.headOffset
   const offset = codePointOffset(context, skipped, direction)
   return {
@@ -291,7 +294,7 @@ function logicalHorizontalAffinity(
 ): SelectionAffinity {
   if (offset <= 0) return 'after'
   if (offset >= context.documentLength) return 'before'
-  return direction === 'left' ? 'after' : 'before'
+  return direction === HorizontalDirection.left ? 'after' : 'before'
 }
 
 function wordTarget(
@@ -303,7 +306,7 @@ function wordTarget(
   const line = context.readLine(context.resolved.headOffset)
   const column = context.resolved.headOffset - line.start
   const offset =
-    direction === 'left'
+    direction === HorizontalDirection.left
       ? previousWordOffset(line.text, column, context.wordSeparators)
       : nextWordOffset(line.text, column, context.wordSeparators)
   const target = line.start + offset
@@ -350,7 +353,7 @@ function wordPartColumn(
   direction: 'left' | 'right',
   separators: string | undefined,
 ): number {
-  if (direction === 'left') {
+  if (direction === HorizontalDirection.left) {
     return Math.max(
       previousWordPartOffset(line, column),
       previousWordOffset(line, column, separators),
@@ -423,12 +426,12 @@ function lineBoundaryTarget(
   const head = context.resolved.headOffset
   return {
     offset:
-      boundary === 'start'
+      boundary === RangeEdge.start
         ? lineStartTargetOffset(context)
         : context.view.offsetAtLineBoundary(head, 'end'),
-    affinity: boundary === 'start' ? 'after' : 'before',
+    affinity: boundary === RangeEdge.start ? 'after' : 'before',
     extend,
-    goal: boundary === 'end' ? SelectionGoal.lineEnd() : undefined,
+    goal: boundary === RangeEdge.end ? SelectionGoal.lineEnd() : undefined,
     timingName: extend
       ? `input.selectLine${capitalize(boundary)}`
       : `input.cursorLine${capitalize(boundary)}`,
@@ -461,8 +464,8 @@ function documentBoundaryTarget(
   extend: boolean,
 ): NavigationTarget {
   return {
-    offset: boundary === 'start' ? 0 : context.documentLength,
-    affinity: boundary === 'start' ? 'after' : 'before',
+    offset: boundary === RangeEdge.start ? 0 : context.documentLength,
+    affinity: boundary === RangeEdge.start ? 'after' : 'before',
     extend,
     timingName: extend
       ? `input.selectDocument${capitalize(boundary)}`
@@ -506,11 +509,11 @@ export function verticalMoveGoal(
   view: VerticalCaretView,
 ): VerticalSelectionGoal {
   switch (goal.kind) {
-    case 'horizontal':
+    case SelectionGoal.kind.horizontal:
       return goal
-    case 'lineEnd':
+    case SelectionGoal.kind.lineEnd:
       return goal
-    case 'none':
+    case SelectionGoal.kind.none:
       return { kind: 'horizontal', x: view.caretXForOffset(offset, affinity) }
     default:
       return unhandledSelectionGoal(goal)
@@ -536,7 +539,7 @@ function codePointOffset(
 
   // At either edge the neighbouring character is the line break, which the buffer stores as one
   // character, so stepping over it needs no line of its own to be read.
-  if (direction === 'left') {
+  if (direction === HorizontalDirection.left) {
     if (column === 0) return Math.max(0, offset - 1)
     return line.start + previousCodePointOffset(line.text, column)
   }

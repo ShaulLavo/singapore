@@ -11,6 +11,7 @@ import {
   setCursorLineGutterBand,
 } from '../virtualizedTextViewRows'
 import type { MountedVirtualizedTextRow } from '../virtualizedTextViewTypes'
+import { PaintRowFold } from '../../paint/paintSnapshot'
 
 // Saved viewport paint (format 5): drawn into pooled rows until the live document takes over.
 // Only the paint snapshot plugin loads this module.
@@ -153,7 +154,7 @@ function paintProvisionalRow(
     })
     slot.element.appendChild(span)
   }
-  if (row.fold === 'collapsed') {
+  if (row.fold === PaintRowFold.collapsed) {
     slot.foldPlaceholderElement.hidden = false
     slot.element.appendChild(slot.foldPlaceholderElement)
   }

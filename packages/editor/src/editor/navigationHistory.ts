@@ -8,6 +8,7 @@ import type { EditorDocumentController } from './documentController'
 import type { EditorScrollPosition } from './types'
 import type { EditorSelectionRange } from '../plugins'
 import type { VirtualizedTextView } from '../virtualization/virtualizedTextView'
+import { DocumentSessionChangeKind } from '@singapore-editor/core'
 
 type SetHistorySelections = (
   selections: readonly EditorSelectionRange[],
@@ -199,10 +200,12 @@ export class EditorNavigationHistory {
 
     const current = this.captureCursorHistoryEntry()
     const history = this.cursorHistoryForSession()
-    const entry = direction === 'undo' ? history.undo(current) : history.redo(current)
+    const entry =
+      direction === DocumentSessionChangeKind.undo ? history.undo(current) : history.redo(current)
     if (!entry) return false
 
-    const timingName = direction === 'undo' ? 'editor.cursorUndo' : 'editor.cursorRedo'
+    const timingName =
+      direction === DocumentSessionChangeKind.undo ? 'editor.cursorUndo' : 'editor.cursorRedo'
     this.restoringCursorHistory = true
     try {
       this.runInOperation(() => {

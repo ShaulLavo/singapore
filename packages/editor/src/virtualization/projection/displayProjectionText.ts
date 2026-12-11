@@ -8,7 +8,7 @@ import {
   type InlineReplacement,
   type InlineRowSegment,
 } from '../../text/displayTransforms'
-import type { TransformBias, TextSnapshot } from '@singapore-editor/core'
+import type { TextSnapshot } from '@singapore-editor/core'
 import { measureTextSnapshotRange, type TextMeasurements } from '@singapore-editor/core/internals'
 
 import { hasInlineBoxMetrics, inlineLayoutBoxes } from './inlineLayout'
@@ -29,6 +29,7 @@ import {
   type UnbreakableRuns,
   type WrapConfig,
 } from './wordWrap'
+import { TransformBias } from '@singapore-editor/core'
 
 export function inlineSummary(
   length: number,
@@ -308,7 +309,7 @@ export function wrapSegmentForColumn(
 ): number {
   const target = Math.max(0, Math.min(wrap.length, column))
   if (wrap.kind === 'uniform') {
-    if (target > 0 && target % wrap.width === 0 && bias !== 'after')
+    if (target > 0 && target % wrap.width === 0 && bias !== TransformBias.after)
       return Math.min(wrap.rows - 1, target / wrap.width - 1)
     return Math.min(wrap.rows - 1, Math.floor(target / wrap.width))
   }
@@ -317,7 +318,7 @@ export function wrapSegmentForColumn(
   while (low < high) {
     const middle = Math.floor((low + high) / 2)
     const end = wrap.ends[middle]!
-    if (end < target || (end === target && bias === 'after')) low = middle + 1
+    if (end < target || (end === target && bias === TransformBias.after)) low = middle + 1
     else high = middle
   }
   return low
@@ -337,7 +338,7 @@ export function inlineWrapSegmentForSourceColumn(
     if (end < column) low = middle + 1
     else high = middle
   }
-  if (bias !== 'after' || low + 1 >= wrap.rows) return low
+  if (bias !== TransformBias.after || low + 1 >= wrap.rows) return low
   const end = inlineColumnToSourceColumn(mapping, wrapRange(wrap, low)[1], 'after')
   if (end !== column) return low
   const nextStart = inlineColumnToSourceColumn(mapping, wrapRange(wrap, low + 1)[0], 'before')

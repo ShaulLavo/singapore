@@ -9,14 +9,16 @@ import type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { projectTokensThroughEdit, projectTokensThroughEdits } from '../../syntax/tokenProjection'
 
 /** `idle` before any document and `loading` while its highlight runs; the rest are settled. */
+export const EditorInitialHighlightStatus = {
+  idle: 'idle',
+  loading: 'loading',
+  painted: 'painted',
+  plain: 'plain',
+  degraded: 'degraded',
+  error: 'error',
+} as const
 export type EditorInitialHighlightStatus =
-  | 'idle'
-  | 'loading'
-  | 'painted'
-  | 'plain'
-  | 'degraded'
-  | 'error'
-
+  (typeof EditorInitialHighlightStatus)[keyof typeof EditorInitialHighlightStatus]
 export type EditorInitialPaintEvent =
   | {
       readonly phase: 'text'
@@ -222,7 +224,7 @@ export class EditorSyntaxPublication {
     this.#highlightPaintEmitted = false
     this.pendingReplacement = null
     this.#initialHighlightStatus = status
-    this.lastTerminalStatus = status === 'loading' ? null : 'plain'
+    this.lastTerminalStatus = status === EditorInitialHighlightStatus.loading ? null : 'plain'
   }
 
   notifyBaseTextPainted(): void {
@@ -239,7 +241,11 @@ export class EditorSyntaxPublication {
     if (this.#disposed || !this.options.getSession()) return this.configurationGeneration
 
     const pending = this.pendingReplacement
-    if (!pending && this.#initialHighlightStatus === 'loading' && kind !== 'all') {
+    if (
+      !pending &&
+      this.#initialHighlightStatus === EditorInitialHighlightStatus.loading &&
+      kind !== 'all'
+    ) {
       return this.configurationGeneration
     }
     if (pending && replacementPriority[kind] < replacementPriority[pending.kind]) {
@@ -304,7 +310,11 @@ export class EditorSyntaxPublication {
   #emitHighlightPaint(): void {
     if (this.#disposed || !this.#textPainted || this.#highlightPaintEmitted) return
     const status = this.#initialHighlightStatus
-    if (status === 'loading' || status === 'idle') return
+    if (
+      status === EditorInitialHighlightStatus.loading ||
+      status === EditorInitialHighlightStatus.idle
+    )
+      return
     if (this.#paintDocumentVersion !== this.options.getDocumentVersion()) return
 
     this.#highlightPaintEmitted = true

@@ -5,6 +5,7 @@ import {
   type TextSnapshot,
   RangeText,
   type TextContent,
+  SelectionAffinity,
 } from '@singapore-editor/core'
 import {
   getPieceTreeSnapshot,
@@ -651,8 +652,9 @@ function mapOffset(
 
   let delta = 0
   for (const edit of transition.edits) {
-    if (offset < edit.from || (offset === edit.from && bias === 'before')) break
-    if (offset <= edit.to) return edit.from + delta + (bias === 'after' ? edit.text.length : 0)
+    if (offset < edit.from || (offset === edit.from && bias === SelectionAffinity.before)) break
+    if (offset <= edit.to)
+      return edit.from + delta + (bias === SelectionAffinity.after ? edit.text.length : 0)
     delta += edit.text.length - (edit.to - edit.from)
   }
   return offset + delta

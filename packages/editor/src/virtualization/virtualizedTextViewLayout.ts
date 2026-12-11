@@ -40,7 +40,6 @@ import type {
   MultiLineEditPatch,
   SameLineEditPatch,
   VirtualizedFoldMarker,
-  VirtualizedTextViewScrollMode,
 } from './virtualizedTextViewTypes'
 import type {
   ReadonlyVirtualizedView,
@@ -53,6 +52,8 @@ import {
   offsetForLocalIndex,
   rowInlineMappingForDisplayRow,
 } from './virtualizedTextViewInlineMapping'
+import { EditorHeight } from './viewport/editorHeight'
+import { VirtualizedTextViewScrollMode } from './virtualizedTextViewTypes'
 
 export type FoldStateUpdate = {
   readonly foldMapChanged: boolean
@@ -479,7 +480,7 @@ export function sizedScrollMode(
   unsized: VirtualizedTextViewScrollMode,
 ): VirtualizedTextViewScrollMode {
   if (!sizing) return unsized
-  return sizing.height === 'content' && height <= (sizing.maxHeight ?? Infinity)
+  return sizing.height === EditorHeight.content && height <= (sizing.maxHeight ?? Infinity)
     ? 'content'
     : 'virtualized'
 }
@@ -667,7 +668,8 @@ export function rowForViewportY(view: VirtualizedTextViewInternal, y: number): n
 }
 
 export function scrollOffsetForPoint(view: VirtualizedTextViewInternal): number {
-  if (view.viewport.scrollMode !== 'content') return view.viewport.virtualizer.logicalScrollTop
+  if (view.viewport.scrollMode !== VirtualizedTextViewScrollMode.content)
+    return view.viewport.virtualizer.logicalScrollTop
   const snapshot = view.viewport.virtualizer.getViewportSnapshot()
   return snapshot.scrollTop - snapshot.nativeScrollTop
 }

@@ -2,6 +2,7 @@ import type { DocumentSessionChange, SelectionAffinity } from '@singapore-editor
 import type { EditorViewContributionUpdateKind } from '../plugins'
 
 import type { EditorSetSelectionOptions } from './view/selectionReveal'
+import { DocumentSessionChangeKind } from '@singapore-editor/core'
 
 export type SessionChangeOptions = {
   readonly syncDomSelection?: boolean
@@ -16,7 +17,7 @@ export type SessionChangeOptions = {
 export function viewContributionKindForChange(
   change: DocumentSessionChange,
 ): EditorViewContributionUpdateKind {
-  if (change.kind === 'selection') return 'selection'
+  if (change.kind === DocumentSessionChangeKind.selection) return 'selection'
   return 'content'
 }
 

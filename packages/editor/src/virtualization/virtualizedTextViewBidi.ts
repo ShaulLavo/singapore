@@ -1,8 +1,9 @@
-import type { TextContent, SelectionAffinity } from '@singapore-editor/core'
+import type { TextContent } from '@singapore-editor/core'
 
 import { containsRTL, isSimpleRowText, type MeasuredText } from '@singapore-editor/core/internals'
 
 import type { VirtualizedBidiRun } from './virtualizedTextViewTypes'
+import { SelectionAffinity } from '@singapore-editor/core'
 
 type BidiClassifierMemo = {
   readonly revision: number
@@ -49,7 +50,7 @@ export function bidiVisualRunIndexAt(
   const insertion = logicalRunInsertionIndex(runs, logicalIndexes, offset)
   const nextVisualIndex = logicalIndexes[insertion]
   if (nextVisualIndex !== undefined && runs[nextVisualIndex]!.startOffset === offset) {
-    if (affinity === 'after') return nextVisualIndex
+    if (affinity === SelectionAffinity.after) return nextVisualIndex
     return logicalIndexes[insertion - 1] ?? null
   }
 
@@ -58,7 +59,8 @@ export function bidiVisualRunIndexAt(
 
   const previous = runs[previousVisualIndex]!
   if (offset < previous.endOffset) return previousVisualIndex
-  if (affinity === 'before' && offset === previous.endOffset) return previousVisualIndex
+  if (affinity === SelectionAffinity.before && offset === previous.endOffset)
+    return previousVisualIndex
   return null
 }
 

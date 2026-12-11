@@ -1,10 +1,13 @@
 import type { CharId } from '@singapore-editor/collab'
 import type { Checkpoint } from './protocol'
 
+export const GapBias = { left: 'left', right: 'right' } as const
+export type GapBias = (typeof GapBias)[keyof typeof GapBias]
+
 export type CharacterGap = {
   readonly left: CharId | 'start'
   readonly right: CharId | 'end'
-  readonly bias: 'left' | 'right'
+  readonly bias: GapBias
 }
 export type PresenceState = {
   readonly peerSessionId: string
@@ -384,7 +387,7 @@ export function parsePresence(
 }
 
 function parseGap(input: unknown): CharacterGap | undefined {
-  if (!record(input) || (input.bias !== 'left' && input.bias !== 'right')) return
+  if (!record(input) || (input.bias !== GapBias.left && input.bias !== GapBias.right)) return
   const left = input.left === 'start' ? 'start' : parseChar(input.left)
   const right = input.right === 'end' ? 'end' : parseChar(input.right)
   if (!left || !right) return

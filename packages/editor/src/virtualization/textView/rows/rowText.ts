@@ -5,6 +5,7 @@ import {
   previousGraphemeBoundary,
   segmentGraphemes,
   type TextContent,
+  SelectionAffinity,
 } from '@singapore-editor/core'
 import {
   type MeasuredText,
@@ -32,7 +33,6 @@ import type {
   SameLineEditPatch,
   VirtualizedTextChunk,
   VirtualizedTextChunkPart,
-  VirtualizedTextRenderMode,
 } from '../../virtualizedTextViewTypes'
 import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 import {
@@ -66,6 +66,10 @@ import {
   measureUnobservedInlineWidgets,
 } from './inlineWidgetHosts'
 import { characterWidth, gutterWidth, shouldChunkLine, visibleGutterWidth } from './viewportRows'
+import {
+  VirtualizedTextRenderMode,
+  VirtualizedTextViewScrollMode,
+} from '../../virtualizedTextViewTypes'
 
 const MAX_ROW_TEXT_NODE_LENGTH = 50
 
@@ -131,7 +135,7 @@ export function updateRowTextForSameLineEdit(
   }
 
   row.textNode.replaceData(patch.localFrom, patch.deleteLength, patch.text)
-  if (row.textRenderMode === 'simple') {
+  if (row.textRenderMode === VirtualizedTextRenderMode.simple) {
     syncSimpleDirectRowChunk(row, text, startOffset, mapping)
     return true
   }
@@ -225,7 +229,11 @@ function setDirectRowText(
     return
   }
 
-  if (row.textRenderMode !== 'simple' || row.hasTokenSpans || rowHasInlineAttachments(row)) {
+  if (
+    row.textRenderMode !== VirtualizedTextRenderMode.simple ||
+    row.hasTokenSpans ||
+    rowHasInlineAttachments(row)
+  ) {
     if (!isSoleRowChild(row, row.textNode)) {
       row.element.replaceChildren(row.textNode)
       markRowBaseDomReplaced(row)
@@ -311,18 +319,22 @@ function reuseDirectRowText(
   mapping: RowInlineMapping | null,
 ): boolean {
   if (row.text !== text) return false
-  if (row.hasTokenSpans && (row.textRenderMode === 'simple' || row.textRenderMode === 'rendered')) {
+  if (
+    row.hasTokenSpans &&
+    (row.textRenderMode === VirtualizedTextRenderMode.simple ||
+      row.textRenderMode === VirtualizedTextRenderMode.rendered)
+  ) {
     const chunk = row.chunks[0]
     if (!isReusableRenderedDirectChunk(row, chunk)) return false
     syncRowChunkOffsets(row, startOffset, mapping)
     return true
   }
-  if (row.textRenderMode === 'simple') {
+  if (row.textRenderMode === VirtualizedTextRenderMode.simple) {
     syncSimpleDirectRowChunk(row, text, startOffset, mapping)
     return true
   }
 
-  if (row.textRenderMode !== 'rendered') return false
+  if (row.textRenderMode !== VirtualizedTextRenderMode.rendered) return false
 
   const chunk = row.chunks[0]
   if (!isReusableRenderedDirectChunk(row, chunk)) return false
@@ -591,7 +603,8 @@ function columnBeforeWidgetAdvances(
     const start = estimatedDisplayCellForColumn(content, widget.localStart, view.viewport.tabSize)
     if (column < start + delta) break
     const end = estimatedDisplayCellForColumn(content, widget.localEnd, view.viewport.tabSize)
-    if (column <= start + delta + width / cellWidth) return bias === 'before' ? start : end
+    if (column <= start + delta + width / cellWidth)
+      return bias === SelectionAffinity.before ? start : end
     delta += width / cellWidth - (end - start)
   }
   return column - delta
@@ -753,7 +766,12 @@ function reusesInlineRunRowText(
   classes: readonly InlineClassRun[],
   window: HorizontalChunkWindow,
 ): boolean {
-  if (row.text !== text || row.textRenderMode !== 'widget' || row.chunks.length !== 1) return false
+  if (
+    row.text !== text ||
+    row.textRenderMode !== VirtualizedTextRenderMode.widget ||
+    row.chunks.length !== 1
+  )
+    return false
   if (chunk.localStart !== window.start || chunk.localEnd !== window.end) return false
 
   const mounted = chunk.parts.filter((part) => part.kind === 'widget')
@@ -847,7 +865,7 @@ function reuseRowChunks(
   startOffset: number,
   mapping: RowInlineMapping | null,
 ): boolean {
-  if (row.textRenderMode !== 'chunked') return false
+  if (row.textRenderMode !== VirtualizedTextRenderMode.chunked) return false
   if (row.chunks[0]?.localStart !== window.start) return false
   if (row.chunks.at(-1)?.localEnd !== window.end) return false
 
@@ -1151,7 +1169,8 @@ function horizontalChunkWindow(
   widgets: readonly InlineWidgetRun[] = [],
   layout: InlineRowPixelLayout | null = null,
 ): HorizontalChunkWindow {
-  if (view.viewport.scrollMode === 'content') return { start: 0, end: content.text.length }
+  if (view.viewport.scrollMode === VirtualizedTextViewScrollMode.content)
+    return { start: 0, end: content.text.length }
   const glyphs = layout?.glyphs ?? view.viewport.glyphs
   if (glyphs) return proportionalChunkWindow(view, content, snapshot, glyphs, layout)
   const { text } = content
@@ -1275,10 +1294,10 @@ function setTextRenderMode(
   row: MountedVirtualizedTextRow,
   textRenderMode: VirtualizedTextRenderMode,
 ): void {
-  const wasChunked = row.textRenderMode === 'chunked'
+  const wasChunked = row.textRenderMode === VirtualizedTextRenderMode.chunked
   const mutable = row as { textRenderMode: VirtualizedTextRenderMode }
   mutable.textRenderMode = textRenderMode
-  if (!wasChunked || textRenderMode === 'chunked') return
+  if (!wasChunked || textRenderMode === VirtualizedTextRenderMode.chunked) return
   delete row.element.dataset.editorVirtualWindowStart
   delete row.element.dataset.editorVirtualWindowEnd
 }

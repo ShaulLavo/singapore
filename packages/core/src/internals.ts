@@ -130,7 +130,7 @@ export {
   sameSyntaxRanges,
   subtractSyntaxRange,
   subtractSyntaxRanges,
-  syntaxRangeCoverage,
+  syntaxRangeCovered,
   syntaxRangeListsIntersect,
   syntaxRangesIntersect,
   type IncrementalInvalidationStep,

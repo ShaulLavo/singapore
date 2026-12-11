@@ -2,7 +2,6 @@ import { projectDecorationRangeThroughEdits } from './editor/view/decorationStor
 import type {
   EditorTrackedRanges,
   EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
   EditorViewSnapshot,
 } from './plugins'
 import {
@@ -17,6 +16,7 @@ import {
 } from '@singapore-editor/core'
 
 import type { VirtualizedTextHighlightStyle } from './virtualization/virtualizedTextViewInternals'
+import { EditorViewContributionUpdateKind } from './viewContributionUpdateKind'
 
 /**
  * Where the semantic layer sits in the shared highlight priority space.
@@ -203,7 +203,7 @@ export function createSemanticTokenLayer(
       if (disposed) return
       syncPointsByTextVersion.set(snapshot.textVersion, snapshot.documentSyncPoint)
       trimSyncPoints(syncPointsByTextVersion)
-      if (kind === 'clear') {
+      if (kind === EditorViewContributionUpdateKind.clear) {
         cancelDemand()
         clearPainted()
         return
@@ -226,7 +226,7 @@ export function createSemanticTokenLayer(
       // sees. Find does exactly this on every content update and defers only its re-search, which
       // is the expensive half; deferring the repaint instead would leave colour trailing the text
       // by however many characters the delay covered.
-      if (kind === 'content') repaintFromAnchors()
+      if (kind === EditorViewContributionUpdateKind.content) repaintFromAnchors()
       if (!options.onRangeNeeded) return
       if (!DEMAND_KINDS.has(kind)) return
 

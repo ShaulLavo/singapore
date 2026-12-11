@@ -10,6 +10,7 @@ import {
   locateCharId,
   type PieceTableAnchor,
   type PieceTableSnapshot,
+  CharIdEdge,
 } from '@singapore-editor/textbuffer'
 import type { CursorHistoryEntry } from './cursorHistory'
 import { sameCursorSelections } from './cursorHistory'
@@ -106,8 +107,8 @@ function capturePosition(snapshot: PieceTableSnapshot, offset: number): Anchored
 function resolvePosition(snapshot: PieceTableSnapshot, position: AnchoredPosition): number | null {
   if (position.gap) {
     const { left, right } = position.gap
-    const leftLive = left === 'start' || locateCharId(snapshot, left)?.liveness === 'live'
-    const rightLive = right === 'end' || locateCharId(snapshot, right)?.liveness === 'live'
+    const leftLive = left === CharIdEdge.start || locateCharId(snapshot, left)?.liveness === 'live'
+    const rightLive = right === CharIdEdge.end || locateCharId(snapshot, right)?.liveness === 'live'
     return leftLive || rightLive ? resolveCharacterGap(snapshot, position.gap) : null
   }
   const before = resolveAnchor(snapshot, position.before)

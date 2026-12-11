@@ -54,10 +54,11 @@ export type EditorSessionChangeHandler = (change: DocumentSessionChange) => void
 
 export type EditorEditability = 'editable' | 'readonly'
 
-export type EditorDocumentMode = 'session' | 'static'
-
-export type EditorSelectionSyncMode = 'sync' | 'none'
-
+export const EditorDocumentMode = { session: 'session', static: 'static' } as const
+export type EditorDocumentMode = (typeof EditorDocumentMode)[keyof typeof EditorDocumentMode]
+export const EditorSelectionSyncMode = { sync: 'sync', none: 'none' } as const
+export type EditorSelectionSyncMode =
+  (typeof EditorSelectionSyncMode)[keyof typeof EditorSelectionSyncMode]
 export type TouchMenuItem = {
   readonly id: string
   readonly label: string

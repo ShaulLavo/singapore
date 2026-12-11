@@ -1,4 +1,4 @@
-import { inlineColumnToSourceColumn } from '../../text/displayTransforms'
+import { inlineColumnToSourceColumn, InjectedTextRowPlacement } from '../../text/displayTransforms'
 import type { TextLineRange, TextSnapshot } from '@singapore-editor/core'
 import {
   wrappedRowPrefix,
@@ -116,7 +116,9 @@ function injectedSegment(
   const { input, wrap } = injected
   const [start, end] = wrapRange(wrap, segment)
   const offset =
-    input.placement === 'before' ? snapshot.lineStart(bufferRow) : snapshot.lineRange(bufferRow).end
+    input.placement === InjectedTextRowPlacement.before
+      ? snapshot.lineStart(bufferRow)
+      : snapshot.lineRange(bufferRow).end
   const metrics: DisplayRowMetrics = {
     kind: 'text',
     source: 'injected',

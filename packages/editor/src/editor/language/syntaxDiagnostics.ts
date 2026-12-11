@@ -1,5 +1,5 @@
 import type { EditorSyntaxLanguageId, EditorSyntaxSession } from '@singapore-editor/core'
-import type { EditorSyntaxStatus } from './syntaxControllerTypes'
+import { EditorSyntaxStatus } from './syntaxControllerTypes'
 
 export type EditorSyntaxDebugPayload = Record<string, unknown>
 
@@ -15,7 +15,7 @@ export function fallbackFoldReason(options: {
   readonly status: EditorSyntaxStatus
 }): EditorFallbackFoldReason | null {
   if (!options.session) return options.languageId ? 'no-session' : 'no-language'
-  if (options.status === 'error') return 'structural-error'
+  if (options.status === EditorSyntaxStatus.error) return 'structural-error'
   if (options.session.foldingSupport === 'unsupported') return 'unsupported'
   return null
 }

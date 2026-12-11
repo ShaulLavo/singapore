@@ -1,5 +1,5 @@
 import { frameMessage, FrameReceiver, MESSAGE_LIMIT, sendFrames } from './framing'
-import { tipKey, type EditEnvelope, type Message } from './protocol'
+import { tipKey, type EditEnvelope, type Message, DiscoverySignal, MessageType } from './protocol'
 import type { RoomCrypto } from './room-crypto'
 import { DuplicatePeerSessionError, sealedPacketSize } from './room-crypto'
 import type { SignalingClient } from './signaling'
@@ -197,7 +197,7 @@ export class WebRTCTransport<E extends EditEnvelope = EditEnvelope> {
     this.options.onRecovery?.(undefined, 'receive')
     const { sender, generation } = opened.packet
     const payload = opened.payload
-    if (payload.type === 'leave') {
+    if (payload.type === DiscoverySignal.leave) {
       const discovery = this.discovered.get(sender)
       if (
         !discovery ||
@@ -216,13 +216,13 @@ export class WebRTCTransport<E extends EditEnvelope = EditEnvelope> {
     const discovery: { time: number; advertisement?: string; sequence: number } =
       this.discovered.get(sender) ?? { time: Date.now(), sequence: 0 }
     discovery.time = Date.now()
-    if (payload.type === 'announce' && opened.packet.sequence > discovery.sequence) {
+    if (payload.type === DiscoverySignal.announce && opened.packet.sequence > discovery.sequence) {
       discovery.sequence = opened.packet.sequence
       discovery.advertisement = generation
     }
     this.discovered.set(sender, discovery)
     if (this.options.router.has(sender, 'broadcast')) return
-    if (payload.type === 'announce') {
+    if (payload.type === DiscoverySignal.announce) {
       this.initiate(sender)
       return
     }
@@ -517,7 +517,7 @@ function isSignal(value: unknown): value is Signal {
   if (!value || typeof value !== 'object') return false
   const signal = value as Partial<Signal>
   if (typeof signal.document !== 'string') return false
-  if (signal.type === 'announce' || signal.type === 'leave') return true
+  if (signal.type === DiscoverySignal.announce || signal.type === DiscoverySignal.leave) return true
   return (
     (signal.type === 'offer' || signal.type === 'answer') &&
     typeof signal.to === 'string' &&
@@ -576,7 +576,7 @@ function supplyCredentials(
  * queue now is requested again later. Other messages carry no such retry.
  */
 function historyReplyKey(message: Message<EditEnvelope>): string | undefined {
-  if (message.type !== 'HISTORY_CHUNK') return undefined
+  if (message.type !== MessageType.HISTORY_CHUNK) return undefined
   const { tip, from, index } = message.payload
   return `${tipKey(tip)}/${tipKey(from)}/${index}`
 }

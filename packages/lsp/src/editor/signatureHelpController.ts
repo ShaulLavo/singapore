@@ -1,11 +1,7 @@
 import type * as lsp from 'vscode-languageserver-protocol'
 
 import type { EditorDisposable, EditorTheme } from '@singapore-editor/core'
-import type {
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-  EditorViewSnapshot,
-} from '@singapore-editor/dom'
+import type { EditorViewContributionContext, EditorViewSnapshot } from '@singapore-editor/dom'
 import { offsetToLspPositionInSnapshot } from '../index'
 
 import type { ActiveDocument } from './pluginTypes'
@@ -22,6 +18,7 @@ import {
   type TooltipController,
   createTooltipController,
 } from '@singapore-editor/plugin-ui/tooltip'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 export type SignatureHelpControllerOptions = {
   readonly context: EditorViewContributionContext
@@ -70,7 +67,10 @@ export class SignatureHelpController {
 
   public update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind): void {
     this.currentTheme = snapshot.theme ?? null
-    if (kind === 'document' || kind === 'clear') {
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.clear
+    ) {
       this.hide()
       return
     }

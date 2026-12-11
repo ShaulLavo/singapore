@@ -2,6 +2,7 @@ import {
   type EditorSyntaxResult,
   type EditorSyntaxSession,
   recordEditorPerformanceDiagnostic,
+  EditorSyntaxAnalysisKind,
 } from '@singapore-editor/core'
 import type { EditorRetainedSyntaxSession } from '@singapore-editor/core/internals'
 import type { SyntaxPublication } from './syntaxPublication'
@@ -11,6 +12,14 @@ import type {
   EditorSyntaxDocumentStartOptions,
   RequestGuard,
 } from './syntaxControllerTypes'
+import { EditorSyntaxMode } from './syntaxControllerTypes'
+
+export const DocumentParseStateKind = {
+  plain: 'plain',
+  loading: 'loading',
+  parsed: 'parsed',
+  error: 'error',
+} as const
 
 type DocumentParseState =
   | { readonly kind: 'plain' }
@@ -122,9 +131,9 @@ export class SyntaxRevision {
     const state = this.#parseState
     if (
       !this.canProviderQuerySyntaxRange() ||
-      state.kind !== 'parsed' ||
-      state.mode !== 'full' ||
-      state.parseKind !== 'full' ||
+      state.kind !== DocumentParseStateKind.parsed ||
+      state.mode !== EditorSyntaxMode.full ||
+      state.parseKind !== EditorSyntaxAnalysisKind.full ||
       state.contentVersion !== this.publication.contentVersion ||
       state.parseGeneration !== this.#parseGeneration
     ) {
@@ -293,7 +302,7 @@ export class SyntaxRevision {
   }
 
   isParseIdCurrent(): boolean {
-    if (!this.retainedSyntax || this.#parseState.kind !== 'parsed') return true
+    if (!this.retainedSyntax || this.#parseState.kind !== DocumentParseStateKind.parsed) return true
     if (this.#parseState.parseId === null) return true
     return this.retainedSyntax.currentParseId() === this.#parseState.parseId
   }
@@ -301,8 +310,8 @@ export class SyntaxRevision {
   canQueryCurrentSyntaxRange(): boolean {
     return (
       this.canProviderQuerySyntaxRange() &&
-      this.#parseState.kind === 'parsed' &&
-      this.#parseState.mode === 'range' &&
+      this.#parseState.kind === DocumentParseStateKind.parsed &&
+      this.#parseState.mode === EditorSyntaxMode.range &&
       this.#parseState.contentVersion === this.publication.contentVersion &&
       this.#parseState.parseGeneration === this.#parseGeneration &&
       this.isParseIdCurrent()

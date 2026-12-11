@@ -6,6 +6,7 @@ import {
   type EditorBufferSession,
   type EditorTextBufferChange,
   type EditorDisposable,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 import { editorBufferSession, type EditorDocumentController } from '../documentController'
 import { pieceTableSnapshotsHaveSameText } from '@singapore-editor/textbuffer'
@@ -96,7 +97,7 @@ export class EditorDocumentTransactions {
           this.transactionAttachment !== attachment ||
           this.document.session !== session ||
           event.revisionAfter === event.revisionBefore ||
-          event.change.kind === 'reconcile'
+          event.change.kind === DocumentSessionChangeKind.reconcile
         )
           return
         const pending: PendingTextTransaction = {
