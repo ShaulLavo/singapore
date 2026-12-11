@@ -549,7 +549,7 @@ export class Session<E extends EditEnvelope> {
     if (this.phase.kind !== 'collecting')
       return this.lastCommit?.authority.epoch === commit.authority.epoch
     const own = commit.offers.find((offer) => offer.peer === this.peer)
-    return !!own && sameTip(own.branch.tip, this.branch.tip)
+    return own !== undefined && sameTip(own.branch.tip, this.branch.tip)
   }
 
   private tryCommit(): void {

@@ -164,7 +164,7 @@ export function summarizeOpenProfile(events, probe) {
     ['RunTask', 'ThreadControllerImpl::RunTask'].includes(event.name),
   )
   return {
-    completed: !!settled,
+    completed: Boolean(settled),
     startedAtMs: probe.startedAtMs,
     warmup: probe.warmup,
     marksMs: Object.fromEntries(marks.map((event) => [event.name, (event.ts - start.ts) / 1000])),

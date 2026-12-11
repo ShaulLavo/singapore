@@ -53,7 +53,7 @@ export function mount(host, text, highlighted) {
       view.scrollDOM.scrollTop = top
     },
     scrollTop: () => view.scrollDOM.scrollTop,
-    highlighted: () => !!host.querySelector('.cm-line span[class]'),
+    highlighted: () => Boolean(host.querySelector('.cm-line span[class]')),
     viewport: () => view.scrollDOM,
     rowCount: () => host.querySelectorAll('.cm-line').length,
     facts: () => ({

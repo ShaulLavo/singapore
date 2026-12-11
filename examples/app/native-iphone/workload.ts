@@ -93,7 +93,8 @@ export function installWorkload() {
         top: editor.getScrollPosition().top,
         offset: editor.getSelections()[0]?.headOffset,
         length: text.length,
-        visible: !!bounds && bounds.top >= viewport.top && bounds.bottom <= viewport.bottom,
+        visible:
+          bounds !== undefined && bounds.top >= viewport.top && bounds.bottom <= viewport.bottom,
       }
       return {
         channel: 'api',

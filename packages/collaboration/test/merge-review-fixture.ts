@@ -79,7 +79,7 @@ export async function syntaxFixture(
     calls++
     let tree = trees.get(snapshot)
     const expanded =
-      !!tree &&
+      Boolean(tree) &&
       parentRanges.has(snapshot) &&
       ranges.some(
         (range) =>

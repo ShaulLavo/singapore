@@ -64,7 +64,7 @@ function restoreOriginalStyle(
   const restore = rawWasActive ? original : originalActive
   const authored = declarations(restore, probe)
   // CSSOM writes overwrite existing priorities, so replay important declarations last.
-  authored.sort((left, right) => Number(!!left.priority) - Number(!!right.priority))
+  authored.sort((left, right) => Number(Boolean(left.priority)) - Number(Boolean(right.priority)))
   for (const declaration of authored) applyDeclaration(element.style, declaration)
   if (!rawWasActive) element.setAttribute('style', original)
 }

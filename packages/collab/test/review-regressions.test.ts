@@ -109,7 +109,7 @@ test('review: concurrent simulator detects last-delete-wins visibility mutant', 
     const span = spans.find((s) => s.start <= id.counter && id.counter < s.start + s.count)
     const states = new Map(snap.states)
     const visible =
-      !!span &&
+      span !== undefined &&
       states.get(span.insert) === true &&
       (span.deletes.length === 0 || states.get(span.deletes.at(-1)!) === false)
     if (visible !== original.call(this, id)) changedProjections++
@@ -137,7 +137,7 @@ test('review: concurrent simulator detects last-delete-wins visibility mutant', 
   console.log('SCALAR ORACLE MUTATION:', {
     seeds,
     changedProjections,
-    detected: !!failure,
+    detected: Boolean(failure),
   })
   expect(changedProjections).toBeGreaterThan(0)
   expect(failure, 'independent concurrent visibility oracle must kill mutant').toMatchObject({
@@ -192,7 +192,7 @@ function independentlyCheck(seed: number, factory = createEngine) {
     if (message.sequence !== host.hostSequence) return
     const visible = engine.characters().flatMap((node) => {
       const item = chars.get(char(node.id))!
-      let live = !!states.get(item.insert)
+      let live = Boolean(states.get(item.insert))
       for (const deletion of item.deletes) if (states.get(deletion)) live = false
       expect(
         node.deleted,
@@ -275,7 +275,7 @@ test('review: independent per-character oracle kills last-delete-wins mutant', (
     const span = spans.find((s) => s.start <= id.counter && id.counter < s.start + s.count)
     const states = new Map(snap.states)
     return (
-      !!span &&
+      span !== undefined &&
       states.get(span.insert) === true &&
       (span.deletes.length === 0 || states.get(span.deletes.at(-1)!) === false)
     )
