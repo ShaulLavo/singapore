@@ -19,7 +19,7 @@ grammar_asset=$grammar_records/src/languages/dependency-wasm/markdown/markdown.a
 mkdir -p "$(dirname -- "$grammar_asset")"
 printf '{}\n' > "$grammar_records/languages.lock.json"
 printf 'export const grammar = "original"\n' > "$grammar_asset"
-printf '{"dependencies":{"waffle":"https://github.com/ShaulLavo/waffle/releases/download/waffle-v0.0.1/waffle-0.0.1.tgz"}}\n' > package.json
+printf '{"dependencies":{"waffle":"https://github.com/waffle-computer/kernel/releases/download/waffle-v0.0.1/waffle-0.0.1.tgz"}}\n' > package.json
 cp package.json manifest-fixture.json
 printf '{}\n' > bun.lock
 git add .
@@ -27,7 +27,7 @@ git commit -qm base
 base=$(git rev-parse HEAD)
 git remote add origin "$scratch/remote.git"
 git push -q origin main
-printf '{"dependencies":{"waffle":"https://github.com/ShaulLavo/waffle/releases/download/waffle-v0.0.2/waffle-0.0.2.tgz"}}\n' > package.json
+printf '{"dependencies":{"waffle":"https://github.com/waffle-computer/kernel/releases/download/waffle-v0.0.2/waffle-0.0.2.tgz"}}\n' > package.json
 git diff > "$scratch/artifact/update.patch"
 git restore -- package.json
 cat > "$scratch/bin/gh" <<'MOCK'
@@ -68,7 +68,7 @@ bash .github/scripts/publish-update.sh
 second=$(git --git-dir="$scratch/remote.git" rev-parse refs/heads/automation/test)
 test "$first" = "$second"
 git restore --staged --worktree -- package.json
-printf '{"dependencies":{"waffle":"https://github.com/ShaulLavo/waffle/releases/download/waffle-v0.0.3/waffle-0.0.3.tgz"}}\n' > package.json
+printf '{"dependencies":{"waffle":"https://github.com/waffle-computer/kernel/releases/download/waffle-v0.0.3/waffle-0.0.3.tgz"}}\n' > package.json
 git diff > "$scratch/artifact/update.patch"
 git restore -- package.json
 bash .github/scripts/publish-update.sh
