@@ -136,7 +136,7 @@
     },
     "packages/collaboration": {
       "name": "@singapore-editor/collaboration",
-      "version": "0.0.18",
+      "version": "0.0.19",
       "dependencies": {
         "@noble/hashes": "2.4.0",
         "@singapore-editor/collab": "workspace:*",
@@ -183,7 +183,7 @@
     },
     "packages/diff": {
       "name": "@singapore-editor/diff",
-      "version": "0.2.22",
+      "version": "0.2.23",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/dom": "workspace:*",
@@ -278,7 +278,7 @@
     },
     "packages/highlighting": {
       "name": "@singapore-editor/highlighting",
-      "version": "0.2.26",
+      "version": "0.2.27",
       "dependencies": {
         "@shikijs/themes": "^4.4.3",
         "@singapore-editor/diff": "workspace:*",
@@ -508,7 +508,7 @@
     },
     "packages/singapore": {
       "name": "@singapore-editor/singapore",
-      "version": "0.0.7",
+      "version": "0.0.8",
       "dependencies": {
         "@singapore-editor/core": "workspace:*",
         "@singapore-editor/diff": "workspace:*",

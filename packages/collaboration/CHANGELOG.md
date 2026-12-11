@@ -1,5 +1,11 @@
 # @singapore-editor/collaboration
 
+## 0.0.19
+
+### Patch Changes
+
+- 9966998: Split history catch-up replies by encoded size as well as record count, and cap the WebRTC send queue share that history replies may use, so a late joiner can download several large edits without the link closing and reconnecting in a loop.
+
 ## 0.0.18
 
 ### Patch Changes

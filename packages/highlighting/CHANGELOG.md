@@ -1,5 +1,12 @@
 # @singapore-editor/highlighting
 
+## 0.2.27
+
+### Patch Changes
+
+- Updated dependencies [bf5544c]
+  - @singapore-editor/diff@0.2.23
+
 ## 0.2.26
 
 ### Patch Changes
