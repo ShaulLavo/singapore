@@ -31,7 +31,8 @@ function canonicalJson(value: unknown): string {
     return `[${items.join(',')}]`
   }
   const entries: string[] = []
-  const keys = Object.keys(value).sort()
+  const keys = Object.keys(value)
+  keys.sort()
   for (const key of keys) {
     const entryValue = (value as Record<string, unknown>)[key]
     if (entryValue === undefined) continue

@@ -116,7 +116,8 @@ function applyTheme(style: ScopeStyle, theme: Theme): void {
   const paths: NonNullable<Parameters<Theme['match']>[0]>[] = []
   for (let path: Parameters<Theme['match']>[0] = style.path; path; path = path.parent)
     paths.push(path)
-  for (const path of paths.reverse()) {
+  paths.reverse()
+  for (const path of paths) {
     const match = theme.match(path)
     if (!match) continue
     if (match.foregroundId !== 0) foreground = match.foregroundId

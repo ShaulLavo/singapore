@@ -26,11 +26,11 @@ export function digest(value: unknown): string {
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (value !== null && typeof value === 'object')
-    return `{${Object.entries(value)
-      .sort(([a], [b]) => (a < b ? -1 : Number(a > b)))
-      .map(([key, field]) => `${JSON.stringify(key)}:${canonical(field)}`)
-      .join(',')}}`
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value)
+    entries.sort(([a], [b]) => (a < b ? -1 : Number(a > b)))
+    return `{${entries.map(([key, field]) => `${JSON.stringify(key)}:${canonical(field)}`).join(',')}}`
+  }
   return JSON.stringify(value)
 }
 

@@ -20,7 +20,7 @@ export function createCounters() {
     },
     stop() {
       active = false
-      return Object.fromEntries(Object.entries(values).sort(([a], [b]) => a.localeCompare(b)))
+      return Object.fromEntries(Object.entries(values).toSorted(([a], [b]) => a.localeCompare(b)))
     },
     add(name, amount = 1) {
       if (active) values[name] = (values[name] ?? 0) + amount
@@ -56,7 +56,7 @@ function category(frames) {
 
 function sorted(map) {
   return Object.entries(map)
-    .sort((a, b) => b[1] - a[1])
+    .toSorted((a, b) => b[1] - a[1])
     .map(([name, value]) => ({ name, value }))
 }
 

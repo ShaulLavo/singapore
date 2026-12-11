@@ -16,6 +16,42 @@ const proofType: BrowserCommand<[text: string]> = async ({ page }, text) => {
   await page.keyboard.type(text)
 }
 
+const proofFailDictionaryFetchOnce: BrowserCommand = async ({ page }) => {
+  await page.route('**/english.trie.gz*', (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  })
+}
+
+const proofProfileStart: BrowserCommand = async ({ page }) => {
+  const session = await page.context().newCDPSession(page)
+  profiling = session
+  await session.send('Profiler.enable')
+  await session.send('Profiler.start')
+}
+
+const proofProfileStop: BrowserCommand = async () => {
+  if (!profiling) return []
+  const { profile } = await profiling.send('Profiler.stop')
+  await profiling.detach()
+  profiling = null
+  return profile.nodes
+    .toSorted((a, b) => (b.hitCount ?? 0) - (a.hitCount ?? 0))
+    .slice(0, 20)
+    .map((node) => ({
+      function: node.callFrame.functionName,
+      url: node.callFrame.url,
+      samples: node.hitCount,
+    }))
+}
+
+const proofPaste: BrowserCommand<[text: string]> = async ({ page, iframe }, text) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await iframe
+    .locator('body')
+    .evaluate(async (_, value) => navigator.clipboard.writeText(value), text)
+  await page.keyboard.press('Control+v')
+}
+
 const browser = (instances: { browser: 'chromium' | 'firefox' | 'webkit'; name?: string }[]) => ({
   enabled: true,
   headless: true,
@@ -25,37 +61,10 @@ const browser = (instances: { browser: 'chromium' | 'firefox' | 'webkit'; name?:
   commands: {
     proofRowScreenshot,
     proofType,
-    proofFailDictionaryFetchOnce: async ({ page }) => {
-      await page.route('**/english.trie.gz*', (route) => route.fulfill({ status: 503 }), {
-        times: 1,
-      })
-    },
-    proofProfileStart: async ({ page }) => {
-      profiling = await page.context().newCDPSession(page)
-      await profiling.send('Profiler.enable')
-      await profiling.send('Profiler.start')
-    },
-    proofProfileStop: async () => {
-      if (!profiling) return []
-      const { profile } = await profiling.send('Profiler.stop')
-      await profiling.detach()
-      profiling = null
-      return profile.nodes
-        .sort((a, b) => (b.hitCount ?? 0) - (a.hitCount ?? 0))
-        .slice(0, 20)
-        .map((node) => ({
-          function: node.callFrame.functionName,
-          url: node.callFrame.url,
-          samples: node.hitCount,
-        }))
-    },
-    proofPaste: async ({ page, iframe }, text: string) => {
-      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-      await iframe
-        .locator('body')
-        .evaluate(async (_, value) => navigator.clipboard.writeText(value), text)
-      await page.keyboard.press('Control+v')
-    },
+    proofFailDictionaryFetchOnce,
+    proofProfileStart,
+    proofProfileStop,
+    proofPaste,
   },
   instances,
 })

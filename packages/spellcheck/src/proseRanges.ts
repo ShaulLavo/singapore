@@ -77,7 +77,8 @@ function capturesInWindow(
 
 function mergeRanges(ranges: SpellTextRange[]): readonly SpellTextRange[] {
   const merged: SpellTextRange[] = []
-  for (const range of ranges.sort((a, b) => a.start - b.start)) {
+  ranges.sort((a, b) => a.start - b.start)
+  for (const range of ranges) {
     const last = merged.at(-1)
     if (last && range.start <= last.end) {
       merged[merged.length - 1] = { start: last.start, end: Math.max(last.end, range.end) }

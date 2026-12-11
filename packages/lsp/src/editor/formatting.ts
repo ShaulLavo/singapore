@@ -32,10 +32,10 @@ export function prepareFormattingEdits(
       to: lspPositionToOffsetInSnapshot(document, edit.range.end),
     }))
     .filter((edit) => edit.from <= edit.to)
-    // Earliest first, and the longest of any that start together: when a formatter sends a
-    // whole-document edit alongside a nested one, the outer edit is the real answer and keeping the
-    // fragment instead would rewrite a slice of the file with a slice of the result.
-    .sort((left, right) => left.from - right.from || right.to - left.to)
+  // Earliest first, and the longest of any that start together: when a formatter sends a
+  // whole-document edit alongside a nested one, the outer edit is the real answer and keeping the
+  // fragment instead would rewrite a slice of the file with a slice of the result.
+  converted.sort((left, right) => left.from - right.from || right.to - left.to)
 
   const applied: TextEdit[] = []
   let keptThrough = Number.NEGATIVE_INFINITY
@@ -67,7 +67,8 @@ export function prepareFormattingEdits(
   )
 
   // Descending, so applying them in order cannot shift the offsets of the ones still to come.
-  return minimal.reverse()
+  minimal.reverse()
+  return minimal
 }
 
 function joinFitsRediff(left: TextEdit, right: TextEdit): boolean {

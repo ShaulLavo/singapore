@@ -194,7 +194,7 @@ export async function readPackageInfos(): Promise<readonly PackageInfo[]> {
   )
     .filter((entry) => entry.isDirectory())
     .map((entry) => `packages/${entry.name}`)
-    .sort()
+    .toSorted()
   const expectedDirectories = PUBLICATION_ORDER.toSorted()
 
   assertEqualArrays(actualDirectories, expectedDirectories, 'package directories')
@@ -266,7 +266,7 @@ async function packPackage(
   )
   const created = (await readdir(output))
     .filter((entry) => entry.endsWith('.tgz') && !before.has(entry))
-    .sort()
+    .toSorted()
 
   if (created.length !== 1 || created[0] !== filename) {
     throw new Error(
@@ -779,7 +779,7 @@ async function assertChecksums(output: string, packages: readonly ReleasePackage
   )
   const unexpectedType = tarballs.find((entry) => !entry.isFile())
   if (unexpectedType) throw new Error(`Expected a regular file for ${unexpectedType.name}`)
-  const actualTarballs = tarballs.map((entry) => entry.name).sort()
+  const actualTarballs = tarballs.map((entry) => entry.name).toSorted()
   assertEqualArrays(actualTarballs, expectedFiles, 'release tarballs')
 
   for (const releasePackage of packages) {

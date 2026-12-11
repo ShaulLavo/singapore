@@ -53,10 +53,11 @@ export function normalizeTextOffsetRanges(
   text: TextContent,
   ranges: readonly TextOffsetRange[],
 ): readonly TextOffsetRange[] {
-  return ranges
+  const clamped = ranges
     .map((range) => clampTextOffsetRange(text, range))
     .filter((range) => range.start <= range.end)
-    .sort(compareTextOffsetRanges)
+  clamped.sort(compareTextOffsetRanges)
+  return clamped
 }
 
 export function lineRangeAtOffset(text: string, rawOffset: number): TextOffsetRange {

@@ -109,9 +109,9 @@ function selectionIncludesOffset(selection: VirtualizedStoredSelection, offset: 
 }
 
 function mergeSelectionSegments(segments: SelectionSegment[]): readonly SelectionSegment[] {
-  const sorted = segments.sort((left, right) => left.left - right.left || left.width - right.width)
+  segments.sort((left, right) => left.left - right.left || left.width - right.width)
   const merged: SelectionSegment[] = []
-  for (const segment of sorted) mergeSelectionSegment(merged, segment)
+  for (const segment of segments) mergeSelectionSegment(merged, segment)
   return merged
 }
 

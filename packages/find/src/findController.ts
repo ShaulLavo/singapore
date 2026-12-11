@@ -1756,9 +1756,9 @@ function selectionForMatch(match: FindMatch): EditorFindSelectionRange {
 }
 
 function mergeAdjacentReplaceEdits(edits: TextEdit[]): readonly TextEdit[] {
-  const sorted = edits.sort((left, right) => left.from - right.from || left.to - right.to)
+  edits.sort((left, right) => left.from - right.from || left.to - right.to)
   const merged: TextEdit[] = []
-  for (const edit of sorted) mergeReplaceEdit(merged, edit)
+  for (const edit of edits) mergeReplaceEdit(merged, edit)
   return merged
 }
 

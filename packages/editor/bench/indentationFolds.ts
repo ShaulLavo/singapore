@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { createError } from '../src/logging/evlog.ts'
+import { createError } from 'evlog'
 import { generateFallbackFixture } from '../../../examples/stress/src/fallbackFixture.ts'
 import { fallbackFoldRanges } from '../test/oracles/foldRanges.ts'
 import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex.ts'
@@ -93,7 +93,7 @@ await mkdir(dirname(outputPath), { recursive: true })
 await Bun.write(outputPath, JSON.stringify(output, null, 2) + '\n')
 const summary = (rows: readonly { durationMs: number }[]) => ({
   min: Math.min(...rows.map((v) => v.durationMs)),
-  median: rows.map((v) => v.durationMs).sort((a, b) => a - b)[Math.floor(rows.length / 2)],
+  median: rows.map((v) => v.durationMs).toSorted((a, b) => a - b)[Math.floor(rows.length / 2)],
   max: Math.max(...rows.map((v) => v.durationMs)),
 })
 console.log(

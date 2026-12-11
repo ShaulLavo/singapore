@@ -120,7 +120,9 @@ function* previousWindows(
     return
   }
   for (const range of reverseLineRanges(source, scope, cursor.offset)) {
-    for (const span of Array.from(lineScanWindows(source, range)).reverse()) {
+    const spans = Array.from(lineScanWindows(source, range))
+    spans.reverse()
+    for (const span of spans) {
       yield { span, range, cursor }
     }
   }

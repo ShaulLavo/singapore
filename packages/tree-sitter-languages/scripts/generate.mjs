@@ -270,5 +270,5 @@ async function hashSourceFiles(directory, relative = '') {
     if (!entry.isFile() || !/\.(c|cc|h|json|js)$/.test(name)) continue
     files.push({ file: name, sha256: digest(await readFile(resolve(directory, name))) })
   }
-  return files.sort((left, right) => left.file.localeCompare(right.file, 'en'))
+  return files.toSorted((left, right) => left.file.localeCompare(right.file, 'en'))
 }

@@ -620,9 +620,9 @@ export class PieceTableEditorTextBuffer implements EditorTextBuffer {
     const to = editorHistoryPath(previous, next.currentId)
     let common = 0
     while (common < from.length && from[common] === to[common]) common++
-    const changes = from
-      .slice(common)
-      .reverse()
+    const undone = from.slice(common)
+    undone.reverse()
+    const changes = undone
       .map((id) => ({
         transaction: previous.nodes.get(id)!.transaction!.authored!,
         active: false,

@@ -494,7 +494,7 @@ it.each([
       await frames()
       const live = await pixels(`markdown-${family}-${dark}-${width}-live`)
       const liveText = [...host.querySelectorAll<HTMLElement>('[data-editor-virtual-row]')]
-        .sort((a, b) => Number(a.dataset.editorVirtualRow) - Number(b.dataset.editorVirtualRow))
+        .toSorted((a, b) => Number(a.dataset.editorVirtualRow) - Number(b.dataset.editorVirtualRow))
         .map((row) => row.textContent)
         .join('')
       const overlay = document.createElement('div')

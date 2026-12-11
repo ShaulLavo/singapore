@@ -46,7 +46,7 @@ async function verifyLanguage(
   const tokens = tokenizer.getTokens().flat()
   const first = tokens[0]!
   const second = tokens[1]!
-  expect(Object.keys(first).sort()).toEqual(['color', 'content', 'fontStyle', 'offset'])
+  expect(Object.keys(first).toSorted()).toEqual(['color', 'content', 'fontStyle', 'offset'])
   expect(Object.getOwnPropertyDescriptor(first, 'color')?.get).toBe(
     Object.getOwnPropertyDescriptor(second, 'color')?.get,
   )

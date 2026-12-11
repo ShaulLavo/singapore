@@ -160,7 +160,7 @@ it('places recycled rows at their rows after only the bottom padding stays in vi
       host.querySelectorAll<HTMLElement>('[data-editor-virtual-row]'),
       (element) =>
         `${element.dataset.editorVirtualRow}:${element.getBoundingClientRect().top - host.getBoundingClientRect().top}`,
-    ).sort()
+    ).toSorted()
   const placed = rowTops()
   expect(placed).toHaveLength(3)
 

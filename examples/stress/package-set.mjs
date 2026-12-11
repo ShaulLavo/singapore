@@ -68,7 +68,7 @@ async function hashDirectory(directory) {
       fail(`Frozen package content contains a symbolic link: ${directory}`)
     if (entry.isFile()) files.push(resolve(entry.parentPath, entry.name))
   }
-  for (const path of files.sort())
+  for (const path of files.toSorted())
     hash.update(relative(directory, path).split(sep).join('/')).update(await readFile(path))
   return hash.digest('hex')
 }
@@ -83,7 +83,7 @@ async function inspectPackage(directory, folder) {
   const require = createRequire(resolve(directory, 'package.json'))
   const links = Object.fromEntries(
     Object.keys(manifest.dependencies ?? {})
-      .sort()
+      .toSorted()
       .map((name) => {
         try {
           return [name, require.resolve(name)]
@@ -111,7 +111,7 @@ async function hashPackageFiles(root) {
     .filter((entry) => entry.isFile() || entry.isSymbolicLink())
     .map((entry) => resolve(entry.parentPath, entry.name))
     .filter((path) => !relative(root, path).split(sep).includes('node_modules'))
-    .sort()
+    .toSorted()
   for (const path of files)
     hash.update(relative(root, path).split(sep).join('/')).update(await readFile(path))
   return { files: files.length, sha256: hash.digest('hex') }
@@ -175,7 +175,7 @@ export async function externalReceipt(
     }))
       pending.push({ from: root, name: dependency })
   }
-  const list = [...packages.values()].sort(
+  const list = [...packages.values()].toSorted(
     (a, b) => a.name.localeCompare(b.name) || a.root.localeCompare(b.root),
   )
   const identity = list.map(({ name, version, files, sha256 }) => ({
@@ -189,8 +189,8 @@ export async function externalReceipt(
       ? 'transitive dependencies, optionalDependencies and peerDependencies of every seeded execution package; every file of each resolved package root except nested node_modules'
       : 'transitive dependencies and optionalDependencies of every frozen package, resolved from the frozen package directory; every file of each resolved package root except nested node_modules',
     packages: list,
-    unresolved: [...unresolved].sort(),
-    sha256: digest(JSON.stringify({ identity, unresolved: [...unresolved].sort() })),
+    unresolved: [...unresolved].toSorted(),
+    sha256: digest(JSON.stringify({ identity, unresolved: [...unresolved].toSorted() })),
   }
 }
 
@@ -200,7 +200,7 @@ export async function freezePackageSet(source, destination, origin) {
   const folders = (await readdir(source, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-    .sort()
+    .toSorted()
   const packages = []
   for (const folder of folders) {
     const input = resolve(source, folder)
@@ -248,10 +248,10 @@ export async function loadPackageSet(path) {
   const actualFolders = (await readdir(directory, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-    .sort()
+    .toSorted()
   if (
     JSON.stringify(actualFolders) !==
-    JSON.stringify(manifest.packages.map((entry) => entry.folder).sort())
+    JSON.stringify(manifest.packages.map((entry) => entry.folder).toSorted())
   )
     fail('Frozen package set membership changed')
   const aliasEntries = []
@@ -282,7 +282,7 @@ export async function loadPackageSet(path) {
       aliasEntries.push({ specifier, alias: packageExportAlias(specifier, replacement) })
     }
   }
-  const aliases = aliasEntries.sort(exportOrder).map(({ alias }) => alias)
+  const aliases = aliasEntries.toSorted(exportOrder).map(({ alias }) => alias)
   const external = await externalReceipt(
     directory,
     manifest.packages.map((entry) => entry.folder),

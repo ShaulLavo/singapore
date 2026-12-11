@@ -40,20 +40,16 @@ export class Effects {
   insert(id: EditId, span: IdSpan): void {
     const key = editKey(id)
     this.states.set(key, true)
-    const spans = this.runs.get(span.start.bunch) ?? []
-    this.runs.set(
-      span.start.bunch,
-      spans
-        .concat([
-          {
-            start: span.start.counter,
-            count: span.count,
-            insert: key,
-            deletes: [],
-          },
-        ])
-        .sort((a, b) => a.start - b.start),
-    )
+    const spans = (this.runs.get(span.start.bunch) ?? []).concat([
+      {
+        start: span.start.counter,
+        count: span.count,
+        insert: key,
+        deletes: [],
+      },
+    ])
+    spans.sort((a, b) => a.start - b.start)
+    this.runs.set(span.start.bunch, spans)
   }
 
   delete(id: EditId, targets: readonly IdSpan[]): void {

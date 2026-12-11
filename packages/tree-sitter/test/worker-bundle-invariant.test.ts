@@ -40,7 +40,7 @@ async function collectWorkerEntryBackImports(assetsDir: string): Promise<{
   readonly subChunks: readonly string[]
   readonly violations: readonly string[]
 }> {
-  const files = (await readdir(assetsDir)).filter((name) => name.endsWith('.js')).sort()
+  const files = (await readdir(assetsDir)).filter((name) => name.endsWith('.js')).toSorted()
   const workerEntries = files.filter((name) => WORKER_ENTRY_FILE.test(name))
   const entrySet = new Set(workerEntries)
   const subChunks = files.filter((name) => !entrySet.has(name))

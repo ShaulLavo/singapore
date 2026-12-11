@@ -4,7 +4,7 @@ import { expect } from 'vitest'
 export function visibleRowsInOrder(container: ParentNode): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>('[data-editor-virtual-row]')]
     .filter((row) => row.style.display !== 'none')
-    .sort(
+    .toSorted(
       (left, right) =>
         Number(left.dataset.editorVirtualRow) - Number(right.dataset.editorVirtualRow),
     )

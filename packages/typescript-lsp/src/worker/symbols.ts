@@ -33,9 +33,8 @@ export function documentSymbol(
   hierarchical: boolean,
 ): lsp.DocumentSymbol[] | lsp.SymbolInformation[] {
   const tree = ctx.env.languageService.getNavigationTree(ctx.document.fileName)
-  const symbols = (tree.childItems ?? [])
-    .flatMap((item) => documentSymbols(ctx.lines, item))
-    .sort(compareSymbols)
+  const symbols = (tree.childItems ?? []).flatMap((item) => documentSymbols(ctx.lines, item))
+  symbols.sort(compareSymbols)
   if (hierarchical) return symbols
 
   return flattenSymbols(ctx.document.uri, symbols, undefined)

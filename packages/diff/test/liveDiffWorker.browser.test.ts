@@ -20,7 +20,7 @@ import type { LiveDiffWorkerRequest } from '../src/liveDiffProtocol'
 const cleanup: (() => void)[] = []
 
 afterEach(() => {
-  for (const dispose of cleanup.splice(0).reverse()) dispose()
+  for (const dispose of cleanup.splice(0).toReversed()) dispose()
 })
 
 function makeLargeDocument(lineCount: number, prefix = 'const value'): string {

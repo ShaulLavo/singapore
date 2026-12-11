@@ -131,7 +131,7 @@ function measure(history: UndoManager, execute: () => void): Work {
   } finally {
     active = false
     Reflect.deleteProperty(history, 'rebuild')
-    for (const reset of restore.reverse()) reset()
+    for (const reset of restore.toReversed()) reset()
   }
   return work
 }

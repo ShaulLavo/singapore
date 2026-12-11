@@ -31,7 +31,7 @@ function measure(historyLength: number): number {
 for (const historyLength of [1, 128]) {
   measure(historyLength)
   measure(historyLength)
-  const microseconds = Array.from({ length: samples }, () => measure(historyLength)).sort(
+  const microseconds = Array.from({ length: samples }, () => measure(historyLength)).toSorted(
     (left, right) => left - right,
   )
   console.log(

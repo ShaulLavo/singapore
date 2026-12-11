@@ -28,29 +28,23 @@ export function buildContext(
       Array.from(config.rowWrapAdvances?.keys() ?? []),
     ),
   )
-  return {
-    snapshot,
-    config,
-    counters,
-    hidden,
-    injected,
-    sparseRows: [...rows].sort((a, b) => a - b),
-  }
+  const sparseRows = [...rows]
+  sparseRows.sort((a, b) => a - b)
+  return { snapshot, config, counters, hidden, injected, sparseRows }
 }
 
 function indexInjections(
   inputs: readonly InjectedTextRow[],
 ): ReadonlyMap<number, readonly InjectedTextRow[]> {
   const map = new Map<number, InjectedTextRow[]>()
-  const sorted = inputs
-    .filter((input) => input.id.length > 0 && input.anchorBufferRow >= 0)
-    .sort(
-      (a, b) =>
-        a.anchorBufferRow - b.anchorBufferRow ||
-        placement(a) - placement(b) ||
-        (a.order ?? 0) - (b.order ?? 0) ||
-        a.id.localeCompare(b.id),
-    )
+  const sorted = inputs.filter((input) => input.id.length > 0 && input.anchorBufferRow >= 0)
+  sorted.sort(
+    (a, b) =>
+      a.anchorBufferRow - b.anchorBufferRow ||
+      placement(a) - placement(b) ||
+      (a.order ?? 0) - (b.order ?? 0) ||
+      a.id.localeCompare(b.id),
+  )
   for (const input of sorted) {
     const rows = map.get(input.anchorBufferRow)
     if (rows) rows.push(input)
@@ -161,7 +155,8 @@ export function injectedRowCount(rows: readonly InjectedSummary[]): number {
 
 export function mergeLineRanges(ranges: SourceLineRange[]): SourceLineRange[] {
   const merged: SourceLineRange[] = []
-  for (const range of ranges.sort((a, b) => a.start - b.start)) {
+  ranges.sort((a, b) => a.start - b.start)
+  for (const range of ranges) {
     const previous = merged.at(-1)
     if (previous && range.start <= previous.end) {
       merged[merged.length - 1] = { start: previous.start, end: Math.max(previous.end, range.end) }

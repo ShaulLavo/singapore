@@ -347,9 +347,9 @@ export class LanguageServerSet {
 export function rankedLanguageServerLanes<
   TLane extends { readonly features: LanguageServerFeatureRanks },
 >(lanes: readonly TLane[], feature: LanguageServerFeatureId): readonly TLane[] {
-  return lanes
-    .filter((lane) => lane.features[feature] !== undefined)
-    .sort((left, right) => compareFeatureRank(left, right, feature, lanes))
+  const ranked = lanes.filter((lane) => lane.features[feature] !== undefined)
+  ranked.sort((left, right) => compareFeatureRank(left, right, feature, lanes))
+  return ranked
 }
 
 export function allLanguageServerFeatures(rank = 0): LanguageServerFeatureRanks {

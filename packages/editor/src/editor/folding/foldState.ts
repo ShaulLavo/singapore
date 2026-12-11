@@ -273,9 +273,9 @@ export class EditorFoldState {
   }
 
   private markers(): readonly VirtualizedFoldMarker[] {
-    return this.folds
-      .map((fold) => foldMarkerFromRange(fold, this.isCollapsed(fold)))
-      .sort((left, right) => left.startRow - right.startRow || left.endRow - right.endRow)
+    const markers = this.folds.map((fold) => foldMarkerFromRange(fold, this.isCollapsed(fold)))
+    markers.sort(compareFoldMarkers)
+    return markers
   }
 
   #markerSource(): FoldMarkerSource {
@@ -287,10 +287,12 @@ export class EditorFoldState {
       size: (index?.count ?? 0) + contributed.length,
       readRows: (rows) => indexedMarkersForRows(index, contributed, collapsedKeys, rows),
       all: () => {
-        markers ??= (index?.all() ?? EMPTY_FOLDS)
+        if (markers) return markers
+        const all = (index?.all() ?? EMPTY_FOLDS)
           .concat(contributed)
           .map((fold) => foldMarkerFromRange(fold, collapsedKeys.has(foldRangeKey(fold))))
-          .sort((left, right) => left.startRow - right.startRow || left.endRow - right.endRow)
+        all.sort(compareFoldMarkers)
+        markers = all
         return markers
       },
     }
@@ -321,9 +323,15 @@ function indexedMarkersForRows(
   return markers
 }
 
+function compareFoldMarkers(left: VirtualizedFoldMarker, right: VirtualizedFoldMarker): number {
+  return left.startRow - right.startRow || left.endRow - right.endRow
+}
+
 function foldHeaderRuns(rows: ReadonlySet<number>): Array<{ start: number; end: number }> {
   const runs: Array<{ start: number; end: number }> = []
-  for (const row of [...rows].sort((left, right) => left - right)) {
+  const ordered = [...rows]
+  ordered.sort((left, right) => left - right)
+  for (const row of ordered) {
     const previous = runs.at(-1)
     if (previous && previous.end + 1 === row) {
       previous.end = row
@@ -484,7 +492,8 @@ function pairedByNearestRowSpan(
   const paired: CollapseInheritance[] = []
   const takenFolds = new Set<FoldRange>()
   const takenRegions = new Set<ResolvedCollapsedRegion>()
-  for (const candidate of candidates.sort((a, b) => a.rowSpanDelta - b.rowSpanDelta)) {
+  candidates.sort((a, b) => a.rowSpanDelta - b.rowSpanDelta)
+  for (const candidate of candidates) {
     if (takenFolds.has(candidate.fold) || takenRegions.has(candidate.entry)) continue
 
     takenFolds.add(candidate.fold)

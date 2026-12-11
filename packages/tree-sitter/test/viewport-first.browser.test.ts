@@ -562,7 +562,7 @@ function paintedRows(host: HTMLElement, scroll: HTMLElement): string[] {
       painted.push(`${top}|${startOffset}|${text}|${highlightDeclarations(name)}`)
     }
   }
-  return painted.sort()
+  return painted.toSorted()
 }
 
 /**
@@ -590,7 +590,7 @@ function highlightDeclarations(name: string): string {
         declarations.push(rule.style.cssText)
     }
   }
-  return declarations.length ? declarations.sort().join(' ') : `no rule for ${name}`
+  return declarations.length ? declarations.toSorted().join(' ') : `no rule for ${name}`
 }
 
 function generatedModule(lines: number): string {

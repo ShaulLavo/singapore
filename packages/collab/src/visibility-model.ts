@@ -68,10 +68,9 @@ export class VisibilityModel {
       visible.set(key, character.value)
     }
     // Placement has its own oracle; this model independently decides which IDs contribute text.
-    const ordered = nodes
-      .filter((node) => !node.deleted)
-      .sort((a, b) => a.offset - b.offset)
-      .map((node) => charKey(node.id))
+    const live = nodes.filter((node) => !node.deleted)
+    live.sort((a, b) => a.offset - b.offset)
+    const ordered = live.map((node) => charKey(node.id))
     if (
       ordered.length !== visible.size ||
       new Set(ordered).size !== visible.size ||

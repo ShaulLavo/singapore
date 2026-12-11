@@ -426,9 +426,9 @@ class SnippetParser {
 
   /** 1, 2, 3 … then 0, because `$0` is where the caret exits. */
   #orderedStops(): readonly SnippetStop[] {
-    return Array.from(this.#byStop.entries(), ([index, ranges]) => ({ index, ranges })).sort(
-      (left, right) => stopOrder(left.index) - stopOrder(right.index),
-    )
+    const stops = Array.from(this.#byStop.entries(), ([index, ranges]) => ({ index, ranges }))
+    stops.sort((left, right) => stopOrder(left.index) - stopOrder(right.index))
+    return stops
   }
 
   #variableValue(name: string): string {

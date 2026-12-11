@@ -359,7 +359,7 @@ it.each([
         ),
       ).toThrow(reason)
       expect(await readFile(timeline, 'utf8')).toBe('existing timeline')
-      expect((await readdir(directory)).sort()).toEqual([
+      expect((await readdir(directory)).toSorted()).toEqual([
         'design.json',
         'design.json.timeline.jsonl',
       ])

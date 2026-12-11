@@ -377,7 +377,8 @@ export const editorHistoryPath = <TSnapshot, TSelectionState, TTransaction = nev
   for (let node = history.nodes.get(id); node; node = nodeParent(history.nodes, node)) {
     path.push(node.id)
   }
-  return path.reverse()
+  path.reverse()
+  return path
 }
 
 const moveTo = <S, Sel, T>(

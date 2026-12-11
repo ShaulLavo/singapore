@@ -415,9 +415,8 @@ function normalizeComparable(value: unknown): unknown {
   if (!isRecord(value)) return value
 
   const normalized: Record<string, unknown> = {}
-  const keys = Object.keys(value)
-    .filter((key) => value[key] !== undefined)
-    .sort()
+  const keys = Object.keys(value).filter((key) => value[key] !== undefined)
+  keys.sort()
   for (const key of keys) normalized[key] = normalizeComparable(value[key])
   return normalized
 }

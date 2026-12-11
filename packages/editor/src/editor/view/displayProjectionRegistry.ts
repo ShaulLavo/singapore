@@ -180,7 +180,8 @@ export class EditorDisplayProjectionRegistry {
       values.push(stored as StoredDisplayProjection<K>)
     }
 
-    return values.sort(compareStoredDisplayProjections)
+    values.sort(compareStoredDisplayProjections)
+    return values
   }
 
   #storedValuesWithReplacement<K extends EditorDisplayProjectionKind>(
@@ -197,7 +198,8 @@ export class EditorDisplayProjectionRegistry {
     }
 
     values.push(next)
-    return values.sort(compareStoredDisplayProjections)
+    values.sort(compareStoredDisplayProjections)
+    return values
   }
 
   #validateNextProjectionState<K extends EditorDisplayProjectionKind>(

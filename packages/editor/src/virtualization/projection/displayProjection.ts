@@ -329,7 +329,8 @@ export class DisplayProjection {
     }
     const context = buildContext(transition.after, config, this.counters)
     const ranges = editRanges(transition)
-    for (const range of ranges.reverse()) {
+    ranges.reverse()
+    for (const range of ranges) {
       this.root = splice(
         this.root,
         range.oldStart,

@@ -77,7 +77,7 @@ const referenceRangeCaptures = (
     captures.push({ startIndex, endIndex, captureName: capture.name, languageId })
   }
 
-  return captures.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)
+  return captures.toSorted((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)
 }
 
 describe('range highlight captures', () => {

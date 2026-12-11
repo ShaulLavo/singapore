@@ -136,7 +136,8 @@ export class TextbufferEngine implements Engine<TextbufferSnapshot> {
         result.push({ id, deleted: location.liveness === 'deleted', offset: location.offset })
       }
     }
-    return result.sort((a, b) => compareId(a.id, b.id))
+    result.sort((a, b) => compareId(a.id, b.id))
+    return result
   }
   snapshot(): TextbufferSnapshot {
     retainPieceTableSnapshot(this.state.buffer)

@@ -332,7 +332,7 @@ describe('indexed text measurements', () => {
     for (const [start, end] of ranges) {
       checkMeasurements(text.slice(start, end), new TextMeasurements([{ source, start, end }]))
     }
-    expect([...indexedUnits.keys()].sort()).toEqual([1, 2, 4, 7])
+    expect([...indexedUnits.keys()].toSorted()).toEqual([1, 2, 4, 7])
     expect([...indexedUnits.values()]).toEqual(Array(4).fill(text.length))
   })
 

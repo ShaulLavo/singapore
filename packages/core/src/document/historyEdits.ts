@@ -160,11 +160,12 @@ export function settleAuthoredHistory(
     )
   }
   const current = parents.get(history.currentId) ?? history.currentId
-  const target = pathMatches(current)
-    ? current
-    : Array.from(nodes.values())
-        .sort((a, b) => b.visitedAt - a.visitedAt)
-        .find((node) => pathMatches(node.id))?.id
+  let target = pathMatches(current) ? current : undefined
+  if (target === undefined) {
+    const byRecency = Array.from(nodes.values())
+    byRecency.sort((a, b) => b.visitedAt - a.visitedAt)
+    target = byRecency.find((node) => pathMatches(node.id))?.id
+  }
   if (target === undefined)
     throw new TypeError('author effects do not match a retained history path')
   const restored = restoreEditorHistory(

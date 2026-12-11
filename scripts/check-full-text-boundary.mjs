@@ -224,7 +224,7 @@ function productionSourceFiles(packagesRoot) {
     const source = path.join(packagesRoot, entry, 'src')
     if (existsDirectory(source)) collectSources(source, files)
   }
-  return files.sort()
+  return files.toSorted()
 }
 
 function collectSources(directory, files) {
@@ -328,7 +328,7 @@ function selfTest() {
     { file: 'packages/plugin/src/uses.ts', function: 'gone', reason: 'fixture stale entry' },
   ]
   const result = checkFullTextBoundary({ program, files, allow, root, targetRoot })
-  const flagged = result.violations.map((violation) => violation.function).sort()
+  const flagged = result.violations.map((violation) => violation.function).toSorted()
   const expected = [
     'Holder.fullText',
     'boundWrapper',

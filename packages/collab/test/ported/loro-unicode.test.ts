@@ -64,7 +64,7 @@ test('whole-surrogate-pair replacement reconciles concurrent Unicode insertion',
   expect(result).toContain('🙂')
   expect(result).toContain('🚀')
   expect(result).not.toContain('😀')
-  expect([...result].sort()).toEqual([...'a🙂🚀b中c'].sort())
+  expect([...result].toSorted()).toEqual([...'a🙂🚀b中c'].toSorted())
 })
 
 test('Loro stable cursor ID retains its gap after prepend and deletion', () => {

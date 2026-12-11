@@ -41,7 +41,7 @@ test('marked batches include projections, version parses and fingerprints, exper
       const result = await detector.detect(window, confirmed, ids)
       const elapsedMs = performance.now() - before
       expect(result.status).toBe('complete')
-      expect([...new Set(result.marks.map((mark) => mark.kind))].sort()).toEqual([
+      expect([...new Set(result.marks.map((mark) => mark.kind))].toSorted()).toEqual([
         'overlap',
         'parse',
       ])

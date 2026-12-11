@@ -379,7 +379,8 @@ function visibleFoldMarkers(
     markers.push(marker)
   }
 
-  return markers.sort(compareMarkersByContainment)
+  markers.sort(compareMarkersByContainment)
+  return markers
 }
 
 /** Outermost first, which is the order a containment stack can be built in one pass. */

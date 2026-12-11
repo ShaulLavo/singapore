@@ -190,7 +190,8 @@ export class ResizablePaneGroup {
     for (const handle of this.handles) disposeHandle(handle)
     this.handles.length = 0
     this.ownedHotkeys?.dispose()
-    for (const restore of this.restoreDom.reverse()) restore()
+    this.restoreDom.reverse()
+    for (const restore of this.restoreDom) restore()
     this.restoreDom.length = 0
   }
 

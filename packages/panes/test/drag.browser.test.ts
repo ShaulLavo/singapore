@@ -15,7 +15,7 @@ afterEach(async () => {
   try {
     await commands.stopPaneDrag()
   } finally {
-    for (const cleanup of cleanups.splice(0).reverse()) cleanup()
+    for (const cleanup of cleanups.splice(0).toReversed()) cleanup()
   }
 })
 

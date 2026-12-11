@@ -109,11 +109,11 @@ export function instrument(text, filename) {
   }
   visit(source)
   // Stable ordering at equal positions keeps nested wrappers valid.
-  for (const edit of edits.sort((a, b) => b.at - a.at))
+  for (const edit of edits.toSorted((a, b) => b.at - a.at))
     text = text.slice(0, edit.at) + edit.value + text.slice(edit.at)
   const parsed = ts.createSourceFile(filename, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
   assert.equal(parsed.parseDiagnostics.length, 0, `Probe generated invalid JS: ${filename}`)
-  return { text, manifest, counters: Array.from(counters).sort() }
+  return { text, manifest, counters: Array.from(counters).toSorted() }
 }
 
 const requiredCounters = {
@@ -184,7 +184,7 @@ export function prepareProbes(destination) {
       assert(counters.has(name), `Missing probe ${name}: update probes.mjs for the current source`)
     manifests[engine] = {
       probes: manifest,
-      counters: Array.from(counters).sort(),
+      counters: Array.from(counters).toSorted(),
       input: fileHashes(original),
       output: fileHashes(roots[engine]),
     }

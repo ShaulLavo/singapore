@@ -65,9 +65,8 @@ export class ConfirmedWindow {
       this.document = document
       return
     }
-    const additions = Array.from(incoming, ([key, envelope]) => ({ key, envelope })).sort((a, b) =>
-      compareEnvelopes(a.envelope, b.envelope),
-    )
+    const additions = Array.from(incoming, ([key, envelope]) => ({ key, envelope }))
+    additions.sort((a, b) => compareEnvelopes(a.envelope, b.envelope))
     const tail = this.ordered.at(-1)
     const appendOnly = !tail || compareEnvelopes(tail.envelope, additions[0]!.envelope) < 0
     const dropped = Math.min(
@@ -77,9 +76,8 @@ export class ConfirmedWindow {
     const previous = appendOnly ? this.ordered.slice(dropped) : []
     // Increasing Lamport order keeps every path between retained edits inside the suffix.
     const retained: readonly Pick<Confirmed, 'key' | 'envelope'>[] = this.ordered
-    const combined = appendOnly
-      ? additions
-      : retained.concat(additions).sort((a, b) => compareEnvelopes(a.envelope, b.envelope))
+    const combined = appendOnly ? additions : retained.concat(additions)
+    if (!appendOnly) combined.sort((a, b) => compareEnvelopes(a.envelope, b.envelope))
     const ordered = this.limit ? combined.slice(-this.limit) : []
     const contiguousLive: Interval[] = previous.length
       ? [[previous[0]!.position, this.sequence]]
@@ -179,7 +177,8 @@ export class ConfirmedWindow {
       if (before.every((predecessor) => contains(entry.ancestors, predecessor.position)))
         result.push(entry.touch!)
     }
-    return result.reverse()
+    result.reverse()
+    return result
   }
 
   /** Whether a retained edit causally follows every supplied identity. Evicted identities are unknown. */

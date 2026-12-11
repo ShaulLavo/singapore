@@ -245,7 +245,7 @@ it('reuses regional-indicator context across a backward word scan', () => {
     },
   })
   let offset = text.length
-  for (const { index } of Array.from(segmenter.segment(text)).reverse()) {
+  for (const { index } of Array.from(segmenter.segment(text)).toReversed()) {
     offset = previous(offset)
     expect(offset).toBe(index)
   }
@@ -321,7 +321,7 @@ describe('clusters longer than one search window', () => {
       backward.push(offset)
     }
 
-    expect(backward.reverse()).toEqual([0].concat(forward.slice(0, -1)))
+    expect(backward.toReversed()).toEqual([0].concat(forward.slice(0, -1)))
   })
 
   it('keeps a combining mark with the character it marks', () => {

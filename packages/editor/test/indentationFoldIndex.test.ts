@@ -108,7 +108,7 @@ describe('snapshot indentation fold index', () => {
   it('carries marker recognition through actual piece-table boundaries', () => {
     const text = '\t// #region outer\n  a\n    b\n\t// #endregion\nend'
     let tree = createPieceTableSnapshot('')
-    for (const character of [...text].reverse()) tree = insertIntoPieceTable(tree, 0, character)
+    for (const character of [...text].toReversed()) tree = insertIntoPieceTable(tree, 0, character)
     const value = new IndentationFoldIndex({
       snapshot: createDocumentTextSnapshot(tree),
       languageId: null,

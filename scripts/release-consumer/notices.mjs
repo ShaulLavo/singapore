@@ -9,7 +9,11 @@ const expected = JSON.parse(
 const files = ['NOTICE'].concat(
   (await readdir(new URL('notices/', root))).map((name) => `notices/${name}`),
 )
-assert.deepEqual(files.sort(), Object.keys(expected).sort(), 'Packed grammar notice inventory')
+assert.deepEqual(
+  files.toSorted(),
+  Object.keys(expected).toSorted(),
+  'Packed grammar notice inventory',
+)
 for (const file of files) {
   const content = await readFile(new URL(file, root))
   assert(content.length > 0, `Packed grammar notice is empty: ${file}`)

@@ -367,7 +367,7 @@ async function environment(browser) {
         !file.includes('/test/') &&
         !file.includes('/results/'),
     )
-    .sort()
+    .toSorted()
   const instrument = createHash('sha256')
   for (const file of instrumentFiles)
     instrument.update(file).update(await readFile(resolve(repository, file)))

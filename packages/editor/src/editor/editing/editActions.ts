@@ -429,12 +429,12 @@ function sortLinesAction(
       rows.push(lineContentText(map, row))
     }
 
-    const sorted = rows.sort((left, right) => left.localeCompare(right))
-    if (direction === 'descending') sorted.reverse()
+    rows.sort((left, right) => left.localeCompare(right))
+    if (direction === 'descending') rows.reverse()
 
     edits.push({
       from: map.lineStart(group.startRow),
-      text: sorted.join('\n'),
+      text: rows.join('\n'),
       to: map.lineEnd(group.endRow),
     })
   }
@@ -1396,10 +1396,10 @@ function collapseSelectionsAfterRanges(
 }
 
 function mergeOffsetRanges(ranges: OffsetRange[]): readonly OffsetRange[] {
-  const sorted = ranges.sort((left, right) => left.start - right.start || left.end - right.end)
+  ranges.sort((left, right) => left.start - right.start || left.end - right.end)
   const merged: OffsetRange[] = []
 
-  for (const range of sorted) {
+  for (const range of ranges) {
     const previous = merged[merged.length - 1]
     if (!previous || range.start > previous.end) {
       merged.push(range)

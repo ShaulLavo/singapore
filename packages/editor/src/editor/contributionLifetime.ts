@@ -157,7 +157,8 @@ class ContributionClaims {
 
   release(): readonly EditorDisposable[] {
     this.released = true
-    const claims = Array.from(this.#claims).reverse()
+    const claims = Array.from(this.#claims)
+    claims.reverse()
     this.#claims.clear()
     return claims
   }

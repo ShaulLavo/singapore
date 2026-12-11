@@ -109,7 +109,7 @@ function stickyRows(host: HTMLElement): readonly string[] {
     top: row.getBoundingClientRect().top,
     text: row.textContent ?? '',
   }))
-    .sort((left, right) => left.top - right.top)
+    .toSorted((left, right) => left.top - right.top)
     .map(({ text }) => text)
 }
 

@@ -157,7 +157,7 @@ try {
               const start = performance.now()
               view.setScrollMetrics(0, 480, 700, 30_000 + (tick % 40) * 146)
               return performance.now() - start
-            }).sort((a, b) => a - b)
+            }).toSorted((a, b) => a - b)
             const after = view.getProjectionDiagnostics()
             return [
               {

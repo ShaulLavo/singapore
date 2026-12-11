@@ -81,8 +81,8 @@ describe('the budget fuzzy matching works inside', () => {
  */
 function rank(pattern: string, ...candidates: string[]): readonly string[] {
   return candidates
-    .reverse()
-    .sort((left, right) => scoreOf(pattern, right) - scoreOf(pattern, left))
+    .toReversed()
+    .toSorted((left, right) => scoreOf(pattern, right) - scoreOf(pattern, left))
 }
 
 function scoreOf(pattern: string, candidate: string): number {

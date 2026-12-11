@@ -451,14 +451,13 @@ export const normalizeInlineReplacements = (
         ? replacement.endColumn === replacement.startColumn
         : replacement.endColumn > replacement.startColumn,
     )
-    .sort((left, right) => {
-      return (
-        left.startColumn - right.startColumn ||
-        insertionOrder(left) - insertionOrder(right) ||
-        right.endColumn - left.endColumn ||
-        left.id.localeCompare(right.id)
-      )
-    })
+  candidates.sort(
+    (left, right) =>
+      left.startColumn - right.startColumn ||
+      insertionOrder(left) - insertionOrder(right) ||
+      right.endColumn - left.endColumn ||
+      left.id.localeCompare(right.id),
+  )
 
   const kept: InlineReplacement[] = []
   for (const replacement of candidates) {

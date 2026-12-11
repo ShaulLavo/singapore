@@ -136,27 +136,33 @@ export function composeViewportScope(
     }
   }
 
+  const folds = Array.from(foldsByKey.values())
+  folds.sort(compareFoldRanges)
+  const brackets = Array.from(bracketsByIndex.values())
+  brackets.sort((left, right) => left.index - right.index)
+  const injections = Array.from(injectionsByKey.values())
+  injections.sort(
+    (left, right) =>
+      left.startIndex - right.startIndex ||
+      left.endIndex - right.endIndex ||
+      left.parentLanguageId.localeCompare(right.parentLanguageId) ||
+      left.languageId.localeCompare(right.languageId),
+  )
+  const captures = capturesByKey ? Array.from(capturesByKey.values()) : []
+  captures.sort(
+    (left, right) =>
+      left.startIndex - right.startIndex ||
+      left.endIndex - right.endIndex ||
+      (left.injectionDepth ?? 0) - (right.injectionDepth ?? 0) ||
+      left.captureName.localeCompare(right.captureName),
+  )
   return {
     kind: 'composed',
     contributors,
-    folds: Array.from(foldsByKey.values()).sort(compareFoldRanges),
-    brackets: Array.from(bracketsByIndex.values()).sort((left, right) => left.index - right.index),
-    injections: Array.from(injectionsByKey.values()).sort(
-      (left, right) =>
-        left.startIndex - right.startIndex ||
-        left.endIndex - right.endIndex ||
-        left.parentLanguageId.localeCompare(right.parentLanguageId) ||
-        left.languageId.localeCompare(right.languageId),
-    ),
-    captures: capturesByKey
-      ? Array.from(capturesByKey.values()).sort(
-          (left, right) =>
-            left.startIndex - right.startIndex ||
-            left.endIndex - right.endIndex ||
-            (left.injectionDepth ?? 0) - (right.injectionDepth ?? 0) ||
-            left.captureName.localeCompare(right.captureName),
-        )
-      : [],
+    folds,
+    brackets,
+    injections,
+    captures,
     records: undefined,
     degraded,
   }

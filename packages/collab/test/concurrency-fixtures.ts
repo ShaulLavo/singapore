@@ -67,9 +67,9 @@ export function oraclePairs(edits: readonly Envelope[]): readonly string[] {
       if (!sees(left, right) && !sees(right, left)) result.push(pairKey(left, right))
     }
   }
-  return result.sort()
+  return result.toSorted()
 }
 
 export function pairKey(left: Envelope, right: Envelope): string {
-  return [editKey(left.id), editKey(right.id)].sort().join('|')
+  return [editKey(left.id), editKey(right.id)].toSorted().join('|')
 }

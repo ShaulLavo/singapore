@@ -259,7 +259,8 @@ function rowRangesForSelections(
     .filter((range): range is RowRange => range !== null)
   const merged: RowRange[] = []
 
-  for (const range of ranges.sort((left, right) => left.startRow - right.startRow)) {
+  ranges.sort((left, right) => left.startRow - right.startRow)
+  for (const range of ranges) {
     const previous = merged[merged.length - 1]
     if (!previous || range.startRow > previous.endRow + 1) {
       merged.push(range)

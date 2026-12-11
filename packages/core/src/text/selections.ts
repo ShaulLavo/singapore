@@ -377,10 +377,10 @@ const normalizeSelections = (
   const resolved = selections.map((selection, index) =>
     resolveSelectionWithSource(snapshot, selection, index === lastAddedIndex),
   )
-  const sorted = resolved.sort(compareResolvedSelections)
+  resolved.sort(compareResolvedSelections)
   const normalized: ResolvedSelectionWithSource[] = []
 
-  for (const selection of sorted) appendNormalizedSelection(snapshot, normalized, selection)
+  for (const selection of resolved) appendNormalizedSelection(snapshot, normalized, selection)
 
   return {
     selections: normalized.map((selection) => selection.source),

@@ -28,7 +28,7 @@ function timing(label, setup, run, validate) {
       if (state.keystrokes) keystrokes.push(...state.keystrokes)
     }
   }
-  const sorted = keystrokes.sort((a, b) => a - b)
+  const sorted = keystrokes.toSorted((a, b) => a - b)
   return {
     label,
     medianMs: median(measurements),

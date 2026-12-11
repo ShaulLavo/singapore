@@ -135,7 +135,7 @@ test('keeps trailing-space markers on their source offsets after character rewra
     Array.from(
       container.querySelectorAll<HTMLElement>('.editor-virtualized-hidden-character-marker'),
       (marker) => Number(marker.dataset.editorHiddenCharacterOffset),
-    ).sort((left, right) => left - right)
+    ).toSorted((left, right) => left - right)
   await expect.poll(markerOffsets).toEqual([7, 8])
   const scroller = container.querySelector<HTMLElement>('.editor-virtualized')!
   expect(scroller.scrollWidth).toBe(scroller.clientWidth)

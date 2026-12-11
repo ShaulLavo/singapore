@@ -138,11 +138,9 @@ export class EditorPaintCapture {
 function withSortedKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withSortedKeys)
   if (value === null || typeof value !== 'object') return value
-  return Object.fromEntries(
-    Object.entries(value)
-      .sort(([left], [right]) => (left < right ? -1 : 1))
-      .map(([key, entry]) => [key, withSortedKeys(entry)]),
-  )
+  const entries = Object.entries(value)
+  entries.sort(([left], [right]) => (left < right ? -1 : 1))
+  return Object.fromEntries(entries.map(([key, entry]) => [key, withSortedKeys(entry)]))
 }
 
 export function appearanceDifference(saved: string, live: string | null): readonly string[] {

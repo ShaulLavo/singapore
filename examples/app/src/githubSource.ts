@@ -132,7 +132,8 @@ function parseTreeEntries(tree: { readonly tree: readonly unknown[] }): SourceEn
     entries.push(entry)
   }
 
-  return entries.sort((left, right) => left.path.localeCompare(right.path))
+  entries.sort((left, right) => left.path.localeCompare(right.path))
+  return entries
 }
 
 function parseTreeFileEntry(item: unknown): SourceEntry | null {

@@ -54,7 +54,7 @@ function rewriteImports(filename, text) {
     ts.forEachChild(node, visit)
   }
   visit(source)
-  for (const replacement of replacements.sort((a, b) => b.start - a.start)) {
+  for (const replacement of replacements.toSorted((a, b) => b.start - a.start)) {
     text = text.slice(0, replacement.start) + replacement.text + text.slice(replacement.end)
   }
   return text

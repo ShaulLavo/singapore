@@ -101,7 +101,11 @@ function validateSample(sample, result, fixtures, keys) {
 
 function validateLatencyCoverage(sample, config) {
   const expected = expectedLatencies(sample, config)
-  same(Object.keys(sample.latencyMs).sort(), Object.keys(expected).sort(), 'latency coverage')
+  same(
+    Object.keys(sample.latencyMs).toSorted(),
+    Object.keys(expected).toSorted(),
+    'latency coverage',
+  )
   for (const [metric, count] of Object.entries(expected)) {
     if (sample.latencyMs[metric].length !== count) fail(`Missing ${metric} samples`)
   }
@@ -155,7 +159,7 @@ function memoryCapabilities(result) {
       (sample) =>
         `${sample.fixture}/${sample.scenario}/${sample.state}/${sample.repetition}/${sample.memory.status}`,
     )
-    .sort()
+    .toSorted()
 }
 
 function groups(result) {
@@ -248,8 +252,12 @@ export function compare(baseline, candidate, calibration) {
     fail('Calibration does not identify this baseline')
   const reference = groups(baseline)
   const proposed = groups(candidate)
-  same([...reference.keys()].sort(), [...proposed.keys()].sort(), 'metric coverage')
-  same([...reference.keys()].sort(), Object.keys(calibration.limits).sort(), 'calibration coverage')
+  same([...reference.keys()].toSorted(), [...proposed.keys()].toSorted(), 'metric coverage')
+  same(
+    [...reference.keys()].toSorted(),
+    Object.keys(calibration.limits).toSorted(),
+    'calibration coverage',
+  )
   const metrics = Array.from(proposed, ([key, values]) => {
     const limit = calibration.limits[key]
     if (
@@ -281,10 +289,10 @@ export function compare(baseline, candidate, calibration) {
 function compareResources(baseline, candidate, limits) {
   const reference = resourceGroups(baseline)
   const proposed = resourceGroups(candidate)
-  same([...reference.keys()].sort(), [...proposed.keys()].sort(), 'memory capabilities')
+  same([...reference.keys()].toSorted(), [...proposed.keys()].toSorted(), 'memory capabilities')
   same(
-    [...reference.keys()].sort(),
-    Object.keys(limits ?? {}).sort(),
+    [...reference.keys()].toSorted(),
+    Object.keys(limits ?? {}).toSorted(),
     'resource calibration coverage',
   )
   return Array.from(proposed, ([key, values]) => {

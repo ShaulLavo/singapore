@@ -21,7 +21,7 @@ const sizes = process.argv
   .filter((arg) => arg !== '--mixed')
   .map(Number)
 const median = (values: number[]): number =>
-  values.sort((a, b) => a - b)[Math.floor(values.length / 2)]!
+  values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]!
 
 function assertProjection(links: number, rows: number, length: number): void {
   if (mixed) return

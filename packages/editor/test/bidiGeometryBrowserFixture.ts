@@ -165,7 +165,7 @@ export function subjectRangeSegments(
 }
 
 function mergeOracleRects(rects: OracleRect[]): readonly OracleRect[] {
-  const sorted = rects.sort((left, right) => left.left - right.left || left.width - right.width)
+  const sorted = rects.toSorted((left, right) => left.left - right.left || left.width - right.width)
   const merged: OracleRect[] = []
   for (const rect of sorted) appendMergedRect(merged, rect)
   return merged

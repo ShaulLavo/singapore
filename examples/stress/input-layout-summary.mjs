@@ -39,7 +39,7 @@ export async function summarizeLayoutTrace(events, window, location = generatedL
     count,
     durationMs,
     unattributedCount,
-    callsites: [...callsites.values()].sort((left, right) => right.count - left.count),
+    callsites: [...callsites.values()].toSorted((left, right) => right.count - left.count),
   }
 }
 

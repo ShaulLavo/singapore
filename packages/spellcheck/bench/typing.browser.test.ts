@@ -94,7 +94,7 @@ async function keystrokeTimes(text: string, mode: string) {
 }
 
 function percentile(values: number[], fraction: number): number {
-  const sorted = values.sort((a, b) => a - b)
+  const sorted = values.toSorted((a, b) => a - b)
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))] ?? 0
 }
 

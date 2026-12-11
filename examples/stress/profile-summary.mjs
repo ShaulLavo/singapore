@@ -5,7 +5,7 @@ import { fail } from './errors.mjs'
 
 // NOT-PORTABLE: Default input is an owner capture under /work/tmp.
 const directory = resolve(process.argv[2] ?? '/work/tmp/editor-long-line-profile')
-const files = (await readdir(directory)).filter((file) => file.endsWith('.cpuprofile')).sort()
+const files = (await readdir(directory)).filter((file) => file.endsWith('.cpuprofile')).toSorted()
 if (!files.length) fail('No CPU profiles found')
 const sourceMaps = new Map()
 for (const file of files) {
@@ -65,7 +65,7 @@ function add(totals, key, micros) {
 function ranked(totals, activeMicros) {
   return [...totals]
     .filter(([key]) => !key.startsWith('(idle)'))
-    .sort((a, b) => b[1] - a[1])
+    .toSorted((a, b) => b[1] - a[1])
     .slice(0, 35)
     .map(([frame, micros]) => ({
       frame,

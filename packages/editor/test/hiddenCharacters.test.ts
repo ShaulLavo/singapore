@@ -153,7 +153,7 @@ function markers(): HTMLElement[] {
 function markerOffsets(): number[] {
   return markers()
     .map((marker) => Number(marker.dataset.editorHiddenCharacterOffset))
-    .sort((left, right) => left - right)
+    .toSorted((left, right) => left - right)
 }
 
 function lookupsDuring(render: () => void): number {

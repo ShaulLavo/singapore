@@ -20,6 +20,6 @@ export function characters(engine: Engine): readonly CharacterIdentity[] {
 export function liveIds(engine: TestEngine): readonly CharId[] {
   return characters(engine)
     .filter((node) => !node.deleted)
-    .sort((a, b) => engine.visibleOffset(a.id)! - engine.visibleOffset(b.id)!)
+    .toSorted((a, b) => engine.visibleOffset(a.id)! - engine.visibleOffset(b.id)!)
     .map((node) => node.id)
 }

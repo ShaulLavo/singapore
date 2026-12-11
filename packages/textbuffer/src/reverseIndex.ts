@@ -430,7 +430,8 @@ const updateSlots = (
   updates: SlotUpdates,
   standIns: StandInTable,
 ): PieceTableReverseIndex => {
-  const indices = [...updates.keys()].sort((left, right) => left - right)
+  const indices = Array.from(updates.keys())
+  indices.sort((left, right) => left - right)
   const offset = tailOffset(index.count)
   const inTail = indices.findIndex((at) => at >= offset)
   const split = inTail < 0 ? indices.length : inTail

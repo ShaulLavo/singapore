@@ -241,7 +241,7 @@ export class Network {
             ? -packet.message.messageId
             : this.random(),
         }))
-        .sort((a, b) => a.order - b.order)
+        .toSorted((a, b) => a.order - b.order)
       for (const { packet } of reordered) this.deliverPacket(packet)
       if (this.nodes.some((node) => node.session.status === 'left')) this.reconnect()
     }

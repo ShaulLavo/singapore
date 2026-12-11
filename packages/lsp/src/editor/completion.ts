@@ -831,11 +831,10 @@ export function rankCompletionItems(
     scored.push({ item, score: match.score })
   }
 
-  const ranked = scored
-    .sort(
-      (left, right) => right.score - left.score || compareCompletionOrder(left.item, right.item),
-    )
-    .map((entry) => entry.item)
+  scored.sort(
+    (left, right) => right.score - left.score || compareCompletionOrder(left.item, right.item),
+  )
+  const ranked = scored.map((entry) => entry.item)
   completionRankings.set(items, { prefix, ranked })
   return ranked
 }

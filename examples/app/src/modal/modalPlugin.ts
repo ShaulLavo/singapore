@@ -141,7 +141,8 @@ function deleteRanges(scope: EditorViewScope, rangeFor: (offset: number) => Rang
 }
 
 function mergeRanges(ranges: readonly Range[]): Range[] {
-  const sorted = ranges.filter((range) => range.end > range.start).sort((a, b) => a.start - b.start)
+  const sorted = ranges.filter((range) => range.end > range.start)
+  sorted.sort((a, b) => a.start - b.start)
   const merged: Range[] = []
   for (const range of sorted) {
     const last = merged.at(-1)

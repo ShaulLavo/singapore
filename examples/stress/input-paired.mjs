@@ -41,7 +41,7 @@ export function pairedInterval(differences, seed, draws = 10_000) {
         () => differences[Math.floor(random() * differences.length)],
       ),
     ),
-  ).sort((a, b) => a - b)
+  ).toSorted((a, b) => a - b)
   return {
     confidence: 0.95,
     lowMs: quantile(estimates, 0.025),

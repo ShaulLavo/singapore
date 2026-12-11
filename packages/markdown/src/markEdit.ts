@@ -101,7 +101,8 @@ function selectedMarks(
     if (intersects) marks.push({ start, end, width })
   }
   if (low !== high) return marks
-  return marks.sort((a, b) => a.end - a.start - (b.end - b.start)).slice(0, 1)
+  marks.sort((a, b) => a.end - a.start - (b.end - b.start))
+  return marks.slice(0, 1)
 }
 
 function removeMarks(

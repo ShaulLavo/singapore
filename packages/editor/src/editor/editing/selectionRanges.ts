@@ -77,7 +77,7 @@ function selectionRangeLadder(
     .flatMap((provider) => provider(context))
     .map((range) => clampRange(textSnapshot, range))
     .filter((range) => containsRange(range, selection))
-    .sort(innermostFirst)
+  candidates.sort(innermostFirst)
 
   const chain: TextOffsetRange[] = [selection]
   for (const range of candidates) {
