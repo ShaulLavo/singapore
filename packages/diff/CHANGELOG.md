@@ -1,5 +1,11 @@
 # @singapore-editor/diff
 
+## 0.2.23
+
+### Patch Changes
+
+- bf5544c: Replace a failed live diff worker after a bounded backoff instead of running every later large diff synchronously on the editor thread. After three failed restarts, large diffs pause until an edit made after a 30 second cooldown starts a fresh worker. Pages that cannot construct a `Worker` still compute diffs synchronously.
+
 ## 0.2.22
 
 ### Patch Changes
