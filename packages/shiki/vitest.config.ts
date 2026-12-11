@@ -32,11 +32,11 @@ export default defineConfig({
           name: 'browser',
           ...browserTestTimeouts,
           include: ['test/**/*.browser.test.ts'],
+          fileParallelism: false,
           browser: {
             enabled: true,
             headless: true,
             viewport: { width: 800, height: 600 },
-            fileParallelism: false,
             provider: playwright(),
             commands: {
               proofInsertText: async ({ page }, text: string) => {

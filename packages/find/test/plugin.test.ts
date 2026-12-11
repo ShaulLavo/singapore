@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createTestViewSnapshot } from '../../editor/src/public/testing'
+import {
+  createTestViewSnapshot,
+  createTestCapabilityContributionContext,
+  createTestPluginContext,
+  createTestViewContributionContext,
+} from '../../editor/src/public/testing'
 import type {
   EditorCapabilityContributionProvider,
   EditorCommandContributionProvider,
@@ -16,11 +21,6 @@ import {
   EDITOR_FIND_FEATURE,
   type EditorFindContributionProviders,
 } from '../src'
-import {
-  createTestCapabilityContributionContext,
-  createTestPluginContext,
-  createTestViewContributionContext,
-} from '../../editor/src/public/testing'
 
 describe('createEditorFindPlugin', () => {
   it('registers public find contribution providers', () => {
@@ -244,7 +244,7 @@ function viewContext(viewSnapshot = snapshot()): EditorViewContributionContext &
     reserveOverlayWidth: vi.fn<EditorViewContributionContext['reserveOverlayWidth']>(
       (side, width) => {
         scrollElement.style[overlayPadding(side)] = width > 0 ? `${Math.ceil(width)}px` : ''
-        for (const listener of [...widthListeners]) listener(side)
+        for (const listener of Array.from(widthListeners)) listener(side)
       },
     ),
     getReservedOverlayWidth: (side) =>

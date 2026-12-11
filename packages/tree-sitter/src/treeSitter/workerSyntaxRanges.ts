@@ -170,8 +170,10 @@ export const rangeForNode = (node: Node): TreeSitterRange => ({
   endPosition: node.endPosition,
 })
 
-export const sortRanges = (ranges: TreeSitterRange[]): TreeSitterRange[] =>
+export const sortRanges = (ranges: TreeSitterRange[]): TreeSitterRange[] => {
   ranges.sort((left, right) => left.startIndex - right.startIndex || left.endIndex - right.endIndex)
+  return ranges
+}
 
 export const rangeSpan = (
   ranges: readonly TreeSitterRange[],

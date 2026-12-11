@@ -1,11 +1,13 @@
 import type { SavedPaint } from '../../../paint/paintSnapshot'
 import type { PaintSnapshot, SavedDocumentPaint } from '../../../paint/documentPaint'
-import type { EditorPaintSnapshotSupport } from '../../virtualizedTextViewInternals'
+import type {
+  EditorPaintSnapshotSupport,
+  VirtualizedTextViewInternal,
+} from '../../virtualizedTextViewInternals'
 import type { MountedPaintSnapshot } from '../../paint/documentPaintRows'
 import { scrollElementPadding } from '../../virtualizedTextViewHelpers'
 import { clearSelectionHighlight, clearTokenHighlights } from '../../virtualizedTextViewHighlights'
 import { getMountedRows, setGutterLeadingInsetProperty } from '../../virtualizedTextViewRows'
-import type { VirtualizedTextViewInternal } from '../../virtualizedTextViewInternals'
 
 export class ProvisionalPaint {
   private provisionalPaint: { readonly paint: SavedPaint; readonly release: () => void } | null =
@@ -57,9 +59,9 @@ export class ProvisionalPaint {
       mounted,
       width,
       releaseRows: () => {
-        rows.forEach((row, index) => {
+        for (const [index, row] of rows.entries()) {
           row.element.style.visibility = visibility[index]!
-        })
+        }
         this.view.gutterElement.style.visibility = gutterVisibility
       },
     }

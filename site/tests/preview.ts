@@ -2,7 +2,11 @@ import { chromium, type Browser } from 'playwright'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { createServer as createHttpServer } from 'node:http'
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -96,7 +100,12 @@ export async function startPreview(mode: 'preview' | 'dev' = 'preview'): Promise
 
 /** Delays actual successful font responses without disabling the browser HTTP cache. */
 export async function startFontPreview(base: string, fontDelay: number) {
-  const server = createHttpServer(async (request, response) => {
+  const server = createHttpServer((request, response) => {
+    serveDelayed(request, response).catch((error: unknown) =>
+      response.destroy(error instanceof Error ? error : undefined),
+    )
+  })
+  async function serveDelayed(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const asset = await fetch(new URL(request.url ?? '/', base))
     const body = Buffer.from(await asset.arrayBuffer())
     if (/jetbrains-mono.*\.woff2/.test(request.url ?? '')) await setTimeout(fontDelay)
@@ -107,7 +116,7 @@ export async function startFontPreview(base: string, fontDelay: number) {
         : 'no-store',
     })
     response.end(body)
-  })
+  }
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
   expect(address).not.toBeNull()

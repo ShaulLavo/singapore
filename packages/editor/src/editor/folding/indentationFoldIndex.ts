@@ -310,7 +310,8 @@ export class IndentationFoldIndex {
     this.complete()
     if (this.allCache) return this.allCache
     const result: FoldRange[] = []
-    this.forEach((fold) => result.push(fold))
+    const blocks = this.ready ? this.blocks : []
+    for (const block of blocks) for (const fold of block.accepted) result.push(this.range(fold))
     this.allCache = result
     return result
   }
@@ -586,11 +587,12 @@ export class IndentationFoldIndex {
     if (converged) this.bottom = block.above!
     this.candidateFirst = Math.min(this.candidateFirst, index)
     this.candidateLast = Math.max(this.candidateLast, index)
+    candidates.reverse()
     this.blocks[index] = {
       ...block,
       below: incoming,
       above: this.bottom,
-      candidates: candidates.reverse(),
+      candidates,
       analyzed: false,
     }
     if (converged && index <= this.dirtyFirst) this.beginAcceptance()

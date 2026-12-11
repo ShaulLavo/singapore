@@ -23,6 +23,7 @@ const server = startSignalingServer({
 console.log(JSON.stringify({ url: `ws://127.0.0.1:${server.port}` }))
 for (const signal of ['SIGTERM', 'SIGINT'] as const)
   process.on(signal, () => {
-    server.stop(true)
+    // The process exits next; there is nothing left to wait for.
+    void server.stop(true)
     process.exit(0)
   })

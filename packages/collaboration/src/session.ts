@@ -388,7 +388,9 @@ export class Session<E extends EditEnvelope> {
     return this.liveRoster([...this.members])
   }
   private liveRoster(members: readonly string[]): string[] {
-    return members.filter((peer) => !this.departed.has(peer)).sort(compareIds)
+    const live = members.filter((peer) => !this.departed.has(peer))
+    live.sort(compareIds)
+    return live
   }
   private compatibleMembership(): boolean {
     const roster = this.roster()
@@ -506,11 +508,11 @@ export class Session<E extends EditEnvelope> {
     if (entries.some((entry) => !this.historyAt(entry.branch.tip))) return
     const histories = entries.map((entry) => this.historyAt(entry.branch.tip)!)
     const linear = inOneLineage(histories)
-    const sorted = entries.sort((a, b) => {
+    entries.sort((a, b) => {
       if (linear) return b.branch.tip.depth - a.branch.tip.depth || compareIds(a.peer, b.peer)
       return compareBranches(a.branch, b.branch) || compareIds(a.peer, b.peer)
     })
-    const winner = sorted[0]!
+    const winner = entries[0]!
     const base = this.historyAt(winner.branch.tip)!
     const represented = new Set(base.map((record) => editKey(record.id)))
     const replay = new Map<string, E>()
@@ -673,7 +675,8 @@ export class Session<E extends EditEnvelope> {
         branch.authority.term < this.authority.term &&
         history.every(
           (record) =>
-            this.options.engine.outcome(record.id) || this.pending.has(editKey(record.id)),
+            this.options.engine.outcome(record.id) !== undefined ||
+            this.pending.has(editKey(record.id)),
         )
       )
         return
@@ -756,9 +759,8 @@ export class Session<E extends EditEnvelope> {
         this.send(this.authority.host, 'SUBMIT', { authority: this.authority, edits: batch })
       return
     }
-    const ready = [...this.pending.values()].sort(
-      (a, b) => a.lamport - b.lamport || compareIds(editKey(a.id), editKey(b.id)),
-    )
+    const ready = [...this.pending.values()]
+    ready.sort((a, b) => a.lamport - b.lamport || compareIds(editKey(a.id), editKey(b.id)))
     const sequenced = new Set<string>()
     const commands: { edit: E; rejection?: string }[] = []
     for (const edit of ready) {
@@ -802,7 +804,7 @@ export class Session<E extends EditEnvelope> {
     const bounds = [0]
     let start = 0
     let bytes = 0
-    values.forEach((value, index) => {
+    for (const [index, value] of values.entries()) {
       const size = this.encodedSize(value)
       if (index > start && (bytes + size > BATCH_BYTES || index - start === maxCount)) {
         bounds.push(index)
@@ -810,7 +812,7 @@ export class Session<E extends EditEnvelope> {
         bytes = 0
       }
       bytes += size
-    })
+    }
     bounds.push(values.length)
     return bounds
   }

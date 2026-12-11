@@ -4,6 +4,6 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["src", "test", "bench", "../../global.d.ts"],
+  "include": ["src", "test", "bench", "../../global.d.ts", "vitest*.config.ts"],
   "exclude": ["dist"]
 }

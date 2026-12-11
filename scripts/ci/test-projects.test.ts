@@ -41,7 +41,7 @@ test('basic editing runs once per desktop engine and mobile WebKit in ordinary C
       project.directory === 'packages/editor' &&
       project.files.includes('test/basicEditing.browser.test.ts'),
   )
-  expect(projects.map((project) => [project.name, project.engine]).sort()).toEqual([
+  expect(projects.map((project) => [project.name, project.engine]).toSorted()).toEqual([
     ['editing-chromium', 'chromium'],
     ['editing-firefox', 'firefox'],
     ['editing-mobile-webkit', 'webkit'],
@@ -325,7 +325,7 @@ test('Tree-sitter node discovery matches the real CLI and preserves dependency e
         }
         return relative(directory, entry.file)
       })
-      .sort()
+      .toSorted()
     expect(files.length).toBeGreaterThan(0)
     expect(files.some((file) => file.includes('node_modules'))).toBe(false)
     const project = actual.projects.find(
@@ -354,7 +354,7 @@ test('the site build must run its browser suite as a step nothing can skip', () 
   expect(runsStep(site, 'build', command, siteBuildCondition)).toBe(true)
   for (const mutation of [
     `        # run: ${command}\n`,
-    step.replace('if: *site-build', 'if: \${{ false }}'),
+    step.replace('if: *site-build', 'if: ${{ false }}'),
     `        continue-on-error: true\n${step}`,
     `        working-directory: site\n${step}`,
   ])

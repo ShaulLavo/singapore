@@ -168,9 +168,9 @@ class BracketColorsContribution implements EditorViewContribution {
 
     this.painted = snapshot.brackets
     const ranges = bracketColorRanges(snapshot.brackets, this.options)
-    this.levelPaints.forEach((paint, level) => {
+    for (const [level, paint] of this.levelPaints.entries()) {
       this.setHighlight(paint.name, ranges.levels[level] ?? [], paint.style)
-    })
+    }
     this.setHighlight(this.unexpectedName, ranges.unexpected, BRACKET_UNEXPECTED_STYLE)
   }
 

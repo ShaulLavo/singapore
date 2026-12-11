@@ -111,7 +111,8 @@ export class TouchSelectionActions {
         id: 'selectAll',
         label: 'Select all',
         run: () => {
-          context.runInputCommand('selectAll')
+          // Only clipboard commands return a promise; select-all applies synchronously.
+          void context.runInputCommand('selectAll')
           this.#show()
         },
       },

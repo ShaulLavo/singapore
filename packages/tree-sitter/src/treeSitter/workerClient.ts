@@ -336,7 +336,8 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     if (!normalized) return null
     const exact = this.registeredLanguages.get(languageId)
     if (exact) return exact.id
-    const registered = Array.from(this.registeredLanguages.values()).reverse()
+    const registered = Array.from(this.registeredLanguages.values())
+    registered.reverse()
     const byId = registered.find((descriptor) => descriptor.id.toLowerCase() === normalized)
     if (byId) return byId.id
     const byAlias = registered.find((descriptor) =>
@@ -898,11 +899,9 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     if (!handle) return null
 
     const attemptGeneration = this.workerGeneration
-    if (!this.initPromise) {
-      this.initPromise = this.postRequest({ type: 'init' }).then(() => {
-        if (this.worker === handle) this.lifecycle = 'ready'
-      })
-    }
+    this.initPromise ??= this.postRequest({ type: 'init' }).then(() => {
+      if (this.worker === handle) this.lifecycle = 'ready'
+    })
 
     try {
       await this.initPromise

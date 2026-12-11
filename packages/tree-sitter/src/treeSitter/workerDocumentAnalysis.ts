@@ -1010,13 +1010,15 @@ const createEmptyFlattenedDocument = (): Writable<FlattenedDocument> => ({
   tokens: [],
 })
 
-const sortCaptures = (captures: TreeSitterCapture[]): TreeSitterCapture[] =>
+const sortCaptures = (captures: TreeSitterCapture[]): TreeSitterCapture[] => {
   captures.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)
+  return captures
+}
 
 // A total order: folds on the same lines are ordered by where they start and end, then by node
 // type. A range answered in slices reports them in another order than one answered whole, and a
 // sort that left ties in arrival order would pass that difference on.
-export const sortFolds = (folds: FoldRange[]): FoldRange[] =>
+export const sortFolds = (folds: FoldRange[]): FoldRange[] => {
   folds.sort(
     (a, b) =>
       a.startLine - b.startLine ||
@@ -1026,17 +1028,25 @@ export const sortFolds = (folds: FoldRange[]): FoldRange[] =>
       compareText(a.type, b.type) ||
       compareText(a.languageId ?? '', b.languageId ?? ''),
   )
+  return folds
+}
 
 const compareText = (left: string, right: string): number => {
   if (left === right) return 0
   return left < right ? -1 : 1
 }
 
-const sortBrackets = (brackets: BracketInfo[]): BracketInfo[] =>
+const sortBrackets = (brackets: BracketInfo[]): BracketInfo[] => {
   brackets.sort((a, b) => a.index - b.index || a.depth - b.depth)
+  return brackets
+}
 
-const sortErrors = (errors: TreeSitterError[]): TreeSitterError[] =>
+const sortErrors = (errors: TreeSitterError[]): TreeSitterError[] => {
   errors.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)
+  return errors
+}
 
-const sortInjections = (injections: TreeSitterInjectionInfo[]): TreeSitterInjectionInfo[] =>
+const sortInjections = (injections: TreeSitterInjectionInfo[]): TreeSitterInjectionInfo[] => {
   injections.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)
+  return injections
+}

@@ -641,12 +641,13 @@ function palettesAgree(
 function editorTokenStylesEqual(left: EditorTokenStyle, right: EditorTokenStyle): boolean {
   if (left === right) return true
 
+  // An empty value and a missing one paint the same.
   return (
-    (left.color || undefined) === (right.color || undefined) &&
-    (left.backgroundColor || undefined) === (right.backgroundColor || undefined) &&
-    (left.fontStyle || undefined) === (right.fontStyle || undefined) &&
-    (left.fontWeight || undefined) === (right.fontWeight || undefined) &&
-    (left.textDecoration || undefined) === (right.textDecoration || undefined)
+    (left.color ?? '') === (right.color ?? '') &&
+    (left.backgroundColor ?? '') === (right.backgroundColor ?? '') &&
+    (left.fontStyle ?? '') === (right.fontStyle ?? '') &&
+    (left.fontWeight ?? '') === (right.fontWeight ?? '') &&
+    (left.textDecoration ?? '') === (right.textDecoration ?? '')
   )
 }
 

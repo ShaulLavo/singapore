@@ -241,20 +241,20 @@ test('mapped IPv6 and IPv4 addresses share one quota', async () => {
 })
 
 for (const ipv6Prefix of [-1, 129, 63.5, NaN]) {
-  test(`invalid IPv6 prefix ${ipv6Prefix} is refused at startup`, () => {
+  test(`invalid IPv6 prefix ${ipv6Prefix} is refused at startup`, async () => {
     let server: ReturnType<typeof startSignalingServer> | undefined
     try {
       expect(() => {
         server = startSignalingServer({ ...options, ipv6Prefix })
       }).toThrow('IPv6 prefix')
     } finally {
-      server?.stop(true)
+      await server?.stop(true)
     }
   })
 }
 
 for (const connectionsPerMember of [0, -1, 1.5, NaN]) {
-  test(`invalid per-member limit ${connectionsPerMember} is refused at startup`, () => {
+  test(`invalid per-member limit ${connectionsPerMember} is refused at startup`, async () => {
     let server: ReturnType<typeof startSignalingServer> | undefined
     try {
       expect(() => {
@@ -264,7 +264,7 @@ for (const connectionsPerMember of [0, -1, 1.5, NaN]) {
         })
       }).toThrow('per-member limit')
     } finally {
-      server?.stop(true)
+      await server?.stop(true)
     }
   })
 }

@@ -185,11 +185,9 @@ export class TreeSitterLanguageRegistry implements TreeSitterLanguageResolver {
     const registration = this.activeRegistrationForId(id)
     if (!registration) return null
 
-    if (!registration.descriptorPromise) {
-      registration.descriptorPromise = resolveTreeSitterLanguageContribution(
-        registration.contribution,
-      ).then((descriptor) => ({ ...descriptor, registrationKey: registration.key }))
-    }
+    registration.descriptorPromise ??= resolveTreeSitterLanguageContribution(
+      registration.contribution,
+    ).then((descriptor) => ({ ...descriptor, registrationKey: registration.key }))
 
     return registration.descriptorPromise
   }

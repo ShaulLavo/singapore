@@ -20,7 +20,10 @@ const crossEngineScrollTests = [
 let contentEvidence: string | undefined
 let highlightEvidence: string | undefined
 
-const proofStyledWrapScreenshot: BrowserCommand = async ({ iframe, project }, width: number) => {
+const proofStyledWrapScreenshot: BrowserCommand<[width: number]> = async (
+  { iframe, project },
+  width,
+) => {
   const directory = runTempDir('styled-wrap')
   const path = join(directory, `${project.name}-${width}.png`)
   await iframe.locator('[data-styled-wrap-proof]').screenshot({ path, animations: 'disabled' })
@@ -69,12 +72,12 @@ export default defineConfig({
           ...browserTestTimeouts,
           // Keep browser timing probes clear of Node/DOM workers and other browser files.
           sequence: { groupOrder: 1 },
+          fileParallelism: false,
           browser: {
             enabled: true,
             headless: true,
             // Fit the preview without scaling so pixel checks compare the actual paint.
             viewport: { width: 800, height: 600 },
-            fileParallelism: false,
             provider: playwright(),
             commands: {
               proofNativeInsertText: async ({ page }, text: string) => {
@@ -170,11 +173,11 @@ export default defineConfig({
           name: 'editing',
           ...browserTestTimeouts,
           include: basicEditingTests,
+          fileParallelism: false,
           browser: {
             enabled: true,
             headless: true,
             viewport: { width: 800, height: 600 },
-            fileParallelism: false,
             provider: playwright(),
             commands: {
               proofType: async ({ page }, text: string) => {
@@ -244,11 +247,11 @@ export default defineConfig({
           name: 'wrap-layout',
           ...browserTestTimeouts,
           include: ['test/wrapExtent.browser.test.ts', 'test/wordWrapMarkdown.browser.test.ts'],
+          fileParallelism: false,
           browser: {
             enabled: true,
             headless: true,
             viewport: { width: 390, height: 844 },
-            fileParallelism: false,
             provider: playwright({ contextOptions: devices['iPhone 13'] }),
             commands: {
               proofStyledWrapScreenshot,
@@ -268,11 +271,11 @@ export default defineConfig({
           ...browserTestTimeouts,
           sequence: { groupOrder: 2 },
           include: ['test/paintOrigin.browser.test.ts'],
+          fileParallelism: false,
           browser: {
             enabled: true,
             headless: true,
             viewport: { width: 800, height: 600 },
-            fileParallelism: false,
             provider: playwright(),
             instances: [
               { browser: 'chromium', name: 'paint-origin-chromium' },
@@ -294,11 +297,11 @@ export default defineConfig({
             'test/markdownFencePaint.browser.test.ts',
             'test/rowTokenPainter.browser.test.ts',
           ],
+          fileParallelism: false,
           browser: {
             enabled: true,
             headless: true,
             viewport: { width: 800, height: 600 },
-            fileParallelism: false,
             provider: playwright(),
             commands: {
               proofMarkdownFenceScreenshot: async (

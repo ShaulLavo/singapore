@@ -1514,7 +1514,7 @@ describe('VirtualizedTextView', () => {
         text.slice(0, 3_000),
       )
       const highlight = highlightsMap.get(tokenHighlightNames()[0]!)!
-      expect(Array.from(highlight, (range) => range.toString()).join('')).toBe(
+      expect(Array.from(highlight, rangeText).join('')).toBe(
         text.slice(tokens.startAt(0), tokens.endAt(0)),
       )
     }
@@ -3189,7 +3189,7 @@ describe('VirtualizedTextView', () => {
     const styleTexts = styleElementTexts()
     highlightsMap.delete(tokenHighlightName)
     highlightsMap.delete('test-find')
-    document.head.querySelectorAll('style').forEach((element) => element.remove())
+    for (const element of document.head.querySelectorAll('style')) element.remove()
 
     window.dispatchEvent(new Event('focus'))
 
@@ -4202,3 +4202,13 @@ describe('VirtualizedTextView inline map', () => {
     expect(view.getState().mountedRows[0]?.text).toBe('# Title')
   })
 })
+
+/** Highlights hold AbstractRange; only a live Range has text. */
+/** Highlights may hold StaticRange, which has no text of its own; read it through a live Range. */
+function rangeText(range: AbstractRange): string {
+  if (range instanceof Range) return range.toString()
+  const live = document.createRange()
+  live.setStart(range.startContainer, range.startOffset)
+  live.setEnd(range.endContainer, range.endOffset)
+  return live.toString()
+}

@@ -452,8 +452,8 @@ export class SyntaxRangePaint {
     } else if (this.#awaitingProjectedEditTokens) {
       this.#awaitingProjectedEditTokens = false
       this.#projectedRangeTokens = tokens
-    } else {
-      if (tokens !== this.publication.tokens) this.#projectedRangeTokens = null
+    } else if (tokens !== this.publication.tokens) {
+      this.#projectedRangeTokens = null
     }
     if (!current || owner !== 'range' || this.rangeCopyOwner?.store !== copyTokens) {
       this.rangeCopyOwner = null

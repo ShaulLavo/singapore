@@ -95,7 +95,7 @@ function matchToSectionHeader(
   match: RegExpExecArray,
 ): SectionHeader {
   const precedingText = chunkText.substring(0, match.index)
-  const lineOffset = (precedingText.match(/\n/g) || []).length
+  const lineOffset = (precedingText.match(/\n/g) ?? []).length
   const lineNumber = startLine + lineOffset
   const matchLines = match[0].split('\n')
   const matchHeight = matchLines.length

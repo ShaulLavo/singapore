@@ -62,10 +62,10 @@ export class RevealRun {
 
   /** A later token pass coloured the text; the overlay fades to it. */
   public recolor(colors: readonly (string | undefined)[]): void {
-    this.spans.forEach((span, index) => {
+    for (const [index, span] of this.spans.entries()) {
       const color = colors[index]
       if (color && span.style.color !== color) span.style.color = color
-    })
+    }
   }
 
   public cancel(): void {
@@ -81,9 +81,9 @@ export class RevealRun {
   ): void {
     const times = capTimes(streamTimes(frame, options), options.maxDurationMs - APPEAR_MS)
     const stamped = options.mode === 'token'
-    frame.pieces.forEach((_, index) => {
+    for (const index of frame.pieces.keys()) {
       const span = this.spans[index]
-      if (!span) return
+      if (!span) continue
       this.animations.push(
         stamped
           ? span.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -105,7 +105,7 @@ export class RevealRun {
               },
             ),
       )
-    })
+    }
     for (const track of caretTracks(frame, times, options.mode, widthOf)) this.caret(track)
   }
 
@@ -118,9 +118,9 @@ export class RevealRun {
   ): void {
     const run = options.maxDurationMs
     const columnWidth = Math.max(1, widthOf('0'))
-    frame.pieces.forEach((piece, index) => {
+    for (const [index, piece] of frame.pieces.entries()) {
       const span = this.spans[index]
-      if (!span) return
+      if (!span) continue
       const field = spatialNoise(piece.x / columnWidth / CLUSTER_COLUMNS, piece.row / CLUSTER_ROWS)
       const bandStart = (1 - BAND) * field * run
       const band = BAND * run
@@ -144,7 +144,7 @@ export class RevealRun {
           { ...timing, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
         ),
       )
-    })
+    }
   }
 
   private caret(track: readonly CaretPoint[]): void {
@@ -260,7 +260,7 @@ function caretTracks(
   widthOf: (text: string) => number,
 ): CaretPoint[][] {
   const tracks = new Map<number, CaretPoint[]>()
-  frame.pieces.forEach((piece, index) => {
+  for (const [index, piece] of frame.pieces.entries()) {
     const key = mode === 'parallel' ? piece.row : 0
     const track = tracks.get(key) ?? []
     if (track.length === 0) tracks.set(key, track)
@@ -270,6 +270,6 @@ function caretTracks(
       top: piece.top,
       height: piece.height,
     })
-  })
+  }
   return Array.from(tracks.values())
 }

@@ -102,5 +102,5 @@ function rowSummaries(model: ReturnType<typeof createVirtualizedTextViewModel>):
 }
 
 function rowSummary(row: DisplayRow): string {
-  return `text:${row.source}:${row.text}:${row.bufferRow}:${row.wrapSegment}`
+  return `text:${row.source}:${row.text.slice()}:${row.bufferRow}:${row.wrapSegment}`
 }

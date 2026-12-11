@@ -28,7 +28,7 @@ import {
   type DocumentContributionScope,
 } from './documentDelivery'
 import {
-  EditorWorkScheduler,
+  type EditorWorkScheduler,
   type EditorWorkSchedulerLike,
   type EditorWorkTaskClass,
 } from '../../runtime/workScheduler'

@@ -1,4 +1,11 @@
 {
   "extends": "../app/tsconfig.json",
-  "include": ["src", "benchmark-runtime.ts", "runtime-graph.ts", "paged.ts", "test/paged.test.ts"]
+  "include": [
+    "src",
+    "benchmark-runtime.ts",
+    "runtime-graph.ts",
+    "paged.ts",
+    "paged-syntax-*.ts",
+    "*.d.mts"
+  ]
 }

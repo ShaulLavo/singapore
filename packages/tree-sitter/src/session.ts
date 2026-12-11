@@ -735,9 +735,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       signal,
     )
     signal?.throwIfAborted()
-    if (!result) {
-      result = await this.recoverMissingRangeSnapshot(range, false, undefined, signal)
-    }
+    result ??= await this.recoverMissingRangeSnapshot(range, false, undefined, signal)
     if (
       !result ||
       this.disposed ||
@@ -797,14 +795,12 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     )
     signal?.throwIfAborted()
 
-    if (!result) {
-      result = await this.recoverMissingRangeSnapshot(
-        range,
-        this.includeHighlights,
-        requestTheme,
-        signal,
-      )
-    }
+    result ??= await this.recoverMissingRangeSnapshot(
+      range,
+      this.includeHighlights,
+      requestTheme,
+      signal,
+    )
     if (!result) {
       return this.createRangeUnavailableResult(range, 'Complete syntax analysis is pending')
     }

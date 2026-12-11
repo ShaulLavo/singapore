@@ -143,7 +143,8 @@ class MemoryFileHandle {
 
     return {
       write: async (data: BufferSource | Blob | string) => {
-        nextText = String(data)
+        if (typeof data !== 'string') throw new TypeError('the fake file only records text writes')
+        nextText = data
       },
       close: async () => {
         this.text = nextText

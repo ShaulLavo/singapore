@@ -86,10 +86,10 @@ export function readRichTextFont(element: Element): RichTextFont {
   const style = element.ownerDocument.defaultView?.getComputedStyle(element) ?? null
 
   return {
-    family: style?.fontFamily || FALLBACK_FONT_FAMILY,
-    lineHeight: style?.lineHeight || 'normal',
-    size: style?.fontSize || FALLBACK_FONT_SIZE,
-    weight: style?.fontWeight || FALLBACK_FONT_WEIGHT,
+    family: computedOr(style?.fontFamily, FALLBACK_FONT_FAMILY),
+    lineHeight: computedOr(style?.lineHeight, 'normal'),
+    size: computedOr(style?.fontSize, FALLBACK_FONT_SIZE),
+    weight: computedOr(style?.fontWeight, FALLBACK_FONT_WEIGHT),
   }
 }
 
@@ -153,7 +153,8 @@ function styledTokensInRange(
     .toTokens(first, last)
     .filter((token) => token.end > start && inlineTokenStyle(token.style).length > 0)
 
-  return overlapping.sort((a, b) => a.start - b.start || a.end - b.end)
+  overlapping.sort((a, b) => a.start - b.start || a.end - b.end)
+  return overlapping
 }
 
 function rootStyle(theme: EditorTheme | null, font: RichTextFont): string {
@@ -211,4 +212,9 @@ function quoteFontName(name: string): string {
 
 export function escapeHtmlText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+/** Computed style reports an unset property as an empty string. */
+function computedOr(value: string | undefined, fallback: string): string {
+  return value === undefined || value === '' ? fallback : value
 }

@@ -21,7 +21,12 @@ function widgetPlugin(widget: { open: boolean }, hide: () => boolean): EditorPlu
             view.registerKeymapContextKey('suggestWidgetVisible', () => widget.open),
             view.registerKeymapContextKey('writable', () => false),
           ]
-          return { update() {}, dispose: () => keys.forEach((key) => key.dispose()) }
+          return {
+            update() {},
+            dispose: () => {
+              for (const key of keys) key.dispose()
+            },
+          }
         },
       }),
       context.registerCommandContribution({

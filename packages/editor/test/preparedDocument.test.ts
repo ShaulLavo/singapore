@@ -1,4 +1,7 @@
-import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  createEditorSyntaxController,
+  EditorSyntaxController,
+} from '../src/editor/language/syntaxController'
 import {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
@@ -9,7 +12,6 @@ import {
   createEditorDocumentAnalysis,
 } from '@singapore-editor/core/internals'
 
-import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
@@ -27,11 +29,9 @@ import {
 } from '@singapore-editor/core'
 import { createVisibleEditor } from './factories/visibleEditor'
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
-import type { EditorPlugin } from '../src/plugins'
+import type { EditorPlugin, EditorInitialPaintEvent } from '../src/plugins'
 
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
-
-import type { EditorInitialPaintEvent } from '../src/plugins'
 
 describe('prepared editor documents', () => {
   it('rejects a constructor theme reply already invoked before certified attachment', async () => {
@@ -741,7 +741,7 @@ describe('prepared editor documents', () => {
     }
     const prepared = fixedPreparedDocument(buffer)
     try {
-      prepared.startStage({
+      void prepared.startStage({
         family: 'structural',
         provider,
         configuration: structuralConfiguration,
@@ -1057,7 +1057,7 @@ describe('prepared editor documents', () => {
       documentId: 'file.ts',
       languageId: 'typescript',
     })
-    prepared.startStage({
+    void prepared.startStage({
       abortSignal: new AbortController().signal,
       configuration: structuralConfiguration,
       configurationTag: ['tree-sitter', 1],
@@ -1096,7 +1096,7 @@ describe('prepared editor documents', () => {
       documentId: 'file.ts',
       languageId: 'typescript',
     })
-    prepared.startStage({
+    void prepared.startStage({
       abortSignal: new AbortController().signal,
       configuration: structuralConfiguration,
       configurationTag: ['tree-sitter', 1],
@@ -1104,7 +1104,7 @@ describe('prepared editor documents', () => {
       provider: structuralProvider,
       range: { startIndex: 0, endIndex: 6 },
     })
-    prepared.startStage({
+    void prepared.startStage({
       abortSignal: new AbortController().signal,
       configurationTag: ['shiki', 'dark'],
       family: 'highlighter',
@@ -1535,7 +1535,7 @@ describe('prepared editor documents', () => {
     const { openRuntime: structuralProviderOpenRuntime, provider: structuralProvider } =
       spiedStructuralProvider(structuralSession)
     const prepared = prepareFileTs(buffer)
-    prepared.startStage({
+    void prepared.startStage({
       abortSignal: new AbortController().signal,
       configuration: { ...structuralConfiguration, includeHighlights: true },
       configurationTag: ['tree-sitter', 1],
@@ -1581,7 +1581,7 @@ describe('prepared editor documents', () => {
     const { provider: highlighterProvider } = spiedHighlighterProvider(highlighterSession)
     const { plugin, observedTokenColors } = observeTokenColors(highlighterProvider)
     const prepared = prepareFileTs(buffer)
-    prepared.startStage({
+    void prepared.startStage({
       abortSignal: new AbortController().signal,
       configurationTag: ['shiki', 'dark'],
       family: 'highlighter',

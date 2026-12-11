@@ -88,13 +88,13 @@ export function layoutHistoryGraph(graph: EditorHistoryGraph): HistoryGraphLayou
   const nodes: HistoryGraphLayoutNode[] = []
   const edges: HistoryGraphLayoutEdge[] = []
 
-  graph.nodes.forEach((node, column) => {
+  for (const [column, node] of graph.nodes.entries()) {
     const lane = laneFor(node, laneOf, owners)
     laneOf.set(node.id, lane)
     owners[lane] = node.id
     nodes.push({ id: node.id, column, lane })
     if (node.parentId !== null) edges.push({ fromId: node.parentId, toId: node.id })
-  })
+  }
 
   return { columns: nodes.length, lanes: owners.length, nodes, edges }
 }

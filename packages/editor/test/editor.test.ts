@@ -17,7 +17,10 @@ import {
   createStringTextSnapshot,
   type EditorToken,
 } from '@singapore-editor/core'
-import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  createEditorSyntaxController,
+  EditorSyntaxController,
+} from '../src/editor/language/syntaxController'
 
 import {
   type DocumentRead,
@@ -50,7 +53,6 @@ import {
 } from '../src/editor'
 
 import { EDITOR_OPTION_DESCRIPTORS } from '../src/editor/optionDescriptors'
-import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'
 
 import type { EditorTheme } from '../src/public/rendering'
@@ -809,7 +811,7 @@ function defineThrowingElementProperty(element: HTMLElement, property: ScrollMet
     get: () => {
       throw new Error(`unexpected ${property} read`)
     },
-    set: () => undefined,
+    set: () => {},
   })
 }
 

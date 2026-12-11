@@ -408,7 +408,7 @@ export class SyntaxViewport {
     this.paint.setPreparedOwnership(
       tokens,
       rangeSnapshot,
-      Boolean(highlighterResult || structuralTokens),
+      Boolean(highlighterResult) || Boolean(structuralTokens),
     )
     if (highlighterResult?.theme !== undefined)
       this.highlighter.setHighlighterTheme(highlighterResult.theme)

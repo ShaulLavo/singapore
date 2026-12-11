@@ -112,13 +112,13 @@ export function validate(factory, fixture, result) {
   }
   if (fixture.mode === 'history') {
     assert.equal(result.retained.length, fixture.retained.length, 'retained snapshot count')
-    result.retained.forEach((snapshot, index) =>
+    for (const [index, snapshot] of result.retained.entries()) {
       assert.equal(
         sha256(factory.retainedText(snapshot)),
         fixture.retained[index].sha256,
         `retained version ${index}`,
-      ),
-    )
+      )
+    }
     const root = result.retained[0]
     const text = factory.retainedText(root)
     const branch = factory.restore(root)
@@ -133,11 +133,11 @@ export function validate(factory, fixture, result) {
   if (fixture.mode === 'anchor-density') {
     // The digest covers every resolution after every edit against the string model.
     assert.equal(result.checksum, fixture.expectedDigest, 'anchor density checksum')
-    result.anchors.forEach((anchor, index) => {
+    for (const [index, anchor] of result.anchors.entries()) {
       const expected = { offset: fixture.expectedOffsets[index], liveness: 'live' }
       assert.deepEqual(result.buffer.resolve(anchor), expected, `anchor ${index}`)
       assert.deepEqual(result.buffer.resolveLinear(anchor), expected, `linear anchor ${index}`)
-    })
+    }
   }
   if (fixture.mode === 'anchors') {
     // This is the library's independent linear traversal, not a second editor's semantics.

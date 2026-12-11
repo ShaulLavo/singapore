@@ -90,7 +90,7 @@ test.each([4095, 16383])(
       })
       let joined = ''
       for (let index = 0; index < projection.rowCount; index += 1) {
-        const row = String(projection.getRow(index)!.text)
+        const row = projection.getRow(index)!.text.slice()
         expect(row).not.toMatch(/^[\udc00-\udfff]|[\ud800-\udbff]$/)
         joined += row
       }

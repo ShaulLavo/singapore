@@ -28,7 +28,7 @@ function input(
 function rows(projection: DisplayProjection): string[] {
   const texts: string[] = []
   for (let index = 0; index < projection.rowCount; index += 1) {
-    texts.push(String(projection.getRow(index)!.text))
+    texts.push(projection.getRow(index)!.text.slice())
   }
   return texts
 }

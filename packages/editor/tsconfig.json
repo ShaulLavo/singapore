@@ -16,6 +16,6 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src", "test", "../../global.d.ts"],
+  "include": ["src", "test", "../../global.d.ts", "vitest*.config.ts", "bench", "scripts"],
   "exclude": ["dist"]
 }

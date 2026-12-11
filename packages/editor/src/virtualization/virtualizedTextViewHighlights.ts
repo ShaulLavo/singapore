@@ -7,7 +7,7 @@ import {
   validateHighlightOverlay,
 } from './highlightOverlay'
 import {
-  EditorTokenStore,
+  type EditorTokenStore,
   toEditorTokenStore,
   type EditorTokenInput,
   type EditorTokenStyle,
@@ -1068,7 +1068,8 @@ function sortedRangeHighlights(
     end: clamp(range.end, 0, view.rows.model.textLength),
   }))
 
-  return clamped.sort(compareRangeHighlights)
+  clamped.sort(compareRangeHighlights)
+  return clamped
 }
 
 function compareRangeHighlights(

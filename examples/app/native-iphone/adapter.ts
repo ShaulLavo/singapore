@@ -57,7 +57,7 @@ export const singaporeIphoneAdapter: SuiteAdapter<null> = {
       target: 'browser',
       naming: '[name].[ext]',
     })
-    check(built.success, `Page build failed: ${built.logs.join('\n')}`)
+    check(built.success, `Page build failed: ${built.logs.map((log) => log.message).join('\n')}`)
     const assets = Object.fromEntries(
       built.outputs.map((output) => [`/${basename(output.path)}`, output]),
     )

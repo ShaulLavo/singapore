@@ -3,6 +3,8 @@ import {
   createTestLineStarts,
   createTestViewSnapshot,
   createTestVisibleRows,
+  createTestPluginContext,
+  createTestViewContributionContext,
 } from '../../editor/src/public/testing'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -15,10 +17,6 @@ import type {
 } from '@singapore-editor/dom'
 
 import { createScopeLinesPlugin } from '../src/index'
-import {
-  createTestPluginContext,
-  createTestViewContributionContext,
-} from '../../editor/src/public/testing'
 
 describe('createScopeLinesPlugin', () => {
   it('registers a view contribution factory', () => {
@@ -226,10 +224,10 @@ describe('createScopeLinesPlugin', () => {
     const contribution = registration?.createContribution(testContext)
     document.body.appendChild(testContext.container)
     const lines = testContext.scrollElement.querySelectorAll<HTMLElement>('.editor-scope-line')
-    lines.forEach((line, index) => {
+    for (const [index, line] of lines.entries()) {
       line.style.width = `${index}px`
       line.style.backgroundColor = 'rgb(10, 20, 30)'
-    })
+    }
 
     try {
       expect(contribution?.captureVisiblePaint?.(viewSnapshot)).toEqual({

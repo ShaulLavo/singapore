@@ -125,10 +125,10 @@ const borrowedRangeHighlight = selectionView.overlays.rangeHighlightGroups.get('
 const borrowedTokenHighlight = rowsView.overlays.tokenPainter.tokenGroups?.get('token')?.highlight
 const borrowedRegistryEntry = selectionView.overlays.highlightRegistry?.entries?.().next().value
 // @ts-expect-error SelectionDomainView cannot access forEach on borrowed range highlight.
-borrowedRangeHighlight?.forEach(() => {})
+void borrowedRangeHighlight?.forEach
 // @ts-expect-error RowsDomainView cannot access forEach on borrowed token highlight.
-borrowedTokenHighlight?.forEach(() => {})
+void borrowedTokenHighlight?.forEach
 // @ts-expect-error SelectionDomainView cannot mutate borrowed registry highlight via iterator next().
 borrowedRegistryEntry?.[1].clear()
 // @ts-expect-error SelectionDomainView cannot access forEach on borrowed registry highlight.
-borrowedRegistryEntry?.[1].forEach(() => {})
+void borrowedRegistryEntry?.[1].forEach

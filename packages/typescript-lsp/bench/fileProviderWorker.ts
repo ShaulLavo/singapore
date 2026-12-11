@@ -112,7 +112,8 @@ function burst(message: { edits: { path: string; text?: string }[] }): void {
 }
 
 function diagnosticsFor(fileName: string): readonly ts.Diagnostic[] {
-  return service.getSyntacticDiagnostics(fileName).concat(service.getSemanticDiagnostics(fileName))
+  const syntactic: readonly ts.Diagnostic[] = service.getSyntacticDiagnostics(fileName)
+  return syntactic.concat(service.getSemanticDiagnostics(fileName))
 }
 
 function host(

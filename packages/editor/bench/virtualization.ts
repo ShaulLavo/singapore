@@ -39,18 +39,8 @@ function installDom(): Document {
   const window = new Window({
     url: 'http://localhost/',
   })
-  const global = globalThis as typeof globalThis & {
-    document: Document
-    window: Window
-    HTMLElement: typeof HTMLElement
-    HTMLDivElement: typeof HTMLDivElement
-    HTMLSpanElement: typeof HTMLSpanElement
-    HTMLTextAreaElement: typeof HTMLTextAreaElement
-    Node: typeof Node
-    Text: typeof Text
-    Range: typeof Range
-    Highlight: typeof BenchmarkHighlight
-  }
+  // happy-dom implements the DOM globals the view reads, without matching lib.dom types.
+  const global = globalThis as unknown as Record<string, unknown>
 
   global.window = window
   global.document = window.document
@@ -62,7 +52,7 @@ function installDom(): Document {
   global.Text = window.Text
   global.Range = window.Range
   global.Highlight = BenchmarkHighlight
-  return window.document
+  return window.document as unknown as Document
 }
 
 function createView(document: Document): VirtualizedTextView {

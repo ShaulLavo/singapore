@@ -237,7 +237,7 @@ export async function proveDocumentPaintFirstFrame(
   } finally {
     finishDeferred!()
     await context.close()
-    server.stop(true)
+    await server.stop(true)
   }
 }
 

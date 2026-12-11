@@ -17,5 +17,5 @@
     "noUncheckedIndexedAccess": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src", "test", "../tree-sitter-languages/src/vite-assets.d.ts"]
+  "include": ["src", "test", "../tree-sitter-languages/src/vite-assets.d.ts", "vitest*.config.ts"]
 }

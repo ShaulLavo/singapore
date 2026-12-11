@@ -53,7 +53,7 @@
   },
   "scripts": {
     "build": "bun ../../scripts/build-package.ts",
-    "lint": "oxlint .",
+    "lint": "oxlint --type-aware .",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "typecheck": "tsc --noEmit",
@@ -65,7 +65,8 @@
   },
   "devDependencies": {
     "oxfmt": "0.70.0",
-    "oxlint": "1.85.0",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
     "typescript": "7.0.2",
     "vite": "8.3.1",
     "vitest": "5.0.2"

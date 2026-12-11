@@ -23,15 +23,28 @@ import {
   JAVASCRIPT_TREE_SITTER_LANGUAGE,
   javaScript,
 } from '../../tree-sitter-languages/dist/javascript.js'
-import { typeScript } from '../../tree-sitter-languages/dist/typescript.js'
+import {
+  typeScript,
+  TYPESCRIPT_TREE_SITTER_LANGUAGE,
+} from '../../tree-sitter-languages/dist/typescript.js'
 import { MARKDOWN_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/dist/markdown.js'
 import { JSON_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/dist/json.js'
-import { TYPESCRIPT_TREE_SITTER_LANGUAGE } from '../../tree-sitter-languages/dist/typescript.js'
 
 function hasPaintedSyntax(host: HTMLElement): boolean {
   return Array.from(CSS.highlights.values()).some((group) =>
-    Array.from(group).some((range) => host.contains(range.startContainer) && range.toString()),
+    Array.from(group).some(
+      (range) => host.contains(range.startContainer) && rangeText(range) !== '',
+    ),
   )
+}
+
+/** Highlights may hold StaticRange, which has no text of its own; read it through a live Range. */
+function rangeText(range: AbstractRange): string {
+  if (range instanceof Range) return range.toString()
+  const live = document.createRange()
+  live.setStart(range.startContainer, range.startOffset)
+  live.setEnd(range.endContainer, range.endOffset)
+  return live.toString()
 }
 
 it('replaces the live syntax operation when a second grammar is installed or removed', async () => {

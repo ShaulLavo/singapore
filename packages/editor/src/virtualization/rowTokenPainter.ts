@@ -442,9 +442,9 @@ function resolvePaintStyle(style: EditorTokenStyle): PaintStyle | null {
   const cached = paintStyleCache.get(style)
   if (cached !== undefined) return cached
 
-  const color = style.color || undefined
-  const backgroundColor = style.backgroundColor || undefined
-  const textDecoration = style.textDecoration || undefined
+  const color = nonEmpty(style.color)
+  const backgroundColor = nonEmpty(style.backgroundColor)
+  const textDecoration = nonEmpty(style.textDecoration)
   if (!color && !backgroundColor && !textDecoration) {
     paintStyleCache.set(style, null)
     return null
@@ -1150,4 +1150,8 @@ function markRowTokenDomUpdated(
 function isLiveRange(document: Document, range: AbstractRange): boolean {
   const RangeConstructor = document.defaultView?.Range
   return RangeConstructor ? range instanceof RangeConstructor : false
+}
+
+function nonEmpty(value: string | undefined): string | undefined {
+  return value === '' ? undefined : value
 }

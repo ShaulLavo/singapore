@@ -84,7 +84,9 @@ function paintedTexts(name: string): string[] {
   const highlight = highlightsMap.get(name)
   if (!highlight) throw new Error(`no highlight named ${name}`)
 
-  return Array.from(highlight, (range) => range.toString()).sort()
+  const texts = Array.from(highlight, rangeText)
+  texts.sort()
+  return texts
 }
 
 describe('range highlight visible window', () => {
@@ -199,3 +201,13 @@ describe('range highlight visible window', () => {
     expect(highlightClears).toBe(clearsAfterPaint + 1)
   })
 })
+
+/** Highlights hold AbstractRange; only a live Range has text. */
+/** Highlights may hold StaticRange, which has no text of its own; read it through a live Range. */
+function rangeText(range: AbstractRange): string {
+  if (range instanceof Range) return range.toString()
+  const live = document.createRange()
+  live.setStart(range.startContainer, range.startOffset)
+  live.setEnd(range.endContainer, range.endOffset)
+  return live.toString()
+}

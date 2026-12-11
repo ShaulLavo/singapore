@@ -76,16 +76,14 @@ async function measure(
     const before = performance.now()
     if (path === 'confirmed') {
       f.a.sequence(right)
+    } else if (path === 'queued') {
+      f.a.participant.local({ offset: size, deleteCount: 0, text: 'p' })
+      await f.flush()
     } else {
-      if (path === 'queued') {
-        f.a.participant.local({ offset: size, deleteCount: 0, text: 'p' })
-        await f.flush()
-      } else {
-        await f.flush()
-        const mark = f.review.marks[0]!
-        f.a.participant.local({ offset: size, deleteCount: 0, text: 'p' })
-        expect(f.review.versions(mark)).toBeNull()
-      }
+      await f.flush()
+      const mark = f.review.marks[0]!
+      f.a.participant.local({ offset: size, deleteCount: 0, text: 'p' })
+      expect(f.review.versions(mark)).toBeNull()
     }
     const result = { calls, units, elapsedMs: performance.now() - before }
     return result

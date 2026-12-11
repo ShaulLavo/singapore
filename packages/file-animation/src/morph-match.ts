@@ -54,11 +54,11 @@ export function matchPieces(
 /** Pieces grouped by line top, each line in piece order. */
 function linesOf(pieces: readonly MatchPiece[]): Line[] {
   const byTop = new Map<number, number[]>()
-  pieces.forEach((piece, index) => {
+  for (const [index, piece] of pieces.entries()) {
     const line = byTop.get(piece.top)
     if (line) line.push(index)
     else byTop.set(piece.top, [index])
-  })
+  }
   return Array.from(byTop.values(), (indices) => {
     const starts: number[] = []
     let key = ''
@@ -99,17 +99,17 @@ function matchLines(
 
   // A moved line pairs with the first unpaired old line that reads the same.
   const movedByKey = new Map<string, number[]>()
-  oldLines.forEach((line, index) => {
-    if (oldLineUsed[index] || !line.hasWord) return
+  for (const [index, line] of oldLines.entries()) {
+    if (oldLineUsed[index] || !line.hasWord) continue
     const list = movedByKey.get(line.key)
     if (list) list.push(index)
     else movedByKey.set(line.key, [index])
-  })
-  newLines.forEach((line, newLine) => {
-    if (newLineUsed[newLine] || !line.hasWord) return
+  }
+  for (const [newLine, line] of newLines.entries()) {
+    if (newLineUsed[newLine] || !line.hasWord) continue
     const oldLine = movedByKey.get(line.key)?.shift()
     if (oldLine !== undefined) pairLine(oldLine, newLine)
-  })
+  }
 }
 
 /**
@@ -124,11 +124,11 @@ function pairLinePieces(
 ): void {
   if (!from || !to) return
   const byStart = new Map<number, number>()
-  from.starts.forEach((start, order) => byStart.set(start, from.pieces[order] ?? -1))
-  to.starts.forEach((start, order) => {
+  for (const [order, start] of from.starts.entries()) byStart.set(start, from.pieces[order] ?? -1)
+  for (const [order, start] of to.starts.entries()) {
     const newIndex = to.pieces[order]
     if (newIndex !== undefined) pair(byStart.get(start) ?? -1, newIndex, pairs, oldUsed)
-  })
+  }
 }
 
 function unpaired(length: number, used: (index: number) => boolean): number[] {
@@ -203,25 +203,25 @@ function matchUniqueWords(
   oldUsed: Uint8Array,
 ): void {
   const oldByText = new Map<string, number[]>()
-  oldPieces.forEach(({ text }, index) => {
-    if (oldUsed[index] || !WORD.test(text)) return
+  for (const [index, { text }] of oldPieces.entries()) {
+    if (oldUsed[index] || !WORD.test(text)) continue
     const list = oldByText.get(text)
     if (list) list.push(index)
     else oldByText.set(text, [index])
-  })
+  }
   const newByText = new Map<string, number[]>()
-  newPieces.forEach(({ text }, index) => {
-    if (pairs[index] !== -1 || !WORD.test(text)) return
+  for (const [index, { text }] of newPieces.entries()) {
+    if (pairs[index] !== -1 || !WORD.test(text)) continue
     const list = newByText.get(text)
     if (list) list.push(index)
     else newByText.set(text, [index])
-  })
+  }
 
   for (const [text, newIndices] of newByText) {
     const oldIndices = oldByText.get(text)
     if (!oldIndices || oldIndices.length !== newIndices.length) continue
-    newIndices.forEach((newIndex, order) => {
+    for (const [order, newIndex] of newIndices.entries()) {
       pairs[newIndex] = oldIndices[order] ?? -1
-    })
+    }
   }
 }

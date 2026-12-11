@@ -335,7 +335,7 @@ describe.each(['css-highlight', 'spans'] as const)(
         .spyOn(viewInternal.selection.caretBlink, 'update')
         .mockImplementation(() => {
           observedRowTextDuringCaretPaint.push(
-            viewInternal.rows.rowElements.get(1)?.text.toString() ?? '',
+            viewInternal.rows.rowElements.get(1)?.text.slice() ?? '',
           )
         })
 

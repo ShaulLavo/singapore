@@ -155,7 +155,8 @@ export class PreparedDiffSyntaxSource {
     isCurrent: () => boolean,
   ): Promise<void> {
     if (this.appliedEpoch === 0 && this.pendingSync === null) {
-      this.syncTokens(session)
+      // The loop below awaits the sync through `pendingSync`.
+      void this.syncTokens(session)
     }
     while (isCurrent() && !this.disposed) {
       const current = this.pendingSync

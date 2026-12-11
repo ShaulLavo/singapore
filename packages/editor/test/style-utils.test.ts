@@ -120,7 +120,7 @@ describe('buildHighlightRule', () => {
 
 describe('SharedStyleRules', () => {
   afterEach(() => {
-    document.head.querySelectorAll('style').forEach((element) => element.remove())
+    for (const element of document.head.querySelectorAll('style')) element.remove()
   })
 
   function ruleText(): string | null {
@@ -170,7 +170,7 @@ describe('SharedStyleRules', () => {
 
     rules.acquire('a', '.a { color: red; }')
     rules.flush()
-    document.head.querySelectorAll('style').forEach((element) => element.remove())
+    for (const element of document.head.querySelectorAll('style')) element.remove()
 
     rules.restore()
     expect(ruleText()).toBe('.a { color: red; }')

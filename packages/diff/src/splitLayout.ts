@@ -3,7 +3,7 @@ import type { EditorDisposable } from '@singapore-editor/core'
 
 import type { DiffPaneElements, DiffPaneState, DiffSplitLayout } from './browserTypes'
 import { createDiffEditorOptions } from './editorOptions'
-import { DiffPane } from './diffPane'
+import type { DiffPane } from './diffPane'
 
 export type MountedDiffSplit = EditorDisposable & DiffPaneState
 
@@ -163,5 +163,9 @@ function linkScroll(original: Editor, modified: Editor): EditorDisposable {
     original.onDidScroll(({ top }) => move(modified, top)),
     modified.onDidScroll(({ top }) => move(original, top)),
   ]
-  return { dispose: () => subscriptions.forEach((subscription) => subscription.dispose()) }
+  return {
+    dispose: () => {
+      for (const subscription of subscriptions) subscription.dispose()
+    },
+  }
 }

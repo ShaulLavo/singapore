@@ -105,7 +105,9 @@ export async function verifyRuntimeGraph({
     )
   const receiptRoot = (path: string) => roots.find((root) => ownedFile(root, path))
   const allowed = (path: string) =>
-    ownedFile(instrument, path) || packageRoot(path) || receiptRoot(path)
+    ownedFile(instrument, path) ||
+    packageRoot(path) !== undefined ||
+    receiptRoot(path) !== undefined
   const escaped = new Set<string>()
   const usedRoots = new Set<string>()
   const usedPackages = new Map<string, RuntimePackage>()
@@ -167,10 +169,10 @@ export async function verifyRuntimeGraph({
   )
   return {
     modules,
-    packagesUsed: Array.from(usedPackages.values()).sort((left, right) =>
+    packagesUsed: Array.from(usedPackages.values()).toSorted((left, right) =>
       left.name.localeCompare(right.name),
     ),
-    receiptPackagesUsed: receiptPackagesUsed.sort(),
+    receiptPackagesUsed: receiptPackagesUsed.toSorted(),
     assets,
     escaped: Array.from(escaped),
   }

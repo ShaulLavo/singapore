@@ -16,7 +16,7 @@ export class WorkerTaskTracker {
     const tasks = this.runtimeTasks.get(runtimeSessionId) ?? new Set<Promise<unknown>>()
     tasks.add(task)
     this.runtimeTasks.set(runtimeSessionId, tasks)
-    this.trackClientTask(task)
+    void this.trackClientTask(task)
     void task
       .finally(() => {
         tasks.delete(task)

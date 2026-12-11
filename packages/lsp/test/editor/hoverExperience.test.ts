@@ -56,7 +56,7 @@ describe('hover timing and keyboard access', () => {
     })
     const action = parts[0]?.notes?.[1]?.actions?.[0]
     expect(action).toBeDefined()
-    action!.run()
+    void action!.run()
     expect(run).toHaveBeenCalledExactlyOnceWith({
       documentUri: active.uri,
       textVersion: 1,
@@ -127,7 +127,7 @@ describe('hover timing and keyboard access', () => {
     })[0]?.notes?.[0]?.actions?.[0]
 
     diagnostics = [{ range: singleLineRange(6, 11), message: 'warning', severity: 2 }]
-    action!.run()
+    void action!.run()
     expect(run).toHaveBeenCalledOnce()
 
     diagnostics = [{ range: singleLineRange(6, 11), message: 'other warning', severity: 2 }]

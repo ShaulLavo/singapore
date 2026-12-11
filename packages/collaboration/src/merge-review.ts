@@ -70,7 +70,7 @@ function batchedSyntax(syntax: MergeReviewSyntax): SyntaxRead {
               baseSnapshot,
             })),
           )
-          reads.forEach((read, index) => read.resolve(results[index] ?? null))
+          for (const [index, read] of reads.entries()) read.resolve(results[index] ?? null)
         } catch (error) {
           for (const read of reads) read.reject(error)
         }
@@ -272,12 +272,9 @@ export class MergeReviewDetector {
       }),
     )
     if (orphans.includes(false)) return { status: 'unavailable', marks: [] }
-    return {
-      status: 'complete',
-      marks: Array.from(marks.values(), finalizeMark).sort(
-        (a, b) => compare(a.unitId, b.unitId) || compare(a.kind, b.kind),
-      ),
-    }
+    const finalized = Array.from(marks.values(), finalizeMark)
+    finalized.sort((a, b) => compare(a.unitId, b.unitId) || compare(a.kind, b.kind))
+    return { status: 'complete', marks: finalized }
   }
 
   private async meaningful(
@@ -409,7 +406,9 @@ export class MergeReviewDetector {
 }
 
 function without(state: ReviewState, edits: readonly ConcurrentEdit[]): PieceTableSnapshot {
-  const key = JSON.stringify(edits.map((edit) => keyOf(edit.envelope.id)).sort(compare))
+  const keys = edits.map((edit) => keyOf(edit.envelope.id))
+  keys.sort(compare)
+  const key = JSON.stringify(keys)
   let before = state.before.get(key)
   if (!before) {
     before = state.engine.projectEffects(
@@ -452,9 +451,8 @@ function spanRanges(
 
 function coalesceRanges(ranges: MergeReviewRange[]): MergeReviewRange[] {
   const result: MergeReviewRange[] = []
-  for (const range of ranges.sort(
-    (a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex,
-  )) {
+  ranges.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)
+  for (const range of ranges) {
     const previous = result.at(-1)
     if (previous && range.startIndex <= previous.endIndex) {
       result[result.length - 1] = {
@@ -601,9 +599,8 @@ function addMark(
     edges: new Map<string, readonly [EditId, EditId]>(),
   }
   for (const pair of pairs) {
-    const edge = pair
-      .map((edit) => edit.envelope.id)
-      .sort((a, b) => compare(keyOf(a), keyOf(b))) as [EditId, EditId]
+    const edge = pair.map((edit) => edit.envelope.id) as [EditId, EditId]
+    edge.sort((a, b) => compare(keyOf(a), keyOf(b)))
     mark.edges.set(JSON.stringify(edge), edge)
   }
   marks.set(key, mark)
@@ -612,13 +609,19 @@ function addMark(
 function finalizeMark(mark: MarkAccumulator): MergeReviewMark {
   const edits = new Map<string, EditId>()
   for (const edge of mark.edges.values()) for (const edit of edge) edits.set(keyOf(edit), edit)
+  const authors = [...new Set(Array.from(edits.values(), (edit) => edit.actor))]
+  authors.sort(compare)
+  const orderedEdits = [...edits.values()]
+  orderedEdits.sort((a, b) => compare(keyOf(a), keyOf(b)))
+  const pairs = [...mark.edges.values()]
+  pairs.sort((a, b) => compare(JSON.stringify(a), JSON.stringify(b)))
   return {
     kind: mark.kind,
     unitId: mark.unitId,
     unit: mark.unit,
-    authors: [...new Set(Array.from(edits.values(), (edit) => edit.actor))].sort(compare),
-    edits: [...edits.values()].sort((a, b) => compare(keyOf(a), keyOf(b))),
-    pairs: [...mark.edges.values()].sort((a, b) => compare(JSON.stringify(a), JSON.stringify(b))),
+    authors,
+    edits: orderedEdits,
+    pairs,
   }
 }
 
@@ -657,9 +660,9 @@ function insideSpans(id: CharId, spans: readonly IdSpan[]): boolean {
 function spanCovered(span: IdSpan, spans: readonly IdSpan[]): boolean {
   let cursor = span.start.counter
   const end = cursor + span.count
-  for (const covering of spans
-    .filter((entry) => entry.start.bunch === span.start.bunch)
-    .sort((a, b) => a.start.counter - b.start.counter)) {
+  const sameBunch = spans.filter((entry) => entry.start.bunch === span.start.bunch)
+  sameBunch.sort((a, b) => a.start.counter - b.start.counter)
+  for (const covering of sameBunch) {
     if (covering.start.counter > cursor) break
     cursor = Math.max(cursor, covering.start.counter + covering.count)
     if (cursor >= end) return true

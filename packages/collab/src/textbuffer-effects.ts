@@ -43,8 +43,8 @@ export function appliedEffect(state: TextbufferEffects, id: EditId): boolean {
   return get(state.operations, operationKey(id)) !== null
 }
 
-function provenanceAt(state: TextbufferEffects, id: CharId): Provenance {
-  const span = floor(state.provenance, id)?.value
+function provenanceAt(provenance: TextbufferEffects['provenance'], id: CharId): Provenance {
+  const span = floor(provenance, id)?.value
   if (!span || span.start.bunch !== id.bunch || id.counter >= span.start.counter + span.count)
     throw new CollabFailure('unknown-character')
   return span
@@ -87,38 +87,32 @@ export function recordEffects(
   return next
 }
 function recordDeletion(state: TextbufferEffects, id: EditId, target: IdSpan): TextbufferEffects {
-  let next = state
+  let provenance = state.provenance
   const end = target.start.counter + target.count
   let counter = target.start.counter
   while (counter < end) {
-    const span = provenanceAt(next, { bunch: target.start.bunch, counter })
+    const span = provenanceAt(provenance, { bunch: target.start.bunch, counter })
     const stop = Math.min(end, span.start.counter + span.count)
     if (span.start.counter < counter)
-      next = {
-        ...next,
-        provenance: put(next.provenance, span.start, {
-          ...span,
-          count: counter - span.start.counter,
-        }),
-      }
+      provenance = put(provenance, span.start, { ...span, count: counter - span.start.counter })
     const middle: Provenance = {
       ...span,
       start: { bunch: target.start.bunch, counter },
       count: stop - counter,
       deletions: span.deletions.concat([id]),
     }
-    next = { ...next, provenance: put(next.provenance, middle.start, middle) }
+    provenance = put(provenance, middle.start, middle)
     if (stop < span.start.counter + span.count) {
       const tail = {
         ...span,
         start: { bunch: target.start.bunch, counter: stop },
         count: span.start.counter + span.count - stop,
       }
-      next = { ...next, provenance: put(next.provenance, tail.start, tail) }
+      provenance = put(provenance, tail.start, tail)
     }
     counter = stop
   }
-  return next
+  return { ...state, provenance }
 }
 
 export function setEffectStates(
@@ -172,7 +166,7 @@ export function projectEffectStates(
     let counter = target.start.counter
     const end = counter + target.count
     while (counter < end) {
-      const span = provenanceAt(state, { bunch: target.start.bunch, counter })
+      const span = provenanceAt(state.provenance, { bunch: target.start.bunch, counter })
       const stop = Math.min(end, span.start.counter + span.count)
       const live = visible(next, span)
       if (live !== visible(state, span))

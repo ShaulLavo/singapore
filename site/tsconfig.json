@@ -11,6 +11,8 @@
     "scripts/**/*.ts",
     "tests/**/*.ts",
     "src/content.config.ts",
+    "src/examples/**/*.ts",
+    "src/landing/**/*.ts",
     "src/manual/**/*.ts",
     "src/env.d.ts"
   ],

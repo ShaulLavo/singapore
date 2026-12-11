@@ -130,30 +130,34 @@ export class MergeReview {
       this.requested = false
       const revision = this.revision
       const snapshot = this.snapshot
-      this.running = this.detector
-        .detect(this.window, snapshot)
-        .then((result) => {
-          if (this.disposed || revision !== this.revision) return
-          this.publishedRevision = revision
-          this.allMarks =
-            result.status === 'complete' ? this.unsuperseded(result.marks, snapshot) : []
-          this.changed()
-        })
-        .catch((error: unknown) => {
-          if (!this.disposed) this.options.onError?.(error)
-        })
-        .finally(async () => {
-          try {
-            await this.options.syntax.release?.()
-          } catch (error: unknown) {
-            if (!this.disposed) this.options.onError?.(error)
-          } finally {
-            this.running = undefined
-            if (!this.disposed && this.requested) this.queue()
-            this.settled()
-          }
-        })
+      this.running = this.runDetection(revision, snapshot)
     })
+  }
+
+  private async runDetection(revision: number, snapshot: TextbufferSnapshot): Promise<void> {
+    try {
+      const result = await this.detector.detect(this.window, snapshot)
+      if (this.disposed || revision !== this.revision) return
+      this.publishedRevision = revision
+      this.allMarks = result.status === 'complete' ? this.unsuperseded(result.marks, snapshot) : []
+      this.changed()
+    } catch (error: unknown) {
+      if (!this.disposed) this.options.onError?.(error)
+    } finally {
+      await this.releaseSyntax()
+    }
+  }
+
+  private async releaseSyntax(): Promise<void> {
+    try {
+      await this.options.syntax.release?.()
+    } catch (error: unknown) {
+      if (!this.disposed) this.options.onError?.(error)
+    } finally {
+      this.running = undefined
+      if (!this.disposed && this.requested) this.queue()
+      this.settled()
+    }
   }
 
   private unsuperseded(
@@ -177,14 +181,10 @@ export class MergeReview {
       )
       if (!pairs.length) return []
       const ids = new Map(pairs.flat().map((id) => [JSON.stringify(id), id]))
-      return [
-        {
-          ...mark,
-          pairs,
-          edits: [...ids.values()],
-          authors: [...new Set([...ids.values()].map((id) => id.actor))].sort(),
-        },
-      ]
+      const edits = [...ids.values()]
+      const authors = [...new Set(edits.map((id) => id.actor))]
+      authors.sort()
+      return [{ ...mark, pairs, edits, authors }]
     })
   }
 

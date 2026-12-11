@@ -14,7 +14,7 @@
     "typecheck:e2e": "tsc --noEmit -p tsconfig.e2e.json",
     "typecheck:iphone": "tsc --noEmit -p native-iphone/tsconfig.json",
     "typecheck": "tsc --noEmit && bun run typecheck:e2e && bun run typecheck:iphone",
-    "lint": "oxlint .",
+    "lint": "oxlint --type-aware .",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "preview": "vite preview"
@@ -57,7 +57,8 @@
     "@vitejs/plugin-react": "6.3.0",
     "@vitest/browser-playwright": "5.0.2",
     "oxfmt": "0.70.0",
-    "oxlint": "1.85.0",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
     "typescript": "7.0.2",
     "vite": "8.3.1",
     "vitest": "5.0.2",
