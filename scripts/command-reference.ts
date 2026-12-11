@@ -1,8 +1,17 @@
 // Writes docs/commands.md from the command catalog; `--check` fails when the file is out of date.
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { format } from 'oxfmt'
+import { createRequire } from 'node:module'
 import { EDITOR_COMMANDS } from '@singapore-editor/core'
+
+// Format with the oxfmt that @shaulavo/standards pins, so this file matches `standards oxfmt`.
+const standardsRequire = createRequire(
+  createRequire(import.meta.url).resolve('@shaulavo/standards/package.json'),
+)
+type FormatResult = { readonly code: string; readonly errors: readonly unknown[] }
+const { format } = (await import(standardsRequire.resolve('oxfmt'))) as {
+  format(path: string, text: string, options: { printWidth: number }): Promise<FormatResult>
+}
 
 const target = resolve(import.meta.dir, '../docs/commands.md')
 const check = process.argv.includes('--check')

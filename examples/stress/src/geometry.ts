@@ -306,12 +306,12 @@ function hitTestErrors() {
     const rowRect = row.getBoundingClientRect()
     const y = rowRect.top + rowRect.height / 2
     const start = editor.rowAtPoint(rowRect.left + 0.5, y)?.offset
-    if (start == null) continue
+    if (start === undefined || start === null) continue
     for (let column = 1; column < text.length; column += 3) {
       range.setStart(node, column)
       range.setEnd(node, column + 1)
       const hit = editor.rowAtPoint(range.getBoundingClientRect().left + 1, y)?.offset
-      if (hit == null) continue
+      if (hit === undefined || hit === null) continue
       checked += 1
       const error = Math.abs(hit - start - column)
       if (error) wrong += 1

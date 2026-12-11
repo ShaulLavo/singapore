@@ -272,7 +272,7 @@ it.each([
         .poll(
           async () =>
             (await hasCurrentSource(owner, languageId, edited.length)) &&
-            host.textContent?.includes('漢字') === true &&
+            host.textContent.includes('漢字') &&
             hasPaintedSyntax(host),
         )
         .toBe(true)

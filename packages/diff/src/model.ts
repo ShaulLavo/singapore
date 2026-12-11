@@ -171,7 +171,7 @@ function convertPatchLines(hunk: ParsedPatchHunk): readonly DiffHunkLine[] {
 
   for (const [index, rawLine] of hunk.lines.entries()) {
     // Git marks a line no LF ended with a `\ No newline at end of file` line after it.
-    const terminated = hunk.lines[index + 1]?.startsWith('\\') !== true
+    const terminated = !hunk.lines[index + 1]?.startsWith('\\')
     const result = convertPatchLine(rawLine, terminated, oldLineNumber, newLineNumber)
     if (!result) continue
 

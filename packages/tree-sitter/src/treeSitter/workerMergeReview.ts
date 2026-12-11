@@ -298,6 +298,7 @@ const projectedUnits = async (
     const query = source?.trim()
       ? (runtime.mergeUnitQuery ??= new Query(runtime.language, source))
       : null
+    // oxlint-disable-next-line eslint-js/no-restricted-syntax -- only documents reviewed for merges carry this cache
     const parents = (projected.document.mergeUnitParents ??= new WeakMap())
     const eligibility = query ? (parents.get(query) ?? new Map<number, boolean>()) : undefined
     if (query && eligibility) parents.set(query, eligibility)
@@ -417,6 +418,7 @@ export const queryMergeUnit = async (
     const query = source?.trim()
       ? (runtime.mergeUnitQuery ??= new Query(runtime.language, source))
       : null
+    // oxlint-disable-next-line eslint-js/no-restricted-syntax -- only documents reviewed for merges carry this cache
     const parents = (cached.mergeUnitParents ??= new WeakMap())
     const eligibility = query ? (parents.get(query) ?? new Map<number, boolean>()) : undefined
     if (query && eligibility) parents.set(query, eligibility)

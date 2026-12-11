@@ -9,9 +9,9 @@
     "docs:check": "bun scripts/check-samples.ts && bun scripts/check-samples.ts --packages",
     "typecheck": "tsc --noEmit -p tsconfig.json && bun run docs:check",
     "test": "bun --bun vitest run",
-    "lint": "oxlint --type-aware --disable-nested-config scripts src/examples src/landing src/manual tests",
-    "format": "oxfmt --write . --ignore-path .gitignore",
-    "format:check": "oxfmt --check . --ignore-path .gitignore",
+    "lint": "standards oxlint scripts src/examples src/landing src/manual tests",
+    "format": "standards oxfmt --write .",
+    "format:check": "standards oxfmt --check .",
     "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
@@ -49,9 +49,6 @@
     "@types/react": "19.2.17",
     "astro": "7.3.5",
     "hast-util-from-html": "2.0.3",
-    "oxfmt": "0.70.0",
-    "oxlint": "catalog:",
-    "oxlint-tsgolint": "catalog:",
     "playwright": "1.63.0",
     "react": "19.2.7",
     "remark-mdx": "3.1.1",

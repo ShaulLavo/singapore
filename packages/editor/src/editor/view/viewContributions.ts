@@ -466,6 +466,7 @@ export class EditorViewContributionController {
   }
 
   #subscribersOf(kind: EditorViewContributionUpdateKind): readonly EditorViewContribution[] {
+    // oxlint-disable-next-line eslint-js/no-restricted-syntax -- the cache is dropped on every contribution change and rebuilt on demand
     this.subscribers ??= new Map()
     const cached = this.subscribers.get(kind)
     if (cached) return cached

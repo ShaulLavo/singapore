@@ -171,7 +171,7 @@ export async function proveDocumentPaintFirstFrame(
     if (javaScriptEnabled)
       await fresh.waitForFunction(
         () =>
-          (window as unknown as { __paintFirstFrameCaptured: boolean })
+          (window as unknown as { __paintFirstFrameCaptured?: boolean })
             .__paintFirstFrameCaptured === true,
       )
     const settledImage = await fresh

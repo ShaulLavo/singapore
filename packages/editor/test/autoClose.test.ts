@@ -11,7 +11,7 @@ import { resetEditorInstanceCount } from '../src/public/testing'
 
 import { editorElement } from './editorElement'
 import { insertLineBreakEvent, insertTextEvent } from './factories/beforeInput'
-import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
 /**
  * The element the editor listens on. `Editor.el` is private and neither the public API nor
@@ -25,7 +25,7 @@ import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
  * src/editor/autoClose.test.ts; this is about the wiring holding together.
  */
 
-const { editors } = useEditorTestEnvironment()
+const { editors } = setupEditorTestEnvironment()
 
 describe('auto-closing pairs', () => {
   let container: HTMLElement

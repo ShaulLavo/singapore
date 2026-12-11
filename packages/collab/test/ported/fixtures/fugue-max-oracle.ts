@@ -90,13 +90,11 @@ class Tree<T> {
 
       let i = 0
       for (; i < rightSibs.length; i++) {
-        if (
-          !(
-            this.isLess(node.rightOrigin!, rightSibs[i]!.rightOrigin!) ||
-            (node.rightOrigin === rightSibs[i]!.rightOrigin &&
-              node.id.sender > rightSibs[i]!.id.sender)
-          )
-        )
+        if (!(
+          this.isLess(node.rightOrigin!, rightSibs[i]!.rightOrigin!) ||
+          (node.rightOrigin === rightSibs[i]!.rightOrigin &&
+            node.id.sender > rightSibs[i]!.id.sender)
+        ))
           break
       }
       rightSibs.splice(i, 0, node)

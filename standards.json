@@ -1,0 +1,267 @@
+{
+  "$schema": "./node_modules/@shaulavo/standards/config/standards.schema.json",
+  "minVersion": "0.2.17",
+  "exclude": [
+    "**/dist/**",
+    "**/build/**",
+    "**/.turbo/**",
+    "**/.vite/**",
+    // Pinned upstream bytes, checked by hash before the benchmark builds them.
+    "packages/textbuffer/bench/vscode-textbuffer/**",
+    // Plain JavaScript (benchmark harnesses, fixtures, release smoke scripts) belongs to no tsconfig
+    // project, so type-aware linting would check it against guessed types.
+    {
+      "paths": ["**/*.js", "**/*.mjs", "**/*.cjs"],
+      "tools": ["oxlint"]
+    },
+    {
+      "paths": ["**/bun.lock", "**/*.tsbuildinfo", "**/*.patch", "references/**"],
+      "tools": ["oxfmt"]
+    },
+    // Benchmarks, fixtures and the stress harness are measured elsewhere; they stay out of the
+    // duplicate, complexity and structure scans.
+    {
+      "paths": [
+        "**/bench/**",
+        "**/fixtures/**",
+        "**/vendor/**",
+        "**/third-party/**",
+        "**/generated/**",
+        "**/*.generated.*",
+        "**/*.d.css.ts",
+        "**/*.min.js",
+        "**/*.min.mjs",
+        "**/*.min.cjs",
+        "**/coverage/**"
+      ],
+      "tools": ["dupes", "codequality", "structure"]
+    },
+    {
+      "paths": ["examples/stress/**"],
+      "tools": ["dupes", "codequality"]
+    },
+    {
+      "paths": ["**/target/**", "**/.build/**", "**/.next/**", "**/.astro/**", "**/.wrangler/**"],
+      "tools": ["codequality"]
+    }
+  ],
+  "oxlint": {
+    "rules": {
+      // Singapore's code is written to three levels of block nesting inside a function body; the
+      // shared preset's two is a separate refactor.
+      "max-depth": ["error", 3],
+      // A binding that closures read before its single assignment stays `let`; moving the assignment
+      // up would hit the temporal dead zone.
+      "prefer-const": ["error", { "ignoreReadBeforeAssign": true }],
+      // `const { omitted: _omitted, ...rest } = value` drops a key by destructuring.
+      "no-unused-vars": [
+        "error",
+        {
+          "args": "all",
+          "argsIgnorePattern": "^_",
+          "caughtErrors": "all",
+          "caughtErrorsIgnorePattern": "^_",
+          "ignoreRestSiblings": true
+        }
+      ],
+      "import/default": "off"
+    }
+  },
+  "oxfmt": {
+    "sortPackageJson": true,
+    "sortTailwindcss": true
+  },
+  "knip": {
+    "ignore": ["**/*.d.css.ts"],
+    // @playwright/test is required by @vitest/browser's playwright provider, which knip can't see.
+    "ignoreDependencies": ["@playwright/test"],
+    // taskset (util-linux) pins CPU affinity in examples/stress/fallback-experiment.mjs.
+    "ignoreBinaries": ["taskset"],
+    // Package entries are the sources behind each exports target (build-package.ts compiles
+    // src/X.ts to dist/X.js), plus workers loaded by URL, benches and type tests that run directly.
+    "workspaces": {
+      ".": {
+        "entry": ["scripts/*.{ts,mjs}"],
+        "project": ["scripts/**/*.{ts,mjs}"]
+      },
+      "packages/collab": {
+        "entry": ["src/index.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/collaboration": {
+        "entry": [
+          "src/index.ts",
+          "src/editor.ts",
+          "src/transports.ts",
+          "src/browser-transports.ts",
+          "src/tree-sitter.ts"
+        ],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "bench/**/*.ts"]
+      },
+      "packages/core": {
+        "entry": ["src/index.ts", "src/internals.ts", "src/internals/graphemes.ts"],
+        "project": ["src/**/*.{ts,tsx}"]
+      },
+      "packages/diff": {
+        "entry": ["src/index.ts", "src/editor.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/editor": {
+        "entry": [
+          "src/index.ts",
+          "src/logging/evlog.ts",
+          "src/internals.ts",
+          "bench/**/*.ts",
+          "test/types/**/*.ts"
+        ],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "bench/**/*.ts"]
+      },
+      "packages/file-animation": {
+        "entry": ["src/index.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/find": {
+        "entry": ["src/index.ts", "bench/**/*.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "bench/**/*.ts"]
+      },
+      "packages/gutters": {
+        "entry": ["src/index.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/highlighting": {
+        "entry": ["src/index.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/lsp": {
+        "entry": [
+          "src/index.ts",
+          "src/websocket.ts",
+          "src/worker.ts",
+          "src/stdio.ts",
+          "src/editor/index.ts"
+        ],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/markdown": {
+        "entry": ["src/index.ts", "test/reading-order.fixture.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/minimap": {
+        "entry": ["src/index.ts", "src/**/*.worker.ts", "bench/**/*.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "bench/**/*.ts"]
+      },
+      "packages/paged": {
+        "entry": ["src/index.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/panes": {
+        "entry": ["src/index.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/plugin-ui": {
+        "entry": [
+          "src/index.ts",
+          "src/anchoredSurface.ts",
+          "src/hoverController.ts",
+          "src/hoverParticipant.ts",
+          "src/hoverPlugin.ts",
+          "src/hoverRegistry.ts",
+          "src/hoverToken.ts",
+          "src/markdownTooltip.ts",
+          "src/offsetRange.ts",
+          "src/styles.ts",
+          "src/tooltip.ts"
+        ],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/react": {
+        "entry": ["src/index.tsx"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/scope-lines": {
+        "entry": ["src/index.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/shiki": {
+        "entry": ["src/index.ts", "src/**/*.worker.ts", "bench/**/*.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "bench/**/*.ts"]
+      },
+      "packages/singapore": {
+        "entry": [
+          "src/index.ts",
+          "src/code.ts",
+          "src/markdown.ts",
+          "src/composer.ts",
+          "src/diff.ts",
+          "src/react.ts",
+          "src/solid.ts"
+        ],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/solid": {
+        "entry": ["src/index.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/spellcheck": {
+        "entry": ["src/index.ts", "src/**/*.worker.ts", "bench/**/*.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "bench/**/*.ts"]
+      },
+      "packages/textbuffer": {
+        "entry": ["src/index.ts", "src/debug.ts", "src/diagnostics.ts", "src/internals.ts"],
+        "project": ["src/**/*.{ts,tsx}", "bench/**/*.ts"]
+      },
+      "packages/tree-sitter-languages": {
+        "entry": [
+          "src/index.ts",
+          "src/catalog.generated.ts",
+          "src/metadata.ts",
+          "src/css.ts",
+          "src/html.ts",
+          "src/javascript.ts",
+          "src/json.ts",
+          "src/markdown.ts",
+          "src/tsx.ts",
+          "src/typescript.ts"
+        ],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}"]
+      },
+      "packages/tree-sitter": {
+        "entry": ["src/index.ts", "src/internals.ts", "src/**/*.worker.ts", "bench/**/*.ts"],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "bench/**/*.ts"]
+      },
+      "packages/typescript-lsp": {
+        "entry": [
+          "src/index.ts",
+          "src/server.ts",
+          "src/tsDiagnostics.ts",
+          "src/**/*.worker.ts",
+          "bench/**/*.ts"
+        ],
+        "project": ["src/**/*.{ts,tsx}", "test/**/*.{ts,tsx}", "bench/**/*.ts"]
+      },
+      "examples/stress": {
+        "entry": [
+          "index.html",
+          "src/{boundary,consumers,copies,firstPaint,geometry}.ts",
+          "*.mjs",
+          "test/*.mjs"
+        ],
+        "project": ["src/**/*.ts", "*.mjs"]
+      },
+      "examples/app": {
+        "entry": ["index.html", "src/jumpHistoryDemo.ts"],
+        "project": ["src/**/*.{ts,tsx}"]
+      }
+    }
+  },
+  "dupes": {
+    "path": ["packages", "examples", "scripts", "site"],
+    "format": ["typescript", "tsx", "javascript"],
+    "minLines": 10,
+    "minTokens": 100,
+    "mode": "mild"
+  },
+  "codequality": {
+    "languages": ["es", "rust", "go"]
+  }
+}

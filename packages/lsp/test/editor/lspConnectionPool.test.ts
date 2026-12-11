@@ -632,8 +632,7 @@ describe('LspConnectionPool', () => {
     const provider = pool.provider(KEY)
     const released = callbacks()
     const retained = callbacks()
-    let lease!: LspConnectionLease
-    lease = provider.acquire(connectionOptions(), {
+    const lease = provider.acquire(connectionOptions(), {
       ...released,
       onStatusChange: (status) => {
         released.onStatusChange(status)
@@ -658,8 +657,7 @@ describe('LspConnectionPool', () => {
         return new FakeTransport()
       },
     })
-    let lease!: LspConnectionLease
-    lease = provider.acquire(options, {
+    const lease = provider.acquire(options, {
       ...callbacks(),
       onStatusChange: (status) => {
         if (status === 'error') lease.connection.connect()

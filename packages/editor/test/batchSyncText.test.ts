@@ -5,9 +5,9 @@ import {
   createEditorViewSession,
 } from '@singapore-editor/core'
 import { createVisibleEditor } from './factories/visibleEditor'
-import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
-const { editors } = useEditorTestEnvironment({ fakeTimers: true })
+const { editors } = setupEditorTestEnvironment({ fakeTimers: true })
 
 test.each([
   { text: 'XAbc!', revision: 3 },

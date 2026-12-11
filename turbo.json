@@ -1,7 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": [
-    ".oxfmtrc.json",
+    "standards.json",
     "examples/app/tsconfig.json",
     "global.d.ts",
     "scripts/build-package.ts",
@@ -102,7 +102,7 @@
       ]
     },
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/standards.json"]
     },
     "format": {
       "cache": false

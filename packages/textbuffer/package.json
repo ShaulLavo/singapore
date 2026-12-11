@@ -63,18 +63,15 @@
     "bench:height": "node bench/height.mjs",
     "bench:test": "vitest run --config bench/vitest.config.mjs",
     "bench:check": "bun run build && bun run bench:prepare && bun run bench:test",
-    "lint": "oxlint --type-aware . --ignore-pattern 'bench/vscode-textbuffer/**'",
-    "format": "oxfmt --write .",
-    "format:check": "oxfmt --check .",
+    "lint": "standards oxlint .",
+    "format": "standards oxfmt --write .",
+    "format:check": "standards oxfmt --check .",
     "bench:profile": "node bench/profile.mjs",
     "bench:profile:check": "bun run build && bun run bench:prepare && node --expose-gc --test bench/profile.spec.mjs"
   },
   "devDependencies": {
     "@codemirror/state": "6.7.6",
     "@types/node": "26.6.3",
-    "oxfmt": "0.70.0",
-    "oxlint": "1.96.0",
-    "oxlint-tsgolint": "7.0.2008",
     "typescript": "7.0.2",
     "typescript-api": "npm:typescript@6.0.3",
     "vitest": "5.0.2"

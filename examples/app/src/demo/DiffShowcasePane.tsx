@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createEditorViewSession, type EditorTheme } from '@singapore-editor/core'
 import { createDiffPlugin, type DiffViewMode } from '@singapore-editor/diff/editor'
 import type { Editor, EditorPlugin, EditorState } from '@singapore-editor/dom'
@@ -10,6 +10,7 @@ import {
 import { useEditor } from '@singapore-editor/react'
 import type { EditorCursorInfo } from './CodeEditorPane.tsx'
 import { findCuratedMeta, type DemoWorkspaceStore } from './workspace.ts'
+import { useStableCallback } from './useStableCallback'
 
 export type DiffShowcasePaneProps = {
   readonly path: string
@@ -48,7 +49,7 @@ export function DiffShowcasePane({
   const emitEditorReady = useEffectEvent((editor: Editor | null) => {
     onEditorReady(editor)
   })
-  const emitCursor = useEffectEvent((info: EditorCursorInfo) => {
+  const emitCursor = useStableCallback((info: EditorCursorInfo) => {
     onCursorChange(info)
   })
 
@@ -93,7 +94,8 @@ export function DiffShowcasePane({
     ],
   )
 
-  const diffPlugin = useMemo(() => createDiffPlugin(diffOptions), [])
+  // Created once with the first options; the effect below reconfigures it.
+  const [diffPlugin] = useState(() => createDiffPlugin(diffOptions))
 
   useEffect(() => {
     diffPlugin.configure(diffOptions)
@@ -173,7 +175,7 @@ export function DiffShowcasePane({
     return () => {
       emitEditorReady(null)
     }
-  }, [controller, documentSpec])
+  }, [controller, documentSpec, emitCursor])
 
   return (
     <div

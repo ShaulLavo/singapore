@@ -218,7 +218,7 @@ export function completionListResult(
 ): CompletionListResult {
   if (!result) return { items: [], isIncomplete: false }
   if (isCompletionList(result))
-    return { items: result.items ?? [], isIncomplete: result.isIncomplete === true }
+    return { items: result.items ?? [], isIncomplete: Boolean(result.isIncomplete) }
   return { items: result, isIncomplete: false }
 }
 

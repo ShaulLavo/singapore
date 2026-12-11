@@ -9,9 +9,9 @@ import {
   materializePieceTableFullText,
   type EditorTextTransaction,
 } from '@singapore-editor/core'
-import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
-const { editors } = useEditorTestEnvironment()
+const { editors } = setupEditorTestEnvironment()
 function mount(text = 'abc', options: ConstructorParameters<typeof Editor>[1] = {}) {
   const host = document.createElement('div')
   document.body.append(host)

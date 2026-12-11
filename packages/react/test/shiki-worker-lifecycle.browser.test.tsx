@@ -83,6 +83,7 @@ function ShikiEditor({
     plugins,
   })
 
+  // oxlint-disable-next-line oxc-react-compiler/refs -- controller.ref is a callback ref, not a ref object read during render
   return <div ref={controller.ref} style={{ height: 80, width: 320 }} />
 }
 

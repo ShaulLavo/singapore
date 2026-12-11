@@ -10,7 +10,7 @@ import type {
   EditorMinimapSectionHeaderStyle as CoreEditorMinimapSectionHeaderStyle,
 } from '@singapore-editor/dom'
 
-export const enum RenderMinimap {
+export enum RenderMinimap {
   None = 0,
   Text = 1,
   Blocks = 2,

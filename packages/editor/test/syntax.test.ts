@@ -1287,8 +1287,7 @@ describe('shared analysis atomic attach', () => {
     document.body.appendChild(container)
     const snapshots: (readonly [number, number][])[] = []
     let switched = false
-    let editor!: Editor
-    editor = createVisibleEditor(container, {
+    const editor = createVisibleEditor(container, {
       onInitialPaint: (event) => {
         if (switched || !isHighlightSettled(event) || event.status !== 'painted') return
         switched = true

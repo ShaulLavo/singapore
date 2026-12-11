@@ -10,9 +10,9 @@ import {
 import type { Editor, EditorOptions } from '../src/editor'
 
 import type { EditorViewSnapshot } from '../src/plugins'
-import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
-const { mountVisibleEditor } = useEditorTestEnvironment({ fakeTimers: true })
+const { mountVisibleEditor } = setupEditorTestEnvironment({ fakeTimers: true })
 
 function mountEditor(options: EditorOptions = {}): Editor {
   const editor = mountVisibleEditor(options)

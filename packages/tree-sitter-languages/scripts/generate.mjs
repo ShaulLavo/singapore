@@ -2,8 +2,8 @@ import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { resolve, dirname, posix, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import { Language, Parser } from 'web-tree-sitter'
 import { mapQueryCaptures } from '../src/query-captures.ts'
 
@@ -210,7 +210,7 @@ const outputs = new Map([
 ])
 // Validate every input before writing any generated output.
 for (const [file, content] of outputs) {
-  if (/\.(ts|json)$/.test(file)) outputs.set(file, formatTypeScript(file, content))
+  if (/\.(ts|json)$/.test(file)) outputs.set(file, await formatTypeScript(file, content))
 }
 for (const [file, content] of outputs) {
   const path = resolve(root, file)
@@ -235,14 +235,19 @@ for (const entry of await readdir(resolve(root, 'src/languages'), {
 }
 console.log(`${check ? 'Checked' : 'Generated'} ${manifest.languages.length} lazy languages`)
 
-function formatTypeScript(file, input) {
-  const result = spawnSync(resolve(root, 'node_modules/.bin/oxfmt'), ['--stdin-filepath', file], {
-    cwd: root,
-    input,
-    encoding: 'utf8',
-  })
-  assert.equal(result.status, 0, result.stderr)
-  return result.stdout
+// Format with the oxfmt and shared style that @shaulavo/standards pins, so generated files match
+// `standards oxfmt` without needing its generated config on disk.
+async function formatTypeScript(file, input) {
+  const standards = createRequire(
+    createRequire(import.meta.url).resolve('@shaulavo/standards/package.json'),
+  )
+  const { format } = await import(standards.resolve('oxfmt'))
+  const { $schema: _schema, ...style } = JSON.parse(
+    await readFile(standards.resolve('./config/oxfmt/base.json'), 'utf8'),
+  )
+  const result = await format(file, input, style)
+  assert.deepEqual(result.errors, [], `oxfmt could not format ${file}`)
+  return result.code
 }
 
 async function hashSourceFiles(directory, relative = '') {

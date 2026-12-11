@@ -177,7 +177,7 @@ export const CORE_CASES: readonly ParityCase[] = [
       }),
     useful: (result) => {
       const circle = records(result).find((symbol) => symbol.name === 'Circle')
-      return records(circle?.children).some((child) => child.name === 'area') === true
+      return records(circle?.children).some((child) => child.name === 'area')
     },
   },
   {

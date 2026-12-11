@@ -259,7 +259,7 @@ describe('piece table line index across a branched history', () => {
   // failure names the exact history that produced it.
   it('keeps every offset mapped after a fuzzed history of edits and undos', () => {
     const nextRandom = seededRandom(0x5eed)
-    let undone: PieceTableSnapshot[] = []
+    const undone: PieceTableSnapshot[] = []
     let redoable: PieceTableSnapshot[] = []
     let snapshot = createPieceTableSnapshot('alpha\nbeta\ngamma\n')
     renderEveryOffset(snapshot)

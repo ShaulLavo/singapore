@@ -66,7 +66,7 @@ export function installWorkload() {
       editor.setText(initialText)
       await painted()
       const initial = editor.materializeFullText()
-      const initiallyPainted = host.textContent?.includes('alpha') === true
+      const initiallyPainted = host.textContent.includes('alpha')
       editor.setSelection(6, 11)
       const selection = editor.getSelections()[0]
       check(selection, 'Missing API selection')
@@ -74,7 +74,7 @@ export function installWorkload() {
       editor.edit({ from: 6, to: 11, text: 'Safari' })
       await painted()
       const edited = editor.materializeFullText()
-      const editPainted = host.textContent?.includes('Safari') === true
+      const editPainted = host.textContent.includes('Safari')
       check(editor.dispatchCommand('undo'), 'API undo was not handled')
       const undone = editor.materializeFullText()
       check(editor.dispatchCommand('redo'), 'API redo was not handled')

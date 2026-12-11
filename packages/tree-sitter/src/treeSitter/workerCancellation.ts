@@ -1,5 +1,6 @@
 import type { EditorSyntaxAnalysis } from '@singapore-editor/core'
 import type { TreeSitterParseResult, TreeSitterDegradedState } from './types'
+import { CancellationFlag } from './cancellationFlag'
 
 export type CancellationContext = {
   readonly startedAt: number
@@ -64,7 +65,8 @@ export const cancellationAnalysis = (
   kind: 'cancelled',
   coveredRange: { startIndex: 0, endIndex: 0 },
   reason:
-    isStale(context) || (context.flag && Atomics.load(context.flag, 0) === 1)
+    isStale(context) ||
+    (context.flag && Atomics.load(context.flag, 0) === CancellationFlag.cancelled)
       ? 'superseded'
       : 'budget',
   elapsedMs: nowMs() - context.startedAt,
@@ -210,7 +212,7 @@ export const disposeIdleYieldChannel = (): void => {
 export const isCancelled = (context: CancellationContext): boolean => {
   if (context.parent && isCancelled(context.parent)) return true
   if (isStale(context)) return true
-  if (context.flag && Atomics.load(context.flag, 0) === 1) return true
+  if (context.flag && Atomics.load(context.flag, 0) === CancellationFlag.cancelled) return true
   return nowMs() - context.startedAt > context.budgetMs
 }
 

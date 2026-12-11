@@ -433,6 +433,9 @@ function hasOnlyStandaloneGraphemes(text: TextContent): boolean {
   return true
 }
 
+// Hebrew maqaf, paseq, sof pasuq and nun hafukha stand alone as graphemes.
+const HEBREW_STANDALONE_PUNCTUATION: readonly number[] = [0x05be, 0x05c0, 0x05c3, 0x05c6]
+
 /**
  * This intentionally narrow whitelist covers the editor's common Latin/Hebrew BiDi rows. Every
  * accepted UTF-16 unit is independently a grapheme; marks, joiners, surrogates, Jamo, and other
@@ -440,7 +443,7 @@ function hasOnlyStandaloneGraphemes(text: TextContent): boolean {
  */
 function isStandaloneGraphemeCodeUnit(code: number): boolean {
   if (code === 9 || (code >= 32 && code <= 126)) return true
-  if (code === 0x05be || code === 0x05c0 || code === 0x05c3 || code === 0x05c6) return true
+  if (HEBREW_STANDALONE_PUNCTUATION.includes(code)) return true
   return code >= 0x05d0 && code <= 0x05f4
 }
 

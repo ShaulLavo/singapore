@@ -1,0 +1,529 @@
+{
+  "entries": [
+    {
+      "key": "scattered-string-domain collab::delete",
+      "allowance": 2,
+      "reason": "\"delete\" was compared across 2 collab files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain collab::replace",
+      "allowance": 2,
+      "reason": "\"replace\" was compared across 2 collab files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain collaboration::HISTORY_CHUNK",
+      "allowance": 2,
+      "reason": "\"HISTORY_CHUNK\" was compared across 2 collaboration files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain collaboration::announce",
+      "allowance": 4,
+      "reason": "\"announce\" was compared across 2 collaboration files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain collaboration::leave",
+      "allowance": 4,
+      "reason": "\"leave\" was compared across 2 collaboration files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain collaboration::left",
+      "allowance": 14,
+      "reason": "\"left\" was compared across 3 collaboration files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain collaboration::stable",
+      "allowance": 14,
+      "reason": "\"stable\" was compared across 2 collaboration files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain core::applied",
+      "allowance": 3,
+      "reason": "\"applied\" was compared across 2 core files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain core::checkout",
+      "allowance": 3,
+      "reason": "\"checkout\" was compared across 2 core files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain core::frame",
+      "allowance": 2,
+      "reason": "\"frame\" was compared across 2 core files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain core::left",
+      "allowance": 2,
+      "reason": "\"left\" was compared across 2 core files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain core::registered",
+      "allowance": 3,
+      "reason": "\"registered\" was compared across 2 core files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain core::right",
+      "allowance": 2,
+      "reason": "\"right\" was compared across 2 core files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain core::unavailable",
+      "allowance": 2,
+      "reason": "\"unavailable\" was compared across 2 core files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain core::undo",
+      "allowance": 3,
+      "reason": "\"undo\" was compared across 2 core files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain diff::hunk",
+      "allowance": 6,
+      "reason": "\"hunk\" was compared across 2 diff files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain diff::new",
+      "allowance": 6,
+      "reason": "\"new\" was compared across 4 diff files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain diff::old",
+      "allowance": 11,
+      "reason": "\"old\" was compared across 4 diff files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::after",
+      "allowance": 18,
+      "reason": "\"after\" was compared across 12 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::auto",
+      "allowance": 3,
+      "reason": "\"auto\" was compared across 2 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::before",
+      "allowance": 24,
+      "reason": "\"before\" was compared across 13 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::cancelled",
+      "allowance": 8,
+      "reason": "\"cancelled\" was compared across 4 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::center",
+      "allowance": 5,
+      "reason": "\"center\" was compared across 4 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::center-if-outside",
+      "allowance": 5,
+      "reason": "\"center-if-outside\" was compared across 4 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::clear",
+      "allowance": 4,
+      "reason": "\"clear\" was compared across 4 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::clip",
+      "allowance": 5,
+      "reason": "\"clip\" was compared across 3 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::collapsed",
+      "allowance": 2,
+      "reason": "\"collapsed\" was compared across 2 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::colors",
+      "allowance": 8,
+      "reason": "\"colors\" was compared across 4 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::content",
+      "allowance": 33,
+      "reason": "\"content\" was compared across 14 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::copy",
+      "allowance": 6,
+      "reason": "\"copy\" was compared across 4 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::css-highlight",
+      "allowance": 5,
+      "reason": "\"css-highlight\" was compared across 2 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::cut",
+      "allowance": 2,
+      "reason": "\"cut\" was compared across 2 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::document",
+      "allowance": 21,
+      "reason": "\"document\" was compared across 15 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::edit",
+      "allowance": 5,
+      "reason": "\"edit\" was compared across 3 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::end",
+      "allowance": 9,
+      "reason": "\"end\" was compared across 9 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::full",
+      "allowance": 31,
+      "reason": "\"full\" was compared across 7 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::hidden",
+      "allowance": 11,
+      "reason": "\"hidden\" was compared across 7 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::left",
+      "allowance": 27,
+      "reason": "\"left\" was compared across 7 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::lineEnd",
+      "allowance": 2,
+      "reason": "\"lineEnd\" was compared across 2 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::loading",
+      "allowance": 14,
+      "reason": "\"loading\" was compared across 7 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::nearest",
+      "allowance": 3,
+      "reason": "\"nearest\" was compared across 2 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::needs-authoritative-records-query",
+      "allowance": 5,
+      "reason": "\"needs-authoritative-records-query\" was compared across 3 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::none",
+      "allowance": 35,
+      "reason": "\"none\" was compared across 18 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::partial",
+      "allowance": 17,
+      "reason": "\"partial\" was compared across 4 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::paste",
+      "allowance": 9,
+      "reason": "\"paste\" was compared across 4 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::prefetch",
+      "allowance": 15,
+      "reason": "\"prefetch\" was compared across 5 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::reconcile",
+      "allowance": 3,
+      "reason": "\"reconcile\" was compared across 3 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::redo",
+      "allowance": 3,
+      "reason": "\"redo\" was compared across 3 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::rendered",
+      "allowance": 3,
+      "reason": "\"rendered\" was compared across 2 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::right",
+      "allowance": 4,
+      "reason": "\"right\" was compared across 3 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::selection",
+      "allowance": 9,
+      "reason": "\"selection\" was compared across 8 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::settled",
+      "allowance": 4,
+      "reason": "\"settled\" was compared across 3 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::simple",
+      "allowance": 5,
+      "reason": "\"simple\" was compared across 2 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::spans",
+      "allowance": 17,
+      "reason": "\"spans\" was compared across 2 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::static",
+      "allowance": 8,
+      "reason": "\"static\" was compared across 5 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::synchronize",
+      "allowance": 9,
+      "reason": "\"synchronize\" was compared across 8 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::syntax",
+      "allowance": 7,
+      "reason": "\"syntax\" was compared across 4 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::undo",
+      "allowance": 8,
+      "reason": "\"undo\" was compared across 5 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::visible",
+      "allowance": 9,
+      "reason": "\"visible\" was compared across 6 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain editor::warm",
+      "allowance": 5,
+      "reason": "\"warm\" was compared across 3 editor files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain file-animation::diffusion",
+      "allowance": 2,
+      "reason": "\"diffusion\" was compared across 2 file-animation files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain file-animation::document",
+      "allowance": 2,
+      "reason": "\"document\" was compared across 2 file-animation files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain file-animation::magicMove",
+      "allowance": 3,
+      "reason": "\"magicMove\" was compared across 2 file-animation files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain file-animation::parallel",
+      "allowance": 3,
+      "reason": "\"parallel\" was compared across 2 file-animation files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain file-animation::token",
+      "allowance": 3,
+      "reason": "\"token\" was compared across 2 file-animation files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain find::anchored-lines",
+      "allowance": 3,
+      "reason": "\"anchored-lines\" was compared across 2 find files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain find::lines",
+      "allowance": 3,
+      "reason": "\"lines\" was compared across 2 find files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain lsp::clear",
+      "allowance": 9,
+      "reason": "\"clear\" was compared across 9 lsp files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain lsp::content",
+      "allowance": 6,
+      "reason": "\"content\" was compared across 6 lsp files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain lsp::document",
+      "allowance": 8,
+      "reason": "\"document\" was compared across 8 lsp files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain lsp::selection",
+      "allowance": 2,
+      "reason": "\"selection\" was compared across 2 lsp files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::clear",
+      "allowance": 3,
+      "reason": "\"clear\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::document",
+      "allowance": 8,
+      "reason": "\"document\" was compared across 3 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::init",
+      "allowance": 2,
+      "reason": "\"init\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::layout",
+      "allowance": 4,
+      "reason": "\"layout\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::projectSource",
+      "allowance": 2,
+      "reason": "\"projectSource\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::releaseSource",
+      "allowance": 2,
+      "reason": "\"releaseSource\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::render",
+      "allowance": 2,
+      "reason": "\"render\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::updateBaseStyles",
+      "allowance": 2,
+      "reason": "\"updateBaseStyles\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::updateDecorations",
+      "allowance": 2,
+      "reason": "\"updateDecorations\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::updateExternalDecorations",
+      "allowance": 2,
+      "reason": "\"updateExternalDecorations\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::updateLayout",
+      "allowance": 2,
+      "reason": "\"updateLayout\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::updateSelection",
+      "allowance": 2,
+      "reason": "\"updateSelection\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::updateTokenRange",
+      "allowance": 2,
+      "reason": "\"updateTokenRange\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::updateTokens",
+      "allowance": 3,
+      "reason": "\"updateTokens\" was compared across 3 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::updateViewport",
+      "allowance": 2,
+      "reason": "\"updateViewport\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain minimap::viewport",
+      "allowance": 3,
+      "reason": "\"viewport\" was compared across 2 minimap files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain paged::line",
+      "allowance": 5,
+      "reason": "\"line\" was compared across 2 paged files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain plugin-ui::bottom",
+      "allowance": 3,
+      "reason": "\"bottom\" was compared across 2 plugin-ui files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain plugin-ui::right",
+      "allowance": 4,
+      "reason": "\"right\" was compared across 2 plugin-ui files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain plugin-ui::top",
+      "allowance": 6,
+      "reason": "\"top\" was compared across 2 plugin-ui files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain textbuffer::start",
+      "allowance": 6,
+      "reason": "\"start\" was compared across 2 textbuffer files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain tree-sitter::bootstrap",
+      "allowance": 2,
+      "reason": "\"bootstrap\" was compared across 2 tree-sitter files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain tree-sitter::cancelled",
+      "allowance": 11,
+      "reason": "\"cancelled\" was compared across 3 tree-sitter files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain tree-sitter::editor",
+      "allowance": 6,
+      "reason": "\"editor\" was compared across 3 tree-sitter files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain tree-sitter::markdown",
+      "allowance": 11,
+      "reason": "\"markdown\" was compared across 7 tree-sitter files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain tree-sitter::mdx",
+      "allowance": 11,
+      "reason": "\"mdx\" was compared across 5 tree-sitter files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain tree-sitter::parseOnly",
+      "allowance": 9,
+      "reason": "\"parseOnly\" was compared across 4 tree-sitter files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain tree-sitter::parsed",
+      "allowance": 2,
+      "reason": "\"parsed\" was compared across 2 tree-sitter files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain tree-sitter::projectMergeUnits",
+      "allowance": 4,
+      "reason": "\"projectMergeUnits\" was compared across 2 tree-sitter files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain tree-sitter::vscode",
+      "allowance": 6,
+      "reason": "\"vscode\" was compared across 2 tree-sitter files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain typescript-lsp::class",
+      "allowance": 3,
+      "reason": "\"class\" was compared across 2 typescript-lsp files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain typescript-lsp::constructor",
+      "allowance": 2,
+      "reason": "\"constructor\" was compared across 2 typescript-lsp files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain typescript-lsp::property",
+      "allowance": 3,
+      "reason": "\"property\" was compared across 2 typescript-lsp files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    },
+    {
+      "key": "scattered-string-domain typescript-lsp::type",
+      "allowance": 2,
+      "reason": "\"type\" was compared across 2 typescript-lsp files before structure-lint 0.1.7 added this rule; name the domain when the code is next changed"
+    }
+  ]
+}

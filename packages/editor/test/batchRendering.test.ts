@@ -8,9 +8,9 @@ import {
 import type { Editor, EditorOptions } from '../src/editor'
 import type { EditorPlugin, EditorViewSnapshot } from '../src/plugins'
 import { readAll } from './factories/snapshotText'
-import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
-const { mountVisibleEditor } = useEditorTestEnvironment({ fakeTimers: true })
+const { mountVisibleEditor } = setupEditorTestEnvironment({ fakeTimers: true })
 
 function mountEditor(options: EditorOptions = {}): Editor {
   const editor = mountVisibleEditor(options)

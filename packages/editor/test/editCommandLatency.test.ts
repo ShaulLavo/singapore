@@ -4,7 +4,7 @@ import type { Editor } from '../src/editor'
 import type { EditorCommandId } from '../src/editor/commands'
 import { createDocumentSession, type DocumentSession } from '@singapore-editor/core'
 import { createVisibleEditor } from './factories/visibleEditor'
-import { useEditorTestEnvironment } from './factories/editorTestEnvironment'
+import { setupEditorTestEnvironment } from './factories/editorTestEnvironment'
 
 /**
  * Edit-command latency on a 16M-unit document split into 128 pieces. Opt-in, because building the
@@ -63,7 +63,7 @@ const CASES: readonly Case[] = [
   },
 ]
 
-const { editors } = useEditorTestEnvironment()
+const { editors } = setupEditorTestEnvironment()
 
 it.runIf(process.env.EDIT_COMMAND_LATENCY)(
   'times edit commands on a fragmented 16M document',
