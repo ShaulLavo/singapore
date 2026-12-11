@@ -1,6 +1,6 @@
 import { createBrowserDispatcher } from '@shaulavo/hotkeys'
 import { describe, expect, it, vi } from 'vitest'
-import { paneHandlePack, ResizablePaneGroup, type ResizablePaneLayout } from '../src'
+import { type paneHandlePack, ResizablePaneGroup, type ResizablePaneLayout } from '../src'
 
 describe('ResizablePaneGroup', () => {
   it('creates equal default layouts for two and three panes', () => {

@@ -1,4 +1,8 @@
-import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  createEditorSyntaxController,
+  EditorSyntaxController,
+  type EditorSyntaxControllerOptions,
+} from '../src/editor/language/syntaxController'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createEditorBufferSession,
@@ -24,10 +28,6 @@ import {
   createEditorStructuralOperation,
 } from '@singapore-editor/core/internals'
 import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
-import {
-  EditorSyntaxController,
-  type EditorSyntaxControllerOptions,
-} from '../src/editor/language/syntaxController'
 import type { PreparedSyntax } from '../src/editor/language/syntaxControllerTypes'
 import { EditorPlainSyntax } from '../src/editor/language/syntaxPipeline'
 import { EditorSyntaxPublication } from '../src/editor/language/syntaxPublication'

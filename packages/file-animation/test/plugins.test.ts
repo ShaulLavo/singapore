@@ -5,7 +5,11 @@ import {
   invalidateRowPresentations,
 } from '../../editor/dist/rowPresentation'
 import { EditorTokenStore, RangeText } from '@singapore-editor/core'
-import { createTestViewSnapshot } from '../../editor/src/public/testing'
+import {
+  createTestViewSnapshot,
+  createTestPluginContext,
+  createTestViewContributionContext,
+} from '../../editor/src/public/testing'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   EditorContributionChange,
@@ -24,10 +28,6 @@ import {
 } from '../src/index'
 
 import { measureString } from '@singapore-editor/core/internals'
-import {
-  createTestPluginContext,
-  createTestViewContributionContext,
-} from '../../editor/src/public/testing'
 
 const SAMPLE = 'function f() {\n  if (x) {\n    y()\n  }\n}\n'
 type RecordedAnimation = {

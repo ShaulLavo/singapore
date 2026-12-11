@@ -5,7 +5,7 @@ import type {
 import { createError } from '@singapore-editor/core'
 
 import type { MinimapWorkerRequest } from './types'
-import { MinimapWorkerRenderer } from './renderer'
+import type { MinimapWorkerRenderer } from './renderer'
 import { sourceIdentitiesEqual, sourcePointsEqual } from './sourceIdentity'
 
 export class MinimapSourceProtocol {

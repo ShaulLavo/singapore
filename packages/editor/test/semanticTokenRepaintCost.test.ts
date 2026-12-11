@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSemanticTokenStyles } from '@singapore-editor/core'
 import { SEMANTIC_TOKEN_Z_INDEX } from '../src/semanticTokenLayer'
-import type { VirtualizedTextHighlightStyle } from '../src/virtualization'
-import { type VirtualizedTextHighlightRegistry, VirtualizedTextView } from '../src/virtualization'
+import {
+  type VirtualizedTextHighlightStyle,
+  type VirtualizedTextHighlightRegistry,
+  VirtualizedTextView,
+} from '../src/virtualization'
 import type { VirtualizedTextViewInternal } from '../src/virtualization/virtualizedTextViewInternals'
 
 class MockHighlight extends Set<Range> {

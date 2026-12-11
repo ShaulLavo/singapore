@@ -14,7 +14,10 @@ import {
   type DocumentSessionChange,
   type EditorToken,
 } from '@singapore-editor/core'
-import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  createEditorSyntaxController,
+  EditorSyntaxController,
+} from '../src/editor/language/syntaxController'
 import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
 import {
   createEditorStructuralOperation,
@@ -27,7 +30,6 @@ import {
 import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
 import { describe, expect, it, vi } from 'vitest'
 
-import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { EditorPluginHost } from '../src/plugins'
 
 import { createEditorPreparedDocument } from '../src/editor/preparedDocument'

@@ -1,7 +1,8 @@
 import { documentRow } from './visibleRows'
-import { documentLineAtY, documentLineForSliderY, visibleDocumentLineRange } from '../src/layout'
-import { describe, expect, it } from 'vitest'
 import {
+  documentLineAtY,
+  documentLineForSliderY,
+  visibleDocumentLineRange,
   computeFrameLayout,
   computeRenderLayout,
   MINIMAP_GUTTER_WIDTH,
@@ -9,6 +10,7 @@ import {
   type MinimapFrameLayout,
   yForLineNumber,
 } from '../src/layout'
+import { describe, expect, it } from 'vitest'
 import { resolveMinimapOptions } from '../src/options'
 import { RenderMinimap, type MinimapRenderLayout, type MinimapViewport } from '../src/types'
 

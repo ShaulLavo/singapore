@@ -1,19 +1,22 @@
 import { TypeScriptLspWorkspace } from './workspace'
 import type { EditorDisposable } from '@singapore-editor/core'
 import { createEditorCapabilityToken } from '@singapore-editor/dom'
-import type { LspClient, LspServerRequestHandler } from '@singapore-editor/lsp'
+import {
+  type LspClient,
+  type LspServerRequestHandler,
+  type LspConnectionTransportFactory,
+} from '@singapore-editor/lsp'
 import type { LspWorkerLike } from '@singapore-editor/lsp/worker'
 import {
   createLanguageServerAdapterPlugin,
   type LanguageServerConnectionContext,
+  type LanguageServerCompletionEditFeature,
 } from '@singapore-editor/lsp/editor'
 import {
   createWebSocketLspTransportFactory,
   type LspWebSocketFactoryOptions,
 } from '@singapore-editor/lsp/websocket'
 import { createWorkerLspTransportFactory } from '@singapore-editor/lsp/worker'
-import { type LspConnectionTransportFactory } from '@singapore-editor/lsp'
-import type { LanguageServerCompletionEditFeature } from '@singapore-editor/lsp/editor'
 
 import { isTypeScriptLspSourceFileName } from './paths'
 import { LIBRARY_FILES_REQUEST } from './worker/customMethods'

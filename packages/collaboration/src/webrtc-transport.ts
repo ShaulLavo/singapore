@@ -1,8 +1,9 @@
 import { frameMessage, FrameReceiver, MESSAGE_LIMIT, sendFrames } from './framing'
 import { tipKey, type EditEnvelope, type Message } from './protocol'
-import { DuplicatePeerSessionError, RoomCrypto, sealedPacketSize } from './room-crypto'
+import type { RoomCrypto } from './room-crypto'
+import { DuplicatePeerSessionError, sealedPacketSize } from './room-crypto'
 import type { SignalingClient } from './signaling'
-import { TransportRouter } from './transport-router'
+import type { TransportRouter } from './transport-router'
 import { prunePeerHistory } from './peer-history'
 
 export interface WebRTCTransportOptions<E extends EditEnvelope> {

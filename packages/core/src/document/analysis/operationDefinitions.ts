@@ -3,16 +3,20 @@ import {
   type EditorStructuralOperationContext,
   type EditorHighlighterOperationContext,
 } from './operations'
-import type { EditorSyntaxSessionOptions, EditorSyntaxRuntime } from '../../syntax/session'
+import {
+  type EditorSyntaxSessionOptions,
+  type EditorSyntaxRuntime,
+  createEditorRuntimeSessionId,
+  type EditorSyntaxResult,
+} from '../../syntax/session'
 import type {
   EditorHighlighterSessionOptions,
   EditorHighlighterRuntime,
+  EditorHighlightResult,
 } from '../../syntax/highlighter'
 import type { DocumentContributionSource, DocumentRead } from './documentDelivery'
 import { DocumentOperation, type BoundOperationContext } from './contributionOperation'
 import { AnalysisEntry, HighlighterEntry, StructuralEntry } from './documentAnalysis'
-import { createEditorRuntimeSessionId, type EditorSyntaxResult } from '../../syntax/session'
-import type { EditorHighlightResult } from '../../syntax/highlighter'
 import { sameThemeCohort, type ThemeCohort } from '../../syntax/providerTheme'
 
 type HighlighterInput = EditorHighlighterSessionOptions & { readonly themeCohort?: ThemeCohort }

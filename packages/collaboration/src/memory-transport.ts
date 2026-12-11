@@ -1,6 +1,6 @@
 import type { Envelope } from '@singapore-editor/collab'
 import type { EditEnvelope } from './protocol'
-import { TransportRouter } from './transport-router'
+import type { TransportRouter } from './transport-router'
 
 /** Connect local peers with asynchronous delivery and the same routing as network transports. */
 export class InMemoryTransport<E extends EditEnvelope = Envelope> {

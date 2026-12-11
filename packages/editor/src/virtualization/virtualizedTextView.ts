@@ -18,17 +18,24 @@ import type { EditorPointHit, EditorMarkerHit } from '../pointQueries'
 import { pointViewport } from './viewport/pointViewport'
 import type { FoldMarkerSource } from './foldMarkerSource'
 import type { DocumentPaintCapture, DocumentPaintRow, PaintSnapshot } from '../paint/documentPaint'
-import type { EditorPaintSnapshotSupport } from './virtualizedTextViewInternals'
+import type {
+  EditorPaintSnapshotSupport,
+  CreateRangeOptions,
+  VirtualizedTextHighlightRange,
+  VirtualizedTextHighlightStyle,
+  VirtualizedTextSelection,
+  VirtualizedTextViewInternal,
+} from './virtualizedTextViewInternals'
 import type { FoldMap } from '../foldMap'
 import type { ResolvedSuspiciousCharactersOptions } from '../unicode/unicodeHighlight'
 import {
+  type EditorTokenStore,
   normalizeTabSize,
   type TextOffsetRange,
   createStringTextSnapshot,
   type TextSnapshot,
   type EditorTheme,
   type SelectionAffinity,
-  EditorTokenStore,
   type EditorTokenInput,
   type TextEdit,
 } from '@singapore-editor/core'
@@ -167,13 +174,6 @@ import {
   updateSpacerHeight,
   updateSpacerWidth,
 } from './virtualizedTextViewRows'
-import type {
-  CreateRangeOptions,
-  VirtualizedTextHighlightRange,
-  VirtualizedTextHighlightStyle,
-  VirtualizedTextSelection,
-  VirtualizedTextViewInternal,
-} from './virtualizedTextViewInternals'
 import type {
   EditorTokenPainting,
   HiddenCharactersMode,

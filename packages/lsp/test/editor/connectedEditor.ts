@@ -37,7 +37,12 @@ import { afterEach, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 
 import { createLanguageServerAdapterPlugin } from '../../src/editor/plugin'
-import { createTestKeymap } from '../../../editor/src/public/testing'
+import {
+  createTestKeymap,
+  createTestEditContributionContext,
+  createTestPluginContext,
+  createTestViewContributionContext,
+} from '../../../editor/src/public/testing'
 import type {
   ApplyWorkspaceEditRequest,
   ApplyWorkspaceEditResult,
@@ -45,11 +50,6 @@ import type {
   LanguageServerRenamePrompt,
 } from '../../src/editor/types'
 import { fixtureViewSnapshot, viewText } from './documentSyncSnapshot'
-import {
-  createTestEditContributionContext,
-  createTestPluginContext,
-  createTestViewContributionContext,
-} from '../../../editor/src/public/testing'
 
 type JsonMessage = Record<string, unknown>
 

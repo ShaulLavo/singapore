@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { createDocumentTextSnapshot } from '@singapore-editor/core'
 import { IndentationFoldIndex } from '../src/editor/folding/indentationFoldIndex.ts'
-import { createError } from '../src/logging/evlog.ts'
+import { createError } from 'evlog'
 import { createPieceTableSnapshot } from '@singapore-editor/textbuffer'
 
 const depth = benchmarkDepth(process.argv)
