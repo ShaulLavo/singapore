@@ -24,10 +24,10 @@ import { disposeTreeSources } from './factories/source'
 
 const browserTest = it.skipIf(typeof Worker === 'undefined')
 
-const cleanups: (() => void)[] = []
+const cleanups: (() => void | Promise<void>)[] = []
 
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0)) cleanup()
+  for (const cleanup of cleanups.splice(0)) await cleanup()
   disposeTreeDocuments()
   disposeTreeSources()
   await disposeWorkerClients()
@@ -135,7 +135,7 @@ describe('incremental changed-range invalidation (#169 Item 7)', () => {
       cleanups.push(() => {
         retained?.dispose()
         analysis.dispose()
-        workerOwner.dispose()
+        return workerOwner.dispose()
       })
       expect(retained).not.toBeNull()
       await retained!.refreshBase()
@@ -249,8 +249,8 @@ describe('incremental changed-range invalidation (#169 Item 7)', () => {
       })
       cleanups.push(() => {
         editor.dispose()
-        workerOwner.dispose()
         host.remove()
+        return workerOwner.dispose()
       })
 
       const source = Array.from({ length: 40 }, (_, i) => tsBlock(i)).join('')

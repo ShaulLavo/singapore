@@ -74,7 +74,7 @@ describe('bracket colours inside a real editor', () => {
     editor.dispose()
     container.remove()
     setHighlightRegistry(undefined)
-    document.head.querySelectorAll('style').forEach((element) => element.remove())
+    for (const element of document.head.querySelectorAll('style')) element.remove()
   })
 
   it('registers one highlight per occupied nesting level', async () => {

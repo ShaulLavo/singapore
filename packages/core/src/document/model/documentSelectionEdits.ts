@@ -237,8 +237,8 @@ const deleteSelectionTargets = (
     .map((selection) => resolveSelection(snapshot, selection))
     .map(targetForSelection)
   const lastAddedTarget = targets[normalized.lastAddedIndex ?? 0]
-  const orderedTargets = targets.sort(compareSelectionEditTargets)
-  const edits = mergeOrderedTargetRanges(orderedTargets).map((range) => rangeToEdit(range, ''))
+  targets.sort(compareSelectionEditTargets)
+  const edits = mergeOrderedTargetRanges(targets).map((range) => rangeToEdit(range, ''))
   const nextSnapshot = applyEdits(snapshot, edits)
 
   if (edits.length === 0) {
@@ -251,7 +251,7 @@ const deleteSelectionTargets = (
 
   return {
     snapshot: nextSnapshot,
-    selections: deleteSelectionsAfterEdits(nextSnapshot, orderedTargets, edits, lastAddedTarget),
+    selections: deleteSelectionsAfterEdits(nextSnapshot, targets, edits, lastAddedTarget),
     edits,
   }
 }
@@ -326,7 +326,9 @@ const touchedRowsForSelections = (
     }
   }
 
-  return Array.from(rows).sort((left, right) => left - right)
+  const ordered = Array.from(rows)
+  ordered.sort((left, right) => left - right)
+  return ordered
 }
 
 const firstTouchedRow = (snapshot: PieceTableSnapshot, selection: ResolvedSelection): number =>

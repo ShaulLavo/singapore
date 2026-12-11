@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createTestBrackets, createTestViewSnapshot } from '../../editor/src/public/testing'
+import {
+  createTestBrackets,
+  createTestViewSnapshot,
+  createTestPluginContext,
+  createTestViewContributionContext,
+} from '../../editor/src/public/testing'
 import {
   applyEditorTheme,
   type VirtualizedTextHighlightStyle,
@@ -9,10 +14,6 @@ import {
 } from '@singapore-editor/dom'
 
 import { createBracketColorsPlugin, createScopeLinesPlugin } from '../src/index'
-import {
-  createTestPluginContext,
-  createTestViewContributionContext,
-} from '../../editor/src/public/testing'
 
 type PaintedHighlight = {
   readonly name: string
@@ -22,7 +23,7 @@ type PaintedHighlight = {
 
 type TestContext = ReturnType<typeof context>
 afterEach(() => {
-  document.head.querySelectorAll('style').forEach((element) => element.remove())
+  for (const element of document.head.querySelectorAll('style')) element.remove()
 })
 
 describe('createBracketColorsPlugin', () => {
@@ -229,7 +230,7 @@ function levelColorDefaults(): string[] {
     ),
   ]
   return declarations
-    .sort((left, right) => Number(left[1]) - Number(right[1]))
+    .toSorted((left, right) => Number(left[1]) - Number(right[1]))
     .map((declaration) => declaration[2] ?? '')
 }
 

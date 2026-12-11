@@ -453,8 +453,8 @@ function replaceLinesWithSourceMap(
   readonly code: string
   readonly map: {
     readonly version: 3
-    readonly sources: readonly string[]
-    readonly names: readonly string[]
+    readonly sources: string[]
+    readonly names: string[]
     readonly mappings: string
   }
 } {
@@ -634,7 +634,7 @@ async function moduleWorkerSources(directory: string): Promise<readonly string[]
       sources.push(`${path.relative(packageDir, file)} -> ${match[1]}`)
     }
   }
-  return sources.sort()
+  return sources.toSorted()
 }
 
 function isTypeScriptModule(name: string): boolean {
@@ -705,7 +705,7 @@ async function copyCssDirectory(directory: string): Promise<void> {
 }
 
 async function run(command: readonly string[], cwd: string): Promise<void> {
-  const process = Bun.spawn(command, {
+  const process = Bun.spawn(command.slice(), {
     cwd,
     stdin: 'inherit',
     stderr: 'inherit',

@@ -2,11 +2,11 @@
 // compact rows, and these lines hold their published types to the literal shape the rows expand
 // to: exact commands, contexts and keys, never the wider `Binding` fields.
 import {
+  type vscodeEditingPack,
+  type vscodeSelectionPack,
   baseEditorKeymap,
   defaultEditorPacks,
   readonlyDiffPack,
-  vscodeEditingPack,
-  vscodeSelectionPack,
   type EditorKeymapPack,
 } from '@singapore-editor/dom'
 

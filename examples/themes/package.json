@@ -13,7 +13,7 @@
     "build": "bun ../../scripts/build-package.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint .",
+    "lint": "oxlint --type-aware .",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check ."
   },
@@ -22,7 +22,8 @@
   },
   "devDependencies": {
     "oxfmt": "0.70.0",
-    "oxlint": "1.85.0",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
     "typescript": "7.0.2",
     "vitest": "5.0.2"
   }

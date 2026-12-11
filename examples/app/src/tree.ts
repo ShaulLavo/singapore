@@ -115,13 +115,11 @@ function ensureChildDirectory(parent: MutableDirectory, name: string): MutableDi
 
 function directoryChildren(directory: MutableDirectory): readonly SourceTreeEntry[] {
   const directories = Array.from(directory.directories.values())
-    .sort((left, right) => left.name.localeCompare(right.name))
-    .map(directoryEntry)
+  directories.sort((left, right) => left.name.localeCompare(right.name))
   const files = Array.from(directory.files.entries())
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([name, file]) => fileEntry(name, file))
+  files.sort(([left], [right]) => left.localeCompare(right))
 
-  return directories.concat(files)
+  return directories.map(directoryEntry).concat(files.map(([name, file]) => fileEntry(name, file)))
 }
 
 function directoryEntry(directory: MutableDirectory): SourceTreeEntry {
@@ -271,9 +269,9 @@ function renderFileEntry(
     try {
       const selected = await onFileSelect(entry.file, reason)
       if (selection.request !== request || selected === false) return
-      containerFor(label)
-        .querySelectorAll('.entry.active')
-        .forEach((el) => el.classList.remove('active'))
+      for (const el of containerFor(label).querySelectorAll('.entry.active')) {
+        el.classList.remove('active')
+      }
       label.classList.add('active')
     } finally {
       label.setAttribute('aria-busy', 'false')

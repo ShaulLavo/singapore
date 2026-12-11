@@ -45,7 +45,7 @@
     "bench:search": "bun bench/search.ts",
     "bench:matchers": "bun bench/matchers.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint .",
+    "lint": "oxlint --type-aware .",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check ."
   },
@@ -56,7 +56,8 @@
     "@vitest/browser-playwright": "5.0.2",
     "happy-dom": "^20.14.5",
     "oxfmt": "0.70.0",
-    "oxlint": "1.85.0",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
     "typescript": "7.0.2",
     "vitest": "5.0.2"
   },

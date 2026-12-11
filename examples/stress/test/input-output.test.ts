@@ -20,7 +20,9 @@ beforeAll(async () => {
       },
     },
   })
-  const output = Array.isArray(result) ? result[0]!.output : result.output
+  const first = Array.isArray(result) ? result[0] : result
+  if (!first || !('output' in first)) throw new Error('vite build returned no bundle output')
+  const output = first.output
   script = output
     .filter((entry) => entry.type === 'chunk')
     .map((entry) => entry.code)

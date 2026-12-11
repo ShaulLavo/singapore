@@ -396,7 +396,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
 
     const oracle = collapsedRangeOracle(row, 12)
       .map((rect) => rect.left)
-      .sort((left, right) => left - right)
+      .toSorted((left, right) => left - right)
     expect(oracle).toHaveLength(2)
     fixture!.view.setSelection(hit!.offset, hit!.offset, hit!.affinity)
     assertCaretLayerPositions(fixture!.container, row, oracle[1]!, oracle[0]!)
@@ -443,7 +443,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
       try {
         const oracle = collapsedRangeOracle(mounted.row, 12)
           .map((rect) => rect.left)
-          .sort((left, right) => left - right)
+          .toSorted((left, right) => left - right)
         expect(resolvedPrimary(mounted.session).affinity).toBe(testCase.affinity)
         assertCaretLayerPositions(
           mounted.container,
@@ -2296,7 +2296,7 @@ describe.skipIf(typeof globalThis.Highlight === 'undefined')('BiDi geometry brow
         left: Number.parseFloat(marker.style.left),
         width: Number.parseFloat(marker.style.width),
       }))
-      .sort((left, right) => left.left - right.left)
+      .toSorted((left, right) => left.left - right.left)
     assertRectsClose(markers, mergedRangeOracle(row, range!.start, range!.end))
   })
 
@@ -2964,7 +2964,7 @@ function assertCaretTruthCase(testCase: (typeof CARET_TRUTH_CASES)[number]): voi
   try {
     const oracle = collapsedRangeOracle(mounted.row, 1)
       .map((rect) => rect.left)
-      .sort((left, right) => left - right)
+      .toSorted((left, right) => left - right)
     assertCaretPositionOrder(mounted, 'before', oracle, testCase.before)
     assertCaretPositionOrder(mounted, 'after', oracle, testCase.after)
   } finally {
@@ -3161,7 +3161,7 @@ function assertRangesStartingAt(
   for (let end = start + 1; end <= row.text.length; end += 1) {
     const actual = subjectRangeSegments(fixture, row, start, end)
     const expected = mergedRangeOracle(row, start, end)
-    expect(actual, `${row.text} [${start}, ${end})`).toHaveLength(expected.length)
+    expect(actual, `${row.text.slice()} [${start}, ${end})`).toHaveLength(expected.length)
     assertRectsClose(actual, expected)
   }
 }
@@ -3203,7 +3203,7 @@ function assertPaintedSelectionRects(
       left: Number.parseFloat(element.style.left),
       width: Number.parseFloat(element.style.width),
     }),
-  ).sort((left, right) => left.left - right.left)
+  ).toSorted((left, right) => left.left - right.left)
   assertRectsClose(painted, expected)
 }
 
@@ -3304,7 +3304,7 @@ function sortedCollapsedCaretXs(
 ): readonly number[] {
   return collapsedRangeOracle(row, localOffset)
     .map((rect) => rect.left)
-    .sort((left, right) => left - right)
+    .toSorted((left, right) => left - right)
 }
 
 const BOUNDARY_TWINS = new Map<string, ReadonlyMap<number, number>>([
@@ -3643,7 +3643,7 @@ function assertMixedBoundaryCaret(
 ): void {
   const positions = collapsedRangeOracle(mounted.row, 8)
     .map((rect) => rect.left)
-    .sort((left, right) => left - right)
+    .toSorted((left, right) => left - right)
   expect(positions).toHaveLength(2)
   const expectedX = affinity === 'before' ? positions[0]! : positions[1]!
   expect(resolvedPrimary(mounted.session)).toMatchObject({
@@ -3743,7 +3743,7 @@ function assertBoundaryCaret(
 ): void {
   const positions = collapsedRangeOracle(row, localOffset)
     .map((rect) => rect.left)
-    .sort((left, right) => left - right)
+    .toSorted((left, right) => left - right)
   expect(positions).toHaveLength(2)
   const expectedX = affinity === 'before' ? positions[0]! : positions[1]!
   const rowLeft = row.element.getBoundingClientRect().left

@@ -224,7 +224,10 @@ export function createHoverController(options: HoverControllerOptions): HoverCon
     const parts = orderedParts(current)
     const blocks = parts.flatMap((part) => (part.markdown ? tooltipCodeBlocks(part.markdown) : []))
     // An answer usually lands inside the dwell, so its tokens are asked for before the reveal.
-    if (!current.revealed) return blocks.forEach(warmCodeBlock)
+    if (!current.revealed) {
+      for (const block of blocks) warmCodeBlock(block)
+      return
+    }
 
     const pending = current.pendingAsync > 0
     if (parts.length === 0 && pending && !current.loading) return
@@ -553,7 +556,8 @@ function orderedParts(operation: HoverOperation): readonly HoverPart[] {
     if (!result) continue
     parts.push(...result.sync, ...result.async)
   }
-  return parts.sort((left, right) => left.ordinal - right.ordinal)
+  parts.sort((left, right) => left.ordinal - right.ordinal)
+  return parts
 }
 
 function clearTimers(operation: HoverOperation): void {

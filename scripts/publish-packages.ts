@@ -378,7 +378,7 @@ function isRegistryMissing(stderr: string): boolean {
 async function runCaptured(
   command: readonly string[],
 ): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> {
-  const process = Bun.spawn(command, {
+  const process = Bun.spawn(command.slice(), {
     cwd: repositoryRoot,
     stderr: 'pipe',
     stdout: 'pipe',
@@ -392,7 +392,7 @@ async function runCaptured(
 }
 
 async function run(command: readonly string[]): Promise<void> {
-  const process = Bun.spawn(command, {
+  const process = Bun.spawn(command.slice(), {
     cwd: repositoryRoot,
     stdin: 'inherit',
     stderr: 'inherit',

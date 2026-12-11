@@ -53,7 +53,7 @@ test.each(['character', 'word'] as const)('fits tabs in %s projection rows', (wr
       })
       let joined = ''
       for (let index = 0; index < projection.rowCount; index += 1) {
-        const row = String(projection.getRow(index)!.text)
+        const row = projection.getRow(index)!.text.slice()
         expect(columns(row), JSON.stringify({ inline, measured, row })).toBeLessThanOrEqual(4)
         joined += row
       }

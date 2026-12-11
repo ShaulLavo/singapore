@@ -91,9 +91,9 @@ test('the binding publishes identity-based selections and renders peer labels', 
 test('native typing, IME composition and paste settle without echoed transactions', async () => {
   room = new EditorRoom(2)
   const transactions: string[][] = [[], []]
-  room.editors.forEach((editor, index) =>
-    editor.onDidTransaction((event) => transactions[index]!.push(event.origin)),
-  )
+  for (const [index, editor] of room.editors.entries()) {
+    editor.onDidTransaction((event) => transactions[index]!.push(event.origin))
+  }
   room.editors[0]!.focus()
   await commands.editorType('hello')
   room.editors[1]!.edit({ from: 0, to: 0, text: 'peer' })
@@ -286,7 +286,7 @@ test.skipIf(!__COLLABORATION_MEASURE__)(
         counts.push({ authored, reconciles, publications })
       }
       expect(new Set(fixture.texts()).size).toBe(1)
-      const sorted = times.sort((a, b) => a - b)
+      const sorted = times.toSorted((a, b) => a - b)
       results.push({
         mode,
         keys: 100,

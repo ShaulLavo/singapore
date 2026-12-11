@@ -1,5 +1,5 @@
 import {
-  EditorTokenStore,
+  type EditorTokenStore,
   recordEditorPerformanceDiagnostic,
   type EditorTokenRun,
   type TextEdit,
@@ -123,7 +123,8 @@ function changeGroupsBackToFront(
 
     groups.push({ window, firstChange: index, lastChange: index, delta: change.offsetDelta })
   }
-  return groups.reverse()
+  groups.reverse()
+  return groups
 }
 
 function projectWindowThroughBatch(

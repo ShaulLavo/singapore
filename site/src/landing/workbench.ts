@@ -625,7 +625,9 @@ function initKitSnippets(): void {
   }
   bindTablistKeyboard(tabs, activateTab)
 
-  copyButton?.addEventListener('click', async () => {
+  if (!copyButton) return
+  // copyCode reports its own failures on the button.
+  const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(activeCode)
       copyButton.textContent = 'Copied'
@@ -636,5 +638,6 @@ function initKitSnippets(): void {
     } catch {
       copyButton.textContent = 'Copy failed'
     }
-  })
+  }
+  copyButton.addEventListener('click', () => void copyCode())
 }

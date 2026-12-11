@@ -36,7 +36,7 @@ describe('githubSource', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input)
+        const url = input instanceof Request ? input.url : String(input)
         if (url.includes('/commits/')) return commitResponse()
         return jsonResponse({ sha: 'tree-sha', truncated: true, tree: [] })
       }),
@@ -56,7 +56,7 @@ describe('githubSource', () => {
 })
 
 async function fetchResponse(input: RequestInfo | URL): Promise<Response> {
-  const url = String(input)
+  const url = input instanceof Request ? input.url : String(input)
   if (url.includes('/commits/')) return commitResponse()
   if (url.includes('/git/trees/')) return treeResponse()
   if (url.endsWith('/README.md')) return textResponse('# Editor')

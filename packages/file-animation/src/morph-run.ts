@@ -74,25 +74,25 @@ export class MorphRun {
 
     const used = new Uint8Array(from.length)
     for (const old of pairs) if (old >= 0) used[old] = 1
-    from.forEach((visual, index) => {
-      if (used[index] || visual.opacity <= 0.01) return
+    for (const [index, visual] of from.entries()) {
+      if (used[index] || visual.opacity <= 0.01) continue
       this.leaving.push(this.leave(visual, timing))
-    })
+    }
     const enterCount = pairs.reduce((count, old) => count + (old < 0 ? 1 : 0), 0)
     let enterOrder = 0
     const recolor: [HTMLElement, string][] = []
-    frame.pieces.forEach((piece, index) => {
+    for (const [index, piece] of frame.pieces.entries()) {
       const old = from[pairs[index] ?? -1]
       if (!old) {
         this.targets.push(this.enter(piece, enterOrder, enterCount, timing))
         enterOrder += 1
-        return
+        continue
       }
       const target = this.move(piece, old, frame.rowCount, timing)
       this.targets.push(target)
       const color = piece.color ?? old.color
       if (color && color !== old.color) recolor.push([target.span, color])
-    })
+    }
     host.appendChild(this.layer)
     this.scheduleRecolor(recolor)
     this.whenSettled(onDone)
@@ -129,10 +129,10 @@ export class MorphRun {
 
   /** A later token pass coloured the new text; fade the overlay to it. */
   public recolor(colors: readonly (string | undefined)[]): void {
-    this.targets.forEach((target, index) => {
+    for (const [index, target] of this.targets.entries()) {
       const color = colors[index]
       if (color && target.span.style.color !== color) target.span.style.color = color
-    })
+    }
   }
 
   public cancel(): void {

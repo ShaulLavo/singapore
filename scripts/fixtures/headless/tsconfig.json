@@ -11,5 +11,5 @@
     "noUncheckedSideEffectImports": true,
     "noEmit": true
   },
-  "files": ["smoke.ts"]
+  "include": ["*.ts"]
 }

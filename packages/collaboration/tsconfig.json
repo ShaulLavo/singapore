@@ -23,6 +23,7 @@
     "vitest.editor.config.ts",
     "../../global.d.ts",
     "bench/**/*.ts",
-    "vitest.cost.config.ts"
+    "vitest.cost.config.ts",
+    "vitest.review-cost.config.ts"
   ]
 }

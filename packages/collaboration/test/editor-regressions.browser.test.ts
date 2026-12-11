@@ -165,10 +165,9 @@ test('review: session retains one confirmation object per edit, shared by tip hi
     room.editors[0]!.edit({ from: key, to: key, text: 'a' })
     room.flush(1)
   }
-  const histories = (room.connections[0]!.session as any).histories as Map<
-    string,
-    readonly object[]
-  >
+  const { histories } = room.connections[0]!.session as unknown as {
+    readonly histories: Map<string, readonly object[]>
+  }
   const objects = new Set([...histories.values()].flat())
   console.log(
     'review history counts',

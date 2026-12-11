@@ -18,7 +18,8 @@ function record(event: Diagnostic) {
     ].includes(event.name)
   )
     return
-  const name = String(event.detail?.path ?? event.name)
+  const path = event.detail?.path
+  const name = typeof path === 'string' ? path : event.name
   const item = (totals[name] ??= { count: 0, units: 0 })
   item.count++
   item.units += Number(event.detail?.length ?? 0)

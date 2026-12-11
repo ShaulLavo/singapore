@@ -20,6 +20,8 @@
   },
   "include": [
     "global.d.ts",
+    "knip.ts",
+    "examples/app/*.ts",
     "examples/app/src",
     "examples/app/test",
     "packages/*/src",

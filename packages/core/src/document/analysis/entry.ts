@@ -6,16 +6,8 @@ import {
 } from '../../runtime/cancellation'
 import type { EditorTextBuffer } from '../model/documentSession'
 import type { DocumentTextSnapshot } from '../model/documentTextSnapshot'
-import type { EditorSyntaxRange } from '../../syntax/session'
-import { completeDocumentCleanup } from './documentCleanup'
-import type { DocumentSyncPoint } from '../model/editChain'
-import type { DocumentContributionScope, DocumentDelivery, DocumentRead } from './documentDelivery'
-import { waitForDocumentWork as interruptible } from './documentWork'
-import { EditorEventSource } from '../../runtime/emitter'
-import type { EditorWorkSchedulerLike, EditorWorkTaskClass } from '../../runtime/workScheduler'
-
-import { EditorTokenStore, type EditorTokenInput } from '../../syntax/tokenStore'
 import {
+  type EditorSyntaxRange,
   createEmptySyntaxResult,
   isTerminalIncompleteSyntaxResult,
   type EditorSyntaxProvider,
@@ -23,10 +15,21 @@ import {
   type EditorSyntaxSessionOptions,
   type EditorSyntaxResult,
 } from '../../syntax/session'
+import { completeDocumentCleanup } from './documentCleanup'
+import type { DocumentSyncPoint } from '../model/editChain'
+import type { DocumentContributionScope, DocumentDelivery, DocumentRead } from './documentDelivery'
+import { waitForDocumentWork as interruptible } from './documentWork'
+import { EditorEventSource } from '../../runtime/emitter'
+import type {
+  EditorWorkSchedulerLike,
+  EditorWorkTaskClass,
+  EditorScheduledWorkHandle,
+} from '../../runtime/workScheduler'
+
+import { EditorTokenStore, type EditorTokenInput } from '../../syntax/tokenStore'
 import type { EditorHighlighterProvider } from '../../syntax/highlighter'
 import type { EditorRetainedHighlighterSession } from './highlighter'
 import type { IncrementalInvalidationStep } from '../../editor/language/syntaxRangeProjection'
-import type { EditorScheduledWorkHandle } from '../../runtime/workScheduler'
 import {
   DocumentContributionAudience,
   DocumentContributionOwner,
@@ -171,7 +174,7 @@ export class AnalysisEntry<T> {
     this.runtimeSessionId = runtimeSessionId
     this.state = { kind: 'pending', revision: buffer.getRevision() }
     const read = delivery.current()
-    if (read) this.enqueue(read)
+    if (read) void this.enqueue(read)
     this.unsubscribeResults = session.subscribeResults?.((read, result) => {
       if (read.revision.point !== this.queuedPoint) return
       const snapshot = delivery.snapshot(read)
@@ -271,7 +274,7 @@ export class AnalysisEntry<T> {
   changed(read: DocumentRead): void {
     if (this.scheduling === 'pinned') return
     if (read.revision.point === this.queuedPoint && this.isConfigurationCurrent()) return
-    this.enqueue(read)
+    void this.enqueue(read)
   }
 
   synchronize(): void {
@@ -282,7 +285,7 @@ export class AnalysisEntry<T> {
 
   refresh(): void {
     const read = this.scheduling === 'pinned' ? this.queuedRead : this.delivery.current()
-    if (read) this.enqueue(read)
+    if (read) void this.enqueue(read)
   }
 
   async current(): Promise<T> {
@@ -382,6 +385,10 @@ export class AnalysisEntry<T> {
     ])
   }
 
+  /**
+   * Queues analysis of `read` and returns its completion. The completion already carries a rejection
+   * handler, so callers that only schedule work may drop it.
+   */
   private enqueue(read: DocumentRead): Promise<T> {
     this.pendingInterest.abort()
     this.pendingInterest = createPortableAbortController()

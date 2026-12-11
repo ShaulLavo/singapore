@@ -309,7 +309,7 @@ describe('inline replacements that render their own DOM', () => {
     expect(rows.length).toBeGreaterThan(1)
     expect(container.querySelector('.editor-inline-widget')).toBeNull()
     expect(mount.renders).toBe(0)
-    expect(rows.map((row) => row.text).join('')).toContain(PLACEHOLDER)
+    expect(rows.map((row) => row.text.slice()).join('')).toContain(PLACEHOLDER)
   })
 
   it('repaints a widget row without rebuilding the nodes standing around the mount', () => {

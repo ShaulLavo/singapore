@@ -28,7 +28,7 @@ describe('SharedTokenHighlights', () => {
 
   afterEach(() => {
     Reflect.deleteProperty(globalThis, 'Highlight')
-    document.head.querySelectorAll('style').forEach((el) => el.remove())
+    for (const el of document.head.querySelectorAll('style')) el.remove()
   })
 
   it('shares one registry entry and Highlight across acquires of the same style', () => {

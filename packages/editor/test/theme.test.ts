@@ -30,7 +30,7 @@ const containers: HTMLElement[] = []
 afterEach(() => {
   for (const editor of mounted.splice(0)) editor.dispose()
   for (const container of containers.splice(0)) container.remove()
-  document.head.querySelectorAll('style').forEach((element) => element.remove())
+  for (const element of document.head.querySelectorAll('style')) element.remove()
 })
 
 function mountEditor(): Editor {
@@ -291,7 +291,7 @@ describe('registered color defaults', () => {
     applyEditorTheme(element, null)
     expect(generatedColorRules()).toContain('--editor-test-recovery-torn-out: #0b0b0b;')
 
-    document.head.querySelectorAll('style').forEach((style) => style.remove())
+    for (const style of document.head.querySelectorAll('style')) style.remove()
     // Nothing is registered in between, so the pending-batch check has nothing to notice and only a
     // recovery that ignores it can put the rules back.
     applyEditorTheme(element, null)

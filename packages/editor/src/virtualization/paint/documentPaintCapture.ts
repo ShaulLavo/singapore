@@ -367,7 +367,8 @@ function captureRuns(
       styles.push({ start, end, style })
     }
     const resolvedStyles = new Map<EditorTokenStyle, EditorTokenStyle>()
-    const boundaries = Array.from(cuts).sort((a, b) => a - b)
+    const boundaries = Array.from(cuts)
+    boundaries.sort((a, b) => a - b)
     for (let index = 0; index + 1 < boundaries.length; index++) {
       const start = boundaries[index]!
       const end = boundaries[index + 1]!
@@ -388,20 +389,17 @@ function captureRunStyle(
   start: number,
   end: number,
 ): DocumentPaintStyle | null {
-  let style = base
+  let { color, backgroundColor, textDecoration } = base
   for (const token of styles) {
     if (token.start > start || token.end < end) continue
     const resolved = resolvedStyles.get(token.style) ?? resolveTokenStyle(parent, token.style)
     if (!resolved) return null
     resolvedStyles.set(token.style, resolved)
-    style = {
-      ...style,
-      color: resolved.color ?? style.color,
-      backgroundColor: resolved.backgroundColor ?? style.backgroundColor,
-      textDecoration: resolved.textDecoration ?? style.textDecoration,
-    }
+    color = resolved.color ?? color
+    backgroundColor = resolved.backgroundColor ?? backgroundColor
+    textDecoration = resolved.textDecoration ?? textDecoration
   }
-  return style
+  return { ...base, color, backgroundColor, textDecoration }
 }
 
 function resolveTokenStyle(parent: HTMLElement, token: EditorTokenStyle): EditorTokenStyle | null {

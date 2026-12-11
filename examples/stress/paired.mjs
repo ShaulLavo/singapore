@@ -18,6 +18,7 @@ import {
   comparePairedInput,
   sensitivityPassed,
   inputMatrixConfigurations,
+  frameDetectionFloorKey,
 } from './input-paired.mjs'
 import {
   buildInputRuntime,
@@ -27,7 +28,6 @@ import {
   inputPage,
 } from './input-runtime.mjs'
 import { writeInputArtifact, preserveInputCapture } from './input-artifacts.mjs'
-import { frameDetectionFloorKey } from './input-paired.mjs'
 import { frameFloorRejected, verifyInputSensitivity } from './input-sensitivity.mjs'
 import { fail } from './errors.mjs'
 import { createBenchmarkScratch } from './benchmark-runtime.ts'

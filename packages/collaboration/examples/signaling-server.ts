@@ -71,7 +71,8 @@ if (import.meta.main) {
   console.log(`Signaling broker listening on ${server.url}`)
   for (const signal of ['SIGTERM', 'SIGINT'] as const)
     process.on(signal, () => {
-      server.stop(true)
+      // The process exits next; there is nothing left to wait for.
+      void server.stop(true)
       process.exit(0)
     })
 }

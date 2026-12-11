@@ -147,7 +147,7 @@ export function summarizeDocumentWrap(
       ? (from: number, to: number) => readProjectedText(snapshot, start, inline, from, to, counters)
       : (from: number, to: number) => read(snapshot, start + from, start + to, counters)
     return (
-      (inline && summarizeStyledRuleWrap(inline, readRange, config)) ||
+      (inline && summarizeStyledRuleWrap(inline, readRange, config)) ??
       summarizeRuleWrap(length, readRange, config, unbreakableRuns(inline))
     )
   }

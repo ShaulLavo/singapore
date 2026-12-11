@@ -329,7 +329,8 @@ export class MinimapWorkerClient {
     const pending = this.pendingUpdate
     if (!pending) return
 
-    measureMinimapPerformance(
+    // The flush reports its own failures through the worker error path.
+    void measureMinimapPerformance(
       'minimap.flushPendingUpdate',
       () => this.flushPendingUpdateNow(pending),
       () => pendingUpdateDiagnostics(pending),
@@ -1009,7 +1010,12 @@ function requestDiagnostics(request: MinimapWorkerRequest): Readonly<Record<stri
     case 'updateDecorations':
     case 'updateExternalDecorations':
       return { request: request.type, decorations: request.decorations.length }
-    default:
+    case 'init':
+    case 'updateBaseStyles':
+    case 'updateLayout':
+    case 'updateViewport':
+    case 'render':
+    case 'releaseSource':
       return { request: 'control' }
   }
 }

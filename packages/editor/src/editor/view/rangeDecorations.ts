@@ -82,9 +82,9 @@ function rangeDecorationStyle(decoration: EditorRangeDecoration): {
   readonly zIndex: number
 } {
   return {
-    backgroundColor: decoration.style?.backgroundColor || undefined,
-    color: decoration.style?.color || undefined,
-    textDecoration: decoration.style?.textDecoration || undefined,
+    backgroundColor: nonEmpty(decoration.style?.backgroundColor),
+    color: nonEmpty(decoration.style?.color),
+    textDecoration: nonEmpty(decoration.style?.textDecoration),
     zIndex: rangeDecorationZIndex(decoration),
   }
 }
@@ -159,4 +159,8 @@ function sanitizedHighlightName(value: string | undefined): string | null {
   if (sanitized.length === 0) return null
   if (/^[a-zA-Z_]/.test(sanitized)) return sanitized
   return `_${sanitized}`
+}
+
+function nonEmpty(value: string | undefined): string | undefined {
+  return value === '' ? undefined : value
 }

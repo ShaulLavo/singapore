@@ -1016,7 +1016,7 @@ describe('LspClient', () => {
     updateTestDocument(client.workspace, document, 'let value = 2;', [
       { from: 12, to: 13, text: '2' },
     ])
-    client.workspace.saveDocument('file:///repo/lifecycle.ts')
+    await client.workspace.saveDocument('file:///repo/lifecycle.ts')
     client.workspace.closeDocument(document.attachment)
 
     expect(transport.sent.map((message) => message.method)).toEqual([

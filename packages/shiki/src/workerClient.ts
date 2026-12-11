@@ -227,7 +227,8 @@ export class ShikiWorkerOwner {
     this.themeRequests.set(key, request)
     const theme = await request
     const preload = scheduleRegistrationPreload(this, options.preloadRegistrations)
-    if (preload) this.tasks.trackClientTask(preload)
+    // The preload swallows its own failures; tracking only lets disposal wait for it.
+    if (preload) void this.tasks.trackClientTask(preload)
     return theme
   }
 
@@ -535,7 +536,8 @@ class ShikiHighlighterSession implements EditorHighlighterRuntime {
       () => undefined,
       () => undefined,
     )
-    this.trackTask(this.runtimeSessionId, this.task)
+    // `this.task` never rejects; tracking only lets disposal wait for it.
+    void this.trackTask(this.runtimeSessionId, this.task)
   }
 
   private enqueueRequest(
@@ -546,7 +548,8 @@ class ShikiHighlighterSession implements EditorHighlighterRuntime {
       () => undefined,
       () => undefined,
     )
-    this.trackTask(this.runtimeSessionId, this.task)
+    // `this.task` never rejects; tracking only lets disposal wait for it.
+    void this.trackTask(this.runtimeSessionId, this.task)
     return result
   }
 
@@ -650,7 +653,7 @@ class ShikiHighlighterSession implements EditorHighlighterRuntime {
 
     this.preloadScheduled = true
     const preload = scheduleRegistrationPreload(this.owner, this.preloadRegistrations)
-    if (preload) this.trackTask(this.runtimeSessionId, preload)
+    if (preload) void this.trackTask(this.runtimeSessionId, preload)
   }
 }
 
@@ -669,10 +672,12 @@ async function requestShikiTheme(
 }
 
 function shikiThemeRequestKey(theme: string, registrations: ShikiResolvedRegistrations): string {
+  const themeRegistrations = registrations.themeRegistrations.map(themeRegistrationKey)
+  themeRegistrations.sort()
   return JSON.stringify({
     theme,
     themeRegistration: themeRegistrationKey(registrations.themeRegistration),
-    themeRegistrations: registrations.themeRegistrations.map(themeRegistrationKey).sort(),
+    themeRegistrations,
   })
 }
 

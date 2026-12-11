@@ -134,17 +134,17 @@ export class PresenceView implements EditorViewContribution {
     >()
     for (const peer of peers) {
       const selected: { start: number; end: number }[] = []
-      peer.selections.forEach((selection, index) => {
+      for (const [index, selection] of peer.selections.entries()) {
         const anchor = this.options.resolver.resolveGap(selection.anchor)
         const head = this.options.resolver.resolveGap(selection.head)
-        if (anchor === undefined || head === undefined) return
+        if (anchor === undefined || head === undefined) continue
         if (anchor !== head)
           selected.push({ start: Math.min(anchor, head), end: Math.max(anchor, head) })
         // Mounted range geometry clamps hidden text to the fold edge.
         if (
           folds.some((fold) => fold.collapsed && head > fold.startOffset && head < fold.endOffset)
         )
-          return
+          continue
         const rect = this.context.getRangeClientRect(head, head)
         if (
           !rect ||
@@ -154,7 +154,7 @@ export class PresenceView implements EditorViewContribution {
           rect.left < viewport.left ||
           rect.left >= viewport.right
         )
-          return
+          continue
         carets.push({
           peer,
           index,
@@ -164,7 +164,7 @@ export class PresenceView implements EditorViewContribution {
           labelBelow: rect.top - viewport.top < 18,
           labelOnLeft: viewport.right - rect.left < 164,
         })
-      })
+      }
       ranges.set(peer.peerSessionId, { peer, ranges: selected })
     }
     // Read every caret before highlights or overlay writes can invalidate browser layout.

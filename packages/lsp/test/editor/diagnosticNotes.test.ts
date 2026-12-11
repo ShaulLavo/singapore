@@ -15,7 +15,7 @@ describe('diagnosticNotes', () => {
       () => undefined,
       (diagnostic) => [{ label: 'Inspect', run: () => run(diagnostic) }],
     )
-    notes[1]?.actions?.[0]?.run()
+    void notes[1]?.actions?.[0]?.run()
     expect(run).toHaveBeenCalledExactlyOnceWith(second)
   })
 

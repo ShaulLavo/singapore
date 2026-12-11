@@ -233,11 +233,11 @@ async function waitForCondition(
 }
 
 describe('Demo Markdown themes and canonical markdown exports', () => {
-  const cleanup: (() => void)[] = []
+  const cleanup: (() => void | Promise<void>)[] = []
 
-  afterEach(() => {
+  afterEach(async () => {
     while (cleanup.length > 0) {
-      cleanup.pop()?.()
+      await cleanup.pop()?.()
     }
   })
 

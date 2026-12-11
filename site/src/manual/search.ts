@@ -28,7 +28,7 @@ function createDialog() {
   element.addEventListener('click', (event) => {
     if (event.target === element) element.close()
   })
-  input.addEventListener('input', async () => {
+  const showResults = async () => {
     pagefind ??= import(/* @vite-ignore */ `${base}pagefind/pagefind.js`) as Promise<Pagefind>
     const query = input.value.trim()
     const search = await (await pagefind).debouncedSearch(query, {}, 120)
@@ -57,6 +57,9 @@ function createDialog() {
       list.replaceChildren(empty)
     }
     list.dataset.query = query
+  }
+  input.addEventListener('input', () => {
+    showResults().catch((error: unknown) => console.error('Search failed', error))
   })
   return element
 }

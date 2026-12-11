@@ -199,7 +199,7 @@ describe('analysis display demand', () => {
       activate: (context) => context.registerSyntaxProvider(provider, createEditorSyntaxController),
     }
     const hosts = [document.createElement('div'), document.createElement('div')]
-    hosts.forEach((host) => document.body.appendChild(host))
+    for (const host of hosts) document.body.appendChild(host)
     const editors: Editor[] = []
     let observed = 0
     const assertFrames = () => {
@@ -270,8 +270,8 @@ describe('analysis display demand', () => {
       assertFrames()
       expect(providerOpenRuntime).toHaveBeenCalledTimes(1)
     } finally {
-      editors.forEach((editor) => editor.dispose())
-      hosts.forEach((host) => host.remove())
+      for (const editor of editors) editor.dispose()
+      for (const host of hosts) host.remove()
       analysis.dispose()
     }
   })

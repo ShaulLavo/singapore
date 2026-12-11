@@ -17,6 +17,8 @@ import {
   summarizeDiagnostics,
   type LanguageServerDiagnosticHighlightLayer,
   type LanguageServerDiagnosticSeverity,
+  type LanguageServerDiagnosticSummary,
+  type LanguageServerDiagnosticsFreshness,
 } from '../diagnostics'
 import {
   DEPRECATED_DIAGNOSTIC_STYLE,
@@ -29,10 +31,6 @@ import type {
   LanguageServerDiagnosticMarkerClaim,
   LanguageServerDiagnosticMarkerEvent,
 } from './types'
-import type {
-  LanguageServerDiagnosticSummary,
-  LanguageServerDiagnosticsFreshness,
-} from '../diagnostics'
 
 export { viewDocumentSnapshot } from './document/viewDocumentSnapshot'
 
@@ -453,9 +451,8 @@ function diagnosticMarkerTarget(
   offset: number,
   direction: DiagnosticsPresenterMarkerDirection,
 ): DiagnosticMarkerTarget | null {
-  const targets = diagnostics
-    .flatMap((diagnostic) => diagnosticTarget(document, diagnostic))
-    .sort((left, right) => compareOffsetRanges(left.range, right.range))
+  const targets = diagnostics.flatMap((diagnostic) => diagnosticTarget(document, diagnostic))
+  targets.sort((left, right) => compareOffsetRanges(left.range, right.range))
   if (targets.length === 0) return null
   if (direction === 'next') {
     return targets.find((target) => target.range.start > offset) ?? targets[0] ?? null

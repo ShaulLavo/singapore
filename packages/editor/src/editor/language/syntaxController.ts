@@ -1,4 +1,5 @@
 import {
+  type EditorTokenStore,
   type DocumentSessionChange,
   isTerminalIncompleteSyntaxResult,
   type BracketInfo,
@@ -8,7 +9,6 @@ import {
   type EditorSyntaxSession,
   type EditorSyntaxLanguageId,
   type EditorTheme,
-  EditorTokenStore,
   EditorWorkScheduler,
   editorPerformanceDiagnosticsEnabled,
   recordEditorPerformanceDiagnostic,
@@ -450,8 +450,8 @@ export class EditorSyntaxController {
         this.#applyPreparedStructuralResult(structural, structural.readyResult, guard)
         this.#adoptReadyPrefetch(prefetchRange, guard)
       }
-    } else {
-      if (!this.#observingPreparedStructural) this.#observePreparedStructural(structural, guard)
+    } else if (!this.#observingPreparedStructural) {
+      this.#observePreparedStructural(structural, guard)
     }
     this.#highlighter.adoptReadyPrepared(prepared.highlighter, guard)
   }

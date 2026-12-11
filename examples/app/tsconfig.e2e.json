@@ -3,5 +3,11 @@
   "compilerOptions": {
     "types": ["node", "vite/client"]
   },
-  "include": ["playwright*.ts", "test/**/*.spec.ts", "test/fixtures/**/*.ts"]
+  "include": [
+    "playwright*.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "test/**/*.spec.ts",
+    "test/fixtures/**/*.ts"
+  ]
 }

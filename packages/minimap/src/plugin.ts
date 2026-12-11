@@ -236,8 +236,8 @@ class MinimapContribution implements EditorViewContribution {
       (viewport.clientWidth > 0 ? viewport.clientWidth + this.appliedReservedWidth : 0)
     const clientHeight = element.clientHeight || viewport.clientHeight
     const box: MinimapScrollBox = {
-      width: element.offsetWidth || viewport.borderBoxWidth || clientWidth,
-      height: element.offsetHeight || viewport.borderBoxHeight || clientHeight,
+      width: firstPositive(element.offsetWidth, viewport.borderBoxWidth, clientWidth),
+      height: firstPositive(element.offsetHeight, viewport.borderBoxHeight, clientHeight),
       clientWidth,
       clientHeight,
       borders: {
@@ -562,4 +562,9 @@ function overlayScrollbarDimensions(
 function cssPixels(value: string | undefined, fallback = 0): number {
   const parsed = Number.parseFloat(value ?? '')
   return Number.isFinite(parsed) ? Math.max(0, parsed) : fallback
+}
+
+/** The first measurement that saw a laid-out box; hidden elements report 0. */
+function firstPositive(...sizes: readonly (number | undefined)[]): number {
+  return sizes.find((size) => size !== undefined && size > 0) ?? 0
 }

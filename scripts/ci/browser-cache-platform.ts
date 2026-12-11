@@ -121,7 +121,9 @@ function packageSteps(source: string): PackageSteps {
   assert.ok(Array.isArray(steps), 'The package action must have steps')
   const records = steps.map(record)
   const named = (id: string) => records.find((step) => step.id === id) ?? {}
-  const save = records.find((step) => String(step.uses ?? '').startsWith('actions/cache/save@'))
+  const save = records.find(
+    (step) => typeof step.uses === 'string' && step.uses.startsWith('actions/cache/save@'),
+  )
   return {
     key: named('key'),
     restore: named('restore'),
@@ -147,7 +149,7 @@ function packageCache(source: string): string {
   )
   assert.equal(saveWith.path, '${{ steps.key.outputs.path }}', 'Save the scoped directory')
   assert.equal(saveWith.key, '${{ steps.key.outputs.save }}', 'Save under this run')
-  const condition = String(save.if ?? '')
+  const condition = typeof save.if === 'string' ? save.if : ''
   assert.ok(condition.includes("steps.install.outputs.downloaded == 'true'"), 'Save fresh files')
   assert.ok(
     condition.includes('steps.restore.outputs.cache-matched-key != steps.key.outputs.save'),

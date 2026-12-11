@@ -108,26 +108,28 @@ for (const [index, example] of examples.entries()) {
     'aria-label',
     `Edit ${example.getAttribute('aria-label')}, example ${index + 1}`,
   )
-  button.addEventListener('click', async () => {
-    const status = example.querySelector<HTMLElement>('.example-status')!
-    if (button.getAttribute('aria-disabled') === 'true') return
-    button.setAttribute('aria-disabled', 'true')
-    const alreadyReady = example.hasAttribute('data-example-ready')
-    if (!alreadyReady) {
-      button.focus({ preventScroll: true })
-      status.textContent = 'Preparing editor…'
-    }
-    try {
-      const editor = await prepare(example).ready
-      reveal(example, editor, true)
-      button.hidden = true
-      status.textContent = 'Editable example'
-    } catch (error) {
-      console.error('Example preparation failed', error)
-      status.textContent = 'Editor could not load. Try again.'
-      button.removeAttribute('aria-disabled')
-    }
-  })
+  // makeLive reports its own failures in the example's status line.
+  button.addEventListener('click', () => void makeLive(example, button))
+}
+async function makeLive(example: HTMLElement, button: HTMLButtonElement): Promise<void> {
+  const status = example.querySelector<HTMLElement>('.example-status')!
+  if (button.getAttribute('aria-disabled') === 'true') return
+  button.setAttribute('aria-disabled', 'true')
+  const alreadyReady = example.hasAttribute('data-example-ready')
+  if (!alreadyReady) {
+    button.focus({ preventScroll: true })
+    status.textContent = 'Preparing editor…'
+  }
+  try {
+    const editor = await prepare(example).ready
+    reveal(example, editor, true)
+    button.hidden = true
+    status.textContent = 'Editable example'
+  } catch (error) {
+    console.error('Example preparation failed', error)
+    status.textContent = 'Editor could not load. Try again.'
+    button.removeAttribute('aria-disabled')
+  }
 }
 const idle = () => {
   void load().catch(() => {})

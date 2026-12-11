@@ -338,14 +338,13 @@ export function revealInlineMap(
   const dropped = new Set<InlineReplacementRange>()
   for (const target of revealed) for (const range of target.members) dropped.add(range)
   const affected = affectedRevealRows(index, dropped)
-  const survivors = Array.from(affected.rows)
-    .flatMap(
-      (row) =>
-        index.candidates
-          .get(row)
-          ?.filter((range) => survivesReveal(index, dropped, affected.primary, range)) ?? [],
-    )
-    .sort(inlineRangeOrder)
+  const survivors = Array.from(affected.rows).flatMap(
+    (row) =>
+      index.candidates
+        .get(row)
+        ?.filter((range) => survivesReveal(index, dropped, affected.primary, range)) ?? [],
+  )
+  survivors.sort(inlineRangeOrder)
   const winners = arbitrateInlineRanges(map.snapshot, survivors)
   return projectInlineReveal(map, affected.rows, dropped, winners, revealed)
 }
@@ -474,10 +473,13 @@ function collectTouchedTargets(
   }
   if (last - first > index.targetsByRow.size) {
     for (const [row, targets] of index.targetsByRow) {
-      if (row >= first && row <= last) targets.forEach(collect)
+      if (row < first || row > last) continue
+      for (const target of targets) collect(target)
     }
   } else {
-    for (let row = first; row <= last; row += 1) index.targetsByRow.get(row)?.forEach(collect)
+    for (let row = first; row <= last; row += 1) {
+      for (const target of index.targetsByRow.get(row) ?? []) collect(target)
+    }
   }
   for (
     let at = firstMultilineEndAtOrAfter(index.multilineMaxEnds, start);
@@ -564,10 +566,13 @@ function projectInlineReveal(
       return (candidates ??= base.candidates.filter((range) => !dropped.has(range)))
     },
     get ranges() {
-      return (ranges ??= base.ranges
+      if (ranges) return ranges
+      const next = base.ranges
         .filter((range) => !affected.has(range.startPoint.row))
         .concat(winners)
-        .sort(inlineRangeOrder))
+      next.sort(inlineRangeOrder)
+      ranges = next
+      return next
     },
     get rowReplacements() {
       if (rows) return rows
@@ -775,10 +780,14 @@ function resolveInlineCandidates(
       brokenGroups.add(prior.groupId)
     }
   }
-  if (brokenGroups.size === 0) return candidates.sort(inlineRangeOrder)
-  return candidates
-    .filter((range) => range.insertion || !brokenGroups.has(range.groupId ?? ''))
-    .sort(inlineRangeOrder)
+  const kept =
+    brokenGroups.size === 0
+      ? candidates
+      : candidates.filter(
+          (range) => Boolean(range.insertion) || !brokenGroups.has(range.groupId ?? ''),
+        )
+  kept.sort(inlineRangeOrder)
+  return kept
 }
 
 function splitInlineRange(
@@ -820,9 +829,8 @@ function arbitrateInlineRanges(
     (range) => range.insertion && !insertionCovered(byRow, range),
   )
   const insertionRows = rangesByRow(insertions)
-  const styles = candidates
-    .filter((range) => range.passthrough)
-    .sort((left, right) => inlinePriorityOrder(left, right) || inlineRangeOrder(left, right))
+  const styles = candidates.filter((range) => range.passthrough)
+  styles.sort((left, right) => inlinePriorityOrder(left, right) || inlineRangeOrder(left, right))
   for (const style of styles) {
     const row = style.startPoint.row
     const occupied = inlineRangesForRow(byRow, row)
@@ -830,7 +838,9 @@ function arbitrateInlineRanges(
     for (const fragment of fragments) insertInlineRange(occupied, fragment)
   }
 
-  return Array.from(byRow.values()).flat().concat(insertions).sort(inlineRangeOrder)
+  const arbitrated = Array.from(byRow.values()).flat().concat(insertions)
+  arbitrated.sort(inlineRangeOrder)
+  return arbitrated
 }
 
 function inlineRangesDisjoint(ranges: readonly InlineReplacementRange[]): boolean {
@@ -897,21 +907,21 @@ function inlinePrimaryGroups(candidates: readonly InlineReplacementRange[]) {
     groups.push(group)
     if (range.groupId !== undefined) membersById.set(range.groupId, group)
   }
-  return groups
-    .map((members) => ({
-      members,
-      priority: members.reduce((max, range) => Math.max(max, range.priority ?? 0), -Infinity),
-      length: members.reduce((sum, range) => sum + range.endOffset - range.startOffset, 0),
-      first: members[0]!,
-    }))
-    .sort(
-      (left, right) =>
-        right.priority - left.priority ||
-        (left.first.sourceOrder ?? 0) - (right.first.sourceOrder ?? 0) ||
-        left.first.startOffset - right.first.startOffset ||
-        right.length - left.length ||
-        left.first.id.localeCompare(right.first.id),
-    )
+  const ranked = groups.map((members) => ({
+    members,
+    priority: members.reduce((max, range) => Math.max(max, range.priority ?? 0), -Infinity),
+    length: members.reduce((sum, range) => sum + range.endOffset - range.startOffset, 0),
+    first: members[0]!,
+  }))
+  ranked.sort(
+    (left, right) =>
+      right.priority - left.priority ||
+      (left.first.sourceOrder ?? 0) - (right.first.sourceOrder ?? 0) ||
+      left.first.startOffset - right.first.startOffset ||
+      right.length - left.length ||
+      left.first.id.localeCompare(right.first.id),
+  )
+  return ranked
 }
 
 function rangeOverlaps(byRow: InlineRows, range: InlineReplacementRange): boolean {
@@ -1210,10 +1220,10 @@ const spanRevealedBy = (
 const mergeInlineInvalidations = (
   invalidations: InlineMapInvalidatedRange[],
 ): readonly InlineMapInvalidatedRange[] => {
-  const sorted = invalidations.sort((left, right) => left.start.row - right.start.row)
+  invalidations.sort((left, right) => left.start.row - right.start.row)
   const merged: InlineMapInvalidatedRange[] = []
 
-  for (const invalidation of sorted) {
+  for (const invalidation of invalidations) {
     appendInlineInvalidation(merged, invalidation)
   }
 

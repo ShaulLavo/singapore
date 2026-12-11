@@ -304,7 +304,7 @@ function updateStyledRowWrapAdvances(
   for (const row of rows) {
     const replacements = inlineMap ? inlineReplacementsForBufferRow(inlineMap, row) : []
     const classes = inlineRowMetricClasses(view, row)
-    const boxes = replacements.some((run) => run.className || run.render)
+    const boxes = replacements.some((run) => Boolean(run.className) || Boolean(run.render))
     const key = `${classes}:${boxes}`
     if (!byClass.has(key))
       byClass.set(key, styledRowWrapAdvance(view, classes, viewportWidth, boxes))

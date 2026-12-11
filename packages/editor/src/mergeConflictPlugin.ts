@@ -524,10 +524,10 @@ class MergeConflictViewContribution implements EditorViewContribution {
         }),
       )
     }
-    actions.forEach((action, index) => {
+    for (const [index, action] of actions.entries()) {
       if (index > 0) lens.appendChild(this.createSeparator())
       lens.appendChild(action)
-    })
+    }
     return lens
   }
 

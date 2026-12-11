@@ -1,12 +1,11 @@
 import { createTreeSource, disposeTreeSources } from './factories/source'
 import { createTreeDocument, disposeTreeDocuments } from './factories/document'
 import { readAll } from '../../editor/test/factories/snapshotText'
-import { afterEach } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 afterEach(() => {
   disposeTreeDocuments()
   disposeTreeSources()
 })
-import { expect, it } from 'vitest'
 import {
   styleForTreeSitterCapture,
   type EditorSyntaxResult,
@@ -21,7 +20,7 @@ import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { createTreeSitterSyntaxProvider, createTreeSitterWorkerOwner } from '../src/index'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
-import { TreeSitterSyntaxSession } from '../src/session'
+import type { TreeSitterSyntaxSession } from '../src/session'
 import { markdownInlineReplacements } from '../../markdown/src/replacements'
 import { NATIVE_FIXTURES } from '../../tree-sitter-languages/test/fixtures/native'
 import { MDX_CATEGORIES, MDX_FIXTURE } from '../../tree-sitter-languages/test/fixtures/mdx'
@@ -676,7 +675,7 @@ browserTest.each([
     } finally {
       lease.dispose()
       analysis.dispose()
-      owner.dispose()
+      await owner.dispose()
     }
   },
 )
@@ -697,7 +696,7 @@ browserTest('uses a custom registered JSX alias as the structural parser', async
   } finally {
     lease.dispose()
     analysis.dispose()
-    owner.dispose()
+    await owner.dispose()
   }
 })
 
@@ -742,7 +741,7 @@ browserTest(
     } finally {
       lease.dispose()
       analysis.dispose()
-      owner.dispose()
+      await owner.dispose()
     }
   },
 )

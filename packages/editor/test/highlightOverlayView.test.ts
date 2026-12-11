@@ -127,7 +127,7 @@ it('repaints a plain-text overlay after an edit preserves its offsets', () => {
   const paintedText = () =>
     [...highlights.entries()]
       .filter(([name]) => name.includes('-overlay-base-'))
-      .flatMap(([, highlight]) => Array.from(highlight, (range) => range.toString()))
+      .flatMap(([, highlight]) => Array.from(highlight, rangeText))
   expect(paintedText()).toEqual(['cde'])
 
   view.applyEdit({ from: 2, to: 5, text: 'xyz' }, 'abxyzfghij')
@@ -202,3 +202,13 @@ it('re-registers range groups only when the registry order drifts', () => {
   expect(deletes.mock.calls.map(([name]) => name)).not.toContain('color')
   deletes.mockRestore()
 })
+
+/** Highlights hold AbstractRange; only a live Range has text. */
+/** Highlights may hold StaticRange, which has no text of its own; read it through a live Range. */
+function rangeText(range: AbstractRange): string {
+  if (range instanceof Range) return range.toString()
+  const live = document.createRange()
+  live.setStart(range.startContainer, range.startOffset)
+  live.setEnd(range.endContainer, range.endOffset)
+  return live.toString()
+}

@@ -42,7 +42,7 @@ test.each([
     })
     let joined = ''
     for (let index = 0; index < projection.rowCount; index += 1) {
-      const row = String(projection.getRow(index)!.text)
+      const row = projection.getRow(index)!.text.slice()
       expect(row.trimEnd().length, row).toBeLessThanOrEqual(10)
       joined += row
     }

@@ -1,7 +1,7 @@
 import {
+  type Editor,
   createEditorSyntaxController,
   defineEditorFeature,
-  Editor,
   observeEditorMountTiming,
   createPaintSnapshotPlugin,
   type EditorInitialPaintEvent,
@@ -858,7 +858,9 @@ describe('useEditor', () => {
     expect(mounted.controller.materializeFullText()).toBe('alpha!')
     expect(mounted.controller.getState()?.canUndo).toBe(true)
 
-    act(() => mounted.controller.commands.dispatchCommand('undo'))
+    act(() => {
+      mounted.controller.commands.dispatchCommand('undo')
+    })
 
     expect(mounted.controller.materializeFullText()).toBe('alpha')
     expect(mounted.controller.getState()?.isDirty).toBe(false)
@@ -1478,7 +1480,9 @@ function mountSnapshotEditor(options: ReactEditorOptions, paint = true): Mounted
     typeof view.setScrollMetrics === 'function'
   ) {
     const measure = view.setScrollMetrics.bind(view)
-    act(() => measure(0, 80, 320))
+    act(() => {
+      measure(0, 80, 320)
+    })
   }
   return mounted
 }

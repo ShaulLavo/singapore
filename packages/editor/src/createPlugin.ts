@@ -114,7 +114,11 @@ export function derive<const Sources extends readonly EditorInput<unknown>[], T>
     subscribe: sources.some((source) => source.subscribe)
       ? (listener, editor) => {
           const subscriptions = sources.map((source) => source.subscribe?.(listener, editor))
-          return { dispose: () => subscriptions.forEach((subscription) => subscription?.dispose()) }
+          return {
+            dispose: () => {
+              for (const subscription of subscriptions) subscription?.dispose()
+            },
+          }
         }
       : undefined,
   }
@@ -302,7 +306,7 @@ function channelEntries(channel: ChannelIdentity, editor: object): ChannelEntrie
       return { dispose: () => void listeners.delete(listener) }
     },
     changed: () => {
-      for (const listener of [...listeners]) listener()
+      for (const listener of Array.from(listeners)) listener()
     },
   }
   channels.set(channel.id, entries)
@@ -463,7 +467,7 @@ function createScopeContribution(
     },
     update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind) {
       const every = kind === 'document' || kind === 'clear'
-      for (const watcher of [...watchers]) {
+      for (const watcher of Array.from(watchers)) {
         if (!every && !watcher.input.kinds.includes(kind)) continue
         deliver(watcher, snapshot, false)
       }
@@ -489,7 +493,7 @@ function createState<T>(initial: T): EditorViewState<T> {
     set: (value) => {
       if (Object.is(value, current)) return
       current = value
-      for (const listener of [...listeners]) listener()
+      for (const listener of Array.from(listeners)) listener()
     },
     input: {
       id: 'state',

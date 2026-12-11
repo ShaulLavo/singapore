@@ -45,7 +45,7 @@ function signatureInformation(
   let label = ts.displayPartsToString(item.prefixDisplayParts)
   const parameters: lsp.ParameterInformation[] = []
 
-  item.parameters.forEach((parameter, index) => {
+  for (const [index, parameter] of item.parameters.entries()) {
     if (index > 0) label += separator
     const parameterLabel = ts.displayPartsToString(parameter.displayParts)
     parameters.push({
@@ -53,7 +53,7 @@ function signatureInformation(
       documentation: markdown(documentationMarkdown('', parameter.documentation, [])),
     })
     label += parameterLabel
-  })
+  }
   label += ts.displayPartsToString(item.suffixDisplayParts)
 
   const tags = item.tags.filter((tag) => tag.name !== 'param')

@@ -98,11 +98,12 @@ describe.each(Object.entries(TEXTS))('%s text', (_name, text) => {
   test('hover snippets under an imported theme match highlight of the same text', async () => {
     const highlighting = githubDarkService()
     const feature = snippetTokens(highlighting, { format: 'vscode', id: 'github-dark' })
+    const definition = await githubDark()
     const [snippet, standalone] = await Promise.all([
       feature.tokenize(text, 'typescript'),
       highlighting.highlight(text, {
         language: 'typescript',
-        theme: { format: 'vscode', definition: await githubDark() },
+        theme: { format: 'vscode', definition },
       }),
     ])
     const spans = (tokens: readonly Readonly<EditorToken>[]) =>

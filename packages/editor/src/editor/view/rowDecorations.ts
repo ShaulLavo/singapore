@@ -199,7 +199,7 @@ function mergeRowDecoration(
   if (!base) return next
 
   return {
-    affectsMetrics: Boolean(base.affectsMetrics || next.affectsMetrics),
+    affectsMetrics: Boolean(base.affectsMetrics) || Boolean(next.affectsMetrics),
     snapshotStyle: mergeSnapshotStyle(base, next),
     className: joinClassNames(base.className, next.className),
     gutterClassName: joinClassNames(base.gutterClassName, next.gutterClassName),

@@ -218,10 +218,10 @@ describe.each<EditorInputRoute>(['textarea', 'edit-context'])('%s input in an if
       try {
         return new Editor(host, options)
       } finally {
-        registration.mock.calls.forEach(([type, listener], index) => {
-          if (typeof listener !== 'function') return
+        for (const [index, [type, listener]] of registration.mock.calls.entries()) {
+          if (typeof listener !== 'function') continue
           listeners.push({ type, listener, target: registration.mock.contexts[index] })
-        })
+        }
         registration.mockRestore()
       }
     })

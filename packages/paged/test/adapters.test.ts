@@ -261,7 +261,7 @@ test.each(['pinned', 'opening'])('snapshots a mutable URL before the %s read', a
   const seen: string[] = []
   const replies = [partial('bytes 0-3/*', 'one\n'), partial('bytes 4-7/8', 'two\n')]
   const fetcher: typeof fetch = async (input) => {
-    seen.push(String(input))
+    seen.push(input instanceof Request ? input.url : String(input))
     await Promise.resolve()
     return replies.shift()!
   }

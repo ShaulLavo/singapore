@@ -44,8 +44,11 @@ class LocalAbortController implements PortableAbortController {
   private readonly listeners = new Set<() => void>()
 
   constructor() {
-    const controller = this
-    this.signal = {
+    this.signal = LocalAbortController.signalOf(this)
+  }
+
+  private static signalOf(controller: LocalAbortController): PortableAbortSignal {
+    return {
       get aborted() {
         return controller.aborted
       },

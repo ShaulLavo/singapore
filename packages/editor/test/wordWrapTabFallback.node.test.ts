@@ -26,7 +26,7 @@ test.each([5, 6, 7])(
       })
       let joined = ''
       for (let index = 0; index < projection.rowCount; index += 1) {
-        const row = String(projection.getRow(index)!.text)
+        const row = projection.getRow(index)!.text.slice()
         let columns = 0
         for (const character of row.trimEnd()) columns += character === '\t' ? 4 - (columns % 4) : 1
         expect(columns, JSON.stringify({ inline, row })).toBeLessThanOrEqual(width)

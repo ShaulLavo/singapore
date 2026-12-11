@@ -246,7 +246,7 @@ export function checkCoreInternalsRatchet(options?: {
   const [internalsExports, publicExports] = exportsByEntry
   const duplicates = Array.from(internalsExports!)
     .filter((name) => publicExports!.has(name))
-    .sort()
+    .toSorted()
 
   const errors: string[] = Array.from(resolutionErrors)
   if (internalsExports!.size > baseline.maxExports) {
@@ -271,10 +271,16 @@ export function checkCoreInternalsRatchet(options?: {
   }
 }
 
+/** An empty variable counts as unset. */
+function envValue(name: string): string | undefined {
+  const value = process.env[name]
+  return value === '' ? undefined : value
+}
+
 if (import.meta.main) {
   const result = checkCoreInternalsRatchet({
-    rootDir: process.env.CORE_INTERNALS_ROOT || undefined,
-    baseRef: process.env.CORE_INTERNALS_BASE || undefined,
+    rootDir: envValue('CORE_INTERNALS_ROOT'),
+    baseRef: envValue('CORE_INTERNALS_BASE'),
   })
   if (result.errors.length > 0) {
     console.error('Core internals ratchet failed:')

@@ -66,7 +66,6 @@ class ContributionLifetime {
 }
 
 export class DocumentContributionAudience {
-  readonly #issued = true
   #sequence = 0
   #stop: ((reason: StopReason) => void) | null = null
   readonly #lifetime: ContributionLifetime
@@ -80,7 +79,7 @@ export class DocumentContributionAudience {
     return new DocumentContributionAudience(new ContributionLifetime(host, signal))
   }
   [authority](host: DocumentOperationHost, stop: (reason: StopReason) => void) {
-    if (!(#issued in this)) return null
+    if (!(#lifetime in this)) return null
     if (host !== this.#lifetime.host || this.#lifetime.cancellation.signal.aborted) return null
     this.#stop?.('superseded')
     this.#stop = stop
@@ -94,12 +93,11 @@ export class DocumentContributionAudience {
     }
   }
   dispose(): void {
-    if (#issued in this) this.#lifetime.dispose()
+    if (#lifetime in this) this.#lifetime.dispose()
   }
 }
 
 export class DocumentContributionOwner {
-  readonly #issued = true
   #read: DocumentRead | null
   readonly #entries = new Set<
     Pick<ContributionEntry<unknown>, 'leaseCount' | 'dispose' | 'signal'>
@@ -129,7 +127,7 @@ export class DocumentContributionOwner {
     return read ? new DocumentContributionOwner(new ContributionLifetime(host, signal), read) : null
   }
   [authority](host: DocumentOperationHost) {
-    if (!(#issued in this)) return null
+    if (!(#lifetime in this)) return null
     if (host !== this.#lifetime.host || !this.#read || this.#lifetime.cancellation.signal.aborted)
       return null
     return {
@@ -143,7 +141,7 @@ export class DocumentContributionOwner {
     }
   }
   dispose(): void {
-    if (#issued in this) this.#lifetime.dispose()
+    if (#lifetime in this) this.#lifetime.dispose()
   }
 }
 

@@ -87,7 +87,7 @@ export function normalizeFoldMarkers(
   markers: readonly VirtualizedFoldMarker[],
   textLength: number,
 ): readonly VirtualizedFoldMarker[] {
-  return markers
+  const normalized = markers
     .filter((marker) => marker.endOffset > marker.startOffset)
     .filter((marker) => marker.endRow > marker.startRow)
     .map((marker) => ({
@@ -95,7 +95,8 @@ export function normalizeFoldMarkers(
       startOffset: clamp(marker.startOffset, 0, textLength),
       endOffset: clamp(marker.endOffset, marker.startOffset, textLength),
     }))
-    .sort((left, right) => left.startRow - right.startRow || left.endRow - right.endRow)
+  normalized.sort((left, right) => left.startRow - right.startRow || left.endRow - right.endRow)
+  return normalized
 }
 
 export function indexFoldMarkersByStartRow(

@@ -268,7 +268,7 @@ async function stageFromRemoteBundle(
   scratchDir: string,
 ): Promise<readonly LockedGrammar[]> {
   if (process.env.SINGAPORE_GRAMMAR_HYDRATE_MODE === 'rebuild') return missing
-  const url = process.env.SINGAPORE_GRAMMAR_BUNDLE_URL || (await defaultBundleUrl())
+  const url = envValue('SINGAPORE_GRAMMAR_BUNDLE_URL') ?? (await defaultBundleUrl())
   const bytes = await downloadBoundedBundle(url)
   if (!bytes) return missing
 
@@ -339,7 +339,7 @@ async function main(): Promise<void> {
 
   const bundleKey = await computeBundleKey()
   const cacheRoot =
-    process.env.SINGAPORE_GRAMMAR_CACHE_DIR ||
+    envValue('SINGAPORE_GRAMMAR_CACHE_DIR') ??
     path.join(homedir(), '.cache', 'singapore', 'tree-sitter-grammars')
   const cacheDir = path.join(cacheRoot, bundleKey)
   const scratchDir = await mkdtemp(path.join(tmpdir(), 'singapore-grammars-hydrate-'))
@@ -375,3 +375,9 @@ async function main(): Promise<void> {
 }
 
 await main()
+
+/** An empty variable counts as unset. */
+function envValue(name: string): string | undefined {
+  const value = process.env[name]
+  return value === '' ? undefined : value
+}

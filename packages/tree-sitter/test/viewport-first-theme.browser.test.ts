@@ -38,11 +38,11 @@ import { createDeferred } from './factories/deferred'
 import { createTreeDocument, disposeTreeDocuments } from './factories/document'
 
 const owners: TreeSitterWorkerOwner[] = []
-const cleanups: (() => void)[] = []
+const cleanups: (() => void | Promise<void>)[] = []
 
 afterEach(async () => {
   disposeTreeDocuments()
-  for (const cleanup of cleanups.splice(0).toReversed()) cleanup()
+  for (const cleanup of cleanups.splice(0).toReversed()) await cleanup()
   await Promise.all(owners.splice(0).map((owner) => owner.dispose()))
 })
 
@@ -1368,7 +1368,7 @@ describe('Viewport-first unified Tree-sitter VS Code theming', () => {
     cleanups.push(() => {
       lease.dispose()
       analysis.dispose()
-      themedProvider.dispose()
+      return themedProvider.dispose()
     })
 
     await lease.refresh(buffer.getTextSnapshot())

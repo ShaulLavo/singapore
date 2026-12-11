@@ -359,16 +359,16 @@ test.each([
     expect(editor.materializeFullText()).toBe(expected)
     const projection = editor['view']['view'].rows.model.projection
     expect(
-      Array.from({ length: projection.rowCount }, (_, row) => projection.getRow(row)?.text).join(
-        '\n',
-      ),
+      Array.from({ length: projection.rowCount }, (_, row) =>
+        projection.getRow(row)?.text.slice(),
+      ).join('\n'),
     ).toBe(expected)
     editor.dispatchCommand('undo')
     expect(editor.materializeFullText()).toBe(original)
     expect(
-      Array.from({ length: projection.rowCount }, (_, row) => projection.getRow(row)?.text).join(
-        '\n',
-      ),
+      Array.from({ length: projection.rowCount }, (_, row) =>
+        projection.getRow(row)?.text.slice(),
+      ).join('\n'),
     ).toBe(original)
   },
 )
