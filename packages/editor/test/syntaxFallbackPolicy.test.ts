@@ -1,4 +1,8 @@
-import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  createEditorSyntaxController,
+  EditorSyntaxController,
+  fallbackFoldReason,
+} from '../src/editor/language/syntaxController'
 import {
   createEditorHighlighterOperation,
   createEditorStructuralOperation,
@@ -16,7 +20,6 @@ import {
   type EditorSyntaxRuntime,
   EditorTokenStore,
 } from '@singapore-editor/core'
-import { EditorSyntaxController, fallbackFoldReason } from '../src/editor/language/syntaxController'
 import { EditorPluginHost, type EditorLogInput, type EditorPlugin } from '../src/plugins'
 
 const disposers: Array<() => void> = []

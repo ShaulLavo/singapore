@@ -1,12 +1,12 @@
-import { pathOrUriToDocumentUri } from '@singapore-editor/typescript-lsp'
-import type { Editor } from '@singapore-editor/dom'
-import type { DiffLiveSource, DiffPlugin } from '@singapore-editor/diff/editor'
 import {
+  pathOrUriToDocumentUri,
   documentUriToFileName,
   type TypeScriptLspDefinitionTarget,
   type TypeScriptLspWorkspaceEditRequest,
   type TypeScriptLspWorkspaceEditResult,
 } from '@singapore-editor/typescript-lsp'
+import type { Editor } from '@singapore-editor/dom'
+import type { DiffLiveSource, DiffPlugin } from '@singapore-editor/diff/editor'
 import type { Sidebar } from './components/sidebar.ts'
 import type { StatusBar } from './components/statusBar.ts'
 import type { TopBar } from './components/topBar.ts'

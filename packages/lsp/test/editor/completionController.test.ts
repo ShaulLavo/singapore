@@ -15,12 +15,15 @@ import type * as lsp from 'vscode-languageserver-protocol'
 import { LANGUAGE_SERVER_COMPLETION_EDIT_FEATURE } from '../../src/editor/completion'
 import { CompletionController } from '../../src/editor/completionController'
 import { completionCommandHandlers } from './completionCommandHandlers'
-import { createTestKeymap, type TestKeymap } from '../../../editor/src/public/testing'
+import {
+  createTestKeymap,
+  type TestKeymap,
+  createTestViewContributionContext,
+} from '../../../editor/src/public/testing'
 import type { ActiveDocument } from '../../src/editor/pluginTypes'
 import { fixtureViewSnapshot, documentSyncSnapshotFields } from './documentSyncSnapshot'
 import { textDocument } from './snapshotDocument'
 import { connectedEditor, COMPLETION_ACCEPT_TIMING_NAME } from './connectedEditor'
-import { createTestViewContributionContext } from '../../../editor/src/public/testing'
 
 // Each harness's keymap listens on the document too, so it goes with the test that made it.
 const keymaps: TestKeymap[] = []

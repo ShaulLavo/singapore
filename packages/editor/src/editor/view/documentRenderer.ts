@@ -1,4 +1,4 @@
-import { nowMs } from '@singapore-editor/core/internals'
+import { nowMs, getPieceTreeSnapshot } from '@singapore-editor/core/internals'
 import { appendTiming } from '../timing'
 import { invalidateRowRectMeasurements } from '../../virtualization/virtualizedTextViewGeometry'
 import type { EditorDocumentBufferBinding } from '../document/documentBufferBinding'
@@ -16,7 +16,6 @@ import {
   createStringTextSnapshot,
   type TextSnapshot,
 } from '@singapore-editor/core'
-import { getPieceTreeSnapshot } from '@singapore-editor/core/internals'
 import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
 import type { EditorLifecycleLogger } from '../lifecycleLogger'

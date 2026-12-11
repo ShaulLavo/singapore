@@ -5,12 +5,15 @@ import {
 } from '@singapore-editor/core'
 import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
 import { createShikiHighlighterProvider } from '../src/plugin'
-import type { ShikiWorkerRequest, ShikiWorkerRequestPayload } from '../src/workerTypes'
+import type {
+  ShikiWorkerRequest,
+  ShikiWorkerRequestPayload,
+  ShikiWorkerResponse,
+} from '../src/workerTypes'
 import { createHighlighterDocument, readAll } from './documentFixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createShikiWorkerOwner, type ShikiWorkerOwner } from '../src/workerClient'
-import type { ShikiWorkerResponse } from '../src/workerTypes'
 
 const owners = new Set<ShikiWorkerOwner>()
 let externalId = 1000000

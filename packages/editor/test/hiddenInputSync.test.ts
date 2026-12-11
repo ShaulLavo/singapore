@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { Editor } from '../src/editor/Editor'
+import type { Editor } from '../src/editor/Editor'
 import { createVisibleEditor } from './factories/visibleEditor'
 
 function dispatchBeforeInput(input: HTMLElement, data: string, inputType = 'insertText'): void {

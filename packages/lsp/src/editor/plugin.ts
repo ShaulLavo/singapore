@@ -7,7 +7,25 @@ import {
 } from '@singapore-editor/core'
 import type { LspConnectionTransportFactory } from '../transport'
 import { LanguageServerDocument, type DocumentLanguageServerLane } from './document/document'
-import type { LanguageServerDocumentPluginOptions } from './types'
+import type {
+  LanguageServerDocumentPluginOptions,
+  LanguageServerDefinitionTarget,
+  LanguageServerDiagnosticActions,
+  LanguageServerDiagnosticMarkerClaim,
+  LanguageServerDiagnosticMarkerEvent,
+  LanguageServerDocumentSyncOptions,
+  LanguageServerNavigationOptions,
+  LanguageServerPlugin,
+  LanguageServerLaneOptions,
+  LanguageServerHostCallbacks,
+  LanguageServerLaneHostOptions,
+  LanguageServerPluginOptions,
+  LanguageServerRenamePrompt,
+  LanguageServerSetPluginOptions,
+  LanguageServerReferencesResult,
+  LanguageServerViewSourceOptions,
+  WorkspaceEditOriginGuard,
+} from './types'
 import type {
   EditorContributionChange,
   EditorCapabilityToken,
@@ -56,7 +74,8 @@ import {
   LanguageServerCompletionSources,
 } from './completionProviders'
 import { CompositeDiagnosticsPresenter, DiagnosticsPresenter } from './diagnosticsPresenter'
-import { activeDocumentForSnapshot, DocumentSync } from './documentSync'
+import type { DocumentSync } from './documentSync'
+import { activeDocumentForSnapshot } from './documentSync'
 import { FormatOnTypeController } from './formatOnType'
 import { DefinitionLinkController } from './definitionLinkController'
 import { createLanguageServerHoverParticipant } from './hoverParticipant'
@@ -96,24 +115,6 @@ import type {
 } from './pluginTypes'
 import { formattingChangesText, formattingOptions, prepareFormattingEdits } from './formatting'
 
-import type {
-  LanguageServerDefinitionTarget,
-  LanguageServerDiagnosticActions,
-  LanguageServerDiagnosticMarkerClaim,
-  LanguageServerDiagnosticMarkerEvent,
-  LanguageServerDocumentSyncOptions,
-  LanguageServerNavigationOptions,
-  LanguageServerPlugin,
-  LanguageServerLaneOptions,
-  LanguageServerHostCallbacks,
-  LanguageServerLaneHostOptions,
-  LanguageServerPluginOptions,
-  LanguageServerRenamePrompt,
-  LanguageServerSetPluginOptions,
-  LanguageServerReferencesResult,
-  LanguageServerViewSourceOptions,
-  WorkspaceEditOriginGuard,
-} from './types'
 import type { LanguageServerDiagnosticSummary } from '../diagnostics'
 export type { LanguageServerConnectionContext } from './types'
 

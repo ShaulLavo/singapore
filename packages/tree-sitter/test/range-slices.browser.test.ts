@@ -10,7 +10,7 @@ import {
 import { resolveTreeSitterLanguageContribution } from '../src'
 import { createTreeSitterInput } from '../src/treeSitter/source'
 import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitterWorkerMain'
-import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
+import type { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import { createWorkerClient, disposeWorkerClients } from './factories/workerClient'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'

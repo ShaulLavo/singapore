@@ -1,4 +1,9 @@
-import { pathOrUriToDocumentUri } from '@singapore-editor/lsp'
+import {
+  pathOrUriToDocumentUri,
+  type LspClient,
+  LspServerExitedError,
+  semanticTokensClientCapability,
+} from '@singapore-editor/lsp'
 import {
   EditorTokenStore,
   createStringTextSnapshot,
@@ -28,12 +33,6 @@ import {
   type SemanticTokenLayer,
   EDITOR_MINIMAP_FEATURE,
 } from '@singapore-editor/dom'
-
-import {
-  type LspClient,
-  LspServerExitedError,
-  semanticTokensClientCapability,
-} from '@singapore-editor/lsp'
 
 import {
   createHoverPlugin,

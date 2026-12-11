@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { Editor } from '../src/editor/Editor'
+import type { Editor } from '../src/editor/Editor'
 import { resetEditorInstanceCount } from '../src/public/testing'
 import {
   rotateDocumentSyncSegment,

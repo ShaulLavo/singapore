@@ -12,7 +12,7 @@ import type {
   EditorWorkScheduler,
 } from '@singapore-editor/core'
 
-import type { EditorThemeCommitEvent } from './language/syntaxControllerTypes'
+import type { EditorThemeCommitEvent, EditorSyntaxStatus } from './language/syntaxControllerTypes'
 import type {
   EditorInitialHighlightStatus,
   EditorInitialPaintEvent,
@@ -27,21 +27,18 @@ import type {
   VirtualizedTextViewRowPositioning,
   VirtualizedTextViewScrollMode,
   VirtualizedTextViewOptions,
-} from '../virtualization/virtualizedTextViewTypes'
-import type { BrowserTextMetrics } from '../virtualization/browserMetrics'
-import type { EditorScrollPosition } from '../scroll'
-import type {
   EditorInputKind,
   EditorInputRoute,
   EditorTokenPainting,
   EditorWrapBreak,
 } from '../virtualization/virtualizedTextViewTypes'
+import type { BrowserTextMetrics } from '../virtualization/browserMetrics'
+import type { EditorScrollPosition } from '../scroll'
 import type { EditorKeymapOptions } from '../keymap/presets'
 import type { HostedBrowserDispatcher, HostedFocusNode } from '@shaulavo/hotkeys'
 import type { EditorKeymapMetadata } from './hotkeys'
 
 import type { EditorPreparedDocument, EditorPreparedTagValue } from './preparedDocument'
-import type { EditorSyntaxStatus } from './language/syntaxControllerTypes'
 import type { EditorHeight } from '../virtualization/viewport/editorHeight'
 
 export type { EditorHeight } from '../virtualization/viewport/editorHeight'

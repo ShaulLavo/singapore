@@ -24,14 +24,15 @@ import {
   type EditorCompletionSource,
 } from '../../src/editor/completionProviders'
 import { createLanguageServerAdapterPlugin } from '../../src/editor/plugin'
-import { createTestKeymap, type TestKeymap } from '../../../editor/src/public/testing'
-
-import { fixtureViewSnapshot, viewText } from './documentSyncSnapshot'
 import {
+  createTestKeymap,
+  type TestKeymap,
   createTestEditContributionContext,
   createTestPluginContext,
   createTestViewContributionContext,
 } from '../../../editor/src/public/testing'
+
+import { fixtureViewSnapshot, viewText } from './documentSyncSnapshot'
 
 type JsonMessage = Record<string, unknown>
 

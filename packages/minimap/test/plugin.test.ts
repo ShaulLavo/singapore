@@ -1,6 +1,11 @@
 import { documentRow } from './visibleRows'
 import { EditorTokenStore, createEditorTextBuffer } from '@singapore-editor/core'
-import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
+import {
+  createTestViewSnapshotSource,
+  createTestCapabilityContributionContext,
+  createTestPluginContext,
+  createTestViewContributionContext,
+} from '../../editor/src/public/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -24,11 +29,6 @@ import { createMinimapPlugin } from '../src/plugin'
 import { RenderMinimap } from '../src/types'
 import { minimapViewportGeometry } from '../src/viewportGeometry'
 import type { EditorMinimapOptions, MinimapWorkerRequest } from '../src/types'
-import {
-  createTestCapabilityContributionContext,
-  createTestPluginContext,
-  createTestViewContributionContext,
-} from '../../editor/src/public/testing'
 
 // One band past the merge limit, every fifth line: 6000 lines projected onto the
 // 600px the editor is tall leave 30 lines inside one band's width, so the run

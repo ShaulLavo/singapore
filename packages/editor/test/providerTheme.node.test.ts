@@ -1,4 +1,7 @@
-import { createEditorSyntaxController } from '../src/editor/language/syntaxController'
+import {
+  createEditorSyntaxController,
+  EditorSyntaxController,
+} from '../src/editor/language/syntaxController'
 import {
   createEditorHighlighterOperation,
   createEditorDocumentAnalysis,
@@ -14,7 +17,6 @@ import {
   EditorTokenStore,
 } from '@singapore-editor/core'
 
-import { EditorSyntaxController } from '../src/editor/language/syntaxController'
 import { EditorPluginHost } from '../src/plugins'
 
 describe('retained provider theme admission', () => {

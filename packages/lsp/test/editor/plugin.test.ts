@@ -1,5 +1,11 @@
 import { LspConnectionPool } from '../../src/editor/connection/lspConnectionPool'
-import type { LspReconnectOptions } from '../../src/editor/connection/lspConnection'
+import {
+  type LspReconnectOptions,
+  LspConnection,
+  type LspConnectionCallbacks,
+  type LspConnectionOptions,
+  type LspConnectionProvider,
+} from '../../src/editor/connection/lspConnection'
 import { createLanguageServerDocument } from '../../src/editor/document/document'
 import {
   createEditorTextBuffer,
@@ -24,12 +30,6 @@ import type * as lsp from 'vscode-languageserver-protocol'
 import { syncedDocument } from './syncedDocument'
 
 import { type LanguageServerCompletionEditFeature } from '../../src/editor/completion'
-import {
-  LspConnection,
-  type LspConnectionCallbacks,
-  type LspConnectionOptions,
-  type LspConnectionProvider,
-} from '../../src/editor/connection/lspConnection'
 import {
   createLanguageServerAdapterPlugin,
   createLanguageServerPlugin,

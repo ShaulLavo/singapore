@@ -11,7 +11,7 @@ import {
   SyntaxRequestCancelled,
 } from './workerCancellation'
 import type { ParsedLayer } from './parsedDocument'
-import { type Tree, type Range as TreeSitterRange, Language, Parser } from 'web-tree-sitter'
+import { type Language, type Tree, type Range as TreeSitterRange, Parser } from 'web-tree-sitter'
 import { rangeForNode } from './workerSyntaxRanges'
 
 export const parseCompleteRoot = async (

@@ -1,6 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as dom from '@singapore-editor/dom'
-import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
+import {
+  createTestViewSnapshotSource,
+  createTestPluginContext,
+  createTestViewContributionContext,
+} from '../../editor/src/public/testing'
 import {
   Editor,
   resetEditorInstanceCount,
@@ -16,10 +20,6 @@ import { getTestTextView } from '../../editor/test/testTextView'
 
 import { EditorTokenStore, type EditorToken, type EditorTokenInput } from '@singapore-editor/core'
 
-import {
-  createTestPluginContext,
-  createTestViewContributionContext,
-} from '../../editor/src/public/testing'
 import { createStickyScrollPlugin } from '../src/stickyScroll'
 
 function observeSecondaryTokens() {

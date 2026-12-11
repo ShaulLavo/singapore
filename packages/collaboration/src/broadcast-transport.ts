@@ -1,7 +1,8 @@
 import type { EditEnvelope, Message } from './protocol'
 import { MESSAGE_LIMIT } from './framing'
-import { DuplicatePeerSessionError, RoomCrypto, sealedPacketSize } from './room-crypto'
-import { TransportRouter } from './transport-router'
+import type { RoomCrypto } from './room-crypto'
+import { DuplicatePeerSessionError, sealedPacketSize } from './room-crypto'
+import type { TransportRouter } from './transport-router'
 
 export interface BroadcastTransportOptions<E extends EditEnvelope> {
   readonly router: TransportRouter<E>

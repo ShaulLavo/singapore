@@ -9,13 +9,13 @@ import {
   EDITOR_MINIMAP_FEATURE,
   type VirtualizedTextHighlightStyle,
 } from '@singapore-editor/dom'
-import { createTestViewSnapshotSource } from '../../editor/src/public/testing'
-
-import { createEditorFindContributionProviders } from '../src'
 import {
+  createTestViewSnapshotSource,
   createTestCapabilityContributionContext,
   createTestViewContributionContext,
 } from '../../editor/src/public/testing'
+
+import { createEditorFindContributionProviders } from '../src'
 
 const keymaps: ReturnType<typeof createEditorWidgetKeymap>[] = []
 const containers: HTMLElement[] = []

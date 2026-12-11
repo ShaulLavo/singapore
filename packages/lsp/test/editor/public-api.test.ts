@@ -4,18 +4,16 @@ import {
   LanguageServerDocumentSyncController,
   type LanguageServerDocumentSyncControllerRegistration,
   type LanguageServerDocumentUriTransition,
+  type ApplyWorkspaceEditRequest,
+  type ApplyWorkspaceEditResult,
+  type LanguageServerLaneHostOptions,
+  type LanguageServerDocumentSyncOptions,
+  type LanguageServerPluginOptions,
+  type LanguageServerRenamePrompt,
+  type OnApplyWorkspaceEdit,
+  type WorkspaceEditOriginGuard,
 } from '@singapore-editor/lsp/editor'
 import type { LspWebSocketTransportOptions } from '@singapore-editor/lsp/websocket'
-import type {
-  ApplyWorkspaceEditRequest,
-  ApplyWorkspaceEditResult,
-  LanguageServerLaneHostOptions,
-  LanguageServerDocumentSyncOptions,
-  LanguageServerPluginOptions,
-  LanguageServerRenamePrompt,
-  OnApplyWorkspaceEdit,
-  WorkspaceEditOriginGuard,
-} from '@singapore-editor/lsp/editor'
 
 describe('LanguageServerPluginOptions', () => {
   it('takes no WebSocket signal, because the connection owns the one it passes', () => {
