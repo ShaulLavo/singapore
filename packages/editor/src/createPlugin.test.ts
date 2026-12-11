@@ -171,7 +171,7 @@ describe('createPlugin view scope', () => {
 
     editor.edit({ from: 0, to: 0, text: 'x' })
 
-    expect(released.sort()).toEqual(['cleanup', 'own'])
+    expect(released.toSorted()).toEqual(['cleanup', 'own'])
     expect(texts).toBe(0)
   })
 

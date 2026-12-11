@@ -51,7 +51,7 @@ const files = new Map(
   output.map((file) => [file.fileName, file.type === 'asset' ? file.source : file.code]),
 )
 const hash = createHash('sha256')
-for (const [name, contents] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
+for (const [name, contents] of [...files].toSorted(([a], [b]) => a.localeCompare(b))) {
   hash.update(name).update(contents)
 }
 const bundleHash = hash.digest('hex')
@@ -174,7 +174,7 @@ async function maintain(page, cdp, completed) {
 }
 
 function latencySummary(samples) {
-  const sorted = samples.sort((a, b) => a - b)
+  const sorted = samples.toSorted((a, b) => a - b)
   return {
     count: sorted.length,
     p50Ms: sorted[Math.floor(sorted.length * 0.5)] ?? null,
@@ -506,7 +506,7 @@ function heapSummary(samples, strings = false) {
         assert.ok(before > 0, 'string growth must exceed the baseline')
         return 1 - after / before
       })
-      .sort((a, b) => a - b)
+      .toSorted((a, b) => a - b)
     return {
       workload,
       samples: group.length,

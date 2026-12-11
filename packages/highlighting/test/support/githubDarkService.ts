@@ -7,7 +7,7 @@ import { createHighlightingService, type HighlightingService } from '../../src/i
 // Each test's cleanups run in reverse after it, before the page is cleared for the next test.
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+  for (const cleanup of cleanups.splice(0).toReversed()) await cleanup()
   document.body.replaceChildren()
 })
 

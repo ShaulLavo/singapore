@@ -121,15 +121,19 @@ function reExportedNames(source: string): string[] {
 
 describe('public API facade', () => {
   it('exports the locked portable and browser entries', () => {
-    expect(Object.keys(coreManifest.exports).sort()).toEqual([
+    expect(Object.keys(coreManifest.exports).toSorted()).toEqual([
       '.',
       './internals',
       './internals/graphemes',
     ])
     expect(graphemes.segmentGraphemes).toBe(core.segmentGraphemes)
-    expect(Object.keys(domManifest.exports).sort()).toEqual(['.', './internals', './logging/evlog'])
+    expect(Object.keys(domManifest.exports).toSorted()).toEqual([
+      '.',
+      './internals',
+      './logging/evlog',
+    ])
     // First-party seams only; nothing here is re-exported from the public root.
-    expect(Object.keys(domInternals).sort()).toEqual(['alignSequences'])
+    expect(Object.keys(domInternals).toSorted()).toEqual(['alignSequences'])
     expect('private' in domManifest).toBe(false)
     expect(domManifest.publishConfig).toEqual({
       access: 'public',
@@ -149,7 +153,7 @@ describe('public API facade', () => {
 
   it('declares exactly the locked dom/internals names, types included', () => {
     const source = readFileSync(`${import.meta.dirname}/../src/internals.ts`, 'utf8')
-    expect(reExportedNames(source).sort()).toEqual([
+    expect(reExportedNames(source).toSorted()).toEqual([
       'AlignedRegion',
       'EditorBindingComponentDocumentProps',
       'alignSequences',

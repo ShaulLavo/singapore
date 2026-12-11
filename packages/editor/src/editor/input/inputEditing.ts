@@ -609,7 +609,7 @@ export class InputEditing {
     const selections = session
       .getSelections()
       .selections.map((selection) => resolveSelection(snapshot, selection))
-      .sort((left, right) => left.startOffset - right.startOffset)
+    selections.sort((left, right) => left.startOffset - right.startOffset)
     if (selections.length === 0) return null
 
     const wraps = selections.every((selection) => {
@@ -1031,7 +1031,7 @@ export class InputEditing {
     const resolved = session
       .getSelections()
       .selections.map((selection) => resolveSelection(snapshot, selection))
-      .sort((left, right) => left.startOffset - right.startOffset)
+    resolved.sort((left, right) => left.startOffset - right.startOffset)
     const edits: TextEdit[] = []
     const selections: DocumentSessionSelectionRange[] = []
     // Same accounting as a multi-caret paste: every range is expressed against the document as it

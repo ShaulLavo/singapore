@@ -224,9 +224,8 @@ function createAuthor(
   const { peer, epoch, document: documentId } = host.options
   let settled = host.rejectionVersion
   const author: DocumentEditAuthor = (before, edits, capture) => {
-    const batch = identityEdits(before, edits)
-      .filter((edit) => edit.from !== edit.to || edit.text)
-      .sort((a, b) => b.from - a.from || b.to - a.to)
+    const batch = identityEdits(before, edits).filter((edit) => edit.from !== edit.to || edit.text)
+    batch.sort((a, b) => b.from - a.from || b.to - a.to)
     if (bindings.lastAuthor !== buffer) participant.undoManager.seal()
     bindings.lastAuthor = buffer
     bindings.authoring = buffer

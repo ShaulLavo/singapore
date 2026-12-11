@@ -108,7 +108,7 @@ test('attribute ordinary batch tails and sampled allocations', async () => {
       functionName,
       estimatedBytes,
     }))
-      .sort((a, b) => b.estimatedBytes - a.estimatedBytes)
+      .toSorted((a, b) => b.estimatedBytes - a.estimatedBytes)
       .slice(0, 20)
     const annotated = samples.map((sample) => ({
       ...sample,

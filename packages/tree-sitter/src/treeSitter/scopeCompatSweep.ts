@@ -263,7 +263,8 @@ export const buildComposedScopeResult = (
     slice.endIndex,
     boundaries,
   )
-  const points = Array.from(boundaries).sort((left, right) => left - right)
+  const points = Array.from(boundaries)
+  points.sort((left, right) => left - right)
   return sweepMultiLayerSpans(
     sourceLength,
     { start: slice.startIndex, end: slice.endIndex },

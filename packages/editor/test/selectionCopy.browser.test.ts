@@ -10,7 +10,7 @@ import { createLineGutterPlugin } from '../../gutters/src/lineGutter'
 const cleanups: (() => void)[] = []
 
 afterEach(() => {
-  for (const cleanup of cleanups.splice(0).reverse()) cleanup()
+  for (const cleanup of cleanups.splice(0).toReversed()) cleanup()
   document.getSelection()?.removeAllRanges()
 })
 

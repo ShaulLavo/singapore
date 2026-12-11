@@ -13,7 +13,7 @@ describe('structural counter budgets', () => {
       { typing: { 'tree.cloneNode.calls': 10, 'buffers.removed.calls': 5 }, gone: {} },
       { typing: { 'tree.cloneNode.calls': 11, 'reads.added.calls': 2 } },
     )
-    expect(violations.map((violation) => violation.kind).sort()).toEqual([
+    expect(violations.map((violation) => violation.kind).toSorted()).toEqual([
       'missing-workload',
       'over',
       'stale',

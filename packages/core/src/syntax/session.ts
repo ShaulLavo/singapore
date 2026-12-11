@@ -344,10 +344,13 @@ export const injectedLanguageIdsAtOffset = (
   offset: number,
   hostLanguageId: EditorSyntaxLanguageId | null,
 ): readonly EditorSyntaxLanguageId[] => {
-  const covering = injections
-    .filter((injection) => offset >= injection.startIndex && offset < injection.endIndex)
-    .sort((left, right) => left.endIndex - left.startIndex - (right.endIndex - right.startIndex))
-    .map((injection) => injection.languageId)
+  const containing = injections.filter(
+    (injection) => offset >= injection.startIndex && offset < injection.endIndex,
+  )
+  containing.sort(
+    (left, right) => left.endIndex - left.startIndex - (right.endIndex - right.startIndex),
+  )
+  const covering = containing.map((injection) => injection.languageId)
 
   return hostLanguageId ? covering.concat([hostLanguageId]) : covering
 }

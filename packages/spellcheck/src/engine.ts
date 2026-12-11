@@ -67,7 +67,8 @@ function rankedSuggestions(
   const candidates = tries.flatMap((trie) => trie.suggestWithCost(word, options))
   const best = new Map<string, Suggestion>()
 
-  for (const candidate of candidates.sort(byCost)) {
+  candidates.sort(byCost)
+  for (const candidate of candidates) {
     const shaped = matchCase(word, candidate.word)
     const key = shaped.toLowerCase()
     if (key === word.toLowerCase() || best.has(key)) continue

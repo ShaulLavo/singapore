@@ -10,9 +10,13 @@ import type { TextEdit } from '../tokens'
 // that the edits recorded for history, the inverse edits, and the tree all
 // describe the same text; undo derives its ranges from edit.text.length.
 export function normalizeTextEdits(edits: readonly TextEdit[]): readonly TextEdit[] {
-  return edits
-    .map((edit) => ({ from: edit.from, to: edit.to, text: normalizeLineEndings(edit.text) }))
-    .sort((left, right) => left.from - right.from || left.to - right.to)
+  const normalized = edits.map((edit) => ({
+    from: edit.from,
+    to: edit.to,
+    text: normalizeLineEndings(edit.text),
+  }))
+  normalized.sort((left, right) => left.from - right.from || left.to - right.to)
+  return normalized
 }
 
 export function isEffectiveTextEdit(edit: TextEdit): boolean {
@@ -40,5 +44,7 @@ export function invertTextEdits(
   }
 
   // Equal-offset insertions apply in reverse text order, including adjacent deletions' inverses.
-  return inverse.reverse().sort((left, right) => left.from - right.from || left.to - right.to)
+  inverse.reverse()
+  inverse.sort((left, right) => left.from - right.from || left.to - right.to)
+  return inverse
 }

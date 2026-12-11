@@ -56,7 +56,7 @@ export async function hashBenchmarkSource(repository, files, coreSourceDirectory
     sourceFiles.set(file, path)
   }
   const hash = createHash('sha256')
-  for (const file of [...sourceFiles.keys()].sort()) {
+  for (const file of [...sourceFiles.keys()].toSorted()) {
     if (!/\.(ts|mjs|css|html)$/.test(file) || file.includes('/test/') || file.includes('/results/'))
       continue
     hash.update(file).update(await readFile(sourceFiles.get(file)))

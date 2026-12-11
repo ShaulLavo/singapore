@@ -520,7 +520,8 @@ function collapsedBoundaryPositionXs(
   for (const boundary of boundaries) {
     appendDistinctBoundaryPositions(positions, collapsedBoundaryXs(measurement, boundary))
   }
-  return positions.sort((left, right) => left - right)
+  positions.sort((left, right) => left - right)
+  return positions
 }
 
 function appendDistinctBoundaryPositions(positions: number[], candidates: readonly number[]): void {
@@ -565,7 +566,8 @@ function recoveredBidiBoundaryPositionXs(
   if (recoveredEdgesShareSeam(preceding, following, positions)) {
     return recoveredSameDirectionSeamXs(positions, collapsedXs)
   }
-  return positions.sort((left, right) => left - right)
+  positions.sort((left, right) => left - right)
+  return positions
 }
 
 function recoveredEdgesShareSeam(

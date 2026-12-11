@@ -15,7 +15,7 @@ import type { DiffSyntaxSourceReader } from '../src'
 const cleanup: (() => void)[] = []
 
 afterEach(() => {
-  for (const dispose of cleanup.splice(0).reverse()) dispose()
+  for (const dispose of cleanup.splice(0).toReversed()) dispose()
 })
 
 function mount(options: DiffOptions, liveText?: string) {

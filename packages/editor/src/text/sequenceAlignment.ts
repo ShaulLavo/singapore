@@ -105,5 +105,6 @@ function regionsFromTrace(
     y = previousY
   }
 
-  return regions.reverse()
+  regions.reverse()
+  return regions
 }

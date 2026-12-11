@@ -136,7 +136,9 @@ const normalizeAnchorFoldRanges = (
     .map((range) => resolveFoldRange(snapshot, range))
     .filter((range) => range !== null)
     .filter((range) => range.endPoint.row > range.startPoint.row)
-    .sort((left, right) => left.startOffset - right.startOffset || right.endOffset - left.endOffset)
+  resolved.sort(
+    (left, right) => left.startOffset - right.startOffset || right.endOffset - left.endOffset,
+  )
 
   const normalized: AnchorFoldRange[] = []
   for (const range of resolved) {
@@ -287,10 +289,10 @@ const countLineBreaks = (text: string): number => {
 const mergeFoldInvalidations = (
   invalidations: FoldMapInvalidatedRange[],
 ): readonly FoldMapInvalidatedRange[] => {
-  const sorted = invalidations.sort(compareInvalidations)
+  invalidations.sort(compareInvalidations)
   const merged: FoldMapInvalidatedRange[] = []
 
-  for (const invalidation of sorted) {
+  for (const invalidation of invalidations) {
     appendInvalidation(merged, invalidation)
   }
 

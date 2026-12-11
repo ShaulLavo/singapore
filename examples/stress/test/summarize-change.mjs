@@ -47,7 +47,7 @@ function groupLatencies(result) {
 }
 
 function summarize(values) {
-  const sorted = values.sort((a, b) => a - b)
+  const sorted = values.toSorted((a, b) => a - b)
   const at = (fraction) => sorted[Math.ceil(sorted.length * fraction) - 1]
   return { count: values.length, p50Ms: at(0.5), p95Ms: at(0.95) }
 }

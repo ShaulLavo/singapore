@@ -231,13 +231,13 @@ describe('direct textbuffer imports', () => {
       '  void mod',
       '</script >',
     ].join('\n')
-    expect(retiredTextbufferImports(astroSource, 'Page.astro').sort()).toEqual(
+    expect(retiredTextbufferImports(astroSource, 'Page.astro').toSorted()).toEqual(
       [
         `${wildcardPrefix}buffers`,
         `${wildcardPrefix}expr`,
         `${wildcardPrefix}piece-type`,
         `${wildcardPrefix}pieceTable`,
-      ].sort(),
+      ].toSorted(),
     )
   })
 
@@ -274,14 +274,14 @@ describe('direct textbuffer imports', () => {
       '',
       String.raw`import '@singapore-editor/textbuffer/\u0069nternal/escaped'`,
     ].join('\n')
-    expect(retiredTextbufferImports(mdxSource, 'page.mdx').sort()).toEqual(
+    expect(retiredTextbufferImports(mdxSource, 'page.mdx').toSorted()).toEqual(
       [
         `${wildcardPrefix}buffers`,
         `${wildcardPrefix}escaped`,
         `${wildcardPrefix}jsx-attr`,
         `${wildcardPrefix}jsx-spread`,
         `${wildcardPrefix}pieceTable`,
-      ].sort(),
+      ].toSorted(),
     )
   })
 

@@ -231,16 +231,14 @@ const resolveOverlappingCaptures = (captures: readonly EditorSyntaxCapture[]): E
   // Checked rather than assumed, and rather than sorted: the worker hands these over already sorted
   // by start, so the ordinary path pays one linear scan instead of an N log N sort. This is a public
   // entry point, so the unsorted case still has to work.
-  const byStart = isSortedByStart(candidates)
-    ? candidates
-    : candidates.sort((left, right) => left.start - right.start)
+  if (!isSortedByStart(candidates)) candidates.sort((left, right) => left.start - right.start)
   const tokens: EditorToken[] = []
   const active: CaptureCandidate[] = []
   let admitted = 0
 
   for (let index = 0; index + 1 < boundaries.length; index += 1) {
     const start = boundaries[index] as number
-    admitted = admitCandidates(byStart, admitted, start, active)
+    admitted = admitCandidates(candidates, admitted, start, active)
     evictClosedCandidates(active, start)
 
     const winner = bestCandidate(active)

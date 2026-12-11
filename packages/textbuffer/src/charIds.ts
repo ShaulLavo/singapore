@@ -209,7 +209,8 @@ const boundaryOf = (snapshot: PieceTableSnapshot, boundary: CharIdBoundary): Bou
 
 const mergeRanges = (ranges: PieceVisibilityRange[]): readonly PieceVisibilityRange[] => {
   const merged: PieceVisibilityRange[] = []
-  for (const range of ranges.sort((a, b) => a.from - b.from)) {
+  ranges.sort((a, b) => a.from - b.from)
+  for (const range of ranges) {
     const previous = merged.at(-1)
     if (previous && range.from <= previous.to) {
       merged[merged.length - 1] = { from: previous.from, to: Math.max(previous.to, range.to) }
@@ -304,14 +305,9 @@ export const applyCharIdEdit = (
   const epoch = editingEpoch(snapshot)
   const changes: Piece[] = []
   const hiding = { changes, normalizeOrders: false, snap: null }
-  let root = setAtPieceRanges(
-    snapshot.root,
-    targets,
-    Array.from(targets.keys()).sort((a, b) => a - b),
-    snapshot.buffers,
-    hiding,
-    epoch,
-  )
+  const orders = Array.from(targets.keys())
+  orders.sort((a, b) => a - b)
+  let root = setAtPieceRanges(snapshot.root, targets, orders, snapshot.buffers, hiding, epoch)
   let buffers = snapshot.buffers
   let reverseIndex = snapshot.reverseIndex
   if (!insertion) {
@@ -429,10 +425,12 @@ export const setCharIdVisibility = (
   for (const ranges of targets.values()) ranges.sort((a, b) => a.from - b.from)
   const changes: Piece[] = []
   const context = { changes, normalizeOrders: false, snap: null }
+  const orders = Array.from(targets.keys())
+  orders.sort((a, b) => a - b)
   const root = setAtPieceRanges(
     snapshot.root,
     targets,
-    [...targets.keys()].sort((a, b) => a - b),
+    orders,
     snapshot.buffers,
     context,
     editingEpoch(snapshot),

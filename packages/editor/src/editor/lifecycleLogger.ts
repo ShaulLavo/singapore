@@ -190,7 +190,7 @@ export class EditorLifecycleLogger {
         deactivatedCount:
           this.lifecycleSummary.plugin.deactivatedCount + disposingPluginNames.length,
         disposedCount: this.lifecycleSummary.plugin.disposedCount + disposingPluginNames.length,
-        names: Array.from(this.lifecycleSummary.pluginNames).sort(),
+        names: sortedPluginNames(this.lifecycleSummary.pluginNames),
       },
       syntax: this.lifecycleSummary.syntax,
     })
@@ -324,4 +324,10 @@ function editorContributionFailureAction(phase: EditorContributionFailurePhase):
   if (phase === 'non-caret-row') return 'editor.contribution.non_caret_row_failed'
   if (phase === 'capture-visible-paint') return 'editor.contribution.capture_visible_paint_failed'
   return 'editor.contribution.update_failed'
+}
+
+function sortedPluginNames(names: ReadonlySet<string>): string[] {
+  const sorted = Array.from(names)
+  sorted.sort()
+  return sorted
 }

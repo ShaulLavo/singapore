@@ -36,7 +36,7 @@ test('Yjs three concurrent array insertions preserve each value', () => {
   const net = network(3)
   for (let user = 0; user < 3; user++)
     net.edit(user, { offset: 0, deleteCount: 0, text: String(user) })
-  expect([...net.settle()].sort().join('')).toBe('012')
+  expect([...net.settle()].toSorted().join('')).toBe('012')
 })
 
 test('Yjs concurrent array insertion and deletion target the original IDs', () => {
@@ -49,7 +49,7 @@ test('Yjs concurrent array insertion and deletion target the original IDs', () =
   net.edit(1, { offset: 1, deleteCount: 1, text: '' })
   net.edit(2, { offset: 1, deleteCount: 0, text: '2' })
   const result = net.settle()
-  expect([...result].sort().join('')).toBe('02y')
+  expect([...result].toSorted().join('')).toBe('02y')
 })
 
 test('Yjs insertions in late sync preserve all three authored runs', () => {

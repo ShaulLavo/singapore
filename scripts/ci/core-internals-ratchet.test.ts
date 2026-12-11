@@ -71,7 +71,7 @@ describe('core/internals export-count ratchet', () => {
       path.join(rootDir, 'packages/core/src/internals.ts'),
       rootDir,
     )
-    expect(Array.from(exports).sort()).toEqual([
+    expect(Array.from(exports).toSorted()).toEqual([
       'AliasType',
       'DeclaredNs',
       'destructuredA',

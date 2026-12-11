@@ -11,7 +11,16 @@ import {
   toEditorTokenStore,
 } from '@singapore-editor/core'
 import { createEditorDocumentAnalysis } from '@singapore-editor/core/internals'
-import { createTreeSitterWorkerOwner } from '../src'
+import {
+  createTreeSitterWorkerOwner,
+  expandTreeSitterSelection,
+  createTreeSitterSyntaxProvider,
+  resolveTreeSitterLanguageContribution,
+  selectTreeSitterToken,
+  shrinkTreeSitterSelection,
+  type TreeSitterLanguageId,
+  type TreeSitterWorkerRetentionSnapshot,
+} from '../src'
 import {
   parseTreeDocument,
   admitTreeSource,
@@ -27,15 +36,6 @@ import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/
 
 import { reclaimPieceTableText } from '@singapore-editor/textbuffer/internals'
 
-import {
-  expandTreeSitterSelection,
-  createTreeSitterSyntaxProvider,
-  resolveTreeSitterLanguageContribution,
-  selectTreeSitterToken,
-  shrinkTreeSitterSelection,
-  type TreeSitterLanguageId,
-  type TreeSitterWorkerRetentionSnapshot,
-} from '../src'
 import { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
 import type {
   TreeSitterWorkerRequestPayload,
@@ -440,7 +440,7 @@ describe.skipIf(typeof Worker === 'undefined')('tree-sitter worker client', () =
       text: readAll(createDocumentTextSnapshot(snapshot)),
     })
 
-    expect(parsed?.injections.map((injection) => injection.languageId).sort()).toEqual([
+    expect(parsed?.injections.map((injection) => injection.languageId).toSorted()).toEqual([
       'css',
       'javascript',
     ])
@@ -473,7 +473,7 @@ describe.skipIf(typeof Worker === 'undefined')('tree-sitter worker client', () =
 
     expect(parsed?.captures).toEqual([])
     expect(parsed?.folds.length).toBeGreaterThan(0)
-    expect(parsed?.injections.map((injection) => injection.languageId).sort()).toEqual([
+    expect(parsed?.injections.map((injection) => injection.languageId).toSorted()).toEqual([
       'css',
       'javascript',
     ])
@@ -527,7 +527,7 @@ describe.skipIf(typeof Worker === 'undefined')('tree-sitter worker client', () =
     })
     const languages = Array.from(
       new Set(parsed?.injections.map((injection) => injection.languageId)),
-    ).sort()
+    ).toSorted()
 
     expect(languages).toEqual(['css', 'html', 'json'])
     expect(parsed?.captures.some((capture) => capture.languageId === 'html')).toBe(true)
@@ -1043,7 +1043,7 @@ function captureSignature(captures: readonly CaptureSignatureInput[]): string[] 
       const languageId = capture.languageId ?? ''
       return `${capture.startIndex}:${capture.endIndex}:${capture.captureName}:${languageId}`
     })
-    .sort()
+    .toSorted()
 }
 
 function packedTokensCoverRange(

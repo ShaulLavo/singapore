@@ -246,7 +246,7 @@ function describeProject(
     files: specifications
       .filter((spec) => spec.project === project)
       .map((spec) => relative(resolve(root, directory), spec.moduleId))
-      .sort(),
+      .toSorted(),
   }
 }
 function projectKey(project: Omit<Project, 'policy' | 'files'>): string {
@@ -256,11 +256,11 @@ function checkFileRestrictions(projects: Project[]): string[] {
   return fileRestrictions.flatMap((rule) => {
     const files = Array.from(
       new Bun.Glob(rule.pattern).scanSync({ cwd: resolve(root, rule.directory), onlyFiles: true }),
-    ).sort()
+    ).toSorted()
     const selected = projects
       .filter((project) => project.directory === rule.directory && project.engine === rule.engine)
       .flatMap((project) => project.files)
-      .sort()
+      .toSorted()
     if (JSON.stringify(files) === JSON.stringify(selected)) return []
     return [
       `Changed file/engine restriction ${rule.directory}/${rule.engine}: expected ${files.join(', ')}, found ${selected.join(', ')}`,

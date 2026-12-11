@@ -320,7 +320,7 @@ const normalizeInlineReplacements = (
         ? replacement.endColumn === replacement.startColumn
         : replacement.endColumn > replacement.startColumn,
     )
-    .sort((left, right) => {
+    .toSorted((left, right) => {
       return (
         left.startColumn - right.startColumn ||
         insertionOrder(left) - insertionOrder(right) ||
@@ -591,7 +591,7 @@ const normalizeInjectedTextRows = (rows: readonly InjectedTextRow[]): readonly I
   rows
     .filter((row) => row.id.length > 0)
     .filter((row) => row.anchorBufferRow >= 0)
-    .sort((left, right) => {
+    .toSorted((left, right) => {
       return (
         left.anchorBufferRow - right.anchorBufferRow ||
         placementOrder(left.placement) - placementOrder(right.placement) ||

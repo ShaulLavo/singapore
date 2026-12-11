@@ -921,7 +921,8 @@ const appendOrderedChildren = (
   parentId: string,
   children: ReadonlyMap<string, ParsedLayer[]>,
 ): void => {
-  const childLayers = children.get(parentId)?.sort(compareParsedLayers) ?? []
+  const childLayers = children.get(parentId) ?? []
+  childLayers.sort(compareParsedLayers)
   for (const layer of childLayers) {
     ordered.push(layer)
     appendOrderedChildren(ordered, layer.id, children)
@@ -971,7 +972,9 @@ const findInjections = async (
   // content untouched, and the layer carried over from before would outlive its injection.
   if (changedRanges) appendItems(changedRanges, matchSpans)
 
-  return singlesToPlans(singles).concat(groupsToPlans(groups, source)).sort(compareInjectionPlans)
+  const plans = singlesToPlans(singles).concat(groupsToPlans(groups, source))
+  plans.sort(compareInjectionPlans)
+  return plans
 }
 
 const findInjectionSpan = async (

@@ -19,7 +19,7 @@ declare module 'vitest/browser' {
 const cleanups: (() => void)[] = []
 
 afterEach(() => {
-  for (const cleanup of cleanups.splice(0).reverse()) cleanup()
+  for (const cleanup of cleanups.splice(0).toReversed()) cleanup()
 })
 
 function mountView(tokenPainting: 'css-highlight' | 'spans') {

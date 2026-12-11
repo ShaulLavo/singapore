@@ -282,7 +282,9 @@ export function getMountedRows(
 export function getMountedRows(
   view: ReadonlyVirtualizedView,
 ): readonly ReadonlyMountedVirtualizedTextRow[] {
-  return Array.from(view.rows.rowElements.values()).sort((a, b) => a.index - b.index)
+  const rows = Array.from(view.rows.rowElements.values())
+  rows.sort((a, b) => a.index - b.index)
+  return rows
 }
 
 export function textOffsetFromDomBoundary(

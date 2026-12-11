@@ -125,12 +125,9 @@ async function mountPeer(
     : undefined
   const cleanups: (() => void | Promise<void>)[] = []
   const dispose = async () => {
-    await Promise.allSettled(
-      cleanups
-        .splice(0)
-        .reverse()
-        .map((cleanup) => Promise.resolve().then(cleanup)),
-    )
+    const pending = cleanups.splice(0)
+    pending.reverse()
+    await Promise.allSettled(pending.map((cleanup) => Promise.resolve().then(cleanup)))
     clearFailures()
   }
   mounted.push(dispose)
@@ -228,7 +225,9 @@ async function mountPeer(
       void host.dispose().catch(report)
     }, 100)
     leave.addEventListener('click', () => {
-      const successor = [...session.members].filter((id) => id !== peer).sort()[0]
+      const others = [...session.members].filter((id) => id !== peer)
+      others.sort()
+      const successor = others[0]
       session.leave(session.isHost ? successor : undefined)
       leave.disabled = true
     })

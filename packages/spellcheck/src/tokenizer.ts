@@ -143,7 +143,9 @@ function structuredRanges(text: string): readonly SpellTextRange[] {
 }
 
 function sortedRanges(ranges: readonly SpellTextRange[]): readonly SpellTextRange[] {
-  return ranges.filter((range) => range.end > range.start).sort((a, b) => a.start - b.start)
+  const nonEmpty = ranges.filter((range) => range.end > range.start)
+  nonEmpty.sort((a, b) => a.start - b.start)
+  return nonEmpty
 }
 
 /** Runs arrive in order, so ranges that end before one can never overlap a later one. */

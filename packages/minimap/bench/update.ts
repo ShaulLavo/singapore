@@ -174,7 +174,7 @@ function average(values: readonly number[]): number {
 }
 
 function percentile(values: number[], percentileValue: number): number {
-  const sorted = values.sort((left, right) => left - right)
+  const sorted = values.toSorted((left, right) => left - right)
   const index = Math.ceil(sorted.length * percentileValue) - 1
   return sorted[Math.max(0, index)] ?? 0
 }

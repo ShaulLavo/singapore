@@ -763,7 +763,7 @@ export function searchRanges(
       end: clampSourceOffset(source, range.end),
     }))
     .filter((range) => range.start <= range.end)
-    .sort(compareTextOffsetRanges)
+  clamped.sort(compareTextOffsetRanges)
 
   // Scopes are followed through edits, and an edit spanning the seam between two
   // of them leaves them overlapping. Searching both would report the text they

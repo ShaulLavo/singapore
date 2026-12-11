@@ -84,7 +84,7 @@ function validateSample(sample, result) {
   same(sample.cleanup.retainedObjects, 0, 'retained document')
   if (sample.cleanup.worker) same(sample.cleanup.worker.pendingRequests, 0, 'pending worker')
   assert.ok(sample.pixels.text.ink >= 20, 'missing text pixels')
-  same(Object.keys(sample.latencyMs).sort(), latencyNames, 'latency coverage')
+  same(Object.keys(sample.latencyMs).toSorted(), latencyNames, 'latency coverage')
   for (const value of Object.values(sample.latencyMs)) finite(value, 'invalid latency')
   const text = sample.observation.paints.filter(
     (paint) => paint.phase === 'text' && paint.documentId === sample.fixture,
@@ -309,7 +309,7 @@ function randomGenerator(seed) {
 }
 
 function percentile(values, fraction) {
-  const sorted = values.sort((left, right) => left - right)
+  const sorted = values.toSorted((left, right) => left - right)
   return sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)]
 }
 
@@ -377,7 +377,7 @@ function summarizeEndpoint(item, design, weights, familySize, boundsAvailable) {
 
 export function analyze(design, blocks) {
   validateExperiment(design, blocks)
-  const groups = [...new Set(blocks[0].baseline.samples.map(identity))].sort()
+  const groups = [...new Set(blocks[0].baseline.samples.map(identity))].toSorted()
   const endpoints = groups.flatMap((group) =>
     primaryMetrics.concat(secondaryMetrics).map((metric) => endpoint(blocks, group, metric)),
   )
@@ -437,7 +437,7 @@ function observedClockGrid(run) {
   )
   const units = timestamps
     .map((value) => Math.round(value * 1000))
-    .sort((left, right) => left - right)
+    .toSorted((left, right) => left - right)
   let divisor = 0
   for (let index = 1; index < units.length; index++)
     divisor = gcd(divisor, units[index] - units[index - 1])

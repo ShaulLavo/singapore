@@ -16,7 +16,8 @@ export class ScopePath implements TextmateScopePath {
   getSegments(): string[] {
     const names = [this.scopeName]
     for (let path = this.parent; path; path = path.parent) names.push(path.scopeName)
-    return names.reverse()
+    names.reverse()
+    return names
   }
 
   toString(): string {

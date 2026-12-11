@@ -202,7 +202,7 @@ function independentlyCheck(seed: number, factory = createEngine) {
     })
     // Placement already has a separate oracle; verify visibility independently per ID.
     expected = visible
-      .sort((a, b) => a.offset - b.offset)
+      .toSorted((a, b) => a.offset - b.offset)
       .map((item) => item.text)
       .join('')
     expect(

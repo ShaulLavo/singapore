@@ -97,7 +97,7 @@ async function britishOnlyWords(us: ITrie): Promise<readonly string[]> {
     if (/\d/.test(word) || us.hasWord(word, true)) continue
     words.add(word)
   }
-  return Array.from(words).sort()
+  return Array.from(words).toSorted()
 }
 
 async function writeNotices(): Promise<void> {

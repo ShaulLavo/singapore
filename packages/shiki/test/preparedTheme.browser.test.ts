@@ -151,8 +151,8 @@ test.each(['typescript', 'markdown'] as const)(
         analysis
           .inspectRetention()
           .entries.map((entry) => entry.runtimeSessionId)
-          .sort(),
-      ).toEqual(ids.structural.concat(ids.highlighter).sort())
+          .toSorted(),
+      ).toEqual(ids.structural.concat(ids.highlighter).toSorted())
       await Promise.resolve()
       await Promise.resolve()
       expect(loads).toBe(1)

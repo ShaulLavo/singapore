@@ -51,7 +51,7 @@ describe('portable Loro regression assertions', () => {
   test('older-origin workload keeps every character across causal delivery orders', () => {
     const groups = olderOrigin()
     const forward = mergeCausal(groups).text()
-    expect([...forward].sort().join('')).toBe('ABNXY')
+    expect([...forward].toSorted().join('')).toBe('ABNXY')
     expect(mergeCausal(groups.toReversed()).text()).toBe(forward)
     expect(mergeCausal([groups[3]!, groups[1]!, groups[2]!, groups[0]!]).text()).toBe(forward)
   })
@@ -60,7 +60,7 @@ describe('portable Loro regression assertions', () => {
     const groups = concurrentRoot()
     const forward = mergeCausal(groups).text()
     expect(forward).toContain('aaaa')
-    expect([...forward].sort().join('')).toBe('aaaabnx')
+    expect([...forward].toSorted().join('')).toBe('aaaabnx')
     for (const order of [
       [0, 2, 1],
       [1, 2, 0],

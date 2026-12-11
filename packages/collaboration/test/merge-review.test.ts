@@ -14,7 +14,7 @@ async function kinds(input: ReturnType<typeof history>) {
   const result = await fixture.detector.detect(input.window, snapshot)
   expect(result.status).toBe('complete')
   expect(input.base.snapshot()).toBe(snapshot)
-  return [...new Set(result.marks.map((mark) => mark.kind))].sort()
+  return [...new Set(result.marks.map((mark) => mark.kind))].toSorted()
 }
 
 test('wide damaged fallback scans errors without overflowing argument limits', async () => {

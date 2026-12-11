@@ -590,13 +590,14 @@ describe('transport-neutral session', () => {
       authority: { host, term, epoch: String(term) },
     })
     expect(
-      [branch(2, 'a', 'z', 999), branch(3, 'b', 'z', 1)].sort(compareBranches)[0]!.tip.depth,
+      [branch(2, 'a', 'z', 999), branch(3, 'b', 'z', 1)].toSorted(compareBranches)[0]!.tip.depth,
     ).toBe(3)
     expect(
-      [branch(3, 'b', 'a', 999), branch(3, 'a', 'z', 1)].sort(compareBranches)[0]!.authority.host,
+      [branch(3, 'b', 'a', 999), branch(3, 'a', 'z', 1)].toSorted(compareBranches)[0]!.authority
+        .host,
     ).toBe('a')
     expect(
-      [branch(3, 'a', 'z', 999), branch(3, 'a', 'a', 1)].sort(compareBranches)[0]!.tip.hash,
+      [branch(3, 'a', 'z', 999), branch(3, 'a', 'a', 1)].toSorted(compareBranches)[0]!.tip.hash,
     ).toBe('a')
   })
 

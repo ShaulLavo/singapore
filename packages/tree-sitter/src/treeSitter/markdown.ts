@@ -45,10 +45,13 @@ export function editMarkdown(document: MarkdownDocument, edits: readonly TextEdi
   // PieceTableTextBuffer applies edits in stable descending order so later tied inserts land
   // in front. Reversing that order produces ascending non-overlapping left-to-right splices
   // with identical same-offset semantics for native editBatch().
-  const ordered = edits
-    .toSorted(compareEditsDescending)
-    .reverse()
-    .map((edit) => ({ start: edit.from, oldEnd: edit.to, inserted: edit.text }))
+  const descending = edits.toSorted(compareEditsDescending)
+  descending.reverse()
+  const ordered = descending.map((edit) => ({
+    start: edit.from,
+    oldEnd: edit.to,
+    inserted: edit.text,
+  }))
   document.editBatch(ordered)
 }
 
@@ -130,9 +133,12 @@ function markdownPoint(document: MarkdownDocument, index: number) {
 
 // Preserve offsets and line breaks while the MDX tree owns JavaScript and JSX syntax.
 export function markdownMdxSource(text: string, root: Node, offset = 0): string {
-  const ranges = root
-    .descendantsOfType(['markdown_inline', 'jsx_text', 'link_reference_definition'])
-    .sort((a, b) => a.startIndex - b.startIndex)
+  const ranges = root.descendantsOfType([
+    'markdown_inline',
+    'jsx_text',
+    'link_reference_definition',
+  ])
+  ranges.sort((a, b) => a.startIndex - b.startIndex)
   const chunks: string[] = []
   let end = 0
   for (const range of ranges) {

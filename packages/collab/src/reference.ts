@@ -75,18 +75,18 @@ export class ReferenceEngine implements Engine<ReferenceSnapshot> {
 
   characters(): readonly CharacterIdentity[] {
     let offset = 0
-    return this.ordered()
-      .map((node) => {
-        const id = node.id as CharId
-        const identity = {
-          id: { bunch: id.bunch, counter: id.counter },
-          deleted: !this.effects.visible(id),
-          offset,
-        }
-        if (this.effects.visible(id)) offset++
-        return identity
-      })
-      .sort((a, b) => compareIds(a.id, b.id))
+    const characters = this.ordered().map((node) => {
+      const id = node.id as CharId
+      const identity = {
+        id: { bunch: id.bunch, counter: id.counter },
+        deleted: !this.effects.visible(id),
+        offset,
+      }
+      if (this.effects.visible(id)) offset++
+      return identity
+    })
+    characters.sort((a, b) => compareIds(a.id, b.id))
+    return characters
   }
 
   /** Retained IDs in placement order, including hidden characters. */

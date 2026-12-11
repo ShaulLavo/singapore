@@ -494,7 +494,9 @@ export function importedApiOwnership(
   if (dedicated) return [dedicated]
   const rules = namedRoles[entry]
   if (rules && members?.length)
-    return Array.from(new Set(members.map((member) => rules.get(member) ?? 'unresolved'))).sort()
+    return Array.from(
+      new Set(members.map((member) => rules.get(member) ?? 'unresolved')),
+    ).toSorted()
   if (owners.length === 1) return owners
   return ['unresolved']
 }

@@ -17,7 +17,7 @@ afterEach(() => {
 function rows(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>('[data-editor-virtual-row]'))
     .filter((row) => row.style.display !== 'none')
-    .sort((a, b) => Number(a.dataset.editorVirtualRow) - Number(b.dataset.editorVirtualRow))
+    .toSorted((a, b) => Number(a.dataset.editorVirtualRow) - Number(b.dataset.editorVirtualRow))
 }
 
 function expectBand(container: HTMLElement, active: readonly HTMLElement[]): void {

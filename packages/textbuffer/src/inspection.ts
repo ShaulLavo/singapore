@@ -549,15 +549,15 @@ export function validatePieceTreeInvariants(
     report('snapshot', 'snapshot', 'pieceCount', rootTotals.subtreePieces, snapshot.pieceCount)
   }
   // Document order is the order of the orders; a cyclic tree cannot be walked for it.
-  const ordered = visited.sort((a, b) => a.piece.order - b.piece.order)
-  const byOrder = new Map(ordered.map((node) => [node.piece.order, node]))
+  visited.sort((a, b) => a.piece.order - b.piece.order)
+  const byOrder = new Map(visited.map((node) => [node.piece.order, node]))
   const leadsToStandIn = (buffer: number, unit: number): boolean => {
     const order = lookupReverseIndex(snapshot.reverseIndex, buffer as PieceBufferId, unit)
     const node = order === undefined ? undefined : byOrder.get(order)
     return node !== undefined && isStandIn(node.piece)
   }
-  checkBufferOrder(ordered, leadsToStandIn, label, report)
-  counts.reverseEntries = checkReverseIndex(snapshot, ordered, byOrder, label, report)
+  checkBufferOrder(visited, leadsToStandIn, label, report)
+  counts.reverseEntries = checkReverseIndex(snapshot, visited, byOrder, label, report)
   for (const [chunk, index] of snapshot.buffers.lineIndexes) {
     counts.lineIndexes++
     checkLineIndex(index, `chunk ${chunk}`, report)

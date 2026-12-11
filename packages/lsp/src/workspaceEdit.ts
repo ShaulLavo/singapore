@@ -162,7 +162,8 @@ function parseLegacyChanges(
   if (!isRecord(input)) return invalidWorkspaceEdit('changes must be an object')
 
   const operations: WorkspaceEditOperation[] = []
-  const entries = Object.entries(input).sort(([left], [right]) => compareCodeUnits(left, right))
+  const entries = Object.entries(input)
+  entries.sort(([left], [right]) => compareCodeUnits(left, right))
   for (let operationIndex = 0; operationIndex < entries.length; operationIndex += 1) {
     const [uri, value] = entries[operationIndex]!
     const edits = parseTextEdits(value, annotations, operationIndex)

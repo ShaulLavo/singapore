@@ -31,7 +31,7 @@ const TEXT = `${LINE}\nlast`
 function rowText(container: HTMLElement): string {
   return [...container.querySelectorAll<HTMLElement>('[data-editor-virtual-row]')]
     .filter((row) => row.style.display !== 'none')
-    .sort(
+    .toSorted(
       (left, right) =>
         Number(left.dataset.editorVirtualRow) - Number(right.dataset.editorVirtualRow),
     )
@@ -281,7 +281,7 @@ async function checkStyledPreview(text: string, width: number, replay: boolean):
       if (index < 3) expect(row.characterWidth).toBeGreaterThan(decoded.characterWidth)
     }
     const liveRows = [...container.querySelectorAll<HTMLElement>('[data-editor-virtual-row]')]
-      .sort((a, b) => Number(a.dataset.editorVirtualRow) - Number(b.dataset.editorVirtualRow))
+      .toSorted((a, b) => Number(a.dataset.editorVirtualRow) - Number(b.dataset.editorVirtualRow))
       .map((row) => row.textContent)
     paintHost = document.createElement('div')
     paintHost.style.width = `${width}px`

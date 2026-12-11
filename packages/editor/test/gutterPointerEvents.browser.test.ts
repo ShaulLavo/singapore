@@ -121,7 +121,7 @@ describe('gutter pointer events', () => {
   function visibleLines(): string[] {
     return [...editorElement(editor).querySelectorAll<HTMLElement>('[data-editor-virtual-row]')]
       .filter((row) => !row.hidden)
-      .sort(
+      .toSorted(
         (left, right) =>
           Number(left.dataset.editorVirtualRow) - Number(right.dataset.editorVirtualRow),
       )

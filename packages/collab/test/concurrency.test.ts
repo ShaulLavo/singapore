@@ -9,7 +9,7 @@ const keys = (window: ConfirmedWindow) =>
   window
     .pairs()
     .map(([a, b]) => pairKey(a.envelope, b.envelope))
-    .sort()
+    .toSorted()
 const expand = (spans: readonly IdSpan[]) =>
   spans.flatMap(({ start, count }) =>
     Array.from({ length: count }, (_, i) =>

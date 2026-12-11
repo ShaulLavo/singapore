@@ -224,7 +224,7 @@ async function paintedRanges(page: Page) {
       if (!name.startsWith('paged-syntax-')) continue
       for (const range of highlight) results.push(readRange(name, range))
     }
-    return results.sort(
+    return results.toSorted(
       (left, right) => left.row - right.row || left.from - right.from || left.to - right.to,
     )
 

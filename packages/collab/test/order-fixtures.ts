@@ -1,7 +1,7 @@
 import { CharIdAllocator, charIdAfter } from '@singapore-editor/textbuffer'
-import { Host, ReferenceEngine, TextbufferEngine } from '../src/index'
+import { Host, ReferenceEngine } from '../src/index'
 import { charKey, editKey } from '../src/types'
-import type { EditId, Envelope, OffsetEdit } from '../src/index'
+import type { EditId, Envelope, OffsetEdit, TextbufferEngine } from '../src/index'
 import { createEngine, type TestEngine } from './engine-fixture'
 import { randomSource } from './ported/adapter'
 import { fugueMaxReplica, type OracleEdit } from './ported/fixtures/fugue-max-oracle'
@@ -20,7 +20,7 @@ export function identityState(engine: TestEngine) {
     visibleIds: engine
       .characters()
       .filter((node) => !node.deleted)
-      .sort((a, b) => a.offset - b.offset)
+      .toSorted((a, b) => a.offset - b.offset)
       .map((node) => charKey(node.id)),
   }
 }

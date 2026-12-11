@@ -150,7 +150,7 @@ function workspacePackages() {
       }
     })
     .filter((item) => typeof item.name === 'string')
-    .sort((left, right) => left.name.localeCompare(right.name))
+    .toSorted((left, right) => left.name.localeCompare(right.name))
 }
 
 function expandWorkspacePattern(pattern) {
@@ -201,7 +201,7 @@ function packageDependencies(packageJson, workspaceNames) {
     }
   }
 
-  return [...dependencies].sort()
+  return [...dependencies].toSorted()
 }
 
 function missingPackageScripts(packages) {
@@ -253,7 +253,7 @@ function relativeImportsForFile(file, fileSet, scopeRoot) {
     imports.add(resolved)
   }
 
-  return [...imports].sort()
+  return [...imports].toSorted()
 }
 
 function importSpecifiers(content) {
@@ -321,8 +321,8 @@ function duplicateModulesForGroup(group) {
 
   return [...byModule.entries()]
     .filter(([, files]) => files.length > 1)
-    .map(([modulePath, files]) => ({ modulePath, files: files.sort() }))
-    .sort((left, right) => left.modulePath.localeCompare(right.modulePath))
+    .map(([modulePath, files]) => ({ modulePath, files: files.toSorted() }))
+    .toSorted((left, right) => left.modulePath.localeCompare(right.modulePath))
 }
 
 function publicEntrypoints(packageInfo) {
@@ -340,7 +340,7 @@ function publicEntrypoints(packageInfo) {
     })
   }
 
-  return entrypoints.sort((left, right) => left.specifier.localeCompare(right.specifier))
+  return entrypoints.toSorted((left, right) => left.specifier.localeCompare(right.specifier))
 }
 
 /**
@@ -380,7 +380,7 @@ function moduleExports(source) {
     unique.set(publicExportKey(item), item)
   }
 
-  return [...unique.values()].sort(comparePublicExports)
+  return [...unique.values()].toSorted(comparePublicExports)
 }
 
 function collectModuleExports(source, seen) {
@@ -498,7 +498,7 @@ function timerUsages(previousTimers) {
     }
   }
 
-  return timers.sort((left, right) => left.id.localeCompare(right.id))
+  return timers.toSorted((left, right) => left.id.localeCompare(right.id))
 }
 
 function addTimersFromLine(timers, previousTimers, occurrences, file, index, line, lines) {
@@ -550,7 +550,7 @@ function productionSourceFiles() {
     }
   }
 
-  return files.sort()
+  return files.toSorted()
 }
 
 function isProductionSource(file) {
@@ -565,7 +565,7 @@ function sourceFiles(root) {
   return walk(root)
     .filter((file) => file.endsWith('.ts') || file.endsWith('.tsx'))
     .filter((file) => !file.endsWith('.d.ts'))
-    .sort()
+    .toSorted()
 }
 
 function walk(root) {
@@ -574,7 +574,7 @@ function walk(root) {
 
   const files = []
   walkDirectory(absoluteRoot, files)
-  return files.map(relativePath).sort()
+  return files.map(relativePath).toSorted()
 }
 
 function walkDirectory(directory, files) {
@@ -606,15 +606,15 @@ function stronglyConnectedComponents(graph) {
     components: [],
   }
 
-  for (const node of [...graph.keys()].sort()) {
+  for (const node of [...graph.keys()].toSorted()) {
     if (state.indices.has(node)) continue
     visitStrongComponent(node, graph, state)
   }
 
   return state.components
     .filter((component) => component.length > 1)
-    .map((component) => component.sort())
-    .sort(compareStringArrays)
+    .map((component) => component.toSorted())
+    .toSorted(compareStringArrays)
 }
 
 function visitStrongComponent(node, graph, state) {
@@ -841,7 +841,7 @@ function sortJson(value) {
 function sortObject(value) {
   const sorted = {}
 
-  for (const key of Object.keys(value).sort()) {
+  for (const key of Object.keys(value).toSorted()) {
     sorted[key] = sortJson(value[key])
   }
 

@@ -17,7 +17,7 @@ export const gitBlobHash = (bytes) =>
 export function fileHashes(root, accept = () => true) {
   const hashes = {}
   function visit(directory) {
-    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
+    for (const entry of readdirSync(directory, { withFileTypes: true }).toSorted((a, b) =>
       a.name.localeCompare(b.name),
     )) {
       if (entry.name.startsWith('.') || entry.name === 'results') continue
@@ -37,7 +37,7 @@ export function statistics(values) {
   if (values.length === 0 || values.some((value) => !Number.isFinite(value)))
     throw new Error('Invalid samples')
   const mean = values.reduce((total, value) => total + value, 0) / values.length
-  const sorted = values.sort((a, b) => a - b)
+  const sorted = values.toSorted((a, b) => a - b)
   const middle = Math.floor(sorted.length / 2)
   return {
     count: values.length,

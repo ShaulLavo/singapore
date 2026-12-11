@@ -456,9 +456,10 @@ export class MinimapWorkerRenderer {
     context: OffscreenCanvasRenderingContext2D,
   ): void {
     const state = this.requireState()
-    const decorations = state.document.decorations
-      .filter((decoration) => !decoration.sectionHeaderStyle)
-      .sort((left, right) => (left.zIndex ?? 0) - (right.zIndex ?? 0))
+    const decorations = state.document.decorations.filter(
+      (decoration) => !decoration.sectionHeaderStyle,
+    )
+    decorations.sort((left, right) => (left.zIndex ?? 0) - (right.zIndex ?? 0))
 
     for (const decoration of decorations) {
       const color = parseCssColor(decoration.color, state.styles.selection)
@@ -1064,7 +1065,9 @@ function updateSectionHeaderDecorations(
   const lineDelta = next.lineStarts.length - previous.lineStarts.length
   const shifted = shiftedSectionHeaders(previous.decorations, oldRange, nextRange, lineDelta)
   const rescanned = rescanSectionHeaders(next, nextRange, options)
-  return shifted.concat(rescanned).sort(compareDecorationsByLine)
+  const headers = shifted.concat(rescanned)
+  headers.sort(compareDecorationsByLine)
+  return headers
 }
 
 function affectedOldLineRange(

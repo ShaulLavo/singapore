@@ -260,7 +260,7 @@ function countsBy(uses: readonly Use[], group: (use: Use) => string) {
   const groups = Map.groupBy(uses, group)
   return Object.fromEntries(
     Array.from(groups.keys())
-      .sort()
+      .toSorted()
       .map((key) => [key, groups.get(key)!.length]),
   )
 }
@@ -268,7 +268,7 @@ function countsBy(uses: readonly Use[], group: (use: Use) => string) {
 function summarize(uses: readonly Use[]) {
   const groups = Map.groupBy(uses, ({ entry }) => entry)
   return Array.from(groups.keys())
-    .sort()
+    .toSorted()
     .map((entry) => {
       const group = groups.get(entry)!
       return {
@@ -326,7 +326,7 @@ function location({ path, line }: LocatedName): string {
 function hostInventory(repo: Repository, sources: ReadonlyMap<string, readonly LocatedName[]>) {
   const uses = matchingPaths(repo, hostPatterns, paths).flatMap((path) => scanHost(repo, path))
   const byName = Map.groupBy(uses, ({ entry }) => entry)
-  const names = Array.from(byName.keys()).sort()
+  const names = Array.from(byName.keys()).toSorted()
   const matched = names.flatMap((entry) => {
     const producers = sources.get(entry)
     if (!producers) return []

@@ -842,7 +842,7 @@ describe('paired input latency', () => {
     second.order = first.order
     expect(() => comparePairedInput(baseline, candidate, schedule, 17)).toThrow(/pair order/)
     for (const pair of schedule)
-      pair.order = inputPairOrder(17, pair.group, pair.repetition).reverse()
+      pair.order = inputPairOrder(17, pair.group, pair.repetition).toReversed()
     expect(() => comparePairedInput(baseline, candidate, schedule, 17)).toThrow(/pair order/)
   })
 

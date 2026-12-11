@@ -81,7 +81,7 @@ function harness(): Harness {
     paintedRanges: () =>
       Array.from(groups.values())
         .flat()
-        .sort((left, right) => left.start - right.start || left.end - right.end),
+        .toSorted((left, right) => left.start - right.start || left.end - right.end),
     documentId: () => viewContext.getSnapshot().documentId as string,
     textVersion: () => viewContext.getSnapshot().textVersion,
     type: (at, text) => editor.edit({ from: at, to: at, text }),

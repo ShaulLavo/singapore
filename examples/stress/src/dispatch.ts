@@ -51,7 +51,8 @@ async function measure(): Promise<Sample> {
     // @justification Benchmark harness: one frame between batches keeps them apart.
     await new Promise((resolve) => requestAnimationFrame(resolve))
   }
-  const sorted = batches.slice(2).sort((left, right) => left - right)
+  const sorted = batches.slice(2)
+  sorted.sort((left, right) => left - right)
   return { medianUs: sorted[Math.floor(sorted.length / 2)]!, calls: calls / (12 * 400) }
 }
 

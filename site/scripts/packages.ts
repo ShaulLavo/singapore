@@ -83,7 +83,7 @@ export function loadPackages(
     // Private and foreign manifests may have no exports, so skip them before reading exports.
     .filter(({ manifest }) => !manifest.private && manifest.name.startsWith('@singapore-editor/'))
     .map(({ directory, manifest }) => documentedPackage(root, directory, manifest))
-    .sort((left, right) => left.name.localeCompare(right.name))
+    .toSorted((left, right) => left.name.localeCompare(right.name))
   assertSiteDependencies(
     packages.map((entry) => entry.name),
     dependencies,

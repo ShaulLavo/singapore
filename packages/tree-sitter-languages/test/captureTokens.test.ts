@@ -59,7 +59,7 @@ const collect = (
     }
   }
 
-  return captures.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)
+  return captures.toSorted((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex)
 }
 
 beforeAll(async () => {
@@ -138,7 +138,7 @@ describe('exact-span capture overlaps', () => {
     const names = parseTypeScript(FIXTURE)
       .filter((capture) => capture.startIndex === start && capture.endIndex === end)
       .map((capture) => capture.captureName)
-      .sort()
+      .toSorted()
 
     expect(names).toEqual(['constant', 'constructor', 'type', 'variable'])
   })

@@ -95,7 +95,7 @@ describe('BiDi row classifier', () => {
       startOffset: index,
       endOffset: index + 1,
       direction: index % 2 === 0 ? ('ltr' as const) : ('rtl' as const),
-    })).reverse()
+    })).toReversed()
     let reads = 0
     const runs = new Proxy(values, {
       get(target, property, receiver) {

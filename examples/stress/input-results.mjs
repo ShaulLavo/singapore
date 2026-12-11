@@ -36,7 +36,7 @@ function canonical(value) {
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(
     Object.keys(value)
-      .sort()
+      .toSorted()
       .map((key) => [key, canonical(value[key])]),
   )
 }
@@ -48,7 +48,7 @@ function same(left, right, label) {
 
 function keys(value, expected, label) {
   record(value, label)
-  same(Object.keys(value).sort(), expected.toSorted(), `${label} coverage`)
+  same(Object.keys(value).toSorted(), expected.toSorted(), `${label} coverage`)
 }
 
 function hash(value, label) {
@@ -77,7 +77,7 @@ function validateManifest(manifest) {
     fail('Missing fixture manifest')
   integer(manifest.generatorVersion, 'fixture generator version', 1)
   integer(manifest.seed, 'fixture seed')
-  same(manifest.fixtures.map((fixture) => fixture?.id).sort(), fixtureIds.toSorted(), 'fixture')
+  same(manifest.fixtures.map((fixture) => fixture?.id).toSorted(), fixtureIds.toSorted(), 'fixture')
   for (const fixture of manifest.fixtures) validateFixture(fixture)
 }
 
@@ -222,7 +222,7 @@ export function validateWarmInputLifecycle(
   validateCleanup({ cleanup, views: 'multiple' }, 'configuration', cleanup.trackedObjects)
   if (!Array.isArray(result.startup)) fail('Missing warm startup receipts')
   same(
-    result.startup.map((entry) => `${entry.fixture}/${entry.views}`).sort(),
+    result.startup.map((entry) => `${entry.fixture}/${entry.views}`).toSorted(),
     subjects.toSorted(),
     'warm startup coverage',
   )
@@ -247,8 +247,8 @@ function validateWarmupResets(result) {
   same(
     result.warmupResets
       .map((sample) => `${sample.fixture}/${sample.views}/${sample.scenario}/${sample.repetition}`)
-      .sort(),
-    expected.sort(),
+      .toSorted(),
+    expected.toSorted(),
     'warmup reset coverage',
   )
   for (const sample of result.warmupResets) {

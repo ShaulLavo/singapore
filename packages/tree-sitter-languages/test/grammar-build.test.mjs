@@ -117,7 +117,7 @@ it.skipIf(skipExecutableFixture).each([
   expect(result.status).not.toBe(0)
   expect(result.stderr).toContain('Missing --hydrate output directory')
   expect(existsSync(calls), 'compiler was requested').toBe(false)
-  expect((await readdir(scratch)).sort()).toEqual(['bun'])
+  expect((await readdir(scratch)).toSorted()).toEqual(['bun'])
 })
 
 it

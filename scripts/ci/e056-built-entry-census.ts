@@ -50,11 +50,11 @@ function inspectDeclarations(root: string, entry: string) {
     files: files
       .filter((file) => !program.isSourceFileDefaultLibrary(file))
       .map(({ fileName }) => relative(root, fileName))
-      .sort(),
+      .toSorted(),
     libraries: files
       .filter((file) => program.isSourceFileDefaultLibrary(file))
       .map(({ fileName }) => basename(fileName))
-      .sort(),
+      .toSorted(),
     diagnostics: ts.getPreEmitDiagnostics(program).map((diagnostic) => {
       const { file, start, code, messageText } = diagnostic
       const message = ts.flattenDiagnosticMessageText(messageText, ' ')
@@ -118,7 +118,7 @@ function findExport(pkg: PackedPackage, subpath: string): ExportTarget | undefin
   if (exact) return exact
   const patterns = Object.keys(exports)
     .filter((pattern) => pattern.includes('*'))
-    .sort((a, b) => b.indexOf('*') - a.indexOf('*') || b.length - a.length)
+    .toSorted((a, b) => b.indexOf('*') - a.indexOf('*') || b.length - a.length)
   for (const pattern of patterns) {
     const match = matchWildcard(pattern, subpath)
     if (match !== undefined) return substituteTarget(exports[pattern]!, match)
@@ -257,16 +257,16 @@ function inspectRuntime(root: string, entry: string, packages: ReadonlyMap<strin
   }
   const packageList = Array.from(packages.values())
   return {
-    files: Array.from(visited, (file) => relative(root, file)).sort(),
-    stylesheets: Array.from(css).sort(),
+    files: Array.from(visited, (file) => relative(root, file)).toSorted(),
+    stylesheets: Array.from(css).toSorted(),
     markedSideEffects: Array.from(visited)
       .filter((file) => declaredSideEffect(file, root, packageList))
       .map((file) => relative(root, file))
-      .sort(),
-    internal: Array.from(internal).sort(),
-    external: Array.from(external).sort(),
-    deferred: Array.from(deferred).sort(),
-    unresolved: Array.from(unresolved).sort(),
+      .toSorted(),
+    internal: Array.from(internal).toSorted(),
+    external: Array.from(external).toSorted(),
+    deferred: Array.from(deferred).toSorted(),
+    unresolved: Array.from(unresolved).toSorted(),
   }
 }
 
@@ -314,7 +314,7 @@ function ledgerEntries(path: string, manual: readonly EntryUse[]): EntryUse[] {
     }
   }
   return Array.from(byEntry.keys())
-    .sort()
+    .toSorted()
     .map((entry) => byEntry.get(entry)!)
 }
 

@@ -101,7 +101,7 @@ async function hashDirectory(path) {
   const paths = entries
     .filter((entry) => entry.isFile())
     .map((entry) => resolve(entry.parentPath, entry.name))
-    .sort()
+    .toSorted()
   for (const entry of paths) hash.update(entry.slice(path.length)).update(await readFile(entry))
   return hash.digest('hex')
 }

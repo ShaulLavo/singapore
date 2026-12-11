@@ -65,7 +65,7 @@ test('measurement itself handles a 100,000-level chain iteratively', () => {
 
 test('checkpoints include start, finish, powers of two, and fixed intervals', () => {
   assert.deepEqual(
-    Array.from(samplePoints(10, 3)).sort((a, b) => a - b),
+    Array.from(samplePoints(10, 3)).toSorted((a, b) => a - b),
     [0, 1, 2, 3, 4, 6, 8, 9, 10],
   )
   assert.throws(() => samplePoints(10, 0))

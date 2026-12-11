@@ -60,7 +60,7 @@ export function engineOrder(sample, workloadIndex = 0) {
   const index = sample + workloadIndex
   const start = index % comparisonEngines.length
   const order = comparisonEngines.slice(start).concat(comparisonEngines.slice(0, start))
-  return Math.floor(sample / comparisonEngines.length) % 2 ? order.reverse() : order
+  return Math.floor(sample / comparisonEngines.length) % 2 ? order.toReversed() : order
 }
 
 export function markdown(report) {

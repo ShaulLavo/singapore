@@ -142,7 +142,7 @@ test('Platform paints the split at startup before the hidden input reset', async
       readiness.workers
         .filter(({ terminated }) => !terminated)
         .map(({ kind }) => kind)
-        .sort(),
+        .toSorted(),
     ).toEqual(['minimap', 'minimap', 'minimap', 'treeSitter'])
   } finally {
     await page.evaluate(() => __stress.dispose())

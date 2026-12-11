@@ -59,7 +59,7 @@ export async function hashDirectory(directory) {
   const files = entries
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name))
-    .sort()
+    .toSorted()
   const hash = createHash('sha256')
   for (const file of files) hash.update(relative(directory, file)).update(await readFile(file))
   return hash.digest('hex')

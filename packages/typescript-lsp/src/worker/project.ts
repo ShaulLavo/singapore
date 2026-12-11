@@ -190,11 +190,11 @@ export function readProjectConfig(
 
 function projectConfigFileName(workspaceFiles: WorkspaceFiles): string | null {
   if (workspaceFiles.has('/tsconfig.json')) return '/tsconfig.json'
-  return (
-    Array.from(workspaceFiles.keys())
-      .filter((fileName) => fileName.endsWith('/tsconfig.json'))
-      .sort((left, right) => left.length - right.length || left.localeCompare(right))[0] ?? null
+  const configs = Array.from(workspaceFiles.keys()).filter((fileName) =>
+    fileName.endsWith('/tsconfig.json'),
   )
+  configs.sort((left, right) => left.length - right.length || left.localeCompare(right))
+  return configs[0] ?? null
 }
 
 function parseConfigHost(workspaceFiles: WorkspaceFiles): ts.ParseConfigHost {

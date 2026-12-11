@@ -66,12 +66,12 @@ function appendMergedBands(
   group: EditorMinimapDecoration[],
   distance: number,
 ): void {
-  const ordered = group.sort(byStartLineNumber)
-  let band = ordered[0]
+  group.sort(byStartLineNumber)
+  let band = group[0]
   if (!band) return
 
-  for (let index = 1; index < ordered.length; index += 1) {
-    const next = ordered[index]!
+  for (let index = 1; index < group.length; index += 1) {
+    const next = group[index]!
     if (next.startLineNumber - band.endLineNumber > distance) {
       target.push(band)
       band = next

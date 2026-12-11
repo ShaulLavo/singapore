@@ -119,7 +119,7 @@ function rowText(view: VirtualizedTextView) {
     top: row.element.style.top,
     transform: row.element.style.transform,
     height: row.element.style.height,
-  })).sort((left, right) => left.index - right.index)
+  })).toSorted((left, right) => left.index - right.index)
 }
 
 function generator(seed: number): () => number {

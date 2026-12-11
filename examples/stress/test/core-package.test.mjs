@@ -100,7 +100,7 @@ describe('benchmark source identity', () => {
     for (const [path, text] of Object.entries({ ...content, ...excluded }))
       await put(resolve(directory, path), text)
     const expected = createHash('sha256')
-    for (const path of Object.keys(content).sort()) expected.update(path).update(content[path])
+    for (const path of Object.keys(content).toSorted()) expected.update(path).update(content[path])
     const files = Object.keys(content).concat(Object.keys(excluded), Object.keys(content))
     const frozenSource = resolve(directory, 'frozen/src')
     await cp(resolve(coreDirectory, 'src'), frozenSource, { recursive: true })

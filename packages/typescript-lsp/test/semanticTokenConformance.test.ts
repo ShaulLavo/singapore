@@ -37,14 +37,17 @@ import type {
   VirtualizedTextHighlightStyle,
 } from '@singapore-editor/dom'
 
-import { type LspClient, semanticTokensClientCapability } from '@singapore-editor/lsp'
+import {
+  type LspClient,
+  semanticTokensClientCapability,
+  decodeSemanticTokens,
+} from '@singapore-editor/lsp'
 import {
   type LspWebSocketConstructor,
   type LspWebSocketLike,
 } from '@singapore-editor/lsp/websocket'
 
 import { createLanguageServerPlugin } from '@singapore-editor/lsp/editor'
-import { decodeSemanticTokens } from '@singapore-editor/lsp'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import {
@@ -398,7 +401,7 @@ class EditorFixture {
       }
     }
 
-    return covered.sort((left, right) => left.start - right.start).map((entry) => entry.text)
+    return covered.toSorted((left, right) => left.start - right.start).map((entry) => entry.text)
   }
 
   #domRange(start: number, end: number): Range {
@@ -805,7 +808,7 @@ function paintedTexts(editor: EditorFixture): readonly string[] {
     }
   }
 
-  return covered.sort((left, right) => left.start - right.start).map((entry) => entry.text)
+  return covered.toSorted((left, right) => left.start - right.start).map((entry) => entry.text)
 }
 
 /** The resolved colour of the group holding a span that starts here, if any group does. */

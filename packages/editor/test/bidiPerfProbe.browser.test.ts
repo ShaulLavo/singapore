@@ -397,7 +397,7 @@ function round(value: number): number {
 }
 
 function median(values: number[]): number {
-  const sorted = values.sort((left, right) => left - right)
+  const sorted = values.toSorted((left, right) => left - right)
   return sorted[Math.floor(sorted.length / 2)]!
 }
 

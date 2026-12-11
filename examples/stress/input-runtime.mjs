@@ -109,7 +109,7 @@ export async function inputInstrument(launch = { runner: process.version }) {
         !file.includes('/results/') &&
         /\.(?:[cm]?[jt]sx?|css|html|json)$/.test(file),
     )
-    .sort()
+    .toSorted()
   const sources = await Promise.all(
     files.map(async (path) => ({ path, bytes: await readFile(resolve(repository, path)) })),
   )

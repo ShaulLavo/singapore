@@ -95,7 +95,7 @@ test.each([1, 17, 43, 91, 120])(
         const delivery = packets
           .splice(0)
           .map((packet) => ({ packet, order: next() }))
-          .sort((a, b) => a.order - b.order)
+          .toSorted((a, b) => a.order - b.order)
         for (const { packet } of delivery) sessions[packet.to]!.receive(packet.message)
       }
     }

@@ -125,7 +125,8 @@ export const appendCachedSyntaxRange = (
   if (range.endIndex <= range.startIndex) return ranges
 
   const merged: SyntaxRange[] = []
-  const sorted = ranges.concat(range).sort(compareSyntaxRanges)
+  const sorted = ranges.concat(range)
+  sorted.sort(compareSyntaxRanges)
   for (const current of sorted) mergeCachedSyntaxRange(merged, current)
   return merged
 }
@@ -133,9 +134,9 @@ export const appendCachedSyntaxRange = (
 export const mergeSyntaxRanges = (ranges: readonly SyntaxRange[]): readonly SyntaxRange[] => {
   const nonEmpty = ranges.filter((range) => range.endIndex > range.startIndex)
   if (nonEmpty.length <= 1) return nonEmpty
-  const sorted = nonEmpty.slice().sort(compareSyntaxRanges)
+  nonEmpty.sort(compareSyntaxRanges)
   const merged: SyntaxRange[] = []
-  for (const current of sorted) mergeCachedSyntaxRange(merged, current)
+  for (const current of nonEmpty) mergeCachedSyntaxRange(merged, current)
   return merged
 }
 

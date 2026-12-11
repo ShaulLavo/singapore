@@ -142,15 +142,16 @@ export function authoredPathChanges(
     const result: number[] = []
     for (let current: number | null = id; current !== null; current = nodes.get(current)!.parentId)
       result.push(current)
-    return result.reverse()
+    result.reverse()
+    return result
   }
   const from = path(fromId)
   const to = path(toId)
   let common = 0
   while (common < from.length && from[common] === to[common]) common++
-  return from
-    .slice(common)
-    .reverse()
+  const undone = from.slice(common)
+  undone.reverse()
+  return undone
     .map((id) => ({ transaction: nodes.get(id)!.authored!, active: false }))
     .concat(to.slice(common).map((id) => ({ transaction: nodes.get(id)!.authored!, active: true })))
 }

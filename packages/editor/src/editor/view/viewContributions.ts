@@ -212,7 +212,8 @@ export class EditorViewContributionController {
       if (contribution.captureVisiblePaint && !contribution.snapshotKey) return null
       if (contribution.snapshotKey) ids.push(contribution.snapshotKey)
     }
-    return JSON.stringify(ids.sort())
+    ids.sort()
+    return JSON.stringify(ids)
   }
 
   add(contribution: EditorViewContribution): void {
@@ -459,7 +460,9 @@ export class EditorViewContributionController {
 
     const merged = new Set<EditorViewContribution>()
     for (const list of nonEmpty) for (const contribution of list) merged.add(contribution)
-    return Array.from(merged).sort((left, right) => this.order.get(left)! - this.order.get(right)!)
+    const ordered = Array.from(merged)
+    ordered.sort((left, right) => this.order.get(left)! - this.order.get(right)!)
+    return ordered
   }
 
   #subscribersOf(kind: EditorViewContributionUpdateKind): readonly EditorViewContribution[] {

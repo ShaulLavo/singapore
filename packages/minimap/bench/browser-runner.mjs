@@ -79,7 +79,7 @@ const result = {
 async function bundleProof() {
   const assets = await readdir(resolve(directory, 'assets'))
   const files = []
-  for (const name of assets.filter((name) => name.endsWith('.js')).sort()) {
+  for (const name of assets.filter((name) => name.endsWith('.js')).toSorted()) {
     const bytes = await readFile(resolve(directory, 'assets', name))
     files.push({ file: name, sha256: createHash('sha256').update(bytes).digest('hex') })
   }
@@ -190,7 +190,7 @@ async function sourceAliases() {
       replacement: source,
     })
   }
-  return aliases.sort((left, right) => right.find.length - left.find.length)
+  return aliases.toSorted((left, right) => right.find.length - left.find.length)
 }
 
 async function routeAsset(route) {

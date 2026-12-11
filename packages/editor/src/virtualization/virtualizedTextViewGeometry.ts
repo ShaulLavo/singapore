@@ -1374,7 +1374,8 @@ function geometryFromBoundaries(
 function boundaryOrderByX(offsets: Float64Array, xs: Float64Array): Uint32Array {
   const order = new Uint32Array(offsets.length)
   for (let index = 0; index < order.length; index += 1) order[index] = index
-  return order.sort((left, right) => xs[left]! - xs[right]! || offsets[left]! - offsets[right]!)
+  order.sort((left, right) => xs[left]! - xs[right]! || offsets[left]! - offsets[right]!)
+  return order
 }
 
 function appendRangeSegmentForChunk(
@@ -1427,9 +1428,9 @@ function appendUnmeasuredRangeSegment(
 function mergeGeometryRangeSegments(
   segments: GeometryRangeSegment[],
 ): readonly GeometryRangeSegment[] {
-  const sorted = segments.sort((left, right) => left.left - right.left || left.width - right.width)
+  segments.sort((left, right) => left.left - right.left || left.width - right.width)
   const merged: GeometryRangeSegment[] = []
-  for (const segment of sorted) appendMergedGeometrySegment(merged, segment)
+  for (const segment of segments) appendMergedGeometrySegment(merged, segment)
   return merged
 }
 

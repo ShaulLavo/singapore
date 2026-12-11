@@ -52,7 +52,7 @@ afterAll(() => {
 })
 
 afterEach(() => {
-  for (const dispose of openProbes.reverse()) dispose()
+  for (const dispose of openProbes.toReversed()) dispose()
   openProbes.length = 0
   paintedHighlights.clear()
   document.body.replaceChildren()
