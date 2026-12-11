@@ -93,7 +93,7 @@ document.addEventListener('selectionchange', () => {
   const selection = document.getSelection()
   const node = selection?.anchorNode
   const element = node instanceof Element ? node : node?.parentElement
-  const active = !selection?.isCollapsed && !!element?.closest('.editor-virtualized-row')
+  const active = !selection?.isCollapsed && Boolean(element?.closest('.editor-virtualized-row'))
   if (active && !nativeRowSelectionActive) nativeRowSelections++
   nativeRowSelectionActive = active
   nativeState.textContent = `Native row selections: ${nativeRowSelections}`

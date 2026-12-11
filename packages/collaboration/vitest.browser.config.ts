@@ -71,7 +71,7 @@ const scenario: BrowserCommand<
       const peerPage = await context.newPage()
       pages.push(peerPage)
       await peerPage.goto(`${origin}/test/peer.html`)
-      await peerPage.waitForFunction(() => !!window.collaborationPeer)
+      await peerPage.waitForFunction(() => Boolean(window.collaborationPeer))
       const options: PeerOptions = {
         peer: kind.startsWith('duplicate-') ? 'shared-peer' : `peer-${index}`,
         room,
@@ -191,7 +191,7 @@ const catchUp: BrowserCommand<[records: number, size: number]> = async (
     const peerPage = await context.newPage()
     pages.push(peerPage)
     await peerPage.goto(`${origin}/test/peer.html`)
-    await peerPage.waitForFunction(() => !!window.collaborationPeer)
+    await peerPage.waitForFunction(() => Boolean(window.collaborationPeer))
     const options: PeerOptions = {
       peer: `peer-${index}`,
       room,

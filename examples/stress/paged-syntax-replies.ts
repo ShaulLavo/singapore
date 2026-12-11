@@ -58,8 +58,8 @@ export function installPagedSyntaxReplyControl(): void {
     const payload = message.payload
     return (
       typeof message.id === 'number' &&
-      !!payload &&
       typeof payload === 'object' &&
+      payload !== null &&
       'type' in payload &&
       payload.type === 'highlightSlice'
     )

@@ -391,7 +391,7 @@ async function sample(editor, mib, repetition) {
     await page.goto(
       `http://127.0.0.1:${port}/${editor}-typescript/index.html?delay=${results.config.delayMs}&fullDocument=${results.config.fullDocument}&corpus=${values.corpus}&theme=${values.theme}`,
     )
-    await page.waitForFunction(() => !!window.bench)
+    await page.waitForFunction(() => Boolean(window.bench))
     if (values.warm) await page.evaluate(() => window.bench.warm())
     row.heapBefore = await heap(cdp)
     row.heapBeforeBytes = row.heapBefore.usedSize

@@ -5,6 +5,7 @@
   "plugins": ["unicorn", "typescript", "oxc"],
   "rules": {
     "no-nested-ternary": "error",
+    "no-implicit-coercion": ["error", { "boolean": true, "number": false, "string": false }],
     "max-depth": ["error", 3],
     "no-else-return": ["error", { "allowElseIf": false }]
   }

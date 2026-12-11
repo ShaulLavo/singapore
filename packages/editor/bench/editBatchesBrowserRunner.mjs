@@ -212,7 +212,7 @@ async function openSession() {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('http://e032.local/')
-  await page.waitForFunction(() => !!globalThis.__e032)
+  await page.waitForFunction(() => Boolean(globalThis.__e032))
   return { context, page, cdp, errors }
 }
 
