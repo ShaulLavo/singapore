@@ -20,6 +20,7 @@ export type DiffRenderRowType = (typeof DiffRenderRowType)[keyof typeof DiffRend
 
 /** The side of a diff a row, gutter or syntax source belongs to. */
 export const DiffSide = { old: 'old', new: 'new', stacked: 'stacked' } as const
+export type DiffSide = (typeof DiffSide)[keyof typeof DiffSide]
 
 export type DiffInlineRange = {
   readonly start: number

@@ -1,7 +1,7 @@
 import type { DiffRenderRow } from './types'
 import { DiffSide, DiffRenderRowType } from './types'
 
-export type DiffGutterSide = 'old' | 'new' | 'stacked'
+export type DiffGutterSide = DiffSide
 export type DiffGutterNumberSide = Exclude<DiffGutterSide, 'stacked'>
 export type DiffGutterLaneKind = DiffGutterNumberSide | 'indicator'
 

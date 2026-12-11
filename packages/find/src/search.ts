@@ -121,6 +121,14 @@ type CompiledFindQuery = {
   readonly plan: FindQueryPlan
 }
 
+/** The plan kinds `FindQueryPlan` is tagged with. */
+export const FindQueryPlanKind = {
+  lines: 'lines',
+  anchoredLines: 'anchored-lines',
+  literalLines: 'literal-lines',
+  range: 'range',
+} as const
+
 /**
  * How much text one match can depend on, which is what decides how it is read.
  *
@@ -129,12 +137,6 @@ type CompiledFindQuery = {
  * number of lines, so it is windowed too. `range` is every pattern nothing here
  * can bound, read as one window because that is the only reading always correct.
  */
-export const FindQueryPlanKind = {
-  lines: 'lines',
-  anchoredLines: 'anchored-lines',
-  literalLines: 'literal-lines',
-  range: 'range',
-} as const
 export type FindQueryPlan =
   | { readonly kind: 'lines' }
   | { readonly kind: 'anchored-lines' }

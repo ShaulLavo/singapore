@@ -28,7 +28,7 @@ import type {
   DocumentWorkerSourceCommand,
   DocumentWorkerSourceResult,
 } from './workerReader'
-import { DocumentSessionChangeKind } from '../model/documentSession'
+import { DocumentSessionChangeKind } from '../model/documentSessionChangeKind'
 import { DocumentWorkerRejection, DocumentWorkerResultKind } from './workerResultKind'
 
 const revisionBrand = Symbol('document.revision')
