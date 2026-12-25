@@ -143,8 +143,8 @@ export class RecentSyntaxRanges {
     }
     this.#colors.set(start, {
       ranges: appendCachedSyntaxRange(ranges, range),
-      // A whole-store merge can return the original worker buffers.
-      tokens: merged === tokens ? EditorTokenStore.fromPacked(merged.toPacked()) : merged,
+      // A surviving slice can pin an entire replaced window. Keep only this page's live spans.
+      tokens: EditorTokenStore.fromPacked(merged.toPacked()),
     })
   }
 

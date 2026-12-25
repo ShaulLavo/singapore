@@ -82,9 +82,11 @@ Each entry names its source and whether the limit is expected to change.
 
 ### Recent syntax highlights
 
-These limits describe the [color history prototype](syntax/viewport-highlighting.md). Each range-mode editor keeps up to **64** recently displayed off-screen answers with an estimated budget of **8 MiB**. [RecentSyntaxRanges](../packages/editor/src/editor/language/recentSyntaxRanges.ts) charges the full backing buffers for tokens and syntax records and estimates the cost of JavaScript objects. Active viewport data has a separate lifetime.
+Each range-mode editor keeps up to **64** recent off-screen answers within an estimated **8 MiB** budget. [RecentSyntaxRanges](../packages/editor/src/editor/language/recentSyntaxRanges.ts) counts the full backing buffers for tokens and syntax records and estimates the cost of JavaScript objects. Active viewport data has a separate lifetime.
 
-The prototype also saves displayed colors in pages of **16,384 UTF-16 units**. These pages have no separate eviction budget. Their memory use grows with the distinct highlighted text visited in this view. Each stored token uses **12 bytes** for offsets and a style index, plus shared styles and page metadata. A token crossing a page boundary has a piece on each side. Revisiting a range reuses its saved colors while the worker reloads structural data. An edit, new parse or theme replacement clears both stores.
+By default, the editor also [saves displayed colors](syntax/viewport-highlighting.md) in pages of **16,384 UTF-16 units**. These pages have no eviction budget. Memory grows with the distinct highlighted text visited in the view. An edit, a new parse, or a theme replacement clears both stores.
+
+Each save repacks the page's live spans. The three packed arrays use **12 bytes per span** for two offsets and a style index. A token crossing a page boundary occupies a span on each side. Palettes and page metadata cost extra. For overlapping tokens whose ends are out of order, [EditorTokenStore](../packages/core/src/syntax/tokenStore.ts) can also build a lookup index of **4 bytes per span**.
 
 ### Tree-sitter provisional coverage
 

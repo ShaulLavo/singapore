@@ -9,7 +9,7 @@ the worker. Two samples per configuration cannot establish a latency percentile.
 ## Original experiment
 
 The base editor comes from `fd0d84a7c`. The history build overlays the four editor
-files from the color history prototype. Both builds use the same
+files for color history. Both builds use the same
 [experimental patch](experiment.patch) for observation and a switchable cancellation
 message. The [driver](trace.mjs) checks which editor module Chromium actually loaded.
 

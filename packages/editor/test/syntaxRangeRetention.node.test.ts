@@ -20,6 +20,7 @@ import {
 } from '../src/editor/language/syntaxController'
 import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
 import { makeRangeResult } from './factories/colorRevisionResults'
+import { RecentSyntaxRanges } from '../src/editor/language/recentSyntaxRanges'
 import {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
@@ -342,6 +343,40 @@ describe('syntax refresh after an edit', () => {
     }
   })
 })
+
+it.each([700, 2800])(
+  'retains only live token buffers after saving %i-unit windows every 700 units',
+  (width) => {
+    const length = 42_000
+    const snapshot = createEditorTextBuffer('x'.repeat(length)).getTextSnapshot()
+    const range = { startIndex: 0, endIndex: length }
+    const style = { color: 'green' }
+    const tokens = EditorTokenStore.fromTokens(
+      Array.from({ length }, (_, start) => ({ start, end: start + 1, style })),
+    )
+    const result = { ...createEmptySyntaxResult({ requestedRanges: [range] }), tokens }
+    const entry = {
+      ...result,
+      result,
+      range,
+      snapshot,
+      source: 'visible' as const,
+      tokensOnly: false,
+      firstRows: false,
+      copyEligible: true,
+      tokenOwnedRanges: [range],
+      scopeOwnedRanges: [range],
+    }
+    const recent = new RecentSyntaxRanges()
+    for (let startIndex = 0; startIndex + width <= length; startIndex += 700) {
+      recent.rememberDisplayed(snapshot, [{ startIndex, endIndex: startIndex + width }], [entry])
+    }
+    const pages = recent.take(snapshot, [range], []).map((page) => page.tokens)
+    const retained = EditorTokenStore.inspectRetention(pages)
+    expect(retained.tokenCount).toBe(length)
+    expect(retained.backingBytes).toBe(12 * length)
+  },
+)
 
 describe('syntax range contributor lifetime', () => {
   it('restores the first rows when scrolling back before the larger request finishes', async () => {

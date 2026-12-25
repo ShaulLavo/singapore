@@ -162,9 +162,10 @@ settles cleanly instead of staying stuck in `loading`. Off-screen look-ahead (`p
 answers are bounded to one unpromoted prefetch entry and never overwrite visible token ownership
 or copy tokens until a viewport intersects them.
 
-### Color history prototype
+### Color history
 
-The [prototype](viewport-highlighting.md) saves colors for mounted text as it displays them, including the first rows,
+By default, a range-mode editor [saves colors for mounted text](viewport-highlighting.md)
+as it displays them, including the first rows,
 partial answers and the displayed part of a look-ahead. Replacing a look-ahead can
 discard its unseen text. A newer answer updates the saved colors, including any spans
 it leaves plain.
@@ -173,7 +174,7 @@ On a return scroll the view restores [recent complete answers](../limitations.md
 first, then fills gaps from the saved colors. These colors can paint and be copied
 immediately. They leave the visible query pending until the worker supplies folds,
 brackets and records. Edits, new parses and theme replacements clear both stores.
-The prototype deletes a page when its last token disappears. A missing page therefore
+The editor deletes a page when its last token disappears. A missing page therefore
 cannot distinguish an entirely plain answer from text the worker has never queried.
 
 ### Range answers after edits
