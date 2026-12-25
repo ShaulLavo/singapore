@@ -10,6 +10,7 @@ import {
   resolveAnchorLinear,
 } from './index'
 import { compactPieceTableTombstones, compactTombstones } from './compaction'
+import { BUFFER_CHUNK_SIZE } from './buffers'
 import { validatePieceTreeInvariants } from './inspection'
 import type {
   Piece,
@@ -369,24 +370,30 @@ describe('work proportional to the tree, not the history', () => {
 
   // Fragmented buffers the pass does not compact must cost it nothing.
   test('a pass does not read the entries of fragments it leaves alone', () => {
+    // Alternate deleted and visible spans in every chunk. A single split-node
+    // read fails the test, so the fixture needn't split at every character.
+    const bufferCount = 64
+    const span = 16
+    const piecesPerBuffer = BUFFER_CHUNK_SIZE / span
+    const pasteText = 'x'.repeat(BUFFER_CHUNK_SIZE)
     let built = createPieceTableSnapshot('fragments: ')
-    for (let paste = 0; paste < 64; paste++) {
+    for (let paste = 0; paste < bufferCount; paste++) {
       const at = built.length
-      built = insertIntoPieceTable(built, at, 'x'.repeat(16 * 1024))
-      const holes = Array.from({ length: 8 * 1024 }, (_, hole) => ({
-        from: at + 2 * hole,
-        to: at + 2 * hole + 1,
+      built = insertIntoPieceTable(built, at, pasteText)
+      const holes = Array.from({ length: piecesPerBuffer / 2 }, (_, hole) => ({
+        from: at + 2 * hole * span,
+        to: at + (2 * hole + 1) * span,
         text: '',
       }))
       built = applyBatchToPieceTable(built, holes)
     }
-    const fragmentBuffers = built.reverseIndex.count
+    expect(built.reverseIndex.count).toBe(bufferCount)
     for (let cycle = 0; cycle < 50; cycle++) built = churn(built, 3, `churn ${cycle}`)
     const fragments = new Set<object>()
-    for (let at = 0; at < fragmentBuffers; at++) {
+    for (let at = 0; at < bufferCount; at++) {
       splitNodesOf(reverseIndexSlot(built.reverseIndex, at), fragments)
     }
-    expect(fragments.size).toBe(64 * 16 * 1024)
+    expect(fragments.size).toBe(bufferCount * piecesPerBuffer)
     let fragmentReads = 0
     const index = observedIndex(built.reverseIndex, (holder) => {
       if (fragments.has(holder)) fragmentReads++

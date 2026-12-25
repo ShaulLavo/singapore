@@ -172,7 +172,11 @@ A document with no colors yet is asked for the rows on screen first, and for the
 
 Edits dispatch syntax refreshes via 0 ms single-flight coalescing both before and after the first highlight lands: same-turn edits coalesce before posting to the worker, and edits arriving while a flight is active overwrite a single trailing slot instead of queueing one request per keystroke. Text-derived feature and decoration contributions remain debounced separately during rapid typing.
 
-The trim removes tokens only while the painted store is made of range answers alone. After an edit, a newer analysis, or tokens installed by a host, it removes none.
+The editor clips each answer's colors to the parts of the range it owns. When an edit or a
+newer analysis clears the cache, the view keeps those colors until their range leaves the frame
+or the replacement arrives. If a host supplied tokens, the editor overlays the surviving ranges
+on the host's original tokens, adjusted for edits. A host token that spans many viewports returns
+in one piece when the view moves on. Whole-document answers survive scrolling.
 
 ### Read-only slices
 

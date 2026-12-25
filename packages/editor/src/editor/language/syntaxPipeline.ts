@@ -179,6 +179,8 @@ export class EditorPlainSyntax implements EditorSyntaxPipeline {
   }
 
   setTokens(tokens: EditorTokenStore, current = true, copyTokens = tokens): void {
+    // The plain renderer projects only host tokens. A provider may attach after this edit.
+    if (!current) this.#publication.setExternalBaseTokens(tokens)
     this.#publication.setTokens(tokens, current, copyTokens, 'external')
     this.#publication.publishTokens()
   }
