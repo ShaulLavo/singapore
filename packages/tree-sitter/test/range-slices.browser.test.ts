@@ -11,7 +11,9 @@ import { resolveTreeSitterLanguageContribution } from '../src'
 import { createTreeSitterInput } from '../src/treeSitter/source'
 import { __treeSitterWorkerInternalsForTests } from '../src/treeSitter/treeSitterWorkerMain'
 import type { TreeSitterWorkerClient } from '../src/treeSitter/workerClient'
+import type { TreeSitterWorkerRequest, TreeSitterWorkerResponse } from '../src/treeSitter/types'
 import { createWorkerClient, disposeWorkerClients } from './factories/workerClient'
+import { createDeferred } from './factories/deferred'
 import { TreeSitterLanguageRegistry } from '../src/treeSitter/registry'
 import { TREE_SITTER_LANGUAGE_CONTRIBUTIONS } from '../../tree-sitter-languages/src/catalog.generated'
 import { createTreeDocument, disposeTreeDocuments } from './factories/document'
@@ -158,6 +160,59 @@ it('answers another document while a long range query is still running', async (
   expect(result.projection.analysis?.kind).toBe('full')
   expect(toEditorTokenStore(result.tokens).length).toBeGreaterThan(3)
   expect(order).toEqual(['other document', 'long range'])
+}, 120_000)
+
+it('stops an aborted range inside the worker without shared memory and keeps the tree usable', async () => {
+  vi.stubGlobal('SharedArrayBuffer', undefined)
+  const backend = worker()
+  const text = source(400)
+  const document = open(backend, 'range-abort', text)
+  await document.run()
+  const tail = { startIndex: text.length - 64, endIndex: text.length }
+  await document.runtime.queryRange(tail)
+  const handle = backend['worker']!
+  const sent = createDeferred<number>()
+  const post = handle.postMessage.bind(handle)
+  vi.spyOn(handle, 'postMessage').mockImplementationOnce((request: TreeSitterWorkerRequest) => {
+    post(request)
+    sent.resolve(request.id)
+  })
+  const replies: TreeSitterWorkerResponse[] = []
+  handle.addEventListener('message', (event) => replies.push(event.data))
+  const abort = new AbortController()
+  const pending = document.runtime.queryRange(
+    { startIndex: 0, endIndex: text.length },
+    abort.signal,
+  )
+  const id = await sent.promise
+  abort.abort()
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  await backend.awaitIdleFence()
+  expect(replies.find((reply) => reply.id === id)).toMatchObject({
+    ok: true,
+    result: { analysis: { kind: 'cancelled', reason: 'superseded' } },
+  })
+  expect((await document.runtime.queryRange(tail)).projection.analysis?.kind).toBe('full')
+}, 120_000)
+
+it('ignores a supersession for the wrong runtime session', async () => {
+  vi.stubGlobal('SharedArrayBuffer', undefined)
+  const backend = worker()
+  const text = source(150)
+  const document = open(backend, 'range-owner', text)
+  await document.run()
+  await document.runtime.queryRange({ startIndex: text.length - 64, endIndex: text.length })
+  const handle = backend['worker']!
+  const post = handle.postMessage.bind(handle)
+  vi.spyOn(handle, 'postMessage').mockImplementationOnce((request: TreeSitterWorkerRequest) => {
+    post(request)
+    post({
+      id: -1,
+      payload: { type: 'supersedeDocument', requestId: request.id, runtimeSessionId: 'other' },
+    })
+  })
+  const result = await document.runtime.queryRange({ startIndex: 0, endIndex: text.length })
+  expect(result.projection.analysis?.kind).toBe('full')
 }, 120_000)
 
 it('stops a long range query when its document closes on a page without shared memory', async () => {

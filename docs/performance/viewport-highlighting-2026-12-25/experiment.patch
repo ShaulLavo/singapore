@@ -1,0 +1,159 @@
+--- a/packages/tree-sitter/src/treeSitter/workerClient.ts
++++ b/packages/tree-sitter/src/treeSitter/workerClient.ts
+@@ -957,6 +957,17 @@
+       const abort = () => {
+         const pending = this.pendingRequests.get(id)
+         if (pending?.cancellationFlag) Atomics.store(pending.cancellationFlag, 0, 1)
++        if (
++          payload.type === 'queryRange' &&
++          !pending?.cancellationFlag &&
++          this.worker === handle &&
++          Reflect.get(globalThis, '__messageCancel')
++        ) {
++          handle.postMessage({
++            id: this.nextRequestId++,
++            payload: { type: 'supersedeRange', runtimeSessionId: payload.runtimeSessionId, requestId: id },
++          })
++        }
+         if (pending?.onWorkerAck) {
+           this.abortedWorkerAcks.set(id, {
+             runtimeSessionId: pending.runtimeSessionId,
+--- a/packages/tree-sitter/src/treeSitter/types.ts
++++ b/packages/tree-sitter/src/treeSitter/types.ts
+@@ -442,6 +442,7 @@
+   | TreeSitterDisposeDocumentRequest
+   | TreeSitterCloseRuntimeSessionRequest
+   | TreeSitterSupersedeDocumentRequest
++  | { readonly type: 'supersedeRange'; readonly runtimeSessionId: string; readonly requestId: number }
+   | TreeSitterRuntimeBarrierRequest
+   | TreeSitterIdleFenceRequest
+   | TreeSitterDisposeRequest
+--- a/packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts
++++ b/packages/tree-sitter/src/treeSitter/treeSitterWorkerMain.ts
+@@ -155,6 +155,7 @@
+ const latestSnapshotVersions = new Map<string, number>()
+
+ const activeDocumentRequestIds = new Set<number>()
++const activeRanges = new Map<number, string>()
+
+ const supersededRequestIds = new Set<number>()
+
+@@ -1030,10 +1031,12 @@
+
+ const queryDocumentRange = async (
+   request: TreeSitterRangeRequest,
++  requestId: number,
+ ): Promise<TreeSitterRangeResult | TreeSitterMissingThemeResult | undefined> => {
+   const context: CancellationContext = {
+     ...createCancellationContext(request.cancellationBuffer, QUERY_BUDGET_MS),
+     isStale: () =>
++      supersededRequestIds.has(requestId) ||
+       disposedRuntimeSessions.has(request.runtimeSessionId) ||
+       latestSnapshotVersions.get(request.runtimeSessionId) !== request.snapshotVersion,
+   }
+@@ -1297,6 +1300,7 @@
+   for (const runtimeSessionId of bootstrapDocuments.keys()) disposeBootstrap(runtimeSessionId)
+   latestSnapshotVersions.clear()
+   activeDocumentRequestIds.clear()
++  activeRanges.clear()
+   supersededRequestIds.clear()
+   viewportFirstSessions.clear()
+   disposeAllCachedSnapshots()
+@@ -1343,7 +1347,7 @@
+
+   if (payload.type === 'parse') return parseDocument(payload, source!, request.id)
+   if (payload.type === 'edit') return editDocument(payload, source!, request.id)
+-  if (payload.type === 'queryRange') return queryDocumentRange(payload)
++  if (payload.type === 'queryRange') return queryDocumentRange(payload, request.id)
+   if (payload.type === 'selection') return selectDocument(payload)
+   if (payload.type === 'reviewBatch')
+     return queryReviewBatch(payload, resolveRequestSource, assertRuntimeSessionActive)
+@@ -1374,6 +1378,12 @@
+     markRuntimeSessionDisposed(payload.runtimeSessionId)
+     return Promise.resolve(undefined)
+   }
++  if (payload.type === 'supersedeRange') {
++    if (activeRanges.get(payload.requestId) === payload.runtimeSessionId) {
++      supersededRequestIds.add(payload.requestId)
++    }
++    return undefined
++  }
+   if (payload.type === 'supersedeDocument') {
+     if (activeDocumentRequestIds.has(payload.requestId)) {
+       supersededRequestIds.add(payload.requestId)
+@@ -1399,6 +1409,7 @@
+       ? resolveRequestSource(payload)
+       : undefined
+   const isDocumentRequest = payload.type === 'parse' || payload.type === 'edit'
++  if (payload.type === 'queryRange') activeRanges.set(request.id, payload.runtimeSessionId)
+   if (isDocumentRequest) {
+     activeDocumentRequestIds.add(request.id)
+     latestSnapshotVersions.set(
+@@ -1414,6 +1425,10 @@
+       ? awaitRuntimeTasks(runtimeSessionId).then(() => handleRequest(request, source))
+       : handleRequest(request, source)
+   const completed = task.finally(() => {
++    if (payload.type === 'queryRange') {
++      activeRanges.delete(request.id)
++      supersededRequestIds.delete(request.id)
++    }
+     if (isDocumentRequest) {
+       activeDocumentRequestIds.delete(request.id)
+       supersededRequestIds.delete(request.id)
+--- a/packages/editor/src/editor/language/syntaxViewport.ts
++++ b/packages/editor/src/editor/language/syntaxViewport.ts
+@@ -157,6 +157,13 @@
+   }
+
+   setDisplayDemand(demand: EditorAnalysisDisplayDemand): void {
++    if (demand.kind === 'frame' && demand.snapshot.length > 4_000_000) {
++      Reflect.set(globalThis, '__coverage', () => {
++        const range = this.options.getVisibleSyntaxRange()
++        if (!range) return null
++        return { ...range, full: this.#rangeCoveredByComplete(range) }
++      })
++    }
+     if (demand.kind === 'frame') {
+       this.#lastFrameDemand = {
+         kind: 'frame',
+--- a/packages/editor/src/virtualization/virtualizedTextView.ts
++++ b/packages/editor/src/virtualization/virtualizedTextView.ts
+@@ -1514,11 +1514,20 @@
+     renderRows(view, snapshot, (row) => deleteTokenRangesForRow(view, row))
+     if (view.disposed) return
+     this.contentWidthMeasurement.updateAfterMount(snapshot)
++    const started = performance.now()
+     renderTokenHighlights(view)
++    const first = performance.now() - started
+     for (const name of view.overlays.rangeHighlightGroups.keys()) renderRangeHighlight(view, name)
+     renderSelectionHighlight(view)
+     refreshCompositionPreedit(view)
++    const trace = Reflect.get(globalThis, '__paints')
++    const pass = { first, extra: 0, calls: 0 }
++    if (trace) Reflect.set(globalThis, '__currentPass', pass)
+     this.reportViewportChange()
++    if (trace) {
++      Reflect.deleteProperty(globalThis, '__currentPass')
++      trace.push(pass)
++    }
+     this.flushPendingReveal()
+   }
+
+--- a/packages/editor/src/virtualization/virtualizedTextViewHighlights.ts
++++ b/packages/editor/src/virtualization/virtualizedTextViewHighlights.ts
+@@ -424,6 +424,15 @@
+ }
+
+ export function renderTokenHighlights(view: OverlaysDomainView): void {
++  const pass = Reflect.get(globalThis, '__currentPass')
++  if (!pass) return paintForTrace(view)
++  const start = performance.now()
++  paintForTrace(view)
++  pass.extra += performance.now() - start
++  pass.calls++
++}
++
++function paintForTrace(view: OverlaysDomainView): void {
+   if (view.provisional) return
+   if (
+     view.overlays.highlightOverlaySnapshot &&

@@ -70,9 +70,9 @@ Each parse result is tied to a document snapshot/version. Consumers must be able
 
 ### Long requests
 
-A page without cross-origin isolation has no shared memory, so it cannot interrupt a running worker. The worker therefore never runs long without returning to its message loop:
+A page without shared memory can send a cancellation message. The worker can read that message only when it returns to the message loop. Long queries yield between slices.
 
-- A range query against a parsed document runs in slices of about 8,192 units and yields between slices once 8 ms have passed. A request queued behind it (a newly opened document, rows just scrolled into view) waits for one slice. The answer is the same as one query over the whole range: a node that crosses a slice boundary is reported by the slice that contains its start, and brackets and errors come from one walk over the whole range that pauses and resumes. A query whose document was closed or edited meanwhile stops at its next slice. If its snapshot was replaced by another parse of the same text, it starts over on the replacement.
+- A range query against a parsed document runs in slices of about 8,192 units. The worker [checks a 2 ms budget](../../packages/tree-sitter/src/treeSitter/workerDocumentAnalysis.ts) between slices and yields when the budget expires. Several unfinished requests can resume in turn. The answer is the same as one query over the whole range. A node that crosses a slice boundary is reported by the slice that contains its start. Brackets and errors come from one walk over the whole range that pauses and resumes. A query whose document was closed or edited meanwhile stops at its next slice. If its snapshot was replaced by another parse of the same text, it starts over on the replacement.
 - A slice never ends inside a token. A boundary that falls in one moves to the token's end, so a token longer than many slices (a minified line's string, a huge identifier) is matched, and its predicates are read, once and not once per slice.
 - Folds are listed in one order however the range was sliced: by lines, then by offsets, then by node type and language.
 - A close is announced to the worker at once, ahead of the session's unfinished requests, and the close itself follows when they have settled. Without shared memory the announcement is the only way a running query learns its document is gone.
@@ -131,7 +131,7 @@ Each viewport change asks for the visible rows' uncached text and for a look-ahe
 
 A query for shown rows or a background tile that every caller has left is never sent to the worker. One already running stays joinable for 150 ms for a caller asking for the same range again; after that, or as soon as another range is asked for, it is cancelled, and a query that was waiting for the complete analysis is not sent again once that lands. A caller's query is never cancelled because another caller's query started.
 
-Cancelling a query already posted to the worker stops it mid-query only where shared cancellation flags are available (a cross-origin-isolated page). Without them, the worker finishes the query and its answer is dropped. Not sending a query, or not sending it again, works everywhere.
+When the last caller's signal aborts a posted range, the client sets its shared cancellation flag if available. Otherwise it sends `supersedeDocument` with the original request ID and runtime session. The worker stops that query at its next cancellation check. Other queries on the same snapshot can finish. The [scrolling design](viewport-highlighting.md) explains the measurements and the limits of cooperative cancellation.
 
 Open implementation details:
 
@@ -161,6 +161,23 @@ cancellation, terminal partial answers, or rejections) record the unavailable st
 settles cleanly instead of staying stuck in `loading`. Off-screen look-ahead (`prefetch` / `warm`)
 answers are bounded to one unpromoted prefetch entry and never overwrite visible token ownership
 or copy tokens until a viewport intersects them.
+
+### Color history
+
+By default, a range-mode editor [saves colors for mounted text](viewport-highlighting.md)
+as it displays them, including the first rows,
+partial answers and the displayed part of a look-ahead. Replacing a look-ahead can
+discard its unseen text. A newer answer updates the saved colors, including any spans
+it leaves plain.
+
+On a return scroll the view restores [recent complete answers](../limitations.md#recent-syntax-highlights)
+first, then fills gaps from the saved colors. These colors can paint and be copied
+immediately. They leave the visible query pending until the worker supplies folds,
+brackets and records. Edits, new parses and theme replacements clear both stores.
+The editor deletes a page when its last token disappears. A missing page therefore
+cannot distinguish an entirely plain answer from text the worker has never queried.
+
+### Range answers after edits
 
 When an edit arrives, brackets and injections clear synchronously so stale structural anchors are
 not shown while reparsing. If the new parse ack provides narrow `invalidation` ranges, surviving

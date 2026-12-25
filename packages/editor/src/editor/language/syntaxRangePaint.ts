@@ -317,6 +317,16 @@ export class SyntaxRangePaint {
     return { entry, copyStoreChanged: false, primaryCopyContributor }
   }
 
+  restoreVisible(
+    hits: readonly CachedSyntaxRangeEntry[],
+    entries: readonly CachedSyntaxRangeEntry[],
+  ): void {
+    for (const entry of hits) this.admitCompleteVisible(entry, entries)
+    const contributor = this.#primaryCopyContributor(entries)
+    this.rangeCopyOwner = contributor ? { store: this.#rangeCopyTokens, contributor } : null
+    this.publication.replaceAcceptedCopyTokens(this.#rangeCopyTokens)
+  }
+
   admitCompleteVisible(
     entry: CachedSyntaxRangeEntry,
     entries: readonly CachedSyntaxRangeEntry[],

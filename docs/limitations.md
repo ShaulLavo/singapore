@@ -80,6 +80,14 @@ Each entry names its source and whether the limit is expected to change.
 - Why. File storage and interactive analysis have different costs. A document that fits memory can still take too long to parse or analyze.
 - Outlook. These knobs already let the host change the thresholds. The host keeps that policy; syntax startup stays bounded.
 
+### Recent syntax highlights
+
+Each range-mode editor keeps up to **64** recent off-screen answers within an estimated **8 MiB** budget. [RecentSyntaxRanges](../packages/editor/src/editor/language/recentSyntaxRanges.ts) counts the full backing buffers for tokens and syntax records and estimates the cost of JavaScript objects. Active viewport data has a separate lifetime.
+
+By default, the editor also [saves displayed colors](syntax/viewport-highlighting.md) in pages of **16,384 UTF-16 units**. These pages have no eviction budget. Memory grows with the distinct highlighted text visited in the view. An edit, a new parse, or a theme replacement clears both stores.
+
+Each save repacks the page's live spans. The three packed arrays use **12 bytes per span** for two offsets and a style index. A token crossing a page boundary occupies a span on each side. Palettes and page metadata cost extra. For overlapping tokens whose ends are out of order, [EditorTokenStore](../packages/core/src/syntax/tokenStore.ts) can also build a lookup index of **4 bytes per span**.
+
 ### Tree-sitter provisional coverage
 
 - Limit. Viewport-first analysis applies to range-mode sources larger than **65,536 code units**, with Markdown and MDX excluded. A provisional prefix starts at zero and extends **16,384 units** past demand, then to the next line end within another 4,096 units, and never past **65,536 units**. Demand that ends past 65,536 units waits for complete analysis. Demand that ends within 16,384 units of that limit gets the shorter lookahead that fits, and is previewed only if the prefix cut at the limit, or failing that 4,096 units past demand, parses without any error.

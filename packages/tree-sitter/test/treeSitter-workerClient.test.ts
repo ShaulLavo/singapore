@@ -386,6 +386,7 @@ describe('tree-sitter worker client language registration cache', () => {
     // Its own caller does.
     owner.abort()
     expect(cancellationValue(ownedRequest)).toBe(1)
+    expect(worker.messages.some(({ payload }) => payload.type === 'supersedeDocument')).toBe(false)
     await expect(owned).rejects.toMatchObject({ name: 'AbortError' })
 
     worker.resolveRequest(parseRequest, parseResult(1))
@@ -394,6 +395,54 @@ describe('tree-sitter worker client language registration cache', () => {
     await expect(parse).resolves.toMatchObject({ snapshotVersion: 1 })
     await expect(other).resolves.toBeDefined()
     await expect(unowned).resolves.toBeDefined()
+  })
+
+  it.each([true, false])(
+    'supersedes only the aborted range without shared memory (highlights: %s)',
+    async (includeHighlights) => {
+      vi.stubGlobal('SharedArrayBuffer', undefined)
+      const client = await loadWorkerClient()
+      await client.registerLanguages([languageDescriptor('typescript')])
+      FakeWorker.autoResolve = false
+      const worker = fakeWorkerAt(0)
+      const abort = new AbortController()
+      const range = { ...rangePayload(1, 0, 40), includeHighlights }
+      const abandoned = client.queryRange(range, abort.signal)
+      const other = client.queryRange(rangePayload(1, 40, 80), new AbortController().signal)
+      await flushMicrotasks()
+      const [first, second] = rangeRequests(worker)
+      abort.abort()
+      await expect(abandoned).rejects.toMatchObject({ name: 'AbortError' })
+      expect(worker.messages.at(-1)?.payload).toEqual({
+        type: 'supersedeDocument',
+        runtimeSessionId: range.runtimeSessionId,
+        requestId: first!.id,
+      })
+      worker.resolveRequest(first!, rangeResult(1, 0, 40))
+      worker.resolveRequest(second!, rangeResult(1, 40, 80))
+      await expect(other).resolves.toMatchObject({ range: { startIndex: 40, endIndex: 80 } })
+    },
+  )
+
+  it('releases the caller even if the range cancellation message cannot be posted', async () => {
+    vi.stubGlobal('SharedArrayBuffer', undefined)
+    const client = await loadWorkerClient()
+    await client.registerLanguages([languageDescriptor('typescript')])
+    FakeWorker.autoResolve = false
+    const worker = fakeWorkerAt(0)
+    const abort = new AbortController()
+    const pending = client.queryRange(rangePayload(1, 0, 40), abort.signal)
+    await flushMicrotasks()
+    expect(rangeRequests(worker)).toHaveLength(1)
+    vi.spyOn(worker, 'postMessage').mockImplementationOnce(() => {
+      throw new Error('range cancellation failed')
+    })
+    abort.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(client.inspect()).toMatchObject({
+      pendingRequests: 0,
+      lastError: 'range cancellation failed',
+    })
   })
 
   it('keeps runtime disposal and its barrier behind a parse waiting on initialization', async () => {
