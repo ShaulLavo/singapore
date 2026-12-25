@@ -1,5 +1,6 @@
-import { createEmptySyntaxResult } from '@singapore-editor/core'
+import { createEditorTextBuffer, createEmptySyntaxResult } from '@singapore-editor/core'
 import { expect, it } from 'vitest'
+import { snapshotRecorder } from './factories/snapshotRecorder'
 import { Editor } from '../src/editor/Editor'
 import { createEmptySyntaxRuntime, createSyntaxPlugin } from './factories/syntaxRuntime'
 
@@ -45,3 +46,42 @@ it('keeps host tokens edited before syntax loads and drops the colors left behin
     host.remove()
   }
 })
+
+it.each(['current', 'replacement'])(
+  'keeps distant host colors after replaying the %s snapshot with unchanged text',
+  async (source) => {
+    const host = document.createElement('div')
+    host.style.cssText = 'height:200px;width:600px;display:flex'
+    document.body.append(host)
+    const { plugin, snapshots } = snapshotRecorder()
+    let color = 'blue'
+    const syntax = createSyntaxPlugin(() => ({
+      ...createEmptySyntaxRuntime(),
+      queryRange: async (range) => ({
+        ...createEmptySyntaxResult({ requestedRanges: [range] }),
+        tokens: [{ start: range.startIndex, end: range.startIndex + 1, style: { color } }],
+      }),
+    }))
+    const editor = new Editor(host, { plugins: [plugin, syntax] })
+    const tokens = () => snapshots.at(-1)?.tokens.toTokens()
+    try {
+      const text = 'const n = 1\n'.repeat(50_000)
+      const manual = { start: 400_000, end: 400_005, style: { color: 'gold' } }
+      editor.setText(text, { languageId: 'typescript' })
+      editor.setTokens([manual])
+      await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
+      expect(tokens()).toContainEqual(manual)
+      const snapshot =
+        source === 'current'
+          ? editor.getBufferSession()!.getSnapshot()
+          : createEditorTextBuffer(text).getSnapshot()
+      color = 'green'
+      editor.reconcile(snapshot, [], { origin: 'replay', edits: [] })
+      await expect.poll(() => tokens()?.[0]?.style.color).toBe('green')
+      expect(tokens()).toContainEqual(manual)
+    } finally {
+      editor.dispose()
+      host.remove()
+    }
+  },
+)

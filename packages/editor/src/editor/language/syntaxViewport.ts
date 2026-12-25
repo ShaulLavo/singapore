@@ -289,7 +289,7 @@ export class SyntaxViewport {
     const removed = nextCache.length !== oldCache.length
     this.#rangeEntries = nextCache
     if (removed) this.paint.evict(nextCache, demand.snapshot)
-    this.paint.trimCarriedPaint(shown, demand.snapshot)
+    this.paint.trimCarriedPaint(shown, demand.snapshot, nextCache)
     if (discardedOffDemand.length > 0 && !this.revision.retained)
       this.warm.stopOptionalWarm(demand.snapshot)
     this.#lastRangeTrim = {

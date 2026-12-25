@@ -1036,6 +1036,93 @@ describe('syntax range contributor lifetime', () => {
     }
   })
 
+  it('reuses one palette entry per equivalent host style after edits and eviction', async () => {
+    const buffer = createEditorTextBuffer('x'.repeat(10_000))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'host-palette' })
+    const view = createView(
+      buffer,
+      analysis,
+      structuralProvider(async (range) => greenAnswer(range)),
+      firstFrame,
+    )
+    const tokens = Array.from({ length: 1000 }, (_, start) => ({
+      start,
+      end: start + 1,
+      style: { color: start % 2 ? 'red' : 'blue' },
+    }))
+    const manual = EditorTokenStore.fromTokens(tokens)
+    try {
+      view.syntax.setTokens(manual)
+      await refreshUntilReady(view)
+      expect(view.syntax.copyTokens).toBe(manual)
+      typeText(view, buffer, { from: 8000, to: 8000, text: 'x' })
+      view.setRange({ startIndex: 9000, endIndex: 9020 })
+      expect(view.syntax.tokens.styles).toHaveLength(2)
+      expect(view.syntax.tokens.toTokens()).toEqual(tokens)
+    } finally {
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
+  it.each(['partial', 'complete'])(
+    'keeps shown colors outside the first %s answer after an edit',
+    async (kind) => {
+      const buffer = createEditorTextBuffer('x'.repeat(500))
+      const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'pending-edges' })
+      const gate = Promise.withResolvers<void>()
+      const refill = Promise.withResolvers<void>()
+      const old = rangeToken(0)
+      const query = vi.fn(async (range: EditorSyntaxRange) => {
+        const answer = greenAnswer(range)
+        if (range.endIndex === 40)
+          return { ...answer, tokens: [old, rangeToken(15), rangeToken(35)] }
+        if (range.startIndex === 0) {
+          await refill.promise
+          return answer
+        }
+        await gate.promise
+        if (kind === 'complete') return answer
+        return {
+          ...answer,
+          projection: {
+            ...answer.projection,
+            analysis: { kind: 'partial' as const, coveredRange: range },
+          },
+        }
+      })
+      const view = createView(buffer, analysis, structuralProvider(query), {
+        startIndex: 0,
+        endIndex: 40,
+      })
+      try {
+        await refreshUntilReady(view)
+        const middle = { startIndex: 10, endIndex: 30 }
+        view.setRange(middle)
+        const change = typeText(view, buffer, { from: 15, to: 15, text: 'x' })
+        view.syntax.refresh(1, change, { delayMs: 0 })
+        await vi.waitFor(() =>
+          expect(query.mock.calls.map(([range]) => range)).toContainEqual(middle),
+        )
+        view.setRange(firstFrame)
+        gate.resolve()
+        const fresh = { start: 10, end: 11, style: { color: 'green' } }
+        await vi.waitFor(() => expect(view.syntax.tokens.toTokens()).toContainEqual(fresh))
+        expect(view.syntax.tokens.toTokens()).toEqual([old, fresh])
+        expect(view.syntax.copyTokens.toTokens()).toEqual([fresh])
+        refill.resolve()
+        await vi.waitFor(() => expect(view.syntax.tokens.toTokens()[0]?.style.color).toBe('green'))
+        view.setRange({ startIndex: 200, endIndex: 220 })
+        expect(view.syntax.tokens.toTokens()).not.toContainEqual(old)
+      } finally {
+        gate.resolve()
+        refill.resolve()
+        view.dispose()
+        analysis.dispose()
+      }
+    },
+  )
+
   it('restores a crossing host token without accumulating fragments on every scroll', async () => {
     const buffer = createEditorTextBuffer('x'.repeat(1_000_000))
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'crossing-host' })

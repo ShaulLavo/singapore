@@ -5,7 +5,10 @@ import {
   type DocumentTextSnapshot,
 } from '@singapore-editor/core'
 import { createTextEditBatch } from '../../syntax/textEditBatch'
-import type { EditorDocumentAnalysis } from '@singapore-editor/core/internals'
+import {
+  compactSyntaxRangeTokens,
+  type EditorDocumentAnalysis,
+} from '@singapore-editor/core/internals'
 import { projectTokensThroughEdit, projectTokensThroughEdits } from '../../syntax/tokenProjection'
 
 /** `idle` before any document and `loading` while its highlight runs; the rest are settled. */
@@ -70,8 +73,9 @@ export class EditorSyntaxPublication {
   #tokens = EditorTokenStore.empty()
   #copyOwner: CopyTokenOwner = 'none'
   #externalBaseTokens: {
-    readonly store: EditorTokenStore
-    readonly snapshot: DocumentTextSnapshot
+    store: EditorTokenStore
+    snapshot: DocumentTextSnapshot
+    compacted: boolean
   } | null = null
   contentVersion = 0
   configurationGeneration = 0
@@ -114,12 +118,23 @@ export class EditorSyntaxPublication {
 
   externalTokensFor(snapshot: DocumentTextSnapshot | null): EditorTokenStore {
     const base = this.#externalBaseTokens
-    return base?.snapshot === snapshot ? base.store : EditorTokenStore.empty()
+    if (!base || base.snapshot !== snapshot) return EditorTokenStore.empty()
+    // Hand-built tokens can have a distinct style object per token. Pay for merging
+    // equal styles once, when range paint first needs the host palette.
+    if (!base.compacted) {
+      const original = base.store
+      base.store = compactSyntaxRangeTokens(original, [{ startIndex: 0, endIndex: Infinity }])
+      base.compacted = true
+      if (this.#tokens === original) this.#tokens = base.store
+    }
+    return base.store
   }
 
   setExternalBaseTokens(tokens: EditorTokenStore): void {
     const snapshot = this.options.getSession()?.getTextSnapshot()
-    this.#externalBaseTokens = snapshot ? { store: tokens, snapshot } : null
+    this.#externalBaseTokens = snapshot
+      ? { store: tokens, snapshot, compacted: tokens.styles.length <= 1 }
+      : null
   }
 
   clearExternalBaseTokens(): void {
@@ -130,7 +145,7 @@ export class EditorSyntaxPublication {
     const base = this.#externalBaseTokens
     if (!base) return
     if (change.edits.length === 0) {
-      this.clearExternalBaseTokens()
+      base.snapshot = change.textSnapshot
       return
     }
     const edit = change.edits[0]
@@ -141,7 +156,8 @@ export class EditorSyntaxPublication {
             base.store,
             createTextEditBatch(base.snapshot, change.textSnapshot, change.edits),
           )
-    this.#externalBaseTokens = { store: tokens, snapshot: change.textSnapshot }
+    base.store = tokens
+    base.snapshot = change.textSnapshot
   }
 
   get initialHighlightStatus(): EditorInitialHighlightStatus {
