@@ -251,11 +251,13 @@ export const shiftTokenStore = (store: EditorTokenStore, delta: number): EditorT
  * Splices `incoming` tokens into `target` strictly on each disjoint strip `[s, e)` in `strips`.
  * Any existing token crossing a strip boundary keeps its outside portion(s) intact; any incoming
  * token crossing a strip boundary is clipped to `[s, e)`.
+ * Styles still held by the underlying palette can be hidden without triggering compaction.
  */
 export const mergeTokensOnStrips = (
   target: EditorTokenStore,
   incoming: EditorTokenStore,
   strips: readonly SyntaxRange[],
+  baseStyles?: readonly EditorTokenStyle[],
 ): EditorTokenStore => {
   let current = target
   const removedStyleIds = new Set<number>()
@@ -264,7 +266,7 @@ export const mergeTokensOnStrips = (
     current = mergeTokensOnSingleStrip(current, incoming, strip, removedStyleIds)
   }
   if (current.length === 0) return EditorTokenStore.empty()
-  if (removedStyleIds.size > 0 && hasUnusedCandidateStyle(current, removedStyleIds)) {
+  if (removedStyleIds.size > 0 && hasUnusedCandidateStyle(current, removedStyleIds, baseStyles)) {
     return compactTokenStorePalette(current)
   }
   return current
@@ -276,10 +278,14 @@ const tokenStyleKey = (style: EditorTokenStyle): string =>
 const hasUnusedCandidateStyle = (
   store: EditorTokenStore,
   candidateIds: ReadonlySet<number>,
+  baseStyles: readonly EditorTokenStyle[] | undefined,
 ): boolean => {
   const candidate = new Uint8Array(store.styles.length)
   let remaining = 0
   for (const id of candidateIds) {
+    // A merge can append styles or renumber the palette. Only exempt a slot
+    // that still names the same base style. Range-only styles must expire.
+    if (baseStyles?.[id] === store.styles[id]) continue
     if (id >= 0 && id < candidate.length && candidate[id] === 0) {
       candidate[id] = 1
       remaining += 1

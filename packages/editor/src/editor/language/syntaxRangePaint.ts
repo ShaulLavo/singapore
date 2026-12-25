@@ -103,7 +103,7 @@ export class SyntaxRangePaint {
       : strips
     if (kept.length === 0) return base
     if (base.length === 0) return compactSyntaxRangeTokens(current, kept)
-    return mergeTokensOnStrips(base, current, kept)
+    return mergeTokensOnStrips(base, current, kept, base.styles)
   }
 
   evict(kept: readonly CachedSyntaxRangeEntry[], snapshot: DocumentTextSnapshot | null): boolean {
@@ -305,6 +305,11 @@ export class SyntaxRangePaint {
     this.#rangeTokenOwner = canOwnRanges ? { store, snapshot } : null
   }
 
+  #mergePaint(target: EditorTokenStore, entry: CachedSyntaxRangeEntry): EditorTokenStore {
+    const base = this.publication.externalTokensFor(entry.snapshot)
+    return mergeTokensOnStrips(target, entry.tokens, entry.tokenOwnedRanges, base.styles)
+  }
+
   #admittedWithoutCopyChange(
     entry: CachedSyntaxRangeEntry,
     primaryCopyContributor = this.rangeCopyOwner?.contributor ?? null,
@@ -322,10 +327,9 @@ export class SyntaxRangePaint {
     const previousTokens = this.publication.tokens
     const singleRangeOwned =
       entries.length === 1 && canOwnRanges && entry.range.endIndex > entry.range.startIndex
-    const nextTokens = mergeTokensOnStrips(
+    const nextTokens = this.#mergePaint(
       singleRangeOwned ? EditorTokenStore.empty() : previousTokens,
-      entry.tokens,
-      owned,
+      entry,
     )
     this.publication.stageTokens(nextTokens)
     this.#setRangeTokenOwner(nextTokens, entry.snapshot, canOwnRanges)
@@ -354,7 +358,7 @@ export class SyntaxRangePaint {
     const canOwnRanges = this.#beginRangePaint(entry, entries.length === 1)
     const previousTokens = this.publication.tokens
     const claimable = entry.tokenOwnedRanges
-    const nextTokens = mergeTokensOnStrips(previousTokens, entry.tokens, claimable)
+    const nextTokens = this.#mergePaint(previousTokens, entry)
     this.publication.stageTokens(nextTokens)
     this.#setRangeTokenOwner(nextTokens, entry.snapshot, canOwnRanges)
     if (this.publication.copyOwner === 'external')
@@ -385,7 +389,7 @@ export class SyntaxRangePaint {
       evicted.length > 0
         ? this.#retainPaint(tokenCoverage(kept), entry.snapshot)
         : this.publication.tokens
-    const nextTokens = mergeTokensOnStrips(baseTokens, entry.tokens, entry.tokenOwnedRanges)
+    const nextTokens = this.#mergePaint(baseTokens, entry)
     this.publication.stageTokens(nextTokens)
     this.#setRangeTokenOwner(nextTokens, entry.snapshot, canOwnRanges)
     return this.#admitPrefetchCopy(
@@ -402,11 +406,7 @@ export class SyntaxRangePaint {
   ): RangeAdmission {
     if (this.highlighter.active) return this.#admittedWithoutCopyChange(entry)
     const canOwnRanges = this.#beginRangePaint(entry, entries.length === 1)
-    const nextTokens = mergeTokensOnStrips(
-      this.publication.tokens,
-      entry.tokens,
-      entry.tokenOwnedRanges,
-    )
+    const nextTokens = this.#mergePaint(this.publication.tokens, entry)
     this.publication.stageTokens(nextTokens)
     this.#setRangeTokenOwner(nextTokens, entry.snapshot, canOwnRanges)
     if (!trimmedCopyEligible || this.publication.copyOwner !== 'range')
@@ -673,7 +673,7 @@ export class SyntaxRangePaint {
     configurationGeneration: number,
   ): void {
     const base = this.publication.externalTokensFor(entry.snapshot)
-    const freshTokens = mergeTokensOnStrips(base, entry.tokens, entry.tokenOwnedRanges)
+    const freshTokens = this.#mergePaint(base, entry)
     this.#setRangeTokenOwner(freshTokens, entry.snapshot, base.length === 0)
     this.#carriedStrips = null
     this.#awaitingProjection = false
@@ -761,7 +761,7 @@ export class SyntaxRangePaint {
     let nextTokens = this.publication.externalTokensFor(snapshot)
     const canOwnRanges = nextTokens.length === 0
     for (const entry of promotedEntries) {
-      nextTokens = mergeTokensOnStrips(nextTokens, entry.tokens, entry.tokenOwnedRanges)
+      nextTokens = this.#mergePaint(nextTokens, entry)
     }
     const previousTokens = this.publication.tokens
     this.publication.stageTokens(nextTokens)

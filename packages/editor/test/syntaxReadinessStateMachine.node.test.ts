@@ -25,6 +25,7 @@ import {
   setRetainedSyntaxDisplayDemand,
   type EditorDocumentAnalysis,
   compactSyntaxRangeTokens,
+  mergeTokensOnStrips,
   createEditorStructuralOperation,
 } from '@singapore-editor/core/internals'
 import { projectTokensThroughEdit } from '../src/syntax/tokenProjection'
@@ -5510,6 +5511,91 @@ describe('viewport syntax readiness state machine (#169)', () => {
       } finally {
         dispose()
         analysis.dispose()
+      }
+    })
+
+    it('shares host storage when a range hides the last use of a host color', async () => {
+      const documentId = 'covered-host-styles'
+      const buffer = createEditorTextBuffer('x'.repeat(10_000))
+      const analysis = createEditorDocumentAnalysis({ buffer, documentId })
+      const common = { color: 'black' }
+      const host = EditorTokenStore.fromTokens(
+        Array.from({ length: 8000 }, (_, start) => ({
+          start,
+          end: start + 1,
+          style: start % 40 === 0 ? { color: `host-${start}` } : common,
+        })),
+      )
+      let visible = firstFrame
+      let revision = 0
+      const provider = structuralProvider(async (range) =>
+        answerFor(range, {
+          tokens: [
+            {
+              start: range.startIndex,
+              end: range.endIndex,
+              style: { color: `syntax-${++revision}` },
+            },
+          ],
+        }),
+      )
+      const view = createHeadlessController(buffer, provider, {
+        documentId,
+        getVisibleSyntaxRange: () => visible,
+      })
+      const { syntax } = view
+      const expectShared = () => {
+        const paint = syntax.tokens
+        // The untouched tail still references all three of the host's packed arrays.
+        expect(EditorTokenStore.inspectRetention([paint, host]).backingBytes).toBe(
+          EditorTokenStore.inspectRetention([paint]).backingBytes,
+        )
+      }
+      try {
+        view.start(analysis)
+        syntax.setTokens(host)
+        view.publishFrame([visible])
+        await refreshUntilReady(syntax)
+        expectShared()
+        for (let step = 1; step <= 12; step++) {
+          const change = view.applyEdit({
+            from: visible.startIndex + 5,
+            to: visible.startIndex + 6,
+            text: 'z',
+          })
+          syntax.refresh(1, change, { delayMs: 0 })
+          await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+          expectShared()
+          const startIndex = step * 40
+          visible = { startIndex, endIndex: startIndex + 20 }
+          view.publishFrame([visible])
+          syntax.refreshVisibleRange(1, { delayMs: 0 })
+          await vi.waitFor(() => expect(syntax.status).toBe('ready'))
+          expectShared()
+          view.publishFrame([visible])
+          expectShared()
+          expect(syntax.tokens.styles.length).toBeLessThanOrEqual(host.styles.length + 1)
+          expect(syntax.tokens.styleAt(0).color).toBe('host-0')
+        }
+      } finally {
+        view.dispose()
+        analysis.dispose()
+      }
+    })
+
+    it('retires superseded range colors even when the host palette is retained', () => {
+      const host = EditorTokenStore.fromTokens([
+        { start: 0, end: 1, style: { color: 'covered' } },
+        { start: 30, end: 31, style: { color: 'distant' } },
+      ])
+      let paint = host
+      for (let step = 0; step < 100; step++) {
+        const style = { color: `answer-${step}` }
+        const answer = EditorTokenStore.fromTokens([{ start: 0, end: 1, style }])
+        paint = mergeTokensOnStrips(paint, answer, [firstFrame], host.styles)
+        expect(paint.styles.length).toBeLessThanOrEqual(host.styles.length + 1)
+        expect(paint.styleAt(0)).toEqual(style)
+        expect(paint.styleAt(1)).toEqual(host.styleAt(1))
       }
     })
 
