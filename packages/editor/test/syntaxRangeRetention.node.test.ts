@@ -19,6 +19,7 @@ import {
   EditorSyntaxController,
 } from '../src/editor/language/syntaxController'
 import { createEmptySyntaxRuntime } from './factories/syntaxRuntime'
+import { makeRangeResult } from './factories/colorRevisionResults'
 import {
   createEditorStructuralOperation,
   createEditorHighlighterOperation,
@@ -343,6 +344,268 @@ describe('syntax refresh after an edit', () => {
 })
 
 describe('syntax range contributor lifetime', () => {
+  it('restores the first rows when scrolling back before the larger request finishes', async () => {
+    const buffer = createEditorTextBuffer('x\n'.repeat(10_000))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'first-rows.ts' })
+    const held = Promise.withResolvers<EditorSyntaxResult>()
+    const initial = { startIndex: 0, endIndex: 10_000 }
+    const provider = structuralProvider(async (range) => {
+      if (range.endIndex === initial.endIndex) return held.promise
+      return makeRangeResult(range, 'orange')
+    })
+    const view = createView(buffer, analysis, provider, initial, undefined, (range) =>
+      range.startIndex === 0 ? firstFrame : range,
+    )
+    const first = { start: 0, end: 4, style: { color: 'orange' } }
+    try {
+      view.syntax.refresh(1, null, { delayMs: 0 })
+      await vi.waitFor(() => expect(view.syntax.tokens.toTokens()).toContainEqual(first))
+      expect(view.syntax.status).toBe('loading')
+      await visitAndWait(view, 12_000)
+      expect(view.syntax.tokens.toTokens()).not.toContainEqual(first)
+      view.setRange(initial)
+      expect(view.syntax.tokens.toTokens()).toContainEqual(first)
+      expect(view.syntax.status).toBe('loading')
+    } finally {
+      held.resolve(greenAnswer(initial))
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
+  it('restores partial colors on return without treating them as a completed query', async () => {
+    const buffer = createEditorTextBuffer('x\n'.repeat(250))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'preview.ts' })
+    const fresh = Promise.withResolvers<EditorSyntaxResult>()
+    let first = true
+    const provider = structuralProvider(async (range) => {
+      if (range.startIndex !== 0) return greenAnswer(range)
+      if (!first) return fresh.promise
+      first = false
+      return makeRangeResult(range, 'orange', { partial: true })
+    })
+    const view = createView(buffer, analysis, provider, firstFrame)
+    const preview = { start: 0, end: 4, style: { color: 'orange' } }
+    try {
+      view.syntax.refresh(1, null, { delayMs: 0 })
+      await vi.waitFor(() => expect(view.syntax.tokens.toTokens()).toContainEqual(preview))
+      await visitAndWait(view, 40)
+      expect(view.syntax.tokens.toTokens()).not.toContainEqual(preview)
+      visit(view, 0)
+      expect(view.syntax.tokens.toTokens()).toContainEqual(preview)
+      expect(view.syntax.status).toBe('loading')
+      fresh.resolve(greenAnswer(firstFrame))
+      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      expect(view.syntax.tokens.toTokens()).not.toContainEqual(preview)
+    } finally {
+      fresh.resolve(greenAnswer(firstFrame))
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
+  it('keeps the displayed part of a replaced look-ahead even before the viewport settles', async () => {
+    const buffer = createEditorTextBuffer('x\n'.repeat(250))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'look-ahead.ts' })
+    const query = vi.fn(async (range: EditorSyntaxRange) => ({
+      ...greenAnswer(range),
+      tokens: EditorTokenStore.fromTokens([
+        rangeToken(range.startIndex),
+        rangeToken(range.endIndex - 1),
+      ]),
+    }))
+    const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
+    try {
+      await refreshUntilReady(view)
+      view.setRange({ startIndex: 40, endIndex: 80 })
+      view.syntax.prefetchVisibleRange(1, { startIndex: 20, endIndex: 50 }, { delayMs: 0 })
+      await vi.waitFor(() => expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(49)))
+      expect(view.syntax.status).toBe('loading')
+      view.syntax.prefetchVisibleRange(1, { startIndex: 60, endIndex: 100 }, { delayMs: 0 })
+      await vi.waitFor(() => expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(60)))
+      expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(49))
+      expect(view.syntax.tokens.toTokens()).not.toContainEqual(rangeToken(20))
+      await visitAndWait(view, 160)
+      view.setRange({ startIndex: 20, endIndex: 100 })
+      expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(49))
+      expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(60))
+      expect(view.syntax.tokens.toTokens()).not.toContainEqual(rangeToken(20))
+      expect(view.syntax.tokens.toTokens()).not.toContainEqual(rangeToken(99))
+      view.setRange({ startIndex: 40, endIndex: 80 })
+      view.syntax.prefetchVisibleRange(1, { startIndex: 40, endIndex: 80 }, { delayMs: 0 })
+      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(40))
+      expect(view.syntax.tokens.toTokens()).not.toContainEqual(rangeToken(49))
+    } finally {
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
+  it('paints both cached sides of a larger viewport before querying just the gap', async () => {
+    const buffer = createEditorTextBuffer('x\n'.repeat(250))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'gap.ts' })
+    const query = vi.fn(async (range: EditorSyntaxRange) => greenAnswer(range))
+    const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
+    try {
+      await refreshUntilReady(view)
+      await visitAndWait(view, 40)
+      await visitAndWait(view, 80)
+      visit(view, 0, 60)
+      const starts = view.syntax.tokens.toTokens().map((token) => token.start)
+      expect(starts).toEqual(expect.arrayContaining([0, 40]))
+      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      expect(query.mock.calls.slice(3).map(([range]) => range)).toEqual([
+        { startIndex: 20, endIndex: 40 },
+      ])
+      expect(view.syntax.copyTokens.toTokens().map((token) => token.start)).toEqual([0, 20, 40])
+    } finally {
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
+  it('evicts the least recently visited answer when the byte budget fills', async () => {
+    const buffer = createEditorTextBuffer('x\n'.repeat(250))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'recent.ts' })
+    // Two off-screen answers fit alongside the active viewport.
+    const query = vi.fn(async (range: EditorSyntaxRange) => ({
+      ...greenAnswer(range),
+      records: { languageId: 'typescript', data: new Uint32Array(768 * 1024) },
+    }))
+    const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
+    try {
+      await refreshUntilReady(view)
+      await visitAndWait(view, 40)
+      await visitAndWait(view, 80)
+      visit(view, 0)
+      expect(view.syntax.status).toBe('ready')
+      expect(query).toHaveBeenCalledTimes(3)
+      await visitAndWait(view, 120)
+      visit(view, 0)
+      expect(view.syntax.status).toBe('ready')
+      expect(query).toHaveBeenCalledTimes(4)
+      visit(view, 40)
+      expect(view.syntax.tokens.toTokens()).toContainEqual({
+        start: 40,
+        end: 41,
+        style: { color: 'green' },
+      })
+      await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(5))
+      expect(query.mock.calls.at(-1)?.[0].startIndex).toBe(40)
+    } finally {
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
+  it('remembers rows first displayed from a cached answer after that answer expires', async () => {
+    const buffer = createEditorTextBuffer('x\n'.repeat(250))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'overscan.ts' })
+    const query = vi.fn(async (range: EditorSyntaxRange) => ({
+      ...greenAnswer(range),
+      tokens: EditorTokenStore.fromTokens([
+        rangeToken(range.startIndex),
+        rangeToken(range.endIndex - 1),
+      ]),
+      records: { languageId: 'typescript', data: new Uint32Array(1024 * 1024) },
+    }))
+    const view = createView(
+      buffer,
+      analysis,
+      structuralProvider(query),
+      { startIndex: 0, endIndex: 80 },
+      undefined,
+      (range) => (range.startIndex === 0 ? firstFrame : range),
+    )
+    try {
+      await refreshUntilReady(view)
+      await visitAndWait(view, 100)
+      visit(view, 60)
+      expect(view.syntax.status).toBe('ready')
+      expect(query).toHaveBeenCalledTimes(2)
+      await visitAndWait(view, 140)
+      await visitAndWait(view, 180)
+      visit(view, 60)
+      expect(view.syntax.status).toBe('loading')
+      expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(79))
+    } finally {
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
+  it('restores a token across page boundaries only for the original text', async () => {
+    const buffer = createEditorTextBuffer('x\n'.repeat(12_000))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'pages.ts' })
+    const data = new Uint32Array(new ArrayBuffer(8 * 1024 * 1024), 0, 1)
+    const query = async (range: EditorSyntaxRange) => ({
+      ...makeRangeResult(range, 'green'),
+      records: { languageId: 'typescript', data },
+    })
+    const view = createView(buffer, analysis, structuralProvider(query), {
+      startIndex: 16_382,
+      endIndex: 16_402,
+    })
+    try {
+      await refreshUntilReady(view)
+      await visitAndWait(view, 0)
+      visit(view, 16_382)
+      const saved = view.syntax.tokens.toTokens().filter((token) => token.start > 0)
+      expect(saved).toEqual([
+        { start: 16_382, end: 16_384, style: { color: 'green' } },
+        { start: 16_384, end: 16_386, style: { color: 'green' } },
+      ])
+      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      await visitAndWait(view, 0)
+      const change = typeText(view, buffer, { from: 0, to: 1, text: 'y' })
+      view.syntax.refresh(1, change, { delayMs: 0 })
+      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      visit(view, 16_382)
+      expect(view.syntax.tokens.toTokens().some((token) => token.start > 0)).toBe(false)
+    } finally {
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
+  it('drops off-screen colors when the theme changes without a text edit', async () => {
+    const buffer = createEditorTextBuffer('x\n'.repeat(250))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'theme.ts' })
+    let colorKey = 'red'
+    const listeners = new Set<() => void>()
+    const provider: EditorSyntaxProvider = {
+      operation: createEditorStructuralOperation(() => ({
+        ...createEmptySyntaxRuntime(),
+        colorKey: () => colorKey,
+        onDidChangeTheme: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        queryRange: async (range) => makeRangeResult(range, colorKey, { colorKey }),
+      })),
+    }
+    const view = createView(buffer, analysis, provider, firstFrame)
+    try {
+      await refreshUntilReady(view)
+      await visitAndWait(view, 40)
+      colorKey = 'blue'
+      for (const listener of listeners) listener()
+      await vi.waitFor(() => expect(view.syntax.tokens.styles[0]?.color).toBe('blue'))
+      visit(view, 0)
+      expect(view.syntax.tokens.toTokens().some((token) => token.style.color === 'red')).toBe(false)
+      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      expect(view.syntax.tokens.toTokens()).toContainEqual({
+        start: 0,
+        end: 4,
+        style: { color: 'blue' },
+      })
+    } finally {
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
   it.each(['disjoint', 'overlap'] as const)(
     'bounds forty %s publications through the public controller lifecycle',
     async (mode) => {
@@ -1446,6 +1709,16 @@ function replaceableAnalysis(queryRange: RangeQuery) {
 
 type SyntaxView = ReturnType<typeof createView>
 
+function visit(view: SyntaxView, startIndex: number, endIndex = startIndex + 20) {
+  view.setRange({ startIndex, endIndex })
+  view.syntax.refreshVisibleRange(1, { delayMs: 0 })
+}
+
+async function visitAndWait(view: SyntaxView, startIndex: number) {
+  visit(view, startIndex)
+  await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+}
+
 async function refreshUntilReady(view: SyntaxView) {
   view.syntax.refresh(1, null, { delayMs: 0 })
   await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
@@ -1559,6 +1832,7 @@ function createView(
   provider: EditorSyntaxProvider,
   initialRange: EditorSyntaxRange,
   highlighter?: EditorHighlighterProvider,
+  mountedRange?: (visible: EditorSyntaxRange) => EditorSyntaxRange,
 ) {
   const session = createEditorBufferSession(buffer)
   const pluginHost = new EditorPluginHost([
@@ -1575,8 +1849,13 @@ function createView(
   let adoptions = 0
   let emptyPaints = 0
   let folds = 0
+  const getMountedSyntaxRange = () => mountedRange?.(range) ?? range
   const publish = () =>
-    syntax.setDisplayDemand({ kind: 'frame', snapshot: buffer.getTextSnapshot(), ranges: [range] })
+    syntax.setDisplayDemand({
+      kind: 'frame',
+      snapshot: buffer.getTextSnapshot(),
+      ranges: [getMountedSyntaxRange()],
+    })
   const syntax = new EditorSyntaxController({
     pluginHost,
     getSession: () => session,
@@ -1586,6 +1865,7 @@ function createView(
     getCurrentSessionDocumentId: () => 'retention.ts',
     getLanguageId: () => 'typescript',
     getVisibleSyntaxRange: () => range,
+    getMountedSyntaxRange,
     adoptTokens: (tokens) => {
       if (tokens.length === 0) emptyPaints++
       adoptions++

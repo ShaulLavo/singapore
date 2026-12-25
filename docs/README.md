@@ -15,7 +15,7 @@ How Singapore works inside, for people who change it or embed it deeply. The [do
 - **Positions:** [Types and conversions](positions/types-and-conversions.md), [Anchors](positions/anchors.md).
 - **Editing:** [Selections and undo](editing/selections-and-undo.md), [Branching undo](editing/undo-graph.md), [Jump history](editing/jump-history.md).
 - **Display:** [Browser layout and virtualizer](display/browser-virtualization.md), [Transforms](display/transforms.md), [Diagnostic overlays](display/diagnostic-overlays.md).
-- **Syntax:** [Tree-sitter](syntax/tree-sitter.md).
+- **Syntax:** [Tree-sitter](syntax/tree-sitter.md), [Syntax highlighting while scrolling (proposal)](syntax/viewport-highlighting.md).
 - **Platform:** [Worker topology](architecture/worker-topology.md), [Extension hooks](architecture/extension-hooks.md).
 
 ## Reference

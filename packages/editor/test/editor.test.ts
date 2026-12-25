@@ -6128,6 +6128,34 @@ describe('Editor', () => {
       expect(hasLongSyntaxRange(ranges.slice(rangeCountBeforeScroll))).toBe(true)
     })
 
+    it('restores colors synchronously on a return scroll with only setText', async () => {
+      const queryRange = vi.fn(async (range: EditorSyntaxRange) =>
+        createSyntaxResult([
+          { start: range.startIndex, end: range.startIndex + 5, style: { color: '#00ff00' } },
+        ]),
+      )
+      editor.addPlugin(createSyntaxPlugin(() => createMockSyntaxRuntime({ queryRange })))
+      editor.setText('const line = 1;\n'.repeat(100_000), { languageId: 'typescript' })
+      await flushSyntaxUntilSettled(() => queryRange.mock.calls.length)
+      const syntax = syntaxControllerFrom(editor)
+      const first = { start: 0, end: 5, style: { color: '#00ff00' } }
+      expect(syntax.tokens.toTokens()).toContainEqual(first)
+      editor.setScrollPosition({ top: 900000, left: 0 })
+      await flushSyntaxUntilSettled(() => queryRange.mock.calls.length)
+      expect(syntax.tokens.toTokens()).not.toContainEqual(first)
+
+      const before = queryRange.mock.calls.length
+      editor.setScrollPosition({ top: 0, left: 0 })
+      expect(syntax.tokens.toTokens()).toContainEqual(first)
+      expect(syntax.copyTokens.toTokens()).toContainEqual(first)
+      expect(editor.getState().syntaxStatus).toBe('ready')
+      expect(queryRange).toHaveBeenCalledTimes(before)
+      const restored = tokenHighlightRanges().find(
+        (range) => range.startContainer === rowTextNode(0),
+      )
+      expect(restored).toMatchObject({ startOffset: 0, endOffset: 5 })
+    })
+
     it('queries the teleported viewport before the larger syntax prefetch range', async () => {
       const ranges: EditorSyntaxRange[] = []
       const syntaxPlugin11 = createSyntaxPlugin(() =>
@@ -6634,7 +6662,7 @@ describe('Editor', () => {
       }
     })
 
-    it('cold queries released syntax history before restoring ready paint and copy', async () => {
+    it('paints saved colors while reloading structural data beyond the recent history budget', async () => {
       const events: ViewContributionEvent[] = []
       const ranges: EditorSyntaxRange[] = []
       const pending: {
@@ -6654,6 +6682,8 @@ describe('Editor', () => {
         style: { color: '#00ff00' },
       }
       const documentTokens = [initialToken, currentToken]
+      // A small record view still pins its entire backing buffer.
+      const data = new Uint32Array(new ArrayBuffer(8 * 1024 * 1024), 0, 1)
       editor.dispose()
       editor = createVisibleEditor(container, {
         plugins: withTestLanguagePlugins(createViewContributionPlugin(events)),
@@ -6663,14 +6693,12 @@ describe('Editor', () => {
           analyze: async () => createSyntaxResult([]),
           queryRange: async (range) => {
             ranges.push(range)
-            if (!deferRangeQueries)
-              return Promise.resolve(
-                createSyntaxResult(
-                  documentTokens.filter(
-                    (token) => token.start >= range.startIndex && token.end <= range.endIndex,
-                  ),
-                ),
+            if (!deferRangeQueries) {
+              const tokens = documentTokens.filter(
+                (token) => token.start >= range.startIndex && token.end <= range.endIndex,
               )
+              return { ...createSyntaxResult(tokens), records: { languageId: 'typescript', data } }
+            }
             const result = createDeferred<EditorSyntaxResult>()
             pending.push({ range, result })
             return result.promise
@@ -6705,6 +6733,11 @@ describe('Editor', () => {
       expect(syntax.renderDataReady).toBe(false)
       expect(editor.getState().syntaxStatus).toBe('loading')
       expect(events.at(-1)?.snapshot?.paintLayers).toBeNull()
+      const pendingPaint = tokenHighlightRanges().find(
+        (range) => range.startContainer === rowTextNode(0),
+      )
+      expect(pendingPaint).toMatchObject({ startOffset: 10, endOffset: 15 })
+      expect(syntax.copyTokens.toTokens()).toContainEqual(initialToken)
 
       deferRangeQueries = false
       cold.result.resolve(createSyntaxResult([initialToken]))

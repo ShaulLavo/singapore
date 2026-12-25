@@ -39,6 +39,7 @@ import {
   type CachedSyntaxRangeEntry,
 } from './syntaxRangeCache'
 import type { SyntaxRevision } from './syntaxRevision'
+import { RecentSyntaxRanges } from './recentSyntaxRanges'
 import type { SyntaxHighlighter } from './syntaxHighlighter'
 import {
   SyntaxRangePaint,
@@ -106,6 +107,7 @@ export class SyntaxViewport {
   #applyingRenderData = false
 
   #rangeEntries: readonly CachedSyntaxRangeEntry[] = []
+  readonly #recent = new RecentSyntaxRanges()
 
   #carriedEntries: CarriedRangeCache | null = null
 
@@ -134,6 +136,7 @@ export class SyntaxViewport {
   #lastRangeTrim: {
     readonly snapshot: DocumentTextSnapshot
     readonly ranges: readonly EditorSyntaxRange[]
+    readonly mounted: readonly EditorSyntaxRange[]
     readonly cache: readonly CachedSyntaxRangeEntry[]
     readonly store: EditorTokenStore
   } | null = null
@@ -207,10 +210,12 @@ export class SyntaxViewport {
     const visible = this.options.getVisibleSyntaxRange()
     const shown = visible ? appendCachedSyntaxRange(demand.ranges, visible) : demand.ranges
     const previous = this.#lastRangeTrim
+    const samePaint =
+      previous?.snapshot === demand.snapshot && previous.store === this.publication.tokens
     if (
-      previous?.snapshot === demand.snapshot &&
+      samePaint &&
       previous.cache === this.#rangeEntries &&
-      previous.store === this.publication.tokens &&
+      sameSyntaxRanges(previous.mounted, demand.ranges) &&
       sameSyntaxRanges(previous.ranges, shown)
     )
       return null
@@ -259,8 +264,9 @@ export class SyntaxViewport {
     }
 
     const nextCache = oldCache.filter((entry) => retained.has(entry))
-    const discardedOffDemand = oldCache.filter(
-      (entry) => !retained.has(entry) && !syntaxRangeListsIntersect([entry.range], shown),
+    const discarded = oldCache.filter((entry) => !retained.has(entry))
+    const discardedOffDemand = discarded.filter(
+      (entry) => !syntaxRangeListsIntersect([entry.range], shown),
     )
 
     // Prune unavailable markers outside shown demand.
@@ -290,15 +296,40 @@ export class SyntaxViewport {
     this.#rangeEntries = nextCache
     if (removed) this.paint.evict(nextCache, demand.snapshot)
     this.paint.trimCarriedPaint(shown, demand.snapshot, nextCache)
+    this.#exchangeRecentRanges(demand.snapshot, shown, discarded)
+    // A restored answer can display rows that were outside its original viewport.
+    if (!this.highlighter.active && this.paint.ownsRange(demand.snapshot)) {
+      const mounted =
+        samePaint && previous.store === this.publication.tokens
+          ? subtractSyntaxRanges(demand.ranges, previous.mounted)
+          : demand.ranges
+      this.#recent.rememberDisplayed(demand.snapshot, mounted, this.#rangeEntries)
+    }
     if (discardedOffDemand.length > 0 && !this.revision.retained)
       this.warm.stopOptionalWarm(demand.snapshot)
     this.#lastRangeTrim = {
       snapshot: demand.snapshot,
       ranges: shown,
-      cache: nextCache,
+      mounted: demand.ranges,
+      cache: this.#rangeEntries,
       store: this.publication.tokens,
     }
     return discardedOffDemand
+  }
+
+  #exchangeRecentRanges(
+    snapshot: DocumentTextSnapshot,
+    shown: readonly EditorSyntaxRange[],
+    discarded: readonly CachedSyntaxRangeEntry[],
+  ): void {
+    if (this.highlighter.active || this.publication.copyOwner !== 'range') return
+    if (!this.revision.canQueryCurrentSyntaxRange()) return
+    const available = subtractSyntaxRanges(shown, this.#unavailableRanges)
+    const hits = this.#recent.take(snapshot, available, this.#rangeEntries)
+    for (const entry of discarded) this.#recent.rememberComplete(entry)
+    if (hits.length === 0) return
+    this.#rangeEntries = this.#rangeEntries.concat(hits)
+    this.paint.restoreVisible(hits, this.#rangeEntries)
   }
 
   structuralBaseStatus(): EditorSyntaxStatus {
@@ -572,6 +603,7 @@ export class SyntaxViewport {
       captures: result.captures,
       tokens: toEditorTokenStore(result.tokens),
     }
+    this.#recent.clear()
     this.#rangeEntries = [entry]
     this.#carriedEntries = null
     this.#lastRangeTrim = null
@@ -746,31 +778,41 @@ export class SyntaxViewport {
     return this.paint.admitPartialVisible(entry, nextEntries)
   }
 
-  // Only the latest prefetch keeps its claim. All other coverage takes priority.
+  // The latest look-ahead can replace saved paint with complete syntax.
   #admitPrefetch(
     range: EditorSyntaxRange,
     isEmptyRange: boolean,
     tokensOnly: boolean,
     makeEntry: MakeRangeEntry,
   ): RangeAdmission | null {
-    const protectedRanges = tokenCoverage(
-      this.#rangeEntries.filter((existing) => existing.source !== 'prefetch'),
-    )
+    const keptEntries: CachedSyntaxRangeEntry[] = []
+    const evicted: CachedSyntaxRangeEntry[] = []
+    for (const existing of this.#rangeEntries) {
+      if (existing.source === 'prefetch') {
+        evicted.push(existing)
+        continue
+      }
+      if (
+        tokensOnly ||
+        existing.source !== 'history' ||
+        !syntaxRangeListsIntersect(existing.tokenOwnedRanges, [range])
+      ) {
+        keptEntries.push(existing)
+        continue
+      }
+      evicted.push(existing)
+      const owned = subtractSyntaxRange(existing.tokenOwnedRanges, range)
+      if (owned.length > 0) keptEntries.push({ ...existing, tokenOwnedRanges: owned })
+    }
+    const protectedRanges = tokenCoverage(keptEntries)
     const claimable = isEmptyRange ? [] : subtractSyntaxRanges([range], protectedRanges)
     const emptyAlreadyOwned =
-      isEmptyRange &&
-      this.#rangeEntries.some(
-        (existing) => existing.source !== 'prefetch' && sameSyntaxRange(existing.range, range),
-      )
+      isEmptyRange && keptEntries.some((existing) => sameSyntaxRange(existing.range, range))
     if (isEmptyRange ? emptyAlreadyOwned : claimable.length === 0) {
       // Pure no-op: do not evict anything, do not touch tokens or copy store.
       return null
     }
 
-    const evictedPrefetches = this.#rangeEntries.filter(
-      (existing) => existing.source === 'prefetch',
-    )
-    const keptEntries = this.#rangeEntries.filter((existing) => existing.source !== 'prefetch')
     const entry = makeEntry(claimable, tokensOnly ? [] : claimable)
     const nextEntries = keptEntries.concat(entry)
     this.#rangeEntries = nextEntries
@@ -786,7 +828,7 @@ export class SyntaxViewport {
       }
     }
 
-    return this.paint.admitPrefetch(entry, evictedPrefetches, keptEntries)
+    return this.paint.admitPrefetch(entry, evicted, keptEntries)
   }
 
   // Warming never overwrites authoritative scope or contributes copy tokens by itself.
@@ -1209,6 +1251,14 @@ export class SyntaxViewport {
 
   rangeCoveredByTokens(range: EditorSyntaxRange): boolean {
     if (range.endIndex <= range.startIndex) return this.#hasAnyEmptyEntry(range)
+    // Saved colors must never suppress the worker request for missing structural facts.
+    if (
+      this.#rangeEntries.some(
+        (entry) =>
+          entry.source === 'history' && syntaxRangeListsIntersect(entry.tokenOwnedRanges, [range]),
+      )
+    )
+      return false
     return syntaxRangeCoverage(range, this.tokenCoverage()) === 'full'
   }
 
@@ -1228,6 +1278,7 @@ export class SyntaxViewport {
     this.#carriedEntries = null
     if (!this.revision.acceptParse(guard, parseId, mode, parseKind, fullResult)) return
 
+    this.#recent.clear()
     const previousEntries = this.#rangeEntries
     this.#publishedScope = null
     this.clearUnavailable()
@@ -1259,6 +1310,7 @@ export class SyntaxViewport {
   }
 
   clearRangeCacheForThemeReplacement(): void {
+    this.#recent.clear()
     this.#lastRangeTrim = null
     this.#rangeScopeOwners = []
     this.#rangeEntries = []
@@ -1267,6 +1319,7 @@ export class SyntaxViewport {
   }
 
   clearSyntaxRangeCache(carryPaint = false): void {
+    this.#recent.clear()
     this.#lastRangeTrim = null
     this.revision.forgetAcceptedParse()
     this.paint.clear(this.isDisposed(), carryPaint ? this.#rangeEntries : undefined)
@@ -1284,6 +1337,7 @@ export class SyntaxViewport {
   }
 
   acceptEdit(change: DocumentSessionChange): void {
+    this.#recent.clear()
     this.#publishedScope = null
     this.#authoritativeRecords = null
     this.clearUnavailable()
@@ -1313,6 +1367,7 @@ export class SyntaxViewport {
   }
 
   resetFrameDemand(): void {
+    this.#recent.clear()
     this.#lastFrameDemand = null
   }
 

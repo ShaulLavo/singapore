@@ -154,9 +154,8 @@ import {
 
 const latestSnapshotVersions = new Map<string, number>()
 
-const activeDocumentRequestIds = new Set<number>()
-
-const supersededRequestIds = new Set<number>()
+// Removing a request cancels it at its next checkpoint, even while it waits behind Markdown work.
+const activeRequestSessions = new Map<number, string>()
 
 const viewportFirstSessions = new Set<string>()
 
@@ -1030,14 +1029,15 @@ const rootInput =
 
 const queryDocumentRange = async (
   request: TreeSitterRangeRequest,
+  requestId: number,
 ): Promise<TreeSitterRangeResult | TreeSitterMissingThemeResult | undefined> => {
   const context: CancellationContext = {
     ...createCancellationContext(request.cancellationBuffer, QUERY_BUDGET_MS),
-    isStale: () =>
-      disposedRuntimeSessions.has(request.runtimeSessionId) ||
-      latestSnapshotVersions.get(request.runtimeSessionId) !== request.snapshotVersion,
+    isStale: () => isRequestStale(request, requestId),
   }
   try {
+    // An absent snapshot still returns undefined so the session can recover it.
+    if (!activeRequestSessions.has(requestId)) throw new SyntaxRequestCancelled()
     return await queryDocumentRangeWithContext(request, context)
   } catch (error) {
     if (isWorkerCancellationError(error))
@@ -1174,6 +1174,14 @@ const queryCachedDocumentRange = async (
   }
 }
 
+const isRequestStale = (
+  request: TreeSitterParseRequest | TreeSitterEditRequest | TreeSitterRangeRequest,
+  requestId?: number,
+): boolean =>
+  (requestId !== undefined && !activeRequestSessions.has(requestId)) ||
+  disposedRuntimeSessions.has(request.runtimeSessionId) ||
+  latestSnapshotVersions.get(request.runtimeSessionId) !== request.snapshotVersion
+
 const runCancellableRequest = async <
   TRequest extends TreeSitterParseRequest | TreeSitterEditRequest,
 >(
@@ -1190,10 +1198,7 @@ const runCancellableRequest = async <
   const context: CancellationContext = {
     ...createCancellationContext(request.cancellationBuffer, PARSE_BUDGET_MS),
     yieldParsing: viewportFirstSessions.has(request.runtimeSessionId),
-    isStale: () =>
-      disposedRuntimeSessions.has(request.runtimeSessionId) ||
-      (requestId !== undefined && supersededRequestIds.has(requestId)) ||
-      latestSnapshotVersions.get(request.runtimeSessionId) !== request.snapshotVersion,
+    isStale: () => isRequestStale(request, requestId),
   }
 
   try {
@@ -1296,8 +1301,7 @@ const disposeAll = (): void => {
   disposeAllScopeCompat()
   for (const runtimeSessionId of bootstrapDocuments.keys()) disposeBootstrap(runtimeSessionId)
   latestSnapshotVersions.clear()
-  activeDocumentRequestIds.clear()
-  supersededRequestIds.clear()
+  activeRequestSessions.clear()
   viewportFirstSessions.clear()
   disposeAllCachedSnapshots()
   disposeAllMarkdownDocuments()
@@ -1343,7 +1347,7 @@ const handleRequest = async (
 
   if (payload.type === 'parse') return parseDocument(payload, source!, request.id)
   if (payload.type === 'edit') return editDocument(payload, source!, request.id)
-  if (payload.type === 'queryRange') return queryDocumentRange(payload)
+  if (payload.type === 'queryRange') return queryDocumentRange(payload, request.id)
   if (payload.type === 'selection') return selectDocument(payload)
   if (payload.type === 'reviewBatch')
     return queryReviewBatch(payload, resolveRequestSource, assertRuntimeSessionActive)
@@ -1375,8 +1379,8 @@ const executeRequest = async (
     return Promise.resolve(undefined)
   }
   if (payload.type === 'supersedeDocument') {
-    if (activeDocumentRequestIds.has(payload.requestId)) {
-      supersededRequestIds.add(payload.requestId)
+    if (activeRequestSessions.get(payload.requestId) === payload.runtimeSessionId) {
+      activeRequestSessions.delete(payload.requestId)
     }
     return Promise.resolve(undefined)
   }
@@ -1399,8 +1403,10 @@ const executeRequest = async (
       ? resolveRequestSource(payload)
       : undefined
   const isDocumentRequest = payload.type === 'parse' || payload.type === 'edit'
+  if (isDocumentRequest || payload.type === 'queryRange') {
+    activeRequestSessions.set(request.id, payload.runtimeSessionId)
+  }
   if (isDocumentRequest) {
-    activeDocumentRequestIds.add(request.id)
     latestSnapshotVersions.set(
       payload.runtimeSessionId,
       Math.max(latestSnapshotVersions.get(payload.runtimeSessionId) ?? 0, payload.snapshotVersion),
@@ -1414,10 +1420,7 @@ const executeRequest = async (
       ? awaitRuntimeTasks(runtimeSessionId).then(() => handleRequest(request, source))
       : handleRequest(request, source)
   const completed = task.finally(() => {
-    if (isDocumentRequest) {
-      activeDocumentRequestIds.delete(request.id)
-      supersededRequestIds.delete(request.id)
-    }
+    activeRequestSessions.delete(request.id)
     source?.dispose()
   })
   trackWorkerTask(completed)

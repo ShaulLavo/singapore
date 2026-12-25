@@ -956,14 +956,7 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
     return new Promise((resolve, reject) => {
       const abort = () => {
         const pending = this.pendingRequests.get(id)
-        if (pending?.cancellationFlag) Atomics.store(pending.cancellationFlag, 0, 1)
-        if (pending?.onWorkerAck) {
-          this.abortedWorkerAcks.set(id, {
-            runtimeSessionId: pending.runtimeSessionId,
-            resolve: pending.onWorkerAck,
-          })
-        }
-        this.pendingRequests.delete(id)
+        if (pending) this.abortPendingRequest(handle, id, pending)
         reject(new DOMException('Document source was released', 'AbortError'))
       }
       this.pendingRequests.set(id, {
@@ -986,6 +979,23 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
         reject(workerRequestError(error))
       }
     })
+  }
+
+  private abortPendingRequest(handle: Worker, id: number, pending: PendingRequest): void {
+    this.pendingRequests.delete(id)
+    if (pending.onWorkerAck) {
+      this.abortedWorkerAcks.set(id, {
+        runtimeSessionId: pending.runtimeSessionId,
+        resolve: pending.onWorkerAck,
+      })
+    }
+    if (pending.cancellationFlag) {
+      Atomics.store(pending.cancellationFlag, 0, 1)
+      return
+    }
+    if (pending.payload.type === 'queryRange') {
+      this.supersedeDocument(handle, pending.payload.runtimeSessionId, id)
+    }
   }
 
   private async awaitAndPostDocumentRequest(
@@ -1017,8 +1027,8 @@ export class TreeSitterWorkerClient implements TreeSitterBackend {
         id: this.nextRequestId++,
         payload: { type: 'supersedeDocument', runtimeSessionId, requestId },
       })
-    } catch {
-      // Transport errors surface when the gated document request itself is posted.
+    } catch (error) {
+      this.lastError = workerRequestError(error)
     }
   }
 

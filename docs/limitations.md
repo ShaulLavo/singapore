@@ -80,6 +80,12 @@ Each entry names its source and whether the limit is expected to change.
 - Why. File storage and interactive analysis have different costs. A document that fits memory can still take too long to parse or analyze.
 - Outlook. These knobs already let the host change the thresholds. The host keeps that policy; syntax startup stays bounded.
 
+### Recent syntax highlights
+
+These limits describe the [color history prototype](syntax/viewport-highlighting.md). Each range-mode editor keeps up to **64** recently displayed off-screen answers with an estimated budget of **8 MiB**. [RecentSyntaxRanges](../packages/editor/src/editor/language/recentSyntaxRanges.ts) charges the full backing buffers for tokens and syntax records and estimates the cost of JavaScript objects. Active viewport data has a separate lifetime.
+
+The prototype also saves displayed colors in pages of **16,384 UTF-16 units**. These pages have no separate eviction budget. Their memory use grows with the distinct highlighted text visited in this view. Each stored token uses **12 bytes** for offsets and a style index, plus shared styles and page metadata. A token crossing a page boundary has a piece on each side. Revisiting a range reuses its saved colors while the worker reloads structural data. An edit, new parse or theme replacement clears both stores.
+
 ### Tree-sitter provisional coverage
 
 - Limit. Viewport-first analysis applies to range-mode sources larger than **65,536 code units**, with Markdown and MDX excluded. A provisional prefix starts at zero and extends **16,384 units** past demand, then to the next line end within another 4,096 units, and never past **65,536 units**. Demand that ends past 65,536 units waits for complete analysis. Demand that ends within 16,384 units of that limit gets the shorter lookahead that fits, and is previewed only if the prefix cut at the limit, or failing that 4,096 units past demand, parses without any error.

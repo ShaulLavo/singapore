@@ -29,10 +29,10 @@ export type CachedSyntaxRangeEntry = {
   readonly range: EditorSyntaxRange
   readonly result: EditorSyntaxResult
   readonly snapshot: DocumentTextSnapshot
-  /** True for `analysis.kind === 'partial'` or `firstRows`: provides token coverage only. */
+  /** A partial answer, first rows or saved colors provide token coverage only. */
   readonly tokensOnly: boolean
   readonly firstRows: boolean
-  readonly source: 'visible' | 'prefetch' | 'warm'
+  readonly source: 'visible' | 'prefetch' | 'warm' | 'history'
   /** Whether this entry's tokens are eligible to populate `copyTokens`. */
   readonly copyEligible: boolean
   /** Pairwise-disjoint sub-ranges of `range` for which this entry owns tokens. */

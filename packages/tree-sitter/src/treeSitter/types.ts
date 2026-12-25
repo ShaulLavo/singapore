@@ -400,9 +400,8 @@ type TreeSitterCloseRuntimeSessionRequest = {
 }
 
 /**
- * Marks a specific in-flight `parse` or `edit` request superseded ahead of a gated replacement so
- * a sliced parse running without shared memory stops on its next yield without advancing
- * `latestSnapshotVersions` before the replacement actually posts.
+ * Stops one parse, edit or range query at its next cancellation check without
+ * advancing the snapshot version or interrupting other requests for the document.
  */
 type TreeSitterSupersedeDocumentRequest = {
   readonly type: 'supersedeDocument'
