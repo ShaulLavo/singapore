@@ -12,8 +12,8 @@ import {
   mergeTokensOnStrips,
   projectRangesThroughEdits,
   sameSyntaxRange,
-  subtractSyntaxRanges,
   syntaxRangeListsIntersect,
+  syntaxRangesIntersect,
 } from '@singapore-editor/core/internals'
 import type { CopyTokenOwner, SettledHighlightStatus, SyntaxPublication } from './syntaxPublication'
 import type { CachedSyntaxRangeEntry } from './syntaxRangeCache'
@@ -37,14 +37,14 @@ export type ReconcileViewportResult =
   | { readonly kind: 'settled-degraded' }
   | { readonly kind: 'needs-authoritative-records-query' }
   | { readonly kind: 'incomplete' }
+function tokenStrips(entries: readonly CachedSyntaxRangeEntry[]): readonly EditorSyntaxRange[] {
+  return entries.flatMap((entry) => entry.tokenOwnedRanges)
+}
+
 export function tokenCoverage(
   entries: readonly CachedSyntaxRangeEntry[],
 ): readonly EditorSyntaxRange[] {
-  const ranges: EditorSyntaxRange[] = []
-  for (const entry of entries) {
-    for (const owned of entry.tokenOwnedRanges) ranges.push(owned)
-  }
-  return mergeSyntaxRanges(ranges)
+  return mergeSyntaxRanges(tokenStrips(entries))
 }
 
 type RangePaintHost = Pick<SyntaxHostOptions, 'getVisibleSyntaxRange' | 'getSession'>
@@ -55,9 +55,9 @@ export class SyntaxRangePaint {
     readonly store: EditorTokenStore
     readonly snapshot: DocumentTextSnapshot
   } | null = null
-  #pendingUnownedStrips: readonly EditorSyntaxRange[] = []
-  #projectedRangeTokens: EditorTokenStore | null = null
-  #awaitingProjectedEditTokens = false
+  // Range paint can outlive the cache while a replacement parse is in flight.
+  #carriedStrips: readonly EditorSyntaxRange[] | null = null
+  #awaitingProjection = false
   #rangeCopyTokens = EditorTokenStore.empty()
   private rangeCopyOwner: {
     readonly store: EditorTokenStore
@@ -84,59 +84,61 @@ export class SyntaxRangePaint {
     )
   }
 
-  evict(
-    kept: readonly CachedSyntaxRangeEntry[],
-    previous: readonly CachedSyntaxRangeEntry[],
-    retained: ReadonlySet<CachedSyntaxRangeEntry>,
+  // Replacing each discarded strip separately would split a crossing host token again on
+  // every scroll. Start with the intact host store and overlay only the surviving strips.
+  #retainPaint(
+    strips: readonly EditorSyntaxRange[],
     snapshot: DocumentTextSnapshot | null,
-  ): boolean {
+  ): EditorTokenStore {
+    const base = this.publication.externalTokensFor(snapshot)
+    const current = this.publication.tokens
+    if (base === current || strips.length === 0) return base
+    if (base.length === 0) return compactSyntaxRangeTokens(current, strips)
+    return mergeTokensOnStrips(base, current, strips)
+  }
+
+  evict(kept: readonly CachedSyntaxRangeEntry[], snapshot: DocumentTextSnapshot | null): boolean {
     if (this.highlighter.active) return false
-    const rangeOwned = snapshot !== null && this.ownsRange(snapshot)
-    let replaced = false
-    if (rangeOwned) {
-      const tokens = compactSyntaxRangeTokens(this.publication.tokens, tokenCoverage(kept))
-      this.publication.stageTokens(tokens)
-      this.#rangeTokenOwner = { store: tokens, snapshot }
-      replaced = true
-    } else {
-      const strips = tokenCoverage(previous.filter((entry) => !retained.has(entry)))
-      if (strips.length > 0) {
-        const fallback = this.publication.externalTokensFor(snapshot)
-        this.publication.stageTokens(mergeTokensOnStrips(this.publication.tokens, fallback, strips))
-        replaced = true
-      }
-    }
+    const rangeOwned = this.ownsRange(snapshot)
+    const previous = this.publication.tokens
+    const tokens = this.#retainPaint(tokenCoverage(kept), snapshot)
+    this.publication.stageTokens(tokens)
+    if (rangeOwned && snapshot) this.#rangeTokenOwner = { store: tokens, snapshot }
     if (this.publication.copyOwner === 'range') {
-      this.compactRangeCopyStore(kept, this.publication.tokens, rangeOwned)
+      this.compactRangeCopyStore(kept, tokens, rangeOwned)
     }
-    return replaced
+    return previous !== tokens
+  }
+
+  trimCarriedPaint(shown: readonly EditorSyntaxRange[], snapshot: DocumentTextSnapshot): void {
+    if (!this.#carriedStrips || this.#awaitingProjection || this.highlighter.active) return
+    const kept = this.#carriedStrips.filter((strip) =>
+      shown.some((range) => syntaxRangesIntersect(strip, range)),
+    )
+    if (kept.length > 0 && kept.length === this.#carriedStrips.length) return
+    this.#carriedStrips = kept.length > 0 ? kept : null
+    const coverage = mergeSyntaxRanges(kept)
+    const tokens = this.#retainPaint(coverage, snapshot)
+    if (this.ownsRange(snapshot)) this.#rangeTokenOwner = { store: tokens, snapshot }
+    if (this.publication.copyOwner !== 'external') {
+      const copy = this.publication.copyTokens
+      this.publication.replaceAcceptedCopyTokens(compactSyntaxRangeTokens(copy, coverage))
+    }
+    this.publication.stageTokens(tokens)
   }
 
   acceptEdit(change: DocumentSessionChange, entries: readonly CachedSyntaxRangeEntry[]): void {
-    const hadRangeOwnedPaint =
-      !this.highlighter.active &&
-      (this.#rangeTokenOwner?.store === this.publication.tokens ||
-        (this.#projectedRangeTokens !== null &&
-          this.#projectedRangeTokens === this.publication.tokens))
-    if (!this.highlighter.active && !hadRangeOwnedPaint) {
-      const priorStrips = mergeSyntaxRanges(
-        tokenCoverage(entries).concat(this.#pendingUnownedStrips),
-      )
-      this.#pendingUnownedStrips =
-        priorStrips.length > 0
-          ? projectRangesThroughEdits(priorStrips, change.edits, change.textSnapshot.length)
-          : []
-      this.publication.projectExternalBaseTokens(change)
-    } else {
-      this.#pendingUnownedStrips = []
-      this.publication.clearExternalBaseTokens()
-    }
     this.rangeCopyOwner = null
-    this.#rangeTokenOwner = null
-    this.#projectedRangeTokens = hadRangeOwnedPaint ? this.publication.tokens : null
-    this.#awaitingProjectedEditTokens = hadRangeOwnedPaint
     this.#rangeCopyTokens = EditorTokenStore.empty()
-    if (!this.highlighter.active) this.publication.setCopyOwner('none')
+    if (this.highlighter.active) return
+    const strips = this.#carriedStrips ?? tokenStrips(entries)
+    this.#carriedStrips =
+      strips.length > 0
+        ? projectRangesThroughEdits(strips, change.edits, change.textSnapshot.length)
+        : null
+    this.#awaitingProjection = this.#carriedStrips !== null
+    this.publication.projectExternalBaseTokens(change)
+    this.publication.setCopyOwner('none')
   }
 
   acceptParse(
@@ -144,50 +146,32 @@ export class SyntaxRangePaint {
     promotedEntries: readonly CachedSyntaxRangeEntry[],
     mode: 'full' | 'range',
   ): void {
+    const carried = this.#carriedStrips
+    this.#carriedStrips = null
+    this.#awaitingProjection = false
     if (this.highlighter.active || mode !== 'range') return
     const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
-    const ownsProjectedPaint =
-      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.publication.tokens
-    const canOwnRanges =
-      this.publication.copyOwner !== 'external' &&
-      (this.#rangeTokenOwner?.store === this.publication.tokens ||
-        ownsProjectedPaint ||
-        this.publication.tokens.length === 0)
-    const priorUnownedStrips =
-      !canOwnRanges && (this.#pendingUnownedStrips.length > 0 || previousEntries.length > 0)
-        ? mergeSyntaxRanges(this.#pendingUnownedStrips.concat(tokenCoverage(previousEntries)))
-        : []
     if (promotedEntries.length > 0) {
-      this.#acceptPromotedRangeTokens(promotedEntries, snapshot, canOwnRanges, priorUnownedStrips)
+      this.#acceptPromotedRangeTokens(promotedEntries, snapshot)
       return
     }
-
-    if (!canOwnRanges && priorUnownedStrips.length > 0) {
-      const fallback = this.publication.externalTokensFor(snapshot)
-      this.publication.stageTokens(
-        mergeTokensOnStrips(this.publication.tokens, fallback, priorUnownedStrips),
-      )
-      this.#pendingUnownedStrips = []
-      this.#clearCopyAfterRangeParse()
-      this.publication.publishTokens()
-      return
-    }
-
-    this.#pendingUnownedStrips = []
-    if (previousEntries.length === 0) return
+    if (!carried && previousEntries.length === 0) return
     this.#clearCopyAfterRangeParse()
-    if (!canOwnRanges) return
-    this.publication.stageTokens(EditorTokenStore.empty())
-    this.#rangeTokenOwner = snapshot ? { store: this.publication.tokens, snapshot } : null
-    this.#projectedRangeTokens = null
-    this.#awaitingProjectedEditTokens = false
+    const base = this.publication.externalTokensFor(snapshot)
+    this.#rangeTokenOwner = null
+    if (base === this.publication.tokens) return
+    this.publication.stageTokens(base)
     this.publication.publishTokens()
   }
 
-  clear(disposed: boolean): void {
-    this.#rangeTokenOwner = null
-    this.#projectedRangeTokens = null
-    this.#awaitingProjectedEditTokens = false
+  clear(disposed: boolean, carry?: readonly CachedSyntaxRangeEntry[]): void {
+    if (carry && !this.highlighter.active) {
+      this.#carriedStrips ??= carry.length > 0 ? tokenStrips(carry) : null
+    } else {
+      this.#rangeTokenOwner = null
+      this.#carriedStrips = null
+      this.#awaitingProjection = false
+    }
     this.rangeCopyOwner = null
     this.#rangeCopyTokens = EditorTokenStore.empty()
     if (!disposed && this.publication.copyOwner === 'range') this.publication.setCopyOwner('none')
@@ -277,10 +261,9 @@ export class SyntaxRangePaint {
   }
 
   #canOwnRange(entry: CachedSyntaxRangeEntry): boolean {
+    if (this.publication.externalTokensFor(entry.snapshot).length > 0) return false
     return (
       this.#rangeTokenOwner?.store === this.publication.tokens ||
-      (this.#projectedRangeTokens !== null &&
-        this.#projectedRangeTokens === this.publication.tokens) ||
       this.publication.tokens.length === 0 ||
       (entry.range.startIndex === 0 && entry.range.endIndex >= entry.snapshot.length)
     )
@@ -292,10 +275,6 @@ export class SyntaxRangePaint {
     canOwnRanges: boolean,
   ): void {
     this.#rangeTokenOwner = canOwnRanges ? { store, snapshot } : null
-    if (canOwnRanges) {
-      this.#projectedRangeTokens = null
-      this.#awaitingProjectedEditTokens = false
-    }
   }
 
   #admittedWithoutCopyChange(
@@ -374,7 +353,10 @@ export class SyntaxRangePaint {
   ): RangeAdmission {
     if (this.highlighter.active) return this.#admittedWithoutCopyChange(entry)
     const canOwnRanges = this.#canOwnRange(entry)
-    const baseTokens = this.#baseTokensAfterEvictions(evicted, kept, canOwnRanges, entry.snapshot)
+    const baseTokens =
+      evicted.length > 0
+        ? this.#retainPaint(tokenCoverage(kept), entry.snapshot)
+        : this.publication.tokens
     const nextTokens = mergeTokensOnStrips(baseTokens, entry.tokens, entry.tokenOwnedRanges)
     this.publication.stageTokens(nextTokens)
     this.#setRangeTokenOwner(nextTokens, entry.snapshot, canOwnRanges)
@@ -445,22 +427,21 @@ export class SyntaxRangePaint {
     copyTokens: EditorTokenStore,
     owner: CopyTokenOwner,
   ): void {
-    if (this.#rangeTokenOwner?.store !== tokens) this.#rangeTokenOwner = null
-    if (current) {
-      this.#projectedRangeTokens = null
-      this.#awaitingProjectedEditTokens = false
-    } else if (this.#awaitingProjectedEditTokens) {
-      this.#awaitingProjectedEditTokens = false
-      this.#projectedRangeTokens = tokens
-    } else if (tokens !== this.publication.tokens) {
-      this.#projectedRangeTokens = null
+    if (current && owner === 'external') {
+      this.#rangeTokenOwner = null
+      this.#carriedStrips = null
+    } else if (!current && this.#awaitingProjection) {
+      const snapshot = this.options.getSession()?.getTextSnapshot()
+      if (snapshot && this.#rangeTokenOwner) this.#rangeTokenOwner = { store: tokens, snapshot }
+    } else if (this.#rangeTokenOwner?.store !== tokens) {
+      this.#rangeTokenOwner = null
     }
+    this.#awaitingProjection = false
     if (!current || owner !== 'range' || this.rangeCopyOwner?.store !== copyTokens) {
       this.rangeCopyOwner = null
     }
     const previousTokens = this.publication.tokens
     this.publication.setTokens(tokens, current, copyTokens, owner)
-    if (current) this.#pendingUnownedStrips = []
     if (this.#preparedInitialTokensInstalled) {
       this.#preparedInitialTokensInstalled = false
       if (tokens === previousTokens) return
@@ -471,29 +452,12 @@ export class SyntaxRangePaint {
   paintAfterRangeGaps(
     entries: readonly CachedSyntaxRangeEntry[],
     snapshot: DocumentTextSnapshot | null,
-    gaps: readonly EditorSyntaxRange[],
   ): void {
-    const ownsProjectedPaint =
-      this.#projectedRangeTokens !== null && this.#projectedRangeTokens === this.publication.tokens
-    const rangeOwned =
-      snapshot !== null &&
-      this.#rangeTokenOwner?.store === this.publication.tokens &&
-      this.#rangeTokenOwner.snapshot === snapshot
-    const fallback = this.publication.externalTokensFor(snapshot)
-    const nextTokens = this.#tokensAfterRangeGaps(
-      entries,
-      ownsProjectedPaint,
-      rangeOwned,
-      fallback,
-      gaps,
-    )
+    const nextTokens = this.#retainPaint(tokenCoverage(entries), snapshot)
     if (nextTokens === this.publication.tokens) return
+    if (this.ownsRange(snapshot) && snapshot)
+      this.#rangeTokenOwner = { store: nextTokens, snapshot }
     this.publication.stageTokens(nextTokens)
-    if (ownsProjectedPaint || this.#rangeTokenOwner !== null) {
-      this.#rangeTokenOwner = snapshot ? { store: nextTokens, snapshot } : null
-      this.#projectedRangeTokens = null
-      this.#awaitingProjectedEditTokens = false
-    }
     this.publication.publishTokens()
   }
 
@@ -620,10 +584,6 @@ export class SyntaxRangePaint {
     this.#preparedInitialTokensInstalled = false
   }
 
-  clearPendingStrips(): void {
-    this.#pendingUnownedStrips = []
-  }
-
   applyFullTokens(
     result: EditorSyntaxResult,
     status: SettledHighlightStatus,
@@ -631,8 +591,8 @@ export class SyntaxRangePaint {
   ): void {
     const tokens = toEditorTokenStore(result.tokens)
     this.#rangeTokenOwner = null
-    this.#projectedRangeTokens = null
-    this.#awaitingProjectedEditTokens = false
+    this.#carriedStrips = null
+    this.#awaitingProjection = false
     this.rangeCopyOwner = null
     if (this.publication.copyOwner === 'external') {
       this.highlighter.commit(
@@ -683,14 +643,11 @@ export class SyntaxRangePaint {
     status: SettledHighlightStatus,
     configurationGeneration: number,
   ): void {
-    const freshTokens =
-      entry.range.endIndex > entry.range.startIndex
-        ? mergeTokensOnStrips(EditorTokenStore.empty(), entry.tokens, entry.tokenOwnedRanges)
-        : EditorTokenStore.empty()
-    this.#rangeTokenOwner = { store: freshTokens, snapshot: entry.snapshot }
-    this.#projectedRangeTokens = null
-    this.#awaitingProjectedEditTokens = false
-    this.#pendingUnownedStrips = []
+    const base = this.publication.externalTokensFor(entry.snapshot)
+    const freshTokens = mergeTokensOnStrips(base, entry.tokens, entry.tokenOwnedRanges)
+    this.#setRangeTokenOwner(freshTokens, entry.snapshot, base.length === 0)
+    this.#carriedStrips = null
+    this.#awaitingProjection = false
     if (this.publication.copyOwner === 'external') {
       this.rangeCopyOwner = null
       this.highlighter.commit(
@@ -703,12 +660,13 @@ export class SyntaxRangePaint {
       )
       return
     }
-    this.#rangeCopyTokens = freshTokens
+    const copy = this.#rebuildRangeCopyTokens([entry], freshTokens)
+    this.#rangeCopyTokens = copy
     this.publication.setCopyOwner('range')
-    this.rangeCopyOwner = { store: freshTokens, contributor: entry }
+    this.rangeCopyOwner = { store: copy, contributor: entry }
     this.highlighter.commit(
       status,
-      () => this.applyTokens(freshTokens, true, freshTokens, 'range'),
+      () => this.applyTokens(freshTokens, true, copy, 'range'),
       configurationGeneration,
     )
   }
@@ -721,60 +679,8 @@ export class SyntaxRangePaint {
     this.highlighter.commit(status, publish, configurationGeneration)
   }
 
-  prepareProducedSyntaxReset(entries: readonly CachedSyntaxRangeEntry[]): boolean {
-    const hadRangeOwnedPaint =
-      !this.highlighter.active &&
-      (this.#rangeTokenOwner?.store === this.publication.tokens ||
-        (this.#projectedRangeTokens !== null &&
-          this.#projectedRangeTokens === this.publication.tokens))
-    if (!this.highlighter.active && !hadRangeOwnedPaint) {
-      this.#pendingUnownedStrips = mergeSyntaxRanges(
-        tokenCoverage(entries).concat(this.#pendingUnownedStrips),
-      )
-    }
-    return hadRangeOwnedPaint
-  }
-
-  preserveProducedSyntaxPaint(): void {
-    this.#projectedRangeTokens = this.publication.tokens
-  }
-
   setTokens(tokens: EditorTokenStore, current = true, copyTokens = tokens): void {
     this.applyTokens(tokens, current, copyTokens, 'external')
-  }
-
-  #tokensAfterRangeGaps(
-    entries: readonly CachedSyntaxRangeEntry[],
-    ownsProjectedPaint: boolean,
-    rangeOwned: boolean,
-    fallback: EditorTokenStore,
-    gaps: readonly EditorSyntaxRange[],
-  ): EditorTokenStore {
-    if ((ownsProjectedPaint || rangeOwned) && entries.length === 0) {
-      return EditorTokenStore.empty()
-    }
-    if (rangeOwned) {
-      return compactSyntaxRangeTokens(this.publication.tokens, tokenCoverage(entries))
-    }
-    return mergeTokensOnStrips(this.publication.tokens, fallback, gaps)
-  }
-
-  #baseTokensAfterEvictions(
-    evictedPrefetches: readonly CachedSyntaxRangeEntry[],
-    keptEntries: readonly CachedSyntaxRangeEntry[],
-    canOwnRanges: boolean,
-    snapshot: DocumentTextSnapshot | null,
-  ): EditorTokenStore {
-    if (evictedPrefetches.length === 0) return this.publication.tokens
-    if (canOwnRanges) {
-      return compactSyntaxRangeTokens(this.publication.tokens, tokenCoverage(keptEntries))
-    }
-    const fallbackBase = this.publication.externalTokensFor(snapshot)
-    return mergeTokensOnStrips(
-      this.publication.tokens,
-      fallbackBase,
-      tokenCoverage(evictedPrefetches),
-    )
   }
 
   #primaryCopyContributor(
@@ -822,30 +728,15 @@ export class SyntaxRangePaint {
   #acceptPromotedRangeTokens(
     promotedEntries: readonly CachedSyntaxRangeEntry[],
     snapshot: DocumentTextSnapshot | null,
-    canOwnRanges: boolean,
-    priorUnownedStrips: readonly EditorSyntaxRange[],
   ): void {
-    let nextTokens = canOwnRanges ? EditorTokenStore.empty() : this.publication.tokens
-    const staleStrips =
-      !canOwnRanges && priorUnownedStrips.length > 0
-        ? subtractSyntaxRanges(priorUnownedStrips, tokenCoverage(promotedEntries))
-        : []
-    if (staleStrips.length > 0) {
-      const fallback = this.publication.externalTokensFor(snapshot)
-      nextTokens = mergeTokensOnStrips(nextTokens, fallback, staleStrips)
-    }
-
-    this.#pendingUnownedStrips = []
+    let nextTokens = this.publication.externalTokensFor(snapshot)
+    const canOwnRanges = nextTokens.length === 0
     for (const entry of promotedEntries) {
       nextTokens = mergeTokensOnStrips(nextTokens, entry.tokens, entry.tokenOwnedRanges)
     }
     const previousTokens = this.publication.tokens
     this.publication.stageTokens(nextTokens)
     this.#rangeTokenOwner = canOwnRanges && snapshot ? { store: nextTokens, snapshot } : null
-    if (canOwnRanges) {
-      this.#projectedRangeTokens = null
-      this.#awaitingProjectedEditTokens = false
-    }
     if (this.publication.copyOwner !== 'external') {
       const nextCopyTokens = this.#rebuildRangeCopyTokens(promotedEntries, nextTokens)
       this.#rangeCopyTokens = nextCopyTokens
@@ -854,7 +745,7 @@ export class SyntaxRangePaint {
       this.rangeCopyOwner = primary ? { store: nextCopyTokens, contributor: primary } : null
       this.publication.replaceAcceptedCopyTokens(nextCopyTokens)
     }
-    if (staleStrips.length > 0 || nextTokens !== previousTokens) {
+    if (nextTokens !== previousTokens) {
       this.publication.publishTokens()
     }
   }

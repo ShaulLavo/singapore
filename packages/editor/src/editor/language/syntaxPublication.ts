@@ -117,6 +117,11 @@ export class EditorSyntaxPublication {
     return base?.snapshot === snapshot ? base.store : EditorTokenStore.empty()
   }
 
+  setExternalBaseTokens(tokens: EditorTokenStore): void {
+    const snapshot = this.options.getSession()?.getTextSnapshot()
+    this.#externalBaseTokens = snapshot ? { store: tokens, snapshot } : null
+  }
+
   clearExternalBaseTokens(): void {
     this.#externalBaseTokens = null
   }
@@ -176,8 +181,8 @@ export class EditorSyntaxPublication {
     if (!current) return
 
     this.#copyOwner = owner
-    const snapshot = owner === 'external' ? this.options.getSession()?.getTextSnapshot() : null
-    this.#externalBaseTokens = snapshot ? { store: tokens, snapshot } : null
+    if (owner === 'external') this.setExternalBaseTokens(tokens)
+    if (owner === 'none') this.clearExternalBaseTokens()
     this.#acceptedCopyTokens = copyTokens
     this.#acceptedDocumentVersion = this.options.getDocumentVersion()
     this.#acceptedTextVersion = this.options.getTextVersion()

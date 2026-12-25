@@ -878,7 +878,8 @@ export const projectRangesThroughEdits = (
     const endIndex = Math.max(startIndex, Math.min(range.endIndex, afterLength))
     if (endIndex > startIndex) clamped.push({ startIndex, endIndex })
   }
-  return mergeSyntaxRanges(clamped)
+  // Neighbouring answers can leave the frame independently. Keep their boundaries.
+  return clamped
 }
 
 function projectRangeThroughEdit(

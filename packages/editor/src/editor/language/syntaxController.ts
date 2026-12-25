@@ -392,7 +392,6 @@ export class EditorSyntaxController {
     resetStructuralColorState(this.#color)
     this.#disposeSyntaxSession()
     this.#highlighter.disposeHighlighterSession()
-    this.viewport.paint.clearPendingStrips()
     this.viewport.clearSyntaxRangeCache()
     this.revision.advance()
     this.viewport.resetFrameDemand()
@@ -548,7 +547,6 @@ export class EditorSyntaxController {
     this.#highlighter.resetFailures()
     this.viewport.paint.beginDocument()
     this.viewport.clearBracketAndInjectionFacts()
-    this.viewport.paint.clearPendingStrips()
     this.viewport.clearSyntaxRangeCache()
     this.#publication.resetDocument(null)
     this.#disposeSyntaxSession()
@@ -782,13 +780,11 @@ export class EditorSyntaxController {
   }
 
   #resetForProducedStructuralSyntax(documentVersion: number): void {
-    const hadRangeOwnedPaint = this.viewport.prepareProducedSyntaxReset()
     this.revision.advance()
     this.requests.invalidatePendingEditApply()
     this.requests.cancelRanges()
     this.requests.cancelStructuralRecords()
-    this.viewport.clearSyntaxRangeCache()
-    if (hadRangeOwnedPaint) this.viewport.paint.preserveProducedSyntaxPaint()
+    this.viewport.clearSyntaxRangeCache(true)
     this.revision.markLoading()
     this.requests.refreshStructuralSyntax(documentVersion, null, { delayMs: 0 }, false)
   }

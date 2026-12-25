@@ -804,112 +804,268 @@ describe('syntax range contributor lifetime', () => {
     }
   })
 
-  it('keeps whole-document colors prepared by a provider that cannot answer ranges', async () => {
-    const buffer = createEditorTextBuffer('x\n'.repeat(50_000))
-    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'prepared-full' })
-    const farToken = rangeToken(80_000)
-    const provider = {
-      operation: createEditorStructuralOperation(() => ({
-        ...createEmptySyntaxRuntime(),
-        analyze: async () => ({
-          ...createEmptySyntaxResult(),
-          tokens: EditorTokenStore.fromTokens([rangeToken(0), farToken]),
-        }),
-      })),
-    }
-    const prepared = createEditorPreparedDocument({
-      analysis,
-      buffer,
-      documentId: 'prepared-full',
-      languageId: 'typescript',
-      configuredTabSize: 4,
-      tabSizePolicy: 'fixed',
-      documentConfigurationTag: [],
-    })
-    const document = {
-      analysis,
-      documentId: 'prepared-full',
-      languageId: 'typescript',
-      snapshot: buffer.getSnapshot(),
-      textSnapshot: buffer.getTextSnapshot(),
-    }
-    const view = createView(buffer, analysis, provider, firstFrame)
-    try {
-      const stage = await prepared.startStage({
-        family: 'structural',
-        provider,
-        configuration: { includeCaptures: false, includeHighlights: true, syntaxMode: 'range' },
-        configurationTag: [],
-        range: firstFrame,
-        abortSignal: new AbortController().signal,
+  it.each(['ready', 'pending'])(
+    'keeps %s whole-document colors through an edit and a round trip',
+    async (timing) => {
+      const gate = Promise.withResolvers<void>()
+      const buffer = createEditorTextBuffer('x\n'.repeat(50_000))
+      const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'prepared-full' })
+      const farToken = rangeToken(80_000)
+      const provider = {
+        operation: createEditorStructuralOperation(() => ({
+          ...createEmptySyntaxRuntime(),
+          analyze: async () => {
+            await gate.promise
+            return {
+              ...createEmptySyntaxResult(),
+              tokens: EditorTokenStore.fromTokens([rangeToken(0), farToken]),
+            }
+          },
+        })),
+      }
+      const prepared = createEditorPreparedDocument({
+        analysis,
+        buffer,
+        documentId: 'prepared-full',
+        languageId: 'typescript',
+        configuredTabSize: 4,
+        tabSizePolicy: 'fixed',
+        documentConfigurationTag: [],
       })
-      expect(stage).toBe('ready')
-      const transfer = prepared.borrow(
-        view.syntax.preparedDocumentMatch(document, {
-          configuredTabSize: 4,
-          tabSizePolicy: 'fixed',
-          documentConfigurationTag: [],
-          highlighterConfigurationTag: [],
-          structuralConfigurationTag: [],
-        }),
+      const document = {
+        analysis,
+        documentId: 'prepared-full',
+        languageId: 'typescript',
+        snapshot: buffer.getSnapshot(),
+        textSnapshot: buffer.getTextSnapshot(),
+      }
+      const view = createView(buffer, analysis, provider, firstFrame)
+      try {
+        const stage = prepared.startStage({
+          family: 'structural',
+          provider,
+          configuration: { includeCaptures: false, includeHighlights: true, syntaxMode: 'range' },
+          configurationTag: [],
+          range: firstFrame,
+          abortSignal: new AbortController().signal,
+        })
+        if (timing === 'ready') {
+          gate.resolve()
+          expect(await stage).toBe('ready')
+        }
+        const transfer = prepared.borrow(
+          view.syntax.preparedDocumentMatch(document, {
+            configuredTabSize: 4,
+            tabSizePolicy: 'fixed',
+            documentConfigurationTag: [],
+            highlighterConfigurationTag: [],
+            structuralConfigurationTag: [],
+          }),
+        )
+        view.syntax.startDocument(document, transfer)
+        expect(transfer?.structural?.readyResult === null).toBe(timing === 'pending')
+        const staged = view.syntax.stagePreparedReadyTokens(transfer)
+        if (timing === 'ready') expect(staged.toTokens()).toContainEqual(farToken)
+        view.syntax.adoptPreparedReadyResults(transfer)
+        gate.resolve()
+        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+        expect(view.syntax.tokens.toTokens()).toEqual([rangeToken(0), farToken])
+        const change = typeText(view, buffer, { from: 4, to: 4, text: 'x' })
+        view.syntax.refresh(1, change, { delayMs: 0 })
+        view.setRange({ startIndex: 79_990, endIndex: 80_010 })
+        view.syntax.refreshVisibleRange(1, { delayMs: 0 })
+        expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(80_001))
+        view.setRange(firstFrame)
+        expect(view.syntax.tokens.toTokens()).toContainEqual(rangeToken(0))
+      } finally {
+        gate.resolve()
+        view.dispose()
+        prepared.dispose()
+        analysis.dispose()
+      }
+    },
+  )
+
+  it.each(['supported', 'unsupported'] as const)(
+    'refills a returning frame with folding %s while the edit answer is pending',
+    async (foldingSupport) => {
+      const buffer = createEditorTextBuffer('x\n'.repeat(250))
+      const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'returned-frame' })
+      const away =
+        foldingSupport === 'supported'
+          ? { startIndex: 60, endIndex: 80 }
+          : { startIndex: 10, endIndex: 30 }
+      const gate = Promise.withResolvers<void>()
+      // The color distinguishes a fresh answer from the tokens projected through the edit.
+      let parse = 'before'
+      const query = vi.fn(async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
+        if (parse === 'after' && range.startIndex === away.startIndex) await gate.promise
+        return {
+          ...createEmptySyntaxResult({ requestedRanges: [range] }),
+          tokens: EditorTokenStore.fromTokens([
+            { start: range.startIndex, end: range.startIndex + 1, style: { color: parse } },
+          ]),
+          folds:
+            foldingSupport === 'unsupported'
+              ? []
+              : [{ startIndex: 0, endIndex: 400, startLine: 0, endLine: 199, type: 'scope' }],
+        }
+      })
+      const view = createView(
+        buffer,
+        analysis,
+        structuralProvider(query, foldingSupport),
+        firstFrame,
       )
-      view.syntax.startDocument(document, transfer)
-      expect(view.syntax.stagePreparedReadyTokens(transfer).toTokens()).toContainEqual(farToken)
-      view.syntax.adoptPreparedReadyResults(transfer)
-      // Nothing could paint the far token again, so it has to survive the frames before it.
-      view.setRange({ startIndex: 79_990, endIndex: 80_010 })
-      view.syntax.refreshVisibleRange(1, { delayMs: 0 })
-      expect(view.syntax.tokens.toTokens()).toContainEqual(farToken)
+      try {
+        view.syntax.refresh(1, null, { delayMs: 0 })
+        await vi.waitFor(() => expect(view.syntax.tokens.length).toBe(1))
+        parse = 'after'
+        const change = typeText(view, buffer, { from: 5, to: 5, text: 'x' })
+        view.setRange(away)
+        view.syntax.refresh(1, change, { delayMs: 0 })
+        await vi.waitFor(() =>
+          expect(query.mock.calls.some(([range]) => range.startIndex === away.startIndex)).toBe(
+            true,
+          ),
+        )
+        expect(view.syntax.usesFallbackFolds).toBe(foldingSupport === 'unsupported')
+        view.setRange(firstFrame)
+        view.syntax.refreshVisibleRange(1, { delayMs: 0 })
+        gate.resolve()
+        await vi.waitFor(() =>
+          expect(view.syntax.tokens.toTokens()).toContainEqual({
+            start: 0,
+            end: 1,
+            style: { color: 'after' },
+          }),
+        )
+        await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      } finally {
+        gate.resolve()
+        view.dispose()
+        analysis.dispose()
+      }
+    },
+  )
+
+  it.each(['edit', 'analysis'])(
+    'drops 512 nested colors when the view leaves during a pending %s',
+    async (cause) => {
+      const buffer = createEditorTextBuffer('x'.repeat(100_000))
+      const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'nested' })
+      const tokens = EditorTokenStore.fromTokens(
+        Array.from({ length: 512 }, (_, start) => ({
+          ...rangeToken(start),
+          end: 80_000,
+        })),
+      )
+      const replaced = replaceableAnalysis(async (range) => ({
+        ...createEmptySyntaxResult({ requestedRanges: [range] }),
+        tokens,
+      }))
+      const view = createView(buffer, analysis, replaced.provider, {
+        startIndex: 0,
+        endIndex: 1024,
+      })
+      try {
+        await refreshUntilReady(view)
+        expect(view.syntax.tokens.endAt(0)).toBe(1024)
+        if (cause === 'edit') typeText(view, buffer, { from: 90_000, to: 90_000, text: '\n' })
+        else replaced.publishComplete()
+        view.setRange({ startIndex: 700, endIndex: 720 })
+        expect(view.syntax.tokens.length).toBe(512)
+        view.setRange({ startIndex: 40_000, endIndex: 40_020 })
+        expect(view.syntax.tokens.length).toBe(0)
+        expect(view.syntax.copyTokens.length).toBe(0)
+        view.setRange({ startIndex: 40_020, endIndex: 40_040 })
+        expect(view.syntax.tokens.length).toBe(0)
+      } finally {
+        view.dispose()
+        analysis.dispose()
+      }
+    },
+  )
+
+  it('retires adjacent answers independently through two edits before the parser replies', async () => {
+    const buffer = createEditorTextBuffer('x'.repeat(500))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'adjacent' })
+    const view = createView(
+      buffer,
+      analysis,
+      structuralProvider(rangeAnswers('shared').query),
+      firstFrame,
+    )
+    try {
+      await refreshUntilReady(view)
+      await growFrame(view, [40], () => rangeToken(20))
+      typeText(view, buffer, { from: 2, to: 2, text: '\n' })
+      typeText(view, buffer, { from: 5, to: 5, text: 'x' })
+      view.setRange({ startIndex: 22, endIndex: 42 })
+      expect(view.syntax.tokens.toTokens()).toEqual([rangeToken(22)])
+      view.setRange({ startIndex: 42, endIndex: 62 })
+      expect(view.syntax.tokens.length).toBe(0)
     } finally {
       view.dispose()
-      prepared.dispose()
       analysis.dispose()
     }
   })
 
-  it('asks the new parse for a frame shown again while its first answer was on the way', async () => {
-    const buffer = createEditorTextBuffer('x\n'.repeat(250))
-    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'returned-frame' })
-    const away = { startIndex: 60, endIndex: 80 }
-    const gate = Promise.withResolvers<void>()
-    // Each answer's token is colored by the parse that produced it. The fold every answer reports
-    // crosses both frames, so the first frame's answer stays cached while the view is away.
-    let parse = 'before'
-    const query = vi.fn(async (range: EditorSyntaxRange): Promise<EditorSyntaxResult> => {
-      if (parse === 'after' && range.startIndex === away.startIndex) await gate.promise
-      return {
-        ...createEmptySyntaxResult({ requestedRanges: [range] }),
-        tokens: EditorTokenStore.fromTokens([
-          { start: range.startIndex, end: range.startIndex + 1, style: { color: parse } },
-        ]),
-        folds: [{ startIndex: 0, endIndex: 400, startLine: 0, endLine: 199, type: 'scope' }],
-      }
-    })
-    const view = createView(buffer, analysis, structuralProvider(query), firstFrame)
+  it('restores a crossing host token without accumulating fragments on every scroll', async () => {
+    const buffer = createEditorTextBuffer('x'.repeat(1_000_000))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'crossing-host' })
+    const view = createView(
+      buffer,
+      analysis,
+      structuralProvider(rangeAnswers('shared').query),
+      firstFrame,
+    )
     try {
-      view.syntax.refresh(1, null, { delayMs: 0 })
-      await vi.waitFor(() => expect(view.syntax.tokens.length).toBe(1))
-      parse = 'after'
-      const change = typeText(view, buffer, { from: 5, to: 5, text: 'x' })
-      view.setRange(away)
+      const host = { ...hostToken, start: 0, end: 1_000_000 }
+      const store = EditorTokenStore.fromTokens([host])
+      view.syntax.setTokens(store)
+      await refreshUntilReady(view)
+      await moveFrame(view, [100_000, 200_000, 300_000, 400_000])
+      view.publish()
+      expect(view.syntax.tokens.toTokens()).toEqual([
+        { ...host, end: 400_000 },
+        rangeToken(400_000),
+        { ...host, start: 400_020 },
+      ])
+      expect(view.syntax.copyTokens).toBe(store)
+      const change = typeText(view, buffer, { from: 200, to: 200, text: 'x' })
       view.syntax.refresh(1, change, { delayMs: 0 })
-      await vi.waitFor(() =>
-        expect(query.mock.calls.some(([range]) => range.startIndex === away.startIndex)).toBe(true),
-      )
-      // Back on the first frame, the answer carried through the edit repaints it for now.
-      view.setRange(firstFrame)
-      view.syntax.refreshVisibleRange(1, { delayMs: 0 })
-      gate.resolve()
-      await vi.waitFor(() =>
-        expect(view.syntax.tokens.toTokens()).toContainEqual({
-          start: 0,
-          end: 1,
-          style: { color: 'after' },
-        }),
-      )
       await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      await moveFrame(view, [500_000, 600_000])
+      view.publish()
+      expect(view.syntax.tokens.toTokens()).toEqual([
+        { ...host, end: 600_000 },
+        rangeToken(600_000),
+        { ...host, start: 600_020, end: 1_000_001 },
+      ])
+      expect(view.syntax.copyTokens.toTokens()).toEqual([rangeToken(600_000)])
     } finally {
-      gate.resolve()
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
+  it('restores projected host colors on both sides of a deleted answer before the next parse', async () => {
+    const buffer = createEditorTextBuffer('x'.repeat(500))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'deleted-answer' })
+    const provider = structuralProvider(async (range) => ({
+      ...createEmptySyntaxResult({ requestedRanges: [range] }),
+      tokens: [{ ...rangeToken(10), end: 90 }],
+    }))
+    const view = createView(buffer, analysis, provider, { startIndex: 40, endIndex: 60 })
+    try {
+      const host = { ...hostToken, start: 10, end: 90 }
+      view.syntax.setTokens(EditorTokenStore.fromTokens([host]))
+      await refreshUntilReady(view)
+      typeText(view, buffer, { from: 35, to: 65, text: '' })
+      view.setRange({ startIndex: 200, endIndex: 220 })
+      expect(view.syntax.tokens.toTokens()).toEqual([{ ...host, end: 60 }])
+    } finally {
       view.dispose()
       analysis.dispose()
     }
@@ -1137,11 +1293,14 @@ function untilAborted(signal: PortableAbortSignal | undefined): Promise<never> {
   })
 }
 
-function structuralProvider(queryRange: RangeQuery): EditorSyntaxProvider {
+function structuralProvider(
+  queryRange: RangeQuery,
+  foldingSupport: 'supported' | 'unsupported' = 'supported',
+): EditorSyntaxProvider {
   return {
     operation: createEditorStructuralOperation(() => ({
       ...createEmptySyntaxRuntime(),
-      foldingSupport: 'supported' as const,
+      foldingSupport,
       queryRange,
     })),
   }

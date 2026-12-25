@@ -288,7 +288,8 @@ export class SyntaxViewport {
 
     const removed = nextCache.length !== oldCache.length
     this.#rangeEntries = nextCache
-    if (removed) this.paint.evict(nextCache, oldCache, retained, demand.snapshot)
+    if (removed) this.paint.evict(nextCache, demand.snapshot)
+    this.paint.trimCarriedPaint(shown, demand.snapshot)
     if (discardedOffDemand.length > 0 && !this.revision.retained)
       this.warm.stopOptionalWarm(demand.snapshot)
     this.#lastRangeTrim = {
@@ -1252,7 +1253,7 @@ export class SyntaxViewport {
       this.#publishedScope = null
     }
     const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
-    if (this.paint.evict(kept, previousEntries, keptSet, snapshot)) {
+    if (this.paint.evict(kept, snapshot)) {
       this.publication.publishTokens()
     }
   }
@@ -1265,10 +1266,10 @@ export class SyntaxViewport {
     this.clearUnavailable()
   }
 
-  clearSyntaxRangeCache(): void {
+  clearSyntaxRangeCache(carryPaint = false): void {
     this.#lastRangeTrim = null
     this.revision.forgetAcceptedParse()
-    this.paint.clear(this.isDisposed())
+    this.paint.clear(this.isDisposed(), carryPaint ? this.#rangeEntries : undefined)
     this.#rangeScopeOwners = []
     this.#publishedScope = null
     this.#authoritativeRecords = null
@@ -1417,7 +1418,7 @@ export class SyntaxViewport {
 
     if (!this.highlighter.active) {
       const snapshot = this.options.getSession()?.getTextSnapshot() ?? null
-      if (gaps.length > 0) this.paint.paintAfterRangeGaps(this.#rangeEntries, snapshot, gaps)
+      if (gaps.length > 0) this.paint.paintAfterRangeGaps(this.#rangeEntries, snapshot)
       if (this.publication.copyOwner !== 'external' && (gaps.length > 0 || entriesChanged)) {
         this.paint.compactRangeCopyStore(
           this.#rangeEntries,
@@ -1478,10 +1479,6 @@ export class SyntaxViewport {
     configurationGeneration: number,
   ): void {
     this.paint.publishPromotedTokens(this.#rangeEntries, reconciled, configurationGeneration)
-  }
-
-  prepareProducedSyntaxReset(): boolean {
-    return this.paint.prepareProducedSyntaxReset(this.#rangeEntries)
   }
 
   duringPublication(publish: () => boolean): boolean {
