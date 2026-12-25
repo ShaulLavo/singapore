@@ -987,6 +987,31 @@ describe('syntax range contributor lifetime', () => {
     },
   )
 
+  it('publishes the replacement after typing without an intermediate uncolored frame', async () => {
+    const buffer = createEditorTextBuffer('x'.repeat(500))
+    const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'paint-swap' })
+    const view = createView(
+      buffer,
+      analysis,
+      structuralProvider(async (range) => greenAnswer(range)),
+      firstFrame,
+    )
+    try {
+      await refreshUntilReady(view)
+      const change = typeText(view, buffer, { from: 5, to: 5, text: 'x' })
+      const before = view.emptyPaints()
+      view.syntax.refresh(1, change, { delayMs: 0 })
+      await vi.waitFor(() => expect(view.syntax.status).toBe('ready'))
+      expect(view.emptyPaints()).toBe(before)
+      expect(view.syntax.tokens.toTokens()).toEqual([
+        { start: 0, end: 1, style: { color: 'green' } },
+      ])
+    } finally {
+      view.dispose()
+      analysis.dispose()
+    }
+  })
+
   it('retires adjacent answers independently through two edits before the parser replies', async () => {
     const buffer = createEditorTextBuffer('x'.repeat(500))
     const analysis = createEditorDocumentAnalysis({ buffer, documentId: 'adjacent' })
@@ -1461,6 +1486,7 @@ function createView(
   ])
   let range = initialRange
   let adoptions = 0
+  let emptyPaints = 0
   let folds = 0
   const publish = () =>
     syntax.setDisplayDemand({ kind: 'frame', snapshot: buffer.getTextSnapshot(), ranges: [range] })
@@ -1473,7 +1499,8 @@ function createView(
     getCurrentSessionDocumentId: () => 'retention.ts',
     getLanguageId: () => 'typescript',
     getVisibleSyntaxRange: () => range,
-    adoptTokens: () => {
+    adoptTokens: (tokens) => {
+      if (tokens.length === 0) emptyPaints++
       adoptions++
       publish()
     },
@@ -1503,6 +1530,7 @@ function createView(
       publish()
     },
     adoptions: () => adoptions,
+    emptyPaints: () => emptyPaints,
     folds: () => folds,
     dispose: () => {
       syntax.dispose()
