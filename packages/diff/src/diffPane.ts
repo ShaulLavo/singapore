@@ -25,7 +25,7 @@ import { DiffSyntaxController } from './diffSyntax'
 import type { DiffGutterSide } from './gutters'
 import { joinRenderLines } from './lines'
 import type { DiffFile, DiffRenderRow } from './types'
-import { DiffRenderRowType } from './types'
+import { DiffRenderRowType, DiffSide } from './types'
 
 const INLINE_STYLE = { backgroundColor: 'rgba(255, 255, 255, 0.18)' }
 const ROW_SOURCE = 'singapore.diff'
@@ -58,7 +58,7 @@ export class DiffPane {
   private syntaxFile: DiffFile | null = null
   private rows: DiffPaneRows | null = null
   private live = false
-  private side: DiffGutterSide = 'stacked'
+  private side: DiffGutterSide = DiffSide.stacked
   private applied: { readonly text: string; readonly snapshot: TextReadSnapshot } | null = null
   private syntaxOptions: Pick<
     DiffOptions,

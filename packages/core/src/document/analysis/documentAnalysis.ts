@@ -12,6 +12,7 @@ import { completeDocumentCleanup } from './documentCleanup'
 import { captureThemeCohort } from '../../syntax/providerTheme'
 import { EditorTokenStore } from '../../syntax/tokenStore'
 import {
+  EditorSyntaxAnalysisKind,
   isTerminalIncompleteSyntaxResult,
   syntaxResultCoversRange,
   type EditorSyntaxRuntime,
@@ -465,7 +466,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       exact.colorKey === this.currentColorKey &&
       exact.colorEpoch === this.colorEpoch &&
       !isTerminalIncompleteSyntaxResult(exact.result) &&
-      exact.result.projection.analysis?.kind !== 'partial'
+      exact.result.projection.analysis?.kind !== EditorSyntaxAnalysisKind.partial
     ) {
       return exact
     }
@@ -484,8 +485,9 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
         best = candidate
         continue
       }
-      const bestPartial = best.result.projection.analysis?.kind === 'partial'
-      const candidatePartial = candidate.result.projection.analysis?.kind === 'partial'
+      const bestPartial = best.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
+      const candidatePartial =
+        candidate.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
       if (bestPartial && !candidatePartial) {
         best = candidate
         continue
@@ -639,7 +641,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
   clearDegradedOrPartialRanges(): void {
     for (const [key, cached] of this.ranges) {
       if (
-        cached.result.projection.analysis?.kind === 'partial' ||
+        cached.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial ||
         cached.result.degraded !== null
       ) {
         this.ranges.delete(key)
@@ -649,7 +651,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
     for (const list of this.contributors.values()) {
       for (const contributor of list) {
         if (
-          contributor.result.projection.analysis?.kind === 'partial' ||
+          contributor.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial ||
           contributor.result.degraded !== null
         ) {
           this.resultOrigins.delete(contributor.result)
@@ -848,7 +850,7 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
       throw new Error('Syntax recolor colorKey mismatch')
     }
     if (
-      result.projection.analysis?.kind !== 'cancelled' &&
+      result.projection.analysis?.kind !== EditorSyntaxAnalysisKind.cancelled &&
       result.degraded?.kind !== 'range-unavailable'
     ) {
       this.fullColored = {
@@ -1149,7 +1151,8 @@ export class StructuralEntry extends AnalysisEntry<EditorSyntaxResult> {
 
     const invalidation = state.result.projection.invalidation
     const isComplete = (result: EditorSyntaxResult): boolean =>
-      result.projection.analysis?.kind !== 'partial' && !isTerminalIncompleteSyntaxResult(result)
+      result.projection.analysis?.kind !== EditorSyntaxAnalysisKind.partial &&
+      !isTerminalIncompleteSyntaxResult(result)
     const canChain =
       previous !== null &&
       isComplete(previous.result) &&

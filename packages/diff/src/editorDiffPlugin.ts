@@ -44,7 +44,7 @@ import {
 } from './projectionController'
 import { createDiffRegionStore, sameRegionFile, type DiffRegionStore } from './regions'
 import { mountDiffSplit, type MountedDiffSplit } from './splitLayout'
-import type { DiffFile } from './types'
+import { DiffSide, type DiffFile } from './types'
 
 export const DIFF_PLUGIN_NAME = 'singapore.diff'
 
@@ -570,7 +570,7 @@ class DiffRuntime {
       this.primary.setRows(
         createCompactModifiedPaneRows(file, result, modifiedSnapshot, originalIndex, 'unified'),
         file,
-        'stacked',
+        DiffSide.stacked,
         true,
         options,
       )
@@ -580,14 +580,14 @@ class DiffRuntime {
     this.originalPane.setRows(
       createCompactOriginalPaneRows(file, result, originalIndex),
       this.originalSyntaxFile ?? file,
-      'old',
+      DiffSide.old,
       false,
       options,
     )
     this.primary.setRows(
       createCompactModifiedPaneRows(file, result, modifiedSnapshot, originalIndex, 'split'),
       file,
-      'new',
+      DiffSide.new,
       true,
       options,
     )
@@ -604,7 +604,7 @@ class DiffRuntime {
       this.primary.setRows(
         createDiffPaneRows(file, offsets, rows, false),
         file,
-        'stacked',
+        DiffSide.stacked,
         false,
         options,
       )
@@ -617,14 +617,14 @@ class DiffRuntime {
     this.originalPane.setRows(
       createDiffPaneRows(file, offsets, original, false),
       this.originalSyntaxFile ?? file,
-      'old',
+      DiffSide.old,
       false,
       options,
     )
     this.primary.setRows(
       createDiffPaneRows(file, offsets, modified, false),
       file,
-      'new',
+      DiffSide.new,
       false,
       options,
     )

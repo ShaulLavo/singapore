@@ -1,3 +1,4 @@
+import { EditorSyntaxAnalysisKind } from './analysisKind'
 import { hostRuntime } from '../runtime/hostRuntime'
 import { type PortableAbortSignal } from '../runtime/cancellation'
 import type { DocumentSessionChange } from '../document/model/documentSession'
@@ -85,11 +86,7 @@ export type EditorSyntaxServiceRequest = {
   readonly textSnapshot: DocumentTextSnapshot
 }
 
-export const EditorSyntaxAnalysisKind = {
-  full: 'full',
-  partial: 'partial',
-  cancelled: 'cancelled',
-} as const
+export { EditorSyntaxAnalysisKind } from './analysisKind'
 
 type EditorSyntaxCancellation = {
   readonly kind: typeof EditorSyntaxAnalysisKind.cancelled
@@ -312,7 +309,11 @@ export function syntaxResultCoversRange(
   range?: EditorSyntaxRange | null,
 ): boolean {
   const analysis = result.projection.analysis
-  if (analysis?.kind === 'cancelled' || result.degraded?.kind === 'range-unavailable') return false
+  if (
+    analysis?.kind === EditorSyntaxAnalysisKind.cancelled ||
+    result.degraded?.kind === 'range-unavailable'
+  )
+    return false
   if (!range || !analysis) return true
   return (
     analysis.coveredRange.startIndex <= range.startIndex &&
@@ -322,9 +323,12 @@ export function syntaxResultCoversRange(
 
 export function isTerminalIncompleteSyntaxResult(result: EditorSyntaxResult): boolean {
   const analysis = result.projection.analysis
-  if (analysis?.kind === 'cancelled') return true
-  if (analysis?.kind === 'partial') {
-    return analysis.background?.kind === 'cancelled' || result.degraded?.kind === 'request-failed'
+  if (analysis?.kind === EditorSyntaxAnalysisKind.cancelled) return true
+  if (analysis?.kind === EditorSyntaxAnalysisKind.partial) {
+    return (
+      analysis.background?.kind === EditorSyntaxAnalysisKind.cancelled ||
+      result.degraded?.kind === 'request-failed'
+    )
   }
   return false
 }

@@ -1,3 +1,4 @@
+import { EditorSyntaxAnalysisKind } from '../../syntax/analysisKind'
 import type { DocumentTextSnapshot } from '../../document/model/documentTextSnapshot'
 import {
   EditorTokenStore,
@@ -678,8 +679,8 @@ export const projectResultThroughIncrementalStep = <TResult extends SyntaxResult
   tokens: EditorTokenStore,
   step: IncrementalInvalidationStep<TResult>,
 ): PromotedSyntaxRangeResult<TResult> | null => {
-  if (result.projection.analysis?.kind === 'partial') return null
-  if (result.projection.analysis?.kind === 'cancelled') return null
+  if (result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial) return null
+  if (result.projection.analysis?.kind === EditorSyntaxAnalysisKind.cancelled) return null
   if (result.degraded?.kind === 'range-unavailable') return null
 
   const { edits, invalidatedRanges, afterSnapshot, baseResult } = step

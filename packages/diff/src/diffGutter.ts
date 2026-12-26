@@ -10,7 +10,7 @@ import {
   type DiffGutterLayout,
   type DiffGutterSide,
 } from './gutters'
-import type { DiffRenderRow } from './types'
+import { DiffSide, type DiffRenderRow } from './types'
 
 export type DiffGutterOptions = {
   readonly side: DiffGutterSide
@@ -53,7 +53,7 @@ type DiffGutterLanes = {
  */
 const lanesByCell = new WeakMap<HTMLElement, DiffGutterLanes>()
 
-const NUMBER_LANES: readonly DiffGutterLaneKind[] = ['old', 'new']
+const NUMBER_LANES: readonly DiffGutterLaneKind[] = [DiffSide.old, DiffSide.new]
 
 export function createDiffGutterContribution(options: DiffGutterOptions): EditorGutterContribution {
   const laneKinds = gutterLaneKinds(options.side)
@@ -106,7 +106,7 @@ export function createDiffGutterContribution(options: DiffGutterOptions): Editor
 }
 
 function gutterLaneKinds(side: DiffGutterSide): readonly DiffGutterLaneKind[] {
-  if (side === 'stacked') return NUMBER_LANES.concat(['indicator'])
+  if (side === DiffSide.stacked) return NUMBER_LANES.concat(['indicator'])
   return [side, 'indicator']
 }
 

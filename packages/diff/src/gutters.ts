@@ -1,8 +1,8 @@
-import type { DiffRenderRow } from './types'
+import type { DiffRenderRow, DiffSourceSide } from './types'
 import { DiffSide, DiffRenderRowType } from './types'
 
 export type DiffGutterSide = DiffSide
-export type DiffGutterNumberSide = Exclude<DiffGutterSide, 'stacked'>
+export type DiffGutterNumberSide = DiffSourceSide
 export type DiffGutterLaneKind = DiffGutterNumberSide | 'indicator'
 
 /**
@@ -81,13 +81,13 @@ export function diffGutterLayout(
     }
   }
 
-  const oldWidth = gutterNumberLaneWidth('old', digits, lineCount, characterWidth)
-  const newWidth = gutterNumberLaneWidth('new', digits, lineCount, characterWidth)
+  const oldWidth = gutterNumberLaneWidth(DiffSide.old, digits, lineCount, characterWidth)
+  const newWidth = gutterNumberLaneWidth(DiffSide.new, digits, lineCount, characterWidth)
   const indicatorLeft = oldWidth + newWidth
   return {
     lanes: [
-      { kind: 'old', left: 0, width: oldWidth },
-      { kind: 'new', left: oldWidth, width: newWidth },
+      { kind: DiffSide.old, left: 0, width: oldWidth },
+      { kind: DiffSide.new, left: oldWidth, width: newWidth },
       { kind: 'indicator', left: indicatorLeft, width: GUTTER_INDICATOR_WIDTH },
     ],
     width: indicatorLeft + GUTTER_INDICATOR_WIDTH,
@@ -101,8 +101,8 @@ function diffGutterWidthCharacters(
 ): number {
   if (side === DiffSide.stacked) {
     return (
-      diffGutterWidthCharacters('old', digits, lineCount) +
-      diffGutterWidthCharacters('new', digits, lineCount)
+      diffGutterWidthCharacters(DiffSide.old, digits, lineCount) +
+      diffGutterWidthCharacters(DiffSide.new, digits, lineCount)
     )
   }
 
