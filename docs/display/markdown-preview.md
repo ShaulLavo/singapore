@@ -119,7 +119,7 @@ exercise the split, synchronized scrolling, Composer replies and multi-page PDF.
 
 ## Measuring the typing budget
 
-Run `bun run --cwd packages/markdown test --config vitest.preview.config.ts`
+Run `bun run --cwd packages/markdown bench:preview` on a quiet machine
 after building the workspace. The [benchmark](../../packages/markdown/bench/preview.browser.ts)
 compares equal-width source panes with Preview off and on. It makes 200 edits
 three animation frames apart after 12 warm-up edits. For superseded edits the
