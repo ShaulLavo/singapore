@@ -266,7 +266,7 @@ export async function loadPackageSet(path) {
     for (const [subpath, target] of exportEntries(actual.exports)) {
       const entry = browserExport(target)
       const specifier = expected.name + (subpath === '.' ? '' : subpath.slice(1))
-      if (entry == null) {
+      if (entry === null || entry === undefined) {
         const reason = `No target for ${[...browserConditions].join(', ')} conditions`
         skippedExports.push({ specifier, reason })
         aliasEntries.push({ specifier, alias: packageExportAlias(specifier, specifier, reason) })

@@ -24,7 +24,9 @@ export function installInputWorkerProof(negative = null) {
       identity.registrationId,
     ])
   const pointKey = (point) =>
-    point == null ? null : JSON.stringify([point.segment, point.revision, point.textVersion])
+    point === undefined || point === null
+      ? null
+      : JSON.stringify([point.segment, point.revision, point.textVersion])
   const samePoint = (left, right) => pointKey(left) === pointKey(right)
   const sameIdentity = (left, right) =>
     Boolean(left && right && identityKey(left) === identityKey(right))
@@ -704,7 +706,8 @@ function applyCanonicalEdits(text, edits) {
 }
 
 function pointsEqual(left, right) {
-  if (left == null || right == null) return left === right
+  if (left === undefined || left === null || right === undefined || right === null)
+    return left === right
   return (
     left.segment === right.segment &&
     left.revision === right.revision &&

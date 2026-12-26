@@ -8,12 +8,6 @@
     "**/.vite/**",
     // Pinned upstream bytes, checked by hash before the benchmark builds them.
     "packages/textbuffer/bench/vscode-textbuffer/**",
-    // Plain JavaScript (benchmark harnesses, fixtures, release smoke scripts) belongs to no tsconfig
-    // project, so type-aware linting would check it against guessed types.
-    {
-      "paths": ["**/*.js", "**/*.mjs", "**/*.cjs"],
-      "tools": ["oxlint"]
-    },
     {
       "paths": ["**/bun.lock", "**/*.tsbuildinfo", "**/*.patch", "references/**"],
       "tools": ["oxfmt"]
@@ -46,6 +40,20 @@
     }
   ],
   "oxlint": {
+    "overrides": [
+      {
+        // The benchmark and release scripts use untyped JavaScript inputs. Keep
+        // syntax and correctness checks, without guessing at those input types.
+        "files": ["**/*.js", "**/*.mjs", "**/*.cjs"],
+        "rules": {
+          "typescript/no-floating-promises": "off",
+          "typescript/no-misused-promises": "off",
+          "typescript/switch-exhaustiveness-check": "off",
+          "typescript/prefer-nullish-coalescing": "off",
+          "typescript/no-base-to-string": "off"
+        }
+      }
+    ],
     "rules": {
       // Singapore's code is written to three levels of block nesting inside a function body; the
       // shared preset's two is a separate refactor.

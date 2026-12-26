@@ -1,6 +1,11 @@
 {
   "extends": "../app/tsconfig.json",
+  "compilerOptions": { "allowJs": true },
+  // TypeScript globs prefer the matching .d.mts files over these implementations.
+  "files": ["input-configurations.mjs", "input-product-tree.mjs", "input-worker-proof.mjs"],
   "include": [
+    "*.js",
+    "*.mjs",
     "src",
     "benchmark-runtime.ts",
     "runtime-graph.ts",

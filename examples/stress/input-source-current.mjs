@@ -2,7 +2,7 @@ import { minimapProofState } from './input-worker-proof.mjs'
 
 export function admittedDormantMinimap(readiness, receipt) {
   const observed = mappedMinimapState(readiness, receipt)
-  return Boolean(observed && observed.visible === false && observed.state.dormant)
+  return Boolean(observed && !observed.visible && observed.state.dormant)
 }
 
 function mappedMinimapState(readiness, receipt) {

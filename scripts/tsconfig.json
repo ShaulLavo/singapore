@@ -1,8 +1,9 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    "allowJs": true,
     "types": ["bun"],
     "typeRoots": ["../packages/editor/node_modules/@types"]
   },
-  "include": ["*.ts"]
+  "include": ["*.ts", "*.mjs", "fixtures/umbrella/*.mjs"]
 }
