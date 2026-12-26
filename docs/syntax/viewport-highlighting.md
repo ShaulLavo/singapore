@@ -98,13 +98,17 @@ prepare one screen before revealing it. It keeps the latest pointer position
 while that request runs. The next frame with a ready answer shows the prepared
 screen and starts preparing the latest position. If the request is still
 pending at the first frame after 32 ms, the slider goes straight to the latest
-position. Releasing the pointer flushes that position immediately.
+position and skips preparation for the rest of that drag. The next drag tries
+again. Releasing the pointer flushes the latest position immediately.
 
 The editor stages a complete answer in the existing recent range cache.
+Repeated preparations can reuse that answer even before the rows appear.
 Preparing it alone changes neither the current display nor copy tokens. When
 the prepared rows mount, the editor reads the answer in the first paint pass
 and defers the surrounding query for 48 ms. Further moves replace that deferred
-work. The [preview limits](../limitations.md#recent-syntax-highlights) keep
+work. If a release or scroll exposes unprepared rows, the editor brings the
+query forward, even when the mounted rows stay the same. A matching request
+already running can finish. The [preview limits](../limitations.md#recent-syntax-highlights) keep
 the request small. The normal viewport path still handles missed previews.
 
 The minimap can show hundreds of surrounding lines while the editor prepares

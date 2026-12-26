@@ -46,6 +46,7 @@ export class LatestAsyncRequest<T> {
   private readonly scheduler: EditorWorkScheduler
   readonly #ownsScheduler: boolean
   private handle: EditorScheduledWorkHandle | null = null
+  private dueAt: number | null = null
   #scheduleGeneration = 0
   private disposed = false
 
@@ -64,6 +65,12 @@ export class LatestAsyncRequest<T> {
     return this.handle?.isActive() ?? false
   }
 
+  /** A queued request can satisfy new demand only if it won't delay dispatch. */
+  public isActiveBy(delayMs: number): boolean {
+    if (!this.isActive()) return false
+    return this.dueAt === null || this.dueAt <= nowMs() + normalizeDelay(delayMs)
+  }
+
   public schedule(options: LatestAsyncRequestOptions<T>): void {
     if (this.disposed) return
 
@@ -72,6 +79,7 @@ export class LatestAsyncRequest<T> {
     // maxDelayMs relies on.
     const generation = ++this.#scheduleGeneration
     const delayMs = normalizeDelay(options.delayMs)
+    this.dueAt = delayMs > 0 ? nowMs() + delayMs : null
     const handle = this.scheduler.schedule({
       key: this.key,
       taskClass: options.taskClass ?? this.#taskClass,
@@ -86,6 +94,7 @@ export class LatestAsyncRequest<T> {
         if (this.disposed || this.#scheduleGeneration !== generation) {
           return Promise.resolve(undefined as T)
         }
+        this.dueAt = null
         return options.run(context.signal)
       },
       apply: (result, context) => {

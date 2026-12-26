@@ -57,18 +57,43 @@ export class EditorViewportSyntax {
   private preparedReveal: { row: number; textVersion: number; signal: PortableAbortSignal } | null =
     null
 
+  private deferredRevealTop: number | null = null
+
+  private consumePreparedReveal(scrollRow: number): boolean {
+    const reveal = this.preparedReveal
+    this.preparedReveal = null
+    return (
+      reveal !== null &&
+      !reveal.signal.aborted &&
+      reveal.textVersion === this.document.textVersion &&
+      reveal.row === scrollRow
+    )
+  }
+
+  handleViewportScroll(): void {
+    this.publishSyntaxDisplayDemand()
+    // Within the mounted window the virtualizer reports only scroll position.
+    // The first move beyond a prepared screen needs its deferred colors now.
+    if (this.deferredRevealTop === null && !this.preparedReveal) return
+    const { scrollTop, scrollRow } = this.view.getViewport('unclipped')
+    if (scrollTop === this.deferredRevealTop) return
+    if (this.consumePreparedReveal(scrollRow)) {
+      this.deferredRevealTop = scrollTop
+      return
+    }
+    this.deferredRevealTop = null
+    this.getInstallation().pipeline.refreshVisibleRange(this.document.documentVersion, {
+      delayMs: 0,
+    })
+  }
+
   readonly handleViewportChange = (prepared = false): void => {
     if (!prepared) this.publishSyntaxDisplayDemand()
     const { scrollTop, scrollRow } = this.view.getState()
     this.updateSyntaxScrollTracking(scrollTop)
     const visibleRange = this.visibleSyntaxRange()
-    const reveal = this.preparedReveal
-    this.preparedReveal = null
-    const preparedReveal =
-      reveal !== null &&
-      !reveal.signal.aborted &&
-      reveal.textVersion === this.document.textVersion &&
-      reveal.row === scrollRow
+    const preparedReveal = this.consumePreparedReveal(scrollRow)
+    this.deferredRevealTop = preparedReveal ? scrollTop : null
     this.getInstallation().pipeline.refreshVisibleRange(this.document.documentVersion, {
       delayMs: preparedReveal ? REVEAL_OVERSCAN_DELAY_MS : 0,
       replacePending: preparedReveal,

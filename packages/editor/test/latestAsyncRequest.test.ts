@@ -9,6 +9,27 @@ describe('LatestAsyncRequest', () => {
     vi.useRealTimers()
   })
 
+  it('can reuse an earlier timer or a running request without delaying new work', () => {
+    vi.useFakeTimers()
+    const request = new LatestAsyncRequest<string>()
+    const pending = Promise.withResolvers<string>()
+    try {
+      request.schedule({ delayMs: 48, run: () => pending.promise, apply: () => undefined })
+      expect(request.isActiveBy(0)).toBe(false)
+      expect(request.isActiveBy(48)).toBe(true)
+      vi.advanceTimersByTime(32)
+      expect(request.isActiveBy(16)).toBe(true)
+      expect(request.isActiveBy(0)).toBe(false)
+      vi.advanceTimersByTime(16)
+      expect(request.isActiveBy(0)).toBe(true)
+      request.cancel()
+      expect(request.isActiveBy(0)).toBe(false)
+    } finally {
+      pending.resolve('done')
+      request.dispose()
+    }
+  })
+
   it('forwards independent scheduler cancellation to each started request', async () => {
     vi.useFakeTimers()
     const first = Promise.withResolvers<string>()

@@ -126,6 +126,15 @@ export class RecentSyntaxRanges {
 
   covers(snapshot: DocumentTextSnapshot, range: EditorSyntaxRange): boolean {
     if (this.#snapshot !== snapshot) return false
+    if (this.#pagesCover(range)) return true
+    // A prepared screen lives in the answer cache until it is first displayed.
+    return this.#entries.some(
+      ({ entry }) =>
+        syntaxRangeCoverage(range, entry.tokenOwnedRanges) === SyntaxRangeCoverage.full,
+    )
+  }
+
+  #pagesCover(range: EditorSyntaxRange): boolean {
     for (let start = pageStart(range.startIndex); start < range.endIndex; start += PAGE_LENGTH) {
       const page = this.#colors.get(start)
       if (!page) return false

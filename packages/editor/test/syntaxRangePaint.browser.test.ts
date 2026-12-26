@@ -1,6 +1,7 @@
 import {
   createEditorTextBuffer,
   createEmptySyntaxResult,
+  EditorWorkScheduler,
   type EditorPerformanceDiagnostic,
 } from '@singapore-editor/core'
 import { expect, it, vi } from 'vitest'
@@ -85,6 +86,8 @@ it('prepares a distant screen without moving or repainting the current one', asy
       { startIndex: start, endIndex: start + line.length * 10 },
       expect.anything(),
     )
+    expect(await editor['viewportSyntax'].prepareLineReveal(target, signal)).toBe(true)
+    expect(queryRange.mock.calls.filter(([range]) => range.startIndex === start)).toHaveLength(1)
     expect(editor.getScrollPosition().top).toBe(0)
     expect(editor['syntax'].tokens).toBe(before)
     editor.setScrollPosition({ top: target * 20 })
@@ -100,6 +103,65 @@ it('prepares a distant screen without moving or repainting the current one', asy
     host.remove()
   }
 })
+
+// Six rows stay in the mounted window. Sixteen move it and issue a new viewport request.
+it.each([
+  { distance: 6, prepareNext: false },
+  { distance: 16, prepareNext: false },
+  { distance: 6, prepareNext: true },
+])(
+  'prioritizes uncovered rows after a $distance-row scroll (next screen prepared: $prepareNext)',
+  async ({ distance, prepareNext }) => {
+    const host = document.createElement('div')
+    host.style.cssText = 'height:200px;width:600px;display:flex'
+    document.body.append(host)
+    const line = 'const value = 1\n'
+    const target = 40_000
+    const bottom = target + distance + 9
+    const start = bottom * line.length
+    const plugin = createSyntaxPlugin(() => ({
+      ...createEmptySyntaxRuntime(),
+      queryRange: async (range) => ({
+        ...createEmptySyntaxResult({ requestedRanges: [range] }),
+        tokens:
+          range.startIndex <= start && range.endIndex > start
+            ? [{ start, end: start + 5, style: { color: 'green' } }]
+            : [],
+      }),
+    }))
+    let started = 0
+    const workScheduler = new EditorWorkScheduler({
+      onEvent(event) {
+        if (event.key.endsWith('editor.syntax.visibleRange') && event.type === 'started') started++
+      },
+    })
+    const editor = new Editor(host, {
+      plugins: [plugin],
+      lineHeight: 20,
+      tokenPainting: 'spans',
+      workScheduler,
+    })
+    try {
+      editor.setText(line.repeat(50_000), { languageId: 'typescript' })
+      await expect.poll(() => editor.getState().syntaxStatus).toBe('ready')
+      const prepare = (row: number) =>
+        editor['viewportSyntax'].prepareLineReveal(row, new AbortController().signal)
+      expect(await prepare(target)).toBe(true)
+      started = 0
+      editor.setScrollPosition({ top: target * 20 })
+      expect(started).toBe(0)
+      if (prepareNext) expect(await prepare(target + distance)).toBe(true)
+      editor.setScrollPosition({ top: (target + distance) * 20 })
+      expect(started).toBe(prepareNext ? 0 : 1)
+      if (prepareNext) expect(firstWordIsColored(host, 'spans', bottom)).toBe(true)
+      await expect.poll(() => firstWordIsColored(host, 'spans', bottom)).toBe(true)
+    } finally {
+      editor.dispose()
+      workScheduler.dispose()
+      host.remove()
+    }
+  },
+)
 
 it('keeps host tokens edited before syntax loads and drops the colors left behind', async () => {
   const host = document.createElement('div')

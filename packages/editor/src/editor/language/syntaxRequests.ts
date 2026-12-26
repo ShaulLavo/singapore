@@ -45,6 +45,8 @@ import { DocumentVisibility } from '../../runtime/documentStates'
  */
 const FIRST_ROWS_MIN_SAVED_CHARS = 4_096
 
+const DEFAULT_RANGE_DELAY_MS = 50
+
 type PendingSyntaxPrefetch = {
   readonly contentVersion: number
   readonly documentVersion: number
@@ -315,7 +317,7 @@ export class SyntaxRequests {
     const guard = this.revision.captureRequestGuard(documentVersion)
     const pending = this.#pendingStructuralRecords
     if (
-      this.#structuralRecordsRequests.isActive() &&
+      this.#structuralRecordsRequests.isActiveBy(options.delayMs ?? 0) &&
       pending?.retained === retained &&
       pending.contentVersion === guard.contentVersion &&
       pending.parseGeneration === guard.parseGeneration &&
@@ -454,6 +456,7 @@ export class SyntaxRequests {
 
     if (
       !options.replacePending &&
+      this.rangeRequests.isActiveBy(options.delayMs ?? DEFAULT_RANGE_DELAY_MS) &&
       this.#pendingVisibleCovers(documentVersion, queryRange, bypassCache, needsFullReplacement)
     )
       return
@@ -494,7 +497,6 @@ export class SyntaxRequests {
   ): boolean {
     const pending = this.#pendingVisibleRange
     if (
-      !this.rangeRequests.isActive() ||
       pending?.documentVersion !== documentVersion ||
       pending.contentVersion !== this.publication.contentVersion ||
       pending.parseGeneration !== this.revision.generation
@@ -607,7 +609,7 @@ export class SyntaxRequests {
     const guard = this.revision.captureRequestGuard(documentVersion)
     let requestSignal: PortableAbortSignal | null = null
     request.schedule({
-      delayMs: options.delayMs ?? 50,
+      delayMs: options.delayMs ?? DEFAULT_RANGE_DELAY_MS,
       tags: syntaxWorkTags(documentVersion, guard.contentVersion, kind, range),
       run: traceEditorPerformanceTask(
         'editor.syntax.range.request',

@@ -1591,7 +1591,7 @@ export class Editor {
   private readonly readViewport = (): EditorViewportSnapshot => this.view.getViewport()
 
   private readonly handleViewportScroll = (): void => {
-    this.viewportSyntax?.publishSyntaxDisplayDemand()
+    this.viewportSyntax?.handleViewportScroll()
     if (this.presentation?.committing || this.view.isProvisional) return
     this.viewportNotifications.reportScroll()
     this.viewContributions?.notifyViewport(this.readViewport)

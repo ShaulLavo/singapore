@@ -340,7 +340,7 @@ class MinimapContribution implements EditorViewContribution {
 
     this.captureSliderPointer(event.pointerId)
     this.host.slider.classList.add('active')
-    this.activeSliderDrag = { pointerId: event.pointerId, onMove, onEnd }
+    this.activeSliderDrag = { pointerId: event.pointerId, onMove, onEnd, timedOut: false }
     this.host.slider.ownerDocument.addEventListener('pointermove', onMove)
     this.host.slider.ownerDocument.addEventListener('pointerup', onEnd, { once: true })
     this.host.slider.ownerDocument.addEventListener('pointercancel', onEnd, { once: true })
@@ -374,19 +374,20 @@ class MinimapContribution implements EditorViewContribution {
   private scheduleSliderScroll(line: number): void {
     this.pendingSliderLine = line
     if (this.sliderScrollFrame !== 0) return
+    this.sliderScrollFrame = requestFrame(this.advanceSlider)
+    if (this.activeSliderDrag?.timedOut || !this.context.prepareLineReveal) return
+
     const controller = new AbortController()
     const target = clamp(Math.floor(line), 0, this.latestSnapshot.lineCount - 1)
-    const preparation = this.context.prepareLineReveal?.(target, controller.signal)
-    if (preparation) {
-      this.client.setSliderDragging(true)
-      const state = { line, controller, started: performance.now() }
-      this.preparing = state
-      const finish = (ready: boolean) => {
-        if (this.preparing === state) this.preparing.ready = ready
-      }
-      void preparation.then(finish, () => finish(false))
+    const preparation = this.context.prepareLineReveal(target, controller.signal)
+    if (!preparation) return
+    this.client.setSliderDragging(true)
+    const state = { line, controller, started: performance.now() }
+    this.preparing = state
+    const finish = (ready: boolean) => {
+      if (this.preparing === state) this.preparing.ready = ready
     }
-    this.sliderScrollFrame = requestFrame(this.advanceSlider)
+    void preparation.then(finish, () => finish(false))
   }
 
   // Finish one screen while coalescing newer moves. Restarting on every event
@@ -395,9 +396,12 @@ class MinimapContribution implements EditorViewContribution {
     this.sliderScrollFrame = 0
     const state = this.preparing
     if (!state) return this.flushSliderScroll()
-    if (state.ready === undefined && performance.now() - state.started < SLIDER_PREPARE_BUDGET_MS) {
-      this.sliderScrollFrame = requestFrame(this.advanceSlider)
-      return
+    if (state.ready === undefined) {
+      if (performance.now() - state.started < SLIDER_PREPARE_BUDGET_MS) {
+        this.sliderScrollFrame = requestFrame(this.advanceSlider)
+        return
+      }
+      if (this.activeSliderDrag) this.activeSliderDrag.timedOut = true
     }
     this.preparing = null
     if (!state.ready) state.controller.abort()
@@ -514,6 +518,7 @@ class MinimapDecorationRegistry implements EditorMinimapFeature {
 
 type SliderDrag = {
   readonly pointerId: number
+  timedOut: boolean
   readonly onMove: (event: PointerEvent) => void
   readonly onEnd: () => void
 }

@@ -492,6 +492,17 @@ describe('createMinimapPlugin', () => {
       expect(prepare.mock.calls[1]![1].aborted).toBe(true)
       expect(view.revealLine).toHaveBeenLastCalledWith(61)
 
+      // A stalled provider must not cost another two frames on every move.
+      move(65)
+      frames.flush()
+      expect(view.revealLine).toHaveBeenLastCalledWith(66)
+      move(70)
+      frames.flush()
+      expect(view.revealLine).toHaveBeenLastCalledWith(71)
+      expect(prepare).toHaveBeenCalledTimes(2)
+      dispatchPointer(document, 'pointerup', { clientY: 70 })
+
+      dispatchPointer(slider, 'pointerdown', { clientY: 10 })
       prepare.mockResolvedValueOnce(false)
       move(65)
       move(70)

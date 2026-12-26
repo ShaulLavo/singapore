@@ -600,7 +600,10 @@ export class SyntaxViewport {
     range: EditorSyntaxRange,
     result: EditorSyntaxResult,
   ): boolean {
-    return this.#recent.rememberComplete(this.#visibleEntry(range, result, snapshot))
+    const stored = this.#recent.rememberComplete(this.#visibleEntry(range, result, snapshot))
+    // Even an unchanged mounted window can now restore a newly prepared strip.
+    if (stored) this.#lastRangeTrim = null
+    return stored
   }
 
   #visibleEntry(
