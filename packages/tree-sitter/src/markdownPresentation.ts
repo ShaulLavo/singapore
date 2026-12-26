@@ -1,5 +1,4 @@
 import type { PresentationInput, PresentationRoot } from 'tree-sitter-md'
-import type { TreeSitterBackend } from './treeSitter/workerClient'
 
 export type MarkdownPresentation = {
   readonly root: PresentationRoot
@@ -18,23 +17,8 @@ export type PresentationRequest = {
 type Reader = (input: PresentationInput) => Promise<MarkdownPresentation | undefined>
 const readers = new WeakMap<Uint32Array, Reader>()
 
-export function bindMarkdownPresentation(
-  data: Uint32Array,
-  backend: TreeSitterBackend,
-  runtimeSessionId: string,
-  snapshotVersion: number,
-): void {
-  const generation = backend.generation
-  readers.set(data, async (input) => {
-    if (generation !== backend.generation) return undefined
-    return backend.markdownPresentation?.({
-      type: 'markdownPresentation',
-      languageId: 'markdown',
-      runtimeSessionId,
-      snapshotVersion,
-      input,
-    })
-  })
+export function bindMarkdownPresentation(data: Uint32Array, reader: Reader): void {
+  readers.set(data, reader)
 }
 
 /** Read the complete tree for this exact publication of Markdown records. */

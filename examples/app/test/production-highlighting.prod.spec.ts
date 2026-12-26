@@ -152,7 +152,11 @@ test('streams Composer Markdown replies to completion and preserves archived rep
   await expect
     .poll(() => readOrderedEditorText(page, 'demo-composer-stream-editor'))
     .not.toContain('```')
-  await expect(streamEditor.locator('a.editor-markdown-link')).toContainText('architecture notes')
+  const link = streamEditor.getByRole('article').getByRole('link', { name: 'architecture notes' })
+  await expect(link).toHaveAttribute(
+    'href',
+    'https://singapore.shaulavo.dev/docs/concepts/architecture/',
+  )
 
   const snapshots = await takeComposerStreamSnapshots(page)
   expect(

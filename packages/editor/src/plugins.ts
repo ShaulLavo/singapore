@@ -1,3 +1,4 @@
+import { GutterRegistry } from './editor/view/gutterRegistry'
 import type {
   EditorTextAnchor,
   EditorTrackedPoint,
@@ -950,7 +951,9 @@ export class EditorPluginHost implements EditorDisposable {
   private readonly capabilityContributions: EditorCapabilityContributionProvider[] = []
   private readonly editContributions: EditorEditContributionProvider[] = []
   private readonly decorationContributions: EditorDecorationContributionProvider[] = []
-  private readonly gutterContributions: EditorGutterContribution[] = []
+  private readonly gutters = new GutterRegistry<EditorGutterContribution>(() =>
+    this.events.onGutterContributionsChanged?.(),
+  )
   private readonly injectedTextRowProviders: EditorInjectedTextRowProvider[] = []
   private readonly inlineReplacementProviders: EditorInlineReplacementSource[] = []
   private nextInlineReplacementOrder = 1
@@ -1124,7 +1127,7 @@ export class EditorPluginHost implements EditorDisposable {
   }
 
   public getGutterContributions(): readonly EditorGutterContribution[] {
-    return [...this.gutterContributions]
+    return this.gutters.snapshot()
   }
 
   public getInlineReplacementProviders(): readonly EditorInlineReplacementSource[] {
@@ -1211,7 +1214,7 @@ export class EditorPluginHost implements EditorDisposable {
     this.capabilityContributions.length = 0
     this.editContributions.length = 0
     this.decorationContributions.length = 0
-    this.gutterContributions.length = 0
+    this.gutters.clear()
     for (const disposable of this.injectedTextRowProviderInvalidationDisposables.values()) {
       disposable.dispose()
     }
@@ -1226,11 +1229,13 @@ export class EditorPluginHost implements EditorDisposable {
   setRowsSuspended(suspended: boolean): void {
     if (this.disposed || this.rowsSuspended === suspended) return
     this.rowsSuspended = suspended
+    if (suspended) this.gutters.suspend()
     for (const plugin of Array.from(this.installedPlugins.keys())) {
       if (!plugin.requiresRows || !this.installedPlugins.has(plugin)) continue
       if (suspended) this.deactivatePlugin(plugin)
       else if (this.ensurePluginActive(plugin)) this.updatePlugin(plugin)
     }
+    if (!suspended) this.gutters.resume()
   }
 
   private ensurePluginActive(plugin: EditorPlugin): boolean {
@@ -1502,7 +1507,7 @@ export class EditorPluginHost implements EditorDisposable {
       registerDecorationContribution: (provider) =>
         this.ownRegistration(owner, () => this.registerDecorationContribution(provider)),
       registerGutterContribution: (contribution) =>
-        this.ownRegistration(owner, () => this.registerGutterContribution(contribution)),
+        this.ownRegistration(owner, () => this.gutters.register(contribution)),
       registerInjectedTextRowProvider: (provider) =>
         this.ownRegistration(owner, () => this.registerInjectedTextRowProvider(provider)),
       registerInlineReplacementProvider: (provide, options) => {
@@ -1806,26 +1811,6 @@ export class EditorPluginHost implements EditorDisposable {
 
     this.decorationContributions.splice(index, 1)
     this.events.onDecorationContributionProviderRemoved?.(provider)
-  }
-
-  private registerGutterContribution(contribution: EditorGutterContribution): EditorDisposable {
-    if (this.gutterContributions.some((registered) => registered.id === contribution.id)) {
-      throw new Error(`Editor gutter contribution already registered: ${contribution.id}`)
-    }
-
-    this.gutterContributions.push(contribution)
-    const disposable = disposableOnce(() => this.unregisterGutterContribution(contribution))
-    notifyRegistrationAdded(disposable, () => this.events.onGutterContributionsChanged?.())
-
-    return disposable
-  }
-
-  private unregisterGutterContribution(contribution: EditorGutterContribution): void {
-    const index = this.gutterContributions.indexOf(contribution)
-    if (index === -1) return
-
-    this.gutterContributions.splice(index, 1)
-    this.events.onGutterContributionsChanged?.()
   }
 
   private registerInlineReplacementProvider(

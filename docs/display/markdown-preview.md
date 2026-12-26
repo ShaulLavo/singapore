@@ -51,8 +51,9 @@ cancellation. Ending a stream requests an exact tree even without another edit.
 Cancel the old producer before reusing a view for a new reply.
 
 The [worker reader](../../packages/tree-sitter/src/markdownPresentation.ts)
-binds the published records to a worker generation, runtime session and snapshot
-version. A suspended view requests a minimal syntax range to get this binding
+binds the published records to the parsed revision of a live session. It can
+[recover a lost snapshot](../architecture/worker-topology.md#markdown-presentation)
+even after the stream ends. A suspended view requests a minimal syntax range to get this binding
 without mounting source rows. Only Preview requests a full presentation from
 the retained Markdown parser. A shared highlighting service shares the worker,
 but views can still have separate analysis sessions.
@@ -73,7 +74,8 @@ by generation and keeps at most one active extraction and one waiting job.
 - [Code highlighting](../../packages/markdown/src/codeHighlights.ts) submits
   the displayed block value, which already excludes quote markers, fences and
   list indentation. Two requests can run at once per view. A changed callback
-  cancels the old jobs. Missing languages, failed requests and blocks longer
+  cancels the old jobs and keeps previous colors until replacement tokens arrive.
+  Missing languages, failed requests and blocks longer
   than 16,384 units stay plain.
 
 ## Rendering and selection
@@ -89,7 +91,7 @@ and unchanged blocks. It uses [tracked ranges](../positions/anchors.md) to
 match blocks after edits. During a selection it keeps intersecting blocks in
 place and patches their siblings. Moving the selection within a deferred block
 does no rendering work. When the selection leaves, the newest tree supplies
-the replacement. Footnote numbers stay stable by identifier until the remaining
+the replacement. If the text changed again, the patch waits for a current tree. Footnote numbers stay stable by identifier until the remaining
 patches are applied.
 
 The optional [scroll link](../../examples/app/src/demo/markdownPreview.ts) follows

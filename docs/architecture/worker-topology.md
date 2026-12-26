@@ -46,8 +46,11 @@ owner, backend, or session factory and must dispose that owner during editor/run
 
 Preview requests a complete tree from the current Tree-sitter worker only when a
 Markdown article needs one. The [records reader](../../packages/tree-sitter/src/markdownPresentation.ts)
-binds a published records array to its worker generation, runtime session and snapshot
-version. The worker reads `presentation({ input })` from that exact parsed document.
+binds each records array to a live session and its parsed text revision. The
+worker reads `presentation({ input })` from that session's current snapshot.
+If the worker restarts or the read fails, the session reparses the same revision
+once and retries. A newer edit or disposal supersedes recovery. After a second
+failure, Preview shows read-only source until fresh records arrive.
 It returns the block tree and front matter without the duplicate source string.
 A view keeps one extraction active and only the latest pending request. Results from
 an older revision, input state or disposed view are discarded. A shared highlighting

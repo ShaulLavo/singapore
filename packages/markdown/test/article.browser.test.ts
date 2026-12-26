@@ -1,3 +1,4 @@
+import { createHighlightingPlugin } from '../../highlighting/dist/index.js'
 import { Editor } from '@singapore-editor/dom'
 import { createMarkdownPlugin, type MarkdownPluginOptions } from '@singapore-editor/markdown'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -238,4 +239,128 @@ it('avoids rebuilding the article while the selection stays inside a deferred pa
     selection.removeAllRanges()
   }
   await expect.poll(() => text('p')).toBe('selected text')
+})
+
+it('waits for new ranges if a selection clears during a shrinking edit', async () => {
+  const { host, editor, set, text } = mount()
+  set('selected\n\nsecond paragraph\n\nlast paragraph')
+  await expect.poll(() => text('p')).toBe('selected')
+  const selection = document.getSelection()!
+  const node = host.querySelector('article p')!.firstChild!
+  selection.setBaseAndExtent(node, 1, node, 5)
+  editor.syncText('selected text\n\nupdated paragraph\n\nlast paragraph')
+  await expect.poll(() => text('p:nth-child(2)')).toBe('updated paragraph')
+  expect(text('p')).toBe('selected')
+  const last = host.querySelector('article p:last-child')
+  editor.syncText('x')
+  selection.removeAllRanges()
+  document.dispatchEvent(new Event('selectionchange'))
+  expect(host.querySelector('article p:last-child')).toBe(last)
+  await expect.poll(() => text('p:only-child')).toBe('x')
+})
+
+it('recovers the final stream presentation after a worker crash without another edit', async () => {
+  const workers = vi.spyOn(globalThis, 'Worker')
+  try {
+    const { plugin, set, text, editor } = mount({ previewInput: 'open' })
+    set('**unfinished')
+    await expect.poll(() => text('strong')).toBe('unfinished')
+    const worker = workers.mock.results[0]!.value as Worker
+    worker.dispatchEvent(new ErrorEvent('error', { message: 'Controlled Markdown worker restart' }))
+    plugin.configure({ mode: 'preview', previewInput: 'ended' })
+    await expect.poll(() => text('p'), { timeout: 5000 }).toBe('**unfinished')
+    expect(workers).toHaveBeenCalledTimes(2)
+    expect(editor.getState().editability).toBe('readonly')
+    editor.syncText('**restored**')
+    await expect.poll(() => text('strong')).toBe('restored')
+  } finally {
+    workers.mockRestore()
+  }
+})
+
+it('keeps heading, footnote and backlink targets distinct', async () => {
+  const { host, set, text } = mount()
+  set('# Note 1\n\n# Ref 1 1\n\nSee [^a]\n\n[^a]: first')
+  await expect.poll(() => text('sup')).toBe('1')
+  const ids = Array.from(host.querySelectorAll('article [id]'), (el) => el.id)
+  expect(new Set(ids).size).toBe(ids.length)
+  const note = host.querySelector<HTMLElement>('article ol li')!
+  const reference = host.querySelector<HTMLAnchorElement>('article sup a')!
+  const goToNote = vi.spyOn(note, 'scrollIntoView')
+  const goBack = vi.spyOn(reference, 'scrollIntoView')
+  reference.click()
+  expect(goToNote).toHaveBeenCalledOnce()
+  note.querySelector('a')!.click()
+  expect(goBack).toHaveBeenCalledOnce()
+})
+
+it('decodes local fragments and ignores malformed escapes', async () => {
+  const { host, set, text } = mount()
+  set('# Café\n\n[encoded](#caf%C3%A9) [literal](#café) [bad](#caf%ZZ)')
+  await expect.poll(() => text('h1')).toBe('Café')
+  const heading = host.querySelector('article h1')!
+  const scroll = vi.spyOn(heading, 'scrollIntoView')
+  const links = host.querySelectorAll<HTMLAnchorElement>('article a')
+  expect(links).toHaveLength(3)
+  links[0]!.click()
+  expect(scroll).toHaveBeenCalledOnce()
+  links[1]!.click()
+  links[2]!.click()
+  expect(scroll).toHaveBeenCalledTimes(2)
+})
+
+it('keeps the existing code colors until a new theme finishes', async () => {
+  const { host, plugin, set } = mount({
+    highlightCode: async () => [{ start: 0, end: 3, style: { color: 'red' } }],
+  })
+  set('```js\nlet value\n```')
+  const color = () => host.querySelector<HTMLElement>('article code span')?.style.color
+  await expect.poll(color).toBe('red')
+  let finish!: () => void
+  const pending = new Promise<void>((done) => {
+    finish = done
+  })
+  plugin.configure({
+    mode: 'preview',
+    highlightCode: async () => {
+      await pending
+      return [{ start: 0, end: 3, style: { color: 'green' } }]
+    },
+  })
+  expect(color()).toBe('red')
+  finish()
+  await expect.poll(color).toBe('green')
+  plugin.configure({ mode: 'preview' })
+  expect(color()).toBeUndefined()
+  expect(host.querySelector('article code')?.textContent).toBe('let value')
+})
+
+it('retries a failed read once and accepts new records for the same source', async () => {
+  const workers = vi.spyOn(globalThis, 'Worker')
+  try {
+    const { editor, host, plugin, set, text } = mount({ previewInput: 'open' })
+    set('**unfinished')
+    await expect.poll(() => text('strong')).toBe('unfinished')
+    const worker = workers.mock.results[0]!.value as Worker
+    const send = worker.postMessage.bind(worker)
+    const initial = editor.getSyntaxRecords()!.data
+    const reads = new Map<Uint32Array, number>()
+    vi.spyOn(worker, 'postMessage').mockImplementation((request) => {
+      if (request.payload.type !== 'markdownPresentation') return send(request)
+      const records = editor.getSyntaxRecords()!.data
+      reads.set(records, (reads.get(records) ?? 0) + 1)
+      const data = { id: request.id, ok: false, error: 'Presentation unavailable' }
+      worker.dispatchEvent(new MessageEvent('message', { data }))
+    })
+    plugin.configure({ mode: 'preview', previewInput: 'ended' })
+    await expect.poll(() => host.querySelector('.editor-markdown-fallback')).toBeTruthy()
+    expect(reads.get(initial)).toBe(2)
+    expect(Math.max(...reads.values())).toBe(2)
+    expect(editor.getState().editability).toBe('readonly')
+    editor.addPlugin(createHighlightingPlugin())
+    await expect.poll(() => text('p'), { timeout: 5000 }).toBe('**unfinished')
+    expect(host.querySelector('.editor-markdown-fallback')).toBeNull()
+  } finally {
+    vi.restoreAllMocks()
+  }
 })

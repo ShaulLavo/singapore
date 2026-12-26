@@ -93,8 +93,14 @@ export class ArticleUpdate {
     if (!href) return
     if (href.startsWith('#')) {
       event.preventDefault()
+      let fragment: string
+      try {
+        fragment = decodeURIComponent(href.slice(1))
+      } catch {
+        return
+      }
       const target = this.article.ownerDocument.getElementById(
-        this.view.highlightPrefix + '-' + href.slice(1),
+        this.view.highlightPrefix + '-' + fragment,
       )
       if (target && this.article.contains(target)) target.scrollIntoView({ block: 'start' })
       return
@@ -299,12 +305,17 @@ export class ArticleUpdate {
     img.src = url
   }
 
-  reset() {
-    this.highlights.reset()
+  // Leave mounted nodes intact, but never patch old offsets into a newer buffer.
+  invalidate() {
+    this.model = undefined
     this.deferred.clear()
     this.byEnd = undefined
     this.renumber = false
-    this.model = undefined
+  }
+
+  reset() {
+    this.invalidate()
+    this.highlights.reset()
     this.article.replaceChildren()
   }
 

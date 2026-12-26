@@ -15,8 +15,10 @@ function styledCode(code: HTMLElement, value: string, tokens: readonly Readonly<
       start < cursor ||
       end <= start ||
       end > value.length
-    )
+    ) {
+      code.textContent = value
       return
+    }
     const span = code.ownerDocument.createElement('span')
     span.textContent = value.slice(start, end)
     span.style.color = style.color ?? ''
@@ -51,8 +53,8 @@ export class CodeHighlights {
     for (const code of article.querySelectorAll<HTMLElement>('pre > code[data-language]')) {
       if (this.finished.has(code) || this.active.has(code) || defer(code)) continue
       const value = code.textContent ?? ''
-      if (code.childElementCount) code.textContent = value
       if (highlight && value.length <= MAX_UNITS) this.pending.add(code)
+      else if (code.childElementCount) code.textContent = value
     }
     this.drain(defer)
   }
@@ -84,7 +86,9 @@ export class CodeHighlights {
       styledCode(code, value, tokens)
       this.finished.add(code)
     } catch {
-      if (!signal.aborted) this.finished.add(code)
+      if (signal.aborted || defer(code)) return
+      if (code.childElementCount) code.textContent = value
+      this.finished.add(code)
     } finally {
       if (!signal.aborted) {
         this.active.delete(code)

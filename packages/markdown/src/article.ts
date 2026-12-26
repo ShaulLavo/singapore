@@ -35,6 +35,10 @@ export function approvedImage(
   return null
 }
 
+// Colons cannot occur in a normalized heading slug.
+const noteId = (number: number) => 'note:' + number
+const referenceId = (number: number, count: number) => 'ref:' + number + ':' + count
+
 export class ArticleBuilder {
   private readonly headings = new Set<string>()
   private readonly suffixes = new Map<string, number>()
@@ -224,8 +228,8 @@ export class ArticleBuilder {
     sup.dataset.note = id
     sup.dataset.number = String(number)
     const a = this.doc.createElement('a')
-    a.id = this.prefix + 'ref-' + number + '-' + count
-    a.setAttribute('href', '#note-' + number)
+    a.id = this.prefix + referenceId(number, count)
+    a.setAttribute('href', '#' + noteId(number))
     a.textContent = String(number)
     sup.append(a)
     return sup
@@ -241,7 +245,7 @@ export class ArticleBuilder {
     for (const [id, note] of entries) {
       const number = this.numbers.get(id) ?? this.nextNumber++
       const li = this.doc.createElement('li')
-      li.id = this.prefix + 'note-' + number
+      li.id = this.prefix + noteId(number)
       li.value = number
       this.blocks(li, note.children)
       this.backlinks(li, number, this.counts.get(id) ?? 0)
@@ -253,7 +257,7 @@ export class ArticleBuilder {
   private backlinks(li: HTMLElement, number: number, count: number) {
     for (let i = 1; i <= count; i++) {
       const a = this.doc.createElement('a')
-      a.setAttribute('href', '#ref-' + number + '-' + i)
+      a.setAttribute('href', '#' + referenceId(number, i))
       a.textContent = '↩'
       a.setAttribute('aria-label', 'Back to reference ' + number + '.' + i)
       li.append(a)

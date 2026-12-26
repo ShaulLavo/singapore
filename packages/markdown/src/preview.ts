@@ -97,6 +97,7 @@ class Preview {
   private scheduled?: EditorScheduledWorkHandle
   private queued: Job | null = null
   private requested = false
+  private failedRecords?: Uint32Array
   private model?: MarkdownPresentation
   private pendingRow?: number
   private restore?: { top: number; left: number; selection: Range | null }
@@ -138,7 +139,9 @@ class Preview {
     this.generation++
     this.queued = null
     this.requested = false
+    this.failedRecords = undefined
     this.model = undefined
+    this.content.invalidate()
     this.port.removeAttribute('data-ready')
     this.port.setAttribute('aria-busy', 'true')
   }
@@ -162,9 +165,12 @@ class Preview {
     const length = snapshot.textSnapshot.length
     this.large = this.large ? length >= 122_880 : length > 131_072
     if (this.large) return this.fallback('Document exceeds the Markdown preview limit.')
-    if (snapshot.syntaxStatus === 'error') return this.fallback('Markdown parsing failed.')
-    this.mount()
     const records = this.scope.editor.getSyntaxRecords()
+    if (snapshot.syntaxStatus === 'error') return this.fallback('Markdown parsing failed.')
+    if (length && this.status.parentNode && (!records || records.data === this.failedRecords))
+      return
+    // Keep fallback rows visible until a fresh publication actually succeeds.
+    if (!this.status.parentNode || !length) this.mount()
     if (!length) {
       this.requested = true
       this.content.reset()
@@ -226,12 +232,13 @@ class Preview {
       if (job.generation !== this.generation) return
       const result = await readMarkdownPresentation(job.records, job.input)
       if (job.generation !== this.generation) return
-      if (!result) return this.fallback('Markdown structure unavailable.')
+      if (!result) return this.fallback('Markdown structure unavailable.', job.records)
+      this.mount()
       this.model = result
       this.content.render(result, job.revision, this.options)
       this.finish()
     } catch {
-      if (job.generation === this.generation) this.fallback('Markdown preview failed.')
+      if (job.generation === this.generation) this.fallback('Markdown preview failed.', job.records)
     }
   }
 
@@ -241,13 +248,16 @@ class Preview {
     if (this.pendingRow !== undefined) this.reveal(this.pendingRow)
   }
 
-  private fallback(message: string) {
-    this.requested = true
-    this.mounted?.dispose()
+  private fallback(message: string, failedRecords?: Uint32Array) {
+    this.failedRecords = failedRecords
+    this.requested = this.large
+    this.model = undefined
+    this.status.textContent = message + ' Showing read-only source. Preview printing unavailable.'
+    if (!this.status.parentNode) this.scope.view.scrollElement.before(this.status)
+    const mounted = this.mounted
     this.mounted = null
     this.content.reset()
-    this.status.textContent = message + ' Showing read-only source. Preview printing unavailable.'
-    this.scope.view.scrollElement.before(this.status)
+    mounted?.dispose()
   }
 
   private reveal(row: number) {

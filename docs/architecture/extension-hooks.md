@@ -116,6 +116,7 @@ release. The view contribution's `revealLine` routes to the provided row callbac
 
 The DOM host deactivates plugins declaring `requiresRows: true` for the duration
 of the mount, including late registrations, and activates them again on release.
+Gutter lanes resume in their original order by ID. New lanes follow in registration order.
 Other contributions receive a document update and can inspect
 `snapshot.rowsSuspended`. Collaboration keeps the session alive but suspends
 selection publishing. The article is outside the row keymap root. Hosted keymaps
