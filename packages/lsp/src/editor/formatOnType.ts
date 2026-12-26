@@ -2,13 +2,14 @@ import {
   type TextEdit,
   editorLanguageConfiguration,
   type EditorLanguageConfiguration,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 import {
   type EditorContributionChange,
   reindentEditsForRanges,
   type EditorCapabilityToken,
   type EditorViewContributionContext,
-  type EditorViewContributionUpdateKind,
+  EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
 } from '@singapore-editor/dom'
 
@@ -74,11 +75,14 @@ export class FormatOnTypeController {
     kind: EditorViewContributionUpdateKind,
     change: EditorContributionChange | null,
   ): void {
-    if (kind === 'document' || kind === 'clear') {
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.clear
+    ) {
       this.pending = null
       return
     }
-    if (kind !== 'content') return
+    if (kind !== EditorViewContributionUpdateKind.content) return
 
     this.carryPendingForward(snapshot, change)
     const caretOffset = formatOnTypeCaret(snapshot, change)
@@ -165,7 +169,7 @@ function formatOnTypeCaret(
   snapshot: EditorViewSnapshot,
   change: EditorContributionChange | null,
 ): number | null {
-  if (!change || change.kind !== 'edit') return null
+  if (!change || change.kind !== DocumentSessionChangeKind.edit) return null
   if (change.edits.length !== 1) return null
 
   const edit = change.edits[0]

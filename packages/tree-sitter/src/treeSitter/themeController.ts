@@ -11,9 +11,11 @@ import { waitForDocumentWork } from '@singapore-editor/core/internals'
 import { computeVscodeThemeRevision } from './themeRevision'
 import type { TreeSitterRequestTheme } from './types'
 
+export const ThemeFormat = { editor: 'editor', vscode: 'vscode' } as const
+
 export type TreeSitterThemeSelection =
-  | { readonly format: 'editor' }
-  | { readonly format: 'vscode'; readonly theme: string }
+  | { readonly format: typeof ThemeFormat.editor }
+  | { readonly format: typeof ThemeFormat.vscode; readonly theme: string }
 
 export type TreeSitterThemeOptions = {
   readonly current: () => TreeSitterThemeSelection
@@ -31,13 +33,13 @@ export type ResolvedVscodeTheme = {
 
 export type TreeSitterColorSnapshot =
   | {
-      readonly format: 'editor'
+      readonly format: typeof ThemeFormat.editor
       readonly colorKey: string
       readonly themeId: null
       readonly maxLineLength: number
     }
   | {
-      readonly format: 'vscode'
+      readonly format: typeof ThemeFormat.vscode
       readonly colorKey: string
       readonly themeId: string
       readonly maxLineLength: number
@@ -49,10 +51,10 @@ export type TreeSitterSessionThemeController = {
   themeId(): string | null
   captureSnapshot(): TreeSitterColorSnapshot
   peekResolvedTheme(
-    snapshot: Extract<TreeSitterColorSnapshot, { format: 'vscode' }>,
+    snapshot: Extract<TreeSitterColorSnapshot, { format: typeof ThemeFormat.vscode }>,
   ): ResolvedVscodeTheme | null
   resolveTheme(
-    snapshot: Extract<TreeSitterColorSnapshot, { format: 'vscode' }>,
+    snapshot: Extract<TreeSitterColorSnapshot, { format: typeof ThemeFormat.vscode }>,
     signal?: PortableAbortSignal,
   ): Promise<ResolvedVscodeTheme>
   loadTheme(signal?: PortableAbortSignal): Promise<EditorTheme | null>
@@ -104,17 +106,17 @@ export function createTreeSitterThemeController(
   const captureSnapshot = (): TreeSitterColorSnapshot => {
     const selection = options.current()
     const lineLimit = maxLineLength()
-    if (selection.format === 'editor') {
+    if (selection.format === ThemeFormat.editor) {
       return {
-        format: 'editor',
-        colorKey: JSON.stringify(['editor', null, selectionEpoch, null]),
+        format: ThemeFormat.editor,
+        colorKey: JSON.stringify([ThemeFormat.editor, null, selectionEpoch, null]),
         themeId: null,
         maxLineLength: lineLimit,
       }
     }
     return {
-      format: 'vscode',
-      colorKey: JSON.stringify(['vscode', selection.theme, selectionEpoch, lineLimit]),
+      format: ThemeFormat.vscode,
+      colorKey: JSON.stringify([ThemeFormat.vscode, selection.theme, selectionEpoch, lineLimit]),
       themeId: selection.theme,
       maxLineLength: lineLimit,
       epoch: selectionEpoch,
@@ -124,7 +126,7 @@ export function createTreeSitterThemeController(
   const cacheKey = (epoch: number, themeId: string): string => `${epoch}\0${themeId}`
 
   const peekResolvedTheme = (
-    snapshot: Extract<TreeSitterColorSnapshot, { format: 'vscode' }>,
+    snapshot: Extract<TreeSitterColorSnapshot, { format: typeof ThemeFormat.vscode }>,
   ): ResolvedVscodeTheme | null => {
     const key = cacheKey(snapshot.epoch, snapshot.themeId)
     const cached = resolvedCache.get(key)
@@ -145,7 +147,7 @@ export function createTreeSitterThemeController(
   }
 
   const resolveForSnapshot = (
-    snapshot: Extract<TreeSitterColorSnapshot, { format: 'vscode' }>,
+    snapshot: Extract<TreeSitterColorSnapshot, { format: typeof ThemeFormat.vscode }>,
   ): Promise<ResolvedVscodeTheme> => {
     const peeked = peekResolvedTheme(snapshot)
     if (peeked) return Promise.resolve(peeked)
@@ -174,7 +176,7 @@ export function createTreeSitterThemeController(
   }
 
   const resolveTheme = async (
-    snapshot: Extract<TreeSitterColorSnapshot, { format: 'vscode' }>,
+    snapshot: Extract<TreeSitterColorSnapshot, { format: typeof ThemeFormat.vscode }>,
     signal?: PortableAbortSignal,
   ): Promise<ResolvedVscodeTheme> => {
     signal?.throwIfAborted()
@@ -186,7 +188,7 @@ export function createTreeSitterThemeController(
   const loadTheme = async (signal?: PortableAbortSignal): Promise<EditorTheme | null> => {
     signal?.throwIfAborted()
     const snapshot = captureSnapshot()
-    if (snapshot.format === 'editor') return null
+    if (snapshot.format === ThemeFormat.editor) return null
     const resolved = await resolveTheme(snapshot, signal)
     return importVscodeTheme(resolved.registration)
   }
@@ -216,7 +218,7 @@ export function createTreeSitterThemeController(
     colorKey: () => captureSnapshot().colorKey,
     themeId: () => {
       const selection = options.current()
-      return selection.format === 'vscode' ? selection.theme : null
+      return selection.format === ThemeFormat.vscode ? selection.theme : null
     },
     captureSnapshot,
     peekResolvedTheme,

@@ -6,7 +6,7 @@ import {
   type EditorPlugin,
   type EditorViewContribution,
   type EditorViewContributionContext,
-  type EditorViewContributionUpdateKind,
+  EditorViewContributionUpdateKind,
   type EditorViewSnapshot,
   type EditorVisiblePaintCapture,
   type EditorVisiblePaintRectangle,
@@ -140,7 +140,7 @@ class ScopeLinesContribution implements EditorViewContribution {
     _change?: EditorContributionChange | null,
   ): void {
     if (snapshot.geometryCommitted === false) return
-    if (kind === 'content') {
+    if (kind === EditorViewContributionUpdateKind.content) {
       this.scheduleContentUpdate(snapshot)
       return
     }

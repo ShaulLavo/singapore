@@ -1,3 +1,4 @@
+import { SyntaxRangeCoverage, EditorSyntaxLoadSource } from './syntaxRangeKinds'
 import {
   type EditorTokenStore,
   type DocumentSessionChange,
@@ -12,6 +13,8 @@ import {
   EditorWorkScheduler,
   editorPerformanceDiagnosticsEnabled,
   recordEditorPerformanceDiagnostic,
+  DocumentSessionChangeKind,
+  EditorSyntaxAnalysisKind,
 } from '@singapore-editor/core'
 import {
   type EditorAnalysisDisplayDemand,
@@ -24,7 +27,6 @@ import {
 } from '@singapore-editor/core/internals'
 import type { EditorLogInput } from '../../plugins'
 import type {
-  EditorSyntaxStatus,
   SyntaxHostOptions,
   EditorPreparedDocumentBorrowOptions,
   EditorSyntaxDocumentStartOptions,
@@ -36,7 +38,7 @@ import type {
 import { LatestAsyncRequest } from '../latestAsyncRequest'
 import {
   EditorSyntaxPublication,
-  type EditorInitialHighlightStatus,
+  EditorInitialHighlightStatus,
   type InitialHighlightReplacement,
   type SettledHighlightStatus,
   type SyntaxPublication,
@@ -48,7 +50,7 @@ import type {
 } from '../preparedDocument'
 import { SyntaxViewport } from './syntaxViewport'
 import { SyntaxRequests } from './syntaxRequests'
-import { SyntaxRevision } from './syntaxRevision'
+import { SyntaxRevision, DocumentParseStateKind } from './syntaxRevision'
 import { SyntaxHighlighter } from './syntaxHighlighter'
 import {
   type EditorFallbackFoldReason,
@@ -83,6 +85,8 @@ import {
   tryCommitRangeColorReplacement,
   type StructuralColorContext,
 } from './syntaxColorReplacement'
+import { EditorSyntaxStatus, EditorSyntaxMode } from './syntaxControllerTypes'
+import { ReconcileViewportKind } from './syntaxRangePaint'
 
 export type {
   EditorPreparedDocumentBorrowOptions,
@@ -265,8 +269,8 @@ export class EditorSyntaxController {
   get renderDataReady(): boolean {
     return (
       !this.viewport.applyingRenderData &&
-      this.#publication.initialHighlightStatus !== 'loading' &&
-      this.status !== 'loading'
+      this.#publication.initialHighlightStatus !== EditorInitialHighlightStatus.loading &&
+      this.status !== EditorSyntaxStatus.loading
     )
   }
 
@@ -512,9 +516,13 @@ export class EditorSyntaxController {
       return
     if (this.viewport.rangeCoveredByTokens(prefetchRange)) return
     const ready = this.revision.retained.read(prefetchRange)
-    if (ready.kind !== 'ready' || ready.result.projection.analysis?.kind === 'partial') return
+    if (
+      ready.kind !== 'ready' ||
+      ready.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
+    )
+      return
     const cachedRange = ready.range ?? prefetchRange
-    if (syntaxRangeCoverage(prefetchRange, [cachedRange]) !== 'full') return
+    if (syntaxRangeCoverage(prefetchRange, [cachedRange]) !== SyntaxRangeCoverage.full) return
     this.#applySyntaxResult(
       {
         contentVersion: guard.contentVersion,
@@ -691,7 +699,9 @@ export class EditorSyntaxController {
     if (!this.options.getSession()) return
     if (
       change &&
-      (change.kind === 'none' || change.kind === 'selection' || change.kind === 'synchronize')
+      (change.kind === DocumentSessionChangeKind.none ||
+        change.kind === DocumentSessionChangeKind.selection ||
+        change.kind === DocumentSessionChangeKind.synchronize)
     ) {
       return
     }
@@ -699,7 +709,7 @@ export class EditorSyntaxController {
     const explicitRetry = change === null
     const retryDegradedPrepared =
       explicitRetry &&
-      (this.revision.state.kind === 'error' ||
+      (this.revision.state.kind === DocumentParseStateKind.error ||
         this.viewport.degraded ||
         this.revision.retained?.hasDegradedOrFailedBase() === true)
     if (explicitRetry) {
@@ -727,7 +737,11 @@ export class EditorSyntaxController {
   }
 
   acceptChange(change: DocumentSessionChange): void {
-    if (change.kind === 'none' || change.kind === 'selection' || change.kind === 'synchronize') {
+    if (
+      change.kind === DocumentSessionChangeKind.none ||
+      change.kind === DocumentSessionChangeKind.selection ||
+      change.kind === DocumentSessionChangeKind.synchronize
+    ) {
       return
     }
     this.#color.state.pendingColorReplacement = null
@@ -940,21 +954,9 @@ export class EditorSyntaxController {
       handleStructuralThemeFailure(this.#color, guard, error)
       return
     }
-    if (this.revision.state.kind === 'parsed' && this.revision.state.mode === 'full') return
-    const { gaps, emptyGap, recordsGap } = this.viewport.stillRequiredGaps(
-      range,
-      this.requests.activePendingVisibleRange(guard),
-    )
-    if (gaps.length === 0 && !emptyGap && !recordsGap) {
-      if (
-        !this.viewport.publishedScopeCoversViewport() &&
-        !this.requests.activePendingVisibleRange(guard)
-      ) {
-        this.refreshVisibleRange(guard.documentVersion, { delayMs: 0 })
-      }
-      return
-    }
-    if (recordsGap) {
+    const required = this.requests.remainingGapsAfterFailure(range, guard)
+    if (!required) return
+    if (required.recordsGap) {
       const visible = this.options.getVisibleSyntaxRange()
       if (visible) {
         this.viewport.markUnavailableRecords(visible, true)
@@ -1002,7 +1004,9 @@ export class EditorSyntaxController {
   ): boolean {
     const result = loadResult.result
     const analysis = result.projection.analysis
-    const isOptional = loadResult.source === 'prefetch' || loadResult.source === 'warm'
+    const isOptional =
+      loadResult.source === EditorSyntaxLoadSource.prefetch ||
+      loadResult.source === EditorSyntaxLoadSource.warm
     const isFirstRows = loadResult.firstRows === true
 
     // Optional requests (prefetch / warm) that returned cancelled, terminal partial, or
@@ -1042,8 +1046,8 @@ export class EditorSyntaxController {
     // Never apply late range-scoped replies or failures once the accepted parse is in full-document mode.
     if (
       loadResult.range !== null &&
-      this.revision.state.kind === 'parsed' &&
-      this.revision.state.mode === 'full'
+      this.revision.state.kind === DocumentParseStateKind.parsed &&
+      this.revision.state.mode === EditorSyntaxMode.full
     ) {
       return false
     }
@@ -1062,7 +1066,7 @@ export class EditorSyntaxController {
     }
 
     // Handle required `cancelled` outcome on a visible range query.
-    if (analysis?.kind === 'cancelled') {
+    if (analysis?.kind === EditorSyntaxAnalysisKind.cancelled) {
       if (analysis.reason === 'superseded') return false
       if (!this.#highlighter.active && shouldHandleAsThemeFailure(this.#color, guard)) {
         handleStructuralThemeFailure(
@@ -1105,7 +1109,7 @@ export class EditorSyntaxController {
       }
     }
 
-    const partial = analysis?.kind === 'partial'
+    const partial = analysis?.kind === EditorSyntaxAnalysisKind.partial
     const terminalPartial = isTerminalIncompleteSyntaxResult(result)
     let coveredPartialRange: EditorSyntaxRange | null = null
     if (partial && loadResult.range !== null) {
@@ -1133,7 +1137,9 @@ export class EditorSyntaxController {
         if (handled !== null) return handled
       } else if (!terminalPartial || !partial || !coveredPartialRange) {
         const preserveProvisionalPaint = terminalPartial && partial
-        this.#handleRequiredRangeFailure(requiredRange, guard, { preserveProvisionalPaint })
+        this.#handleRequiredRangeFailure(requiredRange, guard, {
+          preserveProvisionalPaint,
+        })
         return preserveProvisionalPaint
       }
     }
@@ -1163,7 +1169,7 @@ export class EditorSyntaxController {
     const snapshot = this.options.getSession()?.getTextSnapshot()
     if (!snapshot) return false
     if (
-      loadResult.source === 'warm' &&
+      loadResult.source === EditorSyntaxLoadSource.warm &&
       this.viewport.tryRetireOffScreenWarm(loadResult.range, result, snapshot)
     ) {
       return false
@@ -1186,7 +1192,7 @@ export class EditorSyntaxController {
     const admitted = this.viewport.admitRangeEntry(
       admitRange,
       result,
-      loadResult.source === 'full' ? 'visible' : loadResult.source,
+      loadResult.source === EditorSyntaxLoadSource.full ? 'visible' : loadResult.source,
       isFirstRows,
       snapshot,
     )
@@ -1267,7 +1273,7 @@ export class EditorSyntaxController {
     // Start background warming after visible/full range settles.
     if (
       !this.#highlighter.active &&
-      loadResult.source === 'visible' &&
+      loadResult.source === EditorSyntaxLoadSource.visible &&
       !isFirstRows &&
       !loadResult.suppressWarm &&
       !this.requests.hasPendingWarm
@@ -1313,7 +1319,7 @@ export class EditorSyntaxController {
     const reconciled = this.viewport.reconcileViewportScope(range, {
       configurationGeneration: guard.configurationGeneration,
     })
-    if (reconciled.kind === 'settled') {
+    if (reconciled.kind === ReconcileViewportKind.settled) {
       this.viewport.settleReconciledHighlight(
         reconciled,
         reconciled.degraded ? 'degraded' : 'painted',
@@ -1321,13 +1327,13 @@ export class EditorSyntaxController {
       )
       return true
     }
-    if (reconciled.kind === 'needs-authoritative-records-query') {
+    if (reconciled.kind === ReconcileViewportKind.needsAuthoritativeRecordsQuery) {
       if (!this.requests.refreshStructuralRecords(guard.documentVersion, range)) {
         this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range })
       }
       return false
     }
-    if (!optional && reconciled.kind === 'incomplete') {
+    if (!optional && reconciled.kind === ReconcileViewportKind.incomplete) {
       this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range })
     }
     return false
@@ -1337,7 +1343,7 @@ export class EditorSyntaxController {
   #acceptBaseResult(loadResult: EditorSyntaxLoadResult, guard: RequestGuard): boolean | null {
     const baseResult = loadResult.baseResult ?? loadResult.result
     const baseAnalysis = baseResult.projection.analysis
-    if (baseAnalysis?.kind === 'cancelled') {
+    if (baseAnalysis?.kind === EditorSyntaxAnalysisKind.cancelled) {
       if (baseAnalysis.reason === 'superseded') return false
       this.#settleCancelledOrTerminalPartialBase(guard, loadResult.parseId ?? null)
       return true
@@ -1352,8 +1358,8 @@ export class EditorSyntaxController {
 
     const mode: 'full' | 'range' = canRange ? 'range' : 'full'
     const parseKind: 'full' | 'partial' =
-      baseAnalysis?.kind === 'partial' ||
-      (canRange && loadResult.result.projection.analysis?.kind === 'partial')
+      baseAnalysis?.kind === EditorSyntaxAnalysisKind.partial ||
+      (canRange && loadResult.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial)
         ? 'partial'
         : 'full'
     this.viewport.acceptSyntaxDocument(
@@ -1361,7 +1367,7 @@ export class EditorSyntaxController {
       loadResult.parseId ?? null,
       mode,
       parseKind,
-      mode === 'full' ? baseResult : null,
+      mode === EditorSyntaxMode.full ? baseResult : null,
       loadResult.promotedEntries ?? [],
     )
     if (!canRange) {
@@ -1371,7 +1377,10 @@ export class EditorSyntaxController {
   }
 
   #publishUnscopedResult(result: EditorSyntaxResult, guard: RequestGuard): boolean {
-    if (this.revision.state.kind !== 'parsed' || this.revision.state.mode !== 'range') {
+    if (
+      this.revision.state.kind !== DocumentParseStateKind.parsed ||
+      this.revision.state.mode !== EditorSyntaxMode.range
+    ) {
       return this.#publishFullDocumentResult(result, guard)
     }
     const visibleRange = this.options.getVisibleSyntaxRange()
@@ -1384,7 +1393,7 @@ export class EditorSyntaxController {
     if (needsColorReplacement(this.#color, result)) {
       return tryCommitFullColorReplacement(this.#color, result, guard)
     }
-    const partial = result.projection.analysis?.kind === 'partial'
+    const partial = result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
     const degraded = result.degraded !== null
     this.requests.cancelRanges()
     this.viewport.publishFullScope(result, partial, degraded)
@@ -1415,7 +1424,7 @@ export class EditorSyntaxController {
     const reconciled = this.viewport.reconcileViewportScope(visibleRange, {
       configurationGeneration: guard.configurationGeneration,
     })
-    if (reconciled.kind === 'settled') {
+    if (reconciled.kind === ReconcileViewportKind.settled) {
       if (!this.#highlighter.active) {
         this.viewport.publishPromotedTokens(reconciled, guard.configurationGeneration)
       } else if (
@@ -1430,11 +1439,11 @@ export class EditorSyntaxController {
       if (!this.#highlighter.active && !this.requests.hasPendingWarm) {
         this.warmSyntaxAroundRange(guard.documentVersion, visibleRange)
       }
-    } else if (reconciled.kind === 'needs-authoritative-records-query') {
+    } else if (reconciled.kind === ReconcileViewportKind.needsAuthoritativeRecordsQuery) {
       if (!this.requests.refreshStructuralRecords(guard.documentVersion, visibleRange)) {
         this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: visibleRange })
       }
-    } else if (reconciled.kind === 'incomplete') {
+    } else if (reconciled.kind === ReconcileViewportKind.incomplete) {
       this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: visibleRange })
     }
     this.options.notifyChange(null)
@@ -1468,24 +1477,11 @@ export class EditorSyntaxController {
     guard: RequestGuard,
     options: { readonly preserveProvisionalPaint: boolean },
   ): void {
-    if (this.revision.state.kind === 'parsed' && this.revision.state.mode === 'full') return
-    const { gaps, emptyGap, recordsGap } = this.viewport.stillRequiredGaps(
-      requestRange,
-      this.requests.activePendingVisibleRange(guard),
-    )
-    if (gaps.length === 0 && !emptyGap && !recordsGap) {
-      if (
-        !this.viewport.publishedScopeCoversViewport() &&
-        !this.requests.activePendingVisibleRange(guard)
-      ) {
-        this.refreshVisibleRange(guard.documentVersion, { delayMs: 0 })
-      }
-      return
-    }
-
+    const required = this.requests.remainingGapsAfterFailure(requestRange, guard)
+    if (!required) return
     const visibleRange = this.viewport.applyRequiredRangeFailure(
       requestRange,
-      { gaps, emptyGap, recordsGap },
+      required,
       options.preserveProvisionalPaint,
     )
 
@@ -1497,7 +1493,7 @@ export class EditorSyntaxController {
     const reconciled = this.viewport.reconcileViewportScope(visibleRange, {
       configurationGeneration: guard.configurationGeneration,
     })
-    if (reconciled.kind === 'incomplete') {
+    if (reconciled.kind === ReconcileViewportKind.incomplete) {
       this.refreshVisibleRange(guard.documentVersion, { delayMs: 0, range: visibleRange })
     }
     this.options.notifyChange(null)
@@ -1609,15 +1605,17 @@ export class EditorSyntaxController {
 
   #currentApplicableTerminalStatus(): SettledHighlightStatus | null {
     if (this.#highlighter.active) {
-      if (this.#publication.initialHighlightStatus === 'error') return 'error'
-      if (this.#publication.initialHighlightStatus === 'loading') return null
+      if (this.#publication.initialHighlightStatus === EditorInitialHighlightStatus.error)
+        return 'error'
+      if (this.#publication.initialHighlightStatus === EditorInitialHighlightStatus.loading)
+        return null
       return 'painted'
     }
     if (this.revision.session) {
       const status = this.status
-      if (status === 'loading') return null
-      if (status === 'degraded') return 'degraded'
-      if (status === 'error') return 'error'
+      if (status === EditorSyntaxStatus.loading) return null
+      if (status === EditorSyntaxStatus.degraded) return 'degraded'
+      if (status === EditorSyntaxStatus.error) return 'error'
       return 'painted'
     }
     return 'plain'

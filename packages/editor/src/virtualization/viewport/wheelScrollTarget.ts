@@ -1,5 +1,6 @@
 import type { EditorViewContributionContext } from '../../plugins'
 import type { EditorDisposable } from '@singapore-editor/core'
+import { CssKeyword } from '../../runtime/cssKeywords'
 
 export type NativeWheelScrollOptions = {
   lineHeight(): number
@@ -86,11 +87,11 @@ class NativeWheelScrollOwner {
     }
 
     const style = element.ownerDocument.defaultView?.getComputedStyle(element)
-    const scrollsX = style?.overflowX !== 'hidden' && style?.overflowX !== 'clip'
+    const scrollsX = style?.overflowX !== CssKeyword.hidden && style?.overflowX !== CssKeyword.clip
     const scrollsY =
       this.options.canScrollVertically() &&
-      style?.overflowY !== 'hidden' &&
-      style?.overflowY !== 'clip'
+      style?.overflowY !== CssKeyword.hidden &&
+      style?.overflowY !== CssKeyword.clip
     const maxLeft = scrollsX ? Math.max(0, element.scrollWidth - width) : 0
     const maxTop = scrollsY ? Math.max(0, element.scrollHeight - height) : 0
     const left = element.scrollLeft
@@ -130,5 +131,5 @@ function clamp(value: number, max: number): number {
 }
 
 function containsScroll(value: string | undefined): boolean {
-  return value === 'contain' || value === 'none'
+  return value === 'contain' || value === CssKeyword.none
 }

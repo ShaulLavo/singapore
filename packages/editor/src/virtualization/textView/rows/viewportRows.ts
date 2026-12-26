@@ -34,7 +34,6 @@ import type {
   VirtualizedCaretPosition,
   VirtualizedCaretPositions,
 } from '../../virtualizedTextViewTypes'
-import type { RevealBlock } from '../../revealBlock'
 import type {
   ReadonlyMountedVirtualizedTextRow,
   ReadonlyVirtualizedView,
@@ -59,6 +58,8 @@ import { pixelsBeforeColumn } from '../../proportionalRows'
 import { PROPORTIONAL_INTACT_NODE_CEILING } from '../../nativeCarets'
 import { hasInlineRowBoxes, inlineRowContentWidth, textPixelsBeforeColumn } from './inlineRowWidth'
 import { measureUnobservedWidgetsInRow } from './inlineWidgetHosts'
+import { VirtualizedTextViewScrollMode } from '../../virtualizedTextViewTypes'
+import { RevealBlock } from '../../revealBlock'
 
 export function shouldChunkLine(
   view: VirtualizedTextViewInternal,
@@ -222,7 +223,7 @@ export function visibleGutterWidth(
 }
 
 export function spacerWidth(view: ReadonlyVirtualizedView, viewportWidth: number): number {
-  if (view.viewport.scrollMode === 'content') return viewportWidth
+  if (view.viewport.scrollMode === VirtualizedTextViewScrollMode.content) return viewportWidth
   const width = view.viewport.contentWidth + gutterWidth(view) + characterWidth(view)
   return Math.max(viewportWidth, view.viewport.monospace ? width : Math.ceil(width))
 }
@@ -352,7 +353,7 @@ function scrollHorizontallyToOffset(
     : textPixelsBeforeColumn(view, content, column)
   if (
     inline &&
-    view.viewport.scrollMode !== 'content' &&
+    view.viewport.scrollMode !== VirtualizedTextViewScrollMode.content &&
     left + view.viewport.virtualizer.getSnapshot().viewportWidth > spacerWidth(view, 0)
   ) {
     // A widget's measured width can become available before its deferred repaint.
@@ -443,7 +444,7 @@ export function settledRevealBlock(
   block: RevealBlock,
   affinity?: SelectionAffinity,
 ): 'nearest' | 'center' | 'end' {
-  if (block !== 'center-if-outside') return block
+  if (block !== RevealBlock.centerIfOutside) return block
   // On screen already: 'nearest' still scrolls sideways to a column out of view.
   return offsetRowIsInsideViewport(view, offset, affinity) ? 'nearest' : 'center'
 }
@@ -471,7 +472,7 @@ export function scrollOffsetToViewportBlock(
   const row = rowForOptionalAffinity(view, offset, affinity)
   let snapshot = view.viewport.virtualizer.getSnapshot()
   const space = snapshot.viewportHeight - getRowHeight(view)
-  const alignmentOffset = block === 'center' ? space / 2 : space
+  const alignmentOffset = block === RevealBlock.center ? space / 2 : space
   const maxScrollTop = Math.max(0, snapshot.totalSize - snapshot.viewportHeight)
   const scrollTop = clamp(rowTop(view, row) - alignmentOffset, 0, maxScrollTop)
   if (scrollTop !== snapshot.scrollTop) {
@@ -599,7 +600,9 @@ function viewportTextX(
   scrollLeft: number,
 ): number {
   const viewportX =
-    (view.viewport.scrollMode === 'content' ? clientX : clamp(clientX, left, right)) - left
+    (view.viewport.scrollMode === VirtualizedTextViewScrollMode.content
+      ? clientX
+      : clamp(clientX, left, right)) - left
   const scrolledX = viewportX + scrollLeft
   return Math.max(0, scrolledX - gutterWidth(view))
 }

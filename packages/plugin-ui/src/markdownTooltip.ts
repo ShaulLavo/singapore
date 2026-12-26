@@ -445,9 +445,13 @@ function safeLinkHref(url: unknown): string | null {
   }
 }
 
+/** Markdown table cell alignments, as CSS `text-align` values. */
+const TableAlign = { left: 'left', right: 'right', center: 'center' } as const
+
 function tableTextAlign(align: string | null | undefined): string {
-  if (align === 'left' || align === 'right' || align === 'center') return align
-  return 'left'
+  if (align === TableAlign.left || align === TableAlign.right || align === TableAlign.center)
+    return align
+  return TableAlign.left
 }
 
 function headingDepth(depth: unknown): number {

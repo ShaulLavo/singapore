@@ -2,6 +2,7 @@ import type { MorphFrame } from './morph-frame'
 import { hash01, scramble, spatialNoise } from './noise'
 import type { ResolvedTransitionOptions } from './transition-options'
 import { appendPieceSpan, whenAllFinished } from './piece-span'
+import { FileTransitionMode } from './transition-options'
 
 const LAYER_CLASS = 'editor-file-transition-layer'
 const CARET_CLASS = 'editor-file-transition-caret'
@@ -53,7 +54,7 @@ export class RevealRun {
     for (const piece of frame.pieces)
       this.spans.push(appendPieceSpan(this.layer, piece, piece.color))
 
-    if (options.mode === 'diffusion') this.diffuse(frame, options, widthOf)
+    if (options.mode === FileTransitionMode.diffusion) this.diffuse(frame, options, widthOf)
     else this.stream(frame, options, widthOf)
 
     host.appendChild(this.layer)
@@ -80,7 +81,7 @@ export class RevealRun {
     widthOf: (text: string) => number,
   ): void {
     const times = capTimes(streamTimes(frame, options), options.maxDurationMs - APPEAR_MS)
-    const stamped = options.mode === 'token'
+    const stamped = options.mode === FileTransitionMode.token
     for (const index of frame.pieces.keys()) {
       const span = this.spans[index]
       if (!span) continue
@@ -204,8 +205,9 @@ const NOISE_FRAMES: readonly Keyframe[][] = [
 
 /** When each piece starts to appear, before the cap. */
 function streamTimes(frame: MorphFrame, options: ResolvedTransitionOptions): number[] {
-  if (options.mode === 'token') return frame.pieces.map((_, index) => index * options.perTokenMs)
-  if (options.mode === 'parallel') return parallelTimes(frame, options)
+  if (options.mode === FileTransitionMode.token)
+    return frame.pieces.map((_, index) => index * options.perTokenMs)
+  if (options.mode === FileTransitionMode.parallel) return parallelTimes(frame, options)
 
   // Autoregressive: one typist, in reading order, the whitespace between pieces typed too.
   const times: number[] = []
@@ -261,7 +263,7 @@ function caretTracks(
 ): CaretPoint[][] {
   const tracks = new Map<number, CaretPoint[]>()
   for (const [index, piece] of frame.pieces.entries()) {
-    const key = mode === 'parallel' ? piece.row : 0
+    const key = mode === FileTransitionMode.parallel ? piece.row : 0
     const track = tracks.get(key) ?? []
     if (track.length === 0) tracks.set(key, track)
     track.push({

@@ -36,6 +36,7 @@ import type {
   EditorPreparedTagValue,
   EditorPreparedTabSizePolicy,
 } from './language/syntaxControllerTypes'
+import { EditorSyntaxMode } from './language/syntaxControllerTypes'
 
 export type {
   EditorPreparedHighlighterBorrow,
@@ -422,7 +423,7 @@ function createStructuralStage(
   if (stage.disposed()) return createMissingStructuralStage(request.abortSignal, 'aborted')
 
   const result =
-    request.configuration.syntaxMode === 'full'
+    request.configuration.syntaxMode === EditorSyntaxMode.full
       ? session.recolor(request.abortSignal)
       : session.refresh(textSnapshot).then(() => {
           if (!session) throw new DOMException('Prepared stage disposed', 'AbortError')
@@ -606,7 +607,7 @@ function borrowStructural(
   stage.dispose()
   const range = stage.range
   const result =
-    stage.configuration.syntaxMode === 'full'
+    stage.configuration.syntaxMode === EditorSyntaxMode.full
       ? session.recolor()
       : session
           .refresh(analysis.buffer.getTextSnapshot())
@@ -626,7 +627,9 @@ function borrowStructural(
     },
     () => {
       const state = session.read(
-        stage.configuration.syntaxMode === 'full' ? undefined : (stage.range ?? undefined),
+        stage.configuration.syntaxMode === EditorSyntaxMode.full
+          ? undefined
+          : (stage.range ?? undefined),
       )
       if (state.kind !== 'ready') return null
       if ((state.result.colorKey ?? null) !== session.colorKey()) return null

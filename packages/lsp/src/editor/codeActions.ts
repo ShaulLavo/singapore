@@ -1,8 +1,5 @@
 import type { PortableAbortSignal } from '@singapore-editor/core'
-import type {
-  EditorViewContributionContext,
-  EditorViewContributionUpdateKind,
-} from '@singapore-editor/dom'
+import type { EditorViewContributionContext } from '@singapore-editor/dom'
 import {
   lspPositionToOffsetInSnapshot,
   offsetToLspPositionInSnapshot,
@@ -20,6 +17,7 @@ import {
 import type { ApplyWorkspaceEditResult } from './types'
 import { parseWorkspaceEdit } from '../workspaceEdit'
 import { currentWorkspaceEditOrigin } from './workspaceEditProvenance'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 /**
  * Long enough that a held arrow key or a burst of typing asks once, short enough that the answer is
@@ -121,11 +119,18 @@ export class CodeActionController {
   public constructor(private readonly options: CodeActionControllerOptions) {}
 
   public update(kind: EditorViewContributionUpdateKind): void {
-    if (kind === 'document' || kind === 'clear') {
+    if (
+      kind === EditorViewContributionUpdateKind.document ||
+      kind === EditorViewContributionUpdateKind.clear
+    ) {
       this.clear()
       return
     }
-    if (kind !== 'selection' && kind !== 'content') return
+    if (
+      kind !== EditorViewContributionUpdateKind.selection &&
+      kind !== EditorViewContributionUpdateKind.content
+    )
+      return
 
     this.schedule()
   }

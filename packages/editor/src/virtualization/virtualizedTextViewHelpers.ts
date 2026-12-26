@@ -19,7 +19,6 @@ import type {
   VirtualizedFoldMarker,
   VirtualizedTextChunk,
   VirtualizedTextRow,
-  VirtualizedTextViewScrollMode,
 } from './virtualizedTextViewTypes'
 import {
   clearRowGeometryCache,
@@ -27,6 +26,7 @@ import {
   createStaticRangeForChunkRange,
 } from './virtualizedTextViewGeometry'
 import { rowLocalIndexForOffset } from './virtualizedTextViewInlineMapping'
+import { VirtualizedTextViewScrollMode } from './virtualizedTextViewTypes'
 
 const DEFAULT_ROW_HEIGHT = 24
 export const DEFAULT_OVERSCAN = 12
@@ -78,7 +78,11 @@ export function normalizeHorizontalOverscan(overscan: number | undefined): numbe
 export function normalizeScrollMode(
   scrollMode: VirtualizedTextViewScrollMode | undefined,
 ): VirtualizedTextViewScrollMode {
-  if (scrollMode === 'static' || scrollMode === 'content') return scrollMode
+  if (
+    scrollMode === VirtualizedTextViewScrollMode.static ||
+    scrollMode === VirtualizedTextViewScrollMode.content
+  )
+    return scrollMode
 
   return 'virtualized'
 }

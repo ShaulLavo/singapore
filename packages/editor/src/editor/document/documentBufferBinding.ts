@@ -25,6 +25,7 @@ import { type EditorOperation, isTextSessionChange } from '../operation'
 import { type EditorDocumentController, editorBufferSession } from '../documentController'
 import type { SessionChangeOptions } from '../editorUtils'
 import type { EditorViewSnapshot } from '../../plugins'
+import { DocumentSessionChangeKind } from '@singapore-editor/core'
 
 type BufferBindingHooks = {
   readonly operation: () => EditorOperation | null
@@ -192,12 +193,12 @@ export class EditorDocumentBufferBinding {
   private handleBufferChange(session: EditorBufferSession, event: EditorTextBufferChange): void {
     if (this.document.session !== session) return
     const selections = publishedSelectionForView(event.change, session.view)
-    if (event.change.kind === 'save-checkpoint') {
+    if (event.change.kind === DocumentSessionChangeKind.saveCheckpoint) {
       const change = { ...event.change, selections }
       this.hooks.withOperation((pass) => pass.record(change, 'editor.saveCheckpoint', nowMs(), {}))
       return
     }
-    if (event.change.kind === 'reconcile') {
+    if (event.change.kind === DocumentSessionChangeKind.reconcile) {
       this.anchors.reconcileTrackedAnchors(event)
       this.hooks.acceptReconcile()
     }
@@ -205,7 +206,10 @@ export class EditorDocumentBufferBinding {
     this.transactions.deliverBufferChange(event, () => {
       try {
         const pending = this.pendingBufferChangeOptions.get(event.change.textSnapshot)
-        if (event.change.kind !== 'synchronize' && event.sourceViewId !== session.view.viewId) {
+        if (
+          event.change.kind !== DocumentSessionChangeKind.synchronize &&
+          event.sourceViewId !== session.view.viewId
+        ) {
           session.view.acceptBufferSelections(markSelectionSetDirty(session.view.getSelections()))
         }
         this.pendingBufferChangeOptions.delete(event.change.textSnapshot)

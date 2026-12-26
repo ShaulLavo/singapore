@@ -2,7 +2,7 @@ import { createEditorWidgetKeymap, type EditorViewContributionContext } from '@s
 
 import { EDITOR_SYNTAX_COLOR_VARIABLES, type EditorTheme } from '@singapore-editor/core'
 
-import { createAnchoredSurface, type AnchoredSurfacePlacement } from './anchoredSurface'
+import { createAnchoredSurface, AnchoredSurfacePlacement } from './anchoredSurface'
 import type { TooltipCodeTokenizer } from './codeTokens'
 import { renderTooltipMarkdown } from './markdownTooltip'
 import { HOVER_COLORS, HOVER_THEME_VARIABLES } from './styles'
@@ -40,8 +40,8 @@ type TooltipDimensions = {
   readonly height: number
 }
 
-type TooltipResizeEdge = 'right' | 'top' | 'bottom'
-
+const TooltipResizeEdge = { right: 'right', top: 'top', bottom: 'bottom' } as const
+type TooltipResizeEdge = (typeof TooltipResizeEdge)[keyof typeof TooltipResizeEdge]
 type TooltipResizeState = {
   readonly edge: TooltipResizeEdge
   readonly startX: number
@@ -900,7 +900,7 @@ function createResizeHandle(
 }
 
 function resizeHandleStyle(edge: TooltipResizeEdge): Partial<CSSStyleDeclaration> {
-  if (edge === 'right') {
+  if (edge === TooltipResizeEdge.right) {
     return {
       position: 'absolute',
       top: '0',
@@ -934,16 +934,21 @@ function updateResizeHandles(
   )
   if (!top || !bottom) return
 
-  top.hidden = placement !== 'bottom'
+  top.hidden = placement !== AnchoredSurfacePlacement.bottom
   top.style.top = '-2px'
-  bottom.hidden = placement !== 'top'
+  bottom.hidden = placement !== AnchoredSurfacePlacement.top
   bottom.style.bottom = '-2px'
 }
 
 function resizeEdgeFromTarget(target: EventTarget | null): TooltipResizeEdge | null {
   if (!(target instanceof HTMLElement)) return null
   const edge = target.dataset.tooltipResizeEdge
-  if (edge === 'right' || edge === 'top' || edge === 'bottom') return edge
+  if (
+    edge === TooltipResizeEdge.right ||
+    edge === TooltipResizeEdge.top ||
+    edge === TooltipResizeEdge.bottom
+  )
+    return edge
   return null
 }
 
@@ -973,7 +978,7 @@ function applyTooltipResize(
   resize: TooltipResizeState,
   event: PointerEvent,
 ): void {
-  if (resize.edge === 'right') {
+  if (resize.edge === TooltipResizeEdge.right) {
     const width = clamp(
       resize.startWidth + event.clientX - resize.startX,
       TOOLTIP_MIN_WIDTH_PX,
@@ -984,7 +989,9 @@ function applyTooltipResize(
   }
 
   const delta =
-    resize.edge === 'top' ? resize.startY - event.clientY : event.clientY - resize.startY
+    resize.edge === TooltipResizeEdge.top
+      ? resize.startY - event.clientY
+      : event.clientY - resize.startY
   const height = clamp(resize.startHeight + delta, TOOLTIP_MIN_HEIGHT_PX, resize.maxHeight)
   tooltip.style.height = `${Math.round(height)}px`
 }

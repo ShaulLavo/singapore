@@ -1,3 +1,4 @@
+import { ParseResultMode } from './types'
 import { packEditorTokens } from '@singapore-editor/core'
 import type * as ScopeCompatSupportModule from './scopeCompat'
 import type {
@@ -77,15 +78,15 @@ const NOOP_RELEASE = () => undefined
 export const prepareRequestTheme = async (
   themeRequest: TreeSitterRequestTheme | undefined,
   includeHighlights: boolean,
-  resultMode: 'full' | 'parseOnly' | 'bootstrap' | undefined,
+  resultMode: ParseResultMode | undefined,
   allowFailureFallback: boolean,
   context: CancellationContext,
 ): Promise<ResolvedRequestTheme> => {
   if (
     !themeRequest ||
     !includeHighlights ||
-    resultMode === 'parseOnly' ||
-    resultMode === 'bootstrap'
+    resultMode === ParseResultMode.parseOnly ||
+    resultMode === ParseResultMode.bootstrap
   ) {
     return { kind: 'none', release: NOOP_RELEASE }
   }

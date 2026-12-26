@@ -90,6 +90,7 @@ export type {
   EditorViewState,
 } from '../createPlugin'
 export { reindentEditsForRanges } from '../editor/editing/reindent'
+export { EditorViewContributionUpdateKind } from '../viewContributionUpdateKind'
 export type { EditorReindentOptions } from '../editor/editing/reindent'
 export type {
   EditorCapabilityToken,
@@ -152,7 +153,6 @@ export type {
   EditorViewContributionContext,
   EditorPressParticipant,
   EditorViewContributionProvider,
-  EditorViewContributionUpdateKind,
   EditorViewContributionInput,
   EditorViewportSnapshot,
   EditorViewportSnapshotJSON,

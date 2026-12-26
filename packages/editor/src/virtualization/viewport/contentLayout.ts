@@ -1,16 +1,21 @@
-import type { RevealBlock } from '../revealBlock'
+import { RevealBlock } from '../revealBlock'
+import { CssKeyword } from '../../runtime/cssKeywords'
+
+/** `scrollIntoView` block positions. */
+const ScrollBlock = { start: 'start', center: 'center', end: 'end', nearest: 'nearest' } as const
 
 export function revealContentRow(row: HTMLElement, requested: RevealBlock): void {
   const reading = contentReadingBounds(row)
-  let block: ScrollLogicalPosition = 'nearest'
-  if (requested !== 'center-if-outside') block = requested
-  if (requested === 'center-if-outside' && !contentRowIsVisible(row, reading)) block = 'center'
+  let block: ScrollLogicalPosition = ScrollBlock.nearest
+  if (requested !== RevealBlock.centerIfOutside) block = requested
+  if (requested === RevealBlock.centerIfOutside && !contentRowIsVisible(row, reading))
+    block = ScrollBlock.center
   row.scrollIntoView({
     block,
     inline: 'nearest',
     behavior: reading.hasNonScrollingClip ? 'instant' : 'auto',
   })
-  if (reading.hasNonScrollingClip && (block === 'center' || !contentRowIsVisible(row)))
+  if (reading.hasNonScrollingClip && (block === ScrollBlock.center || !contentRowIsVisible(row)))
     alignToClippedViewport(row, block)
 }
 
@@ -28,7 +33,12 @@ function alignToClippedViewport(row: HTMLElement, block: ScrollLogicalPosition):
   for (let ancestor = row.parentElement; ancestor; ancestor = ancestor.parentElement) {
     if (ancestor === document.scrollingElement) continue
     const overflow = window.getComputedStyle(ancestor).overflowY
-    if (overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'hidden') continue
+    if (
+      overflow !== CssKeyword.auto &&
+      overflow !== CssKeyword.scroll &&
+      overflow !== CssKeyword.hidden
+    )
+      continue
     if (ancestor.scrollHeight <= ancestor.clientHeight) continue
     const scale = ancestor.getBoundingClientRect().height / ancestor.offsetHeight || 1
     ancestor.scrollBy({ top: delta / scale, behavior: 'instant' })
@@ -44,9 +54,9 @@ function rowAlignmentCorrection(row: HTMLElement, block: ScrollLogicalPosition):
   if (!reading.hasNonScrollingClip || reading.bottom <= reading.top) return 0
   const first = bounds.top - reading.top
   const last = bounds.bottom - reading.bottom
-  if (block === 'center') return (first + last) / 2
-  if (block === 'end') return last
-  if (block === 'start') return first
+  if (block === ScrollBlock.center) return (first + last) / 2
+  if (block === ScrollBlock.end) return last
+  if (block === ScrollBlock.start) return first
   if ((first >= 0 && last <= 0) || (first <= 0 && last >= 0)) return 0
   const taller = bounds.height > reading.bottom - reading.top
   return first < 0 === taller ? last : first
@@ -83,7 +93,7 @@ export function contentReadingBounds(element: HTMLElement): {
     const scale = ancestor.offsetHeight > 0 ? box.height / ancestor.offsetHeight : 1
     const innerTop = box.top + ancestor.clientTop * scale
     const innerBottom = box.top + (ancestor.clientTop + ancestor.clientHeight) * scale
-    if (style.overflowY === 'clip') {
+    if (style.overflowY === CssKeyword.clip) {
       clipTop = Math.max(clipTop, innerTop)
       clipBottom = Math.min(clipBottom, innerBottom)
       continue
@@ -102,6 +112,9 @@ export function contentReadingBounds(element: HTMLElement): {
 
 export function clipsOverflow(overflow: string): boolean {
   return (
-    overflow === 'auto' || overflow === 'scroll' || overflow === 'hidden' || overflow === 'clip'
+    overflow === CssKeyword.auto ||
+    overflow === CssKeyword.scroll ||
+    overflow === CssKeyword.hidden ||
+    overflow === CssKeyword.clip
   )
 }

@@ -16,6 +16,7 @@ import type * as lsp from 'vscode-languageserver-protocol'
 import { createAnchoredSurface } from '@singapore-editor/plugin-ui/anchored-surface'
 import { rangeAroundOffset, textReadSnapshotOf } from './document/sourceText'
 import { fuzzyMatch, looseFuzzyMatch, type FuzzyMatch } from './fuzzyMatch'
+import { DocumentSessionChangeKind } from '@singapore-editor/core'
 
 export const LANGUAGE_SERVER_COMPLETION_EDIT_FEATURE_ID = 'editor.lsp-plugin.completion-edit'
 
@@ -225,7 +226,7 @@ export function completionListResult(
 export function completionTriggerFromChange(
   change: EditorContributionChange | null,
 ): LanguageServerCompletionTrigger | null {
-  if (!change || change.kind !== 'edit') return null
+  if (!change || change.kind !== DocumentSessionChangeKind.edit) return null
   if (change.edits.length !== 1) return null
 
   const edit = change.edits[0]

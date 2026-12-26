@@ -1,6 +1,8 @@
 import { DEFAULT_MAX_SCROLL_HEIGHT } from './fixedRowVirtualizer'
 import type { VirtualizedTextViewOptions } from '../virtualizedTextViewTypes'
 import { invalidateScrollElementPadding, scrollElementPadding } from '../virtualizedTextViewHelpers'
+import { GutterScrollMode } from '../virtualizedTextViewTypes'
+import { HorizontalDirection } from '../../text/horizontalDirection'
 
 type ScrollLayer = ReturnType<typeof createScrollLayer>
 type GutterScroll = NonNullable<VirtualizedTextViewOptions['gutterScroll']>
@@ -110,7 +112,7 @@ export class ScrollViewport {
   }
 
   public visibleGutterWidth(width: number, left: number): number {
-    return this.#gutterScroll === 'content' ? Math.max(0, width - left) : width
+    return this.#gutterScroll === GutterScrollMode.content ? Math.max(0, width - left) : width
   }
 
   public get gutterScroll(): GutterScroll {
@@ -139,7 +141,7 @@ export class ScrollViewport {
       this.overlay.style.transform = overlayTransform
     if (pageScrolled) top = 0
     const textTransform = `translate(${-left}px, ${-top}px)`
-    const gutterLeft = this.#gutterScroll === 'content' ? left : 0
+    const gutterLeft = this.#gutterScroll === GutterScrollMode.content ? left : 0
     const gutterTransform = `translate(${-gutterLeft}px, ${-top}px)`
     if (this.#gutterScrollLeft !== gutterLeft) {
       this.#gutterScrollLeft = gutterLeft
@@ -269,5 +271,5 @@ function createScrollLayer(document: Document, kind: 'text' | 'gutter') {
 }
 
 function overlayPaddingProperty(side: 'left' | 'right'): 'paddingLeft' | 'paddingRight' {
-  return side === 'left' ? 'paddingLeft' : 'paddingRight'
+  return side === HorizontalDirection.left ? 'paddingLeft' : 'paddingRight'
 }

@@ -5,7 +5,7 @@ import {
   visualColumnLength,
   clampColumn,
   visualWidthForChar,
-  type TransformBias,
+  TransformBias,
   type TextContent,
 } from '@singapore-editor/core'
 import type { MeasuredText } from '@singapore-editor/core/internals'
@@ -79,8 +79,9 @@ type DisplayTextRow = DisplayDocumentTextRow | DisplayInjectedTextRow
 
 export type DisplayRow = DisplayTextRow
 
-type InjectedTextRowPlacement = 'before' | 'after'
-
+export const InjectedTextRowPlacement = { before: 'before', after: 'after' } as const
+type InjectedTextRowPlacement =
+  (typeof InjectedTextRowPlacement)[keyof typeof InjectedTextRowPlacement]
 export type InjectedTextRow = {
   readonly id: string
   readonly anchorBufferRow: number
@@ -112,8 +113,13 @@ export type WrapMap = {
  * its own needs telling: every other one at that point is the edge of a range, and a range takes the
  * side that leaves the run outside it.
  */
-export type InlineCursorStops = 'both' | 'left' | 'right' | 'none'
-
+export const InlineCursorStops = {
+  both: 'both',
+  left: 'left',
+  right: 'right',
+  none: 'none',
+} as const
+export type InlineCursorStops = (typeof InlineCursorStops)[keyof typeof InlineCursorStops]
 /**
  * Fills the node a replacement is painted as. Returning a disposable lets the run take down whatever
  * it attached — a listener, an observer — when the replacement leaves the map. The display text is
@@ -501,8 +507,8 @@ const injectedRunSideColumn = (row: InlineRow, column: number, bias: TransformBi
     if (stop === null && injectedRunStopsRight(segment)) stop = past
   }
 
-  if (bias === 'before') return past
-  if (bias === 'after') return column
+  if (bias === TransformBias.before) return past
+  if (bias === TransformBias.after) return column
   return stop ?? column
 }
 
@@ -512,12 +518,12 @@ const isInjectedSegment = (segment: InlineRowSegment): boolean =>
 /** A run without stated stops takes both, matching a replacement that never heard of the concept. */
 const injectedRunStopsLeft = (segment: InlineRowSegment): boolean => {
   const stops = segment.cursorStops ?? 'both'
-  return stops === 'both' || stops === 'left'
+  return stops === InlineCursorStops.both || stops === InlineCursorStops.left
 }
 
 const injectedRunStopsRight = (segment: InlineRowSegment): boolean => {
   const stops = segment.cursorStops ?? 'both'
-  return stops === 'both' || stops === 'right'
+  return stops === InlineCursorStops.both || stops === InlineCursorStops.right
 }
 
 const inlineSegmentIndexForDisplayColumn = (
@@ -527,7 +533,7 @@ const inlineSegmentIndexForDisplayColumn = (
 ): number => {
   const index = row.segments.findIndex((segment) => target <= segment.displayEndColumn)
   if (index < 0) return row.segments.length - 1
-  if (bias !== 'after') return index
+  if (bias !== TransformBias.after) return index
 
   return skipZeroWidthInlineSegments(row, index, target)
 }
@@ -557,8 +563,8 @@ const inlineReplacementDisplayColumn = (
 ): number => {
   if (column <= segment.sourceStartColumn) return segment.displayStartColumn
   if (column >= segment.sourceEndColumn) return segment.displayEndColumn
-  if (bias === 'before') return segment.displayStartColumn
-  if (bias === 'after') return segment.displayEndColumn
+  if (bias === TransformBias.before) return segment.displayStartColumn
+  if (bias === TransformBias.after) return segment.displayEndColumn
 
   const fromStart = column - segment.sourceStartColumn
   const fromEnd = segment.sourceEndColumn - column
@@ -574,8 +580,8 @@ const inlineReplacementSourceColumn = (
   // Bias only chooses inside a run: its far edge is the source it ends at, or a step back from the
   // column after a chip would land on the chip's start.
   if (width > 0 && column >= segment.displayEndColumn) return segment.sourceEndColumn
-  if (bias === 'before') return segment.sourceStartColumn
-  if (bias === 'after') return segment.sourceEndColumn
+  if (bias === TransformBias.before) return segment.sourceStartColumn
+  if (bias === TransformBias.after) return segment.sourceEndColumn
   if (width <= 0) return segment.sourceStartColumn
 
   const fromStart = column - segment.displayStartColumn
@@ -707,7 +713,7 @@ const wrapSegmentForOutput = (map: WrapMap, row: number): WrapSegment | undefine
 
 const clampWrapColumn = (column: number, segment: WrapSegment, bias: TransformBias): number => {
   const length = segment.endVisualColumn - segment.startVisualColumn
-  if (bias === 'after') return clampColumn(column, length)
+  if (bias === TransformBias.after) return clampColumn(column, length)
   return clampColumn(column, length)
 }
 

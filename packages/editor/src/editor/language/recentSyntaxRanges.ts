@@ -1,3 +1,4 @@
+import { EditorSyntaxLoadSource, HistorySource } from './syntaxRangeKinds'
 import {
   createEmptySyntaxResult,
   EditorTokenStore,
@@ -12,7 +13,7 @@ import {
   subtractSyntaxRanges,
   syntaxRangeListsIntersect,
 } from '@singapore-editor/core/internals'
-import type { CachedSyntaxRangeEntry } from './syntaxRangeCache'
+import { type CachedSyntaxRangeEntry } from './syntaxRangeCache'
 
 const MAX_RECENT_BYTES = 8 * 1024 * 1024
 const MAX_RECENT_ENTRIES = 64
@@ -42,7 +43,7 @@ function colorEntry(
     tokens: result.tokens,
     tokensOnly: true,
     firstRows: false,
-    source: 'history',
+    source: HistorySource,
     copyEligible: true,
     tokenOwnedRanges: owned,
     scopeOwnedRanges: [],
@@ -96,7 +97,7 @@ export class RecentSyntaxRanges {
     this.#snapshot = snapshot
     if (mounted.length === 0) return
     for (const entry of entries) {
-      if (entry.snapshot !== snapshot || entry.source === 'history') continue
+      if (entry.snapshot !== snapshot || entry.source === HistorySource) continue
       if (isTerminalIncompleteSyntaxResult(entry.result)) continue
       for (const range of intersectSyntaxRanges(entry.tokenOwnedRanges, mounted)) {
         this.#saveColors(entry.tokens, range)
@@ -107,7 +108,7 @@ export class RecentSyntaxRanges {
   rememberComplete(entry: CachedSyntaxRangeEntry): void {
     if (entry.snapshot !== this.#snapshot || entry.tokensOnly || !entry.copyEligible) return
     if (
-      entry.source === 'prefetch' ||
+      entry.source === EditorSyntaxLoadSource.prefetch ||
       entry.result.degraded !== null ||
       entry.tokenOwnedRanges.length === 0
     )

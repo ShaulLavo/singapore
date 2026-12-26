@@ -1,3 +1,4 @@
+import { SyntaxRangeCoverage, EditorSyntaxLoadSource } from './syntaxRangeKinds'
 import type { SyntaxViewport } from './syntaxViewport'
 import {
   type PortableAbortSignal,
@@ -9,6 +10,7 @@ import {
   type EditorSyntaxResult,
   type EditorWorkScheduler,
   traceEditorPerformanceTask,
+  EditorSyntaxAnalysisKind,
 } from '@singapore-editor/core'
 import {
   retainedSyntaxCanWarm,
@@ -28,9 +30,11 @@ import type {
   EditorSyntaxRefreshOptions,
   RequestGuard,
   EditorSyntaxLoadResult,
-  EditorSyntaxLoadSource,
 } from './syntaxControllerTypes'
 import { type EditorSyntaxDebugPayload, syntaxLogError } from './syntaxDiagnostics'
+import { EditorSyntaxMode } from './syntaxControllerTypes'
+import { DocumentParseStateKind } from './syntaxRevision'
+import { DocumentVisibility } from '../../runtime/documentStates'
 
 /**
  * A document with no colors yet is asked for the rows on screen before the full visible range,
@@ -175,6 +179,7 @@ export class SyntaxRequests {
     private readonly revision: SyntaxRevision,
     private readonly viewport: Pick<
       SyntaxViewport,
+      | 'stillRequiredGaps'
       | 'repaintCachedVisibleSyntaxRange'
       | 'computePromotedEntries'
       | 'publishedScopeCoversViewport'
@@ -330,8 +335,8 @@ export class SyntaxRequests {
         if (!currentVisible || !sameSyntaxRange(currentVisible, targetRange)) return
         if (
           result.degraded?.kind === 'range-unavailable' ||
-          result.projection.analysis?.kind === 'cancelled' ||
-          result.projection.analysis?.kind === 'partial' ||
+          result.projection.analysis?.kind === EditorSyntaxAnalysisKind.cancelled ||
+          result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial ||
           !syntaxResultCoversRange(result, targetRange)
         ) {
           return
@@ -450,7 +455,7 @@ export class SyntaxRequests {
 
     if (bypassCache) return pending.bypassCache && sameSyntaxRange(range, pending.range)
     if (range.endIndex <= range.startIndex) return sameSyntaxRange(range, pending.range)
-    return syntaxRangeCoverage(range, [pending.range]) === 'full'
+    return syntaxRangeCoverage(range, [pending.range]) === SyntaxRangeCoverage.full
   }
 
   #ensureRangeMode(documentVersion: number, delayMs: number): boolean {
@@ -560,11 +565,11 @@ export class SyntaxRequests {
       apply: traceEditorPerformanceTask('editor.syntax.range.apply', (result, startedAt) => {
         if (!this.revision.isRequestCurrent(guard)) return
         if (
-          kind === 'visible' &&
+          kind === EditorSyntaxLoadSource.visible &&
           !this.revision.canProviderQuerySyntaxRange() &&
           (result.skipApply ||
-            result.result.projection.analysis?.kind === 'partial' ||
-            result.result.projection.analysis?.kind === 'cancelled' ||
+            result.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial ||
+            result.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.cancelled ||
             result.result.degraded?.kind === 'range-unavailable' ||
             !syntaxResultCoversRange(result.result, result.range)) &&
           this.#transitionRangeToFullOnCapabilityLoss(documentVersion, 0)
@@ -574,7 +579,7 @@ export class SyntaxRequests {
         const applied = this.outcomes.applySyntaxResult(result, guard, startedAt)
         if (!applied) return
         if (
-          kind === 'prefetch' ||
+          kind === EditorSyntaxLoadSource.prefetch ||
           (this.viewport.publishedScopeCoversViewport() && !this.#flushPendingPrefetch())
         ) {
           this.#flushPendingWarm()
@@ -582,7 +587,7 @@ export class SyntaxRequests {
       }),
       fail: traceEditorPerformanceTask('editor.syntax.range.fail', (error, startedAt) => {
         if (!this.revision.isRequestCurrent(guard)) return
-        if (kind === 'prefetch') {
+        if (kind === EditorSyntaxLoadSource.prefetch) {
           this.#logOptionalSyntaxFailure(documentVersion, error, startedAt)
           return
         }
@@ -622,8 +627,8 @@ export class SyntaxRequests {
   #transitionRangeToFullOnCapabilityLoss(documentVersion: number, delayMs: number): boolean {
     if (
       this.revision.canProviderQuerySyntaxRange() ||
-      this.revision.state.kind !== 'parsed' ||
-      this.revision.state.mode !== 'range' ||
+      this.revision.state.kind !== DocumentParseStateKind.parsed ||
+      this.revision.state.mode !== EditorSyntaxMode.range ||
       this.revision.state.contentVersion !== this.publication.contentVersion ||
       this.revision.state.parseGeneration !== this.revision.generation ||
       this.#syntaxRequests.isActive()
@@ -720,7 +725,7 @@ export class SyntaxRequests {
     if (
       typeof globalThis.requestAnimationFrame !== 'function' ||
       typeof globalThis.MessageChannel !== 'function' ||
-      globalThis.document?.visibilityState === 'hidden'
+      globalThis.document?.visibilityState === DocumentVisibility.hidden
     ) {
       this.clearKeystrokePaintGate()
       return
@@ -748,7 +753,7 @@ export class SyntaxRequests {
       this.#drainPendingEditApply()
     }
     const onVisibilityChange = () => {
-      if (doc?.visibilityState === 'hidden') finish()
+      if (doc?.visibilityState === DocumentVisibility.hidden) finish()
     }
     doc?.addEventListener('visibilitychange', onVisibilityChange)
     scheduledFrame = scheduleFrame(() => {
@@ -781,7 +786,10 @@ export class SyntaxRequests {
   ): void {
     if (token !== this.#structuralPublishToken || !this.revision.isRequestCurrent(guard)) return
     if (!this.#acceptDeliveryParse(guard, parseId)) return
-    if (!this.#pendingKeystrokeFrame || globalThis.document?.visibilityState === 'hidden') {
+    if (
+      !this.#pendingKeystrokeFrame ||
+      globalThis.document?.visibilityState === DocumentVisibility.hidden
+    ) {
       run()
       return
     }
@@ -893,7 +901,7 @@ export class SyntaxRequests {
           ? promotedEntries.some(
               (entry) => !entry.tokensOnly && sameSyntaxRange(entry.range, visibleRange),
             )
-          : syntaxRangeCoverage(visibleRange, promotedCompleteCoverage) === 'full'
+          : syntaxRangeCoverage(visibleRange, promotedCompleteCoverage) === SyntaxRangeCoverage.full
       const needsAuthoritativeRecords = this.viewport.entriesNeedAuthoritativeRecordsQuery(
         visibleRange,
         promotedEntries,
@@ -1177,7 +1185,7 @@ export class SyntaxRequests {
     }
     if (
       !this.revision.canQuerySyntaxRangeForRequest(options.updatesDocument === true) ||
-      (source === 'warm' && !this.canWarmSyntax())
+      (source === EditorSyntaxLoadSource.warm && !this.canWarmSyntax())
     ) {
       return Promise.resolve({
         contentVersion,
@@ -1193,7 +1201,7 @@ export class SyntaxRequests {
     // A replaced look-ahead keeps running: when the scroll turns back, its answer is what the next
     // look-ahead needs, and a request for the same window joins it. Edits and disposal still stop
     // it. Requests for shown rows and background tiles are cancelled once nobody waits for them.
-    const signal = source === 'prefetch' ? undefined : options.signal
+    const signal = source === EditorSyntaxLoadSource.prefetch ? undefined : options.signal
     const result = this.revision.retained
       ? this.revision.retained.queryRange(range, {
           signal,
@@ -1209,6 +1217,28 @@ export class SyntaxRequests {
       source,
       updatesDocument: options.updatesDocument,
     }))
+  }
+
+  /**
+   * The gaps a failed range leaves in the viewport, or null when nothing is left to recover: the
+   * document already parsed whole, or other answers covered the range (asking again for the
+   * viewport when its published scope still falls short).
+   */
+  remainingGapsAfterFailure(
+    range: EditorSyntaxRange,
+    guard: RequestGuard,
+  ): ReturnType<SyntaxViewport['stillRequiredGaps']> | null {
+    if (
+      this.revision.state.kind === DocumentParseStateKind.parsed &&
+      this.revision.state.mode === EditorSyntaxMode.full
+    )
+      return null
+    const required = this.viewport.stillRequiredGaps(range, this.activePendingVisibleRange(guard))
+    if (required.gaps.length > 0 || required.emptyGap || required.recordsGap) return required
+    if (!this.viewport.publishedScopeCoversViewport() && !this.activePendingVisibleRange(guard)) {
+      this.refreshVisibleRange(guard.documentVersion, { delayMs: 0 })
+    }
+    return null
   }
 
   activePendingVisibleRange(guard: RequestGuard): EditorSyntaxRange | null {

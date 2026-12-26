@@ -1,4 +1,4 @@
-import type ts from 'typescript-api'
+import ts from 'typescript-api'
 import type * as lsp from 'vscode-languageserver-protocol'
 import type { DocumentContext, ServiceContext } from './context'
 import { locationOf } from './context'
@@ -108,7 +108,7 @@ export function workspaceSymbol(ctx: ServiceContext, params: unknown): lsp.Symbo
   const items = ctx.env.languageService.getNavigateToItems(query, MAX_WORKSPACE_SYMBOLS)
 
   return items.flatMap((item) => {
-    if (item.kind === 'alias' && !item.containerName) return []
+    if (item.kind === ts.ScriptElementKind.alias && !item.containerName) return []
     const sourceFile = program?.getSourceFile(item.fileName)
     if (sourceFile && program?.isSourceFileDefaultLibrary(sourceFile)) return []
 
@@ -127,38 +127,57 @@ export function workspaceSymbol(ctx: ServiceContext, params: unknown): lsp.Symbo
 }
 
 function shouldInclude(item: ts.NavigationTree): boolean {
-  if (item.kind === 'alias') return false
+  if (item.kind === ts.ScriptElementKind.alias) return false
   return Boolean(item.text) && item.text !== '<function>' && item.text !== '<class>'
 }
 
 function symbolName(item: ts.NavigationTree): string {
-  if (item.kind === 'getter') return `(get) ${item.text}`
-  if (item.kind === 'setter') return `(set) ${item.text}`
+  if (item.kind === ts.ScriptElementKind.memberGetAccessorElement) return `(get) ${item.text}`
+  if (item.kind === ts.ScriptElementKind.memberSetAccessorElement) return `(set) ${item.text}`
   return item.text
 }
 
 function documentSymbolKind(kind: string): lsp.SymbolKind {
-  if (kind === 'module') return SymbolKind.Module
-  if (kind === 'class') return SymbolKind.Class
-  if (kind === 'enum') return SymbolKind.Enum
-  if (kind === 'enum member') return SymbolKind.EnumMember
-  if (kind === 'interface') return SymbolKind.Interface
-  if (kind === 'method') return SymbolKind.Method
-  if (kind === 'property' || kind === 'getter' || kind === 'setter') return SymbolKind.Property
-  if (kind === 'function' || kind === 'local function') return SymbolKind.Function
-  if (kind === 'construct' || kind === 'constructor') return SymbolKind.Constructor
-  if (kind === 'type parameter') return SymbolKind.TypeParameter
+  if (kind === ts.ScriptElementKind.moduleElement) return SymbolKind.Module
+  if (kind === ts.ScriptElementKind.classElement) return SymbolKind.Class
+  if (kind === ts.ScriptElementKind.enumElement) return SymbolKind.Enum
+  if (kind === ts.ScriptElementKind.enumMemberElement) return SymbolKind.EnumMember
+  if (kind === ts.ScriptElementKind.interfaceElement) return SymbolKind.Interface
+  if (kind === ts.ScriptElementKind.memberFunctionElement) return SymbolKind.Method
+  if (
+    kind === ts.ScriptElementKind.memberVariableElement ||
+    kind === ts.ScriptElementKind.memberGetAccessorElement ||
+    kind === ts.ScriptElementKind.memberSetAccessorElement
+  )
+    return SymbolKind.Property
+  if (
+    kind === ts.ScriptElementKind.functionElement ||
+    kind === ts.ScriptElementKind.localFunctionElement
+  )
+    return SymbolKind.Function
+  if (
+    kind === ts.ScriptElementKind.constructSignatureElement ||
+    kind === ts.ScriptElementKind.constructorImplementationElement
+  )
+    return SymbolKind.Constructor
+  if (kind === ts.ScriptElementKind.typeParameterElement) return SymbolKind.TypeParameter
   return SymbolKind.Variable
 }
 
 function workspaceSymbolKind(kind: string): lsp.SymbolKind {
-  if (kind === 'method') return SymbolKind.Method
-  if (kind === 'enum') return SymbolKind.Enum
-  if (kind === 'enum member') return SymbolKind.EnumMember
-  if (kind === 'function') return SymbolKind.Function
-  if (kind === 'class' || kind === 'type') return SymbolKind.Class
-  if (kind === 'interface') return SymbolKind.Interface
-  if (kind === 'property' || kind === 'getter' || kind === 'setter') return SymbolKind.Field
+  if (kind === ts.ScriptElementKind.memberFunctionElement) return SymbolKind.Method
+  if (kind === ts.ScriptElementKind.enumElement) return SymbolKind.Enum
+  if (kind === ts.ScriptElementKind.enumMemberElement) return SymbolKind.EnumMember
+  if (kind === ts.ScriptElementKind.functionElement) return SymbolKind.Function
+  if (kind === ts.ScriptElementKind.classElement || kind === ts.ScriptElementKind.typeElement)
+    return SymbolKind.Class
+  if (kind === ts.ScriptElementKind.interfaceElement) return SymbolKind.Interface
+  if (
+    kind === ts.ScriptElementKind.memberVariableElement ||
+    kind === ts.ScriptElementKind.memberGetAccessorElement ||
+    kind === ts.ScriptElementKind.memberSetAccessorElement
+  )
+    return SymbolKind.Field
   return SymbolKind.Variable
 }
 

@@ -2,6 +2,7 @@ import {
   type DocumentSessionChange,
   measureEditorPerformance,
   traceEditorPerformanceTask,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 import type { EditorDocumentController } from '../documentController'
 import type { EditorSyntaxInstallation } from '../language/syntaxPipeline'
@@ -112,7 +113,11 @@ export class EditorSecondaryChangeWork {
     change: DocumentSessionChange,
     timingName: string,
   ): boolean {
-    if (change.kind === 'selection' || change.kind === 'synchronize' || change.kind === 'none') {
+    if (
+      change.kind === DocumentSessionChangeKind.selection ||
+      change.kind === DocumentSessionChangeKind.synchronize ||
+      change.kind === DocumentSessionChangeKind.none
+    ) {
       return false
     }
     return RAPID_INPUT_TIMING_NAMES.has(timingName)

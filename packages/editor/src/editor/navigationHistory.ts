@@ -1,3 +1,4 @@
+import { HistoryCommand } from './input/inputCommands'
 import { lastAddedSelectionIndex } from '@singapore-editor/core/internals'
 import { captureJumpLocation, JumpHistory, type JumpLocation } from './jumpHistory'
 import type { DocumentSession } from '@singapore-editor/core'
@@ -194,15 +195,15 @@ export class EditorNavigationHistory {
     return true
   }
 
-  applyCursorHistory(direction: 'undo' | 'redo'): boolean {
+  applyCursorHistory(direction: HistoryCommand): boolean {
     if (!this.document.session) return false
 
     const current = this.captureCursorHistoryEntry()
     const history = this.cursorHistoryForSession()
-    const entry = direction === 'undo' ? history.undo(current) : history.redo(current)
+    const entry = direction === HistoryCommand.undo ? history.undo(current) : history.redo(current)
     if (!entry) return false
 
-    const timingName = direction === 'undo' ? 'editor.cursorUndo' : 'editor.cursorRedo'
+    const timingName = direction === HistoryCommand.undo ? 'editor.cursorUndo' : 'editor.cursorRedo'
     this.restoringCursorHistory = true
     try {
       this.runInOperation(() => {

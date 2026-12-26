@@ -1,3 +1,4 @@
+import { ClipboardCommand, HistoryCommand } from './input/inputCommands'
 import type { EditorCommandHandler } from '../plugins'
 import {
   type EditorDisposable,
@@ -16,9 +17,9 @@ import { isEditorInlineSuggestCommand, type EditorInlineSuggestCommandId } from 
 
 export type EditorCommandRouterHandlers = {
   newline(context: EditorCommandContext): boolean
-  clipboard(command: 'copy' | 'cut' | 'paste', context: EditorCommandContext): boolean
-  history(command: 'undo' | 'redo', context: EditorCommandContext): boolean
-  cursorHistory(command: 'undo' | 'redo', context: EditorCommandContext): boolean
+  clipboard(command: ClipboardCommand, context: EditorCommandContext): boolean
+  history(command: HistoryCommand, context: EditorCommandContext): boolean
+  cursorHistory(command: HistoryCommand, context: EditorCommandContext): boolean
   jumpHistory(command: 'back' | 'forward', context: EditorCommandContext): boolean
   delete(direction: 'backward' | 'forward', context: EditorCommandContext): boolean
   indent(direction: 'indent' | 'outdent', context: EditorCommandContext): boolean
@@ -61,14 +62,18 @@ export class EditorCommandRouter {
     if (registeredResult !== null) return registeredResult
 
     if (command === 'insertNewlineAndIndent') return this.handlers.newline(context)
-    if (command === 'copy' || command === 'cut' || command === 'paste')
+    if (
+      command === ClipboardCommand.copy ||
+      command === ClipboardCommand.cut ||
+      command === ClipboardCommand.paste
+    )
       return this.handlers.clipboard(command, context)
-    if (command === 'undo') return this.handlers.history('undo', context)
-    if (command === 'redo') return this.handlers.history('redo', context)
+    if (command === HistoryCommand.undo) return this.handlers.history(HistoryCommand.undo, context)
+    if (command === HistoryCommand.redo) return this.handlers.history(HistoryCommand.redo, context)
     if (command === 'jumpBack') return this.handlers.jumpHistory('back', context)
     if (command === 'jumpForward') return this.handlers.jumpHistory('forward', context)
-    if (command === 'cursorUndo') return this.handlers.cursorHistory('undo', context)
-    if (command === 'cursorRedo') return this.handlers.cursorHistory('redo', context)
+    if (command === 'cursorUndo') return this.handlers.cursorHistory(HistoryCommand.undo, context)
+    if (command === 'cursorRedo') return this.handlers.cursorHistory(HistoryCommand.redo, context)
     if (command === 'selectAll') return this.handlers.selectAll(context)
     if (command === 'editor.action.smartSelect.expand') {
       return this.handlers.smartSelect('expand', context)

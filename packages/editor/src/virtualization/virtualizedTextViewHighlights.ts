@@ -41,7 +41,6 @@ import {
 } from './virtualizedTextViewGeometry'
 import type {
   EditorTokenPainting,
-  RowTokenPainterKind,
   TokenRowSegment,
   HighlightRegistry,
   VirtualizedTextChunk,
@@ -64,6 +63,8 @@ import {
   tokenSegmentCount,
 } from './textView/paint/tokenSegments'
 import { preserveNativeSelectionAroundDomMutation } from './textView/paint/selectionPaint'
+import { RowTokenPainterKind } from './virtualizedTextViewTypes'
+import { DocumentVisibility } from '../runtime/documentStates'
 export {
   setSelections,
   clearSelection,
@@ -396,7 +397,7 @@ function switchTokenPainterIfNeeded(
   preserveNativeSelectionAroundDomMutation(view, () => {
     const outgoing = view.overlays.tokenPainter
     const previousPaintsOverlayBase = outgoing.paintsOverlayBase
-    const wasSpans = outgoing.kind === 'spans'
+    const wasSpans = outgoing.kind === RowTokenPainterKind.spans
     outgoing.clearAll(mountedRows)
     outgoing.flushStyles()
     view.overlays.rowTokenSignatures.clear()
@@ -457,7 +458,7 @@ export function renderTokenHighlights(view: OverlaysDomainView): void {
       return
     }
   } else if (
-    view.overlays.tokenPainter.kind === 'css-highlight' &&
+    view.overlays.tokenPainter.kind === RowTokenPainterKind.cssHighlight &&
     !supportsCssHighlights(view.overlays.highlightRegistry)
   ) {
     const desired = resolveTokenPainterKind(
@@ -503,7 +504,7 @@ export function renderTokenHighlights(view: OverlaysDomainView): void {
   }
 
   if (
-    view.overlays.tokenPainter.kind === 'css-highlight' &&
+    view.overlays.tokenPainter.kind === RowTokenPainterKind.cssHighlight &&
     !supportsCssHighlights(view.overlays.highlightRegistry)
   ) {
     clearTokenHighlights(view)
@@ -528,7 +529,7 @@ export function renderTokenHighlights(view: OverlaysDomainView): void {
   }
 
   const { styleRulesDirty, domMutated } =
-    view.overlays.tokenPainter.kind === 'spans'
+    view.overlays.tokenPainter.kind === RowTokenPainterKind.spans
       ? preserveNativeSelectionAroundDomMutation(view, paintBatch)
       : paintBatch()
 
@@ -604,7 +605,7 @@ function reconcileSameLineTokenRows(view: OverlaysDomainView, edit: SameLineToke
     return { styleRulesDirty, domMutated }
   }
   const { styleRulesDirty, domMutated } =
-    view.overlays.tokenPainter.kind === 'spans'
+    view.overlays.tokenPainter.kind === RowTokenPainterKind.spans
       ? preserveNativeSelectionAroundDomMutation(view, run)
       : run()
   if (domMutated) refreshRangeHighlightsAfterTokenDomChange(view)
@@ -636,7 +637,7 @@ function reconcileTokenHighlightsFromRow(
     return { styleRulesDirty, domMutated }
   }
   const { styleRulesDirty, domMutated } =
-    view.overlays.tokenPainter.kind === 'spans'
+    view.overlays.tokenPainter.kind === RowTokenPainterKind.spans
       ? preserveNativeSelectionAroundDomMutation(view, run)
       : run()
   if (domMutated) refreshRangeHighlightsAfterTokenDomChange(view)
@@ -698,7 +699,7 @@ export function clearTokenHighlightsFromRow(view: OverlaysDomainView, startRow: 
       view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
     }
   }
-  if (view.overlays.tokenPainter.kind === 'spans')
+  if (view.overlays.tokenPainter.kind === RowTokenPainterKind.spans)
     preserveNativeSelectionAroundDomMutation(view, run)
   else run()
 }
@@ -718,7 +719,7 @@ export function subscribeToForegroundHighlightRestore(view: OverlaysDomainView):
 
   const restore = () => restoreHighlightsAfterBrowserResume(view)
   const restoreWhenVisible = () => {
-    if (doc.visibilityState === 'hidden') return
+    if (doc.visibilityState === DocumentVisibility.hidden) return
 
     restore()
   }
@@ -742,7 +743,8 @@ function restoreHighlightsAfterBrowserResume(view: OverlaysDomainView): void {
   const restoredRangeHighlights = registry ? restoreRangeHighlightGroups(view, registry) : false
   syncStyleElementConnection(view, view.styleEl.textContent ?? '')
   if (!registry || (!restoredTokenHighlights && !restoredRangeHighlights)) return
-  if (view.overlays.tokenPainter.kind === 'spans' && !restoredRangeHighlights) return
+  if (view.overlays.tokenPainter.kind === RowTokenPainterKind.spans && !restoredRangeHighlights)
+    return
 
   reregisterHighlights(registry)
 }
@@ -816,14 +818,14 @@ export function documentPaintTokenRanges(
 ): readonly { readonly style: EditorTokenStyle; readonly range: AbstractRange }[] {
   if (view.overlays.tokens.length === 0) return []
   if (
-    view.overlays.tokenPainter.kind === 'css-highlight' &&
+    view.overlays.tokenPainter.kind === RowTokenPainterKind.cssHighlight &&
     !supportsCssHighlights(view.overlays.highlightRegistry)
   )
     return []
   const segments = new Map<number, TokenRowSegment[]>()
   appendTokenSegmentsForMountedRow(view, segments, row, null)
   const rowSegments = segments.get(row.tokenHighlightSlotId) ?? []
-  if (view.overlays.tokenPainter.kind === 'spans') {
+  if (view.overlays.tokenPainter.kind === RowTokenPainterKind.spans) {
     return documentPaintSpanRanges(row, rowSegments)
   }
 
@@ -902,7 +904,7 @@ export function clearTokenHighlights(view: OverlaysDomainView): void {
     view.overlays.tokenPainter.clearAll(getMountedRows(view))
     view.overlays.rowTokenSignatures.clear()
   }
-  if (view.overlays.tokenPainter.kind === 'spans') {
+  if (view.overlays.tokenPainter.kind === RowTokenPainterKind.spans) {
     preserveNativeSelectionAroundDomMutation(view, run)
     refreshRangeHighlightsAfterTokenDomChange(view)
   } else {
@@ -952,7 +954,7 @@ export function clearRowTokenState(view: OverlaysDomainView): void {
     view.overlays.tokenPainter.clearRows(getMountedRows(view))
     view.overlays.rowTokenSignatures.clear()
   }
-  if (view.overlays.tokenPainter.kind === 'spans') {
+  if (view.overlays.tokenPainter.kind === RowTokenPainterKind.spans) {
     preserveNativeSelectionAroundDomMutation(view, run)
     refreshRangeHighlightsAfterTokenDomChange(view)
   } else {
@@ -971,7 +973,7 @@ export function clearRowTokenStateForRows(
       view.overlays.rowTokenSignatures.delete(row.tokenHighlightSlotId)
     }
   }
-  if (view.overlays.tokenPainter.kind === 'spans') {
+  if (view.overlays.tokenPainter.kind === RowTokenPainterKind.spans) {
     preserveNativeSelectionAroundDomMutation(view, run)
     refreshRangeHighlightsAfterTokenDomChange(view)
   } else {
@@ -1260,7 +1262,7 @@ export function rebuildStyleRules(view: OverlaysDomainView): void {
     return
   view.overlays.renderedRangeHighlightRuleVersion = view.overlays.rangeHighlightRuleVersion
 
-  const includeTokenSpans = view.overlays.tokenPainter.kind === 'spans'
+  const includeTokenSpans = view.overlays.tokenPainter.kind === RowTokenPainterKind.spans
   const rules: string[] = []
   for (const group of view.overlays.rangeHighlightGroups.values()) {
     const rule = rangeHighlightRule(view.highlightScope, group.name, group.style, includeTokenSpans)
@@ -1593,7 +1595,7 @@ function appendPaintRule(
     view.highlightScope,
     group.name,
     group.style,
-    view.overlays.tokenPainter.kind === 'spans',
+    view.overlays.tokenPainter.kind === RowTokenPainterKind.spans,
   )
   if (rule) rules.push(rule)
 }

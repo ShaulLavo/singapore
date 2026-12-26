@@ -11,6 +11,7 @@ import type {
   ProjectionCounters,
   SourceLineRange,
 } from './displayProjectionTypes'
+import { InjectedTextRowPlacement } from '../../text/displayTransforms'
 
 export function buildContext(
   snapshot: TextSnapshot,
@@ -54,7 +55,7 @@ function indexInjections(
 }
 
 function placement(input: InjectedTextRow): number {
-  return input.placement === 'before' ? 0 : 1
+  return input.placement === InjectedTextRowPlacement.before ? 0 : 1
 }
 
 export function buildSpan(context: BuildContext, from: number, to: number): ProjectionNode | null {
@@ -132,10 +133,10 @@ function buildLine(context: BuildContext, row: number): ProjectionNode {
   const wrap = summarizeDocumentWrap(snapshot, start, end, inline, wrapConfig, counters)
   const injections = context.injected.get(row) ?? []
   const before = injections
-    .filter((input) => input.placement === 'before')
+    .filter((input) => input.placement === InjectedTextRowPlacement.before)
     .map((input) => injectedSummary(input, config))
   const after = injections
-    .filter((input) => input.placement === 'after')
+    .filter((input) => input.placement === InjectedTextRowPlacement.after)
     .map((input) => injectedSummary(input, config))
   const rows = wrap.rows + injectedRowCount(before) + injectedRowCount(after)
   counters.indexEntriesTouched += 1

@@ -8,6 +8,8 @@ export const DOCUMENT_PAINT_LIMITS = {
   height: 1_000_000,
 } as const
 
+export const PaintVisibility = { visible: 'visible', hidden: 'hidden' } as const
+
 export type DocumentPaintStyle = {
   readonly color: string
   readonly backgroundColor: string

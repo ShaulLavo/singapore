@@ -22,6 +22,7 @@ import {
   type MinimapWorkerOwnerOptions,
   type MinimapWorkerOwnerSnapshot,
 } from './workerOwner'
+import { MinimapWorkerRequestType } from './types'
 
 type PendingProjection = {
   readonly identity: DocumentWorkerIdentity
@@ -99,7 +100,7 @@ class MinimapDocumentSource {
 
   public post(request: MinimapWorkerRequest, transfer?: Transferable[]): boolean {
     const posted = this.worker?.post(request, transfer) ?? false
-    if (posted && request.type === 'updateTokens') this.tokensRebased = true
+    if (posted && request.type === MinimapWorkerRequestType.updateTokens) this.tokensRebased = true
     return posted
   }
 

@@ -71,6 +71,26 @@ export interface Commit<E extends EditEnvelope> {
   readonly replay: readonly E[]
 }
 
+export const MessageType = {
+  HELLO: 'HELLO',
+  HOST_PULSE: 'HOST_PULSE',
+  ELECTION_OFFER: 'ELECTION_OFFER',
+  HOST_CLAIM: 'HOST_CLAIM',
+  SUBMIT: 'SUBMIT',
+  CONFIRM: 'CONFIRM',
+  HAVE: 'HAVE',
+  HISTORY_REQUEST: 'HISTORY_REQUEST',
+  HISTORY_CHUNK: 'HISTORY_CHUNK',
+  RECONCILE_OFFER: 'RECONCILE_OFFER',
+  RECONCILE_COMMIT: 'RECONCILE_COMMIT',
+  PRESENCE: 'PRESENCE',
+  LEAVE: 'LEAVE',
+  HANDOFF: 'HANDOFF',
+} as const satisfies { [K in keyof Payloads<EditEnvelope>]: K }
+
+/** Room discovery signals that both transports exchange before opening a peer link. */
+export const DiscoverySignal = { announce: 'announce', leave: 'leave' } as const
+
 export interface Payloads<E extends EditEnvelope> {
   HELLO: {
     readonly branch: Branch

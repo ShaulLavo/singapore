@@ -55,6 +55,7 @@ import {
   type EditorDocument,
   type TextEdit,
   type TextSnapshot,
+  DocumentSessionChangeKind,
 } from '@singapore-editor/core'
 import { normalizeSuspiciousCharactersOptions } from '../unicode/unicodeHighlight'
 import type { JumpCause } from './jumpHistory'
@@ -115,7 +116,6 @@ import {
   type EditorSelectionRange,
   type EditorViewContribution,
   type EditorInternalViewContributionContext,
-  type EditorViewContributionUpdateKind,
   type EditorViewportSnapshot,
 } from '../plugins'
 import {
@@ -124,6 +124,7 @@ import {
   type VirtualizedTextRowDecoration,
 } from '../virtualization/virtualizedTextView'
 import { observeBrowserTextMetricsInvalidation } from '../virtualization/browserMetrics'
+import { EditorViewContributionUpdateKind } from '../viewContributionUpdateKind'
 
 export class Editor {
   private readonly configuration: EditorViewConfiguration
@@ -736,7 +737,7 @@ export class Editor {
   captureSnapshot(options: { readonly scope: 'document' }): DocumentPaintCapture
   captureSnapshot(options?: { readonly scope: 'viewport' }): EditorViewportPaintCapture | null
   captureSnapshot(options?: { readonly scope: 'viewport' | 'document' }) {
-    return options?.scope === 'document'
+    return options?.scope === EditorViewContributionUpdateKind.document
       ? this.presentation.captureDocumentSnapshot()
       : this.presentation.captureViewportSnapshot()
   }
@@ -795,7 +796,7 @@ export class Editor {
     // them may open another document that these tokens do not describe.
     this.runInOperation(() => {
       const change = session.applyEdits(edits)
-      if (change.kind !== 'none')
+      if (change.kind !== DocumentSessionChangeKind.none)
         this.bufferBinding.applySessionChange(change, `editor.${operation}`, nowMs())
       if (tokens) this.renderer.adoptTokens(tokens)
     })
@@ -993,7 +994,7 @@ export class Editor {
     const change = this.session.applyEdits([edit], {
       history: 'skip',
     })
-    if (change.kind === 'none') return
+    if (change.kind === DocumentSessionChangeKind.none) return
 
     this.bufferBinding.applySessionChange(change, 'editor.syncText', nowMs(), {
       syncDomSelection: false,
@@ -1038,7 +1039,7 @@ export class Editor {
       this.lifecycle.ensureAnonymousSession()
       if (!this.session) return
       const change = this.session.reconcile(base, batches, options)
-      if (change.kind !== 'none')
+      if (change.kind !== DocumentSessionChangeKind.none)
         this.bufferBinding.applySessionChange(change, 'editor.reconcile', nowMs())
     })
   }
@@ -1052,7 +1053,7 @@ export class Editor {
 
       const edits = normalizeEditorEditInput(editOrEdits)
       const change = this.session.applyEdits(edits, options)
-      if (change.kind === 'none') return
+      if (change.kind === DocumentSessionChangeKind.none) return
 
       this.bufferBinding.applySessionChange(change, 'editor.edit', nowMs())
     })

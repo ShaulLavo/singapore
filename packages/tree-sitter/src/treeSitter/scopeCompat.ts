@@ -1,3 +1,4 @@
+import { MarkdownLanguage } from './types'
 import {
   FALLBACK_SCOPE_INFO,
   buildComposedScopeResult,
@@ -1068,7 +1069,7 @@ const composeMultiLayerSlice = async (
   const spans: MultiLayerSpan[] = []
 
   if (document.markdown) {
-    const streamIndex = document.languageId === 'markdown' ? 0 : 1
+    const streamIndex = document.languageId === MarkdownLanguage.markdown ? 0 : 1
     const mdCaptures = loadedMarkdown().markdownCaptures(document.markdown, slice)
     appendCaptureStreamSpans({
       captures: mdCaptures,
@@ -1189,7 +1190,7 @@ const appendComposedLayerSpans = async (input: {
         })
       }
     }
-    if (layer.kind !== 'root' && layer.languageId === 'mdx') {
+    if (layer.kind !== 'root' && layer.languageId === MarkdownLanguage.mdx) {
       const injectedCaptures = await collectInjectedMarkdownCaptures(
         layer,
         slice,

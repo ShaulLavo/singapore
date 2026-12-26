@@ -8,6 +8,7 @@ import type { MountedPaintSnapshot } from '../../paint/documentPaintRows'
 import { scrollElementPadding } from '../../virtualizedTextViewHelpers'
 import { clearSelectionHighlight, clearTokenHighlights } from '../../virtualizedTextViewHighlights'
 import { getMountedRows, setGutterLeadingInsetProperty } from '../../virtualizedTextViewRows'
+import { VirtualizedTextViewScrollMode } from '../../virtualizedTextViewTypes'
 
 export class ProvisionalPaint {
   private provisionalPaint: { readonly paint: SavedPaint; readonly release: () => void } | null =
@@ -36,7 +37,7 @@ export class ProvisionalPaint {
     paint: SavedDocumentPaint,
     support: EditorPaintSnapshotSupport,
   ): boolean {
-    if (this.view.viewport.scrollMode !== 'content') return false
+    if (this.view.viewport.scrollMode !== VirtualizedTextViewScrollMode.content) return false
     const width = this.documentPaintWidth()
     this.release()
     const mounted = support.mountDocument(this.view.spacer, paint, { width })
@@ -129,7 +130,7 @@ export class ProvisionalPaint {
     this.view.viewport.scroll.setScrollPosition(
       paint.scrollLeft,
       paint.scrollTop,
-      this.view.viewport.scrollMode === 'content',
+      this.view.viewport.scrollMode === VirtualizedTextViewScrollMode.content,
     )
     this.view.scrollElement.style.setProperty('--editor-gutter-width', `${paint.gutterWidth}px`)
     setGutterLeadingInsetProperty(this.view, inset)

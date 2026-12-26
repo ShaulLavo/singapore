@@ -1,6 +1,7 @@
 import { tabAdvance } from './projection/tabAdvance'
 import type { TextContent } from '@singapore-editor/core'
 import type { GlyphAdvances } from './projection/glyphAdvances'
+import { TransformBias } from '@singapore-editor/core'
 
 /**
  * Pixel positions along one long row in a proportional face, for the parts of the view that place a
@@ -38,7 +39,7 @@ export class RowPixelPrefixes {
     return end === start ? width : this.measure(start, end, width)
   }
 
-  columnAt(pixels: number, bias: 'before' | 'after'): number {
+  columnAt(pixels: number, bias: Exclude<TransformBias, 'nearest'>): number {
     if (pixels <= 0) return 0
     while (this.lastColumn < this.length && this.widths.at(-1)! <= pixels) this.append()
     const block = lastAtOrBefore(this.widths, pixels)
@@ -51,7 +52,11 @@ export class RowPixelPrefixes {
       if (this.measure(start, middle, origin) <= pixels) low = middle
       else high = middle - 1
     }
-    if (bias === 'after' && low < this.length && this.measure(start, low, origin) < pixels) {
+    if (
+      bias === TransformBias.after &&
+      low < this.length &&
+      this.measure(start, low, origin) < pixels
+    ) {
       return low + 1
     }
     return low
@@ -116,7 +121,7 @@ export function columnAtPixels(
   pixels: number,
   glyphs: GlyphAdvances,
   tabSize: number,
-  bias: 'before' | 'after',
+  bias: Exclude<TransformBias, 'nearest'>,
 ): number {
   return rowPrefixes(text, glyphs, tabSize).columnAt(pixels, bias)
 }

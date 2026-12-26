@@ -1,3 +1,4 @@
+import type { EditorViewContributionUpdateKind } from './viewContributionUpdateKind'
 import type { EditorCapabilityToken } from './editor/featureTokens'
 export {
   createEditorCapabilityToken,
@@ -392,14 +393,11 @@ export type EditorViewContributionContext = {
   getInlineReplacementRanges(): readonly TextOffsetRange[]
 }
 
-export type EditorViewContributionUpdateKind =
-  | 'document'
-  | 'content'
-  | 'tokens'
-  | 'selection'
-  | 'viewport'
-  | 'layout'
-  | 'clear'
+export { EditorViewContributionUpdateKind } from './viewContributionUpdateKind'
+
+/** Which provider set changed when syntax has to reload. */
+const SyntaxReloadKind = { highlighter: 'highlighter', syntax: 'syntax' } as const
+type SyntaxReloadKind = (typeof SyntaxReloadKind)[keyof typeof SyntaxReloadKind]
 
 /**
  * Contributions update from one snapshot inside a single render pass, so their reads and writes
@@ -1556,7 +1554,7 @@ export class EditorPluginHost implements EditorDisposable {
     binding: EditorSyntaxControllerBinding,
   ): EditorDisposable {
     return this.registerAnalysisProvider(this.highlighters, provider, binding, () =>
-      this.notifyHighlightProvidersChanged('highlighter'),
+      this.notifyHighlightProvidersChanged(SyntaxReloadKind.highlighter),
     )
   }
 
@@ -1601,7 +1599,7 @@ export class EditorPluginHost implements EditorDisposable {
     if (same && !installed) return
     this.lastDeliveredSyntax = provider && operation ? { provider, operation } : null
     if (!same) this.events.onSyntaxBindingChanged?.()
-    this.notifyHighlightProvidersChanged(this.syntaxReloadKind('syntax', installed))
+    this.notifyHighlightProvidersChanged(this.syntaxReloadKind(SyntaxReloadKind.syntax, installed))
   }
 
   private registerAnalysisProvider<Provider>(
@@ -1676,21 +1674,21 @@ export class EditorPluginHost implements EditorDisposable {
     notifyRegistrationAdded(registration, () => {
       if (installer.install(create, isActive)) {
         syntaxBinding.cacheSyntaxControllerFactory(binding, create)
-        this.notifySyntaxReload(this.syntaxReloadKind('syntax', true))
+        this.notifySyntaxReload(this.syntaxReloadKind(SyntaxReloadKind.syntax, true))
       }
     })
   }
 
-  private syntaxReloadKind(kind: 'highlighter' | 'syntax', installed: boolean) {
-    return installed && this.hasHighlighterProviders() ? 'highlighter' : kind
+  private syntaxReloadKind(kind: SyntaxReloadKind, installed: boolean) {
+    return installed && this.hasHighlighterProviders() ? SyntaxReloadKind.highlighter : kind
   }
 
-  private notifySyntaxReload(kind: 'highlighter' | 'syntax'): void {
-    if (kind === 'highlighter') this.events.onHighlighterProvidersChanged?.()
-    if (kind === 'syntax') this.events.onSyntaxProvidersChanged?.()
+  private notifySyntaxReload(kind: SyntaxReloadKind): void {
+    if (kind === SyntaxReloadKind.highlighter) this.events.onHighlighterProvidersChanged?.()
+    if (kind === SyntaxReloadKind.syntax) this.events.onSyntaxProvidersChanged?.()
   }
 
-  private notifyHighlightProvidersChanged(kind: 'highlighter' | 'syntax'): void {
+  private notifyHighlightProvidersChanged(kind: SyntaxReloadKind): void {
     if (this.disposed) return
     this.notifySyntaxReload(kind)
     for (const listener of this.highlightProviderListeners) listener()

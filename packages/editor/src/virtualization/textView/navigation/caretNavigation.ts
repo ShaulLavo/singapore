@@ -6,12 +6,12 @@ import { isElementNode } from '../../../dom'
 import { pointViewport } from '../../viewport/pointViewport'
 import {
   type TextContent,
-  type SelectionAffinity,
+  SelectionAffinity,
   nextGraphemeBoundary,
   previousGraphemeBoundary,
 } from '@singapore-editor/core'
 import {
-  type SelectionGoal,
+  SelectionGoal,
   BIDI_CONTROL_CODE_POINTS,
   isSimpleRowText,
 } from '@singapore-editor/core/internals'
@@ -63,6 +63,9 @@ import type {
   VirtualizedBidiSelectionAnchor,
   VirtualizedTextHitPosition,
 } from '../../virtualizedTextViewTypes'
+import { VirtualizedTextViewScrollMode } from '../../virtualizedTextViewTypes'
+import { HorizontalDirection } from '../../../text/horizontalDirection'
+import { CssKeyword } from '../../../runtime/cssKeywords'
 
 export type VerticalSelectionGoal = Exclude<SelectionGoal, { readonly kind: 'none' }>
 
@@ -129,7 +132,9 @@ export function locatePoint(
   if (view.provisional) return null
   const bounds = pointViewport(view.scrollElement)
   const readingBounds =
-    view.viewport.scrollMode === 'content' ? contentReadingBounds(view.scrollElement) : bounds
+    view.viewport.scrollMode === VirtualizedTextViewScrollMode.content
+      ? contentReadingBounds(view.scrollElement)
+      : bounds
   if (
     !clamp &&
     (clientX < readingBounds.left ||
@@ -413,8 +418,8 @@ function bidiHeadInsideTwinInterval(
   head: VirtualizedTextHitPosition,
 ): boolean {
   if (head.offset > anchor.intervalStart && head.offset < anchor.intervalEnd) return true
-  if (head.offset === anchor.intervalStart) return head.affinity === 'after'
-  if (head.offset === anchor.intervalEnd) return head.affinity === 'before'
+  if (head.offset === anchor.intervalStart) return head.affinity === SelectionAffinity.after
+  if (head.offset === anchor.intervalEnd) return head.affinity === SelectionAffinity.before
   return false
 }
 
@@ -664,7 +669,7 @@ function translatedBidiProbeStyle(element: HTMLElement, delta: number): string {
     ?.getComputedStyle(element)
     .getPropertyValue('translate')
     .trim()
-  if (!computed || computed === 'none') return `${delta}px 0px`
+  if (!computed || computed === CssKeyword.none) return `${delta}px 0px`
 
   const [x = '0px', y = '0px', z] = computed.split(/\s+/)
   const translatedX = `calc(${x} + ${delta}px)`
@@ -892,7 +897,7 @@ export function verticalCaretTarget(
   const sourceRow = rowForCaretPosition(view, offset, affinity)
   const targetRowIndex = documentTextRowByDisplayDelta(view, sourceRow, rowDelta)
   if (targetRowIndex === sourceRow) return { offset, affinity }
-  if (goal.kind === 'lineEnd') {
+  if (goal.kind === SelectionGoal.kind.lineEnd) {
     return { offset: lineEndOffset(view, targetRowIndex), affinity: 'before' }
   }
 
@@ -992,7 +997,7 @@ function windowedBidiVisualCaretMove(
   if (affinityTarget) return affinityTarget
 
   const extent = rowTextExtent(view, row)
-  const edge = direction === 'left' ? extent.left : extent.right
+  const edge = direction === HorizontalDirection.left ? extent.left : extent.right
   const edgeDistance = Math.abs(edge - originX)
   if (edgeDistance <= BIDI_VISUAL_MOVE_EPSILON) return { kind: 'row-edge' }
 
@@ -1011,7 +1016,7 @@ function adjacentOriginAffinityTarget(
 ): VisualCaretTarget | null {
   if (originPositions.length !== 2) return null
 
-  const affinity = origin.affinity === 'before' ? 'after' : 'before'
+  const affinity = origin.affinity === SelectionAffinity.before ? 'after' : 'before'
   const targetX = boundaryPositionXsForAffinity(
     view,
     row,
@@ -1022,7 +1027,9 @@ function adjacentOriginAffinityTarget(
   if (targetX === undefined || !xAdvancesInDirection(originX, targetX, direction)) return null
 
   const unitOffset =
-    origin.affinity === 'before' ? origin.offset : previousRowUnitOffset(row, origin.offset)
+    origin.affinity === SelectionAffinity.before
+      ? origin.offset
+      : previousRowUnitOffset(row, origin.offset)
   const rect = unitRectForOffset(view, row, unitOffset)
   if (!rect || !rectHasEdgesAtXs(rect, originX, targetX)) return null
   return { offset: origin.offset, affinity }
@@ -1034,7 +1041,7 @@ function xAdvancesInDirection(
   direction: 'left' | 'right',
 ): boolean {
   const delta = targetX - originX
-  if (direction === 'left') return delta < -BIDI_VISUAL_MOVE_EPSILON
+  if (direction === HorizontalDirection.left) return delta < -BIDI_VISUAL_MOVE_EPSILON
   return delta > BIDI_VISUAL_MOVE_EPSILON
 }
 
@@ -1058,7 +1065,7 @@ function probeBidiVisualCaretMove(
   context: BidiVisualProbeContext,
   edgeDistance: number,
 ): VisualRowCaretMove | null {
-  const sign = context.direction === 'left' ? -1 : 1
+  const sign = context.direction === HorizontalDirection.left ? -1 : 1
   let stationaryX = context.originX
   let delta = BIDI_VISUAL_PROBE_INITIAL_DELTA
   for (let step = 0; step < BIDI_VISUAL_PROBE_MAX_STEPS; step += 1) {
@@ -1197,7 +1204,7 @@ function rectContainsX(
 
 function bidiVisualProbeAdvances(context: BidiVisualProbeContext, probe: BidiVisualProbe): boolean {
   const delta = probe.x - context.originX
-  if (context.direction === 'left') return delta < -BIDI_VISUAL_MOVE_EPSILON
+  if (context.direction === HorizontalDirection.left) return delta < -BIDI_VISUAL_MOVE_EPSILON
   return delta > BIDI_VISUAL_MOVE_EPSILON
 }
 
@@ -1224,14 +1231,14 @@ function visualTargetAcrossDisplayRows(
   origin: VisualCaretTarget,
   direction: 'left' | 'right',
 ): VisualCaretTarget | null {
-  const rowDelta = direction === 'left' ? -1 : 1
+  const rowDelta = direction === HorizontalDirection.left ? -1 : 1
   const targetRowIndex = documentTextRowByDisplayDelta(view, sourceRow, rowDelta)
   if (targetRowIndex === sourceRow) return origin
 
   const targetRow = view.rows.rowElements.get(targetRowIndex)
   if (!targetRow || targetRow.source !== 'document') return null
 
-  const edge = direction === 'left' ? 'right' : 'left'
+  const edge = direction === HorizontalDirection.left ? 'right' : 'left'
   const edgeTarget = horizontalCaretAtRowEdge(view, targetRow, edge)
   if (!edgeTarget) return null
   if (!displayRowsShareBoundary(view, sourceRow, targetRowIndex, direction)) return edgeTarget
@@ -1265,7 +1272,7 @@ function horizontalCaretAtRowEdge(
   const extent = rowTextExtent(view, row)
   const width = Math.max(0, extent.right - extent.left)
   const inset = Math.min(BIDI_VISUAL_PROBE_INITIAL_DELTA, width / 4)
-  const rowX = edge === 'left' ? extent.left + inset : extent.right - inset
+  const rowX = edge === HorizontalDirection.left ? extent.left + inset : extent.right - inset
   return nativeBidiCaretTargetAtRowX(view, row, rowX)
 }
 
@@ -1313,7 +1320,7 @@ function displayRowsShareBoundary(
   targetRow: number,
   direction: 'left' | 'right',
 ): boolean {
-  if (direction === 'right') {
+  if (direction === HorizontalDirection.right) {
     return lineEndOffset(view, sourceRow) === lineStartOffset(view, targetRow)
   }
   return lineStartOffset(view, sourceRow) === lineEndOffset(view, targetRow)

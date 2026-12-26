@@ -1,5 +1,5 @@
 import { isHtmlElement } from '../../../dom'
-import { type TextContent, segmentGraphemes } from '@singapore-editor/core'
+import { type TextContent, segmentGraphemes, TransformBias } from '@singapore-editor/core'
 import {
   controlCharacterInfo,
   oneCellControlCharacterLabel,
@@ -17,6 +17,7 @@ import type {
   VirtualizedTextChunkPart,
   VirtualizedTextChunkTextPart,
 } from '../../virtualizedTextViewTypes'
+import { RangeEdge } from '../../../text/rangeEdge'
 
 const CONTROL_CHARACTER_CLASS = 'editor-virtualized-control-character'
 
@@ -175,7 +176,7 @@ export function createDomRangeForChunkLocalRange(
   const endLocal = clampChunkLocal(chunk, localEnd)
   if (endLocal <= startLocal) return null
   const startBoundary = domBoundaryForChunkLocalOffset(chunk, startLocal)
-  const endBoundary = domBoundaryForChunkLocalOffset(chunk, endLocal, 'before')
+  const endBoundary = domBoundaryForChunkLocalOffset(chunk, endLocal, TransformBias.before)
   if (!startBoundary || !endBoundary) return null
   const start = normalizedRangeBoundary(startBoundary, 'start')
   const end = normalizedRangeBoundary(endBoundary, 'end')
@@ -231,14 +232,17 @@ function domBoundariesForChunkRange(
   if (end <= start) return null
   if (end <= chunk.startOffset || start >= chunk.endOffset) return null
 
-  const localStart = clampChunkLocal(chunk, rowLocalIndexForOffset(row, start, 'before'))
-  const localEnd = clampChunkLocal(chunk, rowLocalIndexForOffset(row, end, 'after'))
+  const localStart = clampChunkLocal(
+    chunk,
+    rowLocalIndexForOffset(row, start, TransformBias.before),
+  )
+  const localEnd = clampChunkLocal(chunk, rowLocalIndexForOffset(row, end, TransformBias.after))
   if (purpose === 'highlight' && localEnd <= localStart) return null
   const startBoundary = domBoundaryForChunkLocalOffset(chunk, localStart)
   const endBoundary = domBoundaryForChunkLocalOffset(
     chunk,
     localEnd,
-    purpose === 'highlight' ? 'before' : 'after',
+    purpose === 'highlight' ? TransformBias.before : TransformBias.after,
   )
   if (!startBoundary || !endBoundary) return null
   if (purpose === 'geometry') return { end: endBoundary, start: startBoundary }
@@ -252,21 +256,21 @@ function domBoundariesForChunkRange(
 // Keep native highlights and snapshot capture bounded by the text they cover.
 function normalizedRangeBoundary(boundary: DomBoundary, side: 'start' | 'end'): DomBoundary {
   if (boundary.node.nodeType === 3) return boundary
-  const child = boundary.node.childNodes[boundary.offset - (side === 'end' ? 1 : 0)]
+  const child = boundary.node.childNodes[boundary.offset - (side === RangeEdge.end ? 1 : 0)]
   if (!child) return boundary
   if (child.nodeType === 3) {
     const text = child as Text
-    return { node: text, offset: side === 'start' ? 0 : text.length }
+    return { node: text, offset: side === RangeEdge.start ? 0 : text.length }
   }
   const walker = child.ownerDocument!.createTreeWalker(child, 4)
   let covered: Text | null = null
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (!(node as Text).length) continue
     covered = node as Text
-    if (side === 'start') break
+    if (side === RangeEdge.start) break
   }
   if (!covered) return boundary
-  return { node: covered, offset: side === 'start' ? 0 : covered.length }
+  return { node: covered, offset: side === RangeEdge.start ? 0 : covered.length }
 }
 
 export function domBoundaryForOffset(
@@ -506,9 +510,9 @@ function chunkForLocalOffset(
 function domBoundaryForChunkLocalOffset(
   chunk: VirtualizedTextChunk,
   local: number,
-  bias: 'before' | 'after' = 'after',
+  bias: Exclude<TransformBias, 'nearest'> = TransformBias.after,
 ): DomBoundary | null {
-  if (bias === 'before') {
+  if (bias === TransformBias.before) {
     const previous = chunk.parts.find((part) => part.localEnd === local && part.localStart < local)
     if (previous) return boundaryAfterPart(previous)
   }
@@ -532,8 +536,8 @@ function domBoundaryForPartLocalOffset(
 ): DomBoundary | null {
   if (local < part.localStart || local > part.localEnd) return null
   if (part.kind === 'text') return { node: part.node, offset: local - part.localStart }
-  if (local <= part.localStart) return elementBoundary(part.element, 'before')
-  return elementBoundary(part.element, 'after')
+  if (local <= part.localStart) return elementBoundary(part.element, TransformBias.before)
+  return elementBoundary(part.element, TransformBias.after)
 }
 
 function fallbackChunkDomBoundary(chunk: VirtualizedTextChunk, local: number): DomBoundary | null {
@@ -546,22 +550,22 @@ function fallbackChunkDomBoundary(chunk: VirtualizedTextChunk, local: number): D
 
 function boundaryBeforePart(part: VirtualizedTextChunkPart): DomBoundary | null {
   if (part.kind === 'text') return { node: part.node, offset: 0 }
-  return elementBoundary(part.element, 'before')
+  return elementBoundary(part.element, TransformBias.before)
 }
 
 function boundaryAfterPart(part: VirtualizedTextChunkPart): DomBoundary | null {
   if (part.kind === 'text') return { node: part.node, offset: part.node.length }
-  return elementBoundary(part.element, 'after')
+  return elementBoundary(part.element, TransformBias.after)
 }
 
 export function elementBoundary(
   element: HTMLElement,
-  side: 'before' | 'after',
+  side: Exclude<TransformBias, 'nearest'>,
 ): DomBoundary | null {
   const parent = element.parentNode
   if (!parent) return null
 
-  const offset = childNodeIndex(parent, element) + (side === 'after' ? 1 : 0)
+  const offset = childNodeIndex(parent, element) + (side === TransformBias.after ? 1 : 0)
   return { node: parent, offset }
 }
 

@@ -1,5 +1,7 @@
+import { MarkdownLanguage, ParseResultMode } from './treeSitter/types'
 import {
   type PortableAbortSignal,
+  EditorSyntaxAnalysisKind,
   createEmptySyntaxResult,
   createEditorRuntimeSessionId,
   importVscodeTheme,
@@ -17,6 +19,7 @@ import {
   type DocumentWorkerReadReference,
 } from '@singapore-editor/core/internals'
 import {
+  ThemeFormat,
   buildTreeSitterRequestTheme,
   type TreeSitterColorSnapshot,
   type TreeSitterSessionThemeController,
@@ -67,7 +70,7 @@ type LanguageRegistration =
 type PendingRecovery = {
   readonly read: DocumentRead
   readonly analysisVersion: number
-  readonly resultMode: 'parseOnly' | 'bootstrap' | 'full'
+  readonly resultMode: ParseResultMode
   readonly themeKey: string | null
   readonly generation: number | null
   readonly controller: AbortController
@@ -157,7 +160,10 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   }
 
   public get foldingSupport(): EditorSyntaxFoldingSupport {
-    if (this.baseResult.projection.analysis && this.baseResult.projection.analysis.kind !== 'full')
+    if (
+      this.baseResult.projection.analysis &&
+      this.baseResult.projection.analysis.kind !== EditorSyntaxAnalysisKind.full
+    )
       return 'pending'
     return this.currentFoldingSupport
   }
@@ -218,7 +224,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     // answers it, while terminal incomplete or degraded bases re-run fresh on explicit retry.
     if (canReuseSnapshot && changed?.edits?.length === 0) {
       this.analysedRead = read
-      if (this.baseResult.projection.analysis?.kind !== 'partial') {
+      if (this.baseResult.projection.analysis?.kind !== EditorSyntaxAnalysisKind.partial) {
         return {
           ...this.baseResult,
           projection: {
@@ -250,7 +256,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       changed?.edits &&
       changed.edits.length > 0 &&
       this.analysedRead &&
-      this.baseResult.projection.analysis?.kind !== 'partial'
+      this.baseResult.projection.analysis?.kind !== EditorSyntaxAnalysisKind.partial
     ) {
       const targetAnalysisVersion = ++this.analysisVersion
       const snapshotVersion = ++this.workerSnapshotVersion
@@ -269,9 +275,9 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         invalidationPolicy: plan.invalidationPolicy,
       }
       const edit =
-        plan.resultMode === 'parseOnly'
-          ? createTreeSitterEditPayload({ ...payload, resultMode: 'parseOnly' })
-          : createTreeSitterEditPayload({ ...payload, resultMode: 'full' })
+        plan.resultMode === ParseResultMode.parseOnly
+          ? createTreeSitterEditPayload({ ...payload, resultMode: ParseResultMode.parseOnly })
+          : createTreeSitterEditPayload({ ...payload, resultMode: ParseResultMode.full })
       if (edit) {
         return await this.applyIncrementalEdit(
           edit,
@@ -289,7 +295,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private planAnalyzeTheme(): {
     readonly colorSnapshot: TreeSitterColorSnapshot | null
     readonly requestTheme: TreeSitterRequestTheme | undefined
-    readonly resultMode: 'full' | 'parseOnly'
+    readonly resultMode: typeof ParseResultMode.full | typeof ParseResultMode.parseOnly
     readonly invalidationPolicy: 'narrow' | 'all' | undefined
   } {
     const colorSnapshot = this.themeController?.captureSnapshot() ?? null
@@ -297,15 +303,15 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       return {
         colorSnapshot,
         requestTheme: undefined,
-        resultMode: 'parseOnly',
-        invalidationPolicy: colorSnapshot?.format === 'vscode' ? 'all' : 'narrow',
+        resultMode: ParseResultMode.parseOnly,
+        invalidationPolicy: colorSnapshot?.format === ThemeFormat.vscode ? 'all' : 'narrow',
       }
     }
-    if (!this.includeHighlights || !colorSnapshot || colorSnapshot.format === 'editor') {
+    if (!this.includeHighlights || !colorSnapshot || colorSnapshot.format === ThemeFormat.editor) {
       return {
         colorSnapshot,
         requestTheme: undefined,
-        resultMode: 'full',
+        resultMode: ParseResultMode.full,
         invalidationPolicy: undefined,
       }
     }
@@ -317,7 +323,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       return {
         colorSnapshot,
         requestTheme: undefined,
-        resultMode: 'parseOnly',
+        resultMode: ParseResultMode.parseOnly,
         invalidationPolicy: undefined,
       }
     }
@@ -328,7 +334,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         colorSnapshot.maxLineLength,
         this.packLanguageId,
       ),
-      resultMode: 'full',
+      resultMode: ParseResultMode.full,
       invalidationPolicy: undefined,
     }
   }
@@ -353,13 +359,13 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       languageScope: this.languageScope,
       includeHighlights: this.includeHighlights,
       includeCaptures: this.includeCaptures,
-      theme: resultMode === 'full' ? plan.requestTheme : undefined,
+      theme: resultMode === ParseResultMode.full ? plan.requestTheme : undefined,
       source,
     }
 
     const payload =
-      resultMode === 'full'
-        ? { ...basePayload, resultMode: 'full' as const }
+      resultMode === ParseResultMode.full
+        ? ({ ...basePayload, resultMode: ParseResultMode.full } as const)
         : { ...basePayload, resultMode }
     let result = await this.backend.parse(payload, signal)
     for (let depth = 0; depth < 8 && result?.missingLanguages?.length; depth += 1) {
@@ -383,18 +389,21 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       plan.colorSnapshot,
       plan.requestTheme !== undefined,
     )
-    if (result && !this.disposed && result.analysis?.kind !== 'partial') this.notifyFirstParse()
+    if (result && !this.disposed && result.analysis?.kind !== EditorSyntaxAnalysisKind.partial)
+      this.notifyFirstParse()
     return next
   }
 
-  private initialParseMode(read: DocumentRead): 'parseOnly' | 'bootstrap' {
+  private initialParseMode(
+    read: DocumentRead,
+  ): typeof ParseResultMode.parseOnly | typeof ParseResultMode.bootstrap {
     if (
       read.text.length <= TREE_SITTER_BOOTSTRAP_UNITS ||
-      this.languageId === 'markdown' ||
-      this.languageId === 'mdx'
+      this.languageId === MarkdownLanguage.markdown ||
+      this.languageId === MarkdownLanguage.mdx
     )
-      return 'parseOnly'
-    return 'bootstrap'
+      return ParseResultMode.parseOnly
+    return ParseResultMode.bootstrap
   }
 
   public subscribeResults(
@@ -410,7 +419,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     if (
       !read ||
       this.disposed ||
-      this.baseResult.projection.analysis?.kind !== 'partial' ||
+      this.baseResult.projection.analysis?.kind !== EditorSyntaxAnalysisKind.partial ||
       isTerminalIncompleteSyntaxResult(this.baseResult)
     )
       return Promise.resolve()
@@ -436,7 +445,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         }
         this.baseResult = { ...this.baseResult, degraded }
         this.result =
-          this.result.projection.analysis?.kind === 'partial'
+          this.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
             ? { ...this.result, degraded }
             : this.baseResult
         this.notifyResults(this.analysedRead ?? read, this.baseResult)
@@ -483,7 +492,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         includeHighlights: this.includeHighlights,
         includeCaptures: this.includeCaptures,
         source: prepared.reference,
-        resultMode: 'parseOnly',
+        resultMode: ParseResultMode.parseOnly,
       }
       const result = await this.parseCompleteLanguages(payload, targetAnalysisVersion, signal)
       signal.throwIfAborted()
@@ -499,10 +508,10 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       // A revision that left the text alone replaced the read and kept this analysis; the answer
       // is published for the newest read, which is the one listeners still wait on.
       const latest = this.analysedRead ?? read
-      if (result.analysis?.kind === 'cancelled') {
+      if (result.analysis?.kind === EditorSyntaxAnalysisKind.cancelled) {
         if (
           result.analysis.reason === 'budget' &&
-          this.baseResult.projection.analysis?.kind === 'partial'
+          this.baseResult.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
         ) {
           this.settleBackgroundBudgetCancellation(latest, result.analysis)
         }
@@ -528,11 +537,11 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     latest: DocumentRead,
     background: Extract<
       NonNullable<EditorSyntaxResult['projection']['analysis']>,
-      { kind: 'cancelled' }
+      { kind: typeof EditorSyntaxAnalysisKind.cancelled }
     >,
   ): void {
     const baseAnalysis = this.baseResult.projection.analysis
-    if (baseAnalysis?.kind !== 'partial') return
+    if (baseAnalysis?.kind !== EditorSyntaxAnalysisKind.partial) return
     const nextBase: EditorSyntaxResult = {
       ...this.baseResult,
       projection: {
@@ -542,7 +551,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     }
     this.baseResult = nextBase
     this.result =
-      this.result.projection.analysis?.kind === 'partial'
+      this.result.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
         ? {
             ...this.result,
             projection: {
@@ -621,7 +630,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       }
     }
 
-    const recovered = await this.reparseCurrentRead('full', signal, {
+    const recovered = await this.reparseCurrentRead(ParseResultMode.full, signal, {
       colorSnapshot,
       requestTheme,
     })
@@ -645,7 +654,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     signal?: PortableAbortSignal,
   ): Promise<EditorSyntaxResult> {
     if (!colorSnapshot) return this.baseResult
-    if (colorSnapshot.format === 'editor') {
+    if (colorSnapshot.format === ThemeFormat.editor) {
       this.backend.setHighlightUntokenizedLines?.(this.runtimeSessionId, 0)
       const next: EditorSyntaxResult = {
         ...this.baseResult,
@@ -695,7 +704,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       !this.disposed &&
       this.analysisVersion === targetAnalysisVersion &&
       this.activeAnalysisOps === 0 &&
-      next.projection.analysis?.kind !== 'cancelled'
+      next.projection.analysis?.kind !== EditorSyntaxAnalysisKind.cancelled
     ) {
       this.updateUntokenizedLines(colorSnapshot, result)
       this.baseResult = next
@@ -772,7 +781,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     }
 
     let requestTheme: TreeSitterRequestTheme | undefined
-    if (this.includeHighlights && colorSnapshot?.format === 'vscode') {
+    if (this.includeHighlights && colorSnapshot?.format === ThemeFormat.vscode) {
       const peeked = this.themeController!.peekResolvedTheme(colorSnapshot)
       requestTheme = peeked
         ? buildTreeSitterRequestTheme(peeked, colorSnapshot.maxLineLength, this.packLanguageId)
@@ -819,9 +828,9 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private async ensureRangeSnapshotReady(signal?: PortableAbortSignal): Promise<boolean> {
     if (this.backend.generation !== this.analysedSourceGeneration && this.analysedRead) {
       const mode =
-        this.baseResult.projection.analysis?.kind === 'partial'
+        this.baseResult.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial
           ? this.initialParseMode(this.analysedRead)
-          : 'parseOnly'
+          : ParseResultMode.parseOnly
       const recovered = await this.reparseCurrentRead(mode, signal)
       signal?.throwIfAborted()
       if (!recovered) return false
@@ -836,7 +845,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterRangeResult | undefined> {
     if (
-      this.baseResult.projection.analysis?.kind === 'partial' &&
+      this.baseResult.projection.analysis?.kind === EditorSyntaxAnalysisKind.partial &&
       !isTerminalIncompleteSyntaxResult(this.baseResult)
     ) {
       await this.startCompleteAnalysis()
@@ -852,7 +861,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       )
     }
     if (!this.analysedRead || !this.canQueryRange()) return undefined
-    const recovered = await this.reparseCurrentRead('parseOnly', signal)
+    const recovered = await this.reparseCurrentRead(ParseResultMode.parseOnly, signal)
     signal?.throwIfAborted()
     if (!recovered || !this.canQueryRange()) return undefined
     return this.dispatchRangeQuery(
@@ -924,12 +933,12 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       colorSnapshot,
       themedRequest,
     )
-    if (answer.projection.analysis?.kind === 'cancelled') return answer
+    if (answer.projection.analysis?.kind === EditorSyntaxAnalysisKind.cancelled) return answer
     const answerAnalysis = answer.projection.analysis
-    if (answerAnalysis?.kind === 'partial') {
+    if (answerAnalysis?.kind === EditorSyntaxAnalysisKind.partial) {
       const published = this.result === answer
       let updated = answer
-      if (baseAnalysis?.kind === 'partial' && baseAnalysis.background) {
+      if (baseAnalysis?.kind === EditorSyntaxAnalysisKind.partial && baseAnalysis.background) {
         updated = {
           ...updated,
           projection: {
@@ -946,7 +955,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         if (published) this.result = answer
       }
     }
-    if (result.analysis?.kind === 'partial') {
+    if (result.analysis?.kind === EditorSyntaxAnalysisKind.partial) {
       this.notifyFirstParse()
       if (!isTerminalIncompleteSyntaxResult(answer)) void this.startCompleteAnalysis()
     }
@@ -957,7 +966,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     colorSnapshot: TreeSitterColorSnapshot | null,
     signal?: PortableAbortSignal,
   ): Promise<TreeSitterRequestTheme | undefined> {
-    if (!this.includeHighlights || !colorSnapshot || colorSnapshot.format !== 'vscode') {
+    if (!this.includeHighlights || !colorSnapshot || colorSnapshot.format !== ThemeFormat.vscode) {
       return undefined
     }
     const resolved = await this.themeController!.resolveTheme(colorSnapshot, signal)
@@ -970,7 +979,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   }
 
   private async reparseCurrentRead(
-    resultMode: 'parseOnly' | 'bootstrap' | 'full',
+    resultMode: ParseResultMode,
     signal?: PortableAbortSignal,
     themeOptions?: RecoveryThemeOptions,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | null> {
@@ -1014,7 +1023,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
   private startRecovery(
     targetRead: DocumentRead,
     targetAnalysisVersion: number,
-    resultMode: 'parseOnly' | 'bootstrap' | 'full',
+    resultMode: ParseResultMode,
     themeKey: string | null,
     themeOptions: RecoveryThemeOptions | undefined,
   ): PendingRecovery {
@@ -1053,7 +1062,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     targetRead: DocumentRead,
     targetAnalysisVersion: number,
     recoveryWorkerVersion: number,
-    resultMode: 'parseOnly' | 'bootstrap' | 'full',
+    resultMode: ParseResultMode,
     themeOptions: RecoveryThemeOptions | undefined,
     recoverySignal: PortableAbortSignal,
   ): Promise<TreeSitterParseResult | TreeSitterParseAckResult | null> {
@@ -1087,7 +1096,8 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         return null
       }
 
-      const requestTheme = resultMode === 'full' ? themeOptions?.requestTheme : undefined
+      const requestTheme =
+        resultMode === ParseResultMode.full ? themeOptions?.requestTheme : undefined
       const basePayload = {
         documentId: this.documentId,
         runtimeSessionId: this.runtimeSessionId,
@@ -1100,8 +1110,8 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
         source: prepared.reference,
       }
       const payload =
-        resultMode === 'full'
-          ? { ...basePayload, resultMode: 'full' as const }
+        resultMode === ParseResultMode.full
+          ? ({ ...basePayload, resultMode: ParseResultMode.full } as const)
           : { ...basePayload, resultMode }
       let result = await this.backend.parse(payload, recoverySignal)
       for (let depth = 0; depth < 8 && result?.missingLanguages?.length; depth += 1) {
@@ -1155,7 +1165,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
 
   public canQueryRange(): boolean {
     return (
-      this.baseResult.projection.analysis?.kind !== 'cancelled' &&
+      this.baseResult.projection.analysis?.kind !== EditorSyntaxAnalysisKind.cancelled &&
       this.parsedSnapshotVersion !== 0 &&
       this.activeAnalysisOps === 0 &&
       this.analysedRead !== null &&
@@ -1211,7 +1221,8 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     signal?: PortableAbortSignal,
   ): Promise<EditorSyntaxResult> {
     try {
-      const hasTheme = payload.resultMode !== 'parseOnly' && payload.theme !== undefined
+      const hasTheme =
+        payload.resultMode !== ParseResultMode.parseOnly && payload.theme !== undefined
       const result = await this.backend.edit(payload, signal)
       signal?.throwIfAborted()
       if (this.disposed || this.analysisVersion !== targetAnalysisVersion) return this.result
@@ -1357,9 +1368,9 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       snapshotVersion: this.workerSnapshotVersion,
     })
     let next: EditorSyntaxResult = empty
-    if (colorSnapshot?.format === 'editor') {
+    if (colorSnapshot?.format === ThemeFormat.editor) {
       next = { ...empty, colorKey: colorSnapshot.colorKey, theme: null, themeId: null }
-    } else if (colorSnapshot?.format === 'vscode') {
+    } else if (colorSnapshot?.format === ThemeFormat.vscode) {
       const peeked = this.themeController!.peekResolvedTheme(colorSnapshot)
       next = peeked
         ? {
@@ -1431,7 +1442,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
           ...empty.projection,
           source: result.source,
           analysis: result.analysis ?? {
-            kind: 'full',
+            kind: EditorSyntaxAnalysisKind.full,
             coveredRange: { startIndex: 0, endIndex: read.text.length },
           },
           invalidation,
@@ -1472,7 +1483,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
       themeMeta,
     )
     // A failed range operation does not retire the document's usable tree or colors.
-    if (next.projection.analysis?.kind === 'cancelled') return next
+    if (next.projection.analysis?.kind === EditorSyntaxAnalysisKind.cancelled) return next
     // Answers can arrive out of order: a long range runs in slices, and a short one asked after
     // it finishes first. Each caller gets its own answer; the session's result stays the answer
     // to the newest request.
@@ -1496,7 +1507,7 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     result: TreeSitterParseResult,
   ): void {
     if (!this.backend.setHighlightUntokenizedLines) return
-    if (colorSnapshot?.format === 'vscode') {
+    if (colorSnapshot?.format === ThemeFormat.vscode) {
       this.backend.setHighlightUntokenizedLines(this.runtimeSessionId, result.untokenizedLines ?? 0)
       return
     }

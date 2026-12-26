@@ -3,9 +3,9 @@ import type {
   EditorViewContribution,
   EditorViewContributionContext,
   EditorViewSnapshot,
-  EditorViewContributionUpdateKind,
 } from '@singapore-editor/dom'
 import type { GapResolver, Presence, PresenceState } from './presence'
+import { EditorViewContributionUpdateKind } from '@singapore-editor/dom'
 
 export type PresencePluginOptions = {
   readonly presence: Presence
@@ -42,11 +42,11 @@ export class PresenceView implements EditorViewContribution {
   }
 
   update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind): void {
-    if (kind === 'clear' || snapshot.geometryCommitted === false) {
+    if (kind === EditorViewContributionUpdateKind.clear || snapshot.geometryCommitted === false) {
       this.clear()
       return
     }
-    this.paint(snapshot, kind === 'document')
+    this.paint(snapshot, kind === EditorViewContributionUpdateKind.document)
   }
 
   updateViewport(): void {

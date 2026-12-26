@@ -1,4 +1,5 @@
 import type { VirtualizedTextChunkTextPart } from './virtualizedTextViewTypes'
+import { TransformBias } from '@singapore-editor/core'
 
 export const PROPORTIONAL_INTACT_NODE_CEILING = 5_000
 
@@ -34,7 +35,7 @@ export function createNativeCarets(
   }
   return {
     position,
-    columnAt(pixels: number, bias: 'before' | 'after'): number {
+    columnAt(pixels: number, bias: Exclude<TransformBias, 'nearest'>): number {
       let low = 0
       let high = length
       while (low < high) {
@@ -42,7 +43,7 @@ export function createNativeCarets(
         if (position(middle) <= pixels) low = middle
         else high = middle - 1
       }
-      if (bias === 'after' && low < length && position(low) < pixels) return low + 1
+      if (bias === TransformBias.after && low < length && position(low) < pixels) return low + 1
       return low
     },
   }

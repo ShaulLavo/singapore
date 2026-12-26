@@ -1,3 +1,4 @@
+import { MarkdownLanguage } from './types'
 import { type ParsedDocument, type ParsedLayer, rootLayerForDocument } from './parsedDocument'
 import type {
   TreeSitterSelectionRange,
@@ -41,7 +42,7 @@ export const selectDocument = async (
     languageId: request.languageId,
     status: 'ok',
     ranges: request.ranges.map((range) => {
-      if (cached.languageId === 'markdown') return markdownSelection(cached, range)
+      if (cached.languageId === MarkdownLanguage.markdown) return markdownSelection(cached, range)
       return selectionRangeForAction(layerForSelection(cached, range).tree, request.action, range)
     }),
   }
