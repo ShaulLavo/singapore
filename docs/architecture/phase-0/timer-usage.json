@@ -27,6 +27,14 @@
       "snippet": "this.timer = setTimeout(() => {"
     },
     {
+      "api": "queueMicrotask",
+      "file": "examples/app/src/demo/useDemoHighlightingService.ts",
+      "id": "examples/app/src/demo/useDemoHighlightingService.ts:queueMicrotask:7843c4265a",
+      "justification": "Wait for React to replay the effect during Fast Refresh or Strict Mode. Only dispose the service if the demo is still unmounted after that synchronous replay.",
+      "line": 22,
+      "snippet": "queueMicrotask(disposeIfUnmounted)"
+    },
+    {
       "api": "setInterval",
       "file": "examples/stress/paged.ts",
       "id": "examples/stress/paged.ts:setInterval:935acebcea",
