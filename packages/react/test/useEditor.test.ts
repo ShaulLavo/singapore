@@ -1073,7 +1073,7 @@ describe('useEditor', () => {
   it('reconciles inline kits and equal-value document configuration in place', () => {
     const activate = vi.fn()
     const dispose = vi.fn()
-    const create = (mode: 'source' | 'visual'): EditorPlugin => ({
+    const create = (mode: 'source' | 'preview'): EditorPlugin => ({
       name: 'presentation',
       activate: () => {
         activate(mode)
@@ -1081,7 +1081,7 @@ describe('useEditor', () => {
       dispose,
     })
     const reconfigure = vi.fn(() => true)
-    const kit = (mode: 'source' | 'visual') => ({
+    const kit = (mode: 'source' | 'preview') => ({
       name: 'markdown',
       features: [defineEditorFeature({ name: 'presentation', options: mode, create, reconfigure })],
     })
@@ -1100,14 +1100,14 @@ describe('useEditor', () => {
       const selection = instance.getSelections()
       mounted.render({
         document: { text: 'alpha!', languageId: 'markdown' },
-        kit: kit('visual'),
+        kit: kit('preview'),
         onTextChange,
       })
       expect(instance.getBufferSession()).toBe(session)
       expect(instance.getSelections()).toEqual(selection)
       expect(instance.getState()).toMatchObject({ languageId: 'markdown', canUndo: true })
       expect(activate).toHaveBeenCalledTimes(1)
-      expect(reconfigure).toHaveBeenCalledWith(expect.anything(), 'visual', 'source')
+      expect(reconfigure).toHaveBeenCalledWith(expect.anything(), 'preview', 'source')
       expect(dispose).not.toHaveBeenCalled()
       expect(onTextChange.mock.calls).toEqual([['alpha!']])
 

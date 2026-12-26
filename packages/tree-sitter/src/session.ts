@@ -1,4 +1,5 @@
 import { MarkdownLanguage, ParseResultMode } from './treeSitter/types'
+import { bindMarkdownPresentation } from './markdownPresentation'
 import {
   type PortableAbortSignal,
   EditorSyntaxAnalysisKind,
@@ -1550,11 +1551,16 @@ export class TreeSitterSyntaxSession implements EditorSyntaxRuntime {
     })
   }
 
+  private readonly bindPresentation = (data: Uint32Array, version: number) =>
+    bindMarkdownPresentation(data, this.backend, this.runtimeSessionId, version)
+
   private resultContext(
     length: number,
     requestedRanges: readonly EditorSyntaxRange[],
   ): TreeSitterSyntaxResultContext {
     return {
+      bindPresentation:
+        this.languageId === MarkdownLanguage.markdown ? this.bindPresentation : undefined,
       includeCaptures: this.includeCaptures,
       includeHighlights: this.includeHighlights,
       mode: this.syntaxMode,

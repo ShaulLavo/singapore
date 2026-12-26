@@ -1,3 +1,4 @@
+import { ContentView } from './view/contentView'
 import { EditorSecondaryChangeWork } from './document/secondaryChangeWork'
 import { EditorViewportNotifications } from './view/viewportNotifications'
 import { EditorDocumentLifecycle } from './document/documentLifecycle'
@@ -279,7 +280,9 @@ export class Editor {
       inputKind: options.inputKind,
       scrollPastEnd: options.scrollPastEnd,
       workScheduler: this.workScheduler,
-      onContentHeightChange: (height) => this.viewportNotifications.notifyContentHeight(height),
+      onContentHeightChange: (height) => {
+        if (!this.contentView) this.viewportNotifications.notifyContentHeight(height)
+      },
       wrap: options.wordWrap ?? false,
       wrapBreak: options.wordWrapBreak,
       onFoldToggle: (marker) => this.folds.handleFoldToggle(marker),
@@ -850,6 +853,7 @@ export class Editor {
   getKeymapContext(): EditorKeymapContext {
     return {
       ...this.viewInputs.contributedKeymapContext(),
+      rowsSuspended: Boolean(this.contentView),
       writable: this.lifecycle.canEditDocument(),
       hasSelection: this.inputSelection
         .resolveViewSelections()
@@ -876,6 +880,7 @@ export class Editor {
   }
 
   private readHotkeysContext() {
+    if (this.contentView) return { identifiers: ['rowsSuspended'], values: {} }
     const booleans = this.getKeymapContext()
     const identifiers = ['Editor'].concat(Object.keys(booleans).filter((key) => booleans[key]))
     const documentExtension = this.documentId?.match(/\.([^./]+)$/)?.[1]?.toLowerCase()
@@ -1093,7 +1098,44 @@ export class Editor {
     return this.document.liveTextSnapshot
   }
 
+  private contentView: ContentView | null = null
+
+  /** Present one plugin-owned scrollport until the returned registration is released. */
+  mountContentView(element: HTMLElement, revealLine: (row: number) => void): EditorDisposable {
+    if (this.contentView) throw new Error('A content view is already mounted')
+    const saved = this.getScrollPosition()
+    const version = this.document.documentVersion
+    const view = new ContentView(
+      this.el,
+      element,
+      revealLine,
+      () => this.viewportNotifications.reportScroll(),
+      (height) => this.viewportNotifications.notifyContentHeight(height),
+    )
+    this.contentView = view
+    this.view.setRowsSuspended(true)
+    this.pluginHost.setRowsSuspended(true)
+    this.notifyViewContributions('document')
+    return disposableOnce(() => {
+      this.releaseContentView(view)
+      if (!this.disposed && version === this.document.documentVersion) this.setScrollPosition(saved)
+    })
+  }
+
+  private releaseContentView(view: ContentView): void {
+    if (this.contentView !== view) return
+    this.contentView = null
+    const focused = view.dispose()
+    if (this.disposed) return
+    this.view.setRowsSuspended(false)
+    this.pluginHost.setRowsSuspended(false)
+    this.notifyViewContributions('document')
+    this.viewportNotifications.notifyContentHeight(this.getContentHeight())
+    if (focused) this.focus()
+  }
+
   focus(): void {
+    if (this.contentView) return this.contentView.element.focus()
     this.view.focusInput()
   }
 
@@ -1165,11 +1207,13 @@ export class Editor {
   }
 
   getContentHeight(): number {
-    return this.view.getContentHeight()
+    return this.contentView?.element.scrollHeight ?? this.view.getContentHeight()
   }
 
   /** Logical offsets of the editor’s own scroll viewport. */
   getScrollPosition(): Required<EditorScrollPosition> {
+    const element = this.contentView?.element
+    if (element) return { top: element.scrollTop, left: element.scrollLeft }
     return this.view.getScrollPosition()
   }
 
@@ -1407,6 +1451,7 @@ export class Editor {
 
     this.disposed = true
     this.configuration.cancelOverlayReservations()
+    if (this.contentView) this.releaseContentView(this.contentView)
     this.transactions.dispose()
     this.navigationHistory.clearJumps()
     this.presentation.dispose()
@@ -1439,6 +1484,7 @@ export class Editor {
   }
 
   private applyScrollPosition(position: EditorScrollPosition, intent?: 'restore'): void {
+    if (this.contentView) return this.contentView.scroll(position)
     if (this.view.isPageScrolled) return
     if (this.presentation.deferScroll(position)) return
     this.view.setScrollPosition(position, intent)
@@ -1512,7 +1558,10 @@ export class Editor {
           this.capabilities.registerLanguageFeatureProvider(token, selector, provider),
         ),
       log: (event) => this.log(event),
-      revealLine: (row) => this.view.scrollToRow(row),
+      revealLine: (row) => {
+        if (this.contentView) return this.contentView.revealLine(row)
+        this.view.scrollToRow(row)
+      },
       prepareLineReveal: (row, signal) => this.viewportSyntax.prepareLineReveal(row, signal),
       announce: (message) => this.announcer.status(message),
       focusEditor: () => this.focus(),

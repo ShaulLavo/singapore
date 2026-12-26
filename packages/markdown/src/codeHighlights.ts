@@ -1,0 +1,102 @@
+import type { EditorToken } from '@singapore-editor/core'
+import type { MarkdownPluginOptions } from './plugin'
+
+type Highlight = NonNullable<MarkdownPluginOptions['highlightCode']>
+const MAX_CONCURRENT = 2
+const MAX_UNITS = 16_384
+
+function styledCode(code: HTMLElement, value: string, tokens: readonly Readonly<EditorToken>[]) {
+  const fragment = code.ownerDocument.createDocumentFragment()
+  let cursor = 0
+  for (const { start, end, style } of tokens) {
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < cursor ||
+      end <= start ||
+      end > value.length
+    )
+      return
+    const span = code.ownerDocument.createElement('span')
+    span.textContent = value.slice(start, end)
+    span.style.color = style.color ?? ''
+    span.style.fontStyle = style.fontStyle ?? ''
+    span.style.fontWeight = String(style.fontWeight ?? '')
+    fragment.append(value.slice(cursor, start), span)
+    cursor = end
+  }
+  fragment.append(value.slice(cursor))
+  code.replaceChildren(fragment)
+}
+
+export class CodeHighlights {
+  private readonly active = new Map<HTMLElement, AbortController>()
+  private readonly pending = new Set<HTMLElement>()
+  private finished = new WeakSet<HTMLElement>()
+  private highlight?: Highlight
+
+  update(
+    article: HTMLElement,
+    highlight: Highlight | undefined,
+    defer: (code: HTMLElement) => boolean,
+  ) {
+    if (highlight !== this.highlight) this.reset()
+    this.highlight = highlight
+    this.pending.clear()
+    for (const [code, job] of this.active) {
+      if (article.contains(code)) continue
+      job.abort()
+      this.active.delete(code)
+    }
+    for (const code of article.querySelectorAll<HTMLElement>('pre > code[data-language]')) {
+      if (this.finished.has(code) || this.active.has(code) || defer(code)) continue
+      const value = code.textContent ?? ''
+      if (code.childElementCount) code.textContent = value
+      if (highlight && value.length <= MAX_UNITS) this.pending.add(code)
+    }
+    this.drain(defer)
+  }
+
+  private drain(defer: (code: HTMLElement) => boolean) {
+    const highlight = this.highlight
+    if (!highlight) return
+    for (const code of this.pending) {
+      if (this.active.size >= MAX_CONCURRENT) break
+      this.pending.delete(code)
+      const job = new AbortController()
+      this.active.set(code, job)
+      void this.run(code, highlight, job.signal, defer)
+    }
+  }
+
+  private async run(
+    code: HTMLElement,
+    highlight: Highlight,
+    signal: AbortSignal,
+    defer: (code: HTMLElement) => boolean,
+  ) {
+    await Promise.resolve()
+    if (signal.aborted) return
+    const value = code.textContent ?? ''
+    try {
+      const tokens = await highlight(value, code.dataset.language!, signal)
+      if (signal.aborted || defer(code)) return
+      styledCode(code, value, tokens)
+      this.finished.add(code)
+    } catch {
+      if (!signal.aborted) this.finished.add(code)
+    } finally {
+      if (!signal.aborted) {
+        this.active.delete(code)
+        this.drain(defer)
+      }
+    }
+  }
+
+  reset() {
+    for (const job of this.active.values()) job.abort()
+    this.active.clear()
+    this.pending.clear()
+    this.finished = new WeakSet()
+  }
+}

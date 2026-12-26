@@ -42,6 +42,17 @@ There are no package-level worker helpers. Callers own worker lifetimes explicit
 Do not reintroduce package-level worker singletons. New integration code must accept an explicit
 owner, backend, or session factory and must dispose that owner during editor/runtime teardown.
 
+## Markdown presentation
+
+Preview requests a complete tree from the current Tree-sitter worker only when a
+Markdown article needs one. The [records reader](../../packages/tree-sitter/src/markdownPresentation.ts)
+binds a published records array to its worker generation, runtime session and snapshot
+version. The worker reads `presentation({ input })` from that exact parsed document.
+It returns the block tree and front matter without the duplicate source string.
+A view keeps one extraction active and only the latest pending request. Results from
+an older revision, input state or disposed view are discarded. A shared highlighting
+service shares its worker. Independent syntax sessions may still parse separately.
+
 ## Tree-sitter Syntax Worker
 
 Owner: `TreeSitterWorkerClient`.

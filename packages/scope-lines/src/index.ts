@@ -98,6 +98,7 @@ export function createScopeLinesPlugin(options: ScopeLinesPluginOptions = {}): E
 
   return {
     name: 'scope-lines',
+    requiresRows: true,
     activate(context) {
       return context.registerViewContribution({
         createContribution: (contributionContext) =>

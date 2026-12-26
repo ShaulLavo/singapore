@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createEditorViewSession, type EditorTheme } from '@singapore-editor/core'
 import type { Editor, EditorPlugin, EditorState } from '@singapore-editor/dom'
 import { createEditorFindPlugin } from '@singapore-editor/find'
@@ -8,16 +8,19 @@ import {
   type HighlightingThemeSource,
 } from '@singapore-editor/highlighting'
 import { createMarkdownPlugin, type MarkdownMode } from '@singapore-editor/markdown'
-import { useEditor } from '@singapore-editor/react'
+import { useEditor, type ReactEditorController } from '@singapore-editor/react'
 import type { EditorCursorInfo } from './CodeEditorPane.tsx'
 import type { DemoWorkspaceStore } from './workspace.ts'
 import { editorCursorInfo, useMountedEditorReport } from './editorPaneReporting.ts'
 import { useStableCallback } from './useStableCallback'
+import { connectMarkdownScroll, previewOptions } from './markdownPreview.ts'
+
+export type MarkdownPaneMode = MarkdownMode | 'split'
 
 export type MarkdownEditorPaneProps = {
   readonly path: string
   readonly workspace: DemoWorkspaceStore
-  readonly mode: MarkdownMode
+  readonly mode: MarkdownPaneMode
   readonly editorTheme: EditorTheme
   readonly highlightingService: HighlightingService
   readonly highlightingTheme: HighlightingThemeSource
@@ -43,27 +46,28 @@ export function MarkdownEditorPane({
     onCursorChange(info)
   })
 
-  const markdownPlugin = useMemo(
-    () =>
-      createMarkdownPlugin({
-        mode: 'reveal',
-        authoring: true,
-        openLink: (href) => {
-          window.open(href, '_blank', 'noopener,noreferrer')
-        },
-      }),
-    [],
-  )
-
+  const split = mode === 'split'
+  const [sync, setSync] = useState(true)
+  const previewPane = useRef<HTMLDivElement>(null)
+  const [printable, setPrintable] = useState(false)
+  useEffect(() => {
+    const pane = previewPane.current
+    if (!pane) return
+    const check = () =>
+      setPrintable(Boolean(pane.querySelector('.editor-markdown-preview[data-ready]')))
+    const observer = new MutationObserver(check)
+    observer.observe(pane, { subtree: true, childList: true, attributeFilter: ['data-ready'] })
+    check()
+    return () => observer.disconnect()
+  }, [split])
+  const markdownPlugin = useMemo(() => createMarkdownPlugin(), [])
   useEffect(() => {
     markdownPlugin.configure({
-      mode,
+      ...previewOptions(highlightingService, editorTheme),
+      mode: split ? 'source' : mode,
       authoring: true,
-      openLink: (href) => {
-        window.open(href, '_blank', 'noopener,noreferrer')
-      },
     })
-  }, [markdownPlugin, mode])
+  }, [markdownPlugin, mode, split, editorTheme, highlightingService])
 
   const plugins = useMemo<readonly EditorPlugin[]>(
     () => [
@@ -102,7 +106,7 @@ export function MarkdownEditorPane({
     scrollPastEnd: true,
     inputKind: 'prose',
     cursorLineHighlight: {
-      rowBackground: mode === 'source',
+      rowBackground: mode === 'source' || split,
       gutterBackground: false,
       gutterNumber: false,
     },
@@ -114,7 +118,6 @@ export function MarkdownEditorPane({
   })
 
   const { ref: editorRef } = controller
-
   useMountedEditorReport(controller, documentSpec, onEditorReady, onCursorChange)
 
   return (
@@ -124,7 +127,74 @@ export function MarkdownEditorPane({
       data-markdown-mode={mode}
       data-demo-path={path}
     >
-      <div ref={editorRef} className='demo-editor-host' data-testid='demo-markdown-editor' />
+      <div className='demo-markdown-columns'>
+        <div ref={editorRef} className='demo-editor-host' data-testid='demo-markdown-editor' />
+        {split && (
+          <div ref={previewPane} className='demo-markdown-right'>
+            <div className='demo-preview-controls'>
+              <label>
+                <input
+                  type='checkbox'
+                  checked={sync}
+                  onChange={(event) => setSync(event.target.checked)}
+                />{' '}
+                Sync scrolling
+              </label>
+              <button
+                disabled={!printable}
+                type='button'
+                className='demo-seg-btn'
+                onClick={() => window.print()}
+              >
+                Print
+              </button>
+            </div>
+            <PreviewPane
+              path={path}
+              workspace={workspace}
+              service={highlightingService}
+              theme={editorTheme}
+              source={sync ? controller : null}
+            />
+          </div>
+        )}
+      </div>
     </div>
   )
+}
+
+function PreviewPane({
+  path,
+  workspace,
+  service,
+  theme,
+  source,
+}: {
+  path: string
+  workspace: DemoWorkspaceStore
+  service: HighlightingService
+  theme: EditorTheme
+  source: ReactEditorController | null
+}) {
+  const document = useMemo(() => {
+    const buffer = workspace.getBuffer(path)
+    return {
+      documentId: path,
+      buffer,
+      view: createEditorViewSession(buffer),
+      languageId: 'markdown' as const,
+    }
+  }, [workspace, path])
+  const plugin = useMemo(() => createMarkdownPlugin({ mode: 'preview' }), [])
+  useEffect(() => plugin.configure(previewOptions(service, theme)), [plugin, service, theme])
+  const plugins = useMemo(() => [createHighlightingPlugin({ service }), plugin], [service, plugin])
+  const controller = useEditor({ document, theme, plugins, storeSync: 'none' })
+  useEffect(() => {
+    const writer = source?.getEditor()
+    const reader = controller.getEditor()
+    if (!writer || !reader) return
+    return connectMarkdownScroll(writer, reader)
+  }, [controller, source])
+  const { ref } = controller
+  return <div ref={ref} className='demo-editor-host' data-testid='demo-markdown-preview' />
 }

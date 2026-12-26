@@ -54,6 +54,7 @@ export type EditorFindContributionProviders = {
 export function createEditorFindPlugin(options: EditorFindOptions = {}): EditorPlugin {
   return {
     name: 'editor.find',
+    requiresRows: true,
     activate(context) {
       const providers = createEditorFindContributionProviders(options)
       return [

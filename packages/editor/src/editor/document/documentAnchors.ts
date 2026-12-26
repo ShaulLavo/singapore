@@ -3,7 +3,7 @@ import type { EditorTextBufferChange, TextOffsetRange } from '@singapore-editor/
 import type { EditorDecorationRange } from '../view/decorationStore'
 import type { EditorDocumentController } from '../documentController'
 import { anchorAt, type PieceTableAnchor, resolveAnchor } from '@singapore-editor/textbuffer'
-import type { EditorTextAnchor, EditorTrackedPoint, EditorTrackedRanges } from '../../plugins'
+import type { EditorTextAnchor, EditorTrackedPoint, EditorTrackedRanges } from './trackedRangeTypes'
 
 type TrackedAnchor = {
   anchor: PieceTableAnchor

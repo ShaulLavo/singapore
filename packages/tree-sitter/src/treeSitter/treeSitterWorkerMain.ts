@@ -58,6 +58,7 @@ import {
 import {
   ensureParserRuntime,
   loadMarkdown,
+  loadedMarkdown,
   ensureRuntime,
   retainRuntime,
   resolveRegisteredLanguageAlias,
@@ -1347,6 +1348,11 @@ const handleRequest = async (
   if (payload.type === 'parse') return parseDocument(payload, source!, request.id)
   if (payload.type === 'edit') return editDocument(payload, source!, request.id)
   if (payload.type === 'queryRange') return queryDocumentRange(payload, request.id)
+  if (payload.type === 'markdownPresentation') {
+    const snapshot = getMarkdownSnapshot(payload.runtimeSessionId)
+    if (!snapshot || snapshot.snapshotVersion !== payload.snapshotVersion) return undefined
+    return loadedMarkdown().readPresentation(snapshot.document, payload.input)
+  }
   if (payload.type === 'selection') return selectDocument(payload)
   if (payload.type === ReviewRequest.reviewBatch)
     return queryReviewBatch(payload, resolveRequestSource, assertRuntimeSessionActive)

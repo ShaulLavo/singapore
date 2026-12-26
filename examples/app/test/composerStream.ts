@@ -9,6 +9,8 @@ export async function readOrderedEditorText(page: Page, testId: string): Promise
   return page.evaluate((id) => {
     const host = document.querySelector(`[data-testid="${id}"]`)
     if (!host) return ''
+    const article = host.querySelector('article')
+    if (article) return article.textContent ?? ''
     const rows = Array.from(
       host.querySelectorAll<HTMLElement>('.editor-virtualized-content .editor-virtualized-row'),
     )
@@ -31,7 +33,7 @@ export async function recordComposerStream(page: Page): Promise<void> {
     const snapshots: string[] = []
     const record = () => {
       const host = timeline?.querySelector('[data-testid="demo-composer-stream-editor"]')
-      const text = host?.textContent ?? ''
+      const text = host?.querySelector('article')?.textContent ?? ''
       if (text && snapshots[snapshots.length - 1] !== text) {
         snapshots.push(text)
       }

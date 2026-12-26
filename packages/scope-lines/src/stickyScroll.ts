@@ -82,6 +82,7 @@ export function createStickyScrollPlugin(options: StickyScrollPluginOptions = {}
 
   return {
     name: 'sticky-scroll',
+    requiresRows: true,
     activate(context) {
       return context.registerViewContribution({
         createContribution: (contributionContext) =>
