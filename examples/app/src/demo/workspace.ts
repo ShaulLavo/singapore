@@ -227,7 +227,7 @@ const WORKSPACE_JSX_AMBIENT = `declare namespace JSX {
 
 const RELEASE_NOTES_MD = `# Singapore Editor — Live Markdown
 
-Click any formatted line to reveal its raw Markdown syntax, or toggle **Reveal**, **Visual**, and **Source** in the tab bar above.
+Write in **Reveal** or **Source**. Choose **Preview** to read the finished page, or **Split** to see both panes side by side.
 
 ## Why one engine matters
 
@@ -358,7 +358,7 @@ export const CURATED_FILES: readonly DemoFileMeta[] = [
     kind: 'markdown',
     badge: 'MD',
     languageId: 'markdown',
-    description: 'Obsidian-style live inline Markdown (reveal, visual, and source modes)',
+    description: 'Obsidian-style live inline Markdown (reveal, preview, and source modes)',
     initialText: RELEASE_NOTES_MD,
   },
   {

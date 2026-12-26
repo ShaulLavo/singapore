@@ -198,3 +198,17 @@ function markdownLinkCoverage(links: readonly TreeSitterSyntaxRange[]) {
     return low > 0 && lastEnds[low - 1]! >= end
   }
 }
+
+export function readPresentation(
+  document: MarkdownDocument,
+  input: 'open' | 'ended',
+): import('../markdownPresentation').MarkdownPresentation {
+  const start = performance.now()
+  const { root, source } = document.presentation({ input })
+  const prefix = document.decorations(0, Math.min(1, source.length))
+  let frontmatter: string | null = null
+  for (let i = 0; i < prefix.length; i += 4) {
+    if (prefix[i + 2] === Kind.Frontmatter) frontmatter = source.slice(prefix[i], prefix[i + 1])
+  }
+  return { root, frontmatter, extractionMs: performance.now() - start }
+}

@@ -1,0 +1,182 @@
+.editor-markdown-preview {
+  box-sizing: border-box;
+  padding: 0;
+  white-space: normal;
+  font:
+    400 16px/1.6 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+  color-scheme: light dark;
+  cursor: auto;
+}
+.editor-markdown-preview > article {
+  box-sizing: border-box;
+  max-width: 800px;
+  margin: auto;
+  padding: clamp(12px, 4%, 36px);
+  --rule: color-mix(in srgb, currentColor 20%, transparent);
+  --shade: color-mix(in srgb, currentColor 6%, transparent);
+}
+.editor-markdown-preview :is(p, ol, ul, blockquote, pre, .table-scroll) {
+  margin: 0 0 1em;
+}
+.editor-markdown-preview :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 650;
+  line-height: 1.25;
+  margin: 1.35em 0 0.65em;
+  scroll-margin-top: 1em;
+}
+.editor-markdown-preview article > :first-child {
+  margin-top: 0;
+}
+.editor-markdown-preview article > :last-child {
+  margin-bottom: 0;
+}
+.editor-markdown-preview :is(h1, h2) {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--rule);
+}
+.editor-markdown-preview h1 {
+  font-size: 2em;
+}
+.editor-markdown-preview h2 {
+  font-size: 1.5em;
+}
+.editor-markdown-preview h3 {
+  font-size: 1.25em;
+}
+.editor-markdown-preview h4 {
+  font-size: 1em;
+}
+.editor-markdown-preview h5 {
+  font-size: 0.9em;
+}
+.editor-markdown-preview h6 {
+  font-size: 0.85em;
+}
+.editor-markdown-preview a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.editor-markdown-preview blockquote {
+  padding: 0 1em;
+  border-inline-start: 4px solid var(--rule);
+  color: color-mix(in srgb, currentColor 75%, transparent);
+}
+.editor-markdown-preview hr {
+  height: 3px;
+  background: var(--rule);
+  border: none;
+  margin: 1.5em 0;
+}
+.editor-markdown-preview :is(ol, ul) {
+  padding-inline-start: 2em;
+}
+.editor-markdown-preview li :is(ul, ol),
+.editor-markdown-preview .tight > li > p {
+  margin: 0;
+}
+.editor-markdown-preview li + li {
+  margin-top: 0.25em;
+}
+.editor-markdown-preview li.task {
+  list-style: none;
+}
+.editor-markdown-preview .task > input {
+  float: inline-start;
+  margin: 0.45em 0 0 -1.45em;
+  filter: grayscale(1);
+}
+.editor-markdown-preview pre,
+.editor-markdown-preview code {
+  font:
+    0.875em/1.5 ui-monospace,
+    monospace;
+  background: var(--shade);
+  padding: 0.15em 0.35em;
+  border-radius: 5px;
+}
+.editor-markdown-preview pre {
+  padding: 1em;
+  overflow: auto;
+  white-space: pre;
+}
+.editor-markdown-preview pre code {
+  font: inherit;
+  background: none;
+  padding: 0;
+}
+.editor-markdown-preview .table-scroll {
+  overflow-x: auto;
+}
+.editor-markdown-preview table {
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+.editor-markdown-preview :is(th, td) {
+  border: 1px solid var(--rule);
+  padding: 0.35em 0.85em;
+}
+.editor-markdown-preview :is(thead, tbody tr:nth-child(even)) {
+  background: var(--shade);
+}
+.editor-markdown-preview img {
+  max-width: 100%;
+  height: auto;
+}
+.editor-markdown-preview ol[aria-label] {
+  border-top: 1px solid var(--rule);
+  padding-top: 1em;
+  font-size: 0.9em;
+}
+.editor-markdown-fallback {
+  padding: 0.6em 1em;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+}
+@media print {
+  .editor-markdown-fallback + .editor-virtualized {
+    display: none !important;
+  }
+  .editor-markdown-preview {
+    color: black !important;
+    background: white !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .editor-markdown-preview > article {
+    max-width: none;
+    padding: 0;
+  }
+  .editor-markdown-preview :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+  .editor-markdown-preview :is(tr, img) {
+    break-inside: avoid;
+  }
+  .editor-markdown-preview pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: visible;
+  }
+  .editor-markdown-preview .table-scroll {
+    overflow: visible;
+  }
+  .editor-markdown-preview table {
+    width: 100%;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+  .editor-markdown-preview thead {
+    display: table-header-group;
+  }
+  .editor-markdown-preview:not([data-ready]) article {
+    display: none;
+  }
+  .editor-markdown-preview:not([data-ready])::before {
+    content: 'Markdown preview is not ready to print.';
+  }
+}

@@ -690,7 +690,7 @@ test('refuses unsupported row decoration contracts and unrepresented heading eff
   }
 })
 
-test('refuses partial 88 KB visual Markdown document paint and restores naturally covered visual Markdown', async () => {
+test('rejects incomplete 88 KB Reveal paint and restores fully covered Markdown', async () => {
   const fillerLine = 'Plain prose paragraph sentence kept strictly within supported Markdown.'
   const largeDoc =
     '# Top heading\n\n' +
@@ -701,7 +701,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
   const container = document.createElement('div')
   container.style.cssText = 'position:relative;width:390px'
   document.body.append(container)
-  const markdown = createMarkdownPlugin({ mode: 'visual' })
+  const markdown = createMarkdownPlugin({ mode: 'reveal' })
   const editor = new Editor(container, {
     plugins: [createPaintSnapshotPlugin(), markdown],
     scrollMode: 'content',
@@ -715,7 +715,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
   let disposePaint: (() => void) | undefined
   try {
     editor.setText(largeDoc, { languageId: 'markdown' })
-    editor.setSelection(0, 0, { reveal: false })
+    editor.setSelection(largeDoc.indexOf(fillerLine))
     await waitForSyntaxSettled(editor)
     await expect
       .poll(
@@ -733,7 +733,8 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
       reason: 'incomplete-document-projection',
     })
 
-    expect(reconfigureMarkdownPlugin(markdown, { mode: 'reveal' })).toBe(true)
+    editor.setSelection(0, 0, { reveal: false })
+    await expect.poll(() => previewRows(container)[0]).toBe('# Top heading')
     await settleStyledRows()
     await waitForSyntaxSettled(editor)
     expect(editor.captureSnapshot({ scope: 'document' })).toEqual({
@@ -761,7 +762,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
     }
 
     const smallSupported = [
-      '# Visual title',
+      '# Reveal title',
       '',
       '## Section overview',
       '',
@@ -770,9 +771,9 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
       'Plain trailing paragraph.',
       'last',
     ].join('\n')
-    expect(reconfigureMarkdownPlugin(markdown, { mode: 'visual' })).toBe(true)
+    expect(reconfigureMarkdownPlugin(markdown, { mode: 'reveal' })).toBe(true)
     editor.setText(smallSupported, { languageId: 'markdown' })
-    editor.setSelection(0, 0, { reveal: false })
+    editor.setSelection(smallSupported.length)
     await waitForSyntaxSettled(editor)
     await expect
       .poll(
@@ -781,7 +782,7 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
             '[data-editor-virtual-row].editor-markdown-heading-1',
           )?.textContent,
       )
-      .toBe('Visual title')
+      .toBe('Reveal title')
     await settleStyledRows()
     await waitForSyntaxSettled(editor)
 
@@ -792,9 +793,9 @@ test('refuses partial 88 KB visual Markdown document paint and restores naturall
     expect(decoded.format).toBe(6)
     if (decoded.format !== 6) return
     expect(decoded.rows[0]?.heading).toEqual({
-      id: 'visual-title',
+      id: 'reveal-title',
       level: 1,
-      name: 'Visual title',
+      name: 'Reveal title',
     })
     expect(decoded.rows[0]?.style.fontWeight).toBe('700')
     expect(

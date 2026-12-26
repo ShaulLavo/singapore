@@ -42,7 +42,11 @@ export class PresenceView implements EditorViewContribution {
   }
 
   update(snapshot: EditorViewSnapshot, kind: EditorViewContributionUpdateKind): void {
-    if (kind === EditorViewContributionUpdateKind.clear || snapshot.geometryCommitted === false) {
+    if (
+      kind === EditorViewContributionUpdateKind.clear ||
+      snapshot.rowsSuspended ||
+      snapshot.geometryCommitted === false
+    ) {
       this.clear()
       return
     }

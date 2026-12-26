@@ -81,7 +81,7 @@ export function headingDecorations(
   return rows
 }
 
-function headingSlugBase(name: string): string {
+export function headingSlugBase(name: string): string {
   return (
     name
       .toLowerCase()
@@ -92,7 +92,11 @@ function headingSlugBase(name: string): string {
   )
 }
 
-function nextHeadingId(base: string, nextSuffix: Map<string, number>, used: Set<string>): string {
+export function nextHeadingId(
+  base: string,
+  nextSuffix: Map<string, number>,
+  used: Set<string>,
+): string {
   let suffix = nextSuffix.get(base) ?? 0
   let id = suffix === 0 ? base : `${base}-${suffix}`
   while (used.has(id)) id = `${base}-${++suffix}`
@@ -162,9 +166,11 @@ function sameHeadingRows(left: MarkdownHeadings | null, right: MarkdownHeadings 
   return true
 }
 
+const HEADING_ROLE = 'heading'
+
 function applyHeadingAttributes(element: HTMLElement, heading: Heading): void {
   if (element.id !== heading.id) element.id = heading.id
-  if (element.getAttribute('role') !== 'heading') element.setAttribute('role', 'heading')
+  if (element.getAttribute('role') !== HEADING_ROLE) element.setAttribute('role', HEADING_ROLE)
   const level = String(heading.level)
   if (element.getAttribute('aria-level') !== level) element.setAttribute('aria-level', level)
   if (element.getAttribute('aria-label') !== heading.name) {

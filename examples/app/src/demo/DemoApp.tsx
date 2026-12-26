@@ -23,7 +23,7 @@ import {
 import { FileTreeModel, FileTreeView } from '@shaulavo/workbench/tree'
 import type { DiffViewMode } from '@singapore-editor/diff/editor'
 import type { Editor } from '@singapore-editor/dom'
-import type { MarkdownMode } from '@singapore-editor/markdown'
+import type { MarkdownPaneMode } from './MarkdownEditorPane.tsx'
 import type {
   TypeScriptLspDiagnosticSummary,
   TypeScriptLspStatus,
@@ -112,7 +112,7 @@ export function DemoApp() {
   const pendingFindRef = useRef(false)
   const [wordWrap, setWordWrap] = useState(true)
   const [showMinimap, setShowMinimap] = useState(true)
-  const [markdownMode, setMarkdownMode] = useState<MarkdownMode>('reveal')
+  const [markdownMode, setMarkdownMode] = useState<MarkdownPaneMode>('reveal')
   const [diffMode, setDiffMode] = useState<DiffViewMode>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 900 ? 'split' : 'unified',
   )

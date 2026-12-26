@@ -89,3 +89,4 @@ export {
   type TreeSitterSyntaxPluginOptions,
 } from './syntaxPlugin'
 export type { TreeSitterWorkerLease } from './workerResource'
+export { readMarkdownPresentation, type MarkdownPresentation } from './markdownPresentation'

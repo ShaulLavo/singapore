@@ -55,7 +55,7 @@ it('reconciles named features independently per editor and preserves the owned d
     }
   }
 
-  type Mode = 'source' | 'reveal' | 'visual'
+  type Mode = 'source' | 'reveal' | 'preview'
   function create(options: { mode: Mode }): EditorPlugin {
     events.push(`create ${options.mode}`)
     return plugin(options.mode)
@@ -68,7 +68,7 @@ it('reconciles named features independently per editor and preserves the owned d
       equals: (left, right) => left.mode === right.mode,
       create,
       reconfigure: (_plugin, next, previous) => {
-        if (next.mode === 'visual') return false
+        if (next.mode === 'preview') return false
         events.push(`update ${previous.mode} to ${next.mode}`)
         return true
       },
@@ -107,13 +107,18 @@ it('reconciles named features independently per editor and preserves the owned d
     editor.reconfigure({ kit: kit('source'), features: [feature('reveal')] })
     expect(events).toEqual(['update source to reveal'])
     events.length = 0
-    editor.reconfigure({ kit: kit('source'), features: [feature('visual')] })
-    expect(events).toEqual(['release source', 'dispose source', 'create visual', 'activate visual'])
+    editor.reconfigure({ kit: kit('source'), features: [feature('preview')] })
+    expect(events).toEqual([
+      'release source',
+      'dispose source',
+      'create preview',
+      'activate preview',
+    ])
     events.length = 0
 
     const explicit = plugin('explicit')
     editor.setPlugins([explicit])
-    expect(events).toEqual(['release visual', 'dispose visual', 'activate explicit'])
+    expect(events).toEqual(['release preview', 'dispose preview', 'activate explicit'])
     events.length = 0
     editor.reconfigure({ kit: kit('source'), plugins: [explicit], features: [feature('reveal')] })
     expect(events).toEqual([])

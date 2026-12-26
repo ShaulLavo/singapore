@@ -1,6 +1,6 @@
 # Authoring commands
 
-Set `authoring: true` in `createMarkdownPlugin()` to use these commands in any Markdown mode.
+Set `authoring: true` in `createMarkdownPlugin()` to use these commands in Source or Reveal. Preview disables authoring.
 Source mode starts the parser when the first command needs structural records.
 
 | command                  | does                                                                 |
@@ -28,6 +28,6 @@ they read the parser's current records, so a command can remove the mark around 
 
 toggling a nonempty selection removes marks that intersect it and leaves formatting outside it alone. an unmarked selection gets marks on each nonblank line. italics use asterisks, so a partial-word selection stays valid markdown
 
-## preview details
+## Reveal details
 
 pipe tables keep the width of hidden syntax as spacing, so formatted cells stay in their columns. rendered links carry their destination as `href` and as a tooltip

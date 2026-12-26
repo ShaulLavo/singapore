@@ -4,7 +4,7 @@ import type { EditorTheme } from '@singapore-editor/core'
 import type { DiffViewMode } from '@singapore-editor/diff/editor'
 import type { Editor } from '@singapore-editor/dom'
 import type { HighlightingService, HighlightingThemeSource } from '@singapore-editor/highlighting'
-import type { MarkdownMode } from '@singapore-editor/markdown'
+import type { MarkdownPaneMode } from './MarkdownEditorPane.tsx'
 import type {
   TypeScriptLspDiagnosticSummary,
   TypeScriptLspStatus,
@@ -49,7 +49,7 @@ export type EditorGroupPaneProps = {
   readonly isNarrow: boolean
   readonly wordWrap: boolean
   readonly showMinimap: boolean
-  readonly markdownMode: MarkdownMode
+  readonly markdownMode: MarkdownPaneMode
   readonly diffMode: DiffViewMode
   readonly diffResetSeq: number
   readonly largeOpenStats: { readonly ms: number; readonly lines: number } | null
@@ -60,7 +60,7 @@ export type EditorGroupPaneProps = {
   readonly onCloseTab: (path: string) => void
   readonly onSplitGroup: () => void
   readonly onCloseGroup: () => void
-  readonly onChangeMarkdownMode: (mode: MarkdownMode) => void
+  readonly onChangeMarkdownMode: (mode: MarkdownPaneMode) => void
   readonly onChangeDiffMode: (mode: DiffViewMode) => void
   readonly onResetDiff: () => void
   readonly onJumpLargeLine: (line: number) => void
@@ -82,10 +82,11 @@ function renderModeControls(props: EditorGroupPaneProps): ReactNode {
   const meta = findCuratedMeta(path)
 
   if (meta?.kind === 'markdown') {
-    const modes: readonly { readonly id: MarkdownMode; readonly label: string }[] = [
+    const modes: readonly { readonly id: MarkdownPaneMode; readonly label: string }[] = [
       { id: 'reveal', label: 'Reveal' },
-      { id: 'visual', label: 'Visual' },
+      { id: 'preview', label: 'Preview' },
       { id: 'source', label: 'Source' },
+      { id: 'split', label: 'Split' },
     ]
     return (
       <div className='demo-segmented' role='group' aria-label='Markdown mode'>

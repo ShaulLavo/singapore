@@ -2183,7 +2183,10 @@ describe('Editor', () => {
       }[] = []
       const subscription = editor.onDidScroll((position) => positions.push(position))
 
-      requireViewContributionContext(requester).setScrollPosition({ top: 300, left: 40 })
+      const view = requireViewContributionContext(requester)
+      expect(view.getRowTopForOffset(editor.getTextSnapshot().length)).toBe(399 * 24)
+      expect(editor.getScrollPosition().top).toBe(0)
+      view.setScrollPosition({ top: 300, left: 40 })
       editor.setScrollPosition({ top: 300, left: 40 })
       editor.setScrollPosition({ top: 120 })
       subscription.dispose()

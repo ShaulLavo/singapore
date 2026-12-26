@@ -23,7 +23,45 @@ editor.setText('# Notes\n\nSome **bold** text.', { languageId: 'markdown' })
 markdown.configure({ mode: 'source', authoring: true })
 ```
 
-`source` shows the Markdown as typed. `reveal` formats it and shows markup near the selection.
-`visual` keeps formatting applied as the selection moves. All three modes edit the same source.
+`source` shows Markdown as typed. The default, `reveal`, formats it and shows markup near the
+selection. `preview` renders a read-only article for Markdown. MDX keeps the host's source view
+and editability.
+
+## Preview
+
+```ts
+import { Editor } from '@singapore-editor/dom'
+import { createMarkdownPlugin } from '@singapore-editor/markdown'
+
+const preview = createMarkdownPlugin({ mode: 'preview' })
+const reader = new Editor(document.querySelector<HTMLElement>('#preview')!, { plugins: [preview] })
+reader.setText('# Notes\n\n> A quotation', { languageId: 'markdown' })
+```
+
+Select and copy text, follow links, use browser Find or print the complete article.
+For a split view, attach independent editor sessions to the same buffer. Only the
+Preview view takes a read-only hold. Switching back releases that hold.
+
+- Use `setText` to replace the document, or `syncText` with accumulated text to preserve
+  the session. `editor.edit()` and authoring commands cannot write through Preview.
+- For streams, give each reply a separate plugin with `previewInput: 'open'`. After the last
+  chunk or cancellation, call `configure` with the full options and `previewInput: 'ended'`.
+  This is the default for files. Configuration applies to all mounts and survives document swaps.
+- `openLink` handles approved links. Local fragments stay within the pane. Raw HTML is text.
+  Images show alt text unless `resolveImage(src)` returns an approved HTTPS, same-origin HTTP
+  or blob URL. Return `null` to block a request. The host revokes its own blob URLs.
+- `highlightCode(value, language, signal)` returns a promise of editor tokens relative to
+  the exact block value. Replace the callback on theme changes. Blocks over 16,384 UTF-16
+  units and unknown languages stay plain.
+- Above 131,072 UTF-16 units the reader shows read-only source. Shrink the same document below
+  122,880 units to resume the article. Full-page printing requires a current, ended article.
+
+## Migrating from `visual`
+
+Use `reveal` for writing and `preview` for reading. Update stored mode preferences and calls to
+`createMarkdownPlugin`, `configure`, `markdownFeature` and `markdownEditor` accordingly.
+
+Workbench 0.1.26 can still pass `visual` at runtime and gets its previous
+editable behavior with markers hidden. New TypeScript callers use the three modes above.
 
 [Authoring commands](docs/authoring.md) · [API reference](https://singapore.shaulavo.dev/docs/reference/api/markdown/overview/)
